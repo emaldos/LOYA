@@ -11,12 +11,16 @@ def hide_child_windows():
     hidden_init._loya_hidden=True
     subprocess.Popen.__init__=hidden_init
 hide_child_windows()
-from Cores import common_db
+from Cores import common_db,db_dialect
+import _postgres
 class IsolatedData:
-    def __init__(self):
+    def __init__(self,engine=None):
         self.dir=None
         self._original=None
+        self.engine=db_dialect.normalize_engine(engine) if engine else _postgres.test_engine()
+        self.postgres=None
     def start(self):
+        if self.engine==db_dialect.POSTGRES:self.postgres=_postgres.TestDatabase.create()
         self.dir=tempfile.mkdtemp(prefix="loya_test_")
         self._original=common_db.data_dir
         common_db.data_dir=lambda:self.dir
@@ -36,8 +40,17 @@ class IsolatedData:
             cve_index.seed_dir=lambda:os.path.join(self.dir,"no_cve_seed")
             cve_index._state["checked"]=None
         except Exception:self._seed_dir=None
+        if self.postgres is not None:
+            database=self.postgres
+            common_db.set_engine_override(db_dialect.POSTGRES)
+            common_db.set_postgres_dsn_provider(lambda:database.conninfo)
         return self.dir
     def stop(self):
+        if self.postgres is not None:
+            common_db.set_engine_override(None)
+            common_db.set_postgres_dsn_provider(None)
+            self.postgres.drop()
+            self.postgres=None
         if self._original is not None:common_db.data_dir=self._original
         if getattr(self,"_settings_path",None) is not None:
             from Cores.Update import health_check as _hc
