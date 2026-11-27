@@ -79,6 +79,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 | External agents | `ext_agents_service.py`, `ext_agent_claude_runner.py`, `ext_connections_service.py`, `ext_cli_launch.py` |
 | Reporting | `reports_service.py`, `report_export*.py`, `report_pdf_*.py`, `report_xlsx.py`, `report_design.py`, `report_templates.py`, `report_sections.py`, `report_import.py`, `report_autogen.py`, `report_schedule.py`, `report_ai.py`, `evidence_service.py`, `report_service.py` |
 | CVE Intel | `cve_service.py`, `cve_index.py`, `cve_index_updater.py`, `cve_guidance.py`, `cvss.py` |
+| AI Futures (dataset export, in progress) | `ai_futures/registry.py`, `models.py`, `contracts.py`, `profiles.py`, `layout.py`, `schema_lite.py`; see [AI-FUTURES-CONTRACTS.md](AI-FUTURES-CONTRACTS.md) |
 ## Settings and feature switches
 - Everything lives in `Data/settings.json`, created with defaults by the health check. Sections include `window`, `security`, `backup`, `update`, `dashboard`, `targets` and `extensions`.
 - The `extensions` section holds `ai_enabled` (on by default) and the Terminal and AI panel size, dock side and behaviour keys. The Terminal itself is always on: `terminal_service.get_settings()` always reports `enabled: true`, and an old `terminal_enabled` key is dropped on the next terminal settings write.
