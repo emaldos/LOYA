@@ -32,12 +32,13 @@ eq("filter: every word must match",C.chainsFilterItems(items,"demo wins").map((p
 eq("filter: no match",C.chainsFilterItems(items,"zzz"),[])
 check("filter: does not reorder or mutate the input",C.chainsFilterItems(items,"")!==items&&items[0].id===1)
 eq("filter: null-safe",[C.chainsFilterItems(null,"x"),C.chainsFilterItems([{id:9}],"")].map((r)=>r.length),[0,1])
-// ---- dock order: Commands then Chains on the left; Terminal then CVE Intel on the right
-const group=(id)=>{const m=new RegExp('<div class="bottom-nav-group" id="'+id+'">([\\s\\S]*?)</div>').exec(MAIN);return m?m[1]:""}
-const slots=(html)=>(html.match(/<button[^>]*>/g)||[]).map((b)=>{const p=/data-page="([^"]+)"/.exec(b);return p?p[1]:(/id="dockTerminalBtn"/.test(b)?"terminal":"?")})
-eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","reporting","commands","chains"])
-eq("dock: right group order",slots(group("bottomNavRight")),["terminal","cve","targets","snippets","settings"])
-check("dock: AI button sits between the groups",MAIN.indexOf('id="bottomNavLeft"')<MAIN.indexOf('id="aiToggleBtn"')&&MAIN.indexOf('id="aiToggleBtn"')<MAIN.indexOf('id="bottomNavRight"'))
+const group=(id)=>{const m=new RegExp('<div class="bottom-nav-(?:group|center)" id="'+id+'">([\\s\\S]*?)</div>').exec(MAIN);return m?m[1]:""}
+const slots=(html)=>(html.match(/<button[^>]*>/g)||[]).map((b)=>{const p=/data-page="([^"]+)"/.exec(b);return p?p[1]:(/id="dockTerminalBtn"/.test(b)?"terminal":/id="aiToggleBtn"/.test(b)?"ai":"?")})
+eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","commands","targets","snippets"])
+eq("dock: centre holds AI Assistant then Terminal",slots(group("bottomNavCenter")),["ai","terminal"])
+eq("dock: right group order",slots(group("bottomNavRight")),["chains","reporting","cve","settings"])
+check("dock: the centre sits between the groups",MAIN.indexOf('id="bottomNavLeft"')<MAIN.indexOf('id="bottomNavCenter"')&&MAIN.indexOf('id="bottomNavCenter"')<MAIN.indexOf('id="bottomNavRight"'))
+check("dock: Terminal is a round toggle like AI Assistant, not a page button",/<button type="button" class="ai-toggle-btn dock-terminal-btn hidden" id="dockTerminalBtn"/.test(MAIN))
 check("dock: Chains button has its icon, label and a tooltip",/<button class="nav-btn" data-page="chains" title="[^"]+"><i class="icon icon-chain"><\/i><span>Chains<\/span><\/button>/.test(MAIN))
 check("icon: chain.svg exists, 24x24 stroke-2 round caps",(()=>{const s=read("Assets","icons","chain.svg");return /viewBox="0 0 24 24"/.test(s)&&/stroke-width="2"/.test(s)&&/stroke-linecap="round"/.test(s)})())
 check("icon: .icon-chain rule with the -webkit- mask twin",/\.icon-chain\{-webkit-mask-image:url\(\.\.\/\.\.\/Assets\/icons\/chain\.svg\);mask-image:url\(\.\.\/\.\.\/Assets\/icons\/chain\.svg\)\}/.test(COMPONENTS))

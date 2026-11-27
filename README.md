@@ -183,7 +183,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 <details>
 <summary><b>Action Chains: full reference</b></summary>
 
-- **Action Chains** (formerly "Playbooks"; their own **Chains** tab in the bottom nav, right after Commands): an ordered list of saved commands run as one sequential chain. Placeholders are filled from the live target; each step runs as its own process with a real exit code and its own output; on failure you choose per run to **Stop** (later steps are marked skipped) or **Continue**. Progress and cancel live under one chain header in the terminal's Jobs drawer. Steps run in the background, so use them for commands that don't need typed input.
+- **Action Chains** (formerly "Playbooks"; their own **Chains** tab in the bottom nav, first after the AI Assistant and Terminal buttons): an ordered list of saved commands run as one sequential chain. Placeholders are filled from the live target; each step runs as its own process with a real exit code and its own output; on failure you choose per run to **Stop** (later steps are marked skipped) or **Continue**. Progress and cancel live under one chain header in the terminal's Jobs drawer. Steps run in the background, so use them for commands that don't need typed input.
   - **Callers**: every chain has a caller such as `/web-quick` (suggested from the name, editable in the chain view; lowercase letters, digits, `-` and `_`, up to 32 characters, unique, and never one of the AI panel's built-in commands). Type `/` at the start of the terminal line or in the AI input to see the chains; pick one, or type the exact `/caller` and press Enter, to run it. Anything else that starts with `/` (for example `/usr/bin/id`) still goes to the shell.
   - **Pre-run checks**: a chain needs a live target - if none is set you can pick one inline or jump to Targets. If the live target has no value for some `{element}`s, the missing ones are listed per step and you can **Fill them first** (the target's edit form opens showing just those fields, then offers to run the chain) or **Run anyway** (the chain stops before the first step that needs a missing value; that step and the rest are marked skipped with the reason).
   - **Live progress**: while a chain runs, a progress card shows every step as pending, running, done (exit code and duration), failed or skipped (with the reason), plus an overall bar, elapsed time and Cancel; click a step to see its output. The card appears where you started the chain (terminal panel, the chain's view on Chains, or a floating card for the AI panel); a finished card's **Open chain** link jumps to that chain on the Chains page and reads the same job records as the Jobs drawer.
@@ -271,7 +271,7 @@ An Action Chain can also be a **diagram**: boxes joined by arrows on a canvas, s
 <details>
 <summary><b>Reporting: full reference</b></summary>
 
-The **Reporting** tab (between Notes and Commands in the dock) is for writing penetration-test reports.
+The **Reporting** tab (between Chains and CVE Intel in the dock) is for writing penetration-test reports.
 - **Reports** start from a template (Web App, Internal Network, External Network, Cloud, Mobile, Red Team, Retest/Short, Blank) and can be tied to a target profile. Details hold client, dates, testers, scope, rules of engagement, classification and document version; status is draft / review / final, with saved versions.
 - **Sections** (executive summary, scope, methodology, findings summary, detailed findings, remediation roadmap, risk matrix, attack narrative, project timeline, conclusion, document control, appendices, custom) can be added from a picker (`Alt+A`, quick-add `Alt+1`-`Alt+6`), renamed, hidden, reordered and deleted. Section text uses the same editor as Notes, including Markdown-as-you-type, callouts, tables, drawings and a Markdown source view.
 - **Findings** carry severity, a CVSS v3.1 calculator, CWE/OWASP, CVEs (picked from CVE Intel or typed by hand, with a per-field merge), affected assets, description, impact, steps, remediation, references, evidence and status. A **Findings Library** keeps reusable findings; findings can also be imported from finding callouts in notes.
@@ -466,7 +466,7 @@ Backups:
 <summary><b>Dashboard, Settings and Recycle Bin</b></summary>
 
 **Dashboard**
-- The default tab on launch, alongside Notes / Reporting / Commands / Chains / Terminal / CVE Intel / Targets / Quick Run / Settings in the bottom nav
+- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets / Quick Run, then the round AI Assistant and Terminal buttons, then Chains / Reporting / CVE Intel / Settings
 - A customizable grid of cards ("widgets"): statistics (note count, command count, target count, Recycle Bin count, backup age, storage size, recent activity) and "wheels" (radial gauges such as notes-per-group or backup freshness)
 - Card sizes range from a quarter-width sliver up to a full-width row
 - Edit Mode lets cards be dragged to reorder/resize, or removed, and an "Add Card" tile creates new ones by picking a widget type and size
