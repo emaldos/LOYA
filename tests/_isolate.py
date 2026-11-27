@@ -1,6 +1,16 @@
-import os,sys,tempfile,shutil
+import os,sys,tempfile,shutil,subprocess
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:sys.path.insert(0,ROOT)
+def hide_child_windows():
+    if os.name!="nt" or getattr(subprocess.Popen.__init__,"_loya_hidden",False):return
+    original=subprocess.Popen.__init__
+    def hidden_init(self,*arguments,**keywords):
+        flags=keywords.get("creationflags") or 0
+        if not flags&(subprocess.CREATE_NEW_CONSOLE|subprocess.DETACHED_PROCESS):keywords["creationflags"]=flags|subprocess.CREATE_NO_WINDOW
+        original(self,*arguments,**keywords)
+    hidden_init._loya_hidden=True
+    subprocess.Popen.__init__=hidden_init
+hide_child_windows()
 from Cores import common_db
 class IsolatedData:
     def __init__(self):

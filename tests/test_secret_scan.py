@@ -1,5 +1,5 @@
 import contextlib,io,os,shutil,subprocess,sys,tempfile,unittest
-ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from _isolate import ROOT
 sys.path.insert(0,os.path.join(ROOT,"tools"))
 import secret_scan
 ANTHROPIC_KEY="sk-ant-"+"api03"+"Q7mZ"*8
