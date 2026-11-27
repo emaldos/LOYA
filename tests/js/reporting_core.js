@@ -59,7 +59,7 @@ eq("cvss 3.0 prefix accepted",RC.cvssScore("CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H
 eq("cvss no prefix, any order, lower case",RC.cvssScore("a:h/i:h/c:h/s:u/ui:n/pr:n/ac:l/av:n"),9.8)
 eq("cvss temporal metrics ignored",RC.cvssScore("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:P/RL:O/RC:C"),9.8)
 eq("cvss whitespace trimmed",RC.cvssScore("  CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H \n"),9.8)
-;["","CVSS:3.1/","AV:N","CVSS:2.0/AV:N/AC:L/Au:N/C:P/I:P/A:P","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N","CVSS:3.1/AV:X/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","CVSS:3.1/AV:N/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/ZZ:1","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/__proto__:N","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:constructor",null,undefined,42].forEach((v)=>{
+;["","CVSS:3.1/","AV:N","CVSS:2.0/AV:N/AC:L/Au:N/C:P/I:P/A:P","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/SC:N/SI:N/SA:N","CVSS:3.1/AV:X/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","CVSS:3.1/AV:N/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/ZZ:1","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/__proto__:N","CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:constructor",null,undefined,42].forEach((v)=>{
 eq("cvss invalid "+JSON.stringify(v),RC.cvssScore(v),null)
 const p=RC.cvssParse(v)
 check("cvss invalid has error "+JSON.stringify(v),p.valid===false&&typeof p.error==="string"&&p.error.length>0)
@@ -527,6 +527,33 @@ if(audit2(out).length||S(out)!==out){bad2++;if(!first2)first2=JSON.stringify(s2)
 }
 check("v2 fuzz: 6000 random fragment strings",bad2===0,bad2+" bad, first: "+first2)
 check("v2 deep nesting is bounded",S("<div class=note-callout>".repeat(500)+"x").split("<div").length-1<=64)
+;(function(){
+const fs=require("fs")
+const fixtures=path.join(ROOT,"tests","fixtures","cvss4")
+const examples=JSON.parse(fs.readFileSync(path.join(fixtures,"first_examples.json"),"utf8")).examples
+check("cvss4 FIRST examples loaded",examples.length>=50,String(examples.length))
+examples.forEach((e)=>eq("cvss4 FIRST example "+e[0],RC.cvssScore(e[0]),e[1]))
+const reference=JSON.parse(fs.readFileSync(path.join(fixtures,"reference_scores.json"),"utf8")).vectors
+let wrong=0,firstWrong=""
+reference.forEach((r)=>{const sc=RC.cvss4Score(r[0]);if(sc!==r[1]){wrong++;if(!firstWrong)firstWrong=r[0]+" "+sc+" != "+r[1]}})
+check("cvss4 reference calculator scores ("+reference.length+")",wrong===0&&reference.length>=2000,wrong+" wrong, first: "+firstWrong)
+const p4=RC.cvssParse("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:X/S:P")
+eq("cvss4 parse version",p4.version,"4.0")
+eq("cvss4 parse metrics",p4.metrics,{AV:"N",AC:"L",AT:"N",PR:"N",UI:"N",VC:"H",VI:"H",VA:"H",SC:"N",SI:"N",SA:"N",E:"X",S:"P"})
+eq("cvss4 build drops X and keeps order",RC.cvssBuild(p4.metrics),"CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/S:P")
+eq("cvss4 version helper",[RC.cvssVersion("cvss:4.0/AV:N"),RC.cvssVersion("CVSS:3.1/AV:N"),RC.cvssVersion("AV:N"),RC.cvssVersion(null)],["4.0","3.1","3.1","3.1"])
+eq("cvss4 no impact is zero",RC.cvssScore("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N"),0)
+eq("cvss4 macro vector",RC.cvss4MacroVector(RC.cvss4Parse("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/MSI:S").metrics),"000000")
+eq("cvss4 nomenclature",[RC.cvss4Nomenclature(p4.metrics),RC.cvss4Nomenclature({E:"U"}),RC.cvss4Nomenclature({E:"U",MAV:"L"}),RC.cvss4Nomenclature({CR:"L"})],["CVSS-B","CVSS-BT","CVSS-BTE","CVSS-BE"])
+;["CVSS:4.0/AV:F/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N/E:A/E:X","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/ui:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/SC:N/SI:N/SA:N",
+"CVSS:4.0/AC:L/AV:N/PR:H/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N/CR:L/IR:X/AR:L/RE:H/MAV:A/MAC:H/MAT:N/MPR:N/MUI:P/AT:N/MVC:X/MVI:N/MVA:H/MSC:N/MSI:L/MSA:S/E:U/S:N/AU:N/R:I/V:C/U:Green","CVSS:4.0/","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/__proto__:N","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:constructor","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/MSC:S"].forEach((v)=>{
+eq("cvss4 invalid "+v,RC.cvssScore(v),null)
+const p=RC.cvssParse(v)
+check("cvss4 invalid has error "+v,p.valid===false&&p.error.length>0)
+})
+const data=require(path.join(ROOT,"UI","js","pages","reporting_cvss4_data.js"))
+eq("cvss4 data matches the Python asset",data,JSON.parse(fs.readFileSync(path.join(ROOT,"Assets","cvss","cvss-v4-lookup.json"),"utf8")))
+})()
 console.log("")
 console.log(passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
