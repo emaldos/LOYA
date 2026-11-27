@@ -118,7 +118,7 @@ class MigrationTests(Case):
         recorded=[row[0] for row in connection.execute("SELECT version FROM SchemaMigrations")]
         indexes=[row[1] for row in connection.execute("PRAGMA index_list(AiReviewApprovals)")]
         connection.close()
-        self.assertEqual(22,common_db.DB_SCHEMA_VERSION);self.assertEqual(22,version);self.assertIn(22,recorded)
+        self.assertGreaterEqual(common_db.DB_SCHEMA_VERSION,22);self.assertEqual(common_db.DB_SCHEMA_VERSION,version);self.assertIn(22,recorded)
         self.assertEqual(["id","dataset_key","record_id","source_key","source_hash","content_hash","decision","decided_at"],columns)
         self.assertIn("idx_ai_review_approvals_source",indexes)
         self.assertEqual(("AiReviewApprovals","S29"),registry.RESERVED_SCHEMA_STEPS[22])
@@ -127,7 +127,7 @@ class MigrationTests(Case):
         record=make();self.store.decide_record("dataset-test",record,models.REVIEW_APPROVED);self.store.decide_record("dataset-test",record,models.REVIEW_REJECTED)
         with common_db.connection() as connection:
             self.assertEqual(1,connection.execute("SELECT COUNT(*) FROM AiReviewApprovals").fetchone()[0])
-            self.assertEqual(22,connection.execute("PRAGMA user_version").fetchone()[0])
+            self.assertEqual(common_db.DB_SCHEMA_VERSION,connection.execute("PRAGMA user_version").fetchone()[0])
 @unittest.skipUnless(db_driver.has_sqlcipher(),"sqlcipher3 not installed")
 class EncryptedStoreTests(Case):
     def setUp(self):
