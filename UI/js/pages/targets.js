@@ -391,6 +391,7 @@ const saveBtn=pop.querySelector("#tgtFormSave")
 saveBtn.addEventListener("click",()=>tgtFormSave(pop,target))
 pop.addEventListener("keydown",(e)=>tgtFormKeydown(pop,e))
 tgtFormSyncState(pop)
+if(isEdit)tgtFormNotesSection(pop,target)
 // Focus now (not in a timeout): callers such as the dashboard focus a value field right after this returns.
 nameInput.focus()
 }
@@ -848,3 +849,27 @@ if(d.first)return
 tgtSyncProfileBtnLabel()
 tgtRefreshAll().catch((err)=>console.error("targets refresh failed",err))
 })
+function tgtFormNotesSection(pop,target){
+const body=pop.querySelector(".tgt-form-body")
+if(!body)return
+const sec=document.createElement("section")
+sec.className="tgt-form-sec tgt-form-notes"
+sec.innerHTML='<div class="tgt-form-sec-title">Notes</div><div class="tgt-form-notes-list"></div>'
+body.appendChild(sec)
+const list=sec.querySelector(".tgt-form-notes-list")
+bridgeCall("targets.notes_of",[target.id]).then((notes)=>{
+if(!(notes||[]).length){list.innerHTML='<div class="tgt-form-novalues">No notes are tied to this target. Tie one from the note header in Notes.</div>';return}
+notes.forEach((n)=>{
+const b=document.createElement("button")
+b.type="button"
+b.className="tgt-form-note"
+b.innerHTML=`<i class="icon icon-edit"></i><span class="tgt-form-note-name">${tgtEscapeHtml(n.note_name)}</span><span class="tgt-form-note-meta">${tgtEscapeHtml(n.group_name||"Ungrouped")}</span>`
+b.addEventListener("click",()=>Promise.resolve(tgtFormConfirmDiscard(pop)).then((ok)=>{
+if(ok===false)return
+closeModal(true)
+goToPage("notes").then(()=>notesOpen(n.id))
+}))
+list.appendChild(b)
+})
+}).catch((err)=>{list.innerHTML=`<div class="tgt-form-novalues">${tgtEscapeHtml(tgtErr(err,"Could not load the notes"))}</div>`})
+}

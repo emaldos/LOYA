@@ -420,7 +420,17 @@ class NotesAPI(BridgeModule):
             return d if isinstance(d,list) else []
         except Exception:return []
     def sidebar(self):
-        return _notes_svc.sidebar_data(_notes_svc._db_path(),self._sidebar_targets())
+        return _notes_svc.sidebar_data(_notes_svc._db_path(),self._sidebar_targets(),_notes_svc.note_target_map())
+    def set_targets(self,note_id,target_ids):
+        return _notes_svc.set_note_targets(_note_id(note_id),target_ids)
+    def targets_of(self,note_id):
+        return _notes_svc.note_target_list(_note_id(note_id))
+    def index_block(self,kind,value,note_id=None,note_name=""):
+        return _notes_svc.index_block_html(kind,value,_note_id(note_id) if note_id else None,note_name or "")
+    def create_index(self,kind,value):
+        draft=_notes_svc.index_note_draft(kind,value)
+        saved=self.save(None,draft["note_name"],draft["group_name"],draft["content"],[],"")
+        return {"id":saved["id"],"note_name":draft["note_name"]}
     def sidebar_prefs(self):
         return _notes_svc.sidebar_prefs()
     def set_sidebar_pref(self,key,value):
@@ -459,7 +469,7 @@ class NotesAPI(BridgeModule):
         if not note:raise ValueError(f"note not found: {note_id}")
         cmds=_notes_svc._load_note_commands(dbp,note_id=note["id"],note_name=note["note_name"])
         linked=_notes_svc.linked_from_notes(dbp,note,notes)
-        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"created_at":note["created_at"],"updated_at":note["updated_at"],"created_label":_notes_svc._fmt_note_time(note["created_at"]),"updated_label":_notes_svc._fmt_note_time(note["updated_at"]),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_note_content(note["content"],notes,note["note_name"],cmds)),"commands":cmds,"pinned":note["id"] in _notes_svc.pinned_note_ids(),"linked":[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"updated_label":_notes_svc._fmt_note_time(n["updated_at"])} for n in linked]}
+        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"created_at":note["created_at"],"updated_at":note["updated_at"],"created_label":_notes_svc._fmt_note_time(note["created_at"]),"updated_label":_notes_svc._fmt_note_time(note["updated_at"]),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_note_content(note["content"],notes,note["note_name"],cmds)),"commands":cmds,"pinned":note["id"] in _notes_svc.pinned_note_ids(),"linked":[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"updated_label":_notes_svc._fmt_note_time(n["updated_at"])} for n in linked],"targets":_notes_svc.note_target_list(note["id"])}
     def edit_content(self,note_id):
         dbp=_notes_svc._db_path()
         notes=_notes_svc._load_notes(dbp)
@@ -470,6 +480,7 @@ class NotesAPI(BridgeModule):
         content=_notes_svc.upgrade_legacy_content(note["content"],note["note_name"])
         content=_notes_svc.ensure_db_cards(content,_notes_svc._load_note_commands(dbp,note_id=note["id"],note_name=note["note_name"]))
         content=_notes_svc.normalize_note_links(content,notes)
+        content=_notes_svc.render_index_blocks(content,notes,note["id"],note["note_name"],dbp,True)
         cmds=_notes_svc.extract_editor_cmd_cards(content,note["note_name"])
         return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds}
     def save(self,note_id,name,group_name,content_html,cmds,tags=""):
@@ -771,6 +782,8 @@ class TargetsAPI:
         return self._get_store().targets
     def expand_cidr(self,value):
         return _targets_svc.expand_cidr(value)
+    def notes_of(self,tid):
+        return _targets_svc.notes_of(tid)
     def delete_target(self,tid):
         ok,msg=self._get_store().delete_target(tid)
         if not ok:raise ValueError(msg)

@@ -287,13 +287,15 @@ const order=prefs.sort!=="name"&&prefs.dir==="asc"?BUCKETS.slice(0,5).reverse().
 order.forEach((b)=>{if(by[b.key])sections.push(sec("when:"+b.key,"bucket",b.label,by[b.key]))})
 }else{
 const names=state.targets||[]
-const by=new Map(names.map((t)=>[t,[]])),none=[]
+const by=new Map(names.map((t)=>[t,{linked:[],mentioned:[]}])),none=[]
 sorted.forEach((n)=>{
-const hits=(n.targets||[]).filter((t)=>by.has(t))
-if(!hits.length){none.push(n);return}
-hits.forEach((t)=>by.get(t).push(n))
+const linked=(n.linked_targets||[]).filter((t)=>by.has(t))
+const mentioned=(n.targets||[]).filter((t)=>by.has(t)&&!linked.includes(t))
+if(!linked.length&&!mentioned.length){none.push(n);return}
+linked.forEach((t)=>by.get(t).linked.push(n))
+mentioned.forEach((t)=>by.get(t).mentioned.push(n))
 })
-names.forEach((t)=>{if(by.get(t).length)sections.push(sec("target:"+t.toLowerCase(),"target",t,by.get(t)))})
+names.forEach((t)=>{const e=by.get(t);const rows=e.linked.concat(e.mentioned);if(rows.length)sections.push(sec("target:"+t.toLowerCase(),"target",t,rows,{linked:e.linked.length}))})
 if(none.length)sections.push(sec("target:","target",names.length?"No target":"All notes",none))
 }
 return {sections,matched:base.length,total:all.length,searching,filtering,words,prefs}

@@ -52,6 +52,7 @@ const COMMANDS=[
 {id:"ins.divider",label:"Divider",icon:"hr",group:"insert",tier:"advanced",slash:{hint:"Horizontal line",keys:"divider hr line separator"}},
 {id:"ins.time",label:"Timestamp",icon:"clock",group:"insert",tier:"advanced",shortcut:"Ctrl+Shift+;",slash:{hint:"Insert the current date and time",keys:"timestamp time date now"}},
 {id:"ins.drawing",label:"Drawing",icon:"brush",group:"insert",tier:"advanced",hint:"Sketch a diagram (hover a picture and press Annotate to draw on it)",slash:{hint:"Sketch a diagram",keys:"drawing sketch draw diagram canvas"}},
+{id:"ins.index",label:"Index of notes",icon:"list",group:"insert",tier:"advanced",hint:"A live list of the notes in a group, a tag, a target or picked notes",slash:{hint:"Live list: group, tag, target or picked notes",keys:"index notes list group tag target moc contents"}},
 {id:"callout.finding",label:"Finding callout",menuLabel:"Finding",icon:"bug",group:"callout",tier:"advanced",slash:{label:"Callout: Finding",hint:"With severity and CVSS",keys:"callout finding severity"}},
 {id:"callout.vuln",label:"Vulnerability callout",menuLabel:"Vulnerability",icon:"shield",group:"callout",tier:"advanced",slash:{label:"Callout: Vulnerability",hint:"With severity and CVSS",keys:"callout vulnerability vuln cve"}},
 {id:"callout.info",label:"Info callout",menuLabel:"Info",icon:"info",group:"callout",tier:"advanced",slash:{label:"Callout: Info",hint:"Neutral note",keys:"callout info note"}},
@@ -205,7 +206,7 @@ out.push({label:"Format",icon:"color",items:[
 ]})
 out.push({label:"Paragraph",icon:"pilcrow",items:["style.p","style.h1","style.h2","style.h3","style.quote","ins.code","-","list.bullet","list.number","list.check","-","align.left","align.center","align.right"]})
 out.push({label:"Insert",icon:"add",items:[
-"ins.cmd","ins.pickcmd","ins.image","ins.table","ins.divider","ins.code","list.check","ins.time","ins.drawing","ins.link","-",
+"ins.cmd","ins.pickcmd","ins.image","ins.table","ins.divider","ins.code","list.check","ins.time","ins.drawing","ins.link","ins.index","-",
 {label:"Callout",icon:"info",items:["callout.finding","callout.vuln","callout.info","callout.warning","callout.credential","callout.evidence"]},
 "ins.finding","pt.cve","pt.output","pt.nmap","pt.mitre"
 ]})

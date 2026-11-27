@@ -358,6 +358,30 @@ else if((label+" "+it.keys).includes(q))has.push(it)
 })
 return starts.concat(keys,has)
 }
+function linkQuery(textBeforeCaret){
+const m=/\[\[([^\[\]\n|]{0,60})$/.exec(String(textBeforeCaret||""))
+if(!m||/^[\s ​]/.test(m[1]))return null
+return {query:m[1].replace(/[ ​]/g," ").replace(/\s+/g," ").trim(),length:m[0].length}
+}
+function linkCloseLength(textAfterCaret){
+return /^\]\]/.test(String(textAfterCaret||""))?2:0
+}
+function linkItems(query,rows,currentId,knownNotes){
+const q=String(query||"").replace(/\s+/g," ").trim()
+const seen=new Set()
+const items=[]
+;(rows||[]).forEach((r)=>{
+if(!r||r.kind!=="note")return
+const id=parseInt(r.id,10)
+if(isNaN(id)||id===currentId||seen.has(id))return
+seen.add(id)
+items.push({id:"note",noteId:id,noteName:String(r.label||""),label:String(r.label||""),hint:r.detail?String(r.detail):"Note"})
+})
+const lower=q.toLowerCase()
+const exists=items.some((it)=>it.noteName.toLowerCase()===lower)||(knownNotes||[]).some((n)=>String(n.note_name||"").toLowerCase()===lower)
+if(q&&!exists)items.push({id:"create",noteName:q,label:"Create note \""+q+"\"",hint:"New note, linked here"})
+return items
+}
 // What a typed prefix turns the block into: on Space ("#", "-", "1.", ">", "[]") or on Enter ("```", "```bash").
 function mdShortcut(prefix,key){
 const p=String(prefix||"").replace(/\u00a0/g," ").replace(/\u200b/g,"")
@@ -398,8 +422,8 @@ const SAN_KEEP=new Set(["A","B","I","U","S","STRIKE","EM","STRONG","SUB","SUP","
 const SAN_GLOBAL_ATTRS=new Set(["class","title","style","dir","lang","align","valign"])
 const SAN_TAG_ATTRS={A:["href"],IMG:["src","alt","width","height"],TD:["colspan","rowspan","width","bgcolor"],TH:["colspan","rowspan","width","bgcolor","scope"],TABLE:["border","cellpadding","cellspacing","width"],COL:["span","width"],COLGROUP:["span"],FONT:["color","face","size"],OL:["start","type","reversed"],LI:["value"],BUTTON:["type"],I:[]}
 // The only classes and data-* attributes pasted HTML may bring in: the note's own block markup (so copy/paste inside the editor keeps callouts, code blocks and checklists).
-const SAN_PASTE_CLASSES=new Set(["note-callout","note-code","note-checklist","note-secret","note-table","note-finding","note-quote","note-ts","note-align-left","note-align-center","note-align-right","note-table-head","note-mitre","note-exit","note-cmdout","note-evidence-meta"])
-const SAN_PASTE_DATA=new Set(["data-callout","data-sev","data-cvss","data-lang","data-checked","data-collapsed","data-tid","data-exit","data-vector"])
+const SAN_PASTE_CLASSES=new Set(["note-callout","note-code","note-checklist","note-secret","note-table","note-finding","note-quote","note-ts","note-align-left","note-align-center","note-align-right","note-table-head","note-mitre","note-exit","note-cmdout","note-evidence-meta","note-index","note-index-title","note-index-list","note-index-empty"])
+const SAN_PASTE_DATA=new Set(["data-callout","data-sev","data-cvss","data-lang","data-checked","data-collapsed","data-tid","data-exit","data-vector","data-rule"])
 function sanTagAction(tag,mode){
 const t=String(tag||"").toUpperCase()
 if(SAN_DROP.has(t))return "drop"
@@ -592,6 +616,6 @@ return {act:"pair",open:ch,close}
 }
 // Backspace between an empty pair removes both halves.
 function autoPairBackspace(prev,next){return !!prev&&AUTO_PAIRS[prev]===next}
-return {autoPairDecision,autoPairBackspace,SEVERITIES,CALLOUTS,PALETTE_TEXT,PALETTE_HIGHLIGHT,PORT_SERVICES,SLASH_ITEMS,normHex,recentPush,normCvss,cvssSeverity,normSeverity,normCallout,iocRefang,iocDefangValue,iocDefangText,iocExtract,nmapPorts,suggestTags,suggestTitles,slashQuery,slashFilter,mdShortcut,tableNext,clampColWidth,sanTagAction,sanStyle,sanUrl,sanLocalFileUrl,sanClass,sanAttr,codeFamily,codeTokens,wordCount,timestamp,escapeHtml,findingTemplateHtml}
+return {autoPairDecision,autoPairBackspace,SEVERITIES,CALLOUTS,PALETTE_TEXT,PALETTE_HIGHLIGHT,PORT_SERVICES,SLASH_ITEMS,normHex,recentPush,normCvss,cvssSeverity,normSeverity,normCallout,iocRefang,iocDefangValue,iocDefangText,iocExtract,nmapPorts,suggestTags,suggestTitles,slashQuery,slashFilter,linkQuery,linkCloseLength,linkItems,mdShortcut,tableNext,clampColWidth,sanTagAction,sanStyle,sanUrl,sanLocalFileUrl,sanClass,sanAttr,codeFamily,codeTokens,wordCount,timestamp,escapeHtml,findingTemplateHtml}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=NotesPro

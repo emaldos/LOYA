@@ -16,11 +16,36 @@ const v=raw.replace(/[\u0000- \u007f-\u009f]+/g,"")
 if(/^(?:https?:\/\/|mailto:|notelink:)/i.test(v)&&v.length<=2000)return v
 return ""
 }
-function inline(text){
+function noteLinkToken(name){
+const bytes=new TextEncoder().encode(JSON.stringify({note_id:null,note_name:name,note:name}))
+let binary=""
+bytes.forEach((b)=>{binary+=String.fromCharCode(b)})
+return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")
+}
+function noteLinkName(href){
+try{
+const token=String(href||"").replace(/^notelink:/i,"").replace(/-/g,"+").replace(/_/g,"/")
+const binary=atob(token+"===".slice((token.length+3)%4))
+const data=JSON.parse(new TextDecoder("utf-8").decode(Uint8Array.from(binary,(c)=>c.charCodeAt(0))))
+return data&&typeof data==="object"?String(data.note_name||data.note||"").trim():""
+}catch(e){return ""}
+}
+function noteLinkMarkdown(href,text){
+const shown=String(text||"").replace(/[\[\]|]/g,"").trim()
+const name=noteLinkName(href).replace(/[\[\]|]/g,"").trim()
+if(!name||name.toLowerCase()===shown.toLowerCase())return "[["+(shown||name)+"]]"
+return "[["+name+(shown?"|"+shown:"")+"]]"
+}
+const RX_WIKI_LINK=/\[\[([^\s\[\]|](?:[^\[\]\n|]*[^\s\[\]|])?)(?:\|([^\[\]\n]+))?\]\]/g
+function inline(text,wikiLinks){
 const stash=[]
 const keep=(html)=>{stash.push(html);return "\u0001"+(stash.length-1)+"\u0001"}
 let s=String(text===undefined||text===null?"":text).replace(/\u0001/g,"")
 s=s.replace(/(`+)([^`\n]|[^`\n][^\n]*?[^`\n])\1(?!`)/g,(m,t,code)=>keep("<code>"+escape(code)+"</code>"))
+if(wikiLinks)s=s.replace(RX_WIKI_LINK,(m,name,label)=>{
+const target=name.replace(/\s+/g," ")
+return keep('<a href="notelink:'+noteLinkToken(target)+'">'+escape((label||"").trim()||target)+"</a>")
+})
 s=s.replace(/!?\[([^\]\n]+)\]\(\s*([^)\s]+)(?:\s+"[^"\n]*")?\s*\)/g,(m,label,url)=>{
 const u=safeUrl(url)
 return u?keep('<a href="'+escape(u)+'">'+inlineEmphasis(escape(label))+"</a>"):m
@@ -162,13 +187,13 @@ const attrs=(check&&cls?' class="note-checklist"':"")+(b.ordered&&b.start>1?' st
 return "<"+tag+attrs+">"+b.items.map((it)=>{
 const mark=check&&cls?(it.checked?' data-checked="1"':""):""
 const prefix=check&&!cls?(it.checked?"☑ ":"☐ "):""
-return "<li"+mark+">"+prefix+inline(it.text).replace(/\n/g,"<br>")+it.children.map((c)=>listHtml(c,cls)).join("")+"</li>"
+return "<li"+mark+">"+prefix+inline(it.text,cls).replace(/\n/g,"<br>")+it.children.map((c)=>listHtml(c,cls)).join("")+"</li>"
 }).join("")+"</"+tag+">"
 }
 function blocksToHtml(blocks,opts){
 const cls=!opts||opts.noteClasses!==false
 return blocks.map((b)=>{
-if(b.type==="heading")return "<h"+b.level+">"+inline(b.text)+"</h"+b.level+">"
+if(b.type==="heading")return "<h"+b.level+">"+inline(b.text,cls)+"</h"+b.level+">"
 if(b.type==="hr")return "<hr>"
 if(b.type==="code"){
 const lang=String(b.lang||"").replace(/[^a-z0-9+#._-]/g,"").slice(0,20)
@@ -178,9 +203,9 @@ if(b.type==="list")return listHtml(b,cls)
 if(b.type==="quote")return "<blockquote>"+blocksToHtml(b.blocks,opts)+"</blockquote>"
 if(b.type==="table"){
 const al=(i)=>b.align[i]?' style="text-align:'+b.align[i]+'"':""
-return "<table"+(cls?' class="note-table"':"")+"><tbody><tr>"+b.head.map((c,i)=>"<th"+al(i)+">"+(inline(c)||"<br>")+"</th>").join("")+"</tr>"+b.rows.map((r)=>"<tr>"+r.map((c,i)=>"<td"+al(i)+">"+(inline(c)||"<br>")+"</td>").join("")+"</tr>").join("")+"</tbody></table>"
+return "<table"+(cls?' class="note-table"':"")+"><tbody><tr>"+b.head.map((c,i)=>"<th"+al(i)+">"+(inline(c,cls)||"<br>")+"</th>").join("")+"</tr>"+b.rows.map((r)=>"<tr>"+r.map((c,i)=>"<td"+al(i)+">"+(inline(c,cls)||"<br>")+"</td>").join("")+"</tr>").join("")+"</tbody></table>"
 }
-return "<p>"+inline(b.text).replace(/\n/g,"<br>")+"</p>"
+return "<p>"+inline(b.text,cls).replace(/\n/g,"<br>")+"</p>"
 }).join("")
 }
 function toHtml(md,opts){return blocksToHtml(toBlocks(md),opts)}
@@ -263,7 +288,7 @@ if(tag==="A"){
 const href=mdAttr(node,"href")
 const text=inner()
 if(/^https?:|^mailto:/i.test(href))return mdText(node).trim()===href?"<"+href+">":"["+text+"]("+href.replace(/\)/g,"%29")+")"
-return /^notelink:/i.test(href)?"[["+mdText(node).trim()+"]]":text
+return /^notelink:/i.test(href)?noteLinkMarkdown(href,mdText(node)):text
 }
 if(tag==="IMG"){const src=mdAttr(node,"src");return "!["+mdAttr(node,"alt")+"]"+(/^https?:/i.test(src)?"("+src+")":"")}
 return inner()
@@ -334,6 +359,6 @@ function fromDom(root,opts){
 if(!root)return ""
 return mdBlocks(root.nodeType===1&&mdIsBlock(root)?[root]:mdKids(root),opts||{}).join("\n\n").replace(/ /g," ").replace(/\n{3,}/g,"\n\n").trim()
 }
-return {escape,safeUrl,inline,tableRow,tableSeparator,toBlocks,blocksToHtml,toHtml,looksLikeMarkdown,inlineTrigger,fromDom}
+return {escape,safeUrl,noteLinkToken,noteLinkName,inline,tableRow,tableSeparator,toBlocks,blocksToHtml,toHtml,looksLikeMarkdown,inlineTrigger,fromDom}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=LoyaMarkdown

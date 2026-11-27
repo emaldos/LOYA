@@ -57,7 +57,7 @@ def load_notes_for_report(note_ids):
         try:nid=int(nid)
         except Exception:continue
         n=by_id.get(nid)
-        if n:out.append(n)
+        if n:out.append(dict(n,content=_notes_svc.render_index_blocks(n.get("content",""),notes,n["id"],n["note_name"],dbp)))
     return out
 def render_markdown(notes,title=None):
     lines=[]
