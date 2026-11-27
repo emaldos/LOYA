@@ -13,6 +13,7 @@ Start here if you cloned this repository to work on it. The root [README](../REA
 | [AI-FUTURES-SOURCES.md](AI-FUTURES-SOURCES.md) | Every data source of the app and whether AI Futures dataset export may read it |
 | [AI-FUTURES-CONTRACTS.md](AI-FUTURES-CONTRACTS.md) | The AI Futures record model, ids and hashes, interfaces, profiles, package layout and reserved schema steps |
 | [`Cores/storage_migration_plan.md`](../Cores/storage_migration_plan.md) | The as built storage and encryption design |
+| [POSTGRES-MIGRATION.md](POSTGRES-MIGRATION.md) | The PostgreSQL design and SQL dialect audit for v2.0.0 (N9), with the decisions waiting for sign-off |
 | [`.claude/skills/`](../.claude/skills) | Checklists for the quality gate, the Linux UI audit and porting from the original LOYA Note |
 | `screenshots/` | Images used by the root README |
 ## Five things to know before your first change
