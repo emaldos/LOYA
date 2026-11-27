@@ -264,7 +264,7 @@ def _activity_feed(limit=12,now=None):
         for key,label,command,state,code,at in cur.fetchall():
             ts=_parse_iso_ts(at)
             if ts is None:continue
-            word={"done":"finished","failed":"failed","killed":"interrupted","skipped":"skipped","orphaned":"lost"}.get(state or "",state or "ended")
+            word={"done":"finished","failed":"failed","killed":"interrupted","skipped":"skipped","orphaned":"lost","superseded":"replaced"}.get(state or "",state or "ended")
             if state=="failed" and code is not None:word=f"failed (exit {code})"
             full=(command or label or "").strip()
             lines=full.splitlines() or ["command"]

@@ -647,9 +647,23 @@ if(termState.jobsOpen)termRefreshJobs()
 termRenderTabs()
 termFinalizeCapture(tab,job.jobId)
 }else{
-termRecordJobFinish(tab,null,result)
+const replaced=termJobBlockAt(tab,result.jobId)
+termRecordJobFinish(tab,replaced&&replaced.superseded?replaced:null,result)
+if(replaced&&replaced.superseded){replaced.superseded=false;replaced.exitCode=result.exitCode;termInvalidateRender(tab);if(termState.jobsOpen)termRefreshJobs()}
 }
 if(tab.sessionId===termState.activeId)termUpdateStatusBar()
+}
+function termSupersedeActiveJob(tab){
+const job=tab&&tab.activeJob
+if(!job)return null
+tab.activeJob=null
+if(tab.continuation&&tab.continuation.jobId===job.jobId)tab.continuation=null
+bridgeCall("terminal.job_mark",[job.jobId,"superseded"]).catch(()=>{})
+termCloseJobOffset(tab,job.jobId,tab.buffer.length,null)
+const record=termJobBlockAt(tab,job.jobId)
+if(record)record.superseded=true
+termFinalizeCapture(tab,job.jobId)
+return job.jobId
 }
 function termHumanSize(n){
 if(n===null||n===undefined||isNaN(n))return ""
@@ -1033,12 +1047,13 @@ if(termState.followOutput)out.scrollTop=out.scrollHeight
 if(typeof termSuggest!=="undefined"&&termSuggest.open){if(termSuggest.forValue!==val||(focused&&selEnd!==val.length))termSuggestHide();else termSuggestPosition()}
 }
 function termJobBlockState(record){
+if(record.superseded)return "superseded"
 if(record.exitCode===null||record.exitCode===undefined)return record.endIdx===null?"running":"orphaned"
 return record.exitCode===0?"done":"failed"
 }
 function termJobBlockOpenHtml(record){
 const state=termJobBlockState(record)
-const exit=state==="running"?"running":state==="orphaned"?"no exit code":termExitLabel(record.exitCode)
+const exit=state==="running"?"running":state==="orphaned"?"no exit code":state==="superseded"?"replaced":termExitLabel(record.exitCode)
 const seconds=record.endedAt&&record.startedAt?Math.max(0,Math.round((record.endedAt-record.startedAt)/1000)):null
 const duration=seconds===null?"":(seconds<60?seconds+"s":Math.floor(seconds/60)+"m "+(seconds%60)+"s")
 const triage=state==="failed"?'<span class="term-job-block-ai" data-job-ai="'+termEscapeHtml(record.jobId)+'" title="Ask the AI why this failed">Why?</span>':""
@@ -1679,6 +1694,7 @@ const runTab=termFindTab(id)
 // Full terminal mode: the command is typed as is plus Enter, with no job markers (the program on screen would read them).
 if(runTab&&runTab.emulator)return bridgeCall("terminal.write",[id,text+"\r"]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
 const runJobId=termNewJobId()
+if(runTab)termSupersedeActiveJob(runTab)
 if(runTab)runTab.activeJob={jobId:runJobId,command:text,startIdx:runTab.buffer.length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
 if(runTab)termRecordJobStart(runTab,runTab.activeJob,(meta&&meta.source)||"snippet")
 if(runTab)termRecordJobOffset(runTab,runTab.activeJob)
@@ -2181,6 +2197,7 @@ const rows=termState.jobs||[]
 const filter=termState.jobsFilter
 if(filter==="running")return rows.filter((j)=>j.state==="running")
 if(filter==="failed")return rows.filter((j)=>j.state==="failed"||j.state==="killed"||j.state==="orphaned")
+if(filter==="superseded")return rows.filter((j)=>j.state==="superseded")
 if(filter==="session")return rows.filter((j)=>j.session_id===termState.activeId)
 return rows
 }
@@ -2200,8 +2217,9 @@ const prefix=job.label&&job.source==="batch"?job.label+"  |  ":""
 const summary=termCommandSummary(job.command)
 return termEscapeHtml(prefix+summary.first)+(summary.extra?'<span class="term-cmd-more terminal-job-expand" data-action="expand" title="Show the whole command">+'+summary.extra+(summary.extra===1?" line":" lines")+"</span>":"")
 }
+const TERM_JOB_STATE_LABEL={superseded:"Replaced"}
 function termJobRowHtml(job){
-const exitLabel=job.state==="running"?"running":termExitLabel(job.exit_code)||job.state
+const exitLabel=job.state==="running"?"running":termExitLabel(job.exit_code)||TERM_JOB_STATE_LABEL[job.state]||job.state
 const exitClass=job.state==="done"?"good":(job.state==="failed"||job.state==="killed")?"bad":""
 const duration=termJobDuration(job)
 const icon=TERM_JOB_SOURCE_ICON[job.source]||"command-line"
@@ -2731,6 +2749,7 @@ return
 }
 if(termIsClearCommand(val))termClearOutput()
 const listingCmd=termDetectListingCommand(val,tab.shellId)
+termSupersedeActiveJob(tab)
 const jobId=termNewJobId()
 tab.activeJob={jobId,command:val,startIdx:tab.buffer.length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
 tab.pendingCapture={command:val,jobId,kind:listingCmd?listingCmd.kind:null,long:listingCmd?listingCmd.long:false,startIdx:tab.buffer.length,lastLen:tab.buffer.length,quietTicks:0}
