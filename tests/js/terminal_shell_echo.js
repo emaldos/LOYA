@@ -87,41 +87,55 @@ const fx=JSON.parse(fs.readFileSync(file,"utf8"))
 const t=loadTerminal()
 const tab=newSession(t,fx.shell,fx.cols)
 let stepAt=0
-const seen={}
+let beforeClear=null
 fx.events.forEach((ev)=>{
 if(ev.out!==undefined){t.ctx.termAppend("s1",ev.out);return}
 const step=sc.steps[stepAt++]
 if(ev.control!==undefined){t.ctx.termSendControl(ev.control);return}
+if(!beforeClear&&t.ctx.termIsClearCommand(step.submit))beforeClear={buffer:tab.buffer,jobHistory:tab.jobHistory.slice(),listings:(tab.listings||[]).slice(),stepIndex:stepAt-1}
 const sent=submit(t,step)
 check(name+": "+JSON.stringify(step.submit)+" sends the recorded bytes",sent===ev.sent,JSON.stringify(sent)+" vs "+JSON.stringify(ev.sent))
 })
-const shown=plain(tab.buffer)
-check(name+": no marker text is ever shown",!/__LOYA_JOB__|__END__|printf '/.test(shown),JSON.stringify(shown.slice(shown.search(/__LOYA|printf '/)-80,shown.search(/__LOYA|printf '/)+80)))
-check(name+": no raw line-editing controls are left",!/[\x08]/.test(tab.buffer)&&!/\x1b\[\d*[CDG]/.test(tab.buffer))
+const clearAt=beforeClear?beforeClear.stepIndex:sc.steps.length
+const finalView={buffer:tab.buffer,jobHistory:tab.jobHistory,listings:tab.listings||[]}
+const view=beforeClear||finalView
+const shown=plain(view.buffer)
+for(const buffer of [view.buffer,tab.buffer]){
+const visibleText=plain(buffer)
+check(name+": no marker text is ever shown",!/__LOYA_JOB__|__END__|printf '/.test(visibleText),JSON.stringify(visibleText.slice(visibleText.search(/__LOYA|printf '/)-80,visibleText.search(/__LOYA|printf '/)+80)))
+check(name+": no raw line-editing controls are left",!/[\x08]/.test(buffer)&&!/\x1b\[\d*[CDG]/.test(buffer))
+}
 check(name+": no job is left running",tab.activeJob===null,tab.activeJob&&JSON.stringify(tab.activeJob.command))
-sc.steps.forEach((step)=>{
+if(beforeClear){
+const after=plain(tab.buffer)
+const earlier=sc.steps.slice(0,clearAt).filter((s)=>s.output).map((s)=>s.output)
+check(name+": the shell's clear empties the panel of everything before it",earlier.length>0&&earlier.every((output)=>after.indexOf(output)<0),JSON.stringify(after.slice(0,300)))
+check(name+": after the clear only the new prompt is left",after.trim().split("\n").length<=2,JSON.stringify(after))
+}
+sc.steps.forEach((step,index)=>{
 const jobId=step.closes||step.continues||step.jobId
 if(!jobId||step.expect===undefined)return
-const record=tab.jobHistory.find((j)=>j.jobId===jobId)
+const source=index<clearAt?view:finalView
+const record=source.jobHistory.find((j)=>j.jobId===jobId)
 check(name+": job "+jobId+" finished with exit "+step.expect,record&&record.exitCode===step.expect,record?String(record.exitCode):"no record")
 if(!record)return
-if(step.submit&&!step.continues){
-const head=plain(tab.buffer.slice(record.startIdx)).split("\n")[0]
+if(step.submit&&!step.continues&&index!==clearAt){
+const head=plain(source.buffer.slice(record.startIdx)).split("\n")[0]
 check(name+": job "+jobId+" block starts at the typed command",head===step.submit.split("\n")[0].replace(/\s*#.*$/,""),JSON.stringify(head))
 }
 if(step.output){
-const body=plain(tab.buffer.slice(record.startIdx,record.endIdx))
+const body=plain(source.buffer.slice(record.startIdx,record.endIdx))
 check(name+": job "+jobId+" output kept",body.indexOf(step.output)>=0,JSON.stringify(body.slice(0,300)))
 }
 if(step.listing){
-const listing=(tab.listings||[]).find((l)=>l.startIdx===record.startIdx)
+const listing=source.listings.find((l)=>l.startIdx===record.startIdx)
 check(name+": job "+jobId+" listing widget has exactly the files",listing&&JSON.stringify(listing.rows.map((r)=>r.name))===JSON.stringify(step.listing),listing?JSON.stringify(listing.rows.map((r)=>r.name)):"no listing")
-check(name+": job "+jobId+" listing widget does not swallow the next prompt",listing&&!/┌──|└─\$/.test(plain(tab.buffer.slice(listing.startIdx,listing.endIdx))),listing&&JSON.stringify(plain(tab.buffer.slice(listing.startIdx,listing.endIdx))))
+check(name+": job "+jobId+" listing widget does not swallow the next prompt",listing&&!/┌──|└─\$/.test(plain(source.buffer.slice(listing.startIdx,listing.endIdx))),listing&&JSON.stringify(plain(source.buffer.slice(listing.startIdx,listing.endIdx))))
 }
 })
-check(name+": only real listings become widgets (a rejected 'ls )' does not)",(tab.listings||[]).length===sc.steps.filter((s)=>s.listing).length,JSON.stringify((tab.listings||[]).map((l)=>l.rows.map((r)=>r.name))))
+check(name+": only real listings become widgets (a rejected 'ls )' does not)",view.listings.length===sc.steps.slice(0,clearAt).filter((s)=>s.listing).length,JSON.stringify(view.listings.map((l)=>l.rows.map((r)=>r.name))))
 const promptLines=shown.split("\n").filter((l)=>/^└─[$#] \S/.test(l))
-const typed=sc.steps.filter((s)=>s.submit&&!s.continues).map((s)=>s.submit.split("\n")[0].replace(/\s*#.*$/,""))
+const typed=sc.steps.slice(0,clearAt).filter((s)=>s.submit&&!s.continues).map((s)=>s.submit.split("\n")[0].replace(/\s*#.*$/,""))
 check(name+": every command shows once on its prompt line, clean",typed.every((cmd)=>promptLines.filter((l)=>l==="└─$ "+cmd).length===1),JSON.stringify(promptLines))
 }
 // "Clear output" right before a command wipes the prompt line from the panel: the rejected line still closes the job.
@@ -129,9 +143,12 @@ if(fs.existsSync(path.join(FIXTURES,"zsh_skel.json"))){
 const fx=JSON.parse(fs.readFileSync(path.join(FIXTURES,"zsh_skel.json"),"utf8"))
 const t=loadTerminal()
 const tab=newSession(t,fx.shell,fx.cols)
+let reachedClear=false
 fx.events.forEach((ev)=>{
+if(reachedClear)return
 if(ev.out!==undefined)t.ctx.termAppend("s1",ev.out)
 else if(ev.control!==undefined)t.ctx.termSendControl(ev.control)
+else if(t.ctx.termIsClearCommand(ev.submit))reachedClear=true
 else{if(ev.jobId==="jsyn04")t.ctx.termClearOutput();t.ctx.termNewJobId=()=>ev.jobId;t.ctx.termSubmitCommand(ev.submit)}
 })
 const record=tab.jobHistory.find((j)=>j.jobId==="jsyn04")
