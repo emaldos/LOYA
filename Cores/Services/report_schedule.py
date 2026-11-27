@@ -87,7 +87,7 @@ def _json(text):
         return o if isinstance(o,dict) else {}
     except (TypeError,ValueError):return {}
 def _open_reports(cur):
-    return [{"id":int(r[0]),"title":r[1] or "","status":r[2] or "draft","meta":_json(r[3])} for r in cur.execute("SELECT id,title,status,meta FROM Reports WHERE status IS NULL OR status<>'final' ORDER BY id")]
+    return [{"id":int(r[0]),"title":r[1] or "","status":r[2] or "draft","meta":_json(r[3])} for r in cur.execute("SELECT id,title,status,meta FROM Reports WHERE (status IS NULL OR status<>'final') AND (archived_at IS NULL OR archived_at='') ORDER BY id")]
 def overview(cur,now=None):
     """(next_deadline|None, overdue milestone count) across every report that is not final - for the dashboard card."""
     today=_today(now);best=None;overdue=0

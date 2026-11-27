@@ -25,6 +25,7 @@ Coverage, before and after S31:
 - Elements: 1 tool (`parameter_match`) that maps the element names an AI plans to write onto the elements that already exist, by meaning. Total: **126**. It uses the existing Parameter > Read permission.
 - Scan import (S11): 1 tool (`targets_import_scan`) that turns nmap, masscan, nuclei or ffuf output into targets. Total: **127**. It uses the existing Targets > Edit permission.
 - Loot (S13): 2 tools (`loot_list`, `loot_add`) for the credentials collected per target. Total: **129**. `loot_list` uses Targets > Read and hides every secret; `reveal=true` also needs Targets > Secrets. `loot_add` uses Targets > Edit. `recycle_list` now hides the secret of deleted loot too.
+- Archive (S50): 15 tools, three per area: `notes_archive`, `notes_unarchive`, `notes_archived_list`, and the same for `commands`, `reports`, `targets` and `chains`. Total: **144**. Archive and unarchive use the area's existing Edit permission (chains: Chain Diagrams > Edit), the archived lists its Read permission. `notes_list`, `commands_list`, `targets_list`, `reports_list` and `chains_list` leave archived items out unless `include_archived` is true, and AI search, completions and attached context never show them.
 - MCP resources: 0 → 3.
 - MCP prompts: 0 → 2.
 - User-facing features covered: about 45% → about 85%. The rest are operator-only by design.
@@ -76,6 +77,8 @@ Coverage, before and after S31:
 | Reports | Export as text (markdown/html/json/csv/sarif) | `report_export` | `reports_read` | yes |
 | Reports | Export to files (PDF/DOCX/XLSX), import, branding/themes | - | - | operator only (writes files to disk / file dialogs) |
 | Reports | AI report generation inside Reporting | - | - | operator only (has its own AI flow) |
+| Archive | Archive, unarchive and list archived notes, commands, reports, targets (optionally with their tied notes and reports) and chains; lists skip archived items unless `include_archived` | `notes_archive`, `notes_unarchive`, `notes_archived_list`, `commands_archive`, `commands_unarchive`, `commands_archived_list`, `reports_archive`, `reports_unarchive`, `reports_archived_list`, `targets_archive`, `targets_unarchive`, `targets_archived_list`, `chains_archive`, `chains_unarchive`, `chains_archived_list` | `notes_edit/read`, `commands_edit/read`, `reports_edit/read`, `targets_edit/read`, `chain_diagrams_edit`, `chains_read` | new (S50) |
+| Archive | Archive page bulk delete, profile archive, suggestion settings | - | - | operator only (bulk or destructive) |
 | Evidence | List / get (redacted) | `evidence_list`, `evidence_get` | `reports_read` | yes |
 | Evidence | Add text / image | `report_evidence_add_text`, `report_evidence_add_image` | `reports_add` | new |
 | Evidence | Recordings, delete | - | - | operator only |

@@ -33,6 +33,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:CveRecords` | CVE id, record data, dates, severity, score, KEV, EPSS, source | search text, watchlist hits, read and notified flags, feed state, fetch time |
 | `derived:...Targets.json#services` | port, protocol, service, version of each scanned service | target name, element values, status, engagement status, timestamps |
 | `doc:ai_sessions/*.json` | title, timestamps, message role and content | provider, anything else in a message |
+| `db:Notes`, `db:Commands`, `db:CommandsNotes`, `db:Playbooks`, `db:ChainGraphs`, `db:Reports` | rows that are not archived (the row filter skips a row with `archived_at` set) | `archived_at`, `archived_reason`, `last_used_at` |
 ## Inventory: main database
 | Source key | Decision | Why | Record types | Licenses | Notes |
 |---|---|---|---|---|---|
