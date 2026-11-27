@@ -227,6 +227,48 @@ const moreBtn=tagsWrap.querySelector(".notes-tag-more")
 if(moreBtn)moreBtn.addEventListener("click",()=>notesRenderViewerTagsState(tagsWrap,viewerTags,true))
 }
 }
+function notesRenderViewerTargets(note){
+const wrap=document.getElementById("notesViewerTargets")
+if(!wrap)return
+const list=note.targets||[]
+wrap.innerHTML=list.map((t)=>`<span class="notes-target-chip${t.status==="live"?" live":""}" title="Tied to the target ${notesEscapeHtml(t.name)}"><i class="icon icon-target"></i><span class="notes-target-chip-name">${notesEscapeHtml(t.name)}</span><button type="button" class="notes-target-chip-x" data-id="${notesEscapeHtml(t.id)}" title="Untie this target" aria-label="Untie ${notesEscapeHtml(t.name)}"><i class="icon icon-close"></i></button></span>`).join("")+'<button type="button" class="notes-target-add" id="notesViewerTargetAdd" title="Tie this note to targets of the active profile"><i class="icon icon-add"></i><span>Target</span></button>'
+wrap.querySelectorAll(".notes-target-chip-x").forEach((b)=>b.addEventListener("click",()=>notesSetNoteTargets(note,list.map((t)=>t.id).filter((id)=>id!==b.dataset.id))))
+wrap.querySelector("#notesViewerTargetAdd").addEventListener("click",(e)=>notesOpenTargetPicker(e.currentTarget,note))
+}
+function notesSetNoteTargets(note,ids){
+return bridgeCall("notes.set_targets",[note.id,ids]).then((targets)=>{
+note.targets=targets||[]
+if(notesState.selectedNote&&notesState.selectedNote.id===note.id)notesRenderViewerTargets(note)
+notesRefreshLists()
+}).catch((err)=>showToast(err&&err.message?err.message:"Could not tie the targets","error"))
+}
+function notesOpenTargetPicker(anchorEl,note){
+const pop=notesOpenPopover(anchorEl,280)
+pop.innerHTML='<div class="notes-popover-title">Tie to targets</div><input type="text" class="notes-popover-search" id="notesTargetSearch" placeholder="Search targets..." autocomplete="off"><div class="notes-popover-list" id="notesTargetList"></div>'
+const search=pop.querySelector("#notesTargetSearch")
+const list=pop.querySelector("#notesTargetList")
+bridgeCall("targets.targets").then((targets)=>{
+const all=targets||[]
+const render=()=>{
+if(!document.body.contains(list))return
+const chosen=(note.targets||[]).map((t)=>t.id)
+const q=search.value.trim().toLowerCase()
+list.innerHTML=all.length?"":'<div class="notes-popover-empty">No targets in the active profile yet.</div>'
+all.filter((t)=>!q||String(t.name||"").toLowerCase().includes(q)).forEach((t)=>{
+const on=chosen.includes(t.id)
+const row=document.createElement("button")
+row.type="button"
+row.className="notes-popover-item notes-popover-item-main"+(on?" active":"")
+row.innerHTML=`<span class="notes-popover-item-checkbox${on?" checked":""}">${on?"&#10003;":""}</span><span class="notes-popover-item-text">${notesEscapeHtml(t.name)}</span>`
+row.addEventListener("click",()=>notesSetNoteTargets(note,on?chosen.filter((id)=>id!==t.id):chosen.concat([t.id])).then(render))
+list.appendChild(row)
+})
+}
+search.addEventListener("input",render)
+render()
+}).catch((err)=>showToast(err&&err.message?err.message:"Could not load the targets","error"))
+search.focus()
+}
 function notesRenderViewer(note){
 notesState.selectedId=note.id
 notesState.selectedNote=note
@@ -239,6 +281,7 @@ notesUpdatePinButton(!!note.pinned)
 const tagsWrap=document.getElementById("notesViewerTags")
 const viewerTags=notesSplitTags(note.tags)
 notesRenderViewerTagsState(tagsWrap,viewerTags,false)
+notesRenderViewerTargets(note)
 const body=document.getElementById("notesViewerBody")
 notesFindClose()
 notesProSetHtml(body,note.content_html)
@@ -366,12 +409,12 @@ pos[n.id]={x:cx+r*Math.cos(a),y:cy+r*Math.sin(a)}
 const edgeLines=(data.edges||[]).map((e)=>{
 const a=pos[e.source],b=pos[e.target]
 if(!a||!b)return ""
-return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="notes-graph-edge"></line>`
+return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="notes-graph-edge${e.index?" notes-graph-edge-index":""}"></line>`
 }).join("")
 const nodeGroups=nodes.map((n)=>{
 const p=pos[n.id]
 const label=n.note_name.length>16?n.note_name.slice(0,15)+"…":n.note_name
-return `<g class="notes-graph-node" data-id="${n.id}"><circle cx="${p.x}" cy="${p.y}" r="9"></circle><text x="${p.x}" y="${p.y+22}" text-anchor="middle">${notesEscapeHtml(label)}</text></g>`
+return `<g class="notes-graph-node${n.index?" notes-graph-node-index":""}" data-id="${n.id}"><circle cx="${p.x}" cy="${p.y}" r="${n.index?11:9}"></circle><text x="${p.x}" y="${p.y+22}" text-anchor="middle">${notesEscapeHtml(label)}</text></g>`
 }).join("")
 wrap.innerHTML=`<svg viewBox="0 0 ${w} ${h}" class="notes-graph-svg">${edgeLines}${nodeGroups}</svg>`
 wrap.querySelectorAll(".notes-graph-node").forEach((g)=>{
@@ -1454,6 +1497,63 @@ const search=pop.querySelector("#notesLinkSearch")
 search.addEventListener("input",(e)=>renderItems(e.target.value))
 // Typing goes straight into the search; Enter links the first match.
 search.addEventListener("keydown",(e)=>{if(e.key==="Enter"){e.preventDefault();const first=list.querySelector(".notes-popover-item");if(first)first.click()}})
+search.focus()
+}
+const NOTES_INDEX_KINDS=[{id:"group",label:"Group"},{id:"tag",label:"Tag"},{id:"target",label:"Target"},{id:"notes",label:"Picked notes"}]
+function notesInsertIndexBlock(kind,value){
+const nameInput=document.getElementById("notesEditorName")
+return bridgeCall("notes.index_block",[kind,value,notesState.editId||null,nameInput?nameInput.value:""]).then((res)=>{
+const block=notesProFragment(res.html,"render").firstElementChild
+if(!block)return
+notesClosePopover()
+notesProInsertBlock(block,null)
+}).catch((err)=>showToast(err&&err.message?err.message:"Could not insert the index","error"))
+}
+function notesOpenIndexPicker(anchorEl){
+const pop=notesOpenPopover(anchorEl,320)
+pop.innerHTML=`<div class="notes-popover-title">Index of notes</div><div class="notes-index-kinds" role="tablist">${NOTES_INDEX_KINDS.map((k)=>`<button type="button" class="notes-index-kind" role="tab" data-kind="${k.id}">${k.label}</button>`).join("")}</div><input type="text" class="notes-popover-search" id="notesIndexSearch" placeholder="Search..." autocomplete="off"><div class="notes-popover-list" id="notesIndexList"></div><div class="notes-popover-actions hidden" id="notesIndexActions"><button type="button" class="notes-popover-confirm" id="notesIndexInsert">Insert index</button></div>`
+const search=pop.querySelector("#notesIndexSearch")
+const list=pop.querySelector("#notesIndexList")
+const actions=pop.querySelector("#notesIndexActions")
+const picked=[]
+let kind="group",options=[]
+const load={
+group:()=>Promise.resolve(notesGroupNames().map((g)=>({value:g,label:g}))),
+tag:()=>bridgeCall("notes.tags").then((tags)=>(tags||[]).map((t)=>({value:t.tag,label:t.tag,hint:String(t.count)}))),
+target:()=>bridgeCall("targets.targets").then((targets)=>(targets||[]).map((t)=>({value:t.id,label:t.name}))),
+notes:()=>Promise.resolve(notesState.notes.filter((n)=>n.id!==notesState.editId).map((n)=>({value:n.id,label:n.note_name,hint:n.group_name||""})))
+}
+const render=()=>{
+const q=search.value.trim().toLowerCase()
+list.innerHTML=""
+const rows=options.filter((o)=>!q||o.label.toLowerCase().includes(q)).slice(0,200)
+if(!rows.length){list.innerHTML='<div class="notes-popover-empty">Nothing to list here yet.</div>';return}
+rows.forEach((o)=>{
+const on=kind==="notes"&&picked.includes(o.value)
+const row=document.createElement("button")
+row.type="button"
+row.className="notes-popover-item notes-popover-item-main"+(on?" active":"")
+row.innerHTML=(kind==="notes"?`<span class="notes-popover-item-checkbox${on?" checked":""}">${on?"&#10003;":""}</span>`:"")+`<span class="notes-popover-item-text">${notesEscapeHtml(o.label)}</span>`+(o.hint?`<span class="notes-index-hint">${notesEscapeHtml(o.hint)}</span>`:"")
+row.addEventListener("click",()=>{
+if(kind!=="notes"){notesInsertIndexBlock(kind,o.value);return}
+const at=picked.indexOf(o.value)
+if(at>=0)picked.splice(at,1);else picked.push(o.value)
+render()
+})
+list.appendChild(row)
+})
+}
+const choose=(next)=>{
+kind=next
+pop.querySelectorAll(".notes-index-kind").forEach((b)=>b.classList.toggle("active",b.dataset.kind===kind))
+actions.classList.toggle("hidden",kind!=="notes")
+list.innerHTML='<div class="notes-popover-empty">Loading...</div>'
+load[kind]().then((rows)=>{if(kind===next){options=rows;render()}}).catch((err)=>{list.innerHTML=`<div class="notes-popover-empty">${notesEscapeHtml(err&&err.message?err.message:"Could not load the list")}</div>`})
+}
+pop.querySelectorAll(".notes-index-kind").forEach((b)=>b.addEventListener("click",()=>choose(b.dataset.kind)))
+pop.querySelector("#notesIndexInsert").addEventListener("click",()=>{if(!picked.length){showToast("Pick at least one note","error");return}notesInsertIndexBlock("notes",picked.slice())})
+search.addEventListener("input",render)
+choose("group")
 search.focus()
 }
 function notesAutoNameFromBody(){

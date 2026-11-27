@@ -61,6 +61,7 @@ const h=notesEdHost()
 const f=h&&h.features
 if(!f)return true
 const c=NotesEd.get(id)
+if(id==="ins.index"&&f.noteLinks===false)return false
 return !(f[id]===false||(c&&f["group:"+c.group]===false))
 }
 function notesEdPrefs(){return (typeof notesState!=="undefined"&&notesState.prefs)||{}}
@@ -414,6 +415,7 @@ const NOTES_ED_RUN={
 "ins.divider":()=>notesExec("insertHorizontalRule"),
 "ins.time":()=>notesProInsertTimestamp(),
 "ins.drawing":()=>notesProInsertSketch(),
+"ins.index":()=>notesOpenIndexPicker(notesEdAnchor("ins.index")),
 "callout.finding":(ctx,o)=>notesEdCallout("finding",ctx,o),
 "callout.vuln":(ctx,o)=>notesEdCallout("vuln",ctx,o),
 "callout.info":(ctx,o)=>notesEdCallout("info",ctx,o),
@@ -580,7 +582,7 @@ notesEdFit(bar)
 }
 function notesEdAllowedFor(bar){
 const f=bar.host&&bar.host.features
-return (id)=>{const c=NotesEd.get(id);return !f||!(f[id]===false||(c&&f["group:"+c.group]===false))}
+return (id)=>{const c=NotesEd.get(id);return !f||!(f[id]===false||(c&&f["group:"+c.group]===false)||(id==="ins.index"&&f.noteLinks===false))}
 }
 function notesEdRenderToolbar(){
 notesEdState.bars.forEach(notesEdRenderBar)

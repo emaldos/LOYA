@@ -1123,8 +1123,52 @@ notesProState.slash=null
 function notesProSlashAllowed(range){
 return !notesProInside(range,"pre,td,th,.cmd-card,figure,a")
 }
+function notesProLinkSpot(range){
+if(!range||!range.collapsed||!notesHostHas("noteLinks")||notesProInside(range,"pre,code,.cmd-card,figure,a,.note-index"))return null
+let node=range.startContainer,offset=range.startOffset
+if(node.nodeType!==3){const prev=node.childNodes[offset-1];if(!prev||prev.nodeType!==3)return null;node=prev;offset=prev.data.length}
+const hit=NotesPro.linkQuery(node.data.slice(0,offset))
+return hit?{node,offset,query:hit.query,length:hit.length}:null
+}
+function notesProLinkCheck(range){
+const spot=notesProLinkSpot(range)
+if(!spot)return false
+const seq=(notesProState.linkSeq||0)+1
+notesProState.linkSeq=seq
+const anchor=range.cloneRange()
+bridgeCall("ai.complete",[spot.query,["note"],8]).catch(()=>[]).then((rows)=>{
+if(notesProState.linkSeq!==seq)return
+const now=notesProLinkSpot(notesProSel())
+if(!now||now.query!==spot.query)return
+const items=NotesPro.linkItems(spot.query,rows,notesState.editId,notesState.notes)
+if(!items.length){notesProSlashClose();return}
+const prev=notesProState.slash
+notesProState.slash={mode:"link",items,index:prev&&prev.mode==="link"&&prev.query===spot.query?Math.min(prev.index,items.length-1):0,query:spot.query}
+notesProSlashRender(anchor)
+})
+return true
+}
+function notesProLinkInsert(item){
+const spot=notesProLinkSpot(notesProSel())
+if(!spot)return
+const close=NotesPro.linkCloseLength(spot.node.data.slice(spot.offset))
+const start=spot.offset-spot.length
+spot.node.deleteData(start,spot.length+close)
+const at=document.createRange()
+at.setStart(spot.node,start)
+at.collapse(true)
+const named=item.id==="create"?bridgeCall("notes.save",[null,item.noteName,document.getElementById("notesEditorGroup").value||"","<h1>"+NotesPro.escapeHtml(item.noteName)+"</h1>",[],""]).then((res)=>{notesRefreshLists();return res.id}):Promise.resolve(item.noteId)
+named.then((noteId)=>bridgeCall("notes.link_token",[noteId,item.noteName])).then((token)=>{
+const link=document.createElement("a")
+link.href="notelink:"+token
+link.textContent=item.noteName
+notesInsertNodeAtRange(link,at)
+if(item.id==="create")showToast("Created note \""+item.noteName+"\"")
+}).catch((err)=>{notesInsertNodeAtRange(document.createTextNode("[["+item.noteName+"]]"),at);showToast(err&&err.message?err.message:"Could not link the note","error")})
+}
 function notesProSlashCheck(){
 const range=notesProSel()
+if(range&&notesProLinkCheck(range))return
 if(!range||!range.collapsed||!notesProSlashAllowed(range)){notesProSlashClose();return}
 const line=notesProLineRange(range)
 const q=NotesPro.slashQuery(line.range.toString())
@@ -1221,6 +1265,7 @@ const item=st.items[index]
 notesProSlashClose()
 if(!item)return
 notesEditorBody().focus()
+if(st.mode==="link"){notesProLinkInsert(item);return}
 notesProDeleteLinePrefix()
 notesProRunAction(item.id)
 }
@@ -1344,6 +1389,7 @@ e.preventDefault()
 node.deleteData(off-1,2)
 notesProSetCaret(node,off-1)
 notesHostTouch()
+notesProSlashCheck()
 return true
 }
 if(e.key.length!==1)return false
@@ -1364,6 +1410,7 @@ const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r)
 else if(isText){node.insertData(off,d.open+d.close);notesProSetCaret(node,off+1)}
 else{const tn=document.createTextNode(d.open+d.close);range.insertNode(tn);notesProSetCaret(tn,1)}
 notesHostTouch()
+notesProSlashCheck()
 return true
 }
 function notesProKeydown(e){

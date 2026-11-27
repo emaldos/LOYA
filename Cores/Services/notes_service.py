@@ -4,6 +4,8 @@ from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import db_driver as _db_driver
 from Cores import note_refs as _note_refs
+from Cores import note_targets as _note_targets
+from Cores import target_profiles as _target_profiles
 from Cores import recycle_bin as _recycle_bin
 from Cores import settings_lock as _settings_lock
 from Cores.Theme import palettes as _palettes
@@ -857,8 +859,10 @@ def _delete_note(dbp,name):
                     _insert_cmd_history(cur,row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],row[8],"delete",now)
                     recycle_cmds.append({"id":row[0],"note_id":row[1],"note_name":row[2],"cmd_note_title":row[3],"category":row[4],"sub_category":row[5],"description":row[6],"tags":row[7],"command":row[8],"created_at":row[9] or "","updated_at":row[10] or "","command_type":row[11] or "other","noise_level":row[12] or "normal"})
             except Exception:pass
-            _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_NOTE,r[1] or "",{"note":{"id":nid,"note_name":r[1] or "","group_name":group_name or "","tags":note_tags,"content":content or "","created_at":created_at or "","updated_at":updated_at or ""},"commands":recycle_cmds},source="Notes",entity_key=str(nid),deleted_at=now,expires_at=_recycle_bin.expires_text())
+            target_links=_note_targets.links_of_note(cur,nid)
+            _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_NOTE,r[1] or "",{"note":{"id":nid,"note_name":r[1] or "","group_name":group_name or "","tags":note_tags,"content":content or "","created_at":created_at or "","updated_at":updated_at or ""},"commands":recycle_cmds,"targets":target_links},source="Notes",entity_key=str(nid),deleted_at=now,expires_at=_recycle_bin.expires_text())
             con.execute("DELETE FROM Commands WHERE note_id=?",(nid,))
+            _note_targets.remove_note(cur,nid)
             cur.execute("DELETE FROM Notes WHERE id=?",(nid,))
             con.commit()
             _unpin_note(nid)
@@ -897,17 +901,18 @@ def note_link_graph():
     dbp=_db_path()
     notes=_load_notes(dbp)
     ids={n["id"] for n in notes}
-    nodes=[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"]} for n in notes]
-    edges=[];seen=set()
+    nodes=[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"index":is_index_note(n.get("content",""))} for n in notes]
+    edges=[];seen=set();lookup=_note_lookup(notes)
     for n in notes:
-        content=n.get("content","") or ""
+        content=render_index_blocks(n.get("content","") or "",notes,n["id"],n["note_name"],dbp)
+        covered={hit["id"] for block in _INDEX_BLOCK_RX.findall(content) for hit in [_resolve_link(_decode_note_link_data(t),lookup) for t in re.findall(re.escape(_NOTE_LINK_ANCHOR)+r"([A-Za-z0-9_-]+)",block)] if hit}
         for m in re.finditer(re.escape(_NOTE_LINK_ANCHOR)+r"([A-Za-z0-9_-]+)",content):
-            data=_decode_note_link_data(m.group(1))
-            did=_note_refs.note_ref_id(data)
+            hit=_resolve_link(_decode_note_link_data(m.group(1)),lookup)
+            did=hit["id"] if hit else None
             if did is None or did not in ids or did==n["id"]:continue
             key=(n["id"],did)
             if key in seen:continue
-            seen.add(key);edges.append({"source":n["id"],"target":did})
+            seen.add(key);edges.append({"source":n["id"],"target":did,"index":did in covered})
     return {"nodes":nodes,"edges":edges}
 def group_summary_text(notes):
     names=[_norm(n.get("note_name","")) for n in (notes or []) if _norm(n.get("note_name",""))]
@@ -1203,6 +1208,49 @@ def target_terms(targets):
 def note_targets(note,terms):
     hay="\n".join([note.get("note_name",""),note.get("group_name",""),note.get("tags",""),_sb_text(note)]).lower()
     return [t["name"] for t in terms if any(x in hay for x in t["terms"])]
+def _profile_id(profile_id=None):return _norm(profile_id) or _target_profiles.active_profile_id()
+def profile_target_rows(profile_id=None):
+    data=_read_json(_target_profiles.profile_targets_json_path(_profile_id(profile_id)))
+    return [t for t in data if isinstance(t,dict) and _norm(t.get("id")) and _norm(t.get("name"))] if isinstance(data,list) else []
+def _target_brief(target):
+    return {"id":_norm(target.get("id")),"name":_norm(target.get("name")),"status":"live" if _kci(target.get("status"))=="live" else "not_used"}
+def note_target_map(profile_id=None,dbp=None):
+    with _common_db.connection(dbp or _db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        return _note_targets.target_ids_by_note(con.cursor(),_profile_id(profile_id))
+def note_target_list(note_id,profile_id=None,dbp=None):
+    pid=_profile_id(profile_id)
+    with _common_db.connection(dbp or _db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        ids=[link["target_id"] for link in _note_targets.links_of_note(con.cursor(),int(note_id)) if link["profile_id"]==pid]
+    by_id={_norm(t.get("id")):t for t in profile_target_rows(pid)}
+    return [_target_brief(by_id[i]) for i in ids if i in by_id]
+def set_note_targets(note_id,target_ids,profile_id=None,dbp=None):
+    pid=_profile_id(profile_id);dbp=dbp or _db_path()
+    try:nid=int(note_id)
+    except Exception:raise ValueError("Note not found.")
+    known={_norm(t.get("id")) for t in profile_target_rows(pid)}
+    wanted=[]
+    for tid in target_ids if isinstance(target_ids,(list,tuple)) else []:
+        tid=_norm(tid)
+        if not tid or tid in wanted:continue
+        if tid not in known:raise ValueError("That target is not in the active target profile.")
+        wanted.append(tid)
+    with _common_db.connection(dbp,timeout=5) as con:
+        _ensure_schema(con)
+        cur=con.cursor()
+        cur.execute("SELECT 1 FROM Notes WHERE id=?",(nid,))
+        if not cur.fetchone():raise ValueError("Note not found.")
+        _note_targets.replace_note_links(cur,nid,pid,wanted)
+        con.commit()
+    return note_target_list(nid,pid,dbp)
+def target_note_list(target_id,profile_id=None,dbp=None):
+    pid=_profile_id(profile_id);dbp=dbp or _db_path()
+    with _common_db.connection(dbp,timeout=5) as con:
+        _ensure_schema(con)
+        ids=_note_targets.note_ids_of_target(con.cursor(),pid,target_id)
+    by_id={int(n["id"]):n for n in _load_notes(dbp)}
+    return [{"id":by_id[i]["id"],"note_name":by_id[i]["note_name"],"group_name":by_id[i]["group_name"],"updated_label":_fmt_note_time(by_id[i]["updated_at"])} for i in ids if i in by_id]
 def recent_note_ids(live=None):
     out=[]
     for r in _load_notes_meta().get("recent",[]):
@@ -1250,13 +1298,14 @@ def set_groups_collapsed(group_names,collapsed):
     if collapsed:rows+=[_norm(g) or _NAV_UNGROUPED_KEY for g in group_names if _nav_group_key(g) in keys]
     _store_meta(meta,collapsed=rows)
     return collapsed_group_keys()
-def sidebar_data(dbp,targets=None):
+def sidebar_data(dbp,targets=None,target_links=None):
     notes=_load_notes(dbp)
     meta=_load_notes_meta()
     live={int(n["id"]) for n in notes}
     pinned=[i for i in pinned_order_ids() if i in live]
     pset=set(pinned)
     terms=target_terms(targets)
+    target_names={_norm(t.get("id")):_norm(t.get("name")) for t in (targets if isinstance(targets,(list,tuple)) else []) if isinstance(t,dict) and _norm(t.get("id")) and _norm(t.get("name"))}
     sig=json.dumps(terms,sort_keys=True)
     rows=[]
     for n in notes:
@@ -1264,6 +1313,8 @@ def sidebar_data(dbp,targets=None):
         row={"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_fmt_note_time(n["updated_at"]),"updated_ts":note_epoch_ms(n["updated_at"]),"created_ts":note_epoch_ms(n["created_at"]),"pinned":int(n["id"]) in pset}
         row.update(m)
         if terms:row["targets"]=_sb_cached(_SB_TEXT_CACHE,{"id":("t",n["id"]),"updated_at":n["updated_at"],"content":n["content"],"note_name":n["note_name"]+"\0"+n["group_name"]+"\0"+n.get("tags","")+"\0"+sig},lambda x:note_targets(n,terms))
+        linked=[target_names[t] for t in (target_links or {}).get(int(n["id"]),[]) if t in target_names]
+        if linked:row["linked_targets"]=linked
         rows.append(row)
     _sb_prune(_SB_META_CACHE,notes)
     live_text=live|{("t",i) for i in live}
@@ -1437,8 +1488,108 @@ def _note_ref_text_repl(m,lookup):
     n=lookup[1].get(_kci(name)) if name else None
     if not n:return f'<span class="note-ref note-ref-missing" title="Note not found: {html.escape(name)}">{m.group(0)}</span>'
     return f'<a href="#" class="note-link note-ref" data-note-id="{int(n["id"])}" title="Open note: {html.escape(n.get("note_name",""))}">{m.group(0)}</a>'
+_INDEX_BLOCK_RX=re.compile(r'<div\b(?=[^>]*\bclass="(?:[^"]*\s)?note-index(?:\s[^"]*)?")[^>]*>.*?</div>',re.I|re.S)
+_INDEX_RULE_RX=re.compile(r'\bdata-rule="([^"]*)"',re.I)
+def parse_index_rule(rule):
+    kind,_,value=html.unescape(str(rule or "")).partition(":")
+    kind=kind.strip().lower();value=value.strip()
+    if kind=="group":return {"kind":"group","value":_norm(value)}
+    if kind=="tag":return {"kind":"tag","value":_norm(value)} if _norm(value) else None
+    if kind=="target":
+        profile_id,_,target_id=value.partition("/")
+        return {"kind":"target","profile_id":profile_id.strip(),"target_id":target_id.strip()} if profile_id.strip() and target_id.strip() else None
+    if kind=="notes":
+        ids=[]
+        for part in value.split(","):
+            part=part.strip()
+            if part.isdigit() and int(part) not in ids:ids.append(int(part))
+        return {"kind":"notes","ids":ids}
+    return None
+def index_rule_text(rule):
+    if rule["kind"]=="target":return f'target:{rule["profile_id"]}/{rule["target_id"]}'
+    if rule["kind"]=="notes":return "notes:"+",".join(str(i) for i in rule["ids"])
+    return f'{rule["kind"]}:{rule["value"]}'
+def _index_group_match(group,value):
+    g=_kci(group);v=_kci(value)
+    return g==v or (v!="" and g.startswith(v+"/"))
+def index_rule_notes(rule,notes,self_id=None,self_name="",dbp=None):
+    pool=[n for n in notes or [] if not (self_id is not None and int(n["id"])==int(self_id)) and not (self_name and _kci(n.get("note_name",""))==_kci(self_name))]
+    if rule["kind"]=="notes":
+        by_id={int(n["id"]):n for n in pool}
+        return [by_id[i] for i in rule["ids"] if i in by_id]
+    if rule["kind"]=="group":hits=[n for n in pool if _index_group_match(n.get("group_name",""),rule["value"])]
+    elif rule["kind"]=="tag":hits=[n for n in pool if any(_kci(t)==_kci(rule["value"]) for t in _split_tags(n.get("tags","")))]
+    else:
+        with _common_db.connection(dbp or _db_path(),timeout=5) as con:
+            _ensure_schema(con)
+            ids=set(_note_targets.note_ids_of_target(con.cursor(),rule["profile_id"],rule["target_id"]))
+        hits=[n for n in pool if int(n["id"]) in ids]
+    return sorted(hits,key=lambda n:(_kci(n.get("note_name","")),int(n["id"])))
+def index_rule_label(rule):
+    if rule["kind"]=="group":return f'Notes in the group {rule["value"]}' if rule["value"] else "Ungrouped notes"
+    if rule["kind"]=="tag":return f'Notes tagged {rule["value"]}'
+    if rule["kind"]=="target":
+        hit=next((t for t in profile_target_rows(rule["profile_id"]) if _norm(t.get("id"))==rule["target_id"]),None)
+        return f'Notes tied to {_norm(hit.get("name"))}' if hit else "Notes tied to a target that no longer exists"
+    return "Picked notes"
+def render_index_block(rule_raw,notes,self_id=None,self_name="",dbp=None,editor=False):
+    rule=parse_index_rule(rule_raw)
+    lock=' contenteditable="false"' if editor else ""
+    if not rule:return f'<div class="note-index" data-rule="{html.escape(str(rule_raw or ""))}"{lock}><p class="note-index-title">Index rule not understood</p></div>'
+    hits=index_rule_notes(rule,notes,self_id,self_name,dbp)
+    items="".join(f'<li><a href="{_NOTE_LINK_ANCHOR}{_encode_note_link_data({"note_id":n["id"],"note_name":n["note_name"]})}">{html.escape(_norm(n["note_name"]))}</a></li>' for n in hits)
+    body=f'<ul class="note-index-list">{items}</ul>' if items else '<p class="note-index-empty">No notes match yet.</p>'
+    return f'<div class="note-index" data-rule="{html.escape(index_rule_text(rule))}"{lock}><p class="note-index-title">{html.escape(index_rule_label(rule))}</p>{body}</div>'
+def render_index_blocks(content,notes=None,self_id=None,self_name="",dbp=None,editor=False):
+    t=content or ""
+    if "note-index" not in t:return t
+    if notes is None:notes=_load_notes(dbp or _db_path())
+    def repl(m):
+        block=m.group(0)
+        found=_INDEX_RULE_RX.search(block[:block.find(">")+1])
+        return render_index_block(found.group(1) if found else "",notes,self_id,self_name,dbp,editor)
+    return _INDEX_BLOCK_RX.sub(repl,t)
+def is_index_note(content):return bool(_INDEX_BLOCK_RX.search(content or ""))
+def index_rule_for(kind,value,profile_id=None):
+    kind=_norm(kind).lower()
+    if kind=="group":return {"kind":"group","value":_norm(value if isinstance(value,str) else "")}
+    if kind=="tag":
+        tag=_norm(value if isinstance(value,str) else "")
+        if not tag:raise ValueError("Pick a tag for the index.")
+        return {"kind":"tag","value":tag}
+    if kind=="target":
+        pid=_profile_id(profile_id);want=_norm(value if isinstance(value,str) else "")
+        rows=profile_target_rows(pid)
+        hit=next((t for t in rows if _norm(t.get("id"))==want),None) or next((t for t in rows if _kci(t.get("name"))==_kci(want)),None)
+        if not hit:raise ValueError("That target is not in the active target profile.")
+        return {"kind":"target","profile_id":pid,"target_id":_norm(hit.get("id"))}
+    if kind=="notes":
+        ids=[]
+        for item in value if isinstance(value,(list,tuple)) else []:
+            try:nid=int(item)
+            except Exception:continue
+            if nid not in ids:ids.append(nid)
+        if not ids:raise ValueError("Pick at least one note for the index.")
+        return {"kind":"notes","ids":ids}
+    raise ValueError("An index lists a group, a tag, a target or picked notes.")
+def index_block_html(kind,value,self_id=None,self_name="",editor=True,dbp=None):
+    rule=index_rule_for(kind,value)
+    return {"rule":index_rule_text(rule),"html":render_index_block(index_rule_text(rule),_load_notes(dbp or _db_path()),self_id,self_name,dbp,editor)}
+def index_note_draft(kind,value,dbp=None):
+    rule=index_rule_for(kind,value)
+    if rule["kind"]=="group":label=rule["value"] or "Ungrouped"
+    elif rule["kind"]=="tag":label="#"+rule["value"]
+    elif rule["kind"]=="target":label=index_rule_label(rule).replace("Notes tied to ","",1)
+    else:label="Picked notes"
+    taken={_kci(n.get("note_name","")) for n in _load_notes(dbp or _db_path())}
+    base=f"Index: {label}"[:120];name=base;n=1
+    while _kci(name) in taken:
+        n+=1;name=f"{base} ({n})"
+    content=f'<div class="note-index" data-rule="{html.escape(index_rule_text(rule))}"></div><p><br></p>'
+    return {"note_name":name,"group_name":rule["value"] if rule["kind"]=="group" else "","content":content}
 def render_note_content(content,notes=None,note_name="",db_cmds=None):
     t=upgrade_legacy_content(content,note_name)
+    if notes is not None:t=render_index_blocks(t,notes,None,note_name)
     if db_cmds:t=ensure_db_cards(t,db_cmds)
     t=rewrite_legacy_image_paths(t)
     t=_CMD_CARD_A_RX.sub(lambda m:_cmd_card_html(m.group(1)),t)
@@ -1499,7 +1650,9 @@ def note_html_is_empty(content):
 def prepare_note_html(content,note_name="",dbp=None):
     """What a save stores: legacy commands upgraded and note links resolved to current ids."""
     t=upgrade_legacy_content(content,note_name)
-    if "notelink:" in t:t=normalize_note_links(t,_load_notes(dbp or _db_path()))
+    notes=_load_notes(dbp or _db_path()) if "notelink:" in t or "note-index" in t else None
+    if notes is not None:t=render_index_blocks(t,notes,None,note_name,dbp)
+    if "notelink:" in t:t=normalize_note_links(t,notes)
     return t
 def replace_saved_content(dbp,note_id,content):
     # Used after a new note's attachments are moved under its id: rewrite the row and its first history entry instead of saving twice.
@@ -1721,13 +1874,32 @@ def _markdown_to_html(text):
     for i,fence in enumerate(fences):
         html_out=html_out.replace(f"\x00FENCE{i}\x00",f"<pre>{html.escape(fence)}</pre>")
     return html_out
+_MD_WIKI_LINK_RX=re.compile(r"\[\[([^\s\[\]|](?:[^\[\]\n|]*[^\s\[\]|])?)(?:\|([^\[\]\n]+))?\]\]")
+def _md_wiki_link_html(match):
+    name=_norm(html.unescape(match.group(1)))
+    label=(match.group(2) or "").strip() or match.group(1)
+    return f'<a href="{_NOTE_LINK_ANCHOR}{_encode_note_link_data({"note_id":None,"note_name":name})}">{label}</a>'
 def _md_inline(s):
     s=html.escape(s or "")
-    s=re.sub(r"`([^`]+)`",r"<code>\1</code>",s)
+    stash=[]
+    def keep(fragment):
+        stash.append(fragment)
+        return f"\x01{len(stash)-1}\x01"
+    s=re.sub(r"`([^`]+)`",lambda m:keep(f"<code>{m.group(1)}</code>"),s.replace("\x01",""))
+    s=_MD_WIKI_LINK_RX.sub(lambda m:keep(_md_wiki_link_html(m)),s)
     s=re.sub(r"\*\*([^*]+)\*\*|__([^_]+)__",lambda m:f"<b>{m.group(1) or m.group(2)}</b>",s)
     s=re.sub(r"\*([^*]+)\*|(?<![A-Za-z0-9_])_([^_]+)_(?![A-Za-z0-9_])",lambda m:f"<i>{m.group(1) or m.group(2)}</i>",s)
     s=re.sub(r"\[([^\]]+)\]\(([^)]+)\)",r'<a href="\2">\1</a>',s)
-    return s
+    return re.sub(r"\x01(\d+)\x01",lambda m:stash[int(m.group(1))],s)
+_NOTE_LINK_ANCHOR_HTML_RX=re.compile(r'<a\b[^>]*\bhref="notelink:([A-Za-z0-9_-]+)"[^>]*>(.*?)</a>',re.I|re.S)
+def note_links_to_wiki(content):
+    def repl(m):
+        shown=re.sub(r"[\[\]|]","",_norm(html.unescape(re.sub(r"<[^>]+>","",m.group(2)))))
+        name=re.sub(r"[\[\]|]","",_norm(_note_refs.note_ref_name(_decode_note_link_data(m.group(1)))))
+        if not name and not shown:return ""
+        if not name or _kci(name)==_kci(shown):return html.escape(f"[[{shown or name}]]",quote=False)
+        return html.escape(f"[[{name}|{shown}]]" if shown else f"[[{name}]]",quote=False)
+    return _NOTE_LINK_ANCHOR_HTML_RX.sub(repl,content or "")
 def legacy_cblocks_to_cards(content,note_name=""):
     # One converter for import and for the editor/viewer: upgrade_legacy_content (also handles the old command tables and cmdedit: anchors).
     return upgrade_legacy_content(content,note_name)
@@ -1756,6 +1928,7 @@ class NotesExport:
             w=csv.DictWriter(f,fieldnames=_NOTE_EXPORT_FIELDS);w.writeheader()
             for r in (rows or []):w.writerow({k:r.get(k,"") for k in _NOTE_EXPORT_FIELDS})
     def export_markdown_zip(self,out_path,rows):
+        notes=None
         with zipfile.ZipFile(out_path,"w",zipfile.ZIP_DEFLATED) as zf:
             used=set()
             for r in (rows or []):
@@ -1767,7 +1940,11 @@ class NotesExport:
                 used.add(fname)
                 group=_norm(r.get("group_name",""))
                 header=f"# {name}\n\n"+(f"_Group: {group}_\n\n" if group else "")
-                zf.writestr(f"{fname}.md",header+_strip_html(r.get("content","") or ""))
+                content=r.get("content","") or ""
+                if "note-index" in content:
+                    if notes is None:notes=_load_notes(_db_path())
+                    content=render_index_blocks(content,notes,r.get("id"),name)
+                zf.writestr(f"{fname}.md",header+_strip_html(note_links_to_wiki(content)))
     def parse_markdown_folder(self,folder):
         out=[]
         if not folder or not os.path.isdir(folder):return out
