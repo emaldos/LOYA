@@ -162,7 +162,7 @@ eq("san: obfuscated javascript href removed",P.sanAttr("a","href"," java\tscript
 eq("san: data href removed",P.sanAttr("a","href","data:text/html,<script>","render"),null)
 eq("san: http / mailto / notelink / cmd hrefs kept",["https://a.b","mailto:a@b.c","notelink:abc","cmd:edit:abc","#"].map((h)=>P.sanAttr("a","href",h,"render")),["https://a.b","mailto:a@b.c","notelink:abc","cmd:edit:abc","#"])
 eq("san: href only on anchors",P.sanAttr("div","href","https://a.b","render"),null)
-eq("san: img src schemes",["file:///d/a.png","https://a/b.png","cmdcard:tok","javascript:x","data:image/svg+xml;base64,AAAA","data:text/html;base64,AAAA"].map((v)=>P.sanAttr("img","src",v,"render")),["file:///d/a.png","https://a/b.png","cmdcard:tok",null,null,null])
+eq("san: img src schemes",["file:///D:/a.png","https://a/b.png","cmdcard:tok","javascript:x","data:image/svg+xml;base64,AAAA","data:text/html;base64,AAAA"].map((v)=>P.sanAttr("img","src",v,"render")),["file:///D:/a.png","https://a/b.png","cmdcard:tok",null,null,null])
 eq("san: png data image kept",P.sanAttr("img","src","data:image/png;base64,iVBORw0KGgo=","render"),"data:image/png;base64,iVBORw0KGgo=")
 eq("san: src only on images",P.sanAttr("div","src","https://a/b","render"),null)
 eq("san: style keeps colours and sizes",P.sanStyle("color:#f00; font-size:14px;width:320px"),"color:#f00;font-size:14px;width:320px")

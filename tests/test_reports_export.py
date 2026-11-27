@@ -9,7 +9,7 @@ from Cores.Services import report_export_pdf as rpdf
 from Cores.Services import report_xlsx
 PDFTOTEXT=shutil.which("pdftotext")
 def pdf_text(path):
-    return subprocess.run([PDFTOTEXT,"-layout",path,"-"],capture_output=True,timeout=60).stdout.decode("utf-8","replace")
+    return subprocess.run([PDFTOTEXT,"-layout","-enc","UTF-8",path,"-"],capture_output=True,timeout=60).stdout.decode("utf-8","replace")
 class TempDirCase(unittest.TestCase):
     def setUp(self):self.tmp=tempfile.mkdtemp(prefix="loya_rx_")
     def tearDown(self):shutil.rmtree(self.tmp,ignore_errors=True)

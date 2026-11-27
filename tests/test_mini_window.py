@@ -103,6 +103,20 @@ class MiniSettingsFileTests(unittest.TestCase):
         for t in ts:t.join()
         self.assertTrue(all(res))
         self.assertEqual(set(),{n for n in os.listdir(self.dir) if n.endswith(".tmp")})
+    def test_a_replace_refused_for_a_moment_is_retried_on_windows(self):
+        from unittest import mock
+        from Cores import settings_lock
+        real_replace=os.replace
+        refusals=[]
+        def busy_then_free(source,destination):
+            if len(refusals)<2:
+                refusals.append(destination);raise PermissionError(13,"Access is denied")
+            real_replace(source,destination)
+        target=qs._quick_space_path()
+        with mock.patch.object(settings_lock.os,"replace",busy_then_free),mock.patch.object(settings_lock.time,"sleep",lambda seconds:None):
+            written=settings_lock.write_json(target,{"html":"kept"})
+        self.assertEqual(os.name=="nt",written,"Windows retries a briefly refused replace; POSIX never sees this error from a rename")
+        self.assertEqual(set(),{n for n in os.listdir(os.path.dirname(target)) if n.endswith(".tmp")})
 class SchemaMtimeTests(unittest.TestCase):
     def setUp(self):self.iso=IsolatedData();self.iso.start()
     def tearDown(self):self.iso.stop()

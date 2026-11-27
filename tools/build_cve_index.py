@@ -168,7 +168,9 @@ def main(argv=None):
     if batch:X.insert_rows(con,batch)
     con.commit()
     log(f"  {n} records in {time.time()-t0:.0f}s")
-    if n<MIN_RECORDS:raise SystemExit(f"only {n} records were read - refusing to publish a truncated index")
+    if n<MIN_RECORDS:
+        con.close()
+        raise SystemExit(f"only {n} records were read - refusing to publish a truncated index")
     if delta is not None and not a.no_delta and not a.offline:
         dpath=os.path.join(work,delta["name"])
         log(f"applying the newest hourly delta ({delta['name']})")

@@ -206,6 +206,38 @@ class EncryptedRestoreTests(Case):
         ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin=EPIN, current_pin=NEW_PIN)
         self.assertTrue(ok, msg)
         self.assertIn(("terminal_command", "live-only"), self.events())
+@unittest.skipUnless(db_driver.has_sqlcipher(), "sqlcipher3 not installed")
+class SecondSpellingOfDataDirTests(Case):
+    def second_spelling(self):
+        if os.name == "nt":
+            import ctypes
+            buffer = ctypes.create_unicode_buffer(32768)
+            length = ctypes.windll.kernel32.GetShortPathNameW(self.dir, buffer, len(buffer))
+            for spelling in ((buffer.value if length else ""), os.path.realpath(self.dir)):
+                if spelling and os.path.normcase(spelling) != os.path.normcase(self.dir):
+                    return spelling
+            self.skipTest("this volume has no 8.3 short name for the scratch folder")
+        link = self.dir.rstrip(os.sep) + "-link"
+        os.symlink(self.dir, link)
+        self.addCleanup(os.remove, link)
+        return link
+    def test_encrypted_backup_and_restore_when_data_dir_is_spelled_differently(self):
+        ok, msg = sec.set_encryption(True, new_pin=EPIN)
+        self.assertTrue(ok, msg)
+        spelling = self.second_spelling()
+        isolated_data_dir = common_db.data_dir
+        common_db.data_dir = lambda: spelling
+        try:
+            self.assertTrue(backup_restore._is_live(None), "the same folder under another spelling is still this installation")
+            out = backup_restore.create_data_backup(out_dir=self.bk)
+            self.assertEqual("pin", backup_restore.backup_needs_pin(out)["protect"])
+            with common_db.connection() as con:
+                con.execute("DELETE FROM Notes")
+            ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin=EPIN)
+            self.assertTrue(ok, msg)
+            self.assertEqual(1, self.notes())
+        finally:
+            common_db.data_dir = isolated_data_dir
 
 
 if __name__ == "__main__":

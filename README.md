@@ -568,7 +568,7 @@ The regression suites are pure logic: no GUI, no running app and no venv require
 
 ```bash
 python -m unittest discover -s tests -p "test_*.py"
-node tests/js/run.js
+node tests/js/run_all.js
 ```
 
 <details>
