@@ -212,6 +212,11 @@ function fiNormalizeCommandRow(row){
 const r=row||{}
 return {id:r.id===undefined?null:r.id,src:String(r.src||""),title:String(r.title||r.cmd_note_title||r.name||""),command:String(r.command||""),category:String(r.category||"")}
 }
+function fiCommandPreviewHtml(command){
+const lines=String(command||"").replace(/\r\n?/g,"\n").replace(/\s+$/,"").split("\n")
+const extra=lines.length-1
+return flowEscape(lines[0].slice(0,160))+(extra?'<span class="fi-picker-more">+'+extra+(extra===1?" line":" lines")+"</span>":"")
+}
 function fiFilterCommands(rows,query,limit){
 const words=String(query||"").toLowerCase().split(/\s+/).filter(Boolean)
 const out=[]
@@ -913,7 +918,7 @@ const list=overlay.querySelector(".fi-picker-list")
 const search=overlay.querySelector(".fi-picker-search")
 const paint=()=>{
 picker.shown=fiFilterCommands(picker.rows,search.value,60)
-list.innerHTML=picker.shown.length?picker.shown.map((r,i)=>'<button type="button" class="fi-picker-item" data-pick="'+i+'"><span class="fi-picker-title">'+flowEscape(r.title||"(untitled)")+(r.category?'<span class="fi-picker-cat">'+flowEscape(r.category)+"</span>":"")+'</span><span class="fi-picker-cmd fi-mono">'+flowEscape(r.command.split("\n")[0].slice(0,160))+"</span></button>").join(""):'<div class="fi-empty">'+(picker.rows.length?"No commands match.":"No saved commands yet - add some on the Commands page, or type one instead.")+"</div>"
+list.innerHTML=picker.shown.length?picker.shown.map((r,i)=>'<button type="button" class="fi-picker-item" data-pick="'+i+'"><span class="fi-picker-title">'+flowEscape(r.title||"(untitled)")+(r.category?'<span class="fi-picker-cat">'+flowEscape(r.category)+"</span>":"")+'</span><span class="fi-picker-cmd fi-mono">'+fiCommandPreviewHtml(r.command)+"</span></button>").join(""):'<div class="fi-empty">'+(picker.rows.length?"No commands match.":"No saved commands yet - add some on the Commands page, or type one instead.")+"</div>"
 }
 search.addEventListener("input",paint)
 overlay.addEventListener("click",(e)=>{
@@ -1093,4 +1098,4 @@ if(root.parentNode)root.parentNode.removeChild(root)
 }
 return {show:show,refresh:refresh,setIssues:setIssues,setRun:setRun,setTab:setTab,tab:()=>st.tab,flush:()=>commit(),current:()=>st.id,destroy:destroy,el:root}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={FI_COMMIT_MS,FI_LIMITS,fiClone,fiGet,fiSet,fiMove,fiClamp,fiNodePorts,fiCommandInfo,fiCommandChipsHtml,fiLineCount,fiLineNumbers,fiByteLength,fiCodeStats,fiEditKey,fiApplyEdit,fiBranchNameError,fiUniqueName,fiBranchesFromCode,fiNormalizeCommandRow,fiFilterCommands,fiNodeIssues,fiIssuesHtml,fiTypeLabel,fiCommandFormHtml,fiScriptFormHtml,fiCondHtml,fiTestHtml,fiDecisionFormHtml,fiParseFormHtml,fiOutputFormHtml,fiLegacyBodyHtml,fiParamsHtml,fiSettingsHtml,fiFormHtml,fiHeadHtml,fiTabsHtml,fiTypeInfo,fiPortTone,fiGenericSpec,fiIsSettingField,FI_TABS,FI_SETTING_KEYS,flowInspectorCreate}
+if(typeof module!=="undefined"&&module.exports)module.exports={FI_COMMIT_MS,FI_LIMITS,fiClone,fiGet,fiSet,fiMove,fiClamp,fiNodePorts,fiCommandInfo,fiCommandChipsHtml,fiLineCount,fiLineNumbers,fiByteLength,fiCodeStats,fiEditKey,fiApplyEdit,fiBranchNameError,fiUniqueName,fiBranchesFromCode,fiNormalizeCommandRow,fiFilterCommands,fiCommandPreviewHtml,fiNodeIssues,fiIssuesHtml,fiTypeLabel,fiCommandFormHtml,fiScriptFormHtml,fiCondHtml,fiTestHtml,fiDecisionFormHtml,fiParseFormHtml,fiOutputFormHtml,fiLegacyBodyHtml,fiParamsHtml,fiSettingsHtml,fiFormHtml,fiHeadHtml,fiTabsHtml,fiTypeInfo,fiPortTone,fiGenericSpec,fiIsSettingField,FI_TABS,FI_SETTING_KEYS,flowInspectorCreate}

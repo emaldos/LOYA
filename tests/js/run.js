@@ -434,7 +434,7 @@ const replies=[
 ["an angle prompt marker is stripped","```\n> whoami\n```","whoami"],
 ["a leading comment is skipped","```bash\n# scan the host first\nnmap -p- 10.0.0.5\n```","nmap -p- 10.0.0.5"],
 ["a double-slash comment is skipped","```\n// try this\ncurl http://a/b\n```","curl http://a/b"],
-["only the first command of a block is taken","```\ncd /tmp\nls\n```","cd /tmp"],
+["a multi line block is kept whole","```\ncd /tmp\nls\n```","cd /tmp\nls"],
 ["blank lines inside a block are ignored","```\n\n\nid\n```","id"],
 ["an unfenced reply is refused rather than staging prose","Run whoami to check.",""],
 ["a bare command with no fence is also refused","whoami",""],
@@ -447,10 +447,11 @@ const got=aiModule.termExtractCommand(reply)
 check("suggestion parse - "+name,got===expected.trim(),JSON.stringify(got))
 }
 check("crlf fences parse the same as lf",aiModule.termExtractCommand("```bash\r\nid\r\n```")==="id")
-const blockModule=new Function("termEscapeHtml","termExitLabel",
+const summaryModule=new Function("termEscapeHtml",slice(terminalSource,"function termCommandSummary(","function termHistoryCanRecall")+";return{termCommandSummary,termCommandSummaryHtml}")(escapeHtml)
+const blockModule=new Function("termEscapeHtml","termExitLabel","termCommandSummaryHtml",
 slice(terminalSource,"function termJobBlockState","const TERM_JOB_BLOCK_CLOSE")+
 ";return{termJobBlockState,termJobBlockOpenHtml}")
-(escapeHtml,(code)=>code===0?"exit 0":"exit "+code)
+(escapeHtml,(code)=>code===0?"exit 0":"exit "+code,summaryModule.termCommandSummaryHtml)
 function record(exitCode,endIdx){
 return {jobId:"j1",command:"nmap -sV host",exitCode:exitCode,endIdx:endIdx===undefined?10:endIdx,startIdx:0,folded:false,startedAt:0,endedAt:1000}
 }

@@ -65,7 +65,7 @@ class ChainRunnerTests(unittest.TestCase):
         started=terminal.start_chain(self.shell,[{"command":"echo one","label":"First step"},{"command":"echo two"}])
         status=wait_for_chain(started["chain_id"])
         self.assertEqual("First step",status["steps"][0]["label"])
-        self.assertEqual("echo",status["steps"][1]["label"])
+        self.assertEqual("echo two",status["steps"][1]["label"])
     def test_blank_commands_are_dropped(self):
         started=terminal.start_chain(self.shell,[{"command":"  "},{"command":"echo one"},"not a dict",None])
         status=wait_for_chain(started["chain_id"])

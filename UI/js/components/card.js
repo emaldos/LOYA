@@ -93,7 +93,7 @@ const rows=items.map((it)=>{
 const failed=/failed|interrupted|lost/.test(it.action||"")
 const body=`<span class="dash-feed-dot dash-feed-${dashEsc(it.kind)}${failed?" bad":""}">${dashIcon(DASH_FEED_ICONS[it.kind]||"info")}</span><span class="dash-feed-text"><span class="dash-feed-title">${dashEsc(it.title)}</span><span class="dash-feed-meta">${dashEsc((it.kind==="job"?"Job":it.kind==="note"?"Note":it.kind==="target"?"Target":"Command")+" "+(it.action||""))}</span></span><span class="dash-feed-time">${dashEsc(it.relative)}</span>`
 if(it.deleted)return `<li class="dash-feed-item deleted">${body}</li>`
-return `<li class="dash-feed-item"><button type="button" class="dash-feed-btn" data-act="feed-open" data-kind="${dashEsc(it.kind)}" data-id="${dashEsc(it.ref_id)}" data-src="${dashEsc(it.ref_src)}">${body}</button></li>`
+return `<li class="dash-feed-item"><button type="button" class="dash-feed-btn"${it.detail?` title="${dashEsc(it.detail)}"`:""} data-act="feed-open" data-kind="${dashEsc(it.kind)}" data-id="${dashEsc(it.ref_id)}" data-src="${dashEsc(it.ref_src)}">${body}</button></li>`
 }).join("")
 return `<ol class="dash-feed">${rows}</ol>`
 }

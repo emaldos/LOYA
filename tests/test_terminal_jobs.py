@@ -11,7 +11,7 @@ class JobRegistryTests(unittest.TestCase):
         terminal.start_job("j1","s1","nmap -sV 10.0.0.1","snippet")
         running=terminal.get_job("j1")
         self.assertEqual("running",running["state"])
-        self.assertEqual("nmap",running["label"])
+        self.assertEqual("nmap -sV 10.0.0.1",running["label"])
         self.assertEqual("snippet",running["source"])
         self.assertIsNone(running["exit_code"])
         done=terminal.finish_job("j1",0,"/home/me",2048)

@@ -142,6 +142,7 @@
 .fi-picker-title{display:flex;align-items:baseline;gap:8px;font-size:12.5px;font-weight:600}
 .fi-picker-cat{font-size:11px;font-weight:400;color:var(--text-dim)}
 .fi-picker-cmd{font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fi-picker-more{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;border:1px solid var(--glass-border);font-size:9.5px;font-weight:700;line-height:15px;vertical-align:1px}
 
 /* ---- Run panel ---- */
 .flow-run{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;box-sizing:border-box;color:var(--text);font-size:12.5px;-webkit-user-select:none;user-select:none}
