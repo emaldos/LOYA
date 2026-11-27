@@ -6,7 +6,7 @@
 .titlebar-live-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-theme="light"] .titlebar-live{border-color:rgba(30,158,86,0.55);background:rgba(30,158,86,0.10)}
 [data-theme="light"] .titlebar-live-dot{background:#1e9e56}
-.live-target-card{position:fixed;z-index:120;width:min(640px,94vw);max-height:min(560px,78vh);display:flex;flex-direction:column;padding:12px;gap:10px;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg)}
+.live-target-card{position:fixed;z-index:120;width:min(640px,calc(94vw*var(--ui-vu)));max-height:min(560px,calc(78vh*var(--ui-vu)));display:flex;flex-direction:column;padding:12px;gap:10px;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg)}
 .live-card-head{display:flex;align-items:center;gap:10px}
 .live-card-dot{width:10px;height:10px;flex:0 0 auto;border-radius:50%;background:#2ecc71;box-shadow:0 0 0 4px rgba(46,204,113,0.2)}
 .live-card-title{flex:1;min-width:0}

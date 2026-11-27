@@ -1,3 +1,6 @@
+function sidePanelScreenToCss(value){
+return typeof uiZoomFromScreen==="function"?uiZoomFromScreen(value):value
+}
 function initSidePanelResize(opts){
 const handle=opts.handle
 const panel=opts.panel
@@ -24,7 +27,7 @@ e.preventDefault()
 })
 window.addEventListener("mousemove",(e)=>{
 if(!resizing)return
-const delta=((axis==="y"?e.screenY:e.screenX)-anchor)*sign
+const delta=sidePanelScreenToCss(((axis==="y"?e.screenY:e.screenX)-anchor)*sign)
 const size=Math.max(min,Math.min(max,base+delta))
 panel.style[axis==="y"?"height":"width"]=size+"px"
 })

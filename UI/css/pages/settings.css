@@ -104,7 +104,7 @@
 .set-ie-modal-actions{display:flex;justify-content:flex-end;gap:8px}
 .set-ie-modal-actions button{padding:8px 16px;border-radius:8px;font-size:12px;cursor:pointer;border:1px solid var(--glass-border);background:transparent;color:var(--text)}
 .set-ie-modal-actions .set-ie-confirm{border-color:var(--accent-a);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));font-weight:700}
-.set-report-modal{width:460px;max-height:82vh;overflow:auto}
+.set-report-modal{width:460px;max-height:calc(82vh*var(--ui-vu));overflow:auto}
 .set-report-picker-actions{display:flex;gap:8px;margin-bottom:4px}
 .set-report-picker-actions button{padding:4px 10px;border-radius:7px;font-size:10px;cursor:pointer;border:1px solid var(--glass-border);background:transparent;color:var(--text-dim)}
 .set-report-picker-actions button:hover{border-color:var(--accent-a);color:var(--text)}
@@ -118,7 +118,7 @@
 .set-report-logo-row span{font-size:11px;color:var(--text-dim)}
 .set-ie-back{align-self:flex-start;padding:4px 0;border:none;background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;font-weight:600}
 .set-ie-back:hover{color:var(--accent-a)}
-.set-popover{position:fixed;z-index:80;width:420px;max-height:80vh;padding:16px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.set-popover{position:fixed;z-index:80;width:420px;max-height:calc(80vh*var(--ui-vu));padding:16px;display:flex;flex-direction:column;gap:10px;overflow:auto}
 .set-popover-title{font-size:13px;font-weight:700;color:var(--text)}
 .set-popover-field{display:flex;flex-direction:column;gap:4px}
 .set-popover-field label{font-size:11px;color:var(--text-dim)}

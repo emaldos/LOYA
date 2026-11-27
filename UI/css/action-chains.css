@@ -18,7 +18,7 @@
 /* Hosts */
 .ac-runs-overlay{position:absolute;right:10px;bottom:62px;z-index:30;display:flex;flex-direction:column;gap:8px;width:min(460px,calc(100% - 20px));max-height:calc(100% - 140px);pointer-events:none}
 .ac-runs-overlay>.ac-run{pointer-events:auto}
-.ac-runs-dock{position:fixed;right:24px;bottom:96px;z-index:70;display:flex;flex-direction:column;gap:8px;width:min(460px,calc(100vw - 48px));max-height:60vh}
+.ac-runs-dock{position:fixed;right:24px;bottom:96px;z-index:70;display:flex;flex-direction:column;gap:8px;width:min(460px,calc(100vw*var(--ui-vu) - 48px));max-height:calc(60vh*var(--ui-vu))}
 .ac-runs-dock:empty,.ac-runs-overlay:empty{display:none}
 #cmdsChainRunHost:empty{display:none}
 #cmdsChainRunHost{margin:0 0 10px}

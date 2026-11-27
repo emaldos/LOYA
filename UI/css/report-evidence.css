@@ -1,9 +1,9 @@
 /* Reporting evidence: picker, manager, auto-generate wizard, and the terminal's "Save for report" / recording affordances. */
 body.rpt-ev-open .ui-select-popover{z-index:160}
 .rpt-ev-overlay{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,0.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-.rpt-ev-modal{position:relative;display:flex;flex-direction:column;width:min(560px,94vw);max-height:90vh;min-height:0;color:var(--text);font-family:var(--font-ui);font-size:12px;overflow:hidden}
-.rpt-ev-modal-narrow{width:min(560px,94vw)}
-.rpt-ev-modal-wide{width:min(1120px,95vw);height:min(780px,90vh)}
+.rpt-ev-modal{position:relative;display:flex;flex-direction:column;width:min(560px,calc(94vw*var(--ui-vu)));max-height:calc(90vh*var(--ui-vu));min-height:0;color:var(--text);font-family:var(--font-ui);font-size:12px;overflow:hidden}
+.rpt-ev-modal-narrow{width:min(560px,calc(94vw*var(--ui-vu)))}
+.rpt-ev-modal-wide{width:min(1120px,calc(95vw*var(--ui-vu)));height:min(780px,calc(90vh*var(--ui-vu)))}
 .rpt-ev-head{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
 .rpt-ev-title{flex:1;min-width:0;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rpt-ev-body{flex:1 1 auto;min-height:0;overflow:auto;padding:0 16px}
