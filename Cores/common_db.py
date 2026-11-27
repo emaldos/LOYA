@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
-DB_SCHEMA_VERSION=18
+DB_SCHEMA_VERSION=20
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -262,6 +262,14 @@ def _create_storage_tables(cur):
     for sql in _STORAGE_TABLES:
         try:cur.execute(sql)
         except Exception:pass
+_NOTE_TARGET_TABLES=(
+    "CREATE TABLE IF NOT EXISTS NoteTargets(note_id INTEGER NOT NULL,profile_id TEXT NOT NULL,target_id TEXT NOT NULL,PRIMARY KEY(note_id,profile_id,target_id))",
+    "CREATE INDEX IF NOT EXISTS idx_note_targets_target ON NoteTargets(profile_id,target_id)",
+)
+def _create_note_target_tables(cur):
+    for sql in _NOTE_TARGET_TABLES:
+        try:cur.execute(sql)
+        except Exception:pass
 def apply_migrations(con):
     try:
         cur=con.cursor()
@@ -505,6 +513,10 @@ def apply_migrations(con):
         _create_storage_tables(cur)
         _record_migration(cur,18,now)
         ver=18
+    if ver<20:
+        _create_note_target_tables(cur)
+        _record_migration(cur,20,now)
+        ver=20
     # Writing user_version rewrites the DB header (new mtime) even when unchanged; Mini and the targets cache poll that mtime.
     if start_ver!=DB_SCHEMA_VERSION:
         try:
@@ -530,6 +542,7 @@ def ensure_schema(con):
     _create_reporting_tables(cur)
     _create_chain_graph_tables(cur)
     _create_storage_tables(cur)
+    _create_note_target_tables(cur)
     apply_migrations(con)
     try:
         con.commit()

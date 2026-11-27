@@ -5,6 +5,7 @@ from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
 from Cores.Update import health_check as _health_check
 from Cores import recycle_bin as _recycle_bin
+from Cores import note_targets as _note_targets
 from Cores import target_profiles as _profiles
 from Cores import doc_store as _doc_store
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
@@ -36,7 +37,28 @@ def active_profile_id():return _profiles.active_profile_id()
 def create_profile(name):return _profiles.create_profile(name)
 def rename_profile(pid,name):return _profiles.rename_profile(pid,name)
 def switch_profile(pid):return _profiles.switch_profile(pid)
-def delete_profile(pid):return _profiles.delete_profile(pid)
+def delete_profile(pid):
+    result=_profiles.delete_profile(pid)
+    if result and result[0]:
+        try:
+            with _common_db.connection(_db_path(),timeout=5) as con:
+                _common_db.ensure_schema(con)
+                _note_targets.remove_profile(con.cursor(),pid)
+                con.commit()
+        except Exception as e:_log("[!]",f"Note links of the deleted profile were not removed ({e})")
+    return result
+def _target_note_ids(profile_id,target_id):
+    with _common_db.connection(_db_path(),timeout=5) as con:
+        _common_db.ensure_schema(con)
+        return _note_targets.note_ids_of_target(con.cursor(),profile_id,target_id)
+def _remove_target_links(profile_id,target_id):
+    with _common_db.connection(_db_path(),timeout=5) as con:
+        _common_db.ensure_schema(con)
+        _note_targets.remove_target(con.cursor(),profile_id,target_id)
+        con.commit()
+def notes_of(target_id,profile_id=None):
+    from Cores.Services import notes_service as _notes_svc
+    return _notes_svc.target_note_list(target_id,profile_id or active_profile_id())
 def _now():return datetime.now(timezone.utc).isoformat()
 def _norm(s):return (str(s) if s is not None else "").strip()
 def _kci(s):return _norm(s).lower()
@@ -911,14 +933,19 @@ class Store:
         for t in self.targets:
             if t.get("id")==tid:found=dict(t);break
         if not found:return False,"Not found"
-        ok,recycle_id=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(found.get("name","")),{"target":found,"profile_id":self.profile_id},source="Targets",entity_key=_norm(found.get("id","")))
+        try:linked_notes=_target_note_ids(self.profile_id,tid)
+        except Exception:linked_notes=[]
+        ok,recycle_id=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(found.get("name","")),{"target":found,"profile_id":self.profile_id,"notes":linked_notes},source="Targets",entity_key=_norm(found.get("id","")))
         if not ok:return False,f"Recycle Bin failed: {recycle_id}"
         before=len(self.targets)
         self.targets=[t for t in self.targets if t["id"]!=tid]
         if len(self.targets)==before:
             _recycle_bin.delete_entry(recycle_id)
             return False,"Not found"
-        if self.save_targets():return True,"Moved to Recycle Bin"
+        if self.save_targets():
+            try:_remove_target_links(self.profile_id,tid)
+            except Exception as e:_log("[!]",f"Note links of the deleted target were not removed ({e})")
+            return True,"Moved to Recycle Bin"
         _recycle_bin.delete_entry(recycle_id)
         self.targets.append(found)
         return False,"Save failed"

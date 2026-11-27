@@ -2,6 +2,7 @@ import hashlib,json,os,threading
 from datetime import datetime,timedelta,timezone
 from Cores import common_db
 from Cores import target_profiles as _target_profiles
+from Cores import note_targets as _note_targets
 RETENTION_DAYS=30
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
 from Cores import doc_store as _doc_store
@@ -147,6 +148,7 @@ def _restore_note(cur,payload):
     stamp=now_text()
     try:cur.execute("INSERT INTO NotesHistory(note_id,note_name,group_name,content,action,action_at) VALUES(?,?,?,?,?,?)",(note_id,note_name,group_name,content,"restore",stamp))
     except Exception:pass
+    _note_targets.restore_note_links(cur,note_id,payload.get("targets"))
     for row in commands:
         if not isinstance(row,dict):continue
         ttl=_norm(row.get("cmd_note_title","")) or note_name
@@ -199,6 +201,7 @@ def _restore_target(payload):
     if engagement not in ("not_started","in_progress","compromised","reported"):engagement="not_started"
     targets.append({"id":tid,"name":name,"status":status,"engagement_status":engagement,"values":values,"created":created_at,"updated":updated_at})
     _write_json(path,targets)
+    return pid or _target_profiles.active_profile_id(),tid
 def restore_entry(entry_id,dbp=None):
     purge_expired(dbp)
     db_path=dbp or common_db.db_path()
@@ -212,7 +215,9 @@ def restore_entry(entry_id,dbp=None):
         try:
             if entity_type==TYPE_NOTE:_restore_note(cur,payload)
             elif entity_type==TYPE_COMMAND:_restore_command(cur,payload)
-            elif entity_type==TYPE_TARGET:_restore_target(payload)
+            elif entity_type==TYPE_TARGET:
+                profile_id,target_id=_restore_target(payload)
+                _note_targets.restore_target_links(cur,profile_id,target_id,payload.get("notes"))
             elif entity_type in (TYPE_REPORT,TYPE_REPORT_FINDING):
                 from Cores.Services import reports_service as _reports_svc
                 _reports_svc.restore_from_bin(cur,entity_type,payload)

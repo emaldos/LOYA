@@ -52,6 +52,26 @@ const md=M.fromDom(F([H("p",null,["see ",H("a",{href:"notelink:"+token},["Kerber
 eq("round trip: Copy as Markdown writes [[Name]] and [[Name|text]]",md,"see [[Kerberoasting]] and [[Kerberoasting|roast]]")
 const back=M.toHtml(md)
 eq("round trip: reading it back gives the same two links",(back.match(/notelink:[A-Za-z0-9_-]+/g)||[]).map((h)=>M.noteLinkName(h)),["Kerberoasting","Kerberoasting"])
+const S=require(path.join(ROOT,"UI","js","pages","notes_sidebar_core.js"))
+const sbNotes=[
+{id:1,note_name:"Alpha",group_name:"",tags:"",updated_ts:5,created_ts:5,targets:["web01"]},
+{id:2,note_name:"Bravo",group_name:"",tags:"",updated_ts:4,created_ts:4,targets:[],linked_targets:["web01"]},
+{id:3,note_name:"Charlie",group_name:"",tags:"",updated_ts:3,created_ts:3,targets:["web01"],linked_targets:["dc01","web01"]},
+{id:4,note_name:"Delta",group_name:"",tags:"",updated_ts:2,created_ts:2,targets:[]}
+]
+const tv=S.buildSections({notes:sbNotes,groups:[],pinned:[],recent:[],targets:["web01","dc01"],prefs:{view:"targets"},search:"",now:10})
+eq("sidebar targets: tied notes first, then notes that mention the target",tv.sections.map((s)=>[s.label,s.rows.map((n)=>n.id),s.linked]),[["web01",[2,3,1],2],["dc01",[3],1],["No target",[4],undefined]])
+const tvDesc=S.buildSections({notes:sbNotes,groups:[],pinned:[],recent:[],targets:["web01","dc01"],prefs:{view:"targets",sort:"name",dir:"desc"},search:"",now:10})
+eq("sidebar targets: each part keeps the chosen sort",tvDesc.sections[0].rows.map((n)=>n.id),[3,2,1])
+const notesJs=fs.readFileSync(path.join(ROOT,"UI","js","pages","notes.js"),"utf8")
+const notesHtml=fs.readFileSync(path.join(ROOT,"UI","pages","notes.html"),"utf8")
+check("header: the viewer has a targets chip row",/id="notesViewerTargets"/.test(notesHtml))
+check("header: the viewer renders the note's targets",/notesRenderViewerTagsState\(tagsWrap,viewerTags,false\)\nnotesRenderViewerTargets\(note\)/.test(notesJs))
+check("header: chips and the picker save through notes.set_targets",/bridgeCall\("notes\.set_targets",\[note\.id,ids\]\)/.test(notesJs))
+check("header: the picker lists the active profile's targets",/bridgeCall\("targets\.targets"\)/.test(between(notesJs,"function notesOpenTargetPicker(","function notesRenderViewer(")))
+const targetsJs=fs.readFileSync(path.join(ROOT,"UI","js","pages","targets.js"),"utf8")
+check("target form: an edited target lists its notes",/if\(isEdit\)tgtFormNotesSection\(pop,target\)/.test(targetsJs)&&/bridgeCall\("targets\.notes_of",\[target\.id\]\)/.test(targetsJs))
+check("target form: a note opens on the Notes page",/goToPage\("notes"\)\.then\(\(\)=>notesOpen\(n\.id\)\)/.test(targetsJs))
 console.log("")
 console.log(passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)

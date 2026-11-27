@@ -227,6 +227,48 @@ const moreBtn=tagsWrap.querySelector(".notes-tag-more")
 if(moreBtn)moreBtn.addEventListener("click",()=>notesRenderViewerTagsState(tagsWrap,viewerTags,true))
 }
 }
+function notesRenderViewerTargets(note){
+const wrap=document.getElementById("notesViewerTargets")
+if(!wrap)return
+const list=note.targets||[]
+wrap.innerHTML=list.map((t)=>`<span class="notes-target-chip${t.status==="live"?" live":""}" title="Tied to the target ${notesEscapeHtml(t.name)}"><i class="icon icon-target"></i><span class="notes-target-chip-name">${notesEscapeHtml(t.name)}</span><button type="button" class="notes-target-chip-x" data-id="${notesEscapeHtml(t.id)}" title="Untie this target" aria-label="Untie ${notesEscapeHtml(t.name)}"><i class="icon icon-close"></i></button></span>`).join("")+'<button type="button" class="notes-target-add" id="notesViewerTargetAdd" title="Tie this note to targets of the active profile"><i class="icon icon-add"></i><span>Target</span></button>'
+wrap.querySelectorAll(".notes-target-chip-x").forEach((b)=>b.addEventListener("click",()=>notesSetNoteTargets(note,list.map((t)=>t.id).filter((id)=>id!==b.dataset.id))))
+wrap.querySelector("#notesViewerTargetAdd").addEventListener("click",(e)=>notesOpenTargetPicker(e.currentTarget,note))
+}
+function notesSetNoteTargets(note,ids){
+return bridgeCall("notes.set_targets",[note.id,ids]).then((targets)=>{
+note.targets=targets||[]
+if(notesState.selectedNote&&notesState.selectedNote.id===note.id)notesRenderViewerTargets(note)
+notesRefreshLists()
+}).catch((err)=>showToast(err&&err.message?err.message:"Could not tie the targets","error"))
+}
+function notesOpenTargetPicker(anchorEl,note){
+const pop=notesOpenPopover(anchorEl,280)
+pop.innerHTML='<div class="notes-popover-title">Tie to targets</div><input type="text" class="notes-popover-search" id="notesTargetSearch" placeholder="Search targets..." autocomplete="off"><div class="notes-popover-list" id="notesTargetList"></div>'
+const search=pop.querySelector("#notesTargetSearch")
+const list=pop.querySelector("#notesTargetList")
+bridgeCall("targets.targets").then((targets)=>{
+const all=targets||[]
+const render=()=>{
+if(!document.body.contains(list))return
+const chosen=(note.targets||[]).map((t)=>t.id)
+const q=search.value.trim().toLowerCase()
+list.innerHTML=all.length?"":'<div class="notes-popover-empty">No targets in the active profile yet.</div>'
+all.filter((t)=>!q||String(t.name||"").toLowerCase().includes(q)).forEach((t)=>{
+const on=chosen.includes(t.id)
+const row=document.createElement("button")
+row.type="button"
+row.className="notes-popover-item notes-popover-item-main"+(on?" active":"")
+row.innerHTML=`<span class="notes-popover-item-checkbox${on?" checked":""}">${on?"&#10003;":""}</span><span class="notes-popover-item-text">${notesEscapeHtml(t.name)}</span>`
+row.addEventListener("click",()=>notesSetNoteTargets(note,on?chosen.filter((id)=>id!==t.id):chosen.concat([t.id])).then(render))
+list.appendChild(row)
+})
+}
+search.addEventListener("input",render)
+render()
+}).catch((err)=>showToast(err&&err.message?err.message:"Could not load the targets","error"))
+search.focus()
+}
 function notesRenderViewer(note){
 notesState.selectedId=note.id
 notesState.selectedNote=note
@@ -239,6 +281,7 @@ notesUpdatePinButton(!!note.pinned)
 const tagsWrap=document.getElementById("notesViewerTags")
 const viewerTags=notesSplitTags(note.tags)
 notesRenderViewerTagsState(tagsWrap,viewerTags,false)
+notesRenderViewerTargets(note)
 const body=document.getElementById("notesViewerBody")
 notesFindClose()
 notesProSetHtml(body,note.content_html)

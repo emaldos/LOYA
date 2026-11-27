@@ -4,6 +4,8 @@ from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import db_driver as _db_driver
 from Cores import note_refs as _note_refs
+from Cores import note_targets as _note_targets
+from Cores import target_profiles as _target_profiles
 from Cores import recycle_bin as _recycle_bin
 from Cores import settings_lock as _settings_lock
 from Cores.Theme import palettes as _palettes
@@ -857,8 +859,10 @@ def _delete_note(dbp,name):
                     _insert_cmd_history(cur,row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],row[8],"delete",now)
                     recycle_cmds.append({"id":row[0],"note_id":row[1],"note_name":row[2],"cmd_note_title":row[3],"category":row[4],"sub_category":row[5],"description":row[6],"tags":row[7],"command":row[8],"created_at":row[9] or "","updated_at":row[10] or "","command_type":row[11] or "other","noise_level":row[12] or "normal"})
             except Exception:pass
-            _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_NOTE,r[1] or "",{"note":{"id":nid,"note_name":r[1] or "","group_name":group_name or "","tags":note_tags,"content":content or "","created_at":created_at or "","updated_at":updated_at or ""},"commands":recycle_cmds},source="Notes",entity_key=str(nid),deleted_at=now,expires_at=_recycle_bin.expires_text())
+            target_links=_note_targets.links_of_note(cur,nid)
+            _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_NOTE,r[1] or "",{"note":{"id":nid,"note_name":r[1] or "","group_name":group_name or "","tags":note_tags,"content":content or "","created_at":created_at or "","updated_at":updated_at or ""},"commands":recycle_cmds,"targets":target_links},source="Notes",entity_key=str(nid),deleted_at=now,expires_at=_recycle_bin.expires_text())
             con.execute("DELETE FROM Commands WHERE note_id=?",(nid,))
+            _note_targets.remove_note(cur,nid)
             cur.execute("DELETE FROM Notes WHERE id=?",(nid,))
             con.commit()
             _unpin_note(nid)
@@ -1203,6 +1207,49 @@ def target_terms(targets):
 def note_targets(note,terms):
     hay="\n".join([note.get("note_name",""),note.get("group_name",""),note.get("tags",""),_sb_text(note)]).lower()
     return [t["name"] for t in terms if any(x in hay for x in t["terms"])]
+def _profile_id(profile_id=None):return _norm(profile_id) or _target_profiles.active_profile_id()
+def profile_target_rows(profile_id=None):
+    data=_read_json(_target_profiles.profile_targets_json_path(_profile_id(profile_id)))
+    return [t for t in data if isinstance(t,dict) and _norm(t.get("id")) and _norm(t.get("name"))] if isinstance(data,list) else []
+def _target_brief(target):
+    return {"id":_norm(target.get("id")),"name":_norm(target.get("name")),"status":"live" if _kci(target.get("status"))=="live" else "not_used"}
+def note_target_map(profile_id=None,dbp=None):
+    with _common_db.connection(dbp or _db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        return _note_targets.target_ids_by_note(con.cursor(),_profile_id(profile_id))
+def note_target_list(note_id,profile_id=None,dbp=None):
+    pid=_profile_id(profile_id)
+    with _common_db.connection(dbp or _db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        ids=[link["target_id"] for link in _note_targets.links_of_note(con.cursor(),int(note_id)) if link["profile_id"]==pid]
+    by_id={_norm(t.get("id")):t for t in profile_target_rows(pid)}
+    return [_target_brief(by_id[i]) for i in ids if i in by_id]
+def set_note_targets(note_id,target_ids,profile_id=None,dbp=None):
+    pid=_profile_id(profile_id);dbp=dbp or _db_path()
+    try:nid=int(note_id)
+    except Exception:raise ValueError("Note not found.")
+    known={_norm(t.get("id")) for t in profile_target_rows(pid)}
+    wanted=[]
+    for tid in target_ids if isinstance(target_ids,(list,tuple)) else []:
+        tid=_norm(tid)
+        if not tid or tid in wanted:continue
+        if tid not in known:raise ValueError("That target is not in the active target profile.")
+        wanted.append(tid)
+    with _common_db.connection(dbp,timeout=5) as con:
+        _ensure_schema(con)
+        cur=con.cursor()
+        cur.execute("SELECT 1 FROM Notes WHERE id=?",(nid,))
+        if not cur.fetchone():raise ValueError("Note not found.")
+        _note_targets.replace_note_links(cur,nid,pid,wanted)
+        con.commit()
+    return note_target_list(nid,pid,dbp)
+def target_note_list(target_id,profile_id=None,dbp=None):
+    pid=_profile_id(profile_id);dbp=dbp or _db_path()
+    with _common_db.connection(dbp,timeout=5) as con:
+        _ensure_schema(con)
+        ids=_note_targets.note_ids_of_target(con.cursor(),pid,target_id)
+    by_id={int(n["id"]):n for n in _load_notes(dbp)}
+    return [{"id":by_id[i]["id"],"note_name":by_id[i]["note_name"],"group_name":by_id[i]["group_name"],"updated_label":_fmt_note_time(by_id[i]["updated_at"])} for i in ids if i in by_id]
 def recent_note_ids(live=None):
     out=[]
     for r in _load_notes_meta().get("recent",[]):
@@ -1250,13 +1297,14 @@ def set_groups_collapsed(group_names,collapsed):
     if collapsed:rows+=[_norm(g) or _NAV_UNGROUPED_KEY for g in group_names if _nav_group_key(g) in keys]
     _store_meta(meta,collapsed=rows)
     return collapsed_group_keys()
-def sidebar_data(dbp,targets=None):
+def sidebar_data(dbp,targets=None,target_links=None):
     notes=_load_notes(dbp)
     meta=_load_notes_meta()
     live={int(n["id"]) for n in notes}
     pinned=[i for i in pinned_order_ids() if i in live]
     pset=set(pinned)
     terms=target_terms(targets)
+    target_names={_norm(t.get("id")):_norm(t.get("name")) for t in (targets if isinstance(targets,(list,tuple)) else []) if isinstance(t,dict) and _norm(t.get("id")) and _norm(t.get("name"))}
     sig=json.dumps(terms,sort_keys=True)
     rows=[]
     for n in notes:
@@ -1264,6 +1312,8 @@ def sidebar_data(dbp,targets=None):
         row={"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_fmt_note_time(n["updated_at"]),"updated_ts":note_epoch_ms(n["updated_at"]),"created_ts":note_epoch_ms(n["created_at"]),"pinned":int(n["id"]) in pset}
         row.update(m)
         if terms:row["targets"]=_sb_cached(_SB_TEXT_CACHE,{"id":("t",n["id"]),"updated_at":n["updated_at"],"content":n["content"],"note_name":n["note_name"]+"\0"+n["group_name"]+"\0"+n.get("tags","")+"\0"+sig},lambda x:note_targets(n,terms))
+        linked=[target_names[t] for t in (target_links or {}).get(int(n["id"]),[]) if t in target_names]
+        if linked:row["linked_targets"]=linked
         rows.append(row)
     _sb_prune(_SB_META_CACHE,notes)
     live_text=live|{("t",i) for i in live}
