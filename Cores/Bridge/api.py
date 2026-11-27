@@ -1871,6 +1871,8 @@ class TerminalAPI(BridgeModule):
     def redact(self,text):
         safe,found=_terminal_svc.redact_secrets(text)
         return {"text":safe,"found":found}
+    def detect_credentials(self,text,command=""):
+        return _terminal_svc.detect_credentials(text,command)
     def export_html(self,title,body_html):
         default="terminal-session.html"
         paths=_save_dialog(self._window,"HTML","html",default)
