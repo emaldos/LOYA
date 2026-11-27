@@ -13,6 +13,7 @@ SOURCE_MAX=500
 NOTE_MAX=4000
 HASH_TYPE_MAX=120
 LIST_MAX=5000
+ADD_MANY_MAX=200
 _COLUMNS=("id","profile_id","target_id","kind","username","secret","hash_type","hashcat_mode","source","note","verified","created_at","updated_at")
 _SELECT="SELECT "+",".join(_COLUMNS)+" FROM TargetLoot"
 _EDITABLE=("target_id","kind","username","secret","hash_type","hashcat_mode","source","note","verified")
@@ -107,6 +108,18 @@ def add(fields,profile_id=None):
             return {"item":_row_dict(_get_row(cur,duplicate),target_names(pid)),"duplicate":True}
         cur.execute("INSERT INTO TargetLoot(profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(pid,clean["target_id"],clean["kind"],clean["username"],clean["secret"],clean["hash_type"],clean["hashcat_mode"],clean["source"],clean["note"],clean["verified"],now,now))
         return {"item":_row_dict(_get_row(cur,cur.lastrowid),target_names(pid)),"duplicate":False}
+def add_many(items,target_id="",source="",profile_id=None):
+    if not isinstance(items,list) or not items:raise ValueError("Select at least one credential to save.")
+    if len(items)>ADD_MANY_MAX:raise ValueError("Save at most %d credentials at a time."%ADD_MANY_MAX)
+    pid=_profile_id(profile_id)
+    rows=[]
+    for item in items:
+        item=item if isinstance(item,dict) else {}
+        rows.append(dict({name:item.get(name) for name in ("kind","username","secret","hash_type","hashcat_mode","note")},target_id=target_id or "",source=source or ""))
+    for row in rows:_clean(row,pid)
+    results=[add(row,pid) for row in rows]
+    duplicates=sum(1 for result in results if result["duplicate"])
+    return {"added":len(results)-duplicates,"duplicates":duplicates,"items":[result["item"] for result in results]}
 def update(loot_id,patch):
     if not isinstance(patch,dict):raise ValueError("Invalid loot data.")
     with _db() as con:
