@@ -31,7 +31,7 @@ _EXTRA_TOOLS={  # tools added to permission keys that already exist
     "commands_read":["commands_history","command_runs"],
     "targets_read":["targets_live_get","target_profiles_list"],
     "targets_add":["target_profile_create"],
-    "targets_edit":["targets_set_live","targets_set_engagement_status","target_profile_switch"],
+    "targets_edit":["targets_set_live","targets_set_engagement_status","target_profile_switch","targets_import_scan"],
     "reports_read":["reports_stats","reports_deadlines","report_versions_list","report_schedule_get","report_template_get","report_targets_available","report_targets_list"],
     "reports_add":["report_evidence_add_text","report_evidence_add_image","findings_library_add","findings_add_from_library","findings_add_from_cve","report_target_link"],
     "reports_edit":["report_version_create","report_version_restore","report_schedule_set","report_target_unlink","report_target_update","report_targets_reorder","finding_targets_set"],
@@ -315,6 +315,20 @@ def register(server,check):
         for t in targets_api.targets():
             if str(t.get("id"))==str(target_id):return {"id":t.get("id"),"name":t.get("name"),"values":t.get("values") or {}}
         raise ValueError("No such target.")
+    @server.tool(description="Import scan output into Targets: nmap (normal, XML -oX, grepable -oG), masscan (list -oL, JSON -oJ, XML -oX), nuclei (JSONL) or ffuf (JSON). format is auto or one of nmap, nmap_xml, nmap_grep, masscan_list, masscan_json, masscan_xml, nuclei, ffuf. Each host becomes a target, or updates the target that already has its IP or hostname (mode merge) or is left alone (mode skip). Values go into the existing elements by meaning ({RHOST} is reused for the IP), new ones are {IPv4}, {IPv6}, {Host}, {Ports}, {Domain}, {URL}; elements limits which are filled. scope is an optional list of IPs or CIDR ranges; hosts outside it are skipped. preview_only=true returns the plan without changing anything. live is the IP or hostname to make the live target.")
+    def targets_import_scan(text: str,format: str="auto",mode: str="merge",scope: str="",elements: list|None=None,preview_only: bool=False,live: str="") -> dict:
+        check("targets_import_scan",{"format":format,"mode":mode,"scope":scope,"size":len(text or ""),"preview_only":preview_only})
+        from Cores.Services import scan_import as _scan_import
+        options={"mode":mode,"scope":scope,"elements":elements,"live":live}
+        result=_scan_import.preview(text,format,targets_api._get_store(),options)
+        if preview_only:
+            _scan_import.forget(result["plan_id"])
+            result.pop("plan_id",None)
+            return _cap(dict(result,rows=result["rows"][:MAX_PAGE],rows_total=len(result["rows"])),20_000)
+        try:summary=_scan_import.apply(result["plan_id"],options,targets_api._get_store())
+        finally:_scan_import.forget(result["plan_id"])
+        notify_ui("targets")
+        return dict(summary,targets=summary["targets"][:MAX_PAGE])
     @server.tool(description="List target profiles (separate sets of targets, e.g. one per engagement) and which one is active.")
     def target_profiles_list() -> object:
         check("target_profiles_list",{})

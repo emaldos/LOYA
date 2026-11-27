@@ -773,6 +773,13 @@ class TargetsAPI:
         ok,msg=self._get_store().set_target_status(tid,status)
         if not ok:raise ValueError(msg)
         return self._get_store().targets
+    def scan_preview(self,text="",fmt="auto",options=None,plan_id="",staged_path=""):
+        from Cores.Services import scan_import as _scan_import
+        if staged_path:text=_scan_import.read_file(_staged_path(staged_path))
+        return _scan_import.preview(text,fmt,self._get_store(),options,plan_id)
+    def scan_apply(self,plan_id,choices=None):
+        from Cores.Services import scan_import as _scan_import
+        return _scan_import.apply(plan_id,choices,self._get_store())
 class SearchAPI:
     def __init__(self):
         self._ctx=None

@@ -327,7 +327,7 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 ### AI: Claude Code, Codex and MCP
 
 - **Bring your own CLI**: Settings > AI > Agents > **Connections** detects your installed official **Claude Code** (`claude`) or **Codex** (`codex`) CLI. You sign in inside the official CLI yourself (LOYA never touches its credentials); **Connect to LOYA** registers LOYA's MCP server with the CLI's own command (`claude mcp add --scope user ... loya-note` / `codex mcp add loya-note ...`) through a small stdio bridge (`Cores/Bridge/mcp_cli_bridge.py`), and installs the bundled LOYA skills.
-- **Local MCP server**: 126 tools plus resources and prompts covering Notes, Reports, Commands, Targets, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
+- **Local MCP server**: 127 tools plus resources and prompts covering Notes, Reports, Commands, Targets, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
 - **AI Roles** (Settings > AI > Roles): gates every tool for every client, connected CLIs included. Allow / Ask / Deny per entity and action, with Read-only, Assistant, Full and Custom presets. Deletes, shell access and secret reads are denied by default; **Ask** shows an approval prompt in the app; every call is audit-logged.
 - **External Agents** (Settings > AI > Agents, off by default): Claude Agent (Claude Agent SDK with your Anthropic API key) and OpenAI Codex (with your OpenAI API key) inside the AI panel, each run in an isolated process and workspace.
 - The in-app AI panel also supports Ollama, LM Studio, hosted APIs and external MCP providers.
@@ -344,7 +344,7 @@ Settings > AI > Roles (the **AI** tab has two sub-tabs, **Roles** and **Agents**
   - **Targets > Secrets** (`targets_secret_values`). Everywhere else, target values that look like passwords, hashes, tokens or keys are shown as hidden.
   - **Audit Log > Read** (`audit_log_read`, redacted).
 - **App > Read** covers `app_context`, `app_search` and `dashboard_stats`. **Quick Run > Edit** (pinning favourites) is Ask by default.
-- What an AI can reach is listed feature by feature, with each tool's permission key and default, in [Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md). There are 126 tools, plus resources (`loya://app/context`, `loya://targets/live`, `loya://reports/{id}/outline`) and two prompts.
+- What an AI can reach is listed feature by feature, with each tool's permission key and default, in [Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md). There are 127 tools, plus resources (`loya://app/context`, `loya://targets/live`, `loya://reports/{id}/outline`) and two prompts.
 - Every MCP tool:
   - goes through the same services as the UI, so validation, note history, the Recycle Bin and the audit log all apply;
   - pages its lists and caps long text;

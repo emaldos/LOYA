@@ -23,6 +23,7 @@ Coverage, before and after S31:
 - After S31: 6 Chain History tools (run history list, run, log, export, import, delete). Total: **118**.
 - Chains studio: 7 chain diagram tools (`chain_node_types`, `chain_validate`, `chain_node_add`, `chain_node_set`, `chain_node_delete`, `chain_connect`, `chain_run_output`). Total: **125**. They use the existing Chain Diagrams > Read and Edit permissions; no new AI Roles entity was added.
 - Elements: 1 tool (`parameter_match`) that maps the element names an AI plans to write onto the elements that already exist, by meaning. Total: **126**. It uses the existing Parameter > Read permission.
+- Scan import (S11): 1 tool (`targets_import_scan`) that turns nmap, masscan, nuclei or ffuf output into targets. Total: **127**. It uses the existing Targets > Edit permission.
 - MCP resources: 0 → 3.
 - MCP prompts: 0 → 2.
 - User-facing features covered: about 45% → about 85%. The rest are operator-only by design.
@@ -53,6 +54,7 @@ Coverage, before and after S31:
 | Targets | Live target: read, set | `targets_live_get`, `targets_set_live`, resource `loya://targets/live` | `targets_read/edit` | new |
 | Targets | Engagement status | `targets_set_engagement_status` | `targets_edit` | new |
 | Targets | Unmasked secret values | `targets_secret_values` | `targets_secrets` (Deny, sensitive) | new |
+| Targets | Import scan output (nmap normal/XML/grepable, masscan list/JSON/XML, nuclei JSONL, ffuf JSON): preview, then create or update targets, elements matched by meaning, scope filter | `targets_import_scan` | `targets_edit` | new (S11) |
 | Targets | Profiles: list, create, switch | `target_profiles_list`, `target_profile_create`, `target_profile_switch` | `targets_read/add/edit` | new |
 | Targets | Profile rename/delete, CIDR expand, key pattern, bulk rename | - | - | operator only (bulk or destructive) |
 | Parameters | List / add / rename / remove | `parameter_*` | `parameter_*` | yes |
@@ -224,6 +226,7 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `target_profile_switch` | `targets_edit` | Targets > Edit | Allow | yes |
 | `target_profiles_list` | `targets_read` | Targets > Read | Allow | yes |
 | `targets_add` | `targets_add` | Targets > Add | Allow |  |
+| `targets_import_scan` | `targets_edit` | Targets > Edit | Allow |  |
 | `targets_list` | `targets_read` | Targets > Read | Allow |  |
 | `targets_live_get` | `targets_read` | Targets > Read | Allow | yes |
 | `targets_remove` | `targets_delete` | Targets > Delete | Deny |  |

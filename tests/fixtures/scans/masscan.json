@@ -1,0 +1,10 @@
+[
+{   "ip": "203.0.113.5",   "timestamp": "1764316800", "ports": [ {"port": 80, "proto": "tcp", "status": "open", "reason": "syn-ack", "ttl": 54} ] }
+,
+{   "ip": "203.0.113.5",   "timestamp": "1764316800", "ports": [ {"port": 443, "proto": "tcp", "status": "open", "reason": "syn-ack", "ttl": 54} ] }
+,
+{   "ip": "203.0.113.9",   "timestamp": "1764316801", "ports": [ {"port": 22, "proto": "tcp", "status": "open", "reason": "syn-ack", "ttl": 54} ] }
+,
+{   "ip": "203.0.113.5",   "timestamp": "1764316802", "ports": [ {"port": 80, "proto": "tcp", "service": {"name": "http", "banner": "nginx/1.24.0"} } ] }
+,
+]

@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- masscan v1.3 scan -->
+<nmaprun scanner="masscan" start="1764316800" version="1.0-BETA"  xmloutputversion="1.03">
+<scaninfo type="syn" protocol="tcp" />
+<host endtime="1764316800"><address addr="203.0.113.5" addrtype="ipv4"/><ports><port protocol="tcp" portid="80"><state state="open" reason="syn-ack" reason_ttl="54"/></port></ports></host>
+<host endtime="1764316800"><address addr="203.0.113.5" addrtype="ipv4"/><ports><port protocol="tcp" portid="443"><state state="open" reason="syn-ack" reason_ttl="54"/></port></ports></host>
+<host endtime="1764316801"><address addr="203.0.113.9" addrtype="ipv4"/><ports><port protocol="tcp" portid="22"><state state="open" reason="syn-ack" reason_ttl="54"/></port></ports></host>
+<runstats>
+<finished time="1764316810" timestr="2026-11-28 10:00:10" elapsed="10" />
+<hosts up="3" down="0" total="3" />
+</runstats>
+</nmaprun>

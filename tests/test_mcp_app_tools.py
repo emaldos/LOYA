@@ -127,6 +127,18 @@ class ToolsTest(Base):
         pid=(profiles if isinstance(profiles,dict) else profiles[0])["id"]
         call("target_profile_switch",profile_id=pid)
         self.assertIn("targets",app.ui_events)
+    def test_targets_import_scan(self):
+        import os
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"fixtures","scans","nmap.xml"),encoding="utf-8") as handle:xml=handle.read()
+        plan=call("targets_import_scan",text=xml,preview_only=True)
+        self.assertEqual(3,plan["summary"]["create"]);self.assertNotIn("plan_id",plan)
+        self.assertEqual([],call("targets_list"))
+        done=call("targets_import_scan",text=xml,scope="192.0.2.0/24",live="192.0.2.10")
+        self.assertEqual(2,done["created"]);self.assertEqual("web01.corp.example.com",done["live"])
+        self.assertEqual({"192.0.2.20","web01.corp.example.com"},{t["name"] for t in call("targets_list")})
+        self.assertIn("targets",app.ui_events)
+        ai.set_permission_levels({"targets_edit":"deny"})
+        self.assertIn("Deny",fails("targets_import_scan",text=xml))
     def test_report_tools(self):
         self.seed()
         rid=self.report_id

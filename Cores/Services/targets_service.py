@@ -570,6 +570,17 @@ _ENGAGEMENT_STATUSES={"not_started","in_progress","compromised","reported"}
 def _norm_engagement_status(s):
     v=_kci(s)
     return v if v in _ENGAGEMENT_STATUSES else "not_started"
+SERVICES_MAX=500
+def norm_services(services):
+    out=[]
+    for item in services if isinstance(services,list) else []:
+        if not isinstance(item,dict):continue
+        try:port=int(item.get("port"))
+        except (TypeError,ValueError):continue
+        if not 0<=port<=65535:continue
+        out.append({"port":port,"proto":_norm(item.get("proto") or "tcp").lower()[:12],"service":_norm(item.get("service"))[:120],"version":" ".join(_norm(item.get("version")).split())[:300]})
+        if len(out)>=SERVICES_MAX:break
+    return out
 _CIDR_RE=re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}/\d{1,2}$")
 def is_cidr(value):
     return bool(_CIDR_RE.match(_norm(value)))
@@ -669,7 +680,10 @@ class Store:
             st="live" if st=="live" else "not_used"
             vals=t.get("values",{})
             if not isinstance(vals,dict):vals={}
-            out.append({"id":t.get("id") or _sid(name),"name":name,"status":st,"engagement_status":_norm_engagement_status(t.get("engagement_status","not_started")),"values":{str(k):("" if v is None else str(v)) for k,v in vals.items()},"created":t.get("created") or _now(),"updated":t.get("updated") or _now()})
+            row={"id":t.get("id") or _sid(name),"name":name,"status":st,"engagement_status":_norm_engagement_status(t.get("engagement_status","not_started")),"values":{str(k):("" if v is None else str(v)) for k,v in vals.items()},"created":t.get("created") or _now(),"updated":t.get("updated") or _now()}
+            services=norm_services(t.get("services"))
+            if services:row["services"]=services
+            out.append(row)
         _log("[+]",f"Targets loaded: {len(out)}")
         return out
     def _auto_add_values_from_db(self):
@@ -898,6 +912,15 @@ class Store:
         if _kci(name) in {_kci(t["name"]) for t in self.targets}:return False,"Target name already exists (case-insensitive)"
         self.targets.append({"id":_sid(name+now),"name":name,"status":"not_used","engagement_status":_norm_engagement_status(engagement_status),"values":nv,"created":now,"updated":now})
         return (True,"Created") if self.save_targets() else (False,"Save failed")
+    def set_target_services(self,tid,services):
+        for t in self.targets:
+            if t.get("id")==tid:
+                clean=norm_services(services)
+                if clean:t["services"]=clean
+                else:t.pop("services",None)
+                t["updated"]=_now()
+                return (True,"Updated") if self.save_targets() else (False,"Save failed")
+        return False,"Not found"
     def set_target_engagement_status(self,tid,status):
         now=_now()
         for t in self.targets:
