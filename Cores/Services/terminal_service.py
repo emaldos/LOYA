@@ -784,7 +784,8 @@ def _is_tab_session(session_id):
     return bool(sid) and not sid.startswith(_BACKGROUND_SESSION_PREFIXES)
 _JOB_LIST_LIMIT=500
 # skip_reason and chain_name (v14) are additive: older readers that pick columns by name keep working.
-_JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name"
+_JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,runner_pid"
+_kept_jobs=set()
 def _job_now():
     return datetime.now(timezone.utc).isoformat()
 _job_columns_ok=set()
@@ -796,15 +797,19 @@ def _job_con():
         # Self-heal the v14 columns once per DB file, in case its user_version was written by a build without that migration.
         try:
             have={r[1] for r in con.execute("PRAGMA table_info(TerminalJobs)").fetchall()}
-            for col in ("skip_reason","chain_name"):
-                if col not in have:con.execute("ALTER TABLE TerminalJobs ADD COLUMN "+col+" TEXT")
+            for col,kind in (("skip_reason","TEXT"),("chain_name","TEXT"))+tuple(common_db.JOB_RUNNER_COLUMNS):
+                if col not in have:con.execute("ALTER TABLE TerminalJobs ADD COLUMN "+col+" "+kind)
             con.commit()
             _job_columns_ok.add(path)
         except Exception:
             pass
     return con
 def _job_row(row):
-    return dict(zip(_JOB_COLUMNS.split(","),row)) if row else None
+    if not row:return None
+    job=dict(zip(_JOB_COLUMNS.split(","),row))
+    job["detached"]=bool(job.pop("runner_pid",None))
+    job["kept"]=job["job_key"] in _kept_jobs
+    return job
 def _job_label(command):
     text=str(command or "").strip()
     if not text:return "command"
@@ -949,30 +954,156 @@ def _batch_store_output(job_key,text):
             path=None
     with _batch_lock:
         _batch_outputs[job_key]={"tail":body[-_BATCH_MAX_OUTPUT:],"total":len(body),"path":path}
+_RUNNER_SCRIPT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"job_runner.py")
+_RUNNER_KILL_GRACE=1.5
+def detached_jobs_enabled():
+    return not common_db.encryption_configured()
+def runner_paths(job_key):
+    safe=re.sub(r"[^A-Za-z0-9_-]","",str(job_key or ""))[:64]
+    if not safe:raise ValueError("A job key is required.")
+    base=os.path.join(_spill_dir(),safe)
+    return base+".log",base+".json"
+def _runner_argv(log_path,result_path,command_argv):
+    return [sys.executable,"-I",_RUNNER_SCRIPT,"--log",log_path,"--result",result_path,"--"]+list(command_argv)
+def spawn_runner(log_path,result_path,command_argv):
+    for path in (log_path,result_path):
+        try:os.remove(path)
+        except FileNotFoundError:pass
+    argv=_runner_argv(log_path,result_path,command_argv)
+    quiet={"stdin":subprocess.DEVNULL,"stdout":subprocess.DEVNULL,"stderr":subprocess.DEVNULL,"close_fds":True}
+    if not _IS_WINDOWS:return subprocess.Popen(argv,start_new_session=True,**quiet)
+    flags=subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.CREATE_NO_WINDOW
+    try:return subprocess.Popen(argv,creationflags=flags|subprocess.CREATE_BREAKAWAY_FROM_JOB,**quiet)
+    except OSError:return subprocess.Popen(argv,creationflags=flags,**quiet)
+def _windows_process_alive(pid):
+    import ctypes
+    kernel32=ctypes.windll.kernel32
+    handle=kernel32.OpenProcess(0x1000,False,int(pid))
+    if not handle:return False
+    try:
+        code=ctypes.c_ulong(0)
+        return bool(kernel32.GetExitCodeProcess(handle,ctypes.byref(code))) and code.value==259
+    finally:
+        kernel32.CloseHandle(handle)
+def pid_alive(pid):
+    try:pid=int(pid or 0)
+    except (TypeError,ValueError):return False
+    if pid<=0:return False
+    if _IS_WINDOWS:return _windows_process_alive(pid)
+    try:os.kill(pid,0)
+    except ProcessLookupError:return False
+    except PermissionError:return True
+    except OSError:return False
+    try:
+        with open("/proc/"+str(pid)+"/stat","rb") as handle:return handle.read().rsplit(b")",1)[-1].split()[0]!=b"Z"
+    except OSError:return True
+def kill_job_tree(pid):
+    try:pid=int(pid or 0)
+    except (TypeError,ValueError):return False
+    if pid<=0 or not pid_alive(pid):return False
+    if _IS_WINDOWS:
+        try:subprocess.run(["taskkill","/T","/F","/PID",str(pid)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15,creationflags=subprocess.CREATE_NO_WINDOW)
+        except Exception:return False
+        return True
+    try:os.killpg(pid,signal.SIGTERM)
+    except OSError:return False
+    deadline=time.monotonic()+_RUNNER_KILL_GRACE
+    while time.monotonic()<deadline:
+        try:os.killpg(pid,0)
+        except OSError:return True
+        time.sleep(0.05)
+    try:os.killpg(pid,signal.SIGKILL)
+    except OSError:pass
+    return True
+def read_runner_result(result_path):
+    try:
+        with open(result_path,"rb") as handle:data=json.loads(handle.read().decode("utf-8"))
+    except (OSError,ValueError):return None
+    return data if isinstance(data,dict) else None
+def read_runner_log(log_path,limit=None):
+    try:
+        with open(log_path,"rb") as handle:
+            if limit:
+                handle.seek(0,os.SEEK_END)
+                size=handle.tell()
+                handle.seek(max(0,size-limit))
+            raw=handle.read()
+    except OSError:return ""
+    return raw.decode("utf-8",errors="replace")
+def _drop_runner_files(log_path,result_path):
+    for path in (log_path,result_path,result_path+".tmp"):
+        try:os.remove(path)
+        except OSError:pass
+def _record_runner(job_key,pid,result_path):
+    con=_job_con()
+    try:
+        con.execute("UPDATE TerminalJobs SET runner_pid=?,runner_result=? WHERE job_key=?",(int(pid),str(result_path),str(job_key)))
+        con.commit()
+    finally:
+        con.close()
+def _runner_info(job_key):
+    con=_job_con()
+    try:
+        row=con.execute("SELECT runner_pid,runner_result FROM TerminalJobs WHERE job_key=?",(str(job_key or ""),)).fetchone()
+    finally:
+        con.close()
+    if not row or not row[0]:return None
+    return {"pid":int(row[0]),"result":row[1] or ""}
+def collect_runner_job(job_key,log_path,result_path):
+    result=read_runner_result(result_path) or {}
+    text=read_runner_log(log_path)
+    _batch_store_output(job_key,text)
+    _drop_runner_files(log_path,result_path)
+    started=result.get("state")!="failed"
+    return started,result.get("exit_code"),text
+def _execute_detached(shell_id,job_key,command):
+    log_path,result_path=runner_paths(job_key)
+    try:proc=spawn_runner(log_path,result_path,_one_shot_command(shell_id,command))
+    except Exception as exc:return False,None,str(exc)
+    with _batch_lock:
+        _batch_procs[job_key]=proc
+        _batch_outputs[job_key]={"tail":"","total":0,"path":None,"log":log_path}
+    try:_record_runner(job_key,proc.pid,result_path)
+    except Exception:pass
+    try:proc.wait()
+    except Exception:pass
+    finally:
+        with _batch_lock:_batch_procs.pop(job_key,None)
+    return collect_runner_job(job_key,log_path,result_path)
+def _execute_in_process(shell_id,job_key,command):
+    try:
+        proc=subprocess.Popen(_one_shot_command(shell_id,command),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
+    except Exception as exc:
+        return False,None,str(exc)
+    with _batch_lock:_batch_procs[job_key]=proc
+    try:
+        raw=proc.communicate()[0] or b""
+    except Exception:
+        raw=b""
+    finally:
+        with _batch_lock:_batch_procs.pop(job_key,None)
+    text=raw.decode("utf-8",errors="replace")
+    _batch_store_output(job_key,text)
+    return True,proc.returncode,text
+def _execute_job(shell_id,job_key,command):
+    if detached_jobs_enabled():return _execute_detached(shell_id,job_key,command)
+    return _execute_in_process(shell_id,job_key,command)
+def _finish_executed(job_key,started,code,text):
+    if not started:
+        _batch_store_output(job_key,text)
+        finish_job(job_key,None,"",0,"failed")
+        return "failed"
+    killed=(get_job(job_key) or {}).get("state")=="killed"
+    finish_job(job_key,code,"",len(text),"killed" if killed else "")
+    if killed:return "killed"
+    return "done" if code==0 else "failed"
 def _run_batch_item(shell_id,item,semaphore):
     job_key=item["job_key"]
-    command=item["command"]
     with semaphore:
-        if get_job(job_key) is None:return
         current=get_job(job_key)
-        if current and current.get("state")=="killed":return
-        try:
-            proc=subprocess.Popen(_one_shot_command(shell_id,command),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
-        except Exception as exc:
-            _batch_store_output(job_key,str(exc))
-            finish_job(job_key,None,"",0,"failed")
-            return
-        with _batch_lock:_batch_procs[job_key]=proc
-        try:
-            raw=proc.communicate()[0] or b""
-        except Exception:
-            raw=b""
-        finally:
-            with _batch_lock:_batch_procs.pop(job_key,None)
-        text=raw.decode("utf-8",errors="replace")
-        _batch_store_output(job_key,text)
-        state="killed" if (get_job(job_key) or {}).get("state")=="killed" else ""
-        finish_job(job_key,proc.returncode,"",len(text),state)
+        if current is None or current.get("state")=="killed":return
+        started,code,text=_execute_job(shell_id,job_key,item["command"])
+        _finish_executed(job_key,started,code,text)
 def start_batch(shell_id,items,max_concurrent=None,source="batch"):
     shells={s["id"] for s in list_shells()}
     if shell_id not in shells:shell_id=list_shells()[0]["id"]
@@ -1005,6 +1136,7 @@ def batch_output(job_key,full=False):
     with _batch_lock:
         record=_batch_outputs.get(str(job_key or ""))
     if not record:return ""
+    if record.get("log"):return read_runner_log(record["log"],None if full else _BATCH_MAX_OUTPUT)
     if not full or not record.get("path"):return record["tail"]
     try:
         with open(record["path"],"rb") as handle:raw=handle.read()
@@ -1017,15 +1149,22 @@ def batch_output_info(job_key):
     with _batch_lock:
         record=_batch_outputs.get(str(job_key or ""))
     if not record:return {"total":0,"held":0,"spilled":False}
+    if record.get("log"):
+        try:size=os.path.getsize(record["log"])
+        except OSError:size=0
+        return {"total":size,"held":min(size,_BATCH_MAX_OUTPUT),"spilled":False,"live":True}
     return {"total":record["total"],"held":len(record["tail"]),"spilled":bool(record.get("path"))}
 def cancel_batch_job(job_key):
     key=str(job_key or "")
     with _batch_lock:
         proc=_batch_procs.get(key)
     mark_job(key,"killed")
+    runner=_runner_info(key)
+    if runner and (proc is None or proc.pid==runner["pid"]):return kill_job_tree(runner["pid"])
     if proc is None:return False
     try:
-        if _IS_WINDOWS:proc.terminate()
+        if _IS_WINDOWS:
+            if not kill_job_tree(proc.pid):proc.terminate()
         else:os.killpg(os.getpgid(proc.pid),signal.SIGTERM)
         return True
     except Exception:
@@ -1064,25 +1203,8 @@ def _run_chain_step(shell_id,item):
     if current is None:return "skipped"
     if current.get("state")in("killed","skipped"):return current["state"]
     _chain_begin_step(job_key)
-    try:
-        proc=subprocess.Popen(_one_shot_command(shell_id,item["command"]),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
-    except Exception as exc:
-        _batch_store_output(job_key,str(exc))
-        finish_job(job_key,None,"",0,"failed")
-        return "failed"
-    with _batch_lock:_batch_procs[job_key]=proc
-    try:
-        raw=proc.communicate()[0] or b""
-    except Exception:
-        raw=b""
-    finally:
-        with _batch_lock:_batch_procs.pop(job_key,None)
-    text=raw.decode("utf-8",errors="replace")
-    _batch_store_output(job_key,text)
-    killed=(get_job(job_key) or {}).get("state")=="killed"
-    finish_job(job_key,proc.returncode,"",len(text),"killed" if killed else "")
-    if killed:return "killed"
-    return "done" if proc.returncode==0 else "failed"
+    started,code,text=_execute_job(shell_id,job_key,item["command"])
+    return _finish_executed(job_key,started,code,text)
 def _run_chain(chain_id,shell_id,items,policy):
     try:
         for index,item in enumerate(items):
