@@ -34,7 +34,7 @@ Driving tips:
 3. Grep the code for the pitfalls below.
 4. Log every finding (symptom, measured evidence, root cause file:line, Linux-only or not, fix, how verified) in the audit log the user asked for.
 5. After each fix, re-verify live with a screenshot, and run both suites:
-   `.venv_linux/bin/python3 -m unittest discover -s tests -p "test_*.py"` and `node tests/js/run.js`.
+   `.venv_linux/bin/python3 -m unittest discover -s tests -p "test_*.py"` and `node tests/js/run_all.js`.
 
 ## 3. WebKitGTK / GTK pitfalls found in this app (check these first)
 

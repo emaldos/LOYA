@@ -3,15 +3,12 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"; cd "$ROOT" || exit 2
 fail=0; say(){ printf '%s\n' "$*"; }
-PY=.venv_linux/bin/python3; [ -x "$PY" ] || PY=python3
+PY=.venv_linux/bin/python3; [ -x "$PY" ] || PY=.venv_windows/Scripts/python.exe; [ -x "$PY" ] || PY=python3
 say "== Python tests ($PY)"
 out=$("$PY" -m unittest discover -s tests -p "test_*.py" 2>&1); rc=$?
 say "$(printf '%s\n' "$out" | grep -E '^(Ran|OK|FAILED)' | tail -2)"; [ $rc -eq 0 ] || { fail=1; printf '%s\n' "$out" | grep -E '^(FAIL|ERROR):' | head -20; }
 say "== Node tests"
-for t in $(ls tests/js/*.js 2>/dev/null); do
-  head -c 400 "$t" | grep -q "require(" || continue
-  o=$(node "$t" 2>&1); r=$?; say "$t: $(printf '%s\n' "$o" | tail -1)"; [ $r -eq 0 ] || fail=1
-done
+node tests/js/run_all.js || fail=1
 say "== Line endings"
 churn=(); crlf_edit=()
 while IFS= read -r f; do
