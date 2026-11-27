@@ -606,7 +606,7 @@ const tries=[[0,totalLong,wLong],[0,"",0],[1,totalLong,wLong],[1,"",0],[2,totalS
 const pick=tries.find((t)=>pills(t[0])+t[2]<=width)||tries[tries.length-1]
 return {level:pick[0],parts:parts(pick[0]===2),total:pick[1],totalTip:rpgExactNum(total)+(total===1?" finding":" findings")}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={RPG_CHUNK,rpgCompactNum,rpgExactNum,rpgClampText,rpgStampText,rpgDaySpan,rpgDeadlineParts,rpgGridCols,rpgCardInner,rpgChunkNext,rpgChunkFor,rpgNavIndex,rpgSevLayout,RPG_KIND_META,RPG_QUICK_KINDS,RPG_MS_KEYS,RPG_UNDO_LIMIT,RPG_COALESCE_MS,rpgSame,rpgClone,rpgMsLabel,rpgDayNum,rpgDayStr,rpgTodayStr,rpgValidTime,rpgNormSchedule,rpgMsState,rpgMsSorted,rpgNextDeadline,rpgDaysText,rpgDeadlineText,rpgDeadlineShort,rpgReminderMessage,rpgRemindLabel,rpgTimelineLayout,rpgScheduleFromDates,rpgHistNew,rpgHistPush,rpgHistSeal,rpgHistPeek,rpgHistTake,rpgHistGiveBack,rpgHistClear,rpgHistRemap,rpgHistTip,rpgSameIds,rpgPathLabel,rpgInsertIndex,rpgRiskMatrix,RPG_SECTION_KINDS,RPG_SEVS,rpgEsc,rpgKindInfo,rpgStatusLabel,rpgParseTime,rpgRelTime,rpgCountSeverities,rpgRiskKey,rpgFilterReports,rpgMergePatch,rpgNormHex,rpgContrastText,rpgMoveItem,rpgDropIndex,rpgSlotToIndex,rpgValidDate,rpgCleanList,rpgSplitLines,rpgCleanTesters,rpgIsScopeValue,rpgTargetScopeLine,rpgHtmlToText,rpgExcerpt,rpgEvidenceUids,rpgSaveStateInfo,rpgPreviewDoc,rpgSortedForRoadmap}
+if(typeof module!=="undefined"&&module.exports)module.exports={RPG_CHUNK,rpgCompactNum,rpgExactNum,rpgClampText,rpgStampText,rpgDaySpan,rpgDeadlineParts,rpgGridCols,rpgCardInner,rpgChunkNext,rpgChunkFor,rpgNavIndex,rpgSevLayout,RPG_KIND_META,RPG_QUICK_KINDS,RPG_MS_KEYS,RPG_UNDO_LIMIT,RPG_COALESCE_MS,rpgSame,rpgClone,rpgMsLabel,rpgDayNum,rpgDayStr,rpgTodayStr,rpgValidTime,rpgNormSchedule,rpgMsState,rpgMsSorted,rpgNextDeadline,rpgDaysText,rpgDeadlineText,rpgDeadlineShort,rpgReminderMessage,rpgRemindLabel,rpgTimelineLayout,rpgScheduleFromDates,rpgHistNew,rpgHistPush,rpgHistSeal,rpgHistPeek,rpgHistTake,rpgHistGiveBack,rpgHistClear,rpgHistRemap,rpgHistTip,rpgSameIds,rpgPathLabel,rpgInsertIndex,rpgRiskMatrix,RPG_SECTION_KINDS,RPG_SEVS,rpgEsc,rpgKindInfo,rpgStatusLabel,rpgParseTime,rpgRelTime,rpgCountSeverities,rpgRiskKey,rpgFilterReports,rpgMergePatch,rpgNormHex,rpgContrastText,rpgMoveItem,rpgDropIndex,rpgSlotToIndex,rpgValidDate,rpgCleanList,rpgSplitLines,rpgCleanTesters,rpgIsScopeValue,rpgTargetScopeLine,rpgHtmlToText,rpgExcerpt,rpgEvidenceUids,rpgSaveStateInfo,rpgPreviewDoc,rpgSortedForRoadmap,rpgCmpSummary,rpgCmpDiffHtml,rpgCmpHtml,rpgCmpOptions}
 
 // ---- state ----
 const rpgS={ready:false,view:"list",list:[],listError:"",q:"",status:"",sort:"updated",report:null,entry:"details",dirtyReport:null,dirtySections:{},timers:{},chains:{},saving:0,errors:{},rich:null,richSection:null,findings:null,chart:null,sources:null,placeholders:null,logos:{},opening:0,deadlines:{},rows:[],shown:0,cardW:0,listSig:"",listIO:null,listRO:null,searchTimer:0,resizeTimer:0,menuReturn:null,menuKbdAt:0,targets:null,hist:rpgHistNew(),undoBusy:false,applying:false,nativeHist:false,nativeUntil:0,typed:typeof WeakSet==="undefined"?{has:()=>false,add:()=>{},delete:()=>{}}:new WeakSet(),inputSeq:0,tlObserver:null,tlWidth:0}
@@ -2766,9 +2766,76 @@ return rpgShowReport(restored,entry).then(()=>rpgToast("Version restored"))
 }).catch((err)=>rpgToast(rpgErr(err,"Could not restore the version"),true))
 })
 })
+rpgFootBtn(m,"Compare versions","",()=>rpgOpenCompare())
 rpgFootBtn(m,"Close","",()=>closeModal())
 load()
 setTimeout(()=>label.focus(),30)
+}
+function rpgCmpOptions(versions,includeCurrent){
+const list=(includeCurrent?[{value:"current",label:"Current report"}]:[]).concat((versions||[]).map((v)=>({value:String(v.id),label:(v.label||"Version")+" ("+String(v.created_at||"").replace("T"," ").slice(0,16)+" UTC)"})))
+return list.map((o)=>`<option value="${rpgEsc(o.value)}">${rpgEsc(o.label)}</option>`).join("")
+}
+function rpgCmpSummary(result){
+if(!result||result.same)return "No differences"
+const counts=result.counts||{}
+const part=(c,one,many)=>{
+const items=[["changed",c&&c.changed],["added",c&&c.added],["removed",c&&c.removed]].filter((x)=>x[1]>0)
+return items.map((x,i)=>i===0?x[1]+" "+(x[1]===1?one:many)+" "+x[0]:x[1]+" "+x[0]).join(", ")
+}
+return [part(counts.findings,"finding","findings"),part(counts.sections,"section","sections"),counts.meta>0?counts.meta+" "+(counts.meta===1?"detail":"details")+" changed":""].filter(Boolean).join("; ")
+}
+function rpgCmpDiffHtml(segments){
+return (segments||[]).map((s)=>s.type==="insert"?`<ins class="rpg-cmp-ins">${rpgEsc(s.text)}</ins>`:s.type==="delete"?`<del class="rpg-cmp-del">${rpgEsc(s.text)}</del>`:rpgEsc(s.text)).join(" ")
+}
+function rpgCmpHtml(result){
+if(!result)return ""
+const stateLabel={added:"Added",removed:"Removed",changed:"Changed"}
+const badge=(state)=>`<span class="rpg-cmp-state rpg-cmp-${rpgEsc(state)}">${rpgEsc(stateLabel[state]||state)}</span>`
+const value=(f)=>f.diff&&f.diff.length?rpgCmpDiffHtml(f.diff):`<del class="rpg-cmp-del">${rpgEsc(f.before)||"empty"}</del> &rarr; <ins class="rpg-cmp-ins">${rpgEsc(f.after)||"empty"}</ins>`
+const rows=(fields)=>(fields||[]).map((f)=>`<div class="rpg-cmp-field"><div class="rpg-cmp-label">${rpgEsc(f.label||f.field)}</div><div class="rpg-cmp-value">${value(f)}</div></div>`).join("")
+const sevText=(pair)=>{const sev=RPG_SEVS.find((s)=>s.id===(pair&&(pair[1]||pair[0])));return sev?`<span class="rpg-cmp-sev">${rpgEsc(sev.label)}</span>`:""}
+const group=(title,items,unchanged,render)=>`<details class="rpg-cmp-group" open><summary>${rpgEsc(title)}<span class="rpg-cmp-count">${items.length?items.length+" with changes":"No changes"}${unchanged?", "+unchanged+" unchanged":""}</span></summary>${items.map(render).join("")}</details>`
+const meta=result.meta||[]
+const sections=(result.sections||[]).filter((s)=>s.state!=="unchanged")
+const findings=(result.findings||[]).filter((f)=>f.state!=="unchanged")
+const sectionNotes=(s)=>{
+const notes=[]
+if(s.changes&&s.changes.indexOf("title")>=0)notes.push(`<div class="rpg-cmp-field"><div class="rpg-cmp-label">Title</div><div class="rpg-cmp-value"><del class="rpg-cmp-del">${rpgEsc(s.before_title)}</del> &rarr; <ins class="rpg-cmp-ins">${rpgEsc(s.title)}</ins></div></div>`)
+if(s.changes&&s.changes.indexOf("hidden")>=0)notes.push(`<div class="rpg-cmp-field"><div class="rpg-cmp-label">Visibility</div><div class="rpg-cmp-value">${s.hidden&&s.hidden[1]?"Hidden from the export":"Shown in the export"}</div></div>`)
+if(s.diff&&s.diff.length)notes.push(`<div class="rpg-cmp-field"><div class="rpg-cmp-label">Text</div><div class="rpg-cmp-value">${rpgCmpDiffHtml(s.diff)}</div></div>`)
+return notes.join("")
+}
+const out=[`<div class="rpg-cmp-totals">${rpgEsc(rpgCmpSummary(result))}</div>`]
+if(meta.length)out.push(group("Report details",meta,0,(f)=>rows([f])))
+out.push(group("Findings",findings,(result.counts&&result.counts.findings&&result.counts.findings.unchanged)||0,(f)=>`<details class="rpg-cmp-item"${f.state==="changed"?" open":""}><summary>${badge(f.state)}<span class="rpg-cmp-title">${rpgEsc(f.title||"Untitled finding")}</span>${sevText(f.severity)}</summary><div class="rpg-cmp-fields">${rows(f.fields)}</div></details>`))
+out.push(group("Sections",sections,(result.counts&&result.counts.sections&&result.counts.sections.unchanged)||0,(s)=>`<details class="rpg-cmp-item"${s.state==="changed"?" open":""}><summary>${badge(s.state)}<span class="rpg-cmp-title">${rpgEsc(s.title||"Untitled section")}</span></summary><div class="rpg-cmp-fields">${sectionNotes(s)}</div></details>`))
+return out.join("")
+}
+function rpgOpenCompare(){
+const rep=rpgS.report
+if(!rep)return
+const versions=rep.versions||[]
+const m=rpgModal("Compare versions",`<div class="rpg-hint">Pick two versions, or a version and the current report, to see what changed. Comparing never changes the report.</div>
+<div class="rpg-cmp-pick"><label class="rpg-cmp-side"><span>Before</span><select class="rpg-select" id="rpgCmpLeft">${rpgCmpOptions(versions,true)}</select></label><label class="rpg-cmp-side"><span>After</span><select class="rpg-select" id="rpgCmpRight">${rpgCmpOptions(versions,true)}</select></label><button type="button" class="rpg-btn rpg-btn-primary" id="rpgCmpRun">Compare</button></div>
+<div class="rpg-cmp-result" id="rpgCmpResult">${versions.length?"":'<div class="rpg-none">Save a version first, then compare it with the current report.</div>'}</div>`,{cls:"rpg-modal-compare"})
+const left=m.body.querySelector("#rpgCmpLeft"),right=m.body.querySelector("#rpgCmpRight"),run=m.body.querySelector("#rpgCmpRun"),out=m.body.querySelector("#rpgCmpResult")
+if(versions.length)left.value=String(versions[0].id)
+right.value="current"
+const compare=()=>{
+if(!versions.length||run.disabled)return
+run.disabled=true
+out.innerHTML='<div class="rpg-none">Comparing...</div>'
+const sides=[left.value,right.value]
+const ready=sides.indexOf("current")>=0?rpgFlush():Promise.resolve(true)
+ready.then((ok)=>{if(!ok)throw new Error("the report has changes that could not be saved");return bridgeCall("reports.version_compare",[rep.id,sides[0],sides[1]])}).then((result)=>{
+run.disabled=false
+if(m.isOpen())out.innerHTML=rpgCmpHtml(result)
+}).catch((err)=>{run.disabled=false;out.innerHTML=`<div class="rpg-none error">${rpgEsc(rpgErr(err,"Could not compare the versions"))}</div>`})
+}
+run.addEventListener("click",compare)
+rpgFootBtn(m,"Back to versions","",()=>rpgOpenVersions())
+rpgFootBtn(m,"Close","",()=>closeModal())
+if(versions.length)compare()
 }
 
 // ---- lifecycle ----
