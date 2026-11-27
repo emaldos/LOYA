@@ -111,9 +111,9 @@ class CommandTests(Base):
         self.assertEqual("fail",status["nodes"]["a"]["state"])
     def test_parallel_commands_all_run(self):
         started=time.time()
-        status=self.run_graph(graph([cmd("a","sleep 1; echo p1","sleep 1; echo p2","sleep 1; echo p3",mode="parallel")],["start.out>a"]))
+        status=self.run_graph(graph([cmd("a","sleep 2; echo p1","sleep 2; echo p2","sleep 2; echo p3",mode="parallel")],["start.out>a"]))
         self.assertEqual("done",status["state"])
-        self.assertLess(time.time()-started,2.8)
+        self.assertLess(time.time()-started,5.0)
         for word in ("p1","p2","p3"):self.assertIn(word,status["nodes"]["a"]["output"]["stdout"])
         self.assertEqual(3,len(status["nodes"]["a"]["job_keys"]))
     def test_several_edges_from_one_port_run_in_edge_order(self):
