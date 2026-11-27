@@ -796,6 +796,13 @@ class TargetsAPI:
         ok,msg=self._get_store().set_target_status(tid,status)
         if not ok:raise ValueError(msg)
         return self._get_store().targets
+    def scan_preview(self,text="",fmt="auto",options=None,plan_id="",staged_path=""):
+        from Cores.Services import scan_import as _scan_import
+        if staged_path:text=_scan_import.read_file(_staged_path(staged_path))
+        return _scan_import.preview(text,fmt,self._get_store(),options,plan_id)
+    def scan_apply(self,plan_id,choices=None):
+        from Cores.Services import scan_import as _scan_import
+        return _scan_import.apply(plan_id,choices,self._get_store())
 class SearchAPI:
     def __init__(self):
         self._ctx=None
@@ -2017,6 +2024,7 @@ from Cores.Bridge.cve_api import CveAPI
 from Cores.Bridge.wsl_api import WslAPI
 from Cores.Bridge.flows_api import FlowsAPI
 from Cores.Bridge.chain_history_api import ChainHistoryAPI
+from Cores.Bridge.loot_api import LootAPI
 class Api:
     def __init__(self):
         self.window=WindowAPI()
@@ -2048,6 +2056,7 @@ class Api:
         self.wsl=WslAPI()
         self.flows=FlowsAPI()
         self.chainHistory=ChainHistoryAPI()
+        self.loot=LootAPI()
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
         threading.Thread(target=_notes_svc.sweep_stale_attachment_copies,daemon=True,name="loya-att-sweep").start()
@@ -2065,6 +2074,7 @@ class Api:
         self.reportAI.bind(window)
         self.flows.bind(window)
         self.chainHistory.bind(window)
+        self.loot.bind(window)
     def ping(self):
         return {"pong":True,"ts":time.time()}
 def _default_size(screen_w,screen_h):

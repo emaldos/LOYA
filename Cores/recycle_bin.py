@@ -12,7 +12,8 @@ TYPE_TARGET="target"
 TYPE_REPORT="report"
 TYPE_REPORT_FINDING="report_finding"
 TYPE_REPORT_EVIDENCE="report_evidence"
-TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence"}
+TYPE_LOOT="loot"
+TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot"}
 def _norm(v):return str(v or "").strip()
 def _utc_now():return datetime.now(timezone.utc)
 def _iso(dt):return dt.astimezone(timezone.utc).isoformat()
@@ -199,7 +200,9 @@ def _restore_target(payload):
     updated_at=_norm(row.get("updated","")) or created_at
     engagement=_norm(row.get("engagement_status","")).lower()
     if engagement not in ("not_started","in_progress","compromised","reported"):engagement="not_started"
-    targets.append({"id":tid,"name":name,"status":status,"engagement_status":engagement,"values":values,"created":created_at,"updated":updated_at})
+    restored={"id":tid,"name":name,"status":status,"engagement_status":engagement,"values":values,"created":created_at,"updated":updated_at}
+    if isinstance(row.get("services"),list) and row["services"]:restored["services"]=row["services"]
+    targets.append(restored)
     _write_json(path,targets)
     return pid or _target_profiles.active_profile_id(),tid
 def restore_entry(entry_id,dbp=None):
@@ -224,6 +227,9 @@ def restore_entry(entry_id,dbp=None):
             elif entity_type==TYPE_REPORT_EVIDENCE:
                 from Cores.Services import evidence_service as _evidence_svc
                 _evidence_svc.restore_entry(payload,cur)
+            elif entity_type==TYPE_LOOT:
+                from Cores.Services import loot_service as _loot_svc
+                _loot_svc.restore_from_bin(cur,payload)
             else:return False,"Unsupported Recycle Bin item."
             cur.execute("DELETE FROM RecycleBin WHERE id=?",(int(entry_id),))
             con.commit()

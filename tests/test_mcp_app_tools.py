@@ -127,6 +127,29 @@ class ToolsTest(Base):
         pid=(profiles if isinstance(profiles,dict) else profiles[0])["id"]
         call("target_profile_switch",profile_id=pid)
         self.assertIn("targets",app.ui_events)
+    def test_targets_import_scan(self):
+        import os
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"fixtures","scans","nmap.xml"),encoding="utf-8") as handle:xml=handle.read()
+        plan=call("targets_import_scan",text=xml,preview_only=True)
+        self.assertEqual(3,plan["summary"]["create"]);self.assertNotIn("plan_id",plan)
+        self.assertEqual([],call("targets_list"))
+        done=call("targets_import_scan",text=xml,scope="192.0.2.0/24",live="192.0.2.10")
+        self.assertEqual(2,done["created"]);self.assertEqual("web01.corp.example.com",done["live"])
+        self.assertEqual({"192.0.2.20","web01.corp.example.com"},{t["name"] for t in call("targets_list")})
+        self.assertIn("targets",app.ui_events)
+        ai.set_permission_levels({"targets_edit":"deny"})
+        self.assertIn("Deny",fails("targets_import_scan",text=xml))
+    def test_loot_tools_mask_secrets(self):
+        self.seed()
+        added=call("loot_add",secret="Administrator:500:aad3b435b51404eeaad3b435b51404ee:8846f7eaee8fb117ad06bdd830b7586c:::",target_id=self.target_id,source="secretsdump")
+        self.assertEqual(("hash","Administrator",1000,app.MASK),(added["item"]["kind"],added["item"]["username"],added["item"]["hashcat_mode"],added["item"]["secret"]))
+        listed=call("loot_list",target_id=self.target_id)
+        self.assertEqual(1,listed["total"]);self.assertNotIn("8846f7eaee8fb117ad06bdd830b7586c",json.dumps(listed))
+        self.assertIn("Deny",fails("loot_list",reveal=True))
+        ai.set_permission_levels({"targets_secrets":"allow"})
+        self.assertIn("8846f7eaee8fb117ad06bdd830b7586c",json.dumps(call("loot_list",reveal=True)))
+        ai.set_permission_levels({"targets_edit":"deny"})
+        self.assertIn("Deny",fails("loot_add",secret="x"))
     def test_report_tools(self):
         self.seed()
         rid=self.report_id

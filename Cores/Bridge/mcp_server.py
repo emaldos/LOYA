@@ -288,7 +288,8 @@ def build_server():
     @server.tool(description="List what is in the Recycle Bin. entity_type optionally narrows it, e.g. note, command or target.")
     def recycle_list(entity_type: str="") -> list:
         _check("recycle_list",locals())
-        return _api.RecycleBinAPI().list(entity_type)
+        from Cores.Bridge import mcp_app_tools as _app_tools
+        return _app_tools.mask_recycle_entries(_api.RecycleBinAPI().list(entity_type))
     @server.tool(description="Restore one Recycle Bin entry by id.")
     def recycle_restore(entry_id: int) -> str:
         _check("recycle_restore",locals())

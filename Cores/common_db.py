@@ -262,6 +262,15 @@ def _create_storage_tables(cur):
     for sql in _STORAGE_TABLES:
         try:cur.execute(sql)
         except Exception:pass
+_LOOT_TABLES=(
+    "CREATE TABLE IF NOT EXISTS TargetLoot(id INTEGER PRIMARY KEY AUTOINCREMENT,profile_id TEXT NOT NULL,target_id TEXT NOT NULL DEFAULT '',kind TEXT NOT NULL,username TEXT NOT NULL DEFAULT '',secret TEXT NOT NULL DEFAULT '',hash_type TEXT NOT NULL DEFAULT '',hashcat_mode INTEGER,source TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',verified INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS idx_target_loot_target ON TargetLoot(profile_id,target_id)",
+    "CREATE INDEX IF NOT EXISTS idx_target_loot_kind ON TargetLoot(profile_id,kind)",
+)
+def _create_loot_tables(cur):
+    for sql in _LOOT_TABLES:
+        try:cur.execute(sql)
+        except Exception:pass
 _NOTE_TARGET_TABLES=(
     "CREATE TABLE IF NOT EXISTS NoteTargets(note_id INTEGER NOT NULL,profile_id TEXT NOT NULL,target_id TEXT NOT NULL,PRIMARY KEY(note_id,profile_id,target_id))",
     "CREATE INDEX IF NOT EXISTS idx_note_targets_target ON NoteTargets(profile_id,target_id)",
@@ -513,6 +522,10 @@ def apply_migrations(con):
         _create_storage_tables(cur)
         _record_migration(cur,18,now)
         ver=18
+    if ver<19:
+        _create_loot_tables(cur)
+        _record_migration(cur,19,now)
+        ver=19
     if ver<20:
         _create_note_target_tables(cur)
         _record_migration(cur,20,now)
@@ -542,6 +555,7 @@ def ensure_schema(con):
     _create_reporting_tables(cur)
     _create_chain_graph_tables(cur)
     _create_storage_tables(cur)
+    _create_loot_tables(cur)
     _create_note_target_tables(cur)
     apply_migrations(con)
     try:
