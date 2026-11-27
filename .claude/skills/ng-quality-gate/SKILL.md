@@ -13,6 +13,6 @@ What it checks and why:
 2. **Node suite**: `node tests/js/run_all.js`, which runs every `tests/js/*.js` runner (`run.js` included) and fails when any one of them fails. Nothing is skipped by a file name or content heuristic any more.
 3. **Line-ending churn**: files that are CRLF in the working tree but LF in `HEAD` produce whole-file diffs with no content change (this repo had 15 such files after editing on Windows). Content-free churn must **not** be committed; files with real edits should be normalised to the `HEAD` ending first (`sed -i 's/\r$//' file`). The gate lists both kinds.
 4. **Version**: `Cores/Update/CurrentVersion.info`, `CurentVersion.info` and `DEFAULT_APP_VERSION` must stay at 1.0.4, the version in development. Only change them when the user names a new version.
-5. **Secrets**: refuse to stage `Data/`, `Logs/`, `Backups/`, `.env`, `settings.local.json`, API keys.
+5. **Secrets**: `tools/secret_scan.py --staged` refuses API keys and tokens, private key blocks and sensitive files (`Data/`, `Logs/`, `Backups/`, `.env`, `settings.local.json`, key files, `.loyabak`, agent credential files). The same scanner runs in the pre-commit hook (`git config core.hooksPath .githooks`) and, over every tracked file, in the CI `secrets` job.
 
 Staging rule: stage files by name (never `git add -A`), leave the user's untracked notes and content-free CRLF churn out, and summarise what was deliberately left unstaged.

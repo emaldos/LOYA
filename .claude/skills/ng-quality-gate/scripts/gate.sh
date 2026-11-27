@@ -27,17 +27,6 @@ for f in Cores/Update/CurrentVersion.info Cores/Update/CurentVersion.info; do
 done
 # Only real code assignments in .py files count (README/docs text that mentions the name is not a bump).
 git diff --ignore-cr-at-eol -U0 -- '*.py' | grep -v '^+++' | grep -E '^\+.*DEFAULT_APP_VERSION[[:space:]]*(:[^=]*)?=([^=]|$)' && { say "  DEFAULT_APP_VERSION changed"; fail=1; }
-say "== Sensitive paths in index"
-git diff --cached --name-only | grep -E '^(Data|Logs|Backups)/|\.env$|settings\.local\.json$' && { say "  refuse: sensitive file staged"; fail=1; } || say "  none staged"
-say "== Secrets in staged changes"
-# Real-looking keys/tokens in added lines. Fake test keys must carry TEST/EXAMPLE/fake in the value or live under tests/.
-# The test/example/fake exemption applies to the matched key itself, not to the whole line (a line that merely says "latest" or
-# "# test" must not hide a real key), and tests/ is scanned too - only key-shaped values that say so are exempt there.
-SECRET_RX='sk-ant-[A-Za-z0-9_-]{20,}|sk-(proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|xox[abprs]-[0-9A-Za-z-]{20,}|AIza[0-9A-Za-z_-]{35}|"private_key": *"-----BEGIN'
-hits=$(git diff --cached -U0 -- . | grep -E '^\+' | grep -oE "$SECRET_RX" | grep -vE '^-----BEGIN [A-Z ]*PRIVATE KEY$' | grep -viE 'test|example|fake|dummy|redact|x{8,}|0{8,}|abcdefgh')
-# A private-key header carries no value to inspect: outside tests/ any staged one is refused.
-pk=$(git diff --cached -U0 -- . ':(exclude)tests/' | grep -E '^\+' | grep -E -- '-----BEGIN [A-Z ]*PRIVATE KEY' | grep -viE 'redact')
-hits=$(printf '%s\n%s\n' "$hits" "$pk" | sed '/^$/d' | sort -u)
-if [ -n "$hits" ]; then say "  refuse: possible secret staged"; printf '%s\n' "$hits" | cut -c1-120; fail=1; else say "  none found"; fi
-git diff --cached --name-only | grep -E '(^|/)(\.credentials\.json|auth\.json|\.mcp\.json|usage\.json|sessions\.json)$' && { say "  refuse: agent credential/session file staged"; fail=1; }
+say "== Secrets and sensitive files in staged changes (tools/secret_scan.py, also run by the pre-commit hook)"
+"$PY" tools/secret_scan.py --staged || fail=1
 [ $fail -eq 0 ] && say "GATE: PASS" || say "GATE: FAIL"; exit $fail

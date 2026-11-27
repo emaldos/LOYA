@@ -1,0 +1,10 @@
+#!/bin/sh
+root=$(git rev-parse --show-toplevel) || exit 1
+for candidate in "$root/.venv_windows/Scripts/python.exe" "$root/.venv_linux/bin/python3"; do
+if [ -x "$candidate" ]; then exec "$candidate" "$root/tools/secret_scan.py" --staged; fi
+done
+for candidate in python3 python py; do
+if command -v "$candidate" >/dev/null 2>&1; then exec "$candidate" "$root/tools/secret_scan.py" --staged; fi
+done
+echo "pre-commit: no Python found, so the secret scan could not run. Commit refused." >&2
+exit 1

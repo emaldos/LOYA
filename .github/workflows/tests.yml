@@ -38,6 +38,19 @@ jobs:
           python-version: "3.13"
       - name: CurrentVersion.info, CurentVersion.info and DEFAULT_APP_VERSION agree
         run: python tools/ci_checks.py version
+  secrets:
+    name: No secrets, keys or sensitive files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Keep LF on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Scan every tracked file
+        run: python tools/secret_scan.py --all
   tests:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}

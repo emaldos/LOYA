@@ -61,10 +61,12 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn(needle,self.text)
     def test_checkout_comes_after_the_autocrlf_switch(self):
         jobs=re.split(r"(?m)^  [a-z-]+:\n",self.text.split("\njobs:\n",1)[1])[1:]
-        self.assertEqual(4,len(jobs))
+        self.assertEqual(5,len(jobs))
         for job in jobs:
             self.assertIn("actions/checkout",job)
             self.assertLess(job.index("core.autocrlf false"),job.index("actions/checkout"))
+    def test_a_job_scans_every_tracked_file_for_secrets(self):
+        self.assertIn("run: python tools/secret_scan.py --all",self.text)
 class RunAllTests(unittest.TestCase):
     def test_gate_uses_run_all_and_no_require_heuristic(self):
         gate=read_text(".claude","skills","ng-quality-gate","scripts","gate.sh")
