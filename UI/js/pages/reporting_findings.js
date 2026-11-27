@@ -641,7 +641,7 @@ RW.modal({title:"Fill the finding from "+entry.id,bodyEl:wrap,wide:true,classNam
 function mount(host,ctx){
 ctx=ctx||{}
 const reportId=ctx.reportId
-const st={findings:[],selectedId:null,sevFilter:{},statusFilter:"",epssFilter:"",query:"",pending:{},timers:{},chains:{},inflight:0,failed:false,alive:true}
+const st={findings:[],selectedId:null,selected:{},sevFilter:{},statusFilter:"",epssFilter:"",query:"",pending:{},timers:{},chains:{},inflight:0,failed:false,alive:true}
 const ed={id:null,riches:{},cvss:null,els:{},renderCves:null,renderEpss:null}
 const root=el("div","rpt-fw")
 const listPane=el("div","rpt-fw-list rpt-pane")
@@ -790,6 +790,11 @@ tools.appendChild(epssRefresh)
 listPane.appendChild(tools)
 const chips=el("div","rpt-fw-sevs")
 listPane.appendChild(chips)
+const bulk=el("div","rpt-fw-bulk hidden")
+bulk.setAttribute("role","toolbar")
+bulk.setAttribute("aria-label","Change the selected findings")
+listPane.appendChild(bulk)
+lp.bulk=bulk
 const rows=el("div","rpt-fw-rows")
 listPane.appendChild(rows)
 const foot=el("div","rpt-fw-foot")
@@ -842,7 +847,7 @@ if(!shown.length){
 lp.rows.appendChild(el("div","rpt-empty",st.findings.length?"No findings match the filters.":"No findings yet. Add one, pull one from the library, or import the findings written in your notes."))
 }
 shown.forEach((f)=>{
-const row=el("div","rpt-fi"+(f.id===st.selectedId?" active":""))
+const row=el("div","rpt-fi"+(f.id===st.selectedId?" active":"")+(st.selected[f.id]?" selected":""))
 row.tabIndex=0
 row.dataset.id=String(f.id)
 row.setAttribute("role","button")
@@ -850,6 +855,13 @@ const grip=el("span","rpt-fi-grip"+(canDrag?"":" disabled"))
 grip.title=canDrag?"Drag to reorder (or Alt+Up / Alt+Down)":"Clear the filters to reorder"
 grip.innerHTML='<i class="icon icon-grip"></i>'
 row.appendChild(grip)
+const check=el("input","rpt-fi-check")
+check.type="checkbox"
+check.checked=!!st.selected[f.id]
+check.title="Select for a change to several findings"
+check.setAttribute("aria-label","Select "+(f.title||"Untitled finding"))
+check.addEventListener("click",(e)=>{e.stopPropagation();if(check.checked)st.selected[f.id]=true;else delete st.selected[f.id];row.classList.toggle("selected",check.checked);renderBulk()})
+row.appendChild(check)
 const main=el("div","rpt-fi-main")
 const line1=el("div","rpt-fi-line")
 line1.appendChild(el("span","rpt-fi-num",number(f.id)))
@@ -861,7 +873,7 @@ main.appendChild(line2)
 row.appendChild(main)
 const menu=iconBtn("dots-vertical","Finding actions","rpt-fi-menu")
 row.appendChild(menu)
-row.addEventListener("click",(e)=>{if(!e.target.closest(".rpt-fi-menu,.rpt-fi-grip"))selectFinding(f.id)})
+row.addEventListener("click",(e)=>{if(!e.target.closest(".rpt-fi-menu,.rpt-fi-grip,.rpt-fi-check"))selectFinding(f.id)})
 row.addEventListener("keydown",(e)=>{
 if(e.target!==row)return
 if(e.key==="Enter"||e.key===" "){e.preventDefault();selectFinding(f.id)}
@@ -883,6 +895,7 @@ lp.rows.appendChild(row)
 })
 lp.rows.scrollTop=top
 const total=st.findings.length
+renderBulk()
 lp.foot.textContent=total?(shown.length===total?total+" finding"+(total===1?"":"s"):shown.length+" of "+total+" shown"):""
 }
 function findingMenu(f){
@@ -948,6 +961,76 @@ syncEditorDerived()
 if(keepFocus){const r=lp.rows.querySelector('.rpt-fi[data-id="'+item.id+'"]');if(r)r.focus()}
 notify()
 call("findings_reorder",[reportId,st.findings.map((f)=>f.id)]).catch(oops("The new order could not be saved."))
+}
+function selectedIds(){return st.findings.filter((f)=>st.selected[f.id]).map((f)=>f.id)}
+function bulkApply(patch){
+const ids=selectedIds()
+if(!ids.length)return Promise.resolve()
+return flush().then(()=>call("findings_bulk",[reportId,ids,patch])).then((res)=>{
+if(!res)return
+if(patch.delete){emit({type:"bulk-delete",ids:ids,deleted:arr(res.deleted)});st.selected={}}
+else if(res.changed)emit({type:"bulk",ids:ids,patch:clone(patch),before:res.before||{}})
+const keep=patch.delete?null:st.selectedId
+reload(arr(res.findings),keep)
+notify()
+RW.toast(patch.delete?ids.length+" finding"+(ids.length===1?"":"s")+" moved to the Recycle Bin. Undo brings them back.":(res.changed?res.changed+" of "+ids.length+" findings changed. Undo reverts them in one step.":"The selected findings already had that value."))
+}).catch(oops("The selected findings could not be changed."))
+}
+function bulkMenu(anchor,items){
+const r=anchor.getBoundingClientRect()
+openContextMenu(items,r.left,r.bottom+4)
+}
+function bulkTags(){
+const n=selectedIds().length
+RW.ask({title:"Tags of "+n+" finding"+(n===1?"":"s"),okLabel:"Apply",fields:[{key:"add",label:"Add tags",placeholder:"retest, web",hint:"Comma separated. Tags a finding already has are kept."},{key:"remove",label:"Remove tags",placeholder:"draft"}],validate:(v)=>!String(v.add||"").trim()&&!String(v.remove||"").trim()?"Enter tags to add or remove.":""}).then((v)=>{
+if(!v)return
+const patch={}
+const split=(s)=>String(s||"").split(/[,;]+/).map((x)=>x.trim()).filter(Boolean)
+if(split(v.add).length)patch.tags_add=split(v.add)
+if(split(v.remove).length)patch.tags_remove=split(v.remove)
+return bulkApply(patch)
+})
+}
+function bulkTargets(){
+const links=arr(report().targets).filter((l)=>l&&l.uid)
+if(!links.length){RW.toast("Link targets to the report first (Scope), then they can be added to findings.",true);return}
+const n=selectedIds().length
+RW.ask({title:"Targets of "+n+" finding"+(n===1?"":"s"),okLabel:"Apply",fields:[{key:"target",label:"Target",type:"select",options:links.map((l)=>[l.uid,l.name||l.uid]),value:links[0].uid},{key:"mode",label:"Change",type:"select",options:[["add","Link it to the selected findings"],["remove","Unlink it from the selected findings"]],value:"add"}]}).then((v)=>{
+if(!v||!v.target)return
+return bulkApply(v.mode==="remove"?{targets_remove:[v.target]}:{targets_add:[v.target]})
+})
+}
+function bulkDelete(){
+const n=selectedIds().length
+if(!n)return
+RW.confirm("Delete "+n+" finding"+(n===1?"":"s")+"? They move to the Recycle Bin, and Undo brings them back.",{danger:true}).then((ok)=>{if(ok)return bulkApply({delete:true})})
+}
+function renderBulk(){
+const bar=lp.bulk
+if(!bar)return
+Object.keys(st.selected).forEach((k)=>{if(!byId(Number(k)))delete st.selected[k]})
+const ids=selectedIds()
+bar.innerHTML=""
+bar.classList.toggle("hidden",!ids.length)
+if(!ids.length)return
+bar.appendChild(el("span","rpt-fw-bulk-count",ids.length+" selected"))
+const shown=visible()
+const all=textBtn("Select all","rpt-btn-small","Select every finding the filters show")
+all.disabled=shown.every((f)=>st.selected[f.id])
+all.addEventListener("click",()=>{shown.forEach((f)=>{st.selected[f.id]=true});renderList()})
+const none=textBtn("Clear","rpt-btn-small","Clear the selection")
+none.addEventListener("click",()=>{st.selected={};renderList()})
+const status=textBtn("Status","rpt-btn-small","Set the status of the selected findings")
+status.addEventListener("click",(e)=>{e.stopPropagation();bulkMenu(status,RC.STATUSES.map((s)=>({label:s.label,fn:()=>bulkApply({status:s.id})})))})
+const severity=textBtn("Severity","rpt-btn-small","Set the severity of the selected findings")
+severity.addEventListener("click",(e)=>{e.stopPropagation();bulkMenu(severity,RC.SEVERITIES.map((s)=>({label:s.label,fn:()=>bulkApply({severity:s.id})})))})
+const tags=textBtn("Tags\u2026","rpt-btn-small","Add or remove tags on the selected findings")
+tags.addEventListener("click",bulkTags)
+const targets=textBtn("Targets\u2026","rpt-btn-small","Link or unlink a report target on the selected findings")
+targets.addEventListener("click",bulkTargets)
+const del=textBtn("Delete","rpt-btn-small rpt-btn-danger","Delete the selected findings (they move to the Recycle Bin)")
+del.addEventListener("click",bulkDelete)
+;[all,none,status,severity,tags,targets,del].forEach((b)=>bar.appendChild(b))
 }
 function refreshEpss(ids,button){
 if(button)button.disabled=true
