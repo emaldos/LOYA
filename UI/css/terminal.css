@@ -176,6 +176,7 @@
 .terminal-job-dot.orphaned{background:var(--text-dim)}
 .terminal-job-dot.pending{background:transparent;border:1px solid var(--text-dim);box-sizing:border-box}
 .terminal-job-dot.skipped{background:var(--text-dim);opacity:0.4}
+.terminal-job-dot.superseded{background:transparent;border:1px dashed var(--text-dim);box-sizing:border-box}
 .terminal-chain-group{border-top:1px solid var(--glass-border)}
 .terminal-chain-group:first-child{border-top:none}
 .terminal-chain-head{display:flex;align-items:center;gap:8px;padding:6px 9px;cursor:pointer;border-left:2px solid var(--text-dim)}
@@ -203,6 +204,7 @@
 .terminal-job-cmd-full{display:none;margin:3px 0 1px;padding:5px 7px;border-radius:6px;background:var(--glass-bg);font-family:var(--font-mono);font-size:11px;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow-y:auto;text-align:left}
 .terminal-job-row.expanded .terminal-job-cmd-full{display:block}
 .terminal-job-meta{display:flex;gap:6px;font-size:10px;color:var(--text-dim);overflow:hidden;white-space:nowrap}
+.terminal-job-kept{flex:0 0 auto;padding:0 6px;border-radius:999px;border:1px solid var(--accent-a);color:var(--accent-a);font-weight:700;line-height:14px}
 .terminal-job-exit{flex:0 0 auto;padding:1px 6px;border-radius:999px;border:1px solid var(--glass-border);font-size:9.5px;font-weight:700;color:var(--text-dim)}
 .terminal-job-exit.bad{color:var(--danger);border-color:var(--danger)}
 .terminal-job-exit.good{color:#4ade80;border-color:#4ade80}
@@ -224,6 +226,7 @@
 .term-job-block.failed .term-job-block-exit{color:var(--danger);border-color:var(--danger)}
 .term-job-block.running .term-job-block-exit{color:var(--accent-a);border-color:var(--accent-a)}
 .term-job-block.running .term-job-block-head{border-left:2px solid var(--accent-a)}
+.term-job-block.superseded .term-job-block-exit{border-style:dashed;font-style:italic}
 .term-job-block-body{display:block}
 .term-job-block.folded .term-job-block-body{display:none}
 .terminal-tab-dot{flex:0 0 auto;width:5px;height:5px;border-radius:50%;background:transparent}

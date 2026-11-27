@@ -48,10 +48,10 @@ class JobRegistryTests(unittest.TestCase):
         self.assertGreaterEqual(len(terminal.list_jobs(limit=0)),1)
     def test_delete_and_clear_finished(self):
         terminal.start_job("d1","s1","one");terminal.finish_job("d1",0)
+        terminal.start_job("d3","s1","three");terminal.finish_job("d3",1)
         terminal.start_job("d2","s1","two")
         self.assertTrue(terminal.delete_job("d1"))
         self.assertIsNone(terminal.get_job("d1"))
-        terminal.start_job("d3","s1","three");terminal.finish_job("d3",1)
         self.assertEqual(1,terminal.clear_finished_jobs("s1"))
         self.assertEqual(["d2"],[job["job_key"] for job in terminal.list_jobs()])
     def test_reap_marks_stale_running_jobs(self):

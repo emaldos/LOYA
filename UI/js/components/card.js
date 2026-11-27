@@ -97,7 +97,7 @@ return `<li class="dash-feed-item"><button type="button" class="dash-feed-btn"${
 }).join("")
 return `<ol class="dash-feed">${rows}</ol>`
 }
-const DASH_JOB_STATES={running:"Running",pending:"Queued",done:"Done",failed:"Failed",killed:"Interrupted",skipped:"Skipped",orphaned:"Lost"}
+const DASH_JOB_STATES={running:"Running",pending:"Queued",done:"Done",failed:"Failed",killed:"Interrupted",skipped:"Skipped",orphaned:"Lost",superseded:"Replaced"}
 function dashJobStateLevel(state){
 if(state==="running"||state==="pending")return "run"
 if(state==="done")return "ok"

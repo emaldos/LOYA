@@ -51,6 +51,16 @@ def load_window_geometry():
     return g if isinstance(g,dict) else {}
 def _destroy_soon(window,delay=0.15):
     threading.Timer(delay,window.destroy).start()
+_CLOSE_STATE={"approved":False}
+def _approve_close():
+    _CLOSE_STATE["approved"]=True
+def _running_tasks_safe():
+    try:tasks=_terminal_svc.running_tasks()
+    except Exception:return []
+    return tasks if isinstance(tasks,list) else []
+def _clean_task_ids(value):
+    if not isinstance(value,(list,tuple)):return []
+    return [str(item)[:120] for item in value if isinstance(item,(str,int)) and not isinstance(item,bool)]
 _IS_LINUX=sys.platform.startswith("linux")
 def _gtk_view(window):
     try:
@@ -203,6 +213,8 @@ class WindowAPI(BridgeModule):
         super().__init__()
         self._maximized=False
         self._pre_maximize_geo=None
+        self._task_card_asked=False
+        self._task_card_seen=False
     def bind(self,window,maximized=False,pre_geo=None):
         super().bind(window)
         self._maximized=bool(maximized)
@@ -224,9 +236,37 @@ class WindowAPI(BridgeModule):
     def _on_resized(self,width,height):
         x,y=(self._geo[0],self._geo[1]) if self._geo else (0,0)
         self._geo=(int(x),int(y),int(width),int(height))
+    def _offer_task_card(self):
+        if _CLOSE_STATE["approved"] or _common_db.is_locked():return False
+        if not _running_tasks_safe():return False
+        if self._task_card_asked and not self._task_card_seen:return False
+        self._task_card_asked=True
+        self._task_card_seen=False
+        threading.Timer(0.05,self._open_task_card).start()
+        return True
+    def _open_task_card(self):
+        try:self._window.evaluate_js("typeof runningTasksOpen==='function'&&runningTasksOpen()")
+        except Exception:pass
+    def running_tasks(self):
+        if _common_db.is_locked():raise ValueError("LOYA NG is locked. Unlock it to continue.")
+        self._task_card_seen=True
+        return _running_tasks_safe()
+    def close_with_tasks(self,choices=None):
+        if _common_db.is_locked():raise ValueError("LOYA NG is locked. Unlock it to continue.")
+        choices=choices if isinstance(choices,dict) else {}
+        result=_terminal_svc.apply_close_decisions(_clean_task_ids(choices.get("keep")),_clean_task_ids(choices.get("stop")))
+        try:_diag_log.info("[*] Closing with running tasks: %s",result)
+        except Exception:pass
+        _approve_close()
+        _destroy_soon(self._window)
+        return result
     def _on_closing(self):
         try:_diag_log.info("[*] Main window close requested")
         except Exception:pass
+        if self._offer_task_card():
+            try:_diag_log.info("[*] Close cancelled: tasks are running, asking the user")
+            except Exception:pass
+            return False
         save_window_geometry(self._window,self._maximized,self._pre_maximize_geo,self._geo)
         try:_terminal_svc.close_all_sessions()
         except Exception:pass
@@ -897,7 +937,9 @@ class MiniWindowAPI(BridgeModule):
         main=_windows.get("main")
         _destroy_soon(self._window)
         if main is not None:
-            if quit_app:_destroy_soon(main,0.4)
+            if quit_app:
+                _approve_close()
+                _destroy_soon(main,0.4)
             else:main.show()
         return True
     def drag_to(self,x,y):
@@ -1563,6 +1605,7 @@ _UPDATE_JOB=_UpdateJob()
 def _quit_for_update():
     # Closing the main window runs its normal shutdown (geometry, terminals, encrypt-on-exit) and takes the Mini window with it.
     main=_windows.get("main") or (webview.windows[0] if webview.windows else None)
+    _approve_close()
     if main is not None:_destroy_soon(main,0.4)
 class UpdateAPI:
     def _status_text(self,state):
@@ -1809,6 +1852,8 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.interrupt_session(session_id)
     def jobs_reap(self):
         return _terminal_svc.reap_running_jobs()
+    def kept_jobs_report(self):
+        return _terminal_svc.kept_jobs_report()
     def batch_start(self,shell_id,items,max_concurrent=None,source="batch"):
         return _terminal_svc.start_batch(shell_id,items,max_concurrent,source)
     def batch_output(self,job_key,full=False):
