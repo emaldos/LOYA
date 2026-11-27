@@ -1,7 +1,7 @@
 """Reporting model: reports, sections, findings, versions, templates, findings library, image assets, note import helpers.
 Everything is stored in the app database (see common_db._REPORTING_TABLES) so the at-rest encryption covers it.
 Shapes and names follow the reporting contract; other modules (evidence, export/import) call the service-level functions here."""
-import base64,hashlib,html,io,json,os,re,struct,threading,uuid
+import base64,difflib,hashlib,html,io,json,os,re,struct,threading,uuid
 from contextlib import contextmanager
 from datetime import datetime,timedelta,timezone
 from html.parser import HTMLParser
@@ -1464,6 +1464,114 @@ def version_delete(version_id):
         if not cur.rowcount:raise ValueError("Version not found.")
     purge_orphan_assets()
     return True
+_COMPARE_META_LABELS={"title":"Title","status":"Status","client":"Client","client_contact":"Client contact","engagement":"Engagement","project_code":"Project code","report_type":"Report type","start_date":"Start date","end_date":"End date","report_date":"Report date","testers":"Testers","scope_in":"In scope","scope_out":"Out of scope","rules_of_engagement":"Rules of engagement","methodology":"Methodology","classification":"Classification","version":"Version","authors":"Authors","reviewers":"Reviewers","distribution":"Distribution"}
+_COMPARE_FINDING_FIELDS=(("title","Title","text"),("severity","Severity","value"),("status","Status","value"),("cvss_vector","CVSS vector","value"),("cvss_score","CVSS score","value"),("cwe","CWE","value"),("owasp","OWASP","value"),("likelihood","Likelihood","value"),
+    ("description","Description","rich"),("impact","Impact","rich"),("steps","Steps to reproduce","rich"),("remediation","Remediation","rich"),("retest_notes","Retest notes","text"),("references","References","list"),("tags","Tags","list"),("affected","Affected assets","list"),
+    ("cves","CVEs","list"),("targets","Linked targets","list"),("evidence","Evidence","list"))
+def word_diff(before,after):
+    old_words=_s(before).split();new_words=_s(after).split()
+    segments=[]
+    for op,i1,i2,j1,j2 in difflib.SequenceMatcher(None,old_words,new_words,autojunk=False).get_opcodes():
+        if op=="equal":segments.append({"type":"equal","text":" ".join(new_words[j1:j2])})
+        if op in ("delete","replace"):segments.append({"type":"delete","text":" ".join(old_words[i1:i2])})
+        if op in ("insert","replace"):segments.append({"type":"insert","text":" ".join(new_words[j1:j2])})
+    return segments
+def _compare_side(cur,rid,side):
+    if _s(side).lower()=="current":
+        rep=_load_report(cur,rid)
+        return {"id":"current","label":"Current report","created_at":rep["updated_at"]},_report_snapshot(rep)
+    row=cur.execute("SELECT id,label,snapshot,created_at FROM ReportVersions WHERE id=? AND report_id=?",(_int(side,"Version not found."),rid)).fetchone()
+    if not row:raise ValueError("Version not found.")
+    snap=_json_obj(row[2])
+    if not snap:raise ValueError("This version cannot be read.")
+    return {"id":int(row[0]),"label":row[1] or "Version","created_at":row[3] or ""},snap
+def _compare_text(v):
+    if isinstance(v,(dict,list,tuple)):return _dump(v)
+    return "" if v is None else str(v)
+def _compare_value(field,kind,item,target_names):
+    v=item.get(field)
+    if kind=="rich":return _plain(v if isinstance(v,str) else "")
+    if field=="cvss_score":return "" if v is None or v=="" else f"{float(v):.1f}" if isinstance(v,(int,float)) and not isinstance(v,bool) else _s(v)
+    if kind!="list":return _compare_text(v)
+    rows=[]
+    for x in v if isinstance(v,list) else []:
+        if field=="affected" and isinstance(x,dict):rows.append(" ".join(p for p in (_s(x.get("name")),_s(x.get("value"))) if p))
+        elif field=="cves" and isinstance(x,dict):rows.append(_s(x.get("id")))
+        elif field=="targets" and isinstance(x,dict):rows.append(target_names.get(_s(x.get("uid"))) or _s(x.get("uid")))
+        elif field=="evidence" and isinstance(x,dict):rows.append(_s(x.get("caption")) or _s(x.get("evidence_uid")) or _s(x.get("asset_uid")))
+        else:rows.append(_compare_text(x))
+    return "\n".join(r for r in rows if r)
+def _compare_match(left,right):
+    pairs=[];used=set();right_by_uid={}
+    for j,item in enumerate(right):
+        uid=_s(item.get("uid"))
+        if uid and uid not in right_by_uid:right_by_uid[uid]=j
+    pending=[]
+    for i,item in enumerate(left):
+        uid=_s(item.get("uid"));j=right_by_uid.get(uid) if uid else None
+        if j is not None and j not in used:pairs.append((i,j));used.add(j)
+        else:pending.append(i)
+    unmatched=[]
+    for i in pending:
+        title=_s(left[i].get("title")).lower()
+        j=next((j for j,item in enumerate(right) if j not in used and title and _s(item.get("title")).lower()==title),None)
+        if j is None:unmatched.append(i)
+        else:pairs.append((i,j));used.add(j)
+    return pairs,unmatched,[j for j in range(len(right)) if j not in used]
+def _compare_list(snap,key):return [x for x in snap.get(key) if isinstance(x,dict)] if isinstance(snap.get(key),list) else []
+def _compare_finding_fields(a,b,left_names,right_names):
+    rows=[]
+    for field,label,kind in _COMPARE_FINDING_FIELDS:
+        before=_compare_value(field,kind,a,left_names) if a is not None else ""
+        after=_compare_value(field,kind,b,right_names) if b is not None else ""
+        if before!=after:rows.append({"field":field,"label":label,"before":before,"after":after,"diff":word_diff(before,after) if kind in ("rich","text","list") else []})
+    return rows
+def version_compare(report_id,left,right):
+    with _db() as con:
+        cur=con.cursor()
+        rid=_require_report(cur,report_id)
+        left_info,left_snap=_compare_side(cur,rid,left)
+        right_info,right_snap=_compare_side(cur,rid,right)
+    meta=[]
+    left_meta=left_snap.get("meta") if isinstance(left_snap.get("meta"),dict) else {}
+    right_meta=right_snap.get("meta") if isinstance(right_snap.get("meta"),dict) else {}
+    for key,label in _COMPARE_META_LABELS.items():
+        before=_compare_text((left_snap if key in ("title","status") else left_meta).get(key))
+        after=_compare_text((right_snap if key in ("title","status") else right_meta).get(key))
+        if before!=after:meta.append({"field":key,"label":label,"before":before,"after":after,"diff":word_diff(before,after)})
+    sections=[]
+    left_sections=_compare_list(left_snap,"sections");right_sections=_compare_list(right_snap,"sections")
+    pairs,removed,added=_compare_match(left_sections,right_sections)
+    for i,j in sorted(pairs,key=lambda p:p[1]):
+        a=left_sections[i];b=right_sections[j]
+        before=_plain(_s(a.get("content")));after=_plain(_s(b.get("content")))
+        changes=[name for name,x,y in (("title",_s(a.get("title")),_s(b.get("title"))),("content",before,after),("hidden",bool(a.get("hidden")),bool(b.get("hidden")))) if x!=y]
+        sections.append({"state":"changed" if changes else "unchanged","uid":_s(b.get("uid")),"title":_s(b.get("title")),"before_title":_s(a.get("title")),"changes":changes,"hidden":[bool(a.get("hidden")),bool(b.get("hidden"))],"diff":word_diff(before,after) if "content" in changes else []})
+    for j in added:
+        b=right_sections[j]
+        sections.append({"state":"added","uid":_s(b.get("uid")),"title":_s(b.get("title")),"before_title":"","changes":[],"hidden":[False,bool(b.get("hidden"))],"diff":word_diff("",_plain(_s(b.get("content"))))})
+    for i in removed:
+        a=left_sections[i]
+        sections.append({"state":"removed","uid":_s(a.get("uid")),"title":_s(a.get("title")),"before_title":_s(a.get("title")),"changes":[],"hidden":[bool(a.get("hidden")),False],"diff":word_diff(_plain(_s(a.get("content"))),"")})
+    left_names={_s(t.get("uid")):_s(t.get("name")) for t in _compare_list(left_snap,"targets")}
+    right_names={_s(t.get("uid")):_s(t.get("name")) for t in _compare_list(right_snap,"targets")}
+    findings=[]
+    left_findings=_compare_list(left_snap,"findings");right_findings=_compare_list(right_snap,"findings")
+    pairs,removed,added=_compare_match(left_findings,right_findings)
+    for i,j in sorted(pairs,key=lambda p:p[1]):
+        a=left_findings[i];b=right_findings[j]
+        rows=_compare_finding_fields(a,b,left_names,right_names)
+        findings.append({"state":"changed" if rows else "unchanged","uid":_s(b.get("uid")),"title":_s(b.get("title")),"severity":[_s(a.get("severity")),_s(b.get("severity"))],"fields":rows})
+    for j in added:
+        b=right_findings[j]
+        findings.append({"state":"added","uid":_s(b.get("uid")),"title":_s(b.get("title")),"severity":["",_s(b.get("severity"))],"fields":_compare_finding_fields(None,b,left_names,right_names)})
+    for i in removed:
+        a=left_findings[i]
+        findings.append({"state":"removed","uid":_s(a.get("uid")),"title":_s(a.get("title")),"severity":[_s(a.get("severity")),""],"fields":_compare_finding_fields(a,None,left_names,right_names)})
+    count=lambda items,state:sum(1 for x in items if x["state"]==state)
+    counts={"meta":len(meta),"sections":{s:count(sections,s) for s in ("added","removed","changed","unchanged")},"findings":{s:count(findings,s) for s in ("added","removed","changed","unchanged")}}
+    same=not meta and all(counts[k][s]==0 for k in ("sections","findings") for s in ("added","removed","changed"))
+    return {"left":left_info,"right":right_info,"meta":meta,"sections":sections,"findings":findings,"counts":counts,"same":same}
 # ---- templates
 _TEMPLATE_META_KEYS=("report_type","methodology","classification","rules_of_engagement")
 def _builtin_template(tid):
