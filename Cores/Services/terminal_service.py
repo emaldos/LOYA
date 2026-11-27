@@ -747,6 +747,8 @@ def close_session(session_id):
     sess=_sessions.pop(session_id,None)
     if not sess:return False
     sess.close()
+    try:reap_running_jobs(session_id)
+    except Exception:pass
     return True
 def close_all_sessions():
     with _lock:
@@ -775,7 +777,11 @@ def launch_elevated(shell_id=None):
         except Exception as e:
             return False,f"{method} launch failed: {e}"
     return False,"No elevation mechanism available on this system."
-JOB_STATES=("pending","running","done","failed","killed","orphaned","skipped")
+JOB_STATES=("pending","running","done","failed","killed","orphaned","skipped","superseded")
+_BACKGROUND_SESSION_PREFIXES=("batch:","chain:")
+def _is_tab_session(session_id):
+    sid=str(session_id or "")
+    return bool(sid) and not sid.startswith(_BACKGROUND_SESSION_PREFIXES)
 _JOB_LIST_LIMIT=500
 # skip_reason and chain_name (v14) are additive: older readers that pick columns by name keep working.
 _JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name"
@@ -809,6 +815,7 @@ def start_job(job_key,session_id,command,source="terminal"):
     audit_command(command,source,session_id)
     con=_job_con()
     try:
+        if _is_tab_session(session_id):con.execute("UPDATE TerminalJobs SET state='superseded',ended_at=? WHERE session_id=? AND job_key<>? AND state IN ('running','pending')",(_job_now(),str(session_id),key))
         con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos) VALUES(?,?,?,?,?,'running',NULL,?,NULL,NULL,0,NULL,NULL)",(key,str(session_id or ""),_job_label(command),str(command or ""),str(source or "terminal"),_job_now()))
         con.commit()
     finally:
@@ -830,9 +837,10 @@ def mark_job(job_key,state):
     if state not in JOB_STATES:raise ValueError("Unknown job state.")
     key=str(job_key or "").strip()
     ended=None if state=="running" else _job_now()
+    query="UPDATE TerminalJobs SET state=?,ended_at=? WHERE job_key=?"+(" AND state IN ('running','pending')" if state=="superseded" else "")
     con=_job_con()
     try:
-        con.execute("UPDATE TerminalJobs SET state=?,ended_at=? WHERE job_key=?",(state,ended,key))
+        con.execute(query,(state,ended,key))
         con.commit()
     finally:
         con.close()
@@ -881,10 +889,15 @@ def clear_finished_jobs(session_id=None):
     finally:
         con.close()
     return changed
-def reap_running_jobs():
+def reap_running_jobs(session_id=None):
+    query="UPDATE TerminalJobs SET state='orphaned',ended_at=? WHERE state IN ('running','pending')"
+    params=[_job_now()]
+    if session_id:
+        query+=" AND session_id=?"
+        params.append(str(session_id))
     con=_job_con()
     try:
-        changed=con.execute("UPDATE TerminalJobs SET state='orphaned',ended_at=? WHERE state IN ('running','pending')",(_job_now(),)).rowcount
+        changed=con.execute(query,params).rowcount
         con.commit()
     finally:
         con.close()
