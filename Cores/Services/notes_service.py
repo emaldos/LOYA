@@ -901,17 +901,18 @@ def note_link_graph():
     dbp=_db_path()
     notes=_load_notes(dbp)
     ids={n["id"] for n in notes}
-    nodes=[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"]} for n in notes]
+    nodes=[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"index":is_index_note(n.get("content",""))} for n in notes]
     edges=[];seen=set();lookup=_note_lookup(notes)
     for n in notes:
-        content=n.get("content","") or ""
+        content=render_index_blocks(n.get("content","") or "",notes,n["id"],n["note_name"],dbp)
+        covered={hit["id"] for block in _INDEX_BLOCK_RX.findall(content) for hit in [_resolve_link(_decode_note_link_data(t),lookup) for t in re.findall(re.escape(_NOTE_LINK_ANCHOR)+r"([A-Za-z0-9_-]+)",block)] if hit}
         for m in re.finditer(re.escape(_NOTE_LINK_ANCHOR)+r"([A-Za-z0-9_-]+)",content):
             hit=_resolve_link(_decode_note_link_data(m.group(1)),lookup)
             did=hit["id"] if hit else None
             if did is None or did not in ids or did==n["id"]:continue
             key=(n["id"],did)
             if key in seen:continue
-            seen.add(key);edges.append({"source":n["id"],"target":did})
+            seen.add(key);edges.append({"source":n["id"],"target":did,"index":did in covered})
     return {"nodes":nodes,"edges":edges}
 def group_summary_text(notes):
     names=[_norm(n.get("note_name","")) for n in (notes or []) if _norm(n.get("note_name",""))]
@@ -1487,8 +1488,108 @@ def _note_ref_text_repl(m,lookup):
     n=lookup[1].get(_kci(name)) if name else None
     if not n:return f'<span class="note-ref note-ref-missing" title="Note not found: {html.escape(name)}">{m.group(0)}</span>'
     return f'<a href="#" class="note-link note-ref" data-note-id="{int(n["id"])}" title="Open note: {html.escape(n.get("note_name",""))}">{m.group(0)}</a>'
+_INDEX_BLOCK_RX=re.compile(r'<div\b(?=[^>]*\bclass="(?:[^"]*\s)?note-index(?:\s[^"]*)?")[^>]*>.*?</div>',re.I|re.S)
+_INDEX_RULE_RX=re.compile(r'\bdata-rule="([^"]*)"',re.I)
+def parse_index_rule(rule):
+    kind,_,value=html.unescape(str(rule or "")).partition(":")
+    kind=kind.strip().lower();value=value.strip()
+    if kind=="group":return {"kind":"group","value":_norm(value)}
+    if kind=="tag":return {"kind":"tag","value":_norm(value)} if _norm(value) else None
+    if kind=="target":
+        profile_id,_,target_id=value.partition("/")
+        return {"kind":"target","profile_id":profile_id.strip(),"target_id":target_id.strip()} if profile_id.strip() and target_id.strip() else None
+    if kind=="notes":
+        ids=[]
+        for part in value.split(","):
+            part=part.strip()
+            if part.isdigit() and int(part) not in ids:ids.append(int(part))
+        return {"kind":"notes","ids":ids}
+    return None
+def index_rule_text(rule):
+    if rule["kind"]=="target":return f'target:{rule["profile_id"]}/{rule["target_id"]}'
+    if rule["kind"]=="notes":return "notes:"+",".join(str(i) for i in rule["ids"])
+    return f'{rule["kind"]}:{rule["value"]}'
+def _index_group_match(group,value):
+    g=_kci(group);v=_kci(value)
+    return g==v or (v!="" and g.startswith(v+"/"))
+def index_rule_notes(rule,notes,self_id=None,self_name="",dbp=None):
+    pool=[n for n in notes or [] if not (self_id is not None and int(n["id"])==int(self_id)) and not (self_name and _kci(n.get("note_name",""))==_kci(self_name))]
+    if rule["kind"]=="notes":
+        by_id={int(n["id"]):n for n in pool}
+        return [by_id[i] for i in rule["ids"] if i in by_id]
+    if rule["kind"]=="group":hits=[n for n in pool if _index_group_match(n.get("group_name",""),rule["value"])]
+    elif rule["kind"]=="tag":hits=[n for n in pool if any(_kci(t)==_kci(rule["value"]) for t in _split_tags(n.get("tags","")))]
+    else:
+        with _common_db.connection(dbp or _db_path(),timeout=5) as con:
+            _ensure_schema(con)
+            ids=set(_note_targets.note_ids_of_target(con.cursor(),rule["profile_id"],rule["target_id"]))
+        hits=[n for n in pool if int(n["id"]) in ids]
+    return sorted(hits,key=lambda n:(_kci(n.get("note_name","")),int(n["id"])))
+def index_rule_label(rule):
+    if rule["kind"]=="group":return f'Notes in the group {rule["value"]}' if rule["value"] else "Ungrouped notes"
+    if rule["kind"]=="tag":return f'Notes tagged {rule["value"]}'
+    if rule["kind"]=="target":
+        hit=next((t for t in profile_target_rows(rule["profile_id"]) if _norm(t.get("id"))==rule["target_id"]),None)
+        return f'Notes tied to {_norm(hit.get("name"))}' if hit else "Notes tied to a target that no longer exists"
+    return "Picked notes"
+def render_index_block(rule_raw,notes,self_id=None,self_name="",dbp=None,editor=False):
+    rule=parse_index_rule(rule_raw)
+    lock=' contenteditable="false"' if editor else ""
+    if not rule:return f'<div class="note-index" data-rule="{html.escape(str(rule_raw or ""))}"{lock}><p class="note-index-title">Index rule not understood</p></div>'
+    hits=index_rule_notes(rule,notes,self_id,self_name,dbp)
+    items="".join(f'<li><a href="{_NOTE_LINK_ANCHOR}{_encode_note_link_data({"note_id":n["id"],"note_name":n["note_name"]})}">{html.escape(_norm(n["note_name"]))}</a></li>' for n in hits)
+    body=f'<ul class="note-index-list">{items}</ul>' if items else '<p class="note-index-empty">No notes match yet.</p>'
+    return f'<div class="note-index" data-rule="{html.escape(index_rule_text(rule))}"{lock}><p class="note-index-title">{html.escape(index_rule_label(rule))}</p>{body}</div>'
+def render_index_blocks(content,notes=None,self_id=None,self_name="",dbp=None,editor=False):
+    t=content or ""
+    if "note-index" not in t:return t
+    if notes is None:notes=_load_notes(dbp or _db_path())
+    def repl(m):
+        block=m.group(0)
+        found=_INDEX_RULE_RX.search(block[:block.find(">")+1])
+        return render_index_block(found.group(1) if found else "",notes,self_id,self_name,dbp,editor)
+    return _INDEX_BLOCK_RX.sub(repl,t)
+def is_index_note(content):return bool(_INDEX_BLOCK_RX.search(content or ""))
+def index_rule_for(kind,value,profile_id=None):
+    kind=_norm(kind).lower()
+    if kind=="group":return {"kind":"group","value":_norm(value if isinstance(value,str) else "")}
+    if kind=="tag":
+        tag=_norm(value if isinstance(value,str) else "")
+        if not tag:raise ValueError("Pick a tag for the index.")
+        return {"kind":"tag","value":tag}
+    if kind=="target":
+        pid=_profile_id(profile_id);want=_norm(value if isinstance(value,str) else "")
+        rows=profile_target_rows(pid)
+        hit=next((t for t in rows if _norm(t.get("id"))==want),None) or next((t for t in rows if _kci(t.get("name"))==_kci(want)),None)
+        if not hit:raise ValueError("That target is not in the active target profile.")
+        return {"kind":"target","profile_id":pid,"target_id":_norm(hit.get("id"))}
+    if kind=="notes":
+        ids=[]
+        for item in value if isinstance(value,(list,tuple)) else []:
+            try:nid=int(item)
+            except Exception:continue
+            if nid not in ids:ids.append(nid)
+        if not ids:raise ValueError("Pick at least one note for the index.")
+        return {"kind":"notes","ids":ids}
+    raise ValueError("An index lists a group, a tag, a target or picked notes.")
+def index_block_html(kind,value,self_id=None,self_name="",editor=True,dbp=None):
+    rule=index_rule_for(kind,value)
+    return {"rule":index_rule_text(rule),"html":render_index_block(index_rule_text(rule),_load_notes(dbp or _db_path()),self_id,self_name,dbp,editor)}
+def index_note_draft(kind,value,dbp=None):
+    rule=index_rule_for(kind,value)
+    if rule["kind"]=="group":label=rule["value"] or "Ungrouped"
+    elif rule["kind"]=="tag":label="#"+rule["value"]
+    elif rule["kind"]=="target":label=index_rule_label(rule).replace("Notes tied to ","",1)
+    else:label="Picked notes"
+    taken={_kci(n.get("note_name","")) for n in _load_notes(dbp or _db_path())}
+    base=f"Index: {label}"[:120];name=base;n=1
+    while _kci(name) in taken:
+        n+=1;name=f"{base} ({n})"
+    content=f'<div class="note-index" data-rule="{html.escape(index_rule_text(rule))}"></div><p><br></p>'
+    return {"note_name":name,"group_name":rule["value"] if rule["kind"]=="group" else "","content":content}
 def render_note_content(content,notes=None,note_name="",db_cmds=None):
     t=upgrade_legacy_content(content,note_name)
+    if notes is not None:t=render_index_blocks(t,notes,None,note_name)
     if db_cmds:t=ensure_db_cards(t,db_cmds)
     t=rewrite_legacy_image_paths(t)
     t=_CMD_CARD_A_RX.sub(lambda m:_cmd_card_html(m.group(1)),t)
@@ -1549,7 +1650,9 @@ def note_html_is_empty(content):
 def prepare_note_html(content,note_name="",dbp=None):
     """What a save stores: legacy commands upgraded and note links resolved to current ids."""
     t=upgrade_legacy_content(content,note_name)
-    if "notelink:" in t:t=normalize_note_links(t,_load_notes(dbp or _db_path()))
+    notes=_load_notes(dbp or _db_path()) if "notelink:" in t or "note-index" in t else None
+    if notes is not None:t=render_index_blocks(t,notes,None,note_name,dbp)
+    if "notelink:" in t:t=normalize_note_links(t,notes)
     return t
 def replace_saved_content(dbp,note_id,content):
     # Used after a new note's attachments are moved under its id: rewrite the row and its first history entry instead of saving twice.
@@ -1825,6 +1928,7 @@ class NotesExport:
             w=csv.DictWriter(f,fieldnames=_NOTE_EXPORT_FIELDS);w.writeheader()
             for r in (rows or []):w.writerow({k:r.get(k,"") for k in _NOTE_EXPORT_FIELDS})
     def export_markdown_zip(self,out_path,rows):
+        notes=None
         with zipfile.ZipFile(out_path,"w",zipfile.ZIP_DEFLATED) as zf:
             used=set()
             for r in (rows or []):
@@ -1836,7 +1940,11 @@ class NotesExport:
                 used.add(fname)
                 group=_norm(r.get("group_name",""))
                 header=f"# {name}\n\n"+(f"_Group: {group}_\n\n" if group else "")
-                zf.writestr(f"{fname}.md",header+_strip_html(note_links_to_wiki(r.get("content","") or "")))
+                content=r.get("content","") or ""
+                if "note-index" in content:
+                    if notes is None:notes=_load_notes(_db_path())
+                    content=render_index_blocks(content,notes,r.get("id"),name)
+                zf.writestr(f"{fname}.md",header+_strip_html(note_links_to_wiki(content)))
     def parse_markdown_folder(self,folder):
         out=[]
         if not folder or not os.path.isdir(folder):return out

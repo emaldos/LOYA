@@ -197,6 +197,18 @@ button.notes-tag-more:hover{background:var(--accent-a-soft)}
 .notes-graph-node circle{fill:var(--accent-a);stroke:var(--bg);stroke-width:2}
 .notes-graph-node:hover circle{fill:var(--accent-b)}
 .notes-graph-node text{font-size:10px;fill:var(--text-dim);pointer-events:none}
+.notes-graph-edge-index{stroke:var(--accent-b);stroke-dasharray:3 3}
+.notes-graph-node-index circle{fill:var(--accent-b)}
+.note-index{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--glass-border);border-left:3px solid var(--accent-a);background:var(--glass-bg)}
+.note-index-title{margin:0 0 6px;font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.04em}
+.note-index-list{margin:0;padding-left:18px}
+.note-index-empty{margin:0;font-size:12px;color:var(--text-dim)}
+.notes-editor-body .note-index{cursor:default}
+.notes-index-kinds{display:flex;flex-wrap:wrap;gap:4px}
+.notes-index-kind{padding:4px 9px;border-radius:8px;border:1px solid var(--glass-border);background:transparent;color:var(--text-dim);font-size:11px;cursor:pointer}
+.notes-index-kind:hover{color:var(--text)}
+.notes-index-kind.active{border-color:var(--accent-a);color:var(--text);background:var(--accent-a-soft)}
+.notes-index-hint{flex:0 0 auto;font-size:10px;color:var(--text-dim)}
 .note-link{color:var(--accent-a);text-decoration:none;font-weight:600;cursor:pointer}
 .note-link:hover{text-decoration:underline}
 .cmd-card{position:relative;overflow:hidden;margin:10px 0;padding:14px 14px 10px;border-radius:12px;border:1px solid var(--glass-border);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));box-shadow:0 8px 24px -12px var(--accent-a-soft);transition:box-shadow 150ms ease,border-color 150ms ease}
