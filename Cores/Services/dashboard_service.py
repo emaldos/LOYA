@@ -266,7 +266,11 @@ def _activity_feed(limit=12,now=None):
             if ts is None:continue
             word={"done":"finished","failed":"failed","killed":"interrupted","skipped":"skipped","orphaned":"lost"}.get(state or "",state or "ended")
             if state=="failed" and code is not None:word=f"failed (exit {code})"
-            events.append({"kind":"job","ref_id":key,"ref_src":"","title":(command or label or "command").strip().splitlines()[0][:120] if (command or label) else "command","action":word,"ts":ts})
+            full=(command or label or "").strip()
+            lines=full.splitlines() or ["command"]
+            extra=len(lines)-1
+            title=lines[0][:120]+(f" (+{extra} more line{'s' if extra>1 else ''})" if extra else "")
+            events.append({"kind":"job","ref_id":key,"ref_src":"","title":title,"detail":full[:2000] if extra else "","action":word,"ts":ts})
     for t in _read_targets():
         created=_parse_iso_ts(t.get("created"));updated=_parse_iso_ts(t.get("updated"))
         ts=updated or created

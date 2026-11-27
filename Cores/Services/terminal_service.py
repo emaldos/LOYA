@@ -802,7 +802,7 @@ def _job_row(row):
 def _job_label(command):
     text=str(command or "").strip()
     if not text:return "command"
-    return text.split()[0][:40]
+    return text.splitlines()[0].strip()[:80]
 def start_job(job_key,session_id,command,source="terminal"):
     key=str(job_key or "").strip()
     if not key:raise ValueError("A job key is required.")

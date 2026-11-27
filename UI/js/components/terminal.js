@@ -174,6 +174,19 @@ const TERM_CLEAR_COMMANDS=new Set(["clear","cls","clear-host","reset","tput clea
 function termIsClearCommand(command){
 return TERM_CLEAR_COMMANDS.has(String(command||"").trim().replace(/\s+/g," ").toLowerCase())
 }
+function termCommandSummary(command){
+const lines=String(command||"").replace(/\r\n?/g,"\n").replace(/\s+$/,"").split("\n")
+return {first:lines[0],extra:lines.length-1}
+}
+function termCommandSummaryHtml(command){
+const summary=termCommandSummary(command)
+return termEscapeHtml(summary.first)+(summary.extra?'<span class="term-cmd-more">+'+summary.extra+(summary.extra===1?" line":" lines")+"</span>":"")
+}
+function termHistoryCanRecall(value,selectionStart,selectionEnd,direction){
+const text=String(value||"")
+if(direction<0)return text.slice(0,selectionStart).indexOf("\n")<0
+return text.slice(selectionEnd).indexOf("\n")<0
+}
 function termApplyCarriageReturns(text){
 if(text.indexOf("\r")<0)return text
 return text.replace(/\r\n/g,"\n").split("\n").map((line)=>{
@@ -1029,7 +1042,7 @@ const exit=state==="running"?"running":state==="orphaned"?"no exit code":termExi
 const seconds=record.endedAt&&record.startedAt?Math.max(0,Math.round((record.endedAt-record.startedAt)/1000)):null
 const duration=seconds===null?"":(seconds<60?seconds+"s":Math.floor(seconds/60)+"m "+(seconds%60)+"s")
 const triage=state==="failed"?'<span class="term-job-block-ai" data-job-ai="'+termEscapeHtml(record.jobId)+'" title="Ask the AI why this failed">Why?</span>':""
-return '<span class="term-job-block '+state+(record.folded?" folded":"")+'" data-job-block="'+termEscapeHtml(record.jobId)+'"><span class="term-job-block-head"><span class="term-job-block-toggle"><i class="icon icon-arrow-down"></i></span><span class="term-job-block-cmd">'+termEscapeHtml(record.command||"")+'</span>'+(duration?'<span class="term-job-block-time">'+termEscapeHtml(duration)+'</span>':"")+triage+(typeof ReportEvidence!=="undefined"?ReportEvidence.jobButtonHtml(record.jobId):"")+'<span class="term-job-block-exit">'+termEscapeHtml(exit)+'</span></span><span class="term-job-block-body">'
+return '<span class="term-job-block '+state+(record.folded?" folded":"")+'" data-job-block="'+termEscapeHtml(record.jobId)+'"><span class="term-job-block-head"><span class="term-job-block-toggle"><i class="icon icon-arrow-down"></i></span><span class="term-job-block-cmd" title="'+termEscapeHtml(record.command||"")+'">'+termCommandSummaryHtml(record.command||"")+'</span>'+(duration?'<span class="term-job-block-time">'+termEscapeHtml(duration)+'</span>':"")+triage+(typeof ReportEvidence!=="undefined"?ReportEvidence.jobButtonHtml(record.jobId):"")+'<span class="term-job-block-exit">'+termEscapeHtml(exit)+'</span></span><span class="term-job-block-body">'
 }
 const TERM_JOB_BLOCK_CLOSE="</span></span>"
 function termVisibleJobBlocks(tab){
@@ -1968,10 +1981,11 @@ function termSuggestRender(query){
 const el=termSuggestEl()
 const family=termSuggestFamily()
 el.innerHTML=termSuggest.items.map((entry,i)=>{
-const first=String(entry.command).split(/\r?\n/)[0]+(String(entry.command).indexOf("\n")!==-1?" ...":"")
+const summary=termCommandSummary(entry.command)
+const more=summary.extra?'<span class="term-cmd-more">+'+summary.extra+(summary.extra===1?" line":" lines")+"</span>":""
 const meta=[entry.title,entry.category].filter(Boolean).join(" - ")
 const other=entry.chainCaller?'<span class="term-suggest-type">chain</span>':family&&entry.family&&entry.family!=="any"&&entry.family!==family?'<span class="term-suggest-type">'+termEscapeHtml(entry.type)+"</span>":""
-return '<div class="term-suggest-item'+(i===termSuggest.selected?" active":"")+'" data-i="'+i+'"><span class="term-suggest-cmd">'+termSuggestHighlightMatch(first,query)+'</span><span class="term-suggest-meta">'+other+termEscapeHtml(meta)+"</span></div>"
+return '<div class="term-suggest-item'+(i===termSuggest.selected?" active":"")+'" data-i="'+i+'"><span class="term-suggest-cmd">'+termSuggestHighlightMatch(summary.first,query)+more+'</span><span class="term-suggest-meta">'+other+termEscapeHtml(meta)+"</span></div>"
 }).join("")+'<div class="term-suggest-foot">Tab accept - Up/Down choose - Esc dismiss</div>'
 el.classList.remove("hidden")
 termSuggest.open=true
@@ -2090,7 +2104,7 @@ const render=()=>{
 items=termSuggestRank(termSuggest.entries,input.value,termSuggestFamily(),40)
 selected=0
 if(!items.length){list.innerHTML='<div class="terminal-popover-empty">'+(termSuggest.entries.length?"No matching commands":"No saved commands yet")+"</div>";return}
-list.innerHTML=items.map((entry,i)=>'<div class="term-suggest-item'+(i===0?" active":"")+'" data-i="'+i+'"><span class="term-suggest-cmd">'+termEscapeHtml(String(entry.command).split(/\r?\n/)[0])+'</span><span class="term-suggest-meta">'+termEscapeHtml([entry.title,entry.category,entry.type].filter(Boolean).join(" - "))+"</span></div>").join("")
+list.innerHTML=items.map((entry,i)=>'<div class="term-suggest-item'+(i===0?" active":"")+'" data-i="'+i+'"><span class="term-suggest-cmd">'+termCommandSummaryHtml(entry.command)+'</span><span class="term-suggest-meta">'+termEscapeHtml([entry.title,entry.category,entry.type].filter(Boolean).join(" - "))+"</span></div>").join("")
 }
 const accept=(i)=>{const entry=items[i];if(!entry)return;termClosePopover();termSuggestAccept(entry)}
 input.addEventListener("input",render)
@@ -2180,6 +2194,12 @@ const count=termRunningJobCount()
 badge.textContent=count>99?"99+":String(count)
 badge.classList.toggle("hidden",count===0)
 }
+function termJobCommandHtml(job){
+if(!job.command)return termEscapeHtml(job.label||"")
+const prefix=job.label&&job.source==="batch"?job.label+"  |  ":""
+const summary=termCommandSummary(job.command)
+return termEscapeHtml(prefix+summary.first)+(summary.extra?'<span class="term-cmd-more terminal-job-expand" data-action="expand" title="Show the whole command">+'+summary.extra+(summary.extra===1?" line":" lines")+"</span>":"")
+}
 function termJobRowHtml(job){
 const exitLabel=job.state==="running"?"running":termExitLabel(job.exit_code)||job.state
 const exitClass=job.state==="done"?"good":(job.state==="failed"||job.state==="killed")?"bad":""
@@ -2187,7 +2207,7 @@ const duration=termJobDuration(job)
 const icon=TERM_JOB_SOURCE_ICON[job.source]||"command-line"
 const meta=[termJobSessionLabel(job.session_id),duration,job.state==="skipped"?job.skip_reason:""].filter(Boolean).join(" - ")
 const action=job.state==="running"?'<span class="terminal-job-action" data-action="kill" title="Interrupt"><i class="icon icon-stop"></i></span>':'<span class="terminal-job-action" data-action="dismiss" title="Dismiss"><i class="icon icon-close"></i></span>'
-return '<button type="button" class="terminal-job-row'+(job.session_id===termState.activeId?" current":"")+'" data-job="'+termEscapeHtml(job.job_key)+'" data-session="'+termEscapeHtml(job.session_id||"")+'"><span class="terminal-job-dot '+termEscapeHtml(job.state)+'"></span><span class="terminal-job-main"><span class="terminal-job-cmd">'+termEscapeHtml(job.label&&job.source==="batch"?job.label+"  |  "+(job.command||""):(job.command||job.label||""))+'</span><span class="terminal-job-meta"><i class="icon icon-'+icon+'" title="'+termEscapeHtml(TERM_JOB_SOURCE_LABEL[job.source]||job.source||"")+'"></i>'+termEscapeHtml(meta)+'</span></span><span class="terminal-job-exit '+exitClass+'">'+termEscapeHtml(exitLabel)+'</span>'+action+'</button>'
+return '<button type="button" class="terminal-job-row'+(job.session_id===termState.activeId?" current":"")+'" data-job="'+termEscapeHtml(job.job_key)+'" data-session="'+termEscapeHtml(job.session_id||"")+'"><span class="terminal-job-dot '+termEscapeHtml(job.state)+'"></span><span class="terminal-job-main"><span class="terminal-job-cmd" title="'+termEscapeHtml(job.command||job.label||"")+'">'+termJobCommandHtml(job)+'</span>'+(termCommandSummary(job.command).extra?'<span class="terminal-job-cmd-full">'+termEscapeHtml(job.command||"")+"</span>":"")+'<span class="terminal-job-meta"><i class="icon icon-'+icon+'" title="'+termEscapeHtml(TERM_JOB_SOURCE_LABEL[job.source]||job.source||"")+'"></i>'+termEscapeHtml(meta)+'</span></span><span class="terminal-job-exit '+exitClass+'">'+termEscapeHtml(exitLabel)+'</span>'+action+'</button>'
 }
 function termRenderJobs(){
 const list=document.getElementById("terminalJobsList")
@@ -2244,6 +2264,7 @@ if(!job)return
 const items=[
 {label:"Re-run",icon:"play",fn:()=>termDispatchRun(job.command||"",{confirmMode:termState.commandRunConfirm,source:"terminal"}).catch(()=>{})},
 {label:"Re-run in new session",icon:"add",fn:()=>termDispatchRun(job.command||"",{confirmMode:termState.commandRunConfirm,destination:"new",source:"terminal"}).catch(()=>{})},
+{label:"Edit before running",icon:"edit",disabled:!job.command,fn:()=>termStageCommand(job.command||"").catch(()=>{})},
 {sep:true},
 {label:"Copy command",icon:"copy",fn:()=>{if(navigator.clipboard)navigator.clipboard.writeText(job.command||"").then(()=>showToast("Copied")).catch(()=>{})}},
 {label:"View output",icon:"list",fn:()=>termShowJobOutput(job)},
@@ -2300,6 +2321,7 @@ function termHandleJobsClick(e){
 if(termHandleChainClick(e))return
 const row=e.target.closest(".terminal-job-row")
 if(!row)return
+if(e.target.closest(".terminal-job-expand")){e.stopPropagation();row.classList.toggle("expanded");return}
 const job=termFindJob(row.dataset.job)
 const action=e.target.closest(".terminal-job-action")
 if(action){
@@ -2588,12 +2610,8 @@ return termAiJobOutput(job).then((output)=>termAiExplainOutput(output,"output of
 function termExtractCommand(reply){
 const fenced=String(reply||"").match(/```[a-z]*\r?\n([\s\S]*?)```/)
 if(!fenced)return ""
-const lines=fenced[1].split(/\r?\n/).map((line)=>line.trim()).filter(Boolean)
-for(const line of lines){
-if(line.startsWith("#")||line.startsWith("//"))continue
-return line.replace(/^[$>]\s+/,"")
-}
-return ""
+const lines=fenced[1].split(/\r?\n/).map((line)=>line.replace(/\s+$/,"")).filter((line)=>{const trimmed=line.trim();return trimmed&&!trimmed.startsWith("#")&&!trimmed.startsWith("//")})
+return lines.map((line)=>line.replace(/^\s*[$>]\s+/,"")).join("\n")
 }
 function termAiSuggestNext(){
 const tab=termFindTab(termState.activeId)
@@ -2803,9 +2821,8 @@ if(key==="arrowdown"||e.key==="ArrowDown"){e.preventDefault();termJumpJobBoundar
 if(TERM_SHELL_CONTROL_KEYS[key]){e.preventDefault();termSendControl(TERM_SHELL_CONTROL_KEYS[key]);return}
 return
 }
-if(input.value.includes("\n"))return
-if(e.key==="ArrowUp"){e.preventDefault();termRecallHistory(-1);return}
-if(e.key==="ArrowDown"){e.preventDefault();termRecallHistory(1)}
+if(e.key==="ArrowUp"&&termHistoryCanRecall(input.value,input.selectionStart,input.selectionEnd,-1)){e.preventDefault();termRecallHistory(-1);return}
+if(e.key==="ArrowDown"&&termHistoryCanRecall(input.value,input.selectionStart,input.selectionEnd,1)){e.preventDefault();termRecallHistory(1)}
 }
 function termPastePreviewHtml(text){
 const lines=text.split(/\r?\n/)
