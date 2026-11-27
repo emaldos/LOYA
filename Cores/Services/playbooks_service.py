@@ -45,19 +45,19 @@ def suggest_caller(name,playbook_id=None):
     with _common_db.connection(_db_path(),timeout=5) as con:
         _ensure_schema(con)
         return _callers.suggest_caller(name,_taken_callers(con.cursor(),playbook_id))
-def list_playbooks():
+def list_playbooks(include_archived=False):
     dbp=_db_path()
     out=[]
     try:
         with _common_db.connection(dbp,timeout=5) as con:
             _ensure_schema(con)
             cur=con.cursor()
-            cur.execute("SELECT id,name,created_at,updated_at,caller FROM Playbooks ORDER BY name COLLATE NOCASE")
+            cur.execute("SELECT id,name,created_at,updated_at,caller,archived_at,archived_reason,last_used_at FROM Playbooks"+("" if include_archived else " WHERE archived_at IS NULL OR archived_at=''")+" ORDER BY name COLLATE NOCASE")
             rows=cur.fetchall()
             for r in rows:
                 cur.execute("SELECT COUNT(*) FROM PlaybookSteps WHERE playbook_id=?",(r[0],))
                 count=cur.fetchone()[0]
-                out.append({"id":r[0],"name":r[1] or "","created_at":r[2] or "","updated_at":r[3] or "","step_count":count,"caller":r[4] or ""})
+                out.append({"id":r[0],"name":r[1] or "","created_at":r[2] or "","updated_at":r[3] or "","step_count":count,"caller":r[4] or "","archived":bool(r[5]),"archived_at":r[5] or "","archived_reason":r[6] or "","last_used_at":r[7] or ""})
     except Exception:
         pass
     return out
@@ -107,7 +107,7 @@ def list_callers():
     if not out:return out
     # The description lists the step titles, so a suggestion says what the chain does.
     try:
-        _dbp2,cmds=_commands_svc._load_cmds()
+        _dbp2,cmds=_commands_svc._load_cmds(True)
         by_key={(c["id"],c["src"]):c for c in cmds}
         with _common_db.connection(_db_path(),timeout=5) as con:
             _ensure_schema(con)
@@ -141,18 +141,18 @@ def get_playbook(playbook_id):
     with _common_db.connection(dbp,timeout=5) as con:
         _ensure_schema(con)
         cur=con.cursor()
-        cur.execute("SELECT id,name,created_at,updated_at,caller FROM Playbooks WHERE id=?",(int(playbook_id),))
+        cur.execute("SELECT id,name,created_at,updated_at,caller,archived_at,archived_reason FROM Playbooks WHERE id=?",(int(playbook_id),))
         row=cur.fetchone()
         if not row:return None
         cur.execute("SELECT id,command_id,command_src,position FROM PlaybookSteps WHERE playbook_id=? ORDER BY position ASC",(int(playbook_id),))
         step_rows=cur.fetchall()
-    _dbp2,cmds=_commands_svc._load_cmds()
+    _dbp2,cmds=_commands_svc._load_cmds(True)
     by_key={(c["id"],c["src"]):c for c in cmds}
     steps=[]
     for sid,cid,csrc,pos in step_rows:
         cmd=by_key.get((cid,csrc))
         steps.append({"step_id":sid,"command_id":cid,"command_src":csrc,"position":pos,"command":({k:v for k,v in cmd.items() if k!="db"} if cmd else None)})
-    return {"id":row[0],"name":row[1] or "","created_at":row[2] or "","updated_at":row[3] or "","caller":row[4] or "","steps":steps}
+    return {"id":row[0],"name":row[1] or "","created_at":row[2] or "","updated_at":row[3] or "","caller":row[4] or "","archived":bool(row[5]),"archived_at":row[5] or "","archived_reason":row[6] or "","steps":steps}
 def playbook_commands(playbook_id):
     book=get_playbook(playbook_id)
     if not book:return []

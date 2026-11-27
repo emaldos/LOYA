@@ -69,7 +69,7 @@ def _safe_mtime(p):
         if p and _doc_store.is_doc_path(p):return _doc_store.mtime(p)
         return os.path.getmtime(p) if p and os.path.isfile(p) else None
     except Exception:return None
-def _load_cmds(dbp=None):
+def _load_cmds(dbp=None,include_archived=False):
     p=dbp or _db_path()
     if not p or not os.path.isfile(p):
         _log("[-]",f"DB not found: {p}")
@@ -78,12 +78,13 @@ def _load_cmds(dbp=None):
         con=_common_db.connect(p);_ensure_schema(con)
         cur=con.cursor()
         out=[]
-        note_groups_by_id={};note_groups_by_name={}
+        note_groups_by_id={};note_groups_by_name={};archived_notes=set()
         notes_cols=set(_table_cols(cur,"Notes"))
         if {"id","note_name"}.issubset(notes_cols):
-            sel="id,note_name"+(",group_name" if "group_name" in notes_cols else "")
+            sel="id,note_name"+(",group_name" if "group_name" in notes_cols else "")+(",archived_at" if "archived_at" in notes_cols else "")
             cur.execute(f"SELECT {sel} FROM Notes")
             for r in cur.fetchall():
+                if "archived_at" in notes_cols and r[-1]:archived_notes.add(int(r[0]))
                 gid=_norm(r[2]) if "group_name" in notes_cols and len(r)>2 else ""
                 try:note_groups_by_id[int(r[0])]=gid
                 except Exception:pass
@@ -93,7 +94,7 @@ def _load_cmds(dbp=None):
         if {"note_name","category","sub_category","command","tags"}.issubset(cn):
             has_desc="description" in cn
             has_type="command_type" in cn
-            sel="id,note_name,category,sub_category,command,tags"+(",description" if has_desc else "")+(",command_type" if has_type else "")
+            sel="id,note_name,category,sub_category,command,tags"+(",description" if has_desc else "")+(",command_type" if has_type else "")+(",archived_at" if "archived_at" in cn else ",NULL")
             cur.execute(f"SELECT {sel} FROM CommandsNotes ORDER BY id DESC")
             for r in cur.fetchall():
                 off=6
@@ -101,14 +102,15 @@ def _load_cmds(dbp=None):
                 desc=(r[off] if has_desc else "");off+=1 if has_desc else 0
                 ctype=(r[off] if has_type else "")
                 title=_norm(nn) or "Untitled"
-                out.append({"id":int(rid),"src":"CommandsNotes","group_name":"","title":title,"cmd_note_title":title,"category":_norm(c) or "Uncategorized","sub":_norm(sc) or "General","command":_clean_cmd(cmd),"tags":_norm(tags),"description":_norm(desc),"command_type":_norm(ctype) or "other"})
+                if r[-1] and not include_archived:continue
+                out.append({"archived":bool(r[-1]),"id":int(rid),"src":"CommandsNotes","group_name":"","title":title,"cmd_note_title":title,"category":_norm(c) or "Uncategorized","sub":_norm(sc) or "General","command":_clean_cmd(cmd),"tags":_norm(tags),"description":_norm(desc),"command_type":_norm(ctype) or "other"})
         cc=set(_table_cols(cur,"Commands"))
         if {"note_name","category","sub_category","command","tags"}.issubset(cc):
             has_desc="description" in cc
             has_title="cmd_note_title" in cc
             has_note_id="note_id" in cc
             has_type="command_type" in cc
-            sel="id"+(",note_id" if has_note_id else "")+",note_name,category,sub_category,command,tags"+(",description" if has_desc else "")+(",cmd_note_title" if has_title else "")+(",command_type" if has_type else "")
+            sel="id"+(",note_id" if has_note_id else "")+",note_name,category,sub_category,command,tags"+(",description" if has_desc else "")+(",cmd_note_title" if has_title else "")+(",command_type" if has_type else "")+(",archived_at" if "archived_at" in cc else ",NULL")
             cur.execute(f"SELECT {sel} FROM Commands ORDER BY id DESC")
             for r in cur.fetchall():
                 off=0
@@ -126,7 +128,9 @@ def _load_cmds(dbp=None):
                 title=_norm(ttl) or base
                 nid=_note_refs.note_ref_id(note_id=note_id)
                 grp=note_groups_by_id.get(nid,"") if nid is not None else note_groups_by_name.get(_norm(nn).lower(),"")
-                out.append({"id":int(rid),"src":"Commands","note_id":nid,"note_name":_norm(nn),"group_name":grp,"title":title,"cmd_note_title":_norm(ttl),"category":_norm(c) or "Uncategorized","sub":_norm(sc) or "General","command":_clean_cmd(cmd),"tags":_norm(tags),"description":_norm(desc),"command_type":_norm(ctype) or "other"})
+                archived=bool(r[-1]) or nid in archived_notes
+                if archived and not include_archived:continue
+                out.append({"archived":archived,"id":int(rid),"src":"Commands","note_id":nid,"note_name":_norm(nn),"group_name":grp,"title":title,"cmd_note_title":_norm(ttl),"category":_norm(c) or "Uncategorized","sub":_norm(sc) or "General","command":_clean_cmd(cmd),"tags":_norm(tags),"description":_norm(desc),"command_type":_norm(ctype) or "other"})
         con.close()
         _log("[+]",f"Loaded search cmds: {len(out)} from {os.path.basename(p)}")
         return p,out
@@ -305,7 +309,7 @@ def _fuzzy_score(query,text):
     for tok in t.split():
         if tok.startswith(q):return 60
     return _subsequence_score(q,t)
-def global_search(query,limit=30,hide_secret_values=False):
+def global_search(query,limit=30,hide_secret_values=False,include_archived=False):
     """hide_secret_values (AI callers): secret-named target values are neither matched nor shown, so a search is not an oracle for them."""
     from Cores.Services import notes_service as _notes_svc
     from Cores.Services import targets_service as _targets_svc
@@ -314,27 +318,28 @@ def global_search(query,limit=30,hide_secret_values=False):
     results=[]
     try:
         dbp=_notes_svc._db_path()
-        for n in _notes_svc._load_notes(dbp):
+        for n in _notes_svc._load_notes(dbp,include_archived):
             title=_norm(n.get("note_name",""))
             preview=_ell(_notes_svc._strip_html(n.get("content","")),160)
             text=" ".join([title,preview,_norm(n.get("tags","")),_norm(n.get("group_name",""))])
             score=_fuzzy_score(q,text)
-            if score>0:results.append({"kind":"note","id":n.get("id"),"title":title or "Untitled","preview":preview,"score":score})
+            if score>0:results.append({"kind":"note","id":n.get("id"),"title":title or "Untitled","preview":preview,"score":score,"archived":bool(n.get("archived"))})
     except Exception as e:
         _log("[!]",f"global_search notes failed ({e})")
     try:
-        _dbp2,cmds=_load_cmds()
+        _dbp2,cmds=_load_cmds(None,include_archived)
         for c in cmds:
             title=_title_text(c)
             cmd=_clean_cmd(c.get("command",""))
             text=" ".join([title,cmd,_norm(c.get("tags","")),_norm(c.get("description",""))])
             score=_fuzzy_score(q,text)
-            if score>0:results.append({"kind":"command","id":c.get("id"),"src":c.get("src"),"title":title,"preview":_ell(cmd,160),"score":score})
+            if score>0:results.append({"kind":"command","id":c.get("id"),"src":c.get("src"),"title":title,"preview":_ell(cmd,160),"score":score,"archived":bool(c.get("archived"))})
     except Exception as e:
         _log("[!]",f"global_search commands failed ({e})")
     try:
         store=_targets_svc.Store()
         for t in store.targets:
+            if t.get("archived_at") and not include_archived:continue
             name=_norm(t.get("name",""))
             values=t.get("values",{}) if isinstance(t.get("values",{}),dict) else {}
             if hide_secret_values:
@@ -342,7 +347,7 @@ def global_search(query,limit=30,hide_secret_values=False):
                 values={k:v for k,v in values.items() if not _app_tools.is_secret_key(k)}
             text=" ".join([name]+[f"{k} {v}" for k,v in values.items()])
             score=_fuzzy_score(q,text)
-            if score>0:results.append({"kind":"target","id":t.get("id"),"title":name or "Untitled","preview":", ".join(f"{k}: {v}" for k,v in values.items()),"score":score})
+            if score>0:results.append({"kind":"target","id":t.get("id"),"title":name or "Untitled","preview":", ".join(f"{k}: {v}" for k,v in values.items()),"score":score,"archived":bool(t.get("archived_at"))})
     except Exception as e:
         _log("[!]",f"global_search targets failed ({e})")
     results.sort(key=lambda r:r["score"],reverse=True)

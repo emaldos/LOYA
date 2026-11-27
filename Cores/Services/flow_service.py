@@ -48,7 +48,7 @@ def _cycle_issues(graph,playbook_id):
     names={}
     def name_of(pid):
         if not names:
-            try:names.update({int(b["id"]):b["name"] for b in _chains.list_playbooks()})
+            try:names.update({int(b["id"]):b["name"] for b in _chains.list_playbooks(True)})
             except Exception:names[-1]=""
         return names.get(pid) or ("chain "+str(pid))
     issues=[]
@@ -97,13 +97,13 @@ def catalog():
             # The node catalog (flow_nodes; the same object as the generated UI/js/components/flow-catalog.js): palette categories,
             # every type with its fields, the palette presets and the default hot bar (the user's pins are in prefs_get()["hotbar"]).
             **{key:value for key,value in _nodes.flow_catalog(_schema.SCHEMA_VERSION).items() if key!="schema"}}
-def list_flows():
+def list_flows(include_archived=False):
     """Every chain, linear or diagram."""
     index=_store.graph_index()
     out=[]
-    for book in _chains.list_playbooks():
+    for book in _chains.list_playbooks(include_archived):
         info=index.get(int(book["id"]))
-        out.append({"playbook_id":book["id"],"name":book["name"],"caller":book.get("caller") or "","step_count":book.get("step_count") or 0,"has_graph":info is not None,"node_count":info["node_count"] if info else (book.get("step_count") or 0)+1,"ai_made":bool(info and info["ai_made"]),"ai_reviewed":bool(info["ai_reviewed"]) if info else True,"origin":_origin(info),"updated_at":(info["updated_at"] if info else "") or book.get("updated_at") or ""})
+        out.append({"playbook_id":book["id"],"name":book["name"],"caller":book.get("caller") or "","step_count":book.get("step_count") or 0,"has_graph":info is not None,"node_count":info["node_count"] if info else (book.get("step_count") or 0)+1,"ai_made":bool(info and info["ai_made"]),"ai_reviewed":bool(info["ai_reviewed"]) if info else True,"origin":_origin(info),"updated_at":(info["updated_at"] if info else "") or book.get("updated_at") or "","archived":book.get("archived",False)})
     return out
 def get(playbook_id):
     loaded=_load(playbook_id)

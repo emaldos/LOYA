@@ -21,6 +21,7 @@ from Cores.Services import ai_sessions_service as _ai_sessions_svc
 from Cores.Services import mcp_local_service as _mcp_local_svc
 from Cores.Services import ai_index_service as _ai_index_svc
 from Cores.Services import semantic_search_service as _semantic_svc
+from Cores.Services import archive_service as _archive_svc
 from Cores import recycle_bin as _recycle_bin
 from Cores import common_db as _common_db
 from Cores import settings_lock as _settings_lock
@@ -416,11 +417,11 @@ def _note_id(v):
     try:return int(v)
     except (TypeError,ValueError):raise ValueError("No note selected.")
 class NotesAPI(BridgeModule):
-    def list(self):
+    def list(self,include_archived=False):
         dbp=_notes_svc._db_path()
-        notes=_notes_svc._load_notes(dbp)
+        notes=_notes_svc._load_notes(dbp,bool(include_archived))
         pinned_ids=_notes_svc.pinned_note_ids()
-        return [{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_notes_svc._fmt_note_time(n["updated_at"]),"preview":_notes_svc._strip_html(n["content"])[:160],"pinned":n["id"] in pinned_ids} for n in notes]
+        return [{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_notes_svc._fmt_note_time(n["updated_at"]),"preview":_notes_svc._strip_html(n["content"])[:160],"pinned":n["id"] in pinned_ids,"archived":bool(n.get("archived"))} for n in notes]
     def groups(self):
         dbp=_notes_svc._db_path()
         notes=_notes_svc._load_notes(dbp)
@@ -457,10 +458,10 @@ class NotesAPI(BridgeModule):
         # Read the active profile's Targets.json directly: building a targets Store here would prune and rewrite it on every refresh.
         try:
             d=_notes_svc._read_json(_targets_svc._paths(_targets_svc.active_profile_id())[1])
-            return d if isinstance(d,list) else []
+            return [t for t in d if not (isinstance(t,dict) and t.get("archived_at"))] if isinstance(d,list) else []
         except Exception:return []
-    def sidebar(self):
-        return _notes_svc.sidebar_data(_notes_svc._db_path(),self._sidebar_targets(),_notes_svc.note_target_map())
+    def sidebar(self,include_archived=False):
+        return _notes_svc.sidebar_data(_notes_svc._db_path(),self._sidebar_targets(),_notes_svc.note_target_map(),bool(include_archived))
     def set_targets(self,note_id,target_ids):
         return _notes_svc.set_note_targets(_note_id(note_id),target_ids)
     def targets_of(self,note_id):
@@ -483,8 +484,8 @@ class NotesAPI(BridgeModule):
         return _notes_svc.reorder_pinned(note_ids)
     def touch_recent(self,note_id,note_name=""):
         return _notes_svc.touch_recent(_note_id(note_id),note_name)
-    def search_content(self,query,limit=300):
-        return _notes_svc.search_content(_notes_svc._db_path(),query,limit)
+    def search_content(self,query,limit=300,include_archived=False):
+        return _notes_svc.search_content(_notes_svc._db_path(),query,limit,bool(include_archived))
     def editor_prefs(self):
         return _notes_svc.editor_prefs()
     def open_url(self,url):
@@ -503,16 +504,17 @@ class NotesAPI(BridgeModule):
         return _notes_svc.note_link_graph()
     def get(self,note_id):
         dbp=_notes_svc._db_path()
-        notes=_notes_svc._load_notes(dbp)
+        notes=_notes_svc._load_notes(dbp,True)
         note_id=_note_id(note_id)
         note=next((n for n in notes if int(n["id"])==note_id),None)
         if not note:raise ValueError(f"note not found: {note_id}")
         cmds=_notes_svc._load_note_commands(dbp,note_id=note["id"],note_name=note["note_name"])
-        linked=_notes_svc.linked_from_notes(dbp,note,notes)
-        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"created_at":note["created_at"],"updated_at":note["updated_at"],"created_label":_notes_svc._fmt_note_time(note["created_at"]),"updated_label":_notes_svc._fmt_note_time(note["updated_at"]),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_note_content(note["content"],notes,note["note_name"],cmds)),"commands":cmds,"pinned":note["id"] in _notes_svc.pinned_note_ids(),"linked":[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"updated_label":_notes_svc._fmt_note_time(n["updated_at"])} for n in linked],"targets":_notes_svc.note_target_list(note["id"])}
+        linked=_notes_svc.linked_from_notes(dbp,note,[n for n in notes if not n.get("archived")])
+        _archive_svc.touch("notes",note["id"])
+        return {"archived":bool(note.get("archived")),"archived_at":note.get("archived_at",""),"archived_reason":note.get("archived_reason",""),"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"created_at":note["created_at"],"updated_at":note["updated_at"],"created_label":_notes_svc._fmt_note_time(note["created_at"]),"updated_label":_notes_svc._fmt_note_time(note["updated_at"]),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_note_content(note["content"],notes,note["note_name"],cmds)),"commands":cmds,"pinned":note["id"] in _notes_svc.pinned_note_ids(),"linked":[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"updated_label":_notes_svc._fmt_note_time(n["updated_at"])} for n in linked],"targets":_notes_svc.note_target_list(note["id"])}
     def edit_content(self,note_id):
         dbp=_notes_svc._db_path()
-        notes=_notes_svc._load_notes(dbp)
+        notes=_notes_svc._load_notes(dbp,True)
         note_id=_note_id(note_id)
         note=next((n for n in notes if int(n["id"])==note_id),None)
         if not note:raise ValueError(f"note not found: {note_id}")
@@ -520,7 +522,7 @@ class NotesAPI(BridgeModule):
         content=_notes_svc.upgrade_legacy_content(note["content"],note["note_name"])
         content=_notes_svc.ensure_db_cards(content,_notes_svc._load_note_commands(dbp,note_id=note["id"],note_name=note["note_name"]))
         content=_notes_svc.normalize_note_links(content,notes)
-        content=_notes_svc.render_index_blocks(content,notes,note["id"],note["note_name"],dbp,True)
+        content=_notes_svc.render_index_blocks(content,[n for n in notes if not n.get("archived")],note["id"],note["note_name"],dbp,True)
         cmds=_notes_svc.extract_editor_cmd_cards(content,note["note_name"])
         return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds}
     def save(self,note_id,name,group_name,content_html,cmds,tags=""):
@@ -539,12 +541,13 @@ class NotesAPI(BridgeModule):
             moved_html=_notes_svc.finalize_attachments(final_html,nid)
             if moved_html!=final_html:
                 _notes_svc.replace_saved_content(dbp,nid,moved_html);final_html=moved_html
-        if action!="unchanged":_semantic_svc.index_note(nid,name,_notes_svc._strip_html(final_html))
+        if action!="unchanged" and not _archive_svc.is_archived("notes",nid):_semantic_svc.index_note(nid,name,_notes_svc._strip_html(final_html))
+        _archive_svc.touch("notes",nid)
         _targets_svc.auto_add_target_values()
         return {"id":nid,"action":action,"command_count":ncmd}
     def append(self,note_id,content_html):
         dbp=_notes_svc._db_path()
-        notes=_notes_svc._load_notes(dbp)
+        notes=_notes_svc._load_notes(dbp,True)
         note_id=_note_id(note_id)
         note=next((n for n in notes if int(n["id"])==note_id),None)
         if not note:raise ValueError(f"note not found: {note_id}")
@@ -555,7 +558,8 @@ class NotesAPI(BridgeModule):
         # open at the end of the addition cannot pick up attributes from what follows.
         combined=_notes_svc.prepare_note_html(_notes_svc.sanitize_note_html(existing+addition),note["note_name"],dbp)
         nid,ncmd,action=_notes_svc.save_note(dbp,note_id,note["note_name"],note["group_name"],combined,None,note.get("tags",""))
-        _semantic_svc.index_note(nid,note["note_name"],_notes_svc._strip_html(combined))
+        if not note.get("archived"):_semantic_svc.index_note(nid,note["note_name"],_notes_svc._strip_html(combined))
+        _archive_svc.touch("notes",nid)
         _targets_svc.auto_add_target_values()
         return {"id":nid,"action":action,"command_count":ncmd}
     def command_block_html(self,cmd_note_title,category,sub_category,command,tags="",description=""):
@@ -609,7 +613,7 @@ class NotesAPI(BridgeModule):
         return _notes_svc.delete_template(template_id)
     def delete(self,note_id):
         dbp=_notes_svc._db_path()
-        notes=_notes_svc._load_notes(dbp)
+        notes=_notes_svc._load_notes(dbp,True)
         note_id=_note_id(note_id)
         note=next((n for n in notes if int(n["id"])==note_id),None)
         if not note:raise ValueError(f"note not found: {note_id}")
@@ -638,9 +642,9 @@ class CommandsAPI:
         from Cores import settings_lock as _sl
         _sl.update_json(_settings_path(),lambda d:d.__setitem__("commands_page_size",n))
         return n
-    def list(self):
+    def list(self,include_archived=False):
         _commands_svc._sync_missing_note_cmds(_commands_svc._db_path())
-        _dbp,rows=_commands_svc._load_cmds()
+        _dbp,rows=_commands_svc._load_cmds(bool(include_archived))
         return [{k:v for k,v in r.items() if k!="db"} for r in rows]
     def history(self):
         return _commands_svc._history_from_db(_commands_svc._db_path())
@@ -665,11 +669,16 @@ class CommandsAPI:
         dbp=_commands_svc._db_path()
         ok2=_commands_svc._update_cmd(dbp,cmd_id,note_name.strip(),category.strip(),sub_category.strip(),command,(tags or "").strip(),(description or "").strip(),command_type,noise_level)
         if not ok2:raise ValueError("Command not found.")
-        _semantic_svc.index_command(cmd_id,note_name.strip(),f"{category} / {sub_category}: {command}\n{description}\ntags: {tags}")
+        _archive_svc.touch("commands",{"src":"CommandsNotes","id":cmd_id})
+        if not _archive_svc.is_archived("commands",{"src":"CommandsNotes","id":cmd_id}):_semantic_svc.index_command(cmd_id,note_name.strip(),f"{category} / {sub_category}: {command}\n{description}\ntags: {tags}")
         _targets_svc.auto_add_target_values()
         return {"id":cmd_id}
     def record_run(self,command_id,src,text,target_snapshot):
-        return _commands_svc.log_command_run(command_id,src,text,target_snapshot)
+        out=_commands_svc.log_command_run(command_id,src,text,target_snapshot)
+        if src in _archive_svc.COMMAND_TABLES and command_id is not None:
+            try:_archive_svc.touch("commands",{"src":src,"id":command_id})
+            except ValueError:pass
+        return out
     def runs(self,command_id,src):
         return _commands_svc.list_command_runs(command_id,src)
     def delete(self,cmd_id,src):
@@ -697,11 +706,12 @@ class CommandsAPI:
         _targets_svc.auto_add_target_values()
         return True
 class PlaybooksAPI:
-    def list(self):
-        return _playbooks_svc.list_playbooks()
+    def list(self,include_archived=False):
+        return _playbooks_svc.list_playbooks(bool(include_archived))
     def get(self,playbook_id):
         pb=_playbooks_svc.get_playbook(playbook_id)
         if not pb:raise ValueError("Action chain not found.")
+        _archive_svc.touch("chains",pb["id"])
         return pb
     def create(self,name,caller=None):
         return {"id":_playbooks_svc.create_playbook(name,caller)}
@@ -714,7 +724,9 @@ class PlaybooksAPI:
     def callers(self):
         return _playbooks_svc.list_callers()
     def rename(self,playbook_id,name):
-        return _playbooks_svc.rename_playbook(playbook_id,name)
+        out=_playbooks_svc.rename_playbook(playbook_id,name)
+        _archive_svc.touch("chains",playbook_id)
+        return out
     def delete(self,playbook_id):
         _flow_svc.chain_deleted(playbook_id)  # the chain's diagram (ChainGraphs row) goes with it
         return _playbooks_svc.delete_playbook(playbook_id)
@@ -738,28 +750,30 @@ class TargetsAPI:
             self._store=_targets_svc.Store(active)
             self._sig=_targets_svc.store_signature(active)
         return self._store
-    def targets(self):
-        return self._get_store().targets
-    def list_profiles(self):
-        return _targets_svc.list_profiles()
+    def _visible(self):
+        return _targets_svc.visible_targets(self._get_store().targets)
+    def targets(self,include_archived=False):
+        return _targets_svc.visible_targets(self._get_store().targets,bool(include_archived))
+    def list_profiles(self,include_archived=False):
+        return [dict(p,archived=bool(p.get("archived_at"))) for p in _targets_svc.list_profiles() if include_archived or p.get("active") or not p.get("archived_at")]
     def create_profile(self,name):
         ok,msg,pid=_targets_svc.create_profile(name)
         if not ok:raise ValueError(msg)
-        return _targets_svc.list_profiles()
+        return self.list_profiles()
     def rename_profile(self,pid,name):
         ok,msg=_targets_svc.rename_profile(pid,name)
         if not ok:raise ValueError(msg)
-        return _targets_svc.list_profiles()
+        return self.list_profiles()
     def switch_profile(self,pid):
         ok,msg=_targets_svc.switch_profile(pid)
         if not ok:raise ValueError(msg)
         self._store=None
-        return _targets_svc.list_profiles()
+        return self.list_profiles()
     def delete_profile(self,pid):
         ok,msg=_targets_svc.delete_profile(pid)
         if not ok:raise ValueError(msg)
         self._store=None
-        return _targets_svc.list_profiles()
+        return self.list_profiles()
     def keys(self):
         s=self._get_store()
         dbp=_targets_svc._db_path()
@@ -815,11 +829,11 @@ class TargetsAPI:
     def upsert_target(self,tid,name,status,values,engagement_status=None):
         ok,msg=self._get_store().upsert_target(tid,name,status,values,engagement_status)
         if not ok:raise ValueError(msg)
-        return self._get_store().targets
+        return self._visible()
     def set_engagement_status(self,tid,status):
         ok,msg=self._get_store().set_target_engagement_status(tid,status)
         if not ok:raise ValueError(msg)
-        return self._get_store().targets
+        return self._visible()
     def expand_cidr(self,value):
         return _targets_svc.expand_cidr(value)
     def notes_of(self,tid):
@@ -831,11 +845,11 @@ class TargetsAPI:
     def set_live_target(self,tid):
         ok,msg=self._get_store().set_live_target(tid)
         if not ok:raise ValueError(msg)
-        return self._get_store().targets
+        return self._visible()
     def set_target_status(self,tid,status):
         ok,msg=self._get_store().set_target_status(tid,status)
         if not ok:raise ValueError(msg)
-        return self._get_store().targets
+        return self._visible()
     def scan_preview(self,text="",fmt="auto",options=None,plan_id="",staged_path=""):
         from Cores.Services import scan_import as _scan_import
         if staged_path:text=_scan_import.read_file(_staged_path(staged_path))
@@ -850,9 +864,9 @@ class SearchAPI:
         if self._ctx is None:self._ctx=_search_svc.LiveTargetContext()
         elif self._ctx.changed():self._ctx.reload()
         return self._ctx
-    def list(self):
+    def list(self,include_archived=False):
         _commands_svc._sync_missing_note_cmds(_search_svc._db_path())
-        _dbp,rows=_search_svc._load_cmds()
+        _dbp,rows=_search_svc._load_cmds(None,bool(include_archived))
         return rows
     def live_target(self):
         ctx=self._get_ctx()
@@ -866,8 +880,8 @@ class SearchAPI:
     def related_notes(self,item):
         dbp=_search_svc._db_path()
         return _commands_svc.related_notes(dbp,item)
-    def global_search(self,query):
-        return _search_svc.global_search(query)
+    def global_search(self,query,include_archived=False):
+        return _search_svc.global_search(query,include_archived=bool(include_archived))
     def recent_queries(self):
         return _search_svc.list_recent_queries()
     def record_recent_query(self,query):
@@ -1041,12 +1055,12 @@ class MiniApi:
         pid=_targets_svc.active_profile_id()
         return {"db":st(dbp)+"|"+st(dbp+"-wal"),"targets":pid+"|"+st(_targets_svc._paths(pid)[1])}
     def targets_list(self):
-        return _targets_svc.Store().targets
+        return _targets_svc.visible_targets(_targets_svc.Store().targets)
     def set_live_target(self,tid):
         store=_targets_svc.Store()
         ok,msg=store.set_live_target(tid)
         if not ok:raise ValueError(msg)
-        return store.targets
+        return _targets_svc.visible_targets(store.targets)
     def quick_space_get(self):
         return _quick_svc._read_json(_quick_svc._quick_space_path(),{})
     def quick_space_save(self,html,text,wrap):
@@ -2072,6 +2086,7 @@ from Cores.Bridge.wsl_api import WslAPI
 from Cores.Bridge.flows_api import FlowsAPI
 from Cores.Bridge.chain_history_api import ChainHistoryAPI
 from Cores.Bridge.loot_api import LootAPI
+from Cores.Bridge.archive_api import ArchiveAPI
 class Api:
     def __init__(self):
         self.window=WindowAPI()
@@ -2104,6 +2119,7 @@ class Api:
         self.flows=FlowsAPI()
         self.chainHistory=ChainHistoryAPI()
         self.loot=LootAPI()
+        self.archive=ArchiveAPI()
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
         threading.Thread(target=_notes_svc.sweep_stale_attachment_copies,daemon=True,name="loya-att-sweep").start()

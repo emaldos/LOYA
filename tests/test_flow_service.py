@@ -46,7 +46,7 @@ class LinearChainTests(Base):
     def test_a_linear_chain_is_listed_and_shown_as_a_derived_diagram(self):
         pid=linear_chain("Recon","echo one","echo two {IPv4}")
         rows=flows.list_flows()
-        self.assertEqual([{"playbook_id":pid,"name":"Recon","caller":"recon","step_count":2,"has_graph":False,"node_count":3,"ai_made":False,"ai_reviewed":True,"origin":""}],[{k:v for k,v in r.items() if k!="updated_at"} for r in rows])
+        self.assertEqual([{"playbook_id":pid,"name":"Recon","caller":"recon","step_count":2,"has_graph":False,"node_count":3,"ai_made":False,"ai_reviewed":True,"origin":"","archived":False}],[{k:v for k,v in r.items() if k!="updated_at"} for r in rows])
         got=flows.get(pid)
         self.assertTrue(got["derived"])
         self.assertEqual(("Recon","recon",False,True,[]),(got["name"],got["caller"],got["ai_made"],got["ai_reviewed"],got["errors"]))
@@ -802,7 +802,7 @@ class BridgeTests(Base):
         made=bridge.create("Bridge",graph([cmd("a","echo bridge")],["start.out>a"]))
         self.assertEqual({"playbook_id"},set(made))
         pid=made["playbook_id"]
-        self.assertEqual({"playbook_id","name","caller","graph","derived","ai_made","ai_reviewed","ai_client","origin","errors","warnings"},set(bridge.get(pid)))
+        self.assertEqual({"playbook_id","name","caller","graph","derived","ai_made","ai_reviewed","ai_client","origin","errors","warnings","archived"},set(bridge.get(pid)))
         self.assertEqual({"ok","errors","warnings"},set(bridge.save(pid,bridge.get(pid)["graph"])))
         self.assertEqual({"ok","errors","warnings","graph"},set(bridge.validate(bridge.get(pid)["graph"])))
         self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint"},set(bridge.plan(pid)))

@@ -784,7 +784,8 @@ def _insert_cmd_history(cur,cmd_id,note_id,note_name,cmd_note_title,category,sub
     try:
         cur.execute("INSERT INTO CommandsHistory(cmd_id,note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,action,action_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(cmd_id,note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,action,action_at))
     except Exception:pass
-def _load_notes(dbp):
+_ARCHIVE_COLUMNS=("archived_at","archived_reason","last_used_at")
+def _load_notes(dbp,include_archived=False,note_id=None):
     try:
         with _common_db.connection(dbp,timeout=5) as con:
             _ensure_schema(con)
@@ -794,7 +795,11 @@ def _load_notes(dbp):
             if "group_name" in cols:sel.append("group_name")
             if "tags" in cols:sel.append("tags")
             sel+=["content","created_at","updated_at"]
-            cur.execute("SELECT "+",".join(sel)+" FROM Notes ORDER BY updated_at DESC")
+            extra=[c for c in _ARCHIVE_COLUMNS if c in cols]
+            where=[];args=[]
+            if "archived_at" in cols and not include_archived:where.append("(archived_at IS NULL OR archived_at='')")
+            if note_id is not None:where.append("id=?");args.append(int(note_id))
+            cur.execute("SELECT "+",".join(sel+extra)+" FROM Notes"+(" WHERE "+" AND ".join(where) if where else "")+" ORDER BY updated_at DESC",args)
             rows=cur.fetchall()
         out=[]
         for r in rows:
@@ -805,12 +810,18 @@ def _load_notes(dbp):
             tags=(r[i] if "tags" in sel else "");i+=1 if "tags" in sel else 0
             content=r[i] if i<len(r) else "";i+=1
             created_at=r[i] if i<len(r) else "";i+=1
-            updated_at=r[i] if i<len(r) else ""
-            out.append({"id":rid,"note_name":(note_name or "").strip(),"group_name":_norm(group_name),"tags":_norm(tags),"content":content or "","created_at":created_at or "","updated_at":updated_at or ""})
+            updated_at=r[i] if i<len(r) else "";i+=1
+            row={"id":rid,"note_name":(note_name or "").strip(),"group_name":_norm(group_name),"tags":_norm(tags),"content":content or "","created_at":created_at or "","updated_at":updated_at or ""}
+            for c in extra:row[c]=r[i] or "";i+=1
+            row["archived"]=bool(row.get("archived_at"))
+            out.append(row)
         return out
     except Exception as e:
         _log("[!]",f"Load notes failed ({e})")
         return []
+def note_by_id(note_id,dbp=None):
+    found=_load_notes(dbp or _db_path(),True,int(note_id))
+    return found[0] if found else None
 def _load_note_commands(dbp,note_id=None,note_name=""):
     try:
         with _common_db.connection(dbp,timeout=5) as con:
@@ -949,7 +960,7 @@ def ensure_group_meta(name):
     grp=_norm(name)
     if not grp:return ""
     meta=_load_notes_meta()
-    known=meta["groups"]+[n["group_name"] for n in _load_notes(_db_path()) if n["group_name"]]
+    known=meta["groups"]+[n["group_name"] for n in _load_notes(_db_path(),True) if n["group_name"]]
     hit=next((g for g in known if _kci(g)==_kci(grp)),None)
     if hit and any(_kci(g)==_kci(grp) for g in meta["groups"]):return hit
     _store_meta(meta,groups=meta["groups"]+[hit or grp])
@@ -959,7 +970,7 @@ def rename_group(dbp,old_group,new_group):
     if not old:raise ValueError("Ungrouped notes cannot be renamed. Move a note into a named group instead.")
     if not new:raise ValueError("Group name is required.")
     if _kci(old)==_kci(new):return 0
-    notes=[n for n in _load_notes(dbp) if _kci(n["group_name"])==_kci(old)]
+    notes=[n for n in _load_notes(dbp,True) if _kci(n["group_name"])==_kci(old)]
     changed=apply_group_update(dbp,notes,new,"group_rename")[0] if notes else 0
     meta=_load_notes_meta()
     groups=[g for g in meta["groups"] if _kci(g)!=_kci(old)]
@@ -968,7 +979,7 @@ def rename_group(dbp,old_group,new_group):
     _store_meta(meta,groups=groups,collapsed=collapsed)
     return changed
 def move_note_to_group(dbp,note_id,target_group):
-    note=next((n for n in _load_notes(dbp) if int(n["id"])==int(note_id)),None)
+    note=next((n for n in _load_notes(dbp,True) if int(n["id"])==int(note_id)),None)
     if not note:raise ValueError("Note not found.")
     target=_norm(target_group)
     if target:target=ensure_group_meta(target) or target
@@ -977,7 +988,7 @@ def move_note_to_group(dbp,note_id,target_group):
 def delete_empty_group(dbp,group_name):
     grp=_norm(group_name)
     if not grp:return False
-    if any(_kci(n["group_name"])==_kci(grp) for n in _load_notes(dbp)):raise ValueError("Move or ungroup all notes before deleting this group.")
+    if any(_kci(n["group_name"])==_kci(grp) for n in _load_notes(dbp,True)):raise ValueError("Move or ungroup all notes before deleting this group.")
     meta=_load_notes_meta()
     _store_meta(meta,groups=[g for g in meta["groups"] if _kci(g)!=_kci(grp)],collapsed=[c for c in meta["nav_collapsed_groups"] if _nav_group_key(c)!=_kci(grp)])
     return True
@@ -1213,7 +1224,7 @@ def profile_target_rows(profile_id=None):
     data=_read_json(_target_profiles.profile_targets_json_path(_profile_id(profile_id)))
     return [t for t in data if isinstance(t,dict) and _norm(t.get("id")) and _norm(t.get("name"))] if isinstance(data,list) else []
 def _target_brief(target):
-    return {"id":_norm(target.get("id")),"name":_norm(target.get("name")),"status":"live" if _kci(target.get("status"))=="live" else "not_used"}
+    return {"id":_norm(target.get("id")),"name":_norm(target.get("name")),"status":"live" if _kci(target.get("status"))=="live" else "not_used","archived":bool(target.get("archived_at"))}
 def note_target_map(profile_id=None,dbp=None):
     with _common_db.connection(dbp or _db_path(),timeout=5) as con:
         _ensure_schema(con)
@@ -1298,8 +1309,8 @@ def set_groups_collapsed(group_names,collapsed):
     if collapsed:rows+=[_norm(g) or _NAV_UNGROUPED_KEY for g in group_names if _nav_group_key(g) in keys]
     _store_meta(meta,collapsed=rows)
     return collapsed_group_keys()
-def sidebar_data(dbp,targets=None,target_links=None):
-    notes=_load_notes(dbp)
+def sidebar_data(dbp,targets=None,target_links=None,include_archived=False):
+    notes=_load_notes(dbp,include_archived)
     meta=_load_notes_meta()
     live={int(n["id"]) for n in notes}
     pinned=[i for i in pinned_order_ids() if i in live]
@@ -1310,7 +1321,7 @@ def sidebar_data(dbp,targets=None,target_links=None):
     rows=[]
     for n in notes:
         m=_sb_cached(_SB_META_CACHE,n,lambda x:note_sidebar_meta(x.get("content","")))
-        row={"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_fmt_note_time(n["updated_at"]),"updated_ts":note_epoch_ms(n["updated_at"]),"created_ts":note_epoch_ms(n["created_at"]),"pinned":int(n["id"]) in pset}
+        row={"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_fmt_note_time(n["updated_at"]),"updated_ts":note_epoch_ms(n["updated_at"]),"created_ts":note_epoch_ms(n["created_at"]),"pinned":int(n["id"]) in pset,"archived":bool(n.get("archived"))}
         row.update(m)
         if terms:row["targets"]=_sb_cached(_SB_TEXT_CACHE,{"id":("t",n["id"]),"updated_at":n["updated_at"],"content":n["content"],"note_name":n["note_name"]+"\0"+n["group_name"]+"\0"+n.get("tags","")+"\0"+sig},lambda x:note_targets(n,terms))
         linked=[target_names[t] for t in (target_links or {}).get(int(n["id"]),[]) if t in target_names]
@@ -1319,19 +1330,19 @@ def sidebar_data(dbp,targets=None,target_links=None):
     _sb_prune(_SB_META_CACHE,notes)
     live_text=live|{("t",i) for i in live}
     for k in [k for k in _SB_TEXT_CACHE if k not in live_text]:_SB_TEXT_CACHE.pop(k,None)
-    return {"notes":rows,"groups":_dedupe_ci(meta["groups"]),"collapsed":[_nav_group_key(c) for c in meta["nav_collapsed_groups"]],"pinned":pinned,"recent":recent_note_ids(live),"targets":[t["name"] for t in terms],"prefs":sidebar_prefs(),"now":int(datetime.now(timezone.utc).timestamp()*1000)}
+    return {"notes":rows,"groups":_dedupe_ci(meta["groups"]),"collapsed":[_nav_group_key(c) for c in meta["nav_collapsed_groups"]],"pinned":pinned,"recent":recent_note_ids(live),"targets":[t["name"] for t in terms],"prefs":sidebar_prefs(),"include_archived":bool(include_archived),"now":int(datetime.now(timezone.utc).timestamp()*1000)}
 def _sb_snippet(text,pos,size,before=14,after=90):
     a=max(0,pos-before);b=min(len(text),pos+size+after)
     s=" ".join(text[a:b].split())
     return ("..." if a>0 else "")+s+("..." if b<len(text) else "")
-def search_content(dbp,query,limit=300):
+def search_content(dbp,query,limit=300,include_archived=False):
     """Notes whose text contains every word of the query (case-insensitive). Returns [{id, snippet}] with the snippet around the first word found."""
     words=[w for w in _norm(query).lower().split() if w][:8]
     if not words or max(len(w) for w in words)<2:return []
     try:cap=max(1,min(1000,int(limit)))
     except Exception:cap=300
     out=[]
-    for n in _load_notes(dbp):
+    for n in _load_notes(dbp,include_archived):
         text=_sb_text(n);low=text.lower()
         if not all(w in low for w in words):continue
         pos=min(low.find(w) for w in words)
@@ -1581,7 +1592,7 @@ def index_note_draft(kind,value,dbp=None):
     elif rule["kind"]=="tag":label="#"+rule["value"]
     elif rule["kind"]=="target":label=index_rule_label(rule).replace("Notes tied to ","",1)
     else:label="Picked notes"
-    taken={_kci(n.get("note_name","")) for n in _load_notes(dbp or _db_path())}
+    taken={_kci(n.get("note_name","")) for n in _load_notes(dbp or _db_path(),True)}
     base=f"Index: {label}"[:120];name=base;n=1
     while _kci(name) in taken:
         n+=1;name=f"{base} ({n})"
@@ -1650,8 +1661,8 @@ def note_html_is_empty(content):
 def prepare_note_html(content,note_name="",dbp=None):
     """What a save stores: legacy commands upgraded and note links resolved to current ids."""
     t=upgrade_legacy_content(content,note_name)
-    notes=_load_notes(dbp or _db_path()) if "notelink:" in t or "note-index" in t else None
-    if notes is not None:t=render_index_blocks(t,notes,None,note_name,dbp)
+    notes=_load_notes(dbp or _db_path(),True) if "notelink:" in t or "note-index" in t else None
+    if notes is not None:t=render_index_blocks(t,[n for n in notes if not n.get("archived")],None,note_name,dbp)
     if "notelink:" in t:t=normalize_note_links(t,notes)
     return t
 def replace_saved_content(dbp,note_id,content):
@@ -1759,7 +1770,7 @@ def diff_versions(note_id,version_id):
     row=_history_row(note_id,version_id)
     if not row:raise ValueError("Version not found.")
     dbp=_db_path()
-    notes=_load_notes(dbp)
+    notes=_load_notes(dbp,True)
     note=next((n for n in notes if int(n["id"])==int(note_id)),None)
     if not note:raise ValueError("Note not found.")
     old_words=_strip_html(row[0] or "").split()
@@ -1779,7 +1790,7 @@ def restore_version(note_id,version_id):
     if not row:raise ValueError("Version not found.")
     content=row[0] or ""
     dbp=_db_path()
-    notes=_load_notes(dbp)
+    notes=_load_notes(dbp,True)
     note=next((n for n in notes if int(n["id"])==int(note_id)),None)
     if not note:raise ValueError("Note not found.")
     content=prepare_note_html(content,note["note_name"],dbp)
@@ -1918,7 +1929,7 @@ class NotesExport:
     def __init__(self):self.invalid=0;self.commands=[]
     def load(self):
         dbp=_db_path()
-        notes=_load_notes(dbp)
+        notes=_load_notes(dbp,True)
         return [{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"content":n["content"]} for n in notes]
     def export_json(self,out_path,rows):
         data=[{k:r.get(k,"") for k in _NOTE_EXPORT_FIELDS} for r in (rows or [])]
@@ -1942,7 +1953,7 @@ class NotesExport:
                 header=f"# {name}\n\n"+(f"_Group: {group}_\n\n" if group else "")
                 content=r.get("content","") or ""
                 if "note-index" in content:
-                    if notes is None:notes=_load_notes(_db_path())
+                    if notes is None:notes=_load_notes(_db_path(),True)
                     content=render_index_blocks(content,notes,r.get("id"),name)
                 zf.writestr(f"{fname}.md",header+_strip_html(note_links_to_wiki(content)))
     def parse_markdown_folder(self,folder):

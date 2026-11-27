@@ -30,10 +30,10 @@ def build_server():
     notes_api=_api.NotesAPI()
     commands_api=_api.CommandsAPI()
     targets_api=_api.TargetsAPI()
-    @server.tool(description="List all notes with id, name, group, tags, and a content preview.")
-    def notes_list() -> list:
+    @server.tool(description="List all notes with id, name, group, tags, and a content preview. Archived notes are left out unless include_archived is true.")
+    def notes_list(include_archived: bool=False) -> list:
         _check("notes_list",locals())
-        return notes_api.list()
+        return notes_api.list(include_archived)
     @server.tool(description="Get full content and metadata for one note by id.")
     def notes_get(note_id: int) -> dict:
         _check("notes_get",locals())
@@ -61,10 +61,10 @@ def build_server():
     def notes_delete(note_id: int) -> bool:
         _check("notes_delete",locals())
         return notes_api.delete(note_id)
-    @server.tool(description="List all standalone commands.")
-    def commands_list() -> list:
+    @server.tool(description="List all standalone commands. Archived commands, and the commands of archived notes, are left out unless include_archived is true.")
+    def commands_list(include_archived: bool=False) -> list:
         _check("commands_list",locals())
-        return commands_api.list()
+        return commands_api.list(include_archived)
     @server.tool(description="Create a new standalone command entry. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). Call parameter_list first. The result has elements: the elements the command uses, the new ones this save registered, and any hard-coded value to replace. "+_element_rules.ELEMENT_RULE_SHORT)
     def commands_create(note_name: str,category: str,sub_category: str,command: str,tags: str|list="",description: str="") -> dict:
         _check("commands_create",locals())
@@ -101,11 +101,11 @@ def build_server():
     def parameter_remove(key: str) -> bool:
         _check("parameter_remove",locals())
         return targets_api.remove_key(key)
-    @server.tool(description="List named targets with their assigned parameter values.")
-    def targets_list() -> list:
+    @server.tool(description="List named targets with their assigned parameter values. Archived targets are left out unless include_archived is true.")
+    def targets_list(include_archived: bool=False) -> list:
         _check("targets_list",locals())
         from Cores.Bridge import mcp_app_tools as _app_tools
-        return _app_tools.mask_targets(targets_api.targets())  # secret-looking values only via targets_secret_values
+        return _app_tools.mask_targets(targets_api.targets(include_archived))  # secret-looking values only via targets_secret_values
     @server.tool(description="Create a new named target with parameter values, e.g. {\"IP\":\"10.0.0.5\"}.")
     def targets_add(name: str,values: dict) -> list:
         _check("targets_add",locals())
@@ -181,13 +181,13 @@ def build_server():
         out=_terminal_svc.request_ai_command(resolved,"",reason or ("Quick Run: "+str(row.get("title") or "")),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
         if isinstance(out,dict) and out.get("command")==resolved:out=dict(out,command=shown)
         return out
-    @server.tool(description="List the operator's Action Chains (ordered command sequences) with their id, name and number of steps.")
-    def chains_list() -> list:
+    @server.tool(description="List the operator's Action Chains (ordered command sequences) with their id, name and number of steps. Archived chains are left out unless include_archived is true.")
+    def chains_list(include_archived: bool=False) -> list:
         _check("chains_list",locals())
         from Cores.Services import playbooks_service as _chains_svc
         from Cores.Services import flow_store as _flow_store
         diagrams=_flow_store.graph_index()
-        return [dict(c,steps=_chains_svc.playbook_commands(c["id"]),has_diagram=c["id"] in diagrams,ai_made=bool(diagrams.get(c["id"],{}).get("ai_made"))) for c in _chains_svc.list_playbooks()]
+        return [dict(c,steps=_chains_svc.playbook_commands(c["id"]),has_diagram=c["id"] in diagrams,ai_made=bool(diagrams.get(c["id"],{}).get("ai_made"))) for c in _chains_svc.list_playbooks(include_archived)]
     @server.tool(description="Run an Action Chain by id: its steps run one after another in the background, stopping at the first failure, with {Placeholders} filled from the live target. Refuses if a step still has an unfilled placeholder. Poll chains_status with the returned chain_id.")
     def chains_run(chain_id: int) -> dict:
         _lock_check()
@@ -316,10 +316,10 @@ def build_server():
             out["theme"]={"mode":_tokens.current_mode(),"style":_tokens.current_style()}
         except Exception:pass
         return out
-    @server.tool(description="List the penetration-test reports on the Reporting page: id, title, status (draft, review or final), client, engagement profile, template and the number of findings per severity.")
-    def reports_list() -> list:
+    @server.tool(description="List the penetration-test reports on the Reporting page: id, title, status (draft, review or final), client, engagement profile, template and the number of findings per severity. Archived reports are left out unless include_archived is true.")
+    def reports_list(include_archived: bool=False) -> list:
         _check("reports_list",locals())
-        return _reports_svc.list_reports()
+        return _reports_svc.list_reports(include_archived)
     @server.tool(description="Get one full report by id: title, status, meta (client, engagement, dates, scope, testers...), branding, options, every section and every finding. Section content and the finding fields description, impact, steps and remediation are HTML limited to the report's rich-text subset and are returned as stored.")
     def reports_get(report_id: int) -> dict:
         _check("reports_get",locals())
@@ -410,6 +410,8 @@ def build_server():
     # Chain diagram building blocks: the node catalog, validate without saving, node-by-node edits, a run's node output: Cores/Bridge/mcp_flow_tools.py.
     from Cores.Bridge import mcp_flow_tools as _flow_tools
     _flow_tools.register(server,_check)
+    from Cores.Bridge import mcp_archive_tools as _archive_tools
+    _archive_tools.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.
     from Cores.Services import mcp_local_service as _mcp_local
     return _mcp_local.passthrough_expected_errors(server)

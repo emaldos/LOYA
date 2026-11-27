@@ -2,13 +2,20 @@
 from Cores.Services import reports_service as _svc
 from Cores.Services import report_schedule as _schedule
 from Cores.Services import attack_index as _attack
+from Cores.Services import archive_service as _archive
 class ReportsAPI:
     def __init__(self):self._window=None
     def bind(self,window):self._window=window
-    def list(self):return _svc.list_reports()
-    def get(self,report_id):return _svc.get_report(report_id)
+    def list(self,include_archived=False):return _svc.list_reports(bool(include_archived))
+    def get(self,report_id):
+        report=_svc.get_report(report_id)
+        _archive.touch("reports",report["id"])
+        return report
     def create(self,payload=None):return _svc.create_report(payload)
-    def update(self,report_id,patch):return _svc.update_report(report_id,patch)
+    def update(self,report_id,patch):
+        report=_svc.update_report(report_id,patch)
+        if isinstance(report,dict) and report.get("id"):_archive.touch("reports",report["id"])
+        return report
     def duplicate(self,report_id):return _svc.duplicate_report(report_id)
     def delete(self,report_id):return _svc.delete_report(report_id)
     def section_add(self,report_id,fields=None):return _svc.add_section(report_id,fields)

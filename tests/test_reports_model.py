@@ -28,7 +28,7 @@ class ReportCrudTests(Base):
     def test_create_get_shape(self):
         rep=self.api.create({"title":"  ACME web test  ","template_id":"web_app"})
         self.assertEqual("ACME web test",rep["title"])
-        self.assertEqual({"id","uid","title","status","template_id","profile_id","created_at","updated_at","meta","branding","options","sections","targets","findings","versions","stats"},set(rep))
+        self.assertEqual({"id","uid","title","status","template_id","profile_id","created_at","updated_at","meta","branding","options","sections","targets","findings","versions","stats","archived","archived_at","archived_reason"},set(rep))
         self.assertEqual("draft",rep["status"]);self.assertEqual("web_app",rep["template_id"]);self.assertEqual("",rep["profile_id"])
         self.assertEqual({"client","client_contact","engagement","project_code","report_type","start_date","end_date","report_date","testers","scope_in","scope_out","rules_of_engagement","methodology","classification","version","authors","reviewers","distribution"},set(rep["meta"]))
         self.assertEqual({"company","logo_asset","accent","secondary","banner","footer","cover_subtitle","show_cover","theme","font","cover_style"},set(rep["branding"]))
@@ -65,7 +65,7 @@ class ReportCrudTests(Base):
         self.assertEqual(["DC01: 10.0.0.5, dc01.globex.local","Printer"],rep["meta"]["scope_in"])
         self.assertEqual("Globex",rep["meta"]["client"])
         row=self.api.list()[0]
-        self.assertEqual({"id","uid","title","status","client","profile_id","profile_name","template_id","updated_at","created_at","counts","total"},set(row))
+        self.assertEqual({"id","uid","title","status","client","profile_id","profile_name","template_id","updated_at","created_at","counts","total","archived"},set(row))
         self.assertEqual("Globex internal",row["profile_name"]);self.assertEqual("Globex",row["client"])
         src=self.api.sources(pid)
         self.assertEqual(pid,src["profile_id"])
