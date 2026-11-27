@@ -329,7 +329,7 @@ class EncryptedModeTests(Case):
         before = set(os.listdir(real)) if os.path.isdir(real) else set()
         self.enable()
         made = backup_restore.create_data_backup()
-        self.assertTrue(os.path.normcase(os.path.abspath(made)).startswith(os.path.normcase(self.dir)), made)
+        self.assertTrue(os.path.normcase(os.path.realpath(made)).startswith(os.path.normcase(os.path.realpath(self.dir)) + os.sep), made)
         self.assertTrue([n for n in os.listdir(common_db.backups_dir()) if n.startswith("pre-encryption-")])
         after = set(os.listdir(real)) if os.path.isdir(real) else set()
         self.assertEqual(before, after, "nothing was written into the app's real Backups/")

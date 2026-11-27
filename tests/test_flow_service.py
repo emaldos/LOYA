@@ -2,7 +2,7 @@
 import json,os,sys,sqlite3,time,unittest
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
-from _flow_helpers import WINDOWS,slow,node,cmd,graph,set_live_target,wait_until
+from _flow_helpers import WINDOWS,slow,node,cmd,graph,set_live_target,wait_until,per_shell
 from Cores import common_db
 from Cores.Services import flow_engine as engine
 from Cores.Services import flow_schema as schema
@@ -561,7 +561,9 @@ class RunControlTests(Base):
         finally:con.close()
         with self.assertRaises(ValueError):flows.run_log("no-such-run")
     def test_a_failed_command_logs_the_end_of_its_stderr_once(self):
-        noisy="for i in $(seq 1 30); do echo err-line-$i 1>&2; done; echo --password=T4ilSecret99 1>&2; exit 7"
+        noisy=per_shell("for i in $(seq 1 30); do echo err-line-$i 1>&2; done; echo --password=T4ilSecret99 1>&2; exit 7",
+                        "[Console]::Error.WriteLine(((1..30 -replace '^','err-line-') -join [Environment]::NewLine)); [Console]::Error.WriteLine('--password=T4ilSecret99'); exit 7",
+                        "(for /L %i in (1,1,30) do @echo err-line-%i 1>&2)& echo --password=T4ilSecret99 1>&2& exit 7")
         handled=self.diagram("Handled",graph([cmd("a",noisy),cmd("h","echo handled")],["start.out>a","a.fail>h"]))
         started=flows.run(handled,{"confirmed":True});self.assertEqual("done",self.finish(started)["state"])
         entries=flows.run_log(started["run_id"])["entries"]
@@ -692,7 +694,7 @@ class RunControlTests(Base):
         finally:
             api._save_dialog=real
     def test_re_run_from_a_node_uses_the_last_run(self):
-        g=graph([cmd("a","echo first-output"),node("v","set",assign=[{"var":"kept","value":"${last.stdout}"}]),cmd("b","echo again ${kept}")],["start.out>a","a.success>v","v.out>b"])
+        g=graph([cmd("a","echo first-output"),node("v","set",assign=[{"var":"kept","value":"${last.stdout}"}]),cmd("b",'echo "again ${kept}"')],["start.out>a","a.success>v","v.out>b"])
         pid=self.diagram("Rerun",g)
         self.finish(flows.run(pid,{"confirmed":True}))
         engine._runs.clear()

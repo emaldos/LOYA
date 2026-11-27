@@ -196,7 +196,7 @@ class EnvironmentTests(ScriptsBase):
         self.assertTrue(scripts._remove_tree(work))
         self.assertFalse(os.path.lexists(work))
         with open(keep) as handle:self.assertEqual("keep",handle.read())                 # link targets are left alone
-        self.assertEqual(0o400,os.stat(keep).st_mode&0o777)
+        self.assertEqual(0o444 if os.name=="nt" else 0o400,os.stat(keep).st_mode&0o777)
         self.assertTrue(scripts._remove_tree(os.path.join(self.root,"never-existed")))
         os.chmod(keep,0o600);shutil.rmtree(victim)
     def test_python_runs_isolated(self):
@@ -206,7 +206,7 @@ class EnvironmentTests(ScriptsBase):
         environ={"PATH":"/usr/bin:/bin","LANG":"en_US.UTF-8","SECRET":"x","AWS_SECRET_ACCESS_KEY":"y","HOME":"/home/user","SSH_AUTH_SOCK":"/s","DISPLAY":":0"}
         built=scripts.build_env("/tmp/w","{}",windows=False,environ=environ)
         self.assertEqual({"PATH":"/usr/bin:/bin","HOME":"/tmp/w","TMP":"/tmp/w","TEMP":"/tmp/w","TMPDIR":"/tmp/w","LANG":"en_US.UTF-8","LC_ALL":"en_US.UTF-8",
-                          "LOYA_FLOW":"1","LOYA_INPUT_FILE":"/tmp/w/input.json","LOYA_INPUT":"{}"},built)
+                          "LOYA_FLOW":"1","LOYA_INPUT_FILE":os.path.join("/tmp/w","input.json"),"LOYA_INPUT":"{}"},built)
         bare=scripts.build_env("/tmp/w","{}",windows=False,environ={})
         self.assertEqual((os.defpath,"C.UTF-8","C.UTF-8"),(bare["PATH"],bare["LANG"],bare["LC_ALL"]))
         self.assertNotIn("LOYA_INPUT",scripts.build_env("/tmp/w","x"*32769,windows=False,environ={}))
