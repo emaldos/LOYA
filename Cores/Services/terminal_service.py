@@ -786,6 +786,11 @@ _JOB_LIST_LIMIT=500
 # skip_reason and chain_name (v14) are additive: older readers that pick columns by name keep working.
 _JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,runner_pid"
 _kept_jobs=set()
+_owned_jobs=set()
+_reattach_threads={}
+_kept_report={"finished":[],"running":[]}
+_reap_lock=threading.Lock()
+_RUNNER_WATCH_SECONDS=0.5
 def _job_now():
     return datetime.now(timezone.utc).isoformat()
 _job_columns_ok=set()
@@ -826,14 +831,14 @@ def start_job(job_key,session_id,command,source="terminal"):
     finally:
         con.close()
     return get_job(key)
-def finish_job(job_key,exit_code=None,cwd="",bytes_out=0,state=""):
+def finish_job(job_key,exit_code=None,cwd="",bytes_out=0,state="",ended_at=None):
     key=str(job_key or "").strip()
     if not key:return None
     code=None if exit_code is None else int(exit_code)
     resolved=state if state in JOB_STATES else ("done" if code==0 else "failed" if code is not None else "orphaned")
     con=_job_con()
     try:
-        con.execute("UPDATE TerminalJobs SET state=?,exit_code=?,ended_at=?,cwd=?,bytes_out=? WHERE job_key=?",(resolved,code,_job_now(),str(cwd or ""),int(bytes_out or 0),key))
+        con.execute("UPDATE TerminalJobs SET state=?,exit_code=?,ended_at=?,cwd=?,bytes_out=? WHERE job_key=?",(resolved,code,str(ended_at or "") or _job_now(),str(cwd or ""),int(bytes_out or 0),key))
         con.commit()
     finally:
         con.close()
@@ -894,19 +899,80 @@ def clear_finished_jobs(session_id=None):
     finally:
         con.close()
     return changed
-def reap_running_jobs(session_id=None):
-    query="UPDATE TerminalJobs SET state='orphaned',ended_at=? WHERE state IN ('running','pending')"
-    params=[_job_now()]
-    if session_id:
-        query+=" AND session_id=?"
-        params.append(str(session_id))
+def _reap_session_jobs(session_id):
     con=_job_con()
     try:
-        changed=con.execute(query,params).rowcount
+        changed=con.execute("UPDATE TerminalJobs SET state='orphaned',ended_at=? WHERE state IN ('running','pending') AND session_id=?",(_job_now(),str(session_id))).rowcount
         con.commit()
     finally:
         con.close()
     return changed
+def reap_running_jobs(session_id=None):
+    if session_id:return _reap_session_jobs(session_id)
+    with _reap_lock:
+        con=_job_con()
+        try:
+            rows=con.execute("SELECT job_key,session_id,label,command,runner_pid FROM TerminalJobs WHERE state IN ('running','pending') ORDER BY id ASC").fetchall()
+        finally:
+            con.close()
+        with _lock:live_sessions=set(_sessions)
+        with _batch_lock:busy=set(_owned_jobs)|set(_reattach_threads)
+        changed=0
+        for key,row_session,label,command,runner_pid in rows:
+            if key in busy or str(row_session or "") in live_sessions:continue
+            if runner_pid:
+                outcome=_reattach_runner_job(key,int(runner_pid),label or _job_label(command))
+                if outcome!="running":changed+=1
+                continue
+            mark_job(key,"orphaned")
+            changed+=1
+        return changed
+def _report_entry(job_key,label):
+    job=get_job(job_key) or {}
+    return {"job_key":job_key,"label":str(label or "")[:120],"state":job.get("state") or "","exit_code":job.get("exit_code")}
+def _reattach_runner_job(job_key,pid,label):
+    log_path,result_path=runner_paths(job_key)
+    result=read_runner_result(result_path)
+    with _batch_lock:_kept_jobs.add(job_key)
+    if result and result.get("state") in ("finished","failed"):
+        _finish_runner_job(job_key,log_path,result_path)
+        with _batch_lock:_kept_report["finished"].append(_report_entry(job_key,label))
+        return "finished"
+    if runner_alive(pid):
+        with _batch_lock:
+            _batch_outputs[job_key]={"tail":"","total":0,"path":None,"log":log_path}
+            thread=threading.Thread(target=_watch_reattached,args=(job_key,pid,log_path,result_path),name="loya-kept-job",daemon=True)
+            _reattach_threads[job_key]=thread
+            _kept_report["running"].append({"job_key":job_key,"label":str(label or "")[:120],"state":"running","exit_code":None})
+        thread.start()
+        return "running"
+    if os.path.exists(log_path):_batch_store_output(job_key,read_runner_log(log_path))
+    _drop_runner_files(log_path,result_path)
+    mark_job(job_key,"orphaned")
+    with _batch_lock:_kept_report["finished"].append(_report_entry(job_key,label))
+    return "orphaned"
+def _finish_runner_job(job_key,log_path,result_path):
+    result=read_runner_result(result_path) or {}
+    started,code,text=collect_runner_job(job_key,log_path,result_path)
+    if not started:return finish_job(job_key,None,"",0,"failed",result.get("ended_at"))
+    killed=(get_job(job_key) or {}).get("state")=="killed"
+    return finish_job(job_key,code,"",len(text),"killed" if killed else "",result.get("ended_at"))
+def _watch_reattached(job_key,pid,log_path,result_path):
+    try:
+        while runner_alive(pid):time.sleep(_RUNNER_WATCH_SECONDS)
+        _finish_runner_job(job_key,log_path,result_path)
+    except Exception:
+        pass
+    finally:
+        with _batch_lock:_reattach_threads.pop(job_key,None)
+def _reattach_watchers():
+    with _batch_lock:return list(_reattach_threads)
+def kept_jobs_report():
+    with _batch_lock:
+        report={"finished":list(_kept_report["finished"]),"running":list(_kept_report["running"])}
+        _kept_report["finished"].clear()
+        _kept_report["running"].clear()
+    return report
 def interrupt_session(session_id):
     sess=_sessions.get(session_id)
     if not sess:return False
@@ -997,6 +1063,26 @@ def pid_alive(pid):
     try:
         with open("/proc/"+str(pid)+"/stat","rb") as handle:return handle.read().rsplit(b")",1)[-1].split()[0]!=b"Z"
     except OSError:return True
+def _process_identity(pid):
+    if _IS_WINDOWS:
+        import ctypes
+        kernel32=ctypes.windll.kernel32
+        handle=kernel32.OpenProcess(0x1000,False,int(pid))
+        if not handle:return None
+        try:
+            buffer=ctypes.create_unicode_buffer(1024)
+            size=ctypes.c_ulong(1024)
+            return buffer.value.lower() if kernel32.QueryFullProcessImageNameW(handle,0,buffer,ctypes.byref(size)) else None
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        with open("/proc/"+str(int(pid))+"/cmdline","rb") as handle:return handle.read().decode("utf-8",errors="ignore").lower()
+    except OSError:return None
+def runner_alive(pid):
+    if not pid_alive(pid):return False
+    identity=_process_identity(pid)
+    if identity is None:return True
+    return ("python" in identity) if _IS_WINDOWS else ("job_runner" in identity)
 def kill_job_tree(pid):
     try:pid=int(pid or 0)
     except (TypeError,ValueError):return False
@@ -1119,6 +1205,7 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch"):
     except (TypeError,ValueError):limit=_BATCH_DEFAULT_CONCURRENCY
     limit=max(1,min(limit,_BATCH_MAX_CONCURRENCY))
     for item in prepared:
+        with _batch_lock:_owned_jobs.add(item["job_key"])
         start_job(item["job_key"],"batch:"+shell_id,item["command"],source)
         if item["label"]:_set_job_label(item["job_key"],item["label"])
     semaphore=threading.Semaphore(limit)
@@ -1173,6 +1260,7 @@ _CHAIN_POLICIES=("stop","continue")
 _cancelled_chains=set()
 def _chain_insert(chain_id,position,item,shell_id,source,chain_name=""):
     # A step that arrives with a skip_reason (the run was told to stop before it) is stored as skipped straight away.
+    with _batch_lock:_owned_jobs.add(item["job_key"])
     reason=item.get("skip_reason") or None
     state="skipped" if reason else "pending"
     now=_job_now()

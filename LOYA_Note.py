@@ -280,7 +280,19 @@ def _start_background_scheduler():
     t=threading.Thread(target=_scheduler_loop,name="loya-scheduler",daemon=True)
     t.start()
     return t
+def _reattach_kept_jobs():
+    if _common_db.db_locked():return None
+    try:
+        from Cores.Services import terminal_service as _terminal
+        changed=_terminal.reap_running_jobs()
+        kept=len(_terminal._reattach_watchers())
+        if changed or kept:_log("[*]",f"Jobs from the last session: {kept} still running and re-attached, {changed} finished or lost")
+        return changed,kept
+    except Exception as e:
+        _log("[-]",f"Jobs from the last session not checked ({e})")
+        return None
 def _after_window_shown():
+    _reattach_kept_jobs()
     try:
         _log("[+]","GTK save overwrite confirmation: "+_enable_gtk_overwrite_confirmation())
     except Exception as e:
