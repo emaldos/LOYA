@@ -41,7 +41,7 @@ class CvssTests(unittest.TestCase):
         self.assertEqual(9.8,r["score"])
         self.assertNotIn("E:P",r["vector"])
     def test_invalid_vectors(self):
-        for bad in ("",None,"nonsense","AV:N/AC:L","CVSS:2.0/AV:N/AC:L/Au:N/C:P/I:P/A:P","AV:X/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","AV:N/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/ZZ:1","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",12,["x"]):
+        for bad in ("",None,"nonsense","AV:N/AC:L","CVSS:2.0/AV:N/AC:L/Au:N/C:P/I:P/A:P","AV:X/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","AV:N/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H","AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/ZZ:1","CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/SC:N/SI:N/SA:N",12,["x"]):
             r=cvss.calc(bad)
             self.assertFalse(r["valid"],repr(bad))
             self.assertIsNone(r["score"])
