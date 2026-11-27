@@ -9,15 +9,23 @@ Your data goes to `Data/`, `Logs/` and `Backups/` next to the code. They are git
 ## Running the tests
 ```bash
 python -m unittest discover -s tests -p "test_*.py"
-node tests/js/run.js
+node tests/js/run_all.js
 ```
 - Always run Python tests through discovery, even for one file: `python -m unittest discover -s tests -p "test_flow_nodes.py"`. `python -m unittest tests.test_x` breaks the `_isolate` import that keeps tests away from your real `Data/`.
 - On Windows use `.venv_windows\Scripts\python.exe`, on Linux `.venv_linux/bin/python3`.
-- Each file in `tests/js/` is its own runner; `run.js` is the main one and the gate runs all of them.
+- Each file in `tests/js/` is its own runner. `run_all.js` runs every one of them (`run.js` is the main one) and exits 1 when any fails; `node tests/js/run_all.js notes_pro.js` runs only the runners you name. Set `LOYA_JS_RUNNER_TIMEOUT_MS` to change the 10 minute limit per runner.
 - POSIX only terminal tests live in `tests/test_posix_pty.py` and skip on Windows. Run them on Linux or in WSL, from a copy inside the WSL filesystem, never from `/mnt/...` (both installs would share one `Data/`).
 - The full Python suite takes about 8 minutes.
 ### Tests that already fail on Windows
 On the Windows machine used for 1.0.1, about 55 tests failed before any 1.0.1 change and still fail after it. They are environment problems, not regressions, but nobody has gone through them yet, so check this list before you assume you broke something. Areas: backup and restore with PIN (`test_backup_restore_pin_audit`, `test_chain_backup`, `test_storage_encryption`, `test_crypto_store`), flows and chain scripts (`test_flow_engine`, `test_flow_scripts`, `test_flow_service`, one in `test_flow_nodes`), external agents and connections (`test_ext_agents`, `test_ext_connections`, `test_ext_cli_launch`), Unicode PDF export (`test_reports_export`), the CVE build tool (`test_cve_index`), `test_mini_window`, one updater staging test and the native nav guard test (`test_security_audit` `NavGuardNativeTests.test_allowed`, which rejects the Windows `file://D%3A/...` URL form). In `tests/js`, one `notes_pro.js` check (image `file:` URLs) fails too.
+### Automatic tests on GitHub
+`.github/workflows/tests.yml` runs on every push, pull request and by hand (Actions > tests > Run workflow). Jobs:
+- **Line endings** runs `python tools/ci_checks.py line-endings` and fails when any tracked text file is stored with CRLF.
+- **Version references agree** runs `python tools/ci_checks.py version`: `CurrentVersion.info`, `CurentVersion.info`, `DEFAULT_APP_VERSION` in `update_helpers.py` and the `RunNote.py` fallback must hold the same version.
+- **Tests** runs on `windows-latest` and `ubuntu-latest` with Python 3.12, 3.13 and 3.14 and Node 22. It installs the pinned `Requirements.json` packages with `python tools/ci_install.py` (the same package list `RunNote.py` installs, `--dry-run` prints the pip command), then runs the Python suite (under `xvfb-run` on Linux) and `node tests/js/run_all.js`. On Linux it adds `poppler-utils`, `bubblewrap` and `xvfb`.
+- **linux-system-gi** builds a venv with `--system-site-packages` from the distro Python, the way `RunNote.py` does on Linux, so the PyGObject and WebKitGTK tests run instead of skipping.
+Run the same checks locally before a push: `python tools/ci_checks.py`, `python tools/ci_install.py --dry-run`, the Python suite and `node tests/js/run_all.js`.
+Reading a failing run: open the red job, then the red step. In a Python step search the log for `FAIL:` and `ERROR:`; each one is followed by its traceback, and the last lines give `Ran N tests` and the failure counts. In the Node step every runner prints one `PASS` or `FAIL` line, the failed checks are listed under it, and the summary names the failed runners. A failure that only one Python version or one OS shows is usually a platform difference: run that test file locally through discovery on the same OS before changing anything.
 ## Before every commit
 Run `.claude/skills/ng-quality-gate/scripts/gate.sh`. It runs both suites, lists line ending churn, checks the version files and refuses to stage `Data/`, `Logs/`, `Backups/`, `.env` or key shaped secrets.
 - Stage files by name. Never `git add -A`.
