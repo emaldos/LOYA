@@ -1,0 +1,38 @@
+{
+ "_comment": "Advisories that tools/vuln_scan.py reports for the SBOM and that were triaged in Docs/SECURITY-AUDIT.md section 10. A high, critical or unscored advisory fails the dependency scan unless an entry here names its package and one of its ids, with a decision (not reachable, mitigated or accepted), a reason and an expiry date that has not passed. When an entry expires, triage the advisory again and either upgrade or renew the entry with a new date.",
+ "risks": [
+  {
+   "package": "cryptography",
+   "advisories": ["GHSA-g6cj-pr64-35w5", "CVE-2026-69247", "PYSEC-2026-3552"],
+   "severity": "high",
+   "decision": "not reachable",
+   "reason": "Bleichenbacher oracle in PKCS#7 EnvelopedData decryption. LOYA, mcp, pyjwt, fpdf2 and pywebview never call cryptography's PKCS#7 decryption; LOYA uses AES-GCM, HKDF, scrypt, PBKDF2 and Fernet only. Fixed in 50.0.0; take it at the next pin refresh.",
+   "finding": "SA-17",
+   "test": "tests/test_dependency_audit.py AcceptedRiskGuardTests.test_cryptography_pkcs7_and_x509_verification_are_not_used",
+   "reviewed": "2026-11-28",
+   "expires": "2027-05-28"
+  },
+  {
+   "package": "cryptography",
+   "advisories": ["GHSA-jwv3-5hgf-82ww", "CVE-2026-69249", "PYSEC-2026-3553"],
+   "severity": "high",
+   "decision": "not reachable",
+   "reason": "Exponential path building in cryptography's X.509 verifier. Nothing in LOYA or its dependencies builds certificate chains with cryptography.x509.verification; TLS goes through the ssl module and truststore. Fixed in 49.0.0.",
+   "finding": "SA-17",
+   "test": "tests/test_dependency_audit.py AcceptedRiskGuardTests.test_cryptography_pkcs7_and_x509_verification_are_not_used",
+   "reviewed": "2026-11-28",
+   "expires": "2027-05-28"
+  },
+  {
+   "package": "cryptography",
+   "advisories": ["GHSA-m2h6-j472-rp4c", "CVE-2026-69248", "PYSEC-2026-3554"],
+   "severity": "medium",
+   "decision": "not reachable",
+   "reason": "Wildcard DNS names escape permittedSubtrees in cryptography's X.509 verifier, which LOYA does not use (see GHSA-jwv3-5hgf-82ww). Fixed in 49.0.0.",
+   "finding": "SA-17",
+   "test": "tests/test_dependency_audit.py AcceptedRiskGuardTests.test_cryptography_pkcs7_and_x509_verification_are_not_used",
+   "reviewed": "2026-11-28",
+   "expires": "2027-05-28"
+  }
+ ]
+}
