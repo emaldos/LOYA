@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
-DB_SCHEMA_VERSION=21
+DB_SCHEMA_VERSION=22
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -279,6 +279,14 @@ def _create_note_target_tables(cur):
     for sql in _NOTE_TARGET_TABLES:
         try:cur.execute(sql)
         except Exception:pass
+_AI_REVIEW_TABLES=(
+    "CREATE TABLE IF NOT EXISTS AiReviewApprovals(id INTEGER PRIMARY KEY AUTOINCREMENT,dataset_key TEXT NOT NULL,record_id TEXT NOT NULL,source_key TEXT NOT NULL DEFAULT '',source_hash TEXT NOT NULL,content_hash TEXT NOT NULL DEFAULT '',decision TEXT NOT NULL,decided_at TEXT NOT NULL,UNIQUE(dataset_key,record_id))",
+    "CREATE INDEX IF NOT EXISTS idx_ai_review_approvals_source ON AiReviewApprovals(dataset_key,source_key)",
+)
+def _create_ai_review_tables(cur):
+    for sql in _AI_REVIEW_TABLES:
+        try:cur.execute(sql)
+        except Exception:pass
 JOB_RUNNER_COLUMNS=(("runner_pid","INTEGER"),("runner_result","TEXT"))
 def _add_job_runner_columns(cur):
     for name,kind in JOB_RUNNER_COLUMNS:
@@ -539,6 +547,10 @@ def apply_migrations(con):
         _add_job_runner_columns(cur)
         _record_migration(cur,21,now)
         ver=21
+    if ver<22:
+        _create_ai_review_tables(cur)
+        _record_migration(cur,22,now)
+        ver=22
     # Writing user_version rewrites the DB header (new mtime) even when unchanged; Mini and the targets cache poll that mtime.
     if start_ver!=DB_SCHEMA_VERSION:
         try:
@@ -566,6 +578,7 @@ def ensure_schema(con):
     _create_storage_tables(cur)
     _create_loot_tables(cur)
     _create_note_target_tables(cur)
+    _create_ai_review_tables(cur)
     apply_migrations(con)
     try:
         con.commit()
