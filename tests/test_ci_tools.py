@@ -67,6 +67,34 @@ class WorkflowTests(unittest.TestCase):
             self.assertLess(job.index("core.autocrlf false"),job.index("actions/checkout"))
     def test_a_job_scans_every_tracked_file_for_secrets(self):
         self.assertIn("run: python tools/secret_scan.py --all",self.text)
+class DependencyScanWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.text=read_text(".github","workflows","dependency-scan.yml")
+        self.jobs=re.split(r"(?m)^  ([a-z-]+):\n",self.text.split("\njobs:\n",1)[1])
+    def test_workflow_is_lf_and_has_no_tabs(self):
+        self.assertNotIn("\r",self.text)
+        self.assertNotIn("\t",self.text)
+    def test_job_list_is_pinned(self):
+        self.assertEqual(["scan-windows","scan-linux"],self.jobs[1::2])
+    def test_runs_weekly_by_hand_and_on_dependency_changes(self):
+        self.assertRegex(self.text,r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \d"\n')
+        self.assertIn("\n  workflow_dispatch:\n",self.text)
+        for trigger in ("push","pull_request"):
+            block=re.split(r"\n  (?=\S)",self.text.split("\n  "+trigger+":\n",1)[1],maxsplit=1)[0]
+            for path in ("Requirements.json",'"UI/vendor/**"',".github/workflows/dependency-scan.yml","tools/sbom.py","tools/vuln_scan.py","Docs/ACCEPTED-RISKS.json","Docs/SBOM.json"):self.assertIn("      - "+path+"\n",block+"\n",trigger+" "+path)
+    def test_every_job_checks_rebuilds_and_scans(self):
+        for job in self.jobs[2::2]:
+            self.assertLess(job.index("core.autocrlf false"),job.index("actions/checkout"))
+            self.assertIn("tools/ci_install.py",job)
+            self.assertIn("tools/sbom.py --check",job)
+            self.assertIn("tools/sbom.py --output",job)
+            self.assertIn("tools/vuln_scan.py --sbom",job)
+        self.assertIn("--system-site-packages",self.jobs[4])
+        self.assertIn("windows-latest",self.jobs[2])
+    def test_workflow_only_reads_the_repository(self):
+        self.assertIn("permissions:\n  contents: read\n",self.text)
+        for needle in ("contents: write","upload-artifact","secrets.","--nvd"):
+            self.assertNotIn(needle,self.text)
 class RunAllTests(unittest.TestCase):
     def test_gate_uses_run_all_and_no_require_heuristic(self):
         gate=read_text(".claude","skills","ng-quality-gate","scripts","gate.sh")
