@@ -863,6 +863,18 @@ def cve_list(v):
         version=_s(e.get("cvss_version")).strip()
         out.append({"id":cid,"url":CVE_URL+cid,"title":_s(e.get("title")).strip(),"cvss":_cvss_text(e),"cvss_version":version if version in ("2.0","3.0","3.1","4.0") else "","cvss_vector":_s(e.get("cvss_vector")).strip(),"kev":e.get("kev") is True})
     return out
+def attack_list(v):
+    attack=_svc("attack_index")
+    if attack is None:return []
+    try:rows=attack.normalize(v,strict=False)
+    except Exception:return []
+    return [dict(t,label=attack.label(t)) for t in rows]
+def _attack_runs(techniques):
+    runs=[]
+    for i,t in enumerate(techniques):
+        if i:runs.append({"text":", "})
+        runs.append({"text":t["label"],"href":t["url"]})
+    return runs
 def _cve_runs(cves):
     runs=[]
     for i,c in enumerate(cves):
@@ -886,6 +898,7 @@ def _finding_blocks(ctx,f,vals):
           [_hc(f["cvss_label"]),_c(f["cvss"] or "Not scored",bold=bool(f["cvss"])),_hc("Likelihood"),_c(f["likelihood"].title() or "-")]]
     if f["cvss_vector_any"]:rows.append([_hc("CVSS vector"),_c(f["cvss_vector_any"],mono=True,colspan=3),None,None])
     if f["cwe"] or f["owasp"]:rows.append([_hc("CWE"),_c(f["cwe"] or "-"),_hc("OWASP"),_c(f["owasp"] or "-")])
+    if f["attack"]:rows.append([_hc("ATT&CK"),_c(runs_text(_attack_runs(f["attack"])),runs=_attack_runs(f["attack"]),colspan=3),None,None])
     if f["cves"]:rows.append([_hc("CVE"),_c(runs_text(_cve_runs(f["cves"])),runs=_cve_runs(f["cves"]),colspan=3),None,None])
     if f["affected_text"]:rows.append([_hc("Affected"),_c(f["affected_text"],colspan=3),None,None])
     out.append(_table(rows,[0.17,0.33,0.17,0.33],header=False,kv=True,fmeta=True))
@@ -940,7 +953,7 @@ def prepare(report,options=None):
         pf={"number":number,"index":i+1,"uid":_s(f.get("uid")),"title":substitute(_s(f.get("title")).strip() or "Untitled finding",vals),"severity":sev(f.get("severity")),"status":status,
             "cvss":_cvss_text(f),"cvss_vector":_s(f.get("cvss_vector")).strip(),"cwe":_s(f.get("cwe")).strip(),"owasp":_s(f.get("owasp")).strip(),"likelihood":_s(f.get("likelihood")).strip().lower(),
             "references":[_s(r).strip() for r in f.get("references") or [] if _s(r).strip()],"affected_text":_affected_text(f),"affected_list":[x for x in _affected_text(f,"\n").split("\n") if x],"affected_names":_affected_names(f),
-            "tags":[_s(t) for t in f.get("tags") or [] if _s(t).strip()],"retest_notes":_s(f.get("retest_notes")).strip(),"anchor":f"finding-{i+1}","raw":f,"cves":cve_list(f.get("cves")),"affected_items":aff_items,"targets":[l["name"] for l,_v in flinks]}
+            "tags":[_s(t) for t in f.get("tags") or [] if _s(t).strip()],"retest_notes":_s(f.get("retest_notes")).strip(),"anchor":f"finding-{i+1}","raw":f,"cves":cve_list(f.get("cves")),"attack":attack_list(f.get("attack")),"affected_items":aff_items,"targets":[l["name"] for l,_v in flinks]}
         ver,vec=cvss_rating(f,pf["cves"])
         pf["cvss_version"]=ver;pf["cvss_vector_any"]=vec;pf["cvss_label"]="CVSS v"+ver if ver else "CVSS"
         for key in ("description","impact","steps","remediation"):pf[key]=parse_rich(tv(substitute(f.get(key),vals,True)),ctx)
@@ -1544,12 +1557,12 @@ def build_bundle(reports):
     for r in reports:collect(r,assets,evidence)
     return {"format":BUNDLE_FORMAT,"version":1,"app":"LOYA NG","exported_at":datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),"reports":[_report_payload(r) for r in reports],"assets":assets,"evidence":evidence}
 # ---- findings tables: CSV / XLSX rows / SARIF ----
-FINDING_COLUMNS=("ID","Title","Severity","CVSS Score","CVSS Vector","Status","CWE","OWASP","Affected","Likelihood","Description","Impact","Steps to Reproduce","Remediation","References","Tags","CVE")
+FINDING_COLUMNS=("ID","Title","Severity","CVSS Score","CVSS Vector","Status","CWE","OWASP","Affected","Likelihood","Description","Impact","Steps to Reproduce","Remediation","References","Tags","ATT&CK","CVE")
 def finding_rows(doc):
     rows=[]
     for f in doc["findings"]:
         rows.append([f["number"],f["title"],SEV_LABELS[f["severity"]],f["cvss"],f["cvss_vector_any"],STATUS_LABELS.get(f["status"],f["status"].title()),f["cwe"],f["owasp"],"\n".join(f["affected_list"]),f["likelihood"].title(),
-            blocks_text(f["description"]),blocks_text(f["impact"]),blocks_text(f["steps"]),blocks_text(f["remediation"]),"\n".join(f["references"]),", ".join(f["tags"]),", ".join(c["id"] for c in f["cves"])])
+            blocks_text(f["description"]),blocks_text(f["impact"]),blocks_text(f["steps"]),blocks_text(f["remediation"]),"\n".join(f["references"]),", ".join(f["tags"]),"\n".join(t["label"] for t in f["attack"]),", ".join(c["id"] for c in f["cves"])])
     return rows
 def csv_safe(v):
     """Spreadsheet formula injection: a cell that starts like a formula is stored as text behind an apostrophe."""
@@ -1573,7 +1586,8 @@ def build_sarif(doc):
     for i,f in enumerate(doc["findings"]):
         rid=_rule_id(f,used);desc=blocks_text(f["description"]) or f["title"];fix=blocks_text(f["remediation"])
         cves=[c["id"] for c in f["cves"]]
-        tags=["security"]+[x for x in (f["cwe"],f["owasp"]) if x]+f["tags"]+[c for c in cves if c not in f["tags"]]
+        attack_ids=[t["id"] for t in f["attack"]]
+        tags=["security"]+[x for x in (f["cwe"],f["owasp"]) if x]+f["tags"]+[c for c in cves if c not in f["tags"]]+["attack/"+t for t in attack_ids]
         rule={"id":rid,"name":re.sub(r"[^A-Za-z0-9]+"," ",f["title"]).title().replace(" ","")[:80] or "Finding","shortDescription":{"text":f["title"]},"fullDescription":{"text":desc[:4000]},
             "defaultConfiguration":{"level":_SARIF_LEVEL[f["severity"]]},"help":{"text":fix or "See the report for remediation guidance."},"properties":{"tags":tags,"severity":f["severity"],"precision":"high"}}
         if f["cvss"]:rule["properties"]["security-severity"]=f["cvss"]
@@ -1594,6 +1608,9 @@ def build_sarif(doc):
         res={"ruleId":rid,"ruleIndex":i,"level":_SARIF_LEVEL[f["severity"]],"kind":"fail" if f["status"]!="fixed" else "pass","message":{"text":(f"{f['number']} {f['title']}: "+(_first_sentences(f["description"],600) or f["title"]))},
             "properties":{"findingId":f["number"],"severity":f["severity"],"status":f["status"],"cvssVector":f["cvss_vector_any"],"cvssVersion":f["cvss_version"],"owasp":f["owasp"],"cwe":f["cwe"]},"partialFingerprints":{"loyaFindingUid":f["uid"] or rid}}
         if cves:res["properties"]["cve"]=cves
+        if attack_ids:
+            res["properties"]["attack"]=[{"id":t["id"],"name":t["name"],"tactics":t["tactics"],"url":t["url"]} for t in f["attack"]]
+            rule["properties"]["attack"]=attack_ids
         if res["kind"]=="pass":res["level"]="none"
         if locs:res["locations"]=locs
         if f["status"]=="accepted":res["suppressions"]=[{"kind":"external","justification":"Risk accepted"}]

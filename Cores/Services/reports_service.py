@@ -11,6 +11,7 @@ from Cores import db_driver as _db_driver
 from Cores import recycle_bin as _recycle_bin
 from Cores import settings_lock as _settings_lock
 from Cores import target_profiles as _profiles
+from Cores.Services import attack_index as _attack
 from Cores.Services import cvss as _cvss
 from Cores.Services import report_templates as _tpl
 from Cores.Services import report_schedule as _schedule
@@ -723,8 +724,8 @@ _FINDING_COLS="id,report_id,uid,position,title,severity,cvss_vector,cvss_score,s
 _RICH_FIELDS=("description","impact","steps","remediation")
 _SOURCE_KINDS=("note","library","autogen","import","")
 def _finding_blank():
-    return {"title":"","severity":"info","cvss_vector":"","cvss_score":None,"status":"open","cwe":"","owasp":"","references":[],"affected":[],"description":"","impact":"","likelihood":"","steps":"","remediation":"","evidence":[],"tags":[],"retest_notes":"","source":{"kind":"","ref":""},"cves":[]}
-_DATA_KEYS=("cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves")
+    return {"title":"","severity":"info","cvss_vector":"","cvss_score":None,"status":"open","cwe":"","owasp":"","references":[],"affected":[],"description":"","impact":"","likelihood":"","steps":"","remediation":"","evidence":[],"tags":[],"retest_notes":"","source":{"kind":"","ref":""},"cves":[],"attack":[]}
+_DATA_KEYS=("cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack")
 def _finding_dict(r):
     f=_finding_blank()
     data=_json_obj(r[9])
@@ -831,6 +832,7 @@ def _apply_finding_patch(f,patch,creating=False,strict=True):
     if "affected" in patch:f["affected"]=_norm_affected(patch["affected"])
     if "evidence" in patch:f["evidence"]=_norm_evidence(patch["evidence"])
     if "cves" in patch:f["cves"]=_norm_cves(patch["cves"])
+    if "attack" in patch:f["attack"]=_attack.normalize(patch["attack"],strict=strict)
     if "source" in patch:
         s=patch["source"] if isinstance(patch["source"],dict) else {}
         f["source"]={"kind":_s(s.get("kind"),20).lower(),"ref":_s(s.get("ref"),300)}
@@ -1467,7 +1469,7 @@ def version_delete(version_id):
 _COMPARE_META_LABELS={"title":"Title","status":"Status","client":"Client","client_contact":"Client contact","engagement":"Engagement","project_code":"Project code","report_type":"Report type","start_date":"Start date","end_date":"End date","report_date":"Report date","testers":"Testers","scope_in":"In scope","scope_out":"Out of scope","rules_of_engagement":"Rules of engagement","methodology":"Methodology","classification":"Classification","version":"Version","authors":"Authors","reviewers":"Reviewers","distribution":"Distribution"}
 _COMPARE_FINDING_FIELDS=(("title","Title","text"),("severity","Severity","value"),("status","Status","value"),("cvss_vector","CVSS vector","value"),("cvss_score","CVSS score","value"),("cwe","CWE","value"),("owasp","OWASP","value"),("likelihood","Likelihood","value"),
     ("description","Description","rich"),("impact","Impact","rich"),("steps","Steps to reproduce","rich"),("remediation","Remediation","rich"),("retest_notes","Retest notes","text"),("references","References","list"),("tags","Tags","list"),("affected","Affected assets","list"),
-    ("cves","CVEs","list"),("targets","Linked targets","list"),("evidence","Evidence","list"))
+    ("cves","CVEs","list"),("attack","ATT&CK techniques","list"),("targets","Linked targets","list"),("evidence","Evidence","list"))
 def word_diff(before,after):
     old_words=_s(before).split();new_words=_s(after).split()
     segments=[]
@@ -1496,7 +1498,7 @@ def _compare_value(field,kind,item,target_names):
     rows=[]
     for x in v if isinstance(v,list) else []:
         if field=="affected" and isinstance(x,dict):rows.append(" ".join(p for p in (_s(x.get("name")),_s(x.get("value"))) if p))
-        elif field=="cves" and isinstance(x,dict):rows.append(_s(x.get("id")))
+        elif field in ("cves","attack") and isinstance(x,dict):rows.append(" ".join(p for p in (_s(x.get("id")),_s(x.get("name"))) if p))
         elif field=="targets" and isinstance(x,dict):rows.append(target_names.get(_s(x.get("uid"))) or _s(x.get("uid")))
         elif field=="evidence" and isinstance(x,dict):rows.append(_s(x.get("caption")) or _s(x.get("evidence_uid")) or _s(x.get("asset_uid")))
         else:rows.append(_compare_text(x))
@@ -1646,7 +1648,7 @@ def template_delete(template_id):
     return True
 # ---- findings library
 _LIB_COLS="id,uid,title,category,severity,cvss_vector,cvss_score,data,created_at,updated_at"
-_LIB_DATA_KEYS=("cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","retest_notes","source","cves")
+_LIB_DATA_KEYS=("cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","retest_notes","source","cves","attack")
 def _lib_dict(r):
     f=_finding_blank()
     data=_json_obj(r[7])

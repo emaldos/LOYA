@@ -462,6 +462,7 @@ class _R:
         if f.get("cvss_vector_any") or f["cvss_vector"]:extra.append(("CVSS vector",_e(f.get("cvss_vector_any") or f["cvss_vector"])," mono"))
         refs=" · ".join(x for x in (f["cwe"],f["owasp"]) if x)
         if refs:extra.append(("Classification",_e(refs),""))
+        if f.get("attack"):extra.append(("ATT&CK",'<ul class="aff">'+"".join(f'<li><a href="{_e(t["url"])}" target="_blank" rel="noopener noreferrer">{_e(t["label"])}</a>'+(f' ({_e(", ".join(t["tactics"]))})' if t["tactics"] else "")+"</li>" for t in f["attack"])+"</ul>",""))
         if f.get("cves"):extra.append(("CVE",'<ul class="aff">'+"".join(f'<li><a href="{_e(c["url"])}" target="_blank" rel="noopener noreferrer">{_e(c["id"])}</a>'+(f' <b style="font-size:inherit;color:{SEV_INK["critical"]}">{_e(rx.KEV_LABEL)}</b>' if c["kev"] else "")+"</li>" for c in f["cves"])+"</ul>",""))
         if f["affected_list"]:extra.append(("Affected assets",'<ul class="aff">'+"".join(f"<li>{_e(a)}</li>" for a in f["affected_list"])+"</ul>",""))
         if extra:
