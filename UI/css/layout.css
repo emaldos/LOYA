@@ -32,7 +32,7 @@
 .bottom-nav-row{display:flex;align-items:center;gap:4px;padding:0;opacity:0;transition:opacity 150ms ease}
 .bottom-nav-group{display:flex;gap:4px}
 .bottom-nav.expanded .bottom-nav-row{opacity:1}
-/* Ten 78px slots + the AI button need ~904px. Narrower windows shrink the slots, then drop to icons (labels stay for screen
+/* Nine 78px slots + the AI and Terminal buttons need ~860px. Narrower windows shrink the slots, then drop to icons (labels stay for screen
    readers, and buttons keep their title tooltips), so the dock never clips at the 460px minimum window width. */
 @media (max-width:960px){.bottom-nav .nav-btn{width:64px;font-size:10px}}
 @media (max-width:800px){
@@ -43,7 +43,8 @@
 @media (max-width:620px){
 .bottom-nav .nav-btn{width:36px;height:40px}
 .bottom-nav .bottom-nav-row{gap:2px}
-.bottom-nav .bottom-nav-row .ai-toggle-btn,.bottom-nav .bottom-nav-row.ai-open .ai-toggle-btn{width:36px;height:36px;margin:0 4px}
+.bottom-nav .bottom-nav-row .ai-toggle-btn{width:36px;height:36px}
+.bottom-nav .bottom-nav-row .bottom-nav-center,.bottom-nav .bottom-nav-row.ai-open .bottom-nav-center{gap:4px;margin:0 4px}
 }
 [data-theme="light"] .bottom-nav{box-shadow:0 10px 30px rgba(20,20,40,0.18),inset 0 1px 0 rgba(255,255,255,0.6)}
 .resize-edge{position:absolute;z-index:5}
