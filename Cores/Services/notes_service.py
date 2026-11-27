@@ -898,12 +898,12 @@ def note_link_graph():
     notes=_load_notes(dbp)
     ids={n["id"] for n in notes}
     nodes=[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"]} for n in notes]
-    edges=[];seen=set()
+    edges=[];seen=set();lookup=_note_lookup(notes)
     for n in notes:
         content=n.get("content","") or ""
         for m in re.finditer(re.escape(_NOTE_LINK_ANCHOR)+r"([A-Za-z0-9_-]+)",content):
-            data=_decode_note_link_data(m.group(1))
-            did=_note_refs.note_ref_id(data)
+            hit=_resolve_link(_decode_note_link_data(m.group(1)),lookup)
+            did=hit["id"] if hit else None
             if did is None or did not in ids or did==n["id"]:continue
             key=(n["id"],did)
             if key in seen:continue
@@ -1721,13 +1721,32 @@ def _markdown_to_html(text):
     for i,fence in enumerate(fences):
         html_out=html_out.replace(f"\x00FENCE{i}\x00",f"<pre>{html.escape(fence)}</pre>")
     return html_out
+_MD_WIKI_LINK_RX=re.compile(r"\[\[([^\s\[\]|](?:[^\[\]\n|]*[^\s\[\]|])?)(?:\|([^\[\]\n]+))?\]\]")
+def _md_wiki_link_html(match):
+    name=_norm(html.unescape(match.group(1)))
+    label=(match.group(2) or "").strip() or match.group(1)
+    return f'<a href="{_NOTE_LINK_ANCHOR}{_encode_note_link_data({"note_id":None,"note_name":name})}">{label}</a>'
 def _md_inline(s):
     s=html.escape(s or "")
-    s=re.sub(r"`([^`]+)`",r"<code>\1</code>",s)
+    stash=[]
+    def keep(fragment):
+        stash.append(fragment)
+        return f"\x01{len(stash)-1}\x01"
+    s=re.sub(r"`([^`]+)`",lambda m:keep(f"<code>{m.group(1)}</code>"),s.replace("\x01",""))
+    s=_MD_WIKI_LINK_RX.sub(lambda m:keep(_md_wiki_link_html(m)),s)
     s=re.sub(r"\*\*([^*]+)\*\*|__([^_]+)__",lambda m:f"<b>{m.group(1) or m.group(2)}</b>",s)
     s=re.sub(r"\*([^*]+)\*|(?<![A-Za-z0-9_])_([^_]+)_(?![A-Za-z0-9_])",lambda m:f"<i>{m.group(1) or m.group(2)}</i>",s)
     s=re.sub(r"\[([^\]]+)\]\(([^)]+)\)",r'<a href="\2">\1</a>',s)
-    return s
+    return re.sub(r"\x01(\d+)\x01",lambda m:stash[int(m.group(1))],s)
+_NOTE_LINK_ANCHOR_HTML_RX=re.compile(r'<a\b[^>]*\bhref="notelink:([A-Za-z0-9_-]+)"[^>]*>(.*?)</a>',re.I|re.S)
+def note_links_to_wiki(content):
+    def repl(m):
+        shown=re.sub(r"[\[\]|]","",_norm(html.unescape(re.sub(r"<[^>]+>","",m.group(2)))))
+        name=re.sub(r"[\[\]|]","",_norm(_note_refs.note_ref_name(_decode_note_link_data(m.group(1)))))
+        if not name and not shown:return ""
+        if not name or _kci(name)==_kci(shown):return html.escape(f"[[{shown or name}]]",quote=False)
+        return html.escape(f"[[{name}|{shown}]]" if shown else f"[[{name}]]",quote=False)
+    return _NOTE_LINK_ANCHOR_HTML_RX.sub(repl,content or "")
 def legacy_cblocks_to_cards(content,note_name=""):
     # One converter for import and for the editor/viewer: upgrade_legacy_content (also handles the old command tables and cmdedit: anchors).
     return upgrade_legacy_content(content,note_name)
@@ -1767,7 +1786,7 @@ class NotesExport:
                 used.add(fname)
                 group=_norm(r.get("group_name",""))
                 header=f"# {name}\n\n"+(f"_Group: {group}_\n\n" if group else "")
-                zf.writestr(f"{fname}.md",header+_strip_html(r.get("content","") or ""))
+                zf.writestr(f"{fname}.md",header+_strip_html(note_links_to_wiki(r.get("content","") or "")))
     def parse_markdown_folder(self,folder):
         out=[]
         if not folder or not os.path.isdir(folder):return out

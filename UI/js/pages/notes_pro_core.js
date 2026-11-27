@@ -358,6 +358,30 @@ else if((label+" "+it.keys).includes(q))has.push(it)
 })
 return starts.concat(keys,has)
 }
+function linkQuery(textBeforeCaret){
+const m=/\[\[([^\[\]\n|]{0,60})$/.exec(String(textBeforeCaret||""))
+if(!m||/^[\s ​]/.test(m[1]))return null
+return {query:m[1].replace(/[ ​]/g," ").replace(/\s+/g," ").trim(),length:m[0].length}
+}
+function linkCloseLength(textAfterCaret){
+return /^\]\]/.test(String(textAfterCaret||""))?2:0
+}
+function linkItems(query,rows,currentId,knownNotes){
+const q=String(query||"").replace(/\s+/g," ").trim()
+const seen=new Set()
+const items=[]
+;(rows||[]).forEach((r)=>{
+if(!r||r.kind!=="note")return
+const id=parseInt(r.id,10)
+if(isNaN(id)||id===currentId||seen.has(id))return
+seen.add(id)
+items.push({id:"note",noteId:id,noteName:String(r.label||""),label:String(r.label||""),hint:r.detail?String(r.detail):"Note"})
+})
+const lower=q.toLowerCase()
+const exists=items.some((it)=>it.noteName.toLowerCase()===lower)||(knownNotes||[]).some((n)=>String(n.note_name||"").toLowerCase()===lower)
+if(q&&!exists)items.push({id:"create",noteName:q,label:"Create note \""+q+"\"",hint:"New note, linked here"})
+return items
+}
 // What a typed prefix turns the block into: on Space ("#", "-", "1.", ">", "[]") or on Enter ("```", "```bash").
 function mdShortcut(prefix,key){
 const p=String(prefix||"").replace(/\u00a0/g," ").replace(/\u200b/g,"")
@@ -592,6 +616,6 @@ return {act:"pair",open:ch,close}
 }
 // Backspace between an empty pair removes both halves.
 function autoPairBackspace(prev,next){return !!prev&&AUTO_PAIRS[prev]===next}
-return {autoPairDecision,autoPairBackspace,SEVERITIES,CALLOUTS,PALETTE_TEXT,PALETTE_HIGHLIGHT,PORT_SERVICES,SLASH_ITEMS,normHex,recentPush,normCvss,cvssSeverity,normSeverity,normCallout,iocRefang,iocDefangValue,iocDefangText,iocExtract,nmapPorts,suggestTags,suggestTitles,slashQuery,slashFilter,mdShortcut,tableNext,clampColWidth,sanTagAction,sanStyle,sanUrl,sanLocalFileUrl,sanClass,sanAttr,codeFamily,codeTokens,wordCount,timestamp,escapeHtml,findingTemplateHtml}
+return {autoPairDecision,autoPairBackspace,SEVERITIES,CALLOUTS,PALETTE_TEXT,PALETTE_HIGHLIGHT,PORT_SERVICES,SLASH_ITEMS,normHex,recentPush,normCvss,cvssSeverity,normSeverity,normCallout,iocRefang,iocDefangValue,iocDefangText,iocExtract,nmapPorts,suggestTags,suggestTitles,slashQuery,slashFilter,linkQuery,linkCloseLength,linkItems,mdShortcut,tableNext,clampColWidth,sanTagAction,sanStyle,sanUrl,sanLocalFileUrl,sanClass,sanAttr,codeFamily,codeTokens,wordCount,timestamp,escapeHtml,findingTemplateHtml}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=NotesPro
