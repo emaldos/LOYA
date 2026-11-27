@@ -85,3 +85,4 @@ The full checklist is in the root [README](../README.md#reference) under "Releas
 | `tools/build_cve_index.py` | Builds the offline CVE index for releases |
 | `tools/build_attack_index.py` | Rebuilds `Assets/attack/attack-enterprise.json` (technique id, name, tactics, URL) from MITRE's Enterprise ATT&CK STIX bundle; the result is small and lives in git |
 | `tools/gen_flow_catalog.py` | Regenerates `flow-catalog.js` from `flow_nodes.py` |
+| `tools/sql_dialect_audit.py` | Lists SQLite specific SQL in `Cores/` by rule with file and line; `--check` fails when it appears outside the allowed files (see [POSTGRES-MIGRATION.md](POSTGRES-MIGRATION.md)) |
