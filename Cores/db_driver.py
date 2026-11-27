@@ -181,6 +181,11 @@ else:
     _KeyedConnection = None
 
 
+def track(connection):
+    return _track(connection)
+def untrack(connection):
+    with _OPEN_LOCK:
+        _OPEN.discard(connection)
 def open_connections():
     """Connections opened through this module that are not closed yet (GC'd ones drop out)."""
     with _OPEN_LOCK:

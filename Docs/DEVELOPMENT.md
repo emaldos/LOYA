@@ -15,6 +15,7 @@ node tests/js/run_all.js
 - On Windows use `.venv_windows\Scripts\python.exe`, on Linux `.venv_linux/bin/python3`.
 - Each file in `tests/js/` is its own runner. `run_all.js` runs every one of them (`run.js` is the main one) and exits 1 when any fails; `node tests/js/run_all.js notes_pro.js` runs only the runners you name. Set `LOYA_JS_RUNNER_TIMEOUT_MS` to change the 10 minute limit per runner.
 - POSIX only terminal tests live in `tests/test_posix_pty.py` and skip on Windows. Run them on Linux or in WSL, from a copy inside the WSL filesystem, never from `/mnt/...` (both installs would share one `Data/`).
+- The PostgreSQL half of `tests/test_db_dialect.py` is skipped unless a server is available: set `LOYA_TEST_PG_DSN` to a server where you may create databases, or `LOYA_TEST_PG_BIN` to a folder holding `bin/initdb` and `bin/postgres` and the tests start a throwaway one. It needs psycopg from the `postgres` group of `Requirements.json` (`pip install psycopg==3.3.9 psycopg-binary==3.3.9`). `LOYA_TEST_ENGINE=postgres` runs every `IsolatedData` test on PostgreSQL. See [POSTGRES-MIGRATION.md](POSTGRES-MIGRATION.md#two-engine-tests-as-built).
 - The full Python suite takes about 8 minutes.
 ### Windows test results
 The 56 Windows failures known up to 1.0.4 were gone through in the v2.0.0 sessions S09 and S10. Most were real Windows bugs or tests that assumed a POSIX machine; the suite is expected to pass on Windows now. What was learnt, so new tests do not bring them back:

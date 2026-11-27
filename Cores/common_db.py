@@ -4,6 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
+from Cores import db_dialect
 DB_SCHEMA_VERSION=30
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
@@ -31,7 +32,7 @@ def backups_dir():
 def key_path():
     """The envelope key file (crypto_store format): the PIN-wrapped data key. It exists whenever a PIN is set."""
     return os.path.join(data_dir(),"Note_LOYA_V1.key")
-class DatabaseLocked(RuntimeError):pass
+DatabaseLocked=db_dialect.DatabaseLocked
 _LOCKED=False
 def set_locked(v):
     global _LOCKED
@@ -50,27 +51,30 @@ def clear_session_key():
         if k is not None:k.wipe()
     except Exception:pass
 def session_key():return _SESSION_KEY
-_SEC_CACHE={"sig":None,"sec":{}}
-def _security_section():
-    """security{} from settings.json, cached on the file's mtime/size (read on every connect, so it must be cheap)."""
+_SETTINGS_CACHE={"signature":None,"document":{}}
+def _settings_document():
     try:
-        from Cores.Update import health_check as _hc  # the same settings.json security_service reads
-        p=_hc.settings_path()
+        from Cores.Update import health_check as _hc
+        settings_path=_hc.settings_path()
     except Exception:
-        p=os.path.join(data_dir(),"settings.json")
+        settings_path=os.path.join(data_dir(),"settings.json")
     try:
-        st=os.stat(p);sig=(p,st.st_mtime_ns,st.st_size)
+        status=os.stat(settings_path);signature=(settings_path,status.st_mtime_ns,status.st_size)
     except OSError:
         return {}
-    if _SEC_CACHE["sig"]==sig:return _SEC_CACHE["sec"]
+    if _SETTINGS_CACHE["signature"]==signature:return _SETTINGS_CACHE["document"]
     try:
-        with open(p,"r",encoding="utf-8") as f:d=json.load(f)
-        sec=d.get("security",{}) if isinstance(d,dict) else {}
-        if not isinstance(sec,dict):sec={}
+        with open(settings_path,"r",encoding="utf-8") as handle:document=json.load(handle)
+        if not isinstance(document,dict):document={}
     except Exception:
-        sec={}
-    _SEC_CACHE["sig"]=sig;_SEC_CACHE["sec"]=sec
-    return sec
+        document={}
+    _SETTINGS_CACHE["signature"]=signature;_SETTINGS_CACHE["document"]=document
+    return document
+def _settings_section(name):
+    section=_settings_document().get(name,{})
+    return section if isinstance(section,dict) else {}
+def _security_section():
+    return _settings_section("security")
 def encryption_configured():
     """True when encryption at rest (v2: SQLCipher + envelope key) is the configured mode."""
     sec=_security_section()
@@ -89,11 +93,30 @@ def at_rest_locked(path=None):
         if _is_main(p) and _SESSION_KEY is None and encryption_configured():return True
     return False
 def db_locked(path=None):return _LOCKED or at_rest_locked(path)
+_ENGINE_STATE={"override":None,"dsn_provider":None}
+def set_engine_override(engine=None):
+    _ENGINE_STATE["override"]=db_dialect.normalize_engine(engine) if engine else None
+def set_postgres_dsn_provider(provider=None):
+    _ENGINE_STATE["dsn_provider"]=provider
+def configured_engine():
+    return db_dialect.normalize_engine(_settings_section("storage").get("engine"))
+def storage_engine():
+    engine=_ENGINE_STATE["override"] or configured_engine()
+    if engine==db_dialect.POSTGRES and encryption_configured():return db_dialect.SQLITE
+    return engine
+def postgres_dsn():
+    provider=_ENGINE_STATE["dsn_provider"]
+    conninfo=provider() if provider is not None else db_dialect.conninfo_from_settings(_settings_section("storage"))
+    if not conninfo:raise db_dialect.EngineUnavailable("PostgreSQL is selected as the storage engine but no server is configured")
+    return conninfo
+def _connect_postgres(timeout,kwargs):
+    return db_dialect.connect_postgres(postgres_dsn(),autocommit=kwargs.get("isolation_level","") is None,connect_timeout=timeout)
 def connect(path=None,timeout=5,**kwargs):
     """Open the main DB (or another SQLite file) through db_driver. An encrypted file is opened with the session key; a missing
     main DB is created encrypted when encryption at rest is on. Raises DatabaseLocked instead of ever creating a plain empty
     DB where an encrypted one belongs."""
     p=path or db_path()
+    if storage_engine()==db_dialect.POSTGRES and _is_main(p):return _connect_postgres(timeout,kwargs)
     kind=db_driver.file_kind(p)
     if kind=="encrypted":
         if _SESSION_KEY is None:raise DatabaseLocked(ENCRYPTED_MESSAGE)
@@ -138,6 +161,9 @@ def db_has_data(path):
         finally:con.close()
     except Exception:return False
 def table_cols(cur,table):
+    if isinstance(cur,db_dialect.PostgresCursor):
+        try:return db_dialect.columns(cur.connection,table)
+        except Exception:return []
     try:
         cur.execute(f"PRAGMA table_info({table})")
         return [r[1] for r in cur.fetchall()]
@@ -300,7 +326,13 @@ def _add_archive_columns(cur):
         except Exception:pass
         try:cur.execute(f"CREATE INDEX IF NOT EXISTS idx_{table.lower()}_archived ON {table}(archived_at)")
         except Exception:pass
+def _check_postgres_schema(con):
+    if not db_dialect.table_exists(con,"schema_migrations"):raise db_dialect.SchemaUnavailable("the PostgreSQL database has no LOYA NG schema yet")
+    row=con.execute("SELECT max(version) FROM schema_migrations").fetchone()
+    version=int(row[0] or 0) if row else 0
+    if version<DB_SCHEMA_VERSION:raise db_dialect.SchemaUnavailable("the PostgreSQL schema is at version %d, LOYA NG needs %d"%(version,DB_SCHEMA_VERSION))
 def apply_migrations(con):
+    if db_dialect.is_postgres(con):return
     try:
         cur=con.cursor()
     except Exception:
@@ -576,6 +608,7 @@ def apply_migrations(con):
 def ensure_schema(con):
     if _LOCKED:raise DatabaseLocked(LOCKED_MESSAGE)
     if at_rest_locked():raise DatabaseLocked(ENCRYPTED_MESSAGE)
+    if db_dialect.is_postgres(con):return _check_postgres_schema(con)
     cur=con.cursor()
     cur.execute("CREATE TABLE IF NOT EXISTS Notes(id INTEGER PRIMARY KEY AUTOINCREMENT,note_name TEXT,group_name TEXT,tags TEXT,content TEXT,created_at TEXT,updated_at TEXT)")
     cur.execute("CREATE TABLE IF NOT EXISTS CommandsNotes(id INTEGER PRIMARY KEY AUTOINCREMENT,note_name TEXT,category TEXT,sub_category TEXT,command TEXT,tags TEXT,description TEXT,command_type TEXT DEFAULT 'other',noise_level TEXT DEFAULT 'normal',created_at TEXT,updated_at TEXT)")

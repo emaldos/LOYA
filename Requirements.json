@@ -24,7 +24,7 @@
     "_hashes_comment": "sqlcipher3 (SQLCipher 4.20.0, bundled OpenSSL) encrypts the database; argon2-cffi(-bindings) derive the key from the PIN. The sha256 values are the published wheel hashes for the platforms LOYA ships on. RunNote.py installs `name==version` without --require-hashes (that pip mode needs a hash for every transitive dependency, which this file does not list), so they are recorded for audit and manual verification (pip download + sha256sum), not enforced at install. cffi is not pinned: cryptography already requires it, and pinning it would fight the Linux distro copy the venv also sees."
   },
   "optional": {
-    "_comment": "Not installed by RunNote.py. Each group is installed only after the user enables the matching feature and consents (Settings > Extensions > External Agents).",
+    "_comment": "Not installed by RunNote.py. Each group is installed only after the user enables the matching feature and consents: claude_agent and keyring in Settings > Extensions > External Agents, postgres when the user switches the storage engine to PostgreSQL.",
     "claude_agent": {
       "description": "Claude Agent (External Agents). Installed from Settings after consent.",
       "packages": [
@@ -35,6 +35,13 @@
       "description": "Optional OS keyring for External Agents API keys (Windows Credential Locker / Secret Service). Without it keys are PIN-encrypted or kept for the session only.",
       "packages": [
         { "name": "keyring", "version": "==25.7.0" }
+      ]
+    },
+    "postgres": {
+      "description": "PostgreSQL storage engine (only with encryption at rest off; SQLCipher stays the encrypted mode). SQLite installs never need it. psycopg also pulls in tzdata on Windows. The sha256 values are the published wheel hashes, recorded for audit like the pip section.",
+      "packages": [
+        { "name": "psycopg", "version": "==3.3.9", "sha256": { "py3-none-any": "d2d7d04a1ce6dab4f5b27316bea3b52585cafa2f2d631e5b09dd69823f5c26f6" } },
+        { "name": "psycopg-binary", "version": "==3.3.9", "sha256": { "win_amd64-cp313": "417c3fe0ac2079a82a8c72ba214a65c66c22036a5d2d8c24c77c5708a58938b9", "win_amd64-cp314": "109c5df5b0e5117e01a42d3b56a2f4ccd5431bd54d25efdfc89df095ac9f9605", "manylinux_2_17_x86_64-cp313": "180e4a99904d7a77f826fbb6dd16834bb3313675d8a6f055e39742fda00c33dc", "manylinux_2_17_x86_64-cp314": "4992acd5a7479013d52615b8c23fdce9bc22f3cacbfb1007fa474e6b5ebe94c7" } }
       ]
     }
   }
