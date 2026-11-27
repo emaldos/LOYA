@@ -4,6 +4,7 @@ built from scratch (nothing secret is inherited), the node input as JSON on stdi
 and a kill of the whole process tree on timeout / cancel. On Linux the process is additionally wrapped in bubblewrap when
 that works on this machine (best effort: the app's data directories are hidden, the rest of the system is read-only)."""
 import json,os,re,shutil,signal,subprocess,sys,tempfile,threading,time
+from Cores.hidden_process import console_python
 LANGUAGES=("python","bash","powershell")
 _IS_WINDOWS=os.name=="nt"
 _FILE_NAMES={"python":"script.py","bash":"script.sh","powershell":"script.ps1"}
@@ -52,7 +53,7 @@ def script_argv(language,path,windows=None,which=None):
     which=which or shutil.which
     if language=="python":
         if not sys.executable or getattr(sys,"frozen",False):return None
-        return [sys.executable,"-I","-X","utf8","-B",path]
+        return [console_python(),"-I","-X","utf8","-B",path]
     if language=="bash":
         shell=_find_bash(windows,which)
         if not shell:return None
