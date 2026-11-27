@@ -67,7 +67,7 @@ eq("50 tasks give 50 rows",(listHtml.match(/class="rtk-row"/g)||[]).length,50)
 eq("a filter with no match says so",safe(()=>api("rtkListHtml")(many,manyChoices,"zzz",start)).indexOf("No running task matches")>=0,true)
 eq("the summary counts both sides",safe(()=>api("rtkSummary")(many,manyChoices)),"25 kept running, 25 stopped when LOYA closes")
 const rule=(selector)=>{const match=CSS.split("\n").find((line)=>line.indexOf(selector+"{")===0);return match||""}
-check("the list has a fixed height and scrolls inside the card",/height:min\(46vh,420px\)/.test(rule(".rtk-list"))&&/overflow-y:auto/.test(rule(".rtk-list")),rule(".rtk-list"))
+check("the list has a fixed height and scrolls inside the card",/height:min\(calc\(46vh\*var\(--ui-vu\)\),420px\)/.test(rule(".rtk-list"))&&/overflow-y:auto/.test(rule(".rtk-list")),rule(".rtk-list"))
 check("the card has a fixed size so it never grows",/(^|;|\{)height:min\(/.test(rule(".rtk-box"))&&/width:min\(/.test(rule(".rtk-box")),rule(".rtk-box"))
 check("every CSS rule is one line",CSS.split("\n").filter(Boolean).every((line)=>/\}$/.test(line)))
 check("main.html loads the stylesheet",HTML.indexOf('<link rel="stylesheet" href="../css/running-tasks.css">')>=0)
