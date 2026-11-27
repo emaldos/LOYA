@@ -192,18 +192,30 @@ if(first)setTimeout(()=>{first.focus();if(first.select)first.select()},30)
 })
 }
 
-// ---- CVSS v3.1 calculator ----
 function cvssCalculator(host,opts){
 opts=opts||{}
 const root=el("div","rpt-cvss")
 const head=el("div","rpt-cvss-head")
 const score=el("div","rpt-cvss-score")
 const sevText=el("div","rpt-cvss-sev")
+const nomText=el("div","rpt-cvss-nom")
+const switcher=el("div","rpt-cvss-switch")
+switcher.setAttribute("role","radiogroup")
+switcher.setAttribute("aria-label","CVSS version")
+const versionButtons={}
+;["3.1","4.0"].forEach((version)=>{
+const b=el("button","rpt-cvss-switch-opt","CVSS "+version)
+b.type="button"
+b.title="Score this finding with CVSS "+version
+b.setAttribute("role","radio")
+b.addEventListener("click",()=>setVersion(version))
+switcher.appendChild(b)
+versionButtons[version]=b
+})
 const vecInput=el("input","rpt-input rpt-cvss-vector")
 vecInput.type="text"
 vecInput.spellcheck=false
-vecInput.placeholder="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
-vecInput.title="Paste or type a CVSS 3.1 vector"
+vecInput.title="Paste or type a CVSS 3.1 or CVSS 4.0 vector"
 const copyBtn=el("button","rpt-btn rpt-btn-small","Copy")
 copyBtn.type="button"
 copyBtn.title="Copy the vector string"
@@ -211,20 +223,24 @@ const clearBtn=el("button","rpt-btn rpt-btn-small","Clear")
 clearBtn.type="button"
 clearBtn.title="Remove the CVSS vector"
 const scoreBox=el("div","rpt-cvss-scorebox")
+const scoreText=el("div","rpt-cvss-scoretext")
+scoreText.appendChild(sevText)
+scoreText.appendChild(nomText)
 scoreBox.appendChild(score)
-scoreBox.appendChild(sevText)
+scoreBox.appendChild(scoreText)
 head.appendChild(scoreBox)
+head.appendChild(switcher)
 head.appendChild(vecInput)
 head.appendChild(copyBtn)
 head.appendChild(clearBtn)
 root.appendChild(head)
 const errLine=el("div","rpt-cvss-error")
 root.appendChild(errLine)
-const grid=el("div","rpt-cvss-grid")
-root.appendChild(grid)
-let metrics={}
-const buttons={}
-RC.CVSS_METRICS.forEach((m)=>{
+const state={version:opts.version==="4.0"?"4.0":"3.1",metrics:{"3.1":{},"4.0":{}}}
+const buttons={"3.1":{},"4.0":{}}
+const metricLists={"3.1":RC.CVSS_METRICS,"4.0":RC.CVSS4_METRICS}
+const panels={"3.1":el("div","rpt-cvss-grid"),"4.0":el("div","rpt-cvss4")}
+function metricRow(version,m,parent){
 const row=el("div","rpt-cvss-row")
 const label=el("div","rpt-cvss-label")
 label.title=m.help
@@ -234,41 +250,74 @@ row.appendChild(label)
 const group=el("div","rpt-cvss-group")
 group.setAttribute("role","radiogroup")
 group.setAttribute("aria-label",m.name)
-buttons[m.key]={}
+buttons[version][m.key]={}
 m.values.forEach((v)=>{
 const b=el("button","rpt-cvss-opt",v.label)
 b.type="button"
-b.title=v.label+" ("+m.key+":"+v.v+") \u2014 "+v.help
+b.title=v.label+" ("+m.key+":"+v.v+"): "+v.help
 b.setAttribute("role","radio")
 b.addEventListener("click",()=>{
-metrics[m.key]=v.v
+if(v.v==="X")delete state.metrics[version][m.key]
+else state.metrics[version][m.key]=v.v
 errLine.textContent=""
 paint(true)
 emit()
 })
 group.appendChild(b)
-buttons[m.key][v.v]=b
+buttons[version][m.key][v.v]=b
 })
 row.appendChild(group)
-grid.appendChild(row)
+parent.appendChild(row)
+}
+RC.CVSS_METRICS.forEach((m)=>metricRow("3.1",m,panels["3.1"]))
+const extras=el("div","rpt-cvss4-extras hidden")
+const extrasBtn=el("button","rpt-link rpt-cvss4-more","Show threat and environmental metrics")
+extrasBtn.type="button"
+extrasBtn.addEventListener("click",()=>showExtras(extras.classList.contains("hidden")))
+RC.CVSS4_GROUPS.forEach((g)=>{
+const box=el("div","rpt-cvss4-group")
+box.appendChild(el("div","rpt-cvss4-title",g.title))
+const grid=el("div","rpt-cvss-grid")
+box.appendChild(grid)
+RC.CVSS4_METRICS.filter((m)=>m.group===g.id).forEach((m)=>metricRow("4.0",m,grid))
+;(g.optional?extras:panels["4.0"]).appendChild(box)
+if(g.id==="subsequent")panels["4.0"].appendChild(extrasBtn)
 })
-function complete(){return RC.CVSS_ORDER.every((k)=>metrics[k])}
+panels["4.0"].appendChild(extras)
+root.appendChild(panels["3.1"])
+root.appendChild(panels["4.0"])
+function showExtras(show){
+extras.classList.toggle("hidden",!show)
+extrasBtn.textContent=show?"Hide threat and environmental metrics":"Show threat and environmental metrics"
+}
+function metrics(){return state.metrics[state.version]}
+function complete(){return (state.version==="4.0"?RC.CVSS4_BASE:RC.CVSS_ORDER).every((k)=>metrics()[k])}
 function current(){
-if(!complete())return {vector:"",score:null,severity:""}
-const vector=RC.cvssBuild(metrics)
+if(!complete())return {vector:"",score:null,severity:"",version:state.version}
+const vector=state.version==="4.0"?RC.cvss4Build(metrics()):RC.cvssBuild(metrics())
 const sc=RC.cvssScore(vector)
-return {vector:vector,score:sc,severity:RC.sevFromScore(sc)}
+return {vector:vector,score:sc,severity:RC.sevFromScore(sc),version:state.version}
 }
 function paint(writeInput){
-RC.CVSS_METRICS.forEach((m)=>m.values.forEach((v)=>{
-const on=metrics[m.key]===v.v
-buttons[m.key][v.v].classList.toggle("active",on)
-buttons[m.key][v.v].setAttribute("aria-checked",on?"true":"false")
+const version=state.version
+Object.keys(versionButtons).forEach((v)=>{
+versionButtons[v].classList.toggle("active",v===version)
+versionButtons[v].setAttribute("aria-checked",v===version?"true":"false")
+panels[v].classList.toggle("hidden",v!==version)
+})
+metricLists[version].forEach((m)=>m.values.forEach((v)=>{
+const chosen=Object.prototype.hasOwnProperty.call(metrics(),m.key)?metrics()[m.key]:"X"
+const on=chosen===v.v
+buttons[version][m.key][v.v].classList.toggle("active",on)
+buttons[version][m.key][v.v].setAttribute("aria-checked",on?"true":"false")
 }))
+vecInput.placeholder=version==="4.0"?"CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
 const cur=current()
-score.textContent=cur.score===null?"\u2013":cur.score.toFixed(1)
+score.textContent=cur.score===null?"-":cur.score.toFixed(1)
 root.dataset.sev=cur.score===null?"none":cur.severity
-sevText.textContent=cur.score===null?(Object.keys(metrics).length?"Incomplete":"Not scored"):(cur.score===0?"None":RC.sevLabel(cur.severity))
+root.dataset.version=version
+sevText.textContent=cur.score===null?(Object.keys(metrics()).length?"Incomplete":"Not scored"):(cur.score===0?"None":RC.sevLabel(cur.severity))
+nomText.textContent=version==="4.0"?(cur.vector?RC.cvss4Nomenclature(metrics()):"CVSS 4.0"):"CVSS 3.1"
 if(writeInput&&cur.vector)vecInput.value=cur.vector
 copyBtn.disabled=!cur.vector
 }
@@ -277,36 +326,55 @@ if(typeof opts.onChange!=="function")return
 const cur=current()
 if(cur.vector)opts.onChange(cur)
 }
+function load(parsed){
+state.version=parsed.version==="4.0"?"4.0":"3.1"
+state.metrics[state.version]=Object.assign({},parsed.metrics)
+if(state.version==="4.0"&&RC.CVSS4_ORDER.slice(11,26).some((k)=>Object.prototype.hasOwnProperty.call(parsed.metrics,k)&&parsed.metrics[k]!=="X"))showExtras(true)
+}
+function parseError(raw,parsed){
+if(!/^CVSS:/i.test(raw)&&/(^|\/)AT:/i.test(raw)&&/(^|\/)VC:/i.test(raw))return "Add the CVSS:4.0/ prefix to score a CVSS 4.0 vector."
+return parsed.error
+}
 function readInput(){
 const raw=vecInput.value.trim()
 if(!raw){errLine.textContent="";return}
 const p=RC.cvssParse(raw)
-if(!p.valid){errLine.textContent=p.error;return}
+if(!p.valid){errLine.textContent=parseError(raw,p);return}
 errLine.textContent=""
-metrics=Object.assign({},p.metrics)
+load(p)
+paint(false)
+emit()
+}
+function setVersion(version){
+if(version===state.version)return
+state.version=version
+errLine.textContent=""
+const cur=current()
+vecInput.value=cur.vector
 paint(false)
 emit()
 }
 vecInput.addEventListener("input",readInput)
-vecInput.addEventListener("blur",()=>{if(complete()&&RC.cvssParse(vecInput.value).valid)vecInput.value=RC.cvssBuild(metrics)})
+vecInput.addEventListener("blur",()=>{const cur=current();if(cur.vector&&RC.cvssParse(vecInput.value).valid)vecInput.value=cur.vector})
 copyBtn.addEventListener("click",()=>{const cur=current();if(cur.vector)copyText(cur.vector)})
 clearBtn.addEventListener("click",()=>{
-metrics={}
+state.metrics={"3.1":{},"4.0":{}}
 vecInput.value=""
 errLine.textContent=""
 paint(false)
-if(typeof opts.onChange==="function")opts.onChange({vector:"",score:null,severity:""})
+if(typeof opts.onChange==="function")opts.onChange({vector:"",score:null,severity:"",version:state.version})
 })
 function setVector(v){
 const p=RC.cvssParse(v)
-metrics=p.valid?Object.assign({},p.metrics):{}
-vecInput.value=p.valid?RC.cvssBuild(metrics):String(v||"")
-errLine.textContent=v&&!p.valid?p.error:""
+state.metrics={"3.1":{},"4.0":{}}
+if(p.valid)load(p)
+vecInput.value=p.valid?current().vector||String(v||""):String(v||"")
+errLine.textContent=v&&!p.valid?parseError(String(v),p):""
 paint(false)
 }
 host.appendChild(root)
 setVector(opts.vector||"")
-return {setVector:setVector,getValue:current,destroy:()=>root.remove(),el:root}
+return {setVector:setVector,setVersion:setVersion,getValue:current,destroy:()=>root.remove(),el:root}
 }
 
 // ---- risk chart: stacked severity bar with a labelled legend, plus an impact x likelihood matrix when findings carry a likelihood ----

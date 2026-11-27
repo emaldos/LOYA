@@ -176,6 +176,28 @@ const CVSS4_ORDER=CVSS4_VALUES.map((entry)=>entry[0])
 const CVSS4_BASE=CVSS4_ORDER.slice(0,11)
 const CVSS4_LEVELS={AV:{N:0,A:0.1,L:0.2,P:0.3},PR:{N:0,L:0.1,H:0.2},UI:{N:0,P:0.1,A:0.2},AC:{L:0,H:0.1},AT:{N:0,P:0.1},VC:{H:0,L:0.1,N:0.2},VI:{H:0,L:0.1,N:0.2},VA:{H:0,L:0.1,N:0.2},SC:{H:0.1,L:0.2,N:0.3},SI:{S:0,H:0.1,L:0.2,N:0.3},SA:{S:0,H:0.1,L:0.2,N:0.3},CR:{H:0,M:0.1,L:0.2},IR:{H:0,M:0.1,L:0.2},AR:{H:0,M:0.1,L:0.2}}
 const CVSS4_DISTANCE=["AV","PR","UI","AC","AT","VC","VI","VA","SC","SI","SA","CR","IR","AR"]
+const CVSS4_GROUPS=[{id:"exploitability",title:"Exploitability",optional:false},{id:"vulnerable",title:"Vulnerable system impact",optional:false},{id:"subsequent",title:"Subsequent system impact",optional:false},{id:"threat",title:"Threat",optional:true},{id:"requirements",title:"Environmental: security requirements",optional:true},{id:"modified",title:"Environmental: modified base metrics",optional:true}]
+const CVSS4_IMPACT=(what)=>[{v:"H",label:"High",help:"Total loss of "+what+", or a serious loss with direct consequences."},{v:"L",label:"Low",help:"Some loss of "+what+", limited in scope or control."},{v:"N",label:"None",help:"No loss of "+what+"."}]
+const CVSS4_BASE_METRICS=[
+{key:"AV",group:"exploitability",name:"Attack Vector",help:"How remote the attacker can be.",values:[{v:"N",label:"Network",help:"Exploitable over the network, across routers."},{v:"A",label:"Adjacent",help:"Needs a shared physical or logical network (LAN, Bluetooth, VPN)."},{v:"L",label:"Local",help:"Needs local or console access, or a user opening something."},{v:"P",label:"Physical",help:"Needs to physically touch the device."}]},
+{key:"AC",group:"exploitability",name:"Attack Complexity",help:"Security measures the attacker must evade, such as ASLR or DEP.",values:[{v:"L",label:"Low",help:"No target specific measure has to be bypassed."},{v:"H",label:"High",help:"A built in protection has to be evaded or a secret obtained."}]},
+{key:"AT",group:"exploitability",name:"Attack Requirements",help:"Deployment or execution conditions on the target that the attack depends on.",values:[{v:"N",label:"None",help:"Works without special conditions on the target."},{v:"P",label:"Present",help:"Depends on a condition such as a race or a man in the middle position."}]},
+{key:"PR",group:"exploitability",name:"Privileges Required",help:"Privileges needed before the attack.",values:[{v:"N",label:"None",help:"Unauthenticated."},{v:"L",label:"Low",help:"A basic user account."},{v:"H",label:"High",help:"Administrative privileges."}]},
+{key:"UI",group:"exploitability",name:"User Interaction",help:"Whether another person must take part.",values:[{v:"N",label:"None",help:"No victim action needed."},{v:"P",label:"Passive",help:"The victim only has to do something ordinary, such as visit a page."},{v:"A",label:"Active",help:"The victim has to do something specific, such as import a file or ignore a warning."}]},
+{key:"VC",group:"vulnerable",name:"Confidentiality",help:"Data disclosed from the vulnerable system.",values:CVSS4_IMPACT("confidentiality")},
+{key:"VI",group:"vulnerable",name:"Integrity",help:"Data modified on the vulnerable system.",values:CVSS4_IMPACT("integrity")},
+{key:"VA",group:"vulnerable",name:"Availability",help:"Availability of the vulnerable system.",values:CVSS4_IMPACT("availability")},
+{key:"SC",group:"subsequent",name:"Confidentiality",help:"Data disclosed from systems behind the vulnerable one.",values:CVSS4_IMPACT("confidentiality")},
+{key:"SI",group:"subsequent",name:"Integrity",help:"Data modified on systems behind the vulnerable one.",values:CVSS4_IMPACT("integrity")},
+{key:"SA",group:"subsequent",name:"Availability",help:"Availability of systems behind the vulnerable one.",values:CVSS4_IMPACT("availability")}]
+const CVSS4_NOT_DEFINED={v:"X",label:"Not defined",help:"Not assessed; the score uses the worst case or the base value."}
+const CVSS4_REQUIREMENT=(what)=>[CVSS4_NOT_DEFINED,{v:"H",label:"High",help:"Loss of "+what+" is catastrophic for the organisation."},{v:"M",label:"Medium",help:"Loss of "+what+" is serious."},{v:"L",label:"Low",help:"Loss of "+what+" has a limited effect."}]
+const CVSS4_METRICS=CVSS4_BASE_METRICS.concat([
+{key:"E",group:"threat",name:"Exploit Maturity",help:"How likely the vulnerability is to be attacked, from threat intelligence.",values:[CVSS4_NOT_DEFINED,{v:"A",label:"Attacked",help:"Attacks are reported, or tools that automate them exist."},{v:"P",label:"POC",help:"A proof of concept is public, no attacks are known."},{v:"U",label:"Unreported",help:"No public proof of concept and no known attacks."}]},
+{key:"CR",group:"requirements",name:"Confidentiality Requirement",help:"How much confidentiality matters for this asset.",values:CVSS4_REQUIREMENT("confidentiality")},
+{key:"IR",group:"requirements",name:"Integrity Requirement",help:"How much integrity matters for this asset.",values:CVSS4_REQUIREMENT("integrity")},
+{key:"AR",group:"requirements",name:"Availability Requirement",help:"How much availability matters for this asset.",values:CVSS4_REQUIREMENT("availability")}],
+CVSS4_BASE_METRICS.map((m)=>({key:"M"+m.key,group:"modified",name:"Modified "+(m.group==="vulnerable"?"Vulnerable ":m.group==="subsequent"?"Subsequent ":"")+m.name,help:"Overrides "+m.key+" for this environment.",values:[CVSS4_NOT_DEFINED].concat(m.values,m.key==="SI"||m.key==="SA"?[{v:"S",label:"Safety",help:"Exploitation could harm human safety."}]:[])})))
 function cvss4Parse(vector){
 const out={valid:false,metrics:{},error:"",version:"4.0"}
 const s=String(typeof vector==="string"?vector:"").replace(/\s+/g,"")
@@ -1076,7 +1098,7 @@ return sanDecode(sanitizeHtml(html).replace(/<(?:br|hr)>|<\/(?:p|h3|h4|li|tr|pre
 return {
 SEVERITIES:SEVERITIES,STATUSES:STATUSES,LIKELIHOODS:LIKELIHOODS,OWASP_TOP10:OWASP_TOP10,COMMON_CWES:COMMON_CWES,CVSS_METRICS:CVSS_METRICS,CVSS_ORDER:CVSS_ORDER,
 sevLabel:sevLabel,sevRank:sevRank,statusLabel:statusLabel,sevFromScore:sevFromScore,
-cvssParse:cvssParse,cvssScore:cvssScore,cvssBuild:cvssBuild,cvssVersion:cvssVersion,CVSS4_VALUES:CVSS4_VALUES,CVSS4_ORDER:CVSS4_ORDER,cvss4Parse:cvss4Parse,cvss4Score:cvss4Score,cvss4Build:cvss4Build,cvss4MacroVector:cvss4MacroVector,cvss4Nomenclature:cvss4Nomenclature,
+cvssParse:cvssParse,cvssScore:cvssScore,cvssBuild:cvssBuild,cvssVersion:cvssVersion,CVSS4_VALUES:CVSS4_VALUES,CVSS4_METRICS:CVSS4_METRICS,CVSS4_GROUPS:CVSS4_GROUPS,CVSS4_BASE:CVSS4_BASE,CVSS4_ORDER:CVSS4_ORDER,cvss4Parse:cvss4Parse,cvss4Score:cvss4Score,cvss4Build:cvss4Build,cvss4MacroVector:cvss4MacroVector,cvss4Nomenclature:cvss4Nomenclature,
 sanitizeHtml:sanitizeHtml,escapeHtml:escapeHtml,htmlToText:htmlToText,
 mdShortcut:mdShortcut,markdownToHtml:markdownToHtml,htmlToMarkdown:htmlToMarkdown,
 riskSummary:riskSummary,evidenceFigureHtml:evidenceFigureHtml,evidenceCaption:evidenceCaption,findingNumber:findingNumber,fmtDate:fmtDate,fmtUtc:fmtUtc

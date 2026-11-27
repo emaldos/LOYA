@@ -70,7 +70,7 @@ let html=""
 if(result&&result.vector){
 const sc=RC.cvssScore(result.vector)
 const v=el("div","rpt-ai-vector")
-v.innerHTML=`<code>${esc(result.vector)}</code>`+(sc===null?'<span class="rpt-ai-bad">Not a valid CVSS 3.1 vector</span>':`<span class="rpt-cvss-pill" data-sev="${RC.sevFromScore(sc)}">${sc.toFixed(1)}</span>${RW.severityBadge(RC.sevFromScore(sc))}`)
+v.innerHTML=`<code>${esc(result.vector)}</code>`+(sc===null?'<span class="rpt-ai-bad">Not a valid CVSS vector</span>':`<span class="rpt-cvss-pill" data-sev="${RC.sevFromScore(sc)}">${sc.toFixed(1)}</span>${RW.severityBadge(RC.sevFromScore(sc))}`)
 box.appendChild(v)
 }
 if(result&&result.html)html=RC.sanitizeHtml(result.html)
@@ -131,7 +131,7 @@ const title=row("Title",input(e.title,"Reflected cross-site scripting"))
 form.insertBefore(title.parentNode,grid)
 const category=gridRow("Category",input(e.category,"Web, Network, Active Directory..."))
 const severity=gridRow("Severity",selectEl(RC.SEVERITIES.map((s)=>[s.id,s.label]),e.severity||"medium"))
-const vector=gridRow("CVSS 3.1 vector",input(e.cvss_vector,"CVSS:3.1/AV:N/AC:L/..."))
+const vector=gridRow("CVSS vector",input(e.cvss_vector,"CVSS:3.1/AV:N/... or CVSS:4.0/AV:N/..."))
 const likelihood=gridRow("Likelihood",selectEl(RC.LIKELIHOODS.map((s)=>[s.id,s.label]),e.likelihood||""))
 const cwe=gridRow("CWE",input(e.cwe,"CWE-79","rptCweList"))
 const owasp=gridRow("OWASP",input(e.owasp,"A03:2021 Injection","rptOwaspList"))
@@ -376,20 +376,20 @@ const err=el("div","rpt-form-error")
 form.appendChild(err)
 let touched=false
 form.addEventListener("input",()=>{touched=true})
-// v3 vectors are scored here, so a pasted vector fills the score; other versions keep the score typed by the user.
+// CVSS 3.x and 4.0 vectors are scored here, so a pasted vector fills the score; other versions keep the score typed by the user.
 vecIn.addEventListener("change",()=>{
 const v=vecIn.value.trim()
 if(!v)return
 const m4=/^CVSS:(\d\.\d)\//i.exec(v)
 if(m4&&CV.VERSIONS.indexOf(m4[1])>=0)verIn.value=m4[1]
-if(/^3\./.test(verIn.value)){const sc=RC.cvssScore(v);if(sc!==null)scoreIn.value=sc.toFixed(1)}
+if(/^(3\.[01]|4\.0)$/.test(verIn.value)){const sc=RC.cvssScore(v);if(sc!==null)scoreIn.value=sc.toFixed(1)}
 })
 function read(){
 const id=CV.normId(idIn.value)
 if(!id)return "Enter a CVE ID such as CVE-2024-12345."
 if(arr(opts.taken).indexOf(id)>=0)return id+" is already on this finding."
 const vector=vecIn.value.trim()
-const v3=/^3\./.test(verIn.value)&&vector?RC.cvssParse(vector):null
+const v3=/^(3\.[01]|4\.0)$/.test(verIn.value)&&vector?RC.cvssParse(vector):null
 if(v3&&!v3.valid)return "CVSS vector: "+v3.error
 let sc=scoreIn.value.trim()===""?null:CV.score(scoreIn.value)
 if(scoreIn.value.trim()!==""&&sc===null)return "The CVSS score is a number from 0.0 to 10.0."
@@ -1429,7 +1429,7 @@ syncEditorDerived()
 })
 
 // CVSS (collapsible)
-const cv=section("CVSS 3.1","rpt-sec-collapsible")
+const cv=section("CVSS","rpt-sec-collapsible")
 E.cvssSummary=el("span","rpt-cvss-summary")
 cv._head.appendChild(E.cvssSummary)
 const cvToggle=el("button","rpt-link",f.cvss_vector?"Show calculator":"Hide calculator")
@@ -1729,7 +1729,7 @@ if(sc===null){
 const bare=!f.cvss_vector&&typeof f.cvss_score==="number"&&isFinite(f.cvss_score)
 const ver=bare&&CV?CV.findingCvssVersion(f):""
 const from=ver?arr(f.cves).find((c)=>c&&c.cvss_version===ver&&c.cvss_score===f.cvss_score):null
-E.cvssSummary.innerHTML=bare?`<span class="rpt-cvss-pill" data-sev="${RC.sevFromScore(f.cvss_score)}">${f.cvss_score.toFixed(1)}</span><span class="rpt-muted rpt-cvss-version" title="${esc(from&&from.cvss_vector?from.cvss_vector:"")}">${ver?esc("CVSS "+ver+(from?" score of "+from.id:"")+" (read-only; set a vector below to rate it in CVSS 3.1)"):"Score without a CVSS 3.1 vector"}</span>`:'<span class="rpt-muted">Not scored</span>'
+E.cvssSummary.innerHTML=bare?`<span class="rpt-cvss-pill" data-sev="${RC.sevFromScore(f.cvss_score)}">${f.cvss_score.toFixed(1)}</span><span class="rpt-muted rpt-cvss-version" title="${esc(from&&from.cvss_vector?from.cvss_vector:"")}">${ver?esc("CVSS "+ver+(from?" score of "+from.id:"")+" (read-only; set a vector below to rate it)"):"Score without a CVSS vector"}</span>`:'<span class="rpt-muted">Not scored</span>'
 E.useCvss.classList.add("hidden")
 }else{
 const sev=RC.sevFromScore(sc)
