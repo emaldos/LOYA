@@ -309,6 +309,7 @@ pop.innerHTML=`<header class="tgt-form-head"><div class="tgt-form-head-icon"><i 
 </div>
 <footer class="tgt-form-foot"><span class="tgt-form-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd> save<span class="tgt-form-sep">&middot;</span><kbd>Esc</kbd> close</span><div class="tgt-popover-actions"><button type="button" id="tgtFormCancel">Cancel</button><button type="button" class="tgt-popover-confirm" id="tgtFormSave">${isEdit?"Save Changes":"Create Target"}</button></div></footer>`
 openModal(pop,{onBeforeClose:()=>tgtFormConfirmDiscard(pop),onEscape:()=>tgtFormOnEscape(pop)})
+if(isEdit&&typeof tgtImpServicesSection==="function"){const services=tgtImpServicesSection(target);if(services)pop.querySelector(".tgt-form-body").appendChild(services)}
 const nameInput=pop.querySelector("#tgtFieldName")
 if(isEdit){
 nameInput.value=target.name
@@ -816,6 +817,8 @@ return fetch("../pages/targets.html").then((r)=>r.text()).then((html)=>{
 document.querySelector('.page[data-page="targets"]').innerHTML=html
 document.querySelectorAll(".tgt-tab").forEach((t)=>t.addEventListener("click",()=>tgtSwitchTab(t.dataset.tab)))
 document.getElementById("tgtNewBtn").addEventListener("click",()=>tgtOpenTargetForm(null))
+document.getElementById("tgtImportBtn").addEventListener("click",()=>tgtImpOpen(null))
+tgtImpBindPageDrop(document.querySelector(".tgt-page"))
 document.getElementById("tgtProfileBtn").addEventListener("click",tgtOpenProfilesMenu)
 tgtSyncProfileBtnLabel()
 tgtBindSearch("tgtSearchInput","targetSearch",tgtRenderTargets)

@@ -1,0 +1,43 @@
+const fs=require("fs")
+const path=require("path")
+const read=(...p)=>fs.readFileSync(path.join(__dirname,"..","..",...p),"utf8")
+const src=read("UI","js","pages","targets_import.js")
+function slice(from,to){const a=src.indexOf(from),b=src.indexOf(to,a);if(a<0||b<0)throw new Error("could not slice "+from);return src.slice(a,b)}
+const T=new Function(slice("// ---- Scan import pure helpers","// ---- end scan import pure helpers")+";return{tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,TGT_IMP_ELEMENTS}")()
+let passed=0,failed=0
+function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail?" - "+detail:""))}}
+const plan={plan_id:"p1",format:"nmap_xml",rows:[
+{key:"192.0.2.10",ip:"192.0.2.10",hostname:"web01.example.com",action:"create",target_name:"web01.example.com",reason:"",changes:[{meaning:"IPv4",element:"IPv4",exists:false,before:"",after:"192.0.2.10"},{meaning:"Ports",element:"Ports",exists:true,before:"8443",after:"22,80,8443"}],services:[{port:22,proto:"tcp",service:"ssh",version:"OpenSSH 8.9p1"}],findings:[]},
+{key:"192.0.2.20",ip:"192.0.2.20",hostname:"",action:"update",target_name:"Known <b>box</b>",reason:"",changes:[],services:[],findings:[{name:"x"}]},
+{key:"192.0.2.30",ip:"192.0.2.30",hostname:"",action:"skip",target_name:"192.0.2.30",reason:"Host is down",changes:[],services:[],findings:[]}]}
+check("labels",T.tgtImpActionLabel(plan.rows[0])==="Create"&&T.tgtImpActionLabel(plan.rows[1])==="Update"&&T.tgtImpActionLabel(plan.rows[2])==="Skip"&&T.tgtImpActionLabel(null)==="Skip")
+check("included skips skip rows",JSON.stringify(T.tgtImpIncluded(plan,new Set()))==='["192.0.2.10","192.0.2.20"]')
+check("included honours exclusions",JSON.stringify(T.tgtImpIncluded(plan,new Set(["192.0.2.10"])))==='["192.0.2.20"]')
+const html=T.tgtImpRowsHtml(plan,new Set(["192.0.2.20"]),"192.0.2.10")
+check("one row per host",(html.match(/<tr /g)||[]).length===3)
+check("names are escaped",html.includes("Known &lt;b&gt;box&lt;/b&gt;")&&!html.includes("<b>box</b>"))
+check("new element marked",/tgt-imp-el is-new[^>]*><b>\{IPv4\}<\/b> 192\.0\.2\.10/.test(html))
+check("before value in the title",html.includes('title="Was: 8443"'))
+check("service line",html.includes("22/tcp ssh OpenSSH 8.9p1"))
+check("findings counted",html.includes("1 finding<"))
+check("skip row disabled with reason",/data-key="192\.0\.2\.30"[\s\S]*disabled[\s\S]*Host is down/.test(html))
+check("excluded row unchecked",/is-off" data-key="192\.0\.2\.20"><td><input type="checkbox" class="tgt-imp-include" aria-label="Import 192\.0\.2\.20">/.test(html))
+check("live radio checked",/data-key="192\.0\.2\.10"[\s\S]*?class="tgt-imp-live"[^>]*checked/.test(html))
+check("summary",T.tgtImpSummaryText(plan,new Set())==="3 hosts found: 1 to create, 1 to update, 1 skipped")
+check("summary with exclusion",T.tgtImpSummaryText(plan,new Set(["192.0.2.10"]))==="3 hosts found: 0 to create, 1 to update, 2 skipped")
+const choices=T.tgtImpChoices(plan,new Set(["192.0.2.20"]),{mode:"skip",elements:["Ports","IPv4","Bogus"],scope:" 192.0.2.0/24 "},"192.0.2.10")
+check("choices payload",JSON.stringify(choices)==='{"mode":"skip","elements":["IPv4","Ports"],"scope":"192.0.2.0/24","include":["192.0.2.10"],"live":"192.0.2.10"}',JSON.stringify(choices))
+check("live dropped when excluded",T.tgtImpChoices(plan,new Set(["192.0.2.10"]),{mode:"merge",elements:[]},"192.0.2.10").live==="")
+check("unknown mode is merge",T.tgtImpChoices(plan,new Set(),{mode:"x",elements:[]},"").mode==="merge")
+check("toast",T.tgtImpToastText({created:2,updated:1,skipped:0,elements_added:["IPv4","Ports"],live:"web01"})==="Scan imported: 2 created, 1 updated. New elements: {IPv4}, {Ports}. Live: web01")
+check("toast nothing",T.tgtImpToastText({created:0,updated:0,skipped:3,elements_added:[]})==="Scan imported: 3 skipped")
+check("services block",T.tgtImpServicesHtml([{port:443,proto:"tcp",service:"https",version:"<x>"}]).includes("443/tcp")&&T.tgtImpServicesHtml([{port:443,proto:"tcp",service:"https",version:"<x>"}]).includes("&lt;x&gt;")&&T.tgtImpServicesHtml([])==="")
+check("elements match the backend list",T.TGT_IMP_ELEMENTS.join()==="IPv4,IPv6,Host,Ports,Domain,URL"&&read("Cores","Services","scan_import.py").includes('ELEMENT_MEANINGS=("IPv4","IPv6","Host","Ports","Domain","URL")'))
+const page=read("UI","pages","targets.html"),main=read("UI","windows","main.html"),targets=read("UI","js","pages","targets.js")
+check("import button on the targets toolbar",/data-tab-panel="targets"[\s\S]*id="tgtImportBtn"[\s\S]*id="tgtNewBtn"/.test(page))
+check("main.html loads the script after targets.js and the stylesheet",main.indexOf("pages/targets_import.js")>main.indexOf("pages/targets.js")&&main.includes("css/pages/targets_import.css"))
+check("targets.js wires the button and the page drop",targets.includes('tgtImpOpen(null)')&&targets.includes("tgtImpBindPageDrop("))
+check("every bridge call goes through bridgeCall",!/pywebview/.test(src)&&/bridgeCall\("targets\.scan_preview"/.test(src)&&/bridgeCall\("targets\.scan_apply"/.test(src)&&/bridgeCall\("importExport\.stage_upload"/.test(src))
+check("refreshes through loya:target-keys-changed",src.includes('tgtKeysChanged("import")')&&targets.includes("loya:target-keys-changed"))
+console.log(`${passed} passed, ${failed} failed`)
+if(failed)process.exit(1)
