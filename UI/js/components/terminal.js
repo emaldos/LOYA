@@ -135,7 +135,7 @@ const items=[
 openContextMenu(items,x,y)
 }
 const TERM_ANSI_SGR_RE=/\x1b\[([0-9;]*)m/g
-const TERM_ANSI_OTHER_RE=/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_].*?\x1b\\|\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78]/g
+const TERM_ANSI_OTHER_RE=/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_].*?\x1b\\|\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78c]|\x0c/g
 const TERM_ANSI_SGR_KEEP_RE=/\x1b\[[0-9;]*m/g
 // Where typing goes: the xterm of a tab in full terminal mode (terminal-emu.js), else the line input box.
 function termIsEmu(tab){return !!tab&&typeof termEmuOn==="function"&&termEmuOn(tab)}
@@ -160,6 +160,19 @@ head=cut<0?"":head.slice(0,cut)
 out=(head?head+"\n":"")+out.slice(match.index+match[0].length)
 }
 return out
+}
+const TERM_CLEAR_SCREEN_RE=/\x1b\[[23]J|\x1bc|\x0c/g
+function termLastClearEnd(text){
+const source=String(text||"")
+let end=-1
+let match
+TERM_CLEAR_SCREEN_RE.lastIndex=0
+while((match=TERM_CLEAR_SCREEN_RE.exec(source))!==null)end=match.index+match[0].length
+return end
+}
+const TERM_CLEAR_COMMANDS=new Set(["clear","cls","clear-host","reset","tput clear"])
+function termIsClearCommand(command){
+return TERM_CLEAR_COMMANDS.has(String(command||"").trim().replace(/\s+/g," ").toLowerCase())
 }
 function termApplyCarriageReturns(text){
 if(text.indexOf("\r")<0)return text
@@ -1325,7 +1338,16 @@ if(emuPane&&emuPane.renderedTabId!==id)termRenderPane(emuPane)
 return
 }
 termNoteJobPrompt(tab)
-tab.pendingRaw=(tab.pendingRaw||"")+text
+const incoming=(tab.pendingRaw||"")+text
+const clearEnd=termLastClearEnd(incoming)
+if(clearEnd>=0){
+const cleared=incoming.slice(0,clearEnd)
+if(typeof ReportEvidence!=="undefined"&&ReportEvidence.isRecording(id))ReportEvidence.onSessionOutput(id,termStripJobMarkers(cleared,tab.shellId))
+const clearedResults=termExtractJobResults(cleared)
+termResetTabOutput(tab)
+clearedResults.forEach((result)=>termResolveJob(tab,result))
+tab.pendingRaw=incoming.slice(clearEnd)
+}else tab.pendingRaw=incoming
 const lastBreak=tab.pendingRaw.lastIndexOf("\n")
 let complete=""
 if(lastBreak>=0){complete=tab.pendingRaw.slice(0,lastBreak+1);tab.pendingRaw=tab.pendingRaw.slice(lastBreak+1)}
@@ -2689,6 +2711,7 @@ if(val.trim().toLowerCase()==="history"){
 termShowHistoryWidget(tab)
 return
 }
+if(termIsClearCommand(val))termClearOutput()
 const listingCmd=termDetectListingCommand(val,tab.shellId)
 const jobId=termNewJobId()
 tab.activeJob={jobId,command:val,startIdx:tab.buffer.length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
@@ -2880,20 +2903,27 @@ tab.listings.push({id:"hist"+Math.random().toString(36).slice(2,9),startIdx:tab.
 termInvalidateRender(tab)
 termRenderSession(tab.sessionId)
 }
-function termClearOutput(){
-const tab=termFindTab(termState.activeId)
-if(!tab)return
-if(termIsEmu(tab)){termEmuClear(tab);return}
+function termResetTabOutput(tab){
+const job=tab.activeJob
+const record=job?(tab.jobHistory||[]).find((entry)=>entry.jobId===job.jobId):null
+const capture=job&&tab.pendingCapture&&tab.pendingCapture.jobId===job.jobId?tab.pendingCapture:null
+if(job)job.startIdx=0
 tab.buffer=""
 tab.visible=""
 tab.pendingRaw=""
 tab.listings=[]
-tab.jobHistory=[]
-tab.pendingCapture=null
+tab.jobHistory=record?[Object.assign(record,{startIdx:0})]:[]
+tab.pendingCapture=capture?Object.assign(capture,{startIdx:0,lastLen:0}):null
 tab.renderedLen=0
 tab.ansiClasses=[]
 tab.prior=null
 termInvalidateRender(tab)
+}
+function termClearOutput(){
+const tab=termFindTab(termState.activeId)
+if(!tab)return
+if(termIsEmu(tab)){termEmuClear(tab);return}
+termResetTabOutput(tab)
 termState.pendingOutput=0
 termState.followOutput=true
 termRenderActiveOutput()
