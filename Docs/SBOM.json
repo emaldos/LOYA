@@ -1,0 +1,3144 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "timestamp": "2026-11-27T23:12:38Z",
+  "tools": {
+   "components": [
+    {
+     "type": "application",
+     "name": "tools/sbom.py",
+     "version": "1.0.4"
+    }
+   ]
+  },
+  "component": {
+   "type": "application",
+   "bom-ref": "loya-ng",
+   "name": "LOYA NG",
+   "version": "1.0.4",
+   "licenses": [
+    {
+     "license": {
+      "name": "LOYA Note Community License (Honor-Based)"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/emaldos/LOYA"
+    }
+   ]
+  },
+  "properties": [
+   {
+    "name": "loya:build-platform",
+    "value": "windows"
+   },
+   {
+    "name": "loya:build-python",
+    "value": "3.14.6"
+   },
+   {
+    "name": "loya:environments",
+    "value": "windows and linux, markers evaluated for Python 3.14"
+   },
+   {
+    "name": "loya:scope-meaning",
+    "value": "required: ships with every install; optional: optional groups and planned components; excluded: in the venv but not used by LOYA"
+   }
+  ]
+ },
+ "components": [
+  {
+   "type": "library",
+   "bom-ref": "pypi:annotated-types",
+   "name": "annotated-types",
+   "version": "0.8.0",
+   "scope": "required",
+   "purl": "pkg:pypi/annotated-types@0.8.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:anyio",
+   "name": "anyio",
+   "version": "4.16.0",
+   "scope": "required",
+   "purl": "pkg:pypi/anyio@4.16.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": ">=4.14.2"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:argon2-cffi",
+   "name": "argon2-cffi",
+   "version": "25.1.0",
+   "scope": "required",
+   "purl": "pkg:pypi/argon2-cffi@25.1.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": "==25.1.0"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    },
+    {
+     "name": "loya:wheel-sha256:py3-none-any",
+     "value": "fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:argon2-cffi-bindings",
+   "name": "argon2-cffi-bindings",
+   "version": "25.1.0",
+   "scope": "required",
+   "purl": "pkg:pypi/argon2-cffi-bindings@25.1.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": "==25.1.0"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    },
+    {
+     "name": "loya:wheel-sha256:manylinux_2_26_2_28_x86_64-abi3",
+     "value": "d3e924cfc503018a714f94a49a149fdc0b644eaead5d1f089330399134fa028a"
+    },
+    {
+     "name": "loya:wheel-sha256:win_amd64-abi3",
+     "value": "a98cd7d17e9f7ce244c0803cad3c23a7d379c301ba618a5fa76a67d116618b98"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:attrs",
+   "name": "attrs",
+   "version": "26.1.0",
+   "scope": "required",
+   "purl": "pkg:pypi/attrs@26.1.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:bottle",
+   "name": "bottle",
+   "version": "0.13.4",
+   "scope": "required",
+   "purl": "pkg:pypi/bottle@0.13.4",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:cffi",
+   "name": "cffi",
+   "version": "2.1.1",
+   "scope": "required",
+   "purl": "pkg:pypi/cffi@2.1.1",
+   "licenses": [
+    {
+     "expression": "MIT-0"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:click",
+   "name": "click",
+   "version": "8.5.1",
+   "scope": "required",
+   "purl": "pkg:pypi/click@8.5.1",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.txt"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:clr-loader",
+   "name": "clr_loader",
+   "version": "0.3.1",
+   "scope": "required",
+   "purl": "pkg:pypi/clr-loader@0.3.1",
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    },
+    {
+     "name": "loya:license",
+     "value": "not declared in the package metadata"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:cryptography",
+   "name": "cryptography",
+   "version": "48.0.1",
+   "scope": "required",
+   "purl": "pkg:pypi/cryptography@48.0.1",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": "==48.0.1"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE,LICENSE.APACHE,LICENSE.BSD"
+    }
+   ],
+   "components": [
+    {
+     "type": "library",
+     "bom-ref": "native:cryptography-openssl",
+     "name": "OpenSSL (inside the cryptography wheel)",
+     "version": "4.0.1",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "Apache-2.0"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "cryptography"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed cryptography package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:openssl:openssl:4.0.1:*:*:*:*:*:*:*"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:defusedxml",
+   "name": "defusedxml",
+   "version": "0.7.1",
+   "scope": "required",
+   "purl": "pkg:pypi/defusedxml@0.7.1",
+   "licenses": [
+    {
+     "license": {
+      "name": "PSFL"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:fonttools",
+   "name": "fonttools",
+   "version": "4.69.1",
+   "scope": "required",
+   "purl": "pkg:pypi/fonttools@4.69.1",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE,LICENSE.external"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:fpdf2",
+   "name": "fpdf2",
+   "version": "2.8.8",
+   "scope": "required",
+   "purl": "pkg:pypi/fpdf2@2.8.8",
+   "licenses": [
+    {
+     "expression": "LGPL-3.0-only"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": "==2.8.8"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:h11",
+   "name": "h11",
+   "version": "0.16.0",
+   "scope": "required",
+   "purl": "pkg:pypi/h11@0.16.0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.txt"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:httpcore2",
+   "name": "httpcore2",
+   "version": "2.16.2",
+   "scope": "required",
+   "purl": "pkg:pypi/httpcore2@2.16.2",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": ">=2.10.0"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.md"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:httpx2",
+   "name": "httpx2",
+   "version": "2.16.2",
+   "scope": "required",
+   "purl": "pkg:pypi/httpx2@2.16.2",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": ">=2.12.0"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.md"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:idna",
+   "name": "idna",
+   "version": "3.20",
+   "scope": "required",
+   "purl": "pkg:pypi/idna@3.20",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.md"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:jsonschema",
+   "name": "jsonschema",
+   "version": "4.26.0",
+   "scope": "required",
+   "purl": "pkg:pypi/jsonschema@4.26.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "COPYING"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:jsonschema-specifications",
+   "name": "jsonschema-specifications",
+   "version": "2025.9.1",
+   "scope": "required",
+   "purl": "pkg:pypi/jsonschema-specifications@2025.9.1",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "COPYING"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:lxml",
+   "name": "lxml",
+   "version": "6.1.3",
+   "scope": "required",
+   "purl": "pkg:pypi/lxml@6.1.3",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.txt,LICENSES.txt"
+    }
+   ],
+   "components": [
+    {
+     "type": "library",
+     "bom-ref": "native:libxml2",
+     "name": "libxml2 (inside the lxml wheel)",
+     "version": "2.11.9",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "MIT"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "lxml"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed lxml package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:xmlsoft:libxml2:2.11.9:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:libxslt",
+     "name": "libxslt (inside the lxml wheel)",
+     "version": "1.1.45",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "MIT"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "lxml"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed lxml package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:xmlsoft:libxslt:1.1.45:*:*:*:*:*:*:*"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:mcp",
+   "name": "mcp",
+   "version": "2.2.0",
+   "scope": "required",
+   "purl": "pkg:pypi/mcp@2.2.0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": "==2.2.0"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:mcp-types",
+   "name": "mcp-types",
+   "version": "2.2.0",
+   "scope": "required",
+   "purl": "pkg:pypi/mcp-types@2.2.0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:opentelemetry-api",
+   "name": "opentelemetry-api",
+   "version": "1.45.2",
+   "scope": "required",
+   "purl": "pkg:pypi/opentelemetry-api@1.45.2",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": ">=1.45.2"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pillow",
+   "name": "pillow",
+   "version": "13.0.0",
+   "scope": "required",
+   "purl": "pkg:pypi/pillow@13.0.0",
+   "licenses": [
+    {
+     "expression": "MIT-CMU"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": ">=13.0.0"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ],
+   "components": [
+    {
+     "type": "library",
+     "bom-ref": "native:freetype2",
+     "name": "FreeType (inside the pillow wheel)",
+     "version": "2.14.3",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "FTL OR GPL-2.0-or-later"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:freetype:freetype:2.14.3:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:littlecms2",
+     "name": "Little CMS (inside the pillow wheel)",
+     "version": "2.19",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "MIT"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:littlecms:little_cms_color_engine:2.19:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:webp",
+     "name": "libwebp (inside the pillow wheel)",
+     "version": "1.6.0",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "BSD-3-Clause"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:webmproject:libwebp:1.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:avif",
+     "name": "libavif (inside the pillow wheel)",
+     "version": "1.4.2",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "BSD-2-Clause"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:aomedia:libavif:1.4.2:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:jpg-2000",
+     "name": "OpenJPEG (inside the pillow wheel)",
+     "version": "2.5.4",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "BSD-2-Clause"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:uclouvain:openjpeg:2.5.4:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:libtiff",
+     "name": "LibTIFF (inside the pillow wheel)",
+     "version": "4.7.2",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "libtiff"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:libtiff:libtiff:4.7.2:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:libjpeg-turbo",
+     "name": "libjpeg-turbo (inside the pillow wheel)",
+     "version": "3.2.0",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "IJG AND BSD-3-Clause AND Zlib"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:libjpeg-turbo:libjpeg-turbo:3.2.0:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:zlib-ng",
+     "name": "zlib-ng (inside the pillow wheel)",
+     "version": "2.3.3",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "Zlib"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:zlib-ng:zlib-ng:2.3.3:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:harfbuzz",
+     "name": "HarfBuzz (inside the pillow wheel)",
+     "version": "14.5.0",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "MIT"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:harfbuzz_project:harfbuzz:14.5.0:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:fribidi",
+     "name": "GNU FriBidi (inside the pillow wheel)",
+     "version": "1.0.16",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "LGPL-2.1-or-later"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:gnu:fribidi:1.0.16:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:raqm",
+     "name": "libraqm (inside the pillow wheel)",
+     "version": "0.11.0",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "MIT"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "pillow"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed pillow package"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:proxy-tools",
+   "name": "proxy_tools",
+   "version": "0.1.0",
+   "scope": "required",
+   "purl": "pkg:pypi/proxy-tools@0.1.0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pycparser",
+   "name": "pycparser",
+   "version": "3.12",
+   "scope": "required",
+   "purl": "pkg:pypi/pycparser@3.12",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pydantic",
+   "name": "pydantic",
+   "version": "2.14.4",
+   "scope": "required",
+   "purl": "pkg:pypi/pydantic@2.14.4",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pydantic-core",
+   "name": "pydantic_core",
+   "version": "2.50.5",
+   "scope": "required",
+   "purl": "pkg:pypi/pydantic-core@2.50.5",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pyjwt",
+   "name": "PyJWT",
+   "version": "2.15.1",
+   "scope": "required",
+   "purl": "pkg:pypi/pyjwt@2.15.1",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE,AUTHORS.rst"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:python-docx",
+   "name": "python-docx",
+   "version": "1.2.0",
+   "scope": "required",
+   "purl": "pkg:pypi/python-docx@1.2.0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": "==1.2.0"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:python-multipart",
+   "name": "python-multipart",
+   "version": "0.0.34",
+   "scope": "required",
+   "purl": "pkg:pypi/python-multipart@0.0.34",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": ">=0.0.31"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.txt"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pythonnet",
+   "name": "pythonnet",
+   "version": "3.2.1",
+   "scope": "required",
+   "purl": "pkg:pypi/pythonnet@3.2.1",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE,AUTHORS.md"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pywebview",
+   "name": "pywebview",
+   "version": "6.2.1",
+   "scope": "required",
+   "purl": "pkg:pypi/pywebview@6.2.1",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD 3-Clause License"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": "==6.2.1"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pywin32",
+   "name": "pywin32",
+   "version": "312",
+   "scope": "required",
+   "purl": "pkg:pypi/pywin32@312",
+   "licenses": [
+    {
+     "license": {
+      "name": "PSF"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "adodbapi/license.txt,com/License.txt,pythonwin/License.txt,pythonwin/Scintilla/License.txt,pythonwin/pywin/idle/LICENSE.txt,win32/License.txt,com/win32comext/mapi/src/MAPIStubLibrary/LICENSE,isapi/README.txt"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:referencing",
+   "name": "referencing",
+   "version": "0.37.0",
+   "scope": "required",
+   "purl": "pkg:pypi/referencing@0.37.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "COPYING"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:rpds-py",
+   "name": "rpds-py",
+   "version": "2026.9.1",
+   "scope": "required",
+   "purl": "pkg:pypi/rpds-py@2026.9.1",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:sqlcipher3",
+   "name": "sqlcipher3",
+   "version": "0.6.5",
+   "scope": "required",
+   "purl": "pkg:pypi/sqlcipher3@0.6.5",
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": "==0.6.5"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    },
+    {
+     "name": "loya:license",
+     "value": "not declared in the package metadata"
+    },
+    {
+     "name": "loya:wheel-sha256:manylinux_2_28_x86_64-cp313",
+     "value": "117363b0b758be8c585fa91b3e181e2d4727174fad71d877ba45509ab1feb1a8"
+    },
+    {
+     "name": "loya:wheel-sha256:win_amd64-cp313",
+     "value": "c3b5f2afc45a64d987dde007c8ef7d21f47014dcf85633c29cccdd764cdedec3"
+    }
+   ],
+   "components": [
+    {
+     "type": "library",
+     "bom-ref": "native:sqlcipher-openssl",
+     "name": "OpenSSL (inside the sqlcipher3 wheel)",
+     "version": "3.6.0",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "Apache-2.0"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "sqlcipher3"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed sqlcipher3 package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:openssl:openssl:3.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "type": "library",
+     "bom-ref": "native:sqlcipher-sqlite",
+     "name": "SQLite (inside the sqlcipher3 wheel)",
+     "version": "3.54.1",
+     "scope": "required",
+     "licenses": [
+      {
+       "expression": "blessing"
+      }
+     ],
+     "properties": [
+      {
+       "name": "loya:bundled-in",
+       "value": "sqlcipher3"
+      },
+      {
+       "name": "loya:version-source",
+       "value": "read from the installed sqlcipher3 package"
+      }
+     ],
+     "cpe": "cpe:2.3:a:sqlite:sqlite:3.54.1:*:*:*:*:*:*:*"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:sse-starlette",
+   "name": "sse-starlette",
+   "version": "3.7.1",
+   "scope": "required",
+   "purl": "pkg:pypi/sse-starlette@3.7.1",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE,AUTHORS"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:starlette",
+   "name": "starlette",
+   "version": "1.10.0",
+   "scope": "required",
+   "purl": "pkg:pypi/starlette@1.10.0",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": ">=1.3.1"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.md"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:truststore",
+   "name": "truststore",
+   "version": "0.10.5",
+   "scope": "required",
+   "purl": "pkg:pypi/truststore@0.10.5",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:typing-extensions",
+   "name": "typing_extensions",
+   "version": "4.16.0",
+   "scope": "required",
+   "purl": "pkg:pypi/typing-extensions@4.16.0",
+   "licenses": [
+    {
+     "expression": "PSF-2.0"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:typing-inspection",
+   "name": "typing-inspection",
+   "version": "0.4.5",
+   "scope": "required",
+   "purl": "pkg:pypi/typing-inspection@0.4.5",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:uvicorn",
+   "name": "uvicorn",
+   "version": "0.54.0",
+   "scope": "required",
+   "purl": "pkg:pypi/uvicorn@0.54.0",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:direct",
+     "value": "false"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    },
+    {
+     "name": "loya:license-files",
+     "value": "LICENSE.md"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:pip",
+   "name": "pip",
+   "version": "26.3",
+   "scope": "excluded",
+   "purl": "pkg:pypi/pip@26.3",
+   "properties": [
+    {
+     "name": "loya:role",
+     "value": "installer"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:tzdata",
+   "name": "tzdata",
+   "version": "2026.6",
+   "scope": "excluded",
+   "purl": "pkg:pypi/tzdata@2026.6",
+   "properties": [
+    {
+     "name": "loya:role",
+     "value": "installed in the venv but not required by Requirements.json"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:claude-agent-sdk",
+   "name": "claude-agent-sdk",
+   "version": "0.2.182",
+   "scope": "optional",
+   "purl": "pkg:pypi/claude-agent-sdk@0.2.182",
+   "properties": [
+    {
+     "name": "loya:group",
+     "value": "claude_agent"
+    },
+    {
+     "name": "loya:group-description",
+     "value": "Claude Agent (External Agents). Installed from Settings after consent."
+    },
+    {
+     "name": "loya:pin",
+     "value": "==0.2.182"
+    },
+    {
+     "name": "loya:resolved",
+     "value": "pin only, the group is not installed in the build venv"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:keyring",
+   "name": "keyring",
+   "version": "25.7.0",
+   "scope": "optional",
+   "purl": "pkg:pypi/keyring@25.7.0",
+   "properties": [
+    {
+     "name": "loya:group",
+     "value": "keyring"
+    },
+    {
+     "name": "loya:group-description",
+     "value": "Optional OS keyring for External Agents API keys (Windows Credential Locker / Secret Service). Without it keys are PIN-encrypted or kept for the session only."
+    },
+    {
+     "name": "loya:pin",
+     "value": "==25.7.0"
+    },
+    {
+     "name": "loya:resolved",
+     "value": "pin only, the group is not installed in the build venv"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:psycopg",
+   "name": "psycopg",
+   "version": "3.3.9",
+   "purl": "pkg:pypi/psycopg@3.3.9",
+   "licenses": [
+    {
+     "expression": "LGPL-3.0-only"
+    }
+   ],
+   "scope": "optional",
+   "properties": [
+    {
+     "name": "loya:status",
+     "value": "planned, not shipped yet"
+    },
+    {
+     "name": "loya:note",
+     "value": "PostgreSQL driver planned for S44 (Docs/POSTGRES-MIGRATION.md); not pinned yet, 3.3.9 is the newest release checked on 2026-11-28"
+    },
+    {
+     "name": "loya:build-venv",
+     "value": "installed in the build venv as 3.3.9"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:psycopg-binary",
+   "name": "psycopg-binary",
+   "version": "3.3.9",
+   "purl": "pkg:pypi/psycopg-binary@3.3.9",
+   "licenses": [
+    {
+     "expression": "LGPL-3.0-only"
+    }
+   ],
+   "scope": "optional",
+   "properties": [
+    {
+     "name": "loya:status",
+     "value": "planned, not shipped yet"
+    },
+    {
+     "name": "loya:note",
+     "value": "libpq wheels for psycopg, planned for S44; bundles its own libpq and OpenSSL"
+    },
+    {
+     "name": "loya:build-venv",
+     "value": "installed in the build venv as 3.3.9"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pypi:psycopg-pool",
+   "name": "psycopg-pool",
+   "version": "3.3.3",
+   "purl": "pkg:pypi/psycopg-pool@3.3.3",
+   "licenses": [
+    {
+     "expression": "LGPL-3.0-only"
+    }
+   ],
+   "scope": "optional",
+   "properties": [
+    {
+     "name": "loya:status",
+     "value": "planned, not shipped yet"
+    },
+    {
+     "name": "loya:note",
+     "value": "connection pool, planned only if S44 uses a pool"
+    }
+   ]
+  },
+  {
+   "type": "application",
+   "bom-ref": "maven:embedded-postgres-binaries-windows-amd64",
+   "group": "io.zonky.test.postgres",
+   "name": "embedded-postgres-binaries-windows-amd64",
+   "version": "18.7.0",
+   "purl": "pkg:maven/io.zonky.test.postgres/embedded-postgres-binaries-windows-amd64@18.7.0",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 AND PostgreSQL"
+    }
+   ],
+   "scope": "optional",
+   "properties": [
+    {
+     "name": "loya:status",
+     "value": "planned, not shipped yet"
+    },
+    {
+     "name": "loya:note",
+     "value": "bundled PostgreSQL server for Windows planned for S46 (Assets/pg/postgres-windows-x86_64.txz)"
+    }
+   ]
+  },
+  {
+   "type": "application",
+   "bom-ref": "maven:embedded-postgres-binaries-linux-amd64",
+   "group": "io.zonky.test.postgres",
+   "name": "embedded-postgres-binaries-linux-amd64",
+   "version": "18.7.0",
+   "purl": "pkg:maven/io.zonky.test.postgres/embedded-postgres-binaries-linux-amd64@18.7.0",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 AND PostgreSQL"
+    }
+   ],
+   "scope": "optional",
+   "properties": [
+    {
+     "name": "loya:status",
+     "value": "planned, not shipped yet"
+    },
+    {
+     "name": "loya:note",
+     "value": "bundled PostgreSQL server for Linux planned for S46 (Assets/pg/postgres-linux-x86_64.txz); bundles OpenSSL 1.1 (libcrypto.so.1.1) and ICU 60"
+    }
+   ]
+  },
+  {
+   "type": "application",
+   "bom-ref": "planned:postgresql",
+   "name": "PostgreSQL",
+   "version": "18.7",
+   "cpe": "cpe:2.3:a:postgresql:postgresql:18.7:*:*:*:*:*:*:*",
+   "licenses": [
+    {
+     "expression": "PostgreSQL"
+    }
+   ],
+   "scope": "optional",
+   "properties": [
+    {
+     "name": "loya:status",
+     "value": "planned, not shipped yet"
+    },
+    {
+     "name": "loya:note",
+     "value": "server inside the Zonky archives, planned for S46"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "planned:openssl-zonky-linux",
+   "name": "OpenSSL (Zonky Linux build)",
+   "version": "1.1",
+   "licenses": [
+    {
+     "expression": "OpenSSL"
+    }
+   ],
+   "scope": "optional",
+   "properties": [
+    {
+     "name": "loya:status",
+     "value": "planned, not shipped yet"
+    },
+    {
+     "name": "loya:note",
+     "value": "libcrypto.so.1.1 inside the Zonky Linux archive; OpenSSL 1.1 is out of upstream support, see the triage in Docs/SECURITY-AUDIT.md"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "npm:@xterm/addon-fit",
+   "group": "@xterm",
+   "name": "addon-fit",
+   "version": "0.11.0",
+   "scope": "required",
+   "purl": "pkg:npm/%40xterm/addon-fit@0.11.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "8d87204fac6d558867860c61dd08180e79cd3184dc7fc1256f1c45cd7d08668faf69b42a48f0230b7735c09aca079135f55c107a2f3d40289964ff3a0c23c5ee"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:path",
+     "value": "UI/vendor/xterm"
+    },
+    {
+     "name": "loya:record",
+     "value": "UI/vendor/xterm/VENDOR.md"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/LICENSE-addon-fit.txt",
+     "name": "UI/vendor/xterm/LICENSE-addon-fit.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/addon-fit.js",
+     "name": "UI/vendor/xterm/addon-fit.js",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "ba3ea256ce0620a0992a197d6c9baea64823fc93d8da07a9e366ca9943c18527"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "npm:@xterm/addon-search",
+   "group": "@xterm",
+   "name": "addon-search",
+   "version": "0.16.0",
+   "scope": "required",
+   "purl": "pkg:npm/%40xterm/addon-search@0.16.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "f4e7ae045bb4fee6493eefbd007298ea0ff0d02cf26ff52dd00e6defd23850ba14e087d4e411293c55464313f8cd34cc75f6446245484586c7057d715b08de48"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://registry.npmjs.org/@xterm/addon-search/-/addon-search-0.16.0.tgz"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:path",
+     "value": "UI/vendor/xterm"
+    },
+    {
+     "name": "loya:record",
+     "value": "UI/vendor/xterm/VENDOR.md"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/LICENSE-addon-search.txt",
+     "name": "UI/vendor/xterm/LICENSE-addon-search.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "689ceb10716bd7a87a804c14951d7c2b818cbd60aab83d540902470ce3b13444"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/addon-search.js",
+     "name": "UI/vendor/xterm/addon-search.js",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "7bc1b8c7b3549411f6f6f779524c4ded6ca621fd80d64b40a70ae7c78aefbf55"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "npm:@xterm/addon-unicode11",
+   "group": "@xterm",
+   "name": "addon-unicode11",
+   "version": "0.9.0",
+   "scope": "required",
+   "purl": "pkg:npm/%40xterm/addon-unicode11@0.9.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "1710e761ccae5e1365f974aa1992ffb7453d7a235bfeadc4593e6b624413ff3ba283c1b3fd56a09d000d287743585336953324f65cb4105431c71b5952845eb7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://registry.npmjs.org/@xterm/addon-unicode11/-/addon-unicode11-0.9.0.tgz"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:path",
+     "value": "UI/vendor/xterm"
+    },
+    {
+     "name": "loya:record",
+     "value": "UI/vendor/xterm/VENDOR.md"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/LICENSE-addon-unicode11.txt",
+     "name": "UI/vendor/xterm/LICENSE-addon-unicode11.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/addon-unicode11.js",
+     "name": "UI/vendor/xterm/addon-unicode11.js",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "72353b5178e1a7382716df1cfedf8ab070eea655d38995bb9f4f284fe56e2f2b"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "npm:@xterm/addon-web-links",
+   "group": "@xterm",
+   "name": "addon-web-links",
+   "version": "0.12.0",
+   "scope": "required",
+   "purl": "pkg:npm/%40xterm/addon-web-links@0.12.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "e129a89b744fc95a7b64c60e603a02ffd78624926a6219cf2c61aa27ac0e05f07c5713d588935229d81161bf0da5a33a6127a510a6c0d924ad0fb946caa6a86f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://registry.npmjs.org/@xterm/addon-web-links/-/addon-web-links-0.12.0.tgz"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:path",
+     "value": "UI/vendor/xterm"
+    },
+    {
+     "name": "loya:record",
+     "value": "UI/vendor/xterm/VENDOR.md"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/LICENSE-addon-web-links.txt",
+     "name": "UI/vendor/xterm/LICENSE-addon-web-links.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "689ceb10716bd7a87a804c14951d7c2b818cbd60aab83d540902470ce3b13444"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/addon-web-links.js",
+     "name": "UI/vendor/xterm/addon-web-links.js",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "b74864125ef3889753b94e61eb4dabb99b2a27f920f0c9a7bd53cbe6d10f032a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "npm:@xterm/xterm",
+   "group": "@xterm",
+   "name": "xterm",
+   "version": "6.0.0",
+   "scope": "required",
+   "purl": "pkg:npm/%40xterm/xterm@6.0.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "4d0c037501adc300edfb67202832e7d0845a4b162ed6d4948e029aad20e450cd193624915c5a63c44b2f73f66073992ae68989f95d1af3f908336583dec30e62"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:path",
+     "value": "UI/vendor/xterm"
+    },
+    {
+     "name": "loya:record",
+     "value": "UI/vendor/xterm/VENDOR.md"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/LICENSE-xterm.txt",
+     "name": "UI/vendor/xterm/LICENSE-xterm.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/xterm.css",
+     "name": "UI/vendor/xterm/xterm.css",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "854a7c0fb70e8b1a083c16797ab827299fb18744f5ad34f227b48337e33293c6"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:UI/vendor/xterm/xterm.js",
+     "name": "UI/vendor/xterm/xterm.js",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "14903579ff54664cd72f8e8699e6961a6272c21863ec1c3b118cdc8af5d4a972"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "bom-ref": "data:attack-enterprise",
+   "name": "MITRE ATT&CK Enterprise techniques",
+   "version": "20.1",
+   "scope": "required",
+   "licenses": [
+    {
+     "license": {
+      "name": "MITRE ATT&CK Terms of Use"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:builder",
+     "value": "tools/build_attack_index.py"
+    },
+    {
+     "name": "loya:license-file",
+     "value": "Assets/attack/LICENSE.txt"
+    },
+    {
+     "name": "loya:modified",
+     "value": "2026-11-05T15:11:27.678Z"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/attack/attack-enterprise.json",
+     "name": "Assets/attack/attack-enterprise.json",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e5b4f54c7363ebb84e4dd914e6d68ff033a1062497cf049a7e50e689c5027150"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/attack/LICENSE.txt",
+     "name": "Assets/attack/LICENSE.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "738144f7fb054722a4ef9d3367c51710341dc12fc574c6ac3a41daaaecd8bf5e"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "bom-ref": "data:cvss-v4-lookup",
+   "name": "CVSS v4.0 MacroVector lookup tables",
+   "version": "c5b0d409ae9f57c44264c6ce5f27d89298e1d32a",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "BSD-2-Clause"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/FIRSTdotorg/cvss-v4-calculator"
+    },
+    {
+     "type": "documentation",
+     "url": "https://www.first.org/cvss/v4.0/specification-document"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:source",
+     "value": "https://github.com/FIRSTdotorg/cvss-v4-calculator at commit c5b0d409ae9f57c44264c6ce5f27d89298e1d32a (files cvss_lookup.js, max_composed.js, max_severity.js)"
+    },
+    {
+     "name": "loya:license-file",
+     "value": "Assets/cvss/LICENSE.txt"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/cvss/cvss-v4-lookup.json",
+     "name": "Assets/cvss/cvss-v4-lookup.json",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "0ddcd08d023032271ac65f6fb4f58424f3fac73e8c7fc9df783ec0af76955a2f"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:UI/js/pages/reporting_cvss4_data.js",
+     "name": "UI/js/pages/reporting_cvss4_data.js",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "3b831c6cb75e92a36294cea292481741eece725d1acc5b04cad63e2a8dd72697"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/cvss/LICENSE.txt",
+     "name": "Assets/cvss/LICENSE.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "9cfb87f263606f22bfdfa0ab259ecfa5434937b158fc8984845522972c6f45b2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "bom-ref": "data:font-loyamono",
+   "name": "LOYA Report Mono",
+   "description": "subset of DejaVu Sans Mono",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "Bitstream-Vera"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://dejavu-fonts.github.io/"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:license-file",
+     "value": "Assets/fonts/LICENSE.txt"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaMono-Bold.ttf",
+     "name": "Assets/fonts/LoyaMono-Bold.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "530b9b5843d64817034a779dda45ceec81c3152fafbb27003bb97d7423ecdbb3"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaMono-Regular.ttf",
+     "name": "Assets/fonts/LoyaMono-Regular.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e666dc8b930351a5a562f52787a0850f35e3571704efb342355f35d8f277285b"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "bom-ref": "data:font-loyasans",
+   "name": "LOYA Report Sans",
+   "description": "subset of Lato 2.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "OFL-1.1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://www.latofonts.com/"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:license-file",
+     "value": "Assets/fonts/LICENSE.txt"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaSans-Black.ttf",
+     "name": "Assets/fonts/LoyaSans-Black.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "44f590c8a0940c0893e054988aa476697a663982b1fa4ca6b399c64be8f8be4c"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaSans-Bold.ttf",
+     "name": "Assets/fonts/LoyaSans-Bold.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e3693e7f9026010a8dad2d46d81c41e7168bfb0988f3111636eb92ecd7bdbcba"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaSans-Italic.ttf",
+     "name": "Assets/fonts/LoyaSans-Italic.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "ab3d766e7401b1c8e499cbb07b537b3cad08ecb06a18f3be6bbdce18b82a2c24"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaSans-Regular.ttf",
+     "name": "Assets/fonts/LoyaSans-Regular.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "359b2c125b060423458156f1505b603e96a3145cae101a2294c0c03b56986b9c"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LICENSE.txt",
+     "name": "Assets/fonts/LICENSE.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "f2ac49f5f1694bd86ad3d2c265a88b1c3d14ffa0d5575eb8d5c2223e207e5c15"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "bom-ref": "data:font-loyaserif",
+   "name": "LOYA Report Serif",
+   "description": "subset of Noto Serif",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "OFL-1.1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://fonts.google.com/noto/specimen/Noto+Serif"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:license-file",
+     "value": "Assets/fonts/LICENSE.txt"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaSerif-Bold.ttf",
+     "name": "Assets/fonts/LoyaSerif-Bold.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "58bd39f4a741578004c7b85f0cfa16e67cff05d050d736909be88c211a49ba4b"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaSerif-Italic.ttf",
+     "name": "Assets/fonts/LoyaSerif-Italic.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "00f8a3da01ac352b782b1137af6a68ad2ab2b5f9eb8ee01af99cd13fd7564921"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaSerif-Regular.ttf",
+     "name": "Assets/fonts/LoyaSerif-Regular.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "5ce8ef8ecab83c85fd148f1ec351b21f62231b18808378f6ee07857d86be392b"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "bom-ref": "data:font-loyatext",
+   "name": "LOYA Report Text",
+   "description": "subset of Noto Sans",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "OFL-1.1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://fonts.google.com/noto/specimen/Noto+Sans"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:license-file",
+     "value": "Assets/fonts/LICENSE.txt"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaText-Bold.ttf",
+     "name": "Assets/fonts/LoyaText-Bold.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e5483e9630ab24e41848e05ac90fe79c9456f927f8fe3c1dd4ec113c7f577908"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaText-Italic.ttf",
+     "name": "Assets/fonts/LoyaText-Italic.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e25eb5774c43fdda0bbc92a1d361856ec29e30417919efc8461e309ace863075"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/LoyaText-Regular.ttf",
+     "name": "Assets/fonts/LoyaText-Regular.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "edc4704050bfd57bd73d65b8830f13c72fd177c383b03a68c21140916053c80f"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "bom-ref": "data:cve-index",
+   "name": "Offline CVE index (Assets/cve/cve-index.sqlite.xz)",
+   "scope": "optional",
+   "licenses": [
+    {
+     "license": {
+      "name": "CVE Program Terms of Use"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/CVEProject/cvelistV5/releases"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:builder",
+     "value": "tools/build_cve_index.py"
+    },
+    {
+     "name": "loya:shipped",
+     "value": "release asset and release zip only, not in git"
+    },
+    {
+     "name": "loya:kev-source",
+     "value": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    },
+    {
+     "name": "loya:record",
+     "value": "Assets/cve/cve-index.json in the release zip holds its SHA-256, sizes and build date"
+    }
+   ]
+  },
+  {
+   "type": "platform",
+   "bom-ref": "runtime:cpython",
+   "name": "CPython",
+   "version": "3.14.6",
+   "scope": "required",
+   "cpe": "cpe:2.3:a:python:python:3.14.6:*:*:*:*:*:*:*",
+   "licenses": [
+    {
+     "expression": "PSF-2.0"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:requires",
+     "value": ">=3.10"
+    },
+    {
+     "name": "loya:ci-versions",
+     "value": "3.12, 3.13, 3.14"
+    },
+    {
+     "name": "loya:version-source",
+     "value": "the interpreter that built this SBOM"
+    },
+    {
+     "name": "loya:platforms",
+     "value": "linux,windows"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "runtime:openssl-cpython",
+   "name": "OpenSSL (linked by CPython ssl)",
+   "version": "3.5.7",
+   "scope": "required",
+   "cpe": "cpe:2.3:a:openssl:openssl:3.5.7:*:*:*:*:*:*:*",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:used-by",
+     "value": "HTTPS for updates, CVE sources and AI providers"
+    },
+    {
+     "name": "loya:version-source",
+     "value": "ssl.OPENSSL_VERSION of the build interpreter; on Linux the distro build is used"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "runtime:sqlite-stdlib",
+   "name": "SQLite (stdlib sqlite3)",
+   "version": "3.50.4",
+   "scope": "required",
+   "cpe": "cpe:2.3:a:sqlite:sqlite:3.50.4:*:*:*:*:*:*:*",
+   "licenses": [
+    {
+     "expression": "blessing"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:used-by",
+     "value": "the CVE index and any database opened while sqlcipher3 is not importable (Cores/db_driver.py)"
+    },
+    {
+     "name": "loya:version-source",
+     "value": "sqlite3.sqlite_version of the build interpreter"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "runtime:sqlcipher",
+   "name": "SQLCipher",
+   "version": "4.20.0",
+   "scope": "required",
+   "cpe": "cpe:2.3:a:zetetic:sqlcipher:4.20.0:*:*:*:*:*:*:*",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:edition",
+     "value": "4.20.0 community"
+    },
+    {
+     "name": "loya:bundled-in",
+     "value": "sqlcipher3 wheel"
+    },
+    {
+     "name": "loya:sqlite-version",
+     "value": "3.54.1"
+    },
+    {
+     "name": "loya:openssl-version",
+     "value": "3.6.0"
+    },
+    {
+     "name": "loya:version-source",
+     "value": "PRAGMA cipher_version of the installed sqlcipher3"
+    }
+   ]
+  },
+  {
+   "type": "platform",
+   "bom-ref": "runtime:webview2",
+   "name": "Microsoft Edge WebView2 Runtime",
+   "scope": "required",
+   "properties": [
+    {
+     "name": "loya:platforms",
+     "value": "windows"
+    },
+    {
+     "name": "loya:provided-by",
+     "value": "the system (evergreen, updated with Microsoft Edge)"
+    },
+    {
+     "name": "loya:used-by",
+     "value": "pywebview on Windows"
+    }
+   ]
+  },
+  {
+   "type": "platform",
+   "bom-ref": "runtime:webkitgtk",
+   "name": "WebKitGTK",
+   "scope": "required",
+   "properties": [
+    {
+     "name": "loya:platforms",
+     "value": "linux"
+    },
+    {
+     "name": "loya:provided-by",
+     "value": "the distro packages gir1.2-webkit2-4.1 (gir1.2-webkit2-4.0 on older distros) and libwebkit2gtk-4.1"
+    },
+    {
+     "name": "loya:used-by",
+     "value": "pywebview on Linux"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "runtime:pygobject",
+   "name": "PyGObject",
+   "scope": "required",
+   "properties": [
+    {
+     "name": "loya:platforms",
+     "value": "linux"
+    },
+    {
+     "name": "loya:provided-by",
+     "value": "the distro package python3-gi, seen through --system-site-packages"
+    },
+    {
+     "name": "loya:note",
+     "value": "the pywebview[gtk] extra is not used"
+    }
+   ]
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "loya-ng",
+   "dependsOn": [
+    "data:attack-enterprise",
+    "data:cve-index",
+    "data:cvss-v4-lookup",
+    "data:font-loyamono",
+    "data:font-loyasans",
+    "data:font-loyaserif",
+    "data:font-loyatext",
+    "npm:@xterm/addon-fit",
+    "npm:@xterm/addon-search",
+    "npm:@xterm/addon-unicode11",
+    "npm:@xterm/addon-web-links",
+    "npm:@xterm/xterm",
+    "pypi:anyio",
+    "pypi:argon2-cffi",
+    "pypi:argon2-cffi-bindings",
+    "pypi:cryptography",
+    "pypi:fpdf2",
+    "pypi:httpcore2",
+    "pypi:httpx2",
+    "pypi:mcp",
+    "pypi:opentelemetry-api",
+    "pypi:pillow",
+    "pypi:python-docx",
+    "pypi:python-multipart",
+    "pypi:pywebview",
+    "pypi:sqlcipher3",
+    "pypi:starlette",
+    "runtime:cpython",
+    "runtime:openssl-cpython",
+    "runtime:pygobject",
+    "runtime:sqlcipher",
+    "runtime:sqlite-stdlib",
+    "runtime:webkitgtk",
+    "runtime:webview2"
+   ]
+  },
+  {
+   "ref": "pypi:annotated-types",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:anyio",
+   "dependsOn": [
+    "pypi:idna",
+    "pypi:typing-extensions"
+   ]
+  },
+  {
+   "ref": "pypi:argon2-cffi",
+   "dependsOn": [
+    "pypi:argon2-cffi-bindings"
+   ]
+  },
+  {
+   "ref": "pypi:argon2-cffi-bindings",
+   "dependsOn": [
+    "pypi:cffi"
+   ]
+  },
+  {
+   "ref": "pypi:attrs",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:bottle",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:cffi",
+   "dependsOn": [
+    "pypi:pycparser"
+   ]
+  },
+  {
+   "ref": "pypi:click",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:clr-loader",
+   "dependsOn": [
+    "pypi:cffi"
+   ]
+  },
+  {
+   "ref": "pypi:cryptography",
+   "dependsOn": [
+    "pypi:cffi"
+   ]
+  },
+  {
+   "ref": "pypi:defusedxml",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:fonttools",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:fpdf2",
+   "dependsOn": [
+    "pypi:defusedxml",
+    "pypi:fonttools",
+    "pypi:pillow"
+   ]
+  },
+  {
+   "ref": "pypi:h11",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:httpcore2",
+   "dependsOn": [
+    "pypi:h11",
+    "pypi:truststore"
+   ]
+  },
+  {
+   "ref": "pypi:httpx2",
+   "dependsOn": [
+    "pypi:anyio",
+    "pypi:httpcore2",
+    "pypi:idna",
+    "pypi:truststore"
+   ]
+  },
+  {
+   "ref": "pypi:idna",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:jsonschema",
+   "dependsOn": [
+    "pypi:attrs",
+    "pypi:jsonschema-specifications",
+    "pypi:referencing",
+    "pypi:rpds-py"
+   ]
+  },
+  {
+   "ref": "pypi:jsonschema-specifications",
+   "dependsOn": [
+    "pypi:referencing"
+   ]
+  },
+  {
+   "ref": "pypi:lxml",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:mcp",
+   "dependsOn": [
+    "pypi:anyio",
+    "pypi:httpx2",
+    "pypi:jsonschema",
+    "pypi:mcp-types",
+    "pypi:opentelemetry-api",
+    "pypi:pydantic",
+    "pypi:pyjwt",
+    "pypi:python-multipart",
+    "pypi:pywin32",
+    "pypi:sse-starlette",
+    "pypi:starlette",
+    "pypi:typing-extensions",
+    "pypi:typing-inspection",
+    "pypi:uvicorn"
+   ]
+  },
+  {
+   "ref": "pypi:mcp-types",
+   "dependsOn": [
+    "pypi:pydantic",
+    "pypi:typing-extensions"
+   ]
+  },
+  {
+   "ref": "pypi:opentelemetry-api",
+   "dependsOn": [
+    "pypi:typing-extensions"
+   ]
+  },
+  {
+   "ref": "pypi:pillow",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:proxy-tools",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:pycparser",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:pydantic",
+   "dependsOn": [
+    "pypi:annotated-types",
+    "pypi:pydantic-core",
+    "pypi:typing-extensions",
+    "pypi:typing-inspection"
+   ]
+  },
+  {
+   "ref": "pypi:pydantic-core",
+   "dependsOn": [
+    "pypi:typing-extensions"
+   ]
+  },
+  {
+   "ref": "pypi:pyjwt",
+   "dependsOn": [
+    "pypi:cryptography"
+   ]
+  },
+  {
+   "ref": "pypi:python-docx",
+   "dependsOn": [
+    "pypi:lxml",
+    "pypi:typing-extensions"
+   ]
+  },
+  {
+   "ref": "pypi:python-multipart",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:pythonnet",
+   "dependsOn": [
+    "pypi:clr-loader"
+   ]
+  },
+  {
+   "ref": "pypi:pywebview",
+   "dependsOn": [
+    "pypi:bottle",
+    "pypi:proxy-tools",
+    "pypi:pythonnet",
+    "pypi:typing-extensions"
+   ]
+  },
+  {
+   "ref": "pypi:pywin32",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:referencing",
+   "dependsOn": [
+    "pypi:attrs",
+    "pypi:rpds-py"
+   ]
+  },
+  {
+   "ref": "pypi:rpds-py",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:sqlcipher3",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:sse-starlette",
+   "dependsOn": [
+    "pypi:anyio",
+    "pypi:starlette"
+   ]
+  },
+  {
+   "ref": "pypi:starlette",
+   "dependsOn": [
+    "pypi:anyio"
+   ]
+  },
+  {
+   "ref": "pypi:truststore",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:typing-extensions",
+   "dependsOn": []
+  },
+  {
+   "ref": "pypi:typing-inspection",
+   "dependsOn": [
+    "pypi:typing-extensions"
+   ]
+  },
+  {
+   "ref": "pypi:uvicorn",
+   "dependsOn": [
+    "pypi:click",
+    "pypi:h11"
+   ]
+  }
+ ],
+ "serialNumber": "urn:uuid:5a16d9f6-0889-5f68-b341-3147addf918e"
+}
