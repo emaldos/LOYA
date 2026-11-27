@@ -1038,7 +1038,7 @@ def spawn_runner(log_path,result_path,command_argv):
     argv=_runner_argv(log_path,result_path,command_argv)
     quiet={"stdin":subprocess.DEVNULL,"stdout":subprocess.DEVNULL,"stderr":subprocess.DEVNULL,"close_fds":True}
     if not _IS_WINDOWS:return subprocess.Popen(argv,start_new_session=True,**quiet)
-    flags=subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.CREATE_NO_WINDOW
+    flags=subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.CREATE_NO_WINDOW
     try:return subprocess.Popen(argv,creationflags=flags|subprocess.CREATE_BREAKAWAY_FROM_JOB,**quiet)
     except OSError:return subprocess.Popen(argv,creationflags=flags,**quiet)
 def _windows_process_alive(pid):

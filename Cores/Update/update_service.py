@@ -599,7 +599,7 @@ def _spawn_apply_helper(helper_path,plan_path):
     stdout=subprocess.DEVNULL
     stderr=subprocess.DEVNULL
     if os.name=="nt":
-        flags=0x00000008|0x00000200|0x08000000
+        flags=0x00000200|0x08000000
         proc=subprocess.Popen(args,stdin=stdin,stdout=stdout,stderr=stderr,cwd=os.path.dirname(helper_path),creationflags=flags)
     else:
         proc=subprocess.Popen(args,stdin=stdin,stdout=stdout,stderr=stderr,cwd=os.path.dirname(helper_path),start_new_session=True)
