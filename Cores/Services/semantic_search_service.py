@@ -153,6 +153,12 @@ def build_context_for_query(query_text):
     idx=_load_index()
     docs=idx.get("docs") or {}
     if not docs:return None
+    try:
+        from Cores.Services import archive_service as _archive
+        hidden={f"note:{i}" for i in _archive.archived_note_ids()}|{f"command:{i}" for table,i in _archive.archived_ids("commands") if table=="CommandsNotes"}
+    except Exception:hidden=set()
+    docs={key:d for key,d in docs.items() if key not in hidden}
+    if not docs:return None
     query_text=(query_text or "").strip()
     if not query_text:return None
     scored=[]

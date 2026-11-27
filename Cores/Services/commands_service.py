@@ -122,18 +122,19 @@ def _sync_missing_note_cmds(dbp):
         try:con.close()
         except Exception:pass
         return 0
-def _load_cmds():
+def _load_cmds(include_archived=False):
     p=_db_path()
     try:
         con=_common_db.connect(p);_ensure_schema(con)
         cur=con.cursor()
         out=[]
-        note_groups_by_id={};note_groups_by_name={}
+        note_groups_by_id={};note_groups_by_name={};archived_notes=set()
         notes_cols=set(_table_cols(cur,"Notes"))
         if {"id","note_name"}.issubset(notes_cols):
-            sel="id,note_name"+(",group_name" if "group_name" in notes_cols else "")
+            sel="id,note_name"+(",group_name" if "group_name" in notes_cols else "")+(",archived_at" if "archived_at" in notes_cols else "")
             cur.execute(f"SELECT {sel} FROM Notes")
             for r in cur.fetchall():
+                if "archived_at" in notes_cols and r[-1]:archived_notes.add(int(r[0]))
                 grp=_norm(r[2]) if "group_name" in notes_cols and len(r)>2 else ""
                 try:note_groups_by_id[int(r[0])]=grp
                 except Exception:pass
@@ -144,7 +145,7 @@ def _load_cmds():
             has_desc="description" in cn
             has_type="command_type" in cn
             has_noise="noise_level" in cn
-            sel="id,note_name,category,sub_category,command,tags"+(",description" if has_desc else "")+(",command_type" if has_type else "")+(",noise_level" if has_noise else "")
+            sel="id,note_name,category,sub_category,command,tags"+(",description" if has_desc else "")+(",command_type" if has_type else "")+(",noise_level" if has_noise else "")+(",archived_at" if "archived_at" in cn else ",NULL")
             cur.execute(f"SELECT {sel} FROM CommandsNotes ORDER BY id DESC")
             for r in cur.fetchall():
                 i=6
@@ -152,7 +153,8 @@ def _load_cmds():
                 desc=(r[i] if has_desc else "");i+=1 if has_desc else 0
                 ctype=(r[i] if has_type else "");i+=1 if has_type else 0
                 noise=(r[i] if has_noise else "")
-                out.append({"id":int(rid),"src":"CommandsNotes","locked":False,"note_id":None,"note_name":_norm(nn) or "Unlinked","cmd_note_title":_norm(nn) or "Unlinked","group_name":"","title":_norm(nn) or "Unlinked","category":_norm(c) or "Uncategorized","sub":_norm(sc) or "General","command":_clean_cmd(cmd),"tags":_norm(tags),"description":_norm(desc),"command_type":_norm(ctype) or "other","noise_level":_norm(noise) or "normal","db":p})
+                if r[-1] and not include_archived:continue
+                out.append({"archived":bool(r[-1]),"id":int(rid),"src":"CommandsNotes","locked":False,"note_id":None,"note_name":_norm(nn) or "Unlinked","cmd_note_title":_norm(nn) or "Unlinked","group_name":"","title":_norm(nn) or "Unlinked","category":_norm(c) or "Uncategorized","sub":_norm(sc) or "General","command":_clean_cmd(cmd),"tags":_norm(tags),"description":_norm(desc),"command_type":_norm(ctype) or "other","noise_level":_norm(noise) or "normal","db":p})
         cc=set(_table_cols(cur,"Commands"))
         if {"note_name","category","sub_category","command","tags"}.issubset(cc):
             has_desc="description" in cc
@@ -160,7 +162,7 @@ def _load_cmds():
             has_note_id="note_id" in cc
             has_type="command_type" in cc
             has_noise="noise_level" in cc
-            sel="id"+(",note_id" if has_note_id else "")+",note_name,category,sub_category,command,tags"+(",description" if has_desc else "")+(",cmd_note_title" if has_title else "")+(",command_type" if has_type else "")+(",noise_level" if has_noise else "")
+            sel="id"+(",note_id" if has_note_id else "")+",note_name,category,sub_category,command,tags"+(",description" if has_desc else "")+(",cmd_note_title" if has_title else "")+(",command_type" if has_type else "")+(",noise_level" if has_noise else "")+(",archived_at" if "archived_at" in cc else ",NULL")
             cur.execute(f"SELECT {sel} FROM Commands ORDER BY id DESC")
             for r in cur.fetchall():
                 i=0
@@ -179,7 +181,9 @@ def _load_cmds():
                 raw_ttl=_norm(ttl);ttl=raw_ttl or nn
                 nid=(int(note_id) if str(note_id).isdigit() else None)
                 grp=note_groups_by_id.get(nid,"") if nid is not None else note_groups_by_name.get(nn.lower(),"")
-                out.append({"id":int(rid),"src":"Commands","locked":False,"note_id":nid,"note_name":nn,"cmd_note_title":raw_ttl,"group_name":grp,"title":ttl,"category":_norm(c) or "Uncategorized","sub":_norm(sc) or "General","command":_clean_cmd(cmd),"tags":_norm(tags),"description":_norm(desc),"command_type":_norm(ctype) or "other","noise_level":_norm(noise) or "normal","db":p})
+                archived=bool(r[-1]) or nid in archived_notes
+                if archived and not include_archived:continue
+                out.append({"archived":archived,"own_archived":bool(r[-1]),"id":int(rid),"src":"Commands","locked":False,"note_id":nid,"note_name":nn,"cmd_note_title":raw_ttl,"group_name":grp,"title":ttl,"category":_norm(c) or "Uncategorized","sub":_norm(sc) or "General","command":_clean_cmd(cmd),"tags":_norm(tags),"description":_norm(desc),"command_type":_norm(ctype) or "other","noise_level":_norm(noise) or "normal","db":p})
         con.close()
         _log("[+]",f"Loaded commands: {len(out)} from {os.path.basename(p)}")
         return p,out

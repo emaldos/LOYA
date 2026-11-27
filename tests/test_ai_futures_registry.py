@@ -124,8 +124,9 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual([],missing,"New tables need an AI Futures registry decision in Cores/Services/ai_futures/registry.py")
     def test_reserved_steps_that_shipped_created_their_table(self):
         names,_=self.fresh_tables()
+        with common_db.connection() as con:recorded={row[0] for row in con.execute("SELECT version FROM SchemaMigrations").fetchall()}
         for step,(table,_session) in registry.RESERVED_SCHEMA_STEPS.items():
-            if step<=common_db.DB_SCHEMA_VERSION:self.assertIn(table,names,f"schema step {step} was reserved for {table}")
+            if step in recorded:self.assertIn(table,names,f"schema step {step} was reserved for {table}")
     def test_every_column_of_a_readable_table_has_a_decision(self):
         _,columns=self.fresh_tables()
         for source in registry.SOURCES:

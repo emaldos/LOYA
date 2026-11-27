@@ -164,8 +164,9 @@ const card=document.createElement("button")
 card.type="button"
 card.className="cmds-playbook-card"
 card.dataset.chain=String(pb.id)
-card.innerHTML=`<span class="cmds-playbook-card-name">${chainsEscapeHtml(pb.name)}</span>${pb.caller?`<span class="cmds-playbook-card-caller">/${chainsEscapeHtml(pb.caller)}</span>`:""}<span class="cmds-playbook-card-count">${pb.step_count} step${pb.step_count===1?"":"s"}</span>`
+card.innerHTML=`<span class="cmds-playbook-card-name">${chainsEscapeHtml(pb.name)}</span>${archChipHtml(pb)}${pb.caller?`<span class="cmds-playbook-card-caller">/${chainsEscapeHtml(pb.caller)}</span>`:""}<span class="cmds-playbook-card-count">${pb.step_count} step${pb.step_count===1?"":"s"}</span>`
 card.addEventListener("click",()=>chainsOpenChain(pb.id))
+card.addEventListener("contextmenu",(e)=>{e.preventDefault();openContextMenu([{label:"Open",icon:"file",fn:()=>chainsOpenChain(pb.id)},archMenuItem("chains",{id:pb.id,title:pb.name,archived:!!pb.archived},()=>chainsAfterArchive())],e.clientX,e.clientY)})
 // Hook for the diagram editor (chains_flow.js): badges such as "Diagram" / "AI-made".
 if(typeof chainsFlowDecorateCard==="function")chainsFlowDecorateCard(card,pb)
 wrap.appendChild(card)
@@ -178,7 +179,7 @@ if(typeof chainsFlowDecorateList==="function")chainsFlowDecorateList(wrap,chains
 }
 function chainsRefreshList(){
 chainsShowList()
-return bridgeCall("playbooks.list").then((items)=>{
+return bridgeCall("playbooks.list",[archSyncToggle("chains")]).then((items)=>{
 chainsState.items=items||[]
 chainsRenderList()
 }).catch((err)=>console.error("playbooks list failed",err))
@@ -225,6 +226,7 @@ const callerInput=document.getElementById("cmdsChainCallerInput")
 if(callerInput){callerInput.value=pb.caller||"";document.getElementById("cmdsChainCallerWrap").classList.remove("invalid");document.getElementById("cmdsChainCallerErr").textContent=""}
 if(typeof acRefreshCallers==="function")acRefreshCallers(false)
 if(typeof acShowRunsFor==="function")acShowRunsFor(pb.id,document.getElementById("cmdsChainRunHost"))
+chainsRenderArchived(pb)
 chainsRenderSteps()
 }).catch((err)=>{showToast(err&&err.message?err.message:"Failed to open the action chain","error");chainsRefreshList()})
 }
@@ -348,6 +350,23 @@ search.focus()
 search.addEventListener("input",(e)=>render(e.target.value))
 bridgeCall("commands.list").then((r)=>{rows=r||[];render(search.value)}).catch((err)=>{list.innerHTML="";showToast(err&&err.message?err.message:"Could not load commands","error")})
 }
+function chainsArchiveItem(pb){return {area:"chains",id:pb.id,title:pb.name,archived:!!pb.archived,archived_at:pb.archived_at,archived_reason:pb.archived_reason}}
+function chainsRenderArchived(pb){
+archRenderBanner(document.getElementById("chainsArchived"),pb&&pb.archived?chainsArchiveItem(pb):null,()=>chainsAfterArchive(pb.id))
+const btn=document.getElementById("chainsArchiveBtn")
+if(btn)btn.textContent=pb&&pb.archived?"Unarchive":"Archive"
+}
+function chainsAfterArchive(id){
+if(typeof acInvalidateCallers==="function")acInvalidateCallers()
+if(id!=null&&String(chainsState.currentId)===String(id))return chainsOpenChain(id)
+return chainsRefreshList()
+}
+function chainsArchiveCurrent(){
+const pb=chainsState.currentPlaybook
+if(!pb)return
+const item=chainsArchiveItem(pb)
+;(item.archived?archUnarchive("chains",[item]):archArchive("chains",[item])).then((res)=>{if(res)chainsAfterArchive(item.archived?pb.id:null)})
+}
 function chainsDeleteCurrent(){
 appConfirm("Delete this action chain? This cannot be undone.",{okLabel:"Delete",danger:true}).then((yes)=>{
 if(!yes)return
@@ -389,6 +408,8 @@ chainCaller.addEventListener("keydown",(e)=>{if(e.key==="Enter"){e.preventDefaul
 chainCaller.addEventListener("blur",chainsSaveCaller)
 chainCaller.addEventListener("input",()=>{const v=chainCaller.value.toLowerCase().replace(/^\//,"");if(v!==chainCaller.value)chainCaller.value=v})
 document.getElementById("cmdsPlaybookDeleteBtn").addEventListener("click",chainsDeleteCurrent)
+document.getElementById("chainsArchiveBtn").addEventListener("click",chainsArchiveCurrent)
+archWireToggle(document.getElementById("chainsArchToggle"),"chains",()=>{if(chainsState.currentId!=null)chainsShowList();chainsRefreshList()})
 document.getElementById("cmdsPlaybookStepThroughBtn").addEventListener("click",()=>{
 chainsState.stepThrough=!chainsState.stepThrough
 chainsState.stepIndex=0

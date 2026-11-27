@@ -62,15 +62,18 @@ PRESETS=[
     {"id":"operator","name":"Operator","description":"Live target, missing elements, commands and jobs for hands-on testing.","cards":OPERATOR_LAYOUT},
     {"id":"classic","name":"Classic","description":"The original dashboard: counts and notes by group.","cards":CLASSIC_LAYOUT},
 ]
+from Cores.Services import archive_service as _archive
+_ACTIVE=_archive.ACTIVE_SQL
+_ACTIVE_LINKED=_archive.ACTIVE_LINKED_SQL
 def _db_counts():
     counts={"notes":0,"commands_standalone":0,"commands_linked":0,"groups":{}}
     try:
         with _connect() as con:
             cur=con.cursor()
-            cur.execute("SELECT COUNT(*) FROM Notes");counts["notes"]=int(cur.fetchone()[0])
-            cur.execute("SELECT COUNT(*) FROM CommandsNotes");counts["commands_standalone"]=int(cur.fetchone()[0])
-            cur.execute("SELECT COUNT(*) FROM Commands");counts["commands_linked"]=int(cur.fetchone()[0])
-            cur.execute("SELECT COALESCE(NULLIF(TRIM(group_name),''),'Ungrouped') g,COUNT(*) FROM Notes GROUP BY g ORDER BY COUNT(*) DESC")
+            cur.execute("SELECT COUNT(*) FROM Notes WHERE "+_ACTIVE);counts["notes"]=int(cur.fetchone()[0])
+            cur.execute("SELECT COUNT(*) FROM CommandsNotes WHERE "+_ACTIVE);counts["commands_standalone"]=int(cur.fetchone()[0])
+            cur.execute("SELECT COUNT(*) FROM Commands WHERE "+_ACTIVE_LINKED);counts["commands_linked"]=int(cur.fetchone()[0])
+            cur.execute("SELECT COALESCE(NULLIF(TRIM(group_name),''),'Ungrouped') g,COUNT(*) FROM Notes WHERE "+_ACTIVE+" GROUP BY g ORDER BY COUNT(*) DESC")
             counts["groups"]={row[0]:int(row[1]) for row in cur.fetchall()}
     except Exception:
         pass
@@ -78,7 +81,7 @@ def _db_counts():
 def _targets_count():
     try:
         d=_doc_store.read_json(_targets_path(),[])
-        return len(d) if isinstance(d,list) else 0
+        return len([t for t in d if not (isinstance(t,dict) and t.get("archived_at"))]) if isinstance(d,list) else 0
     except Exception:
         return 0
 def _recycle_bin_count():
@@ -121,7 +124,7 @@ def _time_since_activity():
     try:
         with _connect() as con:
             cur=con.cursor()
-            cur.execute("SELECT note_name,updated_at FROM Notes WHERE updated_at IS NOT NULL ORDER BY updated_at DESC LIMIT 1")
+            cur.execute("SELECT note_name,updated_at FROM Notes WHERE updated_at IS NOT NULL AND "+_ACTIVE+" ORDER BY updated_at DESC LIMIT 1")
             row=cur.fetchone()
             if row:
                 ts=_parse_iso_ts(row[1])
@@ -151,7 +154,7 @@ def _recent_activity(limit=6):
     try:
         with _connect() as con:
             cur=con.cursor()
-            cur.execute("SELECT note_name,updated_at FROM Notes WHERE updated_at IS NOT NULL ORDER BY updated_at DESC LIMIT ?",(int(limit),))
+            cur.execute("SELECT note_name,updated_at FROM Notes WHERE updated_at IS NOT NULL AND "+_ACTIVE+" ORDER BY updated_at DESC LIMIT ?",(int(limit),))
             for name,ts in cur.fetchall():
                 t=_parse_iso_ts(ts)
                 if t is not None:
@@ -219,17 +222,17 @@ def _read_targets():
     try:
         # Through doc_store: with encryption at rest the targets live in the encrypted DB, not in the JSON file.
         d=_doc_store.read_json(_targets_path(),[])
-        return [t for t in d if isinstance(t,dict) and str(t.get("name") or "").strip()] if isinstance(d,list) else []
+        return [t for t in d if isinstance(t,dict) and str(t.get("name") or "").strip() and not t.get("archived_at")] if isinstance(d,list) else []
     except Exception:
         return []
 def _kpis(now=None):
     notes_ts=[];cmd_ts=[];job_ts=[];running=0
     with _connect() as con:
         cur=con.cursor()
-        cur.execute("SELECT created_at FROM Notes")
+        cur.execute("SELECT created_at FROM Notes WHERE "+_ACTIVE)
         notes_ts=[_parse_iso_ts(r[0]) for r in cur.fetchall()]
-        for table in ("CommandsNotes","Commands"):
-            cur.execute(f"SELECT created_at FROM {table}")
+        for table,active in (("CommandsNotes",_ACTIVE),("Commands",_ACTIVE_LINKED)):
+            cur.execute(f"SELECT created_at FROM {table} WHERE {active}")
             cmd_ts+=[_parse_iso_ts(r[0]) for r in cur.fetchall()]
         cur.execute("SELECT started_at FROM TerminalJobs WHERE started_at>=?",(datetime.fromtimestamp((now or time.time())-15*86400,timezone.utc).isoformat(),))
         job_ts=[_parse_iso_ts(r[0]) for r in cur.fetchall()]
@@ -276,6 +279,10 @@ def _activity_feed(limit=12,now=None):
         ts=updated or created
         if ts is None:continue
         events.append({"kind":"target","ref_id":t.get("id") or "","ref_src":"","title":str(t.get("name")),"action":"created" if created and abs(ts-created)<2 else "updated","ts":ts})
+    try:
+        hidden={("note",i) for i in _archive.archived_note_ids()}|{("command",i) for table,i in _archive.archived_ids("commands") if table=="CommandsNotes"}
+    except Exception:hidden=set()
+    events=[e for e in events if (e["kind"],e["ref_id"]) not in hidden]
     events.sort(key=lambda e:e["ts"],reverse=True)
     seen=set();out=[]
     for e in events:
@@ -335,11 +342,11 @@ def _command_rows(cur,keys):
         if not lst:continue
         marks=",".join("?"*len(lst))
         if src=="CommandsNotes":
-            cur.execute(f"SELECT id,note_name,category,sub_category,command,noise_level FROM CommandsNotes WHERE id IN ({marks})",lst)
+            cur.execute(f"SELECT id,note_name,category,sub_category,command,noise_level FROM CommandsNotes WHERE id IN ({marks}) AND {_ACTIVE}",lst)
             for cid,name,cat,sub,cmd,noise in cur.fetchall():
                 out[(src,int(cid))]={"title":(name or "").strip() or "Untitled","meta":" / ".join(x for x in ((cat or "").strip(),(sub or "").strip()) if x),"command":_clean_cmd(cmd),"noise_level":noise or "normal","note_id":None}
         else:
-            cur.execute(f"SELECT id,note_id,note_name,cmd_note_title,category,sub_category,command,noise_level FROM Commands WHERE id IN ({marks})",lst)
+            cur.execute(f"SELECT id,note_id,note_name,cmd_note_title,category,sub_category,command,noise_level FROM Commands WHERE id IN ({marks}) AND {_ACTIVE_LINKED}",lst)
             for cid,nid,nname,ttl,cat,sub,cmd,noise in cur.fetchall():
                 out[(src,int(cid))]={"title":(ttl or "").strip() or (nname or "").strip() or "Untitled","meta":(nname or "").strip(),"command":_clean_cmd(cmd),"noise_level":noise or "normal","note_id":nid}
     return out
@@ -382,12 +389,12 @@ def _notes_lists(limit=8):
     except Exception:pinned=set()
     with _connect() as con:
         cur=con.cursor()
-        cur.execute("SELECT id,note_name,group_name,updated_at FROM Notes ORDER BY updated_at DESC,id DESC LIMIT ?",(int(limit),))
+        cur.execute("SELECT id,note_name,group_name,updated_at FROM Notes WHERE "+_ACTIVE+" ORDER BY updated_at DESC,id DESC LIMIT ?",(int(limit),))
         recent=cur.fetchall()
         pinned_rows=[]
         if pinned:
             lst=sorted(int(x) for x in pinned)
-            cur.execute(f"SELECT id,note_name,group_name,updated_at FROM Notes WHERE id IN ({','.join('?'*len(lst))}) ORDER BY note_name COLLATE NOCASE",lst)
+            cur.execute(f"SELECT id,note_name,group_name,updated_at FROM Notes WHERE id IN ({','.join('?'*len(lst))}) AND {_ACTIVE} ORDER BY note_name COLLATE NOCASE",lst)
             pinned_rows=cur.fetchall()
     def row(r):
         ts=_parse_iso_ts(r[3])
@@ -408,9 +415,9 @@ def _missing_placeholders(limit=12):
     usage={}
     with _connect() as con:
         cur=con.cursor()
-        cur.execute("SELECT id,command FROM CommandsNotes WHERE command LIKE '%{%}%'")
+        cur.execute("SELECT id,command FROM CommandsNotes WHERE command LIKE '%{%}%' AND "+_ACTIVE)
         rows=[("s",cid,None,cmd) for cid,cmd in cur.fetchall()]
-        cur.execute("SELECT id,note_id,command FROM Commands WHERE command LIKE '%{%}%'")
+        cur.execute("SELECT id,note_id,command FROM Commands WHERE command LIKE '%{%}%' AND "+_ACTIVE_LINKED)
         rows+=[("l",cid,nid,cmd) for cid,nid,cmd in cur.fetchall()]
     for kind,cid,nid,cmd in rows:
         for key in set(_placeholder_spans(_clean_cmd(cmd))):

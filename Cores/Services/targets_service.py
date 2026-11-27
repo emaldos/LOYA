@@ -633,6 +633,8 @@ def store_signature(profile_id=None):
             st=os.stat(p);out.append((st.st_mtime_ns,st.st_size))
         except OSError:out.append(None)
     return tuple(out)
+TARGET_ARCHIVE_KEYS=("archived","archived_at","archived_reason","last_used_at")
+def visible_targets(targets,include_archived=False):return [t for t in targets or [] if include_archived or not t.get("archived_at")]
 class Store:
     def __init__(self,profile_id=None):
         self.profile_id=profile_id or _profiles.active_profile_id()
@@ -705,6 +707,10 @@ class Store:
             row={"id":t.get("id") or _sid(name),"name":name,"status":st,"engagement_status":_norm_engagement_status(t.get("engagement_status","not_started")),"values":{str(k):("" if v is None else str(v)) for k,v in vals.items()},"created":t.get("created") or _now(),"updated":t.get("updated") or _now()}
             services=norm_services(t.get("services"))
             if services:row["services"]=services
+            for key in TARGET_ARCHIVE_KEYS:
+                if t.get(key):row[key]=t[key]
+            if row.get("archived_at"):row["archived"]=True;row["status"]="not_used"
+            else:row.pop("archived",None);row.pop("archived_reason",None)
             out.append(row)
         _log("[+]",f"Targets loaded: {len(out)}")
         return out
@@ -929,7 +935,7 @@ class Store:
                     t["name"]=name
                     t["values"]=nv
                     if engagement_status is not None:t["engagement_status"]=_norm_engagement_status(engagement_status)
-                    t["updated"]=now
+                    t["updated"]=now;t["last_used_at"]=now
                     return (True,"Updated") if self.save_targets() else (False,"Save failed")
         if _kci(name) in {_kci(t["name"]) for t in self.targets}:return False,"Target name already exists (case-insensitive)"
         self.targets.append({"id":_sid(name+now),"name":name,"status":"not_used","engagement_status":_norm_engagement_status(engagement_status),"values":nv,"created":now,"updated":now})
@@ -979,6 +985,7 @@ class Store:
         for t in self.targets:
             if t.get("id")==tid:found=t;break
         if not found:return False,"Not found"
+        if found.get("archived_at"):return False,"This target is archived. Unarchive it before you use it."
         was_live=_kci(found.get("status","not_used"))=="live"
         changed=False
         now=_now()
@@ -998,6 +1005,7 @@ class Store:
                 t["status"]=want
                 t["updated"]=now
                 changed=True
+            if want=="live":t["last_used_at"]=now
         if not changed:return True,"No change"
         return (True,"Using") if self.save_targets() else (False,"Save failed")
     def _prune_targets_to_current_keys(self,save=False):
@@ -1022,6 +1030,7 @@ class Store:
         now=_now()
         for t in self.targets:
             if t.get("id")==tid:
+                if st=="live" and t.get("archived_at"):return False,"This target is archived. Unarchive it before you use it."
                 t["status"]=st
                 t["updated"]=now
                 return (True,"Updated") if self.save_targets() else (False,"Save failed")

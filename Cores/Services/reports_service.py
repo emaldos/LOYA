@@ -1085,7 +1085,7 @@ def findings_bulk_revert(report_id,changes):
         return {"findings":_load_findings(cur,rid),"restored":restored,"map":remap,"changed":len(fids)+len(restored)}
 # ---- targets / profiles (engagements)
 def _profile_list():
-    try:return [{"id":_s(p.get("id")),"name":_s(p.get("name")) or "Profile","active":bool(p.get("active"))} for p in _profiles.list_profiles() if isinstance(p,dict) and _s(p.get("id"))]
+    try:return [{"id":_s(p.get("id")),"name":_s(p.get("name")) or "Profile","active":bool(p.get("active")),"archived":bool(p.get("archived_at"))} for p in _profiles.list_profiles() if isinstance(p,dict) and _s(p.get("id"))]
     except Exception:return []
 def _profile_targets(pid):
     """Targets of a profile, read straight from its JSON (the Targets Store prunes and saves as a side effect, so it is not used here)."""
@@ -1099,7 +1099,7 @@ def _profile_targets(pid):
         if not name:continue
         vals=t.get("values") if isinstance(t.get("values"),dict) else {}
         eng=_s(t.get("engagement_status")).lower()
-        out.append({"id":_s(t.get("id")) or hashlib.sha256(name.lower().encode("utf-8")).hexdigest()[:16],"name":name,"values":{str(k):("" if v is None else str(v)) for k,v in vals.items()},"status":"live" if _s(t.get("status")).lower()=="live" else "not_used","engagement_status":eng if eng in ("not_started","in_progress","compromised","reported") else "not_started"})
+        out.append({"id":_s(t.get("id")) or hashlib.sha256(name.lower().encode("utf-8")).hexdigest()[:16],"name":name,"values":{str(k):("" if v is None else str(v)) for k,v in vals.items()},"status":"live" if _s(t.get("status")).lower()=="live" else "not_used","engagement_status":eng if eng in ("not_started","in_progress","compromised","reported") else "not_started","archived":bool(t.get("archived_at"))})
     return out
 # Target values also hold passwords, user names, ports and wordlist paths; only addresses belong in a client-facing scope list (same rule as rpgIsScopeValue in reporting.js).
 _SCOPE_VALUE_RES=(re.compile(r"^https?://[^/\s]+\S*$",re.I),re.compile(r"^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?(-\d{1,3})?$"),re.compile(r"^[0-9a-f]*:[0-9a-f:]*:[0-9a-f:.]*(/\d{1,3})?$",re.I),re.compile(r"^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$",re.I))
@@ -1117,15 +1117,15 @@ def _target_scope_line(t):
     return t["name"]+": "+", ".join(vals)
 def sources(profile_id=None):
     """Data for the pickers: profiles, the targets of the given (or active) profile, and the notes."""
-    profiles=_profile_list()
+    profiles=[p for p in _profile_list() if p["active"] or not p["archived"]]
     pid=_s(profile_id)
     if not any(p["id"]==pid for p in profiles):pid=next((p["id"] for p in profiles if p["active"]),profiles[0]["id"] if profiles else "")
     # Secret-named values (passwords, hashes, tokens, user names...) never leave the Targets store through the pickers: the page
     # gets their key names only, like targets_available().
-    targets=[dict(t,values=_public_values(t["values"]),secret_keys=_secret_names(t["values"])) for t in (_profile_targets(pid) if pid else [])]
+    targets=[dict({k:v for k,v in t.items() if k!="archived"},values=_public_values(t["values"]),secret_keys=_secret_names(t["values"])) for t in (_profile_targets(pid) if pid else []) if not t["archived"]]
     notes=[]
     with _db() as con:
-        for r in con.execute("SELECT id,note_name,group_name,tags,updated_at,content FROM Notes ORDER BY updated_at DESC,id DESC"):
+        for r in con.execute("SELECT id,note_name,group_name,tags,updated_at,content FROM Notes WHERE archived_at IS NULL OR archived_at='' ORDER BY updated_at DESC,id DESC"):
             notes.append({"id":int(r[0]),"name":_s(r[1]),"group":_s(r[2]),"tags":[t for t in (_s(x) for x in re.split(r"[,;]",r[3] or "")) if t],"updated_at":r[4] or "","findings":_count_note_findings(r[5] or "")})
     return {"profiles":profiles,"targets":targets,"notes":notes,"profile_id":pid}
 # ---- report scope from Targets (optional): links hold a snapshot of the target, so a report does not change when the target does
@@ -1291,7 +1291,9 @@ def targets_available(query=None):
     """Every target of every profile for the link picker. Secret keys are listed by name only; their values never leave the Targets store here."""
     live=_Live();q=_s(query).lower();out=[]
     for p in sorted(live.profiles,key=lambda p:(not p["active"],p["name"].lower())):
+        if p["archived"] and not p["active"]:continue
         for t in live.targets(p["id"]):
+            if t["archived"]:continue
             vals=_public_values(t["values"])
             if q and q not in (t["name"]+" "+p["name"]+" "+" ".join(k+" "+v for k,v in vals.items())).lower():continue
             out.append({"target_id":t["id"],"profile_id":p["id"],"profile_name":p["name"],"profile_active":p["active"],"name":t["name"],"live":p["active"] and t["status"]=="live","values":vals,"secret_keys":_secret_names(t["values"]),"engagement_status":t["engagement_status"]})
@@ -1431,9 +1433,9 @@ def targets_restore(report_id,state):
         return {"targets":_load_targets(cur,rid),"findings":{str(k):v for k,v in _finding_targets_map(cur,rid).items()}}
 # ---- reports
 def _report_head(cur,rid):
-    row=cur.execute("SELECT id,uid,title,status,template_id,profile_id,meta,branding,options,created_at,updated_at FROM Reports WHERE id=?",(rid,)).fetchone()
+    row=cur.execute("SELECT id,uid,title,status,template_id,profile_id,meta,branding,options,created_at,updated_at,archived_at,archived_reason FROM Reports WHERE id=?",(rid,)).fetchone()
     if not row:raise ValueError("Report not found.")
-    return {"id":int(row[0]),"uid":row[1],"title":row[2] or "","status":row[3] if row[3] in REPORT_STATUSES else "draft","template_id":row[4] or "","profile_id":row[5] or "","created_at":row[9] or "","updated_at":row[10] or "","meta":_norm_meta(_json_obj(row[6])),"branding":_norm_branding(_json_obj(row[7])),"options":_norm_options(_json_obj(row[8]))}
+    return {"id":int(row[0]),"uid":row[1],"title":row[2] or "","status":row[3] if row[3] in REPORT_STATUSES else "draft","template_id":row[4] or "","profile_id":row[5] or "","created_at":row[9] or "","updated_at":row[10] or "","meta":_norm_meta(_json_obj(row[6])),"branding":_norm_branding(_json_obj(row[7])),"options":_norm_options(_json_obj(row[8])),"archived":bool(row[11]),"archived_at":row[11] or "","archived_reason":row[12] or ""}
 def _load_report(cur,rid):
     rep=_report_head(cur,rid)
     rep["sections"]=_load_sections(cur,rid)
@@ -1447,7 +1449,7 @@ def get_report(report_id):
     with _db() as con:
         cur=con.cursor()
         return _load_report(cur,_require_report(cur,report_id))
-def list_reports():
+def list_reports(include_archived=False):
     names={p["id"]:p["name"] for p in _profile_list()}
     out=[]
     with _db() as con:
@@ -1455,9 +1457,9 @@ def list_reports():
         counts={}
         for rid,sev,n in cur.execute("SELECT report_id,severity,COUNT(*) FROM ReportFindings GROUP BY report_id,severity"):
             counts.setdefault(int(rid),{k:0 for k in SEVERITIES})[_sev(sev,strict=False)]+=int(n)
-        for r in cur.execute("SELECT id,uid,title,status,template_id,profile_id,meta,created_at,updated_at FROM Reports ORDER BY updated_at DESC,id DESC"):
+        for r in cur.execute("SELECT id,uid,title,status,template_id,profile_id,meta,created_at,updated_at,archived_at FROM Reports"+("" if include_archived else " WHERE archived_at IS NULL OR archived_at=''")+" ORDER BY updated_at DESC,id DESC"):
             c=counts.get(int(r[0]),{k:0 for k in SEVERITIES})
-            out.append({"id":int(r[0]),"uid":r[1],"title":r[2] or "","status":r[3] if r[3] in REPORT_STATUSES else "draft","client":_s(_json_obj(r[6]).get("client")),"profile_id":r[5] or "","profile_name":names.get(r[5] or "",""),"template_id":r[4] or "","updated_at":r[8] or "","created_at":r[7] or "","counts":c,"total":sum(c.values())})
+            out.append({"archived":bool(r[9]),"id":int(r[0]),"uid":r[1],"title":r[2] or "","status":r[3] if r[3] in REPORT_STATUSES else "draft","client":_s(_json_obj(r[6]).get("client")),"profile_id":r[5] or "","profile_name":names.get(r[5] or "",""),"template_id":r[4] or "","updated_at":r[8] or "","created_at":r[7] or "","counts":c,"total":sum(c.values())})
     return out
 def create_report(payload=None):
     """payload {title, template_id?, profile_id?, meta?, branding?, options?}; also accepted: status, sections (replaces the template's),
@@ -1475,7 +1477,7 @@ def create_report(payload=None):
         if not prof:pid=""
         else:
             meta["engagement"]=prof["name"]
-            meta["scope_in"]=[_target_scope_line(t) for t in _profile_targets(pid)]
+            meta["scope_in"]=[_target_scope_line(t) for t in _profile_targets(pid) if not t["archived"]]
     if isinstance(p.get("meta"),dict):meta.update(p["meta"])
     meta=_norm_meta(meta)
     branding=_norm_branding(p.get("branding"),_norm_branding(defaults["branding"]))
@@ -1899,15 +1901,15 @@ def stats():
     out={"reports":0,"by_status":{k:0 for k in REPORT_STATUSES},"findings":{k:0 for k in SEVERITIES},"open_by_severity":{k:0 for k in SEVERITIES},"open_findings":0,"recent":[],"next_deadline":None,"overdue":0}
     with _db() as con:
         cur=con.cursor()
-        for st,n in cur.execute("SELECT status,COUNT(*) FROM Reports GROUP BY status"):
+        for st,n in cur.execute("SELECT status,COUNT(*) FROM Reports WHERE archived_at IS NULL OR archived_at='' GROUP BY status"):
             out["by_status"][st if st in REPORT_STATUSES else "draft"]+=int(n)
             out["reports"]+=int(n)
-        for sev,st,n in cur.execute("SELECT f.severity,f.status,COUNT(*) FROM ReportFindings f JOIN Reports r ON r.id=f.report_id GROUP BY f.severity,f.status"):
+        for sev,st,n in cur.execute("SELECT f.severity,f.status,COUNT(*) FROM ReportFindings f JOIN Reports r ON r.id=f.report_id WHERE r.archived_at IS NULL OR r.archived_at='' GROUP BY f.severity,f.status"):
             out["findings"][_sev(sev,strict=False)]+=int(n)
             if st=="open":
                 out["open_findings"]+=int(n)
                 out["open_by_severity"][_sev(sev,strict=False)]+=int(n)
-        out["recent"]=[{"id":int(r[0]),"title":r[1] or "","status":r[2] if r[2] in REPORT_STATUSES else "draft","updated_at":r[3] or ""} for r in cur.execute("SELECT id,title,status,updated_at FROM Reports ORDER BY updated_at DESC,id DESC LIMIT 5")]
+        out["recent"]=[{"id":int(r[0]),"title":r[1] or "","status":r[2] if r[2] in REPORT_STATUSES else "draft","updated_at":r[3] or ""} for r in cur.execute("SELECT id,title,status,updated_at FROM Reports WHERE archived_at IS NULL OR archived_at='' ORDER BY updated_at DESC,id DESC LIMIT 5")]
         out["next_deadline"],out["overdue"]=_schedule.overview(cur)
     return out
 def section_boilerplate(kind,report_id=None):

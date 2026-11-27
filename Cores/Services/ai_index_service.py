@@ -69,7 +69,7 @@ def build_items():
             cat=_norm(cat)
             if cat:cats.setdefault(cat.lower(),cat)
         items.append({"kind":"command","id":c["id"],"label":title or command[:60],"detail":command[:160],"keys":[command,c.get("category",""),c.get("sub",""),c.get("description",""),c.get("note_name","")]+ctags})
-    try:targets=_targets_svc.Store(_targets_svc.active_profile_id()).targets
+    try:targets=_targets_svc.visible_targets(_targets_svc.Store(_targets_svc.active_profile_id()).targets)
     except Exception:targets=[]
     for t in targets:
         vals=t.get("values") if isinstance(t.get("values"),dict) else {}
@@ -119,7 +119,7 @@ def _context_block(kind,item_id):
         meta=", ".join(f"{k}: {_norm(c.get(f))}" for k,f in (("category","category"),("sub-category","sub"),("tags","tags"),("description","description")) if _norm(c.get(f)))
         return f"[Saved command: {_norm(c.get('title') or c.get('cmd_note_title')) or 'untitled'}]\n{c.get('command','')}"+(f"\n{meta}" if meta else "")
     if kind=="target":
-        t=next((t for t in _targets_svc.Store(_targets_svc.active_profile_id()).targets if str(t.get("id"))==str(item_id)),None)
+        t=next((t for t in _targets_svc.visible_targets(_targets_svc.Store(_targets_svc.active_profile_id()).targets) if str(t.get("id"))==str(item_id)),None)
         if not t:return None
         vals=t.get("values") if isinstance(t.get("values"),dict) else {}
         return f"[Target: {t.get('name','')}"+(" - live" if str(t.get("status","")).lower()=="live" else "")+"]\n"+("\n".join(f"{k}: {v}" for k,v in vals.items()) or "(no values)")

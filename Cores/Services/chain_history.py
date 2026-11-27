@@ -107,7 +107,7 @@ def _live_matches(row,f):
     hay=" ".join(str(row.get(k) or "") for k in ("name","target","run_id","source","state")).lower()
     return all(w in hay for w in f["query"].lower().split()[:8])
 def _chain_names():
-    try:return {int(b["id"]):b["name"] for b in _chains.list_playbooks()}
+    try:return {int(b["id"]):b["name"] for b in _chains.list_playbooks(True)}
     except Exception:return {}
 def _row(run_id,playbook_id,chain_name,mode,state,source,target,started,ended,data,names,live=False):
     try:status=json.loads(data) if isinstance(data,str) and data else (data if isinstance(data,dict) else {})
@@ -323,7 +323,7 @@ def export_bundle(chain_ids=None,run_ids=None,include_chains=True,include_runs=F
     chains,runs=[],[]
     if include_chains:
         wanted=_ids(chain_ids)
-        ids=wanted if wanted is not None else [int(b["id"]) for b in _chains.list_playbooks()]
+        ids=wanted if wanted is not None else [int(b["id"]) for b in _chains.list_playbooks(True)]
         for pid in ids[:MAX_CHAINS]:
             try:chains.append(_export_chain(pid))
             except ValueError:continue
@@ -431,7 +431,7 @@ def _clean_run(item,index):
     return {"run":clean,"chain_ref":_text(item.get("chain_ref"),40) or None,"source_playbook_id":_int(item.get("source_playbook_id")),"log":_clean_log(item.get("log"))},None
 # ---------------------------------------------------------------- import: preview and apply
 def _existing_chains():
-    return {int(b["id"]):b for b in _chains.list_playbooks()}
+    return {int(b["id"]):b for b in _chains.list_playbooks(True)}
 def _norm_name(name):return " ".join(str(name or "").lower().split())
 def _run_exists(con,run_id):
     return con.execute("SELECT 1 FROM ChainRuns WHERE run_id=?",(run_id,)).fetchone() is not None

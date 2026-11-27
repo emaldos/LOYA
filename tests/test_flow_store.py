@@ -62,7 +62,7 @@ class MigrationTest(Base):
             common_db.ensure_schema(con)
             self.assertIn("ChainGraphs",self.tables(con))
             columns=[r[1] for r in con.execute("PRAGMA table_info(ChainGraphs)")]
-            self.assertEqual(["playbook_id","graph","schema_version","ai_made","ai_reviewed","ai_client","created_at","updated_at"],columns)
+            self.assertEqual(["playbook_id","graph","schema_version","ai_made","ai_reviewed","ai_client","created_at","updated_at","archived_at","archived_reason","last_used_at"],columns)
             columns=[r[1] for r in con.execute("PRAGMA table_info(ChainRuns)")]
             self.assertEqual(["id","run_id","playbook_id","chain_name","mode","state","source","target","started_at","ended_at","data"],columns)
         finally:

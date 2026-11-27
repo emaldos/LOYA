@@ -71,6 +71,7 @@ def rename_profile(pid,name):
 def switch_profile(pid):
     idx=list_profiles()
     if not any(p.get("id")==pid for p in idx):return False,"Profile not found"
+    if any(p.get("id")==pid and p.get("archived_at") for p in idx):return False,"This profile is archived. Unarchive it before you switch to it."
     for p in idx:p["active"]=(p.get("id")==pid)
     if not _write_json(_profiles_index_path(),idx):return False,"Save failed"
     return True,"Switched"

@@ -15,7 +15,7 @@ setRefreshTabData(tab)
 function setRefreshTabData(tab){
 if(!document.getElementById("setTagTableBody"))return
 if(tab==="tags")setRefreshTags().catch(()=>{})
-else if(tab==="recycle"){setRefreshRb().catch(()=>{});setRefreshRbRetention()}
+else if(tab==="recycle"){setRefreshRb().catch(()=>{});setRefreshRbRetention();setRefreshArchive()}
 else if(tab==="backup"){setRefreshBackups().catch(()=>{});setRefreshBackupPassword().catch(()=>{})}
 else if(tab==="update")setLoadUpdate()
 else if(tab==="cve"&&typeof cveMountSettings==="function")cveMountSettings(document.getElementById("setCveRoot"))
@@ -948,6 +948,20 @@ return bridgeCall("recycleBin.get_retention_days").then((days)=>{
 document.getElementById("setRbRetentionInput").value=days
 }).catch(()=>{})
 }
+function setRefreshArchive(){
+return bridgeCall("archive.settings").then((cfg)=>{
+document.getElementById("setArchSuggest").checked=!!cfg.suggest_enabled
+document.getElementById("setArchDays").value=cfg.suggest_days
+}).catch(()=>{})
+}
+function setSaveArchive(){
+const enabled=document.getElementById("setArchSuggest").checked
+const days=parseInt(document.getElementById("setArchDays").value,10)
+bridgeCall("archive.set_settings",[enabled,days]).then((cfg)=>{
+document.getElementById("setArchDays").value=cfg.suggest_days
+setStatus("setArchStatus",cfg.suggest_enabled?`Suggestions on: items not used for ${cfg.suggest_days} days.`:"Suggestions are off.",false)
+}).catch((err)=>setStatus("setArchStatus",err&&err.message?err.message:"Failed",true))
+}
 function setSaveRbRetention(){
 const val=parseInt(document.getElementById("setRbRetentionInput").value,10)
 bridgeCall("recycleBin.set_retention_days",[val]).then((days)=>{
@@ -1612,6 +1626,8 @@ document.getElementById("setRbSearch").addEventListener("input",(e)=>{setState.r
 document.getElementById("setRbType").addEventListener("change",(e)=>{setState.rbType=e.target.value;setRefreshRb()})
 document.getElementById("setRbRefreshBtn").addEventListener("click",setRefreshRb)
 document.getElementById("setRbRetentionSaveBtn").addEventListener("click",setSaveRbRetention)
+document.getElementById("setArchSaveBtn").addEventListener("click",setSaveArchive)
+document.getElementById("setArchOpenBtn").addEventListener("click",()=>goToPage("archive"))
 document.getElementById("setThemeModeSelect").addEventListener("change",setDoChangeThemeMode)
 document.getElementById("setStyleSelect").addEventListener("change",setDoChangeStyle)
 document.getElementById("setZoomSelect").addEventListener("change",setDoChangeZoom)
@@ -1724,6 +1740,6 @@ setLoadBackupSettings()
 setRefreshBackupPassword().catch(()=>{})
 setLoadNotifySettings()
 setLoadUpdate()
-return Promise.all([setRefreshBackups(),setRefreshTags(),setRefreshRb(),setRefreshRbRetention()])
+return Promise.all([setRefreshBackups(),setRefreshTags(),setRefreshRb(),setRefreshRbRetention(),setRefreshArchive()])
 }).catch((err)=>console.error("settings init failed",err))
 }
