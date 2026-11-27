@@ -1,4 +1,4 @@
-import os,json,threading,functools
+import os,json,threading,functools,time
 # One process-wide lock for every read-modify-write of Data/settings.json. pywebview runs bridge calls on parallel threads, so two writers
 # that each read the file, change their own key and write it back can drop each other's key. Re-entrant so a locked writer may call another.
 SETTINGS_LOCK=threading.RLock()
@@ -22,6 +22,13 @@ def read_json(p,default=None):
             v=json.load(f)
         return v if v is not None else default
     except Exception:return default
+def _replace(source,destination,attempts=20):
+    for attempt in range(attempts):
+        try:
+            os.replace(source,destination);return
+        except PermissionError:
+            if os.name!="nt" or attempt==attempts-1:raise
+            time.sleep(0.01*(attempt+1))
 def write_json(p,obj):
     ds=_docs(p)
     if ds is not None:return ds.write_json(p,obj)
@@ -29,7 +36,7 @@ def write_json(p,obj):
     try:
         os.makedirs(os.path.dirname(p),exist_ok=True)
         with open(t,"w",encoding="utf-8") as f:json.dump(obj,f,ensure_ascii=False,indent=2)
-        os.replace(t,p);return True
+        _replace(t,p);return True
     except Exception:
         try:
             if os.path.isfile(t):os.remove(t)
