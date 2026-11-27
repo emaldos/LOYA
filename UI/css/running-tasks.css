@@ -1,0 +1,26 @@
+.rtk-overlay{z-index:260}
+.rtk-box{width:min(620px,92vw);height:min(640px,88vh);gap:12px;box-sizing:border-box}
+.rtk-intro{font-size:12px;line-height:1.5;color:var(--text-dim)}
+.rtk-search{flex:0 0 auto;padding:8px 10px;border-radius:9px;border:1px solid var(--glass-border);background:transparent;color:var(--text);font-family:inherit;font-size:12.5px;-webkit-user-select:text;user-select:text}
+.rtk-search:focus{outline:none;border-color:var(--accent-a)}
+.rtk-list{flex:1 1 auto;min-height:0;height:min(46vh,420px);overflow-y:auto;display:flex;flex-direction:column;gap:3px;padding-right:2px}
+.rtk-row{flex:0 0 auto;display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:9px;border:1px solid var(--glass-border)}
+.rtk-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--danger)}
+.rtk-dot.keep{background:#4ade80}
+.rtk-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rtk-name{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rtk-meta{font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rtk-actions{flex:0 0 auto;display:flex;align-items:center;gap:5px}
+.rtk-toggle{padding:4px 10px;border-radius:999px;border:1px solid var(--glass-border);background:transparent;color:var(--text-dim);font-family:inherit;font-size:11px;cursor:pointer}
+.rtk-toggle:hover,.rtk-toggle:focus-visible{border-color:var(--accent-a);color:var(--text);outline:none}
+.rtk-toggle.rtk-stop.active{border-color:var(--danger);color:var(--danger);font-weight:700}
+.rtk-toggle.rtk-keep.active{border-color:#4ade80;color:#4ade80;font-weight:700}
+.rtk-only-stop{font-size:10.5px;color:var(--text-dim);font-style:italic;padding:0 4px}
+.rtk-empty{padding:18px 6px;text-align:center;font-size:12px;color:var(--text-dim)}
+.rtk-summary{flex:0 0 auto;font-size:11.5px;color:var(--text-dim)}
+.rtk-foot{flex:0 0 auto;flex-wrap:wrap;align-items:center}
+.rtk-spacer{flex:1}
+.rtk-foot button:disabled{opacity:0.45;cursor:default}
+[data-theme="light"] .rtk-dot.keep{background:#15803d}
+[data-theme="light"] .rtk-toggle.rtk-keep.active{border-color:#15803d;color:#15803d}
+@media (max-width:520px){.rtk-row{flex-wrap:wrap}.rtk-actions{width:100%;justify-content:flex-end}}

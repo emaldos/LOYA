@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
-DB_SCHEMA_VERSION=20
+DB_SCHEMA_VERSION=21
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -279,6 +279,11 @@ def _create_note_target_tables(cur):
     for sql in _NOTE_TARGET_TABLES:
         try:cur.execute(sql)
         except Exception:pass
+JOB_RUNNER_COLUMNS=(("runner_pid","INTEGER"),("runner_result","TEXT"))
+def _add_job_runner_columns(cur):
+    for name,kind in JOB_RUNNER_COLUMNS:
+        try:cur.execute("ALTER TABLE TerminalJobs ADD COLUMN "+name+" "+kind)
+        except Exception:pass
 def apply_migrations(con):
     try:
         cur=con.cursor()
@@ -530,6 +535,10 @@ def apply_migrations(con):
         _create_note_target_tables(cur)
         _record_migration(cur,20,now)
         ver=20
+    if ver<21:
+        _add_job_runner_columns(cur)
+        _record_migration(cur,21,now)
+        ver=21
     # Writing user_version rewrites the DB header (new mtime) even when unchanged; Mini and the targets cache poll that mtime.
     if start_ver!=DB_SCHEMA_VERSION:
         try:

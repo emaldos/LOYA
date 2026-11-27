@@ -747,6 +747,8 @@ def close_session(session_id):
     sess=_sessions.pop(session_id,None)
     if not sess:return False
     sess.close()
+    try:reap_running_jobs(session_id)
+    except Exception:pass
     return True
 def close_all_sessions():
     with _lock:
@@ -775,10 +777,20 @@ def launch_elevated(shell_id=None):
         except Exception as e:
             return False,f"{method} launch failed: {e}"
     return False,"No elevation mechanism available on this system."
-JOB_STATES=("pending","running","done","failed","killed","orphaned","skipped")
+JOB_STATES=("pending","running","done","failed","killed","orphaned","skipped","superseded")
+_BACKGROUND_SESSION_PREFIXES=("batch:","chain:")
+def _is_tab_session(session_id):
+    sid=str(session_id or "")
+    return bool(sid) and not sid.startswith(_BACKGROUND_SESSION_PREFIXES)
 _JOB_LIST_LIMIT=500
 # skip_reason and chain_name (v14) are additive: older readers that pick columns by name keep working.
-_JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name"
+_JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,runner_pid"
+_kept_jobs=set()
+_owned_jobs=set()
+_reattach_threads={}
+_kept_report={"finished":[],"running":[]}
+_reap_lock=threading.Lock()
+_RUNNER_WATCH_SECONDS=0.5
 def _job_now():
     return datetime.now(timezone.utc).isoformat()
 _job_columns_ok=set()
@@ -790,15 +802,19 @@ def _job_con():
         # Self-heal the v14 columns once per DB file, in case its user_version was written by a build without that migration.
         try:
             have={r[1] for r in con.execute("PRAGMA table_info(TerminalJobs)").fetchall()}
-            for col in ("skip_reason","chain_name"):
-                if col not in have:con.execute("ALTER TABLE TerminalJobs ADD COLUMN "+col+" TEXT")
+            for col,kind in (("skip_reason","TEXT"),("chain_name","TEXT"))+tuple(common_db.JOB_RUNNER_COLUMNS):
+                if col not in have:con.execute("ALTER TABLE TerminalJobs ADD COLUMN "+col+" "+kind)
             con.commit()
             _job_columns_ok.add(path)
         except Exception:
             pass
     return con
 def _job_row(row):
-    return dict(zip(_JOB_COLUMNS.split(","),row)) if row else None
+    if not row:return None
+    job=dict(zip(_JOB_COLUMNS.split(","),row))
+    job["detached"]=bool(job.pop("runner_pid",None))
+    job["kept"]=job["job_key"] in _kept_jobs
+    return job
 def _job_label(command):
     text=str(command or "").strip()
     if not text:return "command"
@@ -809,19 +825,20 @@ def start_job(job_key,session_id,command,source="terminal"):
     audit_command(command,source,session_id)
     con=_job_con()
     try:
+        if _is_tab_session(session_id):con.execute("UPDATE TerminalJobs SET state='superseded',ended_at=? WHERE session_id=? AND job_key<>? AND state IN ('running','pending')",(_job_now(),str(session_id),key))
         con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos) VALUES(?,?,?,?,?,'running',NULL,?,NULL,NULL,0,NULL,NULL)",(key,str(session_id or ""),_job_label(command),str(command or ""),str(source or "terminal"),_job_now()))
         con.commit()
     finally:
         con.close()
     return get_job(key)
-def finish_job(job_key,exit_code=None,cwd="",bytes_out=0,state=""):
+def finish_job(job_key,exit_code=None,cwd="",bytes_out=0,state="",ended_at=None):
     key=str(job_key or "").strip()
     if not key:return None
     code=None if exit_code is None else int(exit_code)
     resolved=state if state in JOB_STATES else ("done" if code==0 else "failed" if code is not None else "orphaned")
     con=_job_con()
     try:
-        con.execute("UPDATE TerminalJobs SET state=?,exit_code=?,ended_at=?,cwd=?,bytes_out=? WHERE job_key=?",(resolved,code,_job_now(),str(cwd or ""),int(bytes_out or 0),key))
+        con.execute("UPDATE TerminalJobs SET state=?,exit_code=?,ended_at=?,cwd=?,bytes_out=? WHERE job_key=?",(resolved,code,str(ended_at or "") or _job_now(),str(cwd or ""),int(bytes_out or 0),key))
         con.commit()
     finally:
         con.close()
@@ -830,9 +847,10 @@ def mark_job(job_key,state):
     if state not in JOB_STATES:raise ValueError("Unknown job state.")
     key=str(job_key or "").strip()
     ended=None if state=="running" else _job_now()
+    query="UPDATE TerminalJobs SET state=?,ended_at=? WHERE job_key=?"+(" AND state IN ('running','pending')" if state=="superseded" else "")
     con=_job_con()
     try:
-        con.execute("UPDATE TerminalJobs SET state=?,ended_at=? WHERE job_key=?",(state,ended,key))
+        con.execute(query,(state,ended,key))
         con.commit()
     finally:
         con.close()
@@ -881,14 +899,80 @@ def clear_finished_jobs(session_id=None):
     finally:
         con.close()
     return changed
-def reap_running_jobs():
+def _reap_session_jobs(session_id):
     con=_job_con()
     try:
-        changed=con.execute("UPDATE TerminalJobs SET state='orphaned',ended_at=? WHERE state IN ('running','pending')",(_job_now(),)).rowcount
+        changed=con.execute("UPDATE TerminalJobs SET state='orphaned',ended_at=? WHERE state IN ('running','pending') AND session_id=?",(_job_now(),str(session_id))).rowcount
         con.commit()
     finally:
         con.close()
     return changed
+def reap_running_jobs(session_id=None):
+    if session_id:return _reap_session_jobs(session_id)
+    with _reap_lock:
+        con=_job_con()
+        try:
+            rows=con.execute("SELECT job_key,session_id,label,command,runner_pid FROM TerminalJobs WHERE state IN ('running','pending') ORDER BY id ASC").fetchall()
+        finally:
+            con.close()
+        with _lock:live_sessions=set(_sessions)
+        with _batch_lock:busy=set(_owned_jobs)|set(_reattach_threads)
+        changed=0
+        for key,row_session,label,command,runner_pid in rows:
+            if key in busy or str(row_session or "") in live_sessions:continue
+            if runner_pid:
+                outcome=_reattach_runner_job(key,int(runner_pid),label or _job_label(command))
+                if outcome!="running":changed+=1
+                continue
+            mark_job(key,"orphaned")
+            changed+=1
+        return changed
+def _report_entry(job_key,label):
+    job=get_job(job_key) or {}
+    return {"job_key":job_key,"label":str(label or "")[:120],"state":job.get("state") or "","exit_code":job.get("exit_code")}
+def _reattach_runner_job(job_key,pid,label):
+    log_path,result_path=runner_paths(job_key)
+    result=read_runner_result(result_path)
+    with _batch_lock:_kept_jobs.add(job_key)
+    if result and result.get("state") in ("finished","failed"):
+        _finish_runner_job(job_key,log_path,result_path)
+        with _batch_lock:_kept_report["finished"].append(_report_entry(job_key,label))
+        return "finished"
+    if runner_alive(pid):
+        with _batch_lock:
+            _batch_outputs[job_key]={"tail":"","total":0,"path":None,"log":log_path}
+            thread=threading.Thread(target=_watch_reattached,args=(job_key,pid,log_path,result_path),name="loya-kept-job",daemon=True)
+            _reattach_threads[job_key]=thread
+            _kept_report["running"].append({"job_key":job_key,"label":str(label or "")[:120],"state":"running","exit_code":None})
+        thread.start()
+        return "running"
+    if os.path.exists(log_path):_batch_store_output(job_key,read_runner_log(log_path))
+    _drop_runner_files(log_path,result_path)
+    mark_job(job_key,"orphaned")
+    with _batch_lock:_kept_report["finished"].append(_report_entry(job_key,label))
+    return "orphaned"
+def _finish_runner_job(job_key,log_path,result_path):
+    result=read_runner_result(result_path) or {}
+    started,code,text=collect_runner_job(job_key,log_path,result_path)
+    if not started:return finish_job(job_key,None,"",0,"failed",result.get("ended_at"))
+    killed=(get_job(job_key) or {}).get("state")=="killed"
+    return finish_job(job_key,code,"",len(text),"killed" if killed else "",result.get("ended_at"))
+def _watch_reattached(job_key,pid,log_path,result_path):
+    try:
+        while runner_alive(pid):time.sleep(_RUNNER_WATCH_SECONDS)
+        _finish_runner_job(job_key,log_path,result_path)
+    except Exception:
+        pass
+    finally:
+        with _batch_lock:_reattach_threads.pop(job_key,None)
+def _reattach_watchers():
+    with _batch_lock:return list(_reattach_threads)
+def kept_jobs_report():
+    with _batch_lock:
+        report={"finished":list(_kept_report["finished"]),"running":list(_kept_report["running"])}
+        _kept_report["finished"].clear()
+        _kept_report["running"].clear()
+    return report
 def interrupt_session(session_id):
     sess=_sessions.get(session_id)
     if not sess:return False
@@ -936,30 +1020,176 @@ def _batch_store_output(job_key,text):
             path=None
     with _batch_lock:
         _batch_outputs[job_key]={"tail":body[-_BATCH_MAX_OUTPUT:],"total":len(body),"path":path}
+_RUNNER_SCRIPT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"job_runner.py")
+_RUNNER_KILL_GRACE=1.5
+def detached_jobs_enabled():
+    return not common_db.encryption_configured()
+def runner_paths(job_key):
+    safe=re.sub(r"[^A-Za-z0-9_-]","",str(job_key or ""))[:64]
+    if not safe:raise ValueError("A job key is required.")
+    base=os.path.join(_spill_dir(),safe)
+    return base+".log",base+".json"
+def _runner_argv(log_path,result_path,command_argv):
+    return [sys.executable,"-I",_RUNNER_SCRIPT,"--log",log_path,"--result",result_path,"--"]+list(command_argv)
+def spawn_runner(log_path,result_path,command_argv):
+    for path in (log_path,result_path):
+        try:os.remove(path)
+        except FileNotFoundError:pass
+    argv=_runner_argv(log_path,result_path,command_argv)
+    quiet={"stdin":subprocess.DEVNULL,"stdout":subprocess.DEVNULL,"stderr":subprocess.DEVNULL,"close_fds":True}
+    if not _IS_WINDOWS:return subprocess.Popen(argv,start_new_session=True,**quiet)
+    flags=subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.CREATE_NO_WINDOW
+    try:return subprocess.Popen(argv,creationflags=flags|subprocess.CREATE_BREAKAWAY_FROM_JOB,**quiet)
+    except OSError:return subprocess.Popen(argv,creationflags=flags,**quiet)
+def _windows_process_alive(pid):
+    import ctypes
+    kernel32=ctypes.windll.kernel32
+    handle=kernel32.OpenProcess(0x1000,False,int(pid))
+    if not handle:return False
+    try:
+        code=ctypes.c_ulong(0)
+        return bool(kernel32.GetExitCodeProcess(handle,ctypes.byref(code))) and code.value==259
+    finally:
+        kernel32.CloseHandle(handle)
+def pid_alive(pid):
+    try:pid=int(pid or 0)
+    except (TypeError,ValueError):return False
+    if pid<=0:return False
+    if _IS_WINDOWS:return _windows_process_alive(pid)
+    try:os.kill(pid,0)
+    except ProcessLookupError:return False
+    except PermissionError:return True
+    except OSError:return False
+    try:
+        with open("/proc/"+str(pid)+"/stat","rb") as handle:return handle.read().rsplit(b")",1)[-1].split()[0]!=b"Z"
+    except OSError:return True
+def _process_identity(pid):
+    if _IS_WINDOWS:
+        import ctypes
+        kernel32=ctypes.windll.kernel32
+        handle=kernel32.OpenProcess(0x1000,False,int(pid))
+        if not handle:return None
+        try:
+            buffer=ctypes.create_unicode_buffer(1024)
+            size=ctypes.c_ulong(1024)
+            return buffer.value.lower() if kernel32.QueryFullProcessImageNameW(handle,0,buffer,ctypes.byref(size)) else None
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        with open("/proc/"+str(int(pid))+"/cmdline","rb") as handle:return handle.read().decode("utf-8",errors="ignore").lower()
+    except OSError:return None
+def runner_alive(pid):
+    if not pid_alive(pid):return False
+    identity=_process_identity(pid)
+    if identity is None:return True
+    return ("python" in identity) if _IS_WINDOWS else ("job_runner" in identity)
+def kill_job_tree(pid):
+    try:pid=int(pid or 0)
+    except (TypeError,ValueError):return False
+    if pid<=0 or not pid_alive(pid):return False
+    if _IS_WINDOWS:
+        try:subprocess.run(["taskkill","/T","/F","/PID",str(pid)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15,creationflags=subprocess.CREATE_NO_WINDOW)
+        except Exception:return False
+        return True
+    try:os.killpg(pid,signal.SIGTERM)
+    except OSError:return False
+    deadline=time.monotonic()+_RUNNER_KILL_GRACE
+    while time.monotonic()<deadline:
+        try:os.killpg(pid,0)
+        except OSError:return True
+        time.sleep(0.05)
+    try:os.killpg(pid,signal.SIGKILL)
+    except OSError:pass
+    return True
+def read_runner_result(result_path):
+    try:
+        with open(result_path,"rb") as handle:data=json.loads(handle.read().decode("utf-8"))
+    except (OSError,ValueError):return None
+    return data if isinstance(data,dict) else None
+def read_runner_log(log_path,limit=None):
+    try:
+        with open(log_path,"rb") as handle:
+            if limit:
+                handle.seek(0,os.SEEK_END)
+                size=handle.tell()
+                handle.seek(max(0,size-limit))
+            raw=handle.read()
+    except OSError:return ""
+    return raw.decode("utf-8",errors="replace")
+def _drop_runner_files(log_path,result_path):
+    for path in (log_path,result_path,result_path+".tmp"):
+        try:os.remove(path)
+        except OSError:pass
+def _record_runner(job_key,pid,result_path):
+    con=_job_con()
+    try:
+        con.execute("UPDATE TerminalJobs SET runner_pid=?,runner_result=? WHERE job_key=?",(int(pid),str(result_path),str(job_key)))
+        con.commit()
+    finally:
+        con.close()
+def _runner_info(job_key):
+    con=_job_con()
+    try:
+        row=con.execute("SELECT runner_pid,runner_result FROM TerminalJobs WHERE job_key=?",(str(job_key or ""),)).fetchone()
+    finally:
+        con.close()
+    if not row or not row[0]:return None
+    return {"pid":int(row[0]),"result":row[1] or ""}
+def collect_runner_job(job_key,log_path,result_path):
+    result=read_runner_result(result_path) or {}
+    text=read_runner_log(log_path)
+    _batch_store_output(job_key,text)
+    _drop_runner_files(log_path,result_path)
+    started=result.get("state")!="failed"
+    return started,result.get("exit_code"),text
+def _execute_detached(shell_id,job_key,command):
+    log_path,result_path=runner_paths(job_key)
+    try:proc=spawn_runner(log_path,result_path,_one_shot_command(shell_id,command))
+    except Exception as exc:return False,None,str(exc)
+    with _batch_lock:
+        _batch_procs[job_key]=proc
+        _batch_outputs[job_key]={"tail":"","total":0,"path":None,"log":log_path}
+    try:_record_runner(job_key,proc.pid,result_path)
+    except Exception:pass
+    try:proc.wait()
+    except Exception:pass
+    finally:
+        with _batch_lock:_batch_procs.pop(job_key,None)
+    return collect_runner_job(job_key,log_path,result_path)
+def _execute_in_process(shell_id,job_key,command):
+    try:
+        proc=subprocess.Popen(_one_shot_command(shell_id,command),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
+    except Exception as exc:
+        return False,None,str(exc)
+    with _batch_lock:_batch_procs[job_key]=proc
+    try:
+        raw=proc.communicate()[0] or b""
+    except Exception:
+        raw=b""
+    finally:
+        with _batch_lock:_batch_procs.pop(job_key,None)
+    text=raw.decode("utf-8",errors="replace")
+    _batch_store_output(job_key,text)
+    return True,proc.returncode,text
+def _execute_job(shell_id,job_key,command):
+    if detached_jobs_enabled():return _execute_detached(shell_id,job_key,command)
+    return _execute_in_process(shell_id,job_key,command)
+def _finish_executed(job_key,started,code,text):
+    if not started:
+        _batch_store_output(job_key,text)
+        finish_job(job_key,None,"",0,"failed")
+        return "failed"
+    killed=(get_job(job_key) or {}).get("state")=="killed"
+    finish_job(job_key,code,"",len(text),"killed" if killed else "")
+    if killed:return "killed"
+    return "done" if code==0 else "failed"
 def _run_batch_item(shell_id,item,semaphore):
     job_key=item["job_key"]
-    command=item["command"]
     with semaphore:
-        if get_job(job_key) is None:return
         current=get_job(job_key)
-        if current and current.get("state")=="killed":return
-        try:
-            proc=subprocess.Popen(_one_shot_command(shell_id,command),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
-        except Exception as exc:
-            _batch_store_output(job_key,str(exc))
-            finish_job(job_key,None,"",0,"failed")
-            return
-        with _batch_lock:_batch_procs[job_key]=proc
-        try:
-            raw=proc.communicate()[0] or b""
-        except Exception:
-            raw=b""
-        finally:
-            with _batch_lock:_batch_procs.pop(job_key,None)
-        text=raw.decode("utf-8",errors="replace")
-        _batch_store_output(job_key,text)
-        state="killed" if (get_job(job_key) or {}).get("state")=="killed" else ""
-        finish_job(job_key,proc.returncode,"",len(text),state)
+        if current is None or current.get("state")=="killed":return
+        started,code,text=_execute_job(shell_id,job_key,item["command"])
+        _finish_executed(job_key,started,code,text)
 def start_batch(shell_id,items,max_concurrent=None,source="batch"):
     shells={s["id"] for s in list_shells()}
     if shell_id not in shells:shell_id=list_shells()[0]["id"]
@@ -975,6 +1205,7 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch"):
     except (TypeError,ValueError):limit=_BATCH_DEFAULT_CONCURRENCY
     limit=max(1,min(limit,_BATCH_MAX_CONCURRENCY))
     for item in prepared:
+        with _batch_lock:_owned_jobs.add(item["job_key"])
         start_job(item["job_key"],"batch:"+shell_id,item["command"],source)
         if item["label"]:_set_job_label(item["job_key"],item["label"])
     semaphore=threading.Semaphore(limit)
@@ -992,6 +1223,7 @@ def batch_output(job_key,full=False):
     with _batch_lock:
         record=_batch_outputs.get(str(job_key or ""))
     if not record:return ""
+    if record.get("log"):return read_runner_log(record["log"],None if full else _BATCH_MAX_OUTPUT)
     if not full or not record.get("path"):return record["tail"]
     try:
         with open(record["path"],"rb") as handle:raw=handle.read()
@@ -1004,15 +1236,22 @@ def batch_output_info(job_key):
     with _batch_lock:
         record=_batch_outputs.get(str(job_key or ""))
     if not record:return {"total":0,"held":0,"spilled":False}
+    if record.get("log"):
+        try:size=os.path.getsize(record["log"])
+        except OSError:size=0
+        return {"total":size,"held":min(size,_BATCH_MAX_OUTPUT),"spilled":False,"live":True}
     return {"total":record["total"],"held":len(record["tail"]),"spilled":bool(record.get("path"))}
 def cancel_batch_job(job_key):
     key=str(job_key or "")
     with _batch_lock:
         proc=_batch_procs.get(key)
     mark_job(key,"killed")
+    runner=_runner_info(key)
+    if runner and (proc is None or proc.pid==runner["pid"]):return kill_job_tree(runner["pid"])
     if proc is None:return False
     try:
-        if _IS_WINDOWS:proc.terminate()
+        if _IS_WINDOWS:
+            if not kill_job_tree(proc.pid):proc.terminate()
         else:os.killpg(os.getpgid(proc.pid),signal.SIGTERM)
         return True
     except Exception:
@@ -1021,6 +1260,7 @@ _CHAIN_POLICIES=("stop","continue")
 _cancelled_chains=set()
 def _chain_insert(chain_id,position,item,shell_id,source,chain_name=""):
     # A step that arrives with a skip_reason (the run was told to stop before it) is stored as skipped straight away.
+    with _batch_lock:_owned_jobs.add(item["job_key"])
     reason=item.get("skip_reason") or None
     state="skipped" if reason else "pending"
     now=_job_now()
@@ -1051,25 +1291,8 @@ def _run_chain_step(shell_id,item):
     if current is None:return "skipped"
     if current.get("state")in("killed","skipped"):return current["state"]
     _chain_begin_step(job_key)
-    try:
-        proc=subprocess.Popen(_one_shot_command(shell_id,item["command"]),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
-    except Exception as exc:
-        _batch_store_output(job_key,str(exc))
-        finish_job(job_key,None,"",0,"failed")
-        return "failed"
-    with _batch_lock:_batch_procs[job_key]=proc
-    try:
-        raw=proc.communicate()[0] or b""
-    except Exception:
-        raw=b""
-    finally:
-        with _batch_lock:_batch_procs.pop(job_key,None)
-    text=raw.decode("utf-8",errors="replace")
-    _batch_store_output(job_key,text)
-    killed=(get_job(job_key) or {}).get("state")=="killed"
-    finish_job(job_key,proc.returncode,"",len(text),"killed" if killed else "")
-    if killed:return "killed"
-    return "done" if proc.returncode==0 else "failed"
+    started,code,text=_execute_job(shell_id,job_key,item["command"])
+    return _finish_executed(job_key,started,code,text)
 def _run_chain(chain_id,shell_id,items,policy):
     try:
         for index,item in enumerate(items):
@@ -1141,6 +1364,103 @@ def clear_batch_output(job_key=None):
             for record in _batch_outputs.values():_drop_spill(record)
             _batch_outputs.clear()
     return True
+_TERMINAL_CHAIN_PREFIX="chain"
+_CLOSED_SKIP_REASON="LOYA was closed before this step"
+def _running_job_rows():
+    con=_job_con()
+    try:
+        return con.execute("SELECT job_key,session_id,label,command,state,started_at,chain_id,chain_name,runner_pid FROM TerminalJobs WHERE state IN ('running','pending') ORDER BY id ASC").fetchall()
+    finally:
+        con.close()
+def _chain_step_count(chain_id):
+    con=_job_con()
+    try:
+        total,done=con.execute("SELECT COUNT(*),SUM(CASE WHEN state IN ('running','pending') THEN 0 ELSE 1 END) FROM TerminalJobs WHERE chain_id=?",(str(chain_id),)).fetchone()
+    finally:
+        con.close()
+    return int(total or 0),int(done or 0)
+def _session_detail(session_id):
+    with _lock:sess=_sessions.get(session_id)
+    if sess is None:return "closed tab"
+    return str(getattr(sess,"label","") or getattr(sess,"shell_id","") or "terminal tab")
+def _iso_from_epoch(value):
+    try:return datetime.fromtimestamp(float(value),timezone.utc).isoformat()
+    except (TypeError,ValueError,OSError):return ""
+def _flow_tasks():
+    engine=sys.modules.get("Cores.Services.flow_engine")
+    if engine is None:return []
+    try:runs=engine.active_runs()
+    except Exception:return []
+    return [{"id":"flow:"+str(run.get("run_id")),"name":str(run.get("name") or "Chain diagram"),"kind":"flow","started":str(run.get("started_at") or ""),"can_keep":False,"target":str(run.get("target") or ""),"detail":"","keep_note":"Chain diagrams run inside LOYA and stop when it closes"} for run in runs if run.get("run_id")]
+def _agent_tasks():
+    agents=sys.modules.get("Cores.Services.ext_agents_service")
+    if agents is None:return []
+    try:runs=agents.active_runs()
+    except Exception:return []
+    labels=getattr(agents,"PROVIDER_LABELS",{})
+    return [{"id":"agent:"+str(run.get("id")),"name":str(labels.get(run.get("provider"),run.get("provider") or "External agent")),"kind":"agent","started":_iso_from_epoch(run.get("started")),"can_keep":False,"target":"","detail":"","keep_note":"External agents run inside LOYA and stop when it closes"} for run in runs if run.get("id")]
+def running_tasks():
+    tasks=[]
+    chains={}
+    for key,session_id,label,command,state,started,chain_id,chain_name,runner_pid in _running_job_rows():
+        session_id=str(session_id or "")
+        if chain_id:
+            if not str(chain_id).startswith(_TERMINAL_CHAIN_PREFIX):continue
+            group=chains.setdefault(str(chain_id),{"name":chain_name or label or _job_label(command),"started":started,"alive":False,"running":False})
+            if state=="running":
+                group["running"]=True
+                group["alive"]=group["alive"] or (bool(runner_pid) and pid_alive(runner_pid))
+            continue
+        name=label or _job_label(command)
+        if session_id.startswith("batch:"):
+            alive=bool(runner_pid) and pid_alive(runner_pid)
+            note="" if alive else ("This job runs inside LOYA while encryption at rest is on" if not detached_jobs_enabled() else "This job has not started yet")
+            tasks.append({"id":"job:"+key,"name":name,"kind":"batch","started":started or "","can_keep":alive,"target":"","detail":"" if alive else "not started" if detached_jobs_enabled() else "","keep_note":note})
+        elif _is_tab_session(session_id):
+            tasks.append({"id":"job:"+key,"name":name,"kind":"terminal","started":started or "","can_keep":False,"target":"","detail":_session_detail(session_id),"keep_note":"Commands in a terminal tab stop when LOYA closes"})
+    for chain_id,group in chains.items():
+        total,done=_chain_step_count(chain_id)
+        step=min(total,done+1) if total else 0
+        tasks.append({"id":"chain:"+chain_id,"name":group["name"],"kind":"chain","started":group["started"] or "","can_keep":group["alive"],"target":"","detail":"step "+str(step)+" of "+str(total),"keep_note":"" if group["alive"] else "This chain runs inside LOYA while encryption at rest is on"})
+    return tasks+_flow_tasks()+_agent_tasks()
+def _stop_task(task):
+    kind,_,ref=task["id"].partition(":")
+    if kind=="job" and task["kind"]=="batch":return cancel_batch_job(ref) or True
+    if kind=="job":
+        mark_job(ref,"killed")
+        return True
+    if kind=="chain":return cancel_chain(ref)
+    if kind=="flow":
+        engine=sys.modules.get("Cores.Services.flow_engine")
+        run=engine.get_run(ref) if engine else None
+        return bool(run and run.stop("LOYA was closed"))
+    if kind=="agent":
+        agents=sys.modules.get("Cores.Services.ext_agents_service")
+        return bool(agents and agents.stop_run(ref,"LOYA was closed"))
+    return False
+def _keep_task(task):
+    kind,_,ref=task["id"].partition(":")
+    if kind=="chain":
+        with _batch_lock:_cancelled_chains.add(ref)
+        status=chain_status(ref) or {"steps":[]}
+        _chain_skip([step["job_key"] for step in status["steps"] if step["state"]=="pending"],_CLOSED_SKIP_REASON)
+def apply_close_decisions(keep=None,stop=None):
+    stop_ids={str(i) for i in stop or []}
+    kept=[];stopped=[]
+    for task in running_tasks():
+        if task["can_keep"] and task["id"] not in stop_ids:
+            _keep_task(task)
+            kept.append(task["id"])
+            continue
+        try:_stop_task(task)
+        except Exception:pass
+        stopped.append(task["id"])
+    try:
+        from Cores.Services import security_service as _security
+        _security.log_audit_event("close_with_tasks","Closed with "+str(len(kept))+" task(s) kept running and "+str(len(stopped))+" stopped",True)
+    except Exception:
+        pass
+    return {"kept":kept,"stopped":stopped}
 _AI_REQUEST_LIMIT=50
 _AI_DESTRUCTIVE_PATTERNS=[
     re.compile(r"\brm\s+(-[a-z]*\s+)*-[a-z]*[rf]",re.I),
