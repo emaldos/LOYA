@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:loya:ai-futures:record:1.0",
+  "title": "LOYA AI Futures normalized record",
+  "description": "One normalized knowledge record, as produced by a source adapter and changed only by the processors. Version 1.0.",
+  "type": "object",
+  "required": ["schema_version", "id", "record_type", "title", "content", "content_format", "source", "review_status", "content_hash"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "pattern": "^[a-z_]+:[0-9a-f]{24}$"},
+    "record_type": {"enum": ["note", "note_revision", "note_template", "command", "command_revision", "quick_space_item", "finding", "finding_template", "report", "report_section", "report_template", "report_revision", "evidence", "evidence_asset", "attachment_derivative", "cve", "attack_technique", "target_element", "target_observation", "chain", "ai_chat", "generated_example"]},
+    "entity_id": {"type": "string", "pattern": "^(cve:CVE-\\d{4}-\\d{4,19}|attack:T\\d{4}(\\.\\d{3})?|cwe:CWE-\\d{1,6}|owasp:[A-Z0-9][A-Za-z0-9:._]{0,39})$"},
+    "title": {"type": "string", "maxLength": 1000},
+    "content": {"type": "string"},
+    "content_format": {"enum": ["text", "markdown", "html", "json"]},
+    "category_path": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}, "maxItems": 32},
+    "tags": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 120}, "uniqueItems": true},
+    "platform": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.+-]{0,39}$"}, "uniqueItems": true},
+    "technology": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 120}, "uniqueItems": true},
+    "source": {"$ref": "#/$defs/source"},
+    "references": {"type": "array", "items": {"$ref": "#/$defs/reference"}},
+    "relationships": {"type": "array", "items": {"$ref": "#/$defs/relationship"}},
+    "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
+    "interpretation": {"type": ["string", "null"]},
+    "severity": {"enum": ["critical", "high", "medium", "low", "info", null]},
+    "confidence": {"enum": ["high", "medium", "low", null]},
+    "assessment": {"enum": ["observed", "suspected", "confirmed", "false_positive", "informational", "inconclusive", "not_tested", null]},
+    "scores": {"$ref": "#/$defs/scores"},
+    "attributes": {"type": "object"},
+    "review_status": {"enum": ["pending", "approved", "rejected", "quarantined"]},
+    "created_at": {"$ref": "#/$defs/timestamp"},
+    "updated_at": {"$ref": "#/$defs/timestamp"},
+    "content_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+  },
+  "$defs": {
+    "timestamp": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:\\d{2})?)?$"},
+    "source": {
+      "type": "object",
+      "required": ["key", "origin", "natural_key", "source_hash", "licenses"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string", "minLength": 3, "pattern": "^(db|doc|derived|file|dir|cveindex|asset|builtin):"},
+        "origin": {"enum": ["user", "builtin", "public", "machine", "ai_draft"]},
+        "natural_key": {"type": "string", "minLength": 1, "maxLength": 300},
+        "source_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "licenses": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9-]{2,40}$"}, "uniqueItems": true},
+        "adapter": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$"},
+        "version": {"type": "string", "maxLength": 80},
+        "url": {"type": "string", "pattern": "^https?://"}
+      }
+    },
+    "reference": {
+      "type": "object",
+      "required": ["kind", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["url", "cve", "cwe", "attack", "owasp", "capec", "document"]},
+        "value": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "url": {"type": "string", "pattern": "^https?://"},
+        "title": {"type": "string", "maxLength": 500}
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "required": ["type", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["links_to", "indexes", "part_of", "revision_of", "derived_from", "uses_command", "tied_to_target", "affects_target", "observed_on", "evidence_for", "references_cve", "maps_to_attack", "has_cwe", "has_owasp"]},
+        "target": {"type": "string", "pattern": "^([a-z_]+:[0-9a-f]{24}|cve:CVE-\\d{4}-\\d{4,19}|attack:T\\d{4}(\\.\\d{3})?|cwe:CWE-\\d{1,6}|owasp:[A-Z0-9][A-Za-z0-9:._]{0,39}|target:t-[0-9a-f]{16})$"},
+        "attributes": {"type": "object"}
+      }
+    },
+    "observation": {
+      "type": "object",
+      "required": ["kind", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$"},
+        "text": {"type": "string"},
+        "state": {"enum": ["observed", "suspected", "confirmed", "false_positive", "informational", "inconclusive", "not_tested"]},
+        "observed_at": {"$ref": "#/$defs/timestamp"},
+        "attributes": {"type": "object"}
+      }
+    },
+    "cvss": {
+      "type": "object",
+      "required": ["version", "vector"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"enum": ["2.0", "3.0", "3.1", "4.0"]},
+        "vector": {"type": "string", "maxLength": 300},
+        "score": {"type": "number", "minimum": 0, "maximum": 10},
+        "severity": {"enum": ["critical", "high", "medium", "low", "info", "none"]}
+      }
+    },
+    "epss": {
+      "type": "object",
+      "required": ["score", "basis", "cve_ids"],
+      "additionalProperties": false,
+      "properties": {
+        "score": {"type": "number", "minimum": 0, "maximum": 1},
+        "basis": {"enum": ["cve", "max_of_cves"]},
+        "cve_ids": {"type": "array", "items": {"type": "string", "pattern": "^CVE-\\d{4}-\\d{4,19}$"}, "uniqueItems": true}
+      }
+    },
+    "scores": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "cvss": {"type": "array", "items": {"$ref": "#/$defs/cvss"}},
+        "epss": {"$ref": "#/$defs/epss"},
+        "kev": {"type": "boolean"}
+      }
+    }
+  }
+}
