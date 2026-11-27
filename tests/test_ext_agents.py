@@ -60,6 +60,10 @@ class Base(unittest.TestCase):
         codex_stub=os.path.join(self.tmp,"codex")
         with open(codex_stub,"w") as f:f.write("#!/usr/bin/env python3\n"+STUB_CODEX)
         os.chmod(codex_stub,os.stat(codex_stub).st_mode|stat.S_IEXEC)
+        if os.name=="nt":
+            codex_shim=os.path.join(self.tmp,"codex.cmd")
+            with open(codex_shim,"w",newline="\r\n") as f:f.write('@"%s" "%s" %%*\n'%(sys.executable,codex_stub))
+            codex_stub=codex_shim
         ext.claude_runner_argv=lambda:[sys.executable,claude_stub]
         ext._ensure_mcp=lambda:"http://127.0.0.1:9/mcp"
         ext.sdk_version=lambda:ext.CLAUDE_SDK_VERSION
@@ -374,7 +378,8 @@ class SkillsTest(Base):
         with open(os.path.join(home,".claude","skills","hidden","SKILL.md"),"w") as f:f.write("---\nname: hidden\nuser-invocable: false\n---\n")
         os.makedirs(os.path.join(home,".codex","prompts"))
         with open(os.path.join(home,".codex","prompts","triage.md"),"w") as f:f.write("---\ndescription: Triage\n---\nTriage this: $ARGUMENTS")
-        old=os.environ.get("HOME");os.environ["HOME"]=home
+        old={name:os.environ.get(name) for name in ("HOME","USERPROFILE")}
+        os.environ["HOME"]=home;os.environ["USERPROFILE"]=home
         try:
             rows=ext.list_skills("claude")
             names={r["name"]:r for r in rows}
@@ -389,8 +394,9 @@ class SkillsTest(Base):
             ext._discovered.clear()
             self.assertNotIn("recon-sum",{r["name"] for r in ext.list_skills("claude")})
         finally:
-            if old is None:os.environ.pop("HOME",None)
-            else:os.environ["HOME"]=old
+            for name,value in old.items():
+                if value is None:os.environ.pop(name,None)
+                else:os.environ[name]=value
 class PermissionSummaryTest(Base):
     def test_summary(self):
         s=ext.permission_summary("claude")

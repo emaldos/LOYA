@@ -293,8 +293,13 @@ class NavGuardNativeTests(unittest.TestCase):
     """H-05: the native backstop only lets the windows show the app's own UI files."""
     def test_allowed(self):
         ui=api._ui_root_dir()
-        good=["file://"+urllib.parse.quote(os.path.join(ui,"windows","main.html").replace("\\","/")),"about:blank","about:srcdoc"]
-        bad=["https://evil.example/","http://127.0.0.1:8765/mcp","file:///etc/passwd","file://host/share/x.html","file://"+urllib.parse.quote(os.path.join(ui,"..","Data","x.html").replace("\\","/")),"data:text/html,<script>","javascript:alert(1)","ms-msdt:/id","blob:file:///x"]
+        def file_url(path,safe="/"):
+            forward=path.replace("\\","/")
+            return "file://"+("" if forward.startswith("/") else "/")+urllib.parse.quote(forward,safe=safe)
+        main=os.path.join(ui,"windows","main.html")
+        good=[file_url(main),file_url(main,safe="/:"),"about:blank","about:srcdoc"]
+        bad=["https://evil.example/","http://127.0.0.1:8765/mcp","file:///etc/passwd","file://host/share/x.html",file_url(os.path.join(ui,"..","Data","x.html")),"data:text/html,<script>","javascript:alert(1)","ms-msdt:/id","blob:file:///x"]
+        if os.name=="nt":bad.append("file://"+urllib.parse.quote(main.replace("\\","/")))
         for u in good:self.assertTrue(api._nav_allowed(u),u)
         for u in bad:self.assertFalse(api._nav_allowed(u),u)
     def test_external_links_never_reach_webbrowser(self):

@@ -195,7 +195,7 @@ class DownloadTests(_TempRoot):
         out=us.stage_update(timeout=5)
         self.assertEqual(hashlib.sha256(pkg).hexdigest(),out["package"]["sha256"])
         self.assertTrue(os.path.isfile(out["package"]["path"]))
-        self.assertTrue(out["package"]["path"].startswith(os.path.join(self.root,"Backups","PendingUpdate")))
+        self.assertTrue(os.path.normcase(os.path.realpath(out["package"]["path"])).startswith(os.path.normcase(os.path.realpath(os.path.join(self.root,"Backups","PendingUpdate")))+os.sep),out["package"]["path"])
         self.assertEqual("1.0.0",us.get_app_version())
         self.assertEqual("1.0.1",us.staged_update_info()["version"])
     def test_sha_mismatch_is_refused_and_nothing_changes(self):

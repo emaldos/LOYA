@@ -12,6 +12,7 @@ from Cores.Services import mcp_local_service as mcp
 from Cores.Services import security_service as security
 from Cores.Services import ext_agents_service as ext
 from Cores.Services import ext_connections_service as conn
+PIPE_ENTER="\r\n" if conn._IS_WINDOWS else "\r"
 FAKE=r'''
 import json,os,sys,time
 # The shape `claude auth status` (Claude Code 2.1.331) prints, with made-up values.
@@ -707,12 +708,12 @@ class InstallPromptTest(unittest.TestCase):
     def test_auto_answer_is_written_once(self):
         w,st=self.watch(self.CODEX_LINUX)
         for t in range(5):w.tick(now=100+t)
-        self.assertEqual(["n\r"],st["writes"])  # Linux pty: CR is Enter
+        self.assertEqual(["n"+PIPE_ENTER],st["writes"])  # no session backend: CR on Linux, CRLF on Windows (enter_for)
         st["text"]=self.CODEX_LINUX+"\r\n"  # the installer printed only a newline: still answered once
         w.tick(now=110)
         st["text"]=self.CODEX_LINUX+"n\r\nStart Codex now? [y/N] "  # same question again: not answered twice
         w.tick(now=111);w.tick(now=112)
-        self.assertEqual(["n\r"],st["writes"])
+        self.assertEqual(["n"+PIPE_ENTER],st["writes"])
         v=w.view()
         self.assertEqual(1,len(v["answered"]));self.assertIn("LOYA NG answered No",v["answered"][0]["message"]);self.assertIsNone(v["prompt"])
     def test_unknown_prompt_needs_an_explicit_answer(self):
@@ -725,9 +726,9 @@ class InstallPromptTest(unittest.TestCase):
         with self.assertRaises(conn.ConnectionError_):w.answer(p["id"],"rm -rf")  # only its own choices
         self.assertEqual([],st["writes"])
         w.answer(p["id"],"no")
-        self.assertEqual(["n\r"],st["writes"])
+        self.assertEqual(["n"+PIPE_ENTER],st["writes"])
         w.tick(now=230)
-        self.assertEqual(["n\r"],st["writes"]);self.assertIsNone(w.view()["prompt"])
+        self.assertEqual(["n"+PIPE_ENTER],st["writes"]);self.assertIsNone(w.view()["prompt"])
         with self.assertRaises(conn.ConnectionError_):w.answer(p["id"],"no")  # single use
     def test_cancel_on_a_question_types_nothing(self):
         w,st=self.watch("Press Enter to continue")
@@ -776,6 +777,7 @@ class InstallPromptTest(unittest.TestCase):
             for k,v in saved.items():
                 if v is None:os.environ.pop(k,None)
                 else:os.environ[k]=v
+    @unittest.skipIf(os.name=="nt","builds the Linux install.sh layout: ~/.local/bin, a #!/bin/sh launcher run by cli_version, and symlinks that Windows only allows with Developer Mode or admin rights")
     def test_detection_finds_the_standalone_layout(self):
         tmp=tempfile.mkdtemp()
         saved={k:os.environ.get(k) for k in ("HOME","PATH","CODEX_HOME","CODEX_INSTALL_DIR")}

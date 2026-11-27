@@ -236,7 +236,8 @@ class _Reader(threading.Thread):
                 if len(chunk)>room:self.overflow.set()
         except (OSError,ValueError):pass
     def text(self):
-        return b"".join(self.chunks).decode("utf-8","replace")
+        text=b"".join(self.chunks).decode("utf-8","replace")
+        return text.replace("\r\n","\n") if _IS_WINDOWS else text
 def _feed(stream,data):
     try:
         stream.write(data);stream.flush()
