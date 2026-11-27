@@ -580,8 +580,8 @@ def _spawn_app(py,pyw,app_path,stdin,stdout,stderr):
         DETACHED_PROCESS=0x00000008
         CREATE_NEW_PROCESS_GROUP=0x00000200
         CREATE_NO_WINDOW=0x08000000
-        flags=DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP|CREATE_NO_WINDOW
         exe=pyw if pyw and os.path.isfile(pyw) else py
+        flags=(DETACHED_PROCESS if exe==pyw else 0)|CREATE_NEW_PROCESS_GROUP|CREATE_NO_WINDOW
         p=subprocess.Popen([exe,app_path],stdin=stdin,stdout=stdout,stderr=stderr,creationflags=flags,cwd=os.path.dirname(app_path))
     else:
         p=subprocess.Popen([py,app_path],stdin=stdin,stdout=stdout,stderr=stderr,start_new_session=True,cwd=os.path.dirname(app_path),env=_linux_app_env())
