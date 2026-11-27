@@ -2,7 +2,7 @@
 import os,sys,subprocess,time,unittest
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
-from _flow_helpers import WINDOWS,PY,slow,node,cmd,graph,set_live_target,wait_until
+from _flow_helpers import WINDOWS,PY,slow,node,cmd,graph,set_live_target,wait_until,per_shell
 from Cores import common_db
 from Cores.Services import flow_engine as engine
 from Cores.Services import flow_rules as rules
@@ -53,7 +53,7 @@ class CommandTests(Base):
         self.assertIn("one",terminal.batch_output(jobs[0]["job_key"]))
         self.assertLessEqual(jobs[0]["ended_at"],jobs[1]["started_at"])
     def test_stderr_is_captured_apart_from_stdout(self):
-        status=self.run_graph(graph([cmd("a","echo good; echo bad 1>&2")],["start.out>a"]))
+        status=self.run_graph(graph([cmd("a",per_shell("echo good; echo bad 1>&2","echo good; [Console]::Error.WriteLine('bad')","echo good& echo bad 1>&2"))],["start.out>a"]))
         out=status["nodes"]["a"]["output"]
         self.assertEqual(("good","bad",0),(out["stdout"].strip(),out["stderr"].strip(),out["exit_code"]))
         text=terminal.batch_output(status["nodes"]["a"]["job_keys"][0])
@@ -122,9 +122,9 @@ class CommandTests(Base):
 class TemplateTests(Base):
     def test_placeholders_come_from_the_live_target(self):
         set_live_target({"IPv4":"127.0.0.1","Port":"8080"},"web01")
-        status=self.run_graph(graph([cmd("a","echo host={IPv4} port={Port}")],["start.out>a"]))
+        status=self.run_graph(graph([cmd("a",'echo "host={IPv4} port={Port}"')],["start.out>a"]))
         self.assertEqual("web01",status["target"])
-        self.assertEqual(["echo host=127.0.0.1 port=8080"],status["nodes"]["a"]["output"]["resolved"])
+        self.assertEqual(['echo "host=127.0.0.1 port=8080"'],status["nodes"]["a"]["output"]["resolved"])
         self.assertIn("host=127.0.0.1 port=8080",status["nodes"]["a"]["output"]["stdout"])
     def test_an_unfilled_placeholder_fails_the_node_and_runs_nothing(self):
         status=self.run_graph(graph([cmd("a","echo {NoSuchValue}")],["start.out>a"]))
@@ -211,7 +211,7 @@ class BranchingTests(Base):
     def test_parse_feeds_variables_and_a_decision(self):
         p=node("p","parse",mode="regex",source="stdout",pattern=r"port=(\d+)",flags="i",assign=[{"var":"port","from":"group:1"}],var="m")
         d=node("d","decision",branches=[{"name":"web","match":"all","conditions":[{"source":"var","field":"port","op":"eq","value":"8080"}]}],**{"else":"other"})
-        g=graph([cmd("a","echo service port=8080"),p,d,cmd("w","echo web ${port}"),cmd("o","echo other")],["start.out>a","a.success>p","p.out>d","d.web>w","d.other>o"])
+        g=graph([cmd("a","echo service port=8080"),p,d,cmd("w",'echo "web ${port}"'),cmd("o","echo other")],["start.out>a","a.success>p","p.out>d","d.web>w","d.other>o"])
         status=self.run_graph(g)
         self.assertEqual("8080",status["vars"]["port"])
         self.assertEqual("web",status["nodes"]["d"]["branch"])
@@ -232,7 +232,7 @@ class ScriptTests(Base):
     CHOOSE='import json,sys\ndata=json.load(sys.stdin)\nout=data["input"].get("stdout","")\nprint(json.dumps({"branch":"big" if "42" in out else "small","vars":{"seen":out.strip(),"n":7}}))\n'
     def script_graph(self,first,code=None,**config):
         s=node("s","script",language="python",code=code or self.CHOOSE,branches=["big","small"],**config)
-        return graph([cmd("a",first),s,cmd("b","echo took-big ${n}"),cmd("c","echo took-small"),cmd("e","echo script-error")],["start.out>a","a.success>s","s.big>b","s.small>c","s.error>e"])
+        return graph([cmd("a",first),s,cmd("b",'echo "took-big ${n}"'),cmd("c","echo took-small"),cmd("e","echo script-error")],["start.out>a","a.success>s","s.big>b","s.small>c","s.error>e"])
     def test_a_script_chooses_the_branch_and_sets_variables(self):
         status=self.run_graph(self.script_graph("echo 42"))
         self.assertEqual("done",status["state"],status["nodes"]["s"])
@@ -325,7 +325,7 @@ class TimeoutTests(Base):
         self.assertEqual("skipped",status["nodes"]["b"]["state"])
         self.assertEqual("killed",jobs_of(status["run_id"])[0]["state"])
     def test_time_spent_waiting_for_an_approval_does_not_count(self):
-        g=graph([node("ask","approval",message="ok?"),cmd("a","echo after")],["start.out>ask","ask.approved>a"])
+        g=graph([node("ask","approval",message="ok?"),node("a","set",assign=[{"var":"after","value":"yes"}])],["start.out>ask","ask.approved>a"])
         g["settings"]["run_timeout"]=1
         run=self.start(g)
         self.assertTrue(wait_until(lambda:run.status()["state"]=="waiting_approval"))
@@ -496,7 +496,7 @@ class DryRunTests(Base):
         self.assertEqual(1,status["nodes"]["a"]["visits"])
 class RerunTests(Base):
     def test_re_run_from_a_node_reuses_the_earlier_output_and_variables(self):
-        g=graph([cmd("a","echo first-output"),node("v","set",assign=[{"var":"kept","value":"yes"}]),cmd("b","echo again ${kept}"),node("x","set",assign=[{"var":"seen","value":"${last.stdout}"}])],["start.out>a","a.success>v","v.out>b","b.success>x"])
+        g=graph([cmd("a","echo first-output"),node("v","set",assign=[{"var":"kept","value":"yes"}]),cmd("b",'echo "again ${kept}"'),node("x","set",assign=[{"var":"seen","value":"${last.stdout}"}])],["start.out>a","a.success>v","v.out>b","b.success>x"])
         first=self.run_graph(g,playbook_id=9)
         seed=engine.seed_from_status(g,first,"b")
         self.assertEqual("yes",seed["vars"]["kept"])
@@ -504,7 +504,7 @@ class RerunTests(Base):
         second=self.run_graph(g,playbook_id=9,from_node="b",seed=seed)
         self.assertEqual("done",second["state"])
         self.assertEqual({"start":"skipped","a":"skipped","v":"skipped","b":"success","x":"success"},self.states(second))
-        self.assertEqual(["echo again yes"],[j["command"] for j in jobs_of(second["run_id"])])
+        self.assertEqual(['echo "again yes"'],[j["command"] for j in jobs_of(second["run_id"])])
         self.assertEqual("again yes",second["vars"]["seen"].strip())
     def test_re_run_from_a_missing_node_fails_cleanly(self):
         g=graph([cmd("a","echo one")],["start.out>a"])
@@ -662,7 +662,7 @@ class OutputNodeTests(Base):
     def test_a_finding_draft_is_added_to_a_report(self):
         from Cores.Services import reports_service
         report=reports_service.create_report({"name":"Engagement"})
-        g=graph([cmd("a","echo anonymous login allowed"),node("o","output",action="finding_draft",report_id=report["id"],title="Anonymous SMB",severity="high",content="${last.stdout}")],["start.out>a","a.success>o"])
+        g=graph([cmd("a",'echo "anonymous login allowed"'),node("o","output",action="finding_draft",report_id=report["id"],title="Anonymous SMB",severity="high",content="${last.stdout}")],["start.out>a","a.success>o"])
         status=self.run_graph(g)
         self.assertEqual("done",status["state"],status["nodes"]["o"])
         finding=reports_service.get_finding(status["nodes"]["o"]["output"]["result"]["finding_id"])

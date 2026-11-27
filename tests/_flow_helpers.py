@@ -5,9 +5,15 @@ from Cores.Services import flow_schema as schema
 from Cores.Services import terminal_service as terminal
 WINDOWS=terminal._IS_WINDOWS
 PY='"'+sys.executable+'"'
+def default_shell_kind():
+    from Cores.Services import flow_engine,flow_rules
+    return flow_rules.shell_kind(flow_engine.pick_shell(""))
+def per_shell(posix,powershell,cmd_text):
+    return {"posix":posix,"powershell":powershell,"cmd":cmd_text}[default_shell_kind()]
 def slow(seconds=30):
     """A command that sleeps: the shell stays as the parent so a stop has a process TREE to kill."""
-    return ("ping -n %d 127.0.0.1 >nul"%(int(seconds)+1)) if WINDOWS else ("sleep %s; echo never"%seconds)
+    count=int(seconds)+1
+    return per_shell("sleep %s; echo never"%seconds,"ping -n %d 127.0.0.1 | Out-Null"%count,"ping -n %d 127.0.0.1 >nul"%count)
 def node(node_id,node_type,label="",**config):
     return {"id":node_id,"type":node_type,"title":label or node_id,"x":0,"y":0,"config":config}
 def cmd(node_id,*lines,**config):

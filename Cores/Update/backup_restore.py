@@ -107,7 +107,7 @@ def _is_live(root_dir):
     """True when root_dir is this installation (its Data/ is the one common_db uses)."""
     try:
         from Cores import common_db as _cdb
-        return os.path.normcase(os.path.abspath(str(_data_dir(root_dir))))==os.path.normcase(os.path.abspath(_cdb.data_dir()))
+        return os.path.normcase(os.path.realpath(str(_data_dir(root_dir))))==os.path.normcase(os.path.realpath(_cdb.data_dir()))
     except Exception:return False
 def _encrypted_mode(root_dir):
     try:
@@ -127,7 +127,7 @@ def _create_encrypted_backup(prefix,bdir,data_dir,root_dir):
         dbp=_cdb.db_path();snap=os.path.join(work,"db.snap")
         if _drv.file_kind(dbp)=="encrypted":_drv.backup_encrypted(dbp,snap,key)
         zp=os.path.join(work,"backup.zip")
-        main=os.path.normcase(os.path.abspath(dbp))
+        main=os.path.normcase(os.path.realpath(dbp))
         with zipfile.ZipFile(zp,"w",compression=zipfile.ZIP_DEFLATED) as z:
             for base,dirs,files in os.walk(data_dir):
                 dirs[:]=[d for d in dirs if not _skip_backup_dir(base,d,data_dir,bdir)]

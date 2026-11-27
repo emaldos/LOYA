@@ -639,16 +639,19 @@ def decrypt_bytes(blob, key):
 
 def encrypt_file(src_path, dst_path, key, chunk_size=DEFAULT_CHUNK):
     """Encrypt src_path into dst_path atomically (dst_path may equal src_path)."""
-    with open(src_path, "rb") as src, atomic_write(dst_path) as dst:
-        return encrypt_stream(src, dst, key, chunk_size)
+    with atomic_write(dst_path) as dst:
+        with open(src_path, "rb") as src:
+            written = encrypt_stream(src, dst, key, chunk_size)
+    return written
 
 
 def decrypt_file(src_path, dst_path, key):
     """Decrypt src_path into dst_path atomically. On any error dst_path is untouched and no
     partial plaintext is left behind."""
-    with open(src_path, "rb") as src, atomic_write(dst_path) as dst:
-        for chunk in decrypt_stream(src, key):
-            dst.write(chunk)
+    with atomic_write(dst_path) as dst:
+        with open(src_path, "rb") as src:
+            for chunk in decrypt_stream(src, key):
+                dst.write(chunk)
 
 
 def is_encrypted_blob(data):

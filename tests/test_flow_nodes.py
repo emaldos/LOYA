@@ -1125,7 +1125,7 @@ class PlanAndAiTests(Base):
         ai.set_permission_levels({"chain_diagrams_run":"allow"})
         self.answer="denied"
         self.refused("chain_run",chain_id=pid)
-        self.assertEqual(["chain_run"],[a[0] for a in self.asked]);self.assertIn("Write file "+target,str(self.asked[0][1]))
+        self.assertEqual(["chain_run"],[a[0] for a in self.asked]);self.assertIn(json.dumps("Write file "+target)[1:-1],str(self.asked[0][1]))
         self.assertFalse(os.path.exists(target),"a denied run writes nothing")
         self.answer="approved"
         status=flows.wait(self.ok("chain_run",chain_id=pid,reason="test")["run_id"],30)

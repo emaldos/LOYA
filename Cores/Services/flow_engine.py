@@ -145,6 +145,9 @@ def kill_tree(proc,grace=1.5):
         if proc.poll() is None:proc.kill()
     except Exception:
         pass
+def _decode_output(chunks):
+    text=b"".join(chunks).decode("utf-8",errors="replace")
+    return text.replace("\r\n","\n") if _IS_WINDOWS else text
 def _drain(stream,sink):
     # Keeps reading to EOF so the child never blocks on a full pipe, but stores at most CAPTURE_MAX bytes.
     held=0
@@ -879,8 +882,8 @@ class FlowRun:
             for reader in readers:reader.join(timeout=3)
         finally:
             with term._batch_lock:term._batch_procs.pop(job_key,None)
-        result["stdout"]=b"".join(out_chunks).decode("utf-8",errors="replace")
-        result["stderr"]=b"".join(err_chunks).decode("utf-8",errors="replace")
+        result["stdout"]=_decode_output(out_chunks)
+        result["stderr"]=_decode_output(err_chunks)
         result["exit_code"]=None if killed else proc.returncode
         if result["timed_out"]:result["error"]="timed out"
         elif killed:result["error"]="stopped"
