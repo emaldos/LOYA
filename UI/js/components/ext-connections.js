@@ -279,7 +279,7 @@ function connAfter(tool,res,okMsg){
 return connMountSettings(connState.root).then(()=>connStatus(tool,res&&res.message||okMsg,false))
 }
 function connUseLoyaTerminal(){
-return typeof termState!=="undefined"&&termState.enabled&&typeof termNewTab==="function"&&typeof termOpenForRun==="function"
+return typeof termState!=="undefined"&&typeof termNewTab==="function"&&typeof termOpenForRun==="function"
 }
 function connLoyaShell(){return connUseLoyaTerminal()?connPickShell(termState.shells,connPlatform()):""}
 // Opens the CLI's own sign-in. Returns a short "where" text.

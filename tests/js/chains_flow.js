@@ -215,11 +215,6 @@ T.box.editor.change((g)=>{g.nodes[1].x=500})
 clickOn("dry")
 await flush(T.box)
 eq("dry run: uses the unsaved diagram as it is on screen, without saving",[T.box.run.calls.filter((c)=>c[0]==="dry").map((c)=>[c[1],c[2]&&c[2].nodes[1].x]),T.calls.filter((c)=>c[0]==="flows.save").length],[[[2,500]],1])
-T.box.termState.enabled=false
-clickOn("run")
-await flush(T.box)
-eq("run: refused while the terminal is disabled",[T.box.run.calls.filter((c)=>c[0]==="run").length,T.toasts.some((t)=>/Enable the terminal/.test(t[0]))],[1,true])
-T.box.termState.enabled=true
 // Ctrl+S
 const key=(k,extra)=>{const e=Object.assign({key:k,ctrlKey:true,prevented:false,preventDefault(){e.prevented=true},stopPropagation(){}},extra||{});T.docListeners.keydown.forEach((fn)=>fn(e));return e}
 T.box.document.activeElement=T.box.document.body

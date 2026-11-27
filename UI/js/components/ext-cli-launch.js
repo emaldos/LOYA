@@ -173,7 +173,7 @@ if(el&&el.scrollIntoView)el.scrollIntoView({block:"start"})
 })
 }
 function cliShellFor(){
-const on=typeof termState!=="undefined"&&termState.enabled&&typeof termNewTab==="function"&&typeof termOpenForRun==="function"
+const on=typeof termState!=="undefined"&&typeof termNewTab==="function"&&typeof termOpenForRun==="function"
 const platform=(typeof termState!=="undefined"&&termState.platform)||(cliState.overview&&cliState.overview.platform)||"linux"
 const shell=on&&typeof connPickShell==="function"?connPickShell(termState.shells,platform==="windows"?"windows":"linux"):""
 return cliLaunchPlan(on,shell)

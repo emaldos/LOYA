@@ -254,10 +254,6 @@ def _reachable(graph,start):
     return seen
 def _needs_review(row):
     return bool(row) and not row["ai_reviewed"]
-TERMINAL_DISABLED="Enable the terminal in Settings first"
-def _terminal_enabled():
-    try:return bool(_terminal().get_settings().get("enabled"))
-    except Exception:return False
 _RAW_REFUSED="This chain was made by an AI or has not been reviewed, and a command uses ${raw:...} (a value inserted without shell quoting). Replace it with ${...} first."
 def _sandbox_info():
     """{"sandbox":"bwrap"|"none","network_isolation":bool} - how script nodes are contained on this computer."""
@@ -342,7 +338,6 @@ def _plan(loaded,graph=None,from_node=None):
     sandbox=_sandbox_info()
     script_policy,policy_warning=_script_policy(row,normal,bool(scripts),sandbox)
     warnings=list(check["warnings"])+([policy_warning] if policy_warning else [])
-    terminal_on=_terminal_enabled()
     # ${raw:...} puts a value into a command line unquoted. A chain an AI wrote (or one nobody reviewed) may not use it at all.
     raw=sorted({name for line in _schema.graph_commands(normal) for name in _engine.raw_names(line["text"])})
     raw_refused=bool(raw) and bool(row) and (row["ai_made"] or not row["ai_reviewed"])
@@ -356,14 +351,13 @@ def _plan(loaded,graph=None,from_node=None):
         broken=next((c for c in subchains if c["error"]),None)
         unreviewed=next((c for c in subchains if c["needs_review"]),None)
         if check["errors"]:blocked="The diagram has errors: "+_issue_text(check["errors"],3)
-        elif not terminal_on:blocked=TERMINAL_DISABLED
         elif raw_refused:blocked=_RAW_REFUSED
         elif script_policy["blocked"]:blocked=SCRIPTS_BLOCKED
         elif missing_all:blocked="Fill these in on the live target first: "+", ".join("{"+m+"}" for m in missing_all)
         elif broken:blocked="Sub-chain node '"+broken["title"]+"': "+broken["error"]
         elif unreviewed:blocked="Sub-chain '"+unreviewed["name"]+"' was made by an AI or imported and has not been reviewed. Open it and review it first."
         elif not commands and not scripts and len(scope)<=1:blocked="The diagram has nothing to run yet."
-    return {"target":{"name":name,"values":values},"commands":commands,"scripts":scripts,"actions":actions,"approvals":approvals,"subchains":subchains,"ai_made":bool(row and row["ai_made"]),"needs_review":_needs_review(row) or review_each_run,"review_each_run":review_each_run,"terminal_enabled":terminal_on,"sandbox":sandbox,"script_policy":script_policy,"raw":raw,"raw_refused":raw_refused,"errors":check["errors"],"warnings":warnings,"blocked":blocked,"missing":missing_all,"fingerprint":_fingerprint(normal),"graph":normal}
+    return {"target":{"name":name,"values":values},"commands":commands,"scripts":scripts,"actions":actions,"approvals":approvals,"subchains":subchains,"ai_made":bool(row and row["ai_made"]),"needs_review":_needs_review(row) or review_each_run,"review_each_run":review_each_run,"sandbox":sandbox,"script_policy":script_policy,"raw":raw,"raw_refused":raw_refused,"errors":check["errors"],"warnings":warnings,"blocked":blocked,"missing":missing_all,"fingerprint":_fingerprint(normal),"graph":normal}
 def plan(playbook_id,graph=None,from_node=None):
     """What a run would do, for the confirmation dialog: the target, every resolved command, scripts, approvals."""
     out=_plan(_load(playbook_id),graph,from_node)
@@ -412,8 +406,6 @@ def _start(loaded,opts):
     if opts.get("fingerprint") and str(opts["fingerprint"])!=info["fingerprint"]:raise ValueError("The diagram changed after it was checked. Look at it again before running.")
     seed=None
     if mode=="run":
-        # Commands run through the terminal job system: with the terminal extension off nothing may execute (dry runs still work).
-        if not info["terminal_enabled"]:raise ValueError(TERMINAL_DISABLED)
         if not opts.get("confirmed"):raise ValueError("Confirm the run first.")
         if info["missing"]:raise ValueError("Fill these in on the live target first: "+", ".join("{"+m+"}" for m in info["missing"]))
         stuck=next((c for c in info["subchains"] if c["error"] or c["needs_review"]),None)
@@ -698,7 +690,6 @@ def ai_run_info(playbook_id):
     loaded=_load(playbook_id)
     info=_plan(loaded)
     if info["errors"]:raise ValueError("The diagram has errors: "+_issue_text(info["errors"]))
-    if not info["terminal_enabled"]:raise ValueError(TERMINAL_DISABLED)
     if info["raw_refused"]:raise ValueError(_RAW_REFUSED)
     if info["script_policy"]["blocked"]:raise ValueError(SCRIPTS_BLOCKED)
     if info["missing"]:raise ValueError("The live target has no value for: "+", ".join("{"+m+"}" for m in info["missing"]))

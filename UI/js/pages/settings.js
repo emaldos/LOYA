@@ -363,7 +363,6 @@ termRefreshProfiles()
 let setProfileCache=[]
 function setLoadExtensions(){
 bridgeCall("terminal.get_settings").then((s)=>{
-document.getElementById("setTermToggle").checked=s.enabled
 document.getElementById("setTermConptyRow").classList.toggle("hidden",!s.conpty_supported)
 document.getElementById("setTermConptyInfo").classList.toggle("hidden",!s.conpty_supported)
 document.getElementById("setTermConpty").checked=!!s.use_conpty
@@ -374,16 +373,6 @@ setLoadProfiles()
 bridgeCall("ai.get_settings").then((s)=>{
 document.getElementById("setAiToggle").checked=s.enabled
 }).catch((err)=>console.error("ai settings load failed",err))
-}
-function setDoToggleTerminal(){
-const checked=document.getElementById("setTermToggle").checked
-bridgeCall("terminal.set_enabled",[checked]).then(()=>{
-setStatus("setTermStatus",checked?"Terminal extension enabled.":"Terminal extension disabled.",false)
-termRefreshEnabled()
-}).catch((err)=>{
-setStatus("setTermStatus",err&&err.message?err.message:"Failed",true)
-document.getElementById("setTermToggle").checked=!checked
-})
 }
 function setDoToggleAi(){
 const checked=document.getElementById("setAiToggle").checked
@@ -1630,7 +1619,6 @@ document.getElementById("setUpReleaseLink").addEventListener("click",(e)=>{e.pre
 document.getElementById("setUpLogsBtn").addEventListener("click",setDoOpenLogs)
 document.getElementById("setUpSnapsBtn").addEventListener("click",setDoOpenSnapshots)
 document.getElementById("setUpCloseNowBtn").addEventListener("click",()=>bridgeCall("window.close"))
-document.getElementById("setTermToggle").addEventListener("change",setDoToggleTerminal)
 if(typeof flowSettingsMount==="function")flowSettingsMount(document.getElementById("setFlowBox"))
 document.getElementById("setProfileSaveBtn").addEventListener("click",setDoSaveProfile)
 document.getElementById("setProfileResetBtn").addEventListener("click",setResetProfileForm)

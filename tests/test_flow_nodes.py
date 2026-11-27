@@ -1074,7 +1074,6 @@ def call(tool,**args):
 class PlanAndAiTests(Base):
     def setUp(self):
         super().setUp()
-        terminal.set_enabled(True)
         ai.revoke_session_grant()
         self.asked=[];self.answer="approved"
         self._real_request=ai.request_approval

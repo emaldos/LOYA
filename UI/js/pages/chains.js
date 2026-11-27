@@ -306,7 +306,6 @@ chainsNotifyRendered()
 function chainsRunAll(){
 const book=chainsState.currentPlaybook
 if(!book){showToast("Open an action chain first","error");return}
-if(!termState.enabled){showToast("Enable the terminal in Settings first","error");return}
 // Live-target checks, the run policy and the progress card all live in action-chains.js.
 if(typeof acRunChain==="function"){acRunChain(book.id,{name:book.name,caller:book.caller,source:"chains"});return}
 termRunPlaybook(book.id,book.name)
