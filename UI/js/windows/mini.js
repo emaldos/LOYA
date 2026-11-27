@@ -578,7 +578,8 @@ const topbar=document.getElementById("miniTopbar")
 let dragging=false,dragAnchorX=0,dragAnchorY=0
 topbar.addEventListener("mousedown",(e)=>{
 if(e.target.closest("button")||e.target.closest(".mini-tab"))return
-dragging=true;dragAnchorX=e.clientX;dragAnchorY=e.clientY;e.preventDefault()
+const viewportPx=(value)=>typeof uiZoomToViewport==="function"?uiZoomToViewport(value):value
+dragging=true;dragAnchorX=viewportPx(e.clientX);dragAnchorY=viewportPx(e.clientY);e.preventDefault()
 })
 window.addEventListener("mousemove",(e)=>{
 if(!dragging)return

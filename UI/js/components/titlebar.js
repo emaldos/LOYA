@@ -23,10 +23,11 @@ maximized=isMax
 setMaximizedIcon(isMax)
 })
 }
+const viewportPx=(value)=>typeof uiZoomToViewport==="function"?uiZoomToViewport(value):value
 bar.addEventListener("mousedown",(e)=>{
 if(e.target.closest("button"))return
-dragAnchorX=e.clientX
-dragAnchorY=e.clientY
+dragAnchorX=viewportPx(e.clientX)
+dragAnchorY=viewportPx(e.clientY)
 pendingDrag=true
 dragging=!maximized
 e.preventDefault()
@@ -34,15 +35,15 @@ e.preventDefault()
 window.addEventListener("mousemove",(e)=>{
 if(!pendingDrag)return
 if(maximized){
-if(Math.abs(e.clientX-dragAnchorX)<DRAG_THRESHOLD&&Math.abs(e.clientY-dragAnchorY)<DRAG_THRESHOLD)return
+if(Math.abs(viewportPx(e.clientX)-dragAnchorX)<DRAG_THRESHOLD&&Math.abs(viewportPx(e.clientY)-dragAnchorY)<DRAG_THRESHOLD)return
 pendingDrag=false
 const ratio=Math.min(Math.max(e.clientX/window.innerWidth,0),1)
 bridgeCall("window.restore_for_drag",[e.screenX,e.screenY,ratio]).then((res)=>{
 if(!res)return
 maximized=false
 setMaximizedIcon(false)
-dragAnchorX=e.clientX
-dragAnchorY=e.clientY
+dragAnchorX=viewportPx(e.clientX)
+dragAnchorY=viewportPx(e.clientY)
 dragging=true
 })
 return

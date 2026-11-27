@@ -330,6 +330,16 @@ class ThemeAPI:
     def set_style(self,style):
         if not _tokens.set_style(style):raise ValueError(f"invalid appearance style: {style}")
         return self.style()
+    def zoom(self):
+        return {"zoom":_tokens.current_zoom(),"levels":list(_tokens.ZOOM_LEVELS)}
+    def set_zoom(self,zoom):
+        if not _tokens.set_zoom(zoom):raise ValueError("Zoom must be 80% to 150% in steps of 10.")
+        return self.zoom()
+    def motion(self):
+        return {"motion":_tokens.current_motion(),"motions":list(_tokens.MOTIONS)}
+    def set_motion(self,motion):
+        if not _tokens.set_motion(motion):raise ValueError("Motion must be Follow system, Reduce or Full.")
+        return self.motion()
 class DashboardAPI(BridgeModule):
     def get_layout(self):
         return _dashboard.get_layout()
