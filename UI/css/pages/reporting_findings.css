@@ -375,6 +375,9 @@ span.rpt-chip:not(:has(.rpt-chip-x)){padding-right:10px}
 .rpt-kev{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:6px;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;line-height:1;color:var(--rpt-sev-critical);border:1px solid color-mix(in srgb,var(--rpt-sev-critical) 60%,transparent);background:color-mix(in srgb,var(--rpt-sev-critical) 14%,transparent)}
 .rpt-cve-field{margin-top:12px}
 .rpt-attack-field{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.rpt-epss-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:11px}
+.rpt-epss-value{font-weight:700;color:var(--text)}
+.rpt-fi-epss{font-family:var(--font-mono)}
 .rpt-attack-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px}
 .rpt-attack-chip{font-family:var(--font-mono)}
 .rpt-attack-search{position:relative}

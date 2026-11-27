@@ -29,6 +29,7 @@ class ReportsAPI:
     def finding_delete(self,finding_id):return _svc.delete_finding(finding_id)
     def findings_reorder(self,report_id,ids):return _svc.reorder_findings(report_id,ids)
     def findings_sort(self,report_id,by="severity"):return _svc.sort_findings(report_id,by)
+    def findings_epss_refresh(self,report_id,finding_ids=None):return _svc.refresh_epss(report_id,finding_ids)
     def library_list(self):return _svc.library_list()
     def library_get(self,library_id):return _svc.library_get(library_id)
     def library_save(self,entry):return _svc.library_save(entry)
