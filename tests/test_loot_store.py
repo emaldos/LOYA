@@ -151,6 +151,57 @@ class LootMcpTests(_Isolated):
         item=loot.add({"username":"alice","secret":"Winter2024!"})["item"]
         loot.delete(item["id"])
         self.assertNotIn("Winter2024!",json.dumps(self.call("recycle_list")))
+class LootViewTests(_Isolated):
+    def test_csv_escapes_formulas_and_hides_secrets_unless_asked(self):
+        bad=loot.add({"username":"=HYPERLINK(\"http://example.com\")","secret":"+cmd|' /C calc'!A0","source":"@SUM(1)","note":"  -2+3","target_id":self.tid})["item"]
+        plain=loot.add({"username":"bob","secret":"Winter2024!"})["item"]
+        items=loot.items_by_ids([bad["id"],plain["id"]],True)
+        rows=list(__import__("csv").reader(loot.csv_text(items,True).splitlines()))
+        self.assertEqual(list(loot.CSV_COLUMNS),rows[0])
+        self.assertEqual(("dc01","'=HYPERLINK(\"http://example.com\")","'+cmd|' /C calc'!A0","'@SUM(1)","'-2+3"),(rows[1][0],rows[1][2],rows[1][3],rows[1][6],rows[1][7]))
+        self.assertEqual(("bob","Winter2024!"),(rows[2][2],rows[2][3]))
+        hidden=loot.csv_text(loot.items_by_ids([plain["id"]]),False)
+        self.assertNotIn("Winter2024!",hidden);self.assertIn("[hidden]",hidden)
+        for value in ("=1","+1","-1","@x","\tx","\rx","|x","%x"," =1"):self.assertTrue(loot.csv_cell(value).startswith("'"),value)
+        self.assertEqual("10.0.0.5",loot.csv_cell("10.0.0.5"))
+    def test_export_through_the_bridge_needs_the_pin_when_encrypted(self):
+        from Cores.Bridge import api
+        from Cores.Bridge import loot_api
+        item=loot.add({"username":"bob","secret":"Winter2024!"})["item"]
+        out=os.path.join(self.dir,"loot.csv")
+        saved=api._save_dialog
+        api._save_dialog=lambda window,label,ext,default:out
+        configured=common_db.encryption_configured
+        try:
+            bridge=loot_api.LootAPI()
+            self.assertEqual(1,bridge.export_csv([item["id"]],False)["count"])
+            with open(out,encoding="utf-8-sig") as handle:self.assertNotIn("Winter2024!",handle.read())
+            common_db.encryption_configured=lambda:True
+            with self.assertRaises(ValueError):bridge.export_csv([item["id"]],True,None)
+            self.assertEqual(1,bridge.export_csv([item["id"]],False)["count"])
+            common_db.encryption_configured=configured
+            bridge.export_csv([item["id"]],True)
+            with open(out,encoding="utf-8-sig") as handle:self.assertIn("Winter2024!",handle.read())
+            api._save_dialog=lambda window,label,ext,default:None
+            self.assertIsNone(bridge.export_csv([item["id"]],False))
+            with self.assertRaises(ValueError):bridge.export_csv([],False)
+        finally:
+            api._save_dialog=saved;common_db.encryption_configured=configured
+    def test_add_to_report_as_credential_callouts(self):
+        from Cores.Services import reports_service
+        report=reports_service.create_report({"title":"ACME"})
+        first=loot.add({"target_id":self.tid,"secret":SAMPLES["NTLM"][0],"source":"secretsdump","verified":True})["item"]
+        second=loot.add({"username":"<script>x</script>","secret":"Winter2024!"})["item"]
+        res=loot.add_to_report(report["id"],[first["id"],second["id"]])
+        self.assertEqual(2,res["count"])
+        section=next(s for s in reports_service.get_report(report["id"])["sections"] if s["id"]==res["section_id"])
+        content=section["content"]
+        self.assertEqual("Credentials",section["title"])
+        self.assertEqual(2,content.count('data-callout="credential"'))
+        self.assertIn("NTLM (hashcat 1000)",content);self.assertIn("dc01",content);self.assertIn("Administrator",content)
+        self.assertNotIn("<script>",content)
+        self.assertRegex(content,r'class="(note-secret|rpt-redact)"[^>]*>8846f7eaee8fb117ad06bdd830b7586c<')
+        with self.assertRaises(ValueError):loot.add_to_report(report["id"],[])
 class SharedSecretKeysTests(unittest.TestCase):
     def test_every_caller_masks_at_least_what_it_masked_before(self):
         from Cores.Services import flow_service,dashboard_service,report_export,reports_service

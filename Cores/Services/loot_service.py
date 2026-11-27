@@ -169,3 +169,58 @@ def restore_from_bin(cur,payload):
     if item.get("id") and not taken:cur.execute("INSERT INTO TargetLoot(id,profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(int(item["id"]),)+values)
     else:cur.execute("INSERT INTO TargetLoot(profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",values)
 def identify(text,hint=""):return _hash_identify.identify(text,hint)
+CSV_COLUMNS=("Target","Kind","Username","Secret","Hash type","Hashcat mode","Source","Note","Verified","Created","Updated")
+_FORMULA_START=("=","+","-","@","\t","\r","|","%")
+def csv_cell(value):
+    text=str(value if value is not None else "")
+    return "'"+text if text[:1] in _FORMULA_START or text.lstrip()[:1] in _FORMULA_START else text
+def items_by_ids(ids,reveal=False):
+    wanted=[]
+    for value in ids or []:
+        try:wanted.append(int(value))
+        except (TypeError,ValueError):continue
+    if not wanted:return []
+    wanted=wanted[:LIST_MAX]
+    with _db() as con:
+        rows=con.execute(_SELECT+" WHERE id IN ("+",".join("?"*len(wanted))+")",wanted).fetchall()
+    order={loot_id:i for i,loot_id in enumerate(wanted)}
+    names={}
+    out=[]
+    for row in sorted(rows,key=lambda r:order.get(r[0],0)):
+        if row[1] not in names:names[row[1]]=target_names(row[1])
+        out.append(_row_dict(row,names[row[1]],reveal))
+    return out
+def csv_text(items,include_secrets=False):
+    buffer=io.StringIO()
+    writer=csv.writer(buffer,quoting=csv.QUOTE_ALL,lineterminator="\r\n")
+    writer.writerow(CSV_COLUMNS)
+    for item in items:
+        secret=item.get("secret","") if include_secrets else ("[hidden]" if item.get("has_secret") else "")
+        writer.writerow([csv_cell(v) for v in (item.get("target_name") or ("" if not item.get("target_id") else "(deleted target)"),KIND_LABELS.get(item.get("kind"),item.get("kind")),item.get("username"),secret,item.get("hash_type"),"" if item.get("hashcat_mode") is None else item.get("hashcat_mode"),item.get("source"),item.get("note"),"yes" if item.get("verified") else "no",item.get("created_at"),item.get("updated_at"))])
+    return buffer.getvalue()
+def callout_html(items):
+    parts=[]
+    for item in items:
+        rows=[]
+        def line(label,text,secret=False):
+            text=str(text or "").strip()
+            if not text:return
+            value='<span class="note-secret">'+html.escape(text)+"</span>" if secret else html.escape(text)
+            rows.append("<p><b>"+html.escape(label)+": </b>"+value+"</p>")
+        line("Host",item.get("target_name") or ("Whole engagement" if not item.get("target_id") else ""))
+        line("User",item.get("username"))
+        line("Secret",item.get("secret"),True)
+        hash_label=item.get("hash_type") or ""
+        if hash_label and item.get("hashcat_mode") is not None:hash_label+=" (hashcat %s)"%item["hashcat_mode"]
+        line("Type",hash_label or KIND_LABELS.get(item.get("kind"),item.get("kind")))
+        line("Source",item.get("source"))
+        line("Notes",item.get("note"))
+        if item.get("verified"):line("Verified","Yes")
+        parts.append('<div class="note-callout" data-callout="credential">'+"".join(rows)+"</div>")
+    return "".join(parts)
+def add_to_report(report_id,ids):
+    items=items_by_ids(ids,True)
+    if not items:raise ValueError("Select the loot to add first.")
+    from Cores.Services import reports_service as _reports
+    section=_reports.add_section(report_id,{"title":"Credentials","kind":"custom","content":callout_html(items)})
+    return {"count":len(items),"section_id":section.get("id"),"report_id":section.get("report_id")}
