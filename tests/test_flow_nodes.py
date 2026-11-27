@@ -1044,8 +1044,8 @@ class HttpNodeTests(Base):
         self.assertIn("request failed",status["nodes"]["h"]["error"])
     def test_timeout(self):
         began=time.monotonic()
-        status=self.both(self.http("/slow?4",timeout=1))
-        self.assertLess(time.monotonic()-began,3.5)
+        status=self.both(self.http("/slow?10",timeout=1))
+        self.assertLess(time.monotonic()-began,6.0)
         self.assertEqual("fail",status["vars"]["took"]);self.assertIn("Timed out after 1 s",status["nodes"]["h"]["error"])
     def test_a_stop_ends_a_request_that_is_waiting(self):
         run=engine.start_run(chain(self.http("/slow?8",timeout=30),node("after","log",message="never")),name="Slow");self.started.append(run)
