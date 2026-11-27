@@ -73,4 +73,19 @@ class Cvss4ScoreTests(unittest.TestCase):
             from Cores.Bridge.reports_api import ReportsAPI
             self.assertEqual(9.3,ReportsAPI().cvss_calc("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N")["score"])
         finally:iso.stop()
+class Cvss4ExportTests(unittest.TestCase):
+    def test_exports_carry_the_cvss4_vector(self):
+        import _report_fixture as fx
+        from Cores.Services import report_export as rx
+        vector="CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:P"
+        report=fx.report()
+        report["findings"][0].update({"cvss_vector":vector,"cvss_score":cvss.calc(vector)["score"]})
+        doc=rx.prepare(report,{})
+        page=rx.html_from_doc(doc)
+        self.assertIn(vector,page)
+        self.assertIn("CVSS v4.0",page)
+        markdown,_files=rx.markdown_from_doc(doc)
+        self.assertIn(vector,markdown)
+        result=rx.build_sarif(doc)["runs"][0]["results"][0]["properties"]
+        self.assertEqual((vector,"4.0"),(result["cvssVector"],result["cvssVersion"]))
 if __name__=="__main__":unittest.main()
