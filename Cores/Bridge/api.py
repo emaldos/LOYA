@@ -1822,6 +1822,8 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.interrupt_session(session_id)
     def jobs_reap(self):
         return _terminal_svc.reap_running_jobs()
+    def kept_jobs_report(self):
+        return _terminal_svc.kept_jobs_report()
     def batch_start(self,shell_id,items,max_concurrent=None,source="batch"):
         return _terminal_svc.start_batch(shell_id,items,max_concurrent,source)
     def batch_output(self,job_key,full=False):

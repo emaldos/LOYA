@@ -1529,6 +1529,7 @@ termState.locked=false
 const resume=termState.resumeAfterUnlock
 termState.resumeAfterUnlock=false
 if(resume&&termState.tabs.length)termStartPolling()
+if(!termState.keptChecked&&typeof termReapKeptJobs==="function")termReapKeptJobs()
 }
 // "zsh 3" style default names: the count of open sessions plus one, moved past any name already taken (after a close,
 // a restore or a reopen the plain count could hand out a name that is still on screen).
@@ -2218,6 +2219,31 @@ const summary=termCommandSummary(job.command)
 return termEscapeHtml(prefix+summary.first)+(summary.extra?'<span class="term-cmd-more terminal-job-expand" data-action="expand" title="Show the whole command">+'+summary.extra+(summary.extra===1?" line":" lines")+"</span>":"")
 }
 const TERM_JOB_STATE_LABEL={superseded:"Replaced"}
+const TERM_JOB_KEPT_TAG='<span class="terminal-job-kept" title="This job kept running while LOYA was closed and was picked up again at start">Kept from last session</span>'
+function termKeptReportText(report){
+const finished=report&&Array.isArray(report.finished)?report.finished:[]
+const running=report&&Array.isArray(report.running)?report.running:[]
+const ended=finished.filter((entry)=>entry.state!=="orphaned")
+const failed=ended.filter((entry)=>entry.state!=="done").length
+const lost=finished.length-ended.length
+const parts=[]
+if(ended.length)parts.push(ended.length+" job"+(ended.length===1?"":"s")+" finished while LOYA was closed"+(failed?" ("+failed+" failed)":""))
+if(lost)parts.push(lost+" lost")
+if(running.length)parts.push(running.length+" still running and picked up again")
+return parts.length?parts.join(", ")+". See the Jobs drawer.":""
+}
+function termShowKeptReport(report){
+const text=termKeptReportText(report)
+if(!text)return ""
+const bad=(report.finished||[]).some((entry)=>entry.state!=="done")
+showToast(text,bad?"error":undefined)
+termRefreshJobs()
+if((report.running||[]).length)termStartJobsWatch()
+return text
+}
+function termReapKeptJobs(){
+return bridgeCall("terminal.jobs_reap").then(()=>{termState.keptChecked=true;return bridgeCall("terminal.kept_jobs_report")}).then(termShowKeptReport).catch(()=>"")
+}
 function termJobRowHtml(job){
 const exitLabel=job.state==="running"?"running":termExitLabel(job.exit_code)||TERM_JOB_STATE_LABEL[job.state]||job.state
 const exitClass=job.state==="done"?"good":(job.state==="failed"||job.state==="killed")?"bad":""
@@ -2225,7 +2251,7 @@ const duration=termJobDuration(job)
 const icon=TERM_JOB_SOURCE_ICON[job.source]||"command-line"
 const meta=[termJobSessionLabel(job.session_id),duration,job.state==="skipped"?job.skip_reason:""].filter(Boolean).join(" - ")
 const action=job.state==="running"?'<span class="terminal-job-action" data-action="kill" title="Interrupt"><i class="icon icon-stop"></i></span>':'<span class="terminal-job-action" data-action="dismiss" title="Dismiss"><i class="icon icon-close"></i></span>'
-return '<button type="button" class="terminal-job-row'+(job.session_id===termState.activeId?" current":"")+'" data-job="'+termEscapeHtml(job.job_key)+'" data-session="'+termEscapeHtml(job.session_id||"")+'"><span class="terminal-job-dot '+termEscapeHtml(job.state)+'"></span><span class="terminal-job-main"><span class="terminal-job-cmd" title="'+termEscapeHtml(job.command||job.label||"")+'">'+termJobCommandHtml(job)+'</span>'+(termCommandSummary(job.command).extra?'<span class="terminal-job-cmd-full">'+termEscapeHtml(job.command||"")+"</span>":"")+'<span class="terminal-job-meta"><i class="icon icon-'+icon+'" title="'+termEscapeHtml(TERM_JOB_SOURCE_LABEL[job.source]||job.source||"")+'"></i>'+termEscapeHtml(meta)+'</span></span><span class="terminal-job-exit '+exitClass+'">'+termEscapeHtml(exitLabel)+'</span>'+action+'</button>'
+return '<button type="button" class="terminal-job-row'+(job.session_id===termState.activeId?" current":"")+'" data-job="'+termEscapeHtml(job.job_key)+'" data-session="'+termEscapeHtml(job.session_id||"")+'"><span class="terminal-job-dot '+termEscapeHtml(job.state)+'"></span><span class="terminal-job-main"><span class="terminal-job-cmd" title="'+termEscapeHtml(job.command||job.label||"")+'">'+termJobCommandHtml(job)+'</span>'+(termCommandSummary(job.command).extra?'<span class="terminal-job-cmd-full">'+termEscapeHtml(job.command||"")+"</span>":"")+'<span class="terminal-job-meta"><i class="icon icon-'+icon+'" title="'+termEscapeHtml(TERM_JOB_SOURCE_LABEL[job.source]||job.source||"")+'"></i>'+termEscapeHtml(meta)+(job.kept?TERM_JOB_KEPT_TAG:"")+'</span></span><span class="terminal-job-exit '+exitClass+'">'+termEscapeHtml(exitLabel)+'</span>'+action+'</button>'
 }
 function termRenderJobs(){
 const list=document.getElementById("terminalJobsList")
@@ -3902,7 +3928,7 @@ termState.mode=settings.panel_mode||"right"
 termState.maximized=false
 termApplyLayout()
 }).catch((err)=>console.error("terminal init failed",err))
-bridgeCall("terminal.jobs_reap").catch(()=>{})
+termReapKeptJobs()
 document.getElementById("terminalShellSelect").addEventListener("change",(e)=>{
 const sel=e.currentTarget
 if(sel.value===TERM_INSTALL_PWSH){sel.value=sel.dataset.last||(termState.shells[0]&&termState.shells[0].id)||"";termInstallPowershell();return}
