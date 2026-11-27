@@ -187,7 +187,7 @@ const rel=P.relTime(ts)
 const timeHtml=rel?`<span class="notes-row-time" title="${created?"Created":"Edited"} ${notesEscapeHtml(P.relTimeLong(ts))}${created?"":" - "+notesEscapeHtml(n.updated_label||"")}">${rel}</span>`:""
 const cmds=Number(n.cmds)||0
 const cmdHtml=cmds?`<span class="notes-row-badge" title="${cmds} command block${cmds===1?"":"s"}"><i class="icon icon-command-line"></i>${cmds}</span>`:""
-const pinHtml=n.pinned?'<span class="notes-row-pin" title="Pinned"><i class="icon icon-pin"></i></span>':""
+const pinHtml=archChipHtml(n)+(n.pinned?'<span class="notes-row-pin" title="Pinned"><i class="icon icon-pin"></i></span>':"")
 const title=`<span class="notes-row-title" title="${notesEscapeHtml(n.note_name)}">${nameScope?P.highlight(n.note_name,words,notesEscapeHtml):notesEscapeHtml(n.note_name)}</span>`
 const actions=`<span class="notes-row-actions"><button type="button" class="notes-icon-btn${n.pinned?" on":""}" data-act="pin" tabindex="-1" title="${n.pinned?"Unpin":"Pin"}" aria-label="${n.pinned?"Unpin note":"Pin note"}"><i class="icon icon-pin"></i></button><button type="button" class="notes-icon-btn" data-act="edit" tabindex="-1" title="Open in editor" aria-label="Open in editor"><i class="icon icon-edit"></i></button><button type="button" class="notes-icon-btn" data-act="menu" tabindex="-1" title="More actions" aria-label="More actions"><i class="icon icon-dots-vertical"></i></button></span>`
 if(prefs.density==="compact")return `${sevHtml}${title}${cmdHtml}${pinHtml}${timeHtml}${actions}`
@@ -474,7 +474,7 @@ if(q===notesSb.hitsQuery)return
 notesSb.hitsPending=true
 const seq=++notesSb.hitsSeq
 notesSb.hitsTimer=setTimeout(()=>{
-bridgeCall("notes.search_content",[q]).then((rows)=>{
+bridgeCall("notes.search_content",[q,300,archIncluded("notes")]).then((rows)=>{
 if(seq!==notesSb.hitsSeq)return
 notesSb.hits=new Map((rows||[]).map((r)=>[r.id,r.snippet||""]))
 notesSb.hitsQuery=q
@@ -541,6 +541,8 @@ notesSbMenuAt(btn,[
 {sep:true},
 {label:notesSbCheck(p.nested,"Nest groups named Parent/Child"),fn:()=>notesSbSetPref("nested",!p.nested)},
 {label:notesSbCheck(p.show_recent,"Show recently opened"),fn:()=>notesSbSetPref("show_recent",!p.show_recent)},
+{label:notesSbCheck(archIncluded("notes"),"Include archived notes"),fn:()=>{archSetIncluded("notes",!archIncluded("notes"));notesRefreshLists()}},
+{label:"Open Archive",icon:"archive",fn:()=>goToPage("archive")},
 {sep:true},
 {label:"Expand all",icon:"expand",fn:()=>notesSbSetAllCollapsed(false)},
 {label:"Collapse all",icon:"shrink",fn:()=>notesSbSetAllCollapsed(true)},
@@ -569,6 +571,7 @@ items.push({sep:true},
 {label:"Move to Group...",icon:"folder",fn:()=>notesPickGroup(note.group_name,"Move Note",(g)=>notesMoveNote(note,g))},
 {label:"Remove from Group",icon:"close",disabled:!note.group_name,fn:()=>notesMoveNote(note,"")},
 {sep:true},
+archMenuItem("notes",{id:note.id,title:note.note_name,archived:!!note.archived},()=>notesAfterArchive(note.id)),
 {label:"Delete",icon:"close",danger:true,fn:(e)=>notesDeleteNote(note,!!(e&&e.shiftKey))})
 openContextMenu(items,x,y)
 }

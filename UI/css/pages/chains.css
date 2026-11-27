@@ -60,3 +60,5 @@
 .chains-toolbar{flex-wrap:wrap;row-gap:8px}
 .chains-toolbar .cmds-search{min-width:160px}
 .chains-toolbar .chains-tool-btn,.chains-toolbar .cmds-new-btn{white-space:nowrap}
+.chains-arch-slot{display:flex;align-items:center}
+.cmds-playbook-card .arch-chip{margin-left:6px}

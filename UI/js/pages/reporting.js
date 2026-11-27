@@ -854,7 +854,7 @@ return false
 function rpgLoadList(){
 if(!rpgHas("reports.list")){rpgS.list=[];rpgS.listError="The reporting backend is not available in this build.";rpgRenderList();return Promise.resolve()}
 const deadlines=rpgHas("reports.deadlines")?bridgeCall("reports.deadlines",[]).catch(()=>null):Promise.resolve(null)
-return Promise.all([bridgeCall("reports.list"),deadlines]).then((res)=>{rpgS.list=Array.isArray(res[0])?res[0]:[];if(res[1]&&typeof res[1]==="object")rpgS.deadlines=res[1];rpgS.listError="";rpgRenderList({keep:true})}).catch((err)=>{rpgS.listError=rpgErr(err,"Could not load the reports.");rpgRenderList()})
+return Promise.all([bridgeCall("reports.list",[archSyncToggle("reports")]),deadlines]).then((res)=>{rpgS.list=Array.isArray(res[0])?res[0]:[];if(res[1]&&typeof res[1]==="object")rpgS.deadlines=res[1];rpgS.listError="";rpgRenderList({keep:true})}).catch((err)=>{rpgS.listError=rpgErr(err,"Could not load the reports.");rpgRenderList()})
 }
 function rpgSevRowHtml(r,width){
 const lay=rpgSevLayout(r.counts,r.total,width)
@@ -867,7 +867,7 @@ const client=rpgClampText(r.client,200),prof=rpgClampText(r.profile_name,200)
 const sub=[client?`<bdi class="rpg-card-client" title="Client: ${rpgEsc(client)}">${rpgEsc(client)}</bdi>`:"",prof?`<bdi class="rpg-card-prof" title="Engagement: ${rpgEsc(prof)}">${rpgEsc(prof)}</bdi>`:""].filter(Boolean).join('<span class="rpg-card-dot" aria-hidden="true">&middot;</span>')
 const total=Number(r.total)||0,stamp=rpgStampText(r.updated_at),made=rpgStampText(r.created_at)
 return `<div class="rpg-card" data-id="${Number(r.id)}" tabindex="0" role="button" aria-label="Open report ${rpgEsc(rpgClampText(r.title,120)||"Untitled report")}" aria-keyshortcuts="Enter F2 Delete Shift+F10">
-<div class="rpg-card-top"><span class="rpg-status rpg-status-${rpgEsc(r.status||"draft")}">${rpgEsc(rpgStatusLabel(r.status))}</span>${r.status==="final"?"":rpgDeadlineChip(rpgS.deadlines[String(r.id)],"rpg-deadline-card")}<span class="rpg-card-time" title="${rpgEsc((stamp?"Updated "+stamp:"")+(made?(stamp?", created ":"Created ")+made:""))}">${rpgEsc(rpgRelTime(r.updated_at))}</span></div>
+<div class="rpg-card-top"><span class="rpg-status rpg-status-${rpgEsc(r.status||"draft")}">${rpgEsc(rpgStatusLabel(r.status))}</span>${archChipHtml(r)}${r.status==="final"?"":rpgDeadlineChip(rpgS.deadlines[String(r.id)],"rpg-deadline-card")}<span class="rpg-card-time" title="${rpgEsc((stamp?"Updated "+stamp:"")+(made?(stamp?", created ":"Created ")+made:""))}">${rpgEsc(rpgRelTime(r.updated_at))}</span></div>
 <div class="rpg-card-title" dir="auto" title="${rpgEsc(rpgClampText(r.title,600)||"Untitled report")}">${rpgEsc(title)}</div>
 <div class="rpg-card-sub">${sub||'<span class="rpg-dim">No client set</span>'}</div>
 <div class="rpg-card-sev"${total?` title="${rpgExactNum(total)} finding${total===1?"":"s"}"`:""}>${rpgSevRowHtml(r,width)}</div>
@@ -997,12 +997,19 @@ if(status)status.value=""
 rpgRenderList()
 if(search)search.focus()
 }
+function rpgArchiveItem(rep){return {id:rep.id,title:rep.title||"Untitled report",archived:!!rep.archived,archived_at:rep.archived_at,archived_reason:rep.archived_reason,area:"reports"}}
+function rpgArchiveMenuItem(rep,after){
+if(!rep)return {sep:true}
+const item=rpgArchiveItem(rep)
+const done=after||(()=>rpgLoadList())
+return item.archived?{label:"Unarchive",icon:"icon-restore",fn:()=>archUnarchive("reports",[item]).then((res)=>{if(res)done()})}:{label:"Archive",icon:"icon-archive",fn:()=>archArchive("reports",[item]).then((res)=>{if(res)done()})}
+}
 function rpgCardMenu(id,at,kbd){
 const card=document.querySelector(`.rpg-card[data-id="${Number(id)}"]`)
 if(!card)return
 const r=card.getBoundingClientRect()
 if(kbd)rpgS.menuKbdAt=Date.now()
-rpgOpenMenu(at||{x:Math.round(r.left+14),y:Math.round(r.top+44)},[{label:"Open",icon:"icon-edit",note:"Enter",fn:()=>rpgListAction("open",id)},{label:"Rename",icon:"icon-marker",note:"F2",fn:()=>rpgListAction("rename",id)},{label:"Duplicate",icon:"icon-copy",fn:()=>rpgListAction("duplicate",id)},{label:"Export...",icon:"rpg-ic-export",fn:()=>rpgListAction("export",id)},{sep:true},{label:"Delete",icon:"icon-trash",note:"Del",danger:true,fn:()=>rpgListAction("delete",id)}],{kbd:!!kbd})
+rpgOpenMenu(at||{x:Math.round(r.left+14),y:Math.round(r.top+44)},[{label:"Open",icon:"icon-edit",note:"Enter",fn:()=>rpgListAction("open",id)},{label:"Rename",icon:"icon-marker",note:"F2",fn:()=>rpgListAction("rename",id)},{label:"Duplicate",icon:"icon-copy",fn:()=>rpgListAction("duplicate",id)},{label:"Export...",icon:"rpg-ic-export",fn:()=>rpgListAction("export",id)},{sep:true},rpgArchiveMenuItem(rpgS.list.find((r)=>r.id===id)),{label:"Delete",icon:"icon-trash",note:"Del",danger:true,fn:()=>rpgListAction("delete",id)}],{kbd:!!kbd})
 }
 // Keys on a focused card: arrows, Home/End and PageUp/PageDown move through the grid (loading further chunks when needed),
 // Enter opens, F2 renames, Delete asks to delete, the menu key or Shift+F10 opens the card menu.
@@ -1292,6 +1299,7 @@ rpgRenderRisk()
 rpgRenderDeadline()
 rpgRenderUndo()
 rpgRenderSaveState()
+archRenderBanner(rpgEl("rpgArchived"),rep.archived?rpgArchiveItem(rep):null,()=>rpgOpen(rep.id))
 }
 function rpgPaintStatusSelect(){
 const status=rpgEl("rpgStatus")
@@ -1320,6 +1328,7 @@ rpgOpenMenu(anchor,[
 {label:"Evidence manager",icon:"icon-image",fn:()=>rpgOptional("ReportEvidence","openManager","The evidence manager")},
 {sep:true},
 {label:"Duplicate report",icon:"icon-copy",fn:()=>rpgFlush().then((ok)=>ok?rpgDuplicate(rep.id):rpgToast("Save the report first: some changes could not be saved.",true))},
+rpgArchiveMenuItem(rep,()=>rpgFlush().then(()=>rpgOpen(rep.id))),
 {label:"Delete report",icon:"icon-trash",danger:true,fn:()=>rpgDelete(rep.id,rep.title).then((ok)=>{if(ok){rpgDropPending();rpgTeardownEntry(true);rpgS.report=null;rpgShowView("list");rpgLoadList()}})}
 ])
 }
@@ -2948,6 +2957,7 @@ else if(e.key==="ArrowDown"){rpgS.q=search.value;rpgRenderList({keep:true});cons
 })
 rpgEl("rpgStatusFilter").addEventListener("change",(e)=>{rpgS.status=e.target.value;rpgRenderList()})
 rpgEl("rpgSort").addEventListener("change",(e)=>{rpgS.sort=e.target.value;rpgRenderList()})
+archWireToggle(rpgEl("rpgArchToggle"),"reports",()=>rpgLoadList())
 const list=rpgEl("rpgList")
 list.addEventListener("click",(e)=>{
 const btn=e.target.closest("[data-act]"),card=e.target.closest(".rpg-card")

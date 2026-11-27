@@ -553,3 +553,6 @@
 @media (max-height:640px){
 .rpg-quick{height:24px}
 }
+.rpg-arch-slot{display:flex;align-items:center}
+.rpg-card-top .arch-chip{margin-left:6px}
+#rpgArchived{margin:0 0 8px}

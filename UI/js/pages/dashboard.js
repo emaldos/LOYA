@@ -527,12 +527,30 @@ if(force)return false
 const a=document.activeElement
 return !!(a&&a.tagName==="SELECT"&&a.closest("#dashGrid"))
 }
+function dashArchSuggestText(data){
+if(!data||!data.enabled||!data.total)return ""
+return archPlural(data.total,"item")+" not used for "+data.days+" days. Archive them to keep your lists short; nothing is archived until you choose."
+}
+function dashRenderArchSuggest(data){
+const box=document.getElementById("dashArchSuggest")
+if(!box)return
+const text=dashArchSuggestText(data)
+if(!text){box.classList.add("hidden");box.innerHTML="";return}
+box.classList.remove("hidden")
+box.innerHTML=`<i class="icon icon-archive"></i><span class="arch-dash-text">${archEscape(text)}</span><button type="button" class="arch-btn" data-dash-arch="later">Not now</button><button type="button" class="arch-btn arch-primary" data-dash-arch="review">Review</button>`
+box.querySelector('[data-dash-arch="review"]').addEventListener("click",()=>goToPage("archive"))
+box.querySelector('[data-dash-arch="later"]').addEventListener("click",()=>bridgeCall("archive.dismiss",[(data.items||[]).map((row)=>row.area+":"+row.key)]).then(()=>dashRenderArchSuggest(null)).catch((err)=>showToast(archErr(err,"Could not hide the suggestion"),"error")))
+}
+function dashRefreshArchSuggest(){
+return bridgeCall("archive.suggestions",[500]).then(dashRenderArchSuggest).catch(()=>dashRenderArchSuggest(null))
+}
 function dashRefresh(force){
 // force: the user asked for it (switch, retry, run), so re-render even if the live-target select still has focus.
 if(force)dashState.forceRender=true
 // One request at a time; a refresh asked for meanwhile runs once more afterwards so it sees the newest data.
 if(dashState.pending){dashState.again=true;return dashState.pending}
 dashState.loading=true
+dashRefreshArchSuggest()
 dashState.pending=bridgeCall("dashboard.stats").then((stats)=>{
 dashState.stats=stats||{}
 }).catch((err)=>{

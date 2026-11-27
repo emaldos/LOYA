@@ -113,3 +113,5 @@
 [data-theme="light"] .cmds-noise-destructive{color:#b91c1c;border-color:#b91c1c}
 [data-theme="light"] .cmds-badge-standalone{color:color-mix(in srgb,var(--accent-a) 70%,#000)}
 [data-theme="light"] .cmds-badge-linked{color:color-mix(in srgb,var(--accent-b) 70%,#000)}
+.cmds-arch-slot{display:flex;align-items:center}
+.cmds-row .arch-chip{margin-left:6px}

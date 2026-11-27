@@ -278,3 +278,7 @@
 [data-theme="light"] .tgt-row-live td:first-child{box-shadow:inset 3px 0 0 #1e9e56}
 [data-theme="light"] .tgt-vwarn{color:#b45309}
 [data-theme="light"] .tgt-vfield.has-warning .tgt-vinput input{border-color:#d97706}
+.tgt-row-archived .tgt-target-text,.tgt-row-archived .tgt-col-status{opacity:0.65}
+.tgt-target-text .arch-chip{margin-left:6px}
+.tgt-arch-slot{display:flex;align-items:center}
+.tgt-profile-archived .tgt-profile-apply{opacity:0.65}
