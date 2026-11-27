@@ -447,6 +447,9 @@ const ent=sec?op.sec:op.finding
 if(ent&&ent.id===oldId)ent.id=newId
 ;["before","after"].forEach((k)=>{if(Array.isArray(op[k])&&/-order$/.test(op.type))op[k]=op[k].map((x)=>x===oldId?newId:x)})
 if(op.key)op.key=op.key.replace(kind+":"+oldId+":",kind+":"+newId+":")
+if(!sec&&Array.isArray(op.ids))op.ids=op.ids.map((x)=>x===oldId?newId:x)
+if(!sec&&op.type==="f-bulk"&&op.before&&Object.prototype.hasOwnProperty.call(op.before,String(oldId))){op.before[String(newId)]=op.before[String(oldId)];delete op.before[String(oldId)]}
+if(!sec&&op.type==="f-bulk-del")(op.deleted||[]).forEach((d)=>{if(d&&d.id===oldId)d.id=newId})
 }
 h.undo.forEach(fix);h.redo.forEach(fix)
 }
@@ -2326,6 +2329,8 @@ if(op.type==="edit")rpgRecord({type:"f-edit",id:op.id,key:`f:${op.id}:${Object.k
 else if(op.type==="add")rpgRecord({type:"f-add",label:"add finding "+name(op.finding),finding:op.finding,index:op.index})
 else if(op.type==="delete")rpgRecord({type:"f-del",label:"delete finding "+name(op.finding),finding:op.finding,index:op.index})
 else if(op.type==="reorder")rpgRecord({type:"f-order",label:"reorder the findings",before:op.before,after:op.after})
+else if(op.type==="bulk")rpgRecord({type:"f-bulk",label:"change "+op.ids.length+" finding"+(op.ids.length===1?"":"s"),ids:op.ids.slice(),patch:rpgClone(op.patch),before:rpgClone(op.before)})
+else if(op.type==="bulk-delete")rpgRecord({type:"f-bulk-del",label:"delete "+op.ids.length+" finding"+(op.ids.length===1?"":"s"),ids:op.ids.slice(),deleted:rpgClone(op.deleted)})
 }
 function rpgUndoRedo(dir){
 if(!rpgS.report||rpgS.view!=="editor"||rpgS.undoBusy||rpgDialogOpen())return Promise.resolve(false)
@@ -2358,6 +2363,8 @@ if(op.type==="f-edit")return rpgApplyFindingEdit(op.id,v)
 if(op.type==="f-order")return rpgApplyFindingOrder(v)
 if(op.type==="f-add")return undo?rpgApplyFindingRemove(op):rpgApplyFindingRestore(op)
 if(op.type==="f-del")return undo?rpgApplyFindingRestore(op):rpgApplyFindingRemove(op)
+if(op.type==="f-bulk")return rpgApplyFindingBulk(op,undo)
+if(op.type==="f-bulk-del")return rpgApplyFindingBulkDelete(op,undo)
 if(op.type==="ext")return rpgApplyExt(op,undo)
 }
 function rpgRerenderEntry(){
@@ -2491,6 +2498,35 @@ if(rpgS.report!==rep||!f)return
 const at=rep.findings.findIndex((x)=>x.id===id)
 if(at>=0)rep.findings[at]=f
 return rpgFindingsSync(id)
+})
+}
+function rpgApplyFindingBulk(op,undo){
+const rep=rpgS.report
+const sent=undo?bridgeCall("reports.findings_bulk_revert",[rep.id,{update:rpgClone(op.before)}]):bridgeCall("reports.findings_bulk",[rep.id,op.ids.slice(),rpgClone(op.patch)])
+return sent.then((res)=>{
+if(rpgS.report!==rep||!res)return
+if(!undo)op.before=res.before||{}
+rep.findings=res.findings||rep.findings
+const sel=document.querySelector("#rpgGen .rpt-fi.active")
+return rpgFindingsSync(sel?Number(sel.dataset.id):undefined)
+})
+}
+function rpgApplyFindingBulkDelete(op,undo){
+const rep=rpgS.report
+if(undo)return bridgeCall("reports.findings_bulk_revert",[rep.id,{restore:rpgClone(op.deleted)}]).then((res)=>{
+if(rpgS.report!==rep||!res)return
+const map=res.map||{}
+Object.keys(map).forEach((old)=>{if(Number(old)!==map[old])rpgHistRemap(rpgS.hist,"f",Number(old),map[old])})
+op.ids=op.ids.map((x)=>map[String(x)]!==undefined?map[String(x)]:x)
+;(op.deleted||[]).forEach((d)=>{if(d&&map[String(d.id)]!==undefined)d.id=map[String(d.id)]})
+rep.findings=res.findings||rep.findings
+return rpgFindingsSync(op.ids[0])
+})
+return bridgeCall("reports.findings_bulk",[rep.id,op.ids.slice(),{delete:true}]).then((res)=>{
+if(rpgS.report!==rep||!res)return
+op.deleted=res.deleted||[]
+rep.findings=res.findings||rep.findings
+return rpgFindingsSync(null)
 })
 }
 function rpgApplyFindingOrder(ids){

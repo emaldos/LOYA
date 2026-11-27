@@ -955,6 +955,134 @@ def refresh_epss(report_id,finding_ids=None):
             updated+=1
         if updated:_touch(cur,rid,now)
         return {"findings":_load_findings(cur,rid),"updated":updated,"requested":result["requested"],"found":result["found"],"fetched_at":result["fetched_at"]}
+_BULK_KEYS=("status","severity","tags","tags_add","tags_remove","targets_add","targets_remove","delete")
+_BULK_REVERT_KEYS=("status","severity","tags","targets")
+BULK_MAX=1000
+def _bulk_ids(cur,rid,ids):
+    if not isinstance(ids,(list,tuple)) or not ids:raise ValueError("Select at least one finding.")
+    if len(ids)>BULK_MAX:raise ValueError(f"At most {BULK_MAX} findings can be changed at once.")
+    have={int(r[0]) for r in cur.execute("SELECT id FROM ReportFindings WHERE report_id=?",(rid,)).fetchall()}
+    out=[]
+    for x in ids:
+        fid=_int(x,"Finding not found.")
+        if fid not in have:raise ValueError("A selected finding is not in this report any more. Reload the report and try again.")
+        if fid not in out:out.append(fid)
+    return out
+def _bulk_uids(cur,rid,v):
+    valid={r[0] for r in cur.execute("SELECT uid FROM ReportTargets WHERE report_id=?",(rid,)).fetchall()}
+    out=[]
+    for x in v if isinstance(v,(list,tuple)) else [v]:
+        uid=_s(x.get("uid") if isinstance(x,dict) else x)
+        if uid not in valid:raise ValueError("A chosen target is not linked to this report.")
+        if uid not in out:out.append(uid)
+    return out
+def _bulk_tags(current,patch):
+    tags=_norm_tags(patch["tags"]) if "tags" in patch else list(current)
+    if "tags_add" in patch:
+        have={t.lower() for t in tags}
+        for t in _norm_tags(patch["tags_add"]):
+            if t.lower() not in have:tags.append(t);have.add(t.lower())
+    if "tags_remove" in patch:
+        drop={t.lower() for t in _norm_tags(patch["tags_remove"])}
+        tags=[t for t in tags if t.lower() not in drop]
+    return _norm_tags(tags)
+def _bulk_targets(current,add,remove):
+    links=[{"uid":_s(t.get("uid")),"keys":list(t.get("keys") or [])} for t in current if isinstance(t,dict)]
+    have=[t["uid"] for t in links]
+    for uid in add:
+        if uid not in have:links.append({"uid":uid,"keys":[]});have.append(uid)
+    return [t for t in links if t["uid"] not in remove]
+def _bulk_write(cur,f,new,now):
+    _apply_finding_patch(f,{k:v for k,v in new.items() if k!="targets"})
+    cur.execute("UPDATE ReportFindings SET title=?,severity=?,cvss_vector=?,cvss_score=?,status=?,data=?,updated_at=? WHERE id=?",(f["title"],f["severity"],f["cvss_vector"],f["cvss_score"],f["status"],_finding_data(f),now,f["id"]))
+    if "targets" in new:_set_finding_targets(cur,f["id"],f["report_id"],new["targets"])
+def findings_bulk(report_id,ids,patch):
+    if not isinstance(patch,dict) or not patch:raise ValueError("Choose a change to apply to the selected findings.")
+    unknown=[k for k in patch if k not in _BULK_KEYS]
+    if unknown:raise ValueError(f"\"{_s(unknown[0])[:40]}\" cannot be changed on several findings at once.")
+    delete=patch.get("delete") is True
+    if "delete" in patch and (not delete or len(patch)>1):raise ValueError("Delete cannot be combined with other changes.")
+    if "status" in patch:_status(patch["status"],strict=True)
+    if "severity" in patch:_sev(patch["severity"],strict=True)
+    now=_now()
+    with _db() as con:
+        cur=con.cursor()
+        rid=_require_report(cur,report_id)
+        fids=_bulk_ids(cur,rid,ids)
+        findings=_load_findings(cur,rid)
+        order=[f["id"] for f in findings]
+        by_id={f["id"]:f for f in findings}
+        if delete:
+            rep=cur.execute("SELECT uid,title FROM Reports WHERE id=?",(rid,)).fetchone() or ("","")
+            deleted=[]
+            for fid in fids:
+                f=by_id[fid]
+                deleted.append({"id":fid,"finding":_finding_payload(f),"index":order.index(fid)})
+                _recycle_bin.put_entry_cur(cur,TYPE_REPORT_FINDING,f["title"] or "Untitled finding",{"finding":_finding_payload(f),"report_id":rid,"report_uid":rep[0],"report_title":rep[1]},source=rep[1] or "Report",entity_key=f["uid"])
+                cur.execute("DELETE FROM ReportFindings WHERE id=?",(fid,))
+                cur.execute("DELETE FROM ReportFindingTargets WHERE finding_id=?",(fid,))
+            _renumber(cur,"ReportFindings",rid,[x for x in order if x not in fids])
+            _touch(cur,rid,now)
+            deleted.sort(key=lambda d:d["index"])
+            return {"findings":_load_findings(cur,rid),"before":{},"deleted":deleted,"changed":len(fids),"count":len(fids)}
+        add=_bulk_uids(cur,rid,patch["targets_add"]) if "targets_add" in patch else []
+        remove=_bulk_uids(cur,rid,patch["targets_remove"]) if "targets_remove" in patch else []
+        before={}
+        for fid in fids:
+            f=by_id[fid]
+            new={}
+            if "status" in patch:new["status"]=_status(patch["status"],strict=True)
+            if "severity" in patch:new["severity"]=_sev(patch["severity"],strict=True)
+            if any(k in patch for k in ("tags","tags_add","tags_remove")):new["tags"]=_bulk_tags(f["tags"],patch)
+            if add or remove:new["targets"]=_bulk_targets(f["targets"],add,remove)
+            changed={k:v for k,v in new.items() if not _bulk_same(f[k],v)}
+            if not changed:continue
+            before[str(fid)]={k:f[k] for k in changed}
+            _bulk_write(cur,f,changed,now)
+        if before:_touch(cur,rid,now)
+        return {"findings":_load_findings(cur,rid),"before":before,"deleted":[],"changed":len(before),"count":len(fids)}
+def _bulk_same(a,b):return _dump(a)==_dump(b)
+def findings_bulk_revert(report_id,changes):
+    if not isinstance(changes,dict):raise ValueError("Nothing to undo.")
+    update=changes.get("update") if isinstance(changes.get("update"),dict) else {}
+    restore=[r for r in changes.get("restore") if isinstance(r,dict) and isinstance(r.get("finding"),dict)] if isinstance(changes.get("restore"),list) else []
+    if not update and not restore:raise ValueError("Nothing to undo.")
+    now=_now()
+    with _db() as con:
+        cur=con.cursor()
+        rid=_require_report(cur,report_id)
+        fids=_bulk_ids(cur,rid,list(update.keys())) if update else []
+        for fid in fids:
+            patch=update.get(str(fid)) if str(fid) in update else update.get(fid)
+            if not isinstance(patch,dict):raise ValueError("Invalid undo data.")
+            bad=[k for k in patch if k not in _BULK_REVERT_KEYS]
+            if bad:raise ValueError("Invalid undo data.")
+            new=dict(patch)
+            if "status" in new:new["status"]=_status(new["status"],strict=True)
+            if "severity" in new:new["severity"]=_sev(new["severity"],strict=True)
+            if "targets" in new:
+                if not isinstance(new["targets"],list):raise ValueError("Invalid undo data.")
+                _bulk_uids(cur,rid,[t for t in new["targets"]])
+            _bulk_write(cur,_finding_by_id(cur,fid),new,now)
+        restored=[];remap={}
+        if restore:
+            order=[int(r[0]) for r in cur.execute("SELECT id FROM ReportFindings WHERE report_id=? ORDER BY position,id",(rid,)).fetchall()]
+            for item in sorted(restore,key=lambda r:_int(r.get("index",0),"Invalid undo data.")):
+                src=item["finding"]
+                f=_apply_finding_patch(_finding_blank(),src,creating=True,strict=False)
+                uid=_s(src.get("uid"))
+                if not _UID_RX.match(uid) or cur.execute("SELECT 1 FROM ReportFindings WHERE uid=?",(uid,)).fetchone():uid=""
+                fid=_insert_finding(cur,rid,f,len(order),now,uid=uid,created_at=_s(src.get("created_at")))
+                if src.get("targets"):_set_finding_targets(cur,fid,rid,src["targets"])
+                at=max(0,min(len(order),_int(item.get("index",len(order)),"Invalid undo data.")))
+                order.insert(at,fid)
+                restored.append(fid)
+                try:old_id=int(item.get("id"))
+                except (TypeError,ValueError):old_id=None
+                if old_id is not None:remap[str(old_id)]=fid
+            _renumber(cur,"ReportFindings",rid,order)
+        _touch(cur,rid,now)
+        return {"findings":_load_findings(cur,rid),"restored":restored,"map":remap,"changed":len(fids)+len(restored)}
 # ---- targets / profiles (engagements)
 def _profile_list():
     try:return [{"id":_s(p.get("id")),"name":_s(p.get("name")) or "Profile","active":bool(p.get("active"))} for p in _profiles.list_profiles() if isinstance(p,dict) and _s(p.get("id"))]
