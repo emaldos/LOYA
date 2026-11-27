@@ -1,0 +1,80 @@
+name: dependency-scan
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  push:
+    paths:
+      - Requirements.json
+      - "UI/vendor/**"
+      - Docs/SBOM.json
+      - Docs/ACCEPTED-RISKS.json
+      - tools/sbom.py
+      - tools/vuln_scan.py
+      - tools/ci_install.py
+      - .github/workflows/dependency-scan.yml
+  pull_request:
+    paths:
+      - Requirements.json
+      - "UI/vendor/**"
+      - Docs/SBOM.json
+      - Docs/ACCEPTED-RISKS.json
+      - tools/sbom.py
+      - tools/vuln_scan.py
+      - tools/ci_install.py
+      - .github/workflows/dependency-scan.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dependency-scan-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PYTHONIOENCODING: utf-8
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+jobs:
+  scan-windows:
+    name: SBOM and OSV scan (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Keep LF on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Python packages from Requirements.json
+        run: |
+          python -m pip install --upgrade pip
+          python tools/ci_install.py
+      - name: The committed SBOM still covers Requirements.json, UI/vendor and the bundled data
+        run: python tools/sbom.py --check
+      - name: Rebuild the SBOM from this install
+        run: python tools/sbom.py --output "$env:RUNNER_TEMP/sbom.json"
+      - name: Scan the rebuilt SBOM (fails on an untriaged high or critical advisory)
+        run: python tools/vuln_scan.py --sbom "$env:RUNNER_TEMP/sbom.json"
+      - name: Scan the committed SBOM
+        run: python tools/vuln_scan.py --sbom Docs/SBOM.json
+  scan-linux:
+    name: SBOM and OSV scan (ubuntu-latest, venv with system site packages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Keep LF on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Distro Python
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-venv python3-pip
+      - name: Venv with system site packages, like RunNote.py builds on Linux
+        run: |
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/venv/bin/python" tools/ci_install.py
+      - name: The committed SBOM still covers Requirements.json, UI/vendor and the bundled data
+        run: '"$RUNNER_TEMP/venv/bin/python" tools/sbom.py --check'
+      - name: Rebuild the SBOM from this install
+        run: '"$RUNNER_TEMP/venv/bin/python" tools/sbom.py --output "$RUNNER_TEMP/sbom.json"'
+      - name: Scan the rebuilt SBOM (fails on an untriaged high or critical advisory)
+        run: '"$RUNNER_TEMP/venv/bin/python" tools/vuln_scan.py --sbom "$RUNNER_TEMP/sbom.json"'
