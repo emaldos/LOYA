@@ -12,6 +12,10 @@ class LootAPI:
     def get(self,loot_id):return _loot_svc.get(loot_id)
     def reveal(self,loot_id):return _loot_svc.reveal(loot_id)
     def add(self,fields):return _loot_svc.add(fields)
+    def add_detected(self,items,target_id="",command=""):
+        from Cores.Services import terminal_service as _terminal_svc
+        command=" ".join(_terminal_svc.redact_secrets(str(command or ""))[0].split())
+        return _loot_svc.add_many(items,target_id,("Terminal: "+command if command else "Terminal")[:_loot_svc.SOURCE_MAX])
     def update(self,loot_id,patch):return _loot_svc.update(loot_id,patch)
     def set_verified(self,loot_id,verified=True):return _loot_svc.set_verified(loot_id,verified)
     def delete(self,loot_id):return _loot_svc.delete(loot_id)
