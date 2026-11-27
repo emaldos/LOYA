@@ -9,6 +9,7 @@ tgtState.tab=tab
 document.querySelectorAll(".tgt-tab").forEach((t)=>{const on=t.dataset.tab===tab;t.classList.toggle("active",on);t.setAttribute("aria-selected",on?"true":"false")})
 document.querySelectorAll(".tgt-panel").forEach((p)=>p.classList.toggle("active",p.dataset.tabPanel===tab))
 tgtCloseToolsMenu()
+if(tab==="loot"&&typeof tgtLootShown==="function")tgtLootShown()
 }
 // T11/T12 (ORIG Target.py _render_targets): search the name and the values, list sorted by name.
 function tgtFilterTargets(){
@@ -36,7 +37,7 @@ return TGT_ENGAGEMENT_STATUSES.map((s)=>`<option value="${s.value}"${s.value===c
 }
 // ---- Pure helpers (tests/js/targets_page.js loads this block on its own) ----
 // Same rule as the title-bar badge (live-target-badge.js): these keys hold secrets, so the form masks them.
-const TGT_SECRET_RX=/pass|secret|token|hash|key|cred|cookie|session|private|otp|pin/i
+const TGT_SECRET_RX=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer/i
 function tgtIsSecretKey(key){return TGT_SECRET_RX.test(String(key||""))}
 const TGT_IPV4_RX=/^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(\/([12]?\d|3[0-2]))?$/
 function tgtKeyKind(key){
@@ -309,6 +310,8 @@ pop.innerHTML=`<header class="tgt-form-head"><div class="tgt-form-head-icon"><i 
 </div>
 <footer class="tgt-form-foot"><span class="tgt-form-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd> save<span class="tgt-form-sep">&middot;</span><kbd>Esc</kbd> close</span><div class="tgt-popover-actions"><button type="button" id="tgtFormCancel">Cancel</button><button type="button" class="tgt-popover-confirm" id="tgtFormSave">${isEdit?"Save Changes":"Create Target"}</button></div></footer>`
 openModal(pop,{onBeforeClose:()=>tgtFormConfirmDiscard(pop),onEscape:()=>tgtFormOnEscape(pop)})
+if(isEdit&&typeof tgtImpServicesSection==="function"){const services=tgtImpServicesSection(target);if(services)pop.querySelector(".tgt-form-body").appendChild(services)}
+if(isEdit&&typeof tgtLootFormSection==="function")pop.querySelector(".tgt-form-body").appendChild(tgtLootFormSection(target))
 const nameInput=pop.querySelector("#tgtFieldName")
 if(isEdit){
 nameInput.value=target.name
@@ -817,6 +820,8 @@ return fetch("../pages/targets.html").then((r)=>r.text()).then((html)=>{
 document.querySelector('.page[data-page="targets"]').innerHTML=html
 document.querySelectorAll(".tgt-tab").forEach((t)=>t.addEventListener("click",()=>tgtSwitchTab(t.dataset.tab)))
 document.getElementById("tgtNewBtn").addEventListener("click",()=>tgtOpenTargetForm(null))
+document.getElementById("tgtImportBtn").addEventListener("click",()=>tgtImpOpen(null))
+tgtImpBindPageDrop(document.querySelector(".tgt-page"))
 document.getElementById("tgtProfileBtn").addEventListener("click",tgtOpenProfilesMenu)
 tgtSyncProfileBtnLabel()
 tgtBindSearch("tgtSearchInput","targetSearch",tgtRenderTargets)
@@ -847,7 +852,7 @@ const d=e.detail||{}
 if(d.page!=="targets"){tgtCloseToolsMenu();return}
 if(d.first)return
 tgtSyncProfileBtnLabel()
-tgtRefreshAll().catch((err)=>console.error("targets refresh failed",err))
+tgtRefreshAll().then(()=>{if(tgtState.tab==="loot"&&typeof tgtLootShown==="function")return tgtLootShown()}).catch((err)=>console.error("targets refresh failed",err))
 })
 function tgtFormNotesSection(pop,target){
 const body=pop.querySelector(".tgt-form-body")

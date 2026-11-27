@@ -1,0 +1,6 @@
+# Nmap 7.94 scan initiated Sat Nov 28 10:00:00 2026 as: nmap -sV -oG scan.gnmap 198.51.100.0/24
+Host: 198.51.100.7 (db01.example.com)	Status: Up
+Host: 198.51.100.7 (db01.example.com)	Ports: 3306/open/tcp//mysql//MySQL 8.0.35/, 22/open/tcp//ssh//OpenSSH 9.6/, 8080/closed/tcp//http-proxy///	Ignored State: closed (997)
+Host: 198.51.100.8 ()	Status: Up
+Host: 198.51.100.8 ()	Ports: 53/open/udp//domain///
+# Nmap done at Sat Nov 28 10:00:30 2026 -- 256 IP addresses (2 hosts up) scanned in 30.00 seconds

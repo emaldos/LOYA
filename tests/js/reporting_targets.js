@@ -14,9 +14,11 @@ const link=(over)=>Object.assign({uid:"u1",target_id:"t1",profile_id:"default",p
 
 // ---- the protected-key rule (must be the server's) ----
 const py=read("Cores","Services","reports_service.py")
-const pyRx=/_TARGET_SECRET_KEY_RE=re\.compile\(r"([^"]+)",re\.I\)/.exec(py)
-check("the secret-key rule is the same expression as the server's",!!pyRx&&pyRx[1]===T.SECRET_KEY_RX.source&&T.SECRET_KEY_RX.flags==="i",pyRx&&pyRx[1])
-check("the exporter and the findings editor use that rule too",read("Cores","Services","report_export.py").indexOf('_SECRET_KEY_RX=re.compile(r"'+T.SECRET_KEY_RX.source+'",re.I)')>=0&&read("UI","js","pages","reporting_findings.js").indexOf("const SECRET_KEY_RX=/"+T.SECRET_KEY_RX.source+"/i")>=0)
+const shared=read("Cores","secret_keys.py")
+const fragments=(name)=>{const m=new RegExp("^"+name+"=\\(([^)]*)\\)","m").exec(shared);return m?m[1].split(",").map((s)=>s.trim().replace(/^"|"$/g,"")).filter(Boolean):null}
+const identity=fragments("SECRET_KEY_FRAGMENTS")&&fragments("IDENTITY_KEY_FRAGMENTS")?fragments("SECRET_KEY_FRAGMENTS").concat(fragments("IDENTITY_KEY_FRAGMENTS")).join("|"):null
+check("the secret-key rule is the same expression as the server's",!!identity&&identity===T.SECRET_KEY_RX.source&&T.SECRET_KEY_RX.flags==="i"&&/_TARGET_SECRET_KEY_RE=_secret_keys\.IDENTITY_KEY_RX/.test(py)&&/IDENTITY_KEY_RX=re\.compile\(IDENTITY_KEY_PATTERN,re\.I\)/.test(shared),identity)
+check("the exporter and the findings editor use that rule too",/_SECRET_KEY_RX=_secret_keys\.IDENTITY_KEY_RX/.test(read("Cores","Services","report_export.py"))&&read("UI","js","pages","reporting_findings.js").indexOf("const SECRET_KEY_RX=/"+T.SECRET_KEY_RX.source+"/i")>=0)
 ;["Password","pass","PWD","API Token","NTLM Hash","SSH Key","Credentials","Cookie","Session","Private","OTP","PIN","Username","Login","Client Secret"].forEach((k)=>check("protected: "+k,T.isSecretKey(k)))
 ;["IPv4","IPv6","Domain","URL","Hostname","Port","FQDN","CIDR","Wordlist","OS","Notes",""].forEach((k)=>check("not protected: "+(k||"(empty)"),!T.isSecretKey(k)))
 check("publicValues drops protected and empty values",eq(T.publicValues({IPv4:"10.0.0.5",Password:"x",Username:"u",Port:" ",Domain:null}),{IPv4:"10.0.0.5"}))

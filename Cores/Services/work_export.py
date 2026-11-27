@@ -84,6 +84,7 @@ CLASSIFICATION = {
     "db:TerminalJobs": {"class": MACHINE, "note": "running and finished terminal jobs"},
     "db:CommandRuns": {"class": MACHINE, "note": "run log with target snapshots"},
     "db:RecycleBin": {"class": MACHINE, "note": "deleted items of this install"},
+    "db:TargetLoot": {"class": MACHINE, "note": "collected credentials stay on this install"},
     "file:Note_LOYA_V1.key": {"class": MACHINE, "note": "PIN-wrapped data key"},
     "file:settings.json": {"class": MACHINE, "note": "whole file: PIN data, API key hints, paths, shells, window geometry"},
     "file:security_audit.jsonl": {"class": MACHINE},

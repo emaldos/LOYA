@@ -1,0 +1,30 @@
+.tgt-table-loot td{vertical-align:top}
+.tgt-table-loot .tgt-w-pick{width:34px}
+.tgt-table-loot .tgt-w-kind{width:96px}
+.tgt-table-loot .tgt-w-verified{width:112px}
+.tgt-loot-filter{height:34px;box-sizing:border-box;padding:0 10px;border-radius:10px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--text);font-size:12px;max-width:200px}
+.tgt-loot-none{color:var(--text-dim)}
+.tgt-loot-user{font-family:var(--font-mono);font-size:12px;word-break:break-all}
+.tgt-loot-kind{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--glass-border);font-size:10.5px;font-weight:700;color:var(--text);white-space:nowrap}
+.tgt-loot-kind-password,.tgt-loot-kind-key{border-color:var(--danger);color:var(--danger)}
+.tgt-loot-kind-hash,.tgt-loot-kind-token{border-color:var(--accent-a);color:var(--accent-a)}
+.tgt-loot-secret{display:flex;align-items:center;gap:4px;min-width:0}
+.tgt-loot-secret code{flex:0 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:11.5px;color:var(--text-dim);-webkit-user-select:text;user-select:text}
+.tgt-loot-secret.is-shown code{color:var(--text);white-space:normal;word-break:break-all}
+.tgt-loot-secret .tgt-vbtn .icon{width:12px;height:12px}
+.tgt-loot-hash{margin-top:3px;font-size:10.5px;color:var(--text-dim)}
+.tgt-loot-source{font-size:11.5px;color:var(--text);word-break:break-word}
+.tgt-loot-note{margin-top:3px;font-size:10.5px;color:var(--text-dim)}
+.tgt-loot-verified{padding:3px 10px;border-radius:999px;border:1px solid var(--glass-border);background:transparent;color:var(--text-dim);font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.tgt-loot-verified.on{border-color:var(--accent-a);background:var(--accent-a-soft);color:var(--text)}
+button.tgt-merge-btn:disabled{opacity:0.5;cursor:default}
+.tgt-popover.tgt-loot-form{width:min(620px,calc(94vw*var(--ui-vu)))}
+.tgt-loot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.tgt-loot-form select{width:100%;box-sizing:border-box;padding:7px 10px;border-radius:8px;background:var(--glass-bg);border:1px solid var(--glass-border);color:var(--text);font-size:12px}
+.tgt-loot-guess{font-size:10.5px;color:var(--text-dim);min-height:14px}
+.tgt-loot-mini{display:flex;flex-direction:column;gap:5px}
+.tgt-loot-mini-row{display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:8px;background:var(--glass-bg);border:1px solid var(--glass-border);font-size:11.5px;min-width:0}
+.tgt-loot-mini-row code{font-family:var(--font-mono);color:var(--text-dim)}
+.tgt-loot-mini-row .tgt-loot-hash{margin:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tgt-loot-sec .tgt-form-sec-head{display:flex;align-items:center;gap:12px}
+@media (max-width:640px){.tgt-loot-grid{grid-template-columns:1fr}}

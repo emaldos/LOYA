@@ -3,11 +3,13 @@
 <div class="tgt-tabs" role="tablist" aria-label="Targets page views">
 <button type="button" class="tgt-tab active" data-tab="targets" role="tab"><i class="icon icon-target"></i><span>Targets</span></button>
 <button type="button" class="tgt-tab" data-tab="elements" role="tab"><i class="icon icon-list"></i><span>Set Elements</span></button>
+<button type="button" class="tgt-tab" data-tab="loot" role="tab"><i class="icon icon-key"></i><span>Loot</span></button>
 </div>
 <div class="tgt-toolbar tgt-panel active" data-tab-panel="targets">
 <button type="button" class="tgt-profile-btn" id="tgtProfileBtn" title="Switch, create or delete target profiles"><i class="icon icon-folder"></i><span class="tgt-profile-lbl">Profile</span><span class="tgt-profile-name" id="tgtProfileBtnLabel">Default</span><i class="icon icon-arrow-down tgt-caret"></i></button>
 <div class="tgt-search"><i class="icon icon-search"></i><input type="text" id="tgtSearchInput" placeholder="Search names and values..." autocomplete="off" spellcheck="false" aria-label="Search targets"><button type="button" class="tgt-search-clear hidden" data-clear="tgtSearchInput" title="Clear search"><i class="icon icon-close"></i></button></div>
 <span class="tgt-count" id="tgtCount"></span>
+<button type="button" class="tgt-merge-btn" id="tgtImportBtn" title="Import nmap, masscan, nuclei or ffuf output (or drop the file on this page)"><i class="icon icon-flow-scan"></i><span>Import scan</span></button>
 <button type="button" class="tgt-new-btn" id="tgtNewBtn"><i class="icon icon-add"></i><span>Add Target</span></button>
 </div>
 <div class="tgt-toolbar tgt-panel" data-tab-panel="elements">
@@ -20,6 +22,18 @@
 <div class="tgt-actions">
 <button type="button" class="tgt-merge-btn tgt-tools-btn" id="keyToolsBtn" aria-haspopup="menu"><i class="icon icon-settings"></i><span>Tools</span><i class="icon icon-arrow-down tgt-caret"></i></button>
 <button type="button" class="tgt-new-btn" id="keyAddBtn"><i class="icon icon-add"></i><span>Add Element</span></button>
+</div>
+</div>
+<div class="tgt-toolbar tgt-panel" data-tab-panel="loot">
+<div class="tgt-search"><i class="icon icon-search"></i><input type="text" id="lootSearchInput" placeholder="Search users, sources, notes..." autocomplete="off" spellcheck="false" aria-label="Search loot"><button type="button" class="tgt-search-clear hidden" data-clear="lootSearchInput" title="Clear search"><i class="icon icon-close"></i></button></div>
+<select id="lootKindFilter" class="tgt-loot-filter" aria-label="Filter by kind"></select>
+<select id="lootTargetFilter" class="tgt-loot-filter" aria-label="Filter by target"></select>
+<button type="button" class="tgt-chip" id="lootVerifiedFilter" aria-pressed="false" title="Only credentials marked as verified">Verified</button>
+<span class="tgt-count" id="lootCount"></span>
+<div class="tgt-actions">
+<button type="button" class="tgt-merge-btn" id="lootReportBtn" disabled title="Add the selected credentials to a report as credential callouts"><i class="icon icon-report"></i><span>Add to report</span></button>
+<button type="button" class="tgt-merge-btn" id="lootExportBtn" title="Export the listed loot to CSV"><i class="icon icon-save"></i><span>Export CSV</span></button>
+<button type="button" class="tgt-new-btn" id="lootAddBtn"><i class="icon icon-add"></i><span>Add Loot</span></button>
 </div>
 </div>
 </div>
@@ -38,5 +52,13 @@
 <tbody id="keysTableBody"></tbody>
 </table>
 <div class="tgt-empty hidden" id="keysEmptyMsg"></div>
+</div>
+<div class="tgt-table-wrap glass-panel tgt-panel" data-tab-panel="loot">
+<table class="tgt-table tgt-table-loot">
+<colgroup><col class="tgt-w-pick"><col><col class="tgt-w-kind"><col><col><col><col class="tgt-w-verified"><col class="tgt-w-actions"></colgroup>
+<thead><tr><th></th><th>Target</th><th>Kind</th><th>Username</th><th>Secret</th><th>Source</th><th>Status</th><th class="tgt-th-actions">Actions</th></tr></thead>
+<tbody id="lootTableBody"></tbody>
+</table>
+<div class="tgt-empty hidden" id="lootEmptyMsg"></div>
 </div>
 </div>

@@ -939,7 +939,8 @@ def _profile_targets(pid):
     return out
 # Target values also hold passwords, user names, ports and wordlist paths; only addresses belong in a client-facing scope list (same rule as rpgIsScopeValue in reporting.js).
 _SCOPE_VALUE_RES=(re.compile(r"^https?://[^/\s]+\S*$",re.I),re.compile(r"^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?(-\d{1,3})?$"),re.compile(r"^[0-9a-f]*:[0-9a-f:]*:[0-9a-f:.]*(/\d{1,3})?$",re.I),re.compile(r"^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$",re.I))
-_SCOPE_SECRET_KEY_RE=re.compile(r"pass|pwd|secret|token|hash|cred|cookie|key|user|login",re.I)
+from Cores import secret_keys as _secret_keys
+_SCOPE_SECRET_KEY_RE=_secret_keys.IDENTITY_KEY_RX
 def _is_scope_value(key,v):
     return not _SCOPE_SECRET_KEY_RE.search(str(key)) and any(rx.match(v) for rx in _SCOPE_VALUE_RES)
 def _target_scope_line(t):
@@ -965,7 +966,7 @@ def sources(profile_id=None):
     return {"profiles":profiles,"targets":targets,"notes":notes,"profile_id":pid}
 # ---- report scope from Targets (optional): links hold a snapshot of the target, so a report does not change when the target does
 # Keys that name a credential or an account. Their values are never copied into a report unless the user allows that key on that link.
-_TARGET_SECRET_KEY_RE=re.compile(r"pass|pwd|secret|token|hash|key|cred|cookie|session|private|otp|pin|user|login",re.I)
+_TARGET_SECRET_KEY_RE=_secret_keys.IDENTITY_KEY_RX
 _ENGAGEMENT_STATUSES=("not_started","in_progress","compromised","reported")
 _LINK_MAX=500
 _RT_COLS="uid,target_id,profile_id,name,snapshot,allowed_secret_keys,position,linked_at,updated_at"

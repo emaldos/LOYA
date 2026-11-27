@@ -203,7 +203,7 @@ if(/^[0-9a-f]*:[0-9a-f:]*:[0-9a-f:.]*(\/\d{1,3})?$/i.test(v))return true
 return /^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(v)
 }
 function rpgTargetScopeLine(t){
-const vals=rpgCleanList(Object.keys(t.values||{}).filter((k)=>!/pass|pwd|secret|token|hash|cred|cookie|key|user|login/i.test(k)).map((k)=>t.values[k])).filter(rpgIsScopeValue)
+const vals=rpgCleanList(Object.keys(t.values||{}).filter((k)=>!/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer|user|login/i.test(k)).map((k)=>t.values[k])).filter(rpgIsScopeValue)
 const name=String(t.name||"").trim()
 if(!vals.length)return name
 if(vals.length===1&&vals[0]===name)return name
