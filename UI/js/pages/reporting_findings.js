@@ -12,7 +12,8 @@ const RICH_FIELDS=[
 ]
 // Same rule as ReportTargets.SECRET_KEY_RX / reports_service._TARGET_SECRET_KEY_RE (kept here so the filter never depends on load order).
 const SECRET_KEY_RX=/pass|pwd|secret|token|hash|key|cred|cookie|session|private|otp|pin|user|login/i
-const CONTENT_KEYS=["title","severity","cvss_vector","cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","cves"]
+const CONTENT_KEYS=["title","severity","cvss_vector","cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","cves","attack"]
+const ATTACK_ID_RX=/^T\d{4}(?:\.\d{3})?$/
 let current=null
 function call(method,args){return bridgeCall("reports."+method,args||[])}
 function oops(fallback){return (err)=>{RW.toast(RW.errText(err,fallback),true)}}
@@ -1328,6 +1329,95 @@ function evidenceTitle(uid){
 if(!evTitleCache[uid])evTitleCache[uid]=bridgeCall("evidence.get",[uid]).then((ev)=>ev?{title:RC.evidenceCaption(ev),kind:ev.kind||"",asset:(ev.meta&&ev.meta.asset_uid)||""}:null).catch(()=>{delete evTitleCache[uid];return null})
 return evTitleCache[uid]
 }
+function attackLabel(t){return t.id+(t.name?" "+(t.parent&&t.name.indexOf(t.parent)!==0?t.parent+": ":"")+t.name:"")}
+function attackField(f){
+const id=f.id
+const field=el("div","rpt-field rpt-attack-field")
+field.appendChild(el("span","rpt-field-label","ATT&CK techniques"))
+const chips=el("div","rpt-attack-chips")
+field.appendChild(chips)
+const box=el("div","rpt-attack-search")
+const input=el("input","rpt-input")
+input.type="text"
+input.spellcheck=false
+input.placeholder="Search techniques, for example T1110.003 or password spraying"
+input.setAttribute("aria-label","Search ATT&CK techniques")
+const results=el("div","rpt-attack-results hidden")
+results.setAttribute("role","listbox")
+const note=el("div","rpt-attack-note hidden")
+box.appendChild(input)
+box.appendChild(results)
+field.appendChild(box)
+field.appendChild(note)
+let timer=null,seq=0
+function current(){return arr(f.attack).filter((t)=>t&&ATTACK_ID_RX.test(String(t.id||"")))}
+function write(list){
+patch(id,{attack:list})
+render()
+}
+function add(t){
+if(current().some((x)=>x.id===t.id))return
+write(current().concat([{id:t.id,name:t.name||"",tactics:arr(t.tactics),url:t.url||""}]))
+input.value=""
+results.classList.add("hidden")
+}
+function render(){
+chips.innerHTML=""
+current().forEach((t)=>{
+const chip=el("span","rpt-chip rpt-attack-chip")
+const text=el("span","rpt-chip-text",attackLabel(t))
+text.title=attackLabel(t)+(arr(t.tactics).length?" ("+t.tactics.join(", ")+")":"")
+chip.appendChild(text)
+const x=el("button","rpt-chip-x")
+x.type="button"
+x.title="Remove "+t.id+" from this finding"
+x.setAttribute("aria-label","Remove "+t.id)
+x.innerHTML='<i class="icon icon-close"></i>'
+x.addEventListener("click",()=>write(current().filter((c)=>c.id!==t.id)))
+chip.appendChild(x)
+chips.appendChild(chip)
+})
+if(!current().length)chips.appendChild(el("span","rpt-muted","None yet"))
+}
+function showResults(res){
+results.innerHTML=""
+const list=arr(res&&res.results)
+if(res&&res.available===false){
+note.textContent="The offline ATT&CK technique list is not installed. Type a technique ID such as T1110.003 and press Enter to add it."
+note.classList.remove("hidden")
+}else note.classList.add("hidden")
+list.forEach((t)=>{
+const b=el("button","rpt-attack-result")
+b.type="button"
+b.setAttribute("role","option")
+b.appendChild(el("span","rpt-attack-id",t.id))
+b.appendChild(el("span","rpt-attack-name",(t.parent?t.parent+": ":"")+t.name))
+if(arr(t.tactics).length)b.appendChild(el("span","rpt-attack-tactics",t.tactics.join(", ")))
+b.addEventListener("click",()=>add(t))
+results.appendChild(b)
+})
+if(!list.length&&input.value.trim()&&!(res&&res.available===false))results.appendChild(el("div","rpt-attack-empty","No technique matches."))
+results.classList.toggle("hidden",!results.children.length)
+}
+function lookup(){
+const q=input.value.trim()
+if(!q){results.classList.add("hidden");return}
+const mine=++seq
+call("attack_search",[q,12]).then((res)=>{if(mine===seq)showResults(res)}).catch((err)=>{if(mine===seq){note.textContent=RW.errText(err,"The technique list could not be searched.");note.classList.remove("hidden")}})
+}
+input.addEventListener("input",()=>{if(timer)clearTimeout(timer);timer=setTimeout(lookup,150)})
+input.addEventListener("keydown",(e)=>{
+if(e.key==="Escape"){results.classList.add("hidden");return}
+if(e.key!=="Enter")return
+e.preventDefault()
+const typed=input.value.trim().toUpperCase()
+const first=results.querySelector(".rpt-attack-result")
+if(ATTACK_ID_RX.test(typed))add({id:typed,name:"",tactics:[],url:""})
+else if(first)first.click()
+})
+render()
+return field
+}
 function buildEditor(f){
 const id=f.id
 ed.id=id
@@ -1410,6 +1500,7 @@ cveRow.appendChild(cveAdd)
 ed.renderCves()
 cls.appendChild(cveField)
 }
+cls.appendChild(attackField(f))
 scroll.appendChild(cls)
 E.severity.addEventListener("change",()=>{patch(id,{severity:E.severity.value});syncEditorDerived()})
 E.status.addEventListener("change",()=>{patch(id,{status:E.status.value});syncEditorDerived()})

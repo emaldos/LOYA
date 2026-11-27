@@ -1,0 +1,18 @@
+{
+ "type": "bundle",
+ "id": "bundle--00000000-0000-4000-8000-000000000000",
+ "x_loya_note": "TEST FIXTURE ONLY. A hand-written miniature in the shape of MITRE's STIX bundle for tests/test_reports_attack.py. It is not ATT&CK data; the real index is built from MITRE's bundle by tools/build_attack_index.py.",
+ "objects": [
+  {"type": "x-mitre-collection", "id": "x-mitre-collection--00000000-0000-4000-8000-000000000001", "name": "Fixture ATT&CK", "x_mitre_version": "0.1", "modified": "2026-01-01T00:00:00.000Z"},
+  {"type": "x-mitre-matrix", "id": "x-mitre-matrix--00000000-0000-4000-8000-000000000002", "name": "Fixture matrix", "tactic_refs": ["x-mitre-tactic--00000000-0000-4000-8000-000000000010", "x-mitre-tactic--00000000-0000-4000-8000-000000000011"]},
+  {"type": "x-mitre-tactic", "id": "x-mitre-tactic--00000000-0000-4000-8000-000000000010", "name": "Initial Access", "x_mitre_shortname": "initial-access"},
+  {"type": "x-mitre-tactic", "id": "x-mitre-tactic--00000000-0000-4000-8000-000000000011", "name": "Credential Access", "x_mitre_shortname": "credential-access"},
+  {"type": "attack-pattern", "id": "attack-pattern--00000000-0000-4000-8000-000000000020", "name": "Brute Force", "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "credential-access"}], "external_references": [{"source_name": "mitre-attack", "external_id": "T1110", "url": "https://attack.mitre.org/techniques/T1110"}]},
+  {"type": "attack-pattern", "id": "attack-pattern--00000000-0000-4000-8000-000000000021", "name": "Password   Spraying", "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "credential-access"}], "external_references": [{"source_name": "capec", "external_id": "CAPEC-565"}, {"source_name": "mitre-attack", "external_id": "T1110.003", "url": "https://attack.mitre.org/techniques/T1110/003"}]},
+  {"type": "attack-pattern", "id": "attack-pattern--00000000-0000-4000-8000-000000000022", "name": "Valid Accounts", "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "credential-access"}, {"kill_chain_name": "mitre-attack", "phase_name": "initial-access"}, {"kill_chain_name": "other-chain", "phase_name": "ignored"}], "external_references": [{"source_name": "mitre-attack", "external_id": "T1078", "url": "http://example.invalid/not-mitre"}]},
+  {"type": "attack-pattern", "id": "attack-pattern--00000000-0000-4000-8000-000000000023", "name": "Revoked technique", "revoked": true, "external_references": [{"source_name": "mitre-attack", "external_id": "T1900"}]},
+  {"type": "attack-pattern", "id": "attack-pattern--00000000-0000-4000-8000-000000000024", "name": "Deprecated technique", "x_mitre_deprecated": true, "external_references": [{"source_name": "mitre-attack", "external_id": "T1901"}]},
+  {"type": "attack-pattern", "id": "attack-pattern--00000000-0000-4000-8000-000000000025", "name": "No ATT&CK id", "external_references": [{"source_name": "mitre-attack", "external_id": "TA0001"}]},
+  {"type": "course-of-action", "id": "course-of-action--00000000-0000-4000-8000-000000000026", "name": "Not a technique", "external_references": [{"source_name": "mitre-attack", "external_id": "M1036"}]}
+ ]
+}

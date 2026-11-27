@@ -1,0 +1,18 @@
+const fs=require("fs")
+const path=require("path")
+const ROOT=path.resolve(__dirname,"..","..")
+let passed=0,failed=0
+function check(name,cond,detail){if(cond){passed++;return}failed++;console.log("  FAIL  "+name+(detail?"  ->  "+detail:""))}
+const source=fs.readFileSync(path.join(ROOT,"UI","js","pages","reporting_findings.js"),"utf8")
+const css=fs.readFileSync(path.join(ROOT,"UI","css","pages","reporting_findings.css"),"utf8")
+const rx=new Function(/const ATTACK_ID_RX=(\/[^\n]+\/)\n/.exec(source)[1].replace(/^/,"return "))()
+;["T1110","T1110.003","T1078"].forEach((id)=>check("technique id accepted "+id,rx.test(id)))
+;["T111","T1110.3","TA0001","t1110","T1110.003x","CVE-2024-1234"].forEach((id)=>check("technique id refused "+id,!rx.test(id)))
+check("attack is a content key so duplicate and save to library keep it",/const CONTENT_KEYS=\[[^\]]*"attack"\]/.test(source))
+check("the editor shows the technique picker",/cls\.appendChild\(attackField\(f\)\)/.test(source))
+check("search goes through the bridge",/call\("attack_search",\[q,12\]\)/.test(source)&&!/pywebview/.test(source))
+check("a missing technique list is explained",/The offline ATT&CK technique list is not installed/.test(source))
+check("chips are patched as one attack list",/patch\(id,\{attack:list\}\)/.test(source))
+check("picker styles exist on one line each",/^\.rpt-attack-results\{[^\n]+\}$/m.test(css)&&/^\.rpt-attack-chip\{[^\n]+\}$/m.test(css))
+console.log("reporting_attack: "+passed+" passed, "+failed+" failed")
+process.exit(failed?1:0)
