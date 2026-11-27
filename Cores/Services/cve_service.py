@@ -853,6 +853,27 @@ def _fetch_epss(ids):
         status,body,_h=_request("epss",_q(ENDPOINTS["epss"],{"cve":",".join(chunk),"limit":len(chunk)}).replace("%2C",","))
         if status==200:out.update(parse_epss(_json(body,"epss")))
     return out
+def epss_for(cve_ids):
+    ids=[];seen=set()
+    for v in cve_ids if isinstance(cve_ids,(list,tuple)) else []:
+        try:cid=norm_id(v)
+        except CveError:continue
+        if cid not in seen:seen.add(cid);ids.append(cid)
+    if not ids:raise CveError("None of these findings lists a CVE, so there is no EPSS score to look up.","bad_id")
+    if len(ids)>EPSS_BATCH*EPSS_MAX_BATCHES:raise CveError(f"At most {EPSS_BATCH*EPSS_MAX_BATCHES} CVEs can be looked up at once.","too_many")
+    s=_require_network()
+    if not s["sources"]["epss"]:raise CveError("The FIRST EPSS source is turned off in Settings > CVE Intel.","disabled")
+    scores=_fetch_epss(ids)
+    with _db() as con:
+        cur=con.cursor()
+        for cid,e in scores.items():
+            r=cur.execute("SELECT data FROM CveRecords WHERE cve_id=?",(cid,)).fetchone()
+            if not r:continue
+            d=json.loads(r[0]);d["epss"]=e
+            if "FIRST EPSS" not in d.get("sources",[]):d.setdefault("sources",[]).append("FIRST EPSS")
+            cur.execute("UPDATE CveRecords SET data=?,epss=? WHERE cve_id=?",(json.dumps(d,ensure_ascii=False),e["score"],cid))
+        con.commit()
+    return {"scores":scores,"requested":len(ids),"found":len(scores),"fetched_at":_now_iso()}
 def _sync_kev(cur,force=False,days_back=7):
     """Download the KEV catalog when it changed. Returns (new ids, first_load)."""
     last=_num(_meta_get(cur,"kev_checked","0")) or 0

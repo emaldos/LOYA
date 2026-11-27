@@ -52,6 +52,19 @@ return dl
 function scoreText(f){
 return typeof f.cvss_score==="number"&&isFinite(f.cvss_score)?f.cvss_score.toFixed(1):""
 }
+function findingEpss(f){
+let best=null
+arr(f&&f.cves).forEach((c)=>{const v=c&&c.epss;if(typeof v==="number"&&isFinite(v)&&v>=0&&v<=1&&(best===null||v>best))best=v})
+return best
+}
+function epssText(v){return v===null?"":(v*100>=10?(v*100).toFixed(1):(v*100).toFixed(2))+"%"}
+function epssMatches(f,filter){
+if(!filter)return true
+const v=findingEpss(f)
+if(filter==="none")return v===null
+return v!==null&&v>=Number(filter)
+}
+const EPSS_TITLE="Highest EPSS score of the finding's CVEs: the probability of exploitation in the next 30 days"
 function pickContent(src){
 const out={}
 CONTENT_KEYS.forEach((k)=>{if(src&&src[k]!==undefined&&src[k]!==null)out[k]=clone(src[k])})
@@ -628,8 +641,8 @@ RW.modal({title:"Fill the finding from "+entry.id,bodyEl:wrap,wide:true,classNam
 function mount(host,ctx){
 ctx=ctx||{}
 const reportId=ctx.reportId
-const st={findings:[],selectedId:null,sevFilter:{},statusFilter:"",query:"",pending:{},timers:{},chains:{},inflight:0,failed:false,alive:true}
-const ed={id:null,riches:{},cvss:null,els:{},renderCves:null}
+const st={findings:[],selectedId:null,sevFilter:{},statusFilter:"",epssFilter:"",query:"",pending:{},timers:{},chains:{},inflight:0,failed:false,alive:true}
+const ed={id:null,riches:{},cvss:null,els:{},renderCves:null,renderEpss:null}
 const root=el("div","rpt-fw")
 const listPane=el("div","rpt-fw-list rpt-pane")
 const editPane=el("div","rpt-fw-edit rpt-pane")
@@ -657,15 +670,16 @@ if(!T||!arr(f.targets).length)return []
 const links=arr(report().targets)
 return T.normFindingTargets(f.targets,links).map((t)=>T.affectedLabel(links.find((l)=>l.uid===t.uid),t.keys))
 }
-function filtersActive(){return !!(st.query.trim()||st.statusFilter||Object.keys(st.sevFilter).some((k)=>st.sevFilter[k]))}
+function filtersActive(){return !!(st.query.trim()||st.statusFilter||st.epssFilter||Object.keys(st.sevFilter).some((k)=>st.sevFilter[k]))}
 function visible(){
 const q=st.query.trim().toLowerCase()
 const sevOn=Object.keys(st.sevFilter).filter((k)=>st.sevFilter[k])
 return st.findings.filter((f)=>{
 if(sevOn.length&&sevOn.indexOf(f.severity)<0)return false
 if(st.statusFilter&&f.status!==st.statusFilter)return false
+if(!epssMatches(f,st.epssFilter))return false
 if(!q)return true
-return [f.title,f.cwe,f.owasp,arr(f.tags).join(" "),arr(f.cves).map((c)=>c.id).join(" "),arr(f.affected).map((a)=>(a.name||"")+" "+(a.value||"")).join(" "),linkedLabels(f).join(" ")].join(" ").toLowerCase().indexOf(q)>=0
+return [f.title,f.cwe,f.owasp,arr(f.tags).join(" "),arr(f.cves).map((c)=>c.id).join(" "),arr(f.attack).map((t)=>(t.id||"")+" "+(t.name||"")).join(" "),arr(f.affected).map((a)=>(a.name||"")+" "+(a.value||"")).join(" "),linkedLabels(f).join(" ")].join(" ").toLowerCase().indexOf(q)>=0
 })
 }
 
@@ -766,8 +780,13 @@ tools.appendChild(searchWrap)
 const status=selectEl([["","Any status"]].concat(RC.STATUSES.map((s)=>[s.id,s.label])),"","rpt-select-small")
 status.title="Filter by status"
 tools.appendChild(status)
+const epss=selectEl([["","Any EPSS"],["0.1","EPSS 10% or more"],["0.5","EPSS 50% or more"],["none","No EPSS score"]],"","rpt-select-small")
+epss.title="Filter by the highest EPSS score of the CVEs"
+tools.appendChild(epss)
 const sort=textBtn("Sort","rpt-btn-small","Reorder the findings in the report")
 tools.appendChild(sort)
+const epssRefresh=textBtn("Refresh EPSS","rpt-btn-small","Look up the current EPSS scores of the CVEs on every finding (uses CVE Intel online lookups)")
+tools.appendChild(epssRefresh)
 listPane.appendChild(tools)
 const chips=el("div","rpt-fw-sevs")
 listPane.appendChild(chips)
@@ -785,11 +804,14 @@ lib.addEventListener("click",()=>openLibrary({title:"Add from the finding librar
 notes.addEventListener("click",importFromNotes)
 search.addEventListener("input",()=>{st.query=search.value;renderList()})
 status.addEventListener("change",()=>{st.statusFilter=status.value;renderList()})
+epss.addEventListener("change",()=>{st.epssFilter=epss.value;renderList()})
+epssRefresh.addEventListener("click",()=>refreshEpss(null,epssRefresh))
 sort.addEventListener("click",(e)=>{
 const r=sort.getBoundingClientRect()
 openContextMenu([
 {label:"Sort by severity",fn:()=>sortBy("severity")},
 {label:"Sort by CVSS score",fn:()=>sortBy("cvss")},
+{label:"Sort by EPSS",fn:()=>sortBy("epss")},
 {label:"Sort by title",fn:()=>sortBy("title")},
 {label:"Sort by status",fn:()=>sortBy("status")}
 ],r.left,r.bottom+4)
@@ -834,7 +856,7 @@ line1.appendChild(el("span","rpt-fi-num",number(f.id)))
 line1.appendChild(el("span","rpt-fi-title",f.title||"Untitled finding"))
 main.appendChild(line1)
 const line2=el("div","rpt-fi-meta")
-line2.innerHTML=RW.severityBadge(f.severity)+(scoreText(f)?`<span class="rpt-score" title="${esc(CV?CV.findingCvssLabel(f):"CVSS")} base score">${scoreText(f)}</span>`:"")+RW.statusBadge(f.status)+(arr(f.cves).length?`<span class="rpt-lib-cat rpt-fi-cve" title="${esc(arr(f.cves).map((c)=>c.id).join(", "))}">${esc(arr(f.cves)[0].id)}${f.cves.length>1?" +"+(f.cves.length-1):""}</span>`:"")
+line2.innerHTML=RW.severityBadge(f.severity)+(scoreText(f)?`<span class="rpt-score" title="${esc(CV?CV.findingCvssLabel(f):"CVSS")} base score">${scoreText(f)}</span>`:"")+RW.statusBadge(f.status)+(arr(f.cves).length?`<span class="rpt-lib-cat rpt-fi-cve" title="${esc(arr(f.cves).map((c)=>c.id).join(", "))}">${esc(arr(f.cves)[0].id)}${f.cves.length>1?" +"+(f.cves.length-1):""}</span>`:"")+(findingEpss(f)!==null?`<span class="rpt-lib-cat rpt-fi-epss" title="${esc(EPSS_TITLE)}">EPSS ${epssText(findingEpss(f))}</span>`:"")
 main.appendChild(line2)
 row.appendChild(main)
 const menu=iconBtn("dots-vertical","Finding actions","rpt-fi-menu")
@@ -926,6 +948,19 @@ syncEditorDerived()
 if(keepFocus){const r=lp.rows.querySelector('.rpt-fi[data-id="'+item.id+'"]');if(r)r.focus()}
 notify()
 call("findings_reorder",[reportId,st.findings.map((f)=>f.id)]).catch(oops("The new order could not be saved."))
+}
+function refreshEpss(ids,button){
+if(button)button.disabled=true
+return flush().then(()=>call("findings_epss_refresh",[reportId,ids])).then((res)=>{
+if(button)button.disabled=false
+const fresh={}
+arr(res&&res.findings).forEach((x)=>{fresh[x.id]=x})
+st.findings.forEach((f)=>{const x=fresh[f.id];if(x&&!st.pending[f.id]){f.cves=x.cves;f.epss=x.epss}})
+renderList()
+if(ed.renderCves)ed.renderCves()
+notify()
+RW.toast(res&&res.found?"EPSS updated: "+res.found+" of "+res.requested+" CVEs scored, "+res.updated+" finding"+(res.updated===1?"":"s")+" changed.":"FIRST EPSS has no score for these CVEs yet.")
+}).catch((err)=>{if(button)button.disabled=false;oops("The EPSS scores could not be refreshed.")(err)})
 }
 function sortBy(mode){
 flush().then(()=>call("findings_sort",[reportId,mode])).then((list)=>{
@@ -1182,6 +1217,7 @@ ed.riches={}
 ed.cvss=null
 ed.els={}
 ed.renderCves=null
+ed.renderEpss=null
 editPane.innerHTML=""
 }
 function selectFinding(id){
@@ -1471,6 +1507,19 @@ const cveField=el("div","rpt-field rpt-cve-field")
 cveField.appendChild(el("span","rpt-field-label","CVEs"))
 const cveRow=el("div","rpt-cve-chips")
 cveField.appendChild(cveRow)
+const epssLine=el("div","rpt-epss-line")
+cveField.appendChild(epssLine)
+ed.renderEpss=()=>{
+epssLine.innerHTML=""
+const v=findingEpss(f)
+const text=el("span",v===null?"rpt-muted":"rpt-epss-value",v===null?(arr(f.cves).length?"No EPSS score yet":"EPSS needs a CVE on the finding"):"Highest EPSS: "+epssText(v))
+text.title=EPSS_TITLE
+epssLine.appendChild(text)
+const b=textBtn("Refresh EPSS","rpt-btn-small","Look up the current EPSS scores of this finding's CVEs (uses CVE Intel online lookups)")
+b.disabled=!arr(f.cves).length
+b.addEventListener("click",()=>refreshEpss([id],b))
+epssLine.appendChild(b)
+}
 const cveAdd=textBtn("Add CVE\u2026","rpt-btn-small","Pick a CVE from CVE Intel or enter one by hand; you choose what it fills in","add")
 cveAdd.addEventListener("click",()=>addCveTo(id))
 ed.renderCves=()=>{
@@ -1496,6 +1545,7 @@ chip.appendChild(x)
 cveRow.appendChild(chip)
 })
 cveRow.appendChild(cveAdd)
+if(ed.renderEpss)ed.renderEpss()
 }
 ed.renderCves()
 cls.appendChild(cveField)

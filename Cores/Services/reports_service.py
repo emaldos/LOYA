@@ -733,7 +733,14 @@ def _finding_dict(r):
         if k in data and type(data[k])==type(f[k]):f[k]=data[k]
     f.update({"id":int(r[0]),"report_id":int(r[1]),"uid":r[2] or "","position":int(r[3] or 0),"title":r[4] or "","severity":_sev(r[5],strict=False),"cvss_vector":r[6] or "","cvss_score":(float(r[7]) if r[7] is not None else None),"status":_status(r[8],strict=False),"created_at":r[10] or "","updated_at":r[11] or ""})
     f["targets"]=[]
+    f["epss"]=finding_epss(f)
     return f
+def finding_epss(finding):
+    best=None
+    for c in finding.get("cves") or [] if isinstance(finding,dict) else []:
+        v=c.get("epss") if isinstance(c,dict) else None
+        if isinstance(v,(int,float)) and not isinstance(v,bool) and 0<=v<=1 and (best is None or v>best):best=float(v)
+    return best
 def _score(v):
     try:
         if v is None or v=="" or isinstance(v,bool):return None
@@ -911,6 +918,7 @@ def sort_findings(report_id,by="severity"):
         "cvss":lambda f:(-(f["cvss_score"] if f["cvss_score"] is not None else -1),_SEV_RANK[f["severity"]],f["title"].lower()),
         "title":lambda f:(f["title"].lower(),_SEV_RANK[f["severity"]]),
         "status":lambda f:(_STATUS_RANK[f["status"]],_SEV_RANK[f["severity"]],-(f["cvss_score"] or 0),f["title"].lower()),
+        "epss":lambda f:(-(f["epss"] if f["epss"] is not None else -1),_SEV_RANK[f["severity"]],-(f["cvss_score"] or 0),f["title"].lower()),
     }
     if by not in keys:raise ValueError("Unknown sort order.")
     now=_now()
@@ -921,6 +929,32 @@ def sort_findings(report_id,by="severity"):
         _renumber(cur,"ReportFindings",rid,[f["id"] for f in items])
         _touch(cur,rid,now)
         return _load_findings(cur,rid)
+def refresh_epss(report_id,finding_ids=None):
+    from Cores.Services import cve_service as _cve
+    with _db() as con:
+        cur=con.cursor()
+        rid=_require_report(cur,report_id)
+        findings=_load_findings(cur,rid)
+    wanted=None if finding_ids is None else {_int(x,"Finding not found.") for x in (finding_ids if isinstance(finding_ids,(list,tuple)) else [])}
+    chosen=[f for f in findings if wanted is None or f["id"] in wanted]
+    ids=[c["id"] for f in chosen for c in f["cves"]]
+    result=_cve.epss_for(ids)
+    scores=result["scores"]
+    now=_now();updated=0
+    with _db() as con:
+        cur=con.cursor()
+        for f in chosen:
+            current=_finding_by_id(cur,f["id"])
+            changed=False
+            for c in current["cves"]:
+                e=scores.get(c["id"])
+                if e and c.get("epss")!=e["score"]:c["epss"]=e["score"];changed=True
+            if not changed:continue
+            current["cves"]=_norm_cves(current["cves"])
+            cur.execute("UPDATE ReportFindings SET data=?,updated_at=? WHERE id=?",(_finding_data(current),now,current["id"]))
+            updated+=1
+        if updated:_touch(cur,rid,now)
+        return {"findings":_load_findings(cur,rid),"updated":updated,"requested":result["requested"],"found":result["found"],"fetched_at":result["fetched_at"]}
 # ---- targets / profiles (engagements)
 def _profile_list():
     try:return [{"id":_s(p.get("id")),"name":_s(p.get("name")) or "Profile","active":bool(p.get("active"))} for p in _profiles.list_profiles() if isinstance(p,dict) and _s(p.get("id"))]
