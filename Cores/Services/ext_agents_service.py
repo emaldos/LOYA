@@ -19,6 +19,7 @@ from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
 from Cores.Services import ai_service as _ai
 from Cores.Services import ai_element_rules as _element_rules
 from Cores import doc_store as _doc_store
+from Cores.hidden_process import console_python,hidden_process_flags
 PROVIDERS=("claude","codex")
 PROVIDER_LABELS={"claude":"Claude Agent","codex":"OpenAI Codex"}
 PROVIDER_VENDORS={"claude":"Anthropic","codex":"OpenAI"}
@@ -458,7 +459,7 @@ def install_runtime(provider):
     _audit("ext_agent_install",f"installing {CLAUDE_SDK_PACKAGE}=={CLAUDE_SDK_VERSION} (consented)",True)
     def run():
         try:
-            r=subprocess.run([sys.executable,"-m","pip","install","--disable-pip-version-check",f"{CLAUDE_SDK_PACKAGE}=={CLAUDE_SDK_VERSION}"],capture_output=True,text=True,timeout=1800,env=child_env({}),**_popen_flags(new_group=False))
+            r=subprocess.run([console_python(),"-m","pip","install","--disable-pip-version-check",f"{CLAUDE_SDK_PACKAGE}=={CLAUDE_SDK_VERSION}"],capture_output=True,text=True,timeout=1800,env=child_env({}),**_popen_flags(new_group=False))
             ok=r.returncode==0 and sdk_version()==CLAUDE_SDK_VERSION
             tail=_redact((r.stderr or r.stdout or "")[-600:])
             with _install_lock:_install.update(state="done" if ok else "failed",message=("Installed." if ok else "Install failed: "+tail))
@@ -509,10 +510,7 @@ def child_env(extra,passthrough_prefixes=()):
     env.update({k:str(v) for k,v in (extra or {}).items() if v is not None})
     return env
 def _popen_flags(new_group=True):
-    if os.name=="nt":
-        flags=0x08000000  # CREATE_NO_WINDOW
-        if new_group:flags|=0x00000200  # CREATE_NEW_PROCESS_GROUP
-        return {"creationflags":flags}
+    if os.name=="nt":return {"creationflags":hidden_process_flags(new_group)}
     return {"start_new_session":True} if new_group else {}
 def kill_tree(proc,grace=3.0):
     """Terminate a child and everything it started. POSIX: the child leads its own session/process group. Windows: taskkill /T."""
@@ -770,7 +768,7 @@ def _preflight(provider,session_id):
     return cfg
 # Overridable in tests: the argv that starts each provider's child process.
 def claude_runner_argv():
-    return [sys.executable,"-I",os.path.join(os.path.dirname(os.path.abspath(__file__)),"ext_agent_claude_runner.py")]
+    return [console_python(),"-I",os.path.join(os.path.dirname(os.path.abspath(__file__)),"ext_agent_claude_runner.py")]
 def codex_argv(cfg,workspace_dir,mcp_url,resume_id):
     argv=[codex_path(),"exec","--json","--skip-git-repo-check","--ignore-user-config","-C",workspace_dir,"-s",cfg.get("sandbox","read-only"),
           "-c",'approval_policy="never"',
