@@ -1276,6 +1276,103 @@ def clear_batch_output(job_key=None):
             for record in _batch_outputs.values():_drop_spill(record)
             _batch_outputs.clear()
     return True
+_TERMINAL_CHAIN_PREFIX="chain"
+_CLOSED_SKIP_REASON="LOYA was closed before this step"
+def _running_job_rows():
+    con=_job_con()
+    try:
+        return con.execute("SELECT job_key,session_id,label,command,state,started_at,chain_id,chain_name,runner_pid FROM TerminalJobs WHERE state IN ('running','pending') ORDER BY id ASC").fetchall()
+    finally:
+        con.close()
+def _chain_step_count(chain_id):
+    con=_job_con()
+    try:
+        total,done=con.execute("SELECT COUNT(*),SUM(CASE WHEN state IN ('running','pending') THEN 0 ELSE 1 END) FROM TerminalJobs WHERE chain_id=?",(str(chain_id),)).fetchone()
+    finally:
+        con.close()
+    return int(total or 0),int(done or 0)
+def _session_detail(session_id):
+    with _lock:sess=_sessions.get(session_id)
+    if sess is None:return "closed tab"
+    return str(getattr(sess,"label","") or getattr(sess,"shell_id","") or "terminal tab")
+def _iso_from_epoch(value):
+    try:return datetime.fromtimestamp(float(value),timezone.utc).isoformat()
+    except (TypeError,ValueError,OSError):return ""
+def _flow_tasks():
+    engine=sys.modules.get("Cores.Services.flow_engine")
+    if engine is None:return []
+    try:runs=engine.active_runs()
+    except Exception:return []
+    return [{"id":"flow:"+str(run.get("run_id")),"name":str(run.get("name") or "Chain diagram"),"kind":"flow","started":str(run.get("started_at") or ""),"can_keep":False,"target":str(run.get("target") or ""),"detail":"","keep_note":"Chain diagrams run inside LOYA and stop when it closes"} for run in runs if run.get("run_id")]
+def _agent_tasks():
+    agents=sys.modules.get("Cores.Services.ext_agents_service")
+    if agents is None:return []
+    try:runs=agents.active_runs()
+    except Exception:return []
+    labels=getattr(agents,"PROVIDER_LABELS",{})
+    return [{"id":"agent:"+str(run.get("id")),"name":str(labels.get(run.get("provider"),run.get("provider") or "External agent")),"kind":"agent","started":_iso_from_epoch(run.get("started")),"can_keep":False,"target":"","detail":"","keep_note":"External agents run inside LOYA and stop when it closes"} for run in runs if run.get("id")]
+def running_tasks():
+    tasks=[]
+    chains={}
+    for key,session_id,label,command,state,started,chain_id,chain_name,runner_pid in _running_job_rows():
+        session_id=str(session_id or "")
+        if chain_id:
+            if not str(chain_id).startswith(_TERMINAL_CHAIN_PREFIX):continue
+            group=chains.setdefault(str(chain_id),{"name":chain_name or label or _job_label(command),"started":started,"alive":False,"running":False})
+            if state=="running":
+                group["running"]=True
+                group["alive"]=group["alive"] or (bool(runner_pid) and pid_alive(runner_pid))
+            continue
+        name=label or _job_label(command)
+        if session_id.startswith("batch:"):
+            alive=bool(runner_pid) and pid_alive(runner_pid)
+            note="" if alive else ("This job runs inside LOYA while encryption at rest is on" if not detached_jobs_enabled() else "This job has not started yet")
+            tasks.append({"id":"job:"+key,"name":name,"kind":"batch","started":started or "","can_keep":alive,"target":"","detail":"" if alive else "not started" if detached_jobs_enabled() else "","keep_note":note})
+        elif _is_tab_session(session_id):
+            tasks.append({"id":"job:"+key,"name":name,"kind":"terminal","started":started or "","can_keep":False,"target":"","detail":_session_detail(session_id),"keep_note":"Commands in a terminal tab stop when LOYA closes"})
+    for chain_id,group in chains.items():
+        total,done=_chain_step_count(chain_id)
+        step=min(total,done+1) if total else 0
+        tasks.append({"id":"chain:"+chain_id,"name":group["name"],"kind":"chain","started":group["started"] or "","can_keep":group["alive"],"target":"","detail":"step "+str(step)+" of "+str(total),"keep_note":"" if group["alive"] else "This chain runs inside LOYA while encryption at rest is on"})
+    return tasks+_flow_tasks()+_agent_tasks()
+def _stop_task(task):
+    kind,_,ref=task["id"].partition(":")
+    if kind=="job" and task["kind"]=="batch":return cancel_batch_job(ref) or True
+    if kind=="job":
+        mark_job(ref,"killed")
+        return True
+    if kind=="chain":return cancel_chain(ref)
+    if kind=="flow":
+        engine=sys.modules.get("Cores.Services.flow_engine")
+        run=engine.get_run(ref) if engine else None
+        return bool(run and run.stop("LOYA was closed"))
+    if kind=="agent":
+        agents=sys.modules.get("Cores.Services.ext_agents_service")
+        return bool(agents and agents.stop_run(ref,"LOYA was closed"))
+    return False
+def _keep_task(task):
+    kind,_,ref=task["id"].partition(":")
+    if kind=="chain":
+        with _batch_lock:_cancelled_chains.add(ref)
+        status=chain_status(ref) or {"steps":[]}
+        _chain_skip([step["job_key"] for step in status["steps"] if step["state"]=="pending"],_CLOSED_SKIP_REASON)
+def apply_close_decisions(keep=None,stop=None):
+    stop_ids={str(i) for i in stop or []}
+    kept=[];stopped=[]
+    for task in running_tasks():
+        if task["can_keep"] and task["id"] not in stop_ids:
+            _keep_task(task)
+            kept.append(task["id"])
+            continue
+        try:_stop_task(task)
+        except Exception:pass
+        stopped.append(task["id"])
+    try:
+        from Cores.Services import security_service as _security
+        _security.log_audit_event("close_with_tasks","Closed with "+str(len(kept))+" task(s) kept running and "+str(len(stopped))+" stopped",True)
+    except Exception:
+        pass
+    return {"kept":kept,"stopped":stopped}
 _AI_REQUEST_LIMIT=50
 _AI_DESTRUCTIVE_PATTERNS=[
     re.compile(r"\brm\s+(-[a-z]*\s+)*-[a-z]*[rf]",re.I),
