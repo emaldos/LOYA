@@ -139,6 +139,17 @@ class ToolsTest(Base):
         self.assertIn("targets",app.ui_events)
         ai.set_permission_levels({"targets_edit":"deny"})
         self.assertIn("Deny",fails("targets_import_scan",text=xml))
+    def test_loot_tools_mask_secrets(self):
+        self.seed()
+        added=call("loot_add",secret="Administrator:500:aad3b435b51404eeaad3b435b51404ee:8846f7eaee8fb117ad06bdd830b7586c:::",target_id=self.target_id,source="secretsdump")
+        self.assertEqual(("hash","Administrator",1000,app.MASK),(added["item"]["kind"],added["item"]["username"],added["item"]["hashcat_mode"],added["item"]["secret"]))
+        listed=call("loot_list",target_id=self.target_id)
+        self.assertEqual(1,listed["total"]);self.assertNotIn("8846f7eaee8fb117ad06bdd830b7586c",json.dumps(listed))
+        self.assertIn("Deny",fails("loot_list",reveal=True))
+        ai.set_permission_levels({"targets_secrets":"allow"})
+        self.assertIn("8846f7eaee8fb117ad06bdd830b7586c",json.dumps(call("loot_list",reveal=True)))
+        ai.set_permission_levels({"targets_edit":"deny"})
+        self.assertIn("Deny",fails("loot_add",secret="x"))
     def test_report_tools(self):
         self.seed()
         rid=self.report_id

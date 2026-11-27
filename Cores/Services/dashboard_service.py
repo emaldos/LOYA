@@ -436,7 +436,8 @@ def _key_order():
 # The dashboard's live-target picker searches by name and by values (IP, domain...). Values under secret-looking keys
 # are never shown as a hint nor made searchable, so credentials stay off the dashboard.
 _IDENT_KEY_RX=re.compile(r"ip|host|domain|url|fqdn|dns|addr|cidr|subnet",re.I)
-_SECRET_KEY_RX=re.compile(r"pass|secret|token|hash|key|cred|cookie|session|private|otp|pin",re.I)
+from Cores import secret_keys as _secret_keys
+_SECRET_KEY_RX=_secret_keys.SECRET_KEY_RX
 def _target_search_fields(t,order):
     vals=[(str(k),str(v).strip()) for k,v in (t.get("values") or {}).items() if str(v or "").strip() and not _SECRET_KEY_RX.search(str(k))]
     vals.sort(key=lambda kv:(order.get(kv[0].lower(),65535),kv[0].lower()))

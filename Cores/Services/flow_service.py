@@ -548,7 +548,8 @@ def prefs_set(values):
         ai_service._write_settings(data)
     return merged
 # ---- AI (MCP) entry points; the permission gate itself lives in mcp_server._check -------------------------------------
-_SECRET_KEY_RX=re.compile(r"pass|pwd|secret|token|hash|ntlm|cookie|cred|api[ _-]?key|private[ _-]?key|ssh[ _-]?key|session[ _-]?(id|key)|bearer",re.I)   # as mcp_app_tools
+from Cores import secret_keys as _secret_keys
+_SECRET_KEY_RX=_secret_keys.SECRET_KEY_RX
 _JSON_PAIR_RX=re.compile(r'("([^"\\]{1,80})"\s*:\s*)"((?:[^"\\]|\\.){1,4000})"')
 _HIDDEN="[hidden]"
 def _secret_key(name):

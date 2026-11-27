@@ -11,7 +11,8 @@ TYPE_TARGET="target"
 TYPE_REPORT="report"
 TYPE_REPORT_FINDING="report_finding"
 TYPE_REPORT_EVIDENCE="report_evidence"
-TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence"}
+TYPE_LOOT="loot"
+TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot"}
 def _norm(v):return str(v or "").strip()
 def _utc_now():return datetime.now(timezone.utc)
 def _iso(dt):return dt.astimezone(timezone.utc).isoformat()
@@ -221,6 +222,9 @@ def restore_entry(entry_id,dbp=None):
             elif entity_type==TYPE_REPORT_EVIDENCE:
                 from Cores.Services import evidence_service as _evidence_svc
                 _evidence_svc.restore_entry(payload,cur)
+            elif entity_type==TYPE_LOOT:
+                from Cores.Services import loot_service as _loot_svc
+                _loot_svc.restore_from_bin(cur,payload)
             else:return False,"Unsupported Recycle Bin item."
             cur.execute("DELETE FROM RecycleBin WHERE id=?",(int(entry_id),))
             con.commit()

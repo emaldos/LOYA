@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
-DB_SCHEMA_VERSION=18
+DB_SCHEMA_VERSION=19
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -262,6 +262,15 @@ def _create_storage_tables(cur):
     for sql in _STORAGE_TABLES:
         try:cur.execute(sql)
         except Exception:pass
+_LOOT_TABLES=(
+    "CREATE TABLE IF NOT EXISTS TargetLoot(id INTEGER PRIMARY KEY AUTOINCREMENT,profile_id TEXT NOT NULL,target_id TEXT NOT NULL DEFAULT '',kind TEXT NOT NULL,username TEXT NOT NULL DEFAULT '',secret TEXT NOT NULL DEFAULT '',hash_type TEXT NOT NULL DEFAULT '',hashcat_mode INTEGER,source TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',verified INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS idx_target_loot_target ON TargetLoot(profile_id,target_id)",
+    "CREATE INDEX IF NOT EXISTS idx_target_loot_kind ON TargetLoot(profile_id,kind)",
+)
+def _create_loot_tables(cur):
+    for sql in _LOOT_TABLES:
+        try:cur.execute(sql)
+        except Exception:pass
 def apply_migrations(con):
     try:
         cur=con.cursor()
@@ -505,6 +514,10 @@ def apply_migrations(con):
         _create_storage_tables(cur)
         _record_migration(cur,18,now)
         ver=18
+    if ver<19:
+        _create_loot_tables(cur)
+        _record_migration(cur,19,now)
+        ver=19
     # Writing user_version rewrites the DB header (new mtime) even when unchanged; Mini and the targets cache poll that mtime.
     if start_ver!=DB_SCHEMA_VERSION:
         try:
@@ -530,6 +543,7 @@ def ensure_schema(con):
     _create_reporting_tables(cur)
     _create_chain_graph_tables(cur)
     _create_storage_tables(cur)
+    _create_loot_tables(cur)
     apply_migrations(con)
     try:
         con.commit()
