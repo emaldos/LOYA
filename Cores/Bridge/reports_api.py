@@ -44,6 +44,7 @@ class ReportsAPI:
     def version_create(self,report_id,label=""):return _svc.version_create(report_id,label)
     def version_restore(self,report_id,version_id):return _svc.version_restore(report_id,version_id)
     def version_delete(self,version_id):return _svc.version_delete(version_id)
+    def version_compare(self,report_id,left,right):return _svc.version_compare(report_id,left,right)
     def cvss_calc(self,vector):return _svc.cvss_calc(vector)
     def sanitize(self,text):return _svc.sanitize_html(text)
     def asset_add(self,name,data_b64):return _svc.asset_add(name,data_b64)
