@@ -1,5 +1,6 @@
 """CVSS v3.1 base score calculator (FIRST specification, section 7 and appendix A roundup)."""
 import math,re
+from Cores.Services import cvss4
 _ORDER=("AV","AC","PR","UI","S","C","I","A")
 _W={"AV":{"N":0.85,"A":0.62,"L":0.55,"P":0.2},"AC":{"L":0.77,"H":0.44},"UI":{"N":0.85,"R":0.62},"S":{"U":0,"C":0},"C":{"H":0.56,"L":0.22,"N":0.0},"I":{"H":0.56,"L":0.22,"N":0.0},"A":{"H":0.56,"L":0.22,"N":0.0}}
 _PR={"U":{"N":0.85,"L":0.62,"H":0.27},"C":{"N":0.85,"L":0.68,"H":0.5}}
@@ -26,7 +27,7 @@ def parse(vector):
     if not v:return None,"Vector is empty."
     m=_PREFIX_RX.match(v)
     if m:
-        if m.group(1) not in ("3.1","3.0"):return None,f"Only CVSS v3.x vectors are supported (got {m.group(1)})."
+        if m.group(1) not in ("3.1","3.0"):return None,f"Only CVSS v3.x and 4.0 vectors are supported (got {m.group(1)})."
         v=v[m.end():]
     v=v.strip("/")
     metrics={}
@@ -55,10 +56,11 @@ def score(metrics):
     return roundup(min(1.08*(impact+expl),10)) if changed else roundup(min(impact+expl,10))
 def calc(vector):
     """-> {valid,score,severity,vector (normalised CVSS:3.1/...),error}. Never raises."""
+    if isinstance(vector,str) and cvss4.is_v4(vector):return cvss4.calc(vector)
     try:
         metrics,err=parse(vector)
-        if not metrics:return {"valid":False,"score":None,"severity":"","vector":str(vector or "").strip()[:200],"error":err}
+        if not metrics:return {"valid":False,"score":None,"severity":"","vector":str(vector or "").strip()[:200],"error":err,"version":"3.1"}
         s=score(metrics)
-        return {"valid":True,"score":s,"severity":severity(s),"vector":build(metrics),"error":""}
+        return {"valid":True,"score":s,"severity":severity(s),"vector":build(metrics),"error":"","version":"3.1"}
     except Exception as e:
-        return {"valid":False,"score":None,"severity":"","vector":str(vector or "").strip()[:200],"error":str(e) or "Invalid vector."}
+        return {"valid":False,"score":None,"severity":"","vector":str(vector or "").strip()[:200],"error":str(e) or "Invalid vector.","version":"3.1"}

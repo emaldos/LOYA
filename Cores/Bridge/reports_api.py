@@ -1,6 +1,7 @@
 """Bridge module api.reports - report model, sections, findings, templates, library (see the reporting contract)."""
 from Cores.Services import reports_service as _svc
 from Cores.Services import report_schedule as _schedule
+from Cores.Services import attack_index as _attack
 class ReportsAPI:
     def __init__(self):self._window=None
     def bind(self,window):self._window=window
@@ -28,6 +29,9 @@ class ReportsAPI:
     def finding_delete(self,finding_id):return _svc.delete_finding(finding_id)
     def findings_reorder(self,report_id,ids):return _svc.reorder_findings(report_id,ids)
     def findings_sort(self,report_id,by="severity"):return _svc.sort_findings(report_id,by)
+    def findings_epss_refresh(self,report_id,finding_ids=None):return _svc.refresh_epss(report_id,finding_ids)
+    def findings_bulk(self,report_id,ids,patch):return _svc.findings_bulk(report_id,ids,patch)
+    def findings_bulk_revert(self,report_id,changes):return _svc.findings_bulk_revert(report_id,changes)
     def library_list(self):return _svc.library_list()
     def library_get(self,library_id):return _svc.library_get(library_id)
     def library_save(self,entry):return _svc.library_save(entry)
@@ -44,7 +48,10 @@ class ReportsAPI:
     def version_create(self,report_id,label=""):return _svc.version_create(report_id,label)
     def version_restore(self,report_id,version_id):return _svc.version_restore(report_id,version_id)
     def version_delete(self,version_id):return _svc.version_delete(version_id)
+    def version_compare(self,report_id,left,right):return _svc.version_compare(report_id,left,right)
     def cvss_calc(self,vector):return _svc.cvss_calc(vector)
+    def attack_search(self,query="",limit=30):return _attack.search(query,limit)
+    def attack_status(self):return _attack.status()
     def sanitize(self,text):return _svc.sanitize_html(text)
     def asset_add(self,name,data_b64):return _svc.asset_add(name,data_b64)
     def asset_get(self,uid):return _svc.asset_get(uid)

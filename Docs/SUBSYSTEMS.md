@@ -56,6 +56,7 @@ The as built storage spec is [`Cores/storage_migration_plan.md`](../Cores/storag
 - `report_xlsx.py` never writes formulas. `report_import.py` treats imported files as untrusted and sanitises them. `report_ai.py` shows a preview and asks for consent before sending anything.
 ## CVE Intel
 - `cve_service.py` is the single network choke point: opt in, offline mode and the lock are checked, only fixed HTTPS hosts are allowed, requests are throttled per source and text is sanitised.
+- Reporting's Refresh EPSS calls `cve_service.epss_for`, which only goes through `_request("epss", ...)`, so the same opt in, offline only, lock and throttle rules apply. A finding's EPSS is the highest score of its CVEs.
 - `cve_index.py` keeps the offline index in `Data/cve_index/cve_index.sqlite` with an FTS5 table, unpacked from `Assets/cve/cve-index.sqlite.xz` with a size limit and an atomic swap.
 - `cve_index_updater.py` applies daily deltas from the CVE Program's cvelistV5 for up to 45 days, and downloads the whole index from the latest LOYA release when it is older or missing. Sizes and SHA-256 are checked against GitHub's records.
 - `tools/build_cve_index.py` builds the index for a release: it downloads the cvelistV5 baseline (about 670 MB), refuses builds with fewer than 200,000 records, applies the newest delta, marks CISA KEV entries and compresses the result to about 20 MB. Every release must carry it, both inside the zip and as its own asset.

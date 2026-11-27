@@ -1,7 +1,7 @@
 """Reporting model: reports, sections, findings, versions, templates, findings library, image assets, note import helpers.
 Everything is stored in the app database (see common_db._REPORTING_TABLES) so the at-rest encryption covers it.
 Shapes and names follow the reporting contract; other modules (evidence, export/import) call the service-level functions here."""
-import base64,hashlib,html,io,json,os,re,struct,threading,uuid
+import base64,difflib,hashlib,html,io,json,os,re,struct,threading,uuid
 from contextlib import contextmanager
 from datetime import datetime,timedelta,timezone
 from html.parser import HTMLParser
@@ -11,6 +11,7 @@ from Cores import db_driver as _db_driver
 from Cores import recycle_bin as _recycle_bin
 from Cores import settings_lock as _settings_lock
 from Cores import target_profiles as _profiles
+from Cores.Services import attack_index as _attack
 from Cores.Services import cvss as _cvss
 from Cores.Services import report_templates as _tpl
 from Cores.Services import report_schedule as _schedule
@@ -723,8 +724,8 @@ _FINDING_COLS="id,report_id,uid,position,title,severity,cvss_vector,cvss_score,s
 _RICH_FIELDS=("description","impact","steps","remediation")
 _SOURCE_KINDS=("note","library","autogen","import","")
 def _finding_blank():
-    return {"title":"","severity":"info","cvss_vector":"","cvss_score":None,"status":"open","cwe":"","owasp":"","references":[],"affected":[],"description":"","impact":"","likelihood":"","steps":"","remediation":"","evidence":[],"tags":[],"retest_notes":"","source":{"kind":"","ref":""},"cves":[]}
-_DATA_KEYS=("cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves")
+    return {"title":"","severity":"info","cvss_vector":"","cvss_score":None,"status":"open","cwe":"","owasp":"","references":[],"affected":[],"description":"","impact":"","likelihood":"","steps":"","remediation":"","evidence":[],"tags":[],"retest_notes":"","source":{"kind":"","ref":""},"cves":[],"attack":[]}
+_DATA_KEYS=("cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack")
 def _finding_dict(r):
     f=_finding_blank()
     data=_json_obj(r[9])
@@ -732,7 +733,14 @@ def _finding_dict(r):
         if k in data and type(data[k])==type(f[k]):f[k]=data[k]
     f.update({"id":int(r[0]),"report_id":int(r[1]),"uid":r[2] or "","position":int(r[3] or 0),"title":r[4] or "","severity":_sev(r[5],strict=False),"cvss_vector":r[6] or "","cvss_score":(float(r[7]) if r[7] is not None else None),"status":_status(r[8],strict=False),"created_at":r[10] or "","updated_at":r[11] or ""})
     f["targets"]=[]
+    f["epss"]=finding_epss(f)
     return f
+def finding_epss(finding):
+    best=None
+    for c in finding.get("cves") or [] if isinstance(finding,dict) else []:
+        v=c.get("epss") if isinstance(c,dict) else None
+        if isinstance(v,(int,float)) and not isinstance(v,bool) and 0<=v<=1 and (best is None or v>best):best=float(v)
+    return best
 def _score(v):
     try:
         if v is None or v=="" or isinstance(v,bool):return None
@@ -831,6 +839,7 @@ def _apply_finding_patch(f,patch,creating=False,strict=True):
     if "affected" in patch:f["affected"]=_norm_affected(patch["affected"])
     if "evidence" in patch:f["evidence"]=_norm_evidence(patch["evidence"])
     if "cves" in patch:f["cves"]=_norm_cves(patch["cves"])
+    if "attack" in patch:f["attack"]=_attack.normalize(patch["attack"],strict=strict)
     if "source" in patch:
         s=patch["source"] if isinstance(patch["source"],dict) else {}
         f["source"]={"kind":_s(s.get("kind"),20).lower(),"ref":_s(s.get("ref"),300)}
@@ -909,6 +918,7 @@ def sort_findings(report_id,by="severity"):
         "cvss":lambda f:(-(f["cvss_score"] if f["cvss_score"] is not None else -1),_SEV_RANK[f["severity"]],f["title"].lower()),
         "title":lambda f:(f["title"].lower(),_SEV_RANK[f["severity"]]),
         "status":lambda f:(_STATUS_RANK[f["status"]],_SEV_RANK[f["severity"]],-(f["cvss_score"] or 0),f["title"].lower()),
+        "epss":lambda f:(-(f["epss"] if f["epss"] is not None else -1),_SEV_RANK[f["severity"]],-(f["cvss_score"] or 0),f["title"].lower()),
     }
     if by not in keys:raise ValueError("Unknown sort order.")
     now=_now()
@@ -919,6 +929,160 @@ def sort_findings(report_id,by="severity"):
         _renumber(cur,"ReportFindings",rid,[f["id"] for f in items])
         _touch(cur,rid,now)
         return _load_findings(cur,rid)
+def refresh_epss(report_id,finding_ids=None):
+    from Cores.Services import cve_service as _cve
+    with _db() as con:
+        cur=con.cursor()
+        rid=_require_report(cur,report_id)
+        findings=_load_findings(cur,rid)
+    wanted=None if finding_ids is None else {_int(x,"Finding not found.") for x in (finding_ids if isinstance(finding_ids,(list,tuple)) else [])}
+    chosen=[f for f in findings if wanted is None or f["id"] in wanted]
+    ids=[c["id"] for f in chosen for c in f["cves"]]
+    result=_cve.epss_for(ids)
+    scores=result["scores"]
+    now=_now();updated=0
+    with _db() as con:
+        cur=con.cursor()
+        for f in chosen:
+            current=_finding_by_id(cur,f["id"])
+            changed=False
+            for c in current["cves"]:
+                e=scores.get(c["id"])
+                if e and c.get("epss")!=e["score"]:c["epss"]=e["score"];changed=True
+            if not changed:continue
+            current["cves"]=_norm_cves(current["cves"])
+            cur.execute("UPDATE ReportFindings SET data=?,updated_at=? WHERE id=?",(_finding_data(current),now,current["id"]))
+            updated+=1
+        if updated:_touch(cur,rid,now)
+        return {"findings":_load_findings(cur,rid),"updated":updated,"requested":result["requested"],"found":result["found"],"fetched_at":result["fetched_at"]}
+_BULK_KEYS=("status","severity","tags","tags_add","tags_remove","targets_add","targets_remove","delete")
+_BULK_REVERT_KEYS=("status","severity","tags","targets")
+BULK_MAX=1000
+def _bulk_ids(cur,rid,ids):
+    if not isinstance(ids,(list,tuple)) or not ids:raise ValueError("Select at least one finding.")
+    if len(ids)>BULK_MAX:raise ValueError(f"At most {BULK_MAX} findings can be changed at once.")
+    have={int(r[0]) for r in cur.execute("SELECT id FROM ReportFindings WHERE report_id=?",(rid,)).fetchall()}
+    out=[]
+    for x in ids:
+        fid=_int(x,"Finding not found.")
+        if fid not in have:raise ValueError("A selected finding is not in this report any more. Reload the report and try again.")
+        if fid not in out:out.append(fid)
+    return out
+def _bulk_uids(cur,rid,v):
+    valid={r[0] for r in cur.execute("SELECT uid FROM ReportTargets WHERE report_id=?",(rid,)).fetchall()}
+    out=[]
+    for x in v if isinstance(v,(list,tuple)) else [v]:
+        uid=_s(x.get("uid") if isinstance(x,dict) else x)
+        if uid not in valid:raise ValueError("A chosen target is not linked to this report.")
+        if uid not in out:out.append(uid)
+    return out
+def _bulk_tags(current,patch):
+    tags=_norm_tags(patch["tags"]) if "tags" in patch else list(current)
+    if "tags_add" in patch:
+        have={t.lower() for t in tags}
+        for t in _norm_tags(patch["tags_add"]):
+            if t.lower() not in have:tags.append(t);have.add(t.lower())
+    if "tags_remove" in patch:
+        drop={t.lower() for t in _norm_tags(patch["tags_remove"])}
+        tags=[t for t in tags if t.lower() not in drop]
+    return _norm_tags(tags)
+def _bulk_targets(current,add,remove):
+    links=[{"uid":_s(t.get("uid")),"keys":list(t.get("keys") or [])} for t in current if isinstance(t,dict)]
+    have=[t["uid"] for t in links]
+    for uid in add:
+        if uid not in have:links.append({"uid":uid,"keys":[]});have.append(uid)
+    return [t for t in links if t["uid"] not in remove]
+def _bulk_write(cur,f,new,now):
+    _apply_finding_patch(f,{k:v for k,v in new.items() if k!="targets"})
+    cur.execute("UPDATE ReportFindings SET title=?,severity=?,cvss_vector=?,cvss_score=?,status=?,data=?,updated_at=? WHERE id=?",(f["title"],f["severity"],f["cvss_vector"],f["cvss_score"],f["status"],_finding_data(f),now,f["id"]))
+    if "targets" in new:_set_finding_targets(cur,f["id"],f["report_id"],new["targets"])
+def findings_bulk(report_id,ids,patch):
+    if not isinstance(patch,dict) or not patch:raise ValueError("Choose a change to apply to the selected findings.")
+    unknown=[k for k in patch if k not in _BULK_KEYS]
+    if unknown:raise ValueError(f"\"{_s(unknown[0])[:40]}\" cannot be changed on several findings at once.")
+    delete=patch.get("delete") is True
+    if "delete" in patch and (not delete or len(patch)>1):raise ValueError("Delete cannot be combined with other changes.")
+    if "status" in patch:_status(patch["status"],strict=True)
+    if "severity" in patch:_sev(patch["severity"],strict=True)
+    now=_now()
+    with _db() as con:
+        cur=con.cursor()
+        rid=_require_report(cur,report_id)
+        fids=_bulk_ids(cur,rid,ids)
+        findings=_load_findings(cur,rid)
+        order=[f["id"] for f in findings]
+        by_id={f["id"]:f for f in findings}
+        if delete:
+            rep=cur.execute("SELECT uid,title FROM Reports WHERE id=?",(rid,)).fetchone() or ("","")
+            deleted=[]
+            for fid in fids:
+                f=by_id[fid]
+                deleted.append({"id":fid,"finding":_finding_payload(f),"index":order.index(fid)})
+                _recycle_bin.put_entry_cur(cur,TYPE_REPORT_FINDING,f["title"] or "Untitled finding",{"finding":_finding_payload(f),"report_id":rid,"report_uid":rep[0],"report_title":rep[1]},source=rep[1] or "Report",entity_key=f["uid"])
+                cur.execute("DELETE FROM ReportFindings WHERE id=?",(fid,))
+                cur.execute("DELETE FROM ReportFindingTargets WHERE finding_id=?",(fid,))
+            _renumber(cur,"ReportFindings",rid,[x for x in order if x not in fids])
+            _touch(cur,rid,now)
+            deleted.sort(key=lambda d:d["index"])
+            return {"findings":_load_findings(cur,rid),"before":{},"deleted":deleted,"changed":len(fids),"count":len(fids)}
+        add=_bulk_uids(cur,rid,patch["targets_add"]) if "targets_add" in patch else []
+        remove=_bulk_uids(cur,rid,patch["targets_remove"]) if "targets_remove" in patch else []
+        before={}
+        for fid in fids:
+            f=by_id[fid]
+            new={}
+            if "status" in patch:new["status"]=_status(patch["status"],strict=True)
+            if "severity" in patch:new["severity"]=_sev(patch["severity"],strict=True)
+            if any(k in patch for k in ("tags","tags_add","tags_remove")):new["tags"]=_bulk_tags(f["tags"],patch)
+            if add or remove:new["targets"]=_bulk_targets(f["targets"],add,remove)
+            changed={k:v for k,v in new.items() if not _bulk_same(f[k],v)}
+            if not changed:continue
+            before[str(fid)]={k:f[k] for k in changed}
+            _bulk_write(cur,f,changed,now)
+        if before:_touch(cur,rid,now)
+        return {"findings":_load_findings(cur,rid),"before":before,"deleted":[],"changed":len(before),"count":len(fids)}
+def _bulk_same(a,b):return _dump(a)==_dump(b)
+def findings_bulk_revert(report_id,changes):
+    if not isinstance(changes,dict):raise ValueError("Nothing to undo.")
+    update=changes.get("update") if isinstance(changes.get("update"),dict) else {}
+    restore=[r for r in changes.get("restore") if isinstance(r,dict) and isinstance(r.get("finding"),dict)] if isinstance(changes.get("restore"),list) else []
+    if not update and not restore:raise ValueError("Nothing to undo.")
+    now=_now()
+    with _db() as con:
+        cur=con.cursor()
+        rid=_require_report(cur,report_id)
+        fids=_bulk_ids(cur,rid,list(update.keys())) if update else []
+        for fid in fids:
+            patch=update.get(str(fid)) if str(fid) in update else update.get(fid)
+            if not isinstance(patch,dict):raise ValueError("Invalid undo data.")
+            bad=[k for k in patch if k not in _BULK_REVERT_KEYS]
+            if bad:raise ValueError("Invalid undo data.")
+            new=dict(patch)
+            if "status" in new:new["status"]=_status(new["status"],strict=True)
+            if "severity" in new:new["severity"]=_sev(new["severity"],strict=True)
+            if "targets" in new:
+                if not isinstance(new["targets"],list):raise ValueError("Invalid undo data.")
+                _bulk_uids(cur,rid,[t for t in new["targets"]])
+            _bulk_write(cur,_finding_by_id(cur,fid),new,now)
+        restored=[];remap={}
+        if restore:
+            order=[int(r[0]) for r in cur.execute("SELECT id FROM ReportFindings WHERE report_id=? ORDER BY position,id",(rid,)).fetchall()]
+            for item in sorted(restore,key=lambda r:_int(r.get("index",0),"Invalid undo data.")):
+                src=item["finding"]
+                f=_apply_finding_patch(_finding_blank(),src,creating=True,strict=False)
+                uid=_s(src.get("uid"))
+                if not _UID_RX.match(uid) or cur.execute("SELECT 1 FROM ReportFindings WHERE uid=?",(uid,)).fetchone():uid=""
+                fid=_insert_finding(cur,rid,f,len(order),now,uid=uid,created_at=_s(src.get("created_at")))
+                if src.get("targets"):_set_finding_targets(cur,fid,rid,src["targets"])
+                at=max(0,min(len(order),_int(item.get("index",len(order)),"Invalid undo data.")))
+                order.insert(at,fid)
+                restored.append(fid)
+                try:old_id=int(item.get("id"))
+                except (TypeError,ValueError):old_id=None
+                if old_id is not None:remap[str(old_id)]=fid
+            _renumber(cur,"ReportFindings",rid,order)
+        _touch(cur,rid,now)
+        return {"findings":_load_findings(cur,rid),"restored":restored,"map":remap,"changed":len(fids)+len(restored)}
 # ---- targets / profiles (engagements)
 def _profile_list():
     try:return [{"id":_s(p.get("id")),"name":_s(p.get("name")) or "Profile","active":bool(p.get("active"))} for p in _profiles.list_profiles() if isinstance(p,dict) and _s(p.get("id"))]
@@ -1465,6 +1629,114 @@ def version_delete(version_id):
         if not cur.rowcount:raise ValueError("Version not found.")
     purge_orphan_assets()
     return True
+_COMPARE_META_LABELS={"title":"Title","status":"Status","client":"Client","client_contact":"Client contact","engagement":"Engagement","project_code":"Project code","report_type":"Report type","start_date":"Start date","end_date":"End date","report_date":"Report date","testers":"Testers","scope_in":"In scope","scope_out":"Out of scope","rules_of_engagement":"Rules of engagement","methodology":"Methodology","classification":"Classification","version":"Version","authors":"Authors","reviewers":"Reviewers","distribution":"Distribution"}
+_COMPARE_FINDING_FIELDS=(("title","Title","text"),("severity","Severity","value"),("status","Status","value"),("cvss_vector","CVSS vector","value"),("cvss_score","CVSS score","value"),("cwe","CWE","value"),("owasp","OWASP","value"),("likelihood","Likelihood","value"),
+    ("description","Description","rich"),("impact","Impact","rich"),("steps","Steps to reproduce","rich"),("remediation","Remediation","rich"),("retest_notes","Retest notes","text"),("references","References","list"),("tags","Tags","list"),("affected","Affected assets","list"),
+    ("cves","CVEs","list"),("attack","ATT&CK techniques","list"),("targets","Linked targets","list"),("evidence","Evidence","list"))
+def word_diff(before,after):
+    old_words=_s(before).split();new_words=_s(after).split()
+    segments=[]
+    for op,i1,i2,j1,j2 in difflib.SequenceMatcher(None,old_words,new_words,autojunk=False).get_opcodes():
+        if op=="equal":segments.append({"type":"equal","text":" ".join(new_words[j1:j2])})
+        if op in ("delete","replace"):segments.append({"type":"delete","text":" ".join(old_words[i1:i2])})
+        if op in ("insert","replace"):segments.append({"type":"insert","text":" ".join(new_words[j1:j2])})
+    return segments
+def _compare_side(cur,rid,side):
+    if _s(side).lower()=="current":
+        rep=_load_report(cur,rid)
+        return {"id":"current","label":"Current report","created_at":rep["updated_at"]},_report_snapshot(rep)
+    row=cur.execute("SELECT id,label,snapshot,created_at FROM ReportVersions WHERE id=? AND report_id=?",(_int(side,"Version not found."),rid)).fetchone()
+    if not row:raise ValueError("Version not found.")
+    snap=_json_obj(row[2])
+    if not snap:raise ValueError("This version cannot be read.")
+    return {"id":int(row[0]),"label":row[1] or "Version","created_at":row[3] or ""},snap
+def _compare_text(v):
+    if isinstance(v,(dict,list,tuple)):return _dump(v)
+    return "" if v is None else str(v)
+def _compare_value(field,kind,item,target_names):
+    v=item.get(field)
+    if kind=="rich":return _plain(v if isinstance(v,str) else "")
+    if field=="cvss_score":return "" if v is None or v=="" else f"{float(v):.1f}" if isinstance(v,(int,float)) and not isinstance(v,bool) else _s(v)
+    if kind!="list":return _compare_text(v)
+    rows=[]
+    for x in v if isinstance(v,list) else []:
+        if field=="affected" and isinstance(x,dict):rows.append(" ".join(p for p in (_s(x.get("name")),_s(x.get("value"))) if p))
+        elif field in ("cves","attack") and isinstance(x,dict):rows.append(" ".join(p for p in (_s(x.get("id")),_s(x.get("name"))) if p))
+        elif field=="targets" and isinstance(x,dict):rows.append(target_names.get(_s(x.get("uid"))) or _s(x.get("uid")))
+        elif field=="evidence" and isinstance(x,dict):rows.append(_s(x.get("caption")) or _s(x.get("evidence_uid")) or _s(x.get("asset_uid")))
+        else:rows.append(_compare_text(x))
+    return "\n".join(r for r in rows if r)
+def _compare_match(left,right):
+    pairs=[];used=set();right_by_uid={}
+    for j,item in enumerate(right):
+        uid=_s(item.get("uid"))
+        if uid and uid not in right_by_uid:right_by_uid[uid]=j
+    pending=[]
+    for i,item in enumerate(left):
+        uid=_s(item.get("uid"));j=right_by_uid.get(uid) if uid else None
+        if j is not None and j not in used:pairs.append((i,j));used.add(j)
+        else:pending.append(i)
+    unmatched=[]
+    for i in pending:
+        title=_s(left[i].get("title")).lower()
+        j=next((j for j,item in enumerate(right) if j not in used and title and _s(item.get("title")).lower()==title),None)
+        if j is None:unmatched.append(i)
+        else:pairs.append((i,j));used.add(j)
+    return pairs,unmatched,[j for j in range(len(right)) if j not in used]
+def _compare_list(snap,key):return [x for x in snap.get(key) if isinstance(x,dict)] if isinstance(snap.get(key),list) else []
+def _compare_finding_fields(a,b,left_names,right_names):
+    rows=[]
+    for field,label,kind in _COMPARE_FINDING_FIELDS:
+        before=_compare_value(field,kind,a,left_names) if a is not None else ""
+        after=_compare_value(field,kind,b,right_names) if b is not None else ""
+        if before!=after:rows.append({"field":field,"label":label,"before":before,"after":after,"diff":word_diff(before,after) if kind in ("rich","text","list") else []})
+    return rows
+def version_compare(report_id,left,right):
+    with _db() as con:
+        cur=con.cursor()
+        rid=_require_report(cur,report_id)
+        left_info,left_snap=_compare_side(cur,rid,left)
+        right_info,right_snap=_compare_side(cur,rid,right)
+    meta=[]
+    left_meta=left_snap.get("meta") if isinstance(left_snap.get("meta"),dict) else {}
+    right_meta=right_snap.get("meta") if isinstance(right_snap.get("meta"),dict) else {}
+    for key,label in _COMPARE_META_LABELS.items():
+        before=_compare_text((left_snap if key in ("title","status") else left_meta).get(key))
+        after=_compare_text((right_snap if key in ("title","status") else right_meta).get(key))
+        if before!=after:meta.append({"field":key,"label":label,"before":before,"after":after,"diff":word_diff(before,after)})
+    sections=[]
+    left_sections=_compare_list(left_snap,"sections");right_sections=_compare_list(right_snap,"sections")
+    pairs,removed,added=_compare_match(left_sections,right_sections)
+    for i,j in sorted(pairs,key=lambda p:p[1]):
+        a=left_sections[i];b=right_sections[j]
+        before=_plain(_s(a.get("content")));after=_plain(_s(b.get("content")))
+        changes=[name for name,x,y in (("title",_s(a.get("title")),_s(b.get("title"))),("content",before,after),("hidden",bool(a.get("hidden")),bool(b.get("hidden")))) if x!=y]
+        sections.append({"state":"changed" if changes else "unchanged","uid":_s(b.get("uid")),"title":_s(b.get("title")),"before_title":_s(a.get("title")),"changes":changes,"hidden":[bool(a.get("hidden")),bool(b.get("hidden"))],"diff":word_diff(before,after) if "content" in changes else []})
+    for j in added:
+        b=right_sections[j]
+        sections.append({"state":"added","uid":_s(b.get("uid")),"title":_s(b.get("title")),"before_title":"","changes":[],"hidden":[False,bool(b.get("hidden"))],"diff":word_diff("",_plain(_s(b.get("content"))))})
+    for i in removed:
+        a=left_sections[i]
+        sections.append({"state":"removed","uid":_s(a.get("uid")),"title":_s(a.get("title")),"before_title":_s(a.get("title")),"changes":[],"hidden":[bool(a.get("hidden")),False],"diff":word_diff(_plain(_s(a.get("content"))),"")})
+    left_names={_s(t.get("uid")):_s(t.get("name")) for t in _compare_list(left_snap,"targets")}
+    right_names={_s(t.get("uid")):_s(t.get("name")) for t in _compare_list(right_snap,"targets")}
+    findings=[]
+    left_findings=_compare_list(left_snap,"findings");right_findings=_compare_list(right_snap,"findings")
+    pairs,removed,added=_compare_match(left_findings,right_findings)
+    for i,j in sorted(pairs,key=lambda p:p[1]):
+        a=left_findings[i];b=right_findings[j]
+        rows=_compare_finding_fields(a,b,left_names,right_names)
+        findings.append({"state":"changed" if rows else "unchanged","uid":_s(b.get("uid")),"title":_s(b.get("title")),"severity":[_s(a.get("severity")),_s(b.get("severity"))],"fields":rows})
+    for j in added:
+        b=right_findings[j]
+        findings.append({"state":"added","uid":_s(b.get("uid")),"title":_s(b.get("title")),"severity":["",_s(b.get("severity"))],"fields":_compare_finding_fields(None,b,left_names,right_names)})
+    for i in removed:
+        a=left_findings[i]
+        findings.append({"state":"removed","uid":_s(a.get("uid")),"title":_s(a.get("title")),"severity":[_s(a.get("severity")),""],"fields":_compare_finding_fields(a,None,left_names,right_names)})
+    count=lambda items,state:sum(1 for x in items if x["state"]==state)
+    counts={"meta":len(meta),"sections":{s:count(sections,s) for s in ("added","removed","changed","unchanged")},"findings":{s:count(findings,s) for s in ("added","removed","changed","unchanged")}}
+    same=not meta and all(counts[k][s]==0 for k in ("sections","findings") for s in ("added","removed","changed"))
+    return {"left":left_info,"right":right_info,"meta":meta,"sections":sections,"findings":findings,"counts":counts,"same":same}
 # ---- templates
 _TEMPLATE_META_KEYS=("report_type","methodology","classification","rules_of_engagement")
 def _builtin_template(tid):
@@ -1539,7 +1811,7 @@ def template_delete(template_id):
     return True
 # ---- findings library
 _LIB_COLS="id,uid,title,category,severity,cvss_vector,cvss_score,data,created_at,updated_at"
-_LIB_DATA_KEYS=("cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","retest_notes","source","cves")
+_LIB_DATA_KEYS=("cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","retest_notes","source","cves","attack")
 def _lib_dict(r):
     f=_finding_blank()
     data=_json_obj(r[7])

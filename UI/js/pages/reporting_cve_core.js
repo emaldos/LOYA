@@ -193,13 +193,13 @@ return [sc===null?"":sc.toFixed(1)+(c.version&&c.version!=="3.1"?" (CVSS "+c.ver
 }
 function findingCvss(f){
 const vector=str(f.cvss_vector),sc=score(f.cvss_score)
-return vector||sc!==null?{vector:vector,score:sc,version:"3.1"}:null
+return vector||sc!==null?{vector:vector,score:sc,version:vector?RC.cvssVersion(vector):"3.1"}:null
 }
 // Which CVSS version a finding's score is in: its own vector is 3.1; a score without a vector that is a CVE's 4.0 (2.0, 3.0) rating
 // is that version; any other bare score has no stated version ("").
 function findingCvssVersion(f){
 f=f&&typeof f==="object"?f:{}
-if(str(f.cvss_vector))return "3.1"
+if(str(f.cvss_vector))return RC.cvssVersion(str(f.cvss_vector))
 const sc=score(f.cvss_score)
 if(sc===null)return ""
 const hit=arr(f.cves).find((c)=>c&&score(c.cvss_score)===sc&&VERSIONS.indexOf(str(c.cvss_version))>=0&&str(c.cvss_version)!=="3.1")

@@ -12,7 +12,8 @@ const RICH_FIELDS=[
 ]
 // Same rule as ReportTargets.SECRET_KEY_RX / reports_service._TARGET_SECRET_KEY_RE (kept here so the filter never depends on load order).
 const SECRET_KEY_RX=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer|user|login/i
-const CONTENT_KEYS=["title","severity","cvss_vector","cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","cves"]
+const CONTENT_KEYS=["title","severity","cvss_vector","cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","cves","attack"]
+const ATTACK_ID_RX=/^T\d{4}(?:\.\d{3})?$/
 let current=null
 function call(method,args){return bridgeCall("reports."+method,args||[])}
 function oops(fallback){return (err)=>{RW.toast(RW.errText(err,fallback),true)}}
@@ -51,6 +52,19 @@ return dl
 function scoreText(f){
 return typeof f.cvss_score==="number"&&isFinite(f.cvss_score)?f.cvss_score.toFixed(1):""
 }
+function findingEpss(f){
+let best=null
+arr(f&&f.cves).forEach((c)=>{const v=c&&c.epss;if(typeof v==="number"&&isFinite(v)&&v>=0&&v<=1&&(best===null||v>best))best=v})
+return best
+}
+function epssText(v){return v===null?"":(v*100>=10?(v*100).toFixed(1):(v*100).toFixed(2))+"%"}
+function epssMatches(f,filter){
+if(!filter)return true
+const v=findingEpss(f)
+if(filter==="none")return v===null
+return v!==null&&v>=Number(filter)
+}
+const EPSS_TITLE="Highest EPSS score of the finding's CVEs: the probability of exploitation in the next 30 days"
 function pickContent(src){
 const out={}
 CONTENT_KEYS.forEach((k)=>{if(src&&src[k]!==undefined&&src[k]!==null)out[k]=clone(src[k])})
@@ -70,7 +84,7 @@ let html=""
 if(result&&result.vector){
 const sc=RC.cvssScore(result.vector)
 const v=el("div","rpt-ai-vector")
-v.innerHTML=`<code>${esc(result.vector)}</code>`+(sc===null?'<span class="rpt-ai-bad">Not a valid CVSS 3.1 vector</span>':`<span class="rpt-cvss-pill" data-sev="${RC.sevFromScore(sc)}">${sc.toFixed(1)}</span>${RW.severityBadge(RC.sevFromScore(sc))}`)
+v.innerHTML=`<code>${esc(result.vector)}</code>`+(sc===null?'<span class="rpt-ai-bad">Not a valid CVSS vector</span>':`<span class="rpt-cvss-pill" data-sev="${RC.sevFromScore(sc)}">${sc.toFixed(1)}</span>${RW.severityBadge(RC.sevFromScore(sc))}`)
 box.appendChild(v)
 }
 if(result&&result.html)html=RC.sanitizeHtml(result.html)
@@ -131,7 +145,7 @@ const title=row("Title",input(e.title,"Reflected cross-site scripting"))
 form.insertBefore(title.parentNode,grid)
 const category=gridRow("Category",input(e.category,"Web, Network, Active Directory..."))
 const severity=gridRow("Severity",selectEl(RC.SEVERITIES.map((s)=>[s.id,s.label]),e.severity||"medium"))
-const vector=gridRow("CVSS 3.1 vector",input(e.cvss_vector,"CVSS:3.1/AV:N/AC:L/..."))
+const vector=gridRow("CVSS vector",input(e.cvss_vector,"CVSS:3.1/AV:N/... or CVSS:4.0/AV:N/..."))
 const likelihood=gridRow("Likelihood",selectEl(RC.LIKELIHOODS.map((s)=>[s.id,s.label]),e.likelihood||""))
 const cwe=gridRow("CWE",input(e.cwe,"CWE-79","rptCweList"))
 const owasp=gridRow("OWASP",input(e.owasp,"A03:2021 Injection","rptOwaspList"))
@@ -376,20 +390,20 @@ const err=el("div","rpt-form-error")
 form.appendChild(err)
 let touched=false
 form.addEventListener("input",()=>{touched=true})
-// v3 vectors are scored here, so a pasted vector fills the score; other versions keep the score typed by the user.
+// CVSS 3.x and 4.0 vectors are scored here, so a pasted vector fills the score; other versions keep the score typed by the user.
 vecIn.addEventListener("change",()=>{
 const v=vecIn.value.trim()
 if(!v)return
 const m4=/^CVSS:(\d\.\d)\//i.exec(v)
 if(m4&&CV.VERSIONS.indexOf(m4[1])>=0)verIn.value=m4[1]
-if(/^3\./.test(verIn.value)){const sc=RC.cvssScore(v);if(sc!==null)scoreIn.value=sc.toFixed(1)}
+if(/^(3\.[01]|4\.0)$/.test(verIn.value)){const sc=RC.cvssScore(v);if(sc!==null)scoreIn.value=sc.toFixed(1)}
 })
 function read(){
 const id=CV.normId(idIn.value)
 if(!id)return "Enter a CVE ID such as CVE-2024-12345."
 if(arr(opts.taken).indexOf(id)>=0)return id+" is already on this finding."
 const vector=vecIn.value.trim()
-const v3=/^3\./.test(verIn.value)&&vector?RC.cvssParse(vector):null
+const v3=/^(3\.[01]|4\.0)$/.test(verIn.value)&&vector?RC.cvssParse(vector):null
 if(v3&&!v3.valid)return "CVSS vector: "+v3.error
 let sc=scoreIn.value.trim()===""?null:CV.score(scoreIn.value)
 if(scoreIn.value.trim()!==""&&sc===null)return "The CVSS score is a number from 0.0 to 10.0."
@@ -627,8 +641,8 @@ RW.modal({title:"Fill the finding from "+entry.id,bodyEl:wrap,wide:true,classNam
 function mount(host,ctx){
 ctx=ctx||{}
 const reportId=ctx.reportId
-const st={findings:[],selectedId:null,sevFilter:{},statusFilter:"",query:"",pending:{},timers:{},chains:{},inflight:0,failed:false,alive:true}
-const ed={id:null,riches:{},cvss:null,els:{},renderCves:null}
+const st={findings:[],selectedId:null,selected:{},sevFilter:{},statusFilter:"",epssFilter:"",query:"",pending:{},timers:{},chains:{},inflight:0,failed:false,alive:true}
+const ed={id:null,riches:{},cvss:null,els:{},renderCves:null,renderEpss:null}
 const root=el("div","rpt-fw")
 const listPane=el("div","rpt-fw-list rpt-pane")
 const editPane=el("div","rpt-fw-edit rpt-pane")
@@ -656,15 +670,16 @@ if(!T||!arr(f.targets).length)return []
 const links=arr(report().targets)
 return T.normFindingTargets(f.targets,links).map((t)=>T.affectedLabel(links.find((l)=>l.uid===t.uid),t.keys))
 }
-function filtersActive(){return !!(st.query.trim()||st.statusFilter||Object.keys(st.sevFilter).some((k)=>st.sevFilter[k]))}
+function filtersActive(){return !!(st.query.trim()||st.statusFilter||st.epssFilter||Object.keys(st.sevFilter).some((k)=>st.sevFilter[k]))}
 function visible(){
 const q=st.query.trim().toLowerCase()
 const sevOn=Object.keys(st.sevFilter).filter((k)=>st.sevFilter[k])
 return st.findings.filter((f)=>{
 if(sevOn.length&&sevOn.indexOf(f.severity)<0)return false
 if(st.statusFilter&&f.status!==st.statusFilter)return false
+if(!epssMatches(f,st.epssFilter))return false
 if(!q)return true
-return [f.title,f.cwe,f.owasp,arr(f.tags).join(" "),arr(f.cves).map((c)=>c.id).join(" "),arr(f.affected).map((a)=>(a.name||"")+" "+(a.value||"")).join(" "),linkedLabels(f).join(" ")].join(" ").toLowerCase().indexOf(q)>=0
+return [f.title,f.cwe,f.owasp,arr(f.tags).join(" "),arr(f.cves).map((c)=>c.id).join(" "),arr(f.attack).map((t)=>(t.id||"")+" "+(t.name||"")).join(" "),arr(f.affected).map((a)=>(a.name||"")+" "+(a.value||"")).join(" "),linkedLabels(f).join(" ")].join(" ").toLowerCase().indexOf(q)>=0
 })
 }
 
@@ -765,11 +780,21 @@ tools.appendChild(searchWrap)
 const status=selectEl([["","Any status"]].concat(RC.STATUSES.map((s)=>[s.id,s.label])),"","rpt-select-small")
 status.title="Filter by status"
 tools.appendChild(status)
+const epss=selectEl([["","Any EPSS"],["0.1","EPSS 10% or more"],["0.5","EPSS 50% or more"],["none","No EPSS score"]],"","rpt-select-small")
+epss.title="Filter by the highest EPSS score of the CVEs"
+tools.appendChild(epss)
 const sort=textBtn("Sort","rpt-btn-small","Reorder the findings in the report")
 tools.appendChild(sort)
+const epssRefresh=textBtn("Refresh EPSS","rpt-btn-small","Look up the current EPSS scores of the CVEs on every finding (uses CVE Intel online lookups)")
+tools.appendChild(epssRefresh)
 listPane.appendChild(tools)
 const chips=el("div","rpt-fw-sevs")
 listPane.appendChild(chips)
+const bulk=el("div","rpt-fw-bulk hidden")
+bulk.setAttribute("role","toolbar")
+bulk.setAttribute("aria-label","Change the selected findings")
+listPane.appendChild(bulk)
+lp.bulk=bulk
 const rows=el("div","rpt-fw-rows")
 listPane.appendChild(rows)
 const foot=el("div","rpt-fw-foot")
@@ -784,11 +809,14 @@ lib.addEventListener("click",()=>openLibrary({title:"Add from the finding librar
 notes.addEventListener("click",importFromNotes)
 search.addEventListener("input",()=>{st.query=search.value;renderList()})
 status.addEventListener("change",()=>{st.statusFilter=status.value;renderList()})
+epss.addEventListener("change",()=>{st.epssFilter=epss.value;renderList()})
+epssRefresh.addEventListener("click",()=>refreshEpss(null,epssRefresh))
 sort.addEventListener("click",(e)=>{
 const r=sort.getBoundingClientRect()
 openContextMenu([
 {label:"Sort by severity",fn:()=>sortBy("severity")},
 {label:"Sort by CVSS score",fn:()=>sortBy("cvss")},
+{label:"Sort by EPSS",fn:()=>sortBy("epss")},
 {label:"Sort by title",fn:()=>sortBy("title")},
 {label:"Sort by status",fn:()=>sortBy("status")}
 ],r.left,r.bottom+4)
@@ -819,7 +847,7 @@ if(!shown.length){
 lp.rows.appendChild(el("div","rpt-empty",st.findings.length?"No findings match the filters.":"No findings yet. Add one, pull one from the library, or import the findings written in your notes."))
 }
 shown.forEach((f)=>{
-const row=el("div","rpt-fi"+(f.id===st.selectedId?" active":""))
+const row=el("div","rpt-fi"+(f.id===st.selectedId?" active":"")+(st.selected[f.id]?" selected":""))
 row.tabIndex=0
 row.dataset.id=String(f.id)
 row.setAttribute("role","button")
@@ -827,18 +855,25 @@ const grip=el("span","rpt-fi-grip"+(canDrag?"":" disabled"))
 grip.title=canDrag?"Drag to reorder (or Alt+Up / Alt+Down)":"Clear the filters to reorder"
 grip.innerHTML='<i class="icon icon-grip"></i>'
 row.appendChild(grip)
+const check=el("input","rpt-fi-check")
+check.type="checkbox"
+check.checked=!!st.selected[f.id]
+check.title="Select for a change to several findings"
+check.setAttribute("aria-label","Select "+(f.title||"Untitled finding"))
+check.addEventListener("click",(e)=>{e.stopPropagation();if(check.checked)st.selected[f.id]=true;else delete st.selected[f.id];row.classList.toggle("selected",check.checked);renderBulk()})
+row.appendChild(check)
 const main=el("div","rpt-fi-main")
 const line1=el("div","rpt-fi-line")
 line1.appendChild(el("span","rpt-fi-num",number(f.id)))
 line1.appendChild(el("span","rpt-fi-title",f.title||"Untitled finding"))
 main.appendChild(line1)
 const line2=el("div","rpt-fi-meta")
-line2.innerHTML=RW.severityBadge(f.severity)+(scoreText(f)?`<span class="rpt-score" title="${esc(CV?CV.findingCvssLabel(f):"CVSS")} base score">${scoreText(f)}</span>`:"")+RW.statusBadge(f.status)+(arr(f.cves).length?`<span class="rpt-lib-cat rpt-fi-cve" title="${esc(arr(f.cves).map((c)=>c.id).join(", "))}">${esc(arr(f.cves)[0].id)}${f.cves.length>1?" +"+(f.cves.length-1):""}</span>`:"")
+line2.innerHTML=RW.severityBadge(f.severity)+(scoreText(f)?`<span class="rpt-score" title="${esc(CV?CV.findingCvssLabel(f):"CVSS")} base score">${scoreText(f)}</span>`:"")+RW.statusBadge(f.status)+(arr(f.cves).length?`<span class="rpt-lib-cat rpt-fi-cve" title="${esc(arr(f.cves).map((c)=>c.id).join(", "))}">${esc(arr(f.cves)[0].id)}${f.cves.length>1?" +"+(f.cves.length-1):""}</span>`:"")+(findingEpss(f)!==null?`<span class="rpt-lib-cat rpt-fi-epss" title="${esc(EPSS_TITLE)}">EPSS ${epssText(findingEpss(f))}</span>`:"")
 main.appendChild(line2)
 row.appendChild(main)
 const menu=iconBtn("dots-vertical","Finding actions","rpt-fi-menu")
 row.appendChild(menu)
-row.addEventListener("click",(e)=>{if(!e.target.closest(".rpt-fi-menu,.rpt-fi-grip"))selectFinding(f.id)})
+row.addEventListener("click",(e)=>{if(!e.target.closest(".rpt-fi-menu,.rpt-fi-grip,.rpt-fi-check"))selectFinding(f.id)})
 row.addEventListener("keydown",(e)=>{
 if(e.target!==row)return
 if(e.key==="Enter"||e.key===" "){e.preventDefault();selectFinding(f.id)}
@@ -860,6 +895,7 @@ lp.rows.appendChild(row)
 })
 lp.rows.scrollTop=top
 const total=st.findings.length
+renderBulk()
 lp.foot.textContent=total?(shown.length===total?total+" finding"+(total===1?"":"s"):shown.length+" of "+total+" shown"):""
 }
 function findingMenu(f){
@@ -925,6 +961,89 @@ syncEditorDerived()
 if(keepFocus){const r=lp.rows.querySelector('.rpt-fi[data-id="'+item.id+'"]');if(r)r.focus()}
 notify()
 call("findings_reorder",[reportId,st.findings.map((f)=>f.id)]).catch(oops("The new order could not be saved."))
+}
+function selectedIds(){return st.findings.filter((f)=>st.selected[f.id]).map((f)=>f.id)}
+function bulkApply(patch){
+const ids=selectedIds()
+if(!ids.length)return Promise.resolve()
+return flush().then(()=>call("findings_bulk",[reportId,ids,patch])).then((res)=>{
+if(!res)return
+if(patch.delete){emit({type:"bulk-delete",ids:ids,deleted:arr(res.deleted)});st.selected={}}
+else if(res.changed)emit({type:"bulk",ids:ids,patch:clone(patch),before:res.before||{}})
+const keep=patch.delete?null:st.selectedId
+reload(arr(res.findings),keep)
+notify()
+RW.toast(patch.delete?ids.length+" finding"+(ids.length===1?"":"s")+" moved to the Recycle Bin. Undo brings them back.":(res.changed?res.changed+" of "+ids.length+" findings changed. Undo reverts them in one step.":"The selected findings already had that value."))
+}).catch(oops("The selected findings could not be changed."))
+}
+function bulkMenu(anchor,items){
+const r=anchor.getBoundingClientRect()
+openContextMenu(items,r.left,r.bottom+4)
+}
+function bulkTags(){
+const n=selectedIds().length
+RW.ask({title:"Tags of "+n+" finding"+(n===1?"":"s"),okLabel:"Apply",fields:[{key:"add",label:"Add tags",placeholder:"retest, web",hint:"Comma separated. Tags a finding already has are kept."},{key:"remove",label:"Remove tags",placeholder:"draft"}],validate:(v)=>!String(v.add||"").trim()&&!String(v.remove||"").trim()?"Enter tags to add or remove.":""}).then((v)=>{
+if(!v)return
+const patch={}
+const split=(s)=>String(s||"").split(/[,;]+/).map((x)=>x.trim()).filter(Boolean)
+if(split(v.add).length)patch.tags_add=split(v.add)
+if(split(v.remove).length)patch.tags_remove=split(v.remove)
+return bulkApply(patch)
+})
+}
+function bulkTargets(){
+const links=arr(report().targets).filter((l)=>l&&l.uid)
+if(!links.length){RW.toast("Link targets to the report first (Scope), then they can be added to findings.",true);return}
+const n=selectedIds().length
+RW.ask({title:"Targets of "+n+" finding"+(n===1?"":"s"),okLabel:"Apply",fields:[{key:"target",label:"Target",type:"select",options:links.map((l)=>[l.uid,l.name||l.uid]),value:links[0].uid},{key:"mode",label:"Change",type:"select",options:[["add","Link it to the selected findings"],["remove","Unlink it from the selected findings"]],value:"add"}]}).then((v)=>{
+if(!v||!v.target)return
+return bulkApply(v.mode==="remove"?{targets_remove:[v.target]}:{targets_add:[v.target]})
+})
+}
+function bulkDelete(){
+const n=selectedIds().length
+if(!n)return
+RW.confirm("Delete "+n+" finding"+(n===1?"":"s")+"? They move to the Recycle Bin, and Undo brings them back.",{danger:true}).then((ok)=>{if(ok)return bulkApply({delete:true})})
+}
+function renderBulk(){
+const bar=lp.bulk
+if(!bar)return
+Object.keys(st.selected).forEach((k)=>{if(!byId(Number(k)))delete st.selected[k]})
+const ids=selectedIds()
+bar.innerHTML=""
+bar.classList.toggle("hidden",!ids.length)
+if(!ids.length)return
+bar.appendChild(el("span","rpt-fw-bulk-count",ids.length+" selected"))
+const shown=visible()
+const all=textBtn("Select all","rpt-btn-small","Select every finding the filters show")
+all.disabled=shown.every((f)=>st.selected[f.id])
+all.addEventListener("click",()=>{shown.forEach((f)=>{st.selected[f.id]=true});renderList()})
+const none=textBtn("Clear","rpt-btn-small","Clear the selection")
+none.addEventListener("click",()=>{st.selected={};renderList()})
+const status=textBtn("Status","rpt-btn-small","Set the status of the selected findings")
+status.addEventListener("click",(e)=>{e.stopPropagation();bulkMenu(status,RC.STATUSES.map((s)=>({label:s.label,fn:()=>bulkApply({status:s.id})})))})
+const severity=textBtn("Severity","rpt-btn-small","Set the severity of the selected findings")
+severity.addEventListener("click",(e)=>{e.stopPropagation();bulkMenu(severity,RC.SEVERITIES.map((s)=>({label:s.label,fn:()=>bulkApply({severity:s.id})})))})
+const tags=textBtn("Tags\u2026","rpt-btn-small","Add or remove tags on the selected findings")
+tags.addEventListener("click",bulkTags)
+const targets=textBtn("Targets\u2026","rpt-btn-small","Link or unlink a report target on the selected findings")
+targets.addEventListener("click",bulkTargets)
+const del=textBtn("Delete","rpt-btn-small rpt-btn-danger","Delete the selected findings (they move to the Recycle Bin)")
+del.addEventListener("click",bulkDelete)
+;[all,none,status,severity,tags,targets,del].forEach((b)=>bar.appendChild(b))
+}
+function refreshEpss(ids,button){
+if(button)button.disabled=true
+return flush().then(()=>call("findings_epss_refresh",[reportId,ids])).then((res)=>{
+if(button)button.disabled=false
+const fresh={}
+arr(res&&res.findings).forEach((x)=>{fresh[x.id]=x})
+st.findings.forEach((f)=>{const x=fresh[f.id];if(x&&!st.pending[f.id]){f.cves=x.cves;f.epss=x.epss}})
+renderList()
+if(ed.renderCves)ed.renderCves()
+notify()
+RW.toast(res&&res.found?"EPSS updated: "+res.found+" of "+res.requested+" CVEs scored, "+res.updated+" finding"+(res.updated===1?"":"s")+" changed.":"FIRST EPSS has no score for these CVEs yet.")
+}).catch((err)=>{if(button)button.disabled=false;oops("The EPSS scores could not be refreshed.")(err)})
 }
 function sortBy(mode){
 flush().then(()=>call("findings_sort",[reportId,mode])).then((list)=>{
@@ -1181,6 +1300,7 @@ ed.riches={}
 ed.cvss=null
 ed.els={}
 ed.renderCves=null
+ed.renderEpss=null
 editPane.innerHTML=""
 }
 function selectFinding(id){
@@ -1328,6 +1448,95 @@ function evidenceTitle(uid){
 if(!evTitleCache[uid])evTitleCache[uid]=bridgeCall("evidence.get",[uid]).then((ev)=>ev?{title:RC.evidenceCaption(ev),kind:ev.kind||"",asset:(ev.meta&&ev.meta.asset_uid)||""}:null).catch(()=>{delete evTitleCache[uid];return null})
 return evTitleCache[uid]
 }
+function attackLabel(t){return t.id+(t.name?" "+(t.parent&&t.name.indexOf(t.parent)!==0?t.parent+": ":"")+t.name:"")}
+function attackField(f){
+const id=f.id
+const field=el("div","rpt-field rpt-attack-field")
+field.appendChild(el("span","rpt-field-label","ATT&CK techniques"))
+const chips=el("div","rpt-attack-chips")
+field.appendChild(chips)
+const box=el("div","rpt-attack-search")
+const input=el("input","rpt-input")
+input.type="text"
+input.spellcheck=false
+input.placeholder="Search techniques, for example T1110.003 or password spraying"
+input.setAttribute("aria-label","Search ATT&CK techniques")
+const results=el("div","rpt-attack-results hidden")
+results.setAttribute("role","listbox")
+const note=el("div","rpt-attack-note hidden")
+box.appendChild(input)
+box.appendChild(results)
+field.appendChild(box)
+field.appendChild(note)
+let timer=null,seq=0
+function current(){return arr(f.attack).filter((t)=>t&&ATTACK_ID_RX.test(String(t.id||"")))}
+function write(list){
+patch(id,{attack:list})
+render()
+}
+function add(t){
+if(current().some((x)=>x.id===t.id))return
+write(current().concat([{id:t.id,name:t.name||"",tactics:arr(t.tactics),url:t.url||""}]))
+input.value=""
+results.classList.add("hidden")
+}
+function render(){
+chips.innerHTML=""
+current().forEach((t)=>{
+const chip=el("span","rpt-chip rpt-attack-chip")
+const text=el("span","rpt-chip-text",attackLabel(t))
+text.title=attackLabel(t)+(arr(t.tactics).length?" ("+t.tactics.join(", ")+")":"")
+chip.appendChild(text)
+const x=el("button","rpt-chip-x")
+x.type="button"
+x.title="Remove "+t.id+" from this finding"
+x.setAttribute("aria-label","Remove "+t.id)
+x.innerHTML='<i class="icon icon-close"></i>'
+x.addEventListener("click",()=>write(current().filter((c)=>c.id!==t.id)))
+chip.appendChild(x)
+chips.appendChild(chip)
+})
+if(!current().length)chips.appendChild(el("span","rpt-muted","None yet"))
+}
+function showResults(res){
+results.innerHTML=""
+const list=arr(res&&res.results)
+if(res&&res.available===false){
+note.textContent="The offline ATT&CK technique list is not installed. Type a technique ID such as T1110.003 and press Enter to add it."
+note.classList.remove("hidden")
+}else note.classList.add("hidden")
+list.forEach((t)=>{
+const b=el("button","rpt-attack-result")
+b.type="button"
+b.setAttribute("role","option")
+b.appendChild(el("span","rpt-attack-id",t.id))
+b.appendChild(el("span","rpt-attack-name",(t.parent?t.parent+": ":"")+t.name))
+if(arr(t.tactics).length)b.appendChild(el("span","rpt-attack-tactics",t.tactics.join(", ")))
+b.addEventListener("click",()=>add(t))
+results.appendChild(b)
+})
+if(!list.length&&input.value.trim()&&!(res&&res.available===false))results.appendChild(el("div","rpt-attack-empty","No technique matches."))
+results.classList.toggle("hidden",!results.children.length)
+}
+function lookup(){
+const q=input.value.trim()
+if(!q){results.classList.add("hidden");return}
+const mine=++seq
+call("attack_search",[q,12]).then((res)=>{if(mine===seq)showResults(res)}).catch((err)=>{if(mine===seq){note.textContent=RW.errText(err,"The technique list could not be searched.");note.classList.remove("hidden")}})
+}
+input.addEventListener("input",()=>{if(timer)clearTimeout(timer);timer=setTimeout(lookup,150)})
+input.addEventListener("keydown",(e)=>{
+if(e.key==="Escape"){results.classList.add("hidden");return}
+if(e.key!=="Enter")return
+e.preventDefault()
+const typed=input.value.trim().toUpperCase()
+const first=results.querySelector(".rpt-attack-result")
+if(ATTACK_ID_RX.test(typed))add({id:typed,name:"",tactics:[],url:""})
+else if(first)first.click()
+})
+render()
+return field
+}
 function buildEditor(f){
 const id=f.id
 ed.id=id
@@ -1381,6 +1590,19 @@ const cveField=el("div","rpt-field rpt-cve-field")
 cveField.appendChild(el("span","rpt-field-label","CVEs"))
 const cveRow=el("div","rpt-cve-chips")
 cveField.appendChild(cveRow)
+const epssLine=el("div","rpt-epss-line")
+cveField.appendChild(epssLine)
+ed.renderEpss=()=>{
+epssLine.innerHTML=""
+const v=findingEpss(f)
+const text=el("span",v===null?"rpt-muted":"rpt-epss-value",v===null?(arr(f.cves).length?"No EPSS score yet":"EPSS needs a CVE on the finding"):"Highest EPSS: "+epssText(v))
+text.title=EPSS_TITLE
+epssLine.appendChild(text)
+const b=textBtn("Refresh EPSS","rpt-btn-small","Look up the current EPSS scores of this finding's CVEs (uses CVE Intel online lookups)")
+b.disabled=!arr(f.cves).length
+b.addEventListener("click",()=>refreshEpss([id],b))
+epssLine.appendChild(b)
+}
 const cveAdd=textBtn("Add CVE\u2026","rpt-btn-small","Pick a CVE from CVE Intel or enter one by hand; you choose what it fills in","add")
 cveAdd.addEventListener("click",()=>addCveTo(id))
 ed.renderCves=()=>{
@@ -1406,10 +1628,12 @@ chip.appendChild(x)
 cveRow.appendChild(chip)
 })
 cveRow.appendChild(cveAdd)
+if(ed.renderEpss)ed.renderEpss()
 }
 ed.renderCves()
 cls.appendChild(cveField)
 }
+cls.appendChild(attackField(f))
 scroll.appendChild(cls)
 E.severity.addEventListener("change",()=>{patch(id,{severity:E.severity.value});syncEditorDerived()})
 E.status.addEventListener("change",()=>{patch(id,{status:E.status.value});syncEditorDerived()})
@@ -1429,7 +1653,7 @@ syncEditorDerived()
 })
 
 // CVSS (collapsible)
-const cv=section("CVSS 3.1","rpt-sec-collapsible")
+const cv=section("CVSS","rpt-sec-collapsible")
 E.cvssSummary=el("span","rpt-cvss-summary")
 cv._head.appendChild(E.cvssSummary)
 const cvToggle=el("button","rpt-link",f.cvss_vector?"Show calculator":"Hide calculator")
@@ -1729,7 +1953,7 @@ if(sc===null){
 const bare=!f.cvss_vector&&typeof f.cvss_score==="number"&&isFinite(f.cvss_score)
 const ver=bare&&CV?CV.findingCvssVersion(f):""
 const from=ver?arr(f.cves).find((c)=>c&&c.cvss_version===ver&&c.cvss_score===f.cvss_score):null
-E.cvssSummary.innerHTML=bare?`<span class="rpt-cvss-pill" data-sev="${RC.sevFromScore(f.cvss_score)}">${f.cvss_score.toFixed(1)}</span><span class="rpt-muted rpt-cvss-version" title="${esc(from&&from.cvss_vector?from.cvss_vector:"")}">${ver?esc("CVSS "+ver+(from?" score of "+from.id:"")+" (read-only; set a vector below to rate it in CVSS 3.1)"):"Score without a CVSS 3.1 vector"}</span>`:'<span class="rpt-muted">Not scored</span>'
+E.cvssSummary.innerHTML=bare?`<span class="rpt-cvss-pill" data-sev="${RC.sevFromScore(f.cvss_score)}">${f.cvss_score.toFixed(1)}</span><span class="rpt-muted rpt-cvss-version" title="${esc(from&&from.cvss_vector?from.cvss_vector:"")}">${ver?esc("CVSS "+ver+(from?" score of "+from.id:"")+" (read-only; set a vector below to rate it)"):"Score without a CVSS vector"}</span>`:'<span class="rpt-muted">Not scored</span>'
 E.useCvss.classList.add("hidden")
 }else{
 const sev=RC.sevFromScore(sc)

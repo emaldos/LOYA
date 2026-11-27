@@ -146,7 +146,7 @@ class FindingTests(Base):
         self.rid=self.rep["id"]
     def test_add_shape_and_defaults(self):
         f=self.api.finding_add(self.rid,{})
-        self.assertEqual({"id","uid","report_id","position","title","severity","cvss_vector","cvss_score","status","cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","targets","created_at","updated_at"},set(f))
+        self.assertEqual({"id","uid","report_id","position","title","severity","cvss_vector","cvss_score","status","cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack","epss","targets","created_at","updated_at"},set(f))
         self.assertEqual(("Untitled finding","info","",None,"open",0),(f["title"],f["severity"],f["cvss_vector"],f["cvss_score"],f["status"],f["position"]))
         self.assertEqual({"kind":"","ref":""},f["source"])
         self.assertEqual(1,self.api.finding_add(self.rid,{"title":"b"})["position"])

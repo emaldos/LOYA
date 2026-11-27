@@ -111,12 +111,13 @@ A:{H:0.56,L:0.22,N:0}
 // Temporal and environmental metrics are accepted in a pasted vector and ignored: only the base score is used.
 const CVSS_EXTRA={E:"XUPFH",RL:"XOTWU",RC:"XURC",CR:"XLMH",IR:"XLMH",AR:"XLMH",MAV:"XNALP",MAC:"XLH",MPR:"XNLH",MUI:"XNR",MS:"XUC",MC:"XNLH",MI:"XNLH",MA:"XNLH"}
 function cvssParse(vector){
+if(cvssVersion(vector)==="4.0")return cvss4Parse(vector)
 const out={valid:false,metrics:{},error:"",version:"3.1"}
 let s=String(vector===undefined||vector===null?"":vector).trim().toUpperCase()
 if(!s){out.error="Empty vector.";return out}
 const m=/^CVSS:(\d\.\d)\//.exec(s)
 if(m){
-if(m[1]!=="3.1"&&m[1]!=="3.0"){out.error="Only CVSS 3.x vectors are supported.";return out}
+if(m[1]!=="3.1"&&m[1]!=="3.0"){out.error="Only CVSS 3.x and 4.0 vectors are supported.";return out}
 out.version=m[1]
 s=s.slice(m[0].length)
 }
@@ -157,11 +158,149 @@ return changed?cvssRoundup(Math.min(1.08*(impact+expl),10)):cvssRoundup(Math.min
 }
 function cvssScore(vector){
 const p=cvssParse(vector)
-return p.valid?cvssScoreMetrics(p.metrics):null
+if(!p.valid)return null
+return p.version==="4.0"?cvss4ScoreMetrics(p.metrics):cvssScoreMetrics(p.metrics)
 }
 function cvssBuild(metrics){
 metrics=metrics||{}
+if(Object.prototype.hasOwnProperty.call(metrics,"VC")||Object.prototype.hasOwnProperty.call(metrics,"AT"))return cvss4Build(metrics)
 return "CVSS:3.1/"+CVSS_ORDER.map((k)=>k+":"+String(metrics[k]||"").toUpperCase()).join("/")
+}
+function cvssVersion(vector){return /^\s*CVSS:4\.0\//i.test(String(vector===undefined||vector===null?"":vector))?"4.0":"3.1"}
+const CVSS4_DATA=typeof ReportCvss4Data!=="undefined"?ReportCvss4Data:(typeof require==="function"?require("./reporting_cvss4_data.js"):null)
+const CVSS4_VALUES=[["AV",["N","A","L","P"]],["AC",["L","H"]],["AT",["N","P"]],["PR",["N","L","H"]],["UI",["N","P","A"]],["VC",["H","L","N"]],["VI",["H","L","N"]],["VA",["H","L","N"]],["SC",["H","L","N"]],["SI",["H","L","N"]],["SA",["H","L","N"]],
+["E",["X","A","P","U"]],["CR",["X","H","M","L"]],["IR",["X","H","M","L"]],["AR",["X","H","M","L"]],["MAV",["X","N","A","L","P"]],["MAC",["X","L","H"]],["MAT",["X","N","P"]],["MPR",["X","N","L","H"]],["MUI",["X","N","P","A"]],
+["MVC",["X","H","L","N"]],["MVI",["X","H","L","N"]],["MVA",["X","H","L","N"]],["MSC",["X","H","L","N"]],["MSI",["X","S","H","L","N"]],["MSA",["X","S","H","L","N"]],
+["S",["X","N","P"]],["AU",["X","N","Y"]],["R",["X","A","U","I"]],["V",["X","D","C"]],["RE",["X","L","M","H"]],["U",["X","Clear","Green","Amber","Red"]]]
+const CVSS4_ORDER=CVSS4_VALUES.map((entry)=>entry[0])
+const CVSS4_BASE=CVSS4_ORDER.slice(0,11)
+const CVSS4_LEVELS={AV:{N:0,A:0.1,L:0.2,P:0.3},PR:{N:0,L:0.1,H:0.2},UI:{N:0,P:0.1,A:0.2},AC:{L:0,H:0.1},AT:{N:0,P:0.1},VC:{H:0,L:0.1,N:0.2},VI:{H:0,L:0.1,N:0.2},VA:{H:0,L:0.1,N:0.2},SC:{H:0.1,L:0.2,N:0.3},SI:{S:0,H:0.1,L:0.2,N:0.3},SA:{S:0,H:0.1,L:0.2,N:0.3},CR:{H:0,M:0.1,L:0.2},IR:{H:0,M:0.1,L:0.2},AR:{H:0,M:0.1,L:0.2}}
+const CVSS4_DISTANCE=["AV","PR","UI","AC","AT","VC","VI","VA","SC","SI","SA","CR","IR","AR"]
+const CVSS4_GROUPS=[{id:"exploitability",title:"Exploitability",optional:false},{id:"vulnerable",title:"Vulnerable system impact",optional:false},{id:"subsequent",title:"Subsequent system impact",optional:false},{id:"threat",title:"Threat",optional:true},{id:"requirements",title:"Environmental: security requirements",optional:true},{id:"modified",title:"Environmental: modified base metrics",optional:true}]
+const CVSS4_IMPACT=(what)=>[{v:"H",label:"High",help:"Total loss of "+what+", or a serious loss with direct consequences."},{v:"L",label:"Low",help:"Some loss of "+what+", limited in scope or control."},{v:"N",label:"None",help:"No loss of "+what+"."}]
+const CVSS4_BASE_METRICS=[
+{key:"AV",group:"exploitability",name:"Attack Vector",help:"How remote the attacker can be.",values:[{v:"N",label:"Network",help:"Exploitable over the network, across routers."},{v:"A",label:"Adjacent",help:"Needs a shared physical or logical network (LAN, Bluetooth, VPN)."},{v:"L",label:"Local",help:"Needs local or console access, or a user opening something."},{v:"P",label:"Physical",help:"Needs to physically touch the device."}]},
+{key:"AC",group:"exploitability",name:"Attack Complexity",help:"Security measures the attacker must evade, such as ASLR or DEP.",values:[{v:"L",label:"Low",help:"No target specific measure has to be bypassed."},{v:"H",label:"High",help:"A built in protection has to be evaded or a secret obtained."}]},
+{key:"AT",group:"exploitability",name:"Attack Requirements",help:"Deployment or execution conditions on the target that the attack depends on.",values:[{v:"N",label:"None",help:"Works without special conditions on the target."},{v:"P",label:"Present",help:"Depends on a condition such as a race or a man in the middle position."}]},
+{key:"PR",group:"exploitability",name:"Privileges Required",help:"Privileges needed before the attack.",values:[{v:"N",label:"None",help:"Unauthenticated."},{v:"L",label:"Low",help:"A basic user account."},{v:"H",label:"High",help:"Administrative privileges."}]},
+{key:"UI",group:"exploitability",name:"User Interaction",help:"Whether another person must take part.",values:[{v:"N",label:"None",help:"No victim action needed."},{v:"P",label:"Passive",help:"The victim only has to do something ordinary, such as visit a page."},{v:"A",label:"Active",help:"The victim has to do something specific, such as import a file or ignore a warning."}]},
+{key:"VC",group:"vulnerable",name:"Confidentiality",help:"Data disclosed from the vulnerable system.",values:CVSS4_IMPACT("confidentiality")},
+{key:"VI",group:"vulnerable",name:"Integrity",help:"Data modified on the vulnerable system.",values:CVSS4_IMPACT("integrity")},
+{key:"VA",group:"vulnerable",name:"Availability",help:"Availability of the vulnerable system.",values:CVSS4_IMPACT("availability")},
+{key:"SC",group:"subsequent",name:"Confidentiality",help:"Data disclosed from systems behind the vulnerable one.",values:CVSS4_IMPACT("confidentiality")},
+{key:"SI",group:"subsequent",name:"Integrity",help:"Data modified on systems behind the vulnerable one.",values:CVSS4_IMPACT("integrity")},
+{key:"SA",group:"subsequent",name:"Availability",help:"Availability of systems behind the vulnerable one.",values:CVSS4_IMPACT("availability")}]
+const CVSS4_NOT_DEFINED={v:"X",label:"Not defined",help:"Not assessed; the score uses the worst case or the base value."}
+const CVSS4_REQUIREMENT=(what)=>[CVSS4_NOT_DEFINED,{v:"H",label:"High",help:"Loss of "+what+" is catastrophic for the organisation."},{v:"M",label:"Medium",help:"Loss of "+what+" is serious."},{v:"L",label:"Low",help:"Loss of "+what+" has a limited effect."}]
+const CVSS4_METRICS=CVSS4_BASE_METRICS.concat([
+{key:"E",group:"threat",name:"Exploit Maturity",help:"How likely the vulnerability is to be attacked, from threat intelligence.",values:[CVSS4_NOT_DEFINED,{v:"A",label:"Attacked",help:"Attacks are reported, or tools that automate them exist."},{v:"P",label:"POC",help:"A proof of concept is public, no attacks are known."},{v:"U",label:"Unreported",help:"No public proof of concept and no known attacks."}]},
+{key:"CR",group:"requirements",name:"Confidentiality Requirement",help:"How much confidentiality matters for this asset.",values:CVSS4_REQUIREMENT("confidentiality")},
+{key:"IR",group:"requirements",name:"Integrity Requirement",help:"How much integrity matters for this asset.",values:CVSS4_REQUIREMENT("integrity")},
+{key:"AR",group:"requirements",name:"Availability Requirement",help:"How much availability matters for this asset.",values:CVSS4_REQUIREMENT("availability")}],
+CVSS4_BASE_METRICS.map((m)=>({key:"M"+m.key,group:"modified",name:"Modified "+(m.group==="vulnerable"?"Vulnerable ":m.group==="subsequent"?"Subsequent ":"")+m.name,help:"Overrides "+m.key+" for this environment.",values:[CVSS4_NOT_DEFINED].concat(m.values,m.key==="SI"||m.key==="SA"?[{v:"S",label:"Safety",help:"Exploitation could harm human safety."}]:[])})))
+function cvss4Parse(vector){
+const out={valid:false,metrics:{},error:"",version:"4.0"}
+const s=String(typeof vector==="string"?vector:"").replace(/\s+/g,"")
+if(!s){out.error="Empty vector.";return out}
+if(s.indexOf("CVSS:4.0/")!==0){out.error="A CVSS 4.0 vector starts with CVSS:4.0/.";return out}
+const allowed={}
+CVSS4_VALUES.forEach((entry,index)=>{allowed[entry[0]]={values:entry[1],position:index}})
+let last=-1
+const parts=s.slice(9).split("/")
+for(let i=0;i<parts.length;i++){
+const kv=parts[i].split(":")
+if(kv.length!==2||!kv[0]||!kv[1]){out.error="Malformed metric \""+parts[i]+"\".";out.metrics={};return out}
+const key=kv[0],value=kv[1]
+if(!Object.prototype.hasOwnProperty.call(allowed,key)){out.error="Unknown metric \""+key+"\".";out.metrics={};return out}
+if(Object.prototype.hasOwnProperty.call(out.metrics,key)){out.error="Metric "+key+" is repeated.";out.metrics={};return out}
+if(allowed[key].position<last){out.error="Metric "+key+" is out of order. CVSS 4.0 metrics must follow the order of the specification.";out.metrics={};return out}
+if(allowed[key].values.indexOf(value)<0){out.error="Invalid value \""+value+"\" for "+key+".";out.metrics={};return out}
+out.metrics[key]=value
+last=allowed[key].position
+}
+const missing=CVSS4_BASE.filter((k)=>!Object.prototype.hasOwnProperty.call(out.metrics,k))
+if(missing.length){out.error="Missing metric"+(missing.length>1?"s":"")+": "+missing.join(", ")+".";out.metrics={};return out}
+out.valid=true
+return out
+}
+function cvss4Build(metrics){
+metrics=metrics||{}
+return "CVSS:4.0"+CVSS4_ORDER.filter((k)=>Object.prototype.hasOwnProperty.call(metrics,k)&&metrics[k]&&metrics[k]!=="X").map((k)=>"/"+k+":"+metrics[k]).join("")
+}
+function cvss4Effective(mt,key){
+const selected=Object.prototype.hasOwnProperty.call(mt,key)?mt[key]:"X"
+if(key==="E"&&selected==="X")return "A"
+if((key==="CR"||key==="IR"||key==="AR")&&selected==="X")return "H"
+const modified=Object.prototype.hasOwnProperty.call(mt,"M"+key)?mt["M"+key]:""
+if(modified&&modified!=="X")return modified
+return selected
+}
+function cvss4MacroVector(mt){
+const m=(key)=>cvss4Effective(mt,key)
+const eq1=m("AV")==="N"&&m("PR")==="N"&&m("UI")==="N"?0:((m("AV")==="N"||m("PR")==="N"||m("UI")==="N")&&m("AV")!=="P"?1:2)
+const eq2=m("AC")==="L"&&m("AT")==="N"?0:1
+const eq3=m("VC")==="H"&&m("VI")==="H"?0:(m("VC")==="H"||m("VI")==="H"||m("VA")==="H"?1:2)
+const eq4=m("MSI")==="S"||m("MSA")==="S"?0:(m("SC")==="H"||m("SI")==="H"||m("SA")==="H"?1:2)
+const eq5={A:0,P:1,U:2}[m("E")]
+const eq6=(m("CR")==="H"&&m("VC")==="H")||(m("IR")==="H"&&m("VI")==="H")||(m("AR")==="H"&&m("VA")==="H")?0:1
+return ""+eq1+eq2+eq3+eq4+eq5+eq6
+}
+function cvss4ScoreMetrics(mt){
+if(["VC","VI","VA","SC","SI","SA"].every((k)=>cvss4Effective(mt,k)==="N"))return 0
+const lookup=CVSS4_DATA.lookup,composed=CVSS4_DATA.max_composed,depths=CVSS4_DATA.max_severity
+const macro=cvss4MacroVector(mt)
+let value=lookup[macro]
+const eq=macro.split("").map((c)=>parseInt(c,10))
+const at=(a,b,c,d,e,f)=>{const key=""+a+b+c+d+e+f;return Object.prototype.hasOwnProperty.call(lookup,key)?lookup[key]:undefined}
+const lowerEq1=at(eq[0]+1,eq[1],eq[2],eq[3],eq[4],eq[5])
+const lowerEq2=at(eq[0],eq[1]+1,eq[2],eq[3],eq[4],eq[5])
+let lowerEq3Eq6
+if(eq[2]===0&&eq[5]===0){
+const left=at(eq[0],eq[1],eq[2],eq[3],eq[4],eq[5]+1),right=at(eq[0],eq[1],eq[2]+1,eq[3],eq[4],eq[5])
+lowerEq3Eq6=left!==undefined&&right!==undefined&&left>right?left:right
+}else if(eq[2]===1&&eq[5]===0)lowerEq3Eq6=at(eq[0],eq[1],eq[2],eq[3],eq[4],eq[5]+1)
+else if(eq[5]===1&&(eq[2]===0||eq[2]===1))lowerEq3Eq6=at(eq[0],eq[1],eq[2]+1,eq[3],eq[4],eq[5])
+else lowerEq3Eq6=at(eq[0],eq[1],eq[2]+1,eq[3],eq[4],eq[5]+1)
+const lowerEq4=at(eq[0],eq[1],eq[2],eq[3]+1,eq[4],eq[5])
+const lowerEq5=at(eq[0],eq[1],eq[2],eq[3],eq[4]+1,eq[5])
+const maxVectors=[]
+composed.eq1[eq[0]].forEach((a)=>composed.eq2[eq[1]].forEach((b)=>composed.eq3[eq[2]][eq[5]].forEach((c)=>composed.eq4[eq[3]].forEach((d)=>composed.eq5[eq[4]].forEach((e)=>maxVectors.push(a+b+c+d+e))))))
+let distance={}
+for(let i=0;i<maxVectors.length;i++){
+const parts={}
+maxVectors[i].split("/").forEach((part)=>{if(part){const kv=part.split(":");parts[kv[0]]=kv[1]}})
+distance={}
+CVSS4_DISTANCE.forEach((k)=>{distance[k]=CVSS4_LEVELS[k][cvss4Effective(mt,k)]-CVSS4_LEVELS[k][parts[k]]})
+if(CVSS4_DISTANCE.some((k)=>distance[k]<0))continue
+break
+}
+const currentEq1=distance.AV+distance.PR+distance.UI
+const currentEq2=distance.AC+distance.AT
+const currentEq3Eq6=distance.VC+distance.VI+distance.VA+distance.CR+distance.IR+distance.AR
+const currentEq4=distance.SC+distance.SI+distance.SA
+const step=0.1
+const groups=[[lowerEq1,currentEq1,depths.eq1[eq[0]]*step],[lowerEq2,currentEq2,depths.eq2[eq[1]]*step],[lowerEq3Eq6,currentEq3Eq6,depths.eq3eq6[eq[2]][eq[5]]*step],[lowerEq4,currentEq4,depths.eq4[eq[3]]*step],[lowerEq5,0,null]]
+const normalized=[0,0,0,0,0]
+let existing=0
+groups.forEach((group,index)=>{
+if(group[0]===undefined)return
+existing++
+normalized[index]=(value-group[0])*(group[2]===null?0:group[1]/group[2])
+})
+const mean=existing===0?0:(normalized[0]+normalized[1]+normalized[2]+normalized[3]+normalized[4])/existing
+value-=mean
+if(value<0)value=0
+if(value>10)value=10
+return Math.round(value*10)/10
+}
+function cvss4Score(vector){
+const p=cvss4Parse(vector)
+return p.valid?cvss4ScoreMetrics(p.metrics):null
+}
+function cvss4Nomenclature(mt){
+mt=mt||{}
+const set=(k)=>Object.prototype.hasOwnProperty.call(mt,k)&&mt[k]&&mt[k]!=="X"
+return "CVSS-B"+(set("E")?"T":"")+(CVSS4_ORDER.slice(12,26).some(set)?"E":"")
 }
 
 // ---- Rich HTML subset sanitiser (hand-written tokenizer; the Python one is authoritative on save, this one guards the UI) ----
@@ -959,7 +1098,7 @@ return sanDecode(sanitizeHtml(html).replace(/<(?:br|hr)>|<\/(?:p|h3|h4|li|tr|pre
 return {
 SEVERITIES:SEVERITIES,STATUSES:STATUSES,LIKELIHOODS:LIKELIHOODS,OWASP_TOP10:OWASP_TOP10,COMMON_CWES:COMMON_CWES,CVSS_METRICS:CVSS_METRICS,CVSS_ORDER:CVSS_ORDER,
 sevLabel:sevLabel,sevRank:sevRank,statusLabel:statusLabel,sevFromScore:sevFromScore,
-cvssParse:cvssParse,cvssScore:cvssScore,cvssBuild:cvssBuild,
+cvssParse:cvssParse,cvssScore:cvssScore,cvssBuild:cvssBuild,cvssVersion:cvssVersion,CVSS4_VALUES:CVSS4_VALUES,CVSS4_METRICS:CVSS4_METRICS,CVSS4_GROUPS:CVSS4_GROUPS,CVSS4_BASE:CVSS4_BASE,CVSS4_ORDER:CVSS4_ORDER,cvss4Parse:cvss4Parse,cvss4Score:cvss4Score,cvss4Build:cvss4Build,cvss4MacroVector:cvss4MacroVector,cvss4Nomenclature:cvss4Nomenclature,
 sanitizeHtml:sanitizeHtml,escapeHtml:escapeHtml,htmlToText:htmlToText,
 mdShortcut:mdShortcut,markdownToHtml:markdownToHtml,htmlToMarkdown:htmlToMarkdown,
 riskSummary:riskSummary,evidenceFigureHtml:evidenceFigureHtml,evidenceCaption:evidenceCaption,findingNumber:findingNumber,fmtDate:fmtDate,fmtUtc:fmtUtc
