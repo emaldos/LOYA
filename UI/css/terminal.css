@@ -222,6 +222,9 @@
 .term-job-block-exit{flex:0 0 auto;padding:1px 7px;border-radius:999px;border:1px solid var(--glass-border);font-weight:700;color:var(--text-dim)}
 .term-job-block-ai{flex:0 0 auto;padding:1px 8px;border-radius:999px;border:1px solid var(--accent-a);color:var(--accent-a);font-weight:700;cursor:pointer}
 .term-job-block-ai:hover{background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft))}
+.term-job-block-loot{flex:0 0 auto;padding:1px 8px;border-radius:999px;border:1px solid var(--accent-b);color:var(--accent-b);font-weight:700;cursor:pointer}
+.term-job-block-loot:hover{background:var(--accent-b-soft)}
+.term-job-block-loot.saved{border-style:dashed;color:var(--text-dim);border-color:var(--glass-border);font-weight:600}
 .term-job-block.done .term-job-block-exit{color:#4ade80;border-color:#4ade80}
 .term-job-block.failed .term-job-block-exit{color:var(--danger);border-color:var(--danger)}
 .term-job-block.running .term-job-block-exit{color:var(--accent-a);border-color:var(--accent-a)}
@@ -264,6 +267,17 @@
 .term-fanout-actions{display:flex;justify-content:flex-end;gap:8px}
 .term-fanout-actions button{padding:8px 16px;border-radius:9px;border:1px solid var(--glass-border);background:transparent;color:var(--text);font-family:inherit;font-size:12px;cursor:pointer}
 .term-fanout-actions .term-fanout-run{border-color:var(--accent-a);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));font-weight:700}
+.term-fanout-actions .term-fanout-run:disabled{opacity:0.55;cursor:default}
+.term-loot-target{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--text-dim)}
+.term-loot-target select{flex:1;min-width:0;padding:6px 8px;border-radius:7px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--text);font-family:inherit;font-size:12px;outline:none}
+.term-loot-list{max-height:calc(46vh*var(--ui-vu))}
+.term-loot-row{display:flex;align-items:center;gap:9px;padding:7px 10px;border-top:1px solid var(--glass-border);font-size:11.5px;cursor:pointer}
+.term-loot-row:first-child{border-top:none}
+.term-loot-row:hover{background:var(--glass-bg)}
+.term-loot-kind{flex:0 0 70px;font-weight:700;color:var(--text)}
+.term-loot-user{flex:0 0 120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.term-loot-secret{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);color:var(--text-dim)}
+.term-loot-type{flex:0 0 auto;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent-a)}
 .term-job-output{max-height:calc(56vh*var(--ui-vu));overflow:auto}
 .term-risk-list-wrap{font-size:12px;color:var(--danger);line-height:1.5}
 .term-ioc-list{max-height:calc(52vh*var(--ui-vu))}

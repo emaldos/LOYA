@@ -1565,19 +1565,116 @@ _SECRET_PATTERNS=[
     (re.compile(r"(:\s*)(\$[0-9a-z]\$[^\s:]{10,})",re.I),"password hash"),
 ]
 _REDACTION="[redacted]"
-def redact_secrets(text):
+def redact_secrets(text,captured=None):
     if not text:return "",[]
     out=str(text)
     found=[]
     for pattern,label in _SECRET_PATTERNS:
-        if label=="private key":
-            out,count=pattern.subn(lambda m:m.group(1)+_REDACTION+m.group(2),out)
-        elif label=="connection string":
-            out,count=pattern.subn(lambda m:m.group(1)+_REDACTION+m.group(3),out)
-        else:
-            out,count=pattern.subn(lambda m:m.group(1)+_REDACTION,out)
+        def replace(match,label=label):
+            if captured is not None:captured.append((label,match))
+            if label=="private key":return match.group(1)+_REDACTION+match.group(2)
+            if label=="connection string":return match.group(1)+_REDACTION+match.group(3)
+            return match.group(1)+_REDACTION
+        out,count=pattern.subn(replace,out)
         if count:found.append({"kind":label,"count":count})
     return out,found
+DETECT_TEXT_MAX=512*1024
+DETECT_COMMAND_MAX=4000
+DETECT_ITEMS_MAX=50
+_DETECT_KINDS={"password":"password","password flag":"password","user:password":"password","user%password":"password","connection string":"password","credential":"password","authorization header":"token","private key":"key","aws secret":"key","ntlm hashes":"hash","password hash":"hash"}
+_DETECT_COMMAND_ONLY=frozenset(("password","password flag","user:password","user%password","ntlm hashes"))
+_DETECT_PLACEHOLDER_RX=re.compile(r"^(?:\$\{?\w+\}?|%\w+%|<[^<>]*>|\{[^{}]*\}|\*+|x{3,}|\.{3,}|%s|null|none|true|false|undefined|redacted|hidden|changeme)$",re.I)
+_DETECT_METAVAR_RX=re.compile(r"^[A-Z][A-Z_:-]*$")
+_DETECT_QUOTED_RX=re.compile(r"^(['\"])(.*)\1[,;]?$",re.S)
+_DETECT_USER_RX=re.compile(r"([^\s'\"=:%]+)[:%]$")
+_DETECT_LINE_USER_RX=re.compile(r"([^\s:|,;'\"]+)$")
+_DETECT_COMMAND_USER_RX=re.compile(r"(?<![\w-])(?:-u|-U|-l|--user|--username|--login)[ =]+['\"]?([^\s'\":%/@]+)['\"]?(?=\s|$)")
+_DETECT_NT_PAIR_RX=re.compile(r"^(?:[0-9a-fA-F]{32})?:([0-9a-fA-F]{32})$")
+_DETECT_TOKEN_SPLIT_RX=re.compile(r"[\s|,;\"'`<>()]+")
+_DETECT_HASH_HINT_RX=re.compile(r"^(?:\$|0x0[12]|\*[0-9A-Fa-f]|md5[0-9a-f]|\{S|eyJ|pbkdf2_)|::|:\d+:[0-9a-fA-F]{32}:")
+_DETECT_HASH_USER_RX=(re.compile(r"^([^:\s]+)::"),re.compile(r"^\$krb5asrep\$(?:\d+\$)?([^:@$]+)"),re.compile(r"^\$krb5tgs\$\d+\$\*?([^$*]+)"))
+def _terminal_plain(text):
+    plain=_ANSI_STRIP_RE.sub("",str(text or "").replace("\r\n","\n"))
+    return "\n".join(line[line.rfind("\r")+1:] if "\r" in line else line for line in plain.split("\n"))
+def _detected_plain(value):
+    text=str(value or "").strip()
+    quoted=_DETECT_QUOTED_RX.match(text)
+    return quoted.group(2) if quoted else text.strip("'\"")
+def _detected_from_match(label,match):
+    if label=="private key":return "key","",match.group(0)
+    prefix=match.group(1)
+    secret=_detected_plain(match.group(2))
+    kind=_DETECT_KINDS.get(label,"other")
+    username=""
+    if label in ("user:password","user%password"):
+        found=_DETECT_USER_RX.search(prefix)
+        username=found.group(1) if found else ""
+    elif label=="connection string":username=prefix[:-1].split("://")[-1].strip("'\"")
+    elif label=="password hash":
+        line=match.string[match.string.rfind("\n",0,match.start())+1:match.start()]
+        found=_DETECT_LINE_USER_RX.search(line)
+        username=found.group(1) if found else ""
+    elif label=="credential":kind="password" if "pass" in prefix.lower() else "token"
+    elif label=="authorization header" and "basic" in prefix.lower():
+        try:decoded=base64.b64decode(secret,validate=True).decode("utf-8")
+        except Exception:decoded=""
+        if ":" in decoded:
+            username,secret=decoded.split(":",1);kind="password"
+    elif label=="ntlm hashes":
+        pair=_DETECT_NT_PAIR_RX.match(secret)
+        if pair:secret=pair.group(1)
+    return kind,username,secret
+def _hash_username(token):
+    for rx in _DETECT_HASH_USER_RX:
+        found=rx.match(token)
+        if found:return found.group(1)
+    return ""
+def mask_detected_secret(kind,secret):
+    text=str(secret or "")
+    if kind=="key" and text.startswith("-----BEGIN"):return text.split("\n",1)[0][:60]+" ..."
+    if kind in ("hash","token","key") and len(text)>=16:return text[:4]+"..."+text[-4:]
+    return (text[:1] if len(text)>5 else "")+"*"*8
+def _detected_item(kind,username,secret,label,hint):
+    from Cores.Services import hash_identify as _hash_identify
+    guess=_hash_identify.best(secret,hint) if len(secret)>=13 else None
+    if guess and (kind=="hash" or guess["score"]>=_hash_identify.HIGH):
+        kind="token" if guess["hashcat_mode"]==16500 else "hash"
+        username=username or guess.get("username","")
+        secret=guess["value"]
+    else:guess=None
+    return {"kind":kind,"username":str(username or "")[:200],"secret":secret,"masked":mask_detected_secret(kind,secret),"length":len(secret),"hash_type":guess["name"] if guess else "","hashcat_mode":guess["hashcat_mode"] if guess else None,"confidence":guess["confidence"] if guess else "","found_as":label}
+def detect_credentials(text,command=""):
+    from Cores.Services import hash_identify as _hash_identify
+    hint=_terminal_plain(command)[:DETECT_COMMAND_MAX]
+    plain=_terminal_plain(text)[-DETECT_TEXT_MAX:]
+    source=hint+"\n"+plain if hint.strip() else plain
+    from_command=[];from_output=[]
+    redact_secrets(hint,from_command)
+    redact_secrets(plain,from_output)
+    captured=[(label,match,True) for label,match in from_command]+[(label,match,False) for label,match in from_output if label not in _DETECT_COMMAND_ONLY]
+    items=[];seen={}
+    def keep(kind,username,secret,label):
+        if len(items)>=DETECT_ITEMS_MAX:return
+        secret=str(secret or "").strip()
+        if len(secret)<3 or _REDACTION in secret or _DETECT_PLACEHOLDER_RX.match(secret) or _DETECT_METAVAR_RX.match(secret):return
+        item=_detected_item(kind,username,secret,label,hint)
+        known=seen.get(item["secret"])
+        if known is not None:
+            if item["username"] and not known["username"]:known["username"]=item["username"]
+            return
+        seen[item["secret"]]=item;items.append(item)
+    command_user=_DETECT_COMMAND_USER_RX.search(hint)
+    for label,match,in_command in captured:
+        kind,username,secret=_detected_from_match(label,match)
+        if command_user and in_command and kind=="password" and not username:username=command_user.group(1)
+        keep(kind,username,secret,label)
+    for line in source.split("\n"):
+        if len(items)>=DETECT_ITEMS_MAX:break
+        for token in _DETECT_TOKEN_SPLIT_RX.split(line):
+            if not 16<=len(token)<=8192 or not _DETECT_HASH_HINT_RX.search(token):continue
+            found=_hash_identify.identify(token,hint)
+            if found and found[0]["score"]>=_hash_identify.HIGH:keep("hash",found[0].get("username") or _hash_username(token),token,"hash")
+    return {"items":items,"count":len(items)}
 def audit_command(command,source="terminal",session_id="",exit_code=None):
     try:
         from Cores.Services import security_service as _security
@@ -1792,8 +1889,7 @@ def _clean_id(value):
 def clean_scrollback(text,limit):
     """Plain text only (escape sequences and control bytes stripped), secrets redacted, and only the newest `limit` characters."""
     if not text:return ""
-    plain=_ANSI_STRIP_RE.sub("",str(text).replace("\r\n","\n"))
-    plain="\n".join(line[line.rfind("\r")+1:] if "\r" in line else line for line in plain.split("\n"))
+    plain=_terminal_plain(text)
     if len(plain)>limit:
         plain=plain[-limit:]
         cut=plain.find("\n")

@@ -646,6 +646,7 @@ termCloseJobOffset(tab,job.jobId,job.endIdx,result.exitCode)
 if(termState.jobsOpen)termRefreshJobs()
 termRenderTabs()
 termFinalizeCapture(tab,job.jobId)
+termScanJobCredentials(tab,job.jobId)
 }else{
 const replaced=termJobBlockAt(tab,result.jobId)
 termRecordJobFinish(tab,replaced&&replaced.superseded?replaced:null,result)
@@ -876,9 +877,80 @@ if(!record)return
 const output=tab.buffer.slice(record.startIdx,record.endIdx===null||record.endIdx===undefined?tab.buffer.length:record.endIdx)
 termAiTriageJob({job_key:record.jobId,command:record.command,exit_code:record.exitCode,state:"failed",session_id:tab.sessionId,_output:output})
 }
+const TERM_LOOT_KIND_LABELS={password:"Password",hash:"Hash",token:"Token",key:"Key",username:"Username",other:"Other"}
+const TERM_LOOT_SCAN_MAX=512*1024
+function termScanJobCredentials(tab,jobId){
+const record=termJobBlockAt(tab,jobId)
+if(!record||!record.command||record.startIdx===null||record.startIdx===undefined)return Promise.resolve(null)
+const end=record.endIdx===null||record.endIdx===undefined?tab.buffer.length:record.endIdx
+const text=tab.buffer.slice(Math.max(0,record.startIdx),end).slice(-TERM_LOOT_SCAN_MAX)
+return bridgeCall("terminal.detect_credentials",[text,record.command]).then((res)=>{
+const items=res&&Array.isArray(res.items)?res.items:[]
+const current=termJobBlockAt(tab,jobId)
+if(!items.length||!current)return null
+current.lootFinds=items
+current.lootSaved=0
+termInvalidateRender(tab)
+termRenderSession(tab.sessionId)
+return items
+}).catch(()=>null)
+}
+function termLootTypeLabel(item){
+if(!item||!item.hash_type)return ""
+return item.hash_type+(item.hashcat_mode!==null&&item.hashcat_mode!==undefined?" (hashcat "+item.hashcat_mode+")":"")
+}
+function termLootRowsHtml(items){
+return items.map((item,index)=>'<label class="term-loot-row"><input type="checkbox" data-loot-index="'+index+'" checked><span class="term-loot-kind">'+termEscapeHtml(TERM_LOOT_KIND_LABELS[item.kind]||item.kind||"")+'</span><span class="term-loot-user" title="'+termEscapeHtml(item.username||"")+'">'+termEscapeHtml(item.username||"no username")+'</span><span class="term-loot-secret">'+termEscapeHtml(item.masked||"")+'</span><span class="term-loot-type" title="'+termEscapeHtml(item.confidence?"Hash type guess, "+item.confidence+" confidence":"")+'">'+termEscapeHtml(termLootTypeLabel(item))+'</span></label>').join("")
+}
+function termLootLiveTargetId(targets){
+const live=(targets||[]).find((target)=>target&&target.status==="live")
+return live?String(live.id):""
+}
+function termLootTargetOptionsHtml(targets,selectedId){
+return '<option value="">No target (whole engagement)</option>'+targets.map((target)=>{const id=String(target.id);return '<option value="'+termEscapeHtml(id)+'"'+(id===selectedId?" selected":"")+'>'+termEscapeHtml(target.name||id)+(target.status==="live"?" (live)":"")+'</option>'}).join("")
+}
+function termLootPayload(items){
+return items.map((item)=>({kind:item.kind,username:item.username||"",secret:item.secret,hash_type:item.hash_type||"",hashcat_mode:item.hashcat_mode===undefined?null:item.hashcat_mode}))
+}
+function termSaveLootFinds(tab,jobId,items,targetId){
+const record=tab?termJobBlockAt(tab,jobId):null
+if(!record||!items||!items.length)return Promise.reject(new Error("Select at least one credential to save."))
+return bridgeCall("loot.add_detected",[termLootPayload(items),targetId||"",record.command||""]).then((res)=>{
+const added=(res&&res.added)||0
+const duplicates=(res&&res.duplicates)||0
+const current=termJobBlockAt(tab,jobId)
+if(current){current.lootSaved=added+duplicates;termInvalidateRender(tab);termRenderSession(tab.sessionId)}
+showToast("Saved "+added+" to loot"+(duplicates?", "+duplicates+" already there":""))
+return res
+})
+}
+function termOpenLootReview(jobId){
+const tab=termState.tabs.find((t)=>termJobBlockAt(t,jobId))
+const record=tab?termJobBlockAt(tab,jobId):null
+const items=record&&Array.isArray(record.lootFinds)?record.lootFinds:[]
+if(!items.length)return Promise.resolve(null)
+return bridgeCall("targets.targets").catch(()=>[]).then((targets)=>{
+targets=Array.isArray(targets)?targets:[]
+const el=document.createElement("div")
+el.className="term-fanout-modal term-loot-modal glass-panel"
+el.innerHTML='<div class="term-fanout-title">Save credentials to loot</div><div class="term-fanout-note">'+items.length+' found in the output of this job. Values stay hidden here, and nothing is saved until you click Save to loot.</div><label class="term-loot-target"><span>Target</span><select id="termLootTarget">'+termLootTargetOptionsHtml(targets,termLootLiveTargetId(targets))+'</select></label><div class="term-fanout-list term-loot-list" id="termLootList">'+termLootRowsHtml(items)+'</div><div class="term-fanout-actions"><button type="button" id="termLootCancel">Cancel</button><button type="button" class="term-fanout-run" id="termLootSave">Save to loot</button></div>'
+openModal(el)
+el.querySelector("#termLootCancel").addEventListener("click",()=>closeModal())
+const save=el.querySelector("#termLootSave")
+save.addEventListener("click",()=>{
+const chosen=Array.prototype.filter.call(el.querySelectorAll("#termLootList input[type=checkbox]"),(box)=>box.checked).map((box)=>items[Number(box.dataset.lootIndex)]).filter(Boolean)
+if(!chosen.length){showToast("Nothing selected","error");return}
+save.disabled=true
+termSaveLootFinds(tab,jobId,chosen,el.querySelector("#termLootTarget").value).then(()=>closeModal()).catch((err)=>{save.disabled=false;showToast(err&&err.message?err.message:"Save failed","error")})
+})
+return el
+})
+}
 function termHandleOutputClick(e){
 const triage=e.target.closest(".term-job-block-ai")
 if(triage){e.stopPropagation();termTriageBlock(triage.dataset.jobAi);return}
+const lootChip=e.target.closest(".term-job-block-loot")
+if(lootChip){e.stopPropagation();termOpenLootReview(lootChip.dataset.jobLoot);return}
 const rptJob=typeof ReportEvidence!=="undefined"&&e.target.closest(".rpt-ev-jobbtn")
 if(rptJob){e.stopPropagation();const rptTab=termState.tabs.find((t)=>termJobBlockAt(t,rptJob.dataset.rptJob));ReportEvidence.saveJobRecord(rptTab,termJobBlockAt(rptTab,rptJob.dataset.rptJob));return}
 const blockHead=e.target.closest(".term-job-block-head")
@@ -1051,13 +1123,20 @@ if(record.superseded)return "superseded"
 if(record.exitCode===null||record.exitCode===undefined)return record.endIdx===null?"running":"orphaned"
 return record.exitCode===0?"done":"failed"
 }
+function termJobLootChipHtml(record){
+const count=record&&Array.isArray(record.lootFinds)?record.lootFinds.length:0
+if(!count)return ""
+const id=termEscapeHtml(record.jobId)
+if(record.lootSaved)return '<span class="term-job-block-loot saved" data-job-loot="'+id+'" title="Saved to loot. Click to review again">Saved '+record.lootSaved+' to loot</span>'
+return '<span class="term-job-block-loot" data-job-loot="'+id+'" title="Review the credentials found in this output before saving them to loot">Found '+count+' credential'+(count===1?"":"s")+': save to loot?</span>'
+}
 function termJobBlockOpenHtml(record){
 const state=termJobBlockState(record)
 const exit=state==="running"?"running":state==="orphaned"?"no exit code":state==="superseded"?"replaced":termExitLabel(record.exitCode)
 const seconds=record.endedAt&&record.startedAt?Math.max(0,Math.round((record.endedAt-record.startedAt)/1000)):null
 const duration=seconds===null?"":(seconds<60?seconds+"s":Math.floor(seconds/60)+"m "+(seconds%60)+"s")
 const triage=state==="failed"?'<span class="term-job-block-ai" data-job-ai="'+termEscapeHtml(record.jobId)+'" title="Ask the AI why this failed">Why?</span>':""
-return '<span class="term-job-block '+state+(record.folded?" folded":"")+'" data-job-block="'+termEscapeHtml(record.jobId)+'"><span class="term-job-block-head"><span class="term-job-block-toggle"><i class="icon icon-arrow-down"></i></span><span class="term-job-block-cmd" title="'+termEscapeHtml(record.command||"")+'">'+termCommandSummaryHtml(record.command||"")+'</span>'+(duration?'<span class="term-job-block-time">'+termEscapeHtml(duration)+'</span>':"")+triage+(typeof ReportEvidence!=="undefined"?ReportEvidence.jobButtonHtml(record.jobId):"")+'<span class="term-job-block-exit">'+termEscapeHtml(exit)+'</span></span><span class="term-job-block-body">'
+return '<span class="term-job-block '+state+(record.folded?" folded":"")+'" data-job-block="'+termEscapeHtml(record.jobId)+'"><span class="term-job-block-head"><span class="term-job-block-toggle"><i class="icon icon-arrow-down"></i></span><span class="term-job-block-cmd" title="'+termEscapeHtml(record.command||"")+'">'+termCommandSummaryHtml(record.command||"")+'</span>'+(duration?'<span class="term-job-block-time">'+termEscapeHtml(duration)+'</span>':"")+termJobLootChipHtml(record)+triage+(typeof ReportEvidence!=="undefined"?ReportEvidence.jobButtonHtml(record.jobId):"")+'<span class="term-job-block-exit">'+termEscapeHtml(exit)+'</span></span><span class="term-job-block-body">'
 }
 const TERM_JOB_BLOCK_CLOSE="</span></span>"
 function termVisibleJobBlocks(tab){
