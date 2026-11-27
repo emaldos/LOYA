@@ -1,9 +1,9 @@
 .rtk-overlay{z-index:260}
-.rtk-box{width:min(620px,92vw);height:min(640px,88vh);gap:12px;box-sizing:border-box}
+.rtk-box{width:min(620px,calc(92vw*var(--ui-vu)));height:min(640px,calc(88vh*var(--ui-vu)));gap:12px;box-sizing:border-box}
 .rtk-intro{font-size:12px;line-height:1.5;color:var(--text-dim)}
 .rtk-search{flex:0 0 auto;padding:8px 10px;border-radius:9px;border:1px solid var(--glass-border);background:transparent;color:var(--text);font-family:inherit;font-size:12.5px;-webkit-user-select:text;user-select:text}
 .rtk-search:focus{outline:none;border-color:var(--accent-a)}
-.rtk-list{flex:1 1 auto;min-height:0;height:min(46vh,420px);overflow-y:auto;display:flex;flex-direction:column;gap:3px;padding-right:2px}
+.rtk-list{flex:1 1 auto;min-height:0;height:min(calc(46vh*var(--ui-vu)),420px);overflow-y:auto;display:flex;flex-direction:column;gap:3px;padding-right:2px}
 .rtk-row{flex:0 0 auto;display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:9px;border:1px solid var(--glass-border)}
 .rtk-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--danger)}
 .rtk-dot.keep{background:#4ade80}
