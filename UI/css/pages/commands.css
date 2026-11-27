@@ -64,7 +64,7 @@
 .cmds-info-actions button{flex:1;padding:9px;border-radius:9px;border:1px solid var(--glass-border);background:transparent;color:var(--text);cursor:pointer;font-size:12px;font-weight:600}
 .cmds-info-actions button:hover{border-color:var(--accent-a)}
 .cmds-info-actions .danger:hover{border-color:var(--danger);color:var(--danger)}
-.cmds-popover{width:340px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:80vh;overflow:auto}
+.cmds-popover{width:340px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:calc(80vh*var(--ui-vu));overflow:auto}
 .cmds-popover-title{font-size:13px;font-weight:700;color:var(--text)}
 .cmds-popover-warning{font-size:11px;color:var(--danger);padding:8px 10px;border-radius:8px;background:rgba(239,68,68,0.12);border:1px solid var(--danger)}
 .cmds-popover-field{display:flex;flex-direction:column;gap:4px}

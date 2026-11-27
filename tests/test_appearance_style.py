@@ -55,7 +55,7 @@ class AppearanceStyleTests(unittest.TestCase):
     def test_boot_script_carries_the_saved_style_before_first_paint(self):
         self.assertTrue(tokens.set_style("classic"))
         with open(tokens.BOOT_JS_PATH,encoding="utf-8") as f:src=f.read()
-        self.assertEqual('document.documentElement.setAttribute("data-style","classic");\n',src)
+        self.assertEqual('document.documentElement.setAttribute("data-style","classic");\ndocument.documentElement.setAttribute("data-zoom","100");\ndocument.documentElement.setAttribute("data-motion-setting","system");\ndocument.documentElement.setAttribute("data-motion",window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"reduce":"full");\n',src)
         tokens.set_style("glass")
         with open(tokens.BOOT_JS_PATH,encoding="utf-8") as f:self.assertIn('"glass"',f.read())
     def test_html_defaults_to_glass_and_loads_the_glass_sheet_last(self):

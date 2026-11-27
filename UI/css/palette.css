@@ -1,5 +1,5 @@
-.palette-overlay{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,0.45);display:flex;align-items:flex-start;justify-content:center;padding-top:min(14vh,120px)}
-.palette-box{width:min(560px,90vw);max-height:70vh;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+.palette-overlay{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,0.45);display:flex;align-items:flex-start;justify-content:center;padding-top:min(calc(14vh*var(--ui-vu)),120px)}
+.palette-box{width:min(560px,calc(90vw*var(--ui-vu)));max-height:calc(70vh*var(--ui-vu));display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
 .palette-input-row{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--glass-border)}
 .palette-input-row .icon{width:16px;height:16px;color:var(--text-dim);flex:0 0 auto}
 .palette-input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-size:15px}

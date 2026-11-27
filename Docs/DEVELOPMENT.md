@@ -34,6 +34,7 @@ Run `.claude/skills/ng-quality-gate/scripts/gate.sh`. It runs both suites, lists
 - **Errors are `ValueError("message the user can read")`.** The UI shows `err.message` in a toast.
 - **Settings writes hold `Cores/settings_lock.SETTINGS_LOCK`** and go through `settings_lock.update_json` or `write_json`. Some older services still use their own lock or a fixed temp name; do not copy that.
 - **Generated files are never hand edited:** `UI/css/theme.css`, `UI/js/theme-tokens.json`, `UI/js/appearance-boot.js` (written at every start from `Cores/Theme/`) and `UI/js/components/flow-catalog.js` (from `tools/gen_flow_catalog.py`).
+- **UI zoom.** Rects, mouse positions and `innerWidth`/`innerHeight` already come back in CSS px under zoom (`ui-zoom.js`), so place popovers and resize panels with them as usual. Two things are not converted: `screenX`/`screenY` deltas used for page sizes go through `uiZoomFromScreen`, and offsets sent to native window moves (`window.drag_to`) go back through `uiZoomToViewport`. Write viewport units as `calc(60vh*var(--ui-vu))`, never a bare `60vh`, and size the window shell with `100%`, not `100vw`/`100vh`; a test checks this.
 ## Recipes
 ### Add a bridge method
 1. Put the logic in a function in the right `Cores/Services/*_service.py`.

@@ -39,9 +39,11 @@ const p=document.getElementById("setPopover")
 if(p)p.remove()
 }
 function setLoadAppearance(){
-return Promise.all([bridgeCall("theme.get"),bridgeCall("theme.accent"),bridgeCall("focusMode.get"),bridgeCall("theme.style").catch(()=>({style:"glass"}))]).then(([themeState,accent,focusMode,styleState])=>{
+return Promise.all([bridgeCall("theme.get"),bridgeCall("theme.accent"),bridgeCall("focusMode.get"),bridgeCall("theme.style").catch(()=>({style:"glass"})),bridgeCall("theme.zoom").catch(()=>({zoom:100})),bridgeCall("theme.motion").catch(()=>({motion:"system"}))]).then(([themeState,accent,focusMode,styleState,zoomState,motionState])=>{
 document.getElementById("setThemeModeSelect").value=themeState.mode
 document.getElementById("setStyleSelect").value=styleState&&styleState.style==="classic"?"classic":"glass"
+setShowZoom(zoomState&&zoomState.zoom)
+document.getElementById("setMotionSelect").value=setMotionValue(motionState&&motionState.motion)
 setRenderAccentGrid(accent)
 document.getElementById("setFocusModeToggle").checked=!!focusMode.enabled
 return bridgeCall("notes.editor_prefs").then((p)=>{
@@ -75,6 +77,26 @@ setRenderAccentGrid(acc)
 })
 grid.appendChild(cell)
 })
+}
+function setZoomValue(zoom){
+const value=Number(zoom)
+return [80,90,100,110,120,130,140,150].indexOf(value)!==-1?String(value):"100"
+}
+function setMotionValue(motion){
+return ["system","reduce","full"].indexOf(motion)!==-1?motion:"system"
+}
+function setShowZoom(zoom){
+const select=document.getElementById("setZoomSelect")
+if(select)select.value=setZoomValue(zoom)
+}
+function setDoChangeZoom(){
+const zoom=Number(document.getElementById("setZoomSelect").value)
+if(typeof uiZoomSet==="function"){uiZoomSet(zoom);return}
+bridgeCall("theme.set_zoom",[zoom]).then((state)=>setShowZoom(state&&state.zoom)).catch((err)=>showToast(err&&err.message?err.message:"Failed to set zoom","error"))
+}
+function setDoChangeMotion(){
+const motion=document.getElementById("setMotionSelect").value
+bridgeCall("theme.set_motion",[motion]).then(applyMotionState).catch((err)=>showToast(err&&err.message?err.message:"Failed to set motion","error"))
 }
 function setDoChangeStyle(){
 const style=document.getElementById("setStyleSelect").value
@@ -1592,6 +1614,9 @@ document.getElementById("setRbRefreshBtn").addEventListener("click",setRefreshRb
 document.getElementById("setRbRetentionSaveBtn").addEventListener("click",setSaveRbRetention)
 document.getElementById("setThemeModeSelect").addEventListener("change",setDoChangeThemeMode)
 document.getElementById("setStyleSelect").addEventListener("change",setDoChangeStyle)
+document.getElementById("setZoomSelect").addEventListener("change",setDoChangeZoom)
+document.getElementById("setMotionSelect").addEventListener("change",setDoChangeMotion)
+document.addEventListener("loya:zoom-changed",(e)=>setShowZoom(e.detail&&e.detail.zoom))
 document.getElementById("setReplayTourBtn").addEventListener("click",()=>{startOnboardingTour()})
 document.getElementById("setFocusModeToggle").addEventListener("change",setDoToggleFocusMode)
 document.getElementById("setNoteSuggestTitle").addEventListener("change",(e)=>setDoToggleNoteSuggest("suggest_title",e.currentTarget))
