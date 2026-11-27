@@ -83,4 +83,5 @@ The full checklist is in the root [README](../README.md#reference) under "Releas
 | `.claude/skills/port-from-original/` | Procedure for comparing a feature with the original LOYA Note |
 | `AI Template/skills/` | Skills LOYA installs into the user's Claude Code or Codex when they connect it |
 | `tools/build_cve_index.py` | Builds the offline CVE index for releases |
+| `tools/build_attack_index.py` | Rebuilds `Assets/attack/attack-enterprise.json` (technique id, name, tactics, URL) from MITRE's Enterprise ATT&CK STIX bundle; the result is small and lives in git |
 | `tools/gen_flow_catalog.py` | Regenerates `flow-catalog.js` from `flow_nodes.py` |
