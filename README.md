@@ -330,7 +330,7 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 ### AI: Claude Code, Codex and MCP
 
 - **Bring your own CLI**: Settings > AI > Agents > **Connections** detects your installed official **Claude Code** (`claude`) or **Codex** (`codex`) CLI. You sign in inside the official CLI yourself (LOYA never touches its credentials); **Connect to LOYA** registers LOYA's MCP server with the CLI's own command (`claude mcp add --scope user ... loya-note` / `codex mcp add loya-note ...`) through a small stdio bridge (`Cores/Bridge/mcp_cli_bridge.py`), and installs the bundled LOYA skills.
-- **Local MCP server**: 129 tools plus resources and prompts covering Notes, Reports, Commands, Targets, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
+- **Local MCP server**: 144 tools plus resources and prompts covering Notes, Reports, Commands, Targets, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
 - **AI Roles** (Settings > AI > Roles): gates every tool for every client, connected CLIs included. Allow / Ask / Deny per entity and action, with Read-only, Assistant, Full and Custom presets. Deletes, shell access and secret reads are denied by default; **Ask** shows an approval prompt in the app; every call is audit-logged.
 - **External Agents** (Settings > AI > Agents, off by default): Claude Agent (Claude Agent SDK with your Anthropic API key) and OpenAI Codex (with your OpenAI API key) inside the AI panel, each run in an isolated process and workspace.
 - The in-app AI panel also supports Ollama, LM Studio, hosted APIs and external MCP providers.
@@ -347,7 +347,7 @@ Settings > AI > Roles (the **AI** tab has two sub-tabs, **Roles** and **Agents**
   - **Targets > Secrets** (`targets_secret_values`). Everywhere else, target values that look like passwords, hashes, tokens or keys are shown as hidden.
   - **Audit Log > Read** (`audit_log_read`, redacted).
 - **App > Read** covers `app_context`, `app_search` and `dashboard_stats`. **Quick Run > Edit** (pinning favourites) is Ask by default.
-- What an AI can reach is listed feature by feature, with each tool's permission key and default, in [Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md). There are 129 tools, plus resources (`loya://app/context`, `loya://targets/live`, `loya://reports/{id}/outline`) and two prompts.
+- What an AI can reach is listed feature by feature, with each tool's permission key and default, in [Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md). There are 144 tools, plus resources (`loya://app/context`, `loya://targets/live`, `loya://reports/{id}/outline`) and two prompts.
 - Every MCP tool:
   - goes through the same services as the UI, so validation, note history, the Recycle Bin and the audit log all apply;
   - pages its lists and caps long text;
@@ -463,6 +463,7 @@ Backups:
 - **Dashboard**: the default tab, a customizable grid of cards (statistics, gauges, live target, quick actions, activity, recent jobs) with an Edit Layout mode and saved layouts.
 - **Settings**: Security, Backup, Import & Export, Tags (rename / merge / delete across notes and commands), Update, Recycle Bin, AI, Extensions, CVE Intel and Appearance (theme, style, accent, zoom from 80% to 150% with Ctrl+=, Ctrl+- and Ctrl+0, and Motion: Follow system, Reduce or Full).
 - **Recycle Bin**: deleted notes, commands, targets and report items are soft-deleted first, with a retention period (default 30 days).
+- **Archive**: notes, commands, reports, chains, targets and target profiles can be archived instead of deleted (item menus, the target row, the profile list). Archived items leave lists, search, pickers, the dashboard, autocomplete and AI context, but are never deleted. Each list has an **Include archived** switch, an archived item opened directly shows an **Archived** banner with **Unarchive**, and archiving a target can take its tied notes and reports along. The Archive page (command palette > Go to Archive, or Settings > Recycle Bin > Open Archive) filters by type, archived date and last use, and unarchives or deletes (to the Recycle Bin) in bulk. Settings > Recycle Bin can suggest archiving items not used for a number of days; this is off by default and never archives without your confirmation.
 - **In-app updater** that only accepts a verified release from the official repository, with automatic rollback.
 
 <details>

@@ -45,7 +45,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - Navigation is locked to the app's own files twice: `UI/js/components/nav-guard.js` blocks link clicks, form submits and drops in the page, and `_install_nav_guard` cancels any navigation outside `UI/` at the engine level.
 - Platform specific code is gated with `_IS_LINUX` and friends: rounded corners (DWM on Windows, a transparent window only when a Linux compositor runs), GTK main thread dispatch, the Linux work area, and file dialog behaviour.
 ## The bridge
-- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file.
+- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file.
 - Namespaces are camelCase, methods snake_case. JS calls `bridgeCall("terminal.get_settings")` or `bridgeCall("notes.save",[payload])`.
 - Bridge methods are thin. They validate input and call a service function.
 - Errors are raised as `ValueError("text for the user")`. The JS promise rejects and the caller shows `err.message` in a toast.
@@ -70,7 +70,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - Each area logs to its own logger and file in `Logs/`.
 | Area | Main files |
 |---|---|
-| Notes, commands, targets | `notes_service.py`, `commands_service.py`, `targets_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py` |
+| Notes, commands, targets | `notes_service.py`, `commands_service.py`, `targets_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py`, `archive_service.py` |
 | Settings, backups, notifications | `settings_service.py`, `dashboard_service.py` |
 | Security | `security_service.py` |
 | Terminal | `terminal_service.py`, `conpty.py`, `wsl_kali_service.py` |

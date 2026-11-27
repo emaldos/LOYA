@@ -50,14 +50,20 @@ class FlowsAPI:
         return dict(_flows.import_json(raw),ok=True,path=path)
     def catalog(self):
         return _flows.catalog()
-    def list(self):
-        return _flows.list_flows()
+    def list(self,include_archived=False):
+        return _flows.list_flows(bool(include_archived))
     def get(self,playbook_id):
-        return _flows.get(playbook_id)
+        from Cores.Services import archive_service as _archive
+        out=_flows.get(playbook_id)
+        _archive.touch("chains",out["playbook_id"])
+        return dict(out,archived=_archive.is_archived("chains",out["playbook_id"]))
     def create(self,name,graph=None,caller=None,template_id=None):
         return {"playbook_id":_flows.create(name,graph,caller,template_id)["playbook_id"]}
     def save(self,playbook_id,graph):
-        return _flows.save(playbook_id,graph)
+        from Cores.Services import archive_service as _archive
+        out=_flows.save(playbook_id,graph)
+        _archive.touch("chains",playbook_id)
+        return out
     def validate(self,graph,playbook_id=None):
         return _flows.validate(graph,playbook_id)
     def revert_linear(self,playbook_id):
@@ -81,7 +87,10 @@ class FlowsAPI:
         opts=dict(opts) if isinstance(opts,dict) else {}
         # The page can never claim to be the AI: that source belongs to the MCP path and its approval gate.
         if opts.get("source") not in ("manual","caller","live"):opts["source"]="manual"
-        return _flows.run(playbook_id,opts)
+        from Cores.Services import archive_service as _archive
+        out=_flows.run(playbook_id,opts)
+        _archive.touch("chains",playbook_id)
+        return out
     def run_status(self,run_id,since=0):
         return _flows.run_status(run_id,since)
     def active_runs(self):

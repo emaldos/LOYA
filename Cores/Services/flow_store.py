@@ -84,6 +84,7 @@ def save_graph(playbook_id,graph,ai_made=None,ai_reviewed=None,ai_client=None,sc
         client=(str(ai_client)[:120] or None) if ai_client is not None else (old[2] if old else None)
         cur.execute("INSERT OR REPLACE INTO ChainGraphs(playbook_id,graph,schema_version,ai_made,ai_reviewed,ai_client,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",(pid,text,int(schema_version or 1),made,reviewed,client,(old[3] if old else None) or now,now))
         cur.execute("UPDATE Playbooks SET updated_at=? WHERE id=?",(now,pid))
+        cur.execute("UPDATE ChainGraphs SET archived_at=(SELECT archived_at FROM Playbooks WHERE id=?),archived_reason=(SELECT archived_reason FROM Playbooks WHERE id=?),last_used_at=? WHERE playbook_id=?",(pid,pid,now,pid))
         con.commit()
     finally:
         con.close()

@@ -1,4 +1,4 @@
-const PAGE_LOADERS={dashboard:initDashboard,notes:initNotes,reporting:initReporting,commands:initCommands,chains:initChains,cve:initCve,targets:initTargets,snippets:initSnippets,settings:initSettings}
+const PAGE_LOADERS={dashboard:initDashboard,notes:initNotes,reporting:initReporting,commands:initCommands,chains:initChains,cve:initCve,targets:initTargets,snippets:initSnippets,settings:initSettings,archive:initArchive}
 const pagesLoaded={}
 const pageReady={}
 let idleState={lastActivity:Date.now(),autoLockMinutes:0,locked:false}

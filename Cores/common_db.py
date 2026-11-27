@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
-DB_SCHEMA_VERSION=22
+DB_SCHEMA_VERSION=30
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -292,6 +292,14 @@ def _add_job_runner_columns(cur):
     for name,kind in JOB_RUNNER_COLUMNS:
         try:cur.execute("ALTER TABLE TerminalJobs ADD COLUMN "+name+" "+kind)
         except Exception:pass
+ARCHIVE_TABLES=("Notes","Commands","CommandsNotes","Reports","Playbooks","ChainGraphs")
+ARCHIVE_COLUMNS=(("archived_at","TEXT"),("archived_reason","TEXT"),("last_used_at","TEXT"))
+def _add_archive_columns(cur):
+    for table in ARCHIVE_TABLES:
+        try:_ensure_columns(cur,table,ARCHIVE_COLUMNS)
+        except Exception:pass
+        try:cur.execute(f"CREATE INDEX IF NOT EXISTS idx_{table.lower()}_archived ON {table}(archived_at)")
+        except Exception:pass
 def apply_migrations(con):
     try:
         cur=con.cursor()
@@ -551,6 +559,10 @@ def apply_migrations(con):
         _create_ai_review_tables(cur)
         _record_migration(cur,22,now)
         ver=22
+    if ver<30:
+        _add_archive_columns(cur)
+        _record_migration(cur,30,now)
+        ver=30
     # Writing user_version rewrites the DB header (new mtime) even when unchanged; Mini and the targets cache poll that mtime.
     if start_ver!=DB_SCHEMA_VERSION:
         try:

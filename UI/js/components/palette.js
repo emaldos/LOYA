@@ -22,6 +22,7 @@ const PALETTE_ACTIONS=[
 {id:"nav-targets",label:"Go to Targets",run:()=>goToPage("targets")},
 {id:"nav-snippets",label:"Go to Quick Run",keywords:"snippets cheat sheet favourites",run:()=>goToPage("snippets")},
 {id:"nav-settings",label:"Go to Settings",run:()=>goToPage("settings")},
+{id:"nav-archive",label:"Go to Archive",keywords:"archived old unarchive restore hidden",run:()=>goToPage("archive")},
 {id:"new-note",label:"New Note",run:()=>goToPage("notes").then(()=>notesOpenNewNote())},
 {id:"toggle-theme",label:"Toggle Theme",run:()=>window.__toggleTheme&&window.__toggleTheme()},
 {id:"open-terminal",label:"Open Terminal",run:()=>termTogglePanel()},
