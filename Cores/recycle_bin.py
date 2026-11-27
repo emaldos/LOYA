@@ -197,7 +197,9 @@ def _restore_target(payload):
     updated_at=_norm(row.get("updated","")) or created_at
     engagement=_norm(row.get("engagement_status","")).lower()
     if engagement not in ("not_started","in_progress","compromised","reported"):engagement="not_started"
-    targets.append({"id":tid,"name":name,"status":status,"engagement_status":engagement,"values":values,"created":created_at,"updated":updated_at})
+    restored={"id":tid,"name":name,"status":status,"engagement_status":engagement,"values":values,"created":created_at,"updated":updated_at}
+    if isinstance(row.get("services"),list) and row["services"]:restored["services"]=row["services"]
+    targets.append(restored)
     _write_json(path,targets)
 def restore_entry(entry_id,dbp=None):
     purge_expired(dbp)
