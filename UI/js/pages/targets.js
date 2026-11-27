@@ -9,6 +9,7 @@ tgtState.tab=tab
 document.querySelectorAll(".tgt-tab").forEach((t)=>{const on=t.dataset.tab===tab;t.classList.toggle("active",on);t.setAttribute("aria-selected",on?"true":"false")})
 document.querySelectorAll(".tgt-panel").forEach((p)=>p.classList.toggle("active",p.dataset.tabPanel===tab))
 tgtCloseToolsMenu()
+if(tab==="loot"&&typeof tgtLootShown==="function")tgtLootShown()
 }
 // T11/T12 (ORIG Target.py _render_targets): search the name and the values, list sorted by name.
 function tgtFilterTargets(){
@@ -310,6 +311,7 @@ pop.innerHTML=`<header class="tgt-form-head"><div class="tgt-form-head-icon"><i 
 <footer class="tgt-form-foot"><span class="tgt-form-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd> save<span class="tgt-form-sep">&middot;</span><kbd>Esc</kbd> close</span><div class="tgt-popover-actions"><button type="button" id="tgtFormCancel">Cancel</button><button type="button" class="tgt-popover-confirm" id="tgtFormSave">${isEdit?"Save Changes":"Create Target"}</button></div></footer>`
 openModal(pop,{onBeforeClose:()=>tgtFormConfirmDiscard(pop),onEscape:()=>tgtFormOnEscape(pop)})
 if(isEdit&&typeof tgtImpServicesSection==="function"){const services=tgtImpServicesSection(target);if(services)pop.querySelector(".tgt-form-body").appendChild(services)}
+if(isEdit&&typeof tgtLootFormSection==="function")pop.querySelector(".tgt-form-body").appendChild(tgtLootFormSection(target))
 const nameInput=pop.querySelector("#tgtFieldName")
 if(isEdit){
 nameInput.value=target.name
@@ -849,5 +851,5 @@ const d=e.detail||{}
 if(d.page!=="targets"){tgtCloseToolsMenu();return}
 if(d.first)return
 tgtSyncProfileBtnLabel()
-tgtRefreshAll().catch((err)=>console.error("targets refresh failed",err))
+tgtRefreshAll().then(()=>{if(tgtState.tab==="loot"&&typeof tgtLootShown==="function")return tgtLootShown()}).catch((err)=>console.error("targets refresh failed",err))
 })
