@@ -589,19 +589,30 @@ const full=NotesSidebar.pathParts(parent).concat(NotesSidebar.pathParts(name)).j
 bridgeCall("notes.create_group",[full]).then((g)=>notesAfterGroupChange(`Created group ${g||full}`)).catch((err)=>showToast(err&&err.message?err.message:"Create failed","error"))
 })
 }
+function notesSbIndexRule(it){
+if(it.kind==="group")return {kind:"group",value:it.group||""}
+if(it.kind==="tag"&&it.tag)return {kind:"tag",value:it.tag}
+if(it.kind==="target"&&it.key!=="target:")return {kind:"target",value:it.label}
+return null
+}
+function notesSbNewIndexNote(rule){
+bridgeCall("notes.create_index",[rule.kind,rule.value]).then((res)=>notesRefreshLists().then(()=>{notesOpen(res.id);showToast("Created "+res.note_name)})).catch((err)=>showToast(err&&err.message?err.message:"Could not create the index note","error"))
+}
 function notesSbOpenHeadMenu(it,x,y,anchorEl){
 if(it.kind==="draft"){
 openContextMenu([{label:"Resume Draft",icon:"edit",fn:()=>notesApplyDraft(it.draft||notesState.draft,false)},{label:"Discard Draft",icon:"close",danger:true,fn:()=>notesDiscardDraft()}],x,y)
 return
 }
 const all=[{label:"Expand all",icon:"expand",fn:()=>notesSbSetAllCollapsed(false)},{label:"Collapse all",icon:"shrink",fn:()=>notesSbSetAllCollapsed(true)}]
+const index=notesSbIndexRule(it)
 if(it.kind!=="group"){
-openContextMenu([{label:it.collapsed?"Expand":"Collapse",icon:it.collapsed?"arrow-down":"arrow-up",fn:()=>notesSbToggle(it)},{sep:true}].concat(all),x,y)
+openContextMenu([{label:it.collapsed?"Expand":"Collapse",icon:it.collapsed?"arrow-down":"arrow-up",fn:()=>notesSbToggle(it)}].concat(index?[{label:"New Index Note",icon:"list",fn:()=>notesSbNewIndexNote(index)}]:[],[{sep:true}],all),x,y)
 return
 }
 const named=!!it.group
 const items=[
 {label:"New Note Here",icon:"add",fn:()=>notesSbNewNoteInGroup(it.group||"")},
+{label:"New Index Note",icon:"list",fn:()=>notesSbNewIndexNote(index)},
 {label:"New Group...",icon:"folder",fn:notesCreateGroup},
 {label:"New Sub-group...",icon:"folder",disabled:!named||!notesSb.prefs.nested,fn:()=>notesSbCreateSubGroup(it.group)},
 {sep:true},

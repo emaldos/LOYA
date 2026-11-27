@@ -45,7 +45,7 @@ class NotesWikiLinksTest(unittest.TestCase):
         got=self.api.get(src["id"])
         self.assertIn(f'data-note-id="{target["id"]}"',got["content_html"])
         edges=ns.note_link_graph()["edges"]
-        self.assertIn({"source":src["id"],"target":target["id"]},edges)
+        self.assertIn((src["id"],target["id"]),[(e["source"],e["target"]) for e in edges])
     def test_markdown_round_trip_keeps_links(self):
         target=self.api.save(None,"Kerberoasting","AD","<p>tgs</p>",[],"")
         token=self.api.link_token(target["id"],"Kerberoasting")

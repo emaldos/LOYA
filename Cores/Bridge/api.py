@@ -415,6 +415,12 @@ class NotesAPI(BridgeModule):
         return _notes_svc.set_note_targets(_note_id(note_id),target_ids)
     def targets_of(self,note_id):
         return _notes_svc.note_target_list(_note_id(note_id))
+    def index_block(self,kind,value,note_id=None,note_name=""):
+        return _notes_svc.index_block_html(kind,value,_note_id(note_id) if note_id else None,note_name or "")
+    def create_index(self,kind,value):
+        draft=_notes_svc.index_note_draft(kind,value)
+        saved=self.save(None,draft["note_name"],draft["group_name"],draft["content"],[],"")
+        return {"id":saved["id"],"note_name":draft["note_name"]}
     def sidebar_prefs(self):
         return _notes_svc.sidebar_prefs()
     def set_sidebar_pref(self,key,value):
@@ -464,6 +470,7 @@ class NotesAPI(BridgeModule):
         content=_notes_svc.upgrade_legacy_content(note["content"],note["note_name"])
         content=_notes_svc.ensure_db_cards(content,_notes_svc._load_note_commands(dbp,note_id=note["id"],note_name=note["note_name"]))
         content=_notes_svc.normalize_note_links(content,notes)
+        content=_notes_svc.render_index_blocks(content,notes,note["id"],note["note_name"],dbp,True)
         cmds=_notes_svc.extract_editor_cmd_cards(content,note["note_name"])
         return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds}
     def save(self,note_id,name,group_name,content_html,cmds,tags=""):
