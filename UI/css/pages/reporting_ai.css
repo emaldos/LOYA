@@ -1,5 +1,5 @@
 /* Reporting: the AI consent / progress dialog (UI/js/pages/reporting_ai.js). Uses the --rpt-* tokens of reporting_findings.css. */
-.rpt-modal.rai-modal{width:min(560px,94vw)}
+.rpt-modal.rai-modal{width:min(560px,calc(94vw*var(--ui-vu)))}
 /* Opened from the evidence manager (a body-level overlay at z-index 150): the dialog's layer is moved to <body> and raised above it. */
 .rai-top,[data-theme="light"] .rai-top{position:fixed;inset:0;z-index:170}
 .rai-box{display:flex;flex-direction:column;gap:10px;font-size:12px;color:var(--text);line-height:1.5}

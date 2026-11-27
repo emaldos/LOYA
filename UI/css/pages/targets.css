@@ -146,7 +146,7 @@
 .tgt-profile-delete:hover{background:var(--glass-bg);color:var(--danger)}
 .tgt-profile-delete .icon{width:10px;height:10px}
 .tgt-key-input{padding:8px 12px;border-radius:10px;background:var(--glass-bg);border:1px solid var(--glass-border);color:var(--text);font-size:12px;outline:none;-webkit-user-select:text;user-select:text}
-.tgt-popover{width:360px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:80vh;overflow:auto;box-sizing:border-box}
+.tgt-popover{width:360px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:calc(80vh*var(--ui-vu));overflow:auto;box-sizing:border-box}
 .tgt-popover-wide{width:440px}
 .tgt-popover-title{font-size:13px;font-weight:700;color:var(--text)}
 .tgt-popover-field{display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -193,7 +193,7 @@
 .tgt-audit-status{font-size:11px;color:var(--text-dim);min-height:14px}
 .tgt-audit-status.error{color:var(--danger)}
 /* ---- Add/Edit Target form: sticky header and footer, scrolling body ---- */
-.tgt-popover.tgt-form{width:min(800px,92vw);max-height:min(86vh,860px);padding:0;gap:0;overflow:hidden}
+.tgt-popover.tgt-form{width:min(800px,calc(92vw*var(--ui-vu)));max-height:min(calc(86vh*var(--ui-vu)),860px);padding:0;gap:0;overflow:hidden}
 .tgt-form-head{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:14px 16px 12px 18px;border-bottom:1px solid var(--glass-border)}
 .tgt-form-head-icon{width:34px;height:34px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;border-radius:10px;background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));color:var(--accent-a)}
 .tgt-form-head-icon .icon{width:16px;height:16px}

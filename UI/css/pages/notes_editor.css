@@ -56,7 +56,7 @@
 .notes-ed-more-btn{width:auto;gap:5px;padding:0 9px 0 7px;margin-left:auto;font-family:inherit;font-size:12px;font-weight:600;position:relative}
 .notes-ed-more-btn.has-overflow::after{content:"";position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--accent-a)}
 /* ---- More panel (solid, like the menus) */
-.notes-ed-more{position:fixed;z-index:94;width:min(660px,calc(100vw - 16px));display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--glass-border);background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);box-shadow:0 18px 44px -12px rgba(0,0,0,0.55);color:var(--text);-webkit-user-select:none;user-select:none}
+.notes-ed-more{position:fixed;z-index:94;width:min(660px,calc(100vw*var(--ui-vu) - 16px));display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--glass-border);background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);box-shadow:0 18px 44px -12px rgba(0,0,0,0.55);color:var(--text);-webkit-user-select:none;user-select:none}
 [data-theme="light"] .notes-ed-more,[data-theme="light"] .notes-ed-bubble{box-shadow:0 14px 34px -12px rgba(20,30,60,0.28)}
 .notes-ed-more-head{display:flex;align-items:center;gap:8px}
 .notes-ed-more-title{flex:1;font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.04em}
@@ -116,8 +116,8 @@
 .notes-ed-st-quote .notes-ed-menu-label{font-style:italic;color:var(--text-dim)}
 .notes-ed-st-code .notes-ed-menu-label{font-family:var(--font-mono)}
 /* ---- tool panels (encode, hash, ATT&CK, CVSS, nmap, output, evidence, link) */
-.notes-popover.notes-ed-pop{max-width:calc(100vw - 16px)}
-.notes-ed-ta{width:100%;box-sizing:border-box;resize:vertical;min-height:54px;max-height:38vh;padding:8px 10px;border-radius:8px;border:1px solid var(--glass-border);background:transparent;color:var(--text);font-family:var(--font-mono);font-size:12px;line-height:1.45;outline:none;white-space:pre;overflow:auto}
+.notes-popover.notes-ed-pop{max-width:calc(100vw*var(--ui-vu) - 16px)}
+.notes-ed-ta{width:100%;box-sizing:border-box;resize:vertical;min-height:54px;max-height:calc(38vh*var(--ui-vu));padding:8px 10px;border-radius:8px;border:1px solid var(--glass-border);background:transparent;color:var(--text);font-family:var(--font-mono);font-size:12px;line-height:1.45;outline:none;white-space:pre;overflow:auto}
 .notes-ed-ta:focus{border-color:var(--accent-a)}
 .notes-ed-ta[readonly]{background:var(--glass-bg)}
 .notes-ed-pop .notes-pro-hint{margin:0;min-height:0}

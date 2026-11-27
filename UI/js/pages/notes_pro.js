@@ -554,7 +554,7 @@ b.title=h.textContent.trim()
 if(inFinding&&inFinding.dataset.sev&&notesProHeadingLevel(h)===3){const dot=document.createElement("span");dot.className="note-sev-dot note-sev-"+inFinding.dataset.sev;b.prepend(dot)}
 b.addEventListener("click",()=>{
 if(h.classList.contains("note-sec-hidden")){notesEditorBody().querySelectorAll("[data-collapsed]").forEach((x)=>delete x.dataset.collapsed);notesProApplyCollapse(notesEditorBody())}
-h.scrollIntoView({block:"start",behavior:"smooth"})
+h.scrollIntoView({block:"start",behavior:document.documentElement.getAttribute("data-motion")==="reduce"?"auto":"smooth"})
 })
 panel.appendChild(b)
 })

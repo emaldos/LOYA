@@ -1,5 +1,5 @@
 html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font-ui);-webkit-user-select:none;user-select:none}
-.mini-shell{position:relative;width:100vw;height:100vh;padding:8px}
+.mini-shell{position:relative;width:100%;height:100%;padding:8px}
 .mini-shell::before{content:"";position:fixed;top:-140px;left:-100px;width:340px;height:340px;border-radius:50%;filter:blur(60px);background:radial-gradient(circle,var(--bg-blob-a),transparent 70%);pointer-events:none;z-index:0}
 .mini-shell::after{content:"";position:fixed;bottom:-140px;right:-100px;width:340px;height:340px;border-radius:50%;filter:blur(60px);background:radial-gradient(circle,var(--bg-blob-b),transparent 70%);pointer-events:none;z-index:0}
 .mini-frame{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}

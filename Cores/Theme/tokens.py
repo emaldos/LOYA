@@ -61,9 +61,57 @@ def set_style(style):
     ok=bool(_settings_lock.update_json(SETTINGS_PATH,mutate))
     if ok:write_boot()
     return ok
-def render_boot_js(style=None):
+ZOOM_LEVELS=(80,90,100,110,120,130,140,150)
+DEFAULT_ZOOM=100
+MOTIONS=("system","reduce","full")
+DEFAULT_MOTION="system"
+def _appearance():
+    d=_read_settings()
+    return d.get("appearance") if isinstance(d.get("appearance"),dict) else {}
+def _zoom_level(value):
+    if isinstance(value,bool):return None
+    if isinstance(value,str):
+        text=value.strip().rstrip("%").strip()
+        if not text.isdigit():return None
+        value=int(text)
+    if isinstance(value,float):
+        if not value.is_integer():return None
+        value=int(value)
+    return value if isinstance(value,int) and value in ZOOM_LEVELS else None
+def _motion_value(value):
+    motion=str(value or "").strip().lower() if isinstance(value,str) else ""
+    return motion if motion in MOTIONS else None
+def current_zoom():
+    level=_zoom_level(_appearance().get("zoom"))
+    return DEFAULT_ZOOM if level is None else level
+def current_motion():
+    return _motion_value(_appearance().get("motion")) or DEFAULT_MOTION
+def _set_appearance_key(key,value):
+    def mutate(d):
+        appearance=d.get("appearance") if isinstance(d.get("appearance"),dict) else {}
+        appearance[key]=value
+        d["appearance"]=appearance
+    ok=bool(_settings_lock.update_json(SETTINGS_PATH,mutate))
+    if ok:write_boot()
+    return ok
+def set_zoom(zoom):
+    level=_zoom_level(zoom)
+    if level is None:return False
+    return _set_appearance_key("zoom",level)
+def set_motion(motion):
+    value=_motion_value(motion)
+    if value is None:return False
+    return _set_appearance_key("motion",value)
+def render_boot_js(style=None,zoom=None,motion=None):
     style=style if style in STYLES else current_style()
-    return f'document.documentElement.setAttribute("data-style","{style}");\n'
+    level=_zoom_level(zoom)
+    level=current_zoom() if level is None else level
+    motion=_motion_value(motion) or current_motion()
+    resolved='window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"reduce":"full"' if motion=="system" else f'"{motion}"'
+    return (f'document.documentElement.setAttribute("data-style","{style}");\n'
+        f'document.documentElement.setAttribute("data-zoom","{level}");\n'
+        f'document.documentElement.setAttribute("data-motion-setting","{motion}");\n'
+        f'document.documentElement.setAttribute("data-motion",{resolved});\n')
 def write_boot():
     try:
         with open(BOOT_JS_PATH,"w",encoding="utf-8",newline="\n") as f:f.write(render_boot_js())

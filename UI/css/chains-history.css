@@ -120,7 +120,7 @@
 .chh-problems ul{margin:4px 0 0;padding-left:18px;color:var(--danger)}
 .chh-pick-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .chh-pick-count{font-size:11.5px;color:var(--text-dim)}
-.chh-pick-list{display:flex;flex-direction:column;gap:2px;max-height:30vh;overflow:auto;padding:4px;border-radius:8px;border:1px solid var(--glass-border)}
+.chh-pick-list{display:flex;flex-direction:column;gap:2px;max-height:calc(30vh*var(--ui-vu));overflow:auto;padding:4px;border-radius:8px;border:1px solid var(--glass-border)}
 .chh-pick-row{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;cursor:pointer;color:var(--text)}
 .chh-pick-row:hover{background:var(--accent-a-soft)}
 .chh-pick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

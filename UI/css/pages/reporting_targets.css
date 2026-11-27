@@ -65,7 +65,7 @@
 .rtg-note>span{flex:1 1 220px;min-width:0}
 .rtg-note.changed{border-color:color-mix(in srgb,var(--rpt-sev-medium) 60%,transparent);background:color-mix(in srgb,var(--rpt-sev-medium) 9%,transparent)}
 .rtg-note.removed{border-style:dashed}
-.rtg-values{display:flex;flex-direction:column;gap:1px;max-height:34vh;overflow:auto}
+.rtg-values{display:flex;flex-direction:column;gap:1px;max-height:calc(34vh*var(--ui-vu));overflow:auto}
 .rtg-secrets{display:flex;flex-direction:column;gap:4px;padding:10px 11px;border-radius:9px;border:1px solid color-mix(in srgb,var(--rpt-sev-critical) 40%,transparent);background:color-mix(in srgb,var(--rpt-sev-critical) 6%,transparent)}
 .rtg-secrets-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--rpt-sev-critical)}
 /* the reference chip in the editors */

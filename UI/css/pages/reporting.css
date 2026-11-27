@@ -120,7 +120,7 @@
 .rpg-noresults .rpg-btn{margin-top:6px}
 .rpg-card-actions{display:flex;align-items:center;gap:4px;margin-top:auto;padding-top:8px;border-top:1px solid var(--glass-border)}
 :where([data-style="glass"]) .rpg-card{box-shadow:inset 0 1px 0 0 var(--gl-spec),inset 0 -1px 0 0 var(--gl-under)}
-.rpg-empty{max-width:640px;margin:4vh auto 0;padding:30px 32px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.rpg-empty{max-width:640px;margin:calc(4vh*var(--ui-vu)) auto 0;padding:30px 32px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
 .rpg-empty-icon{width:40px;height:40px;color:var(--accent-a)}
 .rpg-empty-title{font-size:18px;font-weight:700;color:var(--text)}
 .rpg-empty-text{font-size:12.5px;line-height:1.6;color:var(--text-dim)}
@@ -305,7 +305,7 @@
 .rpg-dim-cell{color:var(--text-dim)!important}
 
 /* ---- menus and modals ---- */
-.rpg-menu{position:fixed;z-index:97;min-width:210px;max-width:340px;max-height:min(500px,calc(100vh - 16px));overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px;border-radius:12px;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+.rpg-menu{position:fixed;z-index:97;min-width:210px;max-width:340px;max-height:min(500px,calc(100vh*var(--ui-vu) - 16px));overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px;border-radius:12px;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
 .rpg-menu-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:transparent;border:none;color:var(--text);cursor:pointer;font-size:12px;text-align:left;flex:0 0 auto}
 .rpg-menu-item:hover{background:var(--glass-bg)}
 .rpg-menu-item:focus-visible{outline:2px solid var(--accent-a);outline-offset:-2px;background:var(--glass-bg)}
@@ -328,7 +328,7 @@
 .rpg-modal-foot{flex:0 0 auto;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 20px 16px;border-top:1px solid var(--glass-border)}
 .rpg-grid-modal{margin-top:2px}
 .rpg-grid-modal .rpg-field{cursor:default}
-.rpg-tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));grid-auto-columns:minmax(0,1fr);gap:8px;max-height:min(44vh,350px);overflow:auto;padding:2px;flex:0 0 auto}
+.rpg-tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));grid-auto-columns:minmax(0,1fr);gap:8px;max-height:min(calc(44vh*var(--ui-vu)),350px);overflow:auto;padding:2px;flex:0 0 auto}
 .rpg-tpl-grid>.rpg-none{grid-column:1/-1}
 .rpg-tpl{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:10px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--text);cursor:pointer;text-align:left;min-width:0;overflow:hidden}
 .rpg-tpl:hover{border-color:var(--accent-a)}

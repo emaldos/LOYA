@@ -2,7 +2,9 @@ const APP_SHORTCUTS=[
 {scope:"Global",items:[
 {keys:"Ctrl+K",desc:"Open command palette"},
 {keys:"Ctrl+/  or  ?",desc:"Show this shortcuts list"},
-{keys:"Escape",desc:"Close the open popover, modal, or palette"}
+{keys:"Escape",desc:"Close the open popover, modal, or palette"},
+{keys:"Ctrl+=  /  Ctrl+-",desc:"Zoom the whole app in or out (80% to 150%); in full terminal mode the keys go to the program"},
+{keys:"Ctrl+0",desc:"Reset the zoom to 100%"}
 ]},
 {scope:"Dashboard",items:[
 {keys:"Alt+N",desc:"Add Note"},
@@ -76,7 +78,7 @@ const SHORTCUT_MODIFIER_KEYS=["Control","Shift","Alt","Meta","OS","AltGraph","Ca
 const SHORTCUT_KEY_NAMES={" ":"Space",Spacebar:"Space",Esc:"Escape",Up:"ArrowUp",Down:"ArrowDown",Left:"ArrowLeft",Right:"ArrowRight",Del:"Delete"}
 const SHORTCUT_NAMED_LOWER={space:"Space",enter:"Enter",tab:"Tab",escape:"Escape",esc:"Escape",backspace:"Backspace",delete:"Delete",insert:"Insert",home:"Home",end:"End",pageup:"PageUp",pagedown:"PageDown",arrowup:"ArrowUp",arrowdown:"ArrowDown",arrowleft:"ArrowLeft",arrowright:"ArrowRight",up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight"}
 const SHORTCUT_RESERVED=(()=>{
-const out=["Ctrl+Tab","Ctrl+Shift+Tab","Ctrl+Shift+Enter","Ctrl+ArrowUp","Ctrl+ArrowDown","Ctrl+Alt+T","Ctrl+Alt+Delete","Ctrl+Alt+L","Alt+Tab","Alt+F4","F11"]
+const out=["Ctrl+Tab","Ctrl+Shift+Tab","Ctrl+Shift+Enter","Ctrl+ArrowUp","Ctrl+ArrowDown","Ctrl+Alt+T","Ctrl+Alt+Delete","Ctrl+Alt+L","Alt+Tab","Alt+F4","F11","Ctrl+=","Ctrl+-","Ctrl+0","Ctrl+Shift++"]
 "CDZLRUWAEFKVXY/".split("").forEach((k)=>{out.push("Ctrl+"+k);out.push("Ctrl+Shift+"+k)})
 "123456789".split("").forEach((k)=>out.push("Ctrl+"+k))
 // Ctrl+Alt+Arrow switches workspaces on XFCE and GNOME, so the desktop eats it before the app sees it.
@@ -200,6 +202,7 @@ el.querySelector("#shortcutsCloseBtn").addEventListener("click",closeModal)
 }
 function initShortcuts(){
 document.getElementById("btnShortcuts").addEventListener("click",openShortcutsSheet)
+if(typeof uiZoomOnKeydown==="function")document.addEventListener("keydown",uiZoomOnKeydown,true)
 document.addEventListener("keydown",(e)=>{
 const active=document.activeElement
 const tag=active?active.tagName:""
