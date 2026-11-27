@@ -124,7 +124,7 @@ function cmdsRenderRow(row){
 const tr=document.createElement("tr")
 tr.className="cmds-row"
 const tags=(row.tags||"").split(",").map((t)=>t.trim()).filter(Boolean)
-tr.innerHTML=`<td class="cmds-cell-title">${cmdsEscapeHtml(row.title)}</td><td>${notesCmdTypeBadgeHtml(row.command_type)}</td><td>${cmdsNoiseBadgeHtml(row.noise_level)}</td><td>${cmdsEscapeHtml(row.category)}</td><td>${cmdsEscapeHtml(row.sub)}</td><td class="cmds-cell-command">${cmdsEscapeHtml(row.command)}</td><td class="cmds-cell-desc" title="${cmdsEscapeHtml(row.description)}">${cmdsEscapeHtml(row.description)}</td><td><div class="cmds-cell-tags">${tags.map((t)=>`<span class="cmds-tag">${cmdsEscapeHtml(t)}</span>`).join("")}</div></td><td><span class="cmds-badge ${row.src==="Commands"?"cmds-badge-linked":"cmds-badge-standalone"}">${row.src==="Commands"?"Linked":"Standalone"}</span></td><td><button type="button" class="cmds-run-btn" title="Run in Terminal"><i class="icon icon-command-line"></i></button></td>`
+tr.innerHTML=`<td class="cmds-cell-title">${cmdsEscapeHtml(row.title)}</td><td>${notesCmdTypeBadgeHtml(row.command_type)}</td><td>${cmdsNoiseBadgeHtml(row.noise_level)}</td><td>${cmdsEscapeHtml(row.category)}</td><td>${cmdsEscapeHtml(row.sub)}</td><td class="cmds-cell-command">${cmdsEscapeHtml(row.command)}</td><td class="cmds-cell-desc" title="${cmdsEscapeHtml(row.description)}">${cmdsEscapeHtml(row.description)}</td><td><div class="cmds-cell-tags">${tags.map((t)=>`<span class="cmds-tag">${cmdsEscapeHtml(t)}</span>`).join("")}</div></td><td><span class="cmds-badge ${row.src==="Commands"?"cmds-badge-linked":"cmds-badge-standalone"}">${row.src==="Commands"?"Linked":"Standalone"}</span>${archChipHtml(row)}</td><td><button type="button" class="cmds-run-btn" title="Run in Terminal"><i class="icon icon-command-line"></i></button></td>`
 tr.querySelector(".cmds-run-btn").addEventListener("click",(e)=>{e.stopPropagation();cmdsRunInTerminal(row,undefined,e)})
 tr.querySelector(".cmds-run-btn").addEventListener("dblclick",(e)=>e.stopPropagation())
 tr.addEventListener("click",(e)=>cmdsHandleRowClick(row,e))
@@ -220,6 +220,9 @@ function cmdsOpenContextMenu(row,x,y){
 const items=[{label:"Command Info",icon:"info",fn:()=>cmdsOpenInfoPanel(row)},{label:"Copy Command",icon:"copy",fn:()=>cmdsCopyCommand(row)},{label:"Run in Terminal",icon:"command-line",fn:()=>cmdsRunInTerminal(row)},{label:"Run against targets...",icon:"target",fn:()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level})}]
 if(row.src==="Commands")items.push({label:"Open Related Note",icon:"edit",fn:()=>cmdsOpenRelatedNote(row,x,y)})
 items.push({label:"Edit",icon:"edit",fn:()=>cmdsOpenForm(row)})
+items.push({sep:true})
+if(row.archived&&row.src==="Commands"&&!row.own_archived)items.push({label:"Archived with its note",icon:"archive",disabled:true,fn:()=>{}})
+else items.push(archMenuItem("commands",{id:row.id,src:row.src,title:row.title,archived:!!row.archived},()=>cmdsRefresh()))
 items.push({label:"Delete",icon:"close",fn:()=>cmdsDeleteCommand(row),danger:row.src==="CommandsNotes"})
 openContextMenu(items,x,y)
 }
@@ -541,7 +544,7 @@ document.getElementById("cmdsCategoryHistory").innerHTML=(h.categories||[]).map(
 document.getElementById("cmdsSubHistory").innerHTML=(h.subcategories||[]).map((n)=>`<option value="${cmdsEscapeHtml(n)}">`).join("")
 }
 function cmdsRefresh(){
-return bridgeCall("commands.stamp").catch(()=>"").then((stamp)=>Promise.all([bridgeCall("commands.list"),bridgeCall("commands.history")]).then((results)=>{
+return bridgeCall("commands.stamp").catch(()=>"").then((stamp)=>Promise.all([bridgeCall("commands.list",[archSyncToggle("commands")]),bridgeCall("commands.history")]).then((results)=>{
 cmdsState.stamp=stamp||""
 cmdsState.rows=results[0]
 cmdsState.history=results[1]
@@ -588,6 +591,7 @@ document.addEventListener("loya:target-keys-changed",()=>{cmdsRefresh().catch((e
 if(cmdsState.pollTimer)clearInterval(cmdsState.pollTimer)
 cmdsState.pollTimer=setInterval(cmdsPollStamp,3000)
 document.getElementById("cmdsNewBtn").addEventListener("click",()=>cmdsOpenForm(null))
+archWireToggle(document.getElementById("cmdsArchToggle"),"commands",()=>{cmdsState.page=0;cmdsRefresh()})
 cmdsWireTableHeader()
 return cmdsRefresh()
 }).catch((err)=>console.error("commands init failed",err))

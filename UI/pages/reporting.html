@@ -10,6 +10,7 @@
 <select id="rpgStatusFilter" class="rpg-select" title="Filter by status"><option value="">All statuses</option><option value="draft">Draft</option><option value="review">In review</option><option value="final">Final</option></select>
 <select id="rpgSort" class="rpg-select" title="Sort"><option value="updated">Recently updated</option><option value="created">Recently created</option><option value="title">Title</option><option value="client">Client</option><option value="risk">Highest risk</option></select>
 <span class="rpg-list-count" id="rpgListCount"></span>
+<span class="rpg-arch-slot" id="rpgArchToggle"></span>
 </div>
 <div class="rpg-libgroup" role="group" aria-label="Library">
 <button type="button" class="rpg-btn" data-act="library" title="Reusable findings"><i class="icon icon-list"></i><span>Findings</span></button>
@@ -39,6 +40,7 @@
 <button type="button" class="rpg-icon-btn" id="rpgMoreBtn" title="More"><i class="icon icon-dots-vertical"></i></button>
 </div>
 </div>
+<div class="arch-banner hidden" id="rpgArchived" role="status"></div>
 <div class="rpg-body">
 <aside class="rpg-outline glass-panel">
 <div class="rpg-outline-fixed" id="rpgOutlineFixed"></div>

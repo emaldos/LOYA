@@ -111,18 +111,21 @@ const est=t.engagement_status||"not_started"
 const hint=tgtTargetHint(t,keyOrder)
 const hintHtml=hint.key?`<span class="tgt-hint-key">{${tgtEscapeHtml(hint.key)}}</span><span class="tgt-hint-val">${tgtEscapeHtml(hint.text)}</span>${hint.count?`<span class="tgt-hint-count">${tgtEscapeHtml(hint.count)}</span>`:""}`:`<span class="tgt-hint-count">${tgtEscapeHtml(hint.text)}</span>`
 const status=live?`<button type="button" class="tgt-status-badge tgt-status-live" title="Live target - click to stop using it"><span class="tgt-live-dot"></span><span>Live</span></button>`:`<button type="button" class="tgt-status-badge tgt-status-not-used" title="Make this the live target"><span class="tgt-idle-dot"></span><span>Set live</span></button>`
-tr.innerHTML=`<td class="tgt-cell-target"><div class="tgt-target"><span class="tgt-dot${live?" live":""}" aria-hidden="true"></span><div class="tgt-target-text"><button type="button" class="tgt-cell-name" title="${live?"Click to stop using this target":"Click to use this target"}">${tgtEscapeHtml(t.name)}</button><div class="tgt-target-hint">${hintHtml}</div></div></div></td><td class="tgt-col-status">${status}</td><td class="tgt-col-engagement"><select class="tgt-engagement-select tgt-engagement-${est}" aria-label="Engagement status">${tgtEngagementOptionsHtml(est)}</select></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-action="edit" title="Edit target"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn danger" data-action="delete" title="Delete (Shift+click skips the confirm)"><i class="icon icon-trash"></i></button></div></td>`
+tr.innerHTML=`<td class="tgt-cell-target"><div class="tgt-target"><span class="tgt-dot${live?" live":""}" aria-hidden="true"></span><div class="tgt-target-text"><button type="button" class="tgt-cell-name" title="${live?"Click to stop using this target":"Click to use this target"}">${tgtEscapeHtml(t.name)}</button>${archChipHtml(t)}<div class="tgt-target-hint">${hintHtml}</div></div></div></td><td class="tgt-col-status">${status}</td><td class="tgt-col-engagement"><select class="tgt-engagement-select tgt-engagement-${est}" aria-label="Engagement status">${tgtEngagementOptionsHtml(est)}</select></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-action="edit" title="Edit target"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn" data-action="archive" title="${t.archived?"Unarchive target":"Archive target: it leaves lists and pickers, its tied notes and reports can go with it"}"><i class="icon icon-${t.archived?"restore":"archive"}"></i></button><button type="button" class="tgt-icon-btn danger" data-action="delete" title="Delete (Shift+click skips the confirm)"><i class="icon icon-trash"></i></button></div></td>`
 tr.querySelector(".tgt-status-badge").addEventListener("click",()=>tgtToggleLive(t))
 tr.querySelector(".tgt-cell-name").addEventListener("click",()=>tgtToggleLive(t))
 tr.querySelector(".tgt-engagement-select").addEventListener("change",(e)=>{
 const val=e.target.value
 bridgeCall("targets.set_engagement_status",[t.id,val]).then((targets)=>{
+if(archIncluded("targets"))return tgtRefreshTargets()
 tgtState.targets=targets
 tgtRenderTargets()
 }).catch((err)=>showToast(err&&err.message?err.message:"Update failed","error"))
 })
 tr.querySelector('[data-action="edit"]').addEventListener("click",()=>tgtOpenTargetForm(t))
 tr.querySelector('[data-action="delete"]').addEventListener("click",(e)=>tgtDeleteTarget(t,e.shiftKey))
+tr.querySelector('[data-action="archive"]').addEventListener("click",()=>tgtArchiveTarget(t))
+if(t.archived)tr.classList.add("tgt-row-archived")
 tr.addEventListener("dblclick",(e)=>{if(!e.target.closest("button,select,.ui-select-trigger"))tgtOpenTargetForm(t)})
 return tr
 }
@@ -151,10 +154,16 @@ if(count)count.textContent=total?tgtCountLabel(list.length,total,"target"):""
 const keyOrder=tgtState.keys.map((k)=>k.key)
 list.forEach((t)=>tbody.appendChild(tgtRenderTargetRow(t,keyOrder)))
 }
+function tgtArchiveTarget(t){
+const item={id:t.id,title:t.name,archived:!!t.archived}
+return (t.archived?archUnarchive("targets",[item]):archArchive("targets",[item])).then((res)=>{if(res)tgtRefreshTargets()})
+}
 function tgtToggleLive(t){
+if(t.archived){showToast("This target is archived. Unarchive it before you use it.","error");return}
 const wasLive=t.status==="live"
 bridgeCall("targets.set_live_target",[t.id]).then((targets)=>{
-tgtState.targets=targets
+if(archIncluded("targets"))tgtRefreshTargets()
+else tgtState.targets=targets
 tgtRenderTargets()
 showToast(wasLive?"No target in use now":`Using target: ${t.name}`)
 }).catch((err)=>showToast(tgtErr(err,"Could not change the live target"),"error"))
@@ -204,12 +213,13 @@ if(label){label.textContent=name;label.title=name}
 }).catch(()=>{})
 }
 function tgtOpenProfilesMenu(){
-bridgeCall("targets.list_profiles").then((profiles)=>{
+bridgeCall("targets.list_profiles",[true]).then((profiles)=>{
 const pop=document.createElement("div")
 pop.className="tgt-popover glass-panel"
 let html='<div class="tgt-popover-title">Target Profiles</div><div class="tgt-popover-values">'
 profiles.forEach((p)=>{
-html+=`<div class="tgt-profile-row"><button type="button" class="tgt-profile-apply${p.active?" active":""}" data-id="${tgtEscapeHtml(p.id)}"><i class="icon icon-folder"></i><span>${tgtEscapeHtml(p.name)}</span>${p.active?'<span class="tgt-profile-active-tag">Active</span>':""}</button>${p.id!=="default"?`<button type="button" class="tgt-profile-delete" data-id="${tgtEscapeHtml(p.id)}" title="Delete profile"><i class="icon icon-close"></i></button>`:""}</div>`
+const archBtn=p.id!=="default"&&!p.active?`<button type="button" class="tgt-profile-delete" data-arch-profile="${tgtEscapeHtml(p.id)}" data-archived="${p.archived?"1":""}" title="${p.archived?"Unarchive profile":"Archive profile"}"><i class="icon icon-${p.archived?"restore":"archive"}"></i></button>`:""
+html+=`<div class="tgt-profile-row${p.archived?" tgt-profile-archived":""}"><button type="button" class="tgt-profile-apply${p.active?" active":""}" data-id="${tgtEscapeHtml(p.id)}"${p.archived?" disabled":""}><i class="icon icon-folder"></i><span>${tgtEscapeHtml(p.name)}</span>${p.active?'<span class="tgt-profile-active-tag">Active</span>':""}${archChipHtml(p)}</button>${archBtn}${p.id!=="default"?`<button type="button" class="tgt-profile-delete" data-id="${tgtEscapeHtml(p.id)}" title="Delete profile"><i class="icon icon-close"></i></button>`:""}</div>`
 })
 html+='</div><div class="tgt-popover-field"><label for="tgtNewProfileInput">New profile name</label><input type="text" id="tgtNewProfileInput" autocomplete="off" spellcheck="false"></div><div class="tgt-popover-error hidden" id="tgtProfileErr"></div><div class="tgt-popover-actions"><button type="button" id="tgtProfileCloseBtn">Close</button><button type="button" class="tgt-popover-confirm" id="tgtProfileCreateBtn">Create Profile</button></div>'
 pop.innerHTML=html
@@ -224,7 +234,14 @@ return tgtKeysChanged("profile")
 }).catch((err)=>showToast(err&&err.message?err.message:"Switch failed","error"))
 })
 })
-pop.querySelectorAll(".tgt-profile-delete").forEach((btn)=>{
+pop.querySelectorAll("[data-arch-profile]").forEach((btn)=>{
+btn.addEventListener("click",(e)=>{
+e.stopPropagation()
+const item={id:btn.dataset.archProfile,title:"profile",archived:!!btn.dataset.archived}
+;(item.archived?archUnarchive("profiles",[item]):archArchive("profiles",[item])).then((res)=>{if(res){closeModal();tgtOpenProfilesMenu()}})
+})
+})
+pop.querySelectorAll(".tgt-profile-delete[data-id]").forEach((btn)=>{
 btn.addEventListener("click",(e)=>{
 e.stopPropagation()
 appConfirm("Delete this profile? Its targets and values cannot be recovered.",{okLabel:"Delete",danger:true}).then((yes)=>{
@@ -478,7 +495,7 @@ if(first&&(query||"").trim())first.scrollIntoView({block:"nearest"})
 return first
 }
 function tgtRefreshTargets(){
-return bridgeCall("targets.targets").then((targets)=>{
+return bridgeCall("targets.targets",[archSyncToggle("targets")]).then((targets)=>{
 tgtState.targets=targets
 tgtRenderTargets()
 })
@@ -823,6 +840,7 @@ document.getElementById("tgtNewBtn").addEventListener("click",()=>tgtOpenTargetF
 document.getElementById("tgtImportBtn").addEventListener("click",()=>tgtImpOpen(null))
 tgtImpBindPageDrop(document.querySelector(".tgt-page"))
 document.getElementById("tgtProfileBtn").addEventListener("click",tgtOpenProfilesMenu)
+archWireToggle(document.getElementById("tgtArchToggle"),"targets",()=>tgtRefreshTargets())
 tgtSyncProfileBtnLabel()
 tgtBindSearch("tgtSearchInput","targetSearch",tgtRenderTargets)
 tgtBindSearch("keyFilterInput","keySearch",tgtRenderKeys)

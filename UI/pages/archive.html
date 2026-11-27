@@ -1,0 +1,23 @@
+<div class="arch-page">
+<div class="arch-head">
+<div class="arch-head-text"><h2 class="arch-title"><i class="icon icon-archive"></i><span>Archive</span></h2><div class="arch-sub" id="archCounts"></div></div>
+<button type="button" class="arch-btn" id="archRefreshBtn" title="Reload the archive"><i class="icon icon-refresh"></i><span>Refresh</span></button>
+<button type="button" class="arch-btn" id="archSettingsBtn" title="Suggestions for items you have not used for a while"><i class="icon icon-settings"></i><span>Suggestions</span></button>
+</div>
+<div class="arch-suggest glass-panel hidden" id="archSuggest"></div>
+<div class="arch-filters glass-panel">
+<select class="arch-select" id="archAreaFilter" aria-label="Type"><option value="all">All types</option><option value="notes">Notes</option><option value="commands">Commands</option><option value="reports">Reports</option><option value="chains">Chains</option><option value="targets">Targets</option><option value="profiles">Profiles</option></select>
+<div class="arch-search"><i class="icon icon-search"></i><input type="text" id="archSearch" placeholder="Search archived items..." autocomplete="off" spellcheck="false"></div>
+<label class="arch-field"><span>Archived from</span><input type="date" id="archFrom"></label>
+<label class="arch-field"><span>to</span><input type="date" id="archTo"></label>
+<select class="arch-select" id="archUsedFilter" aria-label="Last used"><option value="">Any last use</option><option value="never">Never used</option><option value="30">Not used for 30 days</option><option value="90">Not used for 90 days</option><option value="365">Not used for a year</option></select>
+<select class="arch-select" id="archSort" aria-label="Sort"><option value="archived">Newest archived first</option><option value="used">Last used first</option><option value="title">Name</option><option value="area">Type</option></select>
+</div>
+<div class="arch-bulk">
+<label class="arch-check-all"><input type="checkbox" id="archSelectAll"><span id="archSelectLabel">Select all</span></label>
+<button type="button" class="arch-btn" id="archBulkRestore" disabled><i class="icon icon-restore"></i><span>Unarchive</span></button>
+<button type="button" class="arch-btn arch-danger" id="archBulkDelete" disabled><i class="icon icon-trash"></i><span>Delete</span></button>
+<span class="arch-shown" id="archShown"></span>
+</div>
+<div class="arch-list glass-panel" id="archList"></div>
+</div>

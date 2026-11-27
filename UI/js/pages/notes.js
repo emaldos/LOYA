@@ -196,9 +196,12 @@ return html
 function notesRenderGroups(){
 notesSbRender()
 }
+function notesAfterArchive(id){
+return notesRefreshLists().then(()=>{if(notesState.selectedId===id&&!notesEditorOpen())return bridgeCall("notes.get",[id]).then(notesRenderViewer).catch(()=>{})})
+}
 function notesRefreshLists(){
 // One bridge call (notes.sidebar) carries the notes, groups, pinned order, recents and sidebar preferences: a single DB read per refresh.
-return Promise.all([bridgeCall("notes.sidebar"),notesLoadTagColors()]).then((results)=>{
+return Promise.all([bridgeCall("notes.sidebar",[archIncluded("notes")]),notesLoadTagColors()]).then((results)=>{
 notesSbSetData(results[0])
 const liveIds=new Set(notesState.notes.map((n)=>n.id))
 notesState.openTabs=notesState.openTabs.filter((id)=>liveIds.has(id))
@@ -282,6 +285,9 @@ const tagsWrap=document.getElementById("notesViewerTags")
 const viewerTags=notesSplitTags(note.tags)
 notesRenderViewerTagsState(tagsWrap,viewerTags,false)
 notesRenderViewerTargets(note)
+archRenderBanner(document.getElementById("notesViewerArchived"),note.archived?{area:"notes",id:note.id,title:note.note_name,archived:true,archived_at:note.archived_at,archived_reason:note.archived_reason}:null,()=>notesAfterArchive(note.id))
+const editBtn=document.getElementById("notesEditBtn")
+if(editBtn){editBtn.disabled=!!note.archived;editBtn.title=note.archived?"Unarchive the note to edit it":""}
 const body=document.getElementById("notesViewerBody")
 notesFindClose()
 notesProSetHtml(body,note.content_html)

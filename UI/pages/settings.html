@@ -115,6 +115,12 @@
 </div>
 <div class="set-panel" data-tab-panel="recycle">
 <div class="set-box glass-panel">
+<div class="set-box-title">Archive</div>
+<p class="set-info">Archived notes, commands, reports, chains and targets are never deleted: they leave the everyday lists, search, pickers, the dashboard and AI context, and come back from the Archive page with one click. LOYA can suggest archiving what you have not used for a while; it never archives anything without your confirmation.</p>
+<div class="set-row"><label class="set-check"><input type="checkbox" id="setArchSuggest"><span>Suggest archiving items not used for</span></label><input type="text" id="setArchDays" class="set-input set-input-sm" inputmode="numeric"><span>days</span><button type="button" class="set-btn" id="setArchSaveBtn">Save</button><button type="button" class="set-btn" id="setArchOpenBtn">Open Archive</button></div>
+<div class="set-status" id="setArchStatus"></div>
+</div>
+<div class="set-box glass-panel">
 <div class="set-box-title">Recycle Bin</div>
 <p class="set-info">Deleted notes, commands, and targets stay here for a limited time before they are purged automatically. A new retention period applies to items deleted from now on; items already in the bin keep their expiry date.</p>
 <div class="set-row"><span>Retention</span><input type="text" id="setRbRetentionInput" class="set-input set-input-sm" inputmode="numeric"><span>days</span><button type="button" class="set-btn" id="setRbRetentionSaveBtn">Save</button></div>
