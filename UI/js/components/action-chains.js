@@ -312,7 +312,6 @@ return bridgeCall("targets.targets").then((targets)=>(Array.isArray(targets)?tar
 }
 function acRunChain(playbookId,opts){
 const ctx=Object.assign({source:"chains"},opts||{},{id:playbookId})
-if(typeof termState==="undefined"||!termState.enabled){showToast("Enable the terminal in Settings first","error");return Promise.resolve({started:false,reason:"terminal-disabled"})}
 // A chain that has a diagram runs through the flow engine with its own confirmation (pages/chains_flow.js); null = linear chain.
 if(!ctx.linear&&typeof chainsFlowRunChain==="function")return chainsFlowRunChain(playbookId,ctx).then((handled)=>handled||acRunChain(playbookId,Object.assign({},ctx,{linear:true})))
 return Promise.all([bridgeCall("playbooks.get",[playbookId]),bridgeCall("playbooks.commands",[playbookId])]).then((res)=>{

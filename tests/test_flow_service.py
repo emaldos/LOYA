@@ -27,7 +27,6 @@ def linear_chain(name,*commands):
 class Base(unittest.TestCase):
     def setUp(self):
         self.iso=IsolatedData();self.iso.start()
-        terminal.set_enabled(True)   # real runs need the terminal extension, like the linear chains
     def tearDown(self):
         common_db.set_locked(False)
         flows.stop_all("test teardown")
@@ -361,17 +360,16 @@ class RunGateTests(Base):
         finally:
             flows._sandbox_info=real
         self.assertEqual({"sandbox","network_isolation"},set(flows.plan(made)["sandbox"]))
-    def test_a_real_run_needs_the_terminal_extension(self):
-        terminal.set_enabled(False)
+    def test_an_old_terminal_off_setting_no_longer_blocks_runs(self):
+        path=terminal._settings_path()
+        settings={}
+        if os.path.exists(path):
+            with open(path,encoding="utf-8") as handle:settings=json.load(handle)
+        settings.setdefault("extensions",{})["terminal_enabled"]=False
+        with open(path,"w",encoding="utf-8") as handle:json.dump(settings,handle)
         plan=flows.plan(self.pid)
-        self.assertEqual((False,"Enable the terminal in Settings first"),(plan["terminal_enabled"],plan["blocked"]))
-        with self.assertRaises(ValueError) as caught:flows.run(self.pid,{"confirmed":True})
-        self.assertEqual("Enable the terminal in Settings first",str(caught.exception))
-        self.assertEqual([],terminal.list_jobs());self.assertEqual([],flows.runs())
-        self.assertEqual("done",self.finish(flows.run(self.pid,{"mode":"dry"}))["state"])
-        self.assertEqual([],terminal.list_jobs())
-        terminal.set_enabled(True)
-        self.assertEqual("",flows.plan(self.pid)["blocked"])
+        self.assertNotIn("terminal_enabled",plan)
+        self.assertEqual("",plan["blocked"])
         self.assertEqual("done",self.finish(flows.run(self.pid,{"confirmed":True}))["state"])
     def scripted(self,**settings):
         return graph([node("s","script",language="python",code="print('hi')\n",branches=["out"],network=True),cmd("a","echo after")],["start.out>s","s.out>a"],**settings)
@@ -805,7 +803,7 @@ class BridgeTests(Base):
         self.assertEqual({"playbook_id","name","caller","graph","derived","ai_made","ai_reviewed","ai_client","origin","errors","warnings"},set(bridge.get(pid)))
         self.assertEqual({"ok","errors","warnings"},set(bridge.save(pid,bridge.get(pid)["graph"])))
         self.assertEqual({"ok","errors","warnings","graph"},set(bridge.validate(bridge.get(pid)["graph"])))
-        self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","terminal_enabled","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint"},set(bridge.plan(pid)))
+        self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint"},set(bridge.plan(pid)))
         started=bridge.run(pid,{"confirmed":True,"source":"ai"})
         self.assertEqual({"run_id"},set(started))
         status=self.finish(started)

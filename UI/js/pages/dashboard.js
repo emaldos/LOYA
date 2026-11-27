@@ -240,7 +240,6 @@ return goToPage(page).then(()=>{if(typeof after==="function")after()})
 }
 function dashErr(err,fallback){return err&&err.message?err.message:fallback}
 function dashOpenTerminal(){
-if(typeof termState==="undefined"||!termState.enabled){showToast("Enable the Terminal extension in Settings first","error");return}
 if(!termState.open)termOpenPanel()
 else{const i=document.getElementById("terminalInput");if(i)i.focus()}
 }
@@ -293,7 +292,6 @@ return list[parseInt(el.dataset.idx,10)]||null
 }
 function dashCmdRow(c){return {id:c.id,src:c.src,noise_level:c.noise_level,title:c.title,command:c.command}}
 function dashRunCommand(c,stage){
-if(typeof termState==="undefined"||!termState.enabled){showToast("Enable the Terminal extension in Settings first","error");return}
 const text=c.resolved||c.command
 if(stage){termStageCommand(text).catch((err)=>showToast(dashErr(err,"Terminal unavailable"),"error"));return}
 termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard"}).then((id)=>{
@@ -433,7 +431,6 @@ if(act==="job-open"||act==="job-rerun"){
 const job=(((dashState.stats||{}).recent_jobs||{}).items||[])[parseInt(el.dataset.idx,10)]
 if(!job)return
 if(act==="job-open")return dashOpenJob(job)
-if(typeof termState==="undefined"||!termState.enabled){showToast("Enable the Terminal extension in Settings first","error");return}
 termDispatchRun(job.command||"",{confirmMode:termState.commandRunConfirm,source:"terminal"}).then(()=>setTimeout(dashRefresh,800)).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
 return
 }

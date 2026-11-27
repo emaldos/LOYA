@@ -77,7 +77,6 @@ class GuideTests(unittest.TestCase):
 class DraftTests(unittest.TestCase):
     def setUp(self):
         self.iso=IsolatedData();self.iso.start()
-        terminal.set_enabled(True)   # real runs need the terminal extension, like the linear chains
     def tearDown(self):
         common_db.set_locked(False)
         flows.stop_all("test teardown")

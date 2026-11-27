@@ -363,7 +363,7 @@ notesExec("insertText",t)
 function notesEdToTerminal(ctx){
 const text=ctx.text.trim()
 if(!text)return
-if(typeof termState==="undefined"||!termState.enabled||typeof termInsertAtCursor!=="function"){showToast("Enable the Terminal extension in Settings first","error");return}
+if(typeof termInsertAtCursor!=="function"){showToast("The terminal is not available here","error");return}
 if(!termState.open)termOpenPanel()
 const go=()=>{try{termInsertAtCursor(text);showToast("On the terminal input line - press Enter there to run it")}catch(e){showToast("The terminal is not ready yet","error")}}
 setTimeout(go,termState.tabs&&termState.tabs.length?0:350)

@@ -507,7 +507,6 @@ return appConfirm(question,{okLabel:okLabel}).then((ok)=>ok&&st.open===open?chai
 function chainsFlowRun(opts){
 const st=chainsFlowState,open=st.open
 if(!open||!st.view)return Promise.resolve(null)
-if(typeof termState!=="undefined"&&termState&&termState.enabled===false){chainsFlowToast("Enable the terminal in Settings first","error");return Promise.resolve(null)}
 return chainsFlowSavedThen(open.draft?"Save this diagram before running it?":"Save your changes before running?","Save and run").then((ready)=>{
 if(!ready||st.open!==open||!st.view)return null
 return st.view.run.confirmAndRun(open.playbookId,Object.assign({name:open.name,source:"manual"},opts||{}))

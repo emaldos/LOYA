@@ -80,7 +80,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 | CVE Intel | `cve_service.py`, `cve_index.py`, `cve_index_updater.py`, `cve_guidance.py`, `cvss.py` |
 ## Settings and feature switches
 - Everything lives in `Data/settings.json`, created with defaults by the health check. Sections include `window`, `security`, `backup`, `update`, `dashboard`, `targets` and `extensions`.
-- Extensions are switched on in `extensions`: `terminal_enabled` (off by default, so the Terminal button stays hidden until it is enabled in Settings > Extensions) and `ai_enabled` (on by default), plus their panel size, dock side and behaviour keys.
+- The `extensions` section holds `ai_enabled` (on by default) and the Terminal and AI panel size, dock side and behaviour keys. The Terminal itself is always on: `terminal_service.get_settings()` always reports `enabled: true`, and an old `terminal_enabled` key is dropped on the next terminal settings write.
 - Every setter does read, modify and write under `SETTINGS_LOCK` and returns the fresh settings. The Settings page calls the setter, then a refresh function such as `termRefreshEnabled()` so the rest of the UI updates without a restart.
 ## Files you should never edit by hand
 - `UI/css/theme.css`, `UI/js/theme-tokens.json`, `UI/js/appearance-boot.js`: rewritten from `Cores/Theme/` at every start.

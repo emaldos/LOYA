@@ -1,4 +1,4 @@
-let termState={platform:"",extras:null,taskWatch:{},enabled:false,open:false,width:380,height:320,mode:"right",maximized:false,shells:[],tabs:[],activeId:null,pollTimer:null,polling:false,pollDelay:60,lastAliveCheck:0,confirmMultilinePaste:true,snippetClickAction:"copy",commandClickAction:"copy",snippetRunConfirm:"risky",commandRunConfirm:"risky",runDestination:"active",renderedTabId:null,jobs:[],jobsOpen:false,jobsFilter:"all",jobBlocks:true,dragTabId:null,searchOpen:false,searchQuery:"",searchMatches:[],searchIndex:0,searchRegex:false,searchFilter:false,jobsWatch:null,profiles:[],chainsFolded:{},sizeTimer:null,cols:0,rows:0,cellSize:null,aiPrompting:false,aiWatch:null,layout:"single",ratios:{v:0.5,h:0.5},panes:[],focusPane:0,saved:[],closed:[],rememberOutput:true,sessionsOpen:false,workspace:null,workspaceTimer:null,workspaceRestored:false,lastHiddenPoll:0,paneDrag:null}
+let termState={platform:"",extras:null,taskWatch:{},open:false,width:380,height:320,mode:"right",maximized:false,shells:[],tabs:[],activeId:null,pollTimer:null,polling:false,pollDelay:60,lastAliveCheck:0,confirmMultilinePaste:true,snippetClickAction:"copy",commandClickAction:"copy",snippetRunConfirm:"risky",commandRunConfirm:"risky",runDestination:"active",renderedTabId:null,jobs:[],jobsOpen:false,jobsFilter:"all",jobBlocks:true,dragTabId:null,searchOpen:false,searchQuery:"",searchMatches:[],searchIndex:0,searchRegex:false,searchFilter:false,jobsWatch:null,profiles:[],chainsFolded:{},sizeTimer:null,cols:0,rows:0,cellSize:null,aiPrompting:false,aiWatch:null,layout:"single",ratios:{v:0.5,h:0.5},panes:[],focusPane:0,saved:[],closed:[],rememberOutput:true,sessionsOpen:false,workspace:null,workspaceTimer:null,workspaceRestored:false,lastHiddenPoll:0,paneDrag:null}
 // followOutput and pendingOutput belong to a pane now (each pane scrolls on its own). The accessors keep every older
 // caller that reads termState.followOutput working against the focused pane.
 ;["followOutput","pendingOutput"].forEach((key)=>Object.defineProperty(termState,key,{configurable:true,enumerable:true,get(){const pane=termFocusedPane();return pane?pane[key]:(key==="followOutput")},set(value){const pane=termFocusedPane();if(pane)pane[key]=key==="followOutput"?!!value:value}}))
@@ -1562,7 +1562,6 @@ termSyncToggleButtons()
 // Runs one of the backend's fixed task commands (installers, first-run steps) in a new session the user can type into.
 // onExit(code) is called once the process ends.
 function termOpenTaskSession(task,params,onExit){
-if(!termState.enabled)return Promise.reject(new Error("Turn on the Terminal extension first (Settings > Extensions > Terminal)."))
 termShowPanelOnly()
 const grid=termCurrentGrid(termFocusedPane())
 return bridgeCall("terminal.create_task",[task,params||{},grid?grid.cols:0,grid?grid.rows:0]).then((res)=>{
@@ -1572,7 +1571,6 @@ return res
 })
 }
 function termOpenShellSession(shellId){
-if(!termState.enabled)return Promise.reject(new Error("Turn on the Terminal extension first (Settings > Extensions > Terminal)."))
 termShowPanelOnly()
 return termNewTab(shellId)
 }
@@ -1611,7 +1609,6 @@ return sessionId
 function termEnsureActiveSession(){
 // A closed panel with live sessions still has an activeId: open it (layout + polling) so a run or staged command is visible.
 if(termState.activeId){if(!termState.open)termOpenPanel();return Promise.resolve(termState.activeId)}
-if(!termState.enabled)return Promise.reject(new Error("Enable the Terminal extension in Settings first."))
 if(!termState.open){
 termState.open=true
 document.getElementById("terminalPanel").classList.remove("hidden")
@@ -1619,7 +1616,6 @@ document.getElementById("terminalPanel").classList.remove("hidden")
 return termNewTab().then((id)=>{termStartPolling();return id})
 }
 function termOpenForRun(){
-if(!termState.enabled)return Promise.reject(new Error("Enable the Terminal extension in Settings first."))
 if(!termState.open){
 termState.open=true
 document.getElementById("terminalPanel").classList.remove("hidden")
@@ -2300,7 +2296,6 @@ termRenderAllPanes()
 showStatusIsland(termState.jobBlocks?"Job blocks on":"Job blocks off")
 }
 function termPaletteAction(action){
-if(!termState.enabled){showToast("Enable the Terminal extension in Settings first","error");return}
 if(!termState.open)termOpenPanel()
 action()
 }
@@ -3220,15 +3215,6 @@ termState.runDestination=s.run_destination||"active"
 termState.emuDefault=!!s.full_terminal_default
 termApplySuggestSettings(s)
 }
-function termApplyEnabled(enabled){
-termState.enabled=enabled
-const dockBtn=document.getElementById("dockTerminalBtn")
-if(dockBtn)dockBtn.classList.toggle("hidden",!enabled)
-if(!enabled&&termState.open)termClosePanel()
-}
-function termRefreshEnabled(){
-bridgeCall("terminal.get_settings").then((s)=>termApplyEnabled(s.enabled)).catch(()=>{})
-}
 function termDoElevate(){
 const sel=document.getElementById("terminalShellSelect")
 bridgeCall("terminal.launch_elevated",[sel.value]).then((res)=>{
@@ -3842,7 +3828,6 @@ termState.platform=settings.platform||""
 termState.extras=extras
 termRenderShellSelect()
 termRefreshProfiles()
-termApplyEnabled(settings.enabled)
 termApplyRunBehaviour(settings)
 termState.width=settings.panel_width
 termState.height=settings.panel_height||320

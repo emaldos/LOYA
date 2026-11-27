@@ -16,7 +16,6 @@ TOOLS=("chain_get","chain_templates","chain_create","chain_update","chain_dry_ru
 class Base(unittest.TestCase):
     def setUp(self):
         self.iso=IsolatedData();self.iso.start()
-        terminal.set_enabled(True)   # real runs need the terminal extension
         ai.revoke_session_grant()
         self.asked=[]
         self.answer="approved"
@@ -250,16 +249,6 @@ class RunGateTest(Base):
         message=self.refused("chain_update",chain_id=a,graph=graph([node("s","subchain",playbook_id=b)],["start.out>s"]))
         self.assertIn("run itself",message)
         self.assertNotIn("subchain",str(flows.get(a)["graph"]))
-    def test_chain_run_is_refused_while_the_terminal_extension_is_off(self):
-        ai.set_permission_levels({"chain_diagrams_run":"allow"})
-        pid=self.ai_chain()
-        terminal.set_enabled(False)
-        self.assertIn("Enable the terminal in Settings first",self.refused("chain_run",chain_id=pid))
-        self.assertEqual([],self.asked);self.assertEqual([],terminal.list_jobs())
-        self.assertFalse(flows.get(pid)["ai_reviewed"])
-        self.assertEqual("done",self.ok("chain_dry_run",chain_id=pid)["state"])
-        terminal.set_enabled(True)
-        self.finish(self.ok("chain_run",chain_id=pid)["run_id"])
     def test_scripts_and_destructive_commands_always_ask(self):
         ai.set_permission_levels({"chain_diagrams_run":"allow"})
         scripted=graph([node("s","script",language="python",code="print('hi')\n",branches=["out"])],["start.out>s"])

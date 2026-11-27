@@ -1289,6 +1289,7 @@ def _read_settings():
     except Exception:
         return {}
 def _write_settings(d):
+    if isinstance(d.get("extensions"),dict):d["extensions"].pop("terminal_enabled",None)
     p=_settings_path()
     os.makedirs(os.path.dirname(p),exist_ok=True)
     tmp=p+".tmp"
@@ -1317,7 +1318,7 @@ def _panel_mode(ext):
     return mode if mode in _PANEL_MODES else "right"
 def get_settings():
     ext=_extensions(_read_settings())
-    settings={"enabled":bool(ext.get("terminal_enabled",False)),"panel_width":_clamp_int(ext.get("terminal_width",380),260,900,380),"panel_height":_clamp_int(ext.get("terminal_panel_height",320),160,1200,320),"panel_mode":_panel_mode(ext),"panel_maximized":bool(ext.get("terminal_panel_maximized",False)),"confirm_multiline_paste":bool(ext.get("terminal_confirm_multiline_paste",True)),"use_conpty":bool(ext.get("terminal_use_conpty",False)),"conpty_supported":conpty_supported(),"full_terminal_default":bool(ext.get("terminal_full_default",False))}
+    settings={"enabled":True,"panel_width":_clamp_int(ext.get("terminal_width",380),260,900,380),"panel_height":_clamp_int(ext.get("terminal_panel_height",320),160,1200,320),"panel_mode":_panel_mode(ext),"panel_maximized":bool(ext.get("terminal_panel_maximized",False)),"confirm_multiline_paste":bool(ext.get("terminal_confirm_multiline_paste",True)),"use_conpty":bool(ext.get("terminal_use_conpty",False)),"conpty_supported":conpty_supported(),"full_terminal_default":bool(ext.get("terminal_full_default",False))}
     settings.update(_run_behaviour(ext))
     settings["suggest_enabled"]=bool(ext.get("terminal_suggest_enabled",True))
     settings["font_size"]=_clamp_int(ext.get("terminal_font_size",12),9,22,12)
@@ -1341,13 +1342,11 @@ def set_run_behaviour(values):
         d["extensions"]=ext
         _write_settings(d)
     return get_settings()
-def set_enabled(enabled):
+def set_enabled(enabled=True):
     with _settings_lock:
         d=_read_settings()
         ext=_extensions(d)
-        ext["terminal_enabled"]=bool(enabled)
-        d["extensions"]=ext
-        _write_settings(d)
+        if "terminal_enabled" in ext:_write_settings(d)
     return get_settings()
 def set_panel_width(width):
     return set_panel_layout({"width":width})
