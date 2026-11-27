@@ -36,7 +36,7 @@ return TGT_ENGAGEMENT_STATUSES.map((s)=>`<option value="${s.value}"${s.value===c
 }
 // ---- Pure helpers (tests/js/targets_page.js loads this block on its own) ----
 // Same rule as the title-bar badge (live-target-badge.js): these keys hold secrets, so the form masks them.
-const TGT_SECRET_RX=/pass|secret|token|hash|key|cred|cookie|session|private|otp|pin/i
+const TGT_SECRET_RX=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer/i
 function tgtIsSecretKey(key){return TGT_SECRET_RX.test(String(key||""))}
 const TGT_IPV4_RX=/^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(\/([12]?\d|3[0-2]))?$/
 function tgtKeyKind(key){

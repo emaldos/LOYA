@@ -1,0 +1,171 @@
+import csv,html,io,re
+from contextlib import contextmanager
+from datetime import datetime,timezone
+from Cores import common_db
+from Cores import recycle_bin as _recycle_bin
+from Cores import target_profiles as _profiles
+from Cores.Services import hash_identify as _hash_identify
+KINDS=("password","hash","token","key","username","other")
+KIND_LABELS={"password":"Password","hash":"Hash","token":"Token","key":"Key","username":"Username","other":"Other"}
+USERNAME_MAX=512
+SECRET_MAX=65536
+SOURCE_MAX=500
+NOTE_MAX=4000
+HASH_TYPE_MAX=120
+LIST_MAX=5000
+_COLUMNS=("id","profile_id","target_id","kind","username","secret","hash_type","hashcat_mode","source","note","verified","created_at","updated_at")
+_SELECT="SELECT "+",".join(_COLUMNS)+" FROM TargetLoot"
+_EDITABLE=("target_id","kind","username","secret","hash_type","hashcat_mode","source","note","verified")
+_HEX_RX=re.compile(r"^[0-9a-fA-F]+$")
+def _now():return datetime.now(timezone.utc).isoformat()
+def _text(value,limit):return str(value if value is not None else "").strip()[:limit]
+@contextmanager
+def _db():
+    with common_db.connection(common_db.db_path(),timeout=5) as con:
+        common_db.ensure_schema(con)
+        yield con
+def _profile_id(profile_id=None):
+    pid=_text(profile_id,64)
+    if pid and any(str(p.get("id"))==pid for p in _profiles.list_profiles()):return pid
+    if pid:raise ValueError("That target profile does not exist.")
+    return _profiles.active_profile_id()
+def target_names(profile_id):
+    path=_profiles.profile_targets_json_path(profile_id)
+    data=_profiles._read_json(path,[])
+    return {str(t.get("id")):str(t.get("name") or "") for t in data if isinstance(t,dict) and t.get("id")} if isinstance(data,list) else {}
+def _mode(value):
+    if value in (None,""):return None
+    try:mode=int(value)
+    except (TypeError,ValueError):raise ValueError("The hashcat mode must be a whole number.") from None
+    if not 0<=mode<=999999:raise ValueError("The hashcat mode must be a whole number.")
+    return mode
+def _infer_kind(secret,username):
+    guess=_hash_identify.best(secret) if secret else None
+    if guess:return "token" if guess["hashcat_mode"]==16500 else "hash"
+    if secret:return "password"
+    return "username" if username else ""
+def _clean(fields,profile_id,current=None):
+    fields=fields if isinstance(fields,dict) else {}
+    out=dict(current or {})
+    for name in _EDITABLE:
+        if name in fields:out[name]=fields[name]
+    username=_text(out.get("username"),USERNAME_MAX)
+    raw_secret=str(out.get("secret") if out.get("secret") is not None else "")
+    if len(raw_secret)>SECRET_MAX:raise ValueError("The secret is longer than 64 KB.")
+    secret=raw_secret.strip()
+    kind=_text(out.get("kind"),20).lower() or _infer_kind(secret,username)
+    if kind not in KINDS:raise ValueError("Unknown loot kind. Use one of: "+", ".join(KINDS)+".")
+    if not username and not secret:raise ValueError("Enter a username or a secret.")
+    hash_type=_text(out.get("hash_type"),HASH_TYPE_MAX)
+    mode=_mode(out.get("hashcat_mode"))
+    if kind=="hash" and secret:
+        guess=_hash_identify.best(secret,_text(out.get("source"),SOURCE_MAX)+" "+_text(out.get("note"),NOTE_MAX))
+        if guess and guess.get("username") and guess["value"]!=secret:
+            secret=guess["value"];username=username or guess["username"]
+        if guess and not hash_type:
+            hash_type=guess["name"]
+            if mode is None:mode=guess["hashcat_mode"]
+        if _HEX_RX.match(secret):secret=secret.lower()
+    target_id=_text(out.get("target_id"),64)
+    if target_id and target_id not in target_names(profile_id):raise ValueError("That target is not in this profile.")
+    return {"target_id":target_id,"kind":kind,"username":username,"secret":secret,"hash_type":hash_type if kind=="hash" else "","hashcat_mode":mode if kind=="hash" else None,"source":_text(out.get("source"),SOURCE_MAX),"note":_text(out.get("note"),NOTE_MAX),"verified":1 if out.get("verified") in (True,1,"1","true","yes") else 0}
+def _row_dict(row,names=None,reveal=False):
+    item=dict(zip(_COLUMNS,row))
+    item["verified"]=bool(item["verified"])
+    item["has_secret"]=bool(item["secret"])
+    item["secret_length"]=len(item["secret"] or "")
+    if not reveal:item["secret"]=""
+    if names is not None:item["target_name"]=names.get(item["target_id"],"") if item["target_id"] else ""
+    item["kind_label"]=KIND_LABELS.get(item["kind"],item["kind"])
+    return item
+def _find_duplicate(cur,profile_id,clean,skip_id=None):
+    row=cur.execute("SELECT id FROM TargetLoot WHERE profile_id=? AND target_id=? AND kind=? AND lower(username)=lower(?) AND secret=? AND id<>?",(profile_id,clean["target_id"],clean["kind"],clean["username"],clean["secret"],int(skip_id or 0))).fetchone()
+    return int(row[0]) if row else None
+def _get_row(cur,loot_id):
+    try:loot_id=int(loot_id)
+    except (TypeError,ValueError):raise ValueError("Loot entry not found.") from None
+    row=cur.execute(_SELECT+" WHERE id=?",(loot_id,)).fetchone()
+    if not row:raise ValueError("Loot entry not found.")
+    return row
+def add(fields,profile_id=None):
+    pid=_profile_id(profile_id if profile_id is not None else (fields or {}).get("profile_id") if isinstance(fields,dict) else None)
+    clean=_clean(fields,pid)
+    now=_now()
+    with _db() as con:
+        cur=con.cursor()
+        duplicate=_find_duplicate(cur,pid,clean)
+        if duplicate:
+            row=_get_row(cur,duplicate)
+            current=dict(zip(_COLUMNS,row))
+            patch={}
+            for name in ("source","note","hash_type"):
+                if clean[name] and not current[name]:patch[name]=clean[name]
+            if clean["hashcat_mode"] is not None and current["hashcat_mode"] is None:patch["hashcat_mode"]=clean["hashcat_mode"]
+            if clean["verified"] and not current["verified"]:patch["verified"]=1
+            if patch:
+                cur.execute("UPDATE TargetLoot SET "+",".join(name+"=?" for name in patch)+",updated_at=? WHERE id=?",tuple(patch.values())+(now,duplicate))
+            return {"item":_row_dict(_get_row(cur,duplicate),target_names(pid)),"duplicate":True}
+        cur.execute("INSERT INTO TargetLoot(profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(pid,clean["target_id"],clean["kind"],clean["username"],clean["secret"],clean["hash_type"],clean["hashcat_mode"],clean["source"],clean["note"],clean["verified"],now,now))
+        return {"item":_row_dict(_get_row(cur,cur.lastrowid),target_names(pid)),"duplicate":False}
+def update(loot_id,patch):
+    if not isinstance(patch,dict):raise ValueError("Invalid loot data.")
+    with _db() as con:
+        cur=con.cursor()
+        current=dict(zip(_COLUMNS,_get_row(cur,loot_id)))
+        pid=current["profile_id"]
+        if "secret" in patch and "hash_type" not in patch and str(patch.get("secret") or "").strip()!=current["secret"]:current["hash_type"]="";current["hashcat_mode"]=None
+        clean=_clean(patch,pid,current)
+        if _find_duplicate(cur,pid,clean,current["id"]):raise ValueError("The same entry is already in the loot list.")
+        cur.execute("UPDATE TargetLoot SET "+",".join(name+"=?" for name in _EDITABLE)+",updated_at=? WHERE id=?",tuple(clean[name] for name in _EDITABLE)+(_now(),current["id"]))
+        return _row_dict(_get_row(cur,current["id"]),target_names(pid))
+def set_verified(loot_id,verified=True):return update(loot_id,{"verified":bool(verified)})
+def get(loot_id,reveal=False):
+    with _db() as con:
+        row=_get_row(con.cursor(),loot_id)
+    return _row_dict(row,target_names(row[1]),reveal)
+def reveal(loot_id):return get(loot_id,True)["secret"]
+def list_loot(profile_id=None,target_id=None,kind=None,query="",reveal=False,verified=None):
+    pid=_profile_id(profile_id)
+    sql=_SELECT+" WHERE profile_id=?";args=[pid]
+    if target_id is not None and str(target_id).strip()!="*":
+        sql+=" AND target_id=?";args.append(_text(target_id,64))
+    if kind:
+        kinds=[k for k in ([kind] if isinstance(kind,str) else list(kind)) if k in KINDS]
+        if kinds:sql+=" AND kind IN ("+",".join("?"*len(kinds))+")";args+=kinds
+    if verified is not None:
+        sql+=" AND verified=?";args.append(1 if verified else 0)
+    sql+=" ORDER BY updated_at DESC,id DESC LIMIT ?";args.append(LIST_MAX)
+    with _db() as con:
+        rows=con.execute(sql,args).fetchall()
+    names=target_names(pid)
+    items=[_row_dict(row,names,reveal) for row in rows]
+    q=_text(query,200).lower()
+    if q:items=[item for item in items if q in " ".join(str(item.get(name) or "") for name in ("username","hash_type","source","note","target_name","kind_label")).lower()]
+    return items
+def counts(profile_id=None):
+    pid=_profile_id(profile_id)
+    with _db() as con:
+        rows=con.execute("SELECT target_id,COUNT(*) FROM TargetLoot WHERE profile_id=? GROUP BY target_id",(pid,)).fetchall()
+    return {str(target or ""):int(n) for target,n in rows}
+def delete(loot_id):
+    with _db() as con:
+        cur=con.cursor()
+        row=_get_row(cur,loot_id)
+        item=dict(zip(_COLUMNS,row))
+        label=" ".join(part for part in (KIND_LABELS.get(item["kind"],item["kind"]),item["username"] or item["hash_type"]) if part)
+        _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_LOOT,label,{"loot":item},source="Targets > Loot",entity_key=str(item["id"]))
+        cur.execute("DELETE FROM TargetLoot WHERE id=?",(item["id"],))
+    return True
+def restore_from_bin(cur,payload):
+    item=payload.get("loot") if isinstance(payload,dict) else None
+    if not isinstance(item,dict) or not item.get("profile_id") or item.get("kind") not in KINDS:raise ValueError("Recycle Bin loot payload is invalid.")
+    pid=str(item["profile_id"])
+    target_id=str(item.get("target_id") or "")
+    clean={"target_id":target_id,"kind":item["kind"],"username":str(item.get("username") or ""),"secret":str(item.get("secret") or "")}
+    if _find_duplicate(cur,pid,clean):raise ValueError("The same entry is already in the loot list.")
+    taken=cur.execute("SELECT 1 FROM TargetLoot WHERE id=?",(int(item.get("id") or 0),)).fetchone()
+    now=_now()
+    values=(pid,target_id,clean["kind"],clean["username"],clean["secret"],str(item.get("hash_type") or ""),item.get("hashcat_mode"),str(item.get("source") or ""),str(item.get("note") or ""),1 if item.get("verified") else 0,str(item.get("created_at") or now),now)
+    if item.get("id") and not taken:cur.execute("INSERT INTO TargetLoot(id,profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(int(item["id"]),)+values)
+    else:cur.execute("INSERT INTO TargetLoot(profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",values)
+def identify(text,hint=""):return _hash_identify.identify(text,hint)

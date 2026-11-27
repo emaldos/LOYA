@@ -1,6 +1,6 @@
 // Title-bar live-target badge: shown only while a target is live (green dot + name). Clicking it opens a card with
 // the target's details and an Edit button that opens the same form as the Targets page.
-const LIVE_BADGE_SECRET_RX=/pass|secret|token|hash|key|cred|cookie|session|private|otp|pin/i
+const LIVE_BADGE_SECRET_RX=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer/i
 const liveBadge={target:null,profile:"",timer:null}
 function liveBadgeEsc(s){return String(s===undefined||s===null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 // Pure: the live target out of targets.targets(), or null.

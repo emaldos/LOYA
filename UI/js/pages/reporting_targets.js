@@ -3,7 +3,7 @@
 var ReportTargets=(function(){
 // Keys that name a credential or an account (same rule as reports_service._TARGET_SECRET_KEY_RE). Their values stay on the Targets
 // page unless the user allows that key for that link after a warning.
-const SECRET_KEY_RX=/pass|pwd|secret|token|hash|key|cred|cookie|session|private|otp|pin|user|login/i
+const SECRET_KEY_RX=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer|user|login/i
 const ADDRESS_KEY_RX=/ip|url|uri|domain|host|fqdn|address|cidr|subnet|network|range/i
 const KEY_RX=/^@?[^\u0000-\u001f\u007f"'<>&{}\\`$,;=|()*]{1,80}$/
 const UID_RX=/^[A-Za-z0-9_\-]{1,64}$/

@@ -11,7 +11,7 @@ const RICH_FIELDS=[
 {key:"remediation",label:"Remediation",placeholder:"How to fix it, with short-term mitigations where useful."}
 ]
 // Same rule as ReportTargets.SECRET_KEY_RX / reports_service._TARGET_SECRET_KEY_RE (kept here so the filter never depends on load order).
-const SECRET_KEY_RX=/pass|pwd|secret|token|hash|key|cred|cookie|session|private|otp|pin|user|login/i
+const SECRET_KEY_RX=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer|user|login/i
 const CONTENT_KEYS=["title","severity","cvss_vector","cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","cves"]
 let current=null
 function call(method,args){return bridgeCall("reports."+method,args||[])}

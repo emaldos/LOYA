@@ -662,7 +662,8 @@ def _affected_names(f):
     return out
 # ---- report scope from Targets: linked targets (snapshots), value references in rich text, the generated scope table ----
 ENGAGEMENT_LABELS={"not_started":"Not started","in_progress":"In progress","compromised":"Compromised","reported":"Reported"}
-_SECRET_KEY_RX=re.compile(r"pass|pwd|secret|token|hash|key|cred|cookie|session|private|otp|pin|user|login",re.I)
+from Cores import secret_keys as _secret_keys
+_SECRET_KEY_RX=_secret_keys.IDENTITY_KEY_RX
 _ADDRESS_KEY_RX=re.compile(r"ip|url|uri|domain|host|fqdn|address|cidr|subnet|network|range",re.I)
 _TV_RX=re.compile(r'<span class="rpt-tv" data-target="([A-Za-z0-9_-]{1,64})" data-key="([^"<>]{1,480})">([^<]*)</span>')
 TV_WITHHELD="[withheld]"

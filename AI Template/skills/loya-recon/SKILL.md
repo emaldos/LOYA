@@ -29,6 +29,7 @@ You cannot run anything directly. Every command is a request that the operator a
 - Parse the output into facts: open ports, services, versions, users, shares, vulnerabilities.
 - Append them to the host's note (`loya-notes` skill), with the command that produced them as a command block. In that saved command, write the values that change per target or per run (IP, ports, URL, wordlist, user, output file) as elements, reusing the names from `parameter_list` (see `loya-basics`), so the operator can run it again on another target.
 - nmap, masscan, nuclei or ffuf output goes into Targets in one step with `targets_import_scan`: call it with `preview_only=true` first, check which targets it creates or updates, then call it again without it. Keep `scope` to the ranges the operator gave you.
+- Credentials and hashes you find go into the target's loot with `loot_add` (the hash type and hashcat mode are identified for you), not into notes or target values. `loot_list` shows what is already collected; secrets stay hidden unless the operator allows Targets > Secrets.
 - Update target values (`targets_update`) with discovered data that later commands need, e.g. a domain or a web root.
 - Real vulnerabilities become finding callouts in the note, and report findings when a report exists (`loya-reporting`).
 - Save important raw output as evidence with `report_evidence_add_text`.

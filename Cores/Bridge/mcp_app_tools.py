@@ -29,9 +29,9 @@ _EXTRA_TOOLS={  # tools added to permission keys that already exist
     "notes_add":["notes_group_create"],
     "notes_edit":["notes_move","notes_pin","notes_group_rename","notes_restore_version","notes_attachment_add"],
     "commands_read":["commands_history","command_runs"],
-    "targets_read":["targets_live_get","target_profiles_list"],
+    "targets_read":["targets_live_get","target_profiles_list","loot_list"],
     "targets_add":["target_profile_create"],
-    "targets_edit":["targets_set_live","targets_set_engagement_status","target_profile_switch","targets_import_scan"],
+    "targets_edit":["targets_set_live","targets_set_engagement_status","target_profile_switch","targets_import_scan","loot_add"],
     "reports_read":["reports_stats","reports_deadlines","report_versions_list","report_schedule_get","report_template_get","report_targets_available","report_targets_list"],
     "reports_add":["report_evidence_add_text","report_evidence_add_image","findings_library_add","findings_add_from_library","findings_add_from_cve","report_target_link"],
     "reports_edit":["report_version_create","report_version_restore","report_schedule_set","report_target_unlink","report_target_update","report_targets_reorder","finding_targets_set"],
@@ -52,7 +52,8 @@ def all_tool_names():
     return names
 register_permissions()
 # ---------------------------------------------------------------- helpers
-_SECRET_KEY_RX=re.compile(r"pass|pwd|secret|token|hash|ntlm|cookie|cred|api[ _-]?key|private[ _-]?key|ssh[ _-]?key|session[ _-]?(id|key)|bearer",re.I)
+from Cores import secret_keys as _secret_keys
+_SECRET_KEY_RX=_secret_keys.SECRET_KEY_RX
 MASK="[hidden - needs AI Roles > Targets > Secrets]"
 def is_secret_key(key):return bool(_SECRET_KEY_RX.search(str(key or "")))
 def mask_values(values):
@@ -86,6 +87,15 @@ def mask_report_links(links):
                 if k in vals:vals[k]=MASK
             snap["values"]=mask_values(vals);l["snapshot"]=snap
         out.append(l)
+    return out
+def mask_recycle_entries(entries):
+    out=[]
+    for entry in entries or []:
+        if isinstance(entry,dict) and entry.get("entity_type")=="loot" and isinstance(entry.get("payload"),dict):
+            loot=dict(entry["payload"].get("loot") or {})
+            if loot.get("secret"):loot["secret"]=MASK
+            entry=dict(entry,payload=dict(entry["payload"],loot=loot))
+        out.append(entry)
     return out
 def mask_report(rep):
     if isinstance(rep,dict) and isinstance(rep.get("targets"),list):rep=dict(rep,targets=mask_report_links(rep["targets"]))
@@ -329,6 +339,22 @@ def register(server,check):
         finally:_scan_import.forget(result["plan_id"])
         notify_ui("targets")
         return dict(summary,targets=summary["targets"][:MAX_PAGE])
+    @server.tool(description="List the loot (collected credentials) of the active target profile: usernames, passwords, hashes with their type and hashcat mode, tokens and keys, where each came from and whether it was verified. target_id limits it to one target (empty string: loot not tied to a target), kind to password, hash, token, key, username or other. Secrets are hidden; reveal=true shows them only when the operator allows AI Roles > Targets > Secrets.")
+    def loot_list(target_id: str|None=None,kind: str="",query: str="",reveal: bool=False,limit: int=50,offset: int=0) -> dict:
+        check("loot_list",{"target_id":target_id,"kind":kind,"query":query,"reveal":reveal})
+        if reveal:check("targets_secret_values",{"loot":target_id if target_id is not None else "all"})
+        from Cores.Services import loot_service as _loot
+        rows=_loot.list_loot(None,target_id,kind or None,query or "",bool(reveal))
+        if not reveal:rows=[dict(row,secret=MASK if row.get("has_secret") else "") for row in rows]
+        return page(rows,offset,limit)
+    @server.tool(description="Save a credential to the loot of the active target profile. kind is password, hash, token, key, username or other (left empty, it is guessed: a known hash format becomes a hash). target_id ties it to a target from targets_list. A hash gets its type and hashcat mode identified; a secretsdump line user:rid:lm:nt::: is split into the user and the NT hash. The same entry twice is kept once. The secret is never echoed back.")
+    def loot_add(secret: str="",username: str="",kind: str="",target_id: str="",source: str="",note: str="",verified: bool=False) -> dict:
+        check("loot_add",{"kind":kind,"target_id":target_id,"username":username,"source":source,"secret_length":len(secret or "")})
+        from Cores.Services import loot_service as _loot
+        result=_loot.add({"secret":secret,"username":username,"kind":kind,"target_id":target_id,"source":source,"note":note,"verified":verified})
+        notify_ui("targets")
+        item=dict(result["item"],secret=MASK if result["item"].get("has_secret") else "")
+        return {"item":item,"duplicate":result["duplicate"]}
     @server.tool(description="List target profiles (separate sets of targets, e.g. one per engagement) and which one is active.")
     def target_profiles_list() -> object:
         check("target_profiles_list",{})
