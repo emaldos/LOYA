@@ -96,6 +96,8 @@ def db_locked(path=None):return _LOCKED or at_rest_locked(path)
 _ENGINE_STATE={"override":None,"dsn_provider":None}
 def set_engine_override(engine=None):
     _ENGINE_STATE["override"]=db_dialect.normalize_engine(engine) if engine else None
+def engine_override():
+    return _ENGINE_STATE["override"]
 def set_postgres_dsn_provider(provider=None):
     _ENGINE_STATE["dsn_provider"]=provider
 def configured_engine():
@@ -647,6 +649,8 @@ def ensure_schema(con):
     if _LOCKED:raise DatabaseLocked(LOCKED_MESSAGE)
     if at_rest_locked():raise DatabaseLocked(ENCRYPTED_MESSAGE)
     if db_dialect.is_postgres(con):return _ensure_postgres_schema(con)
+    build_sqlite_schema(con)
+def build_sqlite_schema(con):
     cur=con.cursor()
     cur.execute("CREATE TABLE IF NOT EXISTS Notes(id INTEGER PRIMARY KEY AUTOINCREMENT,note_name TEXT,group_name TEXT,tags TEXT,content TEXT,created_at TEXT,updated_at TEXT)")
     cur.execute("CREATE TABLE IF NOT EXISTS CommandsNotes(id INTEGER PRIMARY KEY AUTOINCREMENT,note_name TEXT,category TEXT,sub_category TEXT,command TEXT,tags TEXT,description TEXT,command_type TEXT DEFAULT 'other',noise_level TEXT DEFAULT 'normal',created_at TEXT,updated_at TEXT)")

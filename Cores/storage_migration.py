@@ -31,7 +31,8 @@ from Cores import loyabak as _loyabak
 JOURNAL_NAME = "storage_migration.json"
 WORK_NAME = ".migrate"
 FILE_STORE_DIRS = ("Attachments", "job_output")  # encrypted in place (crypto_store streams) while encryption is on
-BACKUP_SKIP_DIRS = ("cve_index", WORK_NAME, "_backups")  # public CVE index: plain, regenerable, never backed up
+BACKUP_SKIP_DIRS = ("cve_index", WORK_NAME, "_backups", "pg", "pre-postgres-stores")  # public CVE index: plain, regenerable, never backed up
+BACKUP_SKIP_FILES = (JOURNAL_NAME, "pg_migration.json", "Note_LOYA_V1.key")
 _RUN_LOCK = threading.Lock()
 STEPS_ENABLE = ("prepared", "backed_up", "exported", "docs_imported", "files_ready", "committing", "committed")
 
@@ -212,7 +213,7 @@ def _backup_members(plain_db=None, root=None):
     """(arcname, path) of everything a data backup holds. The main DB comes from plain_db (a consistent copy) when given."""
     root = root or _data()
     main = os.path.normcase(os.path.abspath(_common_db.db_path()))
-    skip_exact = {JOURNAL_NAME, "Note_LOYA_V1.key"}
+    skip_exact = set(BACKUP_SKIP_FILES)
     for d, dirs, files in os.walk(root):
         rel_d = os.path.relpath(d, root).replace("\\", "/")
         dirs[:] = [x for x in dirs if not (rel_d == "." and x in BACKUP_SKIP_DIRS)]
