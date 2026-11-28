@@ -316,6 +316,11 @@ def _after_window_shown():
     except Exception as e:_log("[-]",f"Background scheduler not started ({e})")
 def _start_database_server():
     try:
+        from Cores import pg_migration as _pg_migration
+        _pg_migration.recover(log=_log)
+    except Exception as e:
+        _log("[!]",f"Database move check failed ({e})")
+    try:
         from Cores import pg_runtime as _pg_runtime
         return _pg_runtime.start_for_app(log=_log)
     except Exception as e:

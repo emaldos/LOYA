@@ -94,6 +94,7 @@ SOURCES=(
     Source("db:TargetKeyStats",EXCLUDED,"When each element was last used on this machine."),
     Source("db:AppDocs",EXCLUDED,"Raw encrypted store of JSON documents. Each document has its own doc: entry and is read through doc_store."),
     Source("db:schema_migrations",EXCLUDED,"PostgreSQL schema bookkeeping."),
+    Source("db:migration_orphans",EXCLUDED,"Rows and store items the move to PostgreSQL could not copy as they were, kept raw."),
     Source("db:store_revisions",EXCLUDED,"PostgreSQL change counters of the JSON stores."),
     Source("db:ui_state",EXCLUDED,"PostgreSQL rows of JSON store keys that have no table of their own."),
     Source("db:target_profiles",EXCLUDED,"PostgreSQL rows of profiles.json, read through its doc: entry."),

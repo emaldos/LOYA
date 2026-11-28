@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-128 registered sources: 18 eligible, 20 review, 90 excluded.
+129 registered sources: 18 eligible, 20 review, 91 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -70,6 +70,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:TargetKeyStats` | excluded | When each element was last used on this machine. |  |  |  |
 | `db:AppDocs` | excluded | Raw encrypted store of JSON documents. Each document has its own doc: entry and is read through doc_store. |  |  |  |
 | `db:schema_migrations` | excluded | PostgreSQL schema bookkeeping. |  |  |  |
+| `db:migration_orphans` | excluded | Rows and store items the move to PostgreSQL could not copy as they were, kept raw. |  |  |  |
 | `db:store_revisions` | excluded | PostgreSQL change counters of the JSON stores. |  |  |  |
 | `db:ui_state` | excluded | PostgreSQL rows of JSON store keys that have no table of their own. |  |  |  |
 | `db:target_profiles` | excluded | PostgreSQL rows of profiles.json, read through its doc: entry. |  |  |  |
