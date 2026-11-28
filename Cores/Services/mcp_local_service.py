@@ -1,4 +1,4 @@
-import asyncio,hmac,json,os,secrets,socket,threading,time,urllib.request,urllib.error
+import asyncio,hashlib,hmac,json,os,secrets,socket,threading,time,urllib.request,urllib.error,uuid
 from urllib.parse import urlsplit
 from Cores.Services import ai_service as _ai_svc
 DEFAULT_PORT=8765
@@ -78,18 +78,30 @@ def add_token_resolver(fn):
     """fn(presented) -> client dict or None, for tokens that outlive one server start: the operator's own CLI connected
     under Settings > AI > Agents > Connections (ext_connections_service). Same guard and AI Roles checks as every token."""
     if fn not in _token_resolvers:_token_resolvers.append(fn)
+def _port_text_ok(port_text):
+    return port_text.isascii() and port_text.isdigit() and 0<len(port_text)<=5 and int(port_text)<=65535
 def _host_ok(value):
     if not value:return False
     v=value.strip().lower()
     if v.startswith("["):
-        host=v[1:v.find("]")] if "]" in v else v
+        end=v.find("]")
+        if end<0:return False
+        host,rest=v[1:end],v[end+1:]
+    elif v.count(":")==1:
+        host,_,port_text=v.partition(":")
+        rest=":"+port_text
     else:
-        host=v.rsplit(":",1)[0] if v.count(":")==1 else v
+        host,rest=v,""
+    if rest and not (rest.startswith(":") and _port_text_ok(rest[1:])):return False
     return host in _LOCAL_HOSTS
 def _origin_ok(value):
     if value is None:return True
-    try:u=urlsplit(value.strip())
+    try:
+        u=urlsplit(value.strip())
+        port=u.port
     except Exception:return False
+    if u.username is not None or u.password is not None or u.path not in ("","/") or u.query or u.fragment:return False
+    if port is not None and not _port_text_ok(u.netloc.rsplit(":",1)[-1]):return False
     return u.scheme in ("http","https") and (u.hostname or "") in _LOCAL_HOSTS
 def check_request(headers,locked=False):
     """headers: dict of lower-case names. Returns (status, message, client). status 200 means let it through."""
@@ -102,6 +114,21 @@ def check_request(headers,locked=False):
     if locked:return 423,"LOYA NG is locked. Unlock the app before using its tools.",None
     return 200,"",client
 _CLIENT_HEADER=b"x-loya-client"
+_AUTHORIZATION_HEADER=b"authorization"
+def token_principal(presented):
+    return "loya-token-"+hashlib.sha256(str(presented or "").encode("utf-8","replace")).hexdigest()[:32]
+def _session_user(headers):
+    from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+    from mcp.server.auth.provider import AccessToken
+    _scheme,_,presented=headers.get("authorization","").partition(" ")
+    return AuthenticatedUser(AccessToken(token="",client_id=token_principal(presented.strip()),scopes=[]))
+MAX_HEADER_BYTES=16*1024
+MAX_HEADER_COUNT=100
+def _headers_too_large(scope):
+    raw_headers=scope.get("headers") or []
+    if len(raw_headers)>MAX_HEADER_COUNT or sum(len(name)+len(value)+4 for name,value in raw_headers)>MAX_HEADER_BYTES:return 431,"Request headers too large.",None
+    if len(scope.get("query_string") or b"")+len(scope.get("raw_path") or b"")>MAX_HEADER_BYTES:return 414,"Request target too long.",None
+    return None
 class AuthGuard:
     """ASGI middleware in front of the MCP app. Strips any client-sent x-loya-client header and sets it from the token."""
     def __init__(self,app,locked=None):
@@ -110,10 +137,10 @@ class AuthGuard:
     async def __call__(self,scope,receive,send):
         if scope.get("type")!="http":
             return await self.app(scope,receive,send)
-        raw=[(k,v) for k,v in scope.get("headers") or [] if k.lower()!=_CLIENT_HEADER]
         headers={}
-        for k,v in raw:headers.setdefault(k.decode("latin-1").lower(),v.decode("latin-1"))
-        code,msg,client=check_request(headers,self._locked())
+        for k,v in scope.get("headers") or []:headers.setdefault(k.decode("latin-1").lower(),v.decode("latin-1"))
+        raw=[(k,v) for k,v in scope.get("headers") or [] if k.lower() not in (_CLIENT_HEADER,_AUTHORIZATION_HEADER)]
+        code,msg,client=_headers_too_large(scope) or check_request(headers,self._locked())
         if code!=200:
             body=json.dumps({"error":msg}).encode("utf-8")
             hdrs=[(b"content-type",b"application/json"),(b"content-length",str(len(body)).encode())]
@@ -122,7 +149,7 @@ class AuthGuard:
             await send({"type":"http.response.body","body":body})
             return
         raw.append((_CLIENT_HEADER,json.dumps(client).encode("utf-8")))
-        scope=dict(scope,headers=raw)
+        scope=dict(scope,headers=raw,user=_session_user(headers))
         return await self.app(scope,receive,send)
 def _db_locked():
     try:
@@ -139,6 +166,35 @@ def _wants_redaction(client):
     if not client:return False
     try:return bool(_redact_hook(client)) if _redact_hook else True
     except Exception:return True
+CANCEL_POLL_SECONDS=0.2
+def _cancel_requested_event(context):
+    try:request_context=context.request_context
+    except Exception:return None
+    for holder in (request_context,getattr(getattr(request_context,"session",None),"_request_outbound",None)):
+        event=getattr(holder,"cancel_requested",None)
+        if event is not None and hasattr(event,"is_set"):return event
+    return None
+async def _deny_approvals_once_cancelled(cancel_event,call_id,finished):
+    import anyio
+    with anyio.CancelScope(shield=True):
+        while not finished.is_set():
+            if cancel_event.is_set():
+                _ai_svc.cancel_call_approvals(call_id)
+                return
+            await anyio.sleep(CANCEL_POLL_SECONDS)
+async def _run_with_cancel_watch(awaitable,context,call_id):
+    cancel_event=_cancel_requested_event(context)
+    if cancel_event is None:return await awaitable
+    import anyio
+    finished=anyio.Event()
+    outcome={}
+    async with anyio.create_task_group() as group:
+        group.start_soon(_deny_approvals_once_cancelled,cancel_event,call_id,finished)
+        try:outcome["value"]=await awaitable
+        except Exception as error:outcome["error"]=error
+        finally:finished.set()
+    if "error" in outcome:raise outcome["error"]
+    return outcome["value"]
 def install_client_context(server):
     """Wrap server.call_tool so the tool (and the worker thread it runs on) knows which client called it, and so results
     sent to external agents pass through the secret redactor."""
@@ -152,9 +208,12 @@ def install_client_context(server):
         except Exception:
             client=None
         tok=_ai_svc.set_client(client)
+        call_id=uuid.uuid4().hex
+        call_token=_ai_svc.set_call(call_id)
         try:
-            result=await orig(name,arguments,context,*a,**k)
+            result=await _run_with_cancel_watch(orig(name,arguments,context,*a,**k),context,call_id)
         finally:
+            _ai_svc.reset_call(call_token,call_id)
             _ai_svc.reset_client(tok)
         if client and _wants_redaction(client):
             try:
