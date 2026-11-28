@@ -8,7 +8,6 @@ import zipfile
 from unittest import mock
 
 from _isolate import IsolatedData
-import _postgres
 from Cores import common_db, crypto_store, db_driver, doc_store, loyabak, secret_store
 from Cores.Update import backup_restore, health_check
 from Cores.Services import security_service as sec
@@ -41,9 +40,6 @@ class Case(unittest.TestCase):
 
     def write_json(self, rel, obj):
         os.makedirs(os.path.dirname(self.p(rel)), exist_ok=True)
-        if doc_store.active(self.p(rel)):
-            self.assertTrue(doc_store.write_json(self.p(rel), obj))
-            return
         with open(self.p(rel), "w", encoding="utf-8") as f:
             json.dump(obj, f)
 
@@ -55,7 +51,6 @@ class Case(unittest.TestCase):
 class PlainModeTests(Case):
     """Encryption off: the stores are the same plain files as before."""
 
-    @unittest.skipIf(_postgres.test_engine() == "postgres", "on PostgreSQL every store is a table, never a file")
     def test_doc_store_falls_through_to_files(self):
         path = self.p("notes_meta.json")
         self.assertFalse(doc_store.active(path))

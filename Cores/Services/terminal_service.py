@@ -1930,7 +1930,6 @@ def build_command_index(rows):
         out.append({"command":cmd,"title":str(row.get("title") or "").strip(),"category":str(row.get("category") or "").strip(),"sub":str(row.get("sub") or "").strip(),"tags":str(row.get("tags") or "").strip(),"type":ctype,"family":command_family(ctype),"noise_level":str(row.get("noise_level") or "normal").strip().lower(),"src":row.get("src") or "","id":row.get("id")})
     return out
 def _index_signature(dbp):
-    if common_db.storage_engine()=="postgres" and common_db._is_main(dbp):return "postgres|"+str(common_db.postgres_change_marker())
     parts=[]
     for path in (dbp,dbp+"-wal"):
         try:

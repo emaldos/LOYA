@@ -67,7 +67,6 @@ No MCP tool, prompt or permission exposes AI Futures, and no MCP module imports 
 - Staging is plain text inside `Data/` while a job runs, also for an encrypted package with encryption at rest on. It is removed on every end state and swept at start; writing the staging through `crypto_store` would close this.
 - The review queue reads the whole selection for every page, so large review sources are slow to approve page by page (about 30 s per page at 2000 findings).
 - A large `complete` export needs a higher `max_rows` than the default; the job stops cleanly and names the limit.
-- The AI Futures adapters read the SQLite main database only; they are not wired to the PostgreSQL storage engine yet.
 - Drafts are kept in memory for the session only; keeping them across restarts needs a spare schema step (27 to 29).
 - Archived items cannot be included on request yet; the filter is fixed in the registry.
 - Checks are pattern based. A secret in an unusual format that no rule knows, or a short or generic target value (under 4 characters, digits under 6, or a common word such as `admin`), is not caught by the processors; the review step is where a person catches it. Approve review sources record by record.

@@ -2,7 +2,7 @@ import os,sys,unittest,sqlite3
 from contextlib import closing
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
-from Cores import common_db,note_targets,recycle_bin,target_profiles
+from Cores import common_db,recycle_bin,target_profiles
 from Cores.Services import notes_service as ns
 from Cores.Services import targets_service as ts
 from Cores.Bridge import api
@@ -28,9 +28,9 @@ class NoteTargetsTest(unittest.TestCase):
     def note(self,name):
         return self.notes.save(None,name,"AD",f"<p>{name} body</p>",[],"")["id"]
     def last_bin_id(self):
-        with common_db.connection() as con:return con.execute("SELECT id FROM RecycleBin ORDER BY id DESC").fetchone()[0]
+        with closing(sqlite3.connect(common_db.db_path())) as con:return con.execute("SELECT id FROM RecycleBin ORDER BY id DESC").fetchone()[0]
     def link_rows(self):
-        with common_db.connection() as con:return [tuple(row) for row in con.execute("SELECT note_id,profile_id,target_id FROM NoteTargets ORDER BY "+note_targets._link_order(con)).fetchall()]
+        with closing(sqlite3.connect(common_db.db_path())) as con:return con.execute("SELECT note_id,profile_id,target_id FROM NoteTargets ORDER BY rowid").fetchall()
     def test_schema_step_20_adds_the_table(self):
         path=os.path.join(self.dir,"old.db")
         with closing(sqlite3.connect(path)) as con:
