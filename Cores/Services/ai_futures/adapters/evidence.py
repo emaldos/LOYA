@@ -30,7 +30,7 @@ class EvidenceAdapter(_base.BaseAdapter):
     record_types=("evidence",)
     def records_for(self,key,context):
         by_evidence,_by_asset=evidence_links(context)
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             if not self.row_allowed(key,row):
                 self.skip("row_filtered");continue
@@ -57,7 +57,7 @@ class EvidenceAssetsAdapter(_base.BaseAdapter):
     record_types=("evidence_asset",)
     def records_for(self,key,context):
         _by_evidence,by_asset=evidence_links(context)
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             uid=_base.text(fields.get("uid")).strip()

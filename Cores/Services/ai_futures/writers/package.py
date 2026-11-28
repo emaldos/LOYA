@@ -59,6 +59,7 @@ class PackageWriter(_contracts.PackageWriter):
         self.root=None
         self.partial_path=None
         self.final_path=None
+        self.published=False
         self.handles=collections.OrderedDict()
         self.writers={}
         self.context=None
@@ -268,7 +269,8 @@ class PackageWriter(_contracts.PackageWriter):
         manifest_entry=self._write_bytes(_layout.MANIFEST_FILE,"json",self._json_bytes(data))
         lines="".join(f"{entry.sha256}  {entry.path}\n" for entry in sorted(self.entries,key=lambda item:item.path))
         self._write_bytes(_layout.CHECKSUMS_FILE,"txt",lines.encode("utf-8"))
-        self._publish()
+        self._publish(context)
+        context.check_cancelled()
         self.state="done"
         self.password=None
         shutil.rmtree(self.staging,ignore_errors=True)
@@ -277,27 +279,38 @@ class PackageWriter(_contracts.PackageWriter):
     def _ordered_paths(self):
         first=[_layout.README_FILE,_layout.MANIFEST_FILE,_layout.CHECKSUMS_FILE]
         return first+sorted(entry.path for entry in self.entries if entry.path not in first)
-    def _zip_into(self,stream):
+    def _publish_member(self,archive,path,context):
+        context.check_cancelled()
+        archive.write(os.path.join(self.root,*path.split("/")),path)
+    def _zip_into(self,stream,context):
         with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_DEFLATED) as archive:
-            for path in self._ordered_paths():archive.write(os.path.join(self.root,*path.split("/")),path)
-    def _publish(self):
+            for path in self._ordered_paths():self._publish_member(archive,path,context)
+    def _publish(self,context):
         if self.mode==MODE_FOLDER:
-            try:os.replace(self.root,self.final_path)
+            context.check_cancelled()
+            try:
+                os.replace(self.root,self.final_path)
+                self.published=True
             except OSError:
                 self.partial_path=os.path.join(self.output_dir,"."+self.name+".partial-"+secrets.token_hex(4))
                 shutil.copytree(self.root,self.partial_path)
+                context.check_cancelled()
                 os.replace(self.partial_path,self.final_path)
                 self.partial_path=None
+                self.published=True
         elif self.mode==MODE_ZIP:
-            with _crypto_store.atomic_write(self.final_path) as stream:self._zip_into(stream)
+            with _crypto_store.atomic_write(self.final_path) as stream:self._zip_into(stream,context)
+            self.published=True
         else:
             from Cores import loyabak as _loyabak
             zip_path=os.path.join(self.staging,"package.zip")
-            with open(zip_path,"xb") as stream:self._zip_into(stream)
+            with open(zip_path,"xb") as stream:self._zip_into(stream,context)
+            context.check_cancelled()
             data_key=_crypto_store.DataKey.generate()
             try:
                 keyfile=_crypto_store.wrap_dek(data_key,self.password,KDF)
                 _loyabak.write(zip_path,self.final_path,data_key,keyfile,{"kind":ENCRYPTED_KIND,"protect":"password","format":_layout.DATASET_FORMAT,"format_version":_layout.DATASET_FORMAT_VERSION,"created_at":now(),"app":app_version()})
+                self.published=True
             finally:data_key.wipe()
     def abort(self):
         if self.state in ("aborted","done"):return
@@ -309,6 +322,12 @@ class PackageWriter(_contracts.PackageWriter):
         if self.staging:
             shutil.rmtree(self.staging,ignore_errors=True)
             self.staging=None
+        if self.published and self.final_path:
+            if os.path.isdir(self.final_path) and not os.path.islink(self.final_path):shutil.rmtree(self.final_path,ignore_errors=True)
+            else:
+                try:os.remove(self.final_path)
+                except OSError:pass
+            self.published=False
         self.password=None
         self.pin=None
         self.state="aborted"

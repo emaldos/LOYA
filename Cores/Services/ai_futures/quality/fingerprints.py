@@ -1,4 +1,4 @@
-import hashlib,heapq,math,re,unicodedata
+import collections,hashlib,heapq,itertools,math,re,unicodedata
 from Cores.Services.ai_futures import profiles as _profiles
 SKETCH_SIZE=32
 SHINGLE_WORDS=3
@@ -6,6 +6,7 @@ MIN_NEAR_TOKENS=8
 NEAR_THRESHOLD=0.8
 MIN_SHARED_VALUES=6
 POSTING_LIMIT=256
+CANDIDATE_LIMIT=16
 CHARACTERS_PER_TOKEN=4
 TRAINING_PROFILES=(_profiles.SFT,_profiles.CPT,_profiles.DPO)
 RAG_PROFILES=(_profiles.RAG,)
@@ -48,17 +49,19 @@ class NearIndex:
         self.threshold=threshold
         self.sketches={}
         self.postings={}
-    def matches(self,sketch_values):
+        self.order={}
+    def matches(self,sketch_values,limit=CANDIDATE_LIMIT):
         if not sketch_values:return []
-        shared={}
-        for value in sketch_values:
-            for item in self.postings.get(value,()):shared[item]=shared.get(item,0)+1
-        needed=min(MIN_SHARED_VALUES,len(sketch_values))
-        return [item for item,count in shared.items() if count>=needed and similarity(sketch_values,self.sketches[item])>=self.threshold]
+        shared=collections.Counter(itertools.chain.from_iterable(self.postings.get(value,()) for value in sketch_values))
+        needed=max(min(MIN_SHARED_VALUES,len(sketch_values)),math.ceil(self.threshold*len(sketch_values)-1e-9))
+        candidates=sorted((item for item,count in shared.items() if count>=needed),key=lambda item:(-shared[item],self.order[item]))[:limit]
+        found=[item for item in candidates if similarity(sketch_values,self.sketches[item])>=self.threshold]
+        return sorted(found,key=self.order.__getitem__)
     def add(self,item,sketch_values):
         found=self.matches(sketch_values)
         if sketch_values:
             self.sketches[item]=sketch_values
+            self.order.setdefault(item,len(self.order))
             for value in sketch_values:
                 posting=self.postings.setdefault(value,[])
                 if len(posting)<POSTING_LIMIT:posting.append(item)

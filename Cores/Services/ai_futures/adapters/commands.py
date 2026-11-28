@@ -23,7 +23,7 @@ class CommandsAdapter(_base.BaseAdapter):
     source_keys=(COMMANDS_KEY,)
     record_types=("command",)
     def records_for(self,key,context):
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             if fields.get("id") is None:
@@ -40,7 +40,7 @@ class CommandRevisionsAdapter(_base.BaseAdapter):
     record_types=("command_revision",)
     def records_for(self,key,context):
         parent=HISTORY_PARENTS[key]
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             if fields.get("id") is None:

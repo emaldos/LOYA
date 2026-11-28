@@ -73,21 +73,22 @@ class JobManager:
         if callable(callback) and callback not in self.listeners:self.listeners.append(callback)
     def remove_listener(self,callback):
         if callback in self.listeners:self.listeners.remove(callback)
-    def _sweep(self):
-        if self.swept:return
-        self.swept=True
-        try:_package.sweep_stale_staging()
-        except OSError:pass
+    def sweep(self):
+        with self.lock:
+            if self.swept or self.active() is not None:return
+            self.swept=True
+            try:_package.sweep_stale_staging()
+            except OSError:pass
     def start(self,config,pin=None,password=None,pseudonym_key=None,previous_assignments=None,wait=False,**keywords):
         if _common_db.is_locked():raise ValueError("LOYA NG is locked. Unlock it to continue.")
         settings=_service.normalize_config(config)
+        self.sweep()
         with self.lock:
             if self.active() is not None:raise ValueError("An AI Futures export is already running. Wait for it or cancel it first.")
             job=Job("aif-"+secrets.token_hex(8),settings)
             self.jobs[job.job_id]=job
             self._trim()
         try:
-            self._sweep()
             job.run=_service.prepare_export(settings,job.cancel_event,job.progress,pin=pin,password=password,pseudonym_key=pseudonym_key,previous_assignments=previous_assignments,**keywords)
         except BaseException:
             with self.lock:self.jobs.pop(job.job_id,None)
