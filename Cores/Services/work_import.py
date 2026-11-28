@@ -302,6 +302,16 @@ def _open(path, password=None, pin=None):
         raise
 
 
+def _check_content_schema(path, key=None):
+    con = _drv.connect(path, key=key)
+    try:
+        for kind, name, sql in con.execute("SELECT type,name,sql FROM sqlite_master").fetchall():
+            if kind in ("view", "trigger") or (kind == "table" and str(sql or "").lstrip().upper().startswith("CREATE VIRTUAL")):
+                raise ValueError("The content database in this export holds views, triggers or virtual tables, so it was not used.")
+            if kind == "table" and any(row[6] in (2, 3) for row in con.execute('PRAGMA table_xinfo("%s")' % str(name).replace('"', '""')).fetchall()):
+                raise ValueError("The content database in this export holds computed columns, so it was not used.")
+    finally:
+        con.close()
 def _walk(root):
     for b, _d, files in os.walk(root):
         for n in files:
@@ -352,6 +362,8 @@ def _load_work(src, ex):
                 src.ai_chats.append((m.group(1), obj))
             continue
         src.ignored.append(rel)
+    if src.db:
+        _check_content_schema(src.db)
 
 
 def _load_legacy(src, ex):
@@ -403,6 +415,7 @@ def _load_legacy(src, ex):
         elif kind != "plain":
             src.db = None
         if src.db:
+            _check_content_schema(src.db, src.db_key)
             # A legacy DB made with encryption at rest on keeps the JSON stores in AppDocs: read only the content docs.
             con = _drv.connect(src.db, key=src.db_key)
             try:
@@ -683,6 +696,9 @@ def _import_db(src, lc, res, clash, note_map):
                 row["note_name"] = _free(name, taken)
                 res.ren("notes")
             taken.add(_kci(row["note_name"]))
+            if isinstance(row.get("content"), str):
+                from Cores.Services import notes_service as _ns
+                row["content"] = _ns.sanitize_note_html(row["content"])
             new = _insert(cur, "Notes", row, live["Notes"])
             note_map[int(old)] = (int(new), row["note_name"])
             res.add("notes")

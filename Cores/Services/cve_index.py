@@ -9,9 +9,10 @@ The index is installed from the bundled seed Assets/cve/cve-index.sqlite.xz the 
 by a newer seed when an app update brings one. Every swap is atomic: the new file is written next to the old one,
 checked, and only then renamed over it.
 """
-import os,re,io,json,lzma,shutil,sqlite3,hashlib,zipfile,threading
+import os,re,io,json,lzma,shutil,hashlib,zipfile,threading
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
+from Cores import db_driver as _db_driver
 INDEX_VERSION=1
 SEED_NAME="cve-index.sqlite.xz"
 SEED_INFO="cve-index.json"
@@ -27,6 +28,7 @@ STATES=("published","rejected","reserved")
 SEVERITIES=("info","low","medium","high","critical")
 _LOCK=threading.RLock()
 class IndexError_(ValueError):pass
+def _connect(path,**options):return _db_driver.DRIVER.connect(path,**options)
 def _root(*p):return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p))
 def index_dir():
     d=os.path.join(_common_db.data_dir(),"cve_index")
@@ -143,14 +145,14 @@ _FTS_SQL="CREATE VIRTUAL TABLE IF NOT EXISTS cve_fts USING fts5(title,vp,content
 _COLS=("id","pub","mod","state","sev","score","ver","vec","cwe","kev","title","vp")
 def has_fts5():
     try:
-        c=sqlite3.connect(":memory:")
+        c=_connect(":memory:")
         try:c.execute("CREATE VIRTUAL TABLE t USING fts5(a)");return True
         finally:c.close()
     except Exception:return False
 def create(path):
     """A new, empty index file (overwrites). Returns the open connection."""
     if os.path.exists(path):os.remove(path)
-    con=sqlite3.connect(path)
+    con=_connect(path)
     con.execute("PRAGMA page_size=4096");con.execute("PRAGMA journal_mode=OFF");con.execute("PRAGMA synchronous=OFF")
     for sql in _SCHEMA:con.execute(sql)
     con.execute(_FTS_SQL)
@@ -230,7 +232,7 @@ def compress(src,dst,preset=9):
 def validate(path):
     """Open an index file read-only and check it is a sane index. Returns its meta dict (with ints parsed) or raises IndexError_."""
     try:
-        con=sqlite3.connect("file:"+path.replace("?","%3f").replace("#","%23")+"?mode=ro",uri=True,timeout=10)
+        con=_connect("file:"+path.replace("?","%3f").replace("#","%23")+"?mode=ro",uri=True,timeout=10)
     except Exception as e:raise IndexError_("The CVE index file could not be opened.") from e
     try:
         try:
@@ -239,7 +241,7 @@ def validate(path):
             count=con.execute("SELECT COUNT(*) FROM cve").fetchone()[0]
             con.execute("SELECT id,pub,mod,state,sev,score,ver,vec,cwe,kev,title,vp FROM cve LIMIT 1").fetchall()
             ok=con.execute("PRAGMA quick_check(1)").fetchone()
-        except sqlite3.Error as e:raise IndexError_("The CVE index file is damaged.") from e
+        except _db_driver.ANY_ERROR as e:raise IndexError_("The CVE index file is damaged.") from e
         if ver!=INDEX_VERSION:raise IndexError_(f"This CVE index is format {ver}; this version of the app reads format {INDEX_VERSION}.")
         if count<1:raise IndexError_("The CVE index is empty.")
         if not ok or str(ok[0]).lower()!="ok":raise IndexError_("The CVE index file is damaged.")
@@ -310,7 +312,7 @@ def info():
     if not os.path.isfile(p):return out
     try:
         with _LOCK:
-            con=sqlite3.connect("file:"+p.replace("?","%3f").replace("#","%23")+"?mode=ro",uri=True,timeout=10)
+            con=_connect("file:"+p.replace("?","%3f").replace("#","%23")+"?mode=ro",uri=True,timeout=10)
             try:meta=get_meta(con)
             finally:con.close()
         if int(meta.get("index_version","0") or 0)!=INDEX_VERSION:return out
@@ -336,7 +338,7 @@ def ensure_installed():
 def _open_ro():
     p=index_path()
     if not os.path.isfile(p):return None
-    return sqlite3.connect("file:"+p.replace("?","%3f").replace("#","%23")+"?mode=ro",uri=True,timeout=10)
+    return _connect("file:"+p.replace("?","%3f").replace("#","%23")+"?mode=ro",uri=True,timeout=10)
 def _row(r,built_at=""):
     score=r[5]/10.0 if r[5] is not None else None
     ver={31:"3.1",40:"4.0",30:"3.0",20:"2.0"}.get(r[6],"")
@@ -355,7 +357,7 @@ def get(cid):
         try:
             r=con.execute(_SELECT+" WHERE c.id=?",(n,)).fetchone()
             return _row(r,get_meta(con).get("built_at","")) if r else None
-        except sqlite3.Error:return None
+        except _db_driver.ANY_ERROR:return None
         finally:con.close()
 _TOKEN_RX=re.compile(r"[0-9A-Za-zÀ-￿]+")
 _PREFIX_RX=re.compile(r"^(?:cve-?)?(\d{4})(?:-(\d{0,7}))?$",re.I)
@@ -417,7 +419,7 @@ def search(query,limit=20,filters=None,ids=None,exclude=None):
                     sql=_SELECT;a=[]
             rows=con.execute(sql+" ORDER BY c.id DESC LIMIT ?",a+[limit+len(skip)]).fetchall()
             return [_row(r,built) for r in rows if r[0] not in skip][:limit]
-        except sqlite3.Error:return []
+        except _db_driver.ANY_ERROR:return []
         finally:con.close()
 # ---------------------------------------------------------------- delta zips (untrusted)
 _DELTA_NAME_RX=re.compile(r"(?:^|/)CVE-\d{4}-\d{4,7}\.json$",re.I)
@@ -450,7 +452,7 @@ def apply_delta(rows,watermark,kev_ids=None):
     p=index_path()
     with _LOCK:
         if not os.path.isfile(p):raise IndexError_("No CVE index is installed.")
-        con=sqlite3.connect(p,timeout=30)
+        con=_connect(p,timeout=30)
         try:
             con.execute("BEGIN IMMEDIATE")
             added,changed=upsert_rows(con,rows)

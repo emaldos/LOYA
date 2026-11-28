@@ -809,7 +809,7 @@ def _scan_grep(text):
 def detect_scan_format(text):
     head=text.lstrip()[:4000]
     if head.startswith("<?xml") or "<nmaprun" in text[:20000]:return "nmap_xml"
-    if re.search(r"^Host:\s+\S+\s+\([^)]*\)\s*\t?\s*(?:Status|Ports):",text,re.M):return "nmap_grep"
+    if re.search(r"^Host:[ \t]+\S+[ \t]+\([^)\n]*\)[ \t]*(?:Status|Ports):",text,re.M):return "nmap_grep"
     return "nmap"
 def parse_scan(text,fmt="auto"):
     """nmap normal / XML (-oX) / grepable (-oG) output -> {"format","hosts":[{"ip","hostname","state","ports":[{"port","proto",

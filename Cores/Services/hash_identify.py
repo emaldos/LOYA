@@ -13,7 +13,7 @@ _PREFIXED=(
     ("md5crypt",500,r"^\$1\$[^$]{0,8}\$"+_B64CRYPT+r"{22}$"),
     ("Apache apr1 MD5",1600,r"^\$apr1\$[^$]{0,8}\$"+_B64CRYPT+r"{22}$"),
     ("yescrypt",None,r"^\$y\$[./A-Za-z0-9]+\$[./A-Za-z0-9]*\$"+_B64CRYPT+r"{43}$"),
-    ("Kerberos 5 AS-REP etype 23",18200,r"^\$krb5asrep\$(?:23\$)?[^:$]+(?:@[^:$]+)?:"+_HEX+r"{32}\$"+_HEX+r"+$"),
+    ("Kerberos 5 AS-REP etype 23",18200,r"^\$krb5asrep\$(?:23\$)?[^:$@]+(?:@[^:$]+)?:"+_HEX+r"{32}\$"+_HEX+r"+$"),
     ("Kerberos 5 TGS-REP etype 23",13100,r"^\$krb5tgs\$23\$\*[^*]*\*\$"+_HEX+r"{32}\$"+_HEX+r"+$"),
     ("Kerberos 5 TGS-REP etype 17",19600,r"^\$krb5tgs\$17\$[^$]+\$[^$]+\$"+_HEX+r"{24}\$"+_HEX+r"+$"),
     ("Kerberos 5 TGS-REP etype 18",19700,r"^\$krb5tgs\$18\$[^$]+\$[^$]+\$"+_HEX+r"{24}\$"+_HEX+r"+$"),
@@ -48,8 +48,8 @@ _PREFIXED=(
     ("JWT (JSON Web Token)",16500,r"^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$"),
     ("Argon2",34000,r"^\$argon2(?:id|i|d)\$"),
 )
-_PREFIXED_RX=tuple((name,mode,re.compile(pattern)) for name,mode,pattern in _PREFIXED)
-_PWDUMP_RX=re.compile(r"^([^:\s]+):(\d+):("+_HEX+r"{32}):("+_HEX+r"{32}):::?\s*$")
+_PREFIXED_RX=tuple((name,mode,re.compile(pattern,re.ASCII)) for name,mode,pattern in _PREFIXED)
+_PWDUMP_RX=re.compile(r"^([^:\s]+):(\d+):("+_HEX+r"{32}):("+_HEX+r"{32}):::?\s*$",re.ASCII)
 _HASH_USER_RX=re.compile(r"^("+_HEX+r"{32}):([^:\s]+)$")
 _EMPTY_LM="aad3b435b51404eeaad3b435b51404ee"
 _RAW_HEX={

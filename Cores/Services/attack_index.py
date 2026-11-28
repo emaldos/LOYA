@@ -1,6 +1,6 @@
 import json,os,re,threading
 INDEX_PATH=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),"Assets","attack","attack-enterprise.json")
-TECHNIQUE_ID_RX=re.compile(r"^T\d{4}(?:\.\d{3})?$")
+TECHNIQUE_ID_RX=re.compile(r"^T\d{4}(?:\.\d{3})?$",re.ASCII)
 MAX_PER_FINDING=30
 _cache={"path":None,"mtime":None,"data":None}
 _lock=threading.Lock()

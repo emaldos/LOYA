@@ -60,10 +60,14 @@ CATEGORY_EXIT_CODES={"unreadable":EXIT_UNREADABLE,"unsafe_path":EXIT_UNSAFE_PATH
 CHECKSUM_LINE=re.compile(r"^([0-9a-fA-F]{64}) [ *](.+)$")
 SPLIT_FILE_PATTERN=re.compile(r"^(train|validation|test)(?:[._-][^/]*)?$")
 HASH_CHUNK_BYTES=1048576
+MEMBER_READ_MAX_BYTES=64*1024*1024
+LINE_MAX_BYTES=16*1024*1024
+ZIP_RATIO_MAX=200
+ZIP_RATIO_MIN_BYTES=1048576
 MAX_ROW_MESSAGES=5
 DEFAULT_MAX_ISSUES=50
-UNSAFE_REASONS={"link":"Links are not allowed in a dataset package.","encrypted":"Password protected ZIP entries are not allowed.","duplicate":"The ZIP holds this name more than once.","special":"Only regular files are allowed in a dataset package."}
-LINE_MESSAGES={"not_utf8":"This line is not UTF-8 text.","bad_json":"This line is not valid JSON.","not_an_object":"Each JSONL line must be a JSON object."}
+UNSAFE_REASONS={"link":"Links are not allowed in a dataset package.","encrypted":"Password protected ZIP entries are not allowed.","duplicate":"The ZIP holds this name more than once.","special":"Only regular files are allowed in a dataset package.","ratio":"This ZIP entry unpacks to far more than its stored size (a possible zip bomb)."}
+LINE_MESSAGES={"not_utf8":"This line is not UTF-8 text.","bad_json":"This line is not valid JSON.","not_an_object":"Each JSONL line must be a JSON object.","line_too_long":"This line is longer than 16 MB."}
 EXIT_CODE_HELP="""exit codes:
   0   the package is valid (warnings may still be printed)
   2   wrong command line
@@ -124,6 +128,7 @@ class Package:
             if stat.S_ISLNK(info.external_attr>>16):self.problems.append((name,"link"));continue
             if info.flag_bits&1:self.problems.append((name,"encrypted"));continue
             if name in self.entries:self.problems.append((name,"duplicate"));continue
+            if info.file_size>ZIP_RATIO_MIN_BYTES and info.file_size>ZIP_RATIO_MAX*max(info.compress_size,1):self.problems.append((name,"ratio"));continue
             self.entries[name]=info
     def _strip_wrapper(self):
         names=list(self.entries)
@@ -143,24 +148,37 @@ class Package:
         entry=self.entries[name]
         return entry.file_size if self.archive else os.path.getsize(entry)
     def read_bytes(self,name):
-        with self.open(name) as handle:return handle.read()
+        with self.open(name) as handle:data=handle.read(MEMBER_READ_MAX_BYTES+1)
+        if len(data)>MEMBER_READ_MAX_BYTES:raise ValueError("This file is larger than 64 MB.")
+        return data
     def sha256(self,name):
         digest=hashlib.sha256()
         with self.open(name) as handle:
             for block in iter(lambda:handle.read(HASH_CHUNK_BYTES),b""):digest.update(block)
         return digest.hexdigest()
     def iter_lines(self,name):
-        with self.open(name) as handle:
-            for number,raw in enumerate(handle,1):yield number,raw
+        with self.open(name) as handle:yield from bounded_lines(handle)
     def close(self):
         if self.archive is not None:self.archive.close();self.archive=None
     def __enter__(self):return self
     def __exit__(self,*exception):self.close()
+def bounded_lines(handle):
+    number=0
+    while True:
+        raw=handle.readline(LINE_MAX_BYTES+1)
+        if not raw:return
+        number+=1
+        if len(raw)<=LINE_MAX_BYTES or raw.endswith(b"\n"):
+            yield number,raw
+            continue
+        while raw and not raw.endswith(b"\n"):raw=handle.readline(HASH_CHUNK_BYTES)
+        yield number,None
 def reject_constant(name):raise ValueError("NaN and Infinity are not JSON")
 def parse_json(text):return json.loads(text,parse_constant=reject_constant)
 def load_json_member(package,name):return parse_json(package.read_bytes(name).decode("utf-8"))
 def parse_jsonl_lines(numbered_lines):
     for number,raw in numbered_lines:
+        if raw is None:yield number,None,"line_too_long";continue
         try:text=raw.decode("utf-8").rstrip("\r\n")
         except UnicodeDecodeError:yield number,None,"not_utf8";continue
         if not text.strip():yield number,None,"blank_line";continue
@@ -412,6 +430,7 @@ def check_checksums(package,report,safe,hashes):
     if CHECKSUMS_FILE not in package.entries:report.add("integrity","checksums_missing","The package has no checksums.sha256.",CHECKSUMS_FILE);return
     listed={}
     for number,raw in package.iter_lines(CHECKSUMS_FILE):
+        if raw is None:report.add("integrity","checksums_malformed",LINE_MESSAGES["line_too_long"],CHECKSUMS_FILE,number);continue
         try:text=raw.decode("utf-8").rstrip("\r\n")
         except UnicodeDecodeError:report.add("integrity","checksums_malformed","This line is not UTF-8 text.",CHECKSUMS_FILE,number);continue
         if not text.strip():continue
@@ -470,6 +489,7 @@ def check_json(package,report,name):
     if name.startswith(SCHEMAS_DIR+"/") and not isinstance(value,dict):report.add("content","schema_unusable","This schema is not a JSON object.",name)
 def check_text(package,report,name):
     for number,raw in package.iter_lines(name):
+        if raw is None:report.add("content","line_too_long",LINE_MESSAGES["line_too_long"],name,number);return
         try:raw.decode("utf-8")
         except UnicodeDecodeError:report.add("content","not_utf8","This line is not UTF-8 text.",name,number);return
 def check_parquet(package,report,name):

@@ -6,7 +6,7 @@ _W={"AV":{"N":0.85,"A":0.62,"L":0.55,"P":0.2},"AC":{"L":0.77,"H":0.44},"UI":{"N"
 _PR={"U":{"N":0.85,"L":0.62,"H":0.27},"C":{"N":0.85,"L":0.68,"H":0.5}}
 # Temporal and environmental metrics are accepted and dropped: only the base score is calculated.
 _EXTRA={"E":"XUPFH","RL":"XOTWU","RC":"XURC","CR":"XLMH","IR":"XLMH","AR":"XLMH","MAV":"XNALP","MAC":"XLH","MPR":"XNLH","MUI":"XNR","MS":"XUC","MC":"XNLH","MI":"XNLH","MA":"XNLH"}
-_PREFIX_RX=re.compile(r"^CVSS:(\d\.\d)/?",re.I)
+_PREFIX_RX=re.compile(r"^CVSS:(\d\.\d)(?:/|$)",re.I)
 def roundup(x):
     """Smallest number, to one decimal place, that is equal to or higher than x (spec appendix A, safe against float error)."""
     i=int(round(x*100000))
@@ -31,12 +31,15 @@ def parse(vector):
         v=v[m.end():]
     v=v.strip("/")
     metrics={}
+    extras=set()
     for part in v.split("/"):
         if not part:continue
         if ":" not in part:return None,f"Malformed metric \"{part[:20]}\"."
         k,val=part.split(":",1)
         if k in _EXTRA:
+            if k in extras:return None,f"Metric {k} is repeated."
             if len(val)!=1 or val not in _EXTRA[k]:return None,f"Invalid value for {k}."
+            extras.add(k)
             continue
         if k not in _ORDER:return None,f"Unknown metric \"{k[:10]}\"."
         if k in metrics:return None,f"Metric {k} is repeated."

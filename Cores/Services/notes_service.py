@@ -1,4 +1,4 @@
-import os,logging,hashlib,re,json,base64,html,csv,zipfile,shutil,uuid,difflib,io
+import os,bisect,logging,hashlib,re,json,base64,html,csv,zipfile,shutil,uuid,difflib,io
 from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
@@ -533,28 +533,78 @@ def attachment_save_default(attachment_id,display_name=""):
     """(suggested file name, extension) for the Save as dialog."""
     real=resolve_attachment_file(attachment_id)
     return _attachment_copy_name(display_name,real)
-_SAN_BLOCK_RX=re.compile(r"<\s*(script|style|iframe|object|embed|applet|frameset|noscript|template|svg|math|form|textarea|select|title)\b[^>]*>.*?<\s*/\s*\1\s*>",re.I|re.S)
+_SAN_BLOCK_NAMES=("script","style","iframe","object","embed","applet","frameset","noscript","template","svg","math","form","textarea","select","title")
+_SAN_BLOCK_OPEN_RX=re.compile(r"<\s*("+"|".join(_SAN_BLOCK_NAMES)+r")\b",re.I)
+_SAN_BLOCK_CLOSE_RX=re.compile(r"<\s*/\s*("+"|".join(_SAN_BLOCK_NAMES)+r")\s*>",re.I)
+_SAN_BLOCK_CLOSE_BY_NAME={name:re.compile(r"<\s*/\s*"+name+r"\s*>",re.I) for name in _SAN_BLOCK_NAMES}
 _SAN_TAG_RX=re.compile(r"<\s*/?\s*(?:script|style|iframe|frame|frameset|object|embed|applet|meta|link|base|form|input|textarea|select|option|svg|math|noscript|template|portal)\b[^>]*>",re.I)
-# A start tag runs to the first > outside a quoted value. A stray quote (src=x') or a < inside an unquoted value (title=<) does not
-# end it for the browser, so it must not stop this match either - otherwise the on* handler behind it would be left in place.
-_SAN_ANY_TAG_RX=re.compile(r"""<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*'|["'])*>""")
+_SAN_TAG_START_RX=re.compile(r"<[a-zA-Z]")
+_SAN_TAG_SPECIAL_RX=re.compile(r"""[>"']""")
 _SAN_ON_ATTR_RX=re.compile(r"""(?<![\w-])on[a-zA-Z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""",re.I)
 _SAN_URL_ATTR_RX=re.compile(r"""((?:href|src|action|formaction|xlink:href|background|poster)\s*=\s*)(?:"\s*(?:javascript|vbscript|data\s*:\s*text)[^"]*"|'\s*(?:javascript|vbscript|data\s*:\s*text)[^']*'|(?:javascript|vbscript):[^\s>]*)""",re.I)
 _SAN_SRCDOC_RX=re.compile(r"""(?<![\w-])(?:srcdoc|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""",re.I)
+def _san_remove_blocks(text):
+    last_closer={}
+    for match in _SAN_BLOCK_CLOSE_RX.finditer(text):last_closer[match.group(1).lower()]=match.start()
+    if not last_closer:return text
+    parts=[]
+    kept_from=0
+    position=0
+    bracket=text.find(">")
+    while bracket!=-1:
+        opener=_SAN_BLOCK_OPEN_RX.search(text,position)
+        if opener is None:break
+        name=opener.group(1).lower()
+        position=opener.start()+1
+        if opener.start()>=last_closer.get(name,-1):continue
+        if bracket<opener.end():bracket=text.find(">",opener.end())
+        if bracket==-1 or bracket+1>last_closer[name]:continue
+        closer=_SAN_BLOCK_CLOSE_BY_NAME[name].search(text,bracket+1)
+        parts.append(text[kept_from:opener.start()])
+        kept_from=position=closer.end()
+    parts.append(text[kept_from:])
+    return "".join(parts)
+def _san_tag_ends(text):
+    specials=[match.start() for match in _SAN_TAG_SPECIAL_RX.finditer(text)]
+    count=len(specials)
+    ends=[-1]*(count+1)
+    following={'"':count,"'":count}
+    for index in range(count-1,-1,-1):
+        character=text[specials[index]]
+        if character==">":
+            ends[index]=specials[index]
+            continue
+        partner=following[character]
+        following[character]=index
+        quoted_end=ends[partner+1] if partner<count else -1
+        ends[index]=quoted_end if quoted_end!=-1 else ends[index+1]
+    return specials,ends
+def _san_clean_tag(tag_text):
+    low=tag_text.lower()
+    if "on" not in low and "script" not in low and "srcdoc" not in low and "formaction" not in low and "data" not in low:return tag_text
+    tag_text=_SAN_ON_ATTR_RX.sub("",tag_text)
+    tag_text=_SAN_SRCDOC_RX.sub("",tag_text)
+    return _SAN_URL_ATTR_RX.sub(lambda match:match.group(1)+'"#"',tag_text)
 def sanitize_note_html(content):
-    """Defence in depth for stored note HTML: script-capable elements, on* handlers and javascript: URLs are removed. The UI sanitises again, with a DOM allow-list, before showing a note."""
-    t=content or ""
-    if "<" not in t:return t
-    t=_SAN_BLOCK_RX.sub("",t)
-    t=_SAN_TAG_RX.sub("",t)
-    def tag(m):
-        g=m.group(0)
-        low=g.lower()
-        if "on" not in low and "script" not in low and "srcdoc" not in low and "formaction" not in low and "data" not in low:return g
-        g=_SAN_ON_ATTR_RX.sub("",g)
-        g=_SAN_SRCDOC_RX.sub("",g)
-        return _SAN_URL_ATTR_RX.sub(lambda u:u.group(1)+'"#"',g)
-    return _SAN_ANY_TAG_RX.sub(tag,t)
+    text=content or ""
+    if "<" not in text:return text
+    text=_san_remove_blocks(text)
+    last_bracket=text.rfind(">")
+    if last_bracket<0:return text
+    text=_SAN_TAG_RX.sub("",text[:last_bracket+1])+text[last_bracket+1:]
+    specials,ends=_san_tag_ends(text)
+    parts=[]
+    position=0
+    while True:
+        start=_SAN_TAG_START_RX.search(text,position)
+        if start is None:break
+        end=ends[bisect.bisect_left(specials,start.start()+2)]
+        if end==-1:break
+        parts.append(text[position:start.start()])
+        parts.append(_san_clean_tag(text[start.start():end+1]))
+        position=end+1
+    parts.append(text[position:])
+    return "".join(parts)
 def _unpin_note(note_id):
     meta=_load_notes_meta()
     key=_note_refs.note_ref_key(note_id=note_id)
@@ -1665,7 +1715,7 @@ def prepare_note_html(content,note_name="",dbp=None):
     notes=_load_notes(dbp or _db_path(),True) if "notelink:" in t or "note-index" in t else None
     if notes is not None:t=render_index_blocks(t,[n for n in notes if not n.get("archived")],None,note_name,dbp)
     if "notelink:" in t:t=normalize_note_links(t,notes)
-    return t
+    return sanitize_note_html(t)
 def replace_saved_content(dbp,note_id,content):
     # Used after a new note's attachments are moved under its id: rewrite the row and its first history entry instead of saving twice.
     with _common_db.connection(dbp,timeout=5) as con:
@@ -1901,7 +1951,7 @@ def _md_inline(s):
     s=_MD_WIKI_LINK_RX.sub(lambda m:keep(_md_wiki_link_html(m)),s)
     s=re.sub(r"\*\*([^*]+)\*\*|__([^_]+)__",lambda m:f"<b>{m.group(1) or m.group(2)}</b>",s)
     s=re.sub(r"\*([^*]+)\*|(?<![A-Za-z0-9_])_([^_]+)_(?![A-Za-z0-9_])",lambda m:f"<i>{m.group(1) or m.group(2)}</i>",s)
-    s=re.sub(r"\[([^\]]+)\]\(([^)]+)\)",r'<a href="\2">\1</a>',s)
+    s=re.sub(r"\[([^\[\]\n]{1,1000})\]\(((?:[^()\s]|\([^()\s]{0,256}\)){1,2048})\)",r'<a href="\2">\1</a>',s)
     return re.sub(r"\x01(\d+)\x01",lambda m:stash[int(m.group(1))],s)
 _NOTE_LINK_ANCHOR_HTML_RX=re.compile(r'<a\b[^>]*\bhref="notelink:([A-Za-z0-9_-]+)"[^>]*>(.*?)</a>',re.I|re.S)
 def note_links_to_wiki(content):
@@ -1916,6 +1966,9 @@ def legacy_cblocks_to_cards(content,note_name=""):
     # One converter for import and for the editor/viewer: upgrade_legacy_content (also handles the old command tables and cmdedit: anchors).
     return upgrade_legacy_content(content,note_name)
 _NOTE_BUNDLE_TABLES=("Notes","CommandsNotes","Commands")
+_CSV_ZIP_ENTRIES_MAX=200
+_CSV_ZIP_MEMBER_MAX=64*1024*1024
+_CSV_ZIP_TOTAL_MAX=256*1024*1024
 def _read_bundle_tables(dbp):
     out={t:[] for t in _NOTE_BUNDLE_TABLES}
     con=_common_db.connect(dbp,timeout=5)
@@ -1983,16 +2036,15 @@ class NotesExport:
         except Exception as e:
             raise ValueError(f"Not a valid CherryTree (.ctd) file: {e}")
         root=tree.getroot()
-        def walk(node,group):
+        pending=[(top,"") for top in reversed(root.findall("node"))]
+        while pending:
+            node,group=pending.pop()
             name=_norm(node.get("name","")) or "Untitled"
             parts=[rt.text for rt in node.findall("rich_text") if rt.text]
             body="\n\n".join(parts).strip()
             content="".join(f"<p>{html.escape(p)}</p>" for p in body.split("\n\n") if p.strip())
             out.append({"note_name":name,"group_name":group,"tags":"","content":content})
-            for child in node.findall("node"):
-                walk(child,name)
-        for top in root.findall("node"):
-            walk(top,"")
+            pending.extend((child,name) for child in reversed(node.findall("node")))
         return out
     def note_row(self,r):
         if not isinstance(r,dict):return None
@@ -2030,15 +2082,22 @@ class NotesExport:
             with open(path,"rb") as f:head=f.read(16)
         except Exception as e:raise ValueError(f"Cannot read file: {e}")
         if head!=b"SQLite format 3\x00":raise ValueError("Not a SQLite database file.")
+        from Cores.Services import work_import as _work_import
+        _work_import._check_content_schema(path)
         return self.from_tables(_read_bundle_tables(path))
     def parse_csv_zip(self,path):
         tables={}
+        total=0
         try:
             with zipfile.ZipFile(path,"r") as z:
-                for n in z.namelist():
-                    if not n.lower().endswith(".csv"):continue
-                    txt=z.read(n).decode("utf-8-sig","ignore")
-                    tables[os.path.splitext(os.path.basename(n))[0]]=list(csv.DictReader(io.StringIO(txt,newline="")))
+                members=[info for info in z.infolist() if info.filename.lower().endswith(".csv")]
+                if len(members)>_CSV_ZIP_ENTRIES_MAX:raise ValueError("The ZIP file holds too many CSV files.")
+                for info in members:
+                    with z.open(info) as handle:data=handle.read(_CSV_ZIP_MEMBER_MAX+1)
+                    total+=len(data)
+                    if len(data)>_CSV_ZIP_MEMBER_MAX or total>_CSV_ZIP_TOTAL_MAX:raise ValueError("The ZIP file is too large once unpacked.")
+                    txt=data.decode("utf-8-sig","ignore")
+                    tables[os.path.splitext(os.path.basename(info.filename))[0]]=list(csv.DictReader(io.StringIO(txt,newline="")))
         except zipfile.BadZipFile:raise ValueError("Not a valid ZIP file.")
         return self.from_tables(tables)
     def export_json_all(self,out_path):
@@ -2089,7 +2148,7 @@ class NotesExport:
         dbp=_db_path();decisions=decisions or {}
         res={"added":0,"replaced":0,"overwritten":0,"skipped":0,"bad":0,"invalid":int((plan or {}).get("invalid",0) or 0)}
         def do_save(note_id,r):
-            content=r.get("content","") or ""
+            content=sanitize_note_html(r.get("content","") or "")
             save_note(dbp,note_id,r["note_name"],r.get("group_name",""),content,extract_editor_cmd_cards(content),r.get("tags",""))
         for r in ((plan or {}).get("new") or []):
             try:do_save(None,r);res["added"]+=1

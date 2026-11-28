@@ -19,6 +19,8 @@ _MASSCAN_LIST_RE=re.compile(r"^(open|closed)\s+(tcp|udp|sctp)\s+(\d{1,5})\s+(\S+
 _MASSCAN_BANNER_RE=re.compile(r"^banner\s+(tcp|udp)\s+(\d{1,5})\s+(\S+)\s+\d+\s+(\S+)\s*(.*)$",re.I)
 _MASSCAN_STDOUT_RE=re.compile(r"^Discovered\s+open\s+port\s+(\d{1,5})/(tcp|udp|sctp)\s+on\s+(\S+)",re.I)
 _SEVERITIES=("info","low","medium","high","critical","unknown")
+_HOSTNAME_RE=re.compile(r"[a-z0-9_](?:[a-z0-9_.-]{0,251}[a-z0-9_])?")
+_NMAP_GREP_RE=re.compile(r"^Host:[ \t]+\S+[ \t]+\([^)\n]*\)[ \t]*(?:Status|Ports):",re.M)
 def _now():return datetime.now(timezone.utc).isoformat()
 def _text(value,limit=300):return " ".join(str(value if value is not None else "").split())[:limit]
 def _ip_or_empty(value):
@@ -32,19 +34,19 @@ def _json_objects(text):
     try:
         value=json.loads(stripped)
         return value if isinstance(value,list) else [value]
-    except ValueError:pass
+    except (ValueError,RecursionError):pass
     fixed=re.sub(r",\s*\]\s*$","]",stripped)
     if fixed!=stripped:
         try:
             value=json.loads(fixed)
             return value if isinstance(value,list) else [value]
-        except ValueError:pass
+        except (ValueError,RecursionError):pass
     out=[]
     for line in stripped.splitlines():
         line=line.strip().strip(",").strip()
         if not line.startswith("{"):continue
         try:value=json.loads(line)
-        except ValueError:continue
+        except (ValueError,RecursionError):continue
         out.append(value)
         if len(out)>=FINDINGS_MAX:break
     return out
@@ -67,7 +69,7 @@ def detect(text):
     for line in head.splitlines()[:200]:
         line=line.strip()
         if _MASSCAN_LIST_RE.match(line) or _MASSCAN_STDOUT_RE.match(line):return "masscan_list"
-    if re.search(r"^Host:\s+\S+\s+\([^)]*\)\s*\t?\s*(?:Status|Ports):",text,re.M):return "nmap_grep"
+    if _NMAP_GREP_RE.search(text):return "nmap_grep"
     if re.search(r"Nmap scan report for|^PORT\s+STATE\s+SERVICE",text,re.M|re.I):return "nmap"
     raise ValueError("LOYA could not tell which tool wrote this output. Pick the format by hand.")
 def _port(port,proto,state,service="",version=""):return _flow_nodes._scan_port(port,proto,state,service,version)
@@ -77,11 +79,13 @@ class _Collector:
         self.hosts={}
         self.port_total=0
         self.finding_total=0
+        self.port_rows={}
     def host(self,ip="",hostname=""):
         ip=_ip_or_empty(ip)
         hostname=_text(hostname,255).lower().rstrip(".") if hostname else ""
         if hostname and _ip_or_empty(hostname):
             ip=ip or _ip_or_empty(hostname);hostname=""
+        if hostname and not _HOSTNAME_RE.fullmatch(hostname):hostname=""
         key=ip or hostname
         if not key:return None
         found=self.hosts.get(key)
@@ -94,12 +98,14 @@ class _Collector:
         return found
     def add_port(self,host,row):
         if host is None or row is None or self.port_total>=PORTS_MAX:return
-        for existing in host["ports"]:
-            if existing["port"]==row["port"] and existing["proto"]==row["proto"]:
-                if row["state"]=="open":existing["state"]="open"
-                if row["service"] and not existing["service"]:existing["service"]=row["service"]
-                if row["version"] and not existing["version"]:existing["version"]=row["version"]
-                return
+        rows=self.port_rows.setdefault(id(host),{})
+        existing=rows.get((row["port"],row["proto"]))
+        if existing is not None:
+            if row["state"]=="open":existing["state"]="open"
+            if row["service"] and not existing["service"]:existing["service"]=row["service"]
+            if row["version"] and not existing["version"]:existing["version"]=row["version"]
+            return
+        rows[(row["port"],row["proto"])]=row
         host["ports"].append(row);self.port_total+=1
     def add_finding(self,host,finding):
         if host is None or self.finding_total>=FINDINGS_MAX or len(host["findings"])>=HOST_FINDINGS_MAX:return
@@ -152,9 +158,13 @@ def _url_parts(url):
     try:parts=urlsplit(str(url or "").strip())
     except ValueError:return None
     if parts.scheme not in ("http","https") or not parts.hostname:return None
+    host=parts.hostname.lower().rstrip(".")
+    address=_ip_or_empty(host)
+    if not address and not _HOSTNAME_RE.fullmatch(host):return None
     try:port=parts.port
     except ValueError:port=None
-    return {"scheme":parts.scheme,"host":parts.hostname.lower(),"port":port or (443 if parts.scheme=="https" else 80),"base":"%s://%s"%(parts.scheme,parts.netloc.lower())}
+    shown=("[%s]"%address if ":" in address else address) if address else host
+    return {"scheme":parts.scheme,"host":address or host,"port":port or (443 if parts.scheme=="https" else 80),"base":"%s://%s%s"%(parts.scheme,shown,":%d"%port if port else "")}
 def _from_nuclei(text):
     collector=_Collector()
     for item in _json_objects(text):
