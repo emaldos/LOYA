@@ -174,7 +174,7 @@ class RepositoryTests(unittest.TestCase):
     def test_known_sqlite_sql_is_listed(self):
         report=sql_dialect_audit.audit(ROOT,("Cores",))
         pairs={(finding["path"],finding["rule"]) for finding in report["findings"]}
-        for expected in (("Cores/Services/flow_store.py","insert_or_replace"),("Cores/common_db.py","user_version"),("Cores/common_db.py","autoincrement"),("Cores/Services/cve_index.py","fts5"),("Cores/note_targets.py","rowid")):
+        for expected in (("Cores/Services/flow_store.py","insert_or_replace"),("Cores/common_db.py","user_version"),("Cores/common_db.py","autoincrement"),("Cores/Services/cve_index.py","fts5"),("Cores/Services/work_import.py","rowid")):
             self.assertIn(expected,pairs)
     def test_default_allowed_files_never_fail_the_check(self):
         report=sql_dialect_audit.audit(ROOT,("Cores",))
