@@ -31,6 +31,8 @@ const AIF_MODE_LABELS={folder:"Folder",zip:"ZIP file",encrypted:"Encrypted packa
 const AIF_DECISION_LABELS={accept:"Accepted",quarantine:"Quarantined",reject:"Rejected"}
 const AIF_STATUS_LABELS={pending:"Waiting for review",approved:"Approved",rejected:"Rejected",quarantined:"Quarantined"}
 const AIF_COUNT_LABELS={source:"Read",approved:"Approved",exported:"Exported rows",skipped:"Skipped",quarantined:"Quarantined",duplicate:"Duplicates"}
+const AIF_CHANGE_KEYS=["added","changed","unchanged","deleted"]
+const AIF_CHANGE_LABELS={added:"Added",changed:"Changed",unchanged:"Unchanged",deleted:"Deleted"}
 const AIF_LIMIT_LABELS={max_records:"Records read at most",max_rows:"Rows held at most",max_memory_mb:"Memory for held rows"}
 const AIF_FORMAT_PACKAGES={parquet:"pyarrow",yaml:"PyYAML"}
 const AIF_FIELDS=["profiles","sources","dataset","scope","split","chunk","cve","formats","training","licenses","evidence","limits","output","pin","password","general"]
@@ -508,6 +510,10 @@ function aifCountsTableHtml(counts){
 const values=counts||{}
 return `<table class="aif-table"><caption>Record counts</caption><thead><tr>${AIF_COUNT_KEYS.map((key)=>`<th scope="col">${aifEsc(AIF_COUNT_LABELS[key])}</th>`).join("")}</tr></thead><tbody><tr>${AIF_COUNT_KEYS.map((key)=>`<td>${aifEsc(aifNumberText(values[key]||0))}</td>`).join("")}</tr></tbody></table>`
 }
+function aifChangesHtml(changes){
+if(!changes||typeof changes!=="object")return `<p class="set-info">Full export: no base version, so there is no change list.</p>`
+return `<table class="aif-table"><caption>${aifEsc("Changes since version "+aifText(changes.base_version))}</caption><thead><tr>${AIF_CHANGE_KEYS.map((key)=>`<th scope="col">${aifEsc(AIF_CHANGE_LABELS[key])}</th>`).join("")}</tr></thead><tbody><tr>${AIF_CHANGE_KEYS.map((key)=>`<td>${aifEsc(aifNumberText(changes[key]||0))}</td>`).join("")}</tr></tbody></table>`
+}
 function aifResultHtml(poll){
 const job=poll||{}
 const result=job.result
@@ -523,7 +529,7 @@ const validation=result.validation
 const validationHtml=result.encrypted?`<p class="set-info">Encrypted packages are not checked here. Decrypt a copy with your password to check it with the validator.</p>`:validation?`<div class="aif-subtitle">Validator outcome</div>`+aifPackageReportHtml(validation,result.name):""
 const facts=aifFactsHtml([["Package",aifText(result.name)],["Written as",AIF_MODE_LABELS[result.mode]||aifText(result.mode)],["Location",`<code class="aif-code">${aifEsc(result.path)}</code>`,true],["Dataset",aifText(result.dataset_name)+" "+aifText(result.dataset_version)],["Profiles",aifList(result.profiles).join(", ")],["Files",aifNumberText(result.files||0)],["Split rows",splitText],["Estimated tokens",result.token_estimates===undefined||result.token_estimates===null?"":aifNumberText(result.token_estimates)],["Issues logged",aifNumberText(result.issues||0)],["Manifest SHA-256",`<code class="aif-code">${aifEsc(result.manifest_sha256)}</code>`,true]])
 const again=result.encrypted?"":`<div class="set-row"><button type="button" class="set-btn" id="aifResultCheckBtn">Check this package again</button></div>`
-return `<div class="aif-result-head ok"><strong>${aifEsc(job.message||"The dataset package is ready.")}</strong></div>`+facts+aifCountsTableHtml(result.counts)+reviewNote+validationHtml+again
+return `<div class="aif-result-head ok"><strong>${aifEsc(job.message||"The dataset package is ready.")}</strong></div>`+facts+aifCountsTableHtml(result.counts)+aifChangesHtml(result.changes)+reviewNote+validationHtml+again
 }
 function aifEl(id){return typeof document!=="undefined"?document.getElementById(id):null}
 function aifSetText(id,text,kind){const el=aifEl(id);if(!el)return;el.textContent=aifText(text);el.classList.toggle("error",kind==="error");el.classList.toggle("ok",kind==="ok")}
@@ -953,6 +959,9 @@ if(!aifState.catalog||!aifState.root)return false
 const folder=aifState.form?aifState.form.output.folder:""
 aifState.form=aifFormFromSettings(config,aifState.catalog)
 aifState.form.output.folder=folder
+aifState.review.selected=new Set();aifState.review.offset=0;aifState.review.items=[];aifState.review.total=0
+aifRenderQueue()
+aifSetText("aifReviewStatus","Review scope "+(aifText(aifState.form.dataset_key).trim()||"adhoc")+". Load the queue to see its records.")
 aifSyncValues()
 aifSync()
 aifScheduleValidate()
@@ -960,4 +969,4 @@ aifLoadCounts()
 return true
 }
 function aifSlot(name){return aifState.root?aifState.root.querySelector('[data-aif-slot="'+name+'"]'):null}
-if(typeof module!=="undefined"&&module.exports)module.exports={AIF_SETTINGS_KEYS,AIF_BRIDGE_METHODS,AIF_PURPOSES,AIF_FIELDS,AIF_POLL_MS,AIF_SOURCE_LABELS,aifEsc,aifSplitList,aifWholeOrText,aifRatio,aifPercentText,aifExpandProfiles,aifOrderSources,aifOrderProfiles,aifPurposeFor,aifDefaultForm,aifGetField,aifSetField,aifApplyPurpose,aifToggleProfile,aifToggleSource,aifSetIncludeReview,aifSelectEligible,aifToggleLicense,aifToggleNested,aifSettingsPayload,aifFormFromSettings,aifFieldFor,aifCheckForm,aifMergeProblems,aifProblemsByField,aifFirstInvalidField,aifValidationHtml,aifValidationLine,aifCall,aifCatalogCall,aifValidateCall,aifPreviewCall,aifReviewQueueCall,aifDecideCall,aifApproveSourceCall,aifReviewCountsCall,aifForgetCall,aifPickFolderCall,aifStartCall,aifPollCall,aifCancelCall,aifPickPackageCall,aifValidatePackageCall,aifNeedsPin,aifProgressInfo,aifPurposeListHtml,aifProfileListHtml,aifSourceListHtml,aifExcludedHtml,aifFormatListHtml,aifFrameworkListHtml,aifLicenseListHtml,aifPreviewSummaryHtml,aifPreviewRecordsHtml,aifReviewListHtml,aifQueueLine,aifPageInfo,aifDecideLine,aifCountsLine,aifCatalogLine,aifPackageReportHtml,aifResultHtml}
+if(typeof module!=="undefined"&&module.exports)module.exports={AIF_SETTINGS_KEYS,AIF_BRIDGE_METHODS,AIF_PURPOSES,AIF_FIELDS,AIF_POLL_MS,AIF_SOURCE_LABELS,aifEsc,aifSplitList,aifWholeOrText,aifRatio,aifPercentText,aifExpandProfiles,aifOrderSources,aifOrderProfiles,aifPurposeFor,aifDefaultForm,aifGetField,aifSetField,aifApplyPurpose,aifToggleProfile,aifToggleSource,aifSetIncludeReview,aifSelectEligible,aifToggleLicense,aifToggleNested,aifSettingsPayload,aifFormFromSettings,aifFieldFor,aifCheckForm,aifMergeProblems,aifProblemsByField,aifFirstInvalidField,aifValidationHtml,aifValidationLine,aifCall,aifCatalogCall,aifValidateCall,aifPreviewCall,aifReviewQueueCall,aifDecideCall,aifApproveSourceCall,aifReviewCountsCall,aifForgetCall,aifPickFolderCall,aifStartCall,aifPollCall,aifCancelCall,aifPickPackageCall,aifValidatePackageCall,aifNeedsPin,aifProgressInfo,aifPurposeListHtml,aifProfileListHtml,aifSourceListHtml,aifExcludedHtml,aifFormatListHtml,aifFrameworkListHtml,aifLicenseListHtml,aifPreviewSummaryHtml,aifPreviewRecordsHtml,aifReviewListHtml,aifQueueLine,aifPageInfo,aifDecideLine,aifCountsLine,aifCatalogLine,aifPackageReportHtml,aifChangesHtml,aifResultHtml}
