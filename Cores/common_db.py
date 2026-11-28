@@ -52,9 +52,8 @@ def clear_session_key():
 def session_key():return _SESSION_KEY
 _SEC_CACHE={"sig":None,"sec":{}}
 def _security_section():
-    """security{} from settings.json, cached on the file's mtime/size (read on every connect, so it must be cheap)."""
     try:
-        from Cores.Update import health_check as _hc  # the same settings.json security_service reads
+        from Cores.Update import health_check as _hc
         p=_hc.settings_path()
     except Exception:
         p=os.path.join(data_dir(),"settings.json")

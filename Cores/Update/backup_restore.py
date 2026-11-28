@@ -102,7 +102,7 @@ def _log_downgrade(tag,msg,root_dir=None):
     try:_downgrade_log(root_dir).info(f"{tag} {msg}")
     except Exception:pass
 _SKIP_BACKUP_DATA_DIR="cve_index"
-_SKIP_BACKUP_TOP={"cve_index",".migrate","_backups"}  # public CVE index; migration work folder; isolated-backup folder
+_SKIP_BACKUP_TOP={"cve_index",".migrate","_backups"}
 def _is_live(root_dir):
     """True when root_dir is this installation (its Data/ is the one common_db uses)."""
     try:
@@ -479,8 +479,9 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
         key_main=os.path.normcase(os.path.abspath(dst_key))
         audit_main=os.path.normcase(os.path.abspath(os.path.join(dst,"security_audit.jsonl")))
         db_kept=False
-        for base,_,files in os.walk(src):
+        for base,dirs,files in os.walk(src):
             rel=os.path.relpath(base,src)
+            if rel==".":dirs[:]=[d for d in dirs if d not in _SKIP_BACKUP_TOP]
             td=os.path.join(dst,rel) if rel!="." else dst
             os.makedirs(td,exist_ok=True)
             # The main DB first: copying it removes the live DB's sidecars, which must not take the backup's own with them.
