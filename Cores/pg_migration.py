@@ -19,6 +19,12 @@ FAILED="failed"
 AWAITING="awaiting_confirmation"
 CONFIRMED="confirmed"
 ROLLED_BACK="rolled_back"
+MOVED_BACK="moved_back"
+RETURN_FOLDER=("pg","return")
+ASIDE_FOLDER="aside"
+ASIDE_SUFFIX=".before-sqlite"
+RESTORE_PREFIX="restore-"
+SHRED_LIMIT=64*1024*1024
 UNFINISHED_STATES=frozenset((RUNNING,INTERRUPTED,FAILED))
 HISTORY_LIMIT=400
 BATCH_ROWS=1000
@@ -57,6 +63,11 @@ MESSAGES={
     "server":"The PostgreSQL server is not available: %s",
     "settings":"Could not write settings.json.",
     "archive_missing":"There is no archived SQLite copy to delete.",
+    "export_failed":"The SQLite copy of the PostgreSQL data did not verify: %s. Nothing was changed.",
+    "restore_failed":"The backup did not restore into PostgreSQL: %s. The data from before the restore is kept.",
+    "return_unfinished":"Copying the data back from PostgreSQL to SQLite did not finish. Restart LOYA NG, then try again.",
+    "return_not_running":"Your data is in PostgreSQL, which is not running in this session, so it cannot be copied back to SQLite to encrypt it. Fix the PostgreSQL start (Settings > Storage shows why it failed), restart LOYA NG, then turn encryption on.",
+    "return_awaiting":"Your data is in PostgreSQL and the move is not confirmed yet. Roll the move back to SQLite in Settings > Storage, or confirm it there: turning encryption on then copies the data back to SQLite first.",
 }
 SWITCH_WARNING="After the switch LOYA NG keeps its data in PostgreSQL. If PostgreSQL ever cannot start, LOYA NG falls back to the SQLite file from before the move: changes made on PostgreSQL are not in it."
 _CLAIM={"busy":False}
@@ -1089,7 +1100,7 @@ class Mover:
         present=target_tables(con)
         unknown=[name for name in present if name.lower() not in known]
         if unknown:raise MigrationRefused("target_foreign",MESSAGES["target_foreign"]%", ".join(unknown[:8]))
-        if previous and previous.get("state") in UNFINISHED_STATES|{ROLLED_BACK} and (previous.get("target") or {}).get("identity")==identity:return
+        if previous and previous.get("state") in UNFINISHED_STATES|{ROLLED_BACK,MOVED_BACK} and (previous.get("target") or {}).get("identity")==identity:return
         holding=[name for name in present if name.lower() not in BOOKKEEPING_TABLES and con.execute("SELECT 1 FROM %s LIMIT 1"%name).fetchone()]
         if holding:raise MigrationRefused("target_data",MESSAGES["target_data"]%", ".join(holding[:8]))
     def preflight(self,options):
@@ -1579,6 +1590,8 @@ def recover(log=None):
     journal=read_journal()
     if not journal:return None
     log=log or (lambda tag,message:None)
+    returned=recover_return(journal,log)
+    if returned:return returned
     mover=Mover(log=log)
     mover.journal=journal
     if journal.get("confirming"):
@@ -1632,7 +1645,404 @@ def encryption_block_message():
     journal=read_journal()
     state=(journal or {}).get("state")
     if state in UNFINISHED_STATES:return "A move to PostgreSQL is not finished. Resume it or roll it back in Settings > Storage before you turn encryption on."
-    if common_db.configured_engine()==db_dialect.POSTGRES or state==AWAITING:
-        if state==AWAITING:return "Your data is in PostgreSQL, which LOYA NG only uses with encryption at rest off. Roll the move back to SQLite in Settings > Storage first, then turn encryption on."
-        return "Your data is in PostgreSQL, which LOYA NG only uses with encryption at rest off, so encryption at rest cannot be turned on while PostgreSQL holds the data."
+    if (journal or {}).get("returning"):return MESSAGES["return_unfinished"]
+    if state==AWAITING:return MESSAGES["return_awaiting"]
+    if not common_db.encryption_configured() and common_db.configured_engine()==db_dialect.POSTGRES and common_db.storage_engine()!=db_dialect.POSTGRES:return MESSAGES["return_not_running"]
     return ""
+def postgres_holds_data():
+    return common_db.storage_engine()==db_dialect.POSTGRES
+def return_folder():
+    return os.path.join(data_folder(),*RETURN_FOLDER)
+def shred_file(path):
+    try:
+        size=os.path.getsize(path)
+        if size<=SHRED_LIMIT:
+            with open(path,"r+b") as handle:
+                handle.write(b"\0"*size)
+                handle.flush()
+                os.fsync(handle.fileno())
+    except OSError:
+        pass
+    remove_file(path)
+def shred_tree(path):
+    if not os.path.isdir(path):return
+    for current,_folders,files in os.walk(path):
+        for name in files:shred_file(os.path.join(current,name))
+    shutil.rmtree(path,ignore_errors=True)
+def sqlite_cell(value):
+    if isinstance(value,memoryview):return bytes(value)
+    if isinstance(value,bool):return int(value)
+    if isinstance(value,(dict,list)):return json.dumps(value,ensure_ascii=False,sort_keys=True)
+    return value
+class ExportPlan:
+    def __init__(self,tables,target):
+        self.tables=tables
+        self.target=target
+        self.keys=topological([key for key,model in tables.items() if not model.store and key in target and key!=STORE_SOURCE_TABLE and key not in BOOKKEEPING_TABLES and self.columns(key)],tables)
+    def present(self,key):
+        return {column.lower() for column in self.target[key].columns}
+    def columns(self,key):
+        present=self.present(key)
+        return [column for column in self.tables[key].columns if column.key in present]
+    def names(self,key):
+        spelling={column.lower():column for column in self.target[key].columns}
+        return [spelling[column.key] for column in self.columns(key)]
+    def generated(self,key):
+        present=self.present(key)
+        return [column for column in self.tables[key].columns if column.identity and column.key not in present]
+    def order(self,key):
+        return self.generated(key) or [column for column in self.tables[key].columns if column.identity]
+def export_table(con,target,plan,key):
+    model=plan.tables[key]
+    columns=plan.columns(key)
+    kinds=[column.kind for column in columns]
+    sql="SELECT %s FROM %s"%(",".join(column.name for column in columns),model.name)
+    order=plan.order(key)
+    if order:sql+=" ORDER BY "+",".join(column.name for column in order)
+    insert='INSERT INTO "%s"(%s) VALUES(%s)'%(plan.target[key].name,",".join('"%s"'%name for name in plan.names(key)),",".join("?" for _column in columns))
+    target.execute('DELETE FROM "%s"'%plan.target[key].name)
+    digests=TableHash()
+    batch=[]
+    for row in server_rows(con,sql):
+        values=[sqlite_cell(value) for value in row]
+        digests.add(row_digest(kinds,values))
+        batch.append(values)
+        if len(batch)>=BATCH_ROWS:
+            target.executemany(insert,batch)
+            batch=[]
+    if batch:target.executemany(insert,batch)
+    return {"table":model.name,"rows":digests.count,"hash":digests.hexdigest(),"order_hash":digests.order_digest() if plan.generated(key) else ""}
+def export_sequences(con,target,plan):
+    out={}
+    wanted=set(plan.keys)
+    autoincrement={text_value(row[0]).lower() for row in target.execute("SELECT name FROM sqlite_master WHERE type='table' AND upper(sql) LIKE '%AUTOINCREMENT%'").fetchall()}
+    for model,column,sequence in identity_sequences(con,plan):
+        if model.key not in wanted or model.key not in autoincrement or column.key not in plan.present(model.key):continue
+        last,called=con.execute("SELECT last_value,is_called FROM %s"%sequence).fetchone()
+        highest=int(last) if called else 0
+        name=plan.target[model.key].name
+        current=target.execute("SELECT seq FROM sqlite_sequence WHERE name=?",(name,)).fetchone()
+        recorded=int(current[0] or 0) if current else 0
+        if current is None and highest:target.execute("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)",(name,highest))
+        elif current is not None and highest>recorded:target.execute("UPDATE sqlite_sequence SET seq=? WHERE name=?",(highest,name))
+        out[model.name]=max(highest,recorded)
+    return out
+def safe_store_name(name):
+    return doc_store._match(name) and all(part not in ("",".","..") for part in name.split("/"))
+def export_stores(con,root):
+    out={}
+    for name in pg_stores.list_names(con):
+        if not safe_store_name(name):continue
+        document=pg_stores.read(con,name,None)
+        if document is None:continue
+        write_private(os.path.join(root,*name.split("/")),json.dumps(document,ensure_ascii=False,indent=2).encode("utf-8"))
+        out[name]=canonical_hash(document)
+    return out
+def verify_export(target,plan,report,root):
+    problems=[]
+    for key in plan.keys:
+        model=plan.tables[key]
+        entry=report["tables"][model.name]
+        kinds=[column.kind for column in plan.columns(key)]
+        order=" ORDER BY rowid" if plan.target[key].has_rowid else ""
+        digests=TableHash()
+        for row in target.execute('SELECT %s FROM "%s"%s'%(",".join('"%s"'%name for name in plan.names(key)),plan.target[key].name,order)).fetchall():digests.add(row_digest(kinds,list(row)))
+        if digests.count!=entry["rows"] or digests.hexdigest()!=entry["hash"]:problems.append("%s: row counts or checksums differ"%model.name)
+        elif entry["order_hash"] and digests.order_digest()!=entry["order_hash"]:problems.append("%s: row order differs"%model.name)
+    for name,expected in report["stores"].items():
+        try:
+            with open(os.path.join(root,*name.split("/")),"rb") as handle:document=json.loads(handle.read().decode("utf-8"))
+        except (OSError,ValueError):
+            document=None
+        if document is None or canonical_hash(document)!=expected:problems.append("%s does not read back the same"%name)
+    return problems
+def export_to_sqlite(database_path,stores_root,conninfo=None):
+    for path in [database_path]+[database_path+suffix for suffix in SIDECARS]:remove_file(path)
+    remove_tree(stores_root)
+    private_folder(os.path.dirname(os.path.abspath(database_path)))
+    con=db_dialect.connect_postgres(conninfo or common_db.postgres_dsn(),pooled=False,statement_savepoints=False,connect_timeout=15)
+    try:
+        con.raw.isolation_level=db_dialect.psycopg_module().IsolationLevel.REPEATABLE_READ
+        con.raw.read_only=True
+        target=db_driver.connect(database_path)
+        try:
+            common_db.build_sqlite_schema(target)
+            target.commit()
+            plan=ExportPlan(parse_schema(),read_source_tables(target))
+            report={"engine":db_dialect.POSTGRES,"schema_version":pg_schema.schema_version(con),"tables":{},"stores":{},"sequences":{},"at":now_text()}
+            for key in plan.keys:
+                entry=export_table(con,target,plan,key)
+                report["tables"][entry["table"]]=entry
+            report["sequences"]=export_sequences(con,target,plan)
+            target.commit()
+            report["stores"]=export_stores(con,stores_root)
+            con.rollback()
+            problems=verify_export(target,plan,report,stores_root)
+        finally:
+            target.close()
+    finally:
+        con.close()
+    if os.name!="nt":os.chmod(database_path,0o600)
+    if problems:raise MigrationError("export_failed",MESSAGES["export_failed"]%"; ".join(problems[:5]))
+    return report
+def upgrade_sqlite_file(path):
+    con=db_driver.connect(path,timeout=30)
+    try:
+        common_db.build_sqlite_schema(con)
+        con.commit()
+    finally:
+        con.close()
+def live_store_sources(con,sources):
+    kept=[]
+    for name in pg_stores.list_names(con):
+        if name in sources or (name=="Targets.json" and "Targes.json" in sources) or not safe_store_name(name):continue
+        document=pg_stores.read(con,name,None)
+        if document is None:continue
+        sources[name]=StoreSource(name,"live",json.dumps(document,ensure_ascii=False).encode("utf-8"))
+        kept.append(name)
+    return kept
+def import_from_sqlite(source_path,stores_root,conninfo=None,keep_live_stores=True):
+    upgrade_sqlite_file(source_path)
+    restore_id=RESTORE_PREFIX+secrets.token_hex(6)
+    tables=parse_schema()
+    source=open_source(source_path)
+    try:
+        con=db_dialect.connect_postgres(conninfo or common_db.postgres_dsn(),pooled=False,connect_timeout=15)
+        try:
+            pg_schema.migrate(con)
+            con.execute(ORPHANS_TABLE_SQL)
+            con.execute(ORPHANS_INDEX_SQL)
+            con.commit()
+            plan=CopyPlan(tables,read_source_tables(source))
+            sources,extras=collect_store_sources(stores_root,source)
+            kept=live_store_sources(con,sources) if keep_live_stores else []
+            plans=plan_stores(sources,extras)
+            con.execute("TRUNCATE TABLE %s CASCADE"%",".join(model.name for key,model in tables.items() if key not in BOOKKEEPING_TABLES))
+            lookup=postgres_keys(con,tables)
+            entries={}
+            for key in plan.early:
+                entry=copy_table(con,source,plan,key,lookup,restore_id)
+                entries[entry["table"]]=entry
+            store_entries=import_stores(con,plan,plans,restore_id)
+            lookup.reset()
+            for key in plan.late:
+                entry=copy_table(con,source,plan,key,lookup,restore_id)
+                entries[entry["table"]]=entry
+            set_sequences(con,plan,source_sequences(source))
+            check=postgres_keys(con,tables)
+            results=[verify_table(con,source,plan,key,entries.get(tables[key].name),check,restore_id) for key in plan.ordered()]
+            failures=["%s: %s"%(item["table"],"; ".join(item["problems"])) for item in results if not item["ok"]]
+            failures+=["%s: %s"%(item["store"],"; ".join(item["problems"])) for item in verify_stores(con,plans,store_entries,restore_id) if not item["ok"]]
+            failures+=foreign_key_problems(con,plan)[1]
+            failures+=sequence_problems(con,plan)
+            if failures:raise MigrationError("restore_failed",MESSAGES["restore_failed"]%"; ".join(failures[:5]))
+            con.commit()
+        except BaseException:
+            try:con.rollback()
+            except Exception:pass
+            raise
+        finally:
+            con.close()
+    finally:
+        source.close()
+    pg_schema.forget()
+    db_dialect.close_pool()
+    return {"id":restore_id,"tables":{name:entry["copied"] for name,entry in entries.items()},"parked":sum(int(entry["parked"]) for entry in entries.values())+sum(int(entry["parked"]) for entry in store_entries.values()),"stores":sorted(entry["store"] for entry in store_entries.values() if entry.get("read_hash")),"kept_stores":kept}
+def merge_stores_into_postgres(stores_root,conninfo=None,overwrite=False):
+    sources,_extras=collect_store_sources(stores_root)
+    added=[]
+    con=db_dialect.connect_postgres(conninfo or common_db.postgres_dsn(),pooled=False,connect_timeout=15)
+    try:
+        for store_plan in plan_stores(sources):
+            if store_plan["document"] is None or (not overwrite and pg_stores.exists(con,store_plan["store"])):continue
+            try:
+                with db_dialect.savepoint(con):pg_stores.write(con,store_plan["store"],store_plan["document"])
+            except Exception:
+                continue
+            added.append(store_plan["store"])
+        con.commit()
+    except BaseException:
+        try:con.rollback()
+        except Exception:pass
+        raise
+    finally:
+        con.close()
+    db_dialect.close_pool()
+    return added
+def move_back_to_sqlite(log=None):
+    log=log or (lambda tag,message:None)
+    previous=read_journal()
+    storage_before=dict(storage_section(read_settings()))
+    override_before=common_db.engine_override()
+    folder=return_folder()
+    remove_tree(folder)
+    private_folder(folder)
+    database=os.path.join(folder,SNAPSHOT_NAME)
+    stores=os.path.join(folder,STORES_FOLDER)
+    report=export_to_sqlite(database,stores)
+    journal=dict(previous) if previous else {"v":JOURNAL_VERSION,"id":secrets.token_hex(8),"op":"move_to_sqlite","state":"","step":"","started_at":now_text(),"steps":{},"tables":{},"stores":{},"history":[]}
+    live=common_db.db_path()
+    aside_files=[name for name in collect_store_sources(data_folder())[0]]
+    returning={"at":now_text(),"created_journal":previous is None,"previous_state":journal.get("state",""),"storage_before":storage_before,"aside_database":os.path.basename(live+ASIDE_SUFFIX) if any(os.path.exists(live+suffix) for suffix in ("",)+SIDECARS) else "","aside_stores":aside_files,"stores":sorted(report["stores"]),"tables":{name:entry["rows"] for name,entry in report["tables"].items()},"settings_written":False}
+    journal["returning"]=returning
+    note(journal,"returning","copying the PostgreSQL data back to SQLite before encryption at rest is turned on")
+    write_journal(journal)
+    if returning["aside_database"]:
+        for suffix in ("",)+SIDECARS:
+            if os.path.exists(live+suffix):replace_file(live+suffix,os.path.join(data_folder(),returning["aside_database"])+suffix)
+    for name in aside_files:
+        destination=os.path.join(folder,ASIDE_FOLDER,*name.split("/"))
+        os.makedirs(os.path.dirname(destination),mode=0o700,exist_ok=True)
+        replace_file(os.path.join(data_folder(),*name.split("/")),destination)
+    replace_file(database,live)
+    for name in returning["stores"]:
+        destination=os.path.join(data_folder(),*name.split("/"))
+        os.makedirs(os.path.dirname(destination),mode=0o700,exist_ok=True)
+        replace_file(os.path.join(stores,*name.split("/")),destination)
+    def back(storage):
+        if db_dialect.normalize_engine(storage.get("engine"))==db_dialect.POSTGRES:storage.pop("engine",None)
+        storage.pop("confirm_pending",None)
+        storage.pop("moved_at",None)
+        storage["moved_back_at"]=now_text()
+    update_storage(back)
+    common_db.set_engine_override(db_dialect.SQLITE)
+    pg_schema.forget()
+    db_dialect.close_pool()
+    returning["settings_written"]=True
+    write_journal(journal)
+    log("[*]","Copied %d tables and %d stores from PostgreSQL back to SQLite"%(len(report["tables"]),len(report["stores"])))
+    return {"override_before":override_before,"report":report}
+def undo_move_back(moved=None,log=None):
+    journal=read_journal()
+    returning=(journal or {}).get("returning")
+    if not returning:return False
+    live=common_db.db_path()
+    folder=return_folder()
+    aside=os.path.join(data_folder(),returning["aside_database"]) if returning.get("aside_database") else ""
+    if not aside or any(os.path.exists(aside+suffix) for suffix in ("",)+SIDECARS):
+        for suffix in ("",)+SIDECARS:remove_file(live+suffix)
+        if aside:
+            for suffix in ("",)+SIDECARS:
+                if os.path.exists(aside+suffix):replace_file(aside+suffix,live+suffix)
+    kept=set(returning.get("aside_stores") or [])
+    for name in sorted(set(returning.get("stores") or [])|kept):
+        source=os.path.join(folder,ASIDE_FOLDER,*name.split("/"))
+        destination=os.path.join(data_folder(),*name.split("/"))
+        if name in kept and not os.path.isfile(source):continue
+        remove_file(destination)
+        if name in kept:
+            os.makedirs(os.path.dirname(destination),mode=0o700,exist_ok=True)
+            replace_file(source,destination)
+    if returning.get("settings_written") or common_db.configured_engine()!=db_dialect.POSTGRES:
+        before=dict(returning.get("storage_before") or {})
+        def restore(storage):
+            storage.clear()
+            storage.update(before)
+        update_storage(restore)
+    common_db.set_engine_override((moved or {}).get("override_before"))
+    pg_schema.forget()
+    db_dialect.close_pool()
+    remove_tree(folder)
+    if returning.get("created_journal"):remove_file(journal_path())
+    else:
+        journal.pop("returning",None)
+        note(journal,"return_undone","PostgreSQL holds the data again")
+        write_journal(journal)
+    if log:log("[*]","PostgreSQL holds the data again; the copy back to SQLite was undone")
+    return True
+def wipe_postgres_copy(log=None):
+    from Cores import pg_runtime
+    result={"truncated":0,"cluster_removed":False,"error":""}
+    try:
+        con=db_dialect.connect_postgres(common_db.postgres_dsn(),pooled=False,connect_timeout=15)
+        try:
+            known={key for key in parse_schema()}|{"migration_orphans"}
+            names=[name for name in target_tables(con) if name.lower() in known]
+            if names:con.execute("TRUNCATE TABLE %s CASCADE"%",".join(names))
+            con.commit()
+            result["truncated"]=len(names)
+        finally:
+            con.close()
+    except Exception as error:
+        result["error"]=type(error).__name__+": "+str(error)[:200]
+    db_dialect.close_pool()
+    pg_schema.forget()
+    cluster=os.path.join(data_folder(),"pg")
+    runtime=pg_runtime.current_runtime()
+    if runtime is not None and os.path.normcase(os.path.abspath(runtime.root))==os.path.normcase(os.path.abspath(cluster)):pg_runtime.stop_for_app(log)
+    if os.path.isdir(cluster) and pg_runtime.embedded_selected(pg_runtime.storage_settings()):
+        shred_tree(cluster)
+        result["cluster_removed"]=not os.path.isdir(cluster)
+    return result
+def remove_plaintext_leftovers(journal):
+    removed=[]
+    database=common_db.db_path()
+    archive=(journal.get("archive") or {}).get("database") or os.path.basename(database+ARCHIVE_SUFFIX)
+    for name in (archive,os.path.basename(database+ASIDE_SUFFIX)):
+        base=os.path.join(data_folder(),name)
+        for suffix in ("",)+SIDECARS:
+            if os.path.isfile(base+suffix):
+                shred_file(base+suffix)
+                removed.append(name+suffix)
+    stores=os.path.join(data_folder(),STORE_ARCHIVE_FOLDER)
+    if os.path.isdir(stores):
+        shred_tree(stores)
+        removed.append(STORE_ARCHIVE_FOLDER)
+    shred_tree(return_folder())
+    return removed
+def finish_move_back(log=None):
+    journal=read_journal()
+    if not journal:return None
+    returning=journal.pop("returning",None) or {}
+    if returning:
+        journal.update(state=MOVED_BACK,moved_back_at=now_text(),wipe_pending=True)
+        journal["moved_back"]={"at":returning.get("at",""),"previous_state":returning.get("previous_state",""),"tables":returning.get("tables",{}),"stores":len(returning.get("stores") or [])}
+        note(journal,"moved_back","the data is in SQLite again")
+        write_journal(journal)
+    if not wipe_wanted(journal):return None
+    wiped=wipe_postgres_copy(log)
+    wiped["removed"]=remove_plaintext_leftovers(journal)
+    pending=bool(wiped["error"]) and not wiped["cluster_removed"]
+    if not pending:
+        remove_file(journal_path())
+        if log:log("[*]","PostgreSQL copy emptied after encryption at rest was turned on")
+        return wiped
+    journal.update(wipe_pending=True,target_kept=False,wiped=wiped,wiped_at=now_text())
+    note(journal,"postgres_wipe_failed",wiped["error"])
+    write_journal(journal)
+    return wiped
+def finish_after_encryption(log=None):
+    journal=read_journal()
+    if not journal or not common_db.encryption_configured():return None
+    if journal.get("returning") or wipe_wanted(journal):return finish_move_back(log)
+    return None
+def encryption_committed():
+    from Cores import storage_migration
+    return common_db.encryption_configured() or (storage_migration.read_journal() or {}).get("step") in ("committing","committed")
+def encrypt_from_postgres(enable,log=None):
+    moved=move_back_to_sqlite(log)
+    try:
+        report=enable()
+    except BaseException:
+        if not encryption_committed():undo_move_back(moved,log)
+        raise
+    report=dict(report or {})
+    report["moved_back"]={"tables":len(moved["report"]["tables"]),"stores":len(moved["report"]["stores"])}
+    report["postgres_wiped"]=finish_move_back(log)
+    return report
+def recover_return(journal,log=None):
+    if journal.get("returning"):
+        if common_db.configured_engine()==db_dialect.POSTGRES and not journal["returning"].get("settings_written"):
+            undo_move_back(None,log)
+            return "return_undone"
+        from Cores import storage_migration
+        storage_migration.recover()
+        if common_db.encryption_configured():
+            finish_move_back(log)
+            return "moved_back"
+        undo_move_back(None,log)
+        return "return_undone"
+    if finish_after_encryption(log) is not None:return "wiped"
+    return None
+def wipe_wanted(journal):
+    return bool(journal.get("wipe_pending")) or (journal.get("state")==ROLLED_BACK and bool(journal.get("target_kept")))
