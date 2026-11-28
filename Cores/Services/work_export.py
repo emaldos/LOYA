@@ -497,9 +497,9 @@ def export_work_zip(out_path, include_settings=False, include_run_history=True, 
         if password:
             protect(zp, out_abs, password)
         else:
-            tmp = out_abs + ".tmp"
-            shutil.copyfile(zp, tmp)
-            os.replace(tmp, out_abs)
+            from Cores import crypto_store as _cs
+            with open(zp, "rb") as source, _cs.atomic_write(out_abs) as target:
+                shutil.copyfileobj(source, target)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return {"path": out_abs, "name": os.path.basename(out_abs), "counts": counts, "protected": bool(password), "files": len(entries) + 1}

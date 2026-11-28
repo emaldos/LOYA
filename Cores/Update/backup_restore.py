@@ -133,7 +133,7 @@ def _create_encrypted_backup(prefix,bdir,data_dir,root_dir):
                 dirs[:]=[d for d in dirs if not _skip_backup_dir(base,d,data_dir,bdir)]
                 for fn in files:
                     p=os.path.join(base,fn)
-                    if os.path.normcase(os.path.abspath(p)).startswith(main) or fn.endswith(".tmp"):continue
+                    if os.path.normcase(os.path.abspath(p)).startswith(main) or fn.endswith(".tmp") or os.path.islink(p):continue
                     z.write(p,arcname="Data/"+os.path.relpath(p,data_dir).replace("\\","/"))
             if os.path.isfile(snap):z.write(snap,arcname="Data/Note_LOYA_V1.db")
         _lb.write(zp,str(out),key,keyfile,{"kind":"data","protect":"pin","label":prefix,"created_at":_utc_now()})
@@ -187,7 +187,7 @@ def _collect_data_zip(zp,data_dir,bdir):
                         p=Path(base).joinpath(fn)
                         np=os.path.normcase(os.path.abspath(str(p)))
                         if snap and (np==main or any(np==main+sfx for sfx in _DB_SIDECARS)):continue
-                        if fn.endswith(".tmp"):continue
+                        if fn.endswith(".tmp") or p.is_symlink():continue
                         z.write(str(p),arcname="Data/"+os.path.relpath(p,data_dir).replace("\\","/"))
             if snap:z.write(snap,arcname=f"Data/{_DB_NAME}")
     finally:

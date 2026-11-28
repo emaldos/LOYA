@@ -35,12 +35,12 @@ class AttachmentDerivativesAdapter(_base.BaseAdapter):
         root=_base.data_path("Attachments")
         for folder in sorted_entries(root):
             directory=os.path.join(root,folder)
-            if not folder.isdigit() or not os.path.isdir(directory) or not _registry.is_readable("dir:Attachments/"+folder,context.include_review):continue
+            if not folder.isdigit() or os.path.islink(directory) or not os.path.isdir(directory) or not _registry.is_readable("dir:Attachments/"+folder,context.include_review):continue
             for name in sorted_entries(directory):
                 context.check_cancelled()
                 path=os.path.join(directory,name)
                 kind=file_kind(name)
-                if not os.path.isfile(path) or kind is None:
+                if os.path.islink(path) or not os.path.isfile(path) or kind is None:
                     self.skip("unsupported_file");continue
                 row={"note_id":int(folder),"name":name,"kind":kind}
                 if kind=="text":
@@ -57,7 +57,7 @@ class AttachmentDerivativesAdapter(_base.BaseAdapter):
         for name in sorted_entries(root):
             context.check_cancelled()
             path=os.path.join(root,name)
-            if not os.path.isfile(path) or file_kind(name)!="image":
+            if os.path.islink(path) or not os.path.isfile(path) or file_kind(name)!="image":
                 self.skip("unsupported_file");continue
             fields=self.project(key,{"name":name,"kind":"image"})
             yield self.emit("attachment_derivative",key,name,fields,name,"","text",attributes={"kind":"image","extension":extension(name),"derivative":"metadata_only"})

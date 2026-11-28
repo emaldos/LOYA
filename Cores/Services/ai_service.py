@@ -615,7 +615,7 @@ def _public_approval(rec):
     return {k:rec[k] for k in ("id","tool","key","entity","action","summary","commands","state","created","expires","client","reason") if k in rec}
 APPROVAL_COMMAND_MAX=20000
 APPROVAL_COMMAND_COUNT=200
-_APPROVAL_COMMAND_KEYS=("command","commands","steps")
+_APPROVAL_COMMAND_KEYS=("command","commands","steps","actions")
 _APPROVAL_COMMANDS=contextvars.ContextVar("loya_ai_approval_commands",default=())
 def approval_commands(args):
     if not isinstance(args,dict):return []

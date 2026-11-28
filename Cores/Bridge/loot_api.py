@@ -15,6 +15,9 @@ class LootAPI:
     def add_detected(self,items,target_id="",command=""):
         from Cores.Services import terminal_service as _terminal_svc
         command=" ".join(_terminal_svc.redact_secrets(str(command or ""))[0].split())
+        for item in items if isinstance(items,list) else []:
+            secret=str(item.get("secret") or "") if isinstance(item,dict) else ""
+            if len(secret)>=4:command=command.replace(secret,"[redacted]")
         return _loot_svc.add_many(items,target_id,("Terminal: "+command if command else "Terminal")[:_loot_svc.SOURCE_MAX])
     def update(self,loot_id,patch):return _loot_svc.update(loot_id,patch)
     def set_verified(self,loot_id,verified=True):return _loot_svc.set_verified(loot_id,verified)
@@ -31,8 +34,7 @@ class LootAPI:
         from Cores.Bridge import api as _api
         path=_api._save_dialog(self._window,"CSV","csv","loot.csv")
         if not path:return None
-        tmp=path+".tmp"
-        with open(tmp,"w",encoding="utf-8-sig",newline="") as handle:handle.write(_loot_svc.csv_text(items,bool(include_secrets)))
-        os.replace(tmp,path)
+        from Cores import crypto_store as _crypto_store
+        with _crypto_store.atomic_write(path) as handle:handle.write(_loot_svc.csv_text(items,bool(include_secrets)).encode("utf-8-sig"))
         if include_secrets:_security.log_audit_event("loot_export","%d loot entries with secrets to CSV"%len(items))
         return {"path":path,"count":len(items)}

@@ -4,7 +4,7 @@ the page, the generated UI/js/components/flow-catalog.js and the MCP parameter s
 type. The 13 legacy types keep their hand-written normalizers in flow_schema and their handlers in flow_engine.
 Nothing here evaluates user text as code: `math` has its own tokenizer and recursive-descent evaluator.
 Only the standard library is imported at module level (flow_schema imports this file); services are imported lazily."""
-import copy,csv,functools,http.client,io,ipaddress,json,math,os,re,socket,ssl,threading,time,urllib.error,urllib.parse,urllib.request
+import copy,csv,functools,http.client,io,ipaddress,json,math,ntpath,os,re,socket,ssl,threading,time,urllib.error,urllib.parse,urllib.request
 PORT_RE=re.compile(r"^[A-Za-z0-9_-]{1,24}$")
 VAR_RE=re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 OPS=("contains","not_contains","equals","not_equals","starts_with","ends_with","regex","not_regex",
@@ -967,7 +967,7 @@ def windows_path_refusal(path,windows=None):
     if not (os.name=="nt" if windows is None else windows):return ""
     text=str(path or "").replace("/","\\")
     if text.startswith("\\\\"):return "Network (UNC) and device paths are not allowed"
-    drive,rest=os.path.splitdrive(text)
+    drive,rest=ntpath.splitdrive(text)
     if ":" in rest:return "A colon is only allowed after the drive letter"
     for part in rest.split("\\"):
         if part in ("",".",".."):continue

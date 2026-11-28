@@ -1650,7 +1650,7 @@ def index_note_draft(kind,value,dbp=None):
     return {"note_name":name,"group_name":rule["value"] if rule["kind"]=="group" else "","content":content}
 def render_note_content(content,notes=None,note_name="",db_cmds=None):
     t=upgrade_legacy_content(content,note_name)
-    if notes is not None:t=render_index_blocks(t,notes,None,note_name)
+    if notes is not None:t=render_index_blocks(t,[n for n in notes if not n.get("archived")],None,note_name)
     if db_cmds:t=ensure_db_cards(t,db_cmds)
     t=rewrite_legacy_image_paths(t)
     t=_CMD_CARD_A_RX.sub(lambda m:_cmd_card_html(m.group(1)),t)

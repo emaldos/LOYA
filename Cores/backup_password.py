@@ -8,9 +8,11 @@ instead of being written unencrypted.
 """
 import hashlib
 import os
+import threading
 
 MIN_LEN = 8
 _SERVICE = "LOYA NG backup"
+KEYRING_TIMEOUT_SECONDS = 10
 
 
 class PasswordRequired(ValueError):
@@ -36,6 +38,21 @@ def _keyring():
         return None
 
 
+def keyring_call(function, *arguments):
+    outcome = {}
+    def run():
+        try:
+            outcome["value"] = function(*arguments)
+        except Exception as error:
+            outcome["error"] = error
+    worker = threading.Thread(target=run, daemon=True, name="loya-backup-keyring")
+    worker.start()
+    worker.join(KEYRING_TIMEOUT_SECONDS)
+    if "error" in outcome:
+        raise outcome["error"]
+    if "value" not in outcome:
+        raise TimeoutError("The OS keyring did not answer in time.")
+    return outcome["value"]
 def available():
     return _keyring() is not None
 
@@ -45,7 +62,7 @@ def get():
     if kr is None:
         return None
     try:
-        v = kr.get_password(_SERVICE, _user())
+        v = keyring_call(kr.get_password, _SERVICE, _user())
         return v or None
     except Exception:
         return None
@@ -61,7 +78,7 @@ def remember(password):
     if kr is None or not password:
         return False
     try:
-        kr.set_password(_SERVICE, _user(), str(password))
+        keyring_call(kr.set_password, _SERVICE, _user(), str(password))
         return True
     except Exception:
         return False
@@ -72,7 +89,7 @@ def forget():
     if kr is None:
         return False
     try:
-        kr.delete_password(_SERVICE, _user())
+        keyring_call(kr.delete_password, _SERVICE, _user())
     except Exception:
         pass
     return True

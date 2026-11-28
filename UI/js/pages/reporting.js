@@ -235,7 +235,7 @@ return {cls:"saved",label:"Saved"}
 }
 // The preview document is foreign HTML: forbid every remote load and send link clicks nowhere (the iframe sandbox blocks popups).
 function rpgPreviewDoc(html){
-const guard='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:"><base target="_blank">'
+const guard='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:"><base target="_blank"><style>::-webkit-scrollbar{width:10px;height:10px;background:#e9edf2}::-webkit-scrollbar-thumb{background:#9aa5b1;border-radius:5px;border:2px solid #e9edf2}</style>'
 html=String(html||"")
 return /<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,(m)=>m+guard):guard+html
 }

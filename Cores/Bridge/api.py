@@ -1150,6 +1150,7 @@ class BackupAPI(BridgeModule):
         """Backup password state for the Backup card: remembered in the OS keyring, keyring usable, the minimum length, and
         whether encryption at rest is on (backups then use the PIN-wrapped data key and need no backup password)."""
         from Cores import backup_password as _bp
+        if _common_db.encryption_configured() and _common_db.session_key() is not None:return {"remembered":False,"keyring":True,"min_len":int(getattr(_bp,"MIN_LEN",8)),"at_rest":True}
         try:remembered=bool(_bp.has())
         except Exception:remembered=False
         try:keyring_ok=bool(_bp.available())
@@ -1915,7 +1916,7 @@ class TerminalAPI(BridgeModule):
         if not paths:return None
         out=paths if isinstance(paths,str) else paths[0]
         with open(out,"w",encoding="utf-8") as f:
-            f.write(text or "")
+            f.write(_terminal_svc.plain_terminal_text(text or ""))
         return out
 class AIAPI:
     def get_settings(self):

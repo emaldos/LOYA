@@ -341,6 +341,7 @@ button.notes-tag-more:hover{background:var(--accent-a-soft)}
 .notes-popover-list{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow:auto}
 .notes-popover-item{display:flex;flex-direction:column;align-items:flex-start;padding:6px 8px;border-radius:8px;background:transparent;border:none;color:var(--text);cursor:pointer;font-size:12px;text-align:left}
 .notes-popover-item:hover{background:var(--glass-bg)}
+.notes-popover-item.notes-popover-item-main{flex-direction:row;align-items:center;width:100%}
 .notes-tpl-row{display:flex;align-items:center;gap:4px}
 .notes-tpl-row .notes-popover-item{flex:1;min-width:0}
 .notes-tpl-delete{flex:0 0 auto;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:none;border-radius:6px;background:transparent;color:var(--text-dim);cursor:pointer}

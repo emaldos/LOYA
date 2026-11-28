@@ -579,6 +579,8 @@ def apply_migrations(con):
         _add_archive_columns(cur)
         _record_migration(cur,30,now)
         ver=30
+    try:_ensure_columns(cur,"AppDocs",(("mtime","REAL NOT NULL DEFAULT 0"),("size","INTEGER NOT NULL DEFAULT 0")))
+    except Exception:pass
     recorded=_recorded_migrations(cur)
     for step,statements in AI_EXPORT_STEPS:
         if step in recorded:continue

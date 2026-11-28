@@ -47,7 +47,9 @@ def build_server():
     @server.tool(description="Get full content and metadata for one note by id.")
     def notes_get(note_id: int) -> dict:
         _check("notes_get",locals())
-        return notes_api.get(note_id)
+        note=notes_api.get(note_id)
+        if note.get("archived"):raise ValueError("That note is archived. The operator can unarchive it in LOYA.")
+        return note
     @server.tool(description="Create a new note. content is HTML. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). To include a runnable command block in content, call notes_command_block_html first and paste its returned snippet in - do not hand-write command block HTML. The result has elements: the elements the commands use, the new ones this save registered, and any hard-coded value to replace. "+_element_rules.ELEMENT_RULE_SHORT)
     def notes_create(name: str,content: str,group: str="",tags: str|list="") -> dict:
         _check("notes_create",locals())

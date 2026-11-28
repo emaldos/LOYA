@@ -96,7 +96,7 @@
 .aifp-error{color:var(--danger)}
 .aifp-note{color:var(--text-dim)}
 .aifp-actions{display:flex;flex-wrap:wrap;gap:6px}
-.aifp-actions .set-btn{padding-top:4px;padding-bottom:4px;font-size:11px}
+.aifp-actions .set-btn{padding-top:4px;padding-bottom:4px;font-size:11px;white-space:nowrap;overflow-wrap:normal}
 .aif-badge.error{color:var(--danger);border-color:var(--danger)}
 .aif-badge.ok{color:var(--pal-success);border-color:var(--pal-success)}
 .aifp-nowrap{white-space:nowrap}

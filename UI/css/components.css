@@ -112,12 +112,12 @@
 #root.focus-mode .bottom-nav{opacity:0.12;pointer-events:none;transition:opacity 300ms ease}
 #root.focus-mode .ai-resize-handle{opacity:0.12;pointer-events:none;transition:opacity 300ms ease}
 .confirm-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:200;display:flex;align-items:center;justify-content:center}
-.confirm-box{width:320px;padding:20px;display:flex;flex-direction:column;gap:16px}
+.confirm-box{width:360px;max-width:calc(92vw*var(--ui-vu));padding:20px;display:flex;flex-direction:column;gap:16px}
 .confirm-box-wide{width:min(520px,calc(88vw*var(--ui-vu)))}
 .confirm-message{font-size:13px;color:var(--text);line-height:1.5;overflow-wrap:anywhere;word-break:break-word}
 .confirm-body{display:flex;flex-direction:column;gap:10px;max-height:calc(44vh*var(--ui-vu));overflow:auto;font-size:12.5px;line-height:1.5;color:var(--text-dim)}
 .confirm-actions{display:flex;justify-content:flex-end;gap:8px}
-.confirm-actions button{padding:8px 16px;border-radius:9px;font-size:12px;cursor:pointer;border:1px solid var(--glass-border);background:transparent;color:var(--text)}
+.confirm-actions button{white-space:nowrap;padding:8px 16px;border-radius:9px;font-size:12px;cursor:pointer;border:1px solid var(--glass-border);background:transparent;color:var(--text)}
 .confirm-actions .confirm-ok{border-color:var(--accent-a);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));font-weight:700}
 .confirm-actions .confirm-ok.danger{border-color:var(--danger);background:transparent;color:var(--danger)}
 .confirm-actions .confirm-ok.danger:hover{background:var(--danger);color:#fff}

@@ -28,6 +28,12 @@ input[type="checkbox"]:indeterminate::before{clip-path:none;height:2px;transform
 input[type="checkbox"]:hover:not(:disabled){border-color:var(--accent-a)}
 input[type="checkbox"]:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
 input[type="checkbox"]:disabled{opacity:0.45;cursor:not-allowed}
+input[type="radio"]{-webkit-appearance:none;appearance:none;flex:0 0 auto;width:16px;height:16px;margin:0;display:inline-grid;place-content:center;vertical-align:middle;border:1px solid var(--glass-border);border-radius:50%;background:var(--glass-bg);cursor:pointer}
+input[type="radio"]::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;transform:scale(0);transition:transform 120ms ease}
+input[type="radio"]:checked{background:var(--accent-a);border-color:var(--accent-a)}
+input[type="radio"]:checked::before{transform:scale(1)}
+input[type="radio"]:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
+input[type="radio"]:disabled{opacity:0.45;cursor:not-allowed}
 /* Rounded window (Linux + compositor: the GTK window is transparent, see api.py _round_kwargs). The root gets a non-initial but
    transparent background so body's background is not propagated to the whole canvas; body is then clipped to a rounded rect.
    clip-path (not overflow+radius) because the background blobs and overlays are position:fixed and would escape an overflow clip. */

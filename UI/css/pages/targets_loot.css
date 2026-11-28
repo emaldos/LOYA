@@ -11,7 +11,10 @@
 .tgt-loot-secret{display:flex;align-items:center;gap:4px;min-width:0}
 .tgt-loot-secret code{flex:0 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:11.5px;color:var(--text-dim);-webkit-user-select:text;user-select:text}
 .tgt-loot-secret.is-shown code{color:var(--text);white-space:normal;word-break:break-all}
+.tgt-loot-secret .tgt-vbtn{position:static;transform:none;flex:0 0 auto;width:22px;height:22px}
 .tgt-loot-secret .tgt-vbtn .icon{width:12px;height:12px}
+.tgt-loot-form #lootFReveal{right:4px}
+.tgt-loot-form #lootFSecret{padding-right:34px}
 .tgt-loot-hash{margin-top:3px;font-size:10.5px;color:var(--text-dim)}
 .tgt-loot-source{font-size:11.5px;color:var(--text);word-break:break-word}
 .tgt-loot-note{margin-top:3px;font-size:10.5px;color:var(--text-dim)}
