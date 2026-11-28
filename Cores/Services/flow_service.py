@@ -332,7 +332,7 @@ def _plan(loaded,graph=None,from_node=None):
         resolved,missing,_warn=_engine.resolve_command(line["text"],replacer,keep_tokens=True)
         for m in missing:
             if m not in missing_all:missing_all.append(m)
-        commands.append({"node":line["node"],"title":line["title"],"text":line["text"],"resolved":resolved,"missing":missing,"destructive":bool(term.command_is_destructive(resolved))})
+        commands.append({"node":line["node"],"title":line["title"],"text":line["text"],"resolved":resolved,"missing":missing,"destructive":bool(term.command_is_destructive(resolved)),"unsafe":replacer.unsafe_values(line["text"]) if hasattr(replacer,"unsafe_values") else []})
     network={n["id"]:(n.get("config") or {}).get("network") is True for n in normal["nodes"] if n["type"]=="script"}
     scripts=[{"node":s["node"],"title":s["title"],"language":s["language"],"lines":len(str(s["code"]).splitlines()),"network":bool(network.get(s["node"]))} for s in _schema.graph_scripts(normal) if s["node"] in scope]
     sandbox=_sandbox_info()
@@ -702,8 +702,10 @@ def ai_run_info(playbook_id):
     actions=[a["summary"] or a["type"] for a in info["actions"]]
     # HTTP requests and file access reach outside the app like a script does: such a chain always goes to the operator.
     outside=[a["type"] for a in info["actions"] if a["type"] in _nodes.FORCE_ASK_TYPES]
+    unsafe=sorted({key for c in info["commands"] for key in c.get("unsafe") or []})
+    target_fingerprint=hashlib.sha256(json.dumps([info["target"]["name"],info["target"]["values"]],sort_keys=True,default=str).encode("utf-8")).hexdigest()
     # A sub-chain's commands are not listed in the prompt, so a chain that runs one always goes to the operator.
-    return {"playbook_id":loaded["book"]["id"],"name":loaded["book"]["name"],"derived":loaded["derived"],"unreviewed":unreviewed,"destructive":destructive,"scripts":len(info["scripts"]),"subchains":subchains,"commands":[c["resolved"] for c in info["commands"]],"actions":actions,"target":info["target"]["name"],"fingerprint":info["fingerprint"],"force_ask":bool(unreviewed or destructive or info["scripts"] or subchains or outside)}
+    return {"playbook_id":loaded["book"]["id"],"name":loaded["book"]["name"],"derived":loaded["derived"],"unreviewed":unreviewed,"destructive":destructive,"scripts":len(info["scripts"]),"subchains":subchains,"commands":[c["resolved"] for c in info["commands"]],"actions":actions,"target":info["target"]["name"],"target_fingerprint":target_fingerprint,"unsafe_values":unsafe,"fingerprint":info["fingerprint"],"force_ask":bool(unreviewed or destructive or info["scripts"] or subchains or outside or unsafe)}
 def ai_run(playbook_id,fingerprint="",approved_first_run=False,operator_approved=False):
     """Start a real run for an AI caller AFTER mcp_server authorized it. fingerprint (from ai_run_info) pins the run to
     the diagram the operator was shown: a chain edited while the approval was pending is refused.

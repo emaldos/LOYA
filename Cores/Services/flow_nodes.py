@@ -4,7 +4,7 @@ the page, the generated UI/js/components/flow-catalog.js and the MCP parameter s
 type. The 13 legacy types keep their hand-written normalizers in flow_schema and their handlers in flow_engine.
 Nothing here evaluates user text as code: `math` has its own tokenizer and recursive-descent evaluator.
 Only the standard library is imported at module level (flow_schema imports this file); services are imported lazily."""
-import copy,csv,io,json,math,os,re,ssl,threading,time,urllib.error,urllib.parse,urllib.request
+import copy,csv,functools,http.client,io,ipaddress,json,math,os,re,socket,ssl,threading,time,urllib.error,urllib.parse,urllib.request
 PORT_RE=re.compile(r"^[A-Za-z0-9_-]{1,24}$")
 VAR_RE=re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 OPS=("contains","not_contains","equals","not_equals","starts_with","ends_with","regex","not_regex",
@@ -962,6 +962,18 @@ def _inside(path,root):
     path=os.path.normcase(path);root=os.path.normcase(root)
     try:return os.path.commonpath([path,root])==root
     except ValueError:return False   # another drive
+_WINDOWS_RESERVED_NAME=re.compile(r"^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$|clock\$)$",re.I)
+def windows_path_refusal(path,windows=None):
+    if not (os.name=="nt" if windows is None else windows):return ""
+    text=str(path or "").replace("/","\\")
+    if text.startswith("\\\\"):return "Network (UNC) and device paths are not allowed"
+    drive,rest=os.path.splitdrive(text)
+    if ":" in rest:return "A colon is only allowed after the drive letter"
+    for part in rest.split("\\"):
+        if part in ("",".",".."):continue
+        if part[-1] in " .":return "A folder or file name may not end with a space or a dot"
+        if _WINDOWS_RESERVED_NAME.match(part.split(".")[0].rstrip(" ")):return "Windows device names such as CON, NUL or COM1 are not allowed"
+    return ""
 def safe_path(text):
     """An absolute (or ~) path a chain may read or write -> its real path. Raises ValueError for anything else,
     including every path inside the app's Data/ and Backups/ folders (symlinks are followed first)."""
@@ -970,7 +982,11 @@ def safe_path(text):
     if not path:raise ValueError("The file path is empty.")
     if "\x00" in path:raise ValueError("The file path is not valid.")
     if not os.path.isabs(path):raise ValueError("The file path must be absolute or start with ~: "+path[:200])
+    refusal=windows_path_refusal(path)
+    if refusal:raise ValueError(refusal+": "+path[:200])
     real=os.path.realpath(path)
+    refusal=windows_path_refusal(real)
+    if refusal:raise ValueError(refusal+": "+path[:200])
     for label,folder in(("Data",common_db.data_dir),("Backups",common_db.backups_dir)):
         try:root=os.path.realpath(folder())
         except Exception:continue
@@ -996,10 +1012,87 @@ def _h_input_file(run,node,last,env,output):
 # ---------------------------------------------------------------- executors: http
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+_CREDENTIAL_HEADERS=("authorization","proxy-authorization","cookie")
+def _url_origin(url):
+    parts=urllib.parse.urlsplit(url)
+    scheme=parts.scheme.lower()
+    return scheme,(parts.hostname or "").lower(),parts.port or (443 if scheme=="https" else 80)
 class _HttpOnlyRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         if urllib.parse.urlsplit(newurl).scheme.lower() not in("http","https"):raise urllib.error.URLError("redirect to a non-HTTP address refused")
-        return super().redirect_request(req,fp,code,msg,headers,newurl)
+        moved=_url_origin(newurl)!=_url_origin(req.full_url)
+        host=_url_origin(newurl)[1]
+        if moved and _literal_host(host) and address_refused("127.0.0.1" if host=="localhost" else host,True):raise DestinationRefused("refused: the redirect goes to %s, a loopback, link-local, private or cloud metadata address that the chain does not name"%host[:120])
+        follow=super().redirect_request(req,fp,code,msg,headers,newurl)
+        if follow is not None and moved:
+            for name in [name for name in follow.headers if name.lower() in _CREDENTIAL_HEADERS]:del follow.headers[name]
+        return follow
+METADATA_ADDRESSES=frozenset(("169.254.169.254","169.254.170.2","100.100.100.200","fd00:ec2::254"))
+class DestinationRefused(OSError):pass
+def url_host_is_named(raw_url):
+    authority=str(raw_url or "").strip().split("://",1)[-1].split("/",1)[0].split("?",1)[0]
+    return "${" not in authority
+def _literal_host(host):
+    host=str(host or "").strip("[]").lower()
+    if host=="localhost":return True
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:return False
+def address_refused(address,other_destination):
+    try:ip=ipaddress.ip_address(str(address).split("%")[0])
+    except ValueError:return True
+    if getattr(ip,"ipv4_mapped",None):ip=ip.ipv4_mapped
+    if str(ip) in METADATA_ADDRESSES or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved:return True
+    return bool(other_destination) and not ip.is_global
+class HttpDestination:
+    def __init__(self,url,named=True):
+        self.origin=_url_origin(url)[1:]
+        self.named=bool(named)
+    def refusal(self,host,port,address):
+        host=str(host or "").lower()
+        same=(host,port)==self.origin
+        if same and self.named and _literal_host(host):return ""
+        if address_refused(address,not same):
+            return "%s:%s is %s, a loopback, link-local, private or cloud metadata address that the chain does not name"%(host[:120],port,str(address)[:60]) if not same else "%s resolves to %s, a loopback, link-local or cloud metadata address"%(host[:120],str(address)[:60])
+        return ""
+def _check_peer(connection):
+    destination,url=connection.loya_guard
+    scheme,host,port=_url_origin(url)
+    proxied=bool(getattr(connection,"_tunnel_host",None)) or str(connection.host or "").strip("[]").lower()!=host
+    if proxied:addresses=[info[4][0] for info in socket.getaddrinfo(host,port,proto=socket.IPPROTO_TCP)]
+    else:addresses=[connection.sock.getpeername()[0]]
+    for address in addresses:
+        why=destination.refusal(host,port,address)
+        if why:
+            connection.close()
+            raise DestinationRefused("refused: "+why)
+class _GuardedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self,*arguments,loya_guard=None,**keywords):
+        super().__init__(*arguments,**keywords)
+        self.loya_guard=loya_guard
+    def connect(self):
+        super().connect()
+        _check_peer(self)
+class _GuardedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self,*arguments,loya_guard=None,**keywords):
+        super().__init__(*arguments,**keywords)
+        self.loya_guard=loya_guard
+    def connect(self):
+        super().connect()
+        _check_peer(self)
+class _GuardedHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self,destination):
+        super().__init__()
+        self.destination=destination
+    def http_open(self,req):
+        return self.do_open(functools.partial(_GuardedHTTPConnection,loya_guard=(self.destination,req.full_url)),req)
+class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self,destination,context):
+        super().__init__(context=context)
+        self.destination=destination
+    def https_open(self,req):
+        return self.do_open(functools.partial(_GuardedHTTPSConnection,loya_guard=(self.destination,req.full_url)),req,context=self._context)
 def _http_fetch(opener,request,timeout,limit,stop,box,follow=True):
     response=None
     try:
@@ -1025,7 +1118,7 @@ def _http_fetch(opener,request,timeout,limit,stop,box,follow=True):
         try:
             if response is not None:response.close()
         except Exception:pass
-def http_request(method,url,headers=None,body="",timeout=30,verify_tls=True,follow_redirects=True,max_kb=512,stop=None):
+def http_request(method,url,headers=None,body="",timeout=30,verify_tls=True,follow_redirects=True,max_kb=512,stop=None,named=True):
     """One HTTP(S) request through urllib. -> {"status","headers","body","json"?,"url","elapsed_ms","truncated"}.
     Raises ValueError (bad URL, connection problem, timeout, stopped). `stop` is a threading.Event checked while waiting."""
     url=str(url or "").strip()
@@ -1047,7 +1140,8 @@ def http_request(method,url,headers=None,body="",timeout=30,verify_tls=True,foll
     context=ssl.create_default_context()
     if not verify_tls:
         context.check_hostname=False;context.verify_mode=ssl.CERT_NONE
-    opener=urllib.request.build_opener(_HttpOnlyRedirect() if follow_redirects else _NoRedirect(),urllib.request.HTTPSHandler(context=context))
+    destination=HttpDestination(url,named)
+    opener=urllib.request.build_opener(_HttpOnlyRedirect() if follow_redirects else _NoRedirect(),_GuardedHTTPHandler(destination),_GuardedHTTPSHandler(destination,context))
     timeout=max(1.0,min(300.0,float(timeout or 30)))
     limit=max(1,min(FILE_KB_MAX,int(max_kb or 512)))*1024
     stop=stop if stop is not None else threading.Event()
@@ -1088,7 +1182,7 @@ def _h_http(run,node,last,env,output):
     try:_engine()._terminal().audit_command("[http] "+method+" "+url[:800],run.job_source,"flow:"+run.root.run_id)
     except Exception:pass
     run._event(node["id"],"info",method+" "+url[:400],"http",{"method":method,"url":url[:800],"verify_tls":cfg.get("verify_tls") is not False,"follow_redirects":cfg.get("follow_redirects") is not False,"timeout":timeout})
-    result=http_request(method,url,headers,body,timeout,cfg.get("verify_tls") is not False,cfg.get("follow_redirects") is not False,cfg.get("max_kb"),run._halt_evt)
+    result=http_request(method,url,headers,body,timeout,cfg.get("verify_tls") is not False,cfg.get("follow_redirects") is not False,cfg.get("max_kb"),run._halt_evt,url_host_is_named(cfg.get("url")))
     _emit(run,node,env,output,result,text=result["body"])
     env["exit_code"]=0 if result["status"]<400 else 1
     output["http"]={"status":result["status"],"url":result["url"],"elapsed_ms":result["elapsed_ms"],"headers":result["headers"]}

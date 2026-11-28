@@ -981,6 +981,7 @@ const secs=Math.max(0,Math.round(req.expires-Date.now()/1000))
 el.innerHTML=`<div class="ai-approval-card"><div class="ai-approval-title"><i class="icon icon-brain"></i>${aiEscapeHtml(req.client&&req.client!=="LOYA AI"?req.client:"The AI")} wants to: ${aiEscapeHtml(req.entity+" > "+req.action)}</div>
 <div class="ai-approval-tool">${aiEscapeHtml(req.tool)}${req.client?" · requested by "+aiEscapeHtml(req.client):""}</div>
 ${req.summary?`<pre class="ai-approval-args">${aiEscapeHtml(req.summary)}</pre>`:""}
+${Array.isArray(req.commands)&&req.commands.length?`<div class="ai-approval-tool">Exact command${req.commands.length>1?"s":""} that will run:</div>${req.commands.map((command)=>`<pre class="ai-approval-args">${aiEscapeHtml(command)}</pre>`).join("")}`:""}
 ${req.reason?`<div class="ai-approval-reason"><b>The agent's stated reason:</b> ${aiEscapeHtml(req.reason)}</div>`:""}
 <div class="ai-approval-note">AI Roles has this set to Ask. Unanswered requests are denied in about ${Math.ceil(secs/60)} min.${count>1?" "+(count-1)+" more waiting.":""}</div>
 <div class="ai-approval-actions"><button type="button" data-d="deny" class="ai-approval-deny">Deny</button><button type="button" data-d="session" title="Allow ${aiEscapeHtml(req.entity+" > "+req.action)} without asking until the app closes">Allow for this session</button><button type="button" data-d="once" class="ai-approval-allow">Allow once</button></div></div>`
