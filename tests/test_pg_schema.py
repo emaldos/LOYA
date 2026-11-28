@@ -75,9 +75,9 @@ class PostgresSchemaTests(unittest.TestCase):
                     self.assertEqual(("bigint","YES"),(data_type,identity),(table,name))
     def test_migrations_run_once_and_identity_ids_work(self):
         with common_db.connection() as con:
-            self.assertEqual([30],pg_schema.migrate(con))
+            self.assertEqual(sorted(step.version for step in pg_schema.STEPS),pg_schema.migrate(con))
             self.assertEqual([],pg_schema.migrate(con))
-            self.assertEqual(1,con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0])
+            self.assertEqual(len(pg_schema.STEPS),con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0])
             first=db_dialect.insert_returning_id(con,"INSERT INTO Notes(note_name) VALUES(?)",("one",))
             con.execute("INSERT INTO Notes(id,note_name) VALUES(?,?)",(first+10,"explicit"))
             self.assertEqual(first+10,con.execute("SELECT id FROM Notes WHERE note_name='explicit'").fetchone()[0])
