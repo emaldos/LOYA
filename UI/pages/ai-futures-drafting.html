@@ -1,0 +1,40 @@
+<div class="aifd" id="aifdApp">
+<p class="set-info">Optional. Ask the AI provider set up in Settings > AI to draft new training examples from records you already approved for this dataset. Only their sanitized text is sent, you see every word of it first and agree to each run, and the provider gets no tools. Every draft waits for your review like any other record and is never exported before you approve it.</p>
+<div class="aif-status" id="aifdStatus" role="status" aria-live="polite"></div>
+<div class="aif-grid">
+<div class="aif-field"><label class="aif-label" for="aifdKind">Draft</label><select class="set-select" id="aifdKind"><option value="sft">Question and answer pairs (fine tuning)</option><option value="dpo">Preference pairs: a better and a worse answer</option></select></div>
+<div class="aif-field"><label class="aif-label" for="aifdPerRecord">Drafts per record</label><input type="number" class="set-input" id="aifdPerRecord" min="1" max="3" step="1" value="2"></div>
+</div>
+<div class="set-row"><button type="button" class="set-btn" id="aifdLoadBtn"><i class="icon icon-refresh" aria-hidden="true"></i><span>Load approved records</span></button></div>
+<div class="aif-table-wrap" id="aifdSources"></div>
+<div class="set-row"><button type="button" class="set-btn primary" id="aifdPreviewBtn" disabled><i class="icon icon-info" aria-hidden="true"></i><span>Show what will be sent</span></button></div>
+<div class="aif-secret hidden" id="aifdConsentBox" role="region" aria-labelledby="aifdConsentTitle">
+<div class="aif-subtitle" id="aifdConsentTitle">What will be sent</div>
+<div id="aifdConsentInfo"></div>
+<details class="aif-details" id="aifdTextDetails">
+<summary class="aif-summary">Exact text that will be sent</summary>
+<div class="aif-label">Instructions</div>
+<pre class="aifd-pre" id="aifdSystem"></pre>
+<div class="aif-label">Records</div>
+<pre class="aifd-pre" id="aifdPrompt"></pre>
+</details>
+<label class="set-check"><input type="checkbox" id="aifdConsent"><span id="aifdConsentLabel">Send exactly this text to the provider for this one run</span></label>
+<div class="set-row">
+<button type="button" class="set-btn primary" id="aifdRunBtn" disabled><i class="icon icon-play" aria-hidden="true"></i><span>Send and draft</span></button>
+<button type="button" class="set-btn" id="aifdCancelBtn">Do not send</button>
+</div>
+</div>
+<div class="aif-status" id="aifdRunStatus" role="status" aria-live="polite"></div>
+<div class="aif-subtitle" id="aifdDraftsTitle">Drafts of this dataset</div>
+<div class="set-row">
+<button type="button" class="set-btn" id="aifdListBtn"><i class="icon icon-refresh" aria-hidden="true"></i><span>Refresh drafts</span></button>
+<button type="button" class="set-btn" id="aifdApproveBtn" disabled>Approve selected</button>
+<button type="button" class="set-btn" id="aifdRejectBtn" disabled>Reject selected</button>
+<button type="button" class="set-btn" id="aifdPendingBtn" disabled>Back to waiting</button>
+<span class="set-row-divider" aria-hidden="true"></span>
+<button type="button" class="set-btn danger" id="aifdDiscardBtn" disabled>Discard selected</button>
+</div>
+<div class="aif-table-wrap" id="aifdDrafts" aria-labelledby="aifdDraftsTitle"></div>
+<div class="aif-status" id="aifdDraftStatus" role="status" aria-live="polite"></div>
+<p class="set-info">Drafts are kept only while LOYA is unlocked. Locking or closing LOYA throws away every draft, so review and export them in the same session. Drafts also show in the review queue above, and approving a whole source never approves them.</p>
+</div>
