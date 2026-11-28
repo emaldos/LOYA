@@ -204,6 +204,19 @@ class LegacyPlainZipTests(Case):
         with open(os.path.join(self.dir, "tag_colors.json"), encoding="utf-8") as f:
             self.assertEqual({"web": "#ff0000"}, json.load(f))
 
+    def test_a_backup_never_restores_the_cve_index_migration_or_backup_folders(self):
+        zp = os.path.join(self.out, "Backup_crafted.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("Data/tag_colors.json", '{"web":"#00ff00"}')
+            z.writestr("Data/.migrate/journal.json", '{"state":"fake-test"}')
+            z.writestr("Data/_backups/fake-test.txt", "fake")
+            z.writestr("Data/cve_index/fake-test.txt", "fake")
+        ok, msg = br.restore_data_backup(zp, mode="merge")
+        self.assertTrue(ok, msg)
+        self.assertTrue(os.path.isfile(os.path.join(self.dir, "tag_colors.json")))
+        for folder in (".migrate", "_backups", "cve_index"):
+            self.assertFalse(os.path.exists(os.path.join(self.dir, folder, "journal.json" if folder == ".migrate" else "fake-test.txt")), folder)
+
 
 if __name__ == "__main__":
     unittest.main()

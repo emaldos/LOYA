@@ -31,7 +31,7 @@ from Cores import loyabak as _loyabak
 JOURNAL_NAME = "storage_migration.json"
 WORK_NAME = ".migrate"
 FILE_STORE_DIRS = ("Attachments", "job_output")  # encrypted in place (crypto_store streams) while encryption is on
-BACKUP_SKIP_DIRS = ("cve_index", WORK_NAME, "_backups")  # public CVE index: plain, regenerable, never backed up
+BACKUP_SKIP_DIRS = ("cve_index", WORK_NAME, "_backups")
 _RUN_LOCK = threading.Lock()
 STEPS_ENABLE = ("prepared", "backed_up", "exported", "docs_imported", "files_ready", "committing", "committed")
 
