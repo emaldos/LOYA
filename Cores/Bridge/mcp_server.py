@@ -7,6 +7,7 @@ from Cores.Services import terminal_service as _terminal_svc
 from Cores.Services import reports_service as _reports_svc
 from Cores.Services import report_ai as _report_ai_svc
 from Cores.Services import ai_element_rules as _element_rules
+from Cores.Services import ai_data_framing as _framing
 def _lock_check():
     if _api._common_db.db_locked():raise ValueError("LOYA NG is locked. Unlock the app before using its tools.")
 def _check(name,args=None,defer_ask=False,force_ask=False):
@@ -34,7 +35,7 @@ def _restore_root_logging(handlers,level):
     root.setLevel(level)
 def build_server():
     root_handlers=list(logging.getLogger().handlers);root_level=logging.getLogger().level
-    server=MCPServer("LOYA NG",log_level=SDK_LOG_LEVEL,instructions="Tools for creating and managing notes, commands, targets and penetration-test reports (reports, their sections and findings, the Findings Library and captured evidence) in LOYA NG. Terminal tools may also be available; they are off unless the operator has granted them, and terminal_run only queues a command for human approval rather than executing it.\n\n"+_element_rules.element_rule_text())
+    server=MCPServer("LOYA NG",log_level=SDK_LOG_LEVEL,instructions="Tools for creating and managing notes, commands, targets and penetration-test reports (reports, their sections and findings, the Findings Library and captured evidence) in LOYA NG. Terminal tools may also be available; they are off unless the operator has granted them, and terminal_run only queues a command for human approval rather than executing it.\n\n"+_framing.DATA_RULE+"\n\n"+_element_rules.element_rule_text())
     _restore_root_logging(root_handlers,root_level)
     notes_api=_api.NotesAPI()
     commands_api=_api.CommandsAPI()

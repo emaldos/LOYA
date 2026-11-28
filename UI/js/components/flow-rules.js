@@ -148,17 +148,30 @@ return out
 // Mirror of terminal_service._AI_DESTRUCTIVE_PATTERNS. Advisory only: the bridge's plan() answer is what a run trusts.
 const FLOW_DESTRUCTIVE_PATTERNS=[
 /\brm\s+(-[a-z]*\s+)*-[a-z]*[rf]/i,
-/\bdd\s+.*\bof=\/dev\//i,
+/(?:^|[\n])(?:(?!\bdd\s)[^\n])*\bdd\s[^\n]*\bof=\/dev\//i,
 /\bmkfs(\.[a-z0-9]+)?\b/i,
 /\b(shutdown|reboot|halt|poweroff)\b/i,
 /\bformat\s+[a-z]:/i,
 /\b(del|erase)\s+\/[sq]/i,
-/\bRemove-Item\b.*-Recurse/i,
-/\b(curl|wget|iwr|Invoke-WebRequest)\b[^|]*\|\s*(sudo\s+)?(ba)?sh\b/i,
+/(?:^|[\n])(?:(?!\bRemove-Item\b)[^\n])*\bRemove-Item\b[^\n]*-Recurse/i,
+/(?:^|[|])(?:(?!\b(?:curl|wget|iwr|Invoke-WebRequest)\b)[^|])*\b(?:curl|wget|iwr|Invoke-WebRequest)\b[^|]*\|\s*(sudo\s+)?(ba)?sh\b/i,
 /\|\s*iex\b/i,
 /\bchmod\s+(-R\s+)?777\b/i,
 /\b(sudo|doas|runas|pkexec)\b/i,
-/:\(\)\s*\{[\s\S]*\};\s*:/
+/^(?:(?!:\(\)\s*\{)[\s\S])*:\(\)\s*\{[\s\S]*\};\s*:/,
+/(?:^|[\n|&;])(?:(?!\brm\b)[^\n|&;])*\brm\b[^\n|&;]*\s(?:-[a-z]*[rf]|--(?:recursive|force|no-preserve-root)\b)/i,
+/(?:^|[\n|&;])(?:(?!\b(?:rmdir|rd)\b)[^\n|&;])*\b(?:rmdir|rd)\b[^\n|&;]*\s\/s\b/i,
+/(?:^|[\n|&;])(?:(?!\b(?:del|erase)\b)[^\n|&;])*\b(?:del|erase)\b[^\n|&;]*\s\/[sqf]\b/i,
+/(?:^|[\n|;])(?:(?!\b(?:Remove-Item|ri|rd|rmdir|del|erase)\b)[^\n|;])*\b(?:Remove-Item|ri|rd|rmdir|del|erase)\b[^\n|;]*\s-r(?:e[a-z]*)?\b/i,
+/(?:^|[\n|&;])(?:(?!\bfind\b)[^\n|&;])*\bfind\b[^\n|&;]*\s-(?:delete\b|exec(?:dir)?\s+(?:\S*\/)?(?:rm|shred|unlink)\b)/i,
+/\|\s*xargs\b[^\n|&;]*\b(?:rm|shred|unlink)\b/i,
+/\b(?:shred|wipefs|sdelete|sdelete64|srm|blkdiscard)\b/i,
+/\bcipher(?:\.exe)?\s+\/w\b/i,
+/\b(?:diskpart|Format-Volume|Clear-Disk|Remove-Partition|Initialize-Disk)\b/i,
+/(?:^|[\n|&;])(?:(?!\b(?:vssadmin|wbadmin)\b)[^\n|&;])*\b(?:vssadmin|wbadmin)\b[^\n|&;]*\bdelete\b/i,
+/(?:^|[\n|&;])(?:(?!\bshadowcopy\b)[^\n|&;])*\bshadowcopy\b[^\n|&;]*\bdelete\b/i,
+/(?:^|[\n|&;])(?:(?!\bbcdedit\b)[^\n|&;])*\bbcdedit\b[^\n|&;]*\/(?:delete|set|deletevalue)\b/i,
+/>\s*\/dev\/(?:sd|hd|nvme|xvd|vd|mmcblk|disk)/i
 ]
 function flowCommandIsDestructive(text){
 const t=String(text===undefined||text===null?"":text)
