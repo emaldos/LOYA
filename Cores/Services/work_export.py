@@ -26,7 +26,6 @@ import time
 import zipfile
 
 from Cores import common_db as _common_db
-from Cores import db_dialect as _db_dialect
 from Cores import db_driver as _drv
 from Cores import doc_store as _doc_store
 
@@ -238,12 +237,9 @@ def _build_content_db(dst_path, include_runs):
     """Copy the CONTENT tables of the live DB into a fresh plain SQLite file. Returns {table: rows}."""
     src = _common_db.connect(timeout=10)
     counts = {}
-    postgres = _db_dialect.is_postgres(src)
-    model_path = os.path.join(os.path.dirname(os.path.abspath(dst_path)), "schema.db")
-    model = _sqlite_model(model_path) if postgres else src
     try:
-        schema = _src_tables(model)
-        indexes = model.execute("SELECT tbl_name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL").fetchall()
+        schema = _src_tables(src)
+        indexes = src.execute("SELECT tbl_name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL").fetchall()
         dst = _drv.connect(dst_path)
         try:
             for t in CONTENT_TABLES:
@@ -256,19 +252,16 @@ def _build_content_db(dst_path, include_runs):
                             dst.execute(sql)
                         except Exception:
                             pass
-                cols = [r[1] for r in model.execute('PRAGMA table_info("%s")' % t)]
-                if postgres:
-                    present = {c.lower() for c in _db_dialect.columns(src, t)}
-                    cols = [c for c in cols if c.lower() in present]
+                cols = [r[1] for r in src.execute('PRAGMA table_info("%s")' % t)]
                 qc = ",".join('"%s"' % c for c in cols)
                 ins = 'INSERT INTO "%s"(%s) VALUES(%s)' % (t, qc, ",".join("?" * len(cols)))
                 n = 0
-                cur = src.execute(_postgres_select(t, cols, present)) if postgres else src.execute('SELECT %s FROM "%s"' % (qc, t))
+                cur = src.execute('SELECT %s FROM "%s"' % (qc, t))
                 if t == "ChainRuns":
                     pos = {c: i for i, c in enumerate(cols)}
                     keys = ("run_id", "playbook_id", "chain_name", "mode", "state", "source", "target", "started_at", "ended_at")
                 for row in cur:
-                    row = [bytes(v) if isinstance(v, memoryview) else v for v in row]
+                    row = list(row)
                     if t == "ChainRuns":
                         data = strip_run_data(row[pos["data"]], [row[pos[k]] for k in keys])
                         if data is None:
@@ -290,21 +283,7 @@ def _build_content_db(dst_path, include_runs):
             dst.close()
     finally:
         src.close()
-        if postgres:
-            model.close()
-            try:
-                os.remove(model_path)
-            except OSError:
-                pass
     return counts
-def _sqlite_model(path):
-    con = _drv.connect(path)
-    _common_db.build_sqlite_schema(con)
-    con.commit()
-    return con
-def _postgres_select(table, cols, present):
-    order = "position" if "position" in present and table == "NoteTargets" else ("id" if "id" in present else "")
-    return "SELECT %s FROM %s%s" % (",".join(cols), table, " ORDER BY " + order if order else "")
 
 
 def _final_states():

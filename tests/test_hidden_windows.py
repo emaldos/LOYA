@@ -158,14 +158,6 @@ class CapturedPopen:
 class ProcessStartAuditTests(unittest.TestCase):
     def test_every_windows_reachable_process_start_hides_its_console(self):
         self.assertEqual([],scan(ROOT))
-    def test_the_scan_covers_the_database_server_starts(self):
-        path=os.path.join(ROOT,"Cores","pg_runtime.py")
-        with open(path,encoding="utf-8") as handle:tree=ast.parse(handle.read(),filename=path)
-        scanner=ProcessStartScanner(tree)
-        scanner.visit(tree)
-        names={name for name,_line,words,numbers in scanner.process_starts if hides_console(words,numbers) and not detaches(words,numbers)}
-        self.assertEqual({"run_program","launch_program"},names)
-        self.assertEqual(len(scanner.process_starts),len(names))
     def test_the_scanner_catches_a_visible_console_a_detached_launcher_and_a_pythonw_helper(self):
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(os.path.join(root,"Cores"))
@@ -195,19 +187,6 @@ class HiddenWindowTests(unittest.TestCase):
         flags=CapturedPopen.calls[0][1]["creationflags"]
         self.assertFalse(flags&DETACHED_PROCESS)
         self.assertTrue(flags&CREATE_NO_WINDOW)
-    def test_the_database_server_and_its_tools_get_hidden_consoles(self):
-        from Cores import pg_runtime
-        def captured_run(argv,**keywords):
-            CapturedPopen.calls.append((argv,keywords))
-            return subprocess.CompletedProcess(argv,0,"","")
-        with mock.patch.object(pg_runtime.subprocess,"Popen",CapturedPopen),mock.patch.object(pg_runtime.subprocess,"run",captured_run):
-            pg_runtime.launch_program(["postgres.exe","-D","cluster"],None)
-            pg_runtime.run_program(["pg_ctl.exe","stop","-D","cluster"])
-        server_flags=CapturedPopen.calls[0][1]["creationflags"]
-        self.assertTrue(server_flags&CREATE_NO_WINDOW)
-        self.assertTrue(server_flags&CREATE_NEW_PROCESS_GROUP)
-        self.assertFalse(server_flags&DETACHED_PROCESS)
-        self.assertEqual(CREATE_NO_WINDOW,CapturedPopen.calls[1][1]["creationflags"])
     def test_hidden_process_flags(self):
         self.assertEqual(CREATE_NO_WINDOW,hidden_process.hidden_process_flags())
         self.assertEqual(CREATE_NO_WINDOW|CREATE_NEW_PROCESS_GROUP,hidden_process.hidden_process_flags(new_group=True))

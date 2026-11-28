@@ -59,7 +59,7 @@ def make_drafts(settings):
     service.decide(settings,created,models.REVIEW_APPROVED)
     return created
 def build(output_folder):
-    isolated=IsolatedData(engine="sqlite");data_dir=isolated.start()
+    isolated=IsolatedData();data_dir=isolated.start()
     network=mock.patch.object(ai_chat_service,"_open",side_effect=AssertionError("the example never reaches the network"));network.start()
     try:
         common_db.set_locked(False)

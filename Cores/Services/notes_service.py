@@ -3,7 +3,6 @@ from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import db_driver as _db_driver
-from Cores import db_dialect as _db_dialect
 from Cores import note_refs as _note_refs
 from Cores import note_targets as _note_targets
 from Cores import target_profiles as _target_profiles
@@ -99,8 +98,8 @@ def _sync_commands(con,note_id,note_name,note_text,now):
             cur.execute("UPDATE Commands SET note_name=?,cmd_note_title=?,category=?,sub_category=?,description=?,tags=?,command=?,command_type=?,updated_at=? WHERE id=?",vals+(now,r[0]))
             _insert_cmd_history(cur,r[0],int(note_id),*vals[:7],"update",now)
             continue
-        inserted=_db_dialect.insert_returning_id(con,"INSERT INTO Commands(note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,command_type,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(int(note_id),)+vals+(now,now))
-        try:cid=int(inserted)
+        cur.execute("INSERT INTO Commands(note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,command_type,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(int(note_id),)+vals+(now,now))
+        try:cid=int(cur.lastrowid)
         except Exception:cid=None
         _insert_cmd_history(cur,cid,int(note_id),*vals[:7],"insert",now)
     con.commit()
@@ -1777,12 +1776,12 @@ def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags=""):
                 raise ValueError(f'A note named "{name}" already exists.')
             dup=same_name_note()
             if dup:return dup
-            try:inserted=_db_dialect.insert_returning_id(con,"INSERT INTO Notes(note_name,group_name,tags,content,created_at,updated_at) VALUES(?,?,?,?,?,?)",(name,group_name,tags,htmls,now,now))
+            try:cur.execute("INSERT INTO Notes(note_name,group_name,tags,content,created_at,updated_at) VALUES(?,?,?,?,?,?)",(name,group_name,tags,htmls,now,now))
             except _db_driver.IntegrityError:
                 dup=same_name_note()
                 if dup:return dup
                 raise
-            nid=int(inserted)
+            nid=int(cur.lastrowid)
             action="insert"
         _insert_note_history(cur,nid,name,group_name,htmls,action,now)
         if nid:_prune_note_history(cur,nid)

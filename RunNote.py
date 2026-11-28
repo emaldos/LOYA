@@ -515,41 +515,6 @@ def _venv_imports_ok(py):
         return r.returncode==0
     except Exception:
         return False
-def _ensure_postgres_driver(py):
-    try:
-        from Cores import pg_runtime as _pg_runtime
-        plan=_pg_runtime.driver_plan(_read_settings_json())
-    except Exception as exc:
-        _log(f"PostgreSQL driver check skipped ({exc})","WARN")
-        return None
-    if not plan.get("wanted") or not plan.get("packages"):return None
-    if _run([py,"-c","import psycopg"])[0]==0:return True
-    if not plan.get("consent"):
-        answer=""
-        if _interactive():
-            try:answer=input("  PostgreSQL is the selected storage engine. Install its driver ("+", ".join(plan["packages"])+") into the LOYA NG environment? [y/N] ").strip().lower()
-            except EOFError:answer=""
-        if answer not in ("y","yes"):
-            _ui_warning("PostgreSQL driver not installed: LOYA NG uses SQLite until it is")
-            _log("PostgreSQL driver install not approved","WARN")
-            return False
-    rc,tail=_run([py,"-m","pip","install","--disable-pip-version-check"]+plan["packages"],"Installing the PostgreSQL driver")
-    if rc!=0:
-        _log("PostgreSQL driver install failed\n"+tail,"ERROR")
-        _ui_warning("PostgreSQL driver install failed: LOYA NG uses SQLite until it is installed")
-        return False
-    _log("PostgreSQL driver installed: "+" ".join(plan["packages"]))
-    return True
-def _stop_left_database_server():
-    try:
-        from Cores import pg_runtime as _pg_runtime
-        if not _pg_runtime.recovery_available():return None
-        ok,msg=_pg_runtime.stop_left_server()
-    except Exception as exc:
-        _log(f"Database server cleanup skipped ({exc})","WARN")
-        return None
-    _log(f"Database server after the failed launch: {msg}","INFO" if ok else "WARN")
-    return ok
 def _check_webview_runtime(py):
     if _is_win():
         info=_webview2_info()
@@ -857,7 +822,6 @@ def main():
                 return 6
             _save_deps_state(reqs,venv_py)
             _log(f"Deps installed ({time.time()-t0:.1f}s)")
-        _ensure_postgres_driver(py)
     t0=time.time()
     ok,tail=_check_webview_runtime(py)
     if not ok:
@@ -879,7 +843,6 @@ def main():
         return 7
     rc=_app_died_early(_LAST_APP_PROC)
     if rc is not None:
-        _stop_left_database_server()
         out=_last_launch_output()
         _log(f"LOYA NG exited right after launch (code {rc}): {out[-500:]}","ERROR")
         _ui_error(f"LOYA NG stopped right after starting (exit code {rc}).")
