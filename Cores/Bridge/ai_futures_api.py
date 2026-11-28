@@ -1,5 +1,6 @@
 import os
 from Cores.Services.ai_futures import jobs as _jobs
+from Cores.Services.ai_futures import registry as _registry
 from Cores.Services.ai_futures import service as _service
 PICKED_LIMIT=32
 class AiFuturesAPI:
@@ -18,7 +19,7 @@ class AiFuturesAPI:
         real=os.path.realpath(str(path or ""))
         if not path or real not in store:raise ValueError(message)
         return real
-    def catalog(self):return _service.catalog()
+    def catalog(self):return _service.catalog()|{"excluded":[{"key":source.key,"reason":source.reason} for source in _registry.sources(_registry.EXCLUDED) if source.registered]}
     def validate(self,config):return _service.validate_config(config)
     def preview(self,config,sample_size=None):return _service.preview(config,sample_size)
     def review_queue(self,config,limit=50,offset=0,status="pending"):return _service.review_queue(config,limit,offset,status)
