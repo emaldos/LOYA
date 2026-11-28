@@ -25,7 +25,7 @@ def graph_of(record):
     graph=technical.parse_json(technical.attribute(record,"graph"))
     if not isinstance(graph,dict) and record.content_format=="json":graph=technical.parse_json(record.content)
     if isinstance(graph,dict) and isinstance(graph.get("graph"),dict):graph=graph["graph"]
-    return graph if isinstance(graph,dict) and isinstance(graph.get("nodes"),list) else None
+    return graph if isinstance(graph,dict) and isinstance(graph.get("nodes"),list) and graph["nodes"] else None
 class MethodologyConverter(contracts.Converter):
     profile_id=profiles.METHODOLOGY
     def __init__(self):

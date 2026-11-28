@@ -101,3 +101,13 @@ Security checks before every release, with the release venv (run them again afte
 | `tools/secret_scan.py` | The secret scan behind the commit hook and the `secrets` CI job (`--staged`, `--all`) |
 | `tools/fetch_postgres.py` | Downloads the pinned Zonky PostgreSQL build for Windows from Maven Central, checks its SHA-256 and unpacks it into `Runtime/pg/` (developer checkout), stages it into `Assets/pg/` (`--stage`) or adds it to a release zip (`--add-to-package`); `--jar` uses an already downloaded jar. Standard library only |
 | `tools/sql_dialect_audit.py` | Lists SQLite specific SQL in `Cores/` by rule with file and line; `--check` fails when it appears outside the allowed files (see [POSTGRES-MIGRATION.md](POSTGRES-MIGRATION.md)) |
+## AI Futures
+The dataset export has its own developer guide, [AI-FUTURES-DEVELOPMENT.md](AI-FUTURES-DEVELOPMENT.md): where each part lives, the contract freeze and its addenda, the registry decision rule, recipes for a new source, adapter, processor, converter, profile or bridge method, and the tests. The short rules:
+- A new table, JSON store, file or folder is excluded from AI Futures until it has a decision in `Cores/Services/ai_futures/registry.py` and a row in [AI-FUTURES-SOURCES.md](AI-FUTURES-SOURCES.md); `tests/test_ai_futures_registry.py` fails otherwise. When in doubt, exclude.
+- The contract files (`registry.py`, `models.py`, `contracts.py`, `profiles.py`, `layout.py`, `schema_lite.py`, `schemas/record.schema.json`) change only centrally, as an addendum in [AI-FUTURES-CONTRACTS.md](AI-FUTURES-CONTRACTS.md) or with a contract version bump.
+- Nothing in `Cores/Services/ai_futures/` logs record content, and reasons and issues are codes, never captured text.
+- Run `python -m unittest discover -s tests -p "test_ai_futures_*.py"` and `node tests/js/run_all.js ai_futures.js ai_futures_profiles.js ai_futures_drafting.js` after any change there. After a change to the package format, rebuild the example package with `python tests/_ai_futures_example.py`; `tests/test_ai_futures_docs.py` validates it, compares it with a fresh build and checks that the docs name every file, field, profile and bridge method.
+| Path | What it is |
+|---|---|
+| `tools/ai_futures/validate_dataset.py`, `dataset_statistics.py`, `convert_dataset.py` | Standalone dataset package validator, statistics and converter (standard library only, run with `python -I`); see [`tools/ai_futures/README.md`](../tools/ai_futures/README.md) |
+| `tests/_ai_futures_example.py` | Builds the example package `Docs/examples/ai-futures-example/` from fake data in an isolated data folder |

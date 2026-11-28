@@ -36,7 +36,7 @@ When several problems are found the lowest code wins, so an unsafe path is repor
 |---|---|
 | `checksums.sha256` | One line per file, `<64 hex>  <path>` like `sha256sum`, covering every file in the package except itself (`manifest.json` and `README.md` included) |
 | `manifest.json` | A JSON object with `format` `loya-ai-dataset`, `format_version` 1, `dataset_name`, `dataset_version` like `1.0.0`, `created_at` in ISO 8601, `profiles` (known profile ids) and `files`; other manifest fields are warned about when missing |
-| `files` entries | Objects with `path`, optional `sha256` (hex, `sha256:` prefix allowed), `size_bytes`, `rows` (checked for JSONL) and `profile_id`; a listed file must exist and match |
+| `files` entries | Objects with `path`, optional `sha256` (hex, `sha256:` prefix allowed), `size_bytes`, `rows` (checked for JSONL) and `profile` (LOYA writes it; `profile_id` is read too, and the folder decides when neither is set); a listed file must exist and match |
 | Paths | Relative, `/` separated, each part starts with a letter or digit, first folder one of the package folders; a ZIP may wrap everything in one top folder |
 | Records | A JSONL row with `record_type` and `schema_version` is checked against `schemas/record.schema.json`; a content hash that does not match is a warning |
 | Profile rows | `training/sft` split rows need `messages` with `role` and `content`, `training/dpo` rows need `prompt`, `chosen` and `rejected`, `training/cpt` JSONL rows need `text`; `schemas/<profile>.schema.json`, or a `schema` path in the file entry, is applied to every row of that profile |
