@@ -1,13 +1,13 @@
 # Example lab
 
 LOYA AI dataset package, format `loya-ai-dataset` version 1, dataset version 1.0.0.
-Created 2026-11-28T04:42:53Z by LOYA NG 1.0.4. The dataset version is independent of the app version. Nothing in this package was run while it was built.
+Created 2026-11-28T05:42:06Z by LOYA NG 1.0.4. The dataset version is independent of the app version. Nothing in this package was run while it was built.
 
 ## Profiles
 
 | Profile | Folder | Rows | Estimated tokens |
 |---|---|---|---|
-| RAG knowledge | `knowledge/` | 17 | 475 |
+| RAG knowledge | `knowledge/` | 18 | 588 |
 | Supervised fine tuning | `training/sft/` | 5 | 334 |
 | Continued pretraining | `training/cpt/` | 8 | 286 |
 | Preference pairs | `training/dpo/` | 1 | 48 |

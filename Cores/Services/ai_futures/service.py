@@ -8,6 +8,7 @@ from Cores.Services.ai_futures import registry as _registry
 from Cores.Services.ai_futures import review as _review
 from Cores.Services.ai_futures.converters import evaluation as _evaluation
 from Cores.Services.ai_futures.converters import frameworks as _frameworks
+from Cores.Services.ai_futures.converters import rag as _rag
 from Cores.Services.ai_futures.processors import common as _common
 from Cores.Services.ai_futures.processors import pipeline as _pipeline
 from Cores.Services.ai_futures.processors import restricted as _restricted
@@ -63,6 +64,19 @@ _validator_state={"module":None}
 _validator_lock=threading.Lock()
 _session_keys={}
 _session_lock=threading.Lock()
+def rebuild_rag_index(index_row,rows):
+    documents={record_id for row in rows if row.path==_rag.DOCUMENTS_PATH for record_id in row.record_ids}
+    chunk_counts=collections.Counter();chunk_tokens=collections.Counter()
+    for row in rows:
+        if row.path!=_rag.CHUNKS_PATH:continue
+        for record_id in row.record_ids:
+            chunk_counts[record_id]+=1;chunk_tokens[record_id]+=int(row.token_estimate or 0)
+    payload=dict(index_row.payload)
+    kept=[dict(item,chunk_count=chunk_counts[item["id"]]) for item in payload.get("documents",[]) if item.get("id") in documents]
+    payload["documents"]=kept
+    payload["counts"]=dict(payload.get("counts",{}),documents=len(kept),chunks=sum(item["chunk_count"] for item in kept))
+    payload["token_estimate"]=dict(payload.get("token_estimate",{}),documents=sum(int(item.get("tokens") or 0) for item in kept),chunks=sum(chunk_tokens[item["id"]] for item in kept))
+    return dataclasses.replace(index_row,payload=payload,record_ids=tuple(item["id"] for item in kept))
 def session_pseudonym_key(dataset_key):
     with _session_lock:
         key=_session_keys.get(dataset_key)
@@ -531,7 +545,9 @@ class ExportRun:
         rows=self.held
         families={_fingerprints.family(row.profile_id) for row in rows}
         if "evaluation" in families and families&set(_leakage.GUARDED_FAMILIES):
-            rows,dropped=_leakage.LeakageCheck().isolate_benchmark(rows)
+            index_rows=[row for row in rows if row.path==_rag.INDEX_PATH]
+            rows,dropped=_leakage.LeakageCheck().isolate_benchmark([row for row in rows if row.path!=_rag.INDEX_PATH])
+            rows=rows+[rebuild_rag_index(row,rows) for row in index_rows]
             if dropped:
                 self.counts["benchmark_isolated"]+=dropped
                 self.add_issue(_contracts.Issue("benchmark_rows_removed",_contracts.ISSUE_INFO,f"{dropped} training or RAG rows shared a source record or text with the evaluation benchmark, so they were left out."))

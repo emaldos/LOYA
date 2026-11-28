@@ -4,7 +4,7 @@
   "dataset_name": "Example lab",
   "dataset_version": "1.0.0",
   "base_version": null,
-  "created_at": "2026-11-28T04:42:53Z",
+  "created_at": "2026-11-28T05:42:06Z",
   "app_version": "1.0.4",
   "profiles": [
     "rag",
@@ -208,7 +208,7 @@
     {
       "path": "README.md",
       "format": "md",
-      "sha256": "6e359112e537b372476942f3e5ef0e004c634fd971adb177edebb35d14b97079",
+      "sha256": "b4d5164e56e8087f0d0412746eddf7a70abf28a4567198048e5a334fe9ae7831",
       "size_bytes": 2013,
       "rows": 1,
       "profile": ""
@@ -280,6 +280,14 @@
       "profile": "rag"
     },
     {
+      "path": "knowledge/index.json",
+      "format": "json",
+      "sha256": "abc154a057c6ca4f80c90f8755d51d99263eb88a452bb173c294edd9d58fd8d8",
+      "size_bytes": 2201,
+      "rows": 1,
+      "profile": "rag"
+    },
+    {
       "path": "metadata/licenses.json",
       "format": "json",
       "sha256": "6c4257ca1e2cbc35edc976700412b0d9abafca00560e5b41e6bdf5b75a085150",
@@ -290,7 +298,7 @@
     {
       "path": "metadata/provenance.jsonl",
       "format": "jsonl",
-      "sha256": "750ac728253b961e84e18414a2c944637cbafaf9526ebfa997447f2c2419c218",
+      "sha256": "db34d0d50aef5bae9c2b6c8446c8d25a13515fd1d1be7feb8a3b7d2de4c3ef6f",
       "size_bytes": 5117,
       "rows": 13,
       "profile": ""
@@ -461,7 +469,7 @@
     {
       "path": "validation/issues.jsonl",
       "format": "jsonl",
-      "sha256": "755c94e9e2265c299b31dbb064f9510b9b1b852d28f6767698a3a9d1ac46f295",
+      "sha256": "1c14743a9ff684aaeabab2723d6f8703f8487dcc72d967e71be75ae93772c4a7",
       "size_bytes": 1949,
       "rows": 12,
       "profile": ""
@@ -477,7 +485,7 @@
     {
       "path": "validation/statistics.json",
       "format": "json",
-      "sha256": "aa75029f0a4bbfd798d1f89fe7bfa2df5a3760cfd2bbf9995df3db4236d8c852",
+      "sha256": "3bc246c521ba1f9b368dbd3a421841b97e675a844f5555390ecf89a2a23b6c99",
       "size_bytes": 1198,
       "rows": 1,
       "profile": ""
@@ -502,14 +510,14 @@
   "token_estimates": {
     "label": "estimated",
     "method": "about 4 characters per token",
-    "total": 2145,
+    "total": 2258,
     "by_profile": {
       "cpt": 286,
       "dpo": 48,
       "evaluation": 277,
       "evidence": 38,
       "methodology": 251,
-      "rag": 475,
+      "rag": 588,
       "reporting": 182,
       "sft": 334,
       "tool": 178,
