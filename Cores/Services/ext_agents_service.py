@@ -358,11 +358,28 @@ def key_state(provider):
     have=bool(get_api_key(provider))
     return {"set":have,"masked":cfg.get("key_hint") if have else "","store":cfg.get("key_store") if have else "","stored_but_locked":bool(cfg.get("key_store")) and not have}
 # ---------------------------------------------------------------- redaction
-_SECRET_EL_RX=re.compile(r"(<(\w+)\b[^>]*\bclass=\"[^\"]*\b(?:note-secret|rpt-redact)\b[^\"]*\"[^>]*>)(.*?)(</\2>)",re.I|re.S)
-_SECRET_LINE_RX=re.compile(r"(?im)^(\s*(?:secret|password|passwd|pass|pwd|passphrase|(?:ntlm|nt|lm)?[ _-]?hash|(?:api|private|ssh|access|secret)[ _-]?key|(?:access|bearer|session)?[ _-]?token|cookie)\s*[:=]\s*)(\S[^\r\n<]*)")
+_SECRET_EL_OPEN_RX=re.compile(r"<(\w{1,32})\b([^<>]{0,4096})>")
+_SECRET_EL_CLASS_RX=re.compile(r"\bclass=\"[^\"]*\b(?:note-secret|rpt-redact)\b[^\"]*\"",re.I)
+def _redact_secret_elements(text):
+    parts=[];position=0;search_from=0;exhausted=set()
+    while True:
+        opening=_SECRET_EL_OPEN_RX.search(text,search_from)
+        if opening is None:break
+        search_from=opening.end()
+        tag=opening.group(1).lower()
+        if tag in exhausted or not _SECRET_EL_CLASS_RX.search(opening.group(2)):continue
+        closing=re.compile("</"+re.escape(tag)+">",re.I).search(text,opening.end())
+        if closing is None:
+            exhausted.add(tag)
+            continue
+        parts.append(text[position:opening.end()]+"[redacted]")
+        position=closing.start();search_from=closing.end()
+    parts.append(text[position:])
+    return "".join(parts)
+_SECRET_LINE_RX=re.compile(r"(?im)^([ \t]*(?:secret|password|passwd|pass|pwd|passphrase|(?:ntlm|nt|lm)?[ _-]?hash|(?:api|private|ssh|access|secret)[ _-]?key|(?:access|bearer|session)?[ _-]?token|cookie)\s*[:=]\s*)(\S[^\r\n<]*)")
 def _redact(text):
     if not text:return text or ""
-    out=_SECRET_EL_RX.sub(lambda m:m.group(1)+"[redacted]"+m.group(4),str(text))
+    out=_redact_secret_elements(str(text))
     try:
         from Cores.Services import terminal_service as _term
         out=_term.redact_secrets(out)[0]
@@ -449,6 +466,21 @@ _install={"state":"idle","message":"","provider":None}
 _install_lock=threading.Lock()
 def install_status():
     with _install_lock:return dict(_install)
+_CONSTRAINT_NAME_RX=re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}")
+_CONSTRAINT_VERSION_RX=re.compile(r"(?:==|>=)[0-9][0-9A-Za-z.]{0,40}")
+def install_constraints_text():
+    try:
+        with open(os.path.join(_app_root(),"Requirements.json"),"r",encoding="utf-8") as handle:requirements=json.load(handle)
+    except (OSError,ValueError):
+        return ""
+    lines=[]
+    for package in ((requirements.get("pip") or {}).get("packages") or []) if isinstance(requirements,dict) else []:
+        name=str((package or {}).get("name") or "").strip()
+        version=str((package or {}).get("version") or "").strip()
+        if _CONSTRAINT_NAME_RX.fullmatch(name) and _CONSTRAINT_VERSION_RX.fullmatch(version):lines.append(name+version)
+    return "".join(line+"\n" for line in lines)
+def install_runtime_argv(constraints_path):
+    return [console_python(),"-m","pip","install","--disable-pip-version-check","--constraint",constraints_path,f"{CLAUDE_SDK_PACKAGE}=={CLAUDE_SDK_VERSION}"]
 def install_runtime(provider):
     """pip-install the pinned claude-agent-sdk into LOYA's own environment. Only after consent; never on its own."""
     if provider!="claude":raise ExtAgentError("LOYA does not install Codex - install the Codex CLI from OpenAI's official instructions.")
@@ -458,8 +490,10 @@ def install_runtime(provider):
         _install.update(state="running",message=f"Installing {CLAUDE_SDK_PACKAGE}=={CLAUDE_SDK_VERSION}…",provider=provider)
     _audit("ext_agent_install",f"installing {CLAUDE_SDK_PACKAGE}=={CLAUDE_SDK_VERSION} (consented)",True)
     def run():
+        constraints_path=os.path.join(base_dir(),"install-constraints.txt")
         try:
-            r=subprocess.run([console_python(),"-m","pip","install","--disable-pip-version-check",f"{CLAUDE_SDK_PACKAGE}=={CLAUDE_SDK_VERSION}"],capture_output=True,text=True,timeout=1800,env=child_env({}),**_popen_flags(new_group=False))
+            with open(constraints_path,"w",encoding="utf-8") as handle:handle.write(install_constraints_text())
+            r=subprocess.run(install_runtime_argv(constraints_path),capture_output=True,text=True,timeout=1800,env=child_env({}),**_popen_flags(new_group=False))
             ok=r.returncode==0 and sdk_version()==CLAUDE_SDK_VERSION
             tail=_redact((r.stderr or r.stdout or "")[-600:])
             with _install_lock:_install.update(state="done" if ok else "failed",message=("Installed." if ok else "Install failed: "+tail))
@@ -467,6 +501,9 @@ def install_runtime(provider):
         except Exception as e:
             with _install_lock:_install.update(state="failed",message=f"Install failed: {e}")
             _audit("ext_agent_install",f"install failed: {e}",False)
+        finally:
+            try:os.remove(constraints_path)
+            except OSError:pass
     threading.Thread(target=run,name="loya-ext-agent-install",daemon=True).start()
     return install_status()
 # ---------------------------------------------------------------- usage and daily budget

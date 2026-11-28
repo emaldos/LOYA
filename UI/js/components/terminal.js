@@ -2382,11 +2382,23 @@ function termDismissJob(job){
 if(!job)return
 bridgeCall("terminal.job_delete",[job.job_key]).then(()=>termRefreshJobs()).catch(()=>{})
 }
+const TERM_JOB_SECRET_MARK="[redacted]"
+function termJobNeedsSecret(job){
+return !!job&&(job.needs_secret===true||String(job.command||"").indexOf(TERM_JOB_SECRET_MARK)>=0)
+}
+function termRerunJob(job,options){
+const command=String((job&&job.command)||"")
+if(termJobNeedsSecret(job)){
+showToast("This command had a secret that LOYA did not keep. Type it again in place of "+TERM_JOB_SECRET_MARK+", then run it.","info")
+return termStageCommand(command)
+}
+return termDispatchRun(command,Object.assign({confirmMode:termState.commandRunConfirm,source:"terminal"},options||{}))
+}
 function termOpenJobMenu(job,x,y){
 if(!job)return
 const items=[
-{label:"Re-run",icon:"play",fn:()=>termDispatchRun(job.command||"",{confirmMode:termState.commandRunConfirm,source:"terminal"}).catch(()=>{})},
-{label:"Re-run in new session",icon:"add",fn:()=>termDispatchRun(job.command||"",{confirmMode:termState.commandRunConfirm,destination:"new",source:"terminal"}).catch(()=>{})},
+{label:"Re-run",icon:"play",fn:()=>termRerunJob(job,{}).catch(()=>{})},
+{label:"Re-run in new session",icon:"add",fn:()=>termRerunJob(job,{destination:"new"}).catch(()=>{})},
 {label:"Edit before running",icon:"edit",disabled:!job.command,fn:()=>termStageCommand(job.command||"").catch(()=>{})},
 {sep:true},
 {label:"Copy command",icon:"copy",fn:()=>{if(navigator.clipboard)navigator.clipboard.writeText(job.command||"").then(()=>showToast("Copied")).catch(()=>{})}},
