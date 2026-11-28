@@ -114,6 +114,11 @@ class ContractSyncTests(unittest.TestCase):
         self.assertEqual({profile.id:profile.folder for profile in profiles.PROFILES},validate_dataset.PROFILE_FOLDERS)
         self.assertEqual(profiles.PROFILE_IDS,validate_dataset.PROFILE_IDS)
         self.assertEqual(profiles.COMPLETE,validate_dataset.COMPLETE_PROFILE)
+    def test_manifest_profile_field_names_the_profile(self):
+        self.assertEqual("rag",validate_dataset.profile_for_path("metadata/extra.jsonl",{"path":"metadata/extra.jsonl","profile":"rag"}))
+        self.assertEqual("tool",validate_dataset.profile_for_path("metadata/extra.jsonl",{"path":"metadata/extra.jsonl","profile_id":"tool","profile":"rag"}))
+        self.assertEqual("sft",validate_dataset.profile_for_path("training/sft/train.jsonl",{"path":"training/sft/train.jsonl","profile":""}))
+        self.assertIsNone(validate_dataset.profile_for_path("metadata/extra.jsonl",{"path":"metadata/extra.jsonl","profile":"complete"}))
     def test_record_constants_match(self):
         for name,other in (("RECORD_SCHEMA_VERSION","RECORD_SCHEMA_VERSION"),("RECORD_TYPES","RECORD_TYPES"),("REQUIRED_FIELDS","RECORD_REQUIRED_FIELDS"),("HASH_FIELDS","HASH_FIELDS"),("UNORDERED_HASH_FIELDS","UNORDERED_HASH_FIELDS"),("RECORD_ID_PATTERN","RECORD_ID_PATTERN"),("TIMESTAMP_PATTERN","TIMESTAMP_PATTERN")):
             self.assertEqual(getattr(models,name),getattr(validate_dataset,other),name)

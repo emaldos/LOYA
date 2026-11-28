@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LOYA RAG document",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "record_type",
+    "title",
+    "content",
+    "content_format",
+    "source",
+    "content_hash",
+    "token_estimate",
+    "chunk_count"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z_]+:[0-9a-f]{24}$"
+    },
+    "record_type": {
+      "enum": [
+        "note",
+        "note_revision",
+        "note_template",
+        "command",
+        "command_revision",
+        "quick_space_item",
+        "finding",
+        "finding_template",
+        "report",
+        "report_section",
+        "report_template",
+        "report_revision",
+        "evidence",
+        "evidence_asset",
+        "attachment_derivative",
+        "cve",
+        "attack_technique",
+        "target_element",
+        "target_observation",
+        "chain",
+        "ai_chat",
+        "generated_example"
+      ]
+    },
+    "entity_id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "content": {
+      "type": "string",
+      "minLength": 1
+    },
+    "content_format": {
+      "const": "markdown"
+    },
+    "path": {
+      "type": "string"
+    },
+    "category_path": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "platform": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "technology": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "headings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "level",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z_]+:[0-9a-f]{24}$"
+      }
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "target"
+        ]
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "key",
+        "origin",
+        "natural_key",
+        "licenses",
+        "source_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin": {
+          "type": "string"
+        },
+        "natural_key": {
+          "type": "string"
+        },
+        "licenses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "version": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "created_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "token_estimate": {
+      "type": "object",
+      "required": [
+        "tokens",
+        "label",
+        "method"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "label": {
+          "const": "estimated"
+        },
+        "method": {
+          "const": "ascii_chars_div_4_plus_other_chars_v1"
+        }
+      }
+    },
+    "chunk_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "removed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "credential_markup": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "executable_markup": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "command_cards": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "images": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

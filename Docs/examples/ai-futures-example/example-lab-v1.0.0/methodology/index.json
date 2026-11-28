@@ -1,0 +1,18 @@
+{
+  "schema": "loya.methodology.v1.index",
+  "declarative": true,
+  "executable": false,
+  "workflows": [
+    {
+      "id": "chain:5840ef65fdc2cb9eec06a368",
+      "kind": "chain",
+      "name": "Example SMB check chain",
+      "structure": "linear",
+      "steps": 1,
+      "files": [
+        "methodology/workflows/chain-5840ef65fdc2cb9eec06a368.json"
+      ],
+      "tags": []
+    }
+  ]
+}

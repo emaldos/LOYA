@@ -1,0 +1,37 @@
+{
+  "schema": "loya.tool.v1.catalog",
+  "tools": [
+    {
+      "tool": "nmap",
+      "commands": [
+        "command:65a275e333d4a748324aa951"
+      ],
+      "parameters": [
+        "{IPv4}"
+      ],
+      "platform": [],
+      "categories": [
+        "Example / SMB"
+      ],
+      "noise_levels": [
+        "normal"
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "parameter": "{IPv4}",
+      "definitions": [
+        "target_element:03d2d41fe231bb5590024319"
+      ]
+    }
+  ],
+  "guides": [
+    {
+      "note": "note:9a58c5a255649de5c77fe712",
+      "commands": [
+        "command:65a275e333d4a748324aa951"
+      ]
+    }
+  ]
+}
