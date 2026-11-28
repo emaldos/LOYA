@@ -30,7 +30,6 @@ def use_data_dir(data_dir):
     health_check.settings_path=lambda:os.path.join(data_dir,"settings.json")
     attachments=os.path.join(data_dir,"Attachments")
     notes_service._attachments_root=lambda:(os.makedirs(attachments,exist_ok=True),attachments)[1]
-    if common_db.storage_engine()!="sqlite":raise SystemExit("This script seeds a plain SQLite staging Data folder only.")
 def seed():
     from Cores.Bridge import api
     from Cores.Services import reports_service,evidence_service,loot_service,scan_import

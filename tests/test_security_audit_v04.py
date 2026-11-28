@@ -131,7 +131,7 @@ class NotesImportLimitTests(unittest.TestCase):
         with self.assertRaises(ValueError):notes.NotesExport().parse_db(path)
 class WorkImportSchemaTests(unittest.TestCase):
     def setUp(self):
-        self.isolated=IsolatedData("sqlite")
+        self.isolated=IsolatedData()
         self.isolated.start()
         self.folder=tempfile.mkdtemp(prefix="loya_test_v04_")
     def tearDown(self):
@@ -156,7 +156,7 @@ class WorkImportSchemaTests(unittest.TestCase):
         self.assertIsInstance(work_import.preview(package),dict)
 class RestoredRunnerPidTests(unittest.TestCase):
     def setUp(self):
-        self.isolated=IsolatedData("sqlite")
+        self.isolated=IsolatedData()
         self.isolated.start()
     def tearDown(self):self.isolated.stop()
     def test_sa_157_a_restored_backup_does_not_bring_runner_pids(self):

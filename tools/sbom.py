@@ -28,18 +28,6 @@ NATIVE_LIBRARIES=[
     ("fribidi","pillow","GNU FriBidi (inside the pillow wheel)","gnu:fribidi","LGPL-2.1-or-later"),
     ("raqm","pillow","libraqm (inside the pillow wheel)","","MIT"),
 ]
-BUNDLED_POSTGRES_LIBRARIES=(
-    ("postgresql","PostgreSQL server","postgresql:postgresql","PostgreSQL"),
-    ("openssl","OpenSSL","openssl:openssl","Apache-2.0"),
-    ("icu","ICU","unicode:international_components_for_unicode","Unicode-3.0"),
-    ("libxml2","libxml2","xmlsoft:libxml2","MIT"),
-    ("zstd","Zstandard","facebook:zstandard","BSD-3-Clause OR GPL-2.0-only"),
-    ("lz4","LZ4","lz4_project:lz4","BSD-2-Clause"),
-    ("zlib","zlib","zlib:zlib","Zlib"),
-    ("curl","libcurl","haxx:libcurl","curl"),
-    ("gettext","GNU gettext libintl","gnu:gettext","LGPL-2.1-or-later"),
-    ("libiconv","GNU libiconv","gnu:libiconv","LGPL-2.1-or-later"),
-)
 FONT_FAMILIES={
     "LoyaSans":("LOYA Report Sans","subset of Lato 2.0","OFL-1.1","https://www.latofonts.com/"),
     "LoyaText":("LOYA Report Text","subset of Noto Sans","OFL-1.1","https://fonts.google.com/noto/specimen/Noto+Sans"),
@@ -266,26 +254,6 @@ def optional_components(requirements):
             component["properties"]=properties(group=group_name,group_description=description,pin=package.get("version",""),resolved="installed in the build venv" if distribution is not None else "pin only, the group is not installed in the build venv")
             components.append(component)
     return components
-def postgres_server_pins(requirements):
-    section=requirements.get("postgres_server")
-    return section if isinstance(section,dict) else {}
-def postgres_server_components(requirements):
-    section=postgres_server_pins(requirements)
-    windows=section.get("windows") if isinstance(section.get("windows"),dict) else {}
-    linux=section.get("linux") if isinstance(section.get("linux"),dict) else {}
-    components=[]
-    if windows:
-        bundled=windows.get("bundled") or {}
-        nested=[]
-        for key,title,cpe_product,license_expression in BUNDLED_POSTGRES_LIBRARIES:
-            version=str(bundled.get(key) or "")
-            if not version:continue
-            nested.append({"type":"application" if key=="postgresql" else "library","bom-ref":"native:zonky-windows-"+key,"name":title+" (inside the Zonky Windows build)","version":version,"scope":"optional","cpe":"cpe:2.3:a:"+cpe_product+":"+version+":*:*:*:*:*:*:*","licenses":[{"expression":license_expression}],"properties":properties(bundled_in=windows["artifact"],platforms="windows",version_source="the FileVersion of the Windows binaries, recorded in Requirements.json")})
-        purl="pkg:maven/"+windows["group"]+"/"+windows["artifact"]+"@"+windows["version"]
-        components.append({"type":"application","bom-ref":"maven:"+windows["artifact"],"group":windows["group"],"name":windows["artifact"],"version":windows["version"],"scope":"optional","purl":purl,"hashes":[{"alg":"SHA-256","content":windows["jar_sha256"]}],"licenses":[{"expression":"Apache-2.0 AND PostgreSQL"}],"externalReferences":[{"type":"distribution","url":windows.get("url","")}],"properties":properties(platforms="windows",used_when="storage.engine is postgres and encryption at rest is off",shipped_as="Assets/pg/"+windows["archive"]+" in the release zip, not in git",archive_sha256=windows["archive_sha256"],unpacked_into="Runtime/pg/ at the first PostgreSQL start, after the SHA-256 is checked again (Cores/pg_runtime.py)",fetched_by="tools/fetch_postgres.py",published=windows.get("published","")),"components":nested})
-    if linux:
-        components.append({"type":"platform","bom-ref":"runtime:postgresql-distribution","name":"PostgreSQL server (distribution package)","scope":"optional","properties":properties(platforms="linux",provided_by="the distro package "+str(linux.get("package") or "postgresql")+" (initdb, pg_ctl and postgres under "+", ".join(linux.get("search") or [])+")",minimum_major=str(linux.get("minimum_major") or ""),used_when="storage.engine is postgres and encryption at rest is off",note="the Zonky Linux build is not shipped: it bundles OpenSSL 1.1 (SA-86); the distro server links the distro OpenSSL and gets its security updates")})
-    return components
 def vendored_packages():
     vendor_text_path=os.path.join(VENDOR_ROOT,"xterm","VENDOR.md")
     with open(vendor_text_path,"r",encoding="utf-8") as handle:text=handle.read()
@@ -430,14 +398,14 @@ def build_sbom(requirements=None,timestamp=None):
     nested=native_components(versions)
     for component in python_list:
         if component["bom-ref"] in nested:component["components"]=nested[component["bom-ref"]]
-    components=python_list+optional_components(requirements)+postgres_server_components(requirements)+vendored_components()+data_components()+runtime_components(requirements,versions)
+    components=python_list+optional_components(requirements)+vendored_components()+data_components()+runtime_components(requirements,versions)
     version=application_version()
     root={"type":"application","bom-ref":"loya-ng","name":"LOYA NG","version":version,"licenses":[{"license":{"name":"LOYA Note Community License (Honor-Based)"}}],"externalReferences":[{"type":"vcs","url":"https://github.com/emaldos/LOYA"}]}
     direct=["pypi:"+normalize_name(package["name"]) for package in pinned_packages(requirements)]
-    top=sorted(set(direct+[component["bom-ref"] for component in components if component["bom-ref"].startswith(("npm:","data:","runtime:","maven:"))]))
+    top=sorted(set(direct+[component["bom-ref"] for component in components if component["bom-ref"].startswith(("npm:","data:","runtime:"))]))
     dependencies=[{"ref":"loya-ng","dependsOn":top}]+dependencies
     stamp=timestamp or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00","Z")
-    metadata={"timestamp":stamp,"tools":{"components":[{"type":"application","name":"tools/sbom.py","version":version}]},"component":root,"properties":properties(build_platform=host_platform(),build_python=platform.python_version(),environments="windows and linux, markers evaluated for Python "+"%d.%d"%sys.version_info[:2],unresolved="; ".join(unresolved),scope_meaning="required: ships with every install; optional: optional groups and the PostgreSQL server, used only with storage.engine postgres; excluded: in the venv but not used by LOYA")}
+    metadata={"timestamp":stamp,"tools":{"components":[{"type":"application","name":"tools/sbom.py","version":version}]},"component":root,"properties":properties(build_platform=host_platform(),build_python=platform.python_version(),environments="windows and linux, markers evaluated for Python "+"%d.%d"%sys.version_info[:2],unresolved="; ".join(unresolved),scope_meaning="required: ships with every install; optional: optional groups; excluded: in the venv but not used by LOYA")}
     document={"bomFormat":"CycloneDX","specVersion":SPEC_VERSION,"version":1,"metadata":metadata,"components":components,"dependencies":dependencies}
     digest=hashlib.sha256(json.dumps(components,sort_keys=True).encode("utf-8")).hexdigest()
     document["serialNumber"]="urn:uuid:"+str(uuid.uuid5(uuid.NAMESPACE_URL,"loya-ng-sbom:"+digest))
@@ -492,18 +460,6 @@ def coverage_problems(document,requirements=None):
             continue
         recorded=[entry.get("content") for entry in component.get("hashes",[]) if entry.get("alg")=="SHA-256"]
         if recorded!=[sha256_of(path)]:problems.append(relative_path(path)+" changed since the SBOM was built")
-    section=postgres_server_pins(requirements)
-    windows=section.get("windows") if isinstance(section.get("windows"),dict) else {}
-    if windows:
-        component=index.get("maven:"+str(windows.get("artifact","")))
-        if component is None:problems.append("the PostgreSQL server pin "+str(windows.get("artifact",""))+" is not in the SBOM")
-        else:
-            if component.get("version")!=windows.get("version"):problems.append("the PostgreSQL server pin is "+str(windows.get("version"))+" but the SBOM says "+str(component.get("version")))
-            if [entry.get("content") for entry in component.get("hashes",[]) if entry.get("alg")=="SHA-256"]!=[windows.get("jar_sha256")]:problems.append("the PostgreSQL server jar SHA-256 in the SBOM does not match Requirements.json")
-            recorded={item.get("bom-ref","")[len("native:zonky-windows-"):]:item.get("version") for item in component.get("components",[])}
-            for key,version in sorted((windows.get("bundled") or {}).items()):
-                if recorded.get(key)!=version:problems.append("the PostgreSQL bundled "+key+" "+str(version)+" is not in the SBOM")
-    if section.get("linux") and "runtime:postgresql-distribution" not in index:problems.append("the Linux distribution PostgreSQL server is not in the SBOM")
     for reference in ("runtime:cpython","runtime:webview2","runtime:webkitgtk","runtime:sqlcipher"):
         if reference not in index:problems.append("runtime requirement "+reference+" is not in the SBOM")
     return problems

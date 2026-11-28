@@ -39,13 +39,6 @@ class SbomCoverageTests(unittest.TestCase):
         requirements=copy.deepcopy(self.requirements)
         requirements["optional"]["keyring"]["packages"].append({"name":"example-fake-backend","version":"==0.1.0"})
         self.assertIn("optional group keyring package example-fake-backend is not in the SBOM",sbom.coverage_problems(self.document,requirements))
-    def test_a_changed_postgres_server_pin_is_reported(self):
-        requirements=copy.deepcopy(self.requirements)
-        requirements["postgres_server"]["windows"]["jar_sha256"]="0"*64
-        requirements["postgres_server"]["windows"]["bundled"]["openssl"]="9.9.9"
-        problems=sbom.coverage_problems(self.document,requirements)
-        self.assertIn("the PostgreSQL server jar SHA-256 in the SBOM does not match Requirements.json",problems)
-        self.assertIn("the PostgreSQL bundled openssl 9.9.9 is not in the SBOM",problems)
     def test_a_changed_pin_is_reported(self):
         requirements=copy.deepcopy(self.requirements)
         for package in requirements["pip"]["packages"]:
@@ -65,18 +58,12 @@ class SbomCoverageTests(unittest.TestCase):
         for name in ("pywin32","pythonnet","clr-loader"):
             platforms=[item["value"] for item in index["pypi:"+name]["properties"] if item["name"]=="loya:platforms"]
             self.assertEqual(["windows"],platforms,name)
-    def test_vendored_xterm_and_runtimes_and_the_postgres_server_are_listed(self):
+    def test_vendored_xterm_and_runtimes_are_listed(self):
         index=sbom.component_index(self.document)
         self.assertEqual("6.0.0",index["npm:@xterm/xterm"]["version"])
         self.assertEqual("pkg:npm/%40xterm/xterm@6.0.0",index["npm:@xterm/xterm"]["purl"])
-        for reference in ("runtime:cpython","runtime:webview2","runtime:webkitgtk","runtime:sqlcipher","runtime:pygobject","pypi:psycopg","pypi:psycopg-binary","maven:embedded-postgres-binaries-windows-amd64","native:zonky-windows-postgresql","native:zonky-windows-openssl","runtime:postgresql-distribution","data:attack-enterprise","data:cvss-v4-lookup","data:cve-index"):
+        for reference in ("runtime:cpython","runtime:webview2","runtime:webkitgtk","runtime:sqlcipher","runtime:pygobject","data:attack-enterprise","data:cvss-v4-lookup","data:cve-index"):
             self.assertIn(reference,index)
-        for reference in ("pypi:psycopg","maven:embedded-postgres-binaries-windows-amd64","native:zonky-windows-postgresql","runtime:postgresql-distribution"):
-            self.assertEqual("optional",index[reference]["scope"])
-        for reference in ("maven:embedded-postgres-binaries-linux-amd64","planned:openssl-zonky-linux","pypi:psycopg-pool"):
-            self.assertNotIn(reference,index)
-        windows=self.requirements["postgres_server"]["windows"]
-        self.assertEqual([{"alg":"SHA-256","content":windows["jar_sha256"]}],index["maven:embedded-postgres-binaries-windows-amd64"]["hashes"])
     def test_sqlcipher_version_matches_the_installed_driver(self):
         from Cores import db_driver
         installed=db_driver.sqlcipher_version()
@@ -199,8 +186,8 @@ class VulnScanTests(unittest.TestCase):
         self.assertFalse(result["hits"][0]["blocking"])
     def test_npm_and_maven_purls_are_queried_with_their_ecosystem(self):
         self.assertEqual({"ecosystem":"npm","name":"@xterm/xterm","version":"6.0.0"},vuln_scan.purl_package("pkg:npm/%40xterm/xterm@6.0.0"))
-        self.assertEqual({"ecosystem":"Maven","name":"io.zonky.test.postgres:embedded-postgres-binaries-linux-amd64","version":"18.7.0"},vuln_scan.purl_package("pkg:maven/io.zonky.test.postgres/embedded-postgres-binaries-linux-amd64@18.7.0"))
-        self.assertIsNone(vuln_scan.purl_package("pkg:generic/postgresql@18.7"))
+        self.assertEqual({"ecosystem":"Maven","name":"org.example:example-fake-lib","version":"1.2.3"},vuln_scan.purl_package("pkg:maven/org.example/example-fake-lib@1.2.3"))
+        self.assertIsNone(vuln_scan.purl_package("pkg:generic/example-fake@1.0"))
     def test_main_exit_codes(self):
         transport=FakeTransport({("examplepkg","1.0.0"):["GHSA-test-high-0001"]},{"GHSA-test-high-0001":fake_vulnerability("GHSA-test-high-0001","examplepkg")})
         with tempfile.TemporaryDirectory() as folder:
@@ -228,6 +215,5 @@ class VulnScanTests(unittest.TestCase):
         names={(target["ecosystem"],target["name"]) for target in targets}
         for package in sbom.pinned_packages(sbom.load_requirements()):self.assertIn(("PyPI",sbom.normalize_name(package["name"])),{(ecosystem,sbom.normalize_name(name)) for ecosystem,name in names})
         self.assertIn(("npm","@xterm/xterm"),names)
-        self.assertIn(("Maven","io.zonky.test.postgres:embedded-postgres-binaries-windows-amd64"),names)
 if __name__=="__main__":
     unittest.main()

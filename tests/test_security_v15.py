@@ -1,14 +1,14 @@
 import ast,json,os,re,subprocess,sys,time,unittest
 from unittest import mock
 from _isolate import IsolatedData,ROOT
-from Cores import db_dialect,db_driver
+from Cores import db_driver
 from Cores.Services import terminal_service as terminal
 from Cores.Update import health_check
 AUDIT_PATH=os.path.join(ROOT,"Docs","SECURITY-AUDIT.md")
 COVERAGE_PATH=os.path.join(ROOT,"Docs","MCP-COVERAGE.md")
 INDEX_HEADING="## v2.0.0 findings index"
 SEVERITIES=("Critical","High","Medium","Low","Info")
-STATUSES=("Fixed","Accepted","Open")
+STATUSES=("Fixed","Accepted","Open","Withdrawn")
 FIRST_V2_ID=85
 def read_text(path):
     with open(path,encoding="utf-8") as handle:return handle.read()
@@ -64,6 +64,10 @@ class FindingsIndexTests(unittest.TestCase):
     def test_every_fixed_finding_names_a_regression_test(self):
         for finding_id,row in self.rows.items():
             if row[3].startswith("Fixed"):self.assertTrue(named_tests(row[4]),finding_id)
+    def test_a_withdrawn_finding_needs_no_test(self):
+        withdrawn=[finding_id for finding_id,row in self.rows.items() if row[3].startswith("Withdrawn")]
+        self.assertTrue(withdrawn)
+        for finding_id in withdrawn:self.assertEqual([],named_tests(self.rows[finding_id][4]),finding_id)
     def test_every_named_regression_test_exists(self):
         missing=[(finding_id,reference) for finding_id,row in self.rows.items() for reference in named_tests(row[4]) if not reference_exists(reference)]
         self.assertEqual([],missing)
@@ -98,7 +102,7 @@ class CoverageDocumentTests(unittest.TestCase):
             isolated.stop()
 class RunnerStampTests(unittest.TestCase):
     def setUp(self):
-        self.isolated=IsolatedData("sqlite")
+        self.isolated=IsolatedData()
         self.isolated.start()
         self.sleeper=subprocess.Popen([sys.executable,"-c","import time;time.sleep(60)"],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     def tearDown(self):
@@ -145,13 +149,6 @@ class RunnerStampTests(unittest.TestCase):
         self.assertEqual(own,terminal.process_started_at(os.getpid()))
         self.assertNotEqual(own,terminal.process_started_at(self.sleeper.pid))
         self.assertIsNone(terminal.process_started_at(0))
-class IdentifierTests(unittest.TestCase):
-    def test_sa_301_checked_identifier_refuses_a_trailing_newline(self):
-        self.assertEqual("Notes",db_dialect.checked_identifier("Notes"))
-        self.assertEqual("main.Notes",db_dialect.checked_identifier("main.Notes",db_dialect.QUALIFIED_IDENTIFIER))
-        for value in ("Notes\n","Notes\n;DROP TABLE Notes","main.Notes\n","\nNotes"," Notes"):
-            with self.assertRaises(ValueError,msg=repr(value)):db_dialect.checked_identifier(value)
-            with self.assertRaises(ValueError,msg=repr(value)):db_dialect.checked_identifier(value,db_dialect.QUALIFIED_IDENTIFIER)
 class PrivilegeWarningTests(unittest.TestCase):
     def quiet_health_check(self,after_security=False):
         stubs={"_ensure_dir":mock.DEFAULT,"_load_json_checked":mock.DEFAULT,"_ensure_targets_file":mock.DEFAULT,"_ensure_version_info":mock.DEFAULT,"_normalize_update_state":mock.DEFAULT,"_check_update_runtime_state":mock.DEFAULT,"_check_database":mock.DEFAULT,"_write_json":mock.DEFAULT}

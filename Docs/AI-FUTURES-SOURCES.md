@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-129 registered sources: 18 eligible, 20 review, 91 excluded.
+105 registered sources: 18 eligible, 20 review, 67 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -69,30 +69,6 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:TargetLoot` | excluded | Collected credentials and hashes. Never part of any dataset, preview or log. |  |  |  |
 | `db:TargetKeyStats` | excluded | When each element was last used on this machine. |  |  |  |
 | `db:AppDocs` | excluded | Raw encrypted store of JSON documents. Each document has its own doc: entry and is read through doc_store. |  |  |  |
-| `db:schema_migrations` | excluded | PostgreSQL schema bookkeeping. |  |  |  |
-| `db:migration_orphans` | excluded | Rows and store items the move to PostgreSQL could not copy as they were, kept raw. |  |  |  |
-| `db:store_revisions` | excluded | PostgreSQL change counters of the JSON stores. |  |  |  |
-| `db:ui_state` | excluded | PostgreSQL rows of JSON store keys that have no table of their own. |  |  |  |
-| `db:target_profiles` | excluded | PostgreSQL rows of profiles.json, read through its doc: entry. |  |  |  |
-| `db:targets` | excluded | PostgreSQL rows of the Targets.json stores, read through their doc: entries. |  |  |  |
-| `db:target_elements` | excluded | PostgreSQL rows of the target_values.json stores, read through their doc: entries. |  |  |  |
-| `db:target_element_values` | excluded | PostgreSQL rows of target values, read through the Targets.json doc: entries. |  |  |  |
-| `db:target_services` | excluded | PostgreSQL rows of target services, read through the Targets.json doc: entries. |  |  |  |
-| `db:note_pins` | excluded | PostgreSQL rows of notes_meta.json, read through its doc: entry. |  |  |  |
-| `db:note_recent` | excluded | PostgreSQL rows of notes_meta.json, read through its doc: entry. |  |  |  |
-| `db:note_groups` | excluded | PostgreSQL rows of notes_meta.json, read through its doc: entry. |  |  |  |
-| `db:note_templates` | excluded | PostgreSQL rows of notes_templates.json, read through its doc: entry. |  |  |  |
-| `db:note_drafts` | excluded | PostgreSQL rows of note_draft_recovery.json, read through its doc: entry. |  |  |  |
-| `db:terminal_saved_sessions` | excluded | PostgreSQL rows of terminal_sessions.json, read through its doc: entry. |  |  |  |
-| `db:terminal_closed_sessions` | excluded | PostgreSQL rows of terminal_sessions.json, read through its doc: entry. |  |  |  |
-| `db:quick_space` | excluded | PostgreSQL rows of QuicSpace.json, read through its doc: entry. |  |  |  |
-| `db:ai_sessions` | excluded | PostgreSQL rows of the ai_sessions stores, read through their doc: entries. |  |  |  |
-| `db:ai_messages` | excluded | PostgreSQL rows of the ai_sessions stores, read through their doc: entries. |  |  |  |
-| `db:ai_agent_sessions` | excluded | PostgreSQL rows of external_agents/sessions.json, read through its doc: entry. |  |  |  |
-| `db:agent_usage` | excluded | PostgreSQL rows of external_agents/usage.json, read through its doc: entry. |  |  |  |
-| `db:search_index_docs` | excluded | PostgreSQL rows of search_index/index.json, read through its doc: entry. |  |  |  |
-| `db:palette_recent` | excluded | PostgreSQL rows of palette_recent.json, read through its doc: entry. |  |  |  |
-| `db:tag_colors` | excluded | PostgreSQL rows of tag_colors.json, read through its doc: entry. |  |  |  |
 | `db:Secrets` | excluded | Stored API keys and agent credentials. |  |  |  |
 | `db:AuditEvents` | excluded | Security audit log. |  |  |  |
 | `db:SchemaMigrations` | excluded | Database bookkeeping. |  |  |  |
