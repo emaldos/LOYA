@@ -313,6 +313,23 @@ def _create_ai_review_tables(cur):
     for sql in _AI_REVIEW_TABLES:
         try:cur.execute(sql)
         except Exception:pass
+AI_EXPORT_STEPS=(
+    (23,("CREATE TABLE IF NOT EXISTS AiExportHistory(id INTEGER PRIMARY KEY AUTOINCREMENT,export_id TEXT NOT NULL UNIQUE,profile_uid TEXT NOT NULL DEFAULT '',dataset_key TEXT NOT NULL,dataset_name TEXT NOT NULL DEFAULT '',dataset_version TEXT NOT NULL,base_version TEXT,profiles TEXT NOT NULL DEFAULT '[]',settings TEXT NOT NULL DEFAULT '{}',state TEXT NOT NULL,counts TEXT NOT NULL DEFAULT '{}',changes TEXT NOT NULL DEFAULT '{}',manifest_sha256 TEXT NOT NULL DEFAULT '',output_name TEXT NOT NULL DEFAULT '',output_path TEXT NOT NULL DEFAULT '',output_mode TEXT NOT NULL DEFAULT '',encrypted INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',started_at TEXT,finished_at TEXT)","CREATE INDEX IF NOT EXISTS idx_ai_export_history_dataset ON AiExportHistory(dataset_key,state,id)")),
+    (24,("CREATE TABLE IF NOT EXISTS AiExportProfiles(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL UNIQUE,name TEXT NOT NULL,dataset_key TEXT NOT NULL UNIQUE,config TEXT NOT NULL,key_store TEXT NOT NULL DEFAULT '',key_created_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",)),
+    (25,("CREATE TABLE IF NOT EXISTS AiSplitAssignments(dataset_key TEXT NOT NULL,group_key TEXT NOT NULL,split TEXT NOT NULL,assigned_at TEXT NOT NULL,PRIMARY KEY(dataset_key,group_key))",)),
+    (26,("CREATE TABLE IF NOT EXISTS AiExportRecords(export_id TEXT NOT NULL,record_id TEXT NOT NULL,content_hash TEXT NOT NULL,split TEXT NOT NULL DEFAULT '',PRIMARY KEY(export_id,record_id))",)),
+)
+def _create_ai_export_step(cur,statements):
+    for sql in statements:
+        try:cur.execute(sql)
+        except Exception:pass
+def _create_ai_export_tables(cur):
+    for _step,statements in AI_EXPORT_STEPS:_create_ai_export_step(cur,statements)
+def _recorded_migrations(cur):
+    try:
+        cur.execute("SELECT version FROM SchemaMigrations")
+        return {int(row[0]) for row in cur.fetchall()}
+    except Exception:return set()
 JOB_RUNNER_COLUMNS=(("runner_pid","INTEGER"),("runner_result","TEXT"))
 def _add_job_runner_columns(cur):
     for name,kind in JOB_RUNNER_COLUMNS:
@@ -595,6 +612,11 @@ def apply_migrations(con):
         _add_archive_columns(cur)
         _record_migration(cur,30,now)
         ver=30
+    recorded=_recorded_migrations(cur)
+    for step,statements in AI_EXPORT_STEPS:
+        if step in recorded:continue
+        _create_ai_export_step(cur,statements)
+        _record_migration(cur,step,now)
     # Writing user_version rewrites the DB header (new mtime) even when unchanged; Mini and the targets cache poll that mtime.
     if start_ver!=DB_SCHEMA_VERSION:
         try:
@@ -624,6 +646,7 @@ def ensure_schema(con):
     _create_loot_tables(cur)
     _create_note_target_tables(cur)
     _create_ai_review_tables(cur)
+    _create_ai_export_tables(cur)
     apply_migrations(con)
     try:
         con.commit()
