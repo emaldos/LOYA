@@ -288,6 +288,10 @@ class PackageWriter(_contracts.PackageWriter):
     def _publish(self,context):
         if self.mode==MODE_FOLDER:
             context.check_cancelled()
+            if os.name!="nt":
+                for folder,folders,files in os.walk(self.root):
+                    os.chmod(folder,0o700)
+                    for name in files:os.chmod(os.path.join(folder,name),0o600)
             try:
                 os.replace(self.root,self.final_path)
                 self.published=True

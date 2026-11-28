@@ -1,4 +1,4 @@
-import hashlib,json,os,re,secrets
+import hashlib,json,os,re,secrets,threading
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import secret_store as _secret_store
@@ -18,6 +18,7 @@ STORE_SESSION="session"
 KEY_STORES=(STORE_ENCRYPTED,STORE_KEYRING,STORE_SESSION)
 SECRET_PREFIX="ai_futures_profile:"
 KEYRING_SERVICE="LOYA NG - AI Futures"
+KEYRING_TIMEOUT_SECONDS=10
 class KeyUnavailable(ValueError):pass
 def now():return datetime.now(timezone.utc).isoformat()
 def clean_uid(value):
@@ -38,6 +39,17 @@ def keyring_module():
 def keyring_user(uid):
     tag=hashlib.sha256(os.path.realpath(_common_db.data_dir()).encode("utf-8")).hexdigest()[:10]
     return uid+"@"+tag
+def keyring_call(function,*arguments):
+    outcome={}
+    def run():
+        try:outcome["value"]=function(*arguments)
+        except Exception as error:outcome["error"]=error
+    worker=threading.Thread(target=run,daemon=True,name="loya-ai-futures-keyring")
+    worker.start()
+    worker.join(KEYRING_TIMEOUT_SECONDS)
+    if "error" in outcome:raise outcome["error"]
+    if "value" not in outcome:raise TimeoutError("The OS keyring did not answer in time.")
+    return outcome["value"]
 def best_store():
     if _secret_store.available():return STORE_ENCRYPTED
     if keyring_module() is not None:return STORE_KEYRING
@@ -50,8 +62,8 @@ def store_key(uid,key):
     module=keyring_module()
     if module is not None:
         try:
-            module.set_password(KEYRING_SERVICE,keyring_user(uid),text)
-            if module.get_password(KEYRING_SERVICE,keyring_user(uid))==text:return STORE_KEYRING
+            keyring_call(module.set_password,KEYRING_SERVICE,keyring_user(uid),text)
+            if keyring_call(module.get_password,KEYRING_SERVICE,keyring_user(uid))==text:return STORE_KEYRING
         except Exception:pass
     return STORE_SESSION
 def load_key(uid,store):
@@ -63,7 +75,7 @@ def load_key(uid,store):
     elif store==STORE_KEYRING:
         module=keyring_module()
         if module is None:return None
-        try:text=module.get_password(KEYRING_SERVICE,keyring_user(uid))
+        try:text=keyring_call(module.get_password,KEYRING_SERVICE,keyring_user(uid))
         except Exception:return None
     else:return None
     try:key=bytearray.fromhex(text or "")
@@ -75,7 +87,7 @@ def delete_key(uid):
     except Exception:pass
     module=keyring_module()
     if module is not None:
-        try:module.delete_password(KEYRING_SERVICE,keyring_user(uid))
+        try:keyring_call(module.delete_password,KEYRING_SERVICE,keyring_user(uid))
         except Exception:pass
 def _rows(where="",parameters=()):
     with _common_db.connection() as connection:

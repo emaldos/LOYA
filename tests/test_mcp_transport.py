@@ -107,6 +107,13 @@ class LoopbackBindingTest(TransportCase):
             for family,_type,_proto,_name,address in self.harness.guard.original_getaddrinfo(socket.gethostname(),None,socket.AF_INET):
                 if not address[0].startswith("127."):candidates.add(address[0])
         except OSError:pass
+        route_probe=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+        try:
+            self.harness.guard.original_connect(route_probe,("192.0.2.1",9))
+            if not route_probe.getsockname()[0].startswith(("127.","0.")):candidates.add(route_probe.getsockname()[0])
+        except OSError:pass
+        finally:
+            route_probe.close()
         if not candidates:self.skipTest("this machine has no non loopback IPv4 address")
         for address in candidates:
             with self.subTest(address=address):

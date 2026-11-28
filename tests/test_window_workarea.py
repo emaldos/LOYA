@@ -8,7 +8,7 @@ _IS_LINUX=sys.platform.startswith("linux")
 def _has_x_workarea():
     if not _IS_LINUX or not os.environ.get("DISPLAY") or not shutil.which("xprop"):return False
     try:
-        return "_NET_WORKAREA" in subprocess.check_output(["xprop","-root","_NET_WORKAREA"],stderr=subprocess.DEVNULL,text=True,timeout=5)
+        return "_NET_WORKAREA(CARDINAL) =" in subprocess.check_output(["xprop","-root","_NET_WORKAREA"],stderr=subprocess.DEVNULL,text=True,timeout=5)
     except Exception:
         return False
 def _x_workarea():

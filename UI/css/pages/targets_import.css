@@ -15,6 +15,7 @@
 .tgt-imp-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px 14px}
 .tgt-imp-elopts{grid-column:1/-1}
 .tgt-imp-elrow{display:flex;flex-wrap:wrap;gap:6px 14px}
+.tgt-imp-elrow input[type="checkbox"]{width:16px;height:16px;padding:0;border-radius:5px}
 .tgt-imp-newels{font-size:11.5px;color:var(--text-dim)}
 .tgt-imp-newels b{color:var(--text);font-family:var(--font-mono);font-weight:600}
 .tgt-imp-table-wrap{flex:1 1 auto;min-height:120px;max-height:min(calc(46vh*var(--ui-vu)),460px);overflow:auto;border:1px solid var(--glass-border);border-radius:10px}

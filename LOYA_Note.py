@@ -291,8 +291,27 @@ def _reattach_kept_jobs():
     except Exception as e:
         _log("[-]",f"Jobs from the last session not checked ({e})")
         return None
+def _close_on_terminate():
+    try:_bridge_api._terminal_svc.apply_close_decisions([],None)
+    except Exception:pass
+    _bridge_api._approve_close()
+    for window in list(webview.windows):
+        try:window.destroy()
+        except Exception:pass
+def _install_terminate_handler():
+    if not sys.platform.startswith("linux"):return "not needed"
+    import signal
+    from gi.repository import GLib
+    def on_terminate():
+        _log("[*]","Terminate signal received, closing")
+        threading.Thread(target=_close_on_terminate,name="loya-terminate",daemon=True).start()
+        return False
+    GLib.unix_signal_add(GLib.PRIORITY_HIGH,signal.SIGTERM,on_terminate)
+    return "installed"
 def _after_window_shown():
     _reattach_kept_jobs()
+    try:_log("[+]","Terminate handler: "+_install_terminate_handler())
+    except Exception as e:_log("[-]",f"Terminate handler not installed ({e})")
     try:
         _log("[+]","GTK save overwrite confirmation: "+_enable_gtk_overwrite_confirmation())
     except Exception as e:

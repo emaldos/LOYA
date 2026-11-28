@@ -2324,7 +2324,7 @@ function termReapKeptJobs(){
 return bridgeCall("terminal.jobs_reap").then(()=>{termState.keptChecked=true;return bridgeCall("terminal.kept_jobs_report")}).then(termShowKeptReport).catch(()=>"")
 }
 function termJobRowHtml(job){
-const exitLabel=job.state==="running"?"running":termExitLabel(job.exit_code)||TERM_JOB_STATE_LABEL[job.state]||job.state
+const exitLabel=job.state==="running"?"running":job.state==="killed"?"stopped":termExitLabel(job.exit_code)||TERM_JOB_STATE_LABEL[job.state]||job.state
 const exitClass=job.state==="done"?"good":(job.state==="failed"||job.state==="killed")?"bad":""
 const duration=termJobDuration(job)
 const icon=TERM_JOB_SOURCE_ICON[job.source]||"command-line"

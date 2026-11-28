@@ -14,6 +14,7 @@ Standard library only, so it also runs with -I (isolated mode) and does not impo
 import json,os,sys,threading,urllib.request,urllib.error
 NOT_RUNNING=("LOYA NG is not running, or its MCP server is off. Open LOYA NG (and unlock it); the server starts on its own "
              "while a CLI is connected. Otherwise reconnect under Settings > AI > Agents > Connections.")
+MAX_CALLS_IN_FLIGHT=8
 TIMEOUT=600  # a tool call can wait for the operator's approval in the app (up to a few minutes)
 class Bridge:
     def __init__(self,token_file,port=None):
@@ -22,6 +23,7 @@ class Bridge:
         self.session=None
         self.protocol=None
         self.out_lock=threading.Lock()
+        self.call_slots=threading.BoundedSemaphore(MAX_CALLS_IN_FLIGHT)
         self.cfg={}
         self.load()
     def load(self):
@@ -101,6 +103,8 @@ class Bridge:
             except Exception as e:
                 self.error(msg_id,f"LOYA bridge error: {type(e).__name__}");return False
         return False
+    def forward_in_slot(self,msg):
+        with self.call_slots:self.forward(msg)
     def close(self):
         if not self.session:return
         try:self._request(None,method="DELETE").close()
@@ -116,7 +120,7 @@ class Bridge:
             if isinstance(msg,dict) and msg.get("method")=="initialize":
                 self.forward(msg)  # in order: later messages need its session id
                 continue
-            t=threading.Thread(target=self.forward,args=(msg,),daemon=True)
+            t=threading.Thread(target=self.forward_in_slot if isinstance(msg,dict) and msg.get("method")=="tools/call" else self.forward,args=(msg,),daemon=True)
             t.start();threads.append(t)
             threads=[x for x in threads if x.is_alive()]
         for t in threads:t.join(timeout=5)
