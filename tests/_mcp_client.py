@@ -304,17 +304,21 @@ class McpHarness:
             connection.close()
     def raw(self,data,timeout=10):
         sock=socket.create_connection(("127.0.0.1",self.port),timeout=timeout)
-        try:
-            sock.sendall(data)
-            chunks=[]
-            deadline=time.time()+timeout
+        chunks=[]
+        deadline=time.time()+timeout
+        def read_reply():
             while time.time()<deadline:
                 try:chunk=sock.recv(65536)
-                except (ConnectionResetError,ConnectionAbortedError):break
-                except socket.timeout:break
+                except (ConnectionResetError,ConnectionAbortedError,OSError):break
                 if not chunk:break
                 chunks.append(chunk)
                 if raw_response_complete(b"".join(chunks)):break
+        reader=threading.Thread(target=read_reply,daemon=True)
+        reader.start()
+        try:
+            try:sock.sendall(data)
+            except (ConnectionResetError,ConnectionAbortedError,BrokenPipeError):pass
+            reader.join(max(0.0,deadline-time.time()))
             return b"".join(chunks)
         finally:
             sock.close()

@@ -6,11 +6,11 @@
 
 **A local-first desktop workspace for penetration testers: notes, commands, targets, automation, reporting and CVE intel in one app.**
 
-This repository is **LOYA NG** (version 1.0.4), the next generation of the original [LOYA Note](https://github.com/emaldos/LOYA-Note).
+This repository is **LOYA NG** (version 2.0.0), the next generation of the original [LOYA Note](https://github.com/emaldos/LOYA-Note).
 
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
-[![Version](https://img.shields.io/badge/version-1.0.4-blueviolet.svg)](Cores/Update/CurrentVersion.info)
+[![Version](https://img.shields.io/badge/version-2.0.0-blueviolet.svg)](Cores/Update/CurrentVersion.info)
 [![License](https://img.shields.io/badge/license-LOYA%20Community%20%28honor--based%29-green.svg)](LICENSE)
 
 </div>
@@ -40,7 +40,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | [Targets and live target](#targets-and-the-live-target) | Target profiles with `{Placeholder}` values that fill every command; one live target drives the whole app |
 | [Commands and Terminal](#commands-quick-run-and-terminal) | Command library, Quick Run, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
-| [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1, evidence and PDF / Word / HTML / SARIF export |
+| [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
 | [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
 | [AI](#ai-claude-code-codex-and-mcp) | Local MCP server for Claude Code / Codex and other clients, gated by AI Roles with approvals and audit |
 | [Security](#security-and-encryption-at-rest) | App lock, SQLCipher database with an Argon2id-derived key, encrypted backups, audit log |
@@ -52,6 +52,16 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </p>
 
 > All screenshots use made-up demo data (ACME Demo Corp, `demo.example.com`, documentation IP ranges).
+
+### New in 2.0.0
+- **Scan import**: Targets > **Import scan** (or drop a file on the Targets page) reads nmap (normal, XML, grepable), masscan (list, JSON, XML), nuclei JSONL and ffuf JSON. A preview shows which targets are created, updated or skipped and which elements get filled, with an optional scope, before **Import N targets** applies it.
+- **Loot**: Targets > **Loot** keeps credentials, hashes, tokens and keys per target. Hash types are identified with their hashcat mode, secrets are masked, rows can be marked verified, exported to CSV or added to a report as a Credentials section. When a terminal job prints credentials, its block offers **Found N credentials: save to loot?**.
+- **Notes tied to targets**: **+ Target** in a note's header ties it to targets of the active profile, the Notes sidebar has a **Targets** view, and a target's edit form lists its notes.
+- **Reporting**: the finding editor's CVSS calculator does CVSS 3.1 and CVSS 4.0 (default in Settings > CVE Intel), findings take **ATT&CK techniques** and show the highest **EPSS** score with a filter and sort, ticked findings can be changed in bulk (status, severity, tags, targets) as one undo step, and **Versions > Compare versions** shows what changed between two saved versions or the current report.
+- **Terminal**: always on, `clear` really clears the panel, and multi line commands stay whole. With encryption at rest off, batch jobs and chain steps run in a detached job runner: closing LOYA shows **Tasks are still running** (stop or keep each one), and kept or finished jobs are picked up again in the Jobs drawer at the next start.
+- **Archive**: archive notes, commands, reports, chains, targets and profiles from their menus instead of deleting them. **Include archived** shows them in a list, and the Archive page (command palette **Go to Archive**, or Settings > Recycle Bin) unarchives them.
+- **Appearance**: Settings > Appearance has **Zoom** (80% to 150%, Ctrl+=, Ctrl+-, Ctrl+0) and **Motion** (follow the system, reduce or full).
+- **AI Futures**: dataset export, see [AI Futures](#ai-futures-dataset-export).
 
 ### Notes
 
@@ -461,7 +471,7 @@ Backups:
 </details>
 
 ### AI Futures: dataset export
-Coming in 2.0.0 (the version in development is still 1.0.4). `Settings > Import & Export > AI Futures` turns knowledge you already keep in LOYA into dataset packages for AI assistants and models. It runs offline: nothing is uploaded, no model is trained and no saved command or chain is run.
+`Settings > Import & Export > AI Futures` turns knowledge you already keep in LOYA into dataset packages for AI assistants and models. It runs offline: nothing is uploaded, no model is trained and no saved command or chain is run.
 - **Profiles**: RAG knowledge (Markdown documents and heading aware chunks), supervised fine tuning, continued pretraining and preference pairs (with ShareGPT, Alpaca and TRL layouts), tool, evidence, methodology, vulnerability and reporting knowledge, an evaluation benchmark, or everything as a complete dataset. Training and evaluation rows are written only when the record holds a real answer; nothing is invented.
 - **Sources**: notes, commands, the findings library, templates, CVE Intel and ATT&CK by default; reports, evidence, chains, revisions, AI chats and attachments only when you opt in and approve them one by one. Loot, credentials, target names and values, settings, keys, logs and terminal sessions are never exported.
 - **Safety**: secrets are masked, markup is sanitized, hosts and addresses become pseudonyms, and a record that holds loot or a target value is refused. Nothing leaves until you approve it for that dataset, and a changed source needs approval again.
@@ -606,7 +616,7 @@ A WSL pass is not a Linux pass. It covers the kernel-level behaviour above, but 
 Issues and pull requests are welcome at [github.com/emaldos/LOYA](https://github.com/emaldos/LOYA). A few house rules:
 
 - **Windows and Linux both.** Every change must work on both platforms; gate platform-specific code and keep the other platform's behaviour unchanged.
-- **Version changes are deliberate.** The version in development is 1.0.4; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
+- **Version changes are deliberate.** The current version is 2.0.0; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
 - **LF line endings.** Do not commit files whose only change is CRLF churn.
 - Add a regression test for every fix (Python in `tests/`, browser-side logic in `tests/js/`).
 
@@ -687,6 +697,7 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 <details>
 <summary><b>Version history</b></summary>
 
+- **2.0.0**: terminal jobs keep running after LOYA closes or crashes and are attached again on the next start, scan import into Targets (nmap, masscan, nuclei, ffuf), a Loot store with hash identification, `[[` note links and notes tied to targets, CVSS 4.0, ATT&CK and EPSS on findings, report version compare, UI zoom and reduce motion, AI Futures dataset export, the Archive, no console windows on Windows, and a full security audit. See [Docs/HISTORY.md](Docs/HISTORY.md#200).
 - **1.0.4**: "Export my work" replaces the full Data/ export: it carries only your notes, commands, Quick Run items, targets and elements, reports, chains and diagrams (run history optional, settings opt-in), never API keys, connection tokens, the audit log or machine state, and can be protected with a password; Import previews the file and merges or replaces. Every full backup is now encrypted with a password (or the encryption-at-rest PIN) and restore always asks for it. Backups and exports no longer include the Claude Code / Codex connection tokens.
 - **1.0.3**: the launcher notices when the system Python changes under an existing install (for example Kali moving from Python 3.13 to 3.14) and rebuilds the virtual environment by itself, rebuilds it when its Python no longer starts, ties the "requirements up to date" cache to the Python version, checks that pywebview really imports, and reports an app that stops right after starting with the real error instead of "LOYA NG is running".
 - **1.0.2**: fixes full terminal tabs (Open in terminal for Codex and Claude Code) closing at once with "[process exited]" on Windows, lists every AI provider in the AI panel grouped as Connected, Available and Not set up with the connected ones first, and writes version files with LF line endings.
