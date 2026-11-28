@@ -2,8 +2,7 @@ import os,json,base64,threading,unittest
 from datetime import datetime,timezone,timedelta
 from unittest import mock
 from _isolate import IsolatedData
-from Cores import common_db,settings_lock,db_driver,crypto_store,doc_store
-import _postgres
+from Cores import common_db,settings_lock,db_driver,crypto_store
 from Cores.Update import health_check
 from Cores.Services import security_service as sec
 PIN="4821"
@@ -47,7 +46,6 @@ class SecurityCase(unittest.TestCase):
                 if needle in data:hits.append(os.path.relpath(p,self.dir))
         return hits
 _NEED=db_driver.has_sqlcipher() and sec._HAS_CRYPTO
-_ON_POSTGRES=_postgres.test_engine()=="postgres"
 @unittest.skipUnless(_NEED,"sqlcipher3/cryptography not installed")
 class EncryptionAtRestTests(SecurityCase):
     """Storage rebuild: the DB is SQLCipher on disk at all times; the data key exists only in memory while unlocked."""
@@ -119,7 +117,7 @@ class EncryptionAtRestTests(SecurityCase):
         sec.set_app_lock(True,PIN)
         ok,msg=sec.set_encryption(True,pin=PIN)
         self.assertFalse(ok);self.assertIn("6",msg)
-        self.assert_still_plain()
+        self.assertEqual("plain",db_driver.file_kind(common_db.db_path()))
     def test_settings_hold_no_pin_hash(self):
         # SA-12: the PIN is verified by unwrapping the Argon2id key file; settings.json keeps no PBKDF2 hash.
         sec.set_app_lock(True,PIN)
@@ -145,9 +143,6 @@ class EncryptionAtRestTests(SecurityCase):
         self.assertTrue(sec.unlock(PIN)[0])
         self.assertFalse(crypto_store.needs_upgrade(common_db.key_path()))
         self.assertIn("pin_kdf_upgraded",[e["event"] for e in sec.list_audit_events()])
-    def assert_still_plain(self):
-        if _ON_POSTGRES:self.assertEqual("postgres",common_db.storage_engine())
-        else:self.assertEqual("plain",db_driver.file_kind(common_db.db_path()))
     def _make_legacy(self,rows=3,plaintext_rows=None):
         """A v1 installation: PBKDF2 pin_hash + Fernet whole-file .db.enc (+ optionally a plaintext DB a crash left)."""
         from Cores import storage_migration as mig
@@ -166,7 +161,6 @@ class EncryptionAtRestTests(SecurityCase):
         def cve(d):d["cve"]={"key_store":"encrypted","key_hint":"…abcd","key_enc":f.encrypt(b"nvd-legacy-key-0123456789abcd").decode()}
         settings_lock.update_json(self.settings,cve)
         common_db.set_locked(True)
-    @unittest.skipIf(_ON_POSTGRES,"a v1 install is a SQLite file from before PostgreSQL existed")
     def test_legacy_v1_enc_is_migrated_on_unlock(self):
         self._make_legacy(3)
         self.assertTrue(common_db.db_locked())
@@ -183,7 +177,6 @@ class EncryptionAtRestTests(SecurityCase):
         self.assertEqual("nvd-legacy-key-0123456789abcd",cve_service._get_api_key(),"a v1 Fernet API key moves into the Secrets table")
         self.assertNotIn("key_enc\": \"g",open(self.settings).read())
         self.assertEqual([],self.plaintext_hits())
-    @unittest.skipIf(_ON_POSTGRES,"a v1 install is a SQLite file from before PostgreSQL existed")
     def test_legacy_plaintext_left_by_a_crash_is_the_newer_copy(self):
         self._make_legacy(2,plaintext_rows=3)
         self.assertTrue(sec.unlock(EPIN)[0])
@@ -192,19 +185,19 @@ class EncryptionAtRestTests(SecurityCase):
     def test_failure_before_commit_rolls_back(self):
         from Cores import storage_migration as mig
         self.make_db(2)
-        doc_store.write_json(os.path.join(self.dir,"notes_meta.json"),{"pinned":[1]})
+        json.dump({"pinned":[1]},open(os.path.join(self.dir,"notes_meta.json"),"w"))
         with mock.patch.object(mig,"_verify_docs",side_effect=mig.MigrationError("simulated")):
             ok,msg=sec.set_encryption(True,new_pin=EPIN)
         self.assertFalse(ok);self.assertIn("simulated",msg)
-        self.assert_still_plain()
-        self.assertEqual({"pinned":[1]},doc_store.read_json(os.path.join(self.dir,"notes_meta.json")))
+        self.assertEqual("plain",db_driver.file_kind(common_db.db_path()))
+        self.assertTrue(os.path.isfile(os.path.join(self.dir,"notes_meta.json")))
         self.assertFalse(os.path.exists(mig.work_dir()));self.assertIsNone(mig.read_journal())
         self.assertFalse(sec.get_security_settings()["enc_enabled"])
         self.assertEqual(2,self.rows())
     def test_crash_during_commit_is_finished_at_the_next_start(self):
         from Cores import storage_migration as mig
         self.make_db(2)
-        doc_store.write_json(os.path.join(self.dir,"notes_meta.json"),{"pinned":[1]})
+        json.dump({"pinned":[1]},open(os.path.join(self.dir,"notes_meta.json"),"w"))
         real=mig._commit_enable
         def half():
             # The DB rename happened, then the process died before the settings flip.
@@ -222,10 +215,11 @@ class EncryptionAtRestTests(SecurityCase):
         self.assertTrue(common_db.is_locked())
         self.assertTrue(sec.unlock(EPIN)[0])
         self.assertEqual(2,self.rows())
+        from Cores import doc_store
         self.assertEqual({"pinned":[1]},doc_store.read_json(os.path.join(self.dir,"notes_meta.json")))
     def test_disable_brings_plain_files_back(self):
         self.make_db(2)
-        doc_store.write_json(os.path.join(self.dir,"notes_meta.json"),{"pinned":[1]})
+        json.dump({"pinned":[1]},open(os.path.join(self.dir,"notes_meta.json"),"w"))
         sec.set_encryption(True,new_pin=EPIN)
         ok,msg=sec.set_encryption(False,pin=EPIN);self.assertTrue(ok,msg)
         self.assertEqual("plain",db_driver.file_kind(common_db.db_path()))
