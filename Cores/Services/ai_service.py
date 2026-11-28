@@ -93,9 +93,52 @@ def _merged_provider(kind,stored):
         for k in base:
             if k in stored:base[k]=stored[k]
     return base
+API_KEY_SECRET_NAME="ai_provider:api"
+def _api_key_vault():
+    try:
+        from Cores import secret_store
+        return secret_store if secret_store.available() else None
+    except Exception:
+        return None
+def _place_api_key(current,previous,changed):
+    store=str((previous if isinstance(previous,dict) else {}).get("key_store") or "")
+    if not changed:
+        if store:current["key_store"]=store
+        return current
+    key=str(current.get("api_key") or "").strip()
+    current["api_key"]=key
+    vault=_api_key_vault()
+    if vault is None:return current
+    if not key:
+        vault.delete(API_KEY_SECRET_NAME)
+        return current
+    if vault.put(API_KEY_SECRET_NAME,key,_mask_key(key)):
+        current["api_key"]=""
+        current["key_store"]="encrypted"
+    return current
+def _adopt_plain_api_key(key):
+    vault=_api_key_vault()
+    if vault is None:return False
+    with _settings_lock:
+        d=_read_settings()
+        ext=_extensions(d)
+        providers=ext.get("ai_providers")
+        api=providers.get("api") if isinstance(providers,dict) else None
+        if not isinstance(api,dict) or api.get("api_key")!=key or not vault.put(API_KEY_SECRET_NAME,key,_mask_key(key)):return False
+        api["api_key"]=""
+        api["key_store"]="encrypted"
+        d["extensions"]=ext
+        _write_settings(d)
+    return True
 def get_providers():
     stored=_provider_store(_read_settings())
-    return {k:_merged_provider(k,stored.get(k)) for k in PROVIDER_TYPES}
+    providers={k:_merged_provider(k,stored.get(k)) for k in PROVIDER_TYPES}
+    api=providers["api"]
+    if api.get("api_key"):_adopt_plain_api_key(api["api_key"])
+    elif isinstance(stored.get("api"),dict) and stored["api"].get("key_store")=="encrypted":
+        vault=_api_key_vault()
+        api["api_key"]=(vault.get(API_KEY_SECRET_NAME) if vault is not None else "") or ""
+    return providers
 def _mask_key(key):
     key=key or ""
     if len(key)<=8:return "*"*len(key)
@@ -122,6 +165,7 @@ def set_provider(kind,cfg):
         for key in current:
             if key in cfg:current[key]=cfg[key]
         current["enabled"]=bool(current.get("enabled",False))
+        if kind=="api":current=_place_api_key(current,providers.get(kind),"api_key" in cfg)
         providers[kind]=current
         ext["ai_providers"]=providers
         if not current["enabled"] and ext.get("ai_default_provider")==kind:ext["ai_default_provider"]=None

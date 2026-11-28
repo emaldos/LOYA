@@ -431,7 +431,7 @@ if(act==="job-open"||act==="job-rerun"){
 const job=(((dashState.stats||{}).recent_jobs||{}).items||[])[parseInt(el.dataset.idx,10)]
 if(!job)return
 if(act==="job-open")return dashOpenJob(job)
-termDispatchRun(job.command||"",{confirmMode:termState.commandRunConfirm,source:"terminal"}).then(()=>setTimeout(dashRefresh,800)).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
+termRerunJob(job,{}).then(()=>setTimeout(dashRefresh,800)).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
 return
 }
 if(act==="cmd-open"||act==="cmd-run"||act==="cmd-insert"||act==="cmd-copy"){

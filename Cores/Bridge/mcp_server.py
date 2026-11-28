@@ -1,3 +1,4 @@
+import logging
 from mcp.server.mcpserver import MCPServer
 from Cores.Bridge import api as _api
 from Cores.Services import templates_service as _templates_svc
@@ -25,8 +26,16 @@ def _with_elements(result,commands,keys_before):
 def _norm_tags(v):
     if isinstance(v,list):return ", ".join(str(t).strip() for t in v if str(t).strip())
     return v or ""
+SDK_LOG_LEVEL="WARNING"
+def _restore_root_logging(handlers,level):
+    root=logging.getLogger()
+    for handler in list(root.handlers):
+        if handler not in handlers:root.removeHandler(handler)
+    root.setLevel(level)
 def build_server():
-    server=MCPServer("LOYA NG",instructions="Tools for creating and managing notes, commands, targets and penetration-test reports (reports, their sections and findings, the Findings Library and captured evidence) in LOYA NG. Terminal tools may also be available; they are off unless the operator has granted them, and terminal_run only queues a command for human approval rather than executing it.\n\n"+_element_rules.element_rule_text())
+    root_handlers=list(logging.getLogger().handlers);root_level=logging.getLogger().level
+    server=MCPServer("LOYA NG",log_level=SDK_LOG_LEVEL,instructions="Tools for creating and managing notes, commands, targets and penetration-test reports (reports, their sections and findings, the Findings Library and captured evidence) in LOYA NG. Terminal tools may also be available; they are off unless the operator has granted them, and terminal_run only queues a command for human approval rather than executing it.\n\n"+_element_rules.element_rule_text())
+    _restore_root_logging(root_handlers,root_level)
     notes_api=_api.NotesAPI()
     commands_api=_api.CommandsAPI()
     targets_api=_api.TargetsAPI()

@@ -195,6 +195,24 @@ async def _run_with_cancel_watch(awaitable,context,call_id):
         finally:finished.set()
     if "error" in outcome:raise outcome["error"]
     return outcome["value"]
+MAX_CALLS_PER_CLIENT=8
+MAX_SESSIONS=256
+SESSION_IDLE_TIMEOUT=1800
+_calls_in_flight={}
+_calls_lock=threading.Lock()
+def _claim_call_slot(client_key):
+    with _calls_lock:
+        running=_calls_in_flight.get(client_key,0)
+        if running>=MAX_CALLS_PER_CLIENT:return False
+        _calls_in_flight[client_key]=running+1
+        return True
+def _release_call_slot(client_key):
+    with _calls_lock:
+        left=_calls_in_flight.get(client_key,0)-1
+        if left>0:_calls_in_flight[client_key]=left
+        else:_calls_in_flight.pop(client_key,None)
+def calls_in_flight():
+    with _calls_lock:return dict(_calls_in_flight)
 def install_client_context(server):
     """Wrap server.call_tool so the tool (and the worker thread it runs on) knows which client called it, and so results
     sent to external agents pass through the secret redactor."""
@@ -207,6 +225,10 @@ def install_client_context(server):
             client=json.loads(raw) if raw else None
         except Exception:
             client=None
+        client_key=str((client or {}).get("id") or EXTERNAL_CLIENT["id"])
+        if not _claim_call_slot(client_key):
+            from mcp.server.mcpserver.exceptions import ToolError
+            raise ToolError(f"Too many tool calls at once from this client (at most {MAX_CALLS_PER_CLIENT}). Wait for one to finish, then try again.")
         tok=_ai_svc.set_client(client)
         call_id=uuid.uuid4().hex
         call_token=_ai_svc.set_call(call_id)
@@ -215,6 +237,7 @@ def install_client_context(server):
         finally:
             _ai_svc.reset_call(call_token,call_id)
             _ai_svc.reset_client(tok)
+            _release_call_slot(client_key)
         if client and _wants_redaction(client):
             try:
                 from Cores.Services import ext_agents_service as _ext
@@ -302,7 +325,7 @@ def passthrough_expected_errors(server):
 def build_app(port=None):
     from Cores.Bridge import mcp_server as _mcp_server
     server=install_client_context(passthrough_expected_errors(_mcp_server.build_server()))
-    return AuthGuard(server.streamable_http_app(host="127.0.0.1"))
+    return AuthGuard(server.streamable_http_app(host="127.0.0.1",max_sessions=MAX_SESSIONS,session_idle_timeout=SESSION_IDLE_TIMEOUT))
 def _build_uvicorn(port):
     import uvicorn
     return uvicorn.Server(uvicorn.Config(build_app(port),host="127.0.0.1",port=port,log_level="warning",lifespan="on"))
