@@ -16,6 +16,8 @@ Logs/
 Backups/
 Cores/Update/OldVersions/
 Cores/Update/state.json
+Runtime/
+Assets/pg/
 # Retired local modules
 Cores/LOYA_Chat/
 # Temporary files
