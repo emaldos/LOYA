@@ -224,8 +224,6 @@ def _security_state(settings_data):
     return bool(sec.get("enc_enabled",False)),str(sec.get("enc_salt","") or "").strip(),ver
 def _check_database(report,after_security,settings_data):
     from Cores import db_driver as _drv
-    from Cores import pg_runtime as _pg_runtime
-    if _pg_runtime.health_into(report):return
     dbp=db_path()
     enc_path=dbp+".enc"
     enc_enabled,enc_salt,enc_version=_security_state(settings_data)

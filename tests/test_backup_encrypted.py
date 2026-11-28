@@ -11,7 +11,7 @@ from unittest import mock
 
 from _isolate import IsolatedData
 from Cores import backup_password as bp
-from Cores import common_db, crypto_store, doc_store, loyabak
+from Cores import common_db, crypto_store, loyabak
 from Cores.Update import backup_restore as br
 from Cores.Services import security_service as sec
 from Cores.Services import settings_service as ss
@@ -201,7 +201,8 @@ class LegacyPlainZipTests(Case):
         ok, msg = br.restore_data_backup(zp, mode="merge")
         self.assertTrue(ok, msg)
         self.assertIn(br.LEGACY_PLAIN_WARNING, msg)
-        self.assertEqual({"web": "#ff0000"}, doc_store.read_json(os.path.join(self.dir, "tag_colors.json")))
+        with open(os.path.join(self.dir, "tag_colors.json"), encoding="utf-8") as f:
+            self.assertEqual({"web": "#ff0000"}, json.load(f))
 
 
 if __name__ == "__main__":

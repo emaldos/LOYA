@@ -122,6 +122,5 @@ Vulnerability rows stream to disk in batches of 500, so a large CVE corpus does 
 - **A record is missing from the package**: check the issues in `validation/issues.jsonl`. Common reasons are `records_not_approved`, `license_excluded`, a profile skip such as `missing_expected_answer`, or `benchmark_rows_removed`.
 - **"Choose the output folder for the dataset package again"**: the folder must be picked in this session (or be the stored folder of a profile).
 - **A leftover staging folder** (`Data/.loya_backup_ai_export_*`) from a crash is removed the next time LOYA starts.
-- AI Futures reads the SQLite database. The PostgreSQL storage engine is not supported by the AI Futures readers yet.
 ## Example
 `Docs/examples/ai-futures-example/example-lab-v1.0.0/` is a complete package built by the real export service from fake example data: two notes, a command, two finding templates (one rejected in review), a report with a section, a finding and evidence, a linear chain, a fake CVE, one target element, one note quarantined for an unclear token, and two approved drafts from a mock provider. Its files are explained in [AI-DATASET-SCHEMAS.md](AI-DATASET-SCHEMAS.md#example-package).
