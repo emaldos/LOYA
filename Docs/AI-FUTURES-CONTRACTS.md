@@ -205,7 +205,7 @@ One export runs at a time in a daemon thread. `start` checks the settings, the P
 ### Bridge methods (`aiFutures.*`)
 | Method | Returns |
 |---|---|
-| `catalog()` | `sources` (key, classification, opt_in, reason, record_types, origin, licenses, children), `profiles` (id, label, folder, formats, optional_formats with `available`, record_types, needs_expected_answers, installed, frameworks), `output_modes`, `cve_scopes`, `licenses`, `defaults`, `limit_bounds`, `encryption_at_rest` |
+| `catalog()` | `sources` (key, classification, opt_in, reason, record_types, origin, licenses, children), `profiles` (id, label, folder, formats, optional_formats with `available`, record_types, needs_expected_answers, installed, frameworks), `output_modes`, `cve_scopes`, `licenses`, `defaults`, `limit_bounds`, `encryption_at_rest`, and through the bridge only `excluded` (key, reason of every excluded source, added in S36 for the settings page) |
 | `validate(settings)` | `valid`, `errors`, `warnings`, `needs_pin`, `needs_password`, `settings` (normalized, without the folder), `package_name` |
 | `preview(settings, sample_size)` | `sampled`, `truncated`, `decisions`, `statuses`, `reasons`, `estimates` per source, `records` (id, record_type, source_key, review_status, decision, reasons, profiles, and for accepted records only a sanitized `title` and `excerpt`), `profiles` |
 | `review_queue(settings, limit, offset, status)` | `items` (record views plus `stale`), `total`, `offset`, `limit`, `truncated`, `dataset_key` |
