@@ -1,0 +1,79 @@
+<div class="aifp" id="aifpApp">
+<p class="set-info">A saved export profile keeps these settings with its own review scope and its own pseudonym key, so repeated exports keep the same record ids, pseudonyms and splits, and an incremental export lists what was added, changed and deleted since its base version.</p>
+<p class="set-info">Save the profile before you review: approvals belong to the review scope of one profile, so records approved for another scope need approval again.</p>
+<div class="set-row">
+<label class="aif-label" for="aifpNewName">Profile name</label><input type="text" class="set-input" id="aifpNewName" maxlength="80" autocomplete="off" aria-describedby="aifpNewNameHint">
+<button type="button" class="set-btn primary" id="aifpCreateBtn"><i class="icon icon-save" aria-hidden="true"></i><span>Save current settings as a profile</span></button>
+<button type="button" class="set-btn" id="aifpRefreshBtn"><i class="icon icon-refresh" aria-hidden="true"></i><span>Refresh</span></button>
+</div>
+<span class="aif-hint" id="aifpNewNameHint">1 to 80 characters, unique. The settings below are stored without the PIN or password.</span>
+<div class="aif-status" id="aifpStatus" role="status" aria-live="polite"></div>
+<div class="aif-table-wrap" id="aifpList"></div>
+<div class="aifp-active hidden" id="aifpActive" role="region" aria-labelledby="aifpActiveTitle">
+<div class="aif-subtitle" id="aifpActiveTitle">Profile in use</div>
+<div class="aif-line" id="aifpActiveText"></div>
+<div class="aifp-warnings" id="aifpActiveWarnings"></div>
+<div class="set-row">
+<button type="button" class="set-btn primary" id="aifpSaveBtn"><i class="icon icon-save" aria-hidden="true"></i><span>Save changes to this profile</span></button>
+<button type="button" class="set-btn" id="aifpExportBtn"><i class="icon icon-play" aria-hidden="true"></i><span>Export from this profile...</span></button>
+<button type="button" class="set-btn" id="aifpRenameBtn"><i class="icon icon-edit" aria-hidden="true"></i><span>Rename</span></button>
+<button type="button" class="set-btn danger" id="aifpDeleteBtn"><i class="icon icon-trash" aria-hidden="true"></i><span>Delete</span></button>
+<button type="button" class="set-btn" id="aifpDetachBtn"><span>Stop using this profile</span></button>
+</div>
+<div class="set-row hidden" id="aifpRenameRow">
+<label class="aif-label" for="aifpRenameInput">New name</label><input type="text" class="set-input" id="aifpRenameInput" maxlength="80" autocomplete="off">
+<button type="button" class="set-btn primary" id="aifpRenameSaveBtn">Save name</button>
+<button type="button" class="set-btn" id="aifpRenameCancelBtn">Cancel</button>
+</div>
+</div>
+<fieldset class="aif-fieldset hidden" id="aifpExportBox" aria-describedby="aifpExportMsg">
+<legend class="aif-legend" id="aifpExportTitle">Export from a profile</legend>
+<p class="set-info" id="aifpExportIntro"></p>
+<div class="aif-grid">
+<div class="aif-field"><label class="aif-label" for="aifpVersion">New dataset version</label><input type="text" class="set-input" id="aifpVersion" maxlength="32" autocomplete="off" aria-describedby="aifpVersionHint"><span class="aif-hint" id="aifpVersionHint">Suggested from the history. Leave it empty to take the next free version.</span></div>
+<div class="aif-field"><label class="aif-label" for="aifpBase">Base version</label><select class="set-select" id="aifpBase" aria-describedby="aifpBaseHint"></select><span class="aif-hint" id="aifpBaseHint">Records are compared with this finished export.</span></div>
+</div>
+<div class="aif-modes" role="radiogroup" aria-label="Kind of export">
+<label class="aif-mode"><input type="radio" name="aifpKind" value="incremental" id="aifpKindIncremental"><span class="aif-mode-text"><strong>Incremental</strong><span>Keeps ids and splits of the base version and lists added, changed, unchanged and deleted records.</span></span></label>
+<label class="aif-mode"><input type="radio" name="aifpKind" value="full" id="aifpKindFull"><span class="aif-mode-text"><strong>Full</strong><span>A new export with no base version. Stored splits are still kept.</span></span></label>
+</div>
+<div class="aif-modes" role="radiogroup" aria-label="Write the package as">
+<label class="aif-mode"><input type="radio" name="aifpMode" value="folder"><span class="aif-mode-text"><strong>Folder</strong><span>Readable files. Not encrypted.</span></span></label>
+<label class="aif-mode"><input type="radio" name="aifpMode" value="zip"><span class="aif-mode-text"><strong>ZIP file</strong><span>A ZIP is not encrypted.</span></span></label>
+<label class="aif-mode"><input type="radio" name="aifpMode" value="encrypted"><span class="aif-mode-text"><strong>Encrypted package (.loyaai)</strong><span>Opened only with the password you set here.</span></span></label>
+</div>
+<div class="set-row"><button type="button" class="set-btn" id="aifpPickFolderBtn"><i class="icon icon-folder" aria-hidden="true"></i><span>Choose another folder...</span></button><span class="aif-folder" id="aifpFolderName" aria-live="polite"></span></div>
+<div class="aif-secret hidden" id="aifpPinRow">
+<div class="aif-field"><label class="aif-label" for="aifpPin">PIN</label><input type="password" class="set-input" id="aifpPin" autocomplete="off" aria-describedby="aifpPinHint"></div>
+<p class="set-info" id="aifpPinHint">Encryption at rest is on, so a readable copy needs your PIN now. It is checked and audited, and never stored.</p>
+</div>
+<div class="aif-secret hidden" id="aifpPasswordRow">
+<div class="aif-grid">
+<div class="aif-field"><label class="aif-label" for="aifpPassword">Package password</label><input type="password" class="set-input" id="aifpPassword" autocomplete="new-password" aria-describedby="aifpPasswordHint"></div>
+<div class="aif-field"><label class="aif-label" for="aifpPasswordConfirm">Confirm password</label><input type="password" class="set-input" id="aifpPasswordConfirm" autocomplete="new-password"></div>
+</div>
+<p class="set-info" id="aifpPasswordHint">At least 8 characters. LOYA does not keep it.</p>
+</div>
+<div class="aif-field-msg" id="aifpExportMsg" role="status" aria-live="polite"></div>
+<div class="set-row">
+<button type="button" class="set-btn primary" id="aifpExportStartBtn"><i class="icon icon-play" aria-hidden="true"></i><span>Start export</span></button>
+<button type="button" class="set-btn" id="aifpExportCloseBtn">Close</button>
+</div>
+</fieldset>
+<div class="aif-subtitle" id="aifhTitle">Export history</div>
+<div class="set-row">
+<label class="aif-label" for="aifhDataset">Dataset</label><select class="set-select" id="aifhDataset"></select>
+<label class="aif-label" for="aifhState">State</label><select class="set-select" id="aifhState"><option value="">Every state</option><option value="done">Finished</option><option value="cancelled">Cancelled</option><option value="locked">Stopped by the app lock</option><option value="failed">Failed</option></select>
+<button type="button" class="set-btn" id="aifhRefreshBtn"><i class="icon icon-refresh" aria-hidden="true"></i><span>Load history</span></button>
+</div>
+<div class="aif-status" id="aifhStatus" role="status" aria-live="polite"></div>
+<div class="aif-table-wrap" id="aifhList" aria-labelledby="aifhTitle"></div>
+<div class="set-row">
+<button type="button" class="set-btn" id="aifhPrevBtn" disabled>Previous page</button>
+<span class="aif-page" id="aifhPage"></span>
+<button type="button" class="set-btn" id="aifhNextBtn" disabled>Next page</button>
+<span class="set-row-divider" aria-hidden="true"></span>
+<button type="button" class="set-btn danger" id="aifhForgetDatasetBtn" disabled>Forget the whole history of this dataset</button>
+</div>
+<div class="aif-result" id="aifhResult" tabindex="-1"></div>
+</div>
