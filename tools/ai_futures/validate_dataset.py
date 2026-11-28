@@ -33,6 +33,7 @@ PROFILE_IDS=tuple(PROFILE_FOLDERS)
 RECORD_SCHEMA_VERSION="1.0"
 RECORD_TYPES=("note","note_revision","note_template","command","command_revision","quick_space_item","finding","finding_template","report","report_section","report_template","report_revision","evidence","evidence_asset","attachment_derivative","cve","attack_technique","target_element","target_observation","chain","ai_chat","generated_example")
 RECORD_REQUIRED_FIELDS=("schema_version","id","record_type","title","content","content_format","source","review_status","content_hash")
+RECORD_MARKER_FIELDS=("schema_version","record_type","review_status")
 HASH_FIELDS=("record_type","entity_id","title","content","content_format","category_path","tags","platform","technology","references","relationships","observations","interpretation","severity","confidence","assessment","scores","attributes")
 UNORDERED_HASH_FIELDS=("references","relationships")
 RECORD_ID_PATTERN=r"^[a-z_]+:[0-9a-f]{24}$"
@@ -232,7 +233,7 @@ def content_hash(record):
         if name in UNORDERED_HASH_FIELDS:value=sorted(value,key=canonical_json)
         view[name]=value
     return "sha256:"+hashlib.sha256(canonical_json(view).encode("utf-8")).hexdigest()
-def looks_like_record(row):return isinstance(row,dict) and "record_type" in row and "schema_version" in row
+def looks_like_record(row):return isinstance(row,dict) and all(name in row for name in RECORD_MARKER_FIELDS)
 def schema_type_matches(value,expected):
     if expected=="null":return value is None
     if expected=="boolean":return isinstance(value,bool)
@@ -310,7 +311,7 @@ def safe_schema_errors(instance,schema):
     try:return schema_errors(instance,schema)
     except (ValueError,KeyError,TypeError,IndexError,RecursionError,re.error):return ["$: the schema cannot be applied"]
 def profile_shape_errors(profile_id,row,name,split):
-    if split not in SPLITS or not name.endswith(".jsonl"):return []
+    if split not in SPLITS or not name.endswith(".jsonl") or name.count("/")!=PROFILE_FOLDERS.get(profile_id,"").count("/")+1:return []
     if profile_id=="sft":
         messages=row.get("messages")
         if not isinstance(messages,list) or not messages:return ["$.messages: a conversation needs a list of messages"]

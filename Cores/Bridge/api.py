@@ -2087,6 +2087,7 @@ from Cores.Bridge.flows_api import FlowsAPI
 from Cores.Bridge.chain_history_api import ChainHistoryAPI
 from Cores.Bridge.loot_api import LootAPI
 from Cores.Bridge.archive_api import ArchiveAPI
+from Cores.Bridge.ai_futures_api import AiFuturesAPI
 class Api:
     def __init__(self):
         self.window=WindowAPI()
@@ -2120,6 +2121,7 @@ class Api:
         self.chainHistory=ChainHistoryAPI()
         self.loot=LootAPI()
         self.archive=ArchiveAPI()
+        self.aiFutures=AiFuturesAPI()
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
         threading.Thread(target=_notes_svc.sweep_stale_attachment_copies,daemon=True,name="loya-att-sweep").start()
@@ -2138,6 +2140,7 @@ class Api:
         self.flows.bind(window)
         self.chainHistory.bind(window)
         self.loot.bind(window)
+        self.aiFutures.bind(window)
     def ping(self):
         return {"pong":True,"ts":time.time()}
 def _default_size(screen_w,screen_h):

@@ -1,4 +1,4 @@
-import os,json,base64,hashlib,hmac,re,math,time,calendar,threading
+import os,json,base64,hashlib,hmac,re,math,sys,time,calendar,threading
 from datetime import datetime,timezone,timedelta
 from Cores import common_db as _common_db
 from Cores import settings_lock as _settings_lock
@@ -298,6 +298,7 @@ def lock_now(reason="manual"):
     _common_db.set_locked(True)
     _pause_mcp()
     _suspend_agents()
+    _stop_ai_futures()
     _forget_session()
     try:
         from Cores.Services import notes_service as _notes_svc
@@ -305,6 +306,11 @@ def lock_now(reason="manual"):
     except Exception:pass
     log_audit_event("lock",reason,True)
     return True
+def _stop_ai_futures():
+    module=sys.modules.get("Cores.Services.ai_futures.jobs")
+    if module is None:return
+    try:module.on_app_lock()
+    except Exception:pass
 def _forget_session():
     global _SESSION_OK
     _SESSION_OK=False
