@@ -814,7 +814,10 @@ def _job_row(row):
     job=dict(zip(_JOB_COLUMNS.split(","),row))
     job["detached"]=bool(job.pop("runner_pid",None))
     job["kept"]=job["job_key"] in _kept_jobs
+    job["needs_secret"]=_REDACTION in str(job.get("command") or "")
     return job
+def stored_job_command(command):
+    return redact_secrets(str(command or ""))[0]
 def _job_label(command):
     text=str(command or "").strip()
     if not text:return "command"
@@ -826,7 +829,7 @@ def start_job(job_key,session_id,command,source="terminal"):
     con=_job_con()
     try:
         if _is_tab_session(session_id):con.execute("UPDATE TerminalJobs SET state='superseded',ended_at=? WHERE session_id=? AND job_key<>? AND state IN ('running','pending')",(_job_now(),str(session_id),key))
-        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos) VALUES(?,?,?,?,?,'running',NULL,?,NULL,NULL,0,NULL,NULL)",(key,str(session_id or ""),_job_label(command),str(command or ""),str(source or "terminal"),_job_now()))
+        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos) VALUES(?,?,?,?,?,'running',NULL,?,NULL,NULL,0,NULL,NULL)",(key,str(session_id or ""),_job_label(stored_job_command(command)),stored_job_command(command),str(source or "terminal"),_job_now()))
         con.commit()
     finally:
         con.close()
@@ -1215,7 +1218,7 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch"):
 def _set_job_label(job_key,label):
     con=_job_con()
     try:
-        con.execute("UPDATE TerminalJobs SET label=? WHERE job_key=?",(str(label)[:80],str(job_key)))
+        con.execute("UPDATE TerminalJobs SET label=? WHERE job_key=?",(stored_job_command(label)[:80],str(job_key)))
         con.commit()
     finally:
         con.close()
@@ -1266,7 +1269,7 @@ def _chain_insert(chain_id,position,item,shell_id,source,chain_name=""):
     now=_job_now()
     con=_job_con()
     try:
-        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name) VALUES(?,?,?,?,?,?,NULL,?,?,NULL,0,?,?,?,?)",(item["job_key"],"chain:"+shell_id,item["label"] or _job_label(item["command"]),item["command"],source,state,now,now if reason else None,chain_id,position,reason,str(chain_name or "")[:120] or None))
+        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name) VALUES(?,?,?,?,?,?,NULL,?,?,NULL,0,?,?,?,?)",(item["job_key"],"chain:"+shell_id,stored_job_command(item["label"]) or _job_label(stored_job_command(item["command"])),stored_job_command(item["command"]),source,state,now,now if reason else None,chain_id,position,reason,str(chain_name or "")[:120] or None))
         con.commit()
     finally:
         con.close()
@@ -1583,10 +1586,10 @@ _SECRET_PATTERNS=[
     (re.compile(r"((?<![\w-])-{1,2}hashes[ =]+)(\S+)",re.I),"ntlm hashes"),
     (re.compile(r"((?:api[_-]?key|apikey|token|secret|access[_-]?key|client[_-]?secret|password|passwd|passphrase)\s*[:=]\s*)(\S+)",re.I),"credential"),
     (re.compile(r"(Authorization:\s*(?:Bearer|Basic)\s+)(\S+)",re.I),"authorization header"),
-    (re.compile(r"(-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----)"),"private key"),
+    (re.compile(r"(-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----)(?:[^-]|-(?!----)){0,65536}?(-----END [A-Z ]{0,40}PRIVATE KEY-----)"),"private key"),
     # Any scheme with user:password@ (https://u:p@host, ftp://, smb://, mysql://...), and impacket's domain/user:password@host.
-    (re.compile(r"(\b[a-z][a-z0-9+.-]{1,20}://[^:@/\s]+:)([^@\s]+)(@)",re.I),"connection string"),
-    (re.compile(r"((?<![\w/:.-])[\w.-]{1,64}/[\w.$-]{1,64}:)([^@\s]+)(@[\w.-])"),"connection string"),
+    (re.compile(r"(\b[a-z][a-z0-9+.-]{1,20}://[^:@/\s]{1,256}:)([^@\s]{1,256})(@)",re.I),"connection string"),
+    (re.compile(r"((?<![\w/:.-])[\w.-]{1,64}/[\w.$-]{1,64}:)([^@\s]{1,256})(@[\w.-])"),"connection string"),
     (re.compile(r"(\bAWS_SECRET_ACCESS_KEY\s*=\s*)(\S+)",re.I),"aws secret"),
     (re.compile(r"(:\s*)(\$[0-9a-z]\$[^\s:]{10,})",re.I),"password hash"),
 ]
