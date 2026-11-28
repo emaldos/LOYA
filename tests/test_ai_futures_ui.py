@@ -108,3 +108,74 @@ class PayloadTests(IsolatedCase):
             self.assertEqual("acme-web-v1.2.0.loyaai",encrypted["package_name"])
             self.assertEqual(["CVE-2024-1234","CVE-2023-4567"],encrypted["settings"]["options"]["cve_ids"])
         finally:shutil.rmtree(folder,ignore_errors=True)
+PROFILE_SCRIPT=os.path.join(ROOT,"tests","fixtures","ai_futures","ui_profile_payloads.js")
+class ProfilePayloadTests(IsolatedCase):
+    def tearDown(self):
+        from Cores.Services.ai_futures import history,incremental,jobs
+        for job in list(jobs.MANAGER.jobs.values()):
+            if job.thread is not None:job.thread.join(60)
+        jobs.MANAGER.jobs.clear();incremental._trackers.clear();history.forget_unsaved()
+        super().tearDown()
+    @unittest.skipUnless(shutil.which("node"),"needs node")
+    def test_profile_and_history_payloads_work_against_the_real_bridge(self):
+        from unittest import mock
+        from Cores.Bridge import api as bridge_api
+        from Cores.Bridge.ai_futures_api import AiFuturesAPI
+        from Cores.Services.ai_futures import jobs,saved_profiles
+        with common_db.connection() as connection:connection.execute("INSERT INTO Notes(id,note_name,group_name,tags,content,created_at,updated_at) VALUES(1,'SMB signing','AD','smb','<p>Signing stops NTLM relay.</p>',NULL,NULL)")
+        folder=os.path.realpath(tempfile.mkdtemp(prefix="loya_test_ui_"))
+        patches=[mock.patch.object(saved_profiles,"keyring_module",lambda:None),mock.patch.object(bridge_api,"_folder_dialog",lambda window:folder)]
+        for patcher in patches:patcher.start()
+        try:
+            bridge=AiFuturesAPI()
+            catalog_path=os.path.join(folder,"catalog.json")
+            with open(catalog_path,"w",encoding="utf-8") as handle:json.dump(bridge.catalog(),handle)
+            completed=subprocess.run(["node",PROFILE_SCRIPT,catalog_path,folder],capture_output=True,text=True,encoding="utf-8",timeout=120,cwd=ROOT)
+            self.assertEqual(0,completed.returncode,completed.stderr)
+            os.remove(catalog_path)
+            self.assertEqual(folder,bridge.pick_output_folder()["path"])
+            raw=json.loads(completed.stdout)
+            self.assertEqual("aiFutures.profile_save",raw["create"]["method"])
+            created=bridge.profile_save(*raw["create"]["args"])
+            uid=created["id"]
+            payloads=json.loads(json.dumps(raw).replace("0000000000000000",uid))
+            self.assertEqual(("UI test profile","profile-"+uid,folder,True),(created["name"],created["dataset_key"],created["settings"]["output"]["folder"],created["valid"]))
+            self.assertFalse(created["pseudonyms_stable"])
+            saved=bridge.profile_save(*payloads["save"]["args"])
+            self.assertEqual(folder,saved["settings"]["output"]["folder"])
+            self.assertEqual(1,service.approve_source(saved["settings"],"db:Notes")["approved"])
+            for name in ("effectiveFull","effectiveIncremental"):
+                checked=service.validate_config(payloads[name])
+                self.assertTrue(checked["valid"],checked["errors"])
+                self.assertEqual("profile-"+uid,checked["settings"]["dataset_key"])
+            def run(method,arguments):
+                poll=getattr(bridge,method)(*arguments)
+                return jobs.wait(poll["job_id"],120)
+            first=run("start_from_profile",payloads["fullStart"]["args"])
+            self.assertEqual("done",first["state"],first.get("message"))
+            self.assertEqual(("1.0.0",None),(first["result"]["dataset_version"],first["result"]["changes"]))
+            self.assertEqual(["1.0.0"],[item["dataset_version"] for item in bridge.history_list(*payloads["history"]["args"])["items"]])
+            second=run("start_from_profile",payloads["incrementalStart"]["args"])
+            self.assertEqual("done",second["state"],second.get("message"))
+            self.assertEqual({"base_version":"1.0.0","added":0,"changed":0,"unchanged":1,"deleted":0},second["result"]["changes"])
+            self.assertEqual(("1.1.0","zip"),(second["result"]["dataset_version"],second["result"]["mode"]))
+            repeat_arguments=[first["job_id"]]+payloads["repeat"]["args"][1:]
+            third=run("history_repeat",repeat_arguments)
+            self.assertEqual(("done","1.1.1",None),(third["state"],third["result"]["dataset_version"],third["result"]["changes"]))
+            listed=bridge.history_list(*payloads["historyAll"]["args"])
+            self.assertEqual(["1.1.1","1.1.0","1.0.0"],[item["dataset_version"] for item in listed["items"]])
+            self.assertEqual({"added":0,"changed":0,"unchanged":1,"deleted":0,"base_version":"1.0.0"},listed["items"][1]["changes"])
+            summary=bridge.profiles_list()["profiles"][0]
+            self.assertEqual(("1.1.2","1.1.1"),(summary["next_version"],summary["next_base_version"]))
+            report=bridge.validate_package(listed["items"][1]["output_path"])
+            self.assertTrue(report["valid"],report)
+            forget_arguments=[first["job_id"],None]
+            self.assertEqual(payloads["forget"]["args"][1:],forget_arguments[1:])
+            self.assertEqual({"forgotten":1,"split_assignments":0},bridge.history_forget(*forget_arguments))
+            self.assertEqual(2,bridge.history_forget(*payloads["forgetDataset"]["args"])["forgotten"])
+            removed=bridge.profile_delete(*payloads["remove"]["args"])
+            self.assertTrue(removed["deleted"]);self.assertEqual(1,removed["reviews_forgotten"])
+            self.assertEqual([],bridge.profiles_list()["profiles"])
+        finally:
+            for patcher in patches:patcher.stop()
+            shutil.rmtree(folder,ignore_errors=True)
