@@ -602,6 +602,8 @@ def fall_back(reason,message,log):
     from Cores import common_db,db_dialect
     common_db.set_engine_override(db_dialect.SQLITE)
     text=(message.rstrip(".")+". "+FALLBACK_SUFFIX) if reason!="sqlite_once" else message
+    moved=migration_fallback_note()
+    if moved:text=text+" "+moved
     with _LOCK:
         _STATE["fallback"]=text
         _STATE["reason"]=reason
@@ -625,13 +627,41 @@ def start_for_app(log=None,runtime=None):
             try:current.stop()
             except Exception:pass
             return fall_back("start_failed","The PostgreSQL server did not start ("+type(error).__name__+": "+str(error)[:200]+")",log)
-        _STATE.update(runtime=current,fallback="",reason="")
-        common_db.set_postgres_dsn_provider(current.conninfo)
-        if not _STATE["exit_hook"]:
-            atexit.register(stop_for_app)
-            _STATE["exit_hook"]=True
+        register_runtime(current)
         log("[+]","PostgreSQL %s started on %s"%(current.version,current.endpoint_text()))
         return {"engine":db_dialect.POSTGRES,"started":True,"reason":"","fallback":""}
+def migration_fallback_note():
+    try:
+        from Cores import pg_migration
+        return pg_migration.fallback_note()
+    except Exception:
+        return ""
+def register_runtime(current):
+    from Cores import common_db
+    _STATE.update(runtime=current,fallback="",reason="")
+    common_db.set_postgres_dsn_provider(current.conninfo)
+    if not _STATE["exit_hook"]:
+        atexit.register(stop_for_app)
+        _STATE["exit_hook"]=True
+def ensure_server(log=None,runtime=None):
+    from Cores import db_dialect
+    log=log or (lambda tag,message:None)
+    with _LOCK:
+        current=_STATE["runtime"]
+        if current is not None and current.is_running():return current
+        if not db_dialect.psycopg_available():raise RuntimeUnavailable("driver",MESSAGES["driver"])
+        current=runtime or PgRuntime(log=lambda message:log("[*]",message))
+        try:
+            current.start()
+        except RuntimeUnavailable:
+            raise
+        except Exception as error:
+            try:current.stop()
+            except Exception:pass
+            raise RuntimeUnavailable("start_failed","The PostgreSQL server did not start ("+type(error).__name__+": "+str(error)[:200]+")") from error
+        register_runtime(current)
+        log("[+]","PostgreSQL %s started on %s for the move"%(current.version,current.endpoint_text()))
+        return current
 def stop_for_app(log=None):
     with _LOCK:
         current=_STATE["runtime"]
@@ -765,7 +795,7 @@ def driver_plan(document=None):
     document=settings_document() if document is None else document
     storage=storage_settings(document)
     section=storage.get("pg") if isinstance(storage.get("pg"),dict) else {}
-    if not postgres_engine_configured(document):return {"wanted":False,"consent":False,"packages":[]}
+    if not postgres_engine_configured(document) and section.get("driver_consent") is not True:return {"wanted":False,"consent":False,"packages":[]}
     try:
         from Cores import db_dialect
         packages=db_dialect.postgres_requirements()

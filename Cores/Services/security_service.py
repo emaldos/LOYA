@@ -694,6 +694,9 @@ def set_encryption(enabled,pin=None,new_pin=None):
     from Cores import storage_migration as _mig
     from Cores import db_driver as _drv
     if enabled:
+        from Cores import pg_migration as _pg_move
+        blocked=_pg_move.encryption_block_message()
+        if blocked:return False,blocked
         if not _HAS_CRYPTO:return False,"cryptography is not installed."
         if not _drv.has_sqlcipher():return False,"sqlcipher3 is not installed, so the database cannot be encrypted."
         if _enc_v2(cfg) and _drv.file_kind(_db_path())!="plain":return True,"Encryption is already on."
