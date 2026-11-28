@@ -133,7 +133,13 @@ SEARCH_VECTORS={
 SEARCH_INDEXES=tuple("CREATE INDEX IF NOT EXISTS idx_%s_search ON %s USING GIN((%s))"%(table.lower(),table,vector) for table,vector in SEARCH_VECTORS.items())
 POSTGRES_ONLY_COLUMNS={"NoteTargets":("position",)}
 Step=namedtuple("Step","version name statements")
-STEPS=(Step(30,"baseline_schema_30",APPLICATION_TABLES+STORE_TABLES+SEARCH_INDEXES),)
+AI_EXPORT_STEPS=(
+    Step(23,"ai_export_history",("CREATE TABLE IF NOT EXISTS AiExportHistory(id "+IDENTITY+",export_id TEXT NOT NULL UNIQUE,profile_uid TEXT NOT NULL DEFAULT '',dataset_key TEXT NOT NULL,dataset_name TEXT NOT NULL DEFAULT '',dataset_version TEXT NOT NULL,base_version TEXT,profiles TEXT NOT NULL DEFAULT '[]',settings TEXT NOT NULL DEFAULT '{}',state TEXT NOT NULL,counts TEXT NOT NULL DEFAULT '{}',changes TEXT NOT NULL DEFAULT '{}',manifest_sha256 TEXT NOT NULL DEFAULT '',output_name TEXT NOT NULL DEFAULT '',output_path TEXT NOT NULL DEFAULT '',output_mode TEXT NOT NULL DEFAULT '',encrypted INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',started_at TEXT,finished_at TEXT)","CREATE INDEX IF NOT EXISTS idx_ai_export_history_dataset ON AiExportHistory(dataset_key,state,id)")),
+    Step(24,"ai_export_profiles",("CREATE TABLE IF NOT EXISTS AiExportProfiles(id "+IDENTITY+",uid TEXT NOT NULL UNIQUE,name TEXT NOT NULL,dataset_key TEXT NOT NULL UNIQUE,config TEXT NOT NULL,key_store TEXT NOT NULL DEFAULT '',key_created_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",)),
+    Step(25,"ai_split_assignments",("CREATE TABLE IF NOT EXISTS AiSplitAssignments(dataset_key TEXT NOT NULL,group_key TEXT NOT NULL,split TEXT NOT NULL,assigned_at TEXT NOT NULL,PRIMARY KEY(dataset_key,group_key))",)),
+    Step(26,"ai_export_records",("CREATE TABLE IF NOT EXISTS AiExportRecords(export_id TEXT NOT NULL,record_id TEXT NOT NULL,content_hash TEXT NOT NULL,split TEXT NOT NULL DEFAULT '',PRIMARY KEY(export_id,record_id))",)),
+)
+STEPS=AI_EXPORT_STEPS+(Step(30,"baseline_schema_30",APPLICATION_TABLES+STORE_TABLES+SEARCH_INDEXES),)
 _READY=set()
 _READY_LOCK=threading.Lock()
 def step_checksum(step):
