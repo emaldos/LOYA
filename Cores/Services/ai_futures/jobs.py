@@ -13,6 +13,7 @@ FAILED="failed"
 ACTIVE_STATES=(STARTING,RUNNING,CANCELLING)
 FINISHED_STATES=(DONE,CANCELLED,LOCKED,FAILED)
 KEEP_FINISHED=5
+LOCK_LISTENERS=[]
 STAGE_SPANS={"read":(0,55),"classify":(0,55),"sanitize":(0,55),"review":(0,55),"convert":(55,70),"split":(70,75),"quality":(75,82),"write":(82,95),"finalize":(95,100)}
 MESSAGES={DONE:"The dataset package is ready.",CANCELLED:"The export was cancelled and its partial files were removed.",LOCKED:"LOYA was locked, so the export stopped and its partial files were removed.",FAILED:"The export failed and its partial files were removed."}
 class Job:
@@ -148,6 +149,9 @@ class JobManager:
             job.cancel_event.set()
             stopped+=1
         _service.forget_session_keys()
+        for callback in list(LOCK_LISTENERS):
+            try:callback()
+            except Exception:pass
         return stopped
     def wait(self,job_id=None,timeout=None):
         job=self._find(job_id)

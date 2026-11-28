@@ -1,4 +1,5 @@
-import os
+import os,re
+from Cores.Services.ai_futures import generation as _generation
 from Cores.Services.ai_futures import history as _history
 from Cores.Services.ai_futures import incremental as _incremental
 from Cores.Services.ai_futures import jobs as _jobs
@@ -6,6 +7,7 @@ from Cores.Services.ai_futures import saved_profiles as _saved_profiles
 from Cores.Services.ai_futures import registry as _registry
 from Cores.Services.ai_futures import service as _service
 PICKED_LIMIT=32
+DIGEST_PATTERN=re.compile(r"^[0-9a-f]{64}$")
 class AiFuturesAPI:
     def __init__(self):
         self._window=None
@@ -72,6 +74,14 @@ class AiFuturesAPI:
         if dataset_key:return _history.forget_dataset(dataset_key)
         raise ValueError("Choose the export or the dataset to forget.")
     def history_repeat(self,export_id,overrides=None,pin=None,password=None):return _incremental.repeat(export_id,self._overrides(overrides),pin=str(pin or "") or None,password=str(password or "") or None)
+    def drafting_status(self):return _generation.status()
+    def drafting_preview(self,config,record_ids,kind="sft",per_record=None):return _generation.preview(config,record_ids,kind,per_record)
+    def drafting_run(self,config,record_ids,kind,per_record,digest,consent=False):
+        digest=str(digest or "").strip().lower()
+        if not DIGEST_PATTERN.match(digest):raise ValueError("Review what will be sent first (Show what will be sent).")
+        return _generation.run(config,record_ids,kind,per_record,digest,consent is True)
+    def drafting_list(self,config):return _generation.list_drafts(config)
+    def drafting_discard(self,dataset_key,draft_ids=None):return _generation.discard(dataset_key,draft_ids)
     def poll(self,job_id=None):return _jobs.poll(job_id)
     def cancel(self,job_id=None):return _jobs.cancel(job_id)
     def pick_package(self,kind="folder"):

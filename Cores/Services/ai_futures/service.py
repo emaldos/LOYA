@@ -658,6 +658,17 @@ class ExportRun:
                     truncated=True;break
             self.adapter_skipped.update(skipped_counts(adapter))
             if truncated:break
+        for source in [] if truncated else EXTRA_RECORD_SOURCES:
+            for record in source(self.context) or ():
+                self.check()
+                key=_registry.decision((record.source or {}).get("key")).key
+                if wanted_ids is None and wanted_status is None and per_source[key]>=sample_size:continue
+                per_source[key]+=1
+                result,_key=self.process(record)
+                yield result,key
+                if time.monotonic()>deadline:
+                    truncated=True;break
+            if truncated:break
         self.truncated=truncated
 def validate_config(config):
     errors=[];warnings=[]
@@ -753,7 +764,7 @@ def approve_source(config,source_key,store=None):
     store=store or _review.ApprovalStore()
     settings,run=_inspection(config)
     try:
-        records=[result.record for result,key in run.inspect(0,time.monotonic()+PREVIEW_SECONDS*8,wanted_status="all") if result.decision==_contracts.ACCEPT and key==entry.key]
+        records=[result.record for result,key in run.inspect(0,time.monotonic()+PREVIEW_SECONDS*8,wanted_status="all") if result.decision==_contracts.ACCEPT and key==entry.key and (result.record.source or {}).get("origin")!=_models.ORIGIN_AI_DRAFT]
         if run.truncated:raise ValueError("This source is too large to approve in one step.")
         return {"approved":store.approve_source(settings["dataset_key"],entry.key,records),"source_key":entry.key}
     finally:run.wipe()

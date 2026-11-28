@@ -895,7 +895,7 @@ else if(data.aifFramework){const parts=data.aifFramework.split(":");aifToggleNes
 else if(data.aifField==="include_review")aifSetIncludeReview(form,el.checked,catalog)
 else if(data.aifField){if(el.type==="radio"&&!el.checked)return;aifSetField(form,data.aifField,el.type==="checkbox"?el.checked:el.value)}
 else return
-if(data.aifField==="dataset_key"){aifLoadCounts();aifState.review.selected=new Set()}
+if(data.aifField==="dataset_key"){aifLoadCounts();aifState.review.selected=new Set();aifScopeChanged()}
 aifChanged()
 }
 function aifOnInput(event){
@@ -962,11 +962,13 @@ aifState.form.output.folder=folder
 aifState.review.selected=new Set();aifState.review.offset=0;aifState.review.items=[];aifState.review.total=0
 aifRenderQueue()
 aifSetText("aifReviewStatus","Review scope "+(aifText(aifState.form.dataset_key).trim()||"adhoc")+". Load the queue to see its records.")
+aifScopeChanged()
 aifSyncValues()
 aifSync()
 aifScheduleValidate()
 aifLoadCounts()
 return true
 }
+function aifScopeChanged(){if(typeof document!=="undefined"&&typeof CustomEvent==="function")document.dispatchEvent(new CustomEvent("loya:ai-futures-scope",{detail:{dataset_key:aifText(aifState.form&&aifState.form.dataset_key).trim()||"adhoc"}}))}
 function aifSlot(name){return aifState.root?aifState.root.querySelector('[data-aif-slot="'+name+'"]'):null}
 if(typeof module!=="undefined"&&module.exports)module.exports={AIF_SETTINGS_KEYS,AIF_BRIDGE_METHODS,AIF_PURPOSES,AIF_FIELDS,AIF_POLL_MS,AIF_SOURCE_LABELS,aifEsc,aifSplitList,aifWholeOrText,aifRatio,aifPercentText,aifExpandProfiles,aifOrderSources,aifOrderProfiles,aifPurposeFor,aifDefaultForm,aifGetField,aifSetField,aifApplyPurpose,aifToggleProfile,aifToggleSource,aifSetIncludeReview,aifSelectEligible,aifToggleLicense,aifToggleNested,aifSettingsPayload,aifFormFromSettings,aifFieldFor,aifCheckForm,aifMergeProblems,aifProblemsByField,aifFirstInvalidField,aifValidationHtml,aifValidationLine,aifCall,aifCatalogCall,aifValidateCall,aifPreviewCall,aifReviewQueueCall,aifDecideCall,aifApproveSourceCall,aifReviewCountsCall,aifForgetCall,aifPickFolderCall,aifStartCall,aifPollCall,aifCancelCall,aifPickPackageCall,aifValidatePackageCall,aifNeedsPin,aifProgressInfo,aifPurposeListHtml,aifProfileListHtml,aifSourceListHtml,aifExcludedHtml,aifFormatListHtml,aifFrameworkListHtml,aifLicenseListHtml,aifPreviewSummaryHtml,aifPreviewRecordsHtml,aifReviewListHtml,aifQueueLine,aifPageInfo,aifDecideLine,aifCountsLine,aifCatalogLine,aifPackageReportHtml,aifChangesHtml,aifResultHtml}

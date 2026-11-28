@@ -171,7 +171,7 @@ eq("fragment ids are unique",ids.filter((id,index)=>ids.indexOf(id)!==index),[])
 check("fragment ids do not clash with the main page",ids.every((id)=>/^aif[ph]/.test(id)))
 check("fragment has no inline style or script",!/style=|<style|<script|on[a-z]+="/i.test(FRAGMENT))
 check("fragment uses only local icons",!/https?:|\/\//.test(FRAGMENT))
-;(FRAGMENT.match(/icon-([a-z-]+)/g)||[]).forEach((match)=>check("icon exists: "+match,fs.existsSync(path.join(ROOT,"Assets","icons",match.slice(5)+".svg"))))
+;(FRAGMENT.match(/icon-([a-z-]+)/g)||[]).forEach((match)=>check("icon exists: "+match,fs.existsSync(path.join(ROOT,"Assets","icons",match.slice(5)+".svg"))&&read("UI","css","components.css").includes("."+match+"{")))
 const controls=FRAGMENT.match(/<(input|select|textarea)\b[^>]*>/g)||[]
 const unlabelled=controls.filter((tag)=>{const id=(tag.match(/\sid="([^"]+)"/)||[])[1];if(/aria-label=/.test(tag))return false;if(id&&FRAGMENT.includes('for="'+id+'"'))return false;const at=FRAGMENT.indexOf(tag);const before=FRAGMENT.slice(0,at);return before.lastIndexOf("<label")<=before.lastIndexOf("</label>")})
 eq("every control has a label",unlabelled,[])
