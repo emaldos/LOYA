@@ -127,6 +127,7 @@ class CoverageTests(unittest.TestCase):
         with common_db.connection() as con:recorded={row[0] for row in con.execute("SELECT version FROM SchemaMigrations").fetchall()}
         for step,(table,_session) in registry.RESERVED_SCHEMA_STEPS.items():
             if step in recorded:self.assertIn(table,names,f"schema step {step} was reserved for {table}")
+        self.assertEqual(set(registry.RESERVED_SCHEMA_STEPS),set(registry.RESERVED_SCHEMA_STEPS)&recorded,"every reserved step has shipped")
     def test_every_column_of_a_readable_table_has_a_decision(self):
         _,columns=self.fresh_tables()
         for source in registry.SOURCES:
