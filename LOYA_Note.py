@@ -314,6 +314,20 @@ def _after_window_shown():
     except Exception:pass
     try:_start_background_scheduler()
     except Exception as e:_log("[-]",f"Background scheduler not started ({e})")
+def _start_database_server():
+    try:
+        from Cores import pg_runtime as _pg_runtime
+        return _pg_runtime.start_for_app(log=_log)
+    except Exception as e:
+        _log("[!]",f"Database server start failed ({e})")
+        return None
+def _stop_database_server():
+    try:
+        from Cores import pg_runtime as _pg_runtime
+        return _pg_runtime.stop_for_app(log=_log)
+    except Exception as e:
+        _log("[!]",f"Database server stop failed ({e})")
+        return False
 def main():
     _install_crash_logging()
     try:
@@ -325,12 +339,14 @@ def main():
     _log("[*]",f"Start {APP_NAME} v{app_ver}")
     _set_windows_app_id()
     _purge_old_logs()
+    _start_database_server()
     startup_report=_health_check.run_health_check(after_security=False)
     if startup_report.fatal:
         text=startup_report.fatal_text()
         _log("[-]",text.replace("\n"," | "))
         try:_health_check.mark_launch_completed(False,text)
         except Exception as e:_log("[!]",f"Launch failure record failed ({e})")
+        _stop_database_server()
         _open_recovery_mode(text)
         return 8
     if startup_report.has_notice():
@@ -357,9 +373,11 @@ def main():
         _log("[!]",msg)
         try:_health_check.mark_launch_completed(False,msg)
         except Exception as state_exc:_log("[!]",f"Launch state failure record failed ({state_exc})")
+        _stop_database_server()
         _open_recovery_mode(msg)
         return 9
     _SCHED_STOP.set()
+    _stop_database_server()
     _remove_pid_file()
     try:_health_check.mark_launch_completed(True)
     except Exception as e:_log("[!]",f"Launch state completion failed ({e})")

@@ -18,6 +18,19 @@ def triage_section():
     marker="## 10. Dependency triage"
     if marker not in text:return ""
     return text.split(marker,1)[1]
+def windows_file_version(path):
+    import ctypes
+    from ctypes import wintypes
+    version=ctypes.WinDLL("version")
+    size=version.GetFileVersionInfoSizeW(path,None)
+    buffer=ctypes.create_string_buffer(size)
+    version.GetFileVersionInfoW(path,0,size,buffer)
+    pointer=ctypes.c_void_p()
+    length=wintypes.UINT()
+    version.VerQueryValueW(buffer,"\\VarFileInfo\\Translation",ctypes.byref(pointer),ctypes.byref(length))
+    language,codepage=ctypes.cast(pointer,ctypes.POINTER(ctypes.c_ushort*2)).contents
+    version.VerQueryValueW(buffer,"\\StringFileInfo\\%04x%04x\\FileVersion"%(language,codepage),ctypes.byref(pointer),ctypes.byref(length))
+    return ctypes.wstring_at(pointer,length.value).strip("\0").strip()
 def finding_row(identifier):
     for line in read_text("Docs","SECURITY-AUDIT.md").splitlines():
         if line.startswith("| "+identifier+" |"):return line
@@ -69,15 +82,34 @@ class DependencyFindingTests(unittest.TestCase):
         try:version=connection.execute("SELECT sqlite_version()").fetchone()[0]
         finally:connection.close()
         self.assertGreaterEqual(sbom.parse_version(version),(3,54),version)
-    def test_sa_86_zonky_linux_openssl_is_tracked_until_the_bundle_ships(self):
+    def test_sa_86_linux_uses_the_distribution_server_and_no_zonky_linux_build_ships(self):
+        from unittest import mock
+        from Cores import pg_runtime
+        requirements=read_text("Requirements.json")
+        for text in ("embedded-postgres-binaries-linux","postgres-linux-x86_64"):self.assertNotIn(text,requirements)
+        staged=os.path.join(ROOT,"Assets","pg")
+        self.assertEqual([],[name for name in (os.listdir(staged) if os.path.isdir(staged) else []) if "linux" in name.lower()])
         index=sbom.component_index(sbom.load_sbom())
-        bundle_ships=os.path.isdir(os.path.join(ROOT,"Assets","pg")) or "embedded-postgres" in read_text("Requirements.json")
-        row=finding_row("SA-86")
-        self.assertTrue(row)
-        if bundle_ships:self.assertIn("| Fixed",row,"the PostgreSQL bundle ships: settle SA-86 (OpenSSL 1.1 in the Zonky Linux build) first")
-        else:
-            self.assertIn("planned:openssl-zonky-linux",index)
-            self.assertIn("planned",json.dumps(index["planned:openssl-zonky-linux"].get("properties",[])))
+        for reference in ("maven:embedded-postgres-binaries-linux-amd64","planned:openssl-zonky-linux"):self.assertNotIn(reference,index)
+        self.assertIn("runtime:postgresql-distribution",index)
+        with mock.patch.object(pg_runtime,"is_windows",return_value=False),mock.patch.object(pg_runtime,"distribution_binaries",return_value="/usr/lib/postgresql/16/bin"),mock.patch.object(pg_runtime,"unpack_binaries",side_effect=AssertionError("an archive was unpacked on Linux")),mock.patch.dict(os.environ,{pg_runtime.BINARIES_VARIABLE:""}):
+            self.assertEqual("/usr/lib/postgresql/16/bin",pg_runtime.resolve_binaries())
+        self.assertIn("| Fixed",finding_row("SA-86"))
+    def test_sa_86_the_windows_bundle_links_a_supported_openssl_and_runs_without_tls(self):
+        windows=json.loads(read_text("Requirements.json"))["postgres_server"]["windows"]
+        openssl=windows["bundled"]["openssl"]
+        self.assertGreaterEqual(sbom.parse_version(openssl),(3,5))
+        index=sbom.component_index(sbom.load_sbom())
+        self.assertEqual(openssl,index["native:zonky-windows-openssl"]["version"])
+        source=read_text("Cores","pg_runtime.py")
+        self.assertIn('("ssl","off")',source)
+        self.assertIn('"listen_addresses="+("" if socket_folder else "127.0.0.1")',source)
+        for path,text in application_sources():self.assertNotRegex(text,r"(?i)create\s+extension[^;\n]*pgcrypto",path)
+        import _postgres
+        folder=_postgres.binaries_folder()
+        library=os.path.join(folder or "","bin","libcrypto-3-x64.dll")
+        if os.name!="nt" or not os.path.isfile(library):self.skipTest("no unpacked Windows PostgreSQL build to read the OpenSSL version from (set LOYA_TEST_PG_BIN)")
+        self.assertEqual(openssl,windows_file_version(library))
 class TriageRecordTests(unittest.TestCase):
     def test_every_accepted_risk_is_valid_triaged_and_guarded(self):
         accepted=vuln_scan.load_accepted()
