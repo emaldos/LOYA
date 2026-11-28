@@ -2977,7 +2977,7 @@
    "properties": [
     {
      "name": "loya:used-by",
-     "value": "the CVE index and any database opened while sqlcipher3 is not importable (Cores/db_driver.py)"
+     "value": "only a database opened while sqlcipher3 is not importable, the CVE index included (Cores/db_driver.py); with sqlcipher3 every database and the CVE index use the SQLite inside sqlcipher3 (SA-85)"
     },
     {
      "name": "loya:version-source",

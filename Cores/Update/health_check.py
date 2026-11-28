@@ -273,6 +273,16 @@ def _check_database(report,after_security,settings_data):
         purged=0
     if purged:
         report.repairs.append(f"Purged {purged} expired Recycle Bin item(s)")
+ELEVATED_WARNING="LOYA NG is running with administrator rights (Administrator on Windows, root on Linux). The MCP server, connected AI agents, chains and terminal jobs then run with those rights too. Close LOYA NG and start it again as a normal user."
+def running_elevated():
+    try:
+        if os.name=="nt":
+            import ctypes
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        effective_user=getattr(os,"geteuid",None)
+        return effective_user is not None and effective_user()==0
+    except Exception:
+        return False
 def _read_current_version():
     return _update_service.get_app_version()
 def _load_update_state_loose(current_version):
@@ -310,6 +320,7 @@ def mark_launch_completed(ok=True,error=""):
     _write_json(update_state_path(),state_data)
 def run_health_check(after_security=False):
     report=HealthReport()
+    if not after_security and running_elevated():report.warnings.append(ELEVATED_WARNING)
     _ensure_dir(data_dir(),"Data/",report)
     _ensure_dir(logs_dir(),"Logs/",report)
     _ensure_dir(backups_dir(),"Backups/",report)
