@@ -1,7 +1,7 @@
 import json,os,sys,unittest,zipfile,io
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
-from Cores import common_db,crypto_store,db_driver,loyabak
+from Cores import common_db,crypto_store,db_driver,doc_store,loyabak
 from Cores.Services import work_export as we
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 EPIN="482193"
@@ -37,12 +37,13 @@ def seed(d,pin_data=True):
         x("INSERT INTO TerminalJobs(job_key,command,state,started_at) VALUES('j','MARK-TERMJOB','done','a')")
     def w(rel,obj,raw=False):
         p=os.path.join(d,*rel.split("/"));os.makedirs(os.path.dirname(p),exist_ok=True)
+        if not raw and not isinstance(obj,bytes) and doc_store.is_doc_path(p) and doc_store.active(p):return doc_store.write_json(p,obj)
         data=obj if isinstance(obj,bytes) else (obj if raw else json.dumps(obj)).encode("utf-8")
         with open(p,"wb") as f:f.write(data)
     w("profiles.json",[{"id":"default","name":"Default","active":True},{"id":"abc123","name":"Client"}])
-    w("Targets.json",[{"name":"web01","password":"MARK-TARGET-PW"}])
+    w("Targets.json",[{"id":"t1","name":"web01","password":"MARK-TARGET-PW"}])
     w("target_values.json",{"ip":"10.0.0.1"})
-    w("Profiles/abc123/Targets.json",[{"name":"MARK-PROFILE-TARGET"}])
+    w("Profiles/abc123/Targets.json",[{"id":"t2","name":"MARK-PROFILE-TARGET"}])
     w("QuicSpace.json",{"items":[{"text":"MARK-QUICKSPACE"}]})
     w("tag_colors.json",{"web":"MARK-TAGCOLOR"})
     w("notes_meta.json",{"pinned":[7]})
@@ -125,7 +126,7 @@ class WorkExportTests(unittest.TestCase):
         self.assertIn("MARK-RUN-STDOUT",rows);self.assertNotIn("MARK-RUN-VAR",rows)
     def test_ai_chats_opt_in(self):
         os.makedirs(os.path.join(self.dir,"ai_sessions"))
-        with open(os.path.join(self.dir,"ai_sessions","s1.json"),"w") as f:json.dump({"m":"MARK-CHAT"},f)
+        self.assertTrue(doc_store.write_json(os.path.join(self.dir,"ai_sessions","s1.json"),{"m":"MARK-CHAT"}))
         p,_=self.export()
         self.assertNotIn(b"MARK-CHAT",all_bytes(zipfile.ZipFile(p)))
         p,res=self.export(include_ai_chats=True)

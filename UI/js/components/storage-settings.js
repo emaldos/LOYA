@@ -1,5 +1,5 @@
 const STORAGESET_STEPS=[["prepared","Checks and server"],["backed_up","Encrypted backup and snapshot"],["schema_created","PostgreSQL schema"],["tables_copied","Tables"],["stores_imported","JSON stores"],["links_copied","Note links and id sequences"],["verified","Counts and checksums verified"],["switched","Switched to PostgreSQL"],["confirmed","Confirmed"]]
-const STORAGESET_STATES={running:"Running",interrupted:"Interrupted",failed:"Stopped with an error",awaiting_confirmation:"Switched, waiting for your confirmation",confirmed:"Confirmed",rolled_back:"Rolled back to SQLite"}
+const STORAGESET_STATES={running:"Running",interrupted:"Interrupted",failed:"Stopped with an error",awaiting_confirmation:"Switched, waiting for your confirmation",confirmed:"Confirmed",rolled_back:"Rolled back to SQLite",moved_back:"Copied back to SQLite for encryption at rest"}
 let storageSetState={root:null,status:null,requirements:null,dry:null,message:"",error:false,token:0,timer:null,working:false,misses:0}
 function storageSetEsc(value){
 return String(value===undefined||value===null?"":value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
@@ -150,7 +150,8 @@ parts.push('<p class="set-info storageset-choice">'+storageSetEsc(encrypted?encr
 }else if(status.configured_engine==="postgres"&&jstate==="confirmed"){
 const archive=status.archive||{}
 parts.push('<p class="set-info">This install keeps its data in PostgreSQL since '+storageSetEsc(storageSetDate(journal.confirmed_at||journal.switched_at))+"."+(archive.present?" The SQLite file from before the move is archived as "+storageSetEsc(archive.database||"Note_LOYA_V1.db.pre-postgres")+" with its JSON stores in Data/"+storageSetEsc(archive.stores||"pre-postgres-stores")+" ("+storageSetSize(archive.size)+"). It stays until you delete it.":"")+"</p>")
-}else if(jstate&&jstate!=="rolled_back"&&jstate!=="confirmed"){
+parts.push('<p class="set-info">Turning encryption at rest on in Settings > Security copies the data back to SQLite first, checks every table and store, encrypts it and then empties the PostgreSQL copy.</p>')
+}else if(jstate&&jstate!=="rolled_back"&&jstate!=="confirmed"&&jstate!=="moved_back"){
 parts.push(storageSetStepsHtml(journal,status.progress))
 parts.push(storageSetProgressHtml(status))
 if(journal.error)parts.push('<div class="set-status error">'+storageSetEsc(journal.error)+"</div>")
@@ -163,6 +164,7 @@ if(status.engine!=="postgres")parts.push('<div class="set-status error">PostgreS
 if(journal.backup)parts.push('<p class="set-info">Backup made first: '+storageSetEsc(String(journal.backup).split(/[\\/]/).pop())+"</p>")
 }else{
 parts.push('<p class="set-info">Copies every table and JSON store from SQLite into PostgreSQL, with an encrypted backup first, counts and checksums per table, and a check of every foreign key. SQLite and the JSON files stay untouched until you confirm; until then you can roll back. Nothing changes if you never start the move.</p>')
+if(jstate==="moved_back")parts.push('<p class="set-info">The data was copied back to SQLite on '+storageSetEsc(storageSetDate(journal.moved_back_at))+" so encryption at rest could be turned on.</p>")
 if(jstate==="rolled_back")parts.push('<p class="set-info">The last move was rolled back on '+storageSetEsc(storageSetDate(journal.rolled_back_at))+".</p>")
 if(requirements)parts.push(storageSetRequirementsHtml(requirements))
 storageSetBlockingProblems(requirements).filter((problem)=>problem.code!=="driver"&&problem.code!=="binaries").forEach((problem)=>parts.push('<div class="set-status error">'+storageSetEsc(problem.message)+"</div>"))

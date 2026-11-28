@@ -103,7 +103,26 @@ def _log_downgrade(tag,msg,root_dir=None):
     try:_downgrade_log(root_dir).info(f"{tag} {msg}")
     except Exception:pass
 _SKIP_BACKUP_DATA_DIR="cve_index"
-_SKIP_BACKUP_TOP={"cve_index",".migrate","_backups","pg"}
+_SKIP_BACKUP_TOP={"cve_index",".migrate","_backups","pg","pre-postgres-stores"}
+_SKIP_TOP_FILES={"pg_migration.json"}
+_SKIP_TOP_PREFIXES=("Note_LOYA_V1.db.pre-postgres","Note_LOYA_V1.db.before-sqlite")
+_ENGINE_STORAGE_KEYS=("engine","confirm_pending","moved_at")
+def _skip_top_file(name):
+    return name in _SKIP_TOP_FILES or name.startswith(_SKIP_TOP_PREFIXES)
+def _postgres_live(root_dir):
+    try:
+        from Cores import common_db as _cdb,db_dialect as _dialect
+        return _is_live(root_dir) and _cdb.storage_engine()==_dialect.POSTGRES
+    except Exception:return False
+def _settings_without_engine(path):
+    try:
+        with open(path,"r",encoding="utf-8") as handle:document=json.load(handle)
+    except (OSError,ValueError):return None
+    if not isinstance(document,dict):return None
+    storage=document.get("storage")
+    if isinstance(storage,dict):
+        document["storage"]={key:value for key,value in storage.items() if key not in _ENGINE_STORAGE_KEYS}
+    return json.dumps(document,ensure_ascii=False,indent=2).encode("utf-8")
 def _is_live(root_dir):
     """True when root_dir is this installation (its Data/ is the one common_db uses)."""
     try:
@@ -135,6 +154,7 @@ def _create_encrypted_backup(prefix,bdir,data_dir,root_dir):
                 for fn in files:
                     p=os.path.join(base,fn)
                     if os.path.normcase(os.path.abspath(p)).startswith(main) or fn.endswith(".tmp"):continue
+                    if os.path.abspath(base)==os.path.abspath(str(data_dir)) and _skip_top_file(fn):continue
                     z.write(p,arcname="Data/"+os.path.relpath(p,data_dir).replace("\\","/"))
             if os.path.isfile(snap):z.write(snap,arcname="Data/Note_LOYA_V1.db")
         _lb.write(zp,str(out),key,keyfile,{"kind":"data","protect":"pin","label":prefix,"created_at":_utc_now()})
@@ -173,27 +193,49 @@ def _skip_backup_dir(base,name,data_dir,bdir):
     if full==os.path.normcase(os.path.abspath(os.path.join(str(data_dir),"external_agents","connections"))):return True
     if os.path.abspath(base)!=os.path.abspath(str(data_dir)):return False
     return name in _SKIP_BACKUP_TOP or name.startswith(".loya_backup_")
-def _collect_data_zip(zp,data_dir,bdir):
+def postgres_snapshot(work):
+    from Cores import pg_migration as _pgm
+    database=os.path.join(str(work),"db.snap")
+    stores=os.path.join(str(work),"stores")
+    _pgm.export_to_sqlite(database,stores)
+    return database,stores
+def _collect_data_zip(zp,data_dir,bdir,postgres=False):
     """Write Data/ (minus the skipped folders) into the zip at zp; a plain DB goes in as a consistent snapshot."""
+    from Cores import doc_store as _docs
     work=tempfile.mkdtemp(prefix=".loya_backup_",dir=str(data_dir)) if data_dir.is_dir() else None
     try:
-        snap=plain_db_snapshot(data_dir.joinpath(_DB_NAME),work) if work else None
+        stores=None
+        if postgres and work:snap,stores=postgres_snapshot(work)
+        else:snap=plain_db_snapshot(data_dir.joinpath(_DB_NAME),work) if work else None
         main=os.path.normcase(os.path.abspath(str(data_dir.joinpath(_DB_NAME))))
         with zipfile.ZipFile(zp,"w",compression=zipfile.ZIP_DEFLATED) as z:
             if data_dir.is_dir():
                 for base,dirs,files in os.walk(data_dir):
                     # Data/cve_index is public, regenerable CVE data (tens of MB): the app reinstalls it when missing, so backups skip it.
                     dirs[:]=[d for d in dirs if not _skip_backup_dir(base,d,data_dir,bdir)]
+                    top=os.path.abspath(base)==os.path.abspath(str(data_dir))
                     for fn in files:
                         p=Path(base).joinpath(fn)
                         np=os.path.normcase(os.path.abspath(str(p)))
+                        rel=os.path.relpath(p,data_dir).replace("\\","/")
                         if snap and (np==main or any(np==main+sfx for sfx in _DB_SIDECARS)):continue
-                        if fn.endswith(".tmp"):continue
-                        z.write(str(p),arcname="Data/"+os.path.relpath(p,data_dir).replace("\\","/"))
+                        if fn.endswith(".tmp") or (top and _skip_top_file(fn)):continue
+                        if stores is not None and _docs._match(rel):continue
+                        if stores is not None and top and fn=="settings.json":
+                            cleaned=_settings_without_engine(str(p))
+                            if cleaned is not None:
+                                z.writestr("Data/settings.json",cleaned)
+                                continue
+                        z.write(str(p),arcname="Data/"+rel)
             if snap:z.write(snap,arcname=f"Data/{_DB_NAME}")
+            if stores is not None and os.path.isdir(stores):
+                for base,_dirs,files in os.walk(stores):
+                    for fn in files:
+                        p=os.path.join(base,fn)
+                        z.write(p,arcname="Data/"+os.path.relpath(p,stores).replace("\\","/"))
     finally:
         if work:shutil.rmtree(work,ignore_errors=True)
-def _create_password_backup(prefix,bdir,data_dir,password):
+def _create_password_backup(prefix,bdir,data_dir,password,postgres=False):
     """Encryption at rest off (or locked): a .loyabak whose fresh data key is wrapped under the backup password (Argon2id +
     AES-256-GCM). Nothing readable is written: the zip is built in a private temp folder and encrypted before it reaches bdir."""
     from Cores import loyabak as _lb,crypto_store as _cs
@@ -204,11 +246,13 @@ def _create_password_backup(prefix,bdir,data_dir,password):
         try:os.chmod(tmp,0o700)
         except OSError:pass
         zp=os.path.join(tmp,"backup.zip")
-        _collect_data_zip(zp,data_dir,bdir)
+        _collect_data_zip(zp,data_dir,bdir,postgres)
         dek=_cs.DataKey.generate()
         try:
             kf=_cs.wrap_dek(dek,str(password))
-            _lb.write(zp,str(out),dek,kf,{"kind":"data","protect":"password","label":prefix,"created_at":_utc_now()})
+            meta={"kind":"data","protect":"password","label":prefix,"created_at":_utc_now()}
+            if postgres:meta["engine"]="postgres"
+            _lb.write(zp,str(out),dek,kf,meta)
             _lb.verify(str(out),dek)
         finally:dek.wipe()
     finally:
@@ -234,7 +278,7 @@ def create_data_backup(progress=None,prefix="Backup",root_dir=None,out_dir=None,
             raise _bp.PasswordRequired("Unlock LOYA NG or set a backup password first." if _encrypted_mode(root_dir) else "Set a backup password first.")
         err=_bp.check(pw)
         if err:raise ValueError(err)
-        out=_create_password_backup(prefix,bdir,data_dir,pw)
+        out=_create_password_backup(prefix,bdir,data_dir,pw,_postgres_live(root_dir))
         _log_update("[+]",f"Password-protected data backup created: {out}",root_dir)
     if progress:
         try:progress.setValue(100);progress._label.setText("Done.")
@@ -365,7 +409,7 @@ def _mark_chains_unreviewed():
     try:
         from Cores import common_db as _cdb
         with _cdb.connection(timeout=10) as con:
-            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ChainGraphs'").fetchone():
+            if _cdb.db_dialect.table_exists(con,"ChainGraphs"):
                 con.execute("UPDATE ChainGraphs SET ai_reviewed=0")
     except Exception:pass
 def _orphan_restored_jobs():
@@ -387,10 +431,39 @@ def _merge_chain_history(bdb,bkind,dek,prev_lock,root_dir=None):
     except Exception as e:
         _log_downgrade("[!]",f"Chain history from the backup could not be merged: {e}",root_dir)
         return None
-def _read_live_audit_rows(dbp):
+def _restore_settings(backup_path,live_path):
+    from Cores import settings_lock as _lock
+    try:
+        with open(backup_path,"r",encoding="utf-8") as handle:document=json.load(handle)
+    except (OSError,ValueError):document=None
+    if not isinstance(document,dict):
+        shutil.copy2(backup_path,live_path)
+        return
+    current=_lock.read_json(live_path,{}) if os.path.isfile(live_path) else {}
+    storage=current.get("storage") if isinstance(current,dict) else None
+    wanted=dict(document)
+    if isinstance(storage,dict):wanted["storage"]=storage
+    elif isinstance(document.get("storage"),dict):wanted["storage"]={key:value for key,value in document["storage"].items() if key not in _ENGINE_STORAGE_KEYS}
+    else:wanted.pop("storage",None)
+    if wanted==document:
+        shutil.copy2(backup_path,live_path)
+        if os.name!="nt":
+            try:os.chmod(live_path,0o600)
+            except OSError:pass
+        return
+    if not _lock.write_json(live_path,wanted):raise OSError("settings.json could not be written")
+def _restore_into_postgres(src,bdb,mode):
+    from Cores import pg_migration as _pgm
+    if mode=="replace" and os.path.isfile(bdb):return _pgm.import_from_sqlite(bdb,src)
+    return {"stores_added":_pgm.merge_stores_into_postgres(src,overwrite=mode=="replace"),"parked":0}
+def _read_live_audit_rows(dbp,postgres=False):
     """The live DB's AuditEvents rows (kept across a replace restore), [] when there are none or the DB cannot be opened."""
     from Cores import common_db as _cdb,db_driver as _drv
     from Cores.Services import security_service as _sec
+    if postgres:
+        try:
+            with _cdb.connection(timeout=10) as con:return _sec.read_audit_rows(con)
+        except Exception:return []
     kind=_drv.file_kind(dbp)
     if kind not in ("plain","encrypted"):return []
     key=_cdb.session_key() if kind=="encrypted" else None
@@ -435,7 +508,11 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
         from Cores import crypto_store as _cs
         src_key=os.path.join(src,"Note_LOYA_V1.key");dst_key=os.path.join(dst,"Note_LOYA_V1.key")
         keep_key=False;new_kf=None;audit_rows=[]
+        postgres=_postgres_live(root_dir)
+        pg_result=None
         if live:
+            from Cores import pg_migration as _pgm
+            if _pgm.busy() or (_pgm.read_journal() or {}).get("returning"):return False,"A storage move is running. Wait until it finishes, then restore the backup."
             enc_now=_cdb.encryption_configured()
             if enc_now and bkind=="plain":
                 return False,"This backup is not encrypted. Turn encryption at rest off, restore it, then turn encryption on again."
@@ -465,7 +542,7 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
                         return False,"Wrong current PIN."
                     new_kf=_cs.wrap_dek(dek,str(current_pin),{k:v for k,v in live_kf["kdf"].items() if k!="salt"})
                     new_kf["created_at"]=live_kf.get("created_at",new_kf["created_at"])
-            if mode=="replace" and os.path.isfile(bdb):audit_rows=_read_live_audit_rows(os.path.join(dst,"Note_LOYA_V1.db"))
+            if mode=="replace" and os.path.isfile(bdb):audit_rows=_read_live_audit_rows(os.path.join(dst,"Note_LOYA_V1.db"),postgres)
             if bkind=="encrypted" and dek is not None and mode=="replace":
                 # The DB and its key file come back together; the session continues with the backup's data key.
                 try:_drv.connect(bdb,key=dek).close()
@@ -476,17 +553,21 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
         if progress:
             try:progress.setValue(40);progress._label.setText("Restoring Data/ ...")
             except Exception:pass
+        if postgres:pg_result=_restore_into_postgres(src,bdb,mode)
+        from Cores import doc_store as _docs
         db_main=os.path.normcase(os.path.abspath(os.path.join(dst,"Note_LOYA_V1.db")))
         key_main=os.path.normcase(os.path.abspath(dst_key))
         audit_main=os.path.normcase(os.path.abspath(os.path.join(dst,"security_audit.jsonl")))
-        db_kept=False
-        for base,_,files in os.walk(src):
+        db_kept=postgres and mode=="merge"
+        for base,dirs,files in os.walk(src):
             rel=os.path.relpath(base,src)
+            if rel==".":dirs[:]=[d for d in dirs if d not in _SKIP_BACKUP_TOP]
             td=os.path.join(dst,rel) if rel!="." else dst
             os.makedirs(td,exist_ok=True)
             # The main DB first: copying it removes the live DB's sidecars, which must not take the backup's own with them.
             for fn in (sorted(files,key=lambda n:(n!=_DB_NAME,n)) if rel=="." else files):
-                if rel=="." and fn=="loyabak-manifest.json":continue
+                if rel=="." and (fn=="loyabak-manifest.json" or _skip_top_file(fn)):continue
+                if postgres and ((rel=="." and (fn==_DB_NAME or any(fn==_DB_NAME+sfx for sfx in _DB_SIDECARS))) or _docs._match(fn if rel=="." else rel.replace("\\","/")+"/"+fn)):continue
                 dp=os.path.join(td,fn)
                 if mode=="merge" and os.path.exists(dp):
                     if rel=="." and fn==_DB_NAME:db_kept=True
@@ -497,6 +578,9 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
                     # The audit log is append-only across restores: keep the live log, add only what the backup has and it lacks.
                     from Cores.Services import security_service as _sec
                     _sec.merge_audit_file(dp,os.path.join(base,fn))
+                    continue
+                if rel=="." and fn=="settings.json":
+                    _restore_settings(os.path.join(base,fn),dp)
                     continue
                 if os.path.normcase(os.path.abspath(dp))==db_main:
                     for sfx in ("-wal","-shm","-journal"):
@@ -514,7 +598,7 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
                 from Cores.Services import security_service as _sec
                 rkey=(dek if dek is not None else _cdb.session_key()) if bkind=="encrypted" else None
                 try:
-                    con=_drv.connect(os.path.join(dst,"Note_LOYA_V1.db"),key=rkey)
+                    con=_cdb.connect(timeout=10) if postgres else _drv.connect(os.path.join(dst,"Note_LOYA_V1.db"),key=rkey)
                     try:_sec.merge_audit_rows(con,audit_rows);con.commit()
                     finally:con.close()
                 except Exception as e:_log_downgrade("[!]",f"Audit events could not be merged into the restored DB: {e}",root_dir)
@@ -530,6 +614,7 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
             except Exception:pass
         _log_downgrade("[+]",f"Data restore ok: {src_name} mode={mode}",root_dir)
         warn=(" "+LEGACY_PLAIN_WARNING) if legacy_plain else ""
+        if pg_result and pg_result.get("parked"):warn=f" {pg_result['parked']} row(s) PostgreSQL could not take were kept in migration_orphans."+warn
         if live and merged:
             got=len(merged["chains"]["created"]),merged["runs"]["imported"]
             if got[0] or got[1]:return True,f"Restore done ({got[0]} chain(s) and {got[1]} chain run(s) added from the backup). Restart app if needed."+warn
