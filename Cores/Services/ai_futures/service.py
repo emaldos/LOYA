@@ -57,6 +57,7 @@ SCHEMA_FILES=(
 SCHEMA_DIALECT="https://json-schema.org/draft/2020-12/schema"
 VALIDATOR_PATH=os.path.join(_package.UTILITIES_SOURCE,"validate_dataset.py")
 EXTRA_RECORD_SOURCES=[]
+PSEUDONYM_KEY_PROVIDERS=[]
 _validator_state={"module":None}
 _validator_lock=threading.Lock()
 _session_keys={}
@@ -65,9 +66,14 @@ def session_pseudonym_key(dataset_key):
     with _session_lock:
         key=_session_keys.get(dataset_key)
         if key is None:
-            key=bytearray(secrets.token_bytes(PSEUDONYM_KEY_BYTES))
+            key=saved_pseudonym_key(dataset_key) or bytearray(secrets.token_bytes(PSEUDONYM_KEY_BYTES))
             _session_keys[dataset_key]=key
         return bytearray(key)
+def saved_pseudonym_key(dataset_key):
+    for provider in list(PSEUDONYM_KEY_PROVIDERS):
+        key=provider(dataset_key)
+        if key:return bytearray(key)
+    return None
 def forget_session_keys(dataset_key=None):
     with _session_lock:
         names=[dataset_key] if dataset_key is not None else list(_session_keys)
@@ -298,8 +304,9 @@ def schema_payload(path):
     if not isinstance(schema,dict):return None
     return dict({"$schema":SCHEMA_DIALECT},**schema)
 class ExportRun:
-    def __init__(self,settings,context,writer=None,store=None,restricted=None,previous_assignments=None):
+    def __init__(self,settings,context,writer=None,store=None,restricted=None,previous_assignments=None,incremental=None):
         self.settings=settings
+        self.incremental=incremental
         self.context=context
         self.writer=writer
         self.outer_progress=context.progress
@@ -397,7 +404,8 @@ class ExportRun:
         if record.category_path:self.count_taxonomy("categories","/".join(record.category_path[:3]))
         for name in ("tags","platform","technology"):
             for value in getattr(record,name) or ():self.count_taxonomy(name,value)
-        self.metadata_row("provenance",{"record_id":record.id,"record_type":record.record_type,"source_key":key,"origin":source.get("origin"),"licenses":sorted(source.get("licenses") or []),"source_hash":source.get("source_hash"),"content_hash":record.content_hash,"review_status":record.review_status,"created_at":record.created_at,"updated_at":record.updated_at})
+        change=self.incremental.observe(record) if self.incremental is not None else None
+        self.metadata_row("provenance",{"record_id":record.id,"record_type":record.record_type,"source_key":key,"origin":source.get("origin"),"licenses":sorted(source.get("licenses") or []),"source_hash":source.get("source_hash"),"content_hash":record.content_hash,"review_status":record.review_status,"created_at":record.created_at,"updated_at":record.updated_at,"change":change})
         for item in record.relationships or ():
             self.metadata_row("relationships",{"source":record.id,"type":item.get("type"),"target":item.get("target"),"attributes":item.get("attributes") or {}})
         referenced=self.context.options.get("referenced_cve_ids")
@@ -563,6 +571,16 @@ class ExportRun:
             if profile_id not in self.selected:continue
             schema=schema_payload(path)
             if schema is not None:self.writer.write_schema(relative_path,schema,applies_to)
+    def write_deletions(self):
+        if self.incremental is None:return 0
+        batch=[];total=0
+        for payload in self.incremental.deletions():
+            batch.append(_contracts.OutputRow(_profiles.COMPLETE,_layout.METADATA_FILES["deletions"],"jsonl",payload,(payload["record_id"],)))
+            if len(batch)>=WRITE_BATCH:
+                self.writer.write_rows(batch,self.context);total+=len(batch);batch=[]
+        if batch:
+            self.writer.write_rows(batch,self.context);total+=len(batch)
+        return total
     def write_taxonomy(self):
         payload={"record_types":dict(sorted(self.taxonomy["record_types"].items()))}
         for name in ("categories","tags","platform","technology"):payload[name]=dict(self.taxonomy[name].most_common(TAXONOMY_LIMIT))
@@ -589,9 +607,10 @@ class ExportRun:
             self.summary_issues()
             self.writer.write_issues(self.issues,self.context)
             self.write_taxonomy()
+            deletions=self.write_deletions()
             self.check()
             self.forward("finalize",0,1)
-            result=self.writer.finalize({"counts":self.manifest_counts(),"sources":self.manifest_sources(),"licenses":sorted(self.licenses),"deletions":0},self.context)
+            result=self.writer.finalize({"counts":self.manifest_counts(),"sources":self.manifest_sources(),"licenses":sorted(self.licenses),"deletions":deletions},self.context)
             self.forward("finalize",1,1)
             return self.result(result)
         except BaseException:
@@ -602,6 +621,7 @@ class ExportRun:
         out={name:result[name] for name in ("name","path","mode","encrypted","files","counts","manifest_sha256")}
         manifest=result.get("manifest") or {}
         out.update({"dataset_name":manifest.get("dataset_name"),"dataset_version":manifest.get("dataset_version"),"profiles":manifest.get("profiles"),"splits":(manifest.get("splits") or {}).get("total"),"token_estimates":(manifest.get("token_estimates") or {}).get("total"),"issues":len(self.issues),"streamed_rows":self.streamed_rows,"held_rows_peak":self.held_peak,"review":{"pending":self.counts["pending"],"rejected":self.counts["rejected"]}})
+        if self.incremental is not None:out["changes"]=self.incremental.summary()
         out["validation"]=None if result.get("encrypted") else validation_summary(validate_package_path(result["path"]))
         return out
     def wipe(self):
@@ -743,12 +763,12 @@ def forget_reviews(dataset_key,store=None):
     dataset_key=_review.clean_dataset_key(dataset_key)
     forget_session_keys(dataset_key)
     return {"forgotten":(store or _review.ApprovalStore()).forget(dataset_key)}
-def prepare_export(settings,cancel_event=None,progress=None,pin=None,password=None,pseudonym_key=None,previous_assignments=None,restricted=None,store=None,staging_parent=None):
+def prepare_export(settings,cancel_event=None,progress=None,pin=None,password=None,pseudonym_key=None,previous_assignments=None,restricted=None,store=None,staging_parent=None,incremental=None):
     if pseudonym_key is not None and (not isinstance(pseudonym_key,(bytes,bytearray)) or len(pseudonym_key)<_models.PSEUDONYM_KEY_MIN_BYTES):raise ValueError("A saved pseudonym key needs at least 16 bytes.")
     key=bytearray(pseudonym_key) if pseudonym_key is not None else session_pseudonym_key(settings["dataset_key"])
     context=build_context(settings,key,cancel_event,progress)
     writer=_package.PackageWriter(settings["output"]["folder"],settings["output"]["mode"],password=password,pin=pin,staging_parent=staging_parent)
-    run=ExportRun(settings,context,writer,store,restricted,previous_assignments)
+    run=ExportRun(settings,context,writer,store,restricted,previous_assignments,incremental)
     try:writer.begin(context)
     except BaseException:
         writer.abort();run.wipe()
