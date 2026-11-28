@@ -52,6 +52,10 @@ class DetectAndParseTests(unittest.TestCase):
         external='<?xml version="1.0"?><!DOCTYPE nmaprun [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><nmaprun><host><address addr="&xxe;" addrtype="ipv4"/></host></nmaprun>'
         with self.assertRaises(ValueError):si.parse(external)
         with self.assertRaises(ValueError):si.detect("just some words")
+    def test_an_unknown_xml_encoding_is_refused_as_unreadable(self):
+        for fmt in ("nmap_xml","masscan_xml"):
+            with self.assertRaises(ValueError) as err:si.parse('<?xml version="1.0" encoding="U99999TF-8"?><nmaprun><host><address addr="192.0.2.1" addrtype="ipv4"/></host></nmaprun>',fmt)
+            self.assertIn("could not be read",str(err.exception))
         with self.assertRaises(ValueError):si.detect('{"hello":"world"}')
 class PlanAndApplyTests(_Isolated):
     def test_nmap_xml_creates_targets_with_ipv4_ports_and_host(self):
