@@ -152,6 +152,10 @@
 .ui-select-popover-item.active{background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));font-weight:700}
 .ui-select-popover-item:disabled{opacity:0.4;cursor:default}
 .ui-select-popover-item:disabled:hover{background:transparent}
+.ui-select-status-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:var(--text-dim)}
+.ui-select-status-dot.ready{background:var(--pal-success);box-shadow:0 0 6px var(--pal-success)}
+.ui-select-status-dot.available{background:var(--pal-ph-unknown)}
+.ui-select-status-dot.setup{background:var(--text-dim);opacity:0.6}
 .titlebar-btn{position:relative;width:34px;height:30px;display:flex;align-items:center;justify-content:center;border:none;border-radius:8px;background:transparent;color:var(--text-dim);cursor:pointer;transition:background 150ms ease,box-shadow 150ms ease,color 150ms ease}
 .titlebar-badge{position:absolute;top:4px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--danger);border:1.5px solid var(--bg)}
 .titlebar-btn:hover{background:var(--glass-bg);box-shadow:0 0 0 1px var(--glass-border);color:var(--text)}
