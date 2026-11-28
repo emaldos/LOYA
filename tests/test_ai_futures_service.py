@@ -205,7 +205,7 @@ class BridgeTests(IsolatedCase):
     def test_bridge_methods_match_the_service(self):
         from Cores.Bridge.ai_futures_api import AiFuturesAPI
         names={name for name,value in inspect.getmembers(AiFuturesAPI,inspect.isfunction) if not name.startswith("_")}
-        self.assertEqual({"bind","catalog","validate","preview","review_queue","decide","approve_source","review_counts","forget_reviews","pick_output_folder","start","poll","cancel","pick_package","validate_package","profiles_list","profile_get","profile_save","profile_delete","start_from_profile","history_list","history_get","history_forget","history_repeat"},names)
+        self.assertEqual({"bind","catalog","validate","preview","review_queue","decide","approve_source","review_counts","forget_reviews","pick_output_folder","start","poll","cancel","pick_package","validate_package","profiles_list","profile_get","profile_save","profile_delete","start_from_profile","history_list","history_get","history_forget","history_repeat","drafting_status","drafting_preview","drafting_run","drafting_list","drafting_discard"},names)
 class JobManagerTests(IsolatedCase):
     def test_idle_poll_and_unknown_jobs(self):
         manager=jobs.JobManager()
