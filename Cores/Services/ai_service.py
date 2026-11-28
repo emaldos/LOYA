@@ -579,8 +579,10 @@ def request_approval(tool_name,summary="",timeout=None,reason=None,labels=None):
         from Cores.Services import terminal_service as _term
         reason=_term.redact_secrets(reason)[0]
     except Exception:pass
-    rec={"id":"apr"+uuid.uuid4().hex[:12],"tool":tool_name,"key":key,"entity":entity,"action":action,"summary":summary,"state":"pending","created":now,"expires":now+timeout,"client":client_label(client),"reason":reason or "","_client_id":(client or {}).get("id"),"_event":threading.Event()}
+    call_id=_CALL.get()
+    rec={"id":"apr"+uuid.uuid4().hex[:12],"tool":tool_name,"key":key,"entity":entity,"action":action,"summary":summary,"state":"pending","created":now,"expires":now+timeout,"client":client_label(client),"reason":reason or "","_client_id":(client or {}).get("id"),"_call_id":call_id,"_event":threading.Event()}
     with _approvals_lock:
+        if call_id is not None and call_id in _cancelled_calls:return "denied"
         done=[k for k,v in _approvals.items() if v["state"]!="pending"]
         for k in done[:max(0,len(_approvals)-_APPROVAL_KEEP)]:_approvals.pop(k,None)
         _approvals[rec["id"]]=rec
@@ -588,6 +590,22 @@ def request_approval(tool_name,summary="",timeout=None,reason=None,labels=None):
     with _approvals_lock:
         if rec["state"]=="pending":rec["state"]="expired"
         return rec["state"]
+_CALL=contextvars.ContextVar("loya_ai_call",default=None)
+_cancelled_calls=set()
+def set_call(call_id):
+    return _CALL.set(call_id)
+def reset_call(token,call_id=None):
+    with _approvals_lock:_cancelled_calls.discard(call_id)
+    try:_CALL.reset(token)
+    except Exception:pass
+def cancel_call_approvals(call_id):
+    if not call_id:return 0
+    with _approvals_lock:
+        _cancelled_calls.add(call_id)
+        records=[record for record in _approvals.values() if record["state"]=="pending" and record.get("_call_id")==call_id]
+        for record in records:record["state"]="denied"
+    for record in records:record["_event"].set()
+    return len(records)
 def cancel_client_approvals(client_id):
     """Deny every pending request from one client (an external agent that was stopped or killed)."""
     if not client_id:return 0
