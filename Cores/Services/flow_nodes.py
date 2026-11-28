@@ -763,7 +763,7 @@ def _scan_xml(text):
     if start<0:raise ValueError("This is not nmap XML output.")
     body=text[start:end+len("</nmaprun>")] if end>start else text[start:]
     try:root=ET.fromstring(body.encode("utf-8","replace"))
-    except ET.ParseError as exc:raise ValueError("The nmap XML could not be read (%s). Was the scan cut short?"%exc) from None
+    except (ET.ParseError,LookupError) as exc:raise ValueError("The nmap XML could not be read (%s). Was the scan cut short?"%exc) from None
     if root.tag!="nmaprun":raise ValueError("This is not nmap XML output.")
     hosts=[];total=0
     for element in root.iter("host"):
@@ -1135,7 +1135,7 @@ def http_request(method,url,headers=None,body="",timeout=30,verify_tls=True,foll
         if not name:continue
         if not _HEADER_NAME.match(name) or any(ch in value for ch in "\r\n\x00"):raise ValueError("Header %r is not valid."%name[:60])
         request.add_header(name,value);sent.add(name.lower())
-    if "user-agent" not in sent:request.add_header("User-Agent","LOYA-NG/1.0.4")
+    if "user-agent" not in sent:request.add_header("User-Agent","LOYA-NG/2.0.0")
     if data is not None and "content-type" not in sent and str(body).lstrip()[:1] in("{","["):request.add_header("Content-Type","application/json")
     context=ssl.create_default_context()
     if not verify_tls:

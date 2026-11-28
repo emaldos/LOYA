@@ -1,7 +1,7 @@
 # Example lab
 
 LOYA AI dataset package, format `loya-ai-dataset` version 1, dataset version 1.0.0.
-Created 2026-11-28T05:42:06Z by LOYA NG 1.0.4. The dataset version is independent of the app version. Nothing in this package was run while it was built.
+Created 2026-11-28T08:26:24Z by LOYA NG 2.0.0. The dataset version is independent of the app version. Nothing in this package was run while it was built.
 
 ## Profiles
 

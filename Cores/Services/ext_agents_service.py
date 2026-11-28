@@ -23,7 +23,7 @@ from Cores.hidden_process import console_python,hidden_process_flags
 PROVIDERS=("claude","codex")
 PROVIDER_LABELS={"claude":"Claude Agent","codex":"OpenAI Codex"}
 PROVIDER_VENDORS={"claude":"Anthropic","codex":"OpenAI"}
-APP_CLIENT_ID="LOYA-NG/1.0.4"
+APP_CLIENT_ID="LOYA-NG/2.0.0"
 CLAUDE_SDK_PACKAGE="claude-agent-sdk"
 CLAUDE_SDK_VERSION="0.2.182"
 DEFAULT_CLAUDE_MODEL="claude-opus-5-5"
