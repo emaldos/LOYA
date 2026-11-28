@@ -4,8 +4,8 @@
   "dataset_name": "Example lab",
   "dataset_version": "1.0.0",
   "base_version": null,
-  "created_at": "2026-11-28T05:42:06Z",
-  "app_version": "1.0.4",
+  "created_at": "2026-11-28T08:26:24Z",
+  "app_version": "2.0.0",
   "profiles": [
     "rag",
     "sft",
@@ -208,7 +208,7 @@
     {
       "path": "README.md",
       "format": "md",
-      "sha256": "b4d5164e56e8087f0d0412746eddf7a70abf28a4567198048e5a334fe9ae7831",
+      "sha256": "794480d78b698c6a4c6a955448c53c4d2d4669d0423fbb94a5ebf3e6a7286919",
       "size_bytes": 2013,
       "rows": 1,
       "profile": ""
@@ -298,7 +298,7 @@
     {
       "path": "metadata/provenance.jsonl",
       "format": "jsonl",
-      "sha256": "db34d0d50aef5bae9c2b6c8446c8d25a13515fd1d1be7feb8a3b7d2de4c3ef6f",
+      "sha256": "cab6043eb0a5756bda6f9687bf206387ff67cf80f2190e42eacb4891d9fa337a",
       "size_bytes": 5117,
       "rows": 13,
       "profile": ""
