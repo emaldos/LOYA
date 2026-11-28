@@ -141,6 +141,21 @@ def connection(path=None,timeout=5,row_factory=None,**kwargs):
         raise
     finally:
         con.close()
+def postgres_change_marker():
+    try:
+        with connection() as con:return con.execute("SELECT pg_current_wal_insert_lsn()::text").fetchone()[0]
+    except Exception:
+        return None
+def database_signature(path=None):
+    target=path or db_path()
+    if storage_engine()==db_dialect.POSTGRES and _is_main(target):return (("postgres",postgres_change_marker()),)
+    out=[]
+    for candidate in (target,target+"-wal"):
+        try:
+            status=os.stat(candidate);out.append((status.st_mtime_ns,status.st_size))
+        except OSError:
+            out.append(None)
+    return tuple(out)
 def wait_idle(timeout=10.0):
     """Wait until no db_driver connection is open (lock/migration need the file to themselves, Windows above all)."""
     end=time.time()+max(0.0,timeout)
@@ -326,13 +341,14 @@ def _add_archive_columns(cur):
         except Exception:pass
         try:cur.execute(f"CREATE INDEX IF NOT EXISTS idx_{table.lower()}_archived ON {table}(archived_at)")
         except Exception:pass
-def _check_postgres_schema(con):
-    if not db_dialect.table_exists(con,"schema_migrations"):raise db_dialect.SchemaUnavailable("the PostgreSQL database has no LOYA NG schema yet")
-    row=con.execute("SELECT max(version) FROM schema_migrations").fetchone()
-    version=int(row[0] or 0) if row else 0
-    if version<DB_SCHEMA_VERSION:raise db_dialect.SchemaUnavailable("the PostgreSQL schema is at version %d, LOYA NG needs %d"%(version,DB_SCHEMA_VERSION))
+def _ensure_postgres_schema(con):
+    from Cores import pg_schema
+    pg_schema.ensure_schema(con,DB_SCHEMA_VERSION)
 def apply_migrations(con):
-    if db_dialect.is_postgres(con):return
+    if db_dialect.is_postgres(con):
+        from Cores import pg_schema
+        pg_schema.migrate(con)
+        return
     try:
         cur=con.cursor()
     except Exception:
@@ -608,7 +624,7 @@ def apply_migrations(con):
 def ensure_schema(con):
     if _LOCKED:raise DatabaseLocked(LOCKED_MESSAGE)
     if at_rest_locked():raise DatabaseLocked(ENCRYPTED_MESSAGE)
-    if db_dialect.is_postgres(con):return _check_postgres_schema(con)
+    if db_dialect.is_postgres(con):return _ensure_postgres_schema(con)
     cur=con.cursor()
     cur.execute("CREATE TABLE IF NOT EXISTS Notes(id INTEGER PRIMARY KEY AUTOINCREMENT,note_name TEXT,group_name TEXT,tags TEXT,content TEXT,created_at TEXT,updated_at TEXT)")
     cur.execute("CREATE TABLE IF NOT EXISTS CommandsNotes(id INTEGER PRIMARY KEY AUTOINCREMENT,note_name TEXT,category TEXT,sub_category TEXT,command TEXT,tags TEXT,description TEXT,command_type TEXT DEFAULT 'other',noise_level TEXT DEFAULT 'normal',created_at TEXT,updated_at TEXT)")

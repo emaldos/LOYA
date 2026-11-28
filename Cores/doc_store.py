@@ -17,6 +17,7 @@ import threading
 import time
 
 from Cores import common_db as _common_db
+from Cores import db_dialect as _db_dialect
 
 # Paths relative to Data/, forward slashes. Order does not matter.
 DOC_PATTERNS = (
@@ -63,18 +64,39 @@ def rel_name(path):
 
 def is_doc_path(path):
     return rel_name(path) is not None
+def postgres_engine():
+    return _common_db.storage_engine() == _db_dialect.POSTGRES
 
 
 def active(path=None):
     """True when the DB (not the file) is the store: encryption at rest is on (and, given a path, it is a doc path)."""
-    if not _common_db.encryption_configured():
+    if not postgres_engine() and not _common_db.encryption_configured():
         return False
     return path is None or is_doc_path(path)
 
 
 def available():
     """The doc table can be reached now (unlocked)."""
+    if postgres_engine():
+        return True
     return _common_db.session_key() is not None and not _common_db.is_locked()
+def _pg_run(operation, *arguments):
+    from Cores import pg_stores
+    with _LOCK:
+        con = _common_db.connect(timeout=10)
+        try:
+            _common_db._ensure_postgres_schema(con)
+            result = getattr(pg_stores, operation)(con, *arguments)
+            con.commit()
+            return result
+        except BaseException:
+            try:
+                con.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            con.close()
 
 
 def _con():
@@ -151,6 +173,8 @@ def put_raw(rel, text, mtime=None, con=None):
 
 
 def list_names(prefix=""):
+    if postgres_engine():
+        return _pg_run("list_names", prefix)
     con = _con()
     try:
         rows = con.execute("SELECT name FROM AppDocs ORDER BY name").fetchall()
@@ -164,6 +188,11 @@ def list_names(prefix=""):
 def read_json(path, default=None):
     if not active(path):
         return _file_read(path, default)
+    if postgres_engine():
+        try:
+            return _pg_run("read", rel_name(path), default)
+        except Exception:
+            return default
     try:
         with _LOCK:
             row = get_raw(rel_name(path))
@@ -178,6 +207,12 @@ def read_json(path, default=None):
 def write_json(path, obj):
     if not active(path):
         return _file_write(path, obj)
+    if postgres_engine():
+        try:
+            _pg_run("write", rel_name(path), obj)
+            return True
+        except Exception:
+            return False
     try:
         text = _dumps(obj)
         with _LOCK:
@@ -190,6 +225,11 @@ def write_json(path, obj):
 def exists(path):
     if not active(path):
         return os.path.isfile(path)
+    if postgres_engine():
+        try:
+            return _pg_run("exists", rel_name(path))
+        except Exception:
+            return False
     try:
         with _LOCK:
             return get_raw(rel_name(path)) is not None
@@ -203,6 +243,11 @@ def mtime(path):
         try:
             return os.path.getmtime(path)
         except OSError:
+            return None
+    if postgres_engine():
+        try:
+            return _pg_run("mtime", rel_name(path))
+        except Exception:
             return None
     try:
         with _LOCK:
@@ -219,6 +264,11 @@ def signature(path):
             st = os.stat(path)
             return (st.st_mtime_ns, st.st_size)
         except OSError:
+            return None
+    if postgres_engine():
+        try:
+            return _pg_run("signature", rel_name(path))
+        except Exception:
             return None
     try:
         con = _con()
@@ -239,6 +289,12 @@ def remove(path):
             return True
         except OSError:
             return False
+    if postgres_engine():
+        try:
+            _pg_run("remove", rel_name(path))
+            return True
+        except Exception:
+            return False
     try:
         with _LOCK:
             con = _con()
@@ -254,13 +310,19 @@ def remove(path):
 
 def remove_dir(dirpath):
     """Delete every doc under a Data/ sub-folder (e.g. a deleted profile's Profiles/<id>/)."""
-    if not _common_db.encryption_configured():
+    if not postgres_engine() and not _common_db.encryption_configured():
         return
     try:
         rel = os.path.relpath(os.path.abspath(dirpath), os.path.abspath(_common_db.data_dir())).replace("\\", "/").rstrip("/") + "/"
     except Exception:
         return
     if rel.startswith("../"):
+        return
+    if postgres_engine():
+        try:
+            _pg_run("remove_prefix", rel)
+        except Exception:
+            pass
         return
     try:
         with _LOCK:

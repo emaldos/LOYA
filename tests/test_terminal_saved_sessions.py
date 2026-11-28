@@ -1,5 +1,6 @@
 import json,os,unittest
 from _isolate import IsolatedData
+from Cores import doc_store
 from Cores.Services import terminal_service as terminal
 class SavedSessionTests(unittest.TestCase):
     def setUp(self):
@@ -20,7 +21,7 @@ class SavedSessionTests(unittest.TestCase):
         self.assertEqual("~/eng",entry["cwd"])
         self.assertEqual("cd ~/eng\nsource venv/bin/activate",entry["startup"])
         self.assertTrue(entry["id"])
-        self.assertTrue(os.path.isfile(os.path.join(self.dir,"terminal_sessions.json")))
+        self.assertTrue(doc_store.exists(os.path.join(self.dir,"terminal_sessions.json")))
     def test_saved_sessions_live_outside_settings_json(self):
         terminal.save_saved_session({"name":"eng","scrollback":"x"*100})
         settings=os.path.join(self.dir,"settings.json")
@@ -62,7 +63,7 @@ class SavedSessionTests(unittest.TestCase):
         terminal.save_saved_session({"name":"recovered"})
         self.assertEqual("recovered",terminal.sessions_state()["saved"][0]["name"])
     def test_garbage_entries_in_the_file_are_dropped(self):
-        with open(os.path.join(self.dir,"terminal_sessions.json"),"w",encoding="utf-8") as f:json.dump({"saved":[1,None,{"name":""},{"name":"ok"}],"closed":"nope","workspace":[]},f)
+        doc_store.write_json(os.path.join(self.dir,"terminal_sessions.json"),{"saved":[1,None,{"name":""},{"name":"ok"}],"closed":"nope","workspace":[]})
         state=terminal.sessions_state()
         self.assertEqual(["ok"],[x["name"] for x in state["saved"]])
         self.assertEqual([],state["closed"])
@@ -116,7 +117,7 @@ class ClosedSessionTests(unittest.TestCase):
         self.assertEqual("",state["closed"][0]["scrollback"])
         entry=terminal.remember_closed_session(None,{"name":"b","scrollback":"more"})["closed"][0]
         self.assertEqual("",entry["scrollback"])
-        with open(os.path.join(self.dir,"terminal_sessions.json"),encoding="utf-8") as f:raw=json.load(f)
+        raw=doc_store.read_json(os.path.join(self.dir,"terminal_sessions.json"),{})
         self.assertTrue(all(not x.get("scrollback") for x in raw["closed"]))
     def test_a_nameless_session_gets_a_name(self):
         self.assertEqual("Terminal",terminal.remember_closed_session(None,{})["closed"][0]["name"])

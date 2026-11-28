@@ -6,7 +6,7 @@ DSN_VARIABLE="LOYA_TEST_PG_DSN"
 BINARIES_VARIABLE="LOYA_TEST_PG_BIN"
 SUPERUSER="loya_test"
 START_SECONDS=60
-_STATE={"checked":False,"conninfo":None,"reason":"","server":None}
+_STATE={"checked":False,"conninfo":None,"reason":"","server":None,"templates":{}}
 def test_engine():
     return db_dialect.normalize_engine(os.environ.get(ENGINE_VARIABLE) or db_dialect.SQLITE)
 def executable(folder,name):
@@ -126,24 +126,43 @@ def stop_server():
         server.stop()
         _STATE["server"]=None
         _STATE["checked"]=False
+    _STATE["templates"]={}
+def create_database(admin_conninfo,name,template="template0"):
+    run_admin(admin_conninfo,"CREATE DATABASE %s TEMPLATE %s ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'"%(name,template))
+def drop_database(admin_conninfo,name):
+    db_dialect.close_pool(make_conninfo(admin_conninfo,dbname=name))
+    try:
+        run_admin(admin_conninfo,"DROP DATABASE IF EXISTS %s WITH (FORCE)"%name)
+    except Exception:
+        pass
+def schema_template(admin_conninfo):
+    name=_STATE["templates"].get(admin_conninfo)
+    if name:return name
+    from Cores import pg_schema
+    name="loya_template_%d_%s"%(os.getpid(),secrets.token_hex(4))
+    create_database(admin_conninfo,name)
+    connection=db_dialect.connect_postgres(make_conninfo(admin_conninfo,dbname=name),pooled=False)
+    try:
+        pg_schema.migrate(connection)
+    finally:
+        connection.close()
+    _STATE["templates"][admin_conninfo]=name
+    atexit.register(drop_database,admin_conninfo,name)
+    return name
 class TestDatabase:
     def __init__(self,admin_conninfo,name):
         self.admin_conninfo=admin_conninfo
         self.name=name
         self.conninfo=make_conninfo(admin_conninfo,dbname=name)
     @classmethod
-    def create(cls):
+    def create(cls,schema=False):
         admin_conninfo,reason=server_conninfo()
         if not admin_conninfo:raise unittest.SkipTest(reason)
         name="loya_test_%d_%s"%(os.getpid(),secrets.token_hex(4))
         try:
-            run_admin(admin_conninfo,"CREATE DATABASE %s TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'"%name)
+            create_database(admin_conninfo,name,schema_template(admin_conninfo) if schema else "template0")
         except Exception as error:
             raise unittest.SkipTest("cannot create a database on the PostgreSQL test server: %s"%error)
         return cls(admin_conninfo,name)
     def drop(self):
-        db_dialect.close_pool(self.conninfo)
-        try:
-            run_admin(self.admin_conninfo,"DROP DATABASE IF EXISTS %s WITH (FORCE)"%self.name)
-        except Exception:
-            pass
+        drop_database(self.admin_conninfo,self.name)
