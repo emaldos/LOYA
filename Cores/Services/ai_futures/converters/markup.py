@@ -2,6 +2,7 @@ import base64,dataclasses,json,math,re
 from html.parser import HTMLParser
 from Cores.Services.ai_futures import layout as _layout
 from Cores.Services.ai_futures import models as _models
+from Cores import html_guard as _html_guard
 TOKEN_METHOD="ascii_chars_div_4_plus_other_chars_v1"
 TOKEN_ESTIMATE_LABEL=_layout.TOKEN_ESTIMATE_LABEL
 NOTE_SOURCE_KEY="db:Notes"
@@ -421,7 +422,7 @@ class _Renderer:
         return cells,bool(head or (all_header and cells))
 def html_to_markdown(content):
     builder=_TreeBuilder()
-    builder.feed(clean_controls(content))
+    builder.feed(_html_guard.defuse_markup_declarations(clean_controls(content)))
     builder.close()
     renderer=_Renderer()
     text="\n\n".join(renderer.blocks(builder.root["kids"]))

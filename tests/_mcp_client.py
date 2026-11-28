@@ -351,6 +351,11 @@ def current_user_sid():
     import subprocess
     from Cores.Services import security_service
     return security_service._win_user_sid(subprocess.run)
+def current_user_trustees():
+    sid=current_user_sid()
+    trustees={sid}
+    if sid and sid.startswith("S-1-5-21-") and sid.endswith("-500"):trustees.add("LA")
+    return trustees
 def raw_response_complete(data):
     head,separator,body=data.partition(b"\r\n\r\n")
     if not separator:return False

@@ -16,6 +16,7 @@ from Cores.Services import cvss as _cvss
 from Cores.Services import report_templates as _tpl
 from Cores.Services import report_schedule as _schedule
 from Cores.Services import report_sections as _sections
+from Cores import html_guard as _html_guard
 SEVERITIES=("critical","high","medium","low","info")
 SEVERITY_LABELS={"critical":"Critical","high":"High","medium":"Medium","low":"Low","info":"Informational"}
 FINDING_STATUSES=("open","retest","fixed","accepted")
@@ -311,7 +312,7 @@ def _sanitize(text,img_resolver=None,note_mode=False):
     t=t[:_RICH_INPUT_MAX].replace("\x00","")
     def run(src):
         p=_Sanitizer(img_resolver=img_resolver,note_mode=note_mode)
-        try:p.feed(src)
+        try:p.feed(_html_guard.defuse_markup_declarations(src))
         except Exception:return html.escape(re.sub(r"<[^>]*>?","",src),quote=False)
         return p.result()
     out=run(t)
@@ -1947,7 +1948,7 @@ class _Dom(HTMLParser):
 def _dom(text):
     p=_Dom()
     try:
-        p.feed(text or "");p.close()
+        p.feed(_html_guard.defuse_markup_declarations(text or ""));p.close()
     except Exception:pass
     return p.root
 _TEXT_BLOCKS=frozenset(("p","div","li","tr","h1","h2","h3","h4","h5","h6","pre","blockquote","table","ul","ol","figure","figcaption","section"))
