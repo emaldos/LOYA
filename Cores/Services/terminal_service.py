@@ -941,7 +941,7 @@ def _reattach_runner_job(job_key,pid,label):
         _finish_runner_job(job_key,log_path,result_path)
         with _batch_lock:_kept_report["finished"].append(_report_entry(job_key,label))
         return "finished"
-    if runner_alive(pid):
+    if runner_alive(pid,job_key):
         with _batch_lock:
             _batch_outputs[job_key]={"tail":"","total":0,"path":None,"log":log_path}
             thread=threading.Thread(target=_watch_reattached,args=(job_key,pid,log_path,result_path),name="loya-kept-job",daemon=True)
@@ -962,7 +962,7 @@ def _finish_runner_job(job_key,log_path,result_path):
     return finish_job(job_key,code,"",len(text),"killed" if killed else "",result.get("ended_at"))
 def _watch_reattached(job_key,pid,log_path,result_path):
     try:
-        while runner_alive(pid):time.sleep(_RUNNER_WATCH_SECONDS)
+        while runner_alive(pid,job_key):time.sleep(_RUNNER_WATCH_SECONDS)
         _finish_runner_job(job_key,log_path,result_path)
     except Exception:
         pass
@@ -1081,11 +1081,43 @@ def _process_identity(pid):
     try:
         with open("/proc/"+str(int(pid))+"/cmdline","rb") as handle:return handle.read().decode("utf-8",errors="ignore").lower()
     except OSError:return None
-def runner_alive(pid):
+def process_started_at(pid):
+    try:pid=int(pid or 0)
+    except (TypeError,ValueError):return None
+    if pid<=0:return None
+    if _IS_WINDOWS:
+        import ctypes
+        kernel32=ctypes.windll.kernel32
+        handle=kernel32.OpenProcess(0x1000,False,pid)
+        if not handle:return None
+        try:
+            created,exited,kernel_time,user_time=(ctypes.c_ulonglong(0) for _ in range(4))
+            if not kernel32.GetProcessTimes(handle,ctypes.byref(created),ctypes.byref(exited),ctypes.byref(kernel_time),ctypes.byref(user_time)):return None
+            return int(created.value) or None
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        with open("/proc/"+str(pid)+"/stat","rb") as handle:return int(handle.read().rsplit(b")",1)[-1].split()[19])
+    except (OSError,ValueError,IndexError):return None
+def runner_stamp_path(result_path):
+    return os.path.splitext(str(result_path))[0]+".pid"
+def _write_runner_stamp(result_path,pid):
+    path=runner_stamp_path(result_path)
+    descriptor=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|getattr(os,"O_BINARY",0),0o600)
+    with os.fdopen(descriptor,"wb") as handle:handle.write(json.dumps({"pid":int(pid),"started":process_started_at(pid)}).encode("utf-8"))
+def _runner_stamp_matches(job_key,pid):
+    try:path=runner_stamp_path(runner_paths(job_key)[1])
+    except ValueError:return False
+    try:
+        with open(path,"rb") as handle:stamp=json.loads(handle.read().decode("utf-8"))
+    except (OSError,ValueError):return not _IS_WINDOWS
+    if not isinstance(stamp,dict) or stamp.get("pid")!=int(pid) or stamp.get("started") is None:return False
+    return process_started_at(pid)==stamp.get("started")
+def runner_alive(pid,job_key=None):
     if not pid_alive(pid):return False
     identity=_process_identity(pid)
-    if identity is None:return True
-    return ("python" in identity) if _IS_WINDOWS else ("job_runner" in identity)
+    if identity is not None and not (("python" in identity) if _IS_WINDOWS else ("job_runner" in identity)):return False
+    return True if job_key is None else _runner_stamp_matches(job_key,pid)
 def kill_job_tree(pid):
     try:pid=int(pid or 0)
     except (TypeError,ValueError):return False
@@ -1120,7 +1152,7 @@ def read_runner_log(log_path,limit=None):
     except OSError:return ""
     return raw.decode("utf-8",errors="replace")
 def _drop_runner_files(log_path,result_path):
-    for path in (log_path,result_path,result_path+".tmp"):
+    for path in (log_path,result_path,result_path+".tmp",runner_stamp_path(result_path)):
         try:os.remove(path)
         except OSError:pass
 def _record_runner(job_key,pid,result_path):
@@ -1130,6 +1162,7 @@ def _record_runner(job_key,pid,result_path):
         con.commit()
     finally:
         con.close()
+    _write_runner_stamp(result_path,pid)
 def _runner_info(job_key):
     con=_job_con()
     try:
@@ -1250,7 +1283,7 @@ def cancel_batch_job(job_key):
         proc=_batch_procs.get(key)
     mark_job(key,"killed")
     runner=_runner_info(key)
-    if runner and (proc is None or proc.pid==runner["pid"]):return kill_job_tree(runner["pid"]) if runner_alive(runner["pid"]) else False
+    if runner and (proc is None or proc.pid==runner["pid"]):return kill_job_tree(runner["pid"]) if runner_alive(runner["pid"],key) else False
     if proc is None:return False
     try:
         if _IS_WINDOWS:
@@ -1412,11 +1445,11 @@ def running_tasks():
             group=chains.setdefault(str(chain_id),{"name":chain_name or label or _job_label(command),"started":started,"alive":False,"running":False})
             if state=="running":
                 group["running"]=True
-                group["alive"]=group["alive"] or (bool(runner_pid) and runner_alive(runner_pid))
+                group["alive"]=group["alive"] or (bool(runner_pid) and runner_alive(runner_pid,key))
             continue
         name=label or _job_label(command)
         if session_id.startswith("batch:"):
-            alive=bool(runner_pid) and runner_alive(runner_pid)
+            alive=bool(runner_pid) and runner_alive(runner_pid,key)
             note="" if alive else ("This job runs inside LOYA while encryption at rest is on" if not detached_jobs_enabled() else "This job has not started yet")
             tasks.append({"id":"job:"+key,"name":name,"kind":"batch","started":started or "","can_keep":alive,"target":"","detail":"" if alive else "not started" if detached_jobs_enabled() else "","keep_note":note})
         elif _is_tab_session(session_id):
