@@ -1,5 +1,6 @@
 import os,json,logging,hashlib,re,html,base64,ipaddress
 from Cores import common_db as _common_db
+from Cores import db_dialect as _db_dialect
 from Cores import settings_lock as _settings_lock
 from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
@@ -156,9 +157,11 @@ def _iter_brace_keys(text):
             if raw:yield raw
         i=j+1
 _TOKEN_RE=re.compile(r"(cmdedit:|cmddelete:|cmdcard:)([A-Za-z0-9_-]+)")
-def _table_cols(cur,t):
-    try:cur.execute(f"PRAGMA table_info({t})");return [r[1] for r in cur.fetchall()]
-    except Exception:return []
+def _table_cols(cur,t):return _common_db.table_cols(cur,t)
+def _has_table(cur,table):
+    try:return _db_dialect.table_exists(cur,table)
+    except Exception:return False
+def _db_ready(dbp):return bool(dbp) and (os.path.isfile(dbp) or (_common_db.storage_engine()==_db_dialect.POSTGRES and _common_db._is_main(dbp)))
 def _extract_keys_from_text(text):
     out=[]
     if not text:return out
@@ -168,7 +171,7 @@ def _extract_keys_from_text(text):
 def _extract_keys_from_db(dbp,tables=("Commands","CommandsNotes")):
     keys=[]
     seen=set()
-    if not dbp or not os.path.isfile(dbp):return keys
+    if not _db_ready(dbp):return keys
     con=None
     try:
         con=_common_db.connect(dbp,timeout=5)
@@ -176,8 +179,7 @@ def _extract_keys_from_db(dbp,tables=("Commands","CommandsNotes")):
         for table in tables:
             col="command"
             try:
-                cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?",(table,))
-                if not cur.fetchone():continue
+                if not _has_table(cur,table):continue
                 cols=set(_table_cols(cur,table))
                 if col not in cols:continue
                 q="SELECT {col} FROM {table} WHERE {col} LIKE '%{{%' AND {col} LIKE '%}}%'".format(col=col,table=table)
@@ -200,15 +202,14 @@ def _extract_keys_from_db(dbp,tables=("Commands","CommandsNotes")):
         except Exception:pass
 def _command_links_map(dbp,include_unlinked=False):
     links={}
-    if not dbp or not os.path.isfile(dbp):return links
+    if not _db_ready(dbp):return links
     con=None
     try:
         con=_common_db.connect(dbp,timeout=5)
         cur=con.cursor()
         tables=("CommandsNotes","Commands") if include_unlinked else ("Commands",)
         for table in tables:
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?",(table,))
-            if not cur.fetchone():continue
+            if not _has_table(cur,table):continue
             cols=set(_table_cols(cur,table))
             if "command" not in cols:continue
             q=f"SELECT command FROM {table} WHERE command LIKE '%{{%' AND command LIKE '%}}%'"
@@ -219,8 +220,7 @@ def _command_links_map(dbp,include_unlinked=False):
                 for k in keys:
                     lk=_kci(k)
                     links[lk]=links.get(lk,0)+1
-        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Notes'")
-        if cur.fetchone():
+        if _has_table(cur,"Notes"):
             cols=set(_table_cols(cur,"Notes"))
             if "content" in cols:
                 cur.execute("SELECT content FROM Notes WHERE content LIKE '%cmdedit:%' OR content LIKE '%cmdcard:%' OR content LIKE '%cmddelete:%'")
@@ -245,21 +245,19 @@ def _all_placeholder_usage(dbp):
         if not lk:return
         if lk not in used:used[lk]={"key":k,"count":0}
         used[lk]["count"]+=1
-    if not dbp or not os.path.isfile(dbp):return used
+    if not _db_ready(dbp):return used
     con=None
     try:
         con=_common_db.connect(dbp,timeout=5)
         cur=con.cursor()
         for table in ("CommandsNotes","Commands"):
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?",(table,))
-            if not cur.fetchone():continue
+            if not _has_table(cur,table):continue
             cols=set(_table_cols(cur,table))
             if "command" not in cols:continue
             cur.execute(f"SELECT command FROM {table}")
             for (text,) in cur.fetchall():
                 for k in _extract_keys_from_text(text):record(k)
-        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Notes'")
-        if cur.fetchone():
+        if _has_table(cur,"Notes"):
             cols=set(_table_cols(cur,"Notes"))
             if "content" in cols:
                 cur.execute("SELECT content FROM Notes")
@@ -298,15 +296,14 @@ def _parse_dt(s):
         return None
 def _command_last_seen_map(dbp,include_unlinked=False):
     out={}
-    if not dbp or not os.path.isfile(dbp):return out
+    if not _db_ready(dbp):return out
     con=None
     try:
         con=_common_db.connect(dbp,timeout=5)
         cur=con.cursor()
         tables=("CommandsNotes","Commands") if include_unlinked else ("Commands",)
         for table in tables:
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?",(table,))
-            if not cur.fetchone():continue
+            if not _has_table(cur,table):continue
             cols=set(_table_cols(cur,table))
             if "command" not in cols:continue
             time_col="updated_at" if "updated_at" in cols else ("created_at" if "created_at" in cols else "")
@@ -332,7 +329,7 @@ def _command_last_seen_map(dbp,include_unlinked=False):
             if con:con.close()
         except Exception:pass
 def _save_last_seen_map(dbp,last_seen_map):
-    if not dbp or not os.path.isfile(dbp):return False
+    if not _db_ready(dbp):return False
     if not isinstance(last_seen_map,dict):return False
     con=None
     try:
@@ -355,7 +352,7 @@ def _save_last_seen_map(dbp,last_seen_map):
             if con:con.close()
         except Exception:pass
 def _delete_key_stats(dbp,key):
-    if not dbp or not os.path.isfile(dbp):return False
+    if not _db_ready(dbp):return False
     k=_norm(key)
     if not k:return False
     con=None
@@ -377,7 +374,7 @@ def _delete_key_stats(dbp,key):
             if con:con.close()
         except Exception:pass
 def _rename_key_stats(dbp,old_key,new_key):
-    if not dbp or not os.path.isfile(dbp):return False
+    if not _db_ready(dbp):return False
     ok=_norm(old_key);nk=_norm(new_key)
     if not ok or not nk:return False
     con=None
@@ -405,7 +402,7 @@ def _rename_key_stats(dbp,old_key,new_key):
         except Exception:pass
 def _commands_for_key(dbp,key,include_unlinked=False):
     out=[]
-    if not dbp or not os.path.isfile(dbp):return out
+    if not _db_ready(dbp):return out
     lk=_kci(key)
     if not lk:return out
     con=None
@@ -415,8 +412,7 @@ def _commands_for_key(dbp,key,include_unlinked=False):
         tables=[("Commands","Linked")]
         if include_unlinked:tables.append(("CommandsNotes","Unlinked"))
         for table,label in tables:
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?",(table,))
-            if not cur.fetchone():continue
+            if not _has_table(cur,table):continue
             cols=set(_table_cols(cur,table))
             if "command" not in cols:continue
             field="note_name" if "note_name" in cols else "''"
@@ -425,8 +421,7 @@ def _commands_for_key(dbp,key,include_unlinked=False):
             for note,cmd in cur.fetchall():
                 if not cmd:continue
                 out.append({"note":_norm(note) or "Unlinked","command":_clean_cmd_text(cmd),"src":label})
-        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Notes'")
-        if cur.fetchone():
+        if _has_table(cur,"Notes"):
             cols=set(_table_cols(cur,"Notes"))
             if "content" in cols:
                 field="note_name" if "note_name" in cols else "''"
@@ -501,7 +496,7 @@ def _update_note_tokens(html_text,old_keys,new_key):
     return _TOKEN_RE.sub(repl,html_text)
 def _rename_placeholders_db(dbp,old_keys,new_key):
     res={"commands":0,"commands_notes":0,"notes":0}
-    if not dbp or not os.path.isfile(dbp):return res
+    if not _db_ready(dbp):return res
     if not isinstance(old_keys,(list,tuple,set)):old_keys=[old_keys]
     old_keys=[_norm(k) for k in old_keys if _norm(k)]
     if not old_keys:return res
@@ -510,8 +505,7 @@ def _rename_placeholders_db(dbp,old_keys,new_key):
         con=_common_db.connect(dbp,timeout=5)
         cur=con.cursor()
         for table,label in (("Commands","commands"),("CommandsNotes","commands_notes")):
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?",(table,))
-            if not cur.fetchone():continue
+            if not _has_table(cur,table):continue
             cols=set(_table_cols(cur,table))
             if "command" not in cols:continue
             q=f"SELECT id,command FROM {table} WHERE command LIKE '%{{%' AND command LIKE '%}}%'"
@@ -521,8 +515,7 @@ def _rename_placeholders_db(dbp,old_keys,new_key):
                 if new_cmd!=cmd:
                     cur.execute(f"UPDATE {table} SET command=? WHERE id=?",(new_cmd,int(rid)))
                     res[label]+=1
-        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Notes'")
-        if cur.fetchone():
+        if _has_table(cur,"Notes"):
             cols=set(_table_cols(cur,"Notes"))
             if "content" in cols:
                 q="SELECT id,content FROM Notes WHERE (content LIKE '%{{%' AND content LIKE '%}}%') OR content LIKE '%cmdedit:%' OR content LIKE '%cmdcard:%' OR content LIKE '%cmddelete:%'"
@@ -628,10 +621,8 @@ def store_signature(profile_id=None):
     dbp=_db_path() or ""
     out=[pid]
     for p in (vp,tp):out.append(_doc_store.signature(p))
-    for p in (dbp,dbp+"-wal"):
-        try:
-            st=os.stat(p);out.append((st.st_mtime_ns,st.st_size))
-        except OSError:out.append(None)
+    if dbp:out.extend(_common_db.database_signature(dbp))
+    else:out.extend((None,None))
     return tuple(out)
 TARGET_ARCHIVE_KEYS=("archived","archived_at","archived_reason","last_used_at")
 def visible_targets(targets,include_archived=False):return [t for t in targets or [] if include_archived or not t.get("archived_at")]

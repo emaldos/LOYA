@@ -1,22 +1,23 @@
-import json,os,sqlite3,sys,time,unittest
+import json,os,sys,time,unittest
 from _isolate import ROOT,IsolatedData
-from Cores import common_db,recycle_bin,target_profiles
+from Cores import common_db,doc_store,recycle_bin,target_profiles
 from Cores.Services import targets_service as ts
 try:
     from Cores.Bridge import api
 except Exception:
     api=None
 def _add_command(table,command):
-    with sqlite3.connect(common_db.db_path()) as con:
+    with common_db.connection() as con:
         common_db.ensure_schema(con)
         con.execute(f"INSERT INTO {table}(note_name,category,sub_category,command,tags) VALUES(?,?,?,?,?)",("n","c","s",command,""))
         con.commit()
 def _bump(path):
+    if doc_store.postgres_engine():return
     st=os.stat(path);os.utime(path,ns=(st.st_atime_ns,st.st_mtime_ns+1_000_000))
 class _Isolated(unittest.TestCase):
     def setUp(self):
         self.iso=IsolatedData();self.dir=self.iso.start()
-        with sqlite3.connect(common_db.db_path()) as con:common_db.ensure_schema(con)
+        with common_db.connection() as con:common_db.ensure_schema(con)
     def tearDown(self):self.iso.stop()
 class AddKeyTests(_Isolated):
     def test_keys_are_kept_exactly_as_typed(self):
@@ -60,7 +61,7 @@ class RecycleRestoreTests(_Isolated):
         tid=s.targets[0]["id"]
         self.assertTrue(s.delete_target(tid)[0])
         target_profiles.switch_profile(target_profiles.DEFAULT_PROFILE_ID)
-        with sqlite3.connect(common_db.db_path()) as con:eid=con.execute("SELECT id FROM RecycleBin ORDER BY id DESC").fetchone()[0]
+        with common_db.connection() as con:eid=con.execute("SELECT id FROM RecycleBin ORDER BY id DESC").fetchone()[0]
         self.assertEqual((True,"Restored"),recycle_bin.restore_entry(eid))
         self.assertEqual([],ts.Store().targets)
         restored=ts.Store(pid).targets
@@ -97,7 +98,7 @@ class TargetsApiCacheTests(_Isolated):
         gid=t.targets()[0]["id"]
         t.delete_target(gid)
         self.assertEqual([],t.targets())
-        with sqlite3.connect(common_db.db_path()) as con:eid=con.execute("SELECT id FROM RecycleBin ORDER BY id DESC").fetchone()[0]
+        with common_db.connection() as con:eid=con.execute("SELECT id FROM RecycleBin ORDER BY id DESC").fetchone()[0]
         recycle_bin.restore_entry(eid)
         _bump(ts._paths()[1])
         self.assertEqual(["gamma"],[x["name"] for x in t.targets()])

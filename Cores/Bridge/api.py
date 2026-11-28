@@ -24,6 +24,7 @@ from Cores.Services import semantic_search_service as _semantic_svc
 from Cores.Services import archive_service as _archive_svc
 from Cores import recycle_bin as _recycle_bin
 from Cores import common_db as _common_db
+from Cores import doc_store as _doc_store
 from Cores import settings_lock as _settings_lock
 from Cores import os_toast as _os_toast
 from Cores.Update import update_service as _update_svc
@@ -1053,6 +1054,7 @@ class MiniApi:
             except OSError:return ""
         dbp=_targets_svc._db_path() or ""
         pid=_targets_svc.active_profile_id()
+        if _doc_store.postgres_engine():return {"db":str(_common_db.database_signature(dbp)),"targets":pid+"|"+str(_doc_store.signature(_targets_svc._paths(pid)[1]))}
         return {"db":st(dbp)+"|"+st(dbp+"-wal"),"targets":pid+"|"+st(_targets_svc._paths(pid)[1])}
     def targets_list(self):
         return _targets_svc.visible_targets(_targets_svc.Store().targets)
