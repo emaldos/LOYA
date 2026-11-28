@@ -20,6 +20,7 @@ else if(tab==="recycle"){setRefreshRb().catch(()=>{});setRefreshRbRetention();se
 else if(tab==="backup"){setRefreshBackups().catch(()=>{});setRefreshBackupPassword().catch(()=>{})}
 else if(tab==="update")setLoadUpdate()
 else if(tab==="cve"&&typeof cveMountSettings==="function")cveMountSettings(document.getElementById("setCveRoot"))
+else if(tab==="storage"&&typeof storageMountSettings==="function")storageMountSettings(document.getElementById("setStorageRoot"))
 else if(tab==="importexport"&&setState.ieTab==="aifutures"&&typeof aifMount==="function")aifMount(document.getElementById("setAiFuturesRoot"))
 }
 function setSwitchIeTab(sub){
