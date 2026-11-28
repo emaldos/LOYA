@@ -18,6 +18,10 @@ _NMAP_PORT_RE=re.compile(r"^(\d{1,5})/(tcp|udp|sctp)\s+(open\|filtered|closed\|f
 _NMAP_SCRIPT_RE=re.compile(r"^\|[_ ]([A-Za-z0-9][\w.-]*):\s?(.*)$")
 def _new_host(name="",ip=""):
     return {"host":ip or name,"hostnames":[name] if name and ip and name!=ip else [],"ports":[],"os":"","scripts":[],"source":"nmap"}
+_GUESS_PERCENT_RE=re.compile(r"\(\d+%\)$")
+def _without_guess_percent(guess):
+    match=_GUESS_PERCENT_RE.search(guess)
+    return guess[:match.start()].rstrip() if match else guess
 def parse_nmap(text):
     """Hosts from nmap normal output: [{host,hostnames,ports:[{port,proto,state,service,version,scripts}],os,scripts}]."""
     hosts=[];host=None;port=None;script=None;in_host_scripts=False
@@ -58,7 +62,7 @@ def parse_nmap(text):
         if host is None:continue
         low=stripped.lower()
         if low.startswith("os details:"):host["os"]=stripped.split(":",1)[1].strip()
-        elif low.startswith("aggressive os guesses:") and not host["os"]:host["os"]=re.sub(r"\s*\(\d+%\)$","",stripped.split(":",1)[1].split(",")[0].strip())+" (guess)"
+        elif low.startswith("aggressive os guesses:") and not host["os"]:host["os"]=_without_guess_percent(stripped.split(":",1)[1].split(",")[0].strip())+" (guess)"
         elif low.startswith("running:") and not host["os"]:host["os"]=stripped.split(":",1)[1].strip()
         elif low.startswith("service info:"):
             found=re.search(r"OSs?:\s*([^;]+)",stripped)
@@ -82,8 +86,8 @@ def parse_ss(text):
         proc=_SS_PROC_RE.search(match.group(5) or "")
         rows.append({"proto":proto,"address":match.group(3),"port":int(match.group(4)),"process":proc.group(1) if proc else "","pid":proc.group(2) if proc else ""})
     return rows
-_NETSTAT_WIN_RE=re.compile(r"^(TCP|UDP)\s+(\S+):(\d+)\s+(\S+)\s*(LISTENING)?\s*(\d+)?$",re.I)
-_NETSTAT_NIX_RE=re.compile(r"^(tcp|udp|tcp4|udp4|tcp6|udp6|tcp46|udp46)\s+\d+\s+\d+\s+(\S+)[:.](\d+)\s+(\S+)\s*(LISTEN)?\s*(?:(\d+)/(\S+)|-)?\s*$",re.I)
+_NETSTAT_WIN_RE=re.compile(r"^(TCP|UDP)\s+(\S+):(\d+)\s+(\S+)(?:\s+(LISTENING))?(?:\s+(\d+))?\s*$",re.I)
+_NETSTAT_NIX_RE=re.compile(r"^(tcp|udp|tcp4|udp4|tcp6|udp6|tcp46|udp46)\s+\d+\s+\d+\s+(\S+)[:.](\d+)\s+(\S+)(?:\s+(LISTEN))?(?:\s+(?:(\d+)/(\S+)|-))?\s*$",re.I)
 def parse_netstat(text):
     """Listening sockets from `netstat -an` (Windows) or `netstat -tlnp` / `netstat -an` (Linux, macOS)."""
     rows=[]

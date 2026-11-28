@@ -1247,7 +1247,7 @@ def cancel_batch_job(job_key):
         proc=_batch_procs.get(key)
     mark_job(key,"killed")
     runner=_runner_info(key)
-    if runner and (proc is None or proc.pid==runner["pid"]):return kill_job_tree(runner["pid"])
+    if runner and (proc is None or proc.pid==runner["pid"]):return kill_job_tree(runner["pid"]) if runner_alive(runner["pid"]) else False
     if proc is None:return False
     try:
         if _IS_WINDOWS:
@@ -1409,11 +1409,11 @@ def running_tasks():
             group=chains.setdefault(str(chain_id),{"name":chain_name or label or _job_label(command),"started":started,"alive":False,"running":False})
             if state=="running":
                 group["running"]=True
-                group["alive"]=group["alive"] or (bool(runner_pid) and pid_alive(runner_pid))
+                group["alive"]=group["alive"] or (bool(runner_pid) and runner_alive(runner_pid))
             continue
         name=label or _job_label(command)
         if session_id.startswith("batch:"):
-            alive=bool(runner_pid) and pid_alive(runner_pid)
+            alive=bool(runner_pid) and runner_alive(runner_pid)
             note="" if alive else ("This job runs inside LOYA while encryption at rest is on" if not detached_jobs_enabled() else "This job has not started yet")
             tasks.append({"id":"job:"+key,"name":name,"kind":"batch","started":started or "","can_keep":alive,"target":"","detail":"" if alive else "not started" if detached_jobs_enabled() else "","keep_note":note})
         elif _is_tab_session(session_id):

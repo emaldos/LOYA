@@ -367,6 +367,11 @@ def _mark_chains_unreviewed():
             if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ChainGraphs'").fetchone():
                 con.execute("UPDATE ChainGraphs SET ai_reviewed=0")
     except Exception:pass
+def _orphan_restored_jobs():
+    try:
+        from Cores import common_db as _cdb
+        with _cdb.connection(timeout=10) as con:con.execute("UPDATE TerminalJobs SET runner_pid=NULL,runner_result=NULL WHERE runner_pid IS NOT NULL")
+    except Exception:pass
 def _merge_chain_history(bdb,bkind,dek,prev_lock,root_dir=None):
     """Merge mode keeps the live database file, so the backup's chain diagrams (missing ones, matched by name) and run history
     (missing runs, matched by run_id, with their logs) are added row by row through the chain bundle import, which validates
@@ -517,6 +522,7 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
                 _cdb2.set_session_key(dek);dek=None
             merged=_merge_chain_history(bdb,bkind,dek,prev_lock,root_dir) if db_kept and os.path.isfile(bdb) else None
             _mark_chains_unreviewed()
+            if not db_kept:_orphan_restored_jobs()
             _audit_restore(src_name,mode,True,"current PIN kept" if (keep_key or new_kf is not None) else ("backup's PIN restored" if bkind=="encrypted" and mode=="replace" else ""))
         if progress:
             try:progress.setValue(100);progress._label.setText("Done.")

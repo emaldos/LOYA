@@ -25,7 +25,7 @@ if(!src){c.remove();return}
 if(mode==="paste"&&images&&/^data:image\//i.test(src)){const ph=document.createElement("span");ph.dataset.pasteImg=String(images.length);images.push(src);c.replaceWith(ph);return}
 if(mode==="paste"&&!/^(https?:|file:)/i.test(src)){c.remove();return}
 if(mode==="render"&&/^https?:/i.test(src)&&notesProRemoteImagesBlocked())notesProBlockRemoteImg(c,src)
-if(c.hasAttribute("data-loya-file-src")){const fs=c.getAttribute("data-loya-file-src");c.removeAttribute("data-loya-file-src");if(/^file:/i.test(fs))c.setAttribute("src",fs)}
+if(c.hasAttribute("data-loya-file-src")){const fs=c.getAttribute("data-loya-file-src");c.removeAttribute("data-loya-file-src");if(NotesPro.sanLocalFileUrl(fs))c.setAttribute("src",fs)}
 }
 walk(c)
 })
@@ -43,7 +43,7 @@ function notesProAttachmentId(src){
 try{return (NOTES_PRO_ATT_RX.exec(decodeURIComponent(String(src||"")))||[])[1]||""}catch(e){return ""}
 }
 function notesProAttachmentsForSave(root){
-root.querySelectorAll("img[data-loya-file-src]").forEach((img)=>{img.setAttribute("src",img.getAttribute("data-loya-file-src"));img.removeAttribute("data-loya-file-src")})
+root.querySelectorAll("img[data-loya-file-src]").forEach((img)=>{const fileSource=img.getAttribute("data-loya-file-src");if(NotesPro.sanLocalFileUrl(fileSource))img.setAttribute("src",fileSource);img.removeAttribute("data-loya-file-src")})
 }
 document.addEventListener("error",(e)=>{
 const img=e.target
@@ -1069,7 +1069,7 @@ const img=fig.querySelector("img")
 if(!img)return Promise.reject(new Error("The image is missing."))
 if(!isSketch&&!model.shapes.length){
 // No shapes left: the picture goes back to the untouched original.
-if(fig.dataset.attachmentUrl)img.src=fig.dataset.attachmentUrl
+if(fig.dataset.attachmentUrl&&NotesPro.sanUrl(fig.dataset.attachmentUrl,"src")!==null)img.src=fig.dataset.attachmentUrl
 img.removeAttribute("data-attachment-id")
 fig.removeAttribute("data-shapes")
 notesMarkDirty()

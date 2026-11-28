@@ -106,7 +106,7 @@ const lookup=n.src==="Commands"?bridgeCall("search.related_notes",[n.raw||n]).ca
 lookup.then((notes)=>{
 notes=(notes||[]).filter((r)=>r&&r.note_id!==null&&r.note_id!==undefined)
 let items
-if(notes.length>1)items=notes.slice(0,6).map((r)=>({label:"Open: "+miniEscapeHtml(r.note_name||"Untitled"),icon:"file",fn:()=>miniOpenRelatedNote(r)}))
+if(notes.length>1)items=notes.slice(0,6).map((r)=>({label:"Open: "+(r.note_name||"Untitled"),icon:"file",fn:()=>miniOpenRelatedNote(r)}))
 else items=[{label:"Open Related Note",icon:"file",disabled:!notes.length,fn:()=>miniOpenRelatedNote(notes[0])}]
 items.push(copy)
 openContextMenu(items,x,y)

@@ -46,7 +46,7 @@ if(wikiLinks)s=s.replace(RX_WIKI_LINK,(m,name,label)=>{
 const target=name.replace(/\s+/g," ")
 return keep('<a href="notelink:'+noteLinkToken(target)+'">'+escape((label||"").trim()||target)+"</a>")
 })
-s=s.replace(/!?\[([^\]\n]+)\]\(\s*([^)\s]+)(?:\s+"[^"\n]*")?\s*\)/g,(m,label,url)=>{
+s=s.replace(/!?\[([^\[\]\n]+)\]\(\s*([^()\s]+)(?:\s+"[^"\n]*")?\s*\)/g,(m,label,url)=>{
 const u=safeUrl(url)
 return u?keep('<a href="'+escape(u)+'">'+inlineEmphasis(escape(label))+"</a>"):m
 })
@@ -86,7 +86,15 @@ if(!/-/.test(line))return null
 return cells.map((c)=>{const k=c.replace(/\s+/g,"");return k.startsWith(":")&&k.endsWith(":")?"center":k.endsWith(":")?"right":k.startsWith(":")?"left":""})
 }
 const RX_FENCE=/^ {0,3}(`{3,}|~{3,})\s*([A-Za-z0-9+#._-]*)[^`]*$/
-const RX_HEADING=/^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/
+const RX_HEADING=/^ {0,3}(#{1,6})(\s.*)$/
+function headingText(rest){
+const trimmed=rest.trim()
+let end=trimmed.length
+while(end>0&&trimmed[end-1]==="#")end--
+const before=trimmed.slice(0,end)
+if(end<trimmed.length&&before&&/\s/.test(before[before.length-1]))return before.trimEnd()
+return trimmed
+}
 const RX_HR=/^ {0,3}([-*_])(?:\s*\1){2,}\s*$/
 const RX_LIST=/^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/
 const RX_QUOTE=/^ {0,3}>\s?(.*)$/
@@ -144,7 +152,7 @@ continue
 }
 if(!line.trim()){flush();i++;continue}
 const h=RX_HEADING.exec(line)
-if(h){flush();blocks.push({type:"heading",level:h[1].length,text:h[2]});i++;continue}
+if(h){flush();blocks.push({type:"heading",level:h[1].length,text:headingText(h[2])});i++;continue}
 if(RX_HR.test(line)){flush();blocks.push({type:"hr"});i++;continue}
 const head=tableRow(line)
 const align=head&&i+1<lines.length?tableSeparator(lines[i+1]):null
