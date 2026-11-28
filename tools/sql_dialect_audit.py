@@ -1,7 +1,7 @@
 import argparse,ast,fnmatch,json,os,re,sys
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_SCAN=("Cores",)
-DEFAULT_ALLOWED=("Cores/db_driver.py","Cores/db_dialect.py","Cores/pg_schema.py","Cores/pg_stores.py","Cores/storage_migration.py","Cores/Services/cve_index.py","Cores/Services/cve_index_updater.py")
+DEFAULT_ALLOWED=("Cores/db_driver.py","Cores/db_dialect.py","Cores/pg_schema.py","Cores/pg_stores.py","Cores/pg_migration.py","Cores/storage_migration.py","Cores/Services/cve_index.py","Cores/Services/cve_index_updater.py")
 LEVELS=("rewrite","layer","review","info")
 DEFAULT_FAIL_LEVELS=("rewrite",)
 SQL_START=re.compile(r"^\s*\(?\s*(?:SELECT\s|INSERT\s|REPLACE\s+INTO\s|UPDATE\s+\S+\s+SET\s|DELETE\s+FROM\s|CREATE\s+(?:UNIQUE\s+|VIRTUAL\s+|TEMP\s+|TEMPORARY\s+)*(?:TABLE|INDEX|VIEW|TRIGGER)\s|ALTER\s+TABLE\s|DROP\s+(?:TABLE|INDEX|VIEW|TRIGGER)\s|PRAGMA\s|WITH\s+(?:RECURSIVE\s+)?\w+\s+AS\s*\(|BEGIN(?:\s|$)|COMMIT\s*$|ROLLBACK\s*$|VACUUM\b|ATTACH\s|DETACH\s|SAVEPOINT\s|RELEASE\s|ANALYZE\b|REINDEX\b|EXPLAIN\s)")
