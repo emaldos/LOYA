@@ -1,3 +1,10 @@
+function titleBarRestart(){
+const confirmed=typeof appConfirm==="function"?appConfirm("Restart LOYA NG now? It closes and opens again in a few seconds.",{okLabel:"Restart"}):Promise.resolve(true)
+return confirmed.then((ok)=>ok?bridgeCall("window.restart"):false).catch((error)=>{
+const message=error&&error.message?error.message:"LOYA NG could not restart."
+if(typeof showStatusIsland==="function")showStatusIsland(message,"error")
+})
+}
 function initTitleBar(){
 const bar=document.getElementById("titlebar")
 const btnShrink=document.getElementById("btnShrink")
@@ -60,6 +67,8 @@ btnShrink.addEventListener("click",()=>bridgeCall("window.shrink"))
 btnMin.addEventListener("click",()=>bridgeCall("window.minimize"))
 btnMax.addEventListener("click",toggleMaximize)
 btnClose.addEventListener("click",()=>bridgeCall("window.close"))
+const btnRestart=document.getElementById("btnRestart")
+if(btnRestart)btnRestart.addEventListener("click",titleBarRestart)
 bridgeCall("window.is_maximized").then((isMax)=>{
 maximized=!!isMax
 setMaximizedIcon(maximized)

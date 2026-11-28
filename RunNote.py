@@ -90,10 +90,11 @@ _USAGE="""Usage: RunNote.py [options]
   --verbose          print launcher log lines to the console
   --recovery         open the recovery console instead of the app
   --reason TEXT      reason shown in the recovery console (with --recovery)
+  --wait-pid PID     wait for that LOYA NG process to close first (used by Restart)
   --version          print the app version and exit
   -h, --help         show this help and exit"""
 def _parse_args(argv):
-    out={"force_recovery":False,"recovery_reason":"","skip_update":False,"verbose":False,"version":False,"help":False,"unknown":[]}
+    out={"force_recovery":False,"recovery_reason":"","skip_update":False,"verbose":False,"version":False,"help":False,"wait_pid":0,"unknown":[]}
     i=0
     while i<len(argv):
         arg=str(argv[i] or "").strip()
@@ -105,6 +106,10 @@ def _parse_args(argv):
             out["verbose"]=True
         elif arg=="--reason" and i+1<len(argv):
             i+=1;out["recovery_reason"]=str(argv[i] or "").strip()
+        elif arg=="--wait-pid" and i+1<len(argv):
+            i+=1
+            try:out["wait_pid"]=max(0,int(str(argv[i] or "").strip()))
+            except ValueError:out["unknown"].append("--wait-pid "+str(argv[i]))
         elif arg in ("--version","-V"):
             out["version"]=True
         elif arg in ("-h","--help"):
@@ -667,6 +672,17 @@ def _check_already_running():
     _remove_pid_file()
     return False,0
 APP_ALIVE_WAIT=2.5
+RESTART_WAIT=120
+def _process_alive(pid):
+    try:return bool((_win_process_info(pid) if _is_win() else _unix_process_info(pid))[0])
+    except Exception:return False
+def _previous_app_running(pid):
+    return _process_alive(pid) or _check_already_running()[0]
+def _wait_for_previous_app(pid,timeout=RESTART_WAIT):
+    deadline=time.time()+max(0.0,timeout)
+    while time.time()<deadline and _previous_app_running(pid):
+        time.sleep(0.2)
+    return not _previous_app_running(pid)
 def _app_died_early(proc,wait=APP_ALIVE_WAIT):
     """Exit code if the just-launched app ended within `wait` seconds (a broken venv or an import error dies at once), else
     None. Uses the Popen handle: on Linux a dead child stays a zombie, so a pid probe would still say "alive"."""
@@ -711,6 +727,10 @@ def main():
         _log(f"Verbose mode active; log retention={_log_retention_days()}d")
     if skip_update:
         _log("--skip-update flag active; pip/deps steps will be skipped")
+    wait_pid=int(args.get("wait_pid") or 0)
+    if wait_pid:
+        _log(f"Restart: waiting for the previous LOYA NG (PID: {wait_pid}) to close")
+        if not _wait_for_previous_app(wait_pid):_log(f"Restart: PID {wait_pid} is still running after {RESTART_WAIT}s","WARN")
     _t_start=time.time()
     _ui_banner(app_version)
     req_path=_abs("Requirements.json")

@@ -512,18 +512,22 @@ if(field in cfg)el.value=cfg[field]
 }).catch((err)=>console.error("ai providers load failed",err))
 bridgeCall("ai.get_default").then(setApplyAiDefaultButtons).catch((err)=>console.error("ai default load failed",err))
 }
+function setRefreshAiPanel(){
+if(typeof aiPopulateProviderSelect==="function"&&typeof aiState!=="undefined"&&aiState.catalogLoaded)aiPopulateProviderSelect()
+}
 function setSaveAiField(kind,field,value){
-bridgeCall("ai.set_provider",[kind,{[field]:value}]).catch((err)=>console.error("ai provider save failed",err))
+bridgeCall("ai.set_provider",[kind,{[field]:value}]).then(setRefreshAiPanel).catch((err)=>console.error("ai provider save failed",err))
 }
 function setDoToggleAiProvider(kind,checked){
 bridgeCall("ai.set_provider",[kind,{enabled:checked}]).then(()=>{
 if(!checked)bridgeCall("ai.get_default").then(setApplyAiDefaultButtons).catch(()=>{})
+setRefreshAiPanel()
 }).catch((err)=>console.error("ai provider toggle failed",err))
 }
 function setDoToggleAiDefault(kind){
 const btn=document.querySelector(`.ai-default-btn[data-provider="${kind}"]`)
 const nextKind=btn.classList.contains("active")?null:kind
-bridgeCall("ai.set_default",[nextKind]).then(setApplyAiDefaultButtons).catch((err)=>setStatus("setAiDetectStatus",err&&err.message?err.message:"Failed",true))
+bridgeCall("ai.set_default",[nextKind]).then((defaultKind)=>{setApplyAiDefaultButtons(defaultKind);setRefreshAiPanel()}).catch((err)=>setStatus("setAiDetectStatus",err&&err.message?err.message:"Failed",true))
 }
 function setLoadAiRoles(){
 // Settings > AI > Roles: presets, Allow/Ask/Deny per entity and action, session grants and recent AI activity (ai.js aiRolesMount).

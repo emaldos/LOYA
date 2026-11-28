@@ -55,6 +55,11 @@ def _destroy_soon(window,delay=0.15):
 _CLOSE_STATE={"approved":False}
 def _approve_close():
     _CLOSE_STATE["approved"]=True
+def _spawn_restart_launcher(python_path,launcher_path):
+    arguments=[python_path,launcher_path,"--skip-update","--wait-pid",str(os.getpid())]
+    options={"stdin":subprocess.DEVNULL,"stdout":subprocess.DEVNULL,"stderr":subprocess.DEVNULL,"cwd":os.path.dirname(launcher_path)}
+    if os.name=="nt":return subprocess.Popen(arguments,creationflags=0x00000200|0x08000000,**options)
+    return subprocess.Popen(arguments,start_new_session=True,**options)
 def _running_tasks_safe():
     try:tasks=_terminal_svc.running_tasks()
     except Exception:return []
@@ -305,6 +310,15 @@ class WindowAPI(BridgeModule):
         return self._maximized
     def close(self):
         _destroy_soon(self._window)
+        return True
+    def restart(self):
+        if _running_tasks_safe():raise ValueError("Tasks are still running in the terminal. Stop them or let them finish, then restart.")
+        python_path,launcher_path=_update_svc.default_launcher()
+        if not os.path.isfile(launcher_path):raise ValueError("RunNote.py was not found, so LOYA NG cannot start itself again.")
+        _spawn_restart_launcher(python_path,launcher_path)
+        try:_diag_log.info("[*] Restart requested: launcher started, closing the main window")
+        except Exception:pass
+        _quit_for_update()
         return True
     def drag_to(self,x,y):
         if self._maximized:return False

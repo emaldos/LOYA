@@ -47,6 +47,13 @@ item.type="button"
 item.className="ui-select-popover-item"+(opt.selected?" active":"")
 item.disabled=opt.disabled
 item.textContent=opt.textContent
+const status=opt.dataset&&opt.dataset.status
+if(status){
+const dot=document.createElement("span")
+dot.className="ui-select-status-dot "+status
+item.prepend(dot)
+if(opt.dataset.statusLabel)item.title=opt.dataset.statusLabel
+}
 if(!opt.disabled)item.addEventListener("click",()=>{
 select.value=opt.value
 select.dispatchEvent(new Event("change",{bubbles:true}))

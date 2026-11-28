@@ -89,7 +89,7 @@ select.disabled=false
 groups.forEach((group)=>{
 const optgroup=document.createElement("optgroup")
 optgroup.label=group.label
-group.options.forEach((item)=>{const option=document.createElement("option");option.value=item.kind;option.textContent=item.text;optgroup.appendChild(option)})
+group.options.forEach((item)=>{const option=document.createElement("option");option.value=item.kind;option.textContent=item.text;option.dataset.status=item.state;option.dataset.statusLabel=group.label;optgroup.appendChild(option)})
 select.appendChild(optgroup)
 })
 const pick=aiPickProvider(groups,aiState.selectedKind,aiState.defaultKind,aiState.kindPickedByUser)
