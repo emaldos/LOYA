@@ -95,15 +95,24 @@ def current_element_names():
         from Cores.Services import targets_service as _targets_svc
         return _targets_svc.Store().ordered_keys()
     except Exception:return []
+PROMPT_NAME_MAX=40
+_PROMPT_NAME_RX=re.compile(r"[A-Za-z0-9_.\-]+(?: [A-Za-z0-9_.\-]+){0,2}")
+def prompt_safe_name(name):
+    text=str(name or "")
+    return len(text)<=PROMPT_NAME_MAX and bool(_PROMPT_NAME_RX.fullmatch(text))
 def existing_elements_text(keys,limit=150):
     names=[str(key) for key in keys or [] if str(key or "").strip()]
     if not names:return "No elements exist yet, so every element you write is a clean new name."
+    listed=[key for key in names if prompt_safe_name(key)]
+    hidden=len(names)-len(listed)
+    if not listed:return "Every existing element name is long or unusual, so none is shown here; parameter_list lists them."
     shown=[]
-    for key in names[:limit]:
+    for key in listed[:limit]:
         meaning=element_meaning(key)
         shown.append("{"+key+"}"+(" ("+meaning+")" if meaning else ""))
-    more=f" and {len(names)-limit} more" if len(names)>limit else ""
-    return "Elements that already exist (reuse these exact names): "+", ".join(shown)+more+"."
+    more=f" and {len(listed)-limit} more" if len(listed)>limit else ""
+    unusual=f" {hidden} more element names are long or unusual and are not shown here; parameter_list lists them." if hidden else ""
+    return "Elements that already exist (reuse these exact names): "+", ".join(shown)+more+"."+unusual
 _IPV4_RE=re.compile(r"(?<![\w.{])((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})(/\d{1,2})?(?![\w.])")
 _URL_RE=re.compile(r"\bhttps?://[^\s'\"<>]+",re.I)
 _WORDLIST_RE=re.compile(r"(?<![\w{])(?:/usr/share/(?:wordlists|seclists|dirb|dirbuster|wfuzz|metasploit-framework/data/wordlists)|[\w./-]*seclists)[^\s'\"]*",re.I)

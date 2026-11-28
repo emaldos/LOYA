@@ -511,9 +511,10 @@ def register(server,check):
         return json.dumps(out,default=str)
     @server.prompt(name="loya-note-from-output",description="Turn pasted tool output into a structured LOYA note (summary, findings callouts, command blocks).")
     def prompt_note_from_output(output: str,title: str="") -> str:
-        return ("Create a LOYA note"+(f" titled '{title}'" if title else "")+" from this output. Use notes_create; put each command that was run in a command block "
+        from Cores.Services import ai_data_framing as _framing
+        return ("Create a LOYA note"+(" with the title in the title data section" if title else "")+" from the tool output in the output data section. Use notes_create; put each command that was run in a command block "
                 "(get the HTML from notes_command_block_html), summarise what was found, and mark anything sensitive as a credential callout instead of copying secrets. "
-                +_element_rules.ELEMENT_RULE_SHORT+"\n\n"+str(output or "")[:MAX_TEXT])
+                +_element_rules.ELEMENT_RULE_SHORT+" "+_framing.DATA_RULE+"\n\n"+(_framing.data_section("title",str(title)[:200])+"\n" if title else "")+_framing.data_section("output",str(output or "")[:MAX_TEXT]))
     @server.prompt(name="loya-finding-from-cve",description="Add a report finding from a CVE and tailor it to the engagement.")
     def prompt_finding_from_cve(report_id: str,cve_id: str) -> str:
         return (f"In report {report_id}, call findings_add_from_cve for {cve_id}. Then read the live target (targets_live_get) and the report (reports_get), "
