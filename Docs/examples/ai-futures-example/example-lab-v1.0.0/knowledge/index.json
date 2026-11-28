@@ -1,0 +1,70 @@
+{
+  "format": "loya-rag-index",
+  "format_version": 1,
+  "chunking": {
+    "mode": "heading",
+    "max_tokens": 800,
+    "overlap_tokens": 100,
+    "strategy": "heading_aware_token_window_v1",
+    "offset_unit": "unicode_code_points"
+  },
+  "token_estimate": {
+    "label": "estimated",
+    "method": "ascii_chars_div_4_plus_other_chars_v1",
+    "documents": 135,
+    "chunks": 134
+  },
+  "counts": {
+    "documents": 4,
+    "chunks": 7,
+    "skipped": 0
+  },
+  "files": {
+    "documents": "knowledge/documents.jsonl",
+    "chunks": "knowledge/chunks.jsonl",
+    "markdown": "knowledge/documents"
+  },
+  "documents": [
+    {
+      "id": "command:65a275e333d4a748324aa951",
+      "record_type": "command",
+      "title": "Check signing",
+      "path": "knowledge/documents/command-65a275e333d4a748324aa951.md",
+      "source_key": "db:Commands",
+      "content_hash": "sha256:d8da57e02c5f9a6da598dbe70570d447c42e424ea7a93d2eaf273dd1abcc8447",
+      "chunk_count": 1,
+      "tokens": 16
+    },
+    {
+      "id": "finding_template:dc1ec345dcf1362aa0f5d6f2",
+      "record_type": "finding_template",
+      "title": "Example SMB signing not required",
+      "path": "knowledge/documents/finding_template-dc1ec345dcf1362aa0f5d6f2.md",
+      "source_key": "db:FindingLibrary",
+      "content_hash": "sha256:5e6564e4f692669dc1f5e66fb257542a0ad16adf485a34e12732eb10b7c0223c",
+      "chunk_count": 4,
+      "tokens": 80
+    },
+    {
+      "id": "note:15a827be124d5bff02cf19c2",
+      "record_type": "note",
+      "title": "Example SPN scan",
+      "path": "knowledge/documents/note-15a827be124d5bff02cf19c2.md",
+      "source_key": "db:Notes",
+      "content_hash": "sha256:01c3826df5fe40c8e3c8659839a17a93b5001728922d7551ea82149b5eb1fc3e",
+      "chunk_count": 1,
+      "tokens": 28
+    },
+    {
+      "id": "target_element:03d2d41fe231bb5590024319",
+      "record_type": "target_element",
+      "title": "{IPv4}",
+      "path": "knowledge/documents/target_element-03d2d41fe231bb5590024319.md",
+      "source_key": "doc:target_values.json",
+      "content_hash": "sha256:6d79d789d016b99859f35b1c9c4553d4b4b8f5a78b040446475f0a652f642cf0",
+      "chunk_count": 1,
+      "tokens": 11
+    }
+  ],
+  "skipped": []
+}

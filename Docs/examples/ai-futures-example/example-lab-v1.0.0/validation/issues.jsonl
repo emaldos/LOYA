@@ -1,4 +1,4 @@
-{"code":"benchmark_rows_removed","severity":"info","message":"17 training or RAG rows shared a source record or text with the evaluation benchmark, so they were left out.","record_ids":[],"path":""}
+{"code":"benchmark_rows_removed","severity":"info","message":"16 training or RAG rows shared a source record or text with the evaluation benchmark, so they were left out.","record_ids":[],"path":""}
 {"code":"classify_ai_draft","severity":"info","message":"2 records kept at the classify step.","record_ids":[],"path":""}
 {"code":"classify_review_source","severity":"info","message":"5 records kept at the classify step.","record_ids":[],"path":""}
 {"code":"review_review_approved","severity":"info","message":"13 records kept at the review step.","record_ids":[],"path":""}
