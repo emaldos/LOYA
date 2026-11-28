@@ -1,6 +1,11 @@
 import os,shutil,sys,time,unittest
 from _isolate import IsolatedData
 from Cores.Services import terminal_service as terminal
+def pty_slave_name(master_fd):
+    if hasattr(os,"ptsname"):return os.ptsname(master_fd)
+    import fcntl,struct,termios
+    number=struct.unpack("I",fcntl.ioctl(master_fd,getattr(termios,"TIOCGPTN",0x80045430),b"\0"*4))[0]
+    return "/dev/pts/"+str(number)
 def drain(session_id,needle,timeout=8,times=1):
     deadline=time.time()+timeout
     text=""
@@ -83,7 +88,7 @@ class PosixPtyTests(unittest.TestCase):
     def test_the_session_owns_a_controlling_terminal(self):
         self.assertNotEqual(0,_controlling_tty_number(self.session.proc.pid),"os.setsid alone leaves no controlling terminal, so sudo and ssh cannot open /dev/tty")
     def test_the_controlling_terminal_is_the_sessions_own_pty(self):
-        slave=os.ptsname(self.session._master_fd)
+        slave=pty_slave_name(self.session._master_fd)
         self.assertEqual(os.stat(slave).st_rdev,_controlling_tty_number(self.session.proc.pid))
     def test_tty_names_a_real_pts_device(self):
         terminal.write_input(self.session_id,"tty\n")

@@ -65,7 +65,8 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(a,cli.workspace("claude_code"))
         self.assertTrue(a.endswith(os.path.join("cli_workspace","claude_code")))
         self.assertFalse(cli._inside_git_repo(a),"a CLI would extend folder trust to the enclosing repo")
-        self.assertNotEqual(os.path.commonpath([a,ROOT]),os.path.normpath(ROOT),"must not live inside the LOYA NG checkout")
+        same_drive=os.path.splitdrive(os.path.abspath(a))[0].lower()==os.path.splitdrive(os.path.abspath(ROOT))[0].lower()
+        if same_drive:self.assertNotEqual(os.path.commonpath([a,ROOT]),os.path.normpath(ROOT),"must not live inside the LOYA NG checkout")
     @unittest.skipIf(TEMP_INSIDE_A_GIT_REPO,NEEDS_TEMP_OUTSIDE_GIT)
     def test_workspace_root_follows_the_platform_folders(self):
         with mock.patch.dict(os.environ,{"XDG_DATA_HOME":os.path.join(self.dir,"xdg")}),mock.patch.object(cli,"_IS_WINDOWS",False):

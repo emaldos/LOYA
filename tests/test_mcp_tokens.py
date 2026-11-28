@@ -1,6 +1,6 @@
 import asyncio,base64,inspect,io,json,logging,os,stat,subprocess,sys,unittest
 from unittest import mock
-from _mcp_client import McpHarness,McpClient,WINDOWS_OWNER_ONLY_TRUSTEES,current_user_sid,dacl_trustees,initialize_body,raw_status,read_text,result_text,windows_dacl
+from _mcp_client import McpHarness,McpClient,WINDOWS_OWNER_ONLY_TRUSTEES,current_user_trustees,dacl_trustees,initialize_body,raw_status,read_text,result_text,windows_dacl
 from Cores import common_db
 from Cores import hidden_process
 from Cores.Services import ai_service
@@ -207,7 +207,7 @@ class NoPassthroughTest(TokenCase):
         self.assertNotIn(token,scope["user"].access_token.client_id)
         self.assertNotIn(token,json.dumps(scope["user"].access_token.model_dump()))
     def test_agent_tokens_only_point_at_the_local_server(self):
-        argv=ext_agents_service.codex_argv({"sandbox":"read-only"},"workspace",f"http://127.0.0.1:{self.harness.port}/mcp",None)
+        with mock.patch.object(ext_agents_service,"codex_path",return_value="codex-test"):argv=ext_agents_service.codex_argv({"sandbox":"read-only"},"workspace",f"http://127.0.0.1:{self.harness.port}/mcp",None)
         token=self.harness.issue_token("codex-argv")
         self.assertNotIn(token," ".join(argv))
         self.assertTrue(any("bearer_token_env_var" in part for part in argv))
@@ -221,7 +221,7 @@ class FilePermissionTest(unittest.TestCase):
     def assert_owner_only(self,path,is_directory=False):
         if os.name=="nt":
             trustees=dacl_trustees(windows_dacl(path))
-            allowed=set(WINDOWS_OWNER_ONLY_TRUSTEES)|{current_user_sid()}
+            allowed=set(WINDOWS_OWNER_ONLY_TRUSTEES)|current_user_trustees()
             self.assertTrue(trustees,path)
             self.assertEqual(set(),trustees-allowed,f"{path}: {windows_dacl(path)}")
         else:

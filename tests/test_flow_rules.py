@@ -405,7 +405,7 @@ class PowerShellQuoterTests(unittest.TestCase):
         folder=tempfile.mkdtemp(prefix="loya-quote-")
         try:
             values=["; New-Item pwned","$(New-Item pwned)","x'; New-Item pwned; '","x\"; New-Item pwned; \"","x\u2019; New-Item pwned; \u2018","`$(New-Item pwned)","a b|New-Item pwned"]
-            script=[];expected=[]
+            script=["[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)"];expected=[]
             for value in values:
                 for template in("[Console]::Out.Write(${v});[Console]::Out.Write([char]0)","[Console]::Out.Write(\"${v}\");[Console]::Out.Write([char]0)","[Console]::Out.Write('${v}');[Console]::Out.Write([char]0)"):
                     script.append(rules.expand_template(template,{"vars":{"v":value}},self.q)[0]);expected.append(value)

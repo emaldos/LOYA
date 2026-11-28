@@ -5,6 +5,7 @@ from datetime import datetime,timezone
 from html.parser import HTMLParser
 from Cores.Services import report_design as design
 from Cores.Services.report_design import SEVERITIES,SEV_LABELS,SEV_COLORS,SEV_TINTS,SEV_ON,SEV_INK
+from Cores import html_guard as _html_guard
 SEV_RANK={s:i for i,s in enumerate(SEVERITIES)}
 STATUSES=("open","retest","fixed","accepted")
 STATUS_LABELS={"open":"Open","retest":"Retest","fixed":"Fixed","accepted":"Risk Accepted"}
@@ -570,7 +571,7 @@ def parse_rich(markup,ctx=None):
     markup=clean_text(_s(markup))
     if not markup.strip():return []
     try:
-        t=_Tree();t.feed(markup);t.close()
+        t=_Tree();t.feed(_html_guard.defuse_markup_declarations(markup));t.close()
         return _mixed(t.root.kids,ctx)
     except Exception:
         text=html.unescape(re.sub(r"<[^>]*>"," ",markup))
