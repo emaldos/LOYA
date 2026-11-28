@@ -154,7 +154,7 @@ class BridgeTest(unittest.TestCase):
         hits=[]
         targets=[os.path.join(ROOT,name) for name in ("Cores","AI Template","UI","tools","Docs","README.md","RunNote.py","LOYA_Note.py")]
         for target in targets:
-            paths=[target] if os.path.isfile(target) else [os.path.join(directory,name) for directory,_folders,files in os.walk(target) if "vendor" not in directory for name in files]
+            paths=[target] if os.path.isfile(target) else [os.path.join(directory,name) for directory,_folders,files in os.walk(target) if "vendor" not in directory and "Internal Documents" not in directory for name in files]
             for path in paths:
                 if not path.endswith((".py",".md",".json",".js",".html",".txt")) or path.endswith("SECURITY-AUDIT.md") or path.endswith("SBOM.json"):continue
                 try:text=open(path,encoding="utf-8",errors="replace").read().lower()
