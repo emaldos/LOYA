@@ -98,9 +98,25 @@ def diagnostics_text(context=None):
         if rep.repairs:lines.append("Repairs:");lines.extend([f"- {x}" for x in rep.repairs])
         if rep.warnings:lines.append("Warnings:");lines.extend([f"- {x}" for x in rep.warnings])
         if rep.errors:lines.append("Errors:");lines.extend([f"- {x}" for x in rep.errors])
+    pg=_postgres_runtime()
+    if pg is not None:lines.extend(pg.diagnostics_lines())
     if ctx.get("backups"):lines.append(f"Data backups available: {len(ctx['backups'])}")
     if ctx.get("snapshots"):lines.append(f"Code snapshots available: {len(ctx['snapshots'])}")
     return "\n".join(lines)
+def _postgres_runtime():
+    try:
+        from Cores import pg_runtime
+        return pg_runtime if pg_runtime.recovery_available() else None
+    except Exception:return None
+POSTGRES_OPTIONS=(("6","Stop the database server"),("7","Start once on SQLite"),("8","Reset the database password"))
+def _postgres_action(choice,output=print):
+    pg=_postgres_runtime()
+    if pg is None or choice not in {key for key,_ in POSTGRES_OPTIONS}:return None
+    if choice=="6":ok,msg=pg.stop_left_server()
+    elif choice=="7":ok,msg=pg.request_sqlite_once()
+    else:ok,msg=pg.reset_password_console()
+    output(msg)
+    return {"action":"continue"} if ok and choice=="7" else {"action":"menu"}
 def _restart_launcher(launcher_python,launcher_script,root_dir):
     py=_console_python(launcher_python)
     script=os.path.abspath(_norm(launcher_script) or os.path.join(_root_dir(root_dir),"RunNote.py"))
@@ -180,6 +196,7 @@ def run_recovery_console(context=None,launcher_python="",launcher_script="",forc
         output("")
         options=[("1","Restore Backup"),("3","Open Logs"),("4","Show Diagnostics"),("5","Retry Startup"),("0","Exit")]
         if ctx.get("allow_downgrade"):options.insert(1,("2","Downgrade Last Version"))
+        if _postgres_runtime() is not None:options[-1:-1]=list(POSTGRES_OPTIONS)
         for key,label in options:output(f"{key}. {label}")
         choice=_ask("Choose: ","0")
         if choice=="1":
@@ -205,6 +222,10 @@ def run_recovery_console(context=None,launcher_python="",launcher_script="",forc
             return {"action":"continue","context":ctx}
         if choice=="0":
             return {"action":"exit","context":ctx}
+        result=_postgres_action(choice,output)
+        if result is not None:
+            if result["action"]=="continue":return {"action":"continue","context":ctx}
+            continue
         output("Unknown option.")
 def main(argv=None):
     ap=argparse.ArgumentParser(description="LOYA recovery console")
