@@ -214,7 +214,7 @@ def row_record_ids(row):
                 if isinstance(item,str) and item and item not in found:found.append(item)
     return found
 def profile_for_path(name,entry=None):
-    declared=(entry or {}).get("profile_id")
+    declared=(entry or {}).get("profile_id") or (entry or {}).get("profile")
     if declared in PROFILE_FOLDERS and declared!=COMPLETE_PROFILE:return declared
     best=None
     for profile_id,folder in PROFILE_FOLDERS.items():

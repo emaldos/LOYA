@@ -1,0 +1,27 @@
+{
+  "format": "loya-ai-dataset",
+  "dataset_version": "1.0.0",
+  "passed": true,
+  "issues": {
+    "total": 12,
+    "by_severity": {
+      "error": 0,
+      "warning": 3,
+      "info": 9
+    },
+    "by_code": {
+      "benchmark_rows_removed": 1,
+      "classify_ai_draft": 1,
+      "classify_review_source": 1,
+      "evaluation_skipped_no_expected_answer": 1,
+      "missing_interpretation": 1,
+      "no_question_answer_pairs": 1,
+      "no_reviewed_preference": 2,
+      "review_review_approved": 1,
+      "review_review_rejected": 1,
+      "secrets_possible_secret": 1,
+      "secrets_removed_possible_secret": 1
+    }
+  },
+  "note": "Schema validity is not technical correctness: commands, findings and expected answers were checked by people, not proven."
+}

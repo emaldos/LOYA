@@ -1,0 +1,15 @@
+{"source":"note:9a58c5a255649de5c77fe712","type":"links_to","target":"note:15a827be124d5bff02cf19c2"}
+{"source":"note:9a58c5a255649de5c77fe712","type":"uses_command","target":"command:65a275e333d4a748324aa951","attributes":{"position":0}}
+{"source":"note:9a58c5a255649de5c77fe712","type":"maps_to_attack","target":"attack:T1557.001","attributes":{"tactics":["Credential Access","Collection"]}}
+{"source":"command:65a275e333d4a748324aa951","type":"part_of","target":"note:9a58c5a255649de5c77fe712"}
+{"source":"finding_template:dc1ec345dcf1362aa0f5d6f2","type":"has_cwe","target":"cwe:CWE-294"}
+{"source":"finding_template:dc1ec345dcf1362aa0f5d6f2","type":"has_owasp","target":"owasp:A07:2021"}
+{"source":"report_section:30730bb5b9e5fdb21c3b0a36","type":"part_of","target":"report:6db72ae861a867d2ae59b120","attributes":{"position":0}}
+{"source":"finding:2a5bbbd5ba690514a71f694b","type":"has_cwe","target":"cwe:CWE-294"}
+{"source":"finding:2a5bbbd5ba690514a71f694b","type":"has_owasp","target":"owasp:A07:2021"}
+{"source":"finding:2a5bbbd5ba690514a71f694b","type":"references_cve","target":"cve:CVE-2099-0001","attributes":{"kev":false}}
+{"source":"finding:2a5bbbd5ba690514a71f694b","type":"part_of","target":"report:6db72ae861a867d2ae59b120","attributes":{"position":0}}
+{"source":"evidence:cbc9c12d5fd69351c96ec421","type":"evidence_for","target":"finding:2a5bbbd5ba690514a71f694b","attributes":{"caption":"Example nmap output"}}
+{"source":"chain:5840ef65fdc2cb9eec06a368","type":"uses_command","target":"command:65a275e333d4a748324aa951","attributes":{"position":0}}
+{"source":"generated_example:e9c32190d5e0f9d73275d8f4","type":"derived_from","target":"note:9a58c5a255649de5c77fe712"}
+{"source":"generated_example:0374711a0ee93b5da5211fa2","type":"derived_from","target":"note:9a58c5a255649de5c77fe712"}

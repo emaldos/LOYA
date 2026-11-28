@@ -1,0 +1,28 @@
+{
+  "licenses": [
+    {
+      "id": "cve-terms",
+      "name": "CVE Terms of Use",
+      "url": "https://www.cve.org/Legal/TermsOfUse",
+      "notice": "CVE records are from the CVE List, used under the CVE Terms of Use."
+    },
+    {
+      "id": "first-epss",
+      "name": "FIRST EPSS",
+      "url": "https://www.first.org/epss/",
+      "notice": "EPSS scores from FIRST.org, credited to FIRST."
+    },
+    {
+      "id": "nvd-terms",
+      "name": "NVD Terms of Use",
+      "url": "https://nvd.nist.gov/developers/terms-of-use",
+      "notice": "This product uses data from the NVD API but is not endorsed or certified by the NVD."
+    },
+    {
+      "id": "user-content",
+      "name": "Content written in this LOYA install",
+      "url": "",
+      "notice": "Written by the LOYA user. The user decides who may receive it."
+    }
+  ]
+}

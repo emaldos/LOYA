@@ -338,6 +338,9 @@ class MethodologyTests(unittest.TestCase):
         payload=next(iter(methodology.MethodologyConverter().convert(related,context()))).payload
         self.assertEqual([command_record().id],[step["uses_command"] for step in payload["steps"]])
         self.assertEqual([],list(methodology.MethodologyConverter().convert(chain_record(natural_key="7",attributes={}),context())))
+        adapter_shaped=chain_record(natural_key="8",attributes={"steps":[{"position":0,"command_id":4,"src":"Commands","command_src":"Commands"}],"graph":{"nodes":[],"edges":[]},"node_count":0,"edge_count":0})
+        payload=next(iter(methodology.MethodologyConverter().convert(adapter_shaped,context()))).payload
+        self.assertEqual("linear",payload["structure"]);self.assertEqual([models.stable_id("command","db:Commands","4")],[step["uses_command"] for step in payload["steps"]])
     def test_notes_and_templates(self):
         payload=next(iter(methodology.MethodologyConverter().convert(note_record(),context()))).payload
         self.assertEqual("procedure",payload["structure"])

@@ -1,0 +1,150 @@
+{
+  "sources": [
+    {
+      "key": "db:Notes",
+      "classification": "eligible",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 5,
+      "approved": 4,
+      "quarantined": 1,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:Commands",
+      "classification": "eligible",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:FindingLibrary",
+      "classification": "eligible",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 2,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 1,
+      "pending": 0
+    },
+    {
+      "key": "db:Reports",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:ReportSections",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:ReportFindings",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:ReportEvidence",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:Playbooks",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:PlaybookSteps",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 0,
+      "approved": 0,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:CveRecords",
+      "classification": "eligible",
+      "origin": "public",
+      "licenses": [
+        "cve-terms",
+        "nvd-terms",
+        "cisa-kev",
+        "first-epss"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "doc:target_values.json",
+      "classification": "eligible",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    }
+  ]
+}

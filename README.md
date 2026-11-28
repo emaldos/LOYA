@@ -45,6 +45,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | [AI](#ai-claude-code-codex-and-mcp) | Local MCP server for Claude Code / Codex and other clients, gated by AI Roles with approvals and audit |
 | [Security](#security-and-encryption-at-rest) | App lock, SQLCipher database with an Argon2id-derived key, encrypted backups, audit log |
 | [Backups](#backups-import-and-export) | Always encrypted full backups and restore, Export my work / import it, per-type import and export |
+| [AI Futures](#ai-futures-dataset-export) | Offline export of your approved knowledge as datasets for RAG, fine tuning, pentest knowledge and evaluation, with review, pseudonyms and validation (coming in 2.0.0) |
 
 <p align="center">
   <img src="Docs/screenshots/notes.png" alt="Notes page with demo data" width="900">
@@ -458,6 +459,15 @@ Backups:
 
 </details>
 
+### AI Futures: dataset export
+Coming in 2.0.0 (the version in development is still 1.0.4). `Settings > Import & Export > AI Futures` turns knowledge you already keep in LOYA into dataset packages for AI assistants and models. It runs offline: nothing is uploaded, no model is trained and no saved command or chain is run.
+- **Profiles**: RAG knowledge (Markdown documents and heading aware chunks), supervised fine tuning, continued pretraining and preference pairs (with ShareGPT, Alpaca and TRL layouts), tool, evidence, methodology, vulnerability and reporting knowledge, an evaluation benchmark, or everything as a complete dataset. Training and evaluation rows are written only when the record holds a real answer; nothing is invented.
+- **Sources**: notes, commands, the findings library, templates, CVE Intel and ATT&CK by default; reports, evidence, chains, revisions, AI chats and attachments only when you opt in and approve them one by one. Loot, credentials, target names and values, settings, keys, logs and terminal sessions are never exported.
+- **Safety**: secrets are masked, markup is sanitized, hosts and addresses become pseudonyms, and a record that holds loot or a target value is refused. Nothing leaves until you approve it for that dataset, and a changed source needs approval again.
+- **Output**: a folder, a ZIP or an encrypted `.loyaai` package with a manifest, checksums, schemas, provenance and validation reports, grouped train, validation and test splits, saved profiles, history and incremental exports. A readable copy needs the PIN when encryption at rest is on.
+- **Optional AI drafting** of question and answer or preference pairs from approved records through your configured provider, with a preview of the exact text and consent for each run; every draft waits for your review.
+- **Standalone utilities** to validate, count and convert packages without LOYA (`tools/ai_futures/`).
+- Docs: [user guide](Docs/AI-FUTURES.md), [package formats](Docs/AI-DATASET-SCHEMAS.md), [security](Docs/AI-DATASET-SECURITY.md) and an [example package](Docs/examples/ai-futures-example/example-lab-v1.0.0/README.md) built from fake data.
 ### Also included
 
 - **Dashboard**: the default tab, a customizable grid of cards (statistics, gauges, live target, quick actions, activity, recent jobs) with an Edit Layout mode and saved layouts.
