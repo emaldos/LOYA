@@ -205,7 +205,7 @@ class DocumentationTests(unittest.TestCase):
             with self.subTest(identifier):
                 self.assertIn("| "+identifier+" |",text)
                 self.assertRegex(audit,r"(?m)^\| "+identifier+r" \|")
-        summary=audit.split("## 18. AI Futures summary",1)
+        summary=audit.split("## 21. AI Futures summary",1)
         self.assertEqual(2,len(summary))
         for identifier in AI_FUTURES_FINDINGS:self.assertIn(identifier,summary[1])
     def test_package_readme_notes_match_the_docs(self):

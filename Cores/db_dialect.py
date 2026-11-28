@@ -389,7 +389,7 @@ def connection(path=None,timeout=5,row_factory=None,**keywords):
     return common_db.connection(path,timeout=timeout,row_factory=row_factory,**keywords)
 def checked_identifier(name,pattern=IDENTIFIER):
     text=str(name)
-    if not pattern.match(text):raise ValueError("not a plain SQL identifier: %r"%(name,))
+    if not pattern.fullmatch(text):raise ValueError("not a plain SQL identifier: %r"%(name,))
     return text
 def placeholders(count):
     return ",".join("?"*int(count))
