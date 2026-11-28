@@ -1,4 +1,4 @@
-let setState={tab:"security",backups:[],backupSelected:new Set(),tags:[],tagSelected:new Set(),tagSearch:"",rb:[],rbSelected:new Set(),rbType:"",rbSearch:""}
+let setState={tab:"security",ieTab:"work",backups:[],backupSelected:new Set(),tags:[],tagSelected:new Set(),tagSearch:"",rb:[],rbSelected:new Set(),rbType:"",rbSearch:""}
 // Escapes quotes too: the result is also placed inside HTML attributes (title, data-*, value). The old textContent/innerHTML
 // trick left " unescaped, so a saved name like  " onmouseover="...  injected a handler with full bridge access.
 function setEscapeHtml(s){
@@ -10,6 +10,7 @@ setState.tab=tab
 document.querySelectorAll(".set-tab").forEach((t)=>t.classList.toggle("active",t.dataset.tab===tab))
 document.querySelectorAll(".set-panel").forEach((p)=>p.classList.toggle("active",p.dataset.tabPanel===tab))
 if(tab==="ai")setSwitchAiTab(sub||setState.aiTab||"agents")
+if(tab==="importexport")setSwitchIeTab(sub||setState.ieTab||"work")
 setRefreshTabData(tab)
 }
 function setRefreshTabData(tab){
@@ -19,6 +20,30 @@ else if(tab==="recycle"){setRefreshRb().catch(()=>{});setRefreshRbRetention();se
 else if(tab==="backup"){setRefreshBackups().catch(()=>{});setRefreshBackupPassword().catch(()=>{})}
 else if(tab==="update")setLoadUpdate()
 else if(tab==="cve"&&typeof cveMountSettings==="function")cveMountSettings(document.getElementById("setCveRoot"))
+else if(tab==="importexport"&&setState.ieTab==="aifutures"&&typeof aifMount==="function")aifMount(document.getElementById("setAiFuturesRoot"))
+}
+function setSwitchIeTab(sub){
+sub=sub==="aifutures"?"aifutures":"work"
+setState.ieTab=sub
+document.querySelectorAll(".set-subtab[data-ie-tab]").forEach((b)=>{const on=b.dataset.ieTab===sub;b.classList.toggle("active",on);b.setAttribute("aria-selected",on?"true":"false");b.setAttribute("tabindex",on?"0":"-1")})
+document.querySelectorAll(".set-subpanel[data-ie-panel]").forEach((p)=>p.classList.toggle("active",p.dataset.iePanel===sub))
+}
+function setSubtabKeyIndex(key,index,count){
+if(count<1)return -1
+if(key==="ArrowRight"||key==="ArrowDown")return (index+1)%count
+if(key==="ArrowLeft"||key==="ArrowUp")return (index-1+count)%count
+if(key==="Home")return 0
+if(key==="End")return count-1
+return -1
+}
+function setOnIeSubtabKey(e){
+const tabs=Array.from(document.querySelectorAll(".set-subtab[data-ie-tab]"))
+const next=setSubtabKeyIndex(e.key,tabs.indexOf(e.currentTarget),tabs.length)
+if(next<0)return
+e.preventDefault()
+setSwitchIeTab(tabs[next].dataset.ieTab)
+tabs[next].focus()
+setRefreshTabData("importexport")
 }
 // Settings > AI: Agents (default: Connections to your own CLI, Claude Agent / OpenAI Codex, AI Assistant) and Roles (AI Roles & Permissions).
 function setSwitchAiTab(sub){
@@ -1596,6 +1621,7 @@ return fetch("../pages/settings.html").then((r)=>r.text()).then((html)=>{
 document.querySelector('.page[data-page="settings"]').innerHTML=html
 document.querySelectorAll(".set-tab").forEach((t)=>t.addEventListener("click",()=>setSwitchTab(t.dataset.tab)))
 document.querySelectorAll(".set-subtab[data-ai-tab]").forEach((b)=>b.addEventListener("click",()=>setSwitchAiTab(b.dataset.aiTab)))
+document.querySelectorAll(".set-subtab[data-ie-tab]").forEach((b)=>{b.addEventListener("click",()=>{setSwitchIeTab(b.dataset.ieTab);setRefreshTabData("importexport")});b.addEventListener("keydown",setOnIeSubtabKey)})
 document.querySelectorAll("[data-goto-ai]").forEach((b)=>b.addEventListener("click",()=>setSwitchTab("ai",b.dataset.gotoAi)))
 document.getElementById("setPinBtn").addEventListener("click",setDoSetPin)
 document.getElementById("setLockToggle").addEventListener("change",setDoToggleLock)
