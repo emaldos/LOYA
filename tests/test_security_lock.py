@@ -40,8 +40,10 @@ class SecurityCase(unittest.TestCase):
         for d,_,files in os.walk(self.dir):
             for n in files:
                 p=os.path.join(d,n)
-                with open(p,"rb") as f:
-                    if needle in f.read():hits.append(os.path.relpath(p,self.dir))
+                try:
+                    with open(p,"rb") as f:data=f.read()
+                except FileNotFoundError:continue
+                if needle in data:hits.append(os.path.relpath(p,self.dir))
         return hits
 _NEED=db_driver.has_sqlcipher() and sec._HAS_CRYPTO
 @unittest.skipUnless(_NEED,"sqlcipher3/cryptography not installed")
