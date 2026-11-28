@@ -1,0 +1,223 @@
+<div class="aif" id="aifApp">
+<div class="set-box glass-panel aif-intro">
+<div class="aif-head"><i class="icon icon-brain aif-head-icon" aria-hidden="true"></i><div class="set-box-title" id="aifTitle">AI Futures</div></div>
+<p class="set-info">Turn your own approved cybersecurity knowledge into datasets for RAG, fine tuning and evaluation. The export runs offline inside LOYA: nothing is uploaded, no model is trained and no saved command or chain is run. Secrets, loot and real target values never reach a dataset.</p>
+<div class="aif-status" id="aifCatalogStatus" role="status" aria-live="polite"></div>
+<div class="set-row hidden" id="aifRetryRow"><button type="button" class="set-btn" id="aifRetryBtn"><i class="icon icon-refresh" aria-hidden="true"></i><span>Try again</span></button></div>
+</div>
+<div class="aif-body hidden" id="aifBody">
+<section class="set-box glass-panel aif-slot hidden" id="aifProfilesSlot" data-aif-slot="profiles" aria-labelledby="aifProfilesTitle">
+<div class="set-box-title" id="aifProfilesTitle">Saved profiles and history</div>
+<div class="aif-slot-body" id="aifProfilesBody"></div>
+</section>
+<section class="set-box glass-panel" id="aifPurposeBox" aria-labelledby="aifPurposeTitle" data-aif-group="profiles">
+<div class="set-box-title" id="aifPurposeTitle">1. Purpose</div>
+<p class="set-info">What is the dataset for? The purpose picks the export profiles, and you can change them below.</p>
+<div class="aif-purposes" id="aifPurposeList" role="radiogroup" aria-labelledby="aifPurposeTitle"></div>
+<fieldset class="aif-fieldset" aria-describedby="aifMsgProfiles">
+<legend class="aif-legend">Export profiles</legend>
+<div class="aif-choices" id="aifProfileList"></div>
+</fieldset>
+<div class="aif-field-msg" id="aifMsgProfiles" data-aif-msg="profiles"></div>
+</section>
+<section class="set-box glass-panel" id="aifSourceBox" aria-labelledby="aifSourceTitle">
+<div class="set-box-title" id="aifSourceTitle">2. Dataset and sources</div>
+<div class="aif-grid" data-aif-group="dataset">
+<div class="aif-field"><label class="aif-label" for="aifDatasetName">Dataset name</label><input type="text" class="set-input" id="aifDatasetName" data-aif-field="dataset_name" maxlength="120" autocomplete="off" aria-describedby="aifMsgDataset"></div>
+<div class="aif-field"><label class="aif-label" for="aifDatasetVersion">Dataset version</label><input type="text" class="set-input" id="aifDatasetVersion" data-aif-field="dataset_version" maxlength="32" autocomplete="off" placeholder="1.0.0" aria-describedby="aifMsgDataset aifDatasetVersionHint"><span class="aif-hint" id="aifDatasetVersionHint">Independent of the LOYA version, like 1.0.0.</span></div>
+</div>
+<div class="aif-field-msg" id="aifMsgDataset" data-aif-msg="dataset"></div>
+<fieldset class="aif-fieldset" data-aif-group="sources" aria-describedby="aifMsgSources">
+<legend class="aif-legend">Eligible sources</legend>
+<p class="set-info">Your own knowledge, read without changing it. Every record is sanitized before preview.</p>
+<div class="set-row"><button type="button" class="set-btn" id="aifSelectEligibleBtn">Select all eligible</button><button type="button" class="set-btn" id="aifClearSourcesBtn">Clear selection</button></div>
+<div class="aif-sources" id="aifSourceEligible"></div>
+</fieldset>
+<fieldset class="aif-fieldset" data-aif-group="sources" aria-describedby="aifMsgSources">
+<legend class="aif-legend">Sources that need review</legend>
+<label class="set-check"><input type="checkbox" id="aifIncludeReview" data-aif-field="include_review" aria-describedby="aifIncludeReviewHint"><span>Include sources that need review</span></label>
+<p class="set-info" id="aifIncludeReviewHint">Records from these sources are approved one by one in the review queue before they can be exported.</p>
+<div class="aif-sources" id="aifSourceReview"></div>
+</fieldset>
+<details class="aif-details" id="aifExcludedDetails">
+<summary class="aif-summary">Never exported (<span id="aifExcludedCount">0</span>)</summary>
+<p class="set-info">These stores are excluded for good, with the reason for each.</p>
+<ul class="aif-excluded" id="aifSourceExcluded"></ul>
+</details>
+<div class="aif-field-msg" id="aifMsgSources" data-aif-msg="sources"></div>
+</section>
+<section class="set-box glass-panel" id="aifAdvancedBox" aria-labelledby="aifAdvancedTitle">
+<details class="aif-details aif-advanced" id="aifAdvanced">
+<summary class="aif-summary aif-summary-title" id="aifAdvancedTitle">Advanced settings</summary>
+<div class="aif-advanced-body">
+<fieldset class="aif-fieldset" data-aif-group="split" aria-describedby="aifMsgSplit">
+<legend class="aif-legend">Splits</legend>
+<div class="aif-grid">
+<div class="aif-field"><label class="aif-label" for="aifSplitTrain">Train (%)</label><input type="number" class="set-input" id="aifSplitTrain" data-aif-field="split.train" min="0" max="100" step="1" aria-describedby="aifMsgSplit"></div>
+<div class="aif-field"><label class="aif-label" for="aifSplitValidation">Validation (%)</label><input type="number" class="set-input" id="aifSplitValidation" data-aif-field="split.validation" min="0" max="100" step="1" aria-describedby="aifMsgSplit"></div>
+<div class="aif-field"><label class="aif-label" for="aifSplitTest">Test (%)</label><input type="number" class="set-input" id="aifSplitTest" data-aif-field="split.test" min="0" max="100" step="1" aria-describedby="aifMsgSplit"></div>
+<div class="aif-field"><label class="aif-label" for="aifSplitSeed">Seed</label><input type="number" class="set-input" id="aifSplitSeed" data-aif-field="split.seed" min="0" step="1" aria-describedby="aifMsgSplit"></div>
+</div>
+<p class="set-info">Rows from one source record or scenario always land in the same split, so related rows do not leak across splits.</p>
+<div class="aif-field-msg" id="aifMsgSplit" data-aif-msg="split"></div>
+</fieldset>
+<fieldset class="aif-fieldset" data-aif-group="chunk" aria-describedby="aifMsgChunk">
+<legend class="aif-legend">RAG chunking</legend>
+<div class="aif-grid">
+<div class="aif-field"><label class="aif-label" for="aifChunkMode">Chunks</label><select class="set-select" id="aifChunkMode" data-aif-field="chunk.mode" aria-describedby="aifMsgChunk"><option value="heading">By heading, then size</option><option value="token">By size only</option><option value="none">Whole documents only</option></select></div>
+<div class="aif-field"><label class="aif-label" for="aifChunkTokens">Chunk size (estimated tokens)</label><input type="number" class="set-input" id="aifChunkTokens" data-aif-field="chunk.tokens" min="64" max="32768" step="1" aria-describedby="aifMsgChunk"></div>
+<div class="aif-field"><label class="aif-label" for="aifChunkOverlap">Overlap (estimated tokens)</label><input type="number" class="set-input" id="aifChunkOverlap" data-aif-field="chunk.overlap" min="0" step="1" aria-describedby="aifMsgChunk"></div>
+</div>
+<label class="set-check"><input type="checkbox" id="aifChunkMarkdown" data-aif-field="chunk.markdown_files"><span>Also write each document as a Markdown file</span></label>
+<p class="set-info" id="aifChunkNote">Used by the RAG knowledge profile. Token counts are estimates.</p>
+<div class="aif-field-msg" id="aifMsgChunk" data-aif-msg="chunk"></div>
+</fieldset>
+<fieldset class="aif-fieldset" data-aif-group="cve" aria-describedby="aifMsgCve">
+<legend class="aif-legend">CVE scope</legend>
+<div class="aif-grid">
+<div class="aif-field"><label class="aif-label" for="aifCveScope">CVEs to include</label><select class="set-select" id="aifCveScope" data-aif-field="cve.scope" aria-describedby="aifMsgCve"><option value="all">Every eligible CVE</option><option value="referenced">Only CVEs my approved records reference</option><option value="selected">Only the CVEs listed below</option></select></div>
+<div class="aif-field"><label class="aif-label" for="aifCveFrom">Published from</label><input type="date" class="set-input" id="aifCveFrom" data-aif-field="cve.from" aria-describedby="aifMsgCve"></div>
+<div class="aif-field"><label class="aif-label" for="aifCveTo">Published to</label><input type="date" class="set-input" id="aifCveTo" data-aif-field="cve.to" aria-describedby="aifMsgCve"></div>
+</div>
+<div class="aif-field hidden" id="aifCveIdsRow"><label class="aif-label" for="aifCveIds">CVE ids</label><textarea class="set-input aif-textarea" id="aifCveIds" data-aif-field="cve.ids" rows="2" placeholder="CVE-2024-1234, CVE-2023-4567" aria-describedby="aifMsgCve"></textarea></div>
+<div class="aif-field"><label class="aif-label" for="aifCveProducts">Products (optional)</label><input type="text" class="set-input" id="aifCveProducts" data-aif-field="cve.products" autocomplete="off" placeholder="apache, openssl" aria-describedby="aifMsgCve"></div>
+<label class="set-check hidden" id="aifCveWatchlistRow"><input type="checkbox" id="aifCveWatchlist" data-aif-field="cve.watchlist"><span>Also include CVEs on my CVE Intel watchlist</span></label>
+<p class="set-info">A published CVE is not proof that it applies to any system.</p>
+<div class="aif-field-msg" id="aifMsgCve" data-aif-msg="cve"></div>
+</fieldset>
+<fieldset class="aif-fieldset" data-aif-group="formats" aria-describedby="aifMsgFormats">
+<legend class="aif-legend">Optional formats and training layouts</legend>
+<div class="aif-choices" id="aifFormatList"></div>
+<div class="aif-choices" id="aifFrameworkList"></div>
+<div class="aif-field-msg" id="aifMsgFormats" data-aif-msg="formats"></div>
+</fieldset>
+<fieldset class="aif-fieldset" data-aif-group="training" aria-describedby="aifMsgTraining" id="aifTrainingGroup">
+<legend class="aif-legend">Training text</legend>
+<div class="aif-sub" id="aifSftOptions">
+<label class="set-check"><input type="checkbox" id="aifSftSystem" data-aif-field="sft.include_system"><span>Add a system message to fine tuning conversations</span></label>
+<div class="aif-field hidden" id="aifSftPromptRow"><label class="aif-label" for="aifSftPrompt">System message</label><textarea class="set-input aif-textarea" id="aifSftPrompt" data-aif-field="sft.system_prompt" rows="2" maxlength="4000" aria-describedby="aifMsgTraining"></textarea></div>
+</div>
+<div class="aif-grid aif-sub" id="aifCptOptions">
+<div class="aif-field"><label class="aif-label" for="aifCptFormat">Pretraining text</label><select class="set-select" id="aifCptFormat" data-aif-field="cpt.text_format" aria-describedby="aifMsgTraining"><option value="markdown">Markdown</option><option value="plain">Plain text</option></select></div>
+<div class="aif-field"><label class="aif-label" for="aifCptMinTokens">Shortest text (estimated tokens)</label><input type="number" class="set-input" id="aifCptMinTokens" data-aif-field="cpt.min_tokens" min="0" max="100000" step="1" placeholder="8" aria-describedby="aifMsgTraining"></div>
+<label class="set-check"><input type="checkbox" id="aifCptTxt" data-aif-field="cpt.txt"><span>Also write a TXT corpus</span></label>
+</div>
+<p class="set-info" id="aifTrainingNote">Used by the fine tuning and continued pretraining profiles.</p>
+<div class="aif-field-msg" id="aifMsgTraining" data-aif-msg="training"></div>
+</fieldset>
+<fieldset class="aif-fieldset" data-aif-group="licenses" aria-describedby="aifMsgLicenses">
+<legend class="aif-legend">Leave out content under these licenses</legend>
+<div class="aif-choices" id="aifLicenseList"></div>
+<div class="aif-field-msg" id="aifMsgLicenses" data-aif-msg="licenses"></div>
+</fieldset>
+<fieldset class="aif-fieldset" aria-labelledby="aifLimitsLegend">
+<legend class="aif-legend" id="aifLimitsLegend">Limits</legend>
+<div class="aif-grid" data-aif-group="limits">
+<div class="aif-field"><label class="aif-label" for="aifMaxRecords">Records read at most</label><input type="number" class="set-input" id="aifMaxRecords" data-aif-field="limits.max_records" min="1" step="1" aria-describedby="aifMsgLimits"></div>
+<div class="aif-field"><label class="aif-label" for="aifMaxRows">Rows held at most</label><input type="number" class="set-input" id="aifMaxRows" data-aif-field="limits.max_rows" min="1" step="1" aria-describedby="aifMsgLimits"></div>
+<div class="aif-field"><label class="aif-label" for="aifMaxMemory">Memory for held rows (MB)</label><input type="number" class="set-input" id="aifMaxMemory" data-aif-field="limits.max_memory_mb" min="16" step="1" aria-describedby="aifMsgLimits"></div>
+</div>
+<div class="aif-field-msg" id="aifMsgLimits" data-aif-msg="limits"></div>
+<div class="aif-grid" data-aif-group="evidence">
+<div class="aif-field"><label class="aif-label" for="aifEvidenceMax">Evidence text per record (characters)</label><input type="number" class="set-input" id="aifEvidenceMax" data-aif-field="evidence_max_chars" min="200" max="1000000" step="1" placeholder="No extra limit" aria-describedby="aifMsgEvidence"></div>
+</div>
+<div class="aif-field-msg" id="aifMsgEvidence" data-aif-msg="evidence"></div>
+</fieldset>
+<fieldset class="aif-fieldset" aria-labelledby="aifExtrasLegend">
+<legend class="aif-legend" id="aifExtrasLegend">Package extras</legend>
+<label class="set-check"><input type="checkbox" id="aifIncludeUtilities" data-aif-field="include_utilities"><span>Add the standalone Python utilities (validate, statistics, convert) to the package</span></label>
+<div class="aif-grid" data-aif-group="scope">
+<div class="aif-field"><label class="aif-label" for="aifDatasetKey">Review scope</label><input type="text" class="set-input" id="aifDatasetKey" data-aif-field="dataset_key" maxlength="128" autocomplete="off" aria-describedby="aifMsgScope aifDatasetKeyHint"><span class="aif-hint" id="aifDatasetKeyHint">Approvals belong to this scope. Use another name to review a dataset from scratch.</span></div>
+</div>
+<div class="aif-field-msg" id="aifMsgScope" data-aif-msg="scope"></div>
+</fieldset>
+</div>
+</details>
+</section>
+<section class="set-box glass-panel" id="aifReviewBox" aria-labelledby="aifReviewTitle">
+<div class="set-box-title" id="aifReviewTitle">3. Preview and review</div>
+<p class="set-info">Nothing is exported until it is approved for this dataset. Approve an eligible source in one step, or approve records one by one. A record that changes later needs approval again. The preview shows sanitized text only.</p>
+<div class="set-row">
+<label class="aif-label" for="aifSampleSize">Records to sample</label><input type="number" class="set-input set-input-sm aif-input-num" id="aifSampleSize" min="1" max="200" step="1" value="20">
+<button type="button" class="set-btn primary" id="aifPreviewBtn"><span>Preview</span></button>
+</div>
+<div class="aif-status" id="aifPreviewStatus" role="status" aria-live="polite"></div>
+<div class="aif-preview" id="aifPreviewSummary"></div>
+<div class="aif-table-wrap" id="aifPreviewRecords"></div>
+<div class="aif-subtitle" id="aifQueueTitle">Review queue</div>
+<div class="aif-status" id="aifReviewCounts" role="status" aria-live="polite"></div>
+<div class="set-row">
+<label class="aif-label" for="aifApproveSourceSelect">Approve a whole eligible source</label><select class="set-select" id="aifApproveSourceSelect"></select>
+<button type="button" class="set-btn" id="aifApproveSourceBtn">Approve source</button>
+</div>
+<div class="set-row">
+<label class="aif-label" for="aifReviewFilter">Show</label><select class="set-select" id="aifReviewFilter"><option value="pending">Waiting for review</option><option value="approved">Approved</option><option value="all">All</option></select>
+<button type="button" class="set-btn" id="aifReviewLoadBtn"><i class="icon icon-refresh" aria-hidden="true"></i><span>Load queue</span></button>
+</div>
+<div class="aif-table-wrap" id="aifReviewList" aria-labelledby="aifQueueTitle"></div>
+<div class="set-row">
+<button type="button" class="set-btn" id="aifApproveBtn" disabled>Approve selected</button>
+<button type="button" class="set-btn" id="aifRejectBtn" disabled>Reject selected</button>
+<button type="button" class="set-btn" id="aifPendingBtn" disabled>Back to waiting</button>
+<span class="set-row-divider" aria-hidden="true"></span>
+<button type="button" class="set-btn" id="aifReviewPrevBtn" disabled>Previous page</button>
+<span class="aif-page" id="aifReviewPage"></span>
+<button type="button" class="set-btn" id="aifReviewNextBtn" disabled>Next page</button>
+</div>
+<div class="aif-status" id="aifReviewStatus" role="status" aria-live="polite"></div>
+<div class="set-row"><button type="button" class="set-btn danger" id="aifForgetBtn">Forget all review decisions</button></div>
+</section>
+<section class="set-box glass-panel aif-slot hidden" id="aifDraftingSlot" data-aif-slot="drafting" aria-labelledby="aifDraftingTitle">
+<div class="set-box-title" id="aifDraftingTitle">AI drafting</div>
+<div class="aif-slot-body" id="aifDraftingBody"></div>
+</section>
+<section class="set-box glass-panel" id="aifExportBox" aria-labelledby="aifExportTitle">
+<div class="set-box-title" id="aifExportTitle">4. Output and export</div>
+<fieldset class="aif-fieldset" data-aif-group="output" aria-describedby="aifMsgOutput">
+<legend class="aif-legend">Write the package as</legend>
+<div class="aif-modes" id="aifModeList">
+<label class="aif-mode"><input type="radio" name="aifOutputMode" value="folder" data-aif-field="output.mode"><span class="aif-mode-text"><strong>Folder</strong><span>Readable files in a new folder. Not encrypted.</span></span></label>
+<label class="aif-mode"><input type="radio" name="aifOutputMode" value="zip" data-aif-field="output.mode"><span class="aif-mode-text"><strong>ZIP file</strong><span>One readable ZIP file. A ZIP is not encrypted.</span></span></label>
+<label class="aif-mode"><input type="radio" name="aifOutputMode" value="encrypted" data-aif-field="output.mode"><span class="aif-mode-text"><strong>Encrypted package (.loyaai)</strong><span>AES-256-GCM, opened only with the password you set here.</span></span></label>
+</div>
+<div class="set-row"><button type="button" class="set-btn" id="aifPickFolderBtn"><i class="icon icon-folder" aria-hidden="true"></i><span>Choose output folder...</span></button><span class="aif-folder" id="aifFolderName" aria-live="polite">No folder chosen</span></div>
+<div class="aif-field-msg" id="aifMsgOutput" data-aif-msg="output"></div>
+</fieldset>
+<div class="aif-secret hidden" id="aifPinRow" data-aif-group="pin">
+<div class="aif-field"><label class="aif-label" for="aifPin">PIN</label><input type="password" class="set-input" id="aifPin" autocomplete="off" aria-describedby="aifPinHint aifMsgPin"></div>
+<p class="set-info" id="aifPinHint">Encryption at rest is on, so a readable copy needs your PIN now. It is checked and audited, and never stored.</p>
+<div class="aif-field-msg" id="aifMsgPin" data-aif-msg="pin"></div>
+</div>
+<div class="aif-secret hidden" id="aifPasswordRow" data-aif-group="password">
+<div class="aif-grid">
+<div class="aif-field"><label class="aif-label" for="aifPassword">Package password</label><input type="password" class="set-input" id="aifPassword" autocomplete="new-password" aria-describedby="aifPasswordHint aifMsgPassword"></div>
+<div class="aif-field"><label class="aif-label" for="aifPasswordConfirm">Confirm password</label><input type="password" class="set-input" id="aifPasswordConfirm" autocomplete="new-password" aria-describedby="aifMsgPassword"></div>
+</div>
+<p class="set-info" id="aifPasswordHint">At least 8 characters. Without it the package cannot be opened, and LOYA does not keep it.</p>
+<div class="aif-field-msg" id="aifMsgPassword" data-aif-msg="password"></div>
+</div>
+<div class="aif-package" id="aifPackageName"></div>
+<div class="aif-status" id="aifValidateStatus" role="status" aria-live="polite"></div>
+<div class="aif-validation" id="aifValidation"></div>
+<div class="set-row">
+<button type="button" class="set-btn" id="aifValidateBtn"><span>Check settings</span></button>
+<button type="button" class="set-btn primary" id="aifStartBtn"><i class="icon icon-play" aria-hidden="true"></i><span>Start export</span></button>
+<button type="button" class="set-btn danger hidden" id="aifCancelBtn"><i class="icon icon-stop" aria-hidden="true"></i><span>Cancel export</span></button>
+</div>
+<div class="aif-progress-box hidden" id="aifProgressBox">
+<label class="aif-label" for="aifProgress" id="aifProgressLabel">Export progress</label>
+<progress class="aif-progress" id="aifProgress" max="100" value="0"></progress>
+<div class="aif-status" id="aifProgressText"></div>
+<div class="aif-sr" id="aifProgressAnnounce" role="status" aria-live="polite"></div>
+</div>
+<div class="aif-result" id="aifResult" tabindex="-1"></div>
+</section>
+<section class="set-box glass-panel" id="aifPackageBox" aria-labelledby="aifPackageTitle">
+<div class="set-box-title" id="aifPackageTitle">Validate a package</div>
+<p class="set-info">Check a dataset folder or ZIP file with the validator that ships in every package: checksums, schemas, ids and splits. Nothing inside the package is run.</p>
+<div class="set-row"><button type="button" class="set-btn" id="aifCheckFolderBtn"><i class="icon icon-folder" aria-hidden="true"></i><span>Check a folder...</span></button><button type="button" class="set-btn" id="aifCheckZipBtn"><i class="icon icon-file" aria-hidden="true"></i><span>Check a ZIP file...</span></button></div>
+<div class="aif-status" id="aifPackageStatus" role="status" aria-live="polite"></div>
+<div class="aif-result" id="aifPackageResult" tabindex="-1"></div>
+</section>
+</div>
+</div>

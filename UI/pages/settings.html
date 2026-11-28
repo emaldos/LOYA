@@ -132,6 +132,11 @@
 </div>
 </div>
 <div class="set-panel set-ie-panel" data-tab-panel="importexport">
+<div class="set-subtabs" role="tablist" aria-label="Import and export">
+<button type="button" class="set-subtab active" role="tab" id="setIeTabWork" aria-selected="true" aria-controls="setIePanelWork" tabindex="0" data-ie-tab="work">Work Data</button>
+<button type="button" class="set-subtab" role="tab" id="setIeTabAiFutures" aria-selected="false" aria-controls="setIePanelAiFutures" tabindex="-1" data-ie-tab="aifutures">AI Futures</button>
+</div>
+<div class="set-subpanel active" id="setIePanelWork" data-ie-panel="work" role="tabpanel" aria-labelledby="setIeTabWork">
 <div class="set-box glass-panel">
 <div class="set-ie-head">
 <div class="set-ie-head-text"><div class="set-box-title">Import &amp; Export</div><p class="set-info">Export my work (notes, targets, reports, diagrams...) to a file you can share or move to another install, or import a file you exported before. Secrets and machine state never go in. Notes and Commands imports let you resolve conflicts per item.</p></div>
@@ -173,6 +178,8 @@
 <p class="set-info">Starting values for new reports and for the export dialog: format, page size, classification, branding and the assessment team.</p>
 <div id="setIeRptDefaults"></div>
 </div>
+</div>
+<div class="set-subpanel" id="setIePanelAiFutures" data-ie-panel="aifutures" role="tabpanel" aria-labelledby="setIeTabAiFutures"><div class="aif-root" id="setAiFuturesRoot"></div></div>
 </div>
 <div class="set-panel" data-tab-panel="update">
 <div class="set-box glass-panel">
