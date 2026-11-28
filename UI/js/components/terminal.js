@@ -3354,7 +3354,7 @@ const el=document.getElementById(id)
 let label=spec.label
 if(spec.toggle&&el&&el.classList.contains("active"))label+="  \u2713"
 if(id==="terminalJobsBtn"){const n=termRunningJobCount();if(n)label+=" ("+n+" running)"}
-return {label:termEscapeHtml(label),icon:spec.icon,fn:()=>{if(anchored[id])anchored[id](anchorEl);else if(el)el.click()}}
+return {label:label,icon:spec.icon,fn:()=>{if(anchored[id])anchored[id](anchorEl);else if(el)el.click()}}
 })
 if(!items.length)return
 openContextMenu(items,Math.max(8,box.right-210),box.bottom+4)
@@ -3773,7 +3773,7 @@ const box=anchorEl.getBoundingClientRect()
 const items=termState.tabs.map((t)=>{
 const at=termPaneIndexOf(t.sessionId)
 const where=at>=0&&at!==i?"  (pane "+(at+1)+")":""
-return {label:termEscapeHtml(t.label+where)+(t.sessionId===pane.sessionId?"  ✓":""),icon:"command-line",fn:()=>{termAssignPane(i,t.sessionId);termFocusPane(i)}}
+return {label:t.label+where+(t.sessionId===pane.sessionId?"  ✓":""),icon:"command-line",fn:()=>{termAssignPane(i,t.sessionId);termFocusPane(i)}}
 })
 if(items.length)items.push({sep:true})
 items.push({label:"New session here",icon:"add",fn:()=>{termFocusPane(i);termNewTab().catch(()=>{})}})

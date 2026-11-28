@@ -28,7 +28,10 @@ const btn=document.createElement("button")
 btn.type="button"
 btn.className="app-context-menu-item"+(it.danger?" danger":"")
 btn.disabled=!!it.disabled
-btn.innerHTML=(it.icon?`<i class="icon icon-${it.icon}"></i>`:"")+`<span>${it.label}</span>`
+if(it.icon){const icon=document.createElement("i");icon.className="icon icon-"+String(it.icon).replace(/[^a-z0-9-]/gi,"");btn.appendChild(icon)}
+const labelText=document.createElement("span")
+labelText.textContent=String(it.label==null?"":it.label)
+btn.appendChild(labelText)
 if(!it.disabled)btn.addEventListener("click",(e)=>{closeContextMenu();it.fn(e)})
 menu.appendChild(btn)
 })
