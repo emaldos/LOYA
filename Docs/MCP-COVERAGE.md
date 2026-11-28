@@ -249,3 +249,34 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `terminal_read` | `terminal_read` | Terminal > Read | Deny |  |
 | `terminal_run` | `terminal_run` | Terminal > Run | Deny |  |
 | `terminal_run_status` | `terminal_read` | Terminal > Read | Deny |  |
+| `notes_archive` | `notes_edit` | Notes > Edit | Allow |  |
+| `notes_unarchive` | `notes_edit` | Notes > Edit | Allow |  |
+| `notes_archived_list` | `notes_read` | Notes > Read | Allow |  |
+| `commands_archive` | `commands_edit` | Commands > Edit | Allow |  |
+| `commands_unarchive` | `commands_edit` | Commands > Edit | Allow |  |
+| `commands_archived_list` | `commands_read` | Commands > Read | Allow |  |
+| `reports_archive` | `reports_edit` | Reports > Edit | Allow |  |
+| `reports_unarchive` | `reports_edit` | Reports > Edit | Allow |  |
+| `reports_archived_list` | `reports_read` | Reports > Read | Allow |  |
+| `targets_archive` | `targets_edit` | Targets > Edit | Allow |  |
+| `targets_unarchive` | `targets_edit` | Targets > Edit | Allow |  |
+| `targets_archived_list` | `targets_read` | Targets > Read | Allow |  |
+| `chains_archive` | `chain_diagrams_edit` | Chain Diagrams > Edit | Allow |  |
+| `chains_unarchive` | `chain_diagrams_edit` | Chain Diagrams > Edit | Allow |  |
+| `chains_archived_list` | `chains_read` | Action Chains > Read | Allow |  |
+## Security behaviour (v2.0.0)
+How the server behaves after the v2.0.0 security sessions (V06 to V15). The findings, fixes and regression tests are indexed in [SECURITY-AUDIT.md](SECURITY-AUDIT.md#v200-findings-index-v15-2026-11-28). `tests/test_security_v15.py` checks that this table lists every tool of `tools/list` with the permission key and default the code uses, and that the last total above matches.
+- **Tokens and sessions** (SA-120 to SA-124): every request needs a bearer token. A session id is bound to the token that opened it, so another client's token gets 404. The `Authorization` header never reaches a tool. Host and Origin must be localhost names with a numeric port. At most 100 headers, 16 KiB of headers and 4 MiB of body.
+- **Session grants per owner** (SA-185): "Allow for this session" covers only the client that was asked: the chat session of an external agent, the connection of a connected CLI, or the in-app AI. Every other client still gets the prompt.
+- **Approvals** (SA-123, SA-182 to SA-184): a cancel denies that call's pending prompt. A prompt shows every command line in full (up to 20000 characters). A chain run is planned again after the approval and refused when the diagram, the target or the resolved commands changed. A target value with shell syntax, a control character or a leading `-` always sends the run to the operator.
+- **Edit tools cannot create** (SA-180): `notes_update` and `targets_update` refuse an id that does not exist or a target of another profile.
+- **Terminal queue owners and expiry** (SA-186): a queued `terminal_run` or `quickrun_run` request records its caller and the prompt says "Requested by ...". Only that caller can read it through `terminal_run_status`. Revoking the client's token (an agent run that ends) denies its queued requests, and a request nobody answers expires after 15 minutes.
+- **Chain files and SSRF** (SA-181, SA-189): file nodes refuse `Data/`, `Backups/`, UNC, device and stream paths and names that end in a space or a dot. The HTTP node refuses a redirect to a loopback, private, link-local, reserved, multicast or cloud metadata address, checks the address it really connects to (so a DNS change is caught), gives a host taken from a run value no loopback exception, and drops credential headers when a redirect leaves the origin. An AI run of a chain with an HTTP, file, script or sub-chain node always asks. Command and script nodes can still reach any address and file nodes can write outside `Data/` and `Backups/` (SA-309).
+- **Data framing** (SA-240, SA-243 to SA-245): workspace text and tool results are data. The in-app AI system prompt, the MCP server instructions, the `loya-note-from-output` prompt and attached context keep workspace text inside one `<loya-data>` section that the content cannot close (`loya-data` inside the data becomes `loya_data`). No tool description and no server instruction holds user text.
+- **Element names in prompts** (SA-241): only short plain element names (at most 40 characters, at most three words of letters, digits, `_`, `.` and `-`) are listed in agent prompts, inside a `loya-data` section. The rest are counted and left to `parameter_list`.
+- **Codex instructions** (SA-242): a new Codex thread starts with the LOYA rules.
+- **Destructive commands** (SA-246, SA-247): 25 more forms (`rmdir /s`, `rd /s`, `find -delete`, `xargs rm`, `shred`, `wipefs`, `diskpart`, `Format-Volume`, `vssadmin delete shadows`, writes to block devices and others) always go to the operator, in Python and in `flow-rules.js`, and the check runs in linear time. It is a deny list, so an unknown form is not caught (SA-310): Terminal > Run stays Ask by default.
+- **Secrets** (SA-210 to SA-213): with encryption at rest on, the in-app AI key is kept in the encrypted `Secrets` table. Stored terminal jobs mask typed passwords and a masked job is never rerun without the secret. Redaction runs in linear time. The SDK logs at WARNING and leaves the root logger alone.
+- **Limits** (SA-214, SA-215): at most 256 sessions (503 beyond), a 1800 s idle timeout, and at most 8 running tool calls per client id, so two windows of one connected CLI share the 8 (SA-305). A cancelled call keeps its slot until its thread really ends (SA-308).
+- **Agent install** (SA-216): the consented `claude-agent-sdk` install runs with a constraints file built from the `Requirements.json` pins.
+- **Process rights** (SA-302): a start with Administrator or root rights is reported as a startup warning in the launcher and the log, because the MCP server and every agent inherit those rights.
