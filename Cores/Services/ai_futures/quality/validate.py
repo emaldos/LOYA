@@ -6,7 +6,7 @@ NOT_CORRECTNESS="Schema validity is not technical correctness: commands, finding
 STRUCTURED_FORMATS=("jsonl","json","yaml","parquet")
 TEXT_FORMATS=("md","txt")
 MESSAGE_ROLES=("system","user","assistant","tool")
-RECORD_MARKERS=("schema_version","record_type","content_hash")
+RECORD_MARKERS=("schema_version","record_type","content_hash","review_status")
 def _issue(code,message,row=None,severity=_contracts.ISSUE_ERROR,record_ids=()):
     path=""
     if row is not None:
