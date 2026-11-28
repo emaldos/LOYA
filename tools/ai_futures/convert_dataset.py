@@ -53,7 +53,7 @@ def compact(value):
     except ValueError:raise ConversionError("A row holds NaN or infinite numbers, which JSON cannot hold.",validator.EXIT_CONTENT)
 def jsonl_rows(handle,label):
     for number,row,problem in validator.parse_jsonl_lines(enumerate(handle,1)):
-        if problem in ("not_utf8","bad_json"):raise ConversionError(f"{validator.safe_text(label)} line {number}: {validator.LINE_MESSAGES[problem]}",validator.EXIT_CONTENT)
+        if problem in ("not_utf8","bad_json","line_too_long"):raise ConversionError(f"{validator.safe_text(label)} line {number}: {validator.LINE_MESSAGES[problem]}",validator.EXIT_CONTENT)
         if problem!="blank_line":yield row
 def read_rows(handle,file_format,label):
     if file_format=="jsonl":return jsonl_rows(handle,label)

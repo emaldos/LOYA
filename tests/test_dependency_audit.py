@@ -60,7 +60,7 @@ class DependencyFindingTests(unittest.TestCase):
         self.assertIn('hashlib.sha256(body).hexdigest()!=digest[7:]',text)
         self.assertIn("GitHub has no SHA-256 for",text)
     def test_sa_85_untrusted_databases_open_through_db_driver(self):
-        for parts in (("Cores","Services","work_import.py"),("Cores","Services","work_export.py"),("Cores","Update","backup_restore.py"),("Cores","storage_migration.py")):
+        for parts in (("Cores","Services","work_import.py"),("Cores","Services","work_export.py"),("Cores","Update","backup_restore.py"),("Cores","storage_migration.py"),("Cores","Services","cve_index.py")):
             text=read_text(*parts)
             self.assertNotRegex(text,r"\bsqlite3\.connect\(","/".join(parts))
         from Cores import db_driver

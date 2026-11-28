@@ -28,9 +28,11 @@ SENSITIVE_PATH_RES=(
 ("agent credential or session file",re.compile(r"(?:^|/)(?:\.credentials\.json|auth\.json|\.mcp\.json|usage\.json|sessions\.json)$")),
 )
 ALLOWED_PATHS=(re.compile(r"^tests/fixtures/"),)
+BINARY_EXTENSIONS=(".png",".jpg",".jpeg",".gif",".ico",".icns",".webp",".bmp",".woff",".woff2",".ttf",".otf",".eot",".gz",".xz",".zip",".7z",".pdf",".db",".sqlite",".pyc",".exe",".dll",".so",".dylib",".mp3",".mp4",".wav",".webm")
+QUOTED_ESCAPES={"a":7,"b":8,"t":9,"n":10,"v":11,"f":12,"r":13,'"':34,"\\":92}
 COMPILED=[(name,re.compile(pattern)) for name,pattern in SECRET_PATTERNS]
 def run_git(arguments):
-    result=subprocess.run(["git"]+arguments,capture_output=True)
+    result=subprocess.run(["git","-c","core.quotePath=false"]+arguments,capture_output=True)
     if result.returncode!=0:raise SystemExit("secret scan: git "+" ".join(arguments)+" failed: "+result.stderr.decode("utf-8","replace").strip())
     return result.stdout.decode("utf-8","replace")
 def mask(value):
@@ -50,24 +52,53 @@ def scan_line(path,line):
 def sensitive_path(path):
     if any(allowed.search(path) for allowed in ALLOWED_PATHS):return ""
     return next((reason for reason,pattern in SENSITIVE_PATH_RES if pattern.search(path)),"")
+def unquote_path(target):
+    if not (len(target)>=2 and target.startswith('"') and target.endswith('"')):return target
+    body=target[1:-1]
+    data=bytearray()
+    index=0
+    while index<len(body):
+        character=body[index]
+        if character=="\\" and index+1<len(body):
+            following=body[index+1]
+            octal=body[index+1:index+4]
+            if len(octal)==3 and all(digit in "01234567" for digit in octal):
+                data.append(int(body[index+1:index+4],8)&255)
+                index+=4
+                continue
+            data.append(QUOTED_ESCAPES.get(following,ord(following) if ord(following)<128 else 63))
+            index+=2
+            continue
+        data.extend(character.encode("utf-8"))
+        index+=1
+    return data.decode("utf-8","replace")
+def is_binary_path(path):
+    return path.lower().endswith(BINARY_EXTENSIONS)
 def added_lines(diff_text):
     path=""
     number=0
+    in_header=False
     for raw in diff_text.split("\n"):
-        if raw.startswith("+++ "):
-            target=raw[4:]
-            path=target[2:] if target.startswith("b/") else ""
+        if raw.startswith("diff --git "):
+            in_header=True
+            path=""
             continue
         if raw.startswith("@@"):
+            in_header=False
             header=re.search(r"\+(\d+)",raw)
             number=int(header.group(1)) if header else 0
             continue
-        if raw.startswith("+") and path:
+        if in_header:
+            if raw.startswith("+++ "):
+                target=unquote_path(raw[4:])
+                path=target[2:] if target.startswith("b/") else target
+            continue
+        if raw.startswith("+") and path and not is_binary_path(path):
             yield path,number,raw[1:]
             number+=1
 def scan_diff(diff_arguments,name_arguments):
     problems=[]
-    for path in [line for line in run_git(name_arguments).split("\n") if line]:
+    for path in [line for line in run_git(name_arguments).split("\0") if line]:
         reason=sensitive_path(path)
         if reason:problems.append((path,0,"sensitive file ("+reason+")",""))
     for path,number,line in added_lines(run_git(diff_arguments)):
@@ -81,7 +112,7 @@ def scan_tree():
         try:
             with open(path,"rb") as handle:data=handle.read()
         except OSError:continue
-        if b"\0" in data[:8000]:continue
+        if b"\0" in data[:8000] and is_binary_path(path):continue
         for number,line in enumerate(data.decode("utf-8","replace").split("\n"),1):
             for name,value in scan_line(path,line):problems.append((path,number,name,value))
     return problems
@@ -92,8 +123,8 @@ def main(arguments=None):
     group.add_argument("--range",help="scan the changes in a commit range such as origin/main..HEAD")
     group.add_argument("--all",action="store_true",help="scan every tracked file")
     options=parser.parse_args(arguments)
-    if options.staged:problems=scan_diff(["diff","--cached","-U0","--no-color","--diff-filter=ACMR"],["diff","--cached","--name-only","--diff-filter=ACMR"])
-    elif options.range:problems=scan_diff(["diff","-U0","--no-color","--diff-filter=ACMR",options.range],["diff","--name-only","--diff-filter=ACMR",options.range])
+    if options.staged:problems=scan_diff(["diff","--cached","-U0","--no-color","--text","--diff-filter=ACMR"],["diff","--cached","--name-only","-z","--diff-filter=ACMR"])
+    elif options.range:problems=scan_diff(["diff","-U0","--no-color","--text","--diff-filter=ACMR",options.range],["diff","--name-only","-z","--diff-filter=ACMR",options.range])
     else:problems=scan_tree()
     if not problems:
         print("secret scan: nothing found")
