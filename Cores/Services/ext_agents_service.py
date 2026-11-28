@@ -38,7 +38,7 @@ _FILE_TOOLS=("Read","Glob","Grep","Write","Edit")
 CODEX_SANDBOXES=("read-only","workspace-write")
 APPROVAL_TOOL_TIMEOUT_SEC=240
 MAX_TEXT=400_000
-_MODEL_RX=re.compile(r"^[A-Za-z0-9._:/@-]{0,120}$")
+_MODEL_RX=re.compile(r"^(?!-)[A-Za-z0-9._:/@-]{0,120}$")
 _DEFAULTS={
     "claude":{"enabled":False,"auth":"api_key","model":DEFAULT_CLAUDE_MODEL,"effort":"high","max_turns":8,"max_budget_usd":1.0,"timeout_min":10,"daily_requests":50,"daily_tokens":2_000_000,"builtin_tools":[],"personal_skills":True,"bedrock_region":"","vertex_project":"","vertex_region":"","key_hint":"","key_store":"","key_enc":"","consent":None},
     "codex":{"enabled":False,"model":"","effort":"medium","timeout_min":10,"daily_requests":50,"daily_tokens":2_000_000,"sandbox":"read-only","codex_path":"","personal_skills":True,"key_hint":"","key_store":"","key_enc":"","consent":None},
@@ -1005,7 +1005,7 @@ def _answer_permission(run,evt):
             decision,why=builtin_tool_decision(run.cfg,workspace(run.provider,run.session_id),tool,inp)
         summary=_ai.summarize_args(inp)
         if decision=="ask":
-            outcome=_ai.request_approval(f"{run.provider}:{tool}",summary,labels=(PROVIDER_LABELS[run.provider],tool))
+            outcome=_ai.request_approval(f"{run.provider}:{tool}",summary,labels=(PROVIDER_LABELS[run.provider],tool),commands=_ai.approval_commands(inp))
             decision="allow" if outcome in ("approved","approved_session") else "deny"
             why="" if decision=="allow" else ("The operator declined." if outcome=="denied" else "No one approved it in time.")
         _audit("ext_agent_tool",f"{PROVIDER_LABELS[run.provider]} session {run.session_id}: built-in {tool} {decision}"+(f" ({why})" if why else "")+(f" - {summary}" if summary else ""),decision=="allow")

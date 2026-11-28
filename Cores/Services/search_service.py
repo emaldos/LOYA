@@ -411,3 +411,13 @@ class CommandReplacer:
             out.append(s[last:])
             return "".join(out)
         except Exception:return s
+    def unsafe_values(self,cmd):
+        mp=getattr(self.ctx,"map",{}) or {}
+        found=[]
+        try:
+            for _start,_end,key in _iter_placeholders(_norm(cmd)):
+                value=mp.get(_l(key))
+                if value is not None and UNSAFE_PLACEHOLDER_VALUE.search(str(value)) and key not in found:found.append(key)
+        except Exception:pass
+        return found
+UNSAFE_PLACEHOLDER_VALUE=re.compile(r"[\x00-\x1f\x7f;&|`$<>()'\"]|^\s*-")

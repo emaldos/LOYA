@@ -488,17 +488,22 @@ def apply_preset(preset_id):
     return set_permission_levels(preset_levels(preset_id))
 _session_grants=set()
 _grants_lock=threading.Lock()
-def grant_session(key):
+def client_owner(client=None):
+    client=current_client() if client is None else client
+    client=client if isinstance(client,dict) else {}
+    if client.get("session_id"):return f"{client.get('provider') or ''}:{client.get('session_id')}"
+    return str(client.get("id") or "")
+def grant_session(key,client=None):
     if key not in PERMISSION_TOOL_MAP:raise ValueError(f"Unknown permission: {key}")
-    with _grants_lock:_session_grants.add(key)
+    with _grants_lock:_session_grants.add((key,client_owner(client)))
     return session_grants()
 def revoke_session_grant(key=None):
     with _grants_lock:
         if key is None:_session_grants.clear()
-        else:_session_grants.discard(key)
+        else:_session_grants.difference_update({grant for grant in _session_grants if grant[0]==key})
     return session_grants()
 def session_grants():
-    with _grants_lock:keys=sorted(_session_grants)
+    with _grants_lock:keys=sorted({key for key,_owner in _session_grants})
     return [{"key":k,"entity":PERMISSION_LABELS[k][0],"action":PERMISSION_LABELS[k][1]} for k in keys if k in PERMISSION_LABELS]
 def permission_key(tool_name):
     for key,tools in PERMISSION_TOOL_MAP.items():
@@ -510,13 +515,13 @@ def tool_decision(tool_name):
     lvl=get_permission_levels().get(key,"deny")
     if lvl=="ask":
         with _grants_lock:
-            if key in _session_grants:return "allow"
+            if (key,client_owner()) in _session_grants:return "allow"
     return lvl
 def tool_allowed(tool_name):
     return tool_decision(tool_name)=="allow"
 def permission_rows():
     levels=get_permission_levels()
-    with _grants_lock:grants=set(_session_grants)
+    with _grants_lock:grants={key for key,_owner in _session_grants}
     return [{"key":k,"entity":PERMISSION_LABELS[k][0],"action":PERMISSION_LABELS[k][1],"level":levels[k],"enabled":levels[k]=="allow","session_grant":k in grants and levels[k]=="ask","is_delete":k in _DELETE_PERMISSION_KEYS,"is_shell":k in _SHELL_PERMISSION_KEYS,"is_sensitive":k in _SENSITIVE_PERMISSION_KEYS,"tools":list(PERMISSION_TOOL_MAP[k])} for k in PERMISSION_TOOL_MAP]
 def roles_state():
     return {"rows":permission_rows(),"preset":current_preset(),"presets":ROLE_PRESETS,"levels":list(LEVELS),"actions":[a for a in ACTION_ORDER if any(l[1]==a for l in PERMISSION_LABELS.values())],"session_grants":session_grants(),"terminal_approval":terminal_approval_mode()}
@@ -563,8 +568,21 @@ _APPROVAL_KEEP=50
 _approvals={}
 _approvals_lock=threading.Lock()
 def _public_approval(rec):
-    return {k:rec[k] for k in ("id","tool","key","entity","action","summary","state","created","expires","client","reason") if k in rec}
-def request_approval(tool_name,summary="",timeout=None,reason=None,labels=None):
+    return {k:rec[k] for k in ("id","tool","key","entity","action","summary","commands","state","created","expires","client","reason") if k in rec}
+APPROVAL_COMMAND_MAX=20000
+APPROVAL_COMMAND_COUNT=200
+_APPROVAL_COMMAND_KEYS=("command","commands","steps")
+_APPROVAL_COMMANDS=contextvars.ContextVar("loya_ai_approval_commands",default=())
+def approval_commands(args):
+    if not isinstance(args,dict):return []
+    found=[]
+    for key in _APPROVAL_COMMAND_KEYS:
+        value=args.get(key)
+        for item in value if isinstance(value,(list,tuple)) else [value]:
+            if isinstance(item,str) and item.strip():found.append(item if len(item)<=APPROVAL_COMMAND_MAX else item[:APPROVAL_COMMAND_MAX]+f"\n[{len(item)-APPROVAL_COMMAND_MAX} more characters are not shown]")
+    if len(found)>APPROVAL_COMMAND_COUNT:found=found[:APPROVAL_COMMAND_COUNT]+[f"[{len(found)-APPROVAL_COMMAND_COUNT} more commands are not shown]"]
+    return found
+def request_approval(tool_name,summary="",timeout=None,reason=None,labels=None,commands=None):
     """Block the calling tool thread until the operator answers in the app. Returns approved, approved_session, denied or expired.
     labels=(entity,action) names a request that is not an AI Roles tool (an external agent's own built-in tool); those
     have no permission key, so "Allow for this session" cannot widen anything for them."""
@@ -580,7 +598,7 @@ def request_approval(tool_name,summary="",timeout=None,reason=None,labels=None):
         reason=_term.redact_secrets(reason)[0]
     except Exception:pass
     call_id=_CALL.get()
-    rec={"id":"apr"+uuid.uuid4().hex[:12],"tool":tool_name,"key":key,"entity":entity,"action":action,"summary":summary,"state":"pending","created":now,"expires":now+timeout,"client":client_label(client),"reason":reason or "","_client_id":(client or {}).get("id"),"_call_id":call_id,"_event":threading.Event()}
+    rec={"id":"apr"+uuid.uuid4().hex[:12],"tool":tool_name,"key":key,"entity":entity,"action":action,"summary":summary,"state":"pending","created":now,"expires":now+timeout,"client":client_label(client),"reason":reason or "","commands":list(_APPROVAL_COMMANDS.get() if commands is None else commands),"_client_id":(client or {}).get("id"),"_client":dict(client) if isinstance(client,dict) else None,"_call_id":call_id,"_event":threading.Event()}
     with _approvals_lock:
         if call_id is not None and call_id in _cancelled_calls:return "denied"
         done=[k for k,v in _approvals.items() if v["state"]!="pending"]
@@ -613,7 +631,11 @@ def cancel_client_approvals(client_id):
         recs=[r for r in _approvals.values() if r["state"]=="pending" and r.get("_client_id")==client_id]
         for r in recs:r["state"]="denied"
     for r in recs:r["_event"].set()
-    return len(recs)
+    try:
+        from Cores.Services import terminal_service as _term
+        queued=_term.cancel_client_ai_requests(client_id)
+    except Exception:queued=0
+    return len(recs)+queued
 def pending_approvals():
     with _approvals_lock:
         return [_public_approval(r) for r in _approvals.values() if r["state"]=="pending"]
@@ -624,7 +646,7 @@ def resolve_approval(approval_id,decision):
         rec=_approvals.get(str(approval_id or ""))
         if rec is None or rec["state"]!="pending":return False
         rec["state"]={"once":"approved","session":"approved_session","deny":"denied"}[decision]
-    if decision=="session" and rec.get("key"):grant_session(rec["key"])
+    if decision=="session" and rec.get("key"):grant_session(rec["key"],rec.get("_client") or {})
     rec["_event"].set()
     return True
 _SUMMARY_TYPES=(str,int,float,bool,list,dict,tuple,type(None))
@@ -687,7 +709,9 @@ def authorize(tool_name,args=None,defer_ask=False,force_ask=False):
         log_activity(tool_name,"denied by AI Roles",summary,False)
         raise AIPermissionError(f"AI permission {entity} > {action} is set to Deny. The operator can change it in Settings > AI > Roles.")
     if lvl=="ask" and not defer_ask:
-        outcome=request_approval(tool_name,summary)
+        commands_token=_APPROVAL_COMMANDS.set(approval_commands(args))
+        try:outcome=request_approval(tool_name,summary)
+        finally:_APPROVAL_COMMANDS.reset(commands_token)
         if outcome not in ("approved","approved_session"):
             log_activity(tool_name,"declined by the operator" if outcome=="denied" else "approval timed out",summary,False)
             raise AIPermissionError(f"The operator did not approve {entity} > {action} ('{tool_name}')." if outcome=="denied" else f"No one approved {entity} > {action} ('{tool_name}') in time.")
