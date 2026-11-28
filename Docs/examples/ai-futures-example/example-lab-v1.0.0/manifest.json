@@ -1,0 +1,532 @@
+{
+  "format": "loya-ai-dataset",
+  "format_version": 1,
+  "dataset_name": "Example lab",
+  "dataset_version": "1.0.0",
+  "base_version": null,
+  "created_at": "2026-11-28T04:42:53Z",
+  "app_version": "1.0.4",
+  "profiles": [
+    "rag",
+    "sft",
+    "cpt",
+    "dpo",
+    "tool",
+    "evidence",
+    "methodology",
+    "vulnerability",
+    "reporting",
+    "evaluation"
+  ],
+  "sources": [
+    {
+      "key": "db:Notes",
+      "classification": "eligible",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 5,
+      "approved": 4,
+      "quarantined": 1,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:Commands",
+      "classification": "eligible",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:FindingLibrary",
+      "classification": "eligible",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 2,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 1,
+      "pending": 0
+    },
+    {
+      "key": "db:Reports",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:ReportSections",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:ReportFindings",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:ReportEvidence",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:Playbooks",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:PlaybookSteps",
+      "classification": "review",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 0,
+      "approved": 0,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "db:CveRecords",
+      "classification": "eligible",
+      "origin": "public",
+      "licenses": [
+        "cve-terms",
+        "nvd-terms",
+        "cisa-kev",
+        "first-epss"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    },
+    {
+      "key": "doc:target_values.json",
+      "classification": "eligible",
+      "origin": "user",
+      "licenses": [
+        "user-content"
+      ],
+      "records": 1,
+      "approved": 1,
+      "quarantined": 0,
+      "rejected": 0,
+      "pending": 0
+    }
+  ],
+  "counts": {
+    "source": 15,
+    "approved": 13,
+    "exported": 13,
+    "skipped": 1,
+    "quarantined": 1,
+    "duplicate": 0
+  },
+  "splits": {
+    "ratios": {
+      "train": 0.8,
+      "validation": 0.1,
+      "test": 0.1
+    },
+    "by_profile": {
+      "cpt": {
+        "train": 4,
+        "validation": 0,
+        "test": 0
+      },
+      "dpo": {
+        "train": 1,
+        "validation": 0,
+        "test": 0
+      },
+      "sft": {
+        "train": 5,
+        "validation": 0,
+        "test": 0
+      }
+    },
+    "total": {
+      "train": 10,
+      "validation": 0,
+      "test": 0
+    }
+  },
+  "split_seed": 42,
+  "files": [
+    {
+      "path": "README.md",
+      "format": "md",
+      "sha256": "6e359112e537b372476942f3e5ef0e004c634fd971adb177edebb35d14b97079",
+      "size_bytes": 2013,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "evaluation/benchmark.jsonl",
+      "format": "jsonl",
+      "sha256": "9b5909ba25f8ef1abbbb73d5c883c23c44130d6f42ce03a87820bf180f795283",
+      "size_bytes": 4443,
+      "rows": 4,
+      "profile": "evaluation"
+    },
+    {
+      "path": "evidence/evidence.jsonl",
+      "format": "jsonl",
+      "sha256": "1eda1ef1cb94957df61562ccf6abeca37939a1f6759e72e53b1838e6caabfa1d",
+      "size_bytes": 1926,
+      "rows": 2,
+      "profile": "evidence"
+    },
+    {
+      "path": "knowledge/chunks.jsonl",
+      "format": "jsonl",
+      "sha256": "8fd24d0d90e5f059921006ff58893c86710c49ddf4a29b891712075d28f7f3ac",
+      "size_bytes": 9344,
+      "rows": 9,
+      "profile": "rag",
+      "schema": "schemas/rag.chunk.schema.json"
+    },
+    {
+      "path": "knowledge/documents.jsonl",
+      "format": "jsonl",
+      "sha256": "d4a26adc5a15a5f569a5d00b3b38ff220f9842bddf75d98248d850449905d021",
+      "size_bytes": 3934,
+      "rows": 4,
+      "profile": "rag",
+      "schema": "schemas/rag.document.schema.json"
+    },
+    {
+      "path": "knowledge/documents/command-65a275e333d4a748324aa951.md",
+      "format": "md",
+      "sha256": "20cfc02554baf14d08d3d308354ea4bbdcbafb93f2b3e0edde1a1fca3d60e178",
+      "size_bytes": 413,
+      "rows": 1,
+      "profile": "rag"
+    },
+    {
+      "path": "knowledge/documents/finding_template-dc1ec345dcf1362aa0f5d6f2.md",
+      "format": "md",
+      "sha256": "0e383fa637a56b7dd3d2d83812710060596e731bb83c7d08d560cda92c0b7657",
+      "size_bytes": 714,
+      "rows": 1,
+      "profile": "rag"
+    },
+    {
+      "path": "knowledge/documents/note-15a827be124d5bff02cf19c2.md",
+      "format": "md",
+      "sha256": "0c8014c39aee0690447040d7e80f12ae07ed759cc8210a9715c2d79261a002ce",
+      "size_bytes": 474,
+      "rows": 1,
+      "profile": "rag"
+    },
+    {
+      "path": "knowledge/documents/target_element-03d2d41fe231bb5590024319.md",
+      "format": "md",
+      "sha256": "ad71b907b824ca186eef085e6c9facf3740f4484bdf9fad6fe8436f1aae7cfea",
+      "size_bytes": 371,
+      "rows": 1,
+      "profile": "rag"
+    },
+    {
+      "path": "metadata/licenses.json",
+      "format": "json",
+      "sha256": "6c4257ca1e2cbc35edc976700412b0d9abafca00560e5b41e6bdf5b75a085150",
+      "size_bytes": 839,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "metadata/provenance.jsonl",
+      "format": "jsonl",
+      "sha256": "750ac728253b961e84e18414a2c944637cbafaf9526ebfa997447f2c2419c218",
+      "size_bytes": 5117,
+      "rows": 13,
+      "profile": ""
+    },
+    {
+      "path": "metadata/relationships.jsonl",
+      "format": "jsonl",
+      "sha256": "f1f2e34bef5627344a069b4fb338c59bb15f301f6346838c40138b06f6f51760",
+      "size_bytes": 1807,
+      "rows": 15,
+      "profile": ""
+    },
+    {
+      "path": "metadata/sources.json",
+      "format": "json",
+      "sha256": "cdeed62149a53d8d76db22534d2463b75419040bf103ccf2ab54e188c7df25a7",
+      "size_bytes": 2949,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "metadata/taxonomy.json",
+      "format": "json",
+      "sha256": "7b4af1da9e3faa134b2b0d1d4cee00b69f72d5b04d4d2d700d1c622c01b3769b",
+      "size_bytes": 443,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "methodology/index.json",
+      "format": "json",
+      "sha256": "a5e3752728535e90c941957957b878a36047c1aca3bcb9fc6343f609db93dc2d",
+      "size_bytes": 392,
+      "rows": 1,
+      "profile": "methodology"
+    },
+    {
+      "path": "methodology/workflows/chain-5840ef65fdc2cb9eec06a368.json",
+      "format": "json",
+      "sha256": "e2b395a6b130e4c41d48471ebce673850ffcc46577c2a76652341270cf23bcf1",
+      "size_bytes": 883,
+      "rows": 1,
+      "profile": "methodology"
+    },
+    {
+      "path": "reporting/findings.jsonl",
+      "format": "jsonl",
+      "sha256": "5b25d7ef47545748265e994e98a4b398489f5c5c18d8de242696e881c6240b4d",
+      "size_bytes": 2273,
+      "rows": 2,
+      "profile": "reporting"
+    },
+    {
+      "path": "reporting/reports/report-6db72ae861a867d2ae59b120.md",
+      "format": "md",
+      "sha256": "1f5442fda7c287ce5c35707f8263c6b743d5bc4188a7f3f2cf6136968ccfdb71",
+      "size_bytes": 235,
+      "rows": 1,
+      "profile": "reporting"
+    },
+    {
+      "path": "reporting/sections.jsonl",
+      "format": "jsonl",
+      "sha256": "f098d0daae04644b3ef9923f62431cb228182cf13bbfd297e7815b6e7c7ee94a",
+      "size_bytes": 647,
+      "rows": 1,
+      "profile": "reporting"
+    },
+    {
+      "path": "schemas/cpt.text.schema.json",
+      "format": "json",
+      "sha256": "1814412cd11b6ca470916ab434e5b42a906e84f3d4e62352ca88707e72227dca",
+      "size_bytes": 2697,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "schemas/dpo.pair.schema.json",
+      "format": "json",
+      "sha256": "7749aa021a7fe3a97ccffe1dc3c64fa8b33da9890bf8ab38cd93b8e629f53a83",
+      "size_bytes": 2869,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "schemas/rag.chunk.schema.json",
+      "format": "json",
+      "sha256": "ad2c841bb24b0b01cc53b5b3c7cb0cf4078ab0a31df896c96da3892ba1ddbc51",
+      "size_bytes": 5109,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "schemas/rag.document.schema.json",
+      "format": "json",
+      "sha256": "302e8e02e1d78347547e74c349bba9f1ce7d83d712cc5b4694ccbf20846c6064",
+      "size_bytes": 4628,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "schemas/record.schema.json",
+      "format": "json",
+      "sha256": "ae82bb11b39c7daf5a8f056ee0dcddc57ed2892b4725ba9b310cd843ca54dfb4",
+      "size_bytes": 6438,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "schemas/sft.example.schema.json",
+      "format": "json",
+      "sha256": "d7cbe864c4bbda7f5039056bf23faa6eb6349abc5013b152ff05b77c89a3a52f",
+      "size_bytes": 3135,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "tools/tools.json",
+      "format": "json",
+      "sha256": "da625028f82dcc86a490195f7fc223baf08ccd2eebc1153139e314ceda508d28",
+      "size_bytes": 631,
+      "rows": 1,
+      "profile": "tool"
+    },
+    {
+      "path": "tools/tools.jsonl",
+      "format": "jsonl",
+      "sha256": "7873990d01ad13c73778995765d04fa22aaa96431066644524e5ef701166d53d",
+      "size_bytes": 2266,
+      "rows": 3,
+      "profile": "tool"
+    },
+    {
+      "path": "training/cpt/corpus.txt",
+      "format": "txt",
+      "sha256": "ead068fc7f8e13e62ebb8b259dd9f4c2b7904401e6e8db77d2566a1b3b5e708f",
+      "size_bytes": 574,
+      "rows": 4,
+      "profile": "cpt"
+    },
+    {
+      "path": "training/cpt/train.jsonl",
+      "format": "jsonl",
+      "sha256": "1b0b0572bd8e6f3cf73696b072a72f7d9f4df1c6cbc3137d6bd7605aa5553ecf",
+      "size_bytes": 2610,
+      "rows": 4,
+      "profile": "cpt",
+      "schema": "schemas/cpt.text.schema.json"
+    },
+    {
+      "path": "training/dpo/train.jsonl",
+      "format": "jsonl",
+      "sha256": "d286ff6f473819259343f291b0f243800dec8d9b7a099c2663fc0b4c32d5cd7a",
+      "size_bytes": 778,
+      "rows": 1,
+      "profile": "dpo",
+      "schema": "schemas/dpo.pair.schema.json"
+    },
+    {
+      "path": "training/sft/train.jsonl",
+      "format": "jsonl",
+      "sha256": "fe8ac631518991b738c8be3abd3dd4b2d0d849dd3f0e8dd0965a7805cfffe7b4",
+      "size_bytes": 4529,
+      "rows": 5,
+      "profile": "sft",
+      "schema": "schemas/sft.example.schema.json"
+    },
+    {
+      "path": "validation/issues.jsonl",
+      "format": "jsonl",
+      "sha256": "755c94e9e2265c299b31dbb064f9510b9b1b852d28f6767698a3a9d1ac46f295",
+      "size_bytes": 1949,
+      "rows": 12,
+      "profile": ""
+    },
+    {
+      "path": "validation/quarantine.jsonl",
+      "format": "jsonl",
+      "sha256": "0c3b04428df43291eb24fd348ea15239e420b55647e0855732d8d857af883928",
+      "size_bytes": 165,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "validation/statistics.json",
+      "format": "json",
+      "sha256": "aa75029f0a4bbfd798d1f89fe7bfa2df5a3760cfd2bbf9995df3db4236d8c852",
+      "size_bytes": 1198,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "validation/validation_report.json",
+      "format": "json",
+      "sha256": "72bd25ab56827788d1c74442c6de210599ae96a9f83e70d2fc0ded6a9e174a72",
+      "size_bytes": 764,
+      "rows": 1,
+      "profile": ""
+    },
+    {
+      "path": "vulnerabilities/vulnerabilities.jsonl",
+      "format": "jsonl",
+      "sha256": "71e08e5c222e105c74964473e9844d88fa11b504fcab41143617b20750298669",
+      "size_bytes": 3673,
+      "rows": 3,
+      "profile": "vulnerability"
+    }
+  ],
+  "token_estimates": {
+    "label": "estimated",
+    "method": "about 4 characters per token",
+    "total": 2145,
+    "by_profile": {
+      "cpt": 286,
+      "dpo": 48,
+      "evaluation": 277,
+      "evidence": 38,
+      "methodology": 251,
+      "rag": 475,
+      "reporting": 182,
+      "sft": 334,
+      "tool": 178,
+      "vulnerability": 76
+    }
+  },
+  "schema_versions": {
+    "record": "1.0",
+    "contract": "1.0",
+    "package": 1
+  },
+  "licenses": [
+    "cve-terms",
+    "first-epss",
+    "nvd-terms",
+    "user-content"
+  ],
+  "encrypted": false,
+  "deletions": 0
+}

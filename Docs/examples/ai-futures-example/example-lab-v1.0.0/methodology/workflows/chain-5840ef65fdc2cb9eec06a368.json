@@ -1,0 +1,35 @@
+{
+  "schema": "loya.methodology.v1",
+  "id": "chain:5840ef65fdc2cb9eec06a368",
+  "kind": "chain",
+  "name": "Example SMB check chain",
+  "declarative": true,
+  "executable": false,
+  "uses_command": [
+    "command:65a275e333d4a748324aa951"
+  ],
+  "provenance": {
+    "record_id": "chain:5840ef65fdc2cb9eec06a368",
+    "record_type": "chain",
+    "source_key": "db:Playbooks",
+    "origin": "user",
+    "licenses": [
+      "user-content"
+    ],
+    "source_hash": "sha256:81a342c5ef871ec299ffe7ac949e1416f9b66f288146148fffdc31c87202a4cc",
+    "content_hash": "sha256:cc80e44f26bb959848fdb7ae7a7d6181e416ac4e2ccaaa727b59276ffe20a7b8"
+  },
+  "structure": "linear",
+  "entry_steps": [
+    "s1"
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "type": "command",
+      "position": 0,
+      "uses_command": "command:65a275e333d4a748324aa951",
+      "executes_at_run_time": true
+    }
+  ]
+}

@@ -79,7 +79,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 | External agents | `ext_agents_service.py`, `ext_agent_claude_runner.py`, `ext_connections_service.py`, `ext_cli_launch.py` |
 | Reporting | `reports_service.py`, `report_export*.py`, `report_pdf_*.py`, `report_xlsx.py`, `report_design.py`, `report_templates.py`, `report_sections.py`, `report_import.py`, `report_autogen.py`, `report_schedule.py`, `report_ai.py`, `evidence_service.py`, `report_service.py` |
 | CVE Intel | `cve_service.py`, `cve_index.py`, `cve_index_updater.py`, `cve_guidance.py`, `cvss.py` |
-| AI Futures (dataset export, in progress) | `ai_futures/registry.py`, `models.py`, `contracts.py`, `profiles.py`, `layout.py`, `schema_lite.py`; see [AI-FUTURES-CONTRACTS.md](AI-FUTURES-CONTRACTS.md) |
+| AI Futures (dataset export) | `ai_futures/` (registry, adapters, processors, converters, quality, writers, `service.py`, `jobs.py`, history and drafting); see [AI Futures](#ai-futures) below |
 ## Settings and feature switches
 - Everything lives in `Data/settings.json`, created with defaults by the health check. Sections include `window`, `security`, `backup`, `update`, `dashboard`, `targets` and `extensions`.
 - The `extensions` section holds `ai_enabled` (on by default) and the Terminal and AI panel size, dock side and behaviour keys. The Terminal itself is always on: `terminal_service.get_settings()` always reports `enabled: true`, and an old `terminal_enabled` key is dropped on the next terminal settings write.
@@ -94,3 +94,25 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - `Backups/`: data backups, always encrypted `.loyabak` (PIN-wrapped data key with encryption at rest on, else a backup password kept only in the OS keyring when remembered). Older plain zips still restore.
 - `Cores/Update/OldVersions/` and `Cores/Update/state.json`: code snapshots and updater state.
 None of these are in git. The root [README](../README.md#reference) lists every runtime path.
+## AI Futures
+The dataset export of Settings > Import & Export > AI Futures (v2.0.0, N8). It turns approved knowledge into dataset packages offline and never runs saved commands, chains or dataset content. User guide: [AI-FUTURES.md](AI-FUTURES.md); file formats: [AI-DATASET-SCHEMAS.md](AI-DATASET-SCHEMAS.md); protections: [AI-DATASET-SECURITY.md](AI-DATASET-SECURITY.md); extending it: [AI-FUTURES-DEVELOPMENT.md](AI-FUTURES-DEVELOPMENT.md).
+```text
+UI/pages/ai-futures*.html + UI/js/components/ai-futures*.js     settings sub tab, profiles and history panel, drafting panel
+   |  bridgeCall("aiFutures.<method>")                          every method refused while locked, no MCP tool
+Cores/Bridge/ai_futures_api.py (AiFuturesAPI)                    picked folders and packages only, sweeps stale staging at start
+   |
+Cores/Services/ai_futures/
+   service.py, jobs.py        settings, catalog, preview, review, ExportRun, one job at a time on a daemon thread
+   registry.py                deny by default source decisions and field allow lists
+   adapters/                  read only readers -> normalized records (pending review)
+   processors/, review.py     classify, secrets, sanitize, pseudonymize, provenance, review gate
+   converters/                one converter per profile (rag, sft, cpt, dpo, tool, evidence, methodology, vulnerability, reporting, evaluation)
+   quality/                   benchmark isolation, grouped splits, schema, duplicate, conflict and leakage checks
+   writers/                   streaming writers and PackageWriter: staging in Data/, manifest, checksums, folder, ZIP or .loyaai
+   history.py, saved_profiles.py, incremental.py, generation.py   profiles, history, incremental exports, AI drafting
+tools/ai_futures/             standalone validator, statistics and converter, copied into packages
+```
+- The bridge namespace is `aiFutures` (attribute `self.aiFutures` of `Api`). The UI polls `aiFutures.poll` for job progress like the other long jobs.
+- Its tables (`AiReviewApprovals`, `AiExportHistory`, `AiExportProfiles`, `AiSplitAssignments`, `AiExportRecords`, schema steps 22 to 26) live in the main database and hold ids, hashes, settings and counts only.
+- `security_service.lock_now` calls `jobs.on_app_lock`, which stops the job, removes its output and zeroes the pseudonym keys.
+- The readers use the SQLite main database; the PostgreSQL engine is not wired into them yet.

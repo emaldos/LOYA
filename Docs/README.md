@@ -10,6 +10,10 @@ Start here if you cloned this repository to work on it. The root [README](../REA
 |---|---|
 | [SECURITY-AUDIT.md](SECURITY-AUDIT.md) | The security audit: every finding, its fix and its regression test |
 | [MCP-COVERAGE.md](MCP-COVERAGE.md) | Every MCP tool, resource and prompt with its permission key and default |
+| [AI-FUTURES.md](AI-FUTURES.md) | User guide for Settings > Import & Export > AI Futures: purposes, sources, review, drafting, output modes, validation and limits |
+| [AI-DATASET-SCHEMAS.md](AI-DATASET-SCHEMAS.md) | The dataset package layout and every file and row format per profile, with the example package in `examples/ai-futures-example/` |
+| [AI-DATASET-SECURITY.md](AI-DATASET-SECURITY.md) | What AI Futures never exports, the processors, pseudonyms, review gates, encryption, the app lock and the residual risks |
+| [AI-FUTURES-DEVELOPMENT.md](AI-FUTURES-DEVELOPMENT.md) | Extending AI Futures: sources, adapters, processors, converters, profiles, bridge methods, the contract freeze and the tests |
 | [AI-FUTURES-SOURCES.md](AI-FUTURES-SOURCES.md) | Every data source of the app and whether AI Futures dataset export may read it |
 | [AI-FUTURES-CONTRACTS.md](AI-FUTURES-CONTRACTS.md) | The AI Futures record model, ids and hashes, interfaces, profiles, package layout and reserved schema steps |
 | [`Cores/storage_migration_plan.md`](../Cores/storage_migration_plan.md) | The as built storage and encryption design |

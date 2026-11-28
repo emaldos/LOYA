@@ -1,0 +1,30 @@
+# Example SPN scan
+
+List accounts that have a service principal name before a roasting test in the example lab.
+
+# Check signing
+
+nmap --script smb2-security-mode -p445 {IPv4}
+
+# Example SMB signing not required
+
+## Description
+
+SMB message signing is enabled but not required.
+
+## Impact
+
+NTLM relay against the host becomes possible.
+
+## Remediation
+
+Set the policy that requires SMB signing.
+
+## References
+
+- [CWE-294](https://cwe.mitre.org/data/definitions/294.html) (cwe)
+- owasp: A07:2021
+
+# Summary
+
+The example lab test found one medium issue in SMB configuration.
