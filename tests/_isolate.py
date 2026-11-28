@@ -14,13 +14,14 @@ hide_child_windows()
 from Cores import common_db,db_dialect
 import _postgres
 class IsolatedData:
-    def __init__(self,engine=None):
+    def __init__(self,engine=None,schema=True):
         self.dir=None
         self._original=None
         self.engine=db_dialect.normalize_engine(engine) if engine else _postgres.test_engine()
+        self.schema=schema
         self.postgres=None
     def start(self):
-        if self.engine==db_dialect.POSTGRES:self.postgres=_postgres.TestDatabase.create()
+        if self.engine==db_dialect.POSTGRES:self.postgres=_postgres.TestDatabase.create(schema=self.schema)
         self.dir=tempfile.mkdtemp(prefix="loya_test_")
         self._original=common_db.data_dir
         common_db.data_dir=lambda:self.dir
