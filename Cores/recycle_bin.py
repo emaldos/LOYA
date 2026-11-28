@@ -1,7 +1,6 @@
 import hashlib,json,os,threading
 from datetime import datetime,timedelta,timezone
 from Cores import common_db
-from Cores import db_dialect as _db_dialect
 from Cores import target_profiles as _target_profiles
 from Cores import note_targets as _note_targets
 RETENTION_DAYS=30
@@ -65,8 +64,8 @@ def _payload_obj(text):
 def put_entry_cur(cur,entity_type,label,payload,source="",entity_key="",deleted_at="",expires_at=""):
     deleted=_norm(deleted_at) or now_text()
     expires=_norm(expires_at) or expires_text()
-    inserted=_db_dialect.insert_returning_id(cur.connection,"INSERT INTO RecycleBin(entity_type,entity_key,label,payload,source,deleted_at,expires_at) VALUES(?,?,?,?,?,?,?)",(_norm(entity_type),_norm(entity_key),_norm(label),_payload_text(payload),_norm(source),deleted,expires))
-    try:return int(inserted or 0)
+    cur.execute("INSERT INTO RecycleBin(entity_type,entity_key,label,payload,source,deleted_at,expires_at) VALUES(?,?,?,?,?,?,?)",(_norm(entity_type),_norm(entity_key),_norm(label),_payload_text(payload),_norm(source),deleted,expires))
+    try:return int(cur.lastrowid or 0)
     except Exception:return 0
 def put_entry(entity_type,label,payload,source="",entity_key="",dbp=None,deleted_at="",expires_at=""):
     try:
@@ -145,8 +144,8 @@ def _restore_note(cur,payload):
     created_at=_norm(note.get("created_at","")) or now_text()
     updated_at=_norm(note.get("updated_at","")) or created_at
     note_tags=_norm(note.get("tags",""))
-    inserted=_db_dialect.insert_returning_id(cur.connection,"INSERT INTO Notes(note_name,group_name,tags,content,created_at,updated_at) VALUES(?,?,?,?,?,?)",(note_name,group_name,note_tags,content,created_at,updated_at))
-    note_id=int(inserted or 0)
+    cur.execute("INSERT INTO Notes(note_name,group_name,tags,content,created_at,updated_at) VALUES(?,?,?,?,?,?)",(note_name,group_name,note_tags,content,created_at,updated_at))
+    note_id=int(cur.lastrowid or 0)
     stamp=now_text()
     try:cur.execute("INSERT INTO NotesHistory(note_id,note_name,group_name,content,action,action_at) VALUES(?,?,?,?,?,?)",(note_id,note_name,group_name,content,"restore",stamp))
     except Exception:pass
@@ -161,8 +160,8 @@ def _restore_note(cur,payload):
         command=row.get("command","") or ""
         c_created=_norm(row.get("created_at","")) or stamp
         c_updated=_norm(row.get("updated_at","")) or c_created
-        inserted=_db_dialect.insert_returning_id(cur.connection,"INSERT INTO Commands(note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,command_type,noise_level,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(note_id,note_name,ttl,cat,sub,desc,tags,command,_norm(row.get("command_type","")) or "other",_norm(row.get("noise_level","")) or "normal",c_created,c_updated))
-        cmd_id=int(inserted or 0)
+        cur.execute("INSERT INTO Commands(note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,command_type,noise_level,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(note_id,note_name,ttl,cat,sub,desc,tags,command,_norm(row.get("command_type","")) or "other",_norm(row.get("noise_level","")) or "normal",c_created,c_updated))
+        cmd_id=int(cur.lastrowid or 0)
         try:cur.execute("INSERT INTO CommandsHistory(cmd_id,note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,action,action_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(cmd_id,note_id,note_name,ttl,cat,sub,desc,tags,command,"restore",stamp))
         except Exception:pass
 def _restore_command(cur,payload):
@@ -175,8 +174,8 @@ def _restore_command(cur,payload):
     desc=_norm(row.get("description",""))
     created_at=_norm(row.get("created_at","")) or now_text()
     updated_at=_norm(row.get("updated_at","")) or created_at
-    inserted=_db_dialect.insert_returning_id(cur.connection,"INSERT INTO CommandsNotes(note_name,category,sub_category,command,tags,description,command_type,noise_level,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(note_name,category,sub,command,tags,desc,_norm(row.get("command_type","")) or "other",_norm(row.get("noise_level","")) or "normal",created_at,updated_at))
-    cmd_id=int(inserted or 0)
+    cur.execute("INSERT INTO CommandsNotes(note_name,category,sub_category,command,tags,description,command_type,noise_level,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(note_name,category,sub,command,tags,desc,_norm(row.get("command_type","")) or "other",_norm(row.get("noise_level","")) or "normal",created_at,updated_at))
+    cmd_id=int(cur.lastrowid or 0)
     stamp=now_text()
     try:cur.execute("INSERT INTO CommandsNotesHistory(cmd_id,note_name,category,sub_category,command,tags,description,action,action_at) VALUES(?,?,?,?,?,?,?,?,?)",(cmd_id,note_name,category,sub,command,tags,desc,"restore",stamp))
     except Exception:pass

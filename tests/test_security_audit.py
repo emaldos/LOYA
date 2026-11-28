@@ -523,8 +523,7 @@ class ReportSourcesTests(NoteAppendTests):
         p=target_profiles.profile_targets_json_path(pid) if pid else None
         if not p:self.skipTest("no target profile API")
         os.makedirs(os.path.dirname(p),exist_ok=True)
-        from Cores import doc_store
-        self.assertTrue(doc_store.write_json(p,[{"id":"t1","name":"DC01","status":"live","values":{"IP":"10.0.0.5","Password":"Winter2024!","NTLM Hash":"aad3b435b51404ee","User":"admin"}}]))
+        with open(p,"w",encoding="utf-8") as f:json.dump([{"id":"t1","name":"DC01","status":"live","values":{"IP":"10.0.0.5","Password":"Winter2024!","NTLM Hash":"aad3b435b51404ee","User":"admin"}}],f)
         src=rs.sources(pid)
         dump=json.dumps(src)
         for secret in ("Winter2024!","aad3b435b51404ee"):self.assertNotIn(secret,dump)
