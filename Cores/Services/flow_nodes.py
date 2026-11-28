@@ -763,7 +763,7 @@ def _scan_xml(text):
     if start<0:raise ValueError("This is not nmap XML output.")
     body=text[start:end+len("</nmaprun>")] if end>start else text[start:]
     try:root=ET.fromstring(body.encode("utf-8","replace"))
-    except ET.ParseError as exc:raise ValueError("The nmap XML could not be read (%s). Was the scan cut short?"%exc) from None
+    except (ET.ParseError,LookupError) as exc:raise ValueError("The nmap XML could not be read (%s). Was the scan cut short?"%exc) from None
     if root.tag!="nmaprun":raise ValueError("This is not nmap XML output.")
     hosts=[];total=0
     for element in root.iter("host"):
