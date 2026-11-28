@@ -3,13 +3,13 @@
  "specVersion": "1.6",
  "version": 1,
  "metadata": {
-  "timestamp": "2026-11-28T08:44:45Z",
+  "timestamp": "2026-11-28T09:05:14Z",
   "tools": {
    "components": [
     {
      "type": "application",
      "name": "tools/sbom.py",
-     "version": "1.0.4"
+     "version": "2.0.0"
     }
    ]
   },
@@ -17,7 +17,7 @@
    "type": "application",
    "bom-ref": "loya-ng",
    "name": "LOYA NG",
-   "version": "1.0.4",
+   "version": "2.0.0",
    "licenses": [
     {
      "license": {

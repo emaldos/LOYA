@@ -40,7 +40,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | [Targets and live target](#targets-and-the-live-target) | Target profiles with `{Placeholder}` values that fill every command; one live target drives the whole app |
 | [Commands and Terminal](#commands-quick-run-and-terminal) | Command library, Quick Run, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
-| [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1, evidence and PDF / Word / HTML / SARIF export |
+| [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
 | [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
 | [AI](#ai-claude-code-codex-and-mcp) | Local MCP server for Claude Code / Codex and other clients, gated by AI Roles with approvals and audit |
 | [Security](#security-and-encryption-at-rest) | App lock, SQLCipher database with an Argon2id-derived key, encrypted backups, audit log |
@@ -52,6 +52,16 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </p>
 
 > All screenshots use made-up demo data (ACME Demo Corp, `demo.example.com`, documentation IP ranges).
+
+### New in 2.0.0
+- **Scan import**: Targets > **Import scan** (or drop a file on the Targets page) reads nmap (normal, XML, grepable), masscan (list, JSON, XML), nuclei JSONL and ffuf JSON. A preview shows which targets are created, updated or skipped and which elements get filled, with an optional scope, before **Import N targets** applies it.
+- **Loot**: Targets > **Loot** keeps credentials, hashes, tokens and keys per target. Hash types are identified with their hashcat mode, secrets are masked, rows can be marked verified, exported to CSV or added to a report as a Credentials section. When a terminal job prints credentials, its block offers **Found N credentials: save to loot?**.
+- **Notes tied to targets**: **+ Target** in a note's header ties it to targets of the active profile, the Notes sidebar has a **Targets** view, and a target's edit form lists its notes.
+- **Reporting**: the finding editor's CVSS calculator does CVSS 3.1 and CVSS 4.0 (default in Settings > CVE Intel), findings take **ATT&CK techniques** and show the highest **EPSS** score with a filter and sort, ticked findings can be changed in bulk (status, severity, tags, targets) as one undo step, and **Versions > Compare versions** shows what changed between two saved versions or the current report.
+- **Terminal**: always on, `clear` really clears the panel, and multi line commands stay whole. With encryption at rest off, batch jobs and chain steps run in a detached job runner: closing LOYA shows **Tasks are still running** (stop or keep each one), and kept or finished jobs are picked up again in the Jobs drawer at the next start.
+- **Archive**: archive notes, commands, reports, chains, targets and profiles from their menus instead of deleting them. **Include archived** shows them in a list, and the Archive page (command palette **Go to Archive**, or Settings > Recycle Bin) unarchives them.
+- **Appearance**: Settings > Appearance has **Zoom** (80% to 150%, Ctrl+=, Ctrl+-, Ctrl+0) and **Motion** (follow the system, reduce or full).
+- **AI Futures**: dataset export, see [AI Futures](#ai-futures-dataset-export).
 
 ### Notes
 
@@ -461,7 +471,7 @@ Backups:
 </details>
 
 ### AI Futures: dataset export
-New in 2.0.0. `Settings > Import & Export > AI Futures` turns knowledge you already keep in LOYA into dataset packages for AI assistants and models. It runs offline: nothing is uploaded, no model is trained and no saved command or chain is run.
+`Settings > Import & Export > AI Futures` turns knowledge you already keep in LOYA into dataset packages for AI assistants and models. It runs offline: nothing is uploaded, no model is trained and no saved command or chain is run.
 - **Profiles**: RAG knowledge (Markdown documents and heading aware chunks), supervised fine tuning, continued pretraining and preference pairs (with ShareGPT, Alpaca and TRL layouts), tool, evidence, methodology, vulnerability and reporting knowledge, an evaluation benchmark, or everything as a complete dataset. Training and evaluation rows are written only when the record holds a real answer; nothing is invented.
 - **Sources**: notes, commands, the findings library, templates, CVE Intel and ATT&CK by default; reports, evidence, chains, revisions, AI chats and attachments only when you opt in and approve them one by one. Loot, credentials, target names and values, settings, keys, logs and terminal sessions are never exported.
 - **Safety**: secrets are masked, markup is sanitized, hosts and addresses become pseudonyms, and a record that holds loot or a target value is refused. Nothing leaves until you approve it for that dataset, and a changed source needs approval again.
