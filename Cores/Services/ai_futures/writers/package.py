@@ -97,6 +97,7 @@ class PackageWriter(_contracts.PackageWriter):
         self.issue_severities=collections.Counter()
         self.issue_codes=collections.Counter()
         self.quarantined_rows=0
+        self.schema_paths={}
         self.state="open"
         return self.root
     def _writer(self,file_format):
@@ -183,6 +184,15 @@ class PackageWriter(_contracts.PackageWriter):
                 self.quarantined_rows+=1
                 yield item
         return self._guard(lambda:self._internal_write(_layout.VALIDATION_FILES["quarantine"],"jsonl",payloads()).rows)
+    def write_schema(self,relative_path,schema,applies_to=()):
+        self._require_open()
+        if not _layout.is_safe_relative_path(relative_path) or _layout.top_folder(relative_path)!=_layout.SCHEMAS_DIR or not relative_path.endswith(".schema.json") or relative_path==_layout.RECORD_SCHEMA_PATH or not isinstance(schema,dict):raise ValueError("A profile schema is a JSON object written to schemas/<name>.schema.json.")
+        if self._written(relative_path):raise ValueError("This schema was already written.")
+        targets=[str(path) for path in applies_to or ()]
+        if not all(_layout.is_safe_relative_path(path) for path in targets):raise ValueError("A schema can only describe safe package paths.")
+        entry=self._guard(lambda:self._write_bytes(relative_path,"json",self._json_bytes(schema)))
+        for path in targets:self.schema_paths[path]=relative_path
+        return entry
     def _close_all(self):
         while self.handles:
             path,(writer,handle,profile_id)=self.handles.popitem(last=False)
@@ -254,7 +264,7 @@ class PackageWriter(_contracts.PackageWriter):
         context.check_cancelled()
         for entry in self.entries:
             if not _layout.is_safe_relative_path(entry.path):raise ValueError("A dataset file has an unsafe path, so the package was not finished.")
-        data["files"]=[{"path":entry.path,"format":entry.file_format,"sha256":entry.sha256,"size_bytes":entry.size_bytes,"rows":entry.rows,"profile":entry.profile_id} for entry in sorted(self.entries,key=lambda item:item.path)]
+        data["files"]=[dict({"path":entry.path,"format":entry.file_format,"sha256":entry.sha256,"size_bytes":entry.size_bytes,"rows":entry.rows,"profile":entry.profile_id},**({"schema":self.schema_paths[entry.path]} if entry.path in self.schema_paths else {})) for entry in sorted(self.entries,key=lambda item:item.path)]
         manifest_entry=self._write_bytes(_layout.MANIFEST_FILE,"json",self._json_bytes(data))
         lines="".join(f"{entry.sha256}  {entry.path}\n" for entry in sorted(self.entries,key=lambda item:item.path))
         self._write_bytes(_layout.CHECKSUMS_FILE,"txt",lines.encode("utf-8"))

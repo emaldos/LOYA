@@ -147,7 +147,7 @@ The record types each profile accepts and its expected file names are `Profile.r
 ## Dataset package
 A package is a folder or ZIP named `layout.package_name(name, version)` (`acme-web-v1.2.0`), format `loya-ai-dataset` version 1, dataset version `X.Y.Z` independent of the app version. Root files: `README.md`, `manifest.json`, `checksums.sha256`. Folders: `schemas/`, `metadata/` (`taxonomy.json`, `sources.json`, `provenance.jsonl`, `relationships.jsonl`, `licenses.json`, `deletions.jsonl`), `knowledge/`, `tools/`, `vulnerabilities/`, `methodology/`, `evidence/`, `reporting/`, `training/`, `evaluation/`, `validation/` (`validation_report.json`, `issues.jsonl`, `statistics.json`, `quarantine.jsonl`) and the optional `utilities/`. Only selected outputs are written. Every path passes `layout.is_safe_relative_path`. The manifest holds the `layout.MANIFEST_FIELDS`; counts use `layout.COUNT_KEYS` (source, approved, exported, skipped, quarantined, duplicate) and token counts are labelled `estimated`. An encrypted package uses the extension `.loyaai`. A raw application database is never part of a package.
 ## Reserved schema steps
-`common_db.DB_SCHEMA_VERSION` is 21. AI Futures owns these steps; each table is already registered as excluded, and the registry test checks that a shipped step created its table.
+`common_db.DB_SCHEMA_VERSION` is 22 (step 22 `AiReviewApprovals` shipped with S29). AI Futures owns these steps; each table is already registered as excluded, and the registry test checks that a shipped step created its table.
 | Step | Table | Session | Suggested columns |
 |---|---|---|---|
 | 22 | `AiReviewApprovals` | S29 | `id, dataset_key, record_id, source_key, source_hash, content_hash, decision, decided_at`, unique `(dataset_key, record_id)` |
@@ -165,3 +165,57 @@ They live in the main database, so encryption at rest covers them. S29 and S37 a
 5. Optional dependencies (pyarrow, PyYAML) are imported only inside the writer or converter that needs them, and their absence never blocks a plain export.
 6. Errors for the user are `ValueError("readable text")`; reasons and issue codes never carry captured values.
 7. New tests import from `_isolate` and live in `tests/test_ai_futures_<area>.py`.
+## Addendum: S35 integration (contract 1.0 unchanged)
+S35 adds the export service, the job runner and the bridge. Nothing above changes; the points below are how the frozen pieces are wired together.
+### Modules
+| File | Holds |
+|---|---|
+| `Cores/Services/ai_futures/service.py` | `normalize_config`, `validate_config`, `catalog`, `preview`, `review_queue`, `decide`, `approve_source`, `review_counts`, `forget_reviews`, `prepare_export`, `export`, `ExportRun`, `validate_package`, `session_pseudonym_key`, `forget_session_keys`, `EXTRA_RECORD_SOURCES` |
+| `Cores/Services/ai_futures/jobs.py` | `JobManager` and the module functions `start`, `poll`, `cancel`, `wait`, `on_app_lock`, `add_listener`, `remove_listener` |
+| `Cores/Bridge/ai_futures_api.py` | `AiFuturesAPI`, attached in `Cores/Bridge/api.py` as `self.aiFutures`; every method is refused while LOYA is locked |
+### Export settings
+The bridge and the service take one settings object. Unknown keys are refused.
+| Key | Meaning |
+|---|---|
+| `dataset_key` | Review and approval scope, default `adhoc` |
+| `dataset_name`, `dataset_version`, `base_version` | Package name and versions (`X.Y.Z`) |
+| `profiles` | Profile ids, `complete` expands to every other profile |
+| `sources` | Registry keys from `catalog().sources[].key`; a child key (`db:NoteTargets`) needs its parent; review sources need `include_review: true` |
+| `include_review` | Explicit opt in for review sources |
+| `options` | `cve_scope` (`all`, `selected`, `referenced`), `cve_ids`, `cve_products`, `cve_published_from`, `cve_published_to`, `excluded_licenses`, `evidence_max_chars`, `include_watchlist`, `optional_formats` (list or per profile object), and per profile objects `rag` (`chunk_mode`, `markdown_files`), `sft` (`include_system`, `system_prompt`, `frameworks`), `cpt` (`text_format`, `min_tokens`, `txt`, `parquet`, `frameworks`), `dpo` (`frameworks`) |
+| `split` | `{seed, ratios}` |
+| `chunk` | `{tokens, overlap}` |
+| `include_utilities` | Copies the three `tools/ai_futures` scripts into `utilities/` |
+| `output` | `{mode: folder, zip or encrypted, folder}`; the folder must exist, lie outside the data folder and, through the bridge, be one the user picked |
+| `limits` | `max_records`, `max_rows`, `max_memory_mb` (defaults 500000, 300000, 512) |
+### How the gaps of the earlier sessions are closed
+1. Source keys: the context gets exactly the selected registry keys; `ExportContext.selected` adds children through their parent. Adapters run with CVE adapters last so `referenced_cve_ids` is complete before CVEs are filtered.
+2. Pseudonym key: one random 32 byte key per `dataset_key`, held in memory for the unlocked session only, so review ids (target observations use the pseudonym as natural key) match at export time. Each run gets a copy that is zeroed when the run ends. All session keys are zeroed on app lock and by `forget_reviews`. S37 passes the saved profile key instead (`prepare_export(pseudonym_key=...)`).
+3. Attribute mapping (`service.map_attributes`, applied right after reading, before the processors): chain steps get `command_src` from the adapter's `src`; CVE records without `products` get them from `affected`. Everything else the converters read is emitted by S28 under the same name.
+4. Options not in `ExportContext` go into `context.options` under the names the converters read. `referenced_cve_ids` is built from approved records (`references_cve` relationships and `cve` references) plus, with `include_watchlist`, CVE ids on the CVE Intel watchlist.
+5. Streaming: `VulnerabilityConverter.stream` drives the record loop; records fan out to every other selected converter on the way, and vulnerability rows are written in batches of 500 after a per row schema check and an exact duplicate check. Other profiles are held for quality and split, bounded by `max_rows` and `max_memory_mb`.
+6. Quality order on held rows: `LeakageCheck.isolate_benchmark` (only when evaluation and a training or RAG profile are selected), `GroupedSplitter.assign` over all split rows of all profiles together, then `SchemaCheck` (rows with errors are dropped and counted), `DuplicateCheck` (near duplicates only up to 5000 rows), `ConflictCheck`, `LeakageCheck`. Every row from one record gets `converters.evaluation.scenario_key(record)` as its group key, so related rows share a split across profiles.
+7. Validation files: processor reason counts, `adapter.skipped`, converter `issues()` (or `skipped` as counts when a converter has no `issues`) and quality issues go to `validation/issues.jsonl` (capped at 20000 with an `issues_truncated` entry); quarantined records go to `validation/quarantine.jsonl` with the stage prefix stripped from reasons.
+8. Schemas: S34's `PackageWriter.write_schema(path, schema, applies_to)` writes the converter schemas as `schemas/rag.document.schema.json`, `rag.chunk`, `sft.example`, `cpt.text` and `dpo.pair`, and the manifest file entry of each covered file names its schema in `schema`. Framework layouts in subfolders are not covered.
+9. Metadata: `provenance.jsonl` and `relationships.jsonl` list every approved record, `taxonomy.json` counts record types, categories, tags, platforms and technologies, and the manifest `sources` and `licenses` feed `sources.json` and `licenses.json`.
+10. Counts: `source` records read, `approved`, `quarantined`, `skipped` (rejected plus not yet approved), `duplicate` (exact duplicate rows), `exported` from the writer. `source = approved + skipped + quarantined`.
+11. Validator fixes in S33 and S39: a row counts as a full record only when it also has `review_status`, so RAG documents and chunks are checked against their own schemas; the SFT, DPO and CPT shape checks of `validate_dataset.py` apply to split files directly in the profile folder, not to framework layouts in subfolders.
+### Jobs and the app lock
+One export runs at a time in a daemon thread. `start` checks the settings, the PIN (readable copy with encryption at rest) or the password (encrypted package) and creates the staging folder before it returns, so those errors reach the caller directly. States: `starting`, `running`, `cancelling`, then `done`, `cancelled`, `locked` or `failed`. `security_service.lock_now` calls `jobs.on_app_lock`, which marks the job, sets its cancel event and zeroes the session keys; `ExportContext.check_cancelled` also sees `common_db.is_locked()`. On cancel, lock or error the package writer aborts (staging and partial output removed), and the run zeroes its key copy and drops held rows, restricted values and the review snapshot. A failure shows the error type only, never its text, unless it is a `ValueError` for the user. Stale staging folders are swept before the first job of a process. S37 registers `jobs.add_listener(callback)`: the callback receives the final poll payload plus `split_assignments` (group key to split) of a finished export. S38 adds generated examples by appending a callable `(context) -> records` to `service.EXTRA_RECORD_SOURCES`; those records go through the processors and the review gate like any other. No MCP tool exposes any of this.
+### Bridge methods (`aiFutures.*`)
+| Method | Returns |
+|---|---|
+| `catalog()` | `sources` (key, classification, opt_in, reason, record_types, origin, licenses, children), `profiles` (id, label, folder, formats, optional_formats with `available`, record_types, needs_expected_answers, installed, frameworks), `output_modes`, `cve_scopes`, `licenses`, `defaults`, `limit_bounds`, `encryption_at_rest` |
+| `validate(settings)` | `valid`, `errors`, `warnings`, `needs_pin`, `needs_password`, `settings` (normalized, without the folder), `package_name` |
+| `preview(settings, sample_size)` | `sampled`, `truncated`, `decisions`, `statuses`, `reasons`, `estimates` per source, `records` (id, record_type, source_key, review_status, decision, reasons, profiles, and for accepted records only a sanitized `title` and `excerpt`), `profiles` |
+| `review_queue(settings, limit, offset, status)` | `items` (record views plus `stale`), `total`, `offset`, `limit`, `truncated`, `dataset_key` |
+| `decide(settings, record_ids, decision)` | `updated`, `missing`, `refused`, `truncated`; decision `approved`, `rejected` or `pending` |
+| `approve_source(settings, source_key)` | `approved`, `source_key`; eligible sources only |
+| `review_counts(dataset_key)`, `forget_reviews(dataset_key)` | Counts per decision; `forgotten` |
+| `pick_output_folder()` | `{path, name}` or null; remembers the folder for `start` |
+| `start(settings, pin, password)` | The poll payload of the new job |
+| `poll(job_id)` | `job_id`, `state`, `active`, `stage`, `done`, `total`, `percent`, `started_at`, `finished_at`, `elapsed_seconds`, `message`, `result`; with no id the running or last job, or `state: idle` |
+| `cancel(job_id)` | `cancelled`, `state` |
+| `pick_package(kind)` | `{path, name, kind}` for a folder or a ZIP to check |
+| `validate_package(path)` | `valid`, `exit_code`, `checked_files`, `checked_rows`, `problems`, `warnings`, `issues` (first 50); the path must be picked or be a package this session exported |
+A finished job's `result` holds `name`, `path`, `mode`, `encrypted`, `files`, `counts`, `manifest_sha256`, `dataset_name`, `dataset_version`, `profiles`, `splits`, `token_estimates`, `issues`, `streamed_rows`, `held_rows_peak`, `review` (`pending`, `rejected`) and `validation` (the `validate_package` summary of the written folder or ZIP, null for an encrypted package).
