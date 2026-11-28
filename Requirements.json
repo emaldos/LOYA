@@ -3,7 +3,7 @@
     "requires": ">=3.10"
   },
   "pip": {
-    "_comment": "starlette, python-multipart and anyio come in through mcp (its HTTP server). They are listed only as minimum safe versions (OSV: GHSA-jp82-jpqv-5vv3/GHSA-82w8-qh3p-5jfq, GHSA-pp6c-gr5w-3c5g/GHSA-v9pg-7xvm-68hf, GHSA-82r6-8w77-94w6) because the Linux venv also sees the system site-packages, whose older copies would otherwise satisfy mcp. Same for pillow (fpdf2 and the report image code decode imported images; 43 advisories up to 13.0.0), httpx2/httpcore2 and opentelemetry-api (mcp).",
+    "_comment": "starlette, python-multipart and anyio come in through mcp (its HTTP server). They are listed only as minimum safe versions (OSV: GHSA-jp82-jpqv-5vv3/GHSA-82w8-qh3p-5jfq, GHSA-pp6c-gr5w-3c5g/GHSA-v9pg-7xvm-68hf, GHSA-82r6-8w77-94w6) because the Linux venv also sees the system site-packages, whose older copies would otherwise satisfy mcp. Same for pillow (fpdf2 and the report image code decode imported images; 43 advisories up to 13.0.0), httpx2/httpcore2, opentelemetry-api and pyjwt (mcp; the Ubuntu runner ships PyJWT 2.10.1 with 8 high or critical advisories, fixed in 2.15).",
     "packages": [
       { "name": "cryptography", "version": "==48.0.1" },
       { "name": "pywebview", "version": "==6.2.1" },
@@ -17,6 +17,7 @@
       { "name": "httpx2", "version": ">=2.12.0" },
       { "name": "httpcore2", "version": ">=2.10.0" },
       { "name": "opentelemetry-api", "version": ">=1.45.2" },
+      { "name": "pyjwt", "version": ">=2.15.1" },
       { "name": "sqlcipher3", "version": "==0.6.5", "sha256": { "win_amd64-cp313": "c3b5f2afc45a64d987dde007c8ef7d21f47014dcf85633c29cccdd764cdedec3", "manylinux_2_28_x86_64-cp313": "117363b0b758be8c585fa91b3e181e2d4727174fad71d877ba45509ab1feb1a8" } },
       { "name": "argon2-cffi", "version": "==25.1.0", "sha256": { "py3-none-any": "fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741" } },
       { "name": "argon2-cffi-bindings", "version": "==25.1.0", "sha256": { "win_amd64-abi3": "a98cd7d17e9f7ce244c0803cad3c23a7d379c301ba618a5fa76a67d116618b98", "manylinux_2_26_2_28_x86_64-abi3": "d3e924cfc503018a714f94a49a149fdc0b644eaead5d1f089330399134fa028a" } }
