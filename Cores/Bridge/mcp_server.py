@@ -46,6 +46,7 @@ def build_server():
     @server.tool(description="REPLACE an existing note's entire name/content/group/tags with the values given - anything not repeated here is lost. To add new material to a note without erasing what's already there, use notes_append instead. tags is a comma-separated string (a list of strings is also accepted). The result has elements, as for notes_create. "+_element_rules.ELEMENT_RULE_SHORT)
     def notes_update(note_id: int,name: str,content: str,group: str="",tags: str|list="") -> dict:
         _check("notes_update",locals())
+        notes_api.get(note_id)
         keys_before=_element_keys()
         return _with_elements(notes_api.save(note_id,name,group,content,[],_norm_tags(tags)),_element_rules.commands_in_note_html(content),keys_before)
     @server.tool(description="Append new HTML content to the END of an existing note, keeping everything already in it (including any command blocks). Use this whenever the user asks to add/append something to a note they already have - do NOT use notes_update for that, it would erase the existing content. The result has elements, as for notes_create. "+_element_rules.ELEMENT_RULE_SHORT)
@@ -113,6 +114,7 @@ def build_server():
     @server.tool(description="Update an existing named target's name or parameter values by id.")
     def targets_update(target_id: str,name: str,values: dict) -> list:
         _check("targets_update",locals())
+        if not target_id or not any(str(target.get("id"))==str(target_id) for target in targets_api.targets(True)):raise ValueError("No such target in the active target profile.")
         return targets_api.upsert_target(target_id,name,"not_used",values)
     @server.tool(description="Delete a named target by id (moves it to the Recycle Bin).")
     def targets_remove(target_id: str) -> bool:
@@ -133,7 +135,7 @@ def build_server():
     @server.tool(description="Check a request made with terminal_run. Returns its state - pending, denied, running or finished - plus the exit code and captured output once it has finished.")
     def terminal_run_status(request_id: str) -> dict:
         _check("terminal_run_status",locals())
-        row=_terminal_svc.ai_request_status(request_id)
+        row=_terminal_svc.ai_request_status(request_id,str((_ai_svc.current_client() or {}).get("id") or ""))
         if row is None:raise ValueError("No such request.")
         return row
     @server.tool(description="Read the recent output of one of the operator's terminal sessions. This is a non-destructive peek at the tail of the session - it does not consume anything the operator has not seen yet. Secrets are redacted before the text is returned.")
@@ -176,7 +178,9 @@ def build_server():
         shown=_app_tools.masked_resolver().apply(raw)  # what the AI and the audit summary see
         missing=_missing_placeholders(resolved)
         if missing:raise ValueError("Fill these in on the live target first: "+", ".join("{"+m+"}" for m in missing))
-        level=_check("quickrun_run",{"command_id":command_id,"command":shown,"reason":reason},defer_ask=True)
+        unsafe=_live_resolver().unsafe_values(raw)
+        level=_check("quickrun_run",{"command_id":command_id,"command":shown,"reason":reason,"unsafe_target_values":unsafe},defer_ask=True)
+        if unsafe:level="ask"
         # The real values go only into the queued command, which the operator sees and approves in the app.
         out=_terminal_svc.request_ai_command(resolved,"",reason or ("Quick Run: "+str(row.get("title") or "")),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
         if isinstance(out,dict) and out.get("command")==resolved:out=dict(out,command=shown)
@@ -197,14 +201,15 @@ def build_server():
         if _flow_store.has_graph(chain_id):return _run_chain_diagram(chain_id,"")  # a chain with a diagram runs through the flow engine
         steps=_chains_svc.playbook_commands(chain_id)
         if not steps:raise ValueError("No such Action Chain, or it has no steps.")
-        rep=_live_resolver();items=[]
+        rep=_live_resolver();items=[];unsafe=[]
         for n,step in enumerate(steps,1):
             cmd=rep.apply(step["command"])
+            unsafe+=[key for key in rep.unsafe_values(step["command"]) if key not in unsafe]
             missing=_missing_placeholders(cmd)
             if missing:raise ValueError(f"Step {n} ({step['label']}) needs values the live target does not have: "+", ".join("{"+m+"}" for m in missing))
             items.append({"command":cmd,"label":step["label"]})
         destructive=any(_terminal_svc.command_is_destructive(i["command"]) for i in items)
-        _check("chains_run",{"chain_id":chain_id,"steps":[i["command"] for i in items]},force_ask=destructive)
+        _check("chains_run",{"chain_id":chain_id,"steps":[i["command"] for i in items],"unsafe_target_values":unsafe},force_ask=destructive or bool(unsafe))
         book=_chains_svc.get_playbook(chain_id) or {}
         return _terminal_svc.start_chain("",items,"stop","ai",str(book.get("name") or ""))
     @server.tool(description="Status of an Action Chain started with chains_run: each step's state, exit code and output tail.")
@@ -222,7 +227,9 @@ def build_server():
         from Cores.Services import flow_service as _flow_svc
         if _ai_svc.tool_decision("chain_run")=="deny":_check("chain_run",{"chain_id":chain_id})
         info=_flow_svc.ai_run_info(chain_id)
-        _check("chain_run",{"chain_id":chain_id,"name":info["name"],"reason":reason,"first_run_of_unreviewed_chain":info["unreviewed"],"scripts":info["scripts"],"sub_chains":info["subchains"],"destructive":info["destructive"],"commands":info["commands"],"actions":info["actions"]},force_ask=info["force_ask"])
+        _check("chain_run",{"chain_id":chain_id,"name":info["name"],"reason":reason,"first_run_of_unreviewed_chain":info["unreviewed"],"scripts":info["scripts"],"sub_chains":info["subchains"],"destructive":info["destructive"],"unsafe_target_values":info["unsafe_values"],"target":info["target"],"commands":info["commands"],"actions":info["actions"]},force_ask=info["force_ask"])
+        latest=_flow_svc.ai_run_info(chain_id)
+        if any(latest[key]!=info[key] for key in ("fingerprint","target","target_fingerprint","commands","actions","unsafe_values")):raise ValueError("The chain or the live target changed after the operator was asked, so nothing was run. Call chain_run again.")
         return _flow_svc.ai_run(chain_id,info["fingerprint"],approved_first_run=info["unreviewed"],operator_approved=info["force_ask"])  # refused if the diagram changed meanwhile
     @server.tool(description="Get one Action Chain's diagram by chain id: the graph JSON (nodes, edges, settings), whether it is derived from a linear chain, whether an AI made it and whether the operator has reviewed it, plus validation errors and warnings.")
     def chain_get(chain_id: int) -> dict:

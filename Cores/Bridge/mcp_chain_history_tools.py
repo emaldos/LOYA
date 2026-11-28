@@ -87,8 +87,8 @@ def register(server,check):
     @server.tool(description="Delete chain runs (with their logs) from the Run History: run_ids for one or more runs, chain_id for every run of one chain, or all_runs=true for the whole history. Runs that are still going are never deleted. Needs Chain History > Delete; deleting a whole chain's history or everything always asks the operator.")
     def chain_runs_delete(run_ids: list|None=None,chain_id: int=0,all_runs: bool=False) -> dict:
         ids=_ids(run_ids) or []
-        if not ids and not chain_id and not all_runs:raise ValueError("Say what to delete: run_ids, chain_id or all_runs=true.")
         check("chain_runs_delete",{"run_ids":ids[:20],"count":len(ids),"chain_id":chain_id,"all_runs":all_runs},force_ask=bool(all_runs or chain_id or len(ids)>5))
+        if not ids and not chain_id and not all_runs:raise ValueError("Say what to delete: run_ids, chain_id or all_runs=true.")
         if all_runs:return _hist.clear_runs()
         if chain_id:return _hist.clear_runs(chain_id)
         return _hist.delete_runs(ids)

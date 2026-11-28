@@ -55,7 +55,8 @@ def issue_client_token(client):
     with _tokens_lock:_client_tokens[tok]=dict(client or {})
     return tok
 def revoke_client_token(tok):
-    with _tokens_lock:_client_tokens.pop(tok,None)
+    with _tokens_lock:client=_client_tokens.pop(tok,None)
+    if client and client.get("id"):_ai_svc.cancel_client_approvals(client["id"])
 def revoke_all_client_tokens():
     with _tokens_lock:_client_tokens.clear()
 def resolve_token(presented):
