@@ -152,7 +152,7 @@ def merge_audit_file(live_path,backup_path):
         os.replace(tmp,live_path)
 def read_audit_rows(con):
     """All AuditEvents rows of an open DB connection ([] when the table does not exist)."""
-    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='AuditEvents'").fetchone():return []
+    if not _common_db.db_dialect.table_exists(con,"AuditEvents"):return []
     return [{"ts":r[0],"event":r[1],"detail":r[2] or "","success":bool(r[3])} for r in con.execute("SELECT ts,event,detail,success FROM AuditEvents ORDER BY ts,id").fetchall()]
 def merge_audit_rows(con,rows):
     """Insert the given AuditEvents rows the DB does not hold yet. Returns how many were added."""
@@ -318,6 +318,8 @@ def _forget_session():
         _checkpoint()
         _common_db.wait_idle(2.0)
     _common_db.clear_session_key()
+    try:_common_db.db_dialect.close_pool()
+    except Exception:pass
 def _checkpoint():
     """Fold the (encrypted) WAL into the main file so a closed DB is one self-contained file."""
     try:
@@ -608,6 +610,7 @@ def unlock(pin,now=None):
                         dek.wipe()
                         log_audit_event("unlock",f"database key check failed: {type(e).__name__}",False)
                         return False,"The PIN is right, but the database does not open with its key. Restore a backup."
+                    _finish_postgres_wipe()
             else:
                 dek.wipe()
         except Exception:
@@ -718,15 +721,19 @@ def set_encryption(enabled,pin=None,new_pin=None):
             if kind=="legacy":dek=_new_keyfile(typed)
         try:
             _mig.recover()
-            report=_exclusive(lambda:_mig.enable(dek,_cs.load_keyfile(_key_path())))
+            enable=lambda:_mig.enable(dek,_cs.load_keyfile(_key_path()))
+            report=_exclusive(lambda:_pg_move.encrypt_from_postgres(enable) if _pg_move.postgres_holds_data() else enable())
         except Exception as e:
             dek.wipe()
             log_audit_event("encryption_toggle",f"enable failed: {e}",False)
             return False,f"Encryption could not be turned on: {e}"
         _open_encrypted(dek)
         _SESSION_OK=True
-        log_audit_event("encryption_toggle","enabled",True)
-        return True,"Encryption enabled. A backup of the previous data is in Backups/ ("+os.path.basename(report.get("backup",""))+")."
+        moved=report.get("moved_back")
+        if not moved:_finish_postgres_wipe()
+        log_audit_event("encryption_toggle","enabled"+(" after copying the data back from PostgreSQL" if moved else ""),True)
+        note=" The data was copied back from PostgreSQL to SQLite first and the PostgreSQL copy was emptied." if moved else ""
+        return True,"Encryption enabled. A backup of the previous data is in Backups/ ("+os.path.basename(report.get("backup",""))+")."+note
     if not cfg.get("enc_enabled"):return True,"Encryption is already off."
     typed=_clean_pin(pin)
     kind,dek=_check_pin(typed,cfg)
@@ -748,6 +755,11 @@ def set_encryption(enabled,pin=None,new_pin=None):
     _SESSION_OK=True
     log_audit_event("encryption_toggle","disabled",True)
     return True,"Encryption disabled."
+def _finish_postgres_wipe():
+    try:
+        from Cores import pg_migration as _pg_move
+        _pg_move.finish_after_encryption()
+    except Exception as e:log_audit_event("encryption_toggle",f"PostgreSQL copy not emptied: {type(e).__name__}",False)
 def _drop_encrypted_key_refs():
     """API keys that lived in the Secrets table are gone with encryption off: the operator enters them again."""
     try:
