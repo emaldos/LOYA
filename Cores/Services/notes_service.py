@@ -235,7 +235,7 @@ def delete_template(template_id):
 _ATTACHMENT_IMAGE_EXTS={"png","jpg","jpeg","gif","webp","bmp","svg"}
 _ATTACHMENT_ID_RX=re.compile(r'data-attachment-id="([^"]+)"')
 def _attachments_root():
-    d=_abs("Data","Attachments");os.makedirs(d,exist_ok=True)
+    d=os.path.join(_common_db.data_dir(),"Attachments");os.makedirs(d,exist_ok=True)
     return d
 def _attachments_pending_dir():
     d=os.path.join(_attachments_root(),"_pending");os.makedirs(d,exist_ok=True)
