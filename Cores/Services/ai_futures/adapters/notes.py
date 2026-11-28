@@ -84,7 +84,7 @@ class NotesAdapter(_base.BaseAdapter):
     record_types=("note",)
     def records_for(self,key,context):
         notes=[]
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             fields=self.project(key,row)
             if fields.get("id") is not None:notes.append(fields)
         index=NoteIndex(notes)
@@ -125,7 +125,7 @@ class NoteRevisionsAdapter(_base.BaseAdapter):
     source_keys=(NOTES_HISTORY_KEY,)
     record_types=("note_revision",)
     def records_for(self,key,context):
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             if fields.get("id") is None:

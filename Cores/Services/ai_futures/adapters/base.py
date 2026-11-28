@@ -5,6 +5,7 @@ from Cores.Services.ai_futures import contracts as _contracts
 from Cores.Services.ai_futures import models as _models
 from Cores.Services.ai_futures import registry as _registry
 BATCH_SIZE=200
+PAGE_SIZE=1000
 TITLE_LIMIT=1000
 TAG_LIMIT=120
 CATEGORY_LIMIT=200
@@ -111,25 +112,41 @@ def top_level_fields(source):
 def database_present():
     path=_common_db.db_path()
     return os.path.isfile(path) and os.path.getsize(path)>0
-def read_table(context,key,order_by="rowid"):
+def read_table(context,key,order_by="rowid",skip=None):
+    for row in _table_rows(context,key,order_by):
+        if _registry.row_allowed(key,row):yield row
+        elif skip is not None:skip("row_filtered")
+def _table_rows(context,key,order_by):
     source=_registry.require_readable(key,context.include_review)
     table=source.name
-    if source.kind!="db" or not TABLE_NAME_PATTERN.match(table) or not database_present():return []
-    rows=[]
+    if source.kind!="db" or not TABLE_NAME_PATTERN.match(table) or not database_present():return
     with _common_db.connection(timeout=10) as connection:
         cursor=connection.cursor()
-        if not table_exists(cursor,table):return []
+        if not table_exists(cursor,table):return
         present=set(_common_db.table_cols(cursor,table))
         columns=[name for name in top_level_fields(source) if name in present]
-        if not columns:return []
+        if not columns:return
         order=order_by if order_by in present or order_by=="rowid" else "rowid"
-        cursor.execute("SELECT "+",".join('"'+name+'"' for name in columns)+' FROM "'+table+'" ORDER BY '+order)
-        while True:
-            context.check_cancelled()
-            batch=cursor.fetchmany(BATCH_SIZE)
-            if not batch:break
-            rows.extend(dict(zip(columns,values)) for values in batch)
-    return rows
+        if order!="rowid":
+            cursor.execute("SELECT "+",".join('"'+name+'"' for name in columns)+' FROM "'+table+'" ORDER BY '+order)
+            rows=[]
+            while True:
+                context.check_cancelled()
+                batch=cursor.fetchmany(BATCH_SIZE)
+                if not batch:break
+                rows.extend(dict(zip(columns,values)) for values in batch)
+    if order!="rowid":
+        yield from rows
+        return
+    selected="SELECT rowid,"+",".join('"'+name+'"' for name in columns)+' FROM "'+table+'" WHERE rowid>? ORDER BY rowid LIMIT '+str(PAGE_SIZE)
+    last=-2**63
+    while True:
+        context.check_cancelled()
+        with _common_db.connection(timeout=10) as connection:batch=connection.execute(selected,(last,)).fetchall()
+        if not batch:return
+        last=batch[-1][0]
+        for values in batch:yield dict(zip(columns,values[1:]))
+        if len(batch)<PAGE_SIZE:return
 def count_table(context,key):
     source=_registry.require_readable(key,context.include_review)
     if source.kind!="db" or not TABLE_NAME_PATTERN.match(source.name) or not database_present():return 0

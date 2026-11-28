@@ -22,7 +22,7 @@ DEFAULT_DATASET_KEY="adhoc"
 DEFAULT_DATASET_NAME="LOYA dataset"
 DATASET_NAME_LIMIT=120
 SOURCE_SELECTION_LIMIT=64
-DEFAULT_LIMITS={"max_records":500000,"max_rows":300000,"max_memory_mb":512}
+DEFAULT_LIMITS={"max_records":500000,"max_rows":300000,"max_memory_mb":2048}
 LIMIT_BOUNDS={"max_records":(1,5000000),"max_rows":(1,3000000),"max_memory_mb":(16,8192)}
 PSEUDONYM_KEY_BYTES=32
 WRITE_BATCH=500
@@ -36,6 +36,7 @@ EXCERPT_CHARS=400
 ISSUE_LIMIT=20000
 TAXONOMY_LIMIT=5000
 ROW_OVERHEAD_BYTES=256
+ROW_MEMORY_FACTOR=8
 NEAR_DUPLICATE_ROW_LIMIT=5000
 STREAMED_PROFILES=(_profiles.VULNERABILITY,)
 CVE_SOURCE_PREFIXES=("db:Cve","cveindex:")
@@ -299,6 +300,10 @@ def record_view(record,decision=None,reasons=()):
         out["title"]=_text(record.title,TITLE_CHARS)
         out["excerpt"]=plain_excerpt(record)
     return out
+def registry_source(record,key):
+    source=record.source if isinstance(record.source,dict) else {}
+    if source.get("key")==key:return record
+    return dataclasses.replace(record,source=dict(source,key=key))
 def schema_payload(path):
     schema=_profiles.load_component(path)
     if not isinstance(schema,dict):return None
@@ -442,15 +447,26 @@ class ExportRun:
             result,key=self.process(record)
             if result.decision==_contracts.QUARANTINE:self.quarantine(result,key)
             if result.decision!=_contracts.ACCEPT or result.record.review_status!=_models.REVIEW_APPROVED:continue
-            self.note_approved(result.record,key)
-            yield result.record
+            if self.license_excluded(result.record,key):continue
+            record=registry_source(result.record,key)
+            self.note_approved(record,key)
+            yield record
+    def license_excluded(self,record,key):
+        blocked=set(self.context.options.get("excluded_licenses") or ())
+        if not blocked or not blocked&set((record.source or {}).get("licenses") or ()):return False
+        stats=self.source_stats(key)
+        stats["approved"]-=1;stats["rejected"]+=1
+        self.counts["approved"]-=1;self.counts["rejected"]+=1
+        self.reasons[(_contracts.REJECT,"license.excluded")]+=1
+        return True
     def count_row(self):
         self.row_total+=1
         if self.row_total>self.limits["max_rows"]:raise ValueError(f"The export would hold more than {self.limits['max_rows']} rows. Narrow the selection or raise the row limit.")
     def row_bytes(self,row):
-        if isinstance(row.payload,str):return len(row.payload)+ROW_OVERHEAD_BYTES
-        if isinstance(row.token_estimate,int) and not isinstance(row.token_estimate,bool) and row.token_estimate>0:return row.token_estimate*_fingerprints.CHARACTERS_PER_TOKEN*2+ROW_OVERHEAD_BYTES
-        return len(_models.canonical_json(row.payload))+ROW_OVERHEAD_BYTES
+        if isinstance(row.payload,str):size=len(row.payload)
+        elif isinstance(row.token_estimate,int) and not isinstance(row.token_estimate,bool) and row.token_estimate>0:size=row.token_estimate*_fingerprints.CHARACTERS_PER_TOKEN*2
+        else:size=len(_models.canonical_json(row.payload))
+        return (size+ROW_OVERHEAD_BYTES)*ROW_MEMORY_FACTOR
     def hold(self,row,group_key=None):
         self.count_row()
         if group_key:row.group_key=group_key

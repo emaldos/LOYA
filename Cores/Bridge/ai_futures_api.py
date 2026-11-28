@@ -1,4 +1,4 @@
-import os,re
+import os,re,threading
 from Cores.Services.ai_futures import generation as _generation
 from Cores.Services.ai_futures import history as _history
 from Cores.Services.ai_futures import incremental as _incremental
@@ -13,6 +13,8 @@ class AiFuturesAPI:
         self._window=None
         self._picked_folders=[]
         self._picked_packages=[]
+        self._sweeper=threading.Thread(target=_jobs.MANAGER.sweep,daemon=True,name="loya-ai-futures-sweep")
+        self._sweeper.start()
     def bind(self,window):self._window=window
     def _remember(self,store,path):
         real=os.path.realpath(str(path))

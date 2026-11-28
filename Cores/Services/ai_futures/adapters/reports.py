@@ -117,7 +117,7 @@ class ReportsAdapter(_base.BaseAdapter):
     record_types=("report",)
     def records_for(self,key,context):
         builtin_ids={item["id"] for item in _report_templates.BUILTIN}
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             uid=_base.text(fields.get("uid")).strip()
@@ -137,7 +137,7 @@ class ReportSectionsAdapter(_base.BaseAdapter):
     record_types=("report_section",)
     def records_for(self,key,context):
         uids=report_uids(context)
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             report_uid=uids.get(fields.get("report_id"));uid=_base.text(fields.get("uid")).strip()
@@ -167,7 +167,7 @@ class FindingsAdapter(_base.BaseAdapter):
     def records_for(self,key,context):
         uids=report_uids(context)
         scope,links=self.target_links(context)
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             report_uid=uids.get(fields.get("report_id"));uid=_base.text(fields.get("uid")).strip()
@@ -182,7 +182,7 @@ class FindingLibraryAdapter(_base.BaseAdapter):
     source_keys=(LIBRARY_KEY,)
     record_types=("finding_template",)
     def records_for(self,key,context):
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             uid=_base.text(fields.get("uid")).strip()
@@ -195,7 +195,7 @@ class ReportTemplatesAdapter(_base.BaseAdapter):
     source_keys=(TEMPLATES_KEY,)
     record_types=("report_template",)
     def records_for(self,key,context):
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             uid=_base.text(fields.get("uid")).strip()
@@ -210,7 +210,7 @@ class ReportRevisionsAdapter(_base.BaseAdapter):
     record_types=("report_revision",)
     def records_for(self,key,context):
         uids=report_uids(context)
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             if fields.get("id") is None:

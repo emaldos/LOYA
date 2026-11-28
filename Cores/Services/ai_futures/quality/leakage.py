@@ -3,6 +3,7 @@ from Cores.Services.ai_futures import contracts as _contracts
 from Cores.Services.ai_futures import layout as _layout
 from Cores.Services.ai_futures.quality import fingerprints as _fingerprints
 MIN_CONTAINED_ANSWER_CHARS=24
+ANCHOR_WORDS=3
 GUARDED_FAMILIES=("training","rag")
 @dataclasses.dataclass(frozen=True)
 class Leak:
@@ -15,6 +16,24 @@ def _merge(first,second):
     for item in tuple(first or ())+tuple(second or ()):
         if item and item not in merged:merged.append(item)
     return tuple(merged)
+def _shingles(words,width):return {" ".join(words[position:position+width]) for position in range(len(words)-width+1)}
+def contained_answers(answers,guarded,guarded_flat):
+    anchors={}
+    for index,flat in answers.items():
+        words=flat.split()
+        width=min(ANCHOR_WORDS,len(words))
+        shingles=_shingles(words,width)
+        first,last=min(shingles),max(shingles)
+        anchors.setdefault(width,{}).setdefault(first,[]).append((index,last," "+flat+" "))
+    found={}
+    for other in guarded:
+        words=guarded_flat[other].split()
+        for width,by_anchor in anchors.items():
+            present=_shingles(words,width)
+            for anchor in [anchor for anchor in present if anchor in by_anchor]:
+                for index,last,needle in by_anchor[anchor]:
+                    if last in present and needle in guarded_flat[other]:found.setdefault(index,[]).append(other)
+    return found
 def _where(family):return "training data" if family=="training" else "RAG knowledge"
 class LeakageCheck(_contracts.QualityCheck):
     name="leakage"
@@ -56,10 +75,14 @@ class LeakageCheck(_contracts.QualityCheck):
             if key:guarded_exact.setdefault(key,[]).append(index)
             guarded_index.add(index,_fingerprints.sketch(texts[index]))
             guarded_flat[index]=" "+_fingerprints.normalized(texts[index])+" "
+        answers={}
+        for index in benchmarks:
+            question,answer=_fingerprints.prompt_answer(rows[index].payload)
+            answers[index]=(question,answer,_fingerprints.normalized(_fingerprints.answer_text(answer)))
+        contained=contained_answers({index:flat for index,(_question,_answer,flat) in answers.items() if len(flat)>=MIN_CONTAINED_ANSWER_CHARS},guarded,guarded_flat)
         for index in benchmarks:
             row=rows[index]
-            question,answer=_fingerprints.prompt_answer(row.payload)
-            answer_flat=_fingerprints.normalized(_fingerprints.answer_text(answer))
+            question,answer,answer_flat=answers[index]
             hits={}
             for record_id in row.record_ids or ():
                 for other in guarded_records.get(record_id,()):hits.setdefault(other,"benchmark_record")
@@ -69,10 +92,7 @@ class LeakageCheck(_contracts.QualityCheck):
             if answer_flat:
                 answer_key=_fingerprints.exact_key(answer_flat)
                 for other in guarded_exact.get(answer_key,()):hits.setdefault(other,"evaluation_answer")
-                if len(answer_flat)>=MIN_CONTAINED_ANSWER_CHARS:
-                    needle=" "+answer_flat+" "
-                    for other in guarded:
-                        if other not in hits and needle in guarded_flat[other]:hits[other]="evaluation_answer"
+                for other in contained.get(index,()):hits.setdefault(other,"evaluation_answer")
             for other,kind in sorted(hits.items()):
                 family=_fingerprints.family(rows[other].profile_id)
                 text={"benchmark_record":"A benchmark source record is also in "+_where(family)+", so the benchmark is not independent.","benchmark_item":"A benchmark question is also in "+_where(family)+", so the benchmark is not independent.","evaluation_answer":"A benchmark expected answer appears in "+_where(family)+", so a model could learn it."}[kind]
