@@ -1481,15 +1481,37 @@ def command_is_destructive(command):
     return any(pattern.search(text) for pattern in _AI_DESTRUCTIVE_PATTERNS)
 _ai_requests={}
 _ai_lock=threading.Lock()
+AI_REQUEST_TIMEOUT=900
 def _ai_request_row(record):
-    return {k:v for k,v in record.items() if k!="job_key"} if record else None
+    return {k:v for k,v in record.items() if k!="job_key" and not k.startswith("_")} if record else None
+def _ai_request_client():
+    try:
+        from Cores.Services import ai_service as _ai
+        client=_ai.current_client()
+        return str((client or {}).get("id") or ""),_ai.client_label(client)
+    except Exception:return "","LOYA AI"
+def _expire_ai_requests_locked(now=None):
+    now=time.time() if now is None else now
+    for record in _ai_requests.values():
+        if record["state"]=="pending" and now-record.get("_created",now)>AI_REQUEST_TIMEOUT:
+            record["state"]="expired"
+            record["resolved_at"]=_job_now()
+def cancel_client_ai_requests(client_id):
+    if not client_id:return 0
+    with _ai_lock:
+        records=[record for record in _ai_requests.values() if record["state"]=="pending" and record.get("_client_id")==client_id]
+        for record in records:
+            record["state"]="denied"
+            record["resolved_at"]=_job_now()
+    return len(records)
 def request_ai_command(command,shell_id="",reason="",mode="ask"):
     text=str(command or "").strip()
     if not text:raise ValueError("No command was supplied.")
     destructive=command_is_destructive(text)
     auto=mode=="allow" and not destructive
     request_id="air"+uuid.uuid4().hex[:11]
-    record={"request_id":request_id,"command":text,"shell_id":str(shell_id or ""),"reason":str(reason or "")[:400],"destructive":destructive,"state":"approved" if auto else "pending","requested_at":_job_now(),"job_key":None,"auto":auto}
+    client_id,client_label=_ai_request_client()
+    record={"request_id":request_id,"command":text,"shell_id":str(shell_id or ""),"reason":str(reason or "")[:400],"destructive":destructive,"state":"approved" if auto else "pending","requested_at":_job_now(),"job_key":None,"auto":auto,"client":client_label,"_client_id":client_id,"_created":time.time()}
     with _ai_lock:
         if len(_ai_requests)>=_AI_REQUEST_LIMIT:
             stale=[k for k,v in _ai_requests.items() if v["state"] not in("pending","running")]
@@ -1513,12 +1535,14 @@ def _launch_ai_request(request_id):
     return job_key
 def list_ai_requests(pending_only=False):
     with _ai_lock:
+        _expire_ai_requests_locked()
         rows=[dict(record) for record in _ai_requests.values()]
     rows.sort(key=lambda r:r["requested_at"])
     if pending_only:rows=[r for r in rows if r["state"]=="pending"]
     return [_ai_request_row(r) for r in rows]
 def resolve_ai_request(request_id,approved):
     with _ai_lock:
+        _expire_ai_requests_locked()
         record=_ai_requests.get(str(request_id or ""))
         if not record or record["state"]!="pending":return None
         record["state"]="approved" if approved else "denied"
@@ -1527,10 +1551,12 @@ def resolve_ai_request(request_id,approved):
     with _ai_lock:
         record=_ai_requests.get(str(request_id or ""))
         return _ai_request_row(dict(record)) if record else None
-def ai_request_status(request_id):
+def ai_request_status(request_id,client_id=None):
     with _ai_lock:
+        _expire_ai_requests_locked()
         record=_ai_requests.get(str(request_id or ""))
         if not record:return None
+        if client_id is not None and record.get("_client_id","")!=client_id:return None
         row=_ai_request_row(dict(record))
         job_key=record["job_key"]
     if not job_key:return row

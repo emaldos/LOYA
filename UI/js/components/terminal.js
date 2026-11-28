@@ -2625,7 +2625,8 @@ return choice?"stop":null
 function termAiRequestBodyHtml(request){
 const risk=request.destructive?'<ul class="term-risk-list"><li>This command matches a destructive pattern.</li></ul>':""
 const reason=request.reason?'<div class="term-run-destination">The AI says: '+termEscapeHtml(request.reason)+"</div>":""
-return risk+'<pre class="term-run-preview">'+termEscapeHtml(request.command)+"</pre>"+reason+'<div class="term-run-destination">It will run in the background as a job, not in your session.</div>'
+const client=request.client?'<div class="term-run-destination">Requested by '+termEscapeHtml(request.client)+"</div>":""
+return risk+'<pre class="term-run-preview">'+termEscapeHtml(request.command)+"</pre>"+client+reason+'<div class="term-run-destination">It will run in the background as a job, not in your session.</div>'
 }
 function termPromptAiRequest(request){
 termState.aiPrompting=true
