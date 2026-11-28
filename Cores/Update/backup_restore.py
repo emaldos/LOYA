@@ -5,7 +5,7 @@ from . import update_helpers as _helpers
 from . import update_service as _service
 _DATA_LOGGER=None
 _DOWNGRADE_LOGGER=None
-_SKIP_DIR_NAMES={"Data","Logs","Backups",".venv_windows",".venv_linux","__pycache__",".git",".pytest_cache",".mypy_cache",".ruff_cache",".idea",".vs",".vscode"}
+_SKIP_DIR_NAMES={"Data","Logs","Backups","Runtime",".venv_windows",".venv_linux","__pycache__",".git",".pytest_cache",".mypy_cache",".ruff_cache",".idea",".vs",".vscode"}
 _SKIP_FILE_NAMES={"Thumbs.db",".DS_Store"}
 _SKIP_FILE_SUFFIXES={".pyc",".pyo",".tmp",".temp",".log",".bak",".old",".swp",".swo"}
 def _utc_now():
@@ -63,6 +63,7 @@ def _should_skip_rel(rel_path):
     parts=[p for p in rel.split("/") if p]
     if any(_skip_dir(p) for p in parts):return True
     if parts[:3]==["Cores","Update","OldVersions"]:return True
+    if parts[:2]==["Assets","pg"]:return True
     return _skip_file(parts[-1])
 def _iter_project_files(root_dir=None):
     root=_root_dir(root_dir)
@@ -102,7 +103,7 @@ def _log_downgrade(tag,msg,root_dir=None):
     try:_downgrade_log(root_dir).info(f"{tag} {msg}")
     except Exception:pass
 _SKIP_BACKUP_DATA_DIR="cve_index"
-_SKIP_BACKUP_TOP={"cve_index",".migrate","_backups"}  # public CVE index; migration work folder; isolated-backup folder
+_SKIP_BACKUP_TOP={"cve_index",".migrate","_backups","pg"}
 def _is_live(root_dir):
     """True when root_dir is this installation (its Data/ is the one common_db uses)."""
     try:

@@ -1,7 +1,7 @@
 import hashlib,json,os,re,shutil,signal,stat,subprocess,sys,tempfile,time,zipfile
 # Standalone on purpose: this file is copied to a temp folder and run by the interpreter alone while Cores/ is being replaced,
 # so it must not import anything from the app.
-_SKIP_TOP_LEVEL={"Data","Logs","Backups","Update",".venv_windows",".venv_linux","__pycache__",".git",".pytest_cache",".mypy_cache",".ruff_cache",".idea",".vs",".vscode"}
+_SKIP_TOP_LEVEL={"Data","Logs","Backups","Runtime","Update",".venv_windows",".venv_linux","__pycache__",".git",".pytest_cache",".mypy_cache",".ruff_cache",".idea",".vs",".vscode"}
 _KEEP_ON_ROLLBACK=("Cores/Update/state.json","Cores/Update/OldVersions")
 _OFFICIAL_REPO="https://github.com/emaldos/LOYA"  # must match update_helpers.OFFICIAL_SOURCE_REPO
 _SEMVER_RX=re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")

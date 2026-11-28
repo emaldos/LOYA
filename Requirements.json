@@ -44,5 +44,10 @@
         { "name": "psycopg-binary", "version": "==3.3.9", "sha256": { "win_amd64-cp313": "417c3fe0ac2079a82a8c72ba214a65c66c22036a5d2d8c24c77c5708a58938b9", "win_amd64-cp314": "109c5df5b0e5117e01a42d3b56a2f4ccd5431bd54d25efdfc89df095ac9f9605", "manylinux_2_17_x86_64-cp313": "180e4a99904d7a77f826fbb6dd16834bb3313675d8a6f055e39742fda00c33dc", "manylinux_2_17_x86_64-cp314": "4992acd5a7479013d52615b8c23fdce9bc22f3cacbfb1007fa474e6b5ebe94c7" } }
       ]
     }
+  },
+  "postgres_server": {
+    "_comment": "The embedded PostgreSQL server (Cores/pg_runtime.py), started only when storage.engine is postgres and encryption at rest is off. Windows: the Zonky build below, downloaded and checked by tools/fetch_postgres.py, shipped in the release zip as Assets/pg/<archive> (not in git) and unpacked into Runtime/pg/ at the first PostgreSQL start after its SHA-256 is checked again. Linux: the distribution server programs (initdb, pg_ctl, postgres) from the postgresql package, found under the search folders; the Zonky Linux build bundles OpenSSL 1.1 and is never shipped (SA-86). bundled lists the library versions read from the Windows binaries.",
+    "windows": { "source": "maven", "group": "io.zonky.test.postgres", "artifact": "embedded-postgres-binaries-windows-amd64", "version": "18.7.0", "published": "2026-11-16", "url": "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-windows-amd64/18.7.0/embedded-postgres-binaries-windows-amd64-18.7.0.jar", "jar_sha256": "789d0261833f6c1fc9ea9e0a882ba5ef5d49366144516a44ed6fd7461d08c3f8", "jar_size": 25547374, "archive": "postgres-windows-x86_64.txz", "archive_sha256": "a545dccbc6237ded1c0db19ade9300f29657779f0f925df0cfef896a104a9e39", "archive_size": 25539188, "bundled": { "postgresql": "18.7", "openssl": "3.5.9", "icu": "77.1", "libxml2": "2.15.4", "zstd": "1.5.7", "lz4": "1.11.1", "zlib": "1.4", "curl": "8.23.0", "gettext": "0.19.8", "libiconv": "1.19" } },
+    "linux": { "source": "distribution", "package": "postgresql", "search": ["/usr/lib/postgresql/*/bin", "/usr/pgsql-*/bin", "/usr/local/pgsql/bin"], "minimum_major": 13 }
   }
 }
