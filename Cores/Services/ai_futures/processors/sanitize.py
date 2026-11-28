@@ -49,9 +49,7 @@ class Cleaning:
         return value
     def markup(self,text):
         from Cores.Services import notes_service as _notes
-        uncommented=COMMENT_RX.sub("",text)
-        end=uncommented.rfind(">")+1
-        cleaned=_notes.sanitize_note_html(uncommented[:end])+uncommented[end:]
+        cleaned=_notes.sanitize_note_html(COMMENT_RX.sub("",text))
         if cleaned!=text:self.counts[EXECUTABLE_MARKUP]+=1
         cleaned=_common.map_html(cleaned,attribute_function=self.attribute)
         for match in _common.find_tags(cleaned):

@@ -68,7 +68,7 @@ class ChainsAdapter(_base.BaseAdapter):
             for row in _base.read_table(context,GRAPHS_KEY):
                 fields=self.project(GRAPHS_KEY,row)
                 graphs[fields.get("playbook_id")]=fields
-        for row in _base.read_table(context,key):
+        for row in _base.read_table(context,key,skip=self.skip):
             context.check_cancelled()
             fields=self.project(key,row)
             if fields.get("id") is None:
