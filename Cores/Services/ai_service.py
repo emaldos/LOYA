@@ -414,9 +414,9 @@ for _key,_entity,_action,_tools,_shell in (
     ("reports_add","Reports","Add",["reports_create","report_section_add","findings_add"],False),
     ("reports_edit","Reports","Edit",["reports_update","report_section_update","findings_update","reports_archive","reports_unarchive"],False),
     ("reports_delete","Reports","Delete",["reports_delete","findings_delete"],False),
-    ("commands_read","Commands","Read",["commands_list","commands_archived_list"],False),
+    ("commands_read","Commands","Read",["commands_list","command_elements","command_elements_mark","commands_archived_list"],False),
     ("commands_add","Commands","Add",["commands_create"],False),
-    ("commands_edit","Commands","Edit",["commands_update","commands_archive","commands_unarchive"],False),
+    ("commands_edit","Commands","Edit",["commands_update","command_elements_save","commands_archive","commands_unarchive"],False),
     ("commands_delete","Commands","Delete",["commands_delete"],False),
     ("targets_read","Targets","Read",["targets_list","targets_archived_list"],False),
     ("targets_add","Targets","Add",["targets_add"],False),
@@ -508,7 +508,7 @@ def clear_all_delete_permissions():
     return set_permissions_bulk(list(_DELETE_PERMISSION_KEYS),False)
 ROLE_PRESETS=[
     {"id":"read_only","label":"Read-only","description":"The AI can look at notes, commands, targets, reports, chains and the rest, but cannot change anything, read hidden secrets or the audit log, or touch the terminal."},
-    {"id":"assistant","label":"Assistant","description":"Reads freely. Every add or edit, the notes, index notes, links and archive included, stops for your approval. No deletes, no hidden secrets, no audit log, no shell - reading terminal output asks first."},
+    {"id":"assistant","label":"Assistant","description":"Reads freely. Every add or edit, index notes, links, element marks and archive included, stops for your approval. No deletes, no hidden secrets, no audit log, no shell - reading terminal output asks first."},
     {"id":"full","label":"Full","description":"Reads, adds, edits and archives without asking. Deletes, hidden target secrets, the audit log and running or interrupting commands still ask every time."},
 ]
 def preset_levels(preset_id):

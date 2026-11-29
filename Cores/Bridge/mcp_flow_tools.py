@@ -44,7 +44,10 @@ def register(server,check):
                  "The diagram must still validate; the chain is marked AI-made and unreviewed.")
     def chain_node_set(chain_id: int,node_id: str,config: dict|None=None,title: str="",x: float|None=None,y: float|None=None) -> dict:
         check("chain_node_set",{"chain_id":chain_id,"node_id":node_id,"title":title,"keys":sorted(config)[:20] if isinstance(config,dict) else []})
-        return _flows.ai_node_set(chain_id,node_id,config,title,x,y,_ai.client_label())
+        from Cores.Bridge import mcp_element_tools as _element_tools
+        from Cores.Services import ai_elements as _ai_elements
+        config,marks_kept,marks_changed=_element_tools.keep_for_node(chain_id,node_id,config)
+        return _ai_elements.with_marks(_flows.ai_node_set(chain_id,node_id,config,title,x,y,_ai.client_label()),marks_kept,marks_changed)
     @server.tool(description="Delete ONE node (not the Start node) and every connection that touches it from an existing chain's diagram. The chain is marked AI-made and unreviewed.")
     def chain_node_delete(chain_id: int,node_id: str) -> dict:
         check("chain_node_delete",{"chain_id":chain_id,"node_id":node_id})

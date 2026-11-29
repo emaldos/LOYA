@@ -2,7 +2,7 @@
 name: loya-notes
 description: Write and organise penetration-test notes in LOYA - one category with sub categories, index notes with link buttons, command blocks, callouts, attachments and history. Use when creating notes.
 ---
-<!-- loya-skill-version: 4 -->
+<!-- loya-skill-version: 5 -->
 # Pentest notes in LOYA
 
 ## Before writing
@@ -26,7 +26,7 @@ Example: "make notes about Active Directory attacks and an index" becomes `notes
 ## Command blocks (runnable from the note)
 Never hand-write command block markup. For each command, call `notes_command_block_html` with `command`, `cmd_note_title`, `category`, `sub_category`, `tags` and `description`, then paste the returned HTML into the note. Call `parameter_list` before the first command and write every value that changes per target or per run as an element, as the rules below say.
 <!-- loya-element-rule -->
-- After `notes_create`, `notes_append` or `notes_update`, read `elements` in the result: `new` lists the elements the save registered, and `hardcoded` lists literal values that are still in a command, with the element to use instead. Fix those before you finish.
+- After `notes_create`, `notes_append` or `notes_update`, read `elements` in the result: `new` lists the elements the save registered, `ignored`, `forced` and `plain` say how the other braces are read, `warnings` names likely mistakes (a new element that looks like code, a known element that stays plain), and `hardcoded` lists literal values that are still in a command, with the element to use instead. Fix those before you finish. `marks_kept` lists the operator's marks that stayed although your text did not have them.
 
 ## Callouts
 - Finding:
