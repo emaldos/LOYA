@@ -303,7 +303,9 @@ document.getElementById("setEncToggle").checked=true
 }
 }
 const SET_RUN_BEHAVIOUR_FIELDS={setCmdClickAction:"command_click_action",setCmdRunConfirm:"command_run_confirm",setRunDestination:"run_destination"}
+let setRunBehaviourQueue=Promise.resolve(),setRunBehaviourWaiting=0,setRunBehaviourStored=null
 function setApplyRunBehaviour(s){
+setRunBehaviourStored=s
 Object.keys(SET_RUN_BEHAVIOUR_FIELDS).forEach((id)=>{
 const el=document.getElementById(id)
 if(el&&s[SET_RUN_BEHAVIOUR_FIELDS[id]])el.value=s[SET_RUN_BEHAVIOUR_FIELDS[id]]
@@ -313,16 +315,33 @@ document.getElementById("setTermPasteConfirm").checked=s.confirm_multiline_paste
 const fullDefault=document.getElementById("setTermFullDefault")
 if(fullDefault)fullDefault.checked=!!s.full_terminal_default
 }
-function setDoSaveRunBehaviour(){
-const values={confirm_multiline_paste:document.getElementById("setTermPasteConfirm").checked,use_conpty:document.getElementById("setTermConpty").checked,full_terminal_default:!!(document.getElementById("setTermFullDefault")||{}).checked}
-Object.keys(SET_RUN_BEHAVIOUR_FIELDS).forEach((id)=>{values[SET_RUN_BEHAVIOUR_FIELDS[id]]=document.getElementById(id).value})
-values.snippet_click_action=values.command_click_action
-values.snippet_run_confirm=values.command_run_confirm
-bridgeCall("terminal.set_run_behaviour",[values]).then((s)=>{
-setApplyRunBehaviour(s)
-termApplyRunBehaviour(s)
-setStatus("setRunBehaviourStatus","Saved.",false)
-}).catch((err)=>setStatus("setRunBehaviourStatus",err&&err.message?err.message:"Failed",true))
+const SET_RUN_BEHAVIOUR_CHECKS={setTermPasteConfirm:"confirm_multiline_paste",setTermConpty:"use_conpty",setTermFullDefault:"full_terminal_default"}
+function setRunBehaviourChange(el){
+const check=SET_RUN_BEHAVIOUR_CHECKS[el.id]
+if(check)return {[check]:el.checked}
+const field=SET_RUN_BEHAVIOUR_FIELDS[el.id]
+const values={[field]:el.value}
+if(field==="command_click_action")values.snippet_click_action=el.value
+if(field==="command_run_confirm")values.snippet_run_confirm=el.value
+return values
+}
+function setDoSaveRunBehaviour(event){
+const values=setRunBehaviourChange(event.target)
+setRunBehaviourWaiting++
+const finish=(s,message,bad)=>{
+setRunBehaviourWaiting--
+if(s){setRunBehaviourStored=s;termApplyRunBehaviour(s)}
+if(setRunBehaviourStored&&!setRunBehaviourWaiting){
+document.getElementById("setTermConpty").checked=!!setRunBehaviourStored.use_conpty
+setApplyRunBehaviour(setRunBehaviourStored)
+}
+setStatus("setRunBehaviourStatus",message,bad)
+}
+setRunBehaviourQueue=setRunBehaviourQueue.then(()=>bridgeCall("terminal.set_run_behaviour",[values]).then((s)=>finish(s,"Saved.",false),(err)=>{
+const message=err&&err.message?err.message:"Failed"
+return bridgeCall("terminal.get_settings").then((s)=>finish(s,message,true),()=>finish(null,message,true))
+}))
+return setRunBehaviourQueue
 }
 function setApplyTerminalSuggest(s){
 if(!s)return

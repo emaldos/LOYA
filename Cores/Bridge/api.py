@@ -674,13 +674,13 @@ class CommandsAPI:
         except (TypeError,ValueError):raise ValueError("Invalid page size")
         if n not in self.PAGE_SIZES:raise ValueError("Invalid page size")
         from Cores import settings_lock as _sl
-        _sl.update_json(_settings_path(),lambda d:d.__setitem__("commands_page_size",n))
+        if not _sl.update_json(_settings_path(),lambda d:d.__setitem__("commands_page_size",n)):raise ValueError("Save failed.")
         return n
     def get_fill_live(self):
         return read_settings().get("commands_fill_live") is not False
     def set_fill_live(self,on):
         from Cores import settings_lock as _sl
-        _sl.update_json(_settings_path(),lambda d:d.__setitem__("commands_fill_live",bool(on)))
+        if not _sl.update_json(_settings_path(),lambda d:d.__setitem__("commands_fill_live",bool(on))):raise ValueError("Save failed.")
         return bool(on)
     def list(self,include_archived=False):
         _commands_svc._sync_missing_note_cmds(_commands_svc._db_path())
@@ -933,6 +933,14 @@ class SearchAPI:
     def set_favorites(self,favorites,favorites_only):
         if not _search_svc.save_favorites(favorites,favorites_only):raise ValueError("Save failed.")
         return True
+    def set_favorite(self,key,favorite):
+        stored=_search_svc.set_favorite(key,bool(favorite))
+        if stored is None:raise ValueError("Save failed.")
+        return stored
+    def set_favorites_only(self,on):
+        stored=_search_svc.set_favorites_only(bool(on))
+        if stored is None:raise ValueError("Save failed.")
+        return stored
     def related_notes(self,item):
         dbp=_search_svc._db_path()
         return _commands_svc.related_notes(dbp,item)
