@@ -564,7 +564,7 @@ def _node_text(n):
 def _cmd_card_block(n,ctx):
     """The Notes editor's own command card markup (div.cmd-card), should it ever reach an exporter unconverted."""
     title=_find_cls(n,"cmd-card-title");code=_find_cls(n,"cmd-card-code");kind=_find_cls(n,"cmd-card-type")
-    text=_elements.plain(_pre_text(code)) if code is not None else ""
+    text=_pre_text(code) if code is not None else ""
     if not text.strip():return None
     return {"t":"cmd","title":(_node_text(title).replace("\n"," ") if title is not None else "") or "Command","kind":_node_text(kind)[:40] if kind is not None else "","category":"","desc":[],"text":ctx.red(text) if ctx else text}
 def parse_rich(markup,ctx=None):

@@ -1,10 +1,10 @@
-let miniState={tab:"commands",cmds:[],favorites:[],favoritesOnly:false,cmdSearch:"",liveMap:{},liveName:"",targets:[],tgtSearch:"",liveTimer:null,dataSig:null,quickLoading:false,quickSaveTimer:null,quickWrap:true,quickMatches:[],quickMatchIndex:-1,onTop:false,collapsed:false,liveKey:"",locked:false,quickDirty:0,quickStash:null,activityAt:0}
+let miniState={tab:"commands",cmds:[],favorites:[],favoritesOnly:false,cmdSearch:"",liveMap:{},liveNames:[],liveName:"",targets:[],tgtSearch:"",liveTimer:null,dataSig:null,quickLoading:false,quickSaveTimer:null,quickWrap:true,quickMatches:[],quickMatchIndex:-1,onTop:false,collapsed:false,liveKey:"",locked:false,quickDirty:0,quickStash:null,activityAt:0}
 // Also used inside attribute values (title="..."), so quotes must be escaped too: textContent->innerHTML leaves " as is.
 function miniEscapeHtml(s){
 return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
 }
-function miniFill(cmd){return LoyaElements.resolve((cmd||"").toString().trim(),miniState.liveMap)}
-function miniResolveCommand(cmd){return miniFill(cmd).text}
+function miniFill(cmd){return LoyaElements.resolve((cmd||"").toString().trim(),miniState.liveMap,miniState.liveNames)}
+function miniResolveCommand(cmd){return LoyaElements.resolve((cmd||"").toString().trim(),miniState.liveMap).text}
 function miniCompactCmd(cmd){
 const raw=(cmd||"").toString().trim()
 if(!raw)return ""
@@ -180,6 +180,7 @@ return JSON.stringify([name||"",map||{}])
 function miniRefreshLiveTarget(){
 return bridgeCall("search.live_target").then((res)=>{
 if(miniState.locked)return
+miniState.liveNames=res.names||[]
 const key=miniLiveKey(res.name,res.map)
 if(key===miniState.liveKey)return
 miniState.liveKey=key
@@ -228,7 +229,7 @@ if(typeof miniTermLock==="function")miniTermLock()
 body.innerHTML=""
 document.getElementById("miniCmdTableBody").innerHTML=""
 document.getElementById("miniTgtTableBody").innerHTML=""
-miniState.cmds=[];miniState.targets=[];miniState.liveMap={};miniState.liveName="";miniState.liveKey="";miniState.dataSig=null
+miniState.cmds=[];miniState.targets=[];miniState.liveMap={};miniState.liveNames=[];miniState.liveName="";miniState.liveKey="";miniState.dataSig=null
 miniUpdateStatus()
 document.body.classList.add("mini-locked")
 document.getElementById("miniLockOverlay").classList.remove("hidden")
@@ -263,7 +264,7 @@ if(chosen==="ask"){miniAskAction(n,event);return Promise.resolve(null)}
 if(chosen==="insert")return miniTermStage(text)
 if(chosen!=="run"){miniCopy(text);return Promise.resolve(null)}
 const snapshot=miniState.liveMap
-return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,unresolved:filled.missing,source:"command",destination:event&&event.destination}).then((id)=>{
+return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,unresolved:filled.missing,lookalikes:filled.lookalikes,source:"command",destination:event&&event.destination}).then((id)=>{
 if(id)bridgeCall("commands.record_run",[n.id,n.src,text,snapshot]).catch(()=>{})
 return id
 })

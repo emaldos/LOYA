@@ -17,6 +17,8 @@ def _lock_check():
 def _check(name,args=None,defer_ask=False,force_ask=False):
     _lock_check()
     return _ai_svc.authorize(name,args,defer_ask=defer_ask,force_ask=force_ask)
+MARKS_REMOVED="The element marks were taken out: {!word} is sent as {word} and {=Name} as {Name}. To send the text {!word} itself, write {!!word}; for {=word}, write {!=word}."
+def _with_lookalikes(out,found):return dict(out,looks_like_elements=_elements.lookalike_text(found)) if found and isinstance(out,dict) else out
 def _live_resolver():
     from Cores.Services import search_service as _search_svc
     return _search_svc.CommandReplacer(_search_svc.LiveTargetContext())
@@ -171,9 +173,11 @@ def build_server():
         return [{"session_id":sid,"shell":sess.shell_id,"alive":sess.alive(),"backend":sess.backend} for sid,sess in list(_terminal_svc._sessions.items())]
     @server.tool(description="Request that a shell command be run. This does NOT run it directly. Unless the operator has turned on automatic approval it returns state 'pending' and a request_id, and a human must approve it in the app first. Poll terminal_run_status with that request_id to find out what happened. Explain in reason why the command is needed - the operator sees it when deciding.")
     def terminal_run(command: str,reason: str="",shell: str="") -> dict:
-        command=_elements.plain(command)
+        written=str(command or "")
+        command=_elements.plain(written)
         level=_check("terminal_run",{"command":command,"reason":reason,"shell":shell},defer_ask=True)
-        return _terminal_svc.request_ai_command(command,shell,reason,"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
+        out=_with_lookalikes(_terminal_svc.request_ai_command(command,shell,reason,"ask" if level=="ask" else _ai_svc.terminal_approval_mode()),_live_resolver().lookalikes(written))
+        return dict(out,marks_removed=MARKS_REMOVED) if command!=written and isinstance(out,dict) else out
     @server.tool(description="Check a request made with terminal_run. Returns its state - pending, denied, running or finished - plus the exit code and captured output once it has finished.")
     def terminal_run_status(request_id: str) -> dict:
         _check("terminal_run_status",locals())
@@ -204,6 +208,7 @@ def build_server():
             if q and q not in (title+" "+str(r.get("category",""))+" "+cmd).lower():continue
             resolved=rep.apply(cmd)
             out.append({"id":r.get("id"),"source":r.get("src") or r.get("db") or "","title":title,"category":r.get("category",""),"command":cmd,"resolved":resolved,"missing":rep.missing(cmd)})
+            out[-1]=_with_lookalikes(out[-1],rep.lookalikes(cmd))
             if len(out)>=100:break
         return out
     @server.tool(description="Ask to run one Quick Run command (by the id and source from quickrun_list; a standalone command and a command block can have the same id, then source is needed) with the live target's values filled in. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet.")
@@ -226,7 +231,8 @@ def build_server():
         # The real values go only into the queued command, which the operator sees and approves in the app.
         out=_terminal_svc.request_ai_command(resolved,"","Quick Run "+named["title"]+" ("+named["kind"]+")"+(". "+reason if reason else ""),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
         if isinstance(out,dict) and out.get("command")==resolved:out=dict(out,command=shown)
-        return dict(out,source=row["src"],title=str(row.get("title") or "")) if isinstance(out,dict) else out
+        if isinstance(out,dict):out=dict(out,source=row["src"],title=str(row.get("title") or ""))
+        return _with_lookalikes(out,_live_resolver().lookalikes(raw))
     @server.tool(description="List the operator's Action Chains (ordered command sequences) with their id, name and number of steps. Archived chains are left out unless include_archived is true.")
     def chains_list(include_archived: bool=False) -> list:
         _check("chains_list",locals())
@@ -255,7 +261,7 @@ def build_server():
         _check("chains_run",{"chain_id":chain_id,"steps":[i["command"] for i in items],"unsafe_target_values":unsafe},force_ask=destructive or bool(unsafe) or bool(unreviewed))
         for command in unreviewed:_element_tools._store.forget_changed(command)
         book=_chains_svc.get_playbook(chain_id) or {}
-        return _terminal_svc.start_chain("",items,"stop","ai",str(book.get("name") or ""))
+        return _with_lookalikes(_terminal_svc.start_chain("",items,"stop","ai",str(book.get("name") or "")),list(dict.fromkeys(found for step in steps for found in rep.lookalikes(step["command"]))))
     @server.tool(description="Status of an Action Chain started with chains_run: each step's state, exit code and output tail.")
     def chains_status(chain_id: str) -> dict:
         _check("chains_status",locals())
@@ -274,7 +280,7 @@ def build_server():
         _check("chain_run",{"chain_id":chain_id,"name":info["name"],"reason":reason,"first_run_of_unreviewed_chain":info["unreviewed"],"scripts":info["scripts"],"sub_chains":info["subchains"],"destructive":info["destructive"],"unsafe_target_values":info["unsafe_values"],"target":info["target"],"commands":info["commands"],"actions":info["actions"]},force_ask=info["force_ask"])
         latest=_flow_svc.ai_run_info(chain_id)
         if any(latest[key]!=info[key] for key in ("fingerprint","target","target_fingerprint","commands","actions","unsafe_values")):raise ValueError("The chain or the live target changed after the operator was asked, so nothing was run. Call chain_run again.")
-        return _flow_svc.ai_run(chain_id,info["fingerprint"],approved_first_run=info["unreviewed"],operator_approved=info["force_ask"])  # refused if the diagram changed meanwhile
+        return _with_lookalikes(_flow_svc.ai_run(chain_id,info["fingerprint"],approved_first_run=info["unreviewed"],operator_approved=info["force_ask"]),info.get("lookalikes"))  # refused if the diagram changed meanwhile
     @server.tool(description="Get one Action Chain's diagram by chain id: the graph JSON (nodes, edges, settings), whether it is derived from a linear chain, whether an AI made it and whether the operator has reviewed it, plus validation errors and warnings.")
     def chain_get(chain_id: int) -> dict:
         _check("chain_get",locals())

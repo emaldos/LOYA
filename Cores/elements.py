@@ -1,6 +1,7 @@
 import bisect,re
 _NAME=r"[A-Za-z_](?:[A-Za-z0-9_ /]{0,62}[A-Za-z0-9_/])?"
-_TOKEN=re.compile(r"\{([!=])("+_NAME+r')\}|[{}"]')
+_TOKEN=re.compile(r"\{(!*[!=])("+_NAME+r')\}|[{}"]')
+_MARKS=re.compile(r"!*[!=]|")
 _PLAIN=re.compile(r"\{("+_NAME+r")\}")
 _WHOLE_NAME=re.compile(_NAME+r"\Z")
 _GIT_REFS=frozenset(("upstream","u","push"))
@@ -14,6 +15,7 @@ REASONS={
     "double":"It is inside {{ }}, which belongs to a template.",
     "not_name":"It is not a name: a name starts with a letter or _, has only letters, digits, _, spaces and /, and at most 64 characters.",
     "space":"It has a space right inside the braces.",
+    "literal":"It is text: {!!name} is sent as {!name}, and {!=name} as {=name}.",
     "comment":"It is a comment of a template such as {{!name}}.",
     "git":"It is a git revision such as @{upstream}.",
     "curl":"It is a variable of curl --write-out such as %{http_code}.",
@@ -21,6 +23,7 @@ REASONS={
     "inside":"It is inside other braces, but not in a string and not right after : , [ = or /.",
     "holds":"It holds other braces.",
 }
+_LOOKALIKE=frozenset(("space","git","curl","graphql","inside"))
 _OLDER=re.compile(r"(?<![${])\{([^{}\r\n]+)\}")
 _OLDER_BAD=frozenset("\"'$`,;=|<>()*\\")
 _NUMBERS=re.compile(r"[\d\s.]+\Z")
@@ -90,7 +93,7 @@ def _scan(text):
         at,end,mark,key=token
         if at<resume:continue
         if mark:
-            spans.append({"start":at,"end":end,"key":key,"kind":_KINDS[mark]})
+            spans.append({"start":at,"end":end,"key":mark[1:]+key,"kind":"literal"} if len(mark)>1 else {"start":at,"end":end,"key":key,"kind":_KINDS[mark]})
             continue
         character=text[at]
         if character=='"':quotes+=1
@@ -105,14 +108,23 @@ def _scan(text):
                 else:spans.append({"start":at,"end":resume,"key":match.group(1),"kind":"element"})
             elif at in opened:outer.append(quotes)
     return spans,plain,shells,templates
-def parse(text):
+def tokens(text):
     text=_text(text)
     return _scan(text)[0] if "{" in text else []
+def parse(text):return [span for span in tokens(text) if span["kind"]!="literal"]
+def literal(text):
+    text=_text(text)
+    out=[];last=0
+    for span in tokens(text):
+        if span["kind"]=="element":continue
+        out+=[text[last:span["start"]+1],"!"]
+        last=span["start"]+1
+    return "".join(out)+text[last:]
 def fill(text,lookup):
     text=_text(text)
     out=[];last=0
-    for span in parse(text):
-        value=None if span["kind"]=="ignored" else lookup(span["key"])
+    for span in tokens(text):
+        value=lookup(span["key"]) if span["kind"] in ("element","forced") else None
         out.append(text[last:span["start"]])
         out.append("{"+span["key"]+"}" if value is None else str(value))
         last=span["end"]
@@ -146,6 +158,7 @@ def toggle(text,start):
         if span["kind"]=="ignored":return unmarked if is_element else text[:start]+"{="+span["key"]+"}"+text[span["end"]:]
         return text[:start]+"{!"+span["key"]+"}"+text[span["end"]:] if is_element else unmarked
     return text
+def _bare(inner):return inner[_MARKS.match(inner).end():].strip(" ")
 def _pairs(text):
     pairs=[];stack=[]
     for match in re.finditer("[{}]",text):
@@ -167,10 +180,10 @@ def force(text,start,end):
     for opening,closing,leaf in pairs:
         if start==end or not leaf or opening<first or closing>last or kinds.get(opening) in ("element","forced"):continue
         inner=text[opening+1:closing-1]
-        name=(inner[1:] if inner[:1] in ("!","=") else inner).strip(" ")
+        name=_bare(inner)
         if not _WHOLE_NAME.match(name):refused.append((opening,inner,"Not a name: "+(inner[:_REASON_LENGTH]+"..." if len(inner)>_REASON_LENGTH else inner or "{}")))
         elif opening and text[opening-1]=="$":refused.append((opening,inner,"After $ it belongs to the shell: "+name))
-        elif inner[0]=="!" and kinds.get(opening)!="ignored" and text[max(0,opening-2):opening]!="${" and _is_comment(text,opening,closing):refused.append((opening,inner,"A comment of a template: "+name))
+        elif _MARKS.match(inner).group(0)=="!" and kinds.get(opening)!="ignored" and text[max(0,opening-2):opening]!="${" and _is_comment(text,opening,closing):refused.append((opening,inner,"A comment of a template: "+name))
         else:chosen.append({"start":opening,"end":closing,"name":name,"mark":"","inner":inner})
     def written():return _written(text,[(item["start"],item["end"],"{"+item["mark"]+item["name"]+"}") for item in chosen])
     result,starts=written()
@@ -195,21 +208,29 @@ def explain(text):
     out=[];counts={}
     for start,end,leaf in _pairs(text):
         inner=text[start+1:end-1]
-        key=(inner[1:] if inner[:1] in ("!","=") else inner).strip(" ") if leaf else ""
+        key=_bare(inner) if leaf else ""
         kind=kinds.get(start,"plain")
         code=""
-        if kind=="plain":
+        if kind=="literal":kind,code="plain","literal"
+        elif kind=="plain":
             if start and text[start-1]=="$":code="dollar"
             elif _in_region(shells,start):code="shell"
             elif not leaf:code="holds"
             elif not is_name(key):code="not_name"
-            elif inner[0]=="!" and _is_comment(text,start,end):code="comment"
+            elif _MARKS.match(inner).group(0)=="!" and _is_comment(text,start,end):code="comment"
             elif start in plain:code=plain[start]
             elif _in_region(templates,start):code="double"
             else:code="space"
         if leaf:counts[key]=counts.get(key,0)+1
         out.append({"start":start,"end":end,"key":key,"number":counts[key] if leaf else 0,"kind":kind,"code":code,"reason":REASONS.get(code,"")})
     return out
+def lookalikes(text,known):
+    text=_text(text)
+    known={_text(name).strip().lower() for name in known or ()}
+    if not known or "{" not in text:return []
+    return list(dict.fromkeys(text[item["start"]:item["end"]] for item in explain(text) if item["code"] in _LOOKALIKE and item["key"].lower() in known))
+def lookalike_text(found):
+    return "Looks like an element but is sent as text: "+", ".join(found)+". Use Element in the command to fill it." if found else ""
 def keys(text):return [span["key"] for span in parse(text) if span["kind"]!="ignored"]
 def missing(text,lookup):
     out={}
@@ -229,18 +250,20 @@ def older(text):
     return out
 def rename(text,old_keys,new_key):
     text=_text(text)
+    edits=rename_edits(text,old_keys,new_key)
+    return _written(text,edits)[0] if edits else text
+def rename_edits(text,old_keys,new_key):
+    text=_text(text)
     olds={_text(key).strip().lower() for key in old_keys}
     valid=is_name(new_key)
     spans=[dict(span,ruled=True) for span in parse(text) if span["kind"]!="ignored"]+[dict(span,ruled=False,kind="older") for span in older(text)]
     chosen=sorted((dict(span,mark="=" if span["kind"]=="forced" and valid else "") for span in spans if span["key"].lower() in olds),key=lambda span:span["start"])
-    if not chosen:return text
-    def written():return _written(text,[(span["start"],span["end"],"{"+span["mark"]+new_key+"}") for span in chosen])
-    result,starts=written()
-    if not valid:return result
-    lost=False
+    def edits():return [(span["start"],span["end"],"{"+span["mark"]+new_key+"}") for span in chosen]
+    if not chosen or not valid:return edits()
+    result,starts=_written(text,edits())
     for span,kind in zip(chosen,_kinds_at(result,starts)):
-        if span["ruled"] and kind=="plain":span["mark"]="=";lost=True
-    return written()[0] if lost else result
+        if span["ruled"] and kind=="plain":span["mark"]="="
+    return edits()
 def rename_in_markup(text,old_keys,new_key):
     text=_text(text)
     mark="=" if is_name(new_key) else ""

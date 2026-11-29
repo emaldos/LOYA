@@ -20,7 +20,6 @@ CODE_PROGRAMS=(
     (re.compile(r"\s(?:--format|--template|-o\s+(?:go-template|jsonpath))\b"),"an output format"),
     (re.compile(r"\b(?:query|mutation|subscription)\b\s*\w*\s*\{",re.I),"GraphQL"),
 )
-_tokens=getattr(_elements,"tokens",_elements.parse)
 def _text(value):return "" if value is None else str(value)
 def _checked(text):
     text=_text(text)
@@ -89,7 +88,7 @@ def mark(text,make,occurrences=None,words=None,every=False):
     return {"before":before,"after":text,"changed":changed[::-1],"refused":sorted(refused,key=lambda item:item["index"] if isinstance(item.get("index"),int) else 0),"sent":_elements.plain(text)}
 def spans(text):
     out=[];removed=0;counts={}
-    for span in _tokens(_text(text)):
+    for span in _elements.tokens(_text(text)):
         key=span["key"];counts[key]=counts.get(key,0)+1
         shown=span["start"]-removed
         out.append(dict(span,shown=shown,shown_end=shown+len(key)+2,number=counts[key]))
@@ -123,7 +122,7 @@ def _write(text,edits):
             parts.append(edit["text"]);length+=len(edit["text"]);last=edit["end"]
         parts.append(text[last:])
         made="".join(parts)
-        kinds={span["start"]:(span["kind"],span["key"]) for span in _tokens(made)}
+        kinds={span["start"]:(span["kind"],span["key"]) for span in _elements.tokens(made)}
         good=[edit for edit,start in zip(edits,starts) if kinds.get(start)==(edit["span"]["kind"],edit["span"]["key"])]
         if len(good)==len(edits):return made,edits
         edits=good
