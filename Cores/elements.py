@@ -1,4 +1,4 @@
-import re
+import bisect,re
 _NAME=r"[A-Za-z_](?:[A-Za-z0-9_ /]{0,62}[A-Za-z0-9_/])?"
 _TOKEN=re.compile(r"\{([!=])("+_NAME+r')\}|[{}"]')
 _PLAIN=re.compile(r"\{("+_NAME+r")\}")
@@ -8,6 +8,21 @@ _CURL_VARIABLES=frozenset("certs conn_id content_type errormsg exitcode filename
 _WORD_CHARACTERS=frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 _KINDS={"!":"ignored","=":"forced"}
 _REASON_LENGTH=40
+REASONS={
+    "dollar":"A $ is right before it, so it belongs to the shell.",
+    "shell":"It is inside ${ }, which belongs to the shell.",
+    "double":"It is inside {{ }}, which belongs to a template.",
+    "not_name":"It is not a name: a name starts with a letter or _, has only letters, digits, _, spaces and /, and at most 64 characters.",
+    "space":"It has a space right inside the braces.",
+    "git":"It is a git revision such as @{upstream}.",
+    "curl":"It is a variable of curl --write-out such as %{http_code}.",
+    "graphql":"It is inside other braces right after a word, like a field in GraphQL.",
+    "inside":"It is inside other braces, but not in a string and not right after : , [ = or /.",
+    "holds":"It holds other braces.",
+}
+_OLDER=re.compile(r"(?<![${])\{([^{}\r\n]+)\}")
+_OLDER_BAD=frozenset("\"'$`,;=|<>()*\\")
+_NUMBERS=re.compile(r"[\d\s.]+\Z")
 def _text(value):return "" if value is None else str(value)
 def _braces(text):
     found=list(_TOKEN.finditer(text))
@@ -17,7 +32,7 @@ def _braces(text):
             if match.start()==last+1:doubles.append(last)
             last=match.start()
     marks={match.start() for match in found if match.group(1)}
-    tokens=[];stack=[];closes=set();opened=set()
+    tokens=[];stack=[];closes=set();opened=set();shells=[];templates=[]
     resume=0;inside=0;single=0;next_double=0
     for match in found:
         at=match.start();character=text[at]
@@ -28,6 +43,7 @@ def _braces(text):
             if single!=-1 and single<at:single=text.find("}",at)
             if single!=-1:
                 resume=single+1
+                shells.append((at,resume))
                 continue
         if mark:
             if not after_dollar:tokens.append(match)
@@ -38,26 +54,25 @@ def _braces(text):
                 while next_double<len(doubles) and doubles[next_double]<at+2:next_double+=1
                 if next_double<len(doubles):
                     inside=doubles[next_double]+2
+                    templates.append((at,inside))
                     continue
             stack.append(at)
         elif character=="}" and stack:
             opened.add(stack.pop())
             closes.add(at)
         tokens.append(match)
-    return tokens,closes,opened
-def _is_element(text,start,end,name,outer,quotes):
+    return tokens,closes,opened,shells,templates
+def _refused(text,start,end,name,outer,quotes):
     before=text[start-1] if start else ""
-    if before=="@" and name in _GIT_REFS:return False
-    if before=="%" and name in _CURL_VARIABLES:return False
-    if not outer:return True
+    if before=="@" and name in _GIT_REFS:return "git"
+    if before=="%" and name in _CURL_VARIABLES:return "curl"
+    if not outer:return ""
     after=text[end:end+1]
-    if before in _WORD_CHARACTERS and after and after in "}{ ":return False
-    return (quotes-outer[-1])%2==1 or (before!="" and before in ":,[=/")
-def parse(text):
-    text=_text(text)
-    if "{" not in text:return []
-    tokens,closes,opened=_braces(text)
-    spans=[];outer=[];quotes=0;resume=0
+    if before in _WORD_CHARACTERS and after and after in "}{ ":return "graphql"
+    return "" if (quotes-outer[-1])%2==1 or (before!="" and before in ":,[=/") else "inside"
+def _scan(text):
+    tokens,closes,opened,shells,templates=_braces(text)
+    spans=[];plain={};outer=[];quotes=0;resume=0
     for token in tokens:
         at=token.start()
         if at<resume:continue
@@ -72,9 +87,14 @@ def parse(text):
             match=_PLAIN.match(text,at)
             if match and not (at and text[at-1]=="$"):
                 resume=match.end()
-                if _is_element(text,at,resume,match.group(1),outer,quotes):spans.append({"start":at,"end":resume,"key":match.group(1),"kind":"element"})
+                refused=_refused(text,at,resume,match.group(1),outer,quotes)
+                if refused:plain[at]=refused
+                else:spans.append({"start":at,"end":resume,"key":match.group(1),"kind":"element"})
             elif at in opened:outer.append(quotes)
-    return spans
+    return spans,plain,shells,templates
+def parse(text):
+    text=_text(text)
+    return _scan(text)[0] if "{" in text else []
 def fill(text,lookup):
     text=_text(text)
     out=[];last=0
@@ -148,9 +168,66 @@ def force(text,start,end):
         chosen=[item for item in chosen if item["start"] not in lost]
         result,starts=written()
     return {"text":result,"count":len(chosen),"refused":[{"name":inner.strip(" "),"reason":reason} for _at,inner,reason in sorted(refused)]}
+def _in_region(regions,at):
+    place=bisect.bisect_right(regions,(at,float("inf")))-1
+    return place>=0 and regions[place][0]<=at<regions[place][1]
+def explain(text):
+    text=_text(text)
+    if "{" not in text:return []
+    spans,plain,shells,templates=_scan(text)
+    kinds={span["start"]:span["kind"] for span in spans}
+    out=[];counts={}
+    for start,end,leaf in _pairs(text):
+        inner=text[start+1:end-1]
+        key=(inner[1:] if inner[:1] in ("!","=") else inner).strip(" ") if leaf else ""
+        kind=kinds.get(start,"plain")
+        code=""
+        if kind=="plain":
+            if start and text[start-1]=="$":code="dollar"
+            elif _in_region(shells,start):code="shell"
+            elif not leaf:code="holds"
+            elif not is_name(key):code="not_name"
+            elif start in plain:code=plain[start]
+            elif _in_region(templates,start):code="double"
+            else:code="space"
+        if leaf:counts[key]=counts.get(key,0)+1
+        out.append({"start":start,"end":end,"key":key,"number":counts[key] if leaf else 0,"kind":kind,"code":code,"reason":REASONS.get(code,"")})
+    return out
 def keys(text):return [span["key"] for span in parse(text) if span["kind"]!="ignored"]
 def missing(text,lookup):
     out={}
     for key in keys(text):
         if key not in out and lookup(key) is None:out[key]=True
     return list(out)
+def names(text):
+    found=[span for span in parse(text) if span["kind"]!="ignored"]+older(text)
+    return [span["key"] for span in sorted(found,key=lambda span:span["start"])]
+def is_name(name):return bool(_WHOLE_NAME.match(_text(name)))
+def older(text):
+    out=[]
+    for match in _OLDER.finditer(_text(text)):
+        name=match.group(1).strip()
+        if not name or name[0]=="!" or is_name(name) or _NUMBERS.match(name) or any(character in _OLDER_BAD for character in name):continue
+        out.append({"start":match.start(),"end":match.end(),"key":name})
+    return out
+def rename(text,old_keys,new_key):
+    text=_text(text)
+    olds={_text(key).strip().lower() for key in old_keys}
+    valid=is_name(new_key)
+    spans=[dict(span,ruled=True) for span in parse(text) if span["kind"]!="ignored"]+[dict(span,ruled=False,kind="older") for span in older(text)]
+    chosen=sorted((dict(span,mark="=" if span["kind"]=="forced" and valid else "") for span in spans if span["key"].lower() in olds),key=lambda span:span["start"])
+    if not chosen:return text
+    def written():return _written(text,[(span["start"],span["end"],"{"+span["mark"]+new_key+"}") for span in chosen])
+    result,starts=written()
+    if not valid:return result
+    lost=False
+    for span,kind in zip(chosen,_kinds_at(result,starts)):
+        if span["ruled"] and kind=="plain":span["mark"]="=";lost=True
+    return written()[0] if lost else result
+def rename_in_markup(text,old_keys,new_key):
+    text=_text(text)
+    mark="=" if is_name(new_key) else ""
+    for old in old_keys:
+        old=_text(old).strip()
+        if old and old[0]!="!":text=re.sub(r"(?<!\$)\{(=?)"+re.escape(old)+r"\}",lambda match:"{"+(mark if match.group(1) else "")+new_key+"}",text,flags=re.I)
+    return text
