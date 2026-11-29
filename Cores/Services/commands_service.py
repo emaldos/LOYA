@@ -467,6 +467,19 @@ def list_command_runs(command_id,src,limit=20):
     except Exception as e:
         _log("[!]",f"List command runs failed ({e})")
     return out
+def command_details(command_id,src):
+    empty={"created_at":"","updated_at":"","archived_at":""}
+    if src not in ("Commands","CommandsNotes") or not str(command_id).isdigit():return empty
+    try:
+        with _common_db.connection(_db_path(),timeout=5) as con:
+            _ensure_schema(con)
+            cur=con.cursor()
+            cur.execute(f"SELECT created_at,updated_at,archived_at FROM {src} WHERE id=?",(int(command_id),))
+            row=cur.fetchone()
+        return dict(zip(empty,(_norm(value) for value in row))) if row else empty
+    except Exception as e:
+        _log("[!]",f"Command details failed ({e})")
+        return empty
 def validate_command_fields(note_name,category,sub_category,command):
     if not _norm_tag(note_name):return False,"Command Note Title is required."
     if not _norm_tag(category):return False,"Category is required."

@@ -695,6 +695,8 @@ class CommandsAPI:
         return out
     def runs(self,command_id,src):
         return _commands_svc.list_command_runs(command_id,src)
+    def details(self,command_id,src):
+        return _commands_svc.command_details(command_id,src)
     def delete(self,cmd_id,src):
         dbp=_commands_svc._db_path()
         ok=_commands_svc._delete_cmd({"db":dbp,"id":cmd_id,"src":src})
