@@ -140,9 +140,10 @@ class RegexRunTests(unittest.TestCase):
         self.assertTrue(rules.regex_search("needle","x"*100+"needle")["matched"])
         self.assertFalse(rules.regex_search("needle","x"*rules.MAX_TEXT+"needle")["matched"])
     def test_catastrophic_pattern_is_rejected_up_front(self):
-        started=time.monotonic()
-        with self.assertRaises(RuleError):rules.regex_search(r"(a+)+$","a"*40+"!")
-        self.assertLess(time.monotonic()-started,1.0)
+        def never(*arguments,**keywords):self.fail("the pattern was run")
+        with mock.patch.object(rules,"_run_isolated",never),mock.patch.object(rules,"_run_local",never):
+            for call in (rules.regex_search,rules.regex_findall,rules.regex_count):
+                with self.assertRaises(RuleError):call(r"(a+)+$","a"*40+"!")
     def test_catastrophic_pattern_that_passes_the_screen_is_killed_by_the_timeout(self):
         rules.check_regex(r"(x+x+)+y")   # the static screen cannot see this one
         ended=[]

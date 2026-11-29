@@ -1883,15 +1883,23 @@ def ai_request_status(request_id,client_id=None):
 def clear_ai_requests():
     with _ai_lock:_ai_requests.clear()
     return True
+_EMPTY_VALUE=r"(?!={0,2}(?:''|\"\")(?:\s|$))"
+_URL_OPAQUE=r"(?i:%40|%3a)|[\w-]{20}"
+_URL_NAMES=r"(?i:pass|pwd|secret|token|key|auth|sess|sid|jwt|sig|cred|hash|otp|pin|code|cookie|csrf|ticket)"
+_PLAIN_URL=r"(?i:https?)://(?:[\w.{}$*-]{1,253}|\[[0-9A-Fa-f:.]{2,45}\])(?::\d{1,5})?(?:/(?:(?!"+_URL_OPAQUE+r")[^\s'\"@:\\?#])*)?(?:[?#](?:(?!"+_URL_OPAQUE+"|"+_URL_NAMES+r")[^\s'\"@:\\])*)?(?:['\"][,;)}\]]*)?(?=\s|$)"
+def _pair_rx(flags,mark,skip=""):
+    def option(before,length):
+        return before+flags+r"[ =]+(?![ =])(?:['\"]?"+skip+"[^"+mark+r"\s'\"]"+length+mark+"|(?<=[ =]=)"+mark+")"
+    return re.compile("((?:"+option(r"(?<![^\s'\"])","+")+"|"+option(r"(?<![\w-])","{1,512}")+r"))([^\s'\"]+)")
 _SECRET_PATTERNS=[
-    (re.compile(r"(-{1,2}(?:pass|password|passwd|pwd)[ =]+)(\S+)",re.I),"password"),
+    (re.compile(r"(-{1,2}(?:pass|password|passwd|pwd)[ =]+)"+_EMPTY_VALUE+r"(\S+)",re.I),"password"),
     # (?<![\w-]): only a real -p option, never the "-p" inside --protocols / --port-range / ssh-pass.
-    (re.compile(r"((?<![\w-])-p[ =]?)(?!(?:-|\d{1,5}(?:[-,:.]\d{1,5})*-?)(?:\s|$))(\S+)"),"password flag"),
+    (re.compile(r"((?<![\w-])-p[ =]?)"+_EMPTY_VALUE+r"(?!(?:-|\d{1,5}(?:[-,:.]\d{1,5})*-?)(?:\s|$))(\S+)"),"password flag"),
     # curl -u user:pass / --user user:pass, smbclient -U user%pass, impacket -hashes LM:NT.
-    (re.compile(r"((?<![\w-])(?:-u|--user|--proxy-user)[ =]+['\"]?[^:\s'\"]+:)([^\s'\"]+)"),"user:password"),
-    (re.compile(r"((?<![\w-])-U[ =]+['\"]?[^%\s'\"]+%)([^\s'\"]+)"),"user%password"),
+    (_pair_rx("(?:-u|--user|--proxy-user)",":","(?!"+_PLAIN_URL+")"),"user:password"),
+    (_pair_rx("-U","%"),"user%password"),
     (re.compile(r"((?<![\w-])-{1,2}hashes[ =]+)(\S+)",re.I),"ntlm hashes"),
-    (re.compile(r"((?:api[_-]?key|apikey|token|secret|access[_-]?key|client[_-]?secret|password|passwd|passphrase)\s*[:=]\s*)(\S+)",re.I),"credential"),
+    (re.compile(r"((?:api[_-]?key|apikey|token|secret|access[_-]?key|client[_-]?secret|password|passwd|passphrase)\s*[:=]\s*)"+_EMPTY_VALUE+r"(\S+)",re.I),"credential"),
     (re.compile(r"(Authorization:\s*(?:Bearer|Basic)\s+)(\S+)",re.I),"authorization header"),
     (re.compile(r"(-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----)(?:[^-]|-(?!----)){0,65536}?(-----END [A-Z ]{0,40}PRIVATE KEY-----)"),"private key"),
     # Any scheme with user:password@ (https://u:p@host, ftp://, smb://, mysql://...), and impacket's domain/user:password@host.

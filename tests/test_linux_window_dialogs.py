@@ -299,11 +299,12 @@ class OpenWithDesktopTests(unittest.TestCase):
         self.assertIn("code 4",msg)
     def test_a_long_running_opener_counts_as_success_and_is_not_killed(self):
         marker=os.path.join(self.bin,"done")
-        self._opener(f"sleep 0.6; touch '{marker}'")
-        t=time.time()
+        go=os.path.join(self.bin,"go")
+        self._opener(f"n=0; while [ ! -e '{go}' ]; do n=$((n+1)); [ $n -gt 600 ] && exit 7; sleep 0.1; done; touch '{marker}'")
         self.assertEqual((True,""),recovery.open_with_desktop("/tmp",timeout=0.2))
-        self.assertLess(time.time()-t,0.5)
-        for _ in range(30):
+        self.assertFalse(os.path.exists(marker))
+        with open(go,"w"):pass
+        for _ in range(600):
             if os.path.exists(marker):break
             time.sleep(0.1)
         self.assertTrue(os.path.exists(marker),"the opener was killed instead of being left to finish")

@@ -166,6 +166,10 @@
 .dash-select:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
 .dash-kv-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px}
 .dash-kv .dash-mini-btn{width:22px;height:22px}
+.dash-card:is([data-size="1x1"],[data-size="2x1"]) .dash-live{gap:6px}
+.dash-card:is([data-size="1x1"],[data-size="2x1"]) .dash-kv-list{display:grid;align-content:start;grid-auto-rows:calc((100% - 6px)/4)}
+.dash-card:is([data-size="1x1"],[data-size="2x1"]) .dash-kv{min-height:0;padding-top:0;padding-bottom:0}
+.dash-card:is([data-size="1x1"],[data-size="2x1"]) .dash-kv .dash-mini-btn{height:20px}
 .dash-live .dash-card-foot{padding-top:2px}
 .dash-kv{display:flex;align-items:center;gap:8px;padding:1px 2px 1px 8px;border-radius:7px;background:var(--glass-bg)}
 .dash-kv-key{flex:0 0 auto;max-width:42%;font-size:11px;color:var(--accent-a);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
