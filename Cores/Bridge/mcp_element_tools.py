@@ -12,8 +12,16 @@ def _live():
     from Cores.Services import search_service as _search
     return [key for key,value in (_search.LiveTargetContext().map or {}).items() if str(value or "").strip()]
 def _row(check,command_id,source):
-    if _store._source(source)=="Commands":check("notes_get",{"command_id":command_id,"source":source})
-    return _store.live_command(command_id,source)
+    row=_store.live_command(command_id,source)
+    if row["src"]=="Commands":check("notes_get",{"command_id":command_id,"source":row["src"]})
+    return row
+def named(row):return {"title":_store.label(row),"source":row["src"],"kind":_store.place(row)}
+def standalone(tool_name,check,arguments,command_id,source):
+    if _common_db.db_locked():raise ValueError("LOYA NG is locked. Unlock the app before using its tools.")
+    if _ai.tool_decision(tool_name)=="deny":check(tool_name,arguments)
+    row=_store.standalone_command(command_id,source)
+    check(tool_name,dict(named(row) if row else {"source":"CommandsNotes"},**{name:value for name,value in arguments.items() if name!="source"}))
+    return row
 def _described(row):return {"command_id":row["id"],"source":row["src"],"title":row["title"]}
 def keep_for_command(command_id,command):
     row=_store.stored_command(command_id)
@@ -66,8 +74,8 @@ def _saved_report(before_names,after):return _element_rules.elements_report([aft
 def register(server,check):
     from Cores.Bridge import api as _api
     commands_api=_api.CommandsAPI()
-    @server.tool(description="How LOYA reads a command. Give command (a text) or command_id with source (CommandsNotes for a standalone command, Commands for a command block in a note, as commands_list returns them). Returns every { } with its index, text, position, occurrence, kind (element: filled from the live target; forced: {=Name}, filled too; ignored: {!word}, sent as {word}; plain: not an element, with the reason), whether that element exists and whether the live target has a value for it (never the value), and sent: the text that goes out, with names in place of values. Nothing is changed. Call it when you are not sure. Needs Commands > Read, for a command block in a note also Notes > Read.")
-    def command_elements(command: str="",command_id: int=0,source: str="CommandsNotes") -> dict:
+    @server.tool(description="How LOYA reads a command. Give command (a text) or command_id with source (CommandsNotes for a standalone command, Commands for a command block in a note, as commands_list returns them; needed when both have that id). Returns every { } with its index, text, position, occurrence, kind (element: filled from the live target; forced: {=Name}, filled too; ignored: {!word}, sent as {word}; plain: not an element, with the reason), whether that element exists and whether the live target has a value for it (never the value), and sent: the text that goes out, with names in place of values. Nothing is changed. Call it when you are not sure. Needs Commands > Read, for a command block in a note also Notes > Read.")
+    def command_elements(command: str="",command_id: int=0,source: str="") -> dict:
         check("command_elements",{"command_id":command_id,"source":source,"length":len(command or "")})
         if command_id and str(command or "").strip():raise ValueError("Give command or command_id, not both.")
         if not command_id and not str(command or "").strip():raise ValueError("Give command (a text) or command_id.")
@@ -78,18 +86,18 @@ def register(server,check):
     def command_elements_mark(command: str,make: str,occurrences: list|None=None,words: list|None=None,all: bool=False) -> dict:
         check("command_elements_mark",{"make":make,"occurrences":occurrences,"words":words,"all":all})
         return _ai_elements.mark(command,make,occurrences,words,all)
-    @server.tool(description="Make { } of a stored command an element or not an element and save it, like an edit by the operator: links, tags, versions and folds stay, and a command block changes in every note that holds the same block. This is also the way to change a mark the operator set, so do that only when the operator asked for it. command_id and source as commands_list returns them, make is element or not_element. "+PICK+"Returns before, after, sent, changed, refused with the reason, and elements. Needs Commands > Edit, for a command block in a note also Notes > Edit.")
-    def command_elements_save(command_id: int,make: str,source: str="CommandsNotes",occurrences: list|None=None,words: list|None=None,all: bool=False) -> dict:
+    @server.tool(description="Make { } of a stored command an element or not an element and save it, like an edit by the operator: links, tags, versions and folds stay, and a command block changes in every note that holds the same block. This is also the way to change a mark the operator set, so do that only when the operator asked for it. command_id and source as commands_list returns them (source is needed when a standalone command and a command block have that id), make is element or not_element. "+PICK+"Returns before, after, sent, changed, refused with the reason, and elements. Needs Commands > Edit, for a command block in a note also Notes > Edit.")
+    def command_elements_save(command_id: int,make: str,source: str="",occurrences: list|None=None,words: list|None=None,all: bool=False) -> dict:
         if _common_db.db_locked():raise ValueError("LOYA NG is locked. Unlock the app before using its tools.")
         asked={"command_id":command_id,"source":source,"make":make,"occurrences":occurrences,"words":words,"all":all}
-        block=_store._source(source)=="Commands"
         if _ai.tool_decision("command_elements_save")=="deny":check("command_elements_save",asked)
+        row=_store.live_command(command_id,source)
+        source=row["src"];block=source=="Commands"
         if block and _ai.tool_decision("notes_update")=="deny":check("notes_update",asked)
         if block and _ai.tool_decision("notes_get")=="deny":check("notes_get",asked)
-        row=_store.live_command(command_id,source)
         made=_ai_elements.mark(row["command"],make,occurrences,words,all)
-        check("command_elements_save",dict(asked,before=made["before"][:SHOWN_MAX],after=made["after"][:SHOWN_MAX]))
-        if block:check("notes_update",{"command_id":command_id,"after":made["after"][:SHOWN_MAX]})
+        check("command_elements_save",dict(named(row),**dict(asked,source=source),before=made["before"][:SHOWN_MAX],after=made["after"][:SHOWN_MAX]))
+        if block:check("notes_update",{"title":_store.label(row),"command_id":command_id,"after":made["after"][:SHOWN_MAX]})
         if _common_db.db_locked():raise ValueError("LOYA NG was locked meanwhile, so nothing was saved.")
         if made["after"]==made["before"]:return dict(_described(row),saved=False,**made)
         if _store.live_command(command_id,source)["command"]!=row["command"]:raise ValueError("The command changed meanwhile, so nothing was saved. Read it again.")
