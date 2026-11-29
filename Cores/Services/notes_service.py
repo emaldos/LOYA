@@ -623,40 +623,14 @@ def _read_settings():
     try:m=os.path.getmtime(p)
     except Exception:m=None
     if _SETTINGS_CACHE is not None and m==_SETTINGS_MTIME:return _SETTINGS_CACHE
-    try:
-        if not p or not os.path.isfile(p):
-            _SETTINGS_CACHE={}
-            _SETTINGS_MTIME=m
-            return _SETTINGS_CACHE
-        with open(p,"r",encoding="utf-8") as f:
-            d=json.load(f)
-            if not isinstance(d,dict):d={}
-            _SETTINGS_CACHE=d
-            _SETTINGS_MTIME=m
-            return d
-    except Exception:
-        _SETTINGS_CACHE={}
-        _SETTINGS_MTIME=m
-        return _SETTINGS_CACHE
+    settings=_settings_lock.read_settings(p)
+    if not _settings_lock.is_unreadable(p):_SETTINGS_CACHE,_SETTINGS_MTIME=settings,m
+    return settings
+def _load_settings():return _settings_lock.load_settings(_settings_path())
 def _write_settings(data):
-    global _SETTINGS_CACHE,_SETTINGS_MTIME
-    p=_settings_path()
-    t=p+".tmp"
-    try:
-        os.makedirs(os.path.dirname(p),exist_ok=True)
-        with open(t,"w",encoding="utf-8") as f:json.dump(data if isinstance(data,dict) else {},f,ensure_ascii=False,indent=2)
-        os.replace(t,p)
-        try:_SETTINGS_CACHE=data if isinstance(data,dict) else {}
-        except Exception:pass
-        try:_SETTINGS_MTIME=os.path.getmtime(p)
-        except Exception:_SETTINGS_MTIME=None
-        return True
-    except Exception as e:
-        _log("[!]",f"Settings write failed: {p} ({e})")
-        try:
-            if os.path.isfile(t):os.remove(t)
-        except Exception:pass
-        return False
+    global _SETTINGS_CACHE
+    _settings_lock.save_settings(_settings_path(),data)
+    _SETTINGS_CACHE=None
 def _norm_hex_color(v):
     s=_norm(v)
     if not s:return ""
@@ -680,8 +654,7 @@ def _note_ref_color():
     return c or _pal().get("note-ref-default",_NOTE_REF_COLOR_DEFAULT)
 @_settings_lock.serialized
 def _set_note_ref_color_setting(hexv):
-    s=_read_settings()
-    if not isinstance(s,dict):s={}
+    s=_load_settings()
     if hexv:s["note_ref_color"]=hexv
     else:s.pop("note_ref_color",None)
     _write_settings(s)
@@ -691,8 +664,7 @@ def _note_text_color():
     return c or _pal().get("note-text-default","#ffffff")
 @_settings_lock.serialized
 def _set_note_text_color_setting(hexv):
-    s=_read_settings()
-    if not isinstance(s,dict):s={}
+    s=_load_settings()
     c=_norm_hex_color(hexv) or _pal().get("note-text-default","#ffffff")
     s["note_text_color"]=c
     _write_settings(s)
@@ -702,8 +674,7 @@ def _note_highlight_color():
     return c or _pal().get("note-highlight-default","#fff3bf")
 @_settings_lock.serialized
 def _set_note_highlight_color_setting(hexv):
-    s=_read_settings()
-    if not isinstance(s,dict):s={}
+    s=_load_settings()
     c=_norm_hex_color(hexv) or _pal().get("note-highlight-default","#fff3bf")
     s["note_highlight_color"]=c
     _write_settings(s)

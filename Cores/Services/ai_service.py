@@ -1,20 +1,12 @@
 import os,json,shutil,threading,time,uuid,contextvars,urllib.request,urllib.error
 from Cores import common_db
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
+from Cores import settings_lock as _settings_file
 def _settings_path():return os.path.join(common_db.data_dir(),"settings.json")
-def _read_settings():
-    try:
-        with open(_settings_path(),"r",encoding="utf-8") as f:
-            d=json.load(f)
-        return d if isinstance(d,dict) else {}
-    except Exception:
-        return {}
-def _write_settings(d):
-    p=_settings_path()
-    os.makedirs(os.path.dirname(p),exist_ok=True)
-    tmp=p+".tmp"
-    with open(tmp,"w",encoding="utf-8") as f:json.dump(d,f,ensure_ascii=False,indent=2)
-    os.replace(tmp,p)
+def _read_settings():return _settings_file.read_settings(_settings_path())
+def _load_settings():return _settings_file.load_settings(_settings_path())
+def _known_settings():return _settings_file.known_settings(_settings_path())
+def _write_settings(d):_settings_file.save_settings(_settings_path(),d)
 def _extensions(d):
     ext=d.get("extensions",{})
     return ext if isinstance(ext,dict) else {}
@@ -28,7 +20,7 @@ def get_settings():
     return {"enabled":bool(ext.get("ai_enabled",True)),"panel_width":int(ext.get("ai_width",380) or 380),"panel_mode":mode if mode in _PANEL_MODES else "left","panel_height":_clamp_int(ext.get("ai_panel_height",320),160,1200,320)}
 def set_enabled(enabled):
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         ext["ai_enabled"]=bool(enabled)
         d["extensions"]=ext
@@ -38,7 +30,7 @@ def set_panel_width(width):
     try:width=max(260,min(900,int(width)))
     except Exception:width=380
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         ext["ai_width"]=width
         d["extensions"]=ext
@@ -48,7 +40,7 @@ def set_panel_layout(values):
     """Where the AI panel docks (left/right/bottom) and its bottom-dock height; width stays in set_panel_width."""
     values=values if isinstance(values,dict) else {}
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         if "mode" in values:
             mode=str(values.get("mode") or "").strip().lower()
@@ -120,7 +112,8 @@ def _adopt_plain_api_key(key):
     vault=_api_key_vault()
     if vault is None:return False
     with _settings_lock:
-        d=_read_settings()
+        try:d=_load_settings()
+        except _settings_file.SettingsUnreadable:return False
         ext=_extensions(d)
         providers=ext.get("ai_providers")
         api=providers.get("api") if isinstance(providers,dict) else None
@@ -157,7 +150,7 @@ def set_provider(kind,cfg):
     if kind not in PROVIDER_TYPES:raise ValueError(f"Unknown provider type: {kind}")
     if not isinstance(cfg,dict):raise ValueError("cfg must be an object")
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         providers=ext.get("ai_providers",{})
         if not isinstance(providers,dict):providers={}
@@ -215,7 +208,7 @@ def set_default_provider(kind):
     if kind=="mcp":raise ValueError("An MCP server only provides tools, it cannot answer chat messages. Pick API, Ollama or LM Studio as the default.")
     if kind is not None and kind not in PROVIDER_TYPES:raise ValueError(f"Unknown provider type: {kind}")
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         stored=ext.get("ai_providers",{})
         if not isinstance(stored,dict):stored={}
@@ -470,7 +463,9 @@ def _merge_levels(stored):
             if lvl:merged[k]=lvl
     return _clamp_dependencies(merged)
 def get_permission_levels():
-    return _merge_levels(_extensions(_read_settings()).get("ai_permissions",{}))
+    try:settings=_known_settings()
+    except _settings_file.SettingsUnreadable:return {key:"deny" for key in PERMISSION_TOOL_MAP}
+    return _merge_levels(_extensions(settings).get("ai_permissions",{}))
 def _merge_permissions(stored):
     return {k:v=="allow" for k,v in _merge_levels(stored).items()}
 def get_permissions():
@@ -478,7 +473,7 @@ def get_permissions():
 def set_permission_levels(levels):
     if not isinstance(levels,dict):raise ValueError("levels must be an object")
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         merged=_merge_levels(ext.get("ai_permissions",{}))
         for k,v in levels.items():
@@ -576,7 +571,7 @@ def set_terminal_approval_mode(mode):
     mode=str(mode or "").strip().lower()
     if mode not in TERMINAL_APPROVAL_MODES:mode="ask"
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         ext["ai_terminal_approval"]=mode
         d["extensions"]=ext

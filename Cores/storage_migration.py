@@ -115,7 +115,11 @@ def _update_security(values=None, drop=()):
         for k in drop:
             cur.pop(k, None)
         d["security"] = cur
-    if not _sl.update_json(_settings_path(), mutate):
+    try:
+        saved = _sl.update_json(_settings_path(), mutate)
+    except _sl.SettingsUnreadable as error:
+        raise MigrationError(str(error))
+    if not saved:
         raise MigrationError("Could not write settings.json.")
 
 

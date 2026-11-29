@@ -6,6 +6,7 @@ from Cores import note_targets as _note_targets
 from Cores import note_order as _note_order
 RETENTION_DAYS=30
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
+from Cores import settings_lock as _settings_file
 from Cores import doc_store as _doc_store
 TYPE_NOTE="note"
 TYPE_COMMAND="command"
@@ -22,7 +23,7 @@ def _iso(dt):return dt.astimezone(timezone.utc).isoformat()
 def now_text():return _iso(_utc_now())
 def _settings_path():return os.path.join(common_db.data_dir(),"settings.json")
 def get_retention_days():
-    d=_read_json(_settings_path(),{})
+    d=_settings_file.read_settings(_settings_path())
     rb=d.get("recycle_bin",{}) if isinstance(d,dict) else {}
     try:days=int(rb.get("retention_days",RETENTION_DAYS))
     except Exception:days=RETENTION_DAYS
@@ -31,10 +32,9 @@ def set_retention_days(days):
     try:days=max(1,min(365,int(days)))
     except Exception:raise ValueError("Retention days must be a whole number.")
     with _settings_lock:
-        d=_read_json(_settings_path(),{})
-        if not isinstance(d,dict):d={}
+        d=_settings_file.load_settings(_settings_path())
         d["recycle_bin"]={"retention_days":days}
-        _write_json(_settings_path(),d)
+        _settings_file.save_settings(_settings_path(),d)
     return days
 def expires_text(days=None):
     d=days if days is not None else get_retention_days()

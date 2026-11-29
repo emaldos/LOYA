@@ -58,14 +58,14 @@ class _ExplodingWindow:
 class WindowGeometryCacheTests(unittest.TestCase):
     def setUp(self):
         self.written={}
-        self._read=api.read_settings
+        self._read=api.read_settings;self._load=api.load_settings
         self._write=api.write_settings
-        api.read_settings=lambda:{}
+        api.read_settings=api.load_settings=lambda:{}
         api.write_settings=lambda d:self.written.update(d)
         self.window=api.WindowAPI()
         self.window._geo=(10,20,800,600)
     def tearDown(self):
-        api.read_settings=self._read
+        api.read_settings=self._read;api.load_settings=self._load
         api.write_settings=self._write
     def test_moving_updates_the_position_and_keeps_the_size(self):
         self.window._on_moved(300,150)

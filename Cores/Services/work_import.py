@@ -1099,8 +1099,7 @@ def _import_files(src, res, clash):
 
 def _merged_settings(src):
     from Cores.Services import settings_service as _ss
-    live = _ss._read_settings()
-    live = live if isinstance(live, dict) else {}
+    live = _ss._load_settings()
     port = _portable_settings(src.settings)
 
     def merge(dst, inc):
@@ -1161,8 +1160,7 @@ def _import_quick_run(src, res, mode):
     from Cores import settings_lock as _slock
     from Cores.Services import settings_service as _ss
     with _slock.SETTINGS_LOCK:
-        live = _ss._read_settings()
-        live = live if isinstance(live, dict) else {}
+        live = _ss._load_settings()
         mw = live.get("mini_window") if isinstance(live.get("mini_window"), dict) else {}
         cur = [str(x) for x in (mw.get("favorites") or []) if str(x).strip()] if isinstance(mw.get("favorites"), list) else []
         if mode == "replace":

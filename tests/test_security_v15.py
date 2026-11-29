@@ -151,7 +151,7 @@ class RunnerStampTests(unittest.TestCase):
         self.assertIsNone(terminal.process_started_at(0))
 class PrivilegeWarningTests(unittest.TestCase):
     def quiet_health_check(self,after_security=False):
-        stubs={"_ensure_dir":mock.DEFAULT,"_load_json_checked":mock.DEFAULT,"_ensure_targets_file":mock.DEFAULT,"_ensure_version_info":mock.DEFAULT,"_normalize_update_state":mock.DEFAULT,"_check_update_runtime_state":mock.DEFAULT,"_check_database":mock.DEFAULT,"_write_json":mock.DEFAULT}
+        stubs={"_ensure_dir":mock.DEFAULT,"_load_json_checked":mock.DEFAULT,"_load_settings_checked":mock.DEFAULT,"_ensure_targets_file":mock.DEFAULT,"_ensure_version_info":mock.DEFAULT,"_normalize_update_state":mock.DEFAULT,"_check_update_runtime_state":mock.DEFAULT,"_check_database":mock.DEFAULT,"_write_json":mock.DEFAULT}
         with mock.patch.multiple(health_check,**stubs) as patched:
             patched["_load_json_checked"].return_value={}
             patched["_ensure_version_info"].return_value="1.0.4"

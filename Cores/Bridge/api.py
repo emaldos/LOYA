@@ -37,13 +37,8 @@ MINI_COLLAPSED_H=60
 _windows={}
 def _root(*p):return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p))
 def _settings_path():return _health_check.settings_path()
-def read_settings():
-    try:
-        with open(_settings_path(),"r",encoding="utf-8") as f:
-            d=json.load(f)
-        return d if isinstance(d,dict) else {}
-    except Exception:
-        return {}
+def read_settings():return _settings_lock.read_settings(_settings_path())
+def load_settings():return _settings_lock.load_settings(_settings_path())
 def write_settings(d):
     # Through the shared lock and a unique temp file, so a parallel writer (theme, terminal, Mini, security) can't interleave.
     with _settings_lock.SETTINGS_LOCK:_settings_lock.write_json(_settings_path(),d)
@@ -132,7 +127,8 @@ def _remember_dialog_dir(path):
     d=os.path.abspath(path)
     if not os.path.isdir(d):return
     with _settings_lock.SETTINGS_LOCK:
-        s=read_settings()
+        try:s=load_settings()
+        except _settings_lock.SettingsUnreadable:return
         if s.get("last_dialog_dir")==d:return
         s["last_dialog_dir"]=d
         write_settings(s)
@@ -206,7 +202,7 @@ def save_window_geometry(window,maximized,normal_geometry=None,current_geometry=
             x,y,w,h=int(window.x),int(window.y),int(window.width),int(window.height)
         geo={"x":int(x),"y":int(y),"w":int(w),"h":int(h),"maximized":bool(maximized)}
         with _settings_lock.SETTINGS_LOCK:
-            d=read_settings();d["window"]=geo
+            d=load_settings();d["window"]=geo
             write_settings(d)
     except Exception:pass
 class BridgeModule:
@@ -1055,7 +1051,7 @@ class MiniWindowAPI(BridgeModule):
         except Exception:self._collapsed=val
         cfg={"collapsed":val}
         if self._size:cfg.update({"w":int(self._size[0]),"h":int(self._size[1])})
-        _quick_svc._save_mini_settings(cfg)
+        self._remember(cfg)
         return val
     def set_on_top(self,val):
         on_top=bool(val)
@@ -1075,8 +1071,11 @@ class MiniWindowAPI(BridgeModule):
                 except Exception:pass
             if not done:self._window.on_top=on_top
         except Exception:pass
-        _quick_svc._save_mini_settings({"always_on_top":on_top})
+        self._remember({"always_on_top":on_top})
         return on_top
+    def _remember(self,cfg):
+        try:_quick_svc._save_mini_settings(cfg)
+        except _settings_lock.SettingsUnreadable:pass
     def _run_in_main(self,script):
         main=_windows.get("main")
         if main is None:return False

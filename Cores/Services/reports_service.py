@@ -470,7 +470,8 @@ def purge_orphan_assets(dbp=None,grace_seconds=86400):
                     for (text,) in cur.execute(f"SELECT {col} FROM {table} WHERE {col} IS NOT NULL AND {col}<>''"):
                         if isinstance(text,str):used.update(_ASSET_TOKEN_RX.findall(text))
                 except Exception:continue
-            try:used.update(_ASSET_TOKEN_RX.findall(_dump(_stored_defaults())))
+            try:used.update(_ASSET_TOKEN_RX.findall(_dump(_section_of(_settings_lock.load_settings(_settings_path())))))
+            except _settings_lock.SettingsUnreadable:return 0
             except Exception:pass
             dead=[u for u in cand if u not in used]
             for u in dead:cur.execute("DELETE FROM ReportAssets WHERE uid=?",(u,))
@@ -487,10 +488,10 @@ _DEFAULTS={"default_format":"pdf","page_size":"A4","include_appendices":True,"in
 _FORMATS=("pdf","docx","html","markdown","json","csv","xlsx","sarif")
 _LIBRARY_SEED_VERSION=1
 def _settings_path():return os.path.join(common_db.data_dir(),"settings.json")
-def _stored_defaults():
-    d=_settings_lock.read_json(_settings_path(),{})
-    r=d.get("reports",{}) if isinstance(d,dict) else {}
+def _section_of(d):
+    r=d.get("reports",{})
     return r if isinstance(r,dict) else {}
+def _stored_defaults():return _section_of(_settings_lock.read_settings(_settings_path()))
 def _norm_branding(src,base=None):
     out=dict(base or _BRANDING_DEFAULT)
     if not isinstance(src,dict):return out
@@ -1859,7 +1860,8 @@ def _lib_dict(r):
 def _lib_data(f):return _dump({k:f[k] for k in _LIB_DATA_KEYS})
 def _ensure_library(cur):
     """Seed the built-in entries once per data folder. The marker lives in settings.json; entries the user deleted are not brought back."""
-    try:seeded=int(_stored_defaults().get("library_seed",0) or 0)
+    try:seeded=int(_section_of(_settings_lock.known_settings(_settings_path())).get("library_seed",0) or 0)
+    except _settings_lock.SettingsUnreadable:return
     except (TypeError,ValueError):seeded=0
     if seeded>=_LIBRARY_SEED_VERSION:return
     now=_now()
@@ -1870,7 +1872,8 @@ def _ensure_library(cur):
         r=d.get("reports") if isinstance(d.get("reports"),dict) else {}
         r["library_seed"]=_LIBRARY_SEED_VERSION
         d["reports"]=r
-    _settings_lock.update_json(_settings_path(),mark)
+    try:_settings_lock.update_json(_settings_path(),mark)
+    except _settings_lock.SettingsUnreadable:pass
 def library_list():
     with _db() as con:
         cur=con.cursor()

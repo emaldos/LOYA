@@ -690,8 +690,7 @@ def discard_staged_update():
 def _settings_path():
     return os.path.join(str(_helpers.root_dir()),"Data","settings.json")
 def _read_settings():
-    d=_settings_lock.read_json(_settings_path(),{})
-    return d if isinstance(d,dict) else {}
+    return _settings_lock.read_settings(_settings_path())
 def _norm(s):return (str(s) if s is not None else "").strip()
 def _to_int(v,default):
     try:return int(str(v).strip())
@@ -729,7 +728,8 @@ def save_update_settings(cfg):
 def sync_update_settings_from_state(state=None):
     st=state if isinstance(state,dict) else {}
     if st.get("last_checked"):
-        save_update_settings({"last_checked":_norm(st.get("last_checked",""))})
+        try:save_update_settings({"last_checked":_norm(st.get("last_checked",""))})
+        except _settings_lock.SettingsUnreadable:pass
     return get_update_settings()
 # ---------- launch notification ----------
 def _parse_ts(ts):
