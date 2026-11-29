@@ -45,6 +45,11 @@ class NotesEditorPrefsTest(unittest.TestCase):
     def test_bubble_switch_only_true_turns_it_off(self):
         self.assertIs(ns.set_editor_pref("editor_bubble_off",True)["editor_bubble_off"],True)
         for v in ("true",1,"yes",[1]):self.assertIs(ns.set_editor_pref("editor_bubble_off",v)["editor_bubble_off"],False)
+    def test_expanded_toolbar_is_remembered(self):
+        self.assertIs(ns.editor_prefs()["editor_toolbar_more"],False)
+        self.assertIs(ns.set_editor_pref("editor_toolbar_more",True)["editor_toolbar_more"],True)
+        self.assertIs(self._stored()["note"]["editor_toolbar_more"],True)
+        for v in ("true",1,None):self.assertIs(ns.set_editor_pref("editor_toolbar_more",v)["editor_toolbar_more"],False)
     def test_unknown_pref_is_refused(self):
         with self.assertRaises(ValueError):ns.set_editor_pref("toolbar_extra",["x"])
     def test_new_tool_markup_survives_the_note_sanitiser(self):

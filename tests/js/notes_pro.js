@@ -256,7 +256,7 @@ const insBlock=proJs.slice(proJs.indexOf("function notesProInsertBlock("),proJs.
 check("an inserted block (finding, table, callout) is scrolled into view",/node\.scrollIntoView\(/.test(insBlock))
 const zOf=(src,sel)=>{const m=src.match(new RegExp("(^|\\})"+sel.replace(/\./g,"\\.")+"\\{[^}]*z-index:(\\d+)","m"));return m?+m[2]:NaN}
 const edCss=fs.readFileSync(path.join(ROOT,"UI","css","pages","notes_editor.css"),"utf8"),compCss=fs.readFileSync(path.join(ROOT,"UI","css","components.css"),"utf8")
-check("the code-block Copy chip stays under popovers and menus",[zOf(css,".notes-popover"),zOf(edCss,".notes-ed-menu"),zOf(edCss,".notes-ed-bubble"),zOf(edCss,".notes-ed-more"),zOf(compCss,".app-context-menu")].every((z)=>zOf(css,".notes-pro-chip")<z),String(zOf(css,".notes-pro-chip")))
+check("the code-block Copy chip stays under popovers and menus",[zOf(css,".notes-popover"),zOf(edCss,".notes-ed-menu"),zOf(edCss,".notes-ed-bubble"),zOf(compCss,".app-context-menu")].every((z)=>zOf(css,".notes-pro-chip")<z),String(zOf(css,".notes-pro-chip")))
 check("viewer wraps long unbroken tokens (JWT, hashes) instead of scrolling sideways",/(^|\})\.note-body\{[^}]*overflow-wrap:(break-word|anywhere)/m.test(css))
 check("notes page is a column so the draft banner does not push the layout off the page",/\.page\[data-page="notes"\]\.active\{display:flex;flex-direction:column\}/.test(css)&&/\.page\[data-page="notes"\]>\.notes-layout\{flex:1 1 0;min-height:0/.test(css))
 check("viewer header wraps its actions when narrow (AI panel docked)",/\.notes-viewer-head\{[^}]*flex-wrap:wrap/.test(css)&&/\.notes-viewer-head-actions\{[^}]*flex-wrap:wrap/.test(css))

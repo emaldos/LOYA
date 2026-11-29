@@ -1,20 +1,20 @@
 // Note editor options (DOM side): the main toolbar, the More panel with pin / unpin, the selection bubble, the right-click menu with submenus and the pentest tool panels.
 // Every surface is drawn from the one registry in notes_editor_core.js (NotesEd.COMMANDS); what a command does lives in NOTES_ED_RUN below, keyed by the same id, so the surfaces cannot drift apart.
 // Nothing here is saved with a note: the bubble, the menus and the panels live outside the contenteditable body.
-let notesEdState={bars:[],customise:false,mouseDown:false,bubbleTimer:null,refreshRaf:0,anchor:null,menu:null,docWired:false,moreBar:null,pinsKey:""}
+let notesEdState={bars:[],moreCount:0,mouseDown:false,bubbleTimer:null,refreshRaf:0,anchor:null,menu:null,docWired:false,pinsKey:""}
 // ---------------------------------------------------------------- mounting
 // The editor works on the active host (notes.js: notesHost / notesEditorBody()). A host gets the whole set by 1) having its body wired - notesProWireBody() does that for every host - and
 // 2) optionally mounting a registry toolbar into any element with notesEdMountToolbar(el,{host}). Bubble, right-click menu and shortcuts need no toolbar at all.
 // A host can switch commands off with features: {"pt.terminal":false} for one command, {"group:pentest":false} for a group, {noteLinks:false} for links to notes.
 function notesEdMountToolbar(el,opts){
 if(!el||notesEdState.bars.some((b)=>b.el===el))return
-const bar={el,host:(opts&&opts.host)||null,width:0,overflow:[]}
+const bar={el,host:(opts&&opts.host)||null,width:0,overflow:[],more:null,customise:false}
 notesEdState.bars.push(bar)
 el.classList.add("notes-ed-toolbar")
 el.setAttribute("role","toolbar")
 el.setAttribute("aria-label","Editor tools")
 el.addEventListener("mousedown",notesEdKeepSelection)
-el.addEventListener("click",(e)=>notesEdToolClick(e,"bar"))
+el.addEventListener("click",(e)=>notesEdToolClick(e,"bar",bar))
 el.addEventListener("change",notesEdSizeChange)
 el.addEventListener("keydown",(e)=>notesEdRovingKeys(e,el))
 if(typeof ResizeObserver!=="undefined"){
@@ -22,12 +22,14 @@ bar.observer=new ResizeObserver(()=>{const w=el.clientWidth;if(w&&w!==bar.width)
 bar.observer.observe(el)
 }
 notesEdRenderBar(bar)
+notesEdMoreSync()
 }
 function notesEdUnmountToolbar(el){
 const i=notesEdState.bars.findIndex((b)=>b.el===el)
 if(i<0)return
 const bar=notesEdState.bars[i]
 if(bar.observer)bar.observer.disconnect()
+notesEdMoreSet(bar,false)
 notesEdState.bars.splice(i,1)
 }
 function notesEdWireBody(body){
@@ -46,7 +48,7 @@ notesEdState.docWired=true
 document.addEventListener("mouseup",()=>{notesEdState.mouseDown=false})
 document.addEventListener("selectionchange",()=>{notesEdRefreshSoon();if(!notesEdState.mouseDown)notesEdBubbleSoon(90)})
 document.addEventListener("keydown",notesEdDocKeydown,true)
-window.addEventListener("resize",()=>{notesEdBubbleHide();notesEdMenuClose();notesEdMoreClose()})
+window.addEventListener("resize",()=>{notesEdBubbleHide();notesEdMenuClose()})
 }
 function notesEdBody(){return notesEditorBody()}
 function notesEdHost(){return typeof notesHost!=="undefined"?notesHost:null}
@@ -125,12 +127,13 @@ let block=el
 while(block&&block!==body&&block.parentNode!==body)block=block.parentNode
 if(!block||block===body||block.nodeType!==1)block=null
 const finding=callout&&/^(finding|vuln)$/.test(callout.dataset.callout||"")?callout:null
-return {range,hasSel,text:hasSel?notesEdRangeText(range):"",el,card,fig,pre,code:pre,cell,table:cell,link:at("a"),secret,callout,finding,block,fmt:!card&&!fig&&!pre}
+const heading=el?notesProFoldHeadFor(body,el):null
+return {range,hasSel,text:hasSel?notesEdRangeText(range):"",el,card,fig,pre,code:pre,cell,table:cell,link:at("a"),secret,callout,finding,heading,block,fmt:!card&&!fig&&!pre}
 }
 function notesEdEnabled(cmd,ctx){return NotesEd.enabledFor(cmd,ctx)}
 function notesEdWhyDisabled(cmd,ctx){
 const n=(cmd.needs||[]).find((k)=>k==="sel"?!ctx.hasSel:!ctx[k])
-return {sel:"Select some text first",fmt:"Not available inside a code block or a command card",block:"Click inside a block first",table:"Click inside a table first",finding:"Click inside a finding or vulnerability callout first",secret:"Click a masked secret first"}[n]||"Not available here"
+return {sel:"Select some text first",fmt:"Not available inside a code block or a command card",block:"Click inside a block first",table:"Click inside a table first",finding:"Click inside a finding or vulnerability callout first",heading:"Click in a heading, or in the text under one, first",secret:"Click a masked secret first"}[n]||"Not available here"
 }
 function notesEdFocus(){
 const body=notesEdBody()
@@ -164,7 +167,8 @@ const legacy={"ins.cmd":"notesInsertCmd","callout.credential":"notesInsertCallou
 return (legacy&&notesHostEl(legacy))||notesHostWrap()
 }
 const btn=id?bar.el.querySelector('[data-ed="'+id+'"]:not(.notes-ed-overflowed)'):null
-return btn||bar.el.querySelector(".notes-ed-more-btn")||bar.el
+const tile=id&&bar.more?bar.more.querySelector('[data-ed="'+id+'"]'):null
+return btn||tile||bar.el.querySelector(".notes-ed-more-btn")||bar.el
 }
 function notesEdRun(id,opts){
 const o=opts||{}
@@ -333,13 +337,15 @@ function notesEdDuplicateBlock(block){
 const clone=block.cloneNode(true)
 clone.querySelectorAll("[id]").forEach((n)=>n.removeAttribute("id"))
 clone.classList.remove("note-block-hover","note-block-dragging")
+notesProFoldUnhide(clone)
+;[clone].concat(Array.from(clone.querySelectorAll("[data-collapsed]"))).forEach((n)=>n.removeAttribute("data-collapsed"))
 const cards=clone.matches(".cmd-card-embed")?[clone]:Array.from(clone.querySelectorAll(".cmd-card-embed"))
 let out=clone
 cards.forEach((c)=>{
 const data=notesState.cmdCards[c.dataset.cid]
 if(!data){if(c===clone)out=null;else c.remove();return}
 const cid=notesGenCid()
-notesState.cmdCards[cid]=Object.assign({},data)
+notesState.cmdCards[cid]=notesCmdWithinTagLimit(Object.assign({},data))
 const fresh=notesRenderCmdCardEmbed(cid,notesState.cmdCards[cid])
 if(c===clone)out=fresh;else c.replaceWith(fresh)
 })
@@ -365,6 +371,7 @@ function notesEdToTerminal(ctx){
 const text=ctx.text.trim()
 if(!text)return
 if(typeof termInsertAtCursor!=="function"){showToast("The terminal is not available here","error");return}
+notesFocusLeave(false)
 if(!termState.open)termOpenPanel()
 const go=()=>{try{termInsertAtCursor(text);showToast("On the terminal input line - press Enter there to run it")}catch(e){showToast("The terminal is not ready yet","error")}}
 setTimeout(go,termState.tabs&&termState.tabs.length?0:350)
@@ -456,6 +463,8 @@ const NOTES_ED_RUN={
 "view.redo":()=>notesUndoRedo(),
 "view.find":()=>notesFindOpen(),
 "view.outline":()=>notesProToggleOutline(),
+"view.fold":(ctx)=>notesProToggleCollapse(ctx.heading),
+"view.unfold":()=>{const n=notesProFoldOpen(notesEdBody());showToast(n?"All sections are open":"No section is folded")},
 "view.pairs":()=>{const off=!(notesEdPrefs().auto_pairs_off===true);notesEdSetPref("auto_pairs_off",off);showToast(off?"Auto-close brackets is off":"Auto-close brackets is on")},
 "view.bubble":()=>{const off=!(notesEdPrefs().editor_bubble_off===true);notesEdSetPref("editor_bubble_off",off);showToast(off?"Selection toolbar is off":"Selection toolbar is on")},
 "view.remoteImages":()=>{const on=!(notesEdPrefs().block_remote_images!==false);notesEdSetPref("block_remote_images",on);showToast(on?"Remote images are blocked until clicked":"Remote images load automatically")},
@@ -492,6 +501,7 @@ const NOTES_ED_ACTIVE={
 "style.quote":(ctx)=>notesEdStyleOf(ctx).tag==="blockquote",
 "pt.secret":(ctx)=>!!ctx.secret&&!ctx.hasSel,
 "view.outline":()=>notesProOutlineOpen(),
+"view.fold":(ctx)=>!!ctx.heading&&ctx.heading.hasAttribute("data-collapsed"),
 "view.pairs":()=>!(notesEdPrefs().auto_pairs_off===true),
 "view.bubble":()=>!(notesEdPrefs().editor_bubble_off===true),
 "view.remoteImages":()=>notesEdPrefs().block_remote_images!==false
@@ -537,17 +547,16 @@ function notesEdKeepSelection(e){
 if(e.target.closest("input,textarea,select"))return
 e.preventDefault()
 }
-function notesEdToolClick(e,where){
+function notesEdToolClick(e,where,bar){
 const el=e.target.closest("[data-ed]")
 if(!el||el.disabled||e.target.closest("input"))return
 const id=el.dataset.ed
 const actEl=e.target.closest("[data-act]")
 const act=actEl&&el.contains(actEl)?actEl.dataset.act:""
-if(where==="more"&&notesEdState.customise){notesEdTogglePin(id);return}
+if(where==="more"&&bar.customise){notesEdTogglePin(id);return}
 if(el.matches("div")&&!act)return
 if(act&&actEl.disabled)return
-let anchor=notesEdRectAnchor(el)
-if(where==="more"){anchor=null;notesEdMoreClose()}
+const anchor=notesEdRectAnchor(el)
 if(id==="fmt.size"){if(act==="minus")notesEdRun("fmt.sizeDown",{source:where});else if(act==="plus")notesEdRun("fmt.sizeUp",{source:where});return}
 notesEdRun(id,{anchor,source:where,pick:where!=="bar"||act==="arrow"})
 }
@@ -575,9 +584,10 @@ items[next].focus()
 function notesEdRenderBar(bar){
 const tb=bar.el
 const parts=NotesEd.barItems(notesEdPins().filter(notesEdAllowedFor(bar))).map((it)=>it.sep?'<span class="notes-toolbar-sep"></span>':notesEdToolHtml(it.id,"bar"))
-parts.push('<button type="button" class="notes-tb-btn notes-ed-more-btn" title="More tools, and customise the toolbar" aria-label="More tools" aria-haspopup="true" aria-expanded="false"><i class="icon icon-dots"></i><span>More</span></button>')
+parts.push('<button type="button" class="notes-tb-btn notes-ed-more-btn" title="Show every tool, and customise the toolbar" aria-label="More tools" aria-expanded="false"><i class="icon icon-dots"></i><span>More</span></button>')
 tb.innerHTML=parts.join("")
 tb.querySelector(".notes-ed-more-btn").addEventListener("click",(e)=>{e.stopPropagation();notesEdMoreToggle(bar)})
+notesEdMoreButton(bar)
 notesEdFit(bar)
 }
 function notesEdAllowedFor(bar){
@@ -588,7 +598,6 @@ function notesEdRenderToolbar(){
 notesEdState.bars.forEach(notesEdRenderBar)
 notesEdRefresh()
 }
-// Tools that do not fit the editor's width are hidden here and listed first in the More panel.
 function notesEdFit(bar){
 const tb=bar.el
 const more=tb.querySelector(".notes-ed-more-btn")
@@ -598,6 +607,7 @@ kids.forEach((k)=>k.classList.remove("notes-ed-overflowed"))
 const cs=getComputedStyle(tb)
 const gap=parseFloat(cs.columnGap)||0
 const avail=tb.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0)
+const before=bar.overflow.join()
 bar.width=tb.clientWidth
 bar.overflow=[]
 if(avail<=0)return
@@ -606,6 +616,7 @@ let n=NotesEd.fitCount(widths,avail,gap,more.offsetWidth)
 while(n>0&&kids[n-1].classList.contains("notes-toolbar-sep"))n--
 kids.slice(n).forEach((k)=>{k.classList.add("notes-ed-overflowed");if(k.dataset.ed)bar.overflow.push(k.dataset.ed)})
 more.classList.toggle("has-overflow",bar.overflow.length>0)
+if(bar.more&&bar.overflow.join()!==before)notesEdMoreRender(bar)
 }
 function notesEdRefreshSoon(){
 if(notesEdState.refreshRaf)return
@@ -620,12 +631,12 @@ const live=sel&&sel.rangeCount&&body.contains(sel.getRangeAt(0).startContainer)
 if(!live&&document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#notesPopover"))return
 const ctx=notesEdContext()
 const bar=notesEdBar()
-const roots=[bar&&bar.el,document.getElementById("notesEdMore"),document.getElementById("notesEdBubble")].filter(Boolean)
+const roots=[bar&&bar.el,bar&&bar.more,document.getElementById("notesEdBubble")].filter(Boolean)
 roots.forEach((root)=>{
 root.querySelectorAll("[data-ed]").forEach((el)=>{
 const c=NotesEd.get(el.dataset.ed)
 if(!c)return
-const on=notesEdState.customise&&root.id==="notesEdMore"?true:notesEdEnabled(c,ctx)
+const on=bar&&root===bar.more&&bar.customise?true:notesEdEnabled(c,ctx)
 if(root.id==="notesEdBubble")el.classList.toggle("hidden",!notesEdAllowed(c.id))
 if(el.tagName==="BUTTON")el.disabled=!on
 else el.querySelectorAll("button,input").forEach((b)=>{b.disabled=!on})
@@ -647,59 +658,75 @@ const cur=notesEdStyleOf(ctx).tag
 const row=(id,tag,cls)=>({cmd:id,cls,active:cur===tag})
 notesEdMenuOpen([row("style.p","p","notes-ed-st-p"),row("style.h1","h1","notes-ed-st-h1"),row("style.h2","h2","notes-ed-st-h2"),row("style.h3","h3","notes-ed-st-h3"),row("style.quote","blockquote","notes-ed-st-quote"),{cmd:"ins.code",label:"Code block",cls:"notes-ed-st-code",active:cur==="pre",opts:{convert:true}}],r.left,r.bottom+4,{ctx})
 }
-// ---------------------------------------------------------------- More panel and customise
-function notesEdMoreClose(){
-const p=document.getElementById("notesEdMore")
-if(p)p.remove()
-document.removeEventListener("mousedown",notesEdMoreOutside,true)
-document.querySelectorAll(".notes-ed-more-btn").forEach((btn)=>{btn.classList.remove("active");btn.setAttribute("aria-expanded","false")})
-notesEdState.customise=false
-notesEdState.moreBar=null
+function notesEdMoreRemembered(bar){return !bar.host&&notesEdPrefs().editor_toolbar_more===true}
+function notesEdMoreButton(bar){
+const btn=bar.el.querySelector(".notes-ed-more-btn")
+if(!btn)return
+const open=!!bar.more
+btn.classList.toggle("active",open)
+btn.setAttribute("aria-expanded",open?"true":"false")
+btn.title=open?"Show fewer tools":"Show every tool, and customise the toolbar"
+btn.setAttribute("aria-label",open?"Fewer tools":"More tools")
+btn.querySelector("span").textContent=open?"Less":"More"
+if(open)btn.setAttribute("aria-controls",bar.more.id);else btn.removeAttribute("aria-controls")
+bar.el.classList.toggle("more-open",open)
 }
-function notesEdMoreOutside(e){
-const p=document.getElementById("notesEdMore")
-if(p&&!p.contains(e.target)&&!e.target.closest(".notes-ed-more-btn"))notesEdMoreClose()
+function notesEdMoreSet(bar,open){
+if(open===!!bar.more)return
+if(!open){
+bar.more.remove()
+bar.more=null
+bar.customise=false
+notesEdMoreButton(bar)
+return
 }
-function notesEdMoreToggle(bar){
-if(document.getElementById("notesEdMore")){notesEdMoreClose();return}
-notesEdMenuClose();notesEdBubbleHide();notesClosePopover()
-notesEdState.moreBar=bar||notesEdBar()
-if(!notesEdState.moreBar)return
 const p=document.createElement("div")
-p.id="notesEdMore"
+p.id="notesEdMore"+(++notesEdState.moreCount)
 p.className="notes-ed-more"
-p.setAttribute("role","dialog")
+p.setAttribute("role","group")
 p.setAttribute("aria-label","More editor tools")
 p.addEventListener("mousedown",notesEdKeepSelection)
 p.addEventListener("click",(e)=>{
-if(e.target.closest("#notesEdCustomise")){notesEdState.customise=!notesEdState.customise;notesEdMoreRender();return}
-if(e.target.closest("#notesEdResetBar")){notesEdSavePins(NotesEd.defaultMain());return}
-notesEdToolClick(e,"more")
+if(e.target.closest(".notes-ed-customise")){bar.customise=!bar.customise;notesEdMoreRender(bar);return}
+if(e.target.closest(".notes-ed-reset")){notesEdSavePins(NotesEd.defaultMain());return}
+notesEdToolClick(e,"more",bar)
 })
 p.addEventListener("change",notesEdSizeChange)
-p.addEventListener("keydown",(e)=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();notesEdMoreClose();notesEdFocus()}})
-document.body.appendChild(p)
-const btn=notesEdState.moreBar.el.querySelector(".notes-ed-more-btn")
-btn.classList.add("active");btn.setAttribute("aria-expanded","true")
-notesEdMoreRender()
-setTimeout(()=>document.addEventListener("mousedown",notesEdMoreOutside,true),0)
+p.addEventListener("keydown",(e)=>{
+if(e.key==="Escape"&&bar.customise){e.preventDefault();e.stopPropagation();bar.customise=false;notesEdMoreRender(bar);return}
+notesEdRovingKeys(e,p)
+})
+bar.more=p
+const frame=bar.el.closest(".notes-ed-topbar")
+if(frame)frame.appendChild(p);else bar.el.after(p)
+notesEdMoreButton(bar)
+notesEdMoreRender(bar)
 }
-function notesEdMoreRender(){
-const p=document.getElementById("notesEdMore")
-const bar=notesEdState.moreBar
-if(!p||!bar)return
+function notesEdMoreToggle(bar){
+notesEdMenuClose();notesEdBubbleHide();notesClosePopover()
+notesEdMoreSet(bar,!bar.more)
+if(!bar.host)notesEdSetPref("editor_toolbar_more",!!bar.more)
+notesEdRefreshSoon()
+}
+function notesEdMoreSync(){notesEdState.bars.forEach((bar)=>{if(!bar.host)notesEdMoreSet(bar,notesEdMoreRemembered(bar))})}
+function notesEdMoreRender(bar){
+const p=bar.more
+if(!p)return
 const allowed=notesEdAllowedFor(bar)
-const custom=notesEdState.customise
+const custom=!!bar.customise
 const pins=notesEdPins()
 const scroll=p.querySelector(".notes-ed-more-body")
 const keep=scroll?scroll.scrollTop:0
-let h=`<div class="notes-ed-more-head"><span class="notes-ed-more-title">${custom?"Customise the toolbar":"More tools"}</span>${custom?'<button type="button" class="notes-ed-more-act" id="notesEdResetBar">Reset to default</button>':""}<button type="button" class="notes-ed-more-act${custom?" active":""}" id="notesEdCustomise" aria-pressed="${custom?"true":"false"}"><i class="icon icon-${custom?"check":"sliders"}"></i><span>${custom?"Done":"Customise"}</span></button></div>`
-if(custom)h+='<p class="notes-ed-more-hint">Click a tool to pin it to the toolbar or take it off. Pinned tools are marked. When the editor is narrow, the last tools move in here on their own.</p>'
+const active=document.activeElement
+const focus=active&&p.contains(active)?(active.classList.contains("notes-ed-customise")?".notes-ed-customise":active.dataset.ed?`[data-ed="${active.dataset.ed}"]`:".notes-ed-customise"):""
+let h=`<div class="notes-ed-more-head"><span class="notes-ed-more-title">${custom?"Customise the toolbar":"More tools"}</span>${custom?'<button type="button" class="notes-ed-more-act notes-ed-reset">Reset to default</button>':""}<button type="button" class="notes-ed-more-act notes-ed-customise${custom?" active":""}" aria-pressed="${custom?"true":"false"}"><i class="icon icon-${custom?"check":"sliders"}"></i><span>${custom?"Done":"Customise"}</span></button></div>`
+if(custom)h+='<p class="notes-ed-more-hint">Click a tool to pin it to the first row or take it off. Pinned tools are marked. When the editor is narrow, the last tools move down here on their own.</p>'
 h+='<div class="notes-ed-more-body">'
 NotesEd.moreSections(pins,bar.overflow,custom).forEach((s)=>{
 s.items=s.items.filter(allowed)
 if(!s.items.length)return
-h+=`<div class="notes-ed-more-sec" data-sec="${s.id}"><div class="notes-ed-more-label">${notesEscapeHtml(s.label)}</div><div class="notes-ed-more-grid">`
+const label=p.id+"-"+s.id
+h+=`<div class="notes-ed-more-sec" data-sec="${s.id}" role="group" aria-labelledby="${label}"><div class="notes-ed-more-label" id="${label}">${notesEscapeHtml(s.label)}</div><div class="notes-ed-more-grid">`
 s.items.forEach((id)=>{
 if(custom){
 const c=NotesEd.get(id)
@@ -710,21 +737,19 @@ h+=`<button type="button" class="notes-ed-tile notes-ed-tile-pin${on?" pinned":"
 h+="</div></div>"
 })
 h+="</div>"
+p.classList.toggle("customising",custom)
 p.innerHTML=h
-const btn=bar.el.querySelector(".notes-ed-more-btn").getBoundingClientRect()
-const w=p.offsetWidth
-p.style.left=Math.round(Math.max(8,Math.min(btn.right-w,window.innerWidth-w-8)))+"px"
-p.style.top=Math.round(btn.bottom+8)+"px"
-p.style.maxHeight=Math.max(180,window.innerHeight-btn.bottom-20)+"px"
 const body=p.querySelector(".notes-ed-more-body")
 if(body)body.scrollTop=keep
+const again=focus?p.querySelector(focus):null
+if(again)again.focus()
 notesEdRefresh()
 }
 function notesEdSavePins(pins){
 const next=NotesEd.normPins(pins)
 notesEdSetPref("toolbar_main",next)
 notesEdRenderToolbar()
-notesEdMoreRender()
+notesEdState.bars.forEach(notesEdMoreRender)
 }
 function notesEdTogglePin(id){notesEdSavePins(NotesEd.togglePin(notesEdPins(),id))}
 // ---------------------------------------------------------------- selection bubble
@@ -772,7 +797,7 @@ function notesEdBubbleUpdate(){
 const body=notesEdBody()
 if(!body)return
 const sel=window.getSelection()
-const ok=notesHostOpen()&&notesEdPrefs().editor_bubble_off!==true&&!notesEdState.mouseDown&&sel&&sel.rangeCount&&!sel.isCollapsed&&body.contains(sel.getRangeAt(0).commonAncestorContainer)&&document.activeElement===body&&!notesEdState.menu&&!document.getElementById("notesPopover")&&!document.getElementById("notesEdMore")&&!document.getElementById("notesSlashMenu")&&!(typeof notesDrawIsOpen==="function"&&notesDrawIsOpen())
+const ok=notesHostOpen()&&notesEdPrefs().editor_bubble_off!==true&&!notesEdState.mouseDown&&sel&&sel.rangeCount&&!sel.isCollapsed&&body.contains(sel.getRangeAt(0).commonAncestorContainer)&&document.activeElement===body&&!notesEdState.menu&&!document.getElementById("notesPopover")&&!document.getElementById("notesSlashMenu")&&!(typeof notesDrawIsOpen==="function"&&notesDrawIsOpen())
 if(!ok||!sel.toString().trim()){if(!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#notesEdBubble")))notesEdBubbleHide();return}
 const range=sel.getRangeAt(0)
 const rects=Array.from(range.getClientRects()).filter((r)=>r.width>0&&r.height>0)
@@ -1038,7 +1063,6 @@ if(!rect||(!rect.width&&!rect.height&&!rect.top)){const el=r?(r.startContainer.n
 x=rect.left+Math.min(rect.width,24);y=rect.bottom+4;target=null
 }
 notesClosePopover()
-notesEdMoreClose()
 const ctx=notesEdContext(target)
 const extra=[]
 const h=notesEdHost()
@@ -1077,7 +1101,6 @@ notesEdRun(id,{source:"key",pick:true})
 function notesEdDocKeydown(e){
 if(notesEdState.menu){notesEdMenuKey(e);return}
 if(e.key!=="Escape")return
-if(document.getElementById("notesEdMore")){e.preventDefault();e.stopPropagation();notesEdMoreClose();notesEdFocus();return}
 if(notesEdBubbleVisible()&&!document.getElementById("notesPopover")){e.preventDefault();e.stopPropagation();notesEdBubbleHide();if(document.activeElement&&document.activeElement.closest("#notesEdBubble")){notesEdBody().focus();notesRestoreRange()}}
 }
 // ---------------------------------------------------------------- pentest panels
@@ -1470,6 +1493,7 @@ const want=JSON.stringify(notesEdPins())
 if(notesEdState.pinsKey!==want){notesEdState.pinsKey=want;notesEdRenderToolbar()}
 else notesEdRefresh()
 if(notesEdPrefs().editor_bubble_off===true)notesEdBubbleHide()
+notesEdMoreSync()
 }
 function notesEdOnEditorShown(){
 notesEdState.bars.forEach((b)=>{if(b.el.isConnected)notesEdFit(b)})
@@ -1478,9 +1502,9 @@ notesEdRefresh()
 function notesEdOnEditorClosed(){
 notesEdBubbleHide()
 notesEdMenuClose()
-notesEdMoreClose()
+notesEdState.bars.forEach((bar)=>{if(bar.customise){bar.customise=false;notesEdMoreRender(bar)}})
 }
-function notesEdOverlayOpen(){return !!(notesEdState.menu||document.getElementById("notesEdMore"))}
+function notesEdOverlayOpen(){return !!notesEdState.menu}
 function notesEdInit(){
 notesEdWireDoc()
 notesEdState.pinsKey=JSON.stringify(notesEdPins())

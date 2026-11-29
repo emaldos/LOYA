@@ -40,6 +40,7 @@ const APP_SHORTCUTS=[
 {keys:"Ctrl+Shift+M",desc:"Mask selection as secret"},
 {keys:"Alt+Shift+Up / Down",desc:"Move block up or down"},
 {keys:"Ctrl+Shift+D",desc:"Duplicate block"},
+{keys:"Ctrl+Alt+F",desc:"Fold or open the section of the heading at the caret"},
 {keys:"Ctrl+Shift+V",desc:"Paste as plain text"},
 {keys:"Alt+F10",desc:"Move into the toolbar or selection bubble"},
 {keys:"Shift+F10  or  Menu",desc:"Open the editor menu at the caret"}
