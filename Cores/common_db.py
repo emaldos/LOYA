@@ -14,6 +14,10 @@ def data_dir():
     # H-02: a new Data/ is private to the user (0700; the mode is ignored on Windows, where the ACL hardening applies).
     os.makedirs(d,mode=0o700,exist_ok=True)
     return d
+def logs_dir():
+    folder=os.path.normpath(_abs("..","Logs"))
+    os.makedirs(folder,exist_ok=True)
+    return folder
 def db_path():
     return os.path.join(data_dir(),"Note_LOYA_V1.db")
 def backups_dir():
