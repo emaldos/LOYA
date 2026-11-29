@@ -70,7 +70,17 @@
 .cmdform-value{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px;border-radius:9px;border:1px solid var(--accent-a);background:var(--cmd-field);font-size:12px}
 .cmdform-value label{flex:0 1 auto;font-weight:600}
 .cmdform-value input:not([type="checkbox"]):not([type="radio"]){flex:1 1 160px;width:auto;height:32px}
-.cmdform-preview{display:flex;align-items:baseline;gap:8px;min-width:0;padding:7px 10px;border-radius:8px;background:var(--cmd-field);border:1px solid var(--cmd-line)}
+.cmdform-runs{border-radius:8px;background:var(--cmd-field);border:1px solid var(--cmd-line);min-width:0}
+.cmdform-preview{display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:32px;padding:6px 10px;border:none;border-radius:7px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.cmdform-preview:hover{background:var(--accent-a-soft)}
+.cmdform-preview .icon{flex:0 0 auto;width:11px;height:11px;color:var(--text-dim)}
+.cmdform-preview[aria-expanded="true"] .icon{transform:rotate(90deg)}
+.cmdform-preview[aria-expanded="true"] code{visibility:hidden}
+.cmdform-preview[aria-expanded="true"] .cmdform-preview-label{max-width:none}
+.cmdform-full{max-height:216px;padding:8px 12px;overflow:auto;border-top:1px solid var(--cmd-line);font-family:var(--font-mono);font-size:12px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.cmdform-full:focus-visible{outline:2px solid var(--accent-a);outline-offset:-2px;border-radius:0 0 7px 7px}
+.cmdform-full-value{color:var(--cmd-el)}
+.cmdform-full-missing{border-radius:4px;color:var(--cmd-bad);background:var(--cmd-ig-bg);box-shadow:0 0 0 1px var(--cmd-ig-line);text-decoration:underline dashed;text-underline-offset:3px}
 .cmdform-preview-label{flex:0 1 auto;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;color:var(--text-dim)}
 .cmdform-preview code{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:12px}
 .cmdform-more summary{width:max-content;padding:2px 4px;border-radius:6px;font-size:12px;font-weight:600;color:var(--text-dim);cursor:pointer}
