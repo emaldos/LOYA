@@ -14,6 +14,7 @@ REASONS={
     "double":"It is inside {{ }}, which belongs to a template.",
     "not_name":"It is not a name: a name starts with a letter or _, has only letters, digits, _, spaces and /, and at most 64 characters.",
     "space":"It has a space right inside the braces.",
+    "comment":"It is a comment of a template such as {{!name}}.",
     "git":"It is a git revision such as @{upstream}.",
     "curl":"It is a variable of curl --write-out such as %{http_code}.",
     "graphql":"It is inside other braces right after a word, like a field in GraphQL.",
@@ -24,20 +25,28 @@ _OLDER=re.compile(r"(?<![${])\{([^{}\r\n]+)\}")
 _OLDER_BAD=frozenset("\"'$`,;=|<>()*\\")
 _NUMBERS=re.compile(r"[\d\s.]+\Z")
 def _text(value):return "" if value is None else str(value)
+def _is_comment(text,at,end):
+    if at==0 or text[at-1]!="{" or text[end:end+1]!="}":return False
+    first=at
+    while first and text[first-1]=="{":first-=1
+    return (at-first)%2==1
 def _braces(text):
-    found=list(_TOKEN.finditer(text))
+    found=[]
+    for match in _TOKEN.finditer(text):
+        at,end=match.span()
+        if match.group(1)=="!" and _is_comment(text,at,end):found+=[(at,at+1,"",""),(end-1,end,"","")]
+        else:found.append((at,end,match.group(1) or "",match.group(2) or ""))
     doubles=[];last=-2
-    for match in found:
-        if match.group(0)=="}":
-            if match.start()==last+1:doubles.append(last)
-            last=match.start()
-    marks={match.start() for match in found if match.group(1)}
+    for at,_end,mark,_key in found:
+        if not mark and text[at]=="}":
+            if at==last+1:doubles.append(last)
+            last=at
+    marks={token[0] for token in found if token[2]}
     tokens=[];stack=[];closes=set();opened=set();shells=[];templates=[]
     resume=0;inside=0;single=0;next_double=0
-    for match in found:
-        at=match.start();character=text[at]
+    for token in found:
+        at=token[0];character=text[at];mark=token[2]
         if at<resume:continue
-        mark=match.group(1)
         after_dollar=character=="{" and at>0 and text[at-1]=="$"
         if after_dollar:
             if single!=-1 and single<at:single=text.find("}",at)
@@ -46,7 +55,7 @@ def _braces(text):
                 shells.append((at,resume))
                 continue
         if mark:
-            if not after_dollar:tokens.append(match)
+            if not after_dollar:tokens.append(token)
             continue
         if at<inside:continue
         if character=="{":
@@ -60,24 +69,28 @@ def _braces(text):
         elif character=="}" and stack:
             opened.add(stack.pop())
             closes.add(at)
-        tokens.append(match)
+        tokens.append(token)
     return tokens,closes,opened,shells,templates
 def _refused(text,start,end,name,outer,quotes):
     before=text[start-1] if start else ""
     if before=="@" and name in _GIT_REFS:return "git"
     if before=="%" and name in _CURL_VARIABLES:return "curl"
+    if text[max(0,start-7):start] in ("%header","%output"):return "curl"
     if not outer:return ""
     after=text[end:end+1]
     if before in _WORD_CHARACTERS and after and after in "}{ ":return "graphql"
-    return "" if (quotes-outer[-1])%2==1 or (before!="" and before in ":,[=/") else "inside"
+    if (quotes-outer[-1])%2==1 or (before!="" and before in ":,[=/"):return ""
+    place=start
+    while place and text[place-1] in " \t\r\n":place-=1
+    return "" if place and text[place-1]==":" else "inside"
 def _scan(text):
     tokens,closes,opened,shells,templates=_braces(text)
     spans=[];plain={};outer=[];quotes=0;resume=0
     for token in tokens:
-        at=token.start()
+        at,end,mark,key=token
         if at<resume:continue
-        if token.group(1):
-            spans.append({"start":at,"end":token.end(),"key":token.group(2),"kind":_KINDS[token.group(1)]})
+        if mark:
+            spans.append({"start":at,"end":end,"key":key,"kind":_KINDS[mark]})
             continue
         character=text[at]
         if character=='"':quotes+=1
@@ -125,7 +138,9 @@ def toggle(text,start):
     for span in parse(text):
         if span["start"]!=start:continue
         bare="{"+span["key"]+"}"
-        if span["kind"]=="element":return text[:start]+"{!"+span["key"]+"}"+text[span["end"]:]
+        if span["kind"]=="element":
+            ignored=text[:start]+"{!"+span["key"]+"}"+text[span["end"]:]
+            return ignored if _kinds_at(ignored,[start])==["ignored"] else text
         unmarked=text[:start]+bare+text[span["end"]:]
         is_element=_kinds_at(unmarked,[start])==["element"]
         if span["kind"]=="ignored":return unmarked if is_element else text[:start]+"{="+span["key"]+"}"+text[span["end"]:]
@@ -155,6 +170,7 @@ def force(text,start,end):
         name=(inner[1:] if inner[:1] in ("!","=") else inner).strip(" ")
         if not _WHOLE_NAME.match(name):refused.append((opening,inner,"Not a name: "+(inner[:_REASON_LENGTH]+"..." if len(inner)>_REASON_LENGTH else inner or "{}")))
         elif opening and text[opening-1]=="$":refused.append((opening,inner,"After $ it belongs to the shell: "+name))
+        elif inner[0]=="!" and kinds.get(opening)!="ignored" and text[max(0,opening-2):opening]!="${" and _is_comment(text,opening,closing):refused.append((opening,inner,"A comment of a template: "+name))
         else:chosen.append({"start":opening,"end":closing,"name":name,"mark":"","inner":inner})
     def written():return _written(text,[(item["start"],item["end"],"{"+item["mark"]+item["name"]+"}") for item in chosen])
     result,starts=written()
@@ -187,6 +203,7 @@ def explain(text):
             elif _in_region(shells,start):code="shell"
             elif not leaf:code="holds"
             elif not is_name(key):code="not_name"
+            elif inner[0]=="!" and _is_comment(text,start,end):code="comment"
             elif start in plain:code=plain[start]
             elif _in_region(templates,start):code="double"
             else:code="space"

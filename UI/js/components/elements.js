@@ -11,6 +11,7 @@ shell:"It is inside ${ }, which belongs to the shell.",
 double:"It is inside {{ }}, which belongs to a template.",
 not_name:"It is not a name: a name starts with a letter or _, has only letters, digits, _, spaces and /, and at most 64 characters.",
 space:"It has a space right inside the braces.",
+comment:"It is a comment of a template such as {{!name}}.",
 git:"It is a git revision such as @{upstream}.",
 curl:"It is a variable of curl --write-out such as %{http_code}.",
 graphql:"It is inside other braces right after a word, like a field in GraphQL.",
@@ -20,12 +21,20 @@ holds:"It holds other braces."
 const asText=(value)=>value===undefined||value===null?"":String(value)
 const trimSpaces=(text)=>{let from=0,to=text.length;while(from<to&&text[from]===" ")from++;while(to>from&&text[to-1]===" ")to--;return text.slice(from,to)}
 const isWord=(character)=>/^[A-Za-z0-9]$/.test(character)
+function isComment(text,at,end){
+if(at===0||text[at-1]!=="{"||text[end]!=="}")return false
+let first=at
+while(first>0&&text[first-1]==="{")first--
+return (at-first)%2===1
+}
 function braces(text){
 const finder=new RegExp("\\{([!=])("+NAME+")\\}|[{}\"]","g")
 const found=[],doubles=[],marks=new Set()
 let match,last=-2
 while((match=finder.exec(text))){
-found.push({at:match.index,mark:match[1]||"",key:match[2]||"",end:match.index+match[0].length})
+const end=match.index+match[0].length
+if(match[1]==="!"&&isComment(text,match.index,end)){found.push({at:match.index,mark:"",key:"",end:match.index+1},{at:end-1,mark:"",key:"",end});if(end-1===last+1)doubles.push(last);last=end-1;continue}
+found.push({at:match.index,mark:match[1]||"",key:match[2]||"",end})
 if(match[1])marks.add(match.index)
 if(match[0]==="}"){
 if(match.index===last+1)doubles.push(last)
@@ -62,10 +71,14 @@ function refusedFor(text,start,end,name,outer,quotes){
 const before=start>0?text[start-1]:""
 if(before==="@"&&GIT_REFS.has(name))return "git"
 if(before==="%"&&CURL_VARIABLES.has(name))return "curl"
+if(["%header","%output"].includes(text.slice(Math.max(0,start-7),start)))return "curl"
 if(!outer.length)return ""
 const after=text.slice(end,end+1)
 if(isWord(before)&&after!==""&&"}{ ".includes(after))return "graphql"
-return (quotes-outer[outer.length-1])%2===1||(before!==""&&":,[=/".includes(before))?"":"inside"
+if((quotes-outer[outer.length-1])%2===1||(before!==""&&":,[=/".includes(before)))return ""
+let place=start
+while(place>0&&" \t\r\n".includes(text[place-1]))place--
+return place>0&&text[place-1]===":"?"":"inside"
 }
 function scan(text){
 const found=braces(text)
@@ -124,7 +137,7 @@ const text=asText(value)
 const span=parse(text).find((item)=>item.start===start)
 if(!span)return text
 const put=(mark)=>text.slice(0,start)+"{"+mark+span.key+"}"+text.slice(span.end)
-if(span.kind==="element")return put("!")
+if(span.kind==="element")return kindsAt(put("!"),[start])[0]==="ignored"?put("!"):text
 const unmarked=put("")
 const element=kindsAt(unmarked,[start])[0]==="element"
 if(span.kind==="ignored")return element?unmarked:put("=")
@@ -161,6 +174,7 @@ const inner=text.slice(pair.start+1,pair.end-1)
 const name=trimSpaces(inner[0]==="!"||inner[0]==="="?inner.slice(1):inner)
 if(!WHOLE_NAME.test(name))refused.push({start:pair.start,inner,reason:"Not a name: "+(inner.length>REASON_LENGTH?inner.slice(0,REASON_LENGTH)+"...":inner||"{}")})
 else if(pair.start>0&&text[pair.start-1]==="$")refused.push({start:pair.start,inner,reason:"After $ it belongs to the shell: "+name})
+else if(inner[0]==="!"&&kind!=="ignored"&&text.slice(Math.max(0,pair.start-2),pair.start)!=="${"&&isComment(text,pair.start,pair.end))refused.push({start:pair.start,inner,reason:"A comment of a template: "+name})
 else chosen.push({start:pair.start,end:pair.end,name,mark:"",inner})
 })
 const build=()=>written(text,chosen.map((item)=>({start:item.start,end:item.end,replacement:"{"+item.mark+item.name+"}"})))
@@ -203,6 +217,7 @@ if(pair.start>0&&text[pair.start-1]==="$")code="dollar"
 else if(shell)code="shell"
 else if(!pair.leaf)code="holds"
 else if(!WHOLE_NAME.test(key))code="not_name"
+else if(inner[0]==="!"&&isComment(text,pair.start,pair.end))code="comment"
 else if(found.plain.has(pair.start))code=found.plain.get(pair.start)
 else if(template)code="double"
 else code="space"
@@ -220,10 +235,11 @@ if(value!==undefined&&value!==null&&String(value)!=="")map.set(key.toLowerCase()
 return map
 }
 function resolve(value,values){
-const text=asText(value),map=valueMap(values),missing=[],open=[]
+const text=asText(value),map=valueMap(values),missing=[],open=[],words=[]
 let out="",last=0
 parse(text).forEach((span)=>{
 out+=text.slice(last,span.start)
+if(span.kind==="ignored"&&!words.includes(span.key))words.push(span.key)
 const found=span.kind==="ignored"?undefined:map.get(span.key.toLowerCase())
 if(found===undefined){
 if(span.kind!=="ignored"){
@@ -234,7 +250,7 @@ out+="{"+span.key+"}"
 }else out+=found
 last=span.end
 })
-return {text:out+text.slice(last),missing,open}
+return {text:out+text.slice(last),missing,open,ignored:words.filter((word)=>!missing.includes(word))}
 }
 function keys(value){return parse(value).filter((span)=>span.kind!=="ignored").map((span)=>span.key)}
 function missing(value,lookup){return Array.from(new Set(keys(value))).filter((key)=>{const found=lookup(key);return found===undefined||found===null})}

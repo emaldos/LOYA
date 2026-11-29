@@ -1,4 +1,4 @@
-import os,re,unittest
+import os,re,shutil,subprocess,tempfile,unittest
 from _isolate import IsolatedData,REAL_DATA_DIR,ROOT,SESSION_DIR
 from Cores import common_db
 from Cores.Bridge import api
@@ -39,6 +39,17 @@ class DataIsolationTests(unittest.TestCase):
         session=os.path.realpath(SESSION_DIR)
         self.assertEqual([],[path for path in paths if os.path.commonpath([session,os.path.realpath(path)])!=session])
         self.iso.start()
+class ShellHistoryTests(unittest.TestCase):
+    def test_shells_started_by_tests_keep_their_history_in_the_session_folder(self):
+        self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(os.environ["HISTFILE"])))
+    @unittest.skipUnless(shutil.which("bash") and os.name!="nt","bash on a POSIX machine")
+    def test_an_interactive_bash_writes_its_history_there(self):
+        home=tempfile.mkdtemp(prefix="loya_home_")
+        self.addCleanup(shutil.rmtree,home,ignore_errors=True)
+        environment=dict(os.environ,HOME=home)
+        subprocess.run(["bash","--norc","-i"],input="echo loya_history_check\nexit\n",text=True,env=environment,capture_output=True,timeout=120)
+        self.assertEqual([],[name for name in os.listdir(home) if "history" in name])
+        with open(os.environ["HISTFILE"],encoding="utf-8") as handle:self.assertIn("loya_history_check",handle.read())
 class EveryTestFileIsIsolatedTests(unittest.TestCase):
     def imports(self,text,module):
         return any(re.match(r"\s*(?:from|import)\s+"+re.escape(module)+r"(?:[\s.,]|$)",line) for line in text.splitlines())

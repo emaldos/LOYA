@@ -1,4 +1,4 @@
-import json,os,re,shutil,subprocess,sys,time,unittest
+import json,os,random,re,shutil,subprocess,sys,time,unittest
 from unittest import mock
 from _isolate import ROOT,IsolatedData
 from Cores.Services import terminal_service as svc
@@ -125,6 +125,26 @@ class PlanTests(unittest.TestCase):
         texts=["ls","ls;","ls; # note","# only","a#b","echo $# # x","sleep 5 &","a &&","a && b","a \\;","a\\;","a;;","a&;","a \\","echo 'one","echo 'it''s' # no","echo \"a # b\"","echo `a`","echo `a","echo $(a","echo (a)","echo $'a\\'b' # c","a\nb","a # x\nb","a\nb # x","a\n","a \n ","\n","","  ","a  \t","a |","a >&","a & # b","'a\nb'","a\n# b","a;\n","a\n\n"," ; "," ;","&"]
         built=ask_node([{"posix":texts,"epilogue":" ;EPI"}])[0]
         for text,line in zip(texts,built):self.assertEqual(line,bridge._posix_job_line(text,"EPI"),repr(text))
+    def test_generated_posix_lines_are_the_same_on_both_sides(self):
+        pieces=["$'","$\"","'","\"","`","\\","\\'","\\\"","\\$","$","$$","$(","${","$((","(",")","}","#"," #","\t#","\n#","\r#","\u00a0#","\u2028#","\u2029#","\ufeff#","\u3000#","\x0b#","\x0c#","\x1c#","\x85#","\u180e#"," ","\n","\r","\r\n","\t","\x0b","\x1c","\x85","\u00a0","\u2028","\ufeff",";",";;","&","&&","|","||",">&","&>","<<EOF","<<'EOF'","<<-\"EOF\"","\nEOF\n","EOF","a","echo","ls -la","P@$$w0rd","^\t$","\u4f60","\U0001f600","-F","=",":","!","%","*","~"]
+        generator=random.Random(20260701)
+        texts=["".join(generator.choice(pieces) for _ in range(generator.randint(1,9))) for _ in range(20000)]
+        texts+=["mysql -p$'P@$$w0rd' -e 'select 1'","grep -P $'^\t$' x","IFS=$'\\n'; echo ok","printf $'a$b\\n'","echo $'it\\'s $5' # note","echo $\"a $(b \"c\") d\"","echo \"$'x'\"","echo `echo $'a'`","cat <<EOF\nbody $x\nEOF","cat <<'EOF' # note\nbody 'x\nEOF","echo \"$(echo \"a 'b' $(echo 'c')\")\"","echo a\u00a0# not a note","echo a\r","echo 'open\r"]
+        built=ask_node([{"posix":texts,"epilogue":" ;EPI"}])[0]
+        self.assertEqual([],[(text,line,bridge._posix_job_line(text,"EPI")) for text,line in zip(texts,built) if line!=bridge._posix_job_line(text,"EPI")][:5])
+        sent=ask_node([{"payload":texts,"key":"jg","shell":"bash"}])[0]
+        self.assertEqual([],[(text,line) for number,(text,line) in enumerate(zip(texts,sent)) if not bridge.line_matches_command(text,line,"jg%d"%number,"bash")][:5])
+    def test_generated_continuation_lines_are_accepted_and_nothing_else(self):
+        generator=random.Random(7)
+        parts=["echo 'a","b'","echo \"x","y\" # z","$'q","r\\'","s'","ls","# n","(a","b)","\\","c;","d &"]
+        pairs=[(generator.choice(parts),generator.choice(parts)) for _ in range(400)]
+        wholes=[first+"\n"+second for first,second in pairs]
+        built=ask_node([{"payload":wholes,"key":"jc","shell":"bash"}])[0]
+        for number,((first,second),whole,line) in enumerate(zip(pairs,wholes,built)):
+            piece=line[len(whole)-len(second):]
+            key="jc%d"%number
+            self.assertTrue(bridge.line_matches_command(whole,piece,key,"bash"),(whole,piece))
+            self.assertFalse(bridge.line_matches_command(whole,"rm x\n"+piece,key,"bash"),(whole,piece))
     def test_powershell_and_posix_payloads_are_byte_for_byte_those_of_5adb0f4(self):
         with open(os.path.join(ROOT,"tests","fixtures","terminal_payloads_5adb0f4.json"),encoding="utf-8") as handle:pinned=json.load(handle)
         for shell,entries in pinned.items():
@@ -333,33 +353,61 @@ class SettleTests(RealCmdCase):
         sess=svc._sessions[self.session]
         svc._note_job_folder(self.session)
         with mock.patch.object(sess,"_last_output",0):self.assertTrue(svc._shell_at_prompt(sess,"echo hi"))
-        for name,value in (("_last_output",time.monotonic()+100),):
-            with mock.patch.object(sess,name,value):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
+        for name,value in (("_last_output",time.monotonic()+100),("_input_total",sess._total_bytes)):
+            with mock.patch.object(sess,"_last_output",0),mock.patch.object(sess,name,value):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
         for name,value in (("elevated",True),("raw",True),("task","pwsh_install"),("shell_id","wsl:kali-linux")):
             with mock.patch.object(sess,name,value,create=True),mock.patch.object(sess,"_last_output",0):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
 class SettleConptyTests(SettleTests):
     conpty=True
-@unittest.skipUnless(os.name=="nt","Windows PowerShell")
+@unittest.skipUnless(os.name=="nt" and NODE,"Windows PowerShell")
 class SettlePowershellTests(unittest.TestCase):
-    def test_a_cmdlet_that_still_runs_is_never_settled(self):
-        iso=IsolatedData();iso.start()
-        try:
-            with mock.patch.object(svc,"list_wsl_distros",return_value=[]):session=svc.create_session("powershell",None,120,30,cwd=iso.dir)
-            text=""
-            for _ in range(600):
-                text+=svc.read_output(session)
-                if text.rstrip().endswith(">"):break
-                time.sleep(0.02)
-            for command,expected in (("Start-Sleep 60 # quiet",None),):
-                svc.start_job("jps",session,command)
-                svc.write_input(session,command+"\r\n")
-                for _ in range(150):
-                    job=svc.settle_job(session,"jps")
-                    if job:break
-                    time.sleep(0.02)
-                self.assertEqual(expected,job)
-            svc.end_session(session)
-        finally:iso.stop()
+    conpty=False
+    def setUp(self):
+        self.iso=IsolatedData();self.iso.start()
+        settings=svc.get_settings
+        self.patches=[mock.patch.object(svc,"get_settings",lambda:dict(settings(),use_conpty=self.conpty)),mock.patch.object(svc,"list_wsl_distros",return_value=[])]
+        for patch in self.patches:patch.start()
+        self.session=svc.create_session("powershell",None,120,30,cwd=self.iso.dir)
+        self.wait_for(lambda text:re.search(r"PS [^\r\n]*> ?$",re.sub(r"\x1b(?:\][^\x07]*\x07|\[[0-9;?]*[A-Za-z])","",text)))
+    def tearDown(self):
+        svc.end_session(self.session)
+        for patch in self.patches:patch.stop()
+        self.iso.stop()
+    def wait_for(self,condition):
+        text=""
+        for _ in range(900):
+            text+=svc.read_output(self.session)
+            if condition(text):return text
+            time.sleep(0.02)
+        self.fail("PowerShell did not answer: "+text[-300:])
+    def settled(self,key,tries=200):
+        for _ in range(tries):
+            job=svc.settle_job(self.session,key)
+            if job:return job
+            time.sleep(0.02)
+        return None
+    def test_a_script_that_draws_a_prompt_and_works_on_is_never_ended(self):
+        script=os.path.join(self.iso.dir,"draw.ps1")
+        with open(script,"w",encoding="utf-8") as handle:handle.write("[Console]::Write('PS C:\\Users> ');Start-Sleep 60")
+        command="Set-ExecutionPolicy -Scope Process Bypass -Force; & '"+script+"'"
+        svc.start_job("jps",self.session,command)
+        svc.write_input(self.session,ask_node([{"payload":[command],"key":"jps","shell":"powershell"}])[0][0])
+        self.wait_for(lambda text:text.count("PS C:\\Users> ")>=1 and svc._prompt_line(text).startswith("PS C:\\Users>"))
+        self.assertIsNone(self.settled("jps"))
+        self.assertIn("job:jps",[task["id"] for task in svc.running_tasks()])
+    def test_a_job_without_a_marker_is_not_judged_by_the_prompt(self):
+        svc.start_job("jps",self.session,"1+1")
+        svc.write_input(self.session,"1+1\r\n")
+        self.assertIsNone(self.settled("jps"))
+        svc.start_job("jnext",self.session,"2+2")
+        self.assertEqual("superseded",svc.get_job("jps")["state"])
+    def test_a_marker_gives_the_real_code(self):
+        svc.start_job("jps0",self.session,"cmd /c exit 4")
+        svc.write_input(self.session,ask_node([{"payload":["cmd /c exit 4"],"key":"jps","shell":"powershell"}])[0][0])
+        job=self.settled("jps0",900)
+        self.assertEqual(("failed",4),(job["state"],job["exit_code"]))
+class SettlePowershellConptyTests(SettlePowershellTests):
+    conpty=True
 class CmdMarkerTests(RealCmdCase):
     last_of_two_lines=6
     def test_exit_codes(self):

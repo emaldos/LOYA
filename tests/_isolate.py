@@ -30,6 +30,7 @@ def isolate_process():
     health_check.data_dir=lambda:common_db.data_dir()
     health_check.settings_path=lambda:os.path.join(common_db.data_dir(),"settings.json")
     tokens.SETTINGS_PATH=os.path.join(_session_folder("Data"),"settings.json")
+    os.environ["HISTFILE"]=os.path.join(SESSION_DIR,"shell_history")
 isolate_process()
 class IsolatedData:
     def __init__(self):
