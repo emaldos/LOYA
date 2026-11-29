@@ -44,22 +44,40 @@ def _kali_wsl_ready():
         return wsl_kali_service.is_ready_for_sessions()
     except Exception:
         return False
+def _shell_entry(shell_id,label,full,detail,path):
+    return {"id":shell_id,"label":label,"full":full,"detail":", ".join(x for x in (detail,path) if x)}
+def _wsl_labels(distro):
+    words=[word for word in re.split(r"[-_\s]+",distro) if word] or [distro]
+    plain=[word for word in words if not re.fullmatch(r"v?\d+(\.\d+)*",word)] or words
+    return tuple(" ".join(word[:1].upper()+word[1:] for word in part) for part in (plain,words))
+def _distinct_labels(shells):
+    labels=[s["label"] for s in shells]
+    used=set()
+    for shell in shells:
+        full=shell.pop("full")
+        base=full if labels.count(shell["label"])>1 else shell["label"]
+        label,number=base,2
+        while label in used:label,number=base+" "+str(number),number+1
+        shell["label"]=label
+        used.add(label)
+    return shells
 def _available_shells():
     if _IS_WINDOWS:
-        shells=[{"id":"cmd","label":"Command Prompt"}]
-        if shutil.which("powershell.exe"):shells.append({"id":"powershell","label":"Windows PowerShell"})
-        if shutil.which("pwsh.exe"):shells.append({"id":"pwsh","label":"PowerShell 7"})
-        distros=list_wsl_distros()
-        kali_ready="kali-linux" in distros and _kali_wsl_ready()
-        for distro in distros:shells.append({"id":_WSL_PREFIX+distro,"label":"Kali Linux (WSL)" if distro=="kali-linux" and kali_ready else "WSL: "+distro})
-        return shells
+        shells=[_shell_entry("cmd","CMD","CMD","Command Prompt",shutil.which("cmd.exe"))]
+        if shutil.which("powershell.exe"):shells.append(_shell_entry("powershell","PowerShell","PowerShell","Windows PowerShell",shutil.which("powershell.exe")))
+        if shutil.which("pwsh.exe"):shells.append(_shell_entry("pwsh","PowerShell","PowerShell 7","PowerShell 7",shutil.which("pwsh.exe")))
+        for distro in list_wsl_distros():
+            short,full=_wsl_labels(distro)
+            shells.append(_shell_entry(_WSL_PREFIX+distro,short,full,"WSL distribution "+distro,""))
+        return _distinct_labels(shells)
     sh=os.environ.get("SHELL","/bin/bash")
     login=os.path.basename(sh) or "shell"
-    shells=[{"id":"shell","label":login}]
+    plain="PowerShell" if login=="pwsh" else login[:1].upper()+login[1:]
+    shells=[_shell_entry("shell",plain,plain+" (login)","Login shell",sh)]
     for name in _POSIX_EXTRA_SHELLS:
-        if name!=login and shutil.which(name):shells.append({"id":name,"label":name})
-    if shutil.which("pwsh"):shells.append({"id":"pwsh","label":"PowerShell"})
-    return shells
+        if name!=login and shutil.which(name):shells.append(_shell_entry(name,name.capitalize(),name.capitalize(),name,shutil.which(name)))
+    if shutil.which("pwsh"):shells.append(_shell_entry("pwsh","PowerShell","PowerShell","PowerShell",shutil.which("pwsh")))
+    return _distinct_labels(shells)
 # The default for new sessions. "auto" (or nothing stored) = PowerShell 7, else Windows PowerShell, else cmd on Windows; the login shell on Linux.
 # An explicit choice is kept as stored even while that shell is missing (e.g. pwsh uninstalled) - it is used again once the shell is back.
 DEFAULT_SHELL_AUTO="auto"
@@ -99,7 +117,7 @@ def _pwsh_install_command():
 def shell_extras():
     """What the new-session menu offers besides the shells: PowerShell install on Linux, Kali-on-WSL readiness on Windows."""
     if _IS_WINDOWS:
-        return {"platform":"windows","kali_ready":any(s["id"]==_WSL_PREFIX+"kali-linux" and s["label"]=="Kali Linux (WSL)" for s in _available_shells())}
+        return {"platform":"windows","kali_ready":"kali-linux" in list_wsl_distros() and _kali_wsl_ready()}
     installed=shutil.which("pwsh")
     installable=bool(shutil.which("apt-get") and shutil.which("sudo"))
     return {"platform":"linux","pwsh":{"installed":bool(installed),"path":installed or "","installable":installable and not installed,"command":"sudo sh -c '"+_PWSH_APT_SCRIPT+"'","reason":"" if installable or installed else "Install PowerShell with your distribution's package manager (apt-get and sudo were not found)."}}
@@ -115,12 +133,42 @@ def _task_command(task,params):
         return {"shell_id":"shell","argv":_pwsh_install_command(),"label":"Install PowerShell","conpty":False,"env":None,"audit":"terminal_pwsh_install"}
     from Cores.Services import wsl_kali_service
     return wsl_kali_service.task_command(task,params)
+_SESSION_PREFIXES={"powershell":"PS","pwsh":"PS","cmd":"CMD"}
+_SESSION_PREFIX_MAX=8
+def _prefix_from_text(text,fallback="TERM"):
+    words=re.findall(r"[A-Za-z]+",str(text or ""))
+    word=words[0].upper() if words else ""
+    return word if 0<len(word)<=_SESSION_PREFIX_MAX else fallback
+def session_prefix(shell_id):
+    name=str(shell_id or "")
+    if name.startswith(_WSL_PREFIX):return _prefix_from_text(name[len(_WSL_PREFIX):],"WSL")
+    if name=="shell":name=os.path.basename(os.environ.get("SHELL","/bin/bash"))
+    return _SESSION_PREFIXES.get(name) or _prefix_from_text(name)
+def _used_labels(skip_id=""):
+    return {str(getattr(sess,"label","") or "").casefold() for sid,sess in _sessions.items() if sid!=skip_id}
+def _free_label(prefix,skip_id=""):
+    used=_used_labels(skip_id)
+    number=1
+    while (prefix+str(number)).casefold() in used:number+=1
+    return prefix+str(number)
+def _free_task_label(label):
+    used=_used_labels()
+    name,number=label,2
+    while name.casefold() in used:name,number=label+" "+str(number),number+1
+    return name
+def session_name(session_id,hint=""):
+    with _lock:
+        sess=_sessions.get(session_id)
+        if sess is None:return {"label":"","auto":False}
+        if hint and getattr(sess,"label_auto",False):sess.label=_free_label(_prefix_from_text(hint),session_id)
+        return {"label":sess.label,"auto":bool(getattr(sess,"label_auto",False))}
 def create_task_session(task,params=None,cols=0,rows=0):
     spec=_task_command(task,params if isinstance(params,dict) else {})
     sess=TerminalSession(spec["shell_id"],spec["argv"],"",spec.get("env"),(cols,rows),prefer_conpty=bool(spec.get("conpty")))
-    sess.label=spec["label"][:60]
     sess.task=str(task)
-    with _lock:_sessions[sess.id]=sess
+    with _lock:
+        sess.label=_free_task_label(spec["label"][:56])
+        _sessions[sess.id]=sess
     if spec.get("audit"):
         try:
             from Cores.Services import security_service
@@ -206,6 +254,7 @@ class TerminalSession:
         self.backend="pipe"
         self.elevated=False
         self.label=""
+        self.label_auto=True
         self._initial_size=_clean_size(*size) if size else None
         self.cols,self.rows=self._initial_size or (0,0)
         self._start(command or _shell_command(shell_id),cwd,env)
@@ -493,6 +542,7 @@ class ElevatedSession:
         self.id=uuid.uuid4().hex[:12]
         self.shell_id=shell_id
         self.label=""
+        self.label_auto=True
         self.raw=False
         self.backend="elevated"
         self._buf=bytearray()
@@ -571,8 +621,11 @@ def create_session(shell_id=None,profile_id=None,cols=0,rows=0,cwd="",startup=""
     workdir=_expand_cwd(cwd) or _expand_cwd((profile or {}).get("cwd",""))
     # An emulator (xterm.js) session hosts full-screen TUIs; the Windows pipe backend cannot, so it asks for ConPTY like task sessions.
     sess=TerminalSession(shell_id,None,workdir,(profile or {}).get("env"),(cols,rows),prefer_conpty=bool(emulator),raw=bool(emulator))
-    sess.label=str(label or "")[:60]
-    with _lock:_sessions[sess.id]=sess
+    name=str(label or "").strip()[:60]
+    sess.label_auto=not name
+    with _lock:
+        sess.label=name or _free_label(profile["name"][:56]+" " if profile else session_prefix(shell_id))
+        _sessions[sess.id]=sess
     payload=_startup_payload(shell_id,"\n".join(x for x in ((profile or {}).get("startup",""),str(startup or "")[:SAVED_STARTUP_MAX]) if x))
     if payload:
         threading.Timer(0.4,lambda:sess.write(payload)).start()
@@ -586,9 +639,13 @@ def session_cwd(session_id):
     try:return os.readlink(f"/proc/{proc.pid}/cwd")
     except OSError:return ""
 def set_session_label(session_id,label):
-    sess=_sessions.get(session_id)
-    if sess is None:return False
-    sess.label=str(label or "").strip()[:60]
+    name=str(label or "").strip()[:60]
+    with _lock:
+        sess=_sessions.get(session_id)
+        if sess is None:return False
+        if name==sess.label:return True
+        sess.label_auto=not name
+        sess.label=name or _free_label(session_prefix(sess.shell_id),session_id)
     return True
 def poll_sessions(session_ids,alive_ids=None):
     """One bridge round trip for every visible pane instead of one read plus one alive call per session."""
@@ -761,7 +818,9 @@ def launch_elevated(shell_id=None):
     if _IS_WINDOWS:
         try:
             sess=ElevatedSession(shell_id)
-            with _lock:_sessions[sess.id]=sess
+            with _lock:
+                sess.label=_free_label("ADMIN")
+                _sessions[sess.id]=sess
             return True,{"kind":"session","session_id":sess.id}
         except Exception as e:
             return False,f"Elevation failed: {e}"
@@ -772,7 +831,9 @@ def launch_elevated(shell_id=None):
         try:
             sess=TerminalSession(shell_id,command=command)
             sess.elevated=True
-            with _lock:_sessions[sess.id]=sess
+            with _lock:
+                sess.label=_free_label("ROOT")
+                _sessions[sess.id]=sess
             return True,{"kind":"session","session_id":sess.id,"method":method}
         except Exception as e:
             return False,f"{method} launch failed: {e}"
@@ -1977,9 +2038,19 @@ def _clean_saved_session(raw):
     if not name:return None
     created=_short(raw.get("created"),40) or _now_iso()
     return {"id":_clean_id(raw.get("id")),"name":name,"shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"startup":str(raw.get("startup") or "").replace("\r\n","\n")[:SAVED_STARTUP_MAX],"scrollback":clean_scrollback(raw.get("scrollback"),SAVED_SCROLLBACK_MAX),"created":created,"updated":_short(raw.get("updated"),40) or created}
+_LEGACY_SHELL_LABELS={"cmd":"Command Prompt","powershell":"Windows PowerShell","pwsh":"PowerShell 7"}
+def _automatic_name(raw):
+    if "auto" in raw:return raw["auto"] is True
+    shell_id=_short(raw.get("shell_id"),64)
+    if raw.get("profile_id"):return False
+    labels={_LEGACY_SHELL_LABELS.get(shell_id)}
+    if shell_id.startswith(_WSL_PREFIX):labels={"WSL: "+shell_id[len(_WSL_PREFIX):]}
+    if shell_id==_WSL_PREFIX+"kali-linux":labels.add("Kali Linux (WSL)")
+    found=re.fullmatch(r"(.+) [1-9]\d{0,2}",_short(raw.get("name"),60))
+    return bool(found) and found.group(1) in labels
 def _clean_closed_session(raw,keep_output=True):
     if not isinstance(raw,dict):return None
-    return {"id":_clean_id(raw.get("id")),"name":_short(raw.get("name"),60) or "Terminal","shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"scrollback":clean_scrollback(raw.get("scrollback"),CLOSED_SCROLLBACK_MAX) if keep_output else "","closed_at":_short(raw.get("closed_at"),40) or _now_iso()}
+    return {"id":_clean_id(raw.get("id")),"auto":_automatic_name(raw),"name":_short(raw.get("name"),60) or "Terminal","shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"scrollback":clean_scrollback(raw.get("scrollback"),CLOSED_SCROLLBACK_MAX) if keep_output else "","closed_at":_short(raw.get("closed_at"),40) or _now_iso()}
 def _clamp_ratio(value):
     try:value=float(value)
     except Exception:return 0.5
@@ -1993,7 +2064,7 @@ def clean_workspace(raw):
     panes=[]
     for pane in (raw.get("panes") if isinstance(raw.get("panes"),list) else [])[:WORKSPACE_LAYOUTS[layout]]:
         if not isinstance(pane,dict):panes.append(None);continue
-        panes.append({"name":_short(pane.get("name"),60),"shell_id":_short(pane.get("shell_id"),64),"profile_id":_short(pane.get("profile_id"),32),"cwd":_short(pane.get("cwd"),1024)})
+        panes.append({"auto":_automatic_name(pane),"name":_short(pane.get("name"),60),"shell_id":_short(pane.get("shell_id"),64),"profile_id":_short(pane.get("profile_id"),32),"cwd":_short(pane.get("cwd"),1024)})
     try:focus=int(raw.get("focus") or 0)
     except Exception:focus=0
     return {"layout":layout,"ratios":{"v":_clamp_ratio(ratios.get("v",0.5)),"h":_clamp_ratio(ratios.get("h",0.5))},"focus":max(0,min(WORKSPACE_LAYOUTS[layout]-1,focus)),"panes":panes}
