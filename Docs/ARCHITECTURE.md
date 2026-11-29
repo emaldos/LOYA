@@ -66,18 +66,18 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - The page never gets real file paths. Dropped or picked files are staged through `importExport.stage_upload` (100 MB cap).
 ## Services
 - Services in `Cores/Services/` are mostly module level functions with a few helper classes (`targets_service.Store` and the export classes). Each one owns one feature.
-- Two small modules in `Cores/` belong to no service: `elements.py` (the one reader of `{ }` in commands; JS has its twin in `UI/js/components/elements.js`) and `note_order.py` (the manual order of notes and groups).
+- Small modules in `Cores/` that belong to no service: `command_text.py` (decodes a stored command), `elements.py` (the one reader of `{ }` in commands; JS has its twin in `UI/js/components/elements.js`) and `note_order.py` (the manual order of notes and groups).
 - Database access is always `with common_db.connection() as con:`, which commits, rolls back on error and closes. Connections go through `Cores/db_driver.py` so the same code works with plain SQLite and SQLCipher.
 - Small JSON stores (targets, profiles, notes metadata, drafts, terminal sessions, AI sessions, search indexes) go through `Cores/doc_store.py`: plain files normally, rows in the encrypted database when encryption at rest is on. `settings.json` always stays a plain file.
 - Each area logs to its own logger and file in `Logs/`.
 | Area | Main files |
 |---|---|
-| Notes, commands, targets | `notes_service.py`, `commands_service.py`, `targets_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py`, `archive_service.py` |
+| Notes, commands, targets | `notes_service.py`, `note_merge.py`, `commands_service.py`, `targets_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py`, `archive_service.py` |
 | Settings, backups, notifications | `settings_service.py`, `dashboard_service.py` |
 | Security | `security_service.py` |
 | Terminal | `terminal_service.py`, `conpty.py`, `wsl_kali_service.py` |
 | Chains | `playbooks_service.py`, `flow_service.py`, `flow_engine.py`, `flow_nodes.py`, `flow_rules.py`, `flow_schema.py`, `flow_scripts.py`, `flow_store.py`, `flow_demos.py`, `chain_history.py` |
-| AI | `ai_service.py`, `ai_chat_service.py`, `ai_sessions_service.py`, `ai_index_service.py`, `ai_element_rules.py`, `ai_elements.py`, `ai_element_store.py`, `ai_note_links.py`, `ai_placement.py`, `ai_workspace_rules.py`, `ai_data_framing.py`, `mcp_local_service.py` |
+| AI | `ai_service.py`, `ai_chat_service.py`, `ai_sessions_service.py`, `ai_index_service.py`, `ai_element_rules.py`, `ai_elements.py`, `ai_element_store.py`, `ai_element_review.py`, `ai_note_links.py`, `ai_placement.py`, `ai_workspace_rules.py`, `ai_data_framing.py`, `mcp_local_service.py` |
 | External agents | `ext_agents_service.py`, `ext_agent_claude_runner.py`, `ext_connections_service.py`, `ext_cli_launch.py` |
 | Reporting | `reports_service.py`, `report_export*.py`, `report_pdf_*.py`, `report_xlsx.py`, `report_design.py`, `report_templates.py`, `report_sections.py`, `report_import.py`, `report_autogen.py`, `report_schedule.py`, `report_ai.py`, `evidence_service.py`, `report_service.py` |
 | CVE Intel | `cve_service.py`, `cve_index.py`, `cve_index_updater.py`, `cve_guidance.py`, `cvss.py` |
@@ -85,7 +85,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 ## Settings and feature switches
 - Everything lives in `Data/settings.json`, created with defaults by the health check. Sections include `window`, `security`, `backup`, `update`, `dashboard`, `targets` and `extensions`.
 - The `extensions` section holds `ai_enabled` (on by default) and the Terminal and AI panel size, dock side and behaviour keys. The Terminal itself is always on: `terminal_service.get_settings()` always reports `enabled: true`, and an old `terminal_enabled` key is dropped on the next terminal settings write.
-- Every setter does read, modify and write under `SETTINGS_LOCK` and returns the fresh settings. The Settings page calls the setter, then a refresh function such as `termRefreshEnabled()` so the rest of the UI updates without a restart.
+- Every setter does read, modify and write under `SETTINGS_LOCK` through `settings_lock` (a file that cannot be read is never replaced, see [SUBSYSTEMS.md](SUBSYSTEMS.md#storage)) and returns the fresh settings. The Settings page calls the setter, then a refresh function such as `termRefreshEnabled()` so the rest of the UI updates without a restart.
 ## Files you should never edit by hand
 - `UI/css/theme.css`, `UI/js/theme-tokens.json`, `UI/js/appearance-boot.js`: rewritten from `Cores/Theme/` at every start.
 - `UI/js/components/flow-catalog.js`: generated from `Cores/Services/flow_nodes.py` by `tools/gen_flow_catalog.py`.
