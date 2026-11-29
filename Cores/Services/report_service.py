@@ -1,5 +1,6 @@
 import os,re,html,base64,uuid,tempfile
 from datetime import datetime,timezone
+from Cores import elements as _elements
 from Cores.Services import notes_service as _notes_svc
 def save_temp_logo(data_b64):
     raw=data_b64.split(",",1)[-1] if "," in (data_b64 or "") else (data_b64 or "")
@@ -17,7 +18,7 @@ def _cmd_block(token):
     title=_norm(d.get("cmd_note_title",""))or"Command"
     meta=" / ".join([x for x in (_norm(d.get("category","")),_norm(d.get("sub_category",""))) if x])
     desc=_norm(d.get("description",""))
-    cmd=(d.get("command","")or"").rstrip()
+    cmd=_elements.plain((d.get("command","")or"").rstrip())
     tags=_notes_svc._split_tags(d.get("tags",""))
     command_type=_norm(d.get("command_type",""))or"other"
     return {"type":"command","title":title,"meta":meta,"desc":desc,"command":cmd,"tags":tags,"command_type":command_type}

@@ -8,6 +8,7 @@ from Cores import recycle_bin as _recycle_bin
 from Cores import note_targets as _note_targets
 from Cores import target_profiles as _profiles
 from Cores import doc_store as _doc_store
+from Cores import elements as _elements
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_health_check.logs_dir();os.makedirs(d,exist_ok=True)
@@ -128,7 +129,7 @@ def _set_allow_dots_colons(val):
     return _write_settings(s)
 # Quotes, $ and backticks never appear in a target key: they mark shell/JSON braces such as ${HOME}, {"a":1}, awk '{print $1}' or { $_.Name }.
 # Commas, pipes, =, <, >, parentheses, *, ; and backslashes mark jq objects {id,email}, bash brace expansion {a,b}, regex counts {2,3},
-# format strings and code blocks - none is a placeholder (the page-side detector in snippets.js only accepts identifier-like keys).
+# format strings and code blocks - none is a placeholder (Cores/elements.py decides what is an element in a command).
 _KEY_BAD_CHARS=frozenset('"\'$`,;=|<>()*\\')
 _KEY_NUMERIC_RE=re.compile(r"[\d\s.]+")
 def _is_valid_key(k):
@@ -140,31 +141,15 @@ def _strip_braces(k):
     k=_norm(k)
     if len(k)>=2 and k.startswith("{") and k.endswith("}"):k=_norm(k[1:-1])
     return k
-def _iter_brace_keys(text):
-    t=html.unescape(str(text or ""))
-    i=0;n=len(t)
-    while i<n:
-        if t[i]!="{":
-            i+=1;continue
-        start=i;j=i+1;bad=False
-        while j<n and t[j]!="}":
-            if t[j] in "{\r\n":bad=True
-            j+=1
-        if j>=n:break
-        if not bad and not (start>0 and t[start-1]=="$"):
-            raw=_norm(t[start+1:j])
-            if raw:yield raw
-        i=j+1
 _TOKEN_RE=re.compile(r"(cmdedit:|cmddelete:|cmdcard:)([A-Za-z0-9_-]+)")
 def _table_cols(cur,t):
     try:cur.execute(f"PRAGMA table_info({t})");return [r[1] for r in cur.fetchall()]
     except Exception:return []
 def _extract_keys_from_text(text):
-    out=[]
-    if not text:return out
-    for k in _iter_brace_keys(text):
-        if k and _is_valid_key(k):out.append(k)
-    return out
+    return [k for k in _elements.keys(html.unescape(str(text or ""))) if _is_valid_key(k)]
+def _older_keys_from_text(text):
+    return [span["key"] for span in _elements.older(html.unescape(str(text or ""))) if _is_valid_key(span["key"])]
+def _used_keys_from_text(text):return _extract_keys_from_text(text)+_older_keys_from_text(text)
 def _extract_keys_from_db(dbp,tables=("Commands","CommandsNotes")):
     keys=[]
     seen=set()
@@ -215,7 +200,7 @@ def _command_links_map(dbp,include_unlinked=False):
             cur.execute(q)
             for (text,) in cur.fetchall():
                 if not text:continue
-                keys=set(_extract_keys_from_text(text))
+                keys=set(_used_keys_from_text(text))
                 for k in keys:
                     lk=_kci(k)
                     links[lk]=links.get(lk,0)+1
@@ -226,7 +211,7 @@ def _command_links_map(dbp,include_unlinked=False):
                 cur.execute("SELECT content FROM Notes WHERE content LIKE '%cmdedit:%' OR content LIKE '%cmdcard:%' OR content LIKE '%cmddelete:%'")
                 for (content,) in cur.fetchall():
                     keys=set()
-                    for cmd in _note_token_commands(content):keys.update(_extract_keys_from_text(cmd))
+                    for cmd in _note_token_commands(content):keys.update(_used_keys_from_text(cmd))
                     for k in keys:
                         lk=_kci(k)
                         links[lk]=links.get(lk,0)+1
@@ -240,11 +225,14 @@ def _command_links_map(dbp,include_unlinked=False):
         except Exception:pass
 def _all_placeholder_usage(dbp):
     used={}
-    def record(k):
+    def record(k,older):
         lk=_kci(k)
         if not lk:return
-        if lk not in used:used[lk]={"key":k,"count":0}
+        if lk not in used:used[lk]={"key":k,"count":0,"older":older}
         used[lk]["count"]+=1
+    def record_all(text):
+        for k in _extract_keys_from_text(text):record(k,False)
+        for k in _older_keys_from_text(text):record(k,True)
     if not dbp or not os.path.isfile(dbp):return used
     con=None
     try:
@@ -257,7 +245,7 @@ def _all_placeholder_usage(dbp):
             if "command" not in cols:continue
             cur.execute(f"SELECT command FROM {table}")
             for (text,) in cur.fetchall():
-                for k in _extract_keys_from_text(text):record(k)
+                record_all(text)
         cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Notes'")
         if cur.fetchone():
             cols=set(_table_cols(cur,"Notes"))
@@ -265,9 +253,8 @@ def _all_placeholder_usage(dbp):
                 cur.execute("SELECT content FROM Notes")
                 for (content,) in cur.fetchall():
                     if not content:continue
-                    for cmd in _note_token_commands(content):
-                        for k in _extract_keys_from_text(cmd):record(k)
-                    for k in _extract_keys_from_text(content):record(k)
+                    for cmd in _note_token_commands(content):record_all(cmd)
+                    record_all(content)
         return used
     except Exception as e:
         _log("[!]",f"Audit placeholder scan failed ({e})")
@@ -285,7 +272,7 @@ def audit_keys():
         if _kci(k) not in used:
             unused.append({"key":k,"priority":_clamp_u16(_priority_from(v)),"manual":_manual_from(v)})
     registered={_kci(k) for k in store.values.keys()}
-    undefined=[{"key":u["key"],"count":u["count"]} for lk,u in used.items() if lk not in registered]
+    undefined=[{"key":u["key"],"count":u["count"]} for lk,u in used.items() if lk not in registered and not u["older"]]
     unused.sort(key=lambda x:x["key"].lower())
     undefined.sort(key=lambda x:x["key"].lower())
     return {"unused":unused,"undefined":undefined}
@@ -317,7 +304,7 @@ def _command_last_seen_map(dbp,include_unlinked=False):
                 if not cmd:continue
                 dt=_parse_dt(ts)
                 if not dt:continue
-                keys=set(_extract_keys_from_text(cmd))
+                keys=set(_used_keys_from_text(cmd))
                 for k in keys:
                     lk=_kci(k)
                     cur_dt=out.get(lk)
@@ -433,7 +420,7 @@ def _commands_for_key(dbp,key,include_unlinked=False):
                 cur.execute(f"SELECT {field},content FROM Notes WHERE content LIKE '%cmdedit:%' OR content LIKE '%cmdcard:%' OR content LIKE '%cmddelete:%'")
                 for note,content in cur.fetchall():
                     for cmd in _note_token_commands(content):
-                        if lk in {_kci(x) for x in _extract_keys_from_text(cmd)}:
+                        if lk in {_kci(x) for x in _used_keys_from_text(cmd)}:
                             out.append({"note":_norm(note) or "Note","command":cmd,"src":"Note block"})
         return out
     except Exception:
@@ -445,11 +432,7 @@ def _commands_for_key(dbp,key,include_unlinked=False):
 def _replace_placeholders(text,old_keys,new_key):
     if not text:return text
     out=str(text)
-    for old in old_keys:
-        if not old:continue
-        pat=re.compile(r"(?<!\$)\{"+re.escape(old)+r"\}",re.I)
-        out=pat.sub("{%s}"%new_key,out)
-    return out
+    return _elements.rename(out,old_keys,new_key) if html.unescape(out)==out else _elements.rename_in_markup(out,old_keys,new_key)
 def _clean_cmd_text(text):
     if text is None:return ""
     raw=html.unescape(str(text))
@@ -528,7 +511,7 @@ def _rename_placeholders_db(dbp,old_keys,new_key):
                 q="SELECT id,content FROM Notes WHERE (content LIKE '%{{%' AND content LIKE '%}}%') OR content LIKE '%cmdedit:%' OR content LIKE '%cmdcard:%' OR content LIKE '%cmddelete:%'"
                 cur.execute(q)
                 for rid,htmls in cur.fetchall():
-                    new_html=_replace_placeholders(htmls,old_keys,new_key)
+                    new_html=_elements.rename_in_markup(htmls,old_keys,new_key)
                     new_html=_update_note_tokens(new_html,old_keys,new_key)
                     if new_html!=htmls:
                         cur.execute("UPDATE Notes SET content=? WHERE id=?",(new_html,int(rid)))
@@ -787,7 +770,7 @@ class Store:
     def add_key(self,k,val,manual=True):
         nk=_strip_braces(k)
         if not nk:return False,"Key is empty"
-        if not _is_valid_key(nk):return False,"Invalid key"
+        if not _is_valid_key(nk) or nk.startswith("!"):return False,"Invalid key"
         lk=_kci(nk)
         existing=next((x for x in self.values.keys() if _kci(x)==lk),None)
         if existing:return False,f"Key already exists as '{existing}' (case-insensitive) - reuse that name instead of creating a new one."

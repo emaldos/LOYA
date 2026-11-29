@@ -7,7 +7,7 @@ HOSTILE='''
 from Cores import elements
 for unit in ("{","}","${","{{","}}","{!a","{=a","{a ",'{"',"{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{"+"a"*64):
     text=unit*((1000000 if unit=="{" else 200000)//len(unit))
-    elements.parse(text);elements.fill(text,lambda _key:"x");elements.plain(text);elements.toggle(text,0);elements.force(text,0,len(text))
+    elements.parse(text);elements.fill(text,lambda _key:"x");elements.plain(text);elements.toggle(text,0);elements.force(text,0,len(text));elements.explain(text);elements.older(text);elements.rename(text,["a"],"b");elements.rename_in_markup(text,["a"],"b")
 print("done")
 '''
 class ElementCaseTests(unittest.TestCase):
@@ -41,6 +41,34 @@ class ElementCaseTests(unittest.TestCase):
     def test_force(self):
         for case in self.cases["force"]:
             with self.subTest(case=case):self.assertEqual({"text":case["forced"],"count":case["count"],"refused":case["refused"]},elements.force(case["text"],case["start"],case["end"]))
+    def test_explain_numbers_and_reasons(self):
+        for case in self.cases["explain"]:
+            with self.subTest(text=case["text"]):self.assertEqual(case["items"],[[item["key"],item["number"],item["kind"],item["code"]] for item in elements.explain(case["text"])])
+        for case in self.cases["parse"]:
+            with self.subTest(text=case["text"]):
+                found=elements.explain(case["text"])
+                self.assertEqual(case["spans"],[MARKS[item["kind"]]+item["key"] for item in found if item["kind"]!="plain"])
+                for item in found:self.assertEqual(item["kind"]=="plain",bool(item["reason"]))
+                for span in elements.parse(case["text"]):
+                    before=next(item for item in found if item["start"]==span["start"])
+                    after=next(item for item in elements.explain(elements.toggle(case["text"],span["start"])) if item["start"]==span["start"])
+                    self.assertEqual((before["key"],before["number"]),(after["key"],after["number"]))
+    def test_rename(self):
+        for text,olds,new,expected in (
+            ("a {IPv4} {!IPv4} {=ipv4} ${IPv4} {{IPv4}}",["IPv4"],"IP","a {IP} {!IPv4} {=IP} ${IPv4} {{IPv4}}"),
+            ("git log @{Ref}",["ref"],"push","git log @{=push}"),
+            ("{a} {b} {c}",["a","B"],"c","{c} {c} {c}"),
+            ("{IP.v4} {IP-v4} {{IP.v4}}",["IP.v4"],"IPv4","{IPv4} {IP-v4} {{IP.v4}}"),
+            ("{IPv4} {=IPv4}",["IPv4"],"IP.v4","{IP.v4} {IP.v4}"),
+            ("{!word} {word}",["!word","word"],"x","{!word} {x}"),
+            ("awk '{ {=n} {n} }'",["n"],"m","awk '{ {=m} {n} }'"),
+            ("nothing",["a"],"b","nothing")):
+            self.assertEqual(expected,elements.rename(text,olds,new),text)
+        self.assertEqual("<p>{IP} {=IP} {!IPv4} ${IPv4}</p>",elements.rename_in_markup("<p>{IPv4} {=ipv4} {!IPv4} ${IPv4}</p>",["IPv4"],"IP"))
+        self.assertEqual("{!w}",elements.rename_in_markup("{!w}",["!w"],"x"))
+    def test_older_names_are_only_those_the_rule_cannot_accept(self):
+        self.assertEqual(["IP.v4","IP-v4","Paßwort"],[span["key"] for span in elements.older("{IPv4} {IP.v4} {IP-v4} {Paßwort} ${a.b} {{a.b}} {1.2} {a,b} {!a.b} {=a.b} {}")])
+        self.assertEqual(["IPv4","IP.v4","Port"],elements.names("{IPv4} {IP.v4} {=Port} {!x}"))
     def test_a_value_is_never_read_again(self):
         for case in self.cases["parse"]:
             text=case["text"];spans=elements.parse(text)
