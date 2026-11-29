@@ -96,7 +96,7 @@ class MarkupTests(LinkCase):
         self.assertEqual([],self.linked_ids(made["id"]))
         self.assertIn("<pre>[[Kerberoasting]]</pre>",self.stored(made["id"]))
         self.assertIn("[[ -f /etc/passwd ]]",self.stored(made["id"]))
-        self.assertNotIn("links",made)
+        self.assertEqual(["-f /etc/passwd"],made["links"]["not_links"])
     def test_append_and_update_resolve_links_too(self):
         target=self.note("Kerberoasting")
         made=self.note("Index")
@@ -110,6 +110,215 @@ class MarkupTests(LinkCase):
         made=call("notes_create",name="Refs",content='<p><a href="https://example.com/notes/1">site</a></p>')
         self.assertEqual('<p><a href="https://example.com/notes/1">site</a></p>',self.stored(made["id"]))
         self.assertNotIn("links",made)
+LINKED=("See [[Kerberoasting]].","- [[DCSync]]","([[ACL abuse]])","[[web01 - 443 HTTPS]], [[AD index]]; and [[C# notes]]!","Next: [[Pass the hash]] then [[Target]]","if [[Target]] fails","[[Target]]'s page","See [[Recon plan|the plan]]","[[running]] is a note","\u5b89 [[\u5b89\u5168]]","[[Index [web]]]","[[Recon - phase 1]]")
+CODE=("grep [[:alpha:]]+ file","json [[1,2],[3,4]]","[[1,2],[3,4]]","if [[ $x == y ]]; then","if [[$x == y]]; then","if [[running]]; then x; fi","while [[Running]]; do","arr[[0]]","[[0]]","x = [[Foo]]","s=[[Target]]","print([[Hello World]])","print [[Hello World]]","local s = [[Hello]]","local s =\n[[Hello]]","return [[Hello World]]","--[[ Comment ]]","--[[Comment text]]","[[ -f /etc/passwd ]] &amp;&amp; echo","[[Target]] &amp;&amp; echo","echo [[Target]]","grep -E [[Target]] f","foo([[Target]])","a[[Target]]","[[Target]](x)","[[Target]]+","[[Target]]*","[[Target]]{2}","[['A','B']]","[[&quot;a&quot;, &quot;b&quot;]]","[[A, B], [C, D]]","[[A, B]]","[[nodiscard]] int f();","[[System.String]]","[[TARGET_IP]]","[[Note name]] makes a link","[[note name|text]]","[[lower case words]]","[[kerberoasting]]","[[$Var]]","[[!Foo]]","[[^A-Z]]","[[A-Z]]*","[[foo]]","${x} [[Foo]]","List[[Foo]]","[[https://Evil.example]]","[[../Etc]]","[[A=B]]","'[[Foo]]'","x[[Foo]]y","[[Foo]] = 1","[[Foo]].bar","cat a | grep [[Foo]]","Get-Content x | Select-String [[Foo]]","$a -match [[Foo]]","a &amp;&amp; b [[Foo]]","[[a [[b]] c]]","[[[Foo]]]","[[ [[Foo]] ]]","[[:space:][:digit:]]","[[=a=]]","[[.hyphen.]]","dict[&quot;a&quot;][[Foo]]","[[Foo]][0]","A(\n[[Foo]]\n)","const a = {\n  b: [[Foo]]\n}","[[Maybe_unused]]","$ [[Foo]]","std::vector&lt;[[Foo]]&gt;","@[[Foo]]","perl -e [[Foo]]","function f() {\n[[Foo]]\n}")
+class TextStaysTextTests(LinkCase):
+    def setUp(self):
+        super().setUp()
+        self.ids={name:self.note(name) for name in ("Target","running","0","Index [web]")}
+    def test_code_shell_and_array_text_stays_byte_for_byte(self):
+        for index,text in enumerate(CODE):
+            with self.subTest(text=text):
+                content="<p>"+text+"</p>"
+                made=call("notes_create",name=f"Code {index}",content=content)
+                self.assertEqual(content,self.stored(made["id"]))
+                self.assertTrue(made["links"]["not_links"])
+                for key in ("linked","unresolved","ambiguous"):self.assertNotIn(key,made["links"])
+    def test_the_same_text_stays_in_markdown(self):
+        from Cores.Services.ai_note_links import LinkResolver,note_html
+        notes=ns._load_notes(ns._db_path())
+        for text in CODE:
+            with self.subTest(text=text):
+                plain=html.unescape(text)
+                resolver=LinkResolver(True,notes)
+                content=resolver.resolve(note_html("# T\n\n"+plain,"markdown"))
+                self.assertTrue(resolver.report()["not_links"])
+                shown=html.unescape(re.sub(r"<[^<>]*>","",content))
+                for span in re.findall(r"\[\[[^\n]*?\]\]",plain):self.assertIn(span,shown)
+                self.assertNotIn("notelink:",content)
+    def test_note_references_become_links_in_html_and_markdown(self):
+        for index,text in enumerate(LINKED):
+            for content_format,content in (("html","<p>"+text+"</p>"),("markdown","# T\n\n"+text)):
+                with self.subTest(text=text,content_format=content_format):
+                    made=call("notes_create",name=f"Link {content_format} {index}",content=content,content_format=content_format)
+                    self.assertNotIn("[[",self.stored(made["id"]))
+                    self.assertEqual(text.count("[["),len(self.tokens(self.stored(made["id"]))),made)
+                    self.assertNotIn("not_links",made["links"])
+    def test_markdown_code_of_every_kind_stays_text(self):
+        from Cores.Services.ai_note_links import LinkResolver,note_html
+        notes=ns._load_notes(ns._db_path())
+        source="# T\n\nuse `[[Target]]` and `[[:digit:]]`\n\n```\nif [[ -f x ]]; then [[Target]]\n```\n\n    grep x\n\n    see [[Target]]\n\nText [[Target]] here\n\n- item\n\n    still the item [[Target]]\n"
+        content=LinkResolver(True,notes).resolve(note_html(source,"markdown"))
+        self.assertEqual(2,content.count("notelink:"),content)
+        self.assertIn("<code>[[Target]]</code>",content)
+        self.assertIn("<pre>grep x\n\nsee [[Target]]",content)
+        self.assertIn("if [[ -f x ]]; then [[Target]]",content)
+    def test_code_elements_and_text_split_over_tags(self):
+        for index,content in enumerate(("<pre>[[Target]]</pre>","<p><code>[[Target]]</code></p>","<p>[[<b>Target</b>]]</p>","<p>[<b>[Target]</b>]</p>","<p>grep <b>[[Target]]</b></p>","<p><b>grep</b> [[Target]]</p>","<p>s = <i>[[Target]]</i></p>","<p>arr<b></b>[[Target]]</p>","<p>local s =<br>[[Target]]</p>","<p>[[Target]]<b>+</b></p>",'<p><img alt="[[Target]]" src="x.png"></p>')):
+            with self.subTest(content=content):
+                made=call("notes_create",name=f"Split {index}",content=content)
+                self.assertEqual(content,self.stored(made["id"]))
+    def test_command_blocks_are_never_touched(self):
+        command="if [[ -f {Wordlist} ]]; then grep [[:alpha:]]+ [[Target]]; fi; x=[[1,2],[3,4]]"
+        block=call("notes_command_block_html",command=command,cmd_note_title="[[Target]]",category="[[Target]]",sub_category="s",description="[[Target]]")
+        made=call("notes_create",name="Blocks",content="<p>x</p>"+block)
+        self.assertEqual("<p>x</p>"+block,self.stored(made["id"]))
+        self.assertEqual(command,ns._load_note_commands(ns._db_path(),note_id=made["id"])[0]["command"])
+        shown=call("notes_get",note_id=made["id"])
+        self.assertEqual("unchanged",call("notes_update",note_id=made["id"],name="Blocks",content=shown["content_html"])["action"])
+        call("notes_append",note_id=made["id"],content=block)
+        self.assertEqual("<p>x</p>"+block+block,self.stored(made["id"]))
+    def test_an_operators_own_text_survives_get_update_and_append(self):
+        contents=("<p>[[Target]] and [[Kerberoasting]] and [[ -f x ]] and grep [[:alpha:]]+</p>","<p>[[<b>Target</b>]] [<i>[Target]</i>]</p>","<p><code>[[Target]]</code> text</p><pre>[[Target]]</pre>",'<p>[[Target|see it]] &amp; [[id:1]]</p>','<p><a href="#">Target</a> <a href="/notes/1">x</a> <button data-note-id="1">Target</button></p>',"[[Target]]\n- a\n- [[Target]]\n# not a heading","<p>\x01\x02 [[Target]] \x03</p>","<p>[[ Target ]]</p><p>[[Target\n]]</p>")
+        bridge=api.NotesAPI()
+        for index,content in enumerate(contents):
+            with self.subTest(content=content):
+                note_id=bridge.save(None,f"Operator {index}","",content,[],"")["id"]
+                before=self.stored(note_id)
+                shown=call("notes_get",note_id=note_id)
+                updated=call("notes_update",note_id=note_id,name=f"Operator {index}",content=shown["content_html"])
+                self.assertEqual("unchanged",updated["action"],self.stored(note_id))
+                self.assertEqual(before,self.stored(note_id))
+                self.assertNotIn("linked",updated.get("links",{}))
+                call("notes_append",note_id=note_id,content="<p>more [[Target]]</p>")
+                self.assertTrue(self.stored(note_id).startswith(before),self.stored(note_id))
+                if "[[Target]]" in re.sub(r"<[^<>]*>","",before):self.assertTrue(self.stored(note_id).endswith("<p>more [[Target]]</p>"))
+    def test_kept_text_is_reported_and_an_id_still_links(self):
+        note_id=api.NotesAPI().save(None,"Operator","","<p>[[Target]]</p>",[],"")["id"]
+        updated=call("notes_update",note_id=note_id,name="Operator",content=f"<p>[[Target]] [[id:{self.ids['Target']}]] [[running]]</p>")
+        self.assertEqual(["Target"],updated["links"]["kept_as_text"])
+        self.assertEqual([self.ids["Target"],self.ids["running"]],self.linked_ids(note_id))
+        self.assertIn("<p>[[Target]] <a ",self.stored(note_id))
+    def test_the_same_rule_for_the_index_intro(self):
+        made=call("notes_index_create",name="Idx",list_notes=["Target"],intro="Run grep [[:alpha:]]+ and x = [[Foo]]\nStart at [[Target]], then [[Later page]].")
+        content=self.stored(made["id"])
+        self.assertIn("<p>Run grep [[:alpha:]]+ and x = [[Foo]]</p>",content)
+        self.assertEqual(["Later page"],made["links"]["unresolved"])
+        self.assertEqual([":alpha:","Foo"],made["links"]["not_links"])
+    def test_the_rule_is_in_the_tool_texts(self):
+        from Cores.Services import ai_workspace_rules as rules
+        text=rules.link_rule_text()
+        for part in ("reads like a note name","[[:alpha:]]","[[1,2],[3,4]]","arr[[0]]","not_links","never turned into a link by notes_update or notes_append"):self.assertIn(part,text)
+        tools={tool.name:tool.description for tool in chat._list_tools()}
+        for name in ("notes_create","notes_update","notes_append"):self.assertIn("stays as written and is listed in not_links",tools[name])
+    def test_name_rule(self):
+        from Cores.Services.ai_note_links import looks_like_name
+        for name in ("Kerberoasting","AS-REP roasting","web01 - 443 HTTPS","Index: AD","C# notes","A & B (draft)","10.10.11.5 Web","\u5b89\u5168"):self.assertTrue(looks_like_name(name),name)
+        for name in ("","x","A",":alpha:","kerberoasting","1,2","A,B","$x == y","A  B"," A1","-Foo","TARGET_IP","System.String","Foo()","C:/Users","a/b","<b>X</b>","X"*121,"Note name","A (b","http://X Y"):self.assertFalse(looks_like_name(name),name)
+class SettleTests(LinkCase):
+    def levels(self,level,grant=False):
+        ai.set_permission_levels({"notes_read":"allow","notes_add":"allow","notes_edit":level})
+        if grant:ai.grant_session("notes_edit")
+    def pending(self,name="Later",group="",content=""):
+        token=ns._encode_note_link_data({"note_id":None,"note_name":"Kerberos"})
+        return ns.save_note(ns._db_path(),None,name,group,content or f'<h2>Head</h2><p><a class="note-link-button" href="notelink:{token}">Kerberos</a></p>',None,"")[0]
+    def test_other_notes_are_written_only_when_notes_edit_is_allow(self):
+        for level,grant,settles in (("deny",False,False),("ask",False,False),("ask",True,False),("allow",False,True)):
+            with self.subTest(level=level,grant=grant):
+                for note in api.NotesAPI().list(True):api.NotesAPI().delete(note["id"])
+                ai.revoke_session_grant()
+                self.levels("allow")
+                other=self.pending()
+                before=ns.note_by_id(other)
+                self.levels(level,grant)
+                made=call("notes_create",name="Kerberos",content="<p>x</p>")
+                self.assertEqual([],ai.pending_approvals())
+                after=ns.note_by_id(other)
+                if settles:
+                    self.assertEqual([made["id"]],self.linked_ids(other))
+                    self.assertEqual([{"id":other,"name":"Later"}],made["links"]["now_working_in"])
+                else:
+                    self.assertEqual(before,after)
+                    self.assertNotIn("now_working_in",made.get("links",{}))
+                self.assertIn(f'data-note-id="{made["id"]}"',api.NotesAPI().get(other)["content_html"])
+                self.assertIn((other,made["id"]),{(edge["source"],edge["target"]) for edge in ns.note_link_graph()["edges"]})
+    def test_the_index_tool_follows_the_same_rule(self):
+        other=self.pending(content='<p><a href="notelink:'+ns._encode_note_link_data({"note_id":None,"note_name":"Idx"})+'">Idx</a></p>')
+        before=self.stored(other)
+        self.levels("deny")
+        made=call("notes_index_create",name="Idx",list_notes=["Later"])
+        self.assertEqual(before,self.stored(other))
+        self.assertIn(f'data-note-id="{made["id"]}"',api.NotesAPI().get(other)["content_html"])
+    def test_a_settled_note_keeps_its_date_history_and_folds(self):
+        other=self.pending()
+        self.assertTrue(api.NotesAPI().set_folds(other,[[2,"Head",0]]))
+        before=ns.note_by_id(other)
+        history=[(row["id"],ns._history_row(other,row["id"])) for row in ns.list_versions(other)]
+        self.levels("allow")
+        made=call("notes_create",name="Kerberos",content="<p>x</p>")
+        after=ns.note_by_id(other)
+        self.assertEqual([made["id"]],self.linked_ids(other))
+        self.assertEqual({key:value for key,value in before.items() if key!="content"},{key:value for key,value in after.items() if key!="content"})
+        self.assertIn('<h2 data-collapsed="1">Head</h2>',after["content"])
+        self.assertEqual(history,[(row["id"],ns._history_row(other,row["id"])) for row in ns.list_versions(other)])
+        ns.restore_version(other,history[0][0])
+        self.assertEqual([made["id"]],self.linked_ids(other))
+    def test_ai_futures_approvals(self):
+        from Cores.Services.ai_futures import contracts,models,review
+        from Cores.Services.ai_futures.adapters.notes import NotesAdapter
+        context=contracts.ExportContext(export_id="export-test",dataset_key="dataset-test",source_keys=("db:Notes",),include_review=True,pseudonym_key=b"fake-test-pseudonym-key-0001")
+        def record(note_id):return next(item for item in NotesAdapter().iter_records(context) if item.source["natural_key"]==str(note_id))
+        store=review.ApprovalStore()
+        def approve(note_id):
+            item=record(note_id)
+            store.decide("dataset-test",item.id,item.source["source_hash"],item.finalized().content_hash,models.REVIEW_APPROVED,source_key="db:Notes")
+        def status(note_id):
+            item=record(note_id)
+            return store.status("dataset-test",item.id,item.source["source_hash"])
+        other=self.pending();bystander=ns.save_note(ns._db_path(),None,"Bystander","","<p>x</p>",None,"")[0]
+        approve(other);approve(bystander)
+        self.levels("deny")
+        first=call("notes_create",name="Kerberos",content="<p>x</p>")["id"]
+        self.assertEqual([models.REVIEW_APPROVED]*2,[status(other),status(bystander)])
+        api.NotesAPI().delete(first)
+        self.levels("allow")
+        call("notes_create",name="Kerberos",content="<p>x</p>")
+        self.assertEqual([models.REVIEW_PENDING,models.REVIEW_APPROVED],[status(other),status(bystander)])
+    def test_archived_notes_are_never_rewritten(self):
+        other=self.pending()
+        archive.archive("notes",[other],"manual")
+        before=ns.note_by_id(other)
+        self.levels("allow")
+        made=call("notes_create",name="Kerberos",content="<p>x</p>")
+        self.assertEqual(before,ns.note_by_id(other))
+        self.assertNotIn("Later",str(made))
+    def test_a_note_archived_in_between_is_not_rewritten(self):
+        from Cores.Services import ai_note_links as links
+        other=self.pending();made=ns.save_note(ns._db_path(),None,"Kerberos","","<p>x</p>",None,"")[0]
+        original=ns._with_order
+        for victim in (other,made):
+            archive.unarchive("notes",[other,made])
+            before=self.stored(other)
+            def late(work,victim=victim):
+                archive.archive("notes",[victim],"manual")
+                return original(work)
+            ns._with_order=late
+            try:self.assertEqual([],links.settle_pending(made,"Kerberos"))
+            finally:ns._with_order=original
+            self.assertEqual(before,self.stored(other))
+    def test_a_locked_app_settles_nothing_and_the_note_is_still_made(self):
+        from Cores.Services import ai_note_links as links
+        other=self.pending();made=ns.save_note(ns._db_path(),None,"Kerberos","","<p>x</p>",None,"")[0]
+        before=self.stored(other)
+        original=ns._load_notes
+        def locking(*arguments,**keywords):
+            rows=original(*arguments,**keywords)
+            common_db.set_locked(True)
+            return rows
+        ns._load_notes=locking
+        try:self.assertEqual([],links.settle_pending(made,"Kerberos"))
+        finally:
+            ns._load_notes=original
+            common_db.set_locked(False)
+        self.assertEqual(before,self.stored(other))
+    def test_a_failed_settle_never_fails_the_create(self):
+        self.pending();self.levels("allow")
+        original=ns._with_order
+        def broken(work):raise RuntimeError("database is busy")
+        ns._with_order=broken
+        try:made=call("notes_create",name="Kerberos",content="<p>x</p>")
+        finally:ns._with_order=original
+        self.assertNotIn("now_working_in",made.get("links",{}))
 class ReportTests(LinkCase):
     def test_a_missing_note_is_reported_and_starts_to_work_when_it_is_made(self):
         index=call("notes_create",name="Index",content="<p>[[Kerberoasting]] and [[id:999]]</p>")
