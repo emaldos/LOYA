@@ -29,6 +29,7 @@ const tab=termFindTab(info.session_id)
 if(!tab||tab.emulator)return
 termRecordCommandHistory(tab,job.command)
 const open=termShellFamily(tab.shellId)==="posix"&&termPosixLineState(job.command).open
+if(termShellFamily(tab.shellId)==="cmd")termCmdJobLine(tab,job.command,job.job_key)
 const continuation=open?{jobId:job.job_key,text:job.command}:null
 if(tab.activeJob&&tab.activeJob.jobId===job.job_key){
 tab.continuation=continuation
