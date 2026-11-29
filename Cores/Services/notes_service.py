@@ -9,6 +9,7 @@ from Cores import note_order as _note_order
 from Cores import target_profiles as _target_profiles
 from Cores import recycle_bin as _recycle_bin
 from Cores import elements as _elements
+from Cores import command_text as _command_text
 from Cores import settings_lock as _settings_lock
 from Cores.Theme import palettes as _palettes
 from Cores.Theme import tokens as _tokens
@@ -105,7 +106,7 @@ def _sync_commands(con,note_id,note_name,note_text,now):
         _insert_cmd_history(cur,cid,int(note_id),*vals[:7],"insert",now)
     con.commit()
     return len(cmds)
-def _strip_html(s):
+def _strip_html(s,decode=html.unescape):
     if not s:return ""
     t=str(s)
     t=re.sub(r"(?i)<br\s*/?>","\n",t)
@@ -115,7 +116,7 @@ def _strip_html(s):
     t=re.sub(r"(?i)<span[^>]*>","",t)
     t=re.sub(r"(?i)</span>","",t)
     t=re.sub(r"<[^>]+>","",t)
-    t=html.unescape(t)
+    t=decode(t)
     t=t.replace("\r\n","\n").replace("\r","\n")
     lines=[ln.rstrip() for ln in t.split("\n")]
     while lines and not lines[0].strip():lines.pop(0)
@@ -1613,7 +1614,7 @@ def upgrade_legacy_content(content,note_name=""):
     if "cmd" in low:t=_LEGACY_CMD_TABLE_RX.sub(_legacy_table_repl,t)
     if "c [" in low or "c[" in low:
         def crepl(m):
-            body=_strip_html(re.sub(r"</(?:div|li|h[1-6])\s*>","\n",m.group(2) or "",flags=re.I)).rstrip()
+            body=_strip_html(re.sub(r"</(?:div|li|h[1-6])\s*>","\n",m.group(2) or "",flags=re.I),_command_text.decode).rstrip()
             if not _norm(body):return m.group(0)
             d=_parse_cmd_meta(html.unescape(re.sub(r"<[^>]+>","",m.group(1) or "")))
             if not _norm(d.get("cmd_note_title","")):d["cmd_note_title"]=_norm(note_name)

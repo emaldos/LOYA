@@ -1,8 +1,9 @@
 import html,json,os,re,sqlite3,unittest
 from unittest import mock
 from _isolate import IsolatedData,ROOT
-from Cores import common_db,elements
+from Cores import command_text,common_db,elements
 from Cores.Bridge import api
+from Cores.Services.ai_futures.converters import technical
 from Cores.Services import ai_chat_service,ai_service,commands_service,dashboard_service,flow_engine,flow_schema,flow_service,notes_service,playbooks_service,report_export,report_service,reports_service,search_service,targets_service,terminal_service
 STORED="curl 'q={!!lucene}x' {!=it} {!ig} {IPv4}"
 SENT="curl 'q={!lucene}x' {=it} {ig} {IPv4}"
@@ -36,6 +37,7 @@ class Base(unittest.TestCase):
         return result
     def queued(self):return [row["command"] for row in terminal_service.list_ai_requests(True)]
     def note_block(self,command,name="N"):
+        self.commands.list()
         token=notes_service._encode_cmd_data({"cmd_note_title":"T","category":"C","sub_category":"S","command":command})
         con=sqlite3.connect(common_db.db_path());note_id=con.execute("INSERT INTO Notes(note_name,content) VALUES(?,?)",(name,f'<a href="cmd:edit:{token}"><img src="cmdcard:{token}"/></a>')).lastrowid
         con.execute("INSERT INTO Commands(note_id,note_name,cmd_note_title,category,sub_category,description,tags,command) VALUES(?,?,'T','C','S','','',?)",(note_id,name,command));con.commit()
@@ -183,4 +185,103 @@ class EntityTests(Base):
         self.assertEqual("echo &amp; {RPort} {{Port}}",self.stored(command_id))
     def test_rich_text_of_an_old_version_is_still_renamed_as_markup(self):
         self.assertEqual("<p style=\"x\">nmap&nbsp;{IP}</p>",targets_service._replace_placeholders("<p style=\"x\">nmap&nbsp;{IPv4}</p>",["IPv4"],"IP"))
+URL="curl \"http://{IPv4}/?a=1&lt=2&copy=3&reg=4&para=5&sect=6&not=7&amp=8&#64=9&notit;\" {{X}}"
+class WholeEntityTests(Base):
+    def filled(self):return URL.replace("{IPv4}","10.0.0.5")
+    def test_only_a_whole_entity_is_decoded(self):
+        for stored,shown in ((URL,URL),("&copy;&lt;&gt;&amp;&#64;&#x40;&quot;&nbsp;x","©<>&@@\" x"),("&lt&lt;&amp;lt=","&lt<&lt="),("&notit; &nosuch; &; &#; &#x; &a b;","&notit; &nosuch; &; &#; &#x; &a b;"),("&&amp;& &amp","&&& &amp"),("",""),(None,""),("&amp;copy;","&copy;")):
+            with self.subTest(stored=stored):
+                self.assertEqual(shown,command_text.decode(stored))
+                text,places=command_text.decode_with_places(stored or "")
+                self.assertEqual((shown,len(shown)+1,len(stored or "")),(text,len(places),places[-1]))
+    def test_the_readers_show_the_stored_text(self):
+        self.target({"IPv4":"10.0.0.5"})
+        command_id=self.made(URL)
+        _note_id,block_id=self.note_block(URL)
+        self.assertEqual((URL,URL),(self.stored(command_id),self.stored(block_id,"Commands")))
+        for rows in (self.commands.list(),api.SearchAPI().list()):self.assertEqual([URL,URL],[row["command"] for row in rows])
+        self.assertEqual(self.filled(),search_service.CommandReplacer(search_service.LiveTargetContext()).apply(self.row(command_id)["command"]))
+        api.SearchAPI().set_favorites([f"CommandsNotes:{command_id}",f"Commands:{block_id}"],False)
+        self.assertEqual([(URL,self.filled())]*2,[(row["command"],row["resolved"]) for row in dashboard_service.get_stats()["favorite_snippets"]])
+        previews=[row["preview"] for row in search_service.global_search("curl") if row["kind"]=="command"]
+        self.assertEqual([URL,URL],previews)
+        self.assertEqual([URL,URL],[targets_service._clean_cmd_text(text) for text in (self.stored(command_id),self.stored(block_id,"Commands"))])
+        self.assertEqual(["{IPv4}"],technical.placeholders(URL))
+        self.assertEqual([URL],[row["command"] for row in commands_service.CommandsExport().load()])
+    def test_what_the_ai_and_the_chains_run_is_the_stored_text(self):
+        self.target({"IPv4":"10.0.0.5"})
+        command_id=self.made(URL)
+        _note_id,block_id=self.note_block(URL)
+        ai_service.set_permission_levels({"quickrun_run":"allow","quickrun_read":"allow","chains_run":"allow"})
+        listed=next(row for row in self.call("quickrun_list",query="curl") if row["id"]==command_id)
+        self.assertEqual((URL,self.filled()),(listed["command"],listed["resolved"]))
+        self.call("quickrun_run",command_id=command_id,reason="r")
+        self.assertEqual([self.filled()],self.queued())
+        chain=playbooks_service.create_playbook("Chain")
+        playbooks_service.add_step(chain,command_id,"CommandsNotes");playbooks_service.add_step(chain,block_id,"Commands")
+        with mock.patch.object(terminal_service,"start_chain",side_effect=lambda shell,items,*rest:{"chain_id":"c"}) as started:self.call("chains_run",chain_id=chain)
+        self.assertEqual([self.filled()]*2,[item["command"] for item in started.call_args[0][1]])
+        self.assertEqual([self.filled()]*2,[command["resolved"] for command in flow_service.plan(chain)["commands"]])
+    def test_notes_and_reports_show_the_stored_text(self):
+        note_id,_block_id=self.note_block(URL)
+        con=sqlite3.connect(common_db.db_path());content=con.execute("SELECT content FROM Notes WHERE id=?",(note_id,)).fetchone()[0];con.close()
+        token=re.search(r"cmdcard:([\w-]+)",content).group(1)
+        self.assertEqual(URL,report_service._cmd_block(token)["command"])
+        self.assertEqual(URL,html.unescape(re.sub("<[^>]+>","",notes_service._cmd_card_html(token).split('<pre class="cmd-card-code">',1)[1].split("</pre>",1)[0])))
+        self.assertIn(html.escape(URL,quote=False),reports_service.note_content(note_id)["html"])
+        figure=reports_service._rich('<figure class="rpt-cmd"><figcaption>T</figcaption><pre>'+html.escape(URL,quote=False)+"</pre></figure>")
+        self.assertEqual(figure,reports_service._rich(figure))
+        self.assertIn(html.escape(URL,quote=False),reports_service.shown_rich(figure))
+        for markup in (figure,reports_service.shown_rich(figure)):self.assertEqual([URL],[block["text"] for block in report_export.parse_rich(markup) if block.get("t")=="cmd"])
+        loose='<figure class="rpt-cmd"><pre>a&copy=1&lt=2 &lt; {!x}</pre></figure>'
+        self.assertEqual('<figure class="rpt-cmd"><pre>a&amp;copy=1&amp;lt=2 &lt; {x}</pre></figure>',reports_service.shown_rich(loose))
+    def test_a_rename_keeps_the_rest_byte_for_byte(self):
+        command_id=self.made(URL)
+        note_id,block_id=self.note_block(URL)
+        self.assertEqual({"IPv4"},set(targets_service._used_keys_from_text(URL)))
+        targets_service.Store().add_key("IPv4",0)
+        self.assertTrue(targets_service.Store().rename_key("IPv4","IP")[0])
+        renamed=URL.replace("{IPv4}","{IP}")
+        self.assertEqual((renamed,renamed,renamed),(self.stored(command_id),self.stored(block_id,"Commands"),self.block_command(note_id)))
+    def test_an_edit_keeps_the_rest_of_the_text(self):
+        command_id=self.made(URL)
+        row=self.row(command_id)
+        self.commands.update(command_id,"T","C","S",row["command"]+" -v","","")
+        self.assertEqual(URL+" -v",self.stored(command_id))
+        note_id,block_id=self.note_block(URL)
+        row=self.row(block_id,"Commands")
+        self.assertTrue(self.commands.update_linked(row,dict(row,command=row["command"]+" -v",sub_category=row["sub"])))
+        self.assertEqual((URL+" -v",URL+" -v"),(self.stored(block_id,"Commands"),self.block_command(note_id)))
+    def test_a_row_that_2_0_0_stored_decoded_still_belongs_to_its_block(self):
+        raw="echo a=1&lt=2";old="echo a=1<=2"
+        note_id,block_id=self.note_block(raw,"One");other_note,other_id=self.note_block(raw,"Two")
+        con=sqlite3.connect(common_db.db_path());con.execute("UPDATE Commands SET command=? WHERE id=?",(old,block_id));con.commit();con.close()
+        row=self.row(block_id,"Commands")
+        self.assertEqual(old,row["command"])
+        for found_for in (row,self.row(other_id,"Commands")):self.assertEqual({block_id,other_id},{found["id"] for found in commands_service._linked_command_rows(common_db.db_path(),found_for)})
+        self.assertTrue(self.commands.update_linked(row,dict(row,cmd_note_title="New",sub_category=row["sub"])))
+        self.assertEqual((old,raw,raw,raw),(self.stored(block_id,"Commands"),self.stored(other_id,"Commands"),self.block_command(note_id),self.block_command(other_note)))
+        self.assertEqual({"New"},{found["cmd_note_title"] for found in self.commands.list()})
+        row=self.row(block_id,"Commands")
+        self.assertTrue(self.commands.update_linked(row,dict(row,command="echo new",sub_category=row["sub"])))
+        self.assertEqual({"echo new"},{self.stored(block_id,"Commands"),self.stored(other_id,"Commands"),self.block_command(note_id),self.block_command(other_note)})
+    def test_a_block_with_an_escaped_entity_is_still_found(self):
+        note_id,block_id=self.note_block("echo &amp;lt;x&amp;gt; &amp;copy=1")
+        row=self.row(block_id,"Commands")
+        self.assertEqual("echo &lt;x&gt; &copy=1",row["command"])
+        self.assertTrue(self.commands.update_linked(row,dict(row,command=row["command"]+" -v",sub_category=row["sub"])))
+        self.assertEqual("echo &lt;x&gt; &copy=1 -v",self.block_command(note_id))
+    def test_a_command_of_the_original_app_keeps_its_text(self):
+        content="<p>&lt;C [title: Old]&gt; curl http://h/?a=1&lt=2&amp;copy=3 &lt;/C&gt;</p>"
+        upgraded=notes_service.upgrade_legacy_content(content,"O")
+        self.assertEqual("curl http://h/?a=1&lt=2&copy=3",notes_service._decode_cmd_data(re.search(r"cmdcard:([\w-]+)",upgraded).group(1))["command"].strip())
+        self.assertEqual(["curl http://h/?a=1&lt=2&copy=3"],[found["command"] for found in commands_service._parse_cmd_blocks(command_text.decode(content))])
+    def test_two_imported_commands_compare_as_they_are_stored(self):
+        self.made(URL)
+        export=commands_service.CommandsExport()
+        plan=export.build_plan(export.rows([{"note_name":"T","category":"C","sub_category":"S","command":URL}]),export.load())
+        self.assertEqual((0,1),(len(plan["new"]),len(plan["dups"])))
+    def test_the_services_have_no_second_decoder(self):
+        for name in ("search_service","targets_service"):
+            with open(os.path.join(ROOT,"Cores","Services",name+".py"),encoding="utf-8") as handle:self.assertNotIn("html.unescape",handle.read())
 if __name__=="__main__":unittest.main()
