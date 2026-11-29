@@ -53,6 +53,7 @@ if(name==="security.is_locked")return false
 if(name==="search.live_target")return {name:"",map:{}}
 return true
 }
+context.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(context)
 vm.runInContext(TERMINAL+"\n"+MINI_TERMINAL+"\n"+MINI+"\n;this.T=termState;this.M=miniState;this.W=miniTerm",context,{filename:"mini-page.js"})
 context.miniQuickCleanHtml=()=>""
@@ -356,6 +357,7 @@ const context={console,Promise,setTimeout:(fn)=>{context.late.push(fn);return 1}
 document:{getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},body:{appendChild(){}}},window:{},navigator:{},requestAnimationFrame:()=>0,
 bridgeCall:(name,args)=>{calls.push({name,args:args||[]});return Promise.resolve(name==="terminal.job_get"?{state:"done",exit_code:0,cwd:""}:null)},
 showToast(){},showStatusIsland(){},appConfirm:()=>Promise.resolve(false)}
+context.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(context)
 vm.runInContext(TERMINAL+"\n"+HAND_OVER+"\n;this.T=termState",context,{filename:"main-page.js"})
 for(const name of ["termRenderTabs","termRenderSession","termRenderPane","termRenderActiveOutput","termSaveWorkspaceSoon","termRefreshJobs","termUpdateStatusBar","termSuggestHide","termFocusInput","termScheduleSizeSync"])context[name]=()=>{}

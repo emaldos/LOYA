@@ -51,6 +51,7 @@ function commandsPage(mode){
 const server=backend(mode)
 const sandbox={console,document:{getElementById:()=>null,addEventListener(){}},window:{},setTimeout,clearTimeout,showToast:(text,kind)=>server.toasts.push(kind),bridgeCall:server.bridgeCall,archSyncToggle:()=>false}
 sandbox.LoyaPager=require("../../UI/js/components/pager.js")
+sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
 vm.runInContext(SNIPPETS,sandbox)
 vm.runInContext(COMMANDS,sandbox)
@@ -64,6 +65,7 @@ const from=MINI.indexOf("let miniFavoriteQueue")
 const start=from>=0?from:MINI.indexOf("function miniToggleFavorite(")
 const sandbox={miniState:{favorites:[],favoritesOnly:false},miniFavKey:(n)=>n.src+":"+n.id,miniRenderCmds(){},bridgeCall:server.bridgeCall,showToast:(text,kind)=>server.toasts.push(kind),console:{error(){}}}
 sandbox.miniIsFav=(n)=>sandbox.miniState.favorites.includes(sandbox.miniFavKey(n))
+sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
 vm.runInContext(MINI.slice(start,MINI.indexOf("function miniCmdMeta(")),sandbox)
 return {server,sandbox,star:(id)=>vm.runInContext('miniToggleFavorite({src:"Commands",id:'+id+'})',sandbox),shown:()=>sandbox.miniState.favorites.slice().sort().join(),stored:()=>server.favorites.slice().sort().join()}
@@ -75,6 +77,7 @@ const ids={}
 const sandbox={document:{getElementById:(id)=>ids[id]||null},bridgeCall:server.bridgeCall,termApplied:[],setStatus(){}}
 sandbox.termApplyRunBehaviour=(stored)=>sandbox.termApplied.push(stored)
 sandbox.cmdsStricterConfirm=(first,second)=>["always","risky","never"].find((mode)=>mode===first||mode===second)||"risky"
+sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
 vm.runInContext(SETTINGS.slice(SETTINGS.indexOf("const SET_RUN_BEHAVIOUR_FIELDS"),SETTINGS.indexOf("function setApplyTerminalSuggest(")),sandbox)
 sandbox.setApplyRunBehaviour(server.run)

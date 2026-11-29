@@ -288,9 +288,9 @@ if(!cmd){
 row.innerHTML=`<div class="cmds-playbook-step-num">${idx+1}</div><div class="cmds-playbook-step-body"><em>Command no longer exists</em></div><div class="cmds-playbook-step-actions"><button type="button" class="cmds-playbook-step-remove" title="Remove step"><i class="icon icon-close"></i></button></div>`
 row.querySelector(".cmds-playbook-step-remove").addEventListener("click",()=>chainsRemoveStep(step.step_id))
 }else{
-row.innerHTML=`<div class="cmds-playbook-step-num">${idx+1}</div><div class="cmds-playbook-step-body"><div class="cmds-playbook-step-head"><span class="cmds-playbook-step-title">${chainsEscapeHtml(cmd.title)}</span>${notesCmdTypeBadgeHtml(cmd.command_type)}${cmdsNoiseBadgeHtml(cmd.noise_level)}</div><pre class="cmds-info-code">${chainsEscapeHtml(cmd.command)}</pre></div><div class="cmds-playbook-step-actions"><button type="button" class="cmds-playbook-step-copy" title="Copy"><i class="icon icon-copy"></i></button><button type="button" class="cmds-playbook-step-run" title="Run in Terminal"><i class="icon icon-command-line"></i></button><button type="button" class="cmds-playbook-step-up" title="Move up"${idx===0?" disabled":""}><i class="icon icon-arrow-up"></i></button><button type="button" class="cmds-playbook-step-down" title="Move down"${idx===pb.steps.length-1?" disabled":""}><i class="icon icon-arrow-down"></i></button><button type="button" class="cmds-playbook-step-remove" title="Remove step"><i class="icon icon-close"></i></button></div>`
+row.innerHTML=`<div class="cmds-playbook-step-num">${idx+1}</div><div class="cmds-playbook-step-body"><div class="cmds-playbook-step-head"><span class="cmds-playbook-step-title">${chainsEscapeHtml(cmd.title)}</span>${notesCmdTypeBadgeHtml(cmd.command_type)}${cmdsNoiseBadgeHtml(cmd.noise_level)}</div><pre class="cmds-info-code">${chainsEscapeHtml(LoyaElements.plain(cmd.command))}</pre></div><div class="cmds-playbook-step-actions"><button type="button" class="cmds-playbook-step-copy" title="Copy"><i class="icon icon-copy"></i></button><button type="button" class="cmds-playbook-step-run" title="Run in Terminal"><i class="icon icon-command-line"></i></button><button type="button" class="cmds-playbook-step-up" title="Move up"${idx===0?" disabled":""}><i class="icon icon-arrow-up"></i></button><button type="button" class="cmds-playbook-step-down" title="Move down"${idx===pb.steps.length-1?" disabled":""}><i class="icon icon-arrow-down"></i></button><button type="button" class="cmds-playbook-step-remove" title="Remove step"><i class="icon icon-close"></i></button></div>`
 row.querySelector(".cmds-playbook-step-copy").addEventListener("click",()=>{
-if(navigator.clipboard)navigator.clipboard.writeText(cmd.command||"").catch(()=>{})
+if(navigator.clipboard)navigator.clipboard.writeText(LoyaElements.plain(cmd.command)).catch(()=>{})
 chainsAdvanceIfActive(idx)
 })
 row.querySelector(".cmds-playbook-step-run").addEventListener("click",()=>{
@@ -336,7 +336,7 @@ candidates.forEach((row)=>{
 const item=document.createElement("button")
 item.type="button"
 item.className="cmds-popover-list-item"
-item.textContent=row.title+" - "+(row.command||"").split("\n")[0].slice(0,50)
+item.textContent=row.title+" - "+LoyaElements.plain(row.command).split("\n")[0].slice(0,50)
 item.addEventListener("click",()=>{
 bridgeCall("playbooks.add_step",[chainsState.currentId,row.id,row.src]).then(()=>{
 closeModal()
