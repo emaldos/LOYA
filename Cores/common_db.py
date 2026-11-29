@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
-DB_SCHEMA_VERSION=30
+DB_SCHEMA_VERSION=31
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -276,6 +276,14 @@ _NOTE_TARGET_TABLES=(
 )
 def _create_note_target_tables(cur):
     for sql in _NOTE_TARGET_TABLES:
+        try:cur.execute(sql)
+        except Exception:pass
+_NOTE_ORDER_TABLES=(
+    "CREATE TABLE IF NOT EXISTS NoteOrder(note_id INTEGER PRIMARY KEY,position REAL NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS NoteGroupOrder(id INTEGER PRIMARY KEY AUTOINCREMENT,scope TEXT NOT NULL,group_key TEXT NOT NULL,position REAL NOT NULL,UNIQUE(scope,group_key))",
+)
+def _create_note_order_tables(cur):
+    for sql in _NOTE_ORDER_TABLES:
         try:cur.execute(sql)
         except Exception:pass
 _AI_REVIEW_TABLES=(
@@ -579,6 +587,10 @@ def apply_migrations(con):
         _add_archive_columns(cur)
         _record_migration(cur,30,now)
         ver=30
+    if ver<31:
+        _create_note_order_tables(cur)
+        _record_migration(cur,31,now)
+        ver=31
     try:_ensure_columns(cur,"AppDocs",(("mtime","REAL NOT NULL DEFAULT 0"),("size","INTEGER NOT NULL DEFAULT 0")))
     except Exception:pass
     recorded=_recorded_migrations(cur)
@@ -613,6 +625,7 @@ def ensure_schema(con):
     _create_storage_tables(cur)
     _create_loot_tables(cur)
     _create_note_target_tables(cur)
+    _create_note_order_tables(cur)
     _create_ai_review_tables(cur)
     _create_ai_export_tables(cur)
     apply_migrations(con)

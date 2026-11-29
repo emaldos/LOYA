@@ -53,7 +53,7 @@ class WrongPassword(ValueError):
 _CONTENT_TABLES = ("Notes", "NotesHistory", "CommandsNotes", "Commands", "CommandsHistory", "CommandsNotesHistory", "Playbooks",
                    "PlaybookSteps", "ChainGraphs", "ChainRuns", "ChainRunLogs", "Reports", "ReportSections", "ReportFindings",
                    "ReportVersions", "ReportEvidence", "ReportEvidenceEvents", "ReportAssets", "ReportTargets",
-                   "ReportFindingTargets", "ReportTemplates", "FindingLibrary")
+                   "ReportFindingTargets", "ReportTemplates", "FindingLibrary", "NoteOrder", "NoteGroupOrder")
 _CONTENT_DOCS = ("profiles.json", "Targets.json", "Targes.json", "target_values.json", "notes_meta.json", "notes_templates.json",
                  "QuicSpace.json", "tag_colors.json", "saved_searches.json")
 _PROFILE_DOC_RX = re.compile(r"^Profiles/([A-Za-z0-9_-]{1,64})/(Targets\.json|target_values\.json)$")
@@ -677,6 +677,14 @@ def _clear_live_docs(src):
             _live_write("profiles.json", keep)
 
 
+def _live_group_names(lc, mode):
+    from Cores.Services import notes_service as _ns
+    return _ns._group_names(lc.cursor(), {"groups": []} if mode == "replace" else None)
+def _import_note_order(cur, con, have, note_map, group_names):
+    from Cores import note_order as _no
+    _no.import_notes(cur, [(row.get("note_id"), row.get("position")) for row in _rows(con, "NoteOrder", have)],
+                     {old: new for old, (new, _name) in note_map.items()})
+    _no.import_groups(cur, group_names, [(row.get("scope"), row.get("group_key"), row.get("position")) for row in _rows(con, "NoteGroupOrder", have)])
 def _import_db(src, lc, res, clash, note_map):
     con = _drv.connect(src.db, key=src.db_key)
     try:
@@ -686,6 +694,7 @@ def _import_db(src, lc, res, clash, note_map):
         # ---- notes, their versions and the commands extracted from them
         taken = {_kci(r[0]) for r in lc.execute("SELECT note_name FROM Notes").fetchall()}
         cmd_map, cn_map = {}, {}
+        groups_before = _live_group_names(lc, res.mode)
         for row in _rows(con, "Notes", have):
             old = row.get("id")
             name = _s(row.get("note_name"))
@@ -702,6 +711,7 @@ def _import_db(src, lc, res, clash, note_map):
             new = _insert(cur, "Notes", row, live["Notes"])
             note_map[int(old)] = (int(new), row["note_name"])
             res.add("notes")
+        _import_note_order(cur, con, have, note_map, groups_before)
         for row in _rows(con, "NotesHistory", have):
             m = note_map.get(int(row.get("note_id") or -1))
             if not m:

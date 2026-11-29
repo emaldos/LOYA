@@ -106,7 +106,7 @@ class NotesSidebarTest(unittest.TestCase):
         self.api.set_pinned(b,"Beta",True);self.api.set_pinned(a,"Alpha",True)
         self.api.set_group_collapsed("Recon",True);self.api.set_group_collapsed("",True)
         d=self.api.sidebar()
-        self.assertEqual(set(d),{"notes","groups","collapsed","pinned","recent","targets","prefs","include_archived","now"})
+        self.assertEqual(set(d),{"notes","groups","collapsed","pinned","recent","targets","prefs","group_order","include_archived","now"})
         rows={n["id"]:n for n in d["notes"]}
         self.assertEqual((rows[a]["note_name"],rows[a]["group_name"],rows[a]["tags"],rows[a]["pinned"],rows[a]["sev"],rows[a]["findings"],rows[a]["cmds"]),("Alpha","Recon","web, xss",True,"critical",2,1))
         self.assertEqual((rows[b]["sev"],rows[b]["cmds"],rows[b]["findings"]),("",0,0))
