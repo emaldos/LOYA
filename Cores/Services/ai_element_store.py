@@ -73,15 +73,18 @@ def block_change(row,after):
     notes=[]
     for note_id in sorted({int(found["note_id"]) for found in linked if found.get("note_id") is not None}):
         note=_notes.note_by_id(note_id,dbp)
-        if not note or note.get("archived"):continue
+        if not note or note.get("archived"):raise ValueError("The note of this command block was not found, so nothing was saved.")
         content=_notes.ensure_db_cards(_notes.upgrade_legacy_content(note["content"],note["note_name"]),_notes._load_note_commands(dbp,note_id=note_id,note_name=note["note_name"]))
         changed=_commands._rewrite_card_tokens(content,old,new)
         if changed==content:raise ValueError(f"The note {label({'title':note['note_name']})} holds this command, but the block was not found in its text, so nothing was saved. Change it through the note (notes_update).")
         notes.append({"id":note_id,"name":note["note_name"],"group":note["group_name"],"before":note["content"],"after":changed})
+    if not notes:raise ValueError("The note of this command block was not found, so nothing was saved.")
     return {"old":old,"new":new,"ids":sorted(int(found["id"]) for found in linked),"command":row["command"],"notes":notes}
 def block_keys(change):
-    wanted=change["new"]["command"]
-    return [_review.block_key(note["id"],_elements_for_ai.cid_of(unit)) for note in change["notes"] for unit in _elements_for_ai.stored_blocks(note["after"]) if _elements_for_ai.command_of(unit)==wanted]
+    wanted=_commands._clean_cmd(change["new"]["command"])
+    keys=[_review.block_key(note["id"],_elements_for_ai.cid_of(unit)) for note in change["notes"] for unit in _elements_for_ai.stored_blocks(note["after"]) if _commands._clean_cmd(_elements_for_ai.command_of(unit))==wanted]
+    if {int(key.split(":")[1]) for key in keys}!={note["id"] for note in change["notes"]}:raise ValueError(_review.NOT_RECORDED)
+    return keys
 def save_block(change):
     dbp=_commands._db_path()
     new=change["new"]
