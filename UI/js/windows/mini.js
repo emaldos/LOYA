@@ -80,14 +80,35 @@ if(miniState.locked||!text)return
 if(!navigator.clipboard){showToast("Could not copy.","error");return}
 navigator.clipboard.writeText(text).then(()=>showToast("Copied","success",1200)).catch(()=>showToast("Could not copy.","error"))
 }
+let miniFavoriteQueue=Promise.resolve()
+const miniFavoriteRequests=new Map()
 function miniToggleFavorite(n){
 const key=miniFavKey(n)
 if(!key)return
-const idx=miniState.favorites.indexOf(key)
-if(idx===-1)miniState.favorites.push(key)
-else miniState.favorites.splice(idx,1)
-bridgeCall("save_settings",[{favorites:miniState.favorites}]).catch((err)=>console.error("save favorites failed",err))
+const request=miniFavoriteRequests.get("star:"+key)
+const add=!(request?request.wanted:miniIsFav(n))
+return miniChangeFavorites("star:"+key,add,"search.set_favorite",[key,add])
+}
+function miniToggleFavoritesOnly(){
+const request=miniFavoriteRequests.get("filter")
+const on=!(request?request.wanted:miniState.favoritesOnly)
+return miniChangeFavorites("filter",on,"search.set_favorites_only",[on])
+}
+function miniChangeFavorites(name,wanted,method,args){
+const request={wanted}
+miniFavoriteRequests.set(name,request)
+const done=(stored)=>{
+miniState.favorites=stored.favorites
+if(name==="filter")miniState.favoritesOnly=stored.favorites_only
+}
+miniFavoriteQueue=miniFavoriteQueue.then(()=>bridgeCall(method,args).then(done).catch((err)=>{
+showToast(err&&err.message?err.message:"Could not save the favorites.","error")
+return bridgeCall("search.favorites").then(done).catch(()=>{})
+})).then(()=>{
+if(miniFavoriteRequests.get(name)===request)miniFavoriteRequests.delete(name)
 miniRenderCmds()
+})
+return miniFavoriteQueue
 }
 function miniCmdMeta(n){
 const parts=[]
@@ -690,11 +711,7 @@ miniInitUnlocked()
 function miniInitUnlocked(){
 miniWireChrome()
 document.getElementById("miniCmdSearch").addEventListener("input",(e)=>{miniState.cmdSearch=e.target.value;miniRenderCmds()})
-document.getElementById("miniCmdFavBtn").addEventListener("click",()=>{
-miniState.favoritesOnly=!miniState.favoritesOnly
-bridgeCall("save_settings",[{favorites_only:miniState.favoritesOnly}]).catch(()=>{})
-miniRenderCmds()
-})
+document.getElementById("miniCmdFavBtn").addEventListener("click",miniToggleFavoritesOnly)
 document.getElementById("miniTgtSearch").addEventListener("input",(e)=>{miniState.tgtSearch=e.target.value;miniRenderTargets()})
 document.getElementById("miniCmdSearch").addEventListener("keydown",miniSearchKeyNav)
 document.getElementById("miniTgtSearch").addEventListener("keydown",miniSearchKeyNav)

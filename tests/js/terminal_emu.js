@@ -180,7 +180,7 @@ check("the tab menu has the Full terminal mode toggle",/label:"Full terminal mod
 check("the right-click Session submenu has the toggle",/id:"full_terminal",label:"Full terminal mode"/.test(MENU))
 check("search bar routes to the search addon",/if\(termIsEmu\(tab\)\)\{termEmuFind\(tab,termState\.searchQuery,\{incremental:true\}\)/.test(TERMINAL))
 check("CLI tabs are created in full terminal mode",/termNewTab\(plan\.shell,\{[^}]*rawInput:true\}\)/.test(CLI))
-check("settings page has the checkbox, default off in the backend",/id="setTermFullDefault"/.test(SETTINGS_HTML)&&/Use full terminal mode for all new sessions/.test(SETTINGS_HTML)&&/full_terminal_default:!!\(document\.getElementById\("setTermFullDefault"\)/.test(SETTINGS_JS))
+check("settings page has the checkbox, default off in the backend",/id="setTermFullDefault"/.test(SETTINGS_HTML)&&/Use full terminal mode for all new sessions/.test(SETTINGS_HTML)&&/setTermFullDefault:"full_terminal_default"/.test(SETTINGS_JS)&&/fullDefault\.checked=!!s\.full_terminal_default/.test(SETTINGS_JS))
 check("CSS hides the input row in full terminal mode",/\.terminal-panel\.term-emu-active \.terminal-input-row/.test(CSS))
 // The app-level shortcut handlers that react to Ctrl+K / Ctrl+/ listen in the bubble phase, so the host's stopPropagation keeps them out.
 check("palette Ctrl+K listens in the bubble phase",/document\.addEventListener\("keydown",\(e\)=>\{\s*const mod=e\.ctrlKey\|\|e\.metaKey/.test(PALETTE))
