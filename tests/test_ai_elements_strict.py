@@ -384,6 +384,11 @@ class ReviewTests(shared.ElementCase):
         command_id=self.changed()
         copy=self.command(self.raw(command_id),"copy")
         self.assertEqual("pending",self.run_state(copy))
+        edited=self.command(self.raw(command_id),"edited copy")
+        self.update(edited,"jq '{!name}' {IPv4} -r")
+        self.assertEqual("pending",self.run_state(edited))
+        self.update(command_id,"echo {IPv4} later")
+        for found in (command_id,copy,edited):self.assertEqual("pending",self.run_state(found))
         note_id=self.note("Page",self.block("awk '{!name}' {IPv4}"))
         call("command_elements_save",command_id=self.block_id(note_id),source="Commands",make="element",words=["name"])
         second=self.notes.save(None,"Second","G",ns.note_by_id(note_id)["content"],[],"")["id"]
@@ -524,6 +529,7 @@ class AroundTests(shared.ElementCase):
         self.assertRegex(both,r"(?s)<h1[^>]*>Top</h1>.*plain line.*<li>b</li>")
         inside=links.update_html("# Top\nsome plain line here\n- b","auto","plain line")
         self.assertIn("some plain line here",inside)
+        self.assertEqual(links.note_html("# Top\nplain line\n\n- b","auto"),links.update_html("# Top\nplain line\n\n- b","auto","plain line"))
         twice="# Top\n\n<p>a</p>\n\n<p>a</p>\n\n- b"
         self.assertEqual(links.note_html(twice,"auto"),links.update_html(twice,"auto","<p>a</p>"))
         fence="```\n\n<p>a</p>\n\n```"
