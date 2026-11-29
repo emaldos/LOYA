@@ -4,6 +4,7 @@ from Cores.Services import ai_service as _ai_svc
 from Cores import doc_store as _doc_store
 _lock=threading.Lock()
 TOP_K=4
+INDEX_VERSION=2
 _KNOWN_EMBED_MODELS=["nomic-embed-text","mxbai-embed-large","all-minilm","bge-m3","snowflake-arctic-embed"]
 _STOPWORDS={"the","a","an","and","or","but","of","to","in","on","for","with","is","are","was","were","be","this",
 "that","it","as","at","by","from","then","than","so","not","no","have","has","had","will","would","can","could",
@@ -77,7 +78,7 @@ def _load_index():
     idx=_read_json(_index_path(),None)
     if not isinstance(idx,dict) or "docs" not in idx:
         embed=_pick_ollama_embed_model()
-        idx={"mode":"embedding" if embed else "keyword","embed_model":embed[0] if embed else None,"docs":{}}
+        idx={"mode":"embedding" if embed else "keyword","embed_model":embed[0] if embed else None,"version":INDEX_VERSION,"docs":{}}
     return idx
 def _save_index(idx):
     with _lock:_write_json(_index_path(),idx)
@@ -138,7 +139,7 @@ def rebuild_index():
     from Cores.Services import commands_service as _commands_svc
     with _lock:
         embed=_pick_ollama_embed_model()
-        idx={"mode":"embedding" if embed else "keyword","embed_model":embed[0] if embed else None,"docs":{}}
+        idx={"mode":"embedding" if embed else "keyword","embed_model":embed[0] if embed else None,"version":INDEX_VERSION,"docs":{}}
         _write_json(_index_path(),idx)
     dbp=_notes_svc._db_path()
     notes=_notes_svc._load_notes(dbp)
@@ -151,6 +152,31 @@ def rebuild_index():
         text=f"{c.get('category','')} / {c.get('sub','')}: {c.get('command','')}\n{c.get('description','')}\ntags: {c.get('tags','')}"
         index_command(c["id"],c.get("note_name",""),text)
     return {"mode":idx["mode"],"embed_model":idx["embed_model"],"count":len(notes)+len([c for c in cmds if c.get("src")=="CommandsNotes"])}
+def _command_text(row):return f"{row.get('category','')} / {row.get('sub','')}: {row.get('command','')}\n{row.get('description','')}\ntags: {row.get('tags','')}".strip()
+def repair_once():
+    if _common_db.db_locked():return False
+    first=_read_json(_index_path(),None)
+    if not isinstance(first,dict) or not isinstance(first.get("docs"),dict) or first.get("version")==INDEX_VERSION:return False
+    from Cores.Services import commands_service as _commands_svc
+    old=first["docs"];fresh={}
+    for row in _commands_svc._load_cmds(True)[1]:
+        if row.get("src")!="CommandsNotes":continue
+        text=_command_text(row)
+        vector,tokens=_embed_or_tokenize(first,text[:4000])
+        if first["mode"]=="embedding" and vector is None:return False
+        entry={"kind":"command","id":row["id"],"title":str(row.get("note_name") or "")[:120],"snippet":text[:400]}
+        entry.update({"vector":vector} if first["mode"]=="embedding" else {"tokens":tokens,"length":sum(tokens.values()) or 1})
+        fresh[f"command:{row['id']}"]=entry
+    with _lock:
+        if _common_db.db_locked():return False
+        idx=_read_json(_index_path(),None)
+        if not isinstance(idx,dict) or not isinstance(idx.get("docs"),dict) or idx.get("mode")!=first["mode"]:return False
+        live={f"command:{row['id']}" for row in _commands_svc._load_cmds(True)[1] if row.get("src")=="CommandsNotes"}
+        newer={key:entry for key,entry in idx["docs"].items() if key.startswith("command:") and entry!=old.get(key)}
+        idx["docs"]={key:entry for key,entry in dict(idx["docs"],**fresh).items() if not key.startswith("command:") or key in live}
+        idx["docs"].update({key:entry for key,entry in newer.items() if key in live})
+        idx["version"]=INDEX_VERSION
+        return bool(_write_json(_index_path(),idx))
 def status():
     idx=_load_index()
     return {"mode":idx["mode"],"embed_model":idx.get("embed_model"),"doc_count":len(idx.get("docs") or {})}

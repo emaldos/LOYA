@@ -246,12 +246,20 @@ def keep_marks_in_cards(content,stored_content,note_name=""):
         if unit_changed:touched.append(cid)
     for place in free:changed+=lost(command_of(old[place]),block=_title(old[place]["data"].get("cmd_note_title")))
     return "".join(parts)+text[last:],kept,changed,touched
-def marks_added_in_cards(content):
+def card_difference(before,after):
+    old=_units(_text(before));new=_units(_text(after))
+    partner,free=_pair(old,new,((lambda unit:unit["token"],lambda unit:(unit["token"],)),))
     changed=[];touched=[]
-    for unit in _units(_text(content)):
-        found=added(command_of(unit),block=_title(unit["data"].get("cmd_note_title")))
+    for place in free:changed+=lost(command_of(old[place]),block=_title(_block_title(old[place])))
+    for number,unit in enumerate(new):
+        found=added(command_of(unit),block=_title(_block_title(unit))) if number not in partner else []
         if found:changed+=found;touched.append(cid_of(unit))
     return changed,touched
+def marks_of_cards(content):return Counter((span["key"],span["kind"]) for unit in _units(_text(content)) for span in marked(command_of(unit)))
+def marks_of_graph(graph):return Counter((span["key"],span["kind"]) for node in _nodes(graph) if node.get("type") not in UNFILLED_NODES for _path,text in _texts(node.get("config")) for span in marked(text))
+def graph_difference(before,after):
+    _graph,kept,changed=keep_marks_in_graph(after,before)
+    return [dict({name:value for name,value in item.items() if name!="kind"},**{"from":item["kind"],"to":GONE}) for item in kept]+changed
 def _texts(value,path=()):
     if isinstance(value,str):return [(path,value)]
     if isinstance(value,list):return [found for number,item in enumerate(value) for found in _texts(item,path+(number,))]
@@ -308,9 +316,9 @@ def _figures(rich):
         out.append({"title":_bare(caption.group(1)) if caption else "","texts":tuple(found),"start":at,"end":end+9})
         at=rich.find(_reports._COMMAND_FIGURE,end)
     return out
-def keep_marks_in_report(content,stored_content):
+def keep_marks_in_report(content,stored_content,clean=None):
     from Cores.Services import reports_service as _reports
-    text=_reports._rich(content)
+    text=(clean or _reports.sanitize_html)(content)
     old=_figures(stored_content);new=_figures(text)
     if not old and not new:return content,[],[]
     shown=lambda figure:(figure["title"],tuple(_elements.plain(piece) for piece in figure["texts"]))
