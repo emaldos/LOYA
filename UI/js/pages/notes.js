@@ -144,11 +144,85 @@ if(!name)return
 bridgeCall("notes.create_group",[name]).then((g)=>notesAfterGroupChange(`Created group ${g||name}`)).catch((err)=>showToast(err&&err.message?err.message:"Create failed","error"))
 })
 }
-function notesDeleteGroup(g){
-appConfirm(`Delete empty group: ${g.label}?`,{okLabel:"Delete",danger:true}).then((yes)=>{
-if(!yes)return
-bridgeCall("notes.delete_group",[g.group_name]).then(()=>notesAfterGroupChange(`Deleted empty group: ${g.label}`)).catch((err)=>showToast(err&&err.message?err.message:"Delete failed","error"))
+function notesDeleteGroupLines(plan){
+const count=(n,word)=>n+" "+word+(n===1?"":"s")
+const extra=[]
+if(plan.archived)extra.push(plan.archived+" archived")
+if(plan.pinned)extra.push(plan.pinned+" pinned")
+const lines=[count(plan.notes,"note")+(extra.length?" ("+extra.join(", ")+")":"")]
+const subs=plan.subgroups||[]
+if(subs.length)lines.push(count(subs.length,"sub group")+": "+subs.slice(0,6).join(", ")+(subs.length>6?" and "+(subs.length-6)+" more":""))
+return lines
+}
+function notesConfirmDeleteGroup(plan){
+return new Promise((resolve)=>{
+const before=document.activeElement
+const el=document.createElement("div")
+el.className="notes-picker-modal glass-panel"
+el.setAttribute("role","alertdialog")
+el.setAttribute("aria-modal","true")
+el.setAttribute("aria-labelledby","notesDelGroupTitle")
+el.innerHTML='<div class="notes-popover-title" id="notesDelGroupTitle"></div><div class="notes-delgroup-text" id="notesDelGroupWhat"></div><ul class="notes-delgroup-list" id="notesDelGroupList"></ul><div class="notes-delgroup-text">The notes move to the Recycle Bin. Restoring them brings the group back.</div><div class="notes-popover-field"><label for="notesDelGroupInput">Type CONFIRM to delete the group</label><input type="text" id="notesDelGroupInput" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div class="notes-popover-actions"><button type="button" id="notesDelGroupCancel">Cancel</button><button type="button" class="notes-delgroup-ok" id="notesDelGroupOk" disabled>Delete Group</button></div>'
+el.querySelector("#notesDelGroupTitle").textContent="Delete group"
+el.querySelector("#notesDelGroupWhat").textContent=`Deleting the group ${plan.group} also deletes:`
+notesDeleteGroupLines(plan).forEach((line)=>{
+const item=document.createElement("li")
+item.textContent=line
+el.querySelector("#notesDelGroupList").appendChild(item)
 })
+let done=false
+const trap=(e)=>{
+if(!document.contains(el)){finish("");return}
+if(e.key==="Tab"&&!document.querySelector(".confirm-overlay"))confirmTrapKey(e,el,()=>{})
+}
+const finish=(word)=>{
+if(done)return
+done=true
+document.removeEventListener("keydown",trap,true)
+if(document.contains(el))closeModal(true)
+try{if(before&&document.contains(before))before.focus()}catch(_){}
+resolve(word)
+}
+openModal(el,{onBeforeClose:()=>{finish("");return true}})
+document.addEventListener("keydown",trap,true)
+const input=el.querySelector("#notesDelGroupInput"),ok=el.querySelector("#notesDelGroupOk")
+const ready=()=>input.value.trim()==="CONFIRM"
+input.addEventListener("input",()=>{ok.disabled=!ready()})
+input.addEventListener("keydown",(e)=>{if(e.key==="Enter"&&ready()){e.preventDefault();finish(input.value.trim())}})
+ok.addEventListener("click",()=>{if(ready())finish(input.value.trim())})
+el.querySelector("#notesDelGroupCancel").addEventListener("click",()=>finish(""))
+input.focus()
+})
+}
+function notesLeaveEditorFor(ids){
+if(!notesEditorOpen()||!notesState.editId||ids.indexOf(notesState.editId)<0)return Promise.resolve(true)
+return notesConfirmLeaveEditor().then((r)=>{
+if(r===true)notesCancelEdit()
+return r===true||r==="saved"
+})
+}
+function notesAfterGroupDelete(ids,msg){
+const gone=new Set(ids)
+const tabs=notesState.openTabs.filter((id)=>!gone.has(id))
+const closed=gone.has(notesState.selectedId)
+notesState.openTabs=tabs
+if(closed){
+notesState.selectedId=tabs.length?tabs[tabs.length-1]:null
+notesState.selectedNote=null
+if(!notesState.selectedId)notesSetViewerMode("empty")
+}
+return notesAfterGroupChange(msg)
+}
+function notesDeleteGroup(g){
+const fail=(err)=>showToast(err&&err.message?err.message:"Delete failed","error")
+const run=(plan,word)=>bridgeCall("notes.delete_group",[g.group_name,word,plan.token]).then((res)=>notesAfterGroupDelete((res&&res.note_ids)||[],plan.empty?`Deleted empty group: ${g.label}`:`Moved ${plan.notes} note${plan.notes===1?"":"s"} of ${plan.group} to the Recycle Bin`))
+return bridgeCall("notes.delete_group_plan",[g.group_name]).then((plan)=>{
+if(plan.empty)return appConfirm(`Delete empty group: ${g.label}?`,{okLabel:"Delete",danger:true}).then((yes)=>yes?run(plan,""):null)
+return notesLeaveEditorFor(plan.note_ids).then((ok)=>{
+if(!ok)return null
+return bridgeCall("notes.delete_group_plan",[g.group_name]).then((fresh)=>notesConfirmDeleteGroup(fresh).then((word)=>word?run(fresh,word):null))
+})
+}).catch(fail)
 }
 function notesStripHtmlPreview(html){
 return notesInertText(html).trim().slice(0,160)
