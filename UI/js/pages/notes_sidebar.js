@@ -55,7 +55,7 @@ const on=p.scopes.indexOf(b.dataset.scope)>=0
 b.classList.toggle("active",on)
 b.setAttribute("aria-pressed",on?"true":"false")
 })
-const labels={name:"Name",edited:"Edited",created:"Created"}
+const labels={name:p.dir==="desc"?"Z-A":"A-Z",edited:"Edited",created:"Created"}
 const manual=NotesSidebar.manualOn(p)
 document.getElementById("notesSbSortLabel").textContent=manual?"Manual":labels[p.sort]
 const sortBtn=document.getElementById("notesSbSort")

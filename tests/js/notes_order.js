@@ -5,6 +5,7 @@ const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
 const S=require("../../UI/js/pages/notes_sidebar_core.js")
 const dom=read("UI","js","pages","notes_sidebar.js"),notesJs=read("UI","js","pages","notes.js"),css=read("UI","css","pages","notes.css")
 let passed=0,failed=0
+process.exitCode=1
 function check(name,ok,detail){if(ok){passed++;return}failed++;console.log("  FAIL  "+name+(detail?"  ->  "+detail:""))}
 function eq(name,a,b){check(name,JSON.stringify(a)===JSON.stringify(b),JSON.stringify(a)+" != "+JSON.stringify(b))}
 function between(text,start,end){
@@ -198,8 +199,8 @@ check("Escape deletes nothing",!d.calls.some((c)=>c[0]==="notes.delete_group"))
 d=deleteBox({plan:{empty:true,notes:0,archived:0,subgroups:[],note_ids:[]}})
 await d.fn({group_name:"Spare",label:"Spare"})
 eq("an empty group keeps the simple question",[d.calls.map((c)=>c[0]),d.modal.el,d.calls[2][1]],[["notes.delete_group_plan","confirm","notes.delete_group","after"],null,["Spare","","tok"]])
-d=deleteBox({editing:5,leave:false})
-await d.fn({group_name:"CTF",label:"CTF"})
+d=deleteBox({editing:5,leave:false});d.fn({group_name:"CTF",label:"CTF"})
+await wait()
 eq("unsaved text: Cancel stops the delete before any dialog",[d.calls.map((c)=>c[0]),d.modal.el],[["notes.delete_group_plan","leave"],null])
 d=deleteBox({editing:5,leave:"saved"});d.fn({group_name:"CTF",label:"CTF"})
 await wait()

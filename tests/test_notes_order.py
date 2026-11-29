@@ -135,6 +135,10 @@ class NoteOrderTests(Base):
         self.assertEqual(["A","B","C","D","AAA first by name"],self.names("G"))
         self.note("AA","G")
         self.assertEqual(["A","B","C","D","AAA first by name","AA"],self.names("G"))
+    def test_several_new_notes_at_once_go_last_in_the_order_they_came(self):
+        self.manual()
+        for name in ("Zed","Aaa","Mid"):self.note(name,"G")
+        self.assertEqual(["A","B","C","D","Zed","Aaa","Mid"],self.names("G"))
     def test_starting_manual_takes_the_order_on_screen(self):
         self.manual([self.c,self.a,self.d,self.b],["G"])
         self.assertEqual(["C","A","D","B"],self.names("G"))
