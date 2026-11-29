@@ -251,6 +251,7 @@ class TerminalSession:
         self._master_fd=None
         self._tail=bytearray()
         self._total_bytes=0
+        self._last_output=time.monotonic()
         self._pty=None
         self.backend="pipe"
         self.elevated=False
@@ -372,6 +373,7 @@ class TerminalSession:
             if len(self._buf)>_MAX_SESSION_BUFFER:del self._buf[:len(self._buf)-_MAX_SESSION_BUFFER]
             self._tail.extend(chunk)
             self._total_bytes=getattr(self,"_total_bytes",0)+len(chunk)
+            self._last_output=time.monotonic()
             if len(self._tail)>_SESSION_TAIL_BYTES:del self._tail[:len(self._tail)-_SESSION_TAIL_BYTES]
     def peek(self):
         with self._buf_lock:
@@ -410,6 +412,7 @@ class TerminalSession:
         finally:self._closed=True
     def write(self,data):
         if self._closed:return False
+        self._last_output=time.monotonic()
         b=data.encode("utf-8",errors="ignore") if isinstance(data,str) else data
         try:
             if self._pty is not None:return self._pty.write(b)
@@ -744,6 +747,103 @@ def set_session_raw(session_id,on):
     if callable(setter):setter(on)
     else:setattr(sess,"raw",bool(on))
     return {"raw":bool(getattr(sess,"raw",False)),"backend":session_backend(sess)}
+_SETTLE_QUIET_SECONDS=1.0
+_SETTLE_TAIL_CHARS=8192
+_CONSOLE_HOSTS=("conhost.exe","openconsole.exe")
+_PROMPT_RX={"cmd":re.compile(r"(?:[A-Za-z]:\\|\\\\)[^\r\n<>|\"*?]*>\Z"),"powershell":re.compile(r"PS [^\r\n]*[^>\r\n]> ?\Z")}
+_CUP_TEXT_RX=re.compile(r"\x1b\[\d*;?\d*[Hf]")
+def _prompt_line(text):
+    tail=_CUP_TEXT_RX.sub("\n",str(text or "")[-_SETTLE_TAIL_CHARS:])
+    line=_ANSI_STRIP_RE.sub("",tail).replace("\r\n","\n")
+    line=line[line.rfind("\n")+1:]
+    return line[line.rfind("\r")+1:]
+_ASKS_RX={"cmd":re.compile(r"\bset\s*/p|%\w[^%\s]*%",re.I),"powershell":re.compile(r"read-?host|readline|readkey|nonewline|prompt|\bPS ",re.I)}
+_CMD_BUILTINS=frozenset("assoc break cls color copy date del dir echo endlocal erase ftype md mkdir mklink move path pause prompt rd rem ren rename rmdir set setlocal start time title type ver verify vol".split())
+_CMD_MOVES=frozenset("cd chdir pushd popd".split())
+_CMD_HEAD_RX=re.compile(r"(?i)\bfor\s+(?:/[ldr]\s+)?%\w\s+in\s*\([^()]{0,2000}\)\s*do\b|\bif\s+(?:/i\s+)?(?:not\s+)?(?:(?:exist|defined|errorlevel)\s+[^\s()]{1,400}|[^\s()=]{1,400}\s{0,8}==\s{0,8}[^\s()=]{1,400}|[^\s()]{1,400}\s+(?:equ|neq|lss|leq|gtr|geq)\s+[^\s()]{1,400})|\belse\b")
+_CMD_WORD_RX=re.compile(r"[\s@,;=]*([^\s@,;=<>]+)")
+_CMD_TEXT_MAX=8192
+def _cmd_words(command):
+    quoted=[]
+    def keep(found):
+        quoted.append(found.group(0).strip('"'))
+        return "\x01"+chr(0xE000+len(quoted)-1)
+    text=re.sub(r"\^.","x",command,flags=re.S)
+    if text.count('"')>2000:return None
+    text=_CMD_HEAD_RX.sub("&",re.sub(r'"[^"\n]*"?',keep,text))
+    words=[]
+    for piece in re.split(r"[&|()\n]",text):
+        found=_CMD_WORD_RX.match(piece)
+        if found:words.append(re.sub("\x01([\ue000-\uf8ff])",lambda m:quoted[ord(m.group(1))-0xE000],found.group(1)).lower())
+    return words
+def _cmd_cannot_wait(command,folder):
+    if len(command)>_CMD_TEXT_MAX:return False
+    words=_cmd_words(command)
+    if not words:return False
+    outside=[]
+    moved=False
+    for word in words:
+        base=re.match(r"[a-z]+",word)
+        name=base.group(0) if base and word[base.end():base.end()+1] in ("",".",":","\\","/","+") and not word.endswith((".exe",".com")) else word
+        if name in _CMD_MOVES or re.fullmatch(r"[a-z]:",word):moved=True
+        elif name not in _CMD_BUILTINS:outside.append(word)
+    if outside and (moved or not folder):return False
+    search=os.pathsep.join((folder,os.environ.get("PATH","")))
+    for word in outside:
+        found=shutil.which(os.path.join(folder,word),path=search) if os.sep in word or "/" in word else shutil.which(word,path=search)
+        if not found or not found.lower().endswith((".exe",".com")):return False
+    return True
+def _child_names(pid):
+    import ctypes
+    from ctypes import wintypes
+    class Entry(ctypes.Structure):
+        _fields_=[("dwSize",wintypes.DWORD),("cntUsage",wintypes.DWORD),("th32ProcessID",wintypes.DWORD),("th32DefaultHeapID",ctypes.c_size_t),("th32ModuleID",wintypes.DWORD),("cntThreads",wintypes.DWORD),("th32ParentProcessID",wintypes.DWORD),("pcPriClassBase",ctypes.c_long),("dwFlags",wintypes.DWORD),("szExeFile",ctypes.c_wchar*260)]
+    kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+    kernel.CreateToolhelp32Snapshot.restype=wintypes.HANDLE
+    kernel.CreateToolhelp32Snapshot.argtypes=[wintypes.DWORD,wintypes.DWORD]
+    for name in ("Process32FirstW","Process32NextW"):getattr(kernel,name).argtypes=[wintypes.HANDLE,ctypes.POINTER(Entry)]
+    kernel.CloseHandle.argtypes=[wintypes.HANDLE]
+    snapshot=kernel.CreateToolhelp32Snapshot(2,0)
+    if not snapshot or snapshot==wintypes.HANDLE(-1).value:return None
+    names=[]
+    try:
+        entry=Entry();entry.dwSize=ctypes.sizeof(Entry)
+        more=kernel.Process32FirstW(snapshot,ctypes.byref(entry))
+        while more:
+            if entry.th32ParentProcessID==pid and entry.th32ProcessID!=pid:names.append(entry.szExeFile.lower())
+            more=kernel.Process32NextW(snapshot,ctypes.byref(entry))
+    finally:kernel.CloseHandle(snapshot)
+    return names
+def _shell_at_prompt(sess,command):
+    if not _IS_WINDOWS or not isinstance(sess,TerminalSession) or sess.elevated or sess.raw or getattr(sess,"task",""):return False
+    family="cmd" if sess.shell_id=="cmd" else "powershell" if sess.shell_id in ("powershell","pwsh") else ""
+    if not family or time.monotonic()-sess._last_output<_SETTLE_QUIET_SECONDS:return False
+    line=_prompt_line(sess.peek())
+    if not _PROMPT_RX[family].match(line):return False
+    asked=str(command or "")
+    if _ASKS_RX[family].search(asked.replace("^","")):return False
+    if family=="cmd" and not _cmd_cannot_wait(asked,getattr(sess,"_job_folder","")):return False
+    pid=sess._pty.pid if sess._pty is not None else sess.proc.pid
+    names=_child_names(pid)
+    return names is not None and not [name for name in names if name not in _CONSOLE_HOSTS]
+def _note_job_folder(session_id):
+    sess=_sessions.get(str(session_id or ""))
+    if not _IS_WINDOWS or not isinstance(sess,TerminalSession) or sess.shell_id!="cmd":return
+    line=_prompt_line(sess.peek())
+    folder=line[:-1] if _PROMPT_RX["cmd"].match(line) else ""
+    sess._job_folder=folder if os.path.isdir(folder) else ""
+def settle_job(session_id,job_key):
+    key=str(job_key or "")
+    job=get_job(key)
+    if not job or not session_id or job["session_id"]!=str(session_id):return None
+    if job["state"] not in ("running","pending"):return job
+    sess=_sessions.get(session_id)
+    if not isinstance(sess,TerminalSession):return None
+    found=None
+    for found in re.finditer(r"__LOYA_JOB__"+re.escape(key)+r"\|(-?\d{1,11})\|([^|\r\n]*)__END__",sess.peek()):pass
+    if found:return finish_job(key,int(found.group(1)),found.group(2))
+    if not sess.alive() or _shell_at_prompt(sess,job["command"]):return mark_job(key,"orphaned")
+    return None
 def shared_sessions():
     with _lock:items=list(_sessions.values())
     return [{"session_id":s.id,"shell_id":s.shell_id,"label":getattr(s,"label","") or "","backend":session_backend(s),"raw":bool(getattr(s,"raw",False)),"cols":int(getattr(s,"cols",0) or 0)} for s in items if isinstance(s,TerminalSession) and not s.elevated and s.alive()]
@@ -766,7 +866,7 @@ def peek_output(session_id):
 # is replayed on a `cols`-wide row so the result is what a terminal shows. LOYA's hidden job markers and their echo are removed.
 _PLAIN_SEQ_RE=re.compile(r"\x1b(?:\[([0-9;?:>=!]*)[ -/]*([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[PX^_].*?(?:\x1b\\|$)|[()*+#%].?|.?)",re.S)
 _JOB_RESULT_RE=re.compile(r"__LOYA_JOB__[0-9a-z]+\|-?\d+\|[^|\r\n]*__END__")
-_JOB_ECHO_RE=re.compile(r"\s*(?:;?printf '|;\$LoyaOk=\$\?;Write-Output \")__LOYA_JOB__.*$")
+_JOB_ECHO_RE=re.compile(r"(?:;?printf '|;\$LoyaOk=\$\?;Write-Output \")__LOYA_JOB__.*$")
 CMD_MARKER_KINDS=("code","loop","zero-level","zero-one","zero-strict","keep-strict","clear-level","clear-strict")
 def cmd_marker_text(kind):
     def say(value):return "echo {K}^|"+value+"^|%~fm__END__"
@@ -782,15 +882,35 @@ def cmd_marker_text(kind):
 _CMD_WRAP=r"(?:\r\n\x1b\[\d+;\d+H[^\r\n\x1b])?"
 def _cmd_literal(text):return "".join(re.escape(char)+_CMD_WRAP for char in text)
 _CMD_KEY=_cmd_literal("__LOYA_JOB__")+"(?:[0-9a-z]"+_CMD_WRAP+"){1,24}"
-_CMD_ECHO_RE=re.compile("(?:&"+_CMD_WRAP+"){0,2}(?:"+"|".join(_CMD_KEY.join(_cmd_literal(piece) for piece in text.split("{K}")) for text in map(cmd_marker_text,CMD_MARKER_KINDS))+")|(?:^|\x07|\x1b\\[[0-9;?]*[A-Za-z])"+_CMD_KEY+_cmd_literal("__DONE__")+"\r?\n?",re.M)
+def _cmd_shared(texts):
+    groups={}
+    for text in texts:groups.setdefault(text[:1],[]).append(text[1:])
+    parts=[]
+    for char,rest in groups.items():
+        shown=_CMD_KEY if char=="\0" else _cmd_literal(char)
+        parts.append("" if not char else shown+("".join(_CMD_KEY if c=="\0" else _cmd_literal(c) for c in rest[0]) if len(rest)==1 else _cmd_shared(rest)))
+    return parts[0] if len(parts)==1 else "(?:"+"|".join(parts)+")"
+_CMD_ECHO_RE=re.compile("(?:&"+_CMD_WRAP+"){0,2}"+_cmd_shared([cmd_marker_text(kind).replace("{K}","\0") for kind in CMD_MARKER_KINDS])+"|(?:^|\x07|\x1b\\[[0-9;?]*[A-Za-z])"+_CMD_KEY+_cmd_literal("__DONE__")+"\r?\n?",re.M)
+def stricter_confirm(*modes):
+    return next((mode for mode in ("always","risky","never") if mode in modes),"risky")
+CMD_LINE_MAX=8190
+CMD_LINE_RESERVE=160
+def cmd_marker_fits(line):
+    return len(line.encode("utf-8","replace"))+CMD_LINE_RESERVE<=CMD_LINE_MAX
 def cmd_job_lines(command,job_key):
-    key="__LOYA_JOB__"+job_key
     yield command
+    for line in _cmd_marked_lines(command,job_key):
+        if cmd_marker_fits(line):yield line
+def _cmd_marked_lines(command,job_key):
+    key="__LOYA_JOB__"+job_key
     for kind in CMD_MARKER_KINDS:
         marker=cmd_marker_text(kind).replace("{K}",key)
         yield command+("&" if kind=="code" else "&&")+marker
         if kind in ("zero-level","loop"):yield command+"\r\n"+marker
         if kind in ("code","loop") and command.rstrip().endswith("&"):yield command+marker
+_PLAIN_MAX_DOWN=2000
+def _plain_number(params):
+    return int(params[:6]) if params and params.isascii() and params.isdigit() else 0
 def _plain_line(line,cols):
     width=cols if cols and cols>=20 else 80
     rows=[[]];row=col=0;wrap=False;i=0
@@ -800,13 +920,13 @@ def _plain_line(line,cols):
             m=_PLAIN_SEQ_RE.match(line,i)
             i=m.end() if m and m.end()>i else i+1
             if m and m.group(2) and not (m.group(1) or "").startswith(("?",">")):
-                final=m.group(2);params=m.group(1) or "";n=max(1,int(params) if params.isdigit() else 1);mode=int(params) if params.isdigit() else 0
+                final=m.group(2);params=m.group(1) or "";mode=_plain_number(params);n=max(1,mode)
                 if final=="D":col=max(0,col-n);wrap=False
                 elif final=="C":col=min(width-1,col+n);wrap=False
                 elif final=="G":col=min(width-1,n-1);wrap=False
                 elif final=="A":row=max(0,row-n);wrap=False
                 elif final=="B":
-                    row+=n;wrap=False
+                    row=min(row+n,max(len(rows)-1,_PLAIN_MAX_DOWN));wrap=False
                     while len(rows)<=row:rows.append([])
                 elif final=="K" and mode==0:del rows[row][col:]
                 elif final=="K" and mode==2:rows[row].clear()
@@ -835,7 +955,9 @@ def peek_plain(session_id):
 def plain_terminal_text(text,cols=0):
     out=[]
     for line in _CMD_ECHO_RE.sub("",str(text or "")).split("\n"):
-        plain=_JOB_ECHO_RE.sub("",_JOB_RESULT_RE.sub("",_plain_line(line,cols))).rstrip()
+        plain=_JOB_RESULT_RE.sub("",_plain_line(line,cols))
+        echo=_JOB_ECHO_RE.search(plain)
+        plain=(plain[:echo.start()] if echo else plain).rstrip()
         if plain or not _JOB_RESULT_RE.search(line):out.append(plain)
     return "\n".join(out)
 def read_output(session_id):
@@ -937,6 +1059,7 @@ def start_job(job_key,session_id,command,source="terminal"):
     key=str(job_key or "").strip()
     if not key:raise ValueError("A job key is required.")
     audit_command(command,source,session_id)
+    _note_job_folder(session_id)
     con=_job_con()
     try:
         if _is_tab_session(session_id):con.execute("UPDATE TerminalJobs SET state='superseded',ended_at=? WHERE session_id=? AND job_key<>? AND state IN ('running','pending')",(_job_now(),str(session_id),key))
@@ -1551,6 +1674,10 @@ def running_tasks():
     chains={}
     for key,session_id,label,command,state,started,chain_id,chain_name,runner_pid in _running_job_rows():
         session_id=str(session_id or "")
+        if not chain_id and _is_tab_session(session_id):
+            try:settled=settle_job(session_id,key)
+            except Exception:settled=None
+            if settled and settled["state"] not in ("running","pending"):continue
         if chain_id:
             if not str(chain_id).startswith(_TERMINAL_CHAIN_PREFIX):continue
             group=chains.setdefault(str(chain_id),{"name":chain_name or label or _job_label(command),"started":started,"alive":False,"running":False})
@@ -2065,7 +2192,7 @@ SAVED_SCROLLBACK_MAX=64*1024
 CLOSED_SESSIONS_MAX=10
 CLOSED_SCROLLBACK_MAX=32*1024
 WORKSPACE_LAYOUTS={"single":1,"cols2":2,"rows2":2,"top1bottom2":3,"left2right1":3,"grid4":4}
-_ANSI_STRIP_RE=re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][\s\S]*?\x1b\\|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78c]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_ANSI_STRIP_RE=re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b]*(?:\x1b[^\\PX^_][^\x1b]*)*\x1b\\|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78c]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 def _sessions_path():return os.path.join(common_db.data_dir(),"terminal_sessions.json")
 def _now_iso():return datetime.now(timezone.utc).isoformat(timespec="seconds")
 def _short(value,limit):return str(value if value is not None else "").strip()[:limit]

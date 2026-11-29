@@ -9,7 +9,7 @@ try:
     from Cores.Bridge import mini_terminal_api as bridge
 except Exception:
     api=None
-EXPECTED_METHODS={"options","sessions","create","session_name","output","run","press","finish","end","open_in_main"}
+EXPECTED_METHODS={"options","sessions","create","session_name","output","run","press","finish","settle","end","open_in_main"}
 EXPECTED_MODULES={"window","theme","notes","commands","search","security","miniTerminal"}
 class FakeProcess:
     pid=0
@@ -110,7 +110,7 @@ class AllowListTests(MiniTerminalCase):
     def test_every_method_is_refused_while_locked_and_reaches_no_backend(self):
         sess=self.fake()
         sess._append(b"secret output\r\n")
-        arguments={"options":(),"sessions":(),"create":("cmd",80,24),"session_name":(sess.id,),"output":(sess.id,0),"run":(sess.id,"jone","echo hi",job_line("jone","echo hi")),"press":(sess.id,"interrupt"),"finish":("jone",0),"end":(sess.id,),"open_in_main":(sess.id,)}
+        arguments={"options":(),"sessions":(),"create":("cmd",80,24),"session_name":(sess.id,),"output":(sess.id,0),"run":(sess.id,"jone","echo hi",job_line("jone","echo hi")),"press":(sess.id,"interrupt"),"finish":("jone",0),"settle":(sess.id,"jone"),"end":(sess.id,),"open_in_main":(sess.id,)}
         self.assertEqual(EXPECTED_METHODS,set(arguments))
         self.assertIn("secret output",self.terminal.output(sess.id,0)["text"])
         common_db.set_locked(True)
@@ -124,8 +124,13 @@ class AllowListTests(MiniTerminalCase):
         self.assertEqual([],svc.list_jobs())
     def test_options_carry_only_what_the_tab_needs(self):
         with mock.patch.object(svc,"list_shells",return_value=[{"id":"cmd","label":"Command Prompt","default":True}]):options=self.terminal.options()
-        self.assertEqual({"platform","command_click_action","command_run_confirm","run_destination","confirm_multiline_paste","shells"},set(options))
+        self.assertEqual({"platform","command_click_action","command_run_confirm","snippet_run_confirm","run_destination","confirm_multiline_paste","shells"},set(options))
         self.assertEqual([{"id":"cmd","label":"Command Prompt"}],options["shells"])
+    def test_the_stricter_of_the_two_confirm_settings_is_handed_out(self):
+        real=svc.get_settings
+        for command,snippet,expected in (("risky","always","always"),("never","always","always"),("always","never","always"),("never","risky","risky"),("never","never","never"),("risky","risky","risky"),(None,None,"risky")):
+            with mock.patch.object(svc,"list_shells",return_value=[]),mock.patch.object(svc,"get_settings",lambda:dict(real(),command_run_confirm=command,snippet_run_confirm=snippet)):options=self.terminal.options()
+            self.assertEqual((expected,expected),(options["command_run_confirm"],options["snippet_run_confirm"]),(command,snippet))
 class RunTests(MiniTerminalCase):
     def test_a_run_writes_the_line_and_creates_the_job_row_and_audit_entry(self):
         sess=self.fake()
@@ -222,6 +227,23 @@ class RunTests(MiniTerminalCase):
         job=svc.get_job("jone")
         self.assertEqual(("failed",3,"C:\\work",12),(job["state"],job["exit_code"],job["cwd"],job["bytes_out"]))
         with self.assertRaises(ValueError):self.terminal.finish("jone",0)
+    def test_settle_answers_only_for_jobs_this_window_started(self):
+        sess=self.fake()
+        svc.start_job("jother",sess.id,"whoami")
+        with self.assertRaises(ValueError):self.terminal.settle(sess.id,"jother")
+        self.run_echo(sess)
+        self.assertIsNone(self.terminal.settle(sess.id,"jone"))
+        sess._append(b"hi\r\n__LOYA_JOB__jone|4|C:\\work__END__\r\n")
+        self.assertEqual({"state":"failed","exit_code":4,"cwd":"C:\\work"},self.terminal.settle(sess.id,"jone"))
+    def test_settle_gives_no_exit_code_when_the_shell_is_back_at_its_prompt(self):
+        sess=self.fake()
+        self.run_echo(sess)
+        with mock.patch.object(svc,"_shell_at_prompt",return_value=True):self.assertEqual({"state":"orphaned","exit_code":None,"cwd":""},self.terminal.settle(sess.id,"jone"))
+    def test_settle_of_another_session_changes_nothing(self):
+        sess,other=self.fake(),self.fake()
+        self.run_echo(sess)
+        with mock.patch.object(svc,"_shell_at_prompt",return_value=True):self.assertIsNone(self.terminal.settle(other.id,"jone"))
+        self.assertEqual("running",svc.get_job("jone")["state"])
     def test_end_closes_the_session_and_marks_its_job_killed(self):
         sess=self.fake()
         self.run_echo(sess)
@@ -375,6 +397,14 @@ class RunningTasksTests(MiniTerminalCase):
         timers[0]()
         self.assertEqual([],self.destroyed)
         self.assertEqual(1,sum("runningTasksOpen" in script for script in self.main.scripts))
+    def test_a_job_whose_shell_is_back_at_its_prompt_does_not_hold_the_window_open(self):
+        with mock.patch.object(svc,"_shell_at_prompt",return_value=True):self.assertTrue(self.mini.window.close(True))
+        self.assertEqual([self.window,self.main],self.destroyed)
+        self.assertEqual(("orphaned",None),(svc.get_job("jone")["state"],svc.get_job("jone")["exit_code"]))
+    def test_a_job_that_ended_unseen_is_stored_with_its_real_code(self):
+        self.sess._append(b"__LOYA_JOB__jone|6|C:\\__END__\r\n")
+        self.assertEqual([],[task for task in svc.running_tasks() if task["id"]=="job:jone"])
+        self.assertEqual(("failed",6),(svc.get_job("jone")["state"],svc.get_job("jone")["exit_code"]))
     def test_quitting_goes_through_when_nothing_runs(self):
         self.terminal.finish("jone",0)
         self.assertTrue(self.mini.window.close(True))

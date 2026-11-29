@@ -33,6 +33,7 @@ archMenuItem:(area,item)=>({label:item.archived?"Unarchive":"Archive",icon:"arch
 showToast(){},bridgeCall:()=>Promise.resolve([])}
 vm.createContext(sandbox)
 vm.runInContext(read("UI","js","pages","snippets.js"),sandbox)
+vm.runInContext(read("UI","js","components","terminal.js").split("\n").find((line)=>line.startsWith("function termStricterConfirm(")),sandbox)
 vm.runInContext(JS,sandbox)
 const EVIL='"><img src=x onerror=alert(1)>'
 const EVIL_ROW={id:7,src:"Commands",title:EVIL,command_type:EVIL,noise_level:"noisy",category:EVIL,sub:EVIL,note_name:EVIL,group_name:EVIL,description:EVIL,tags:EVIL+",web",command:EVIL+" {IP}",archived:false}
