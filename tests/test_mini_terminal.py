@@ -43,7 +43,7 @@ class FakeWindow:
     def hide(self):self.calls.append("hide")
     def run_js(self,script):self.scripts.append(script)
 def job_line(key,command):
-    return command+" &call echo __LOYA_JOB__"+key+"^|%^ERRORLEVEL%^|%^CD%__END__\r\n"
+    return command+"&"+svc.cmd_marker_text("code").replace("{K}","__LOYA_JOB__"+key)+"\r\n"
 def powershell_epilogue(key):
     return ' ;$LoyaOk=$?;Write-Output "__LOYA_JOB__'+key+'|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__"'
 def read_text(path):
@@ -167,20 +167,19 @@ class RunTests(MiniTerminalCase):
     def test_the_lines_the_page_builds_are_accepted_for_every_shell_family(self):
         posix=" ;printf '__LOYA_JOB__%s|%s|%s__END__\\n' 'jone' \"$?\" \"$PWD\""
         powershell=powershell_epilogue("jone")
-        for command,line in (("ls -la","ls -la"+posix+"\n"),("ls; # note","ls"+posix+"\n"),("sleep 5 &","sleep 5 &"+posix.replace(" ;"," ",1)+"\n"),("echo 'one","echo 'one\n"),("echo 'one\ntwo'","two'"+posix+"\n"),("Get-ChildItem","Get-ChildItem"+powershell+"\r\n")):
-            self.assertTrue(bridge.line_matches_command(command,line,"jone"),command)
+        for shell,command,line in (("bash","ls -la","ls -la"+posix+"\n"),("bash","ls; # note","ls"+posix+"\n"),("bash","sleep 5 &","sleep 5 &"+posix.replace(" ;"," ",1)+"\n"),("bash","echo 'one","echo 'one\n"),("bash","echo 'one\ntwo'","two'"+posix+"\n"),("bash","find . -exec echo {} \\;","find . -exec echo {} \\;"+posix+"\n"),("powershell","Get-ChildItem","Get-ChildItem"+powershell+"\r\n"),("pwsh","ls","ls"+powershell+"\r"),("cmd","dir",job_line("jone","dir")),("cmd","dir |","dir |\r\n")):
+            self.assertTrue(bridge.line_matches_command(command,line,"jone",shell),command)
     def test_the_accepted_endings_are_the_ones_the_terminal_panel_builds(self):
         source=read_text(os.path.join(ROOT,"UI","js","components","terminal.js"))
         body=source[source.index("function termJobEpilogue("):source.index("function termExtractJobResults(")]
-        built=[line.split("return ",1)[1] for line in body.splitlines() if "return " in line]
+        built=[line.split("return ",1)[1] for line in body.splitlines() if "return " in line and "termCmdMarker(" not in line]
         expected=[]
         for expression in built:
             text=expression.replace("TERM_JOB_TOKEN",'"__LOYA_JOB__"').replace("TERM_JOB_END",'"__END__"').replace("jobId",'"jone"')
             expected.append(eval(text,{"__builtins__":{}}))
-        self.assertEqual(3,len(expected))
-        accepted=bridge._epilogues("jone")
-        self.assertEqual([accepted[0],accepted[1]],expected[:2])
-        self.assertEqual(" ;"+accepted[2],expected[2])
+        self.assertEqual(2,len(expected))
+        powershell,posix=bridge._epilogues("jone")
+        self.assertEqual([powershell," ;"+posix],expected)
     def test_bad_keys_and_empty_commands_are_refused(self):
         sess=self.fake()
         for key,command in (("","echo hi"),("../x","echo hi"),("jone\n","echo hi"),("jone","   "),("jone","x"*70000)):

@@ -1,0 +1,274 @@
+import json,os,re,shutil,subprocess,time,unittest
+from unittest import mock
+from _isolate import ROOT,IsolatedData
+from Cores.Services import terminal_service as svc
+from Cores.Bridge import mini_terminal_api as bridge
+NODE=shutil.which("node")
+TERMINAL_JS=os.path.join(ROOT,"UI","js","components","terminal.js")
+NODE_PROGRAM=r'''
+const fs=require("fs"),vm=require("vm")
+const request=JSON.parse(fs.readFileSync(0,"utf8"))
+const calls=[]
+const context={console,setTimeout:()=>0,clearTimeout(){},setInterval(){},clearInterval(){},Promise,document:{getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},body:{appendChild(){}}},window:{},navigator:{},requestAnimationFrame:()=>0,bridgeCall:(name,args)=>{calls.push([name,args||[]]);return Promise.resolve(null)},showToast(){},showStatusIsland(){},appConfirm:()=>Promise.resolve(false)}
+vm.createContext(context)
+vm.runInContext(fs.readFileSync(process.argv[1],"utf8")+"\n;this.T=termState",context)
+for(const name of ["termRenderTabs","termRenderSession","termRenderPane","termUpdateStatusBar","termRefreshJobs"])context[name]=()=>{}
+context.T.platform="windows"
+const newTab=(shell)=>({sessionId:"s",shellId:shell||"cmd",label:"t",buffer:"",dead:false,history:[],listings:[],pendingCapture:null,visible:"",pendingRaw:"",activeJob:null,jobHistory:[],lastExitCode:null,cwd:"",renderVersion:0,renderedLen:0,ansiClasses:[],cols:120,rows:30})
+const out=[]
+for(const item of request){
+if(item.kinds){out.push(vm.runInContext("TERM_CMD_KINDS.map((kind)=>[kind,termCmdMarkerText(kind)])",context));continue}
+if(item.payload!==undefined){
+const tab=newTab(item.shell)
+if(item.pending)tab.pendingRaw=item.pending
+if(item.open)tab.cmdOpen=item.open
+out.push(item.payload.map((text,index)=>context.termJobPayload(tab,text,item.key+index)+context.termSubmitNewline(tab.shellId)))
+continue
+}
+const tab=newTab()
+context.T.tabs=[tab]
+calls.length=0
+tab.activeJob=item.key?{jobId:item.key,command:item.command||"",startIdx:0,startedAt:1,exitCode:null,endedAt:null,endIdx:null}:null
+for(const chunk of item.chunks)context.termAppend("s",chunk)
+out.push({visible:tab.buffer,running:!!tab.activeJob,finished:calls.filter((call)=>call[0]==="terminal.job_finish").map((call)=>call[1].slice(0,3)),html:context.termAnsiToHtml(tab.buffer)})
+}
+process.stdout.write(JSON.stringify(out))
+'''
+def ask_node(request,source=TERMINAL_JS):
+    result=subprocess.run([NODE,"-e",NODE_PROGRAM,source],input=json.dumps(request),capture_output=True,text=True,encoding="utf-8",timeout=120)
+    if result.returncode:raise AssertionError(result.stderr[-2000:])
+    return json.loads(result.stdout)
+def payloads(commands,key="jp",**options):
+    return ask_node([dict({"payload":commands,"key":key},**options)])[0]
+def separate_payloads(commands,**options):
+    return [lines[0] for lines in ask_node([dict({"payload":[command],"key":"jp%dx"%number},**options) for number,command in enumerate(commands)])]
+@unittest.skipUnless(NODE,"node is needed to build the lines the page sends")
+class PlanTests(unittest.TestCase):
+    def test_the_command_reaches_cmd_byte_for_byte_and_only_a_fixed_marker_follows(self):
+        commands=["dir","echo a^&b","echo \"a & b\"","set X=1","echo 100% %PATH%","echo hi!","dir &","a && b || c","rem note",":label","if exist x echo y","for %i in (1 2) do echo %i","(echo a","echo \"open","echo a^","dir |","dir &&","type <","echo a\necho b","  dir  ","dir\n","foo > out.txt","%X%","","  "]
+        for command,line in zip(commands,separate_payloads(commands)):
+            self.assertTrue(line.startswith(command),command)
+            rest=line[len(command):-2]
+            allowed=[""]
+            key=re.search(r"__LOYA_JOB__([0-9a-z]+)=",rest)
+            if key:allowed=[full[len(command):] for full in svc.cmd_job_lines(command,key.group(1))]
+            self.assertIn(rest,allowed,command)
+            self.assertTrue(line.endswith("\r\n"))
+    def test_lines_that_would_swallow_or_break_the_marker_get_none(self):
+        commands=["echo \"open","echo a^","echo a^\n","(echo a","for %i in (1 2) do (","dir |","dir &&","dir ||","dir >","type <","& dir","dir & & dir","foo & rem note","if exist x ping.exe x > out.txt","for %h in (a b) do ssh %h","if exist x python","for /f %i in ('dir') do echo %i","if exist x set /p Y=","%X% a","foo || bar &","rd zz &","dir\n","for %i in (1 2) do echo a\necho b","if 1==2 echo a\necho b","rem a\necho b"]
+        for command,line in zip(commands,separate_payloads(commands)):self.assertEqual(command+"\r\n",line,command)
+    def test_a_line_typed_into_an_open_block_gets_none_until_the_block_closes(self):
+        first,second,third=payloads(["(echo a","echo b","echo c)"],pending="")
+        self.assertEqual(("(echo a\r\n","echo b\r\n"),(first,second))
+        self.assertIn("__LOYA_JOB__jp2",third)
+        self.assertEqual(["echo b\r\n"],payloads(["echo b"],pending="C:\\>(echo a\nMore? "))
+        self.assertIn("__LOYA_JOB__",payloads(["echo b"],open="(echo a",pending="C:\\>")[0])
+    def test_a_marker_on_its_own_line_is_never_sent_after_something_that_can_read_input(self):
+        commands=["set /p X=ask: ","more","python","ssh host","pause","echo a | more","for %i in (1) do more","if 1==1 set /p X=","if 1==1 dir /p","foo","del x","copy con y"]
+        for command,line in zip(commands,separate_payloads(commands)):
+            self.assertNotIn("\n",line[:-2],command)
+    def test_the_echo_is_hidden_and_text_that_only_looks_like_it_stays(self):
+        line=separate_payloads(["echo hi"])[0]
+        marker=line[len("echo hi"):-2]
+        key="jp0x"
+        similar=["&call echo __LOYA_JOB__jx^|%^ERRORLEVEL%","set __LOYA_JOB__jx=1&call set something else","__LOYA_JOB__jx__DONE","&&set __LOYA_JOB__jx=2","__LOYA_JOB__jx|abc|C:\\__END__",marker[:-3],"set j=1&call set j=2","__LOYA_JOB__"]
+        shown=ask_node([{"chunks":["C:\\>"+line+"hi\r\n"],"key":key}]+[{"chunks":["C:\\>type log\r\n"+text+"\r\nafter\r\n"],"key":key} for text in similar])
+        self.assertEqual("C:\\>echo hi\r\nhi\r\n",shown[0]["visible"])
+        for text,result in zip(similar,shown[1:]):
+            self.assertIn(text,result["visible"])
+            self.assertTrue(result["running"],text)
+            self.assertEqual([],result["finished"],text)
+    def test_terminal_read_hides_the_same_echo_and_nothing_else(self):
+        for kind in svc.CMD_MARKER_KINDS:
+            marker=svc.cmd_marker_text(kind).replace("{K}","__LOYA_JOB__jab12")
+            joined="&" if kind=="code" else "&&"
+            self.assertEqual("C:\\>dir\nout",svc.plain_terminal_text("C:\\>dir"+joined+marker+"\nout"))
+            wrapped=marker[:40]+"\r\n\x1b[29;120H"+marker[39:150]+"\r\n\x1b[29;120H"+marker[149:]
+            self.assertEqual("C:\\>dir\nout",svc.plain_terminal_text("C:\\>dir"+joined+wrapped+"\nout"))
+        self.assertEqual("out\nC:\\>",svc.plain_terminal_text("out\n__LOYA_JOB__j1|0|C:\\__END__\r\n__LOYA_JOB__j1__DONE__\r\nC:\\>").replace("\n\n","\n"))
+        for text in ("set __LOYA_JOB__jx=2","&call echo __LOYA_JOB__jx","__LOYA_JOB__jx__DON"):self.assertEqual(text,svc.plain_terminal_text(text))
+    def test_a_wrapped_echo_is_hidden_in_the_panel_too(self):
+        line=separate_payloads(["echo hi"])[0][:-2]
+        wrapped="C:\\>"+line[:100]+"\r\n\x1b[29;120H"+line[99:200]+"\r\n\x1b[29;120H"+line[199:]+"\r\nhi\r\n"
+        self.assertEqual("C:\\>echo hi\r\nhi\r\n",ask_node([{"chunks":[wrapped],"key":"jp0x"}])[0]["visible"])
+    def test_the_marker_text_of_the_panel_is_the_one_the_mini_window_accepts(self):
+        built=ask_node([{"kinds":True}])[0]
+        self.assertEqual([[kind,svc.cmd_marker_text(kind)] for kind in svc.CMD_MARKER_KINDS],built)
+        for command in ("foo","echo hi","rd x","rd x && echo a","foo > x","a || b","a || echo b","a || rd b","rem x","for %i in (1) do echo %i","foo &","echo hi &"):
+            line=separate_payloads([command])[0]
+            self.assertIn("__LOYA_JOB__",line,command)
+            self.assertTrue(bridge.line_matches_command(command,line,"jp0x0","cmd"),command)
+    def test_powershell_and_posix_payloads_are_byte_for_byte_those_of_5adb0f4(self):
+        with open(os.path.join(ROOT,"tests","fixtures","terminal_payloads_5adb0f4.json"),encoding="utf-8") as handle:pinned=json.load(handle)
+        for shell,entries in pinned.items():
+            for text,expected in entries:
+                self.assertEqual(expected,ask_node([{"payload":[text],"key":"jpin","shell":shell}])[0][0],(shell,text))
+class AllowRuleTests(unittest.TestCase):
+    key="jone"
+    def line(self,command,kind="code"):return command+("&" if kind=="code" else "&&")+svc.cmd_marker_text(kind).replace("{K}","__LOYA_JOB__"+self.key)+"\r\n"
+    def test_the_lines_of_the_panel_are_accepted(self):
+        for kind in svc.CMD_MARKER_KINDS:self.assertTrue(bridge.line_matches_command("echo a & b",self.line("echo a & b",kind),self.key,"cmd"))
+        self.assertTrue(bridge.line_matches_command("echo \"a","echo \"a\r\n",self.key,"cmd"))
+    def test_no_part_of_the_command_and_no_addition_is_accepted(self):
+        hidden="echo safe\r\nformat c:"
+        other=svc.cmd_marker_text("code").replace("{K}","__LOYA_JOB__jtwo")
+        for command,line in (("echo del x","del x\r\n"),("echo safe & del x","del x\r\n"),("echo hi",self.line("echo hi & del x")),("echo hi",self.line("echo hi")+"del x\r\n"),("echo hi","echo hi\r\ndel x\r\n"),("echo hi","echo hi&"+other+"\r\n"),("echo hi",self.line("echo hi").replace("exit %","del x&exit %")),(hidden,"format c:\r\n"),(hidden,"echo safe\r\n"),("echo "+other,other+"\r\n"),("echo hi","echo hi\n"),("echo hi","echo hi"),("echo hi",self.line("echo hi")[:-2]+"\r\n\r\n"),("echo hi\r\n","echo hi\r\n")):
+            self.assertFalse(bridge.line_matches_command(command,line,self.key,"cmd"),(command,line))
+    def test_other_shells_do_not_accept_a_part_of_the_command_either(self):
+        powershell,posix=bridge._epilogues(self.key)
+        for shell,command,line in (("powershell","echo del x","del x"+powershell+"\r\n"),("powershell","echo hi","echo hi; del x"+powershell+"\r\n"),("bash","echo rm -rf x","rm -rf x"+" ;"+posix+"\n"),("bash","echo rm -rf x","rm -rf x\n"),("bash","echo hi","echo hi; rm x ;"+posix+"\n"),("bash","echo hi\nls -la /","-la / ;"+posix+"\n"),("powershell","echo hi",self.line("echo hi"))):
+            self.assertFalse(bridge.line_matches_command(command,line,self.key,shell),(shell,command,line))
+@unittest.skipUnless(os.name=="nt" and NODE,"real cmd.exe sessions (Windows) with the lines node builds")
+class RealCmdCase(unittest.TestCase):
+    conpty=False
+    @classmethod
+    def setUpClass(cls):
+        if cls.conpty and not svc.conpty_supported():raise unittest.SkipTest("ConPTY is not available")
+    def setUp(self):
+        self.iso=IsolatedData()
+        self.iso.start()
+        self.work=os.path.join(self.iso.dir,"R&D ^100% (x) !a!")
+        os.makedirs(self.work)
+        for name,text in (("code3.bat","@echo batch\r\n@exit /b 3\r\n"),("plain.bat","@echo plain\r\n"),("last5.cmd","@cmd /c exit 5\r\n"),("count.bat","@echo ran>>count.txt\r\n")):
+            with open(os.path.join(self.work,name),"w",newline="") as handle:handle.write(text)
+        settings=svc.get_settings
+        self.patches=[mock.patch.object(svc,"get_settings",lambda:dict(settings(),use_conpty=self.conpty)),mock.patch.object(svc,"list_wsl_distros",return_value=[])]
+        for patch in self.patches:patch.start()
+        self.session=svc.create_session("cmd",None,120,30,cwd=self.work)
+        self.assertEqual("conpty" if self.conpty else "pipe",svc.session_backend_of(self.session))
+        self.number=0
+        self.read_until(lambda text:">" in text)
+    def tearDown(self):
+        svc.close_session(self.session)
+        for patch in self.patches:patch.stop()
+        for _ in range(100):
+            if not os.path.isdir(self.iso.dir):break
+            shutil.rmtree(self.iso.dir,ignore_errors=True)
+            time.sleep(0.05)
+        self.iso.stop()
+    def read_until(self,condition,tries=600):
+        text=""
+        for _ in range(tries):
+            text+=svc.read_output(self.session)
+            if condition(text):return text
+            time.sleep(0.02)
+        return text
+    def send(self,command,wait=None,answer=None):
+        self.number+=1
+        key="jr%d"%self.number
+        line=ask_node([{"payload":[command],"key":key}])[0][0]
+        key+="0"
+        svc.write_input(self.session,line)
+        self.marked="__LOYA_JOB__" in line
+        if answer is not None:
+            before=self.read_until(lambda text:"ask:" in text[text.rfind("__LOYA_JOB__"):])
+            svc.write_input(self.session,answer)
+        else:before=""
+        text=before+self.read_until(wait or (lambda seen:self.done(seen,key)))
+        result=ask_node([{"chunks":[text],"key":key,"command":command}])[0]
+        self.text=text
+        self.plain=re.sub(r"\x1b(?:\][^\x07]*\x07|\[[0-9;?]*[A-Za-z])","",result["visible"])
+        found=[entry for entry in result["finished"] if entry[0]==key]
+        self.cwd=found[0][2] if found else ""
+        self.finished=len(found)
+        return found[0][1] if found else None
+    def done(self,seen,key):
+        if not self.marked:return self.prompted(seen)
+        text=re.sub(r"\x1b\][^\x07]*\x07","",seen)
+        found=re.search(r"(?:\n|\x1b\[[0-9;?]*[A-Za-z])"+"__LOYA_JOB__"+key+"__DONE__",text)
+        return bool(found) and self.prompted(text[found.end():])
+    def prompted(self,seen):
+        plain=re.sub(r"\x1b(?:\][^\x07]*\x07|\[[0-9;?]*[A-Za-z])","",seen).rstrip()
+        return plain.endswith(("\\>","!>","More?")) or bool(re.search(r"[A-Za-z]:\\[^\r\n>]*>$",plain))
+    def check(self,command,code,**options):
+        got=self.send(command,**options)
+        self.assertEqual(code,got,(command,self.text[-900:]))
+        return self.plain
+class CmdMarkerTests(RealCmdCase):
+    last_of_two_lines=6
+    def test_exit_codes(self):
+        for command,code in (("echo hi",0),("cmd /c exit 7",7),("echo after a failure",0),("no_such_command_here",9009),("cmd /c exit -1073741819",-1073741819),("dir /b nofile",1),("cd nowhere",1),("rd nowhere",1),("cmd /c exit 0",0),("rd nowhere",1),("cmd /c exit 4 & echo b",0),("echo a && cmd /c exit 6",6),("cmd /c exit 4 || echo b",0),("echo a | findstr zzz",1),("echo a | findstr a",0),("(echo a & cmd /c exit 8)",8)):
+            self.check(command,code)
+            self.assertEqual(1,self.finished,command)
+    def test_batch_files(self):
+        for command,code in ((".\\code3.bat",3),("call .\\code3.bat",3),(".\\last5.cmd",5),("cmd /c exit 0",0),(".\\plain.bat",0),(".\\code3.bat || echo b",3)):self.check(command,code)
+    def test_quotes_carets_percent_and_exclamation_marks(self):
+        for command,seen in (("echo \"q & r | s\"","\"q & r | s\""),("echo a^&b^|c^^d","a&b|c^d"),("echo 100% done %PATHEXT:~0,4%","100% done .COM"),("echo a!b!c","a!b!c"),("echo %COMSPEC:~-7%","cmd.exe")):
+            self.assertIn(seen,self.check(command,0))
+    def test_a_trailing_ampersand(self):
+        self.check("cmd /c exit 7 &",7)
+        self.check("cmd /c exit 0 &",0)
+        self.assertIn("hi",self.check("echo hi &",0))
+        self.check("cmd /c exit 7",7)
+        self.check("echo hi &",None)
+    def test_redirects(self):
+        self.check("echo one > out.txt",0)
+        self.check("type out.txt",0)
+        self.check("cmd /c exit 9 2>nul",9)
+        self.check("echo a > ?:\\x",1)
+        self.check("cmd /c exit 0 > ?:\\x",None)
+        self.check("cmd /c exit 0",0)
+        self.check("cmd /c exit 0 > ?:\\x",1)
+        self.check("cmd /c exit 3 > out.txt",None)
+        self.check("cmd /c exit 3 >nul 2>&1",3)
+    def test_the_error_level_of_the_next_command_is_untouched(self):
+        for first,expected in (("cmd /c exit 7","7"),("no_such_command_here","9009"),("echo hi","9009"),("rd nowhere","9009"),(".\\code3.bat","3"),("set X=1","3"),("cmd /c exit 0","0"),("rem note","0"),("cmd /c exit 5 &","5"),("for %i in (1) do echo %i","5"),("cmd /c exit 2 > out.txt","2")):
+            self.send(first)
+            self.assertIn("[EL="+expected+"]",self.check("echo [EL=%ERRORLEVEL%]",0),first)
+    def test_nothing_runs_twice_and_no_variable_is_left_behind(self):
+        for command in (".\\count.bat","call .\\count.bat",".\\count.bat > out.txt",".\\count.bat &"):self.send(command)
+        with open(os.path.join(self.work,"count.txt"),encoding="utf-8") as handle:self.assertEqual(4,len(handle.read().split()))
+        self.assertNotIn("__LOYA_JOB__j",self.check("set | findstr LOYA_JOB",1).split("findstr LOYA_JOB",1)[1])
+    def test_values_are_set_without_an_added_space(self):
+        self.check("set LOYATEST=1",0)
+        self.assertIn("[1]",self.check("echo [%LOYATEST%]",0))
+    def test_the_folder_is_the_one_after_the_command(self):
+        self.check("echo hi",0)
+        self.assertEqual(os.path.realpath(self.work).lower(),os.path.realpath(self.cwd).lower())
+        self.check("cd ..",0)
+        self.assertEqual(os.path.realpath(self.iso.dir).lower(),os.path.realpath(self.cwd).lower())
+        self.check("cd /d %SystemDrive%\\",0)
+        self.assertEqual(os.environ["SystemDrive"].lower()+"\\",self.cwd.lower())
+    def test_comments_labels_loops_and_conditions(self):
+        self.check("cmd /c exit 7",7)
+        self.check("rem a comment",0)
+        self.check(":label",0)
+        self.check("if 1==1 echo yes",None)
+        self.check("cmd /c exit 0",0)
+        self.assertIn("yes",self.check("if 1==1 echo yes",0))
+        self.check("if 1==2 echo no",0)
+        self.assertEqual(1,self.finished)
+        self.check("for %i in (1 2 3) do echo [L%i]",0)
+        self.assertEqual(1,self.finished)
+        self.check("for %i in (1 2) do cmd /c echo ran%i",None,wait=lambda text:re.search(r"ran2\s",text.split("echo ran2",1)[-1]) and self.prompted(text))
+    def test_several_lines(self):
+        plain=self.check("echo first\necho second",0)
+        self.assertIn("first",plain)
+        self.assertIn("second",plain)
+        self.check("cmd /c exit 1\ncmd /c exit 6",self.last_of_two_lines)
+        self.check("(echo a\necho b)",0)
+        self.check("cmd /c exit 0",0)
+        self.check("for %i in (1 2) do (\necho [L%i]\n)",0)
+        self.assertEqual(1,self.finished)
+    def test_set_p_gets_the_answer_of_the_operator_and_not_the_marker(self):
+        self.check("set /p REPLY=ask: ",0,answer="the answer\r\n")
+        self.assertIn("[the answer]",self.check("echo [%REPLY%]",0))
+    def test_the_marker_is_hidden_in_the_panel(self):
+        plain=self.check("echo hi",0)
+        self.assertNotIn("__LOYA_JOB__",plain)
+        self.assertNotIn("COMSPEC",plain)
+        self.assertNotIn("__DONE__",plain)
+        read=svc.plain_terminal_text(self.text,120)
+        self.assertNotIn("__LOYA_JOB__",read)
+        self.assertNotIn("COMSPEC",read)
+    def test_lines_without_a_marker_stay_running(self):
+        self.check("echo \"open",None)
+        self.check("dir |",None)
+        self.check("dir &&",None)
+    def test_output_cannot_finish_the_job_without_knowing_its_key(self):
+        self.check("echo __LOYA_JOB__jforged^|0^|C:\\__END__& cmd /c exit 4",4)
+        self.assertEqual(1,self.finished)
+class CmdMarkerConptyTests(CmdMarkerTests):
+    conpty=True
+    last_of_two_lines=1
+if __name__=="__main__":unittest.main()

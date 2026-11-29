@@ -314,8 +314,28 @@ return termAnsiRenderChunk(raw,[]).html
 const TERM_JOB_TOKEN="__LOYA_JOB__"
 const TERM_JOB_END="__END__"
 const TERM_JOB_RESULT_RE=/__LOYA_JOB__([0-9a-z]+)\|(-?\d+)\|([^|\r\n]*)__END__\r?\n?/g
-const TERM_JOB_ECHO_RE={cmd:/\s*&call echo __LOYA_JOB__[^\r\n]*/g,powershell:/\s*;\$LoyaOk=\$\?;Write-Output "__LOYA_JOB__[^\r\n]*/g,posix:/\s*;?printf '__LOYA_JOB__[^\r\n]*/g}
-const TERM_JOB_ECHO_START={cmd:" &call echo ",powershell:' ;$LoyaOk=$?;Write-Output "',posix:" ;printf '"}
+const TERM_CMD_KINDS=["code","loop","zero-level","zero-one","zero-strict","keep-strict","clear-level","clear-strict"]
+function termCmdMarkerText(kind){
+const say=(value)=>"echo {K}^|"+value+"^|%~fm__END__"
+const head="set {K}=1&call set {K}=%^ERRORLEVEL%"
+const shell='&"%COMSPEC%" /q /d /s /c "'
+const end=(value)=>"&echo {K}__DONE__&exit "+value+'"&set {K}='
+if(kind==="code")return head+shell+"for %m in (.)do "+say("%{K}%")+end("%{K}%")
+if(kind==="loop")return head+shell+"(if %{K}%==0 for %m in (.)do "+say("0")+")"+end("%{K}%")
+const [success,failure]=kind.split("-")
+const good={zero:say("0"),keep:say("%a"),clear:"if %a==0 "+say("0")}[success]
+const bad={level:"if %a==0 ("+say("1")+")else "+say("%a"),one:say("1"),strict:"if %a==0 "+say("1")}[failure]
+return head+";%^{K}%"+shell+'for /f "tokens=1,2 delims=;" %a in ("%{K}%")do for %m in (.)do (if %b==1 ('+good+")else "+bad+")"+end("%a")
+}
+const TERM_CMD_WRAP="(?:\\r\\n\\x1b\\[\\d+;\\d+H[^\\r\\n\\x1b])?"
+function termCmdEchoPattern(){
+const literal=(text)=>Array.from(text).map((ch)=>ch.replace(/[.*+?^${}()|[\]\\\/]/g,"\\$&")+TERM_CMD_WRAP).join("")
+const key=literal(TERM_JOB_TOKEN)+"(?:[0-9a-z]"+TERM_CMD_WRAP+"){1,24}"
+const lines=TERM_CMD_KINDS.map((kind)=>termCmdMarkerText(kind).split("{K}").map(literal).join(key))
+return new RegExp("(?:&"+TERM_CMD_WRAP+"){0,2}(?:"+lines.join("|")+")|(?:^|\\x07|\\x1b\\[[0-9;?]*[A-Za-z])"+key+literal("__DONE__")+"\\r?\\n?|&{0,2}set "+TERM_JOB_TOKEN+"[0-9a-z]{0,24}(?:=(?:1(?:&[^\\r\\n]*)?)?)?(?![^])","gm")
+}
+const TERM_JOB_ECHO_RE={cmd:termCmdEchoPattern(),powershell:/\s*;\$LoyaOk=\$\?;Write-Output "__LOYA_JOB__[^\r\n]*/g,posix:/\s*;?printf '__LOYA_JOB__[^\r\n]*/g}
+const TERM_JOB_ECHO_START={cmd:"&set ",powershell:' ;$LoyaOk=$?;Write-Output "',posix:" ;printf '"}
 const TERM_JOB_FALLBACK_TICKS=60
 function termShellFamily(shellId){
 if(shellId==="powershell"||shellId==="pwsh")return "powershell"
@@ -332,6 +352,7 @@ return "\r\n"
 // The line sent for a job: the command plus its hidden end marker (POSIX: see termPosixJobLine; an open line goes without
 // it and the next submitted line continues the same job).
 function termJobPayload(tab,text,jobId){
+if(termShellFamily(tab.shellId)==="cmd")return termCmdJobLine(tab,text,jobId)
 const epilogue=termJobEpilogue(tab.shellId,jobId)
 if(termShellFamily(tab.shellId)!=="posix")return text+epilogue
 const job=termPosixJobLine(text,epilogue)
@@ -341,9 +362,116 @@ return job.line
 function termNewJobId(){
 return "j"+Math.random().toString(36).slice(2,10)
 }
+const TERM_CMD_INTERNAL=new Set("assoc break cd chdir cls color copy date del dir echo endlocal erase ftype md mkdir mklink move path pause popd prompt pushd rd rem ren rename rmdir set setlocal start time title type ver verify vol".split(" "))
+const TERM_CMD_QUIET=new Set("cd chdir cls dir echo ping hostname whoami ipconfig arp tracert netstat title type ver".split(" "))
+const TERM_CMD_FOR_HEAD=/for\s+(?:\/[ld]\s+)?%[a-z]\s+in\s*\([^()"'|&<>]*\)\s*do\b/gi
+const TERM_CMD_IF_HEAD=/if\s+(?:\/i\s+)?(?:not\s+)?(?:(?:exist|defined|errorlevel)\s+(?:"[^"\n]*"|[^\s"()&|<>]+)|(?:"[^"\n]*"|[^\s"()&|<>=]+)\s*==\s*(?:"[^"\n]*"|[^\s"()&|<>=]+)|[^\s"()&|<>]+\s+(?:equ|neq|lss|leq|gtr|geq)\s+[^\s"()&|<>]+)(?=[\s(])/gi
+function termCmdWord(text){
+const head=String(text||"").replace(/^[\s,;=@()]+/,"").replace(/^else\b[\s(@]*/i,"")
+const word=(/^"[^"]*"|^[^\s,;=\/&|<>()"]+/.exec(head)||[""])[0].toLowerCase()
+const base=(/^(?:echo(?=[.:+\\[\]])|cd(?=[.\\]))/.exec(word)||[word])[0]
+return base
+}
+function termCmdStatements(text){
+const s=String(text||"").replace(/\r\n?/g,"\n")
+const out=[]
+let depth=0,quote=false,open=false
+let parts=[{text:"",op:"",redirect:false}]
+const part=()=>parts[parts.length-1]
+const split=(op)=>parts.push({text:"",op,redirect:false})
+const finish=()=>{if(parts.length>1||part().text.trim())out.push({parts});parts=[{text:"",op:"",redirect:false}]}
+for(let i=0;i<s.length;i++){
+const ch=s[i]
+if(ch==="\n"){
+quote=false
+if(depth>0)split("\n")
+else finish()
+continue
+}
+if(ch==="^"&&!quote){
+if(i+1>=s.length||(s[i+1]==="\n"&&i+2>=s.length)){open=true;break}
+if(s[i+1]==="\n"){i++;continue}
+part().text+=ch+s[++i]
+continue
+}
+if(ch==='"')quote=!quote
+if(!quote&&(ch==="&"||ch==="|")&&!(ch==="&"&&/[<>]$/.test(part().text))){
+const op=s[i+1]===ch?ch+ch:ch
+if(op.length===2)i++
+split(op)
+continue
+}
+if(!quote&&(ch===">"||ch==="<"))part().redirect=true
+if(!quote&&ch==="("&&(!part().text.replace(/[\s@(]/g,"")||/^[\s@()]*(?:else\b[\s(@]*)?(?:for|if)\b/i.test(part().text)||/\belse\s*$/i.test(part().text)))depth++
+if(!quote&&ch===")"&&depth>0)depth--
+part().text+=ch
+}
+open=open||quote||depth>0
+finish()
+return {statements:out,open}
+}
+function termCmdLoopIsQuiet(statement){
+const source=statement.parts.map((p,i)=>(i?p.op==="\n"?"\n":" "+p.op+" ":"")+p.text).join("")
+if(/["'^%]/.test(source.replace(/%[a-z]\b/gi,"")))return false
+const body=source.replace(TERM_CMD_FOR_HEAD,"\n").replace(TERM_CMD_IF_HEAD,"\n").replace(/\d?>\s*nul\b/gi," ").replace(/2>&1/g," ")
+if(/[<>]/.test(body))return false
+const chunks=body.split(/&&|\|\||&|\n|\belse\b|[()]/i).map((chunk)=>chunk.trim()).filter(Boolean)
+return chunks.length>0&&chunks.every((chunk)=>{
+const stages=chunk.split("|").map((stage)=>termCmdWord(stage))
+return !/\/p\b/i.test(chunk)&&TERM_CMD_QUIET.has(stages[0])&&stages.slice(1).every((word)=>word==="find"||word==="findstr")
+})
+}
+const TERM_CMD_SILENT=new Set(["rd","rmdir"])
+function termCmdMarkerPlan(text){
+if(/\n\s*$/.test(text))return null
+const parsed=termCmdStatements(text)
+const last=parsed.statements[parsed.statements.length-1]
+if(!last||parsed.open)return null
+if(parsed.statements.slice(0,-1).some((statement)=>statement.parts.some((p)=>/^(?:for|if|rem)$/.test(termCmdWord(p.text)))))return null
+const parts=last.parts.slice()
+const tail=!parts[parts.length-1].text.trim()?parts.pop().op:""
+if(!parts.length||parts.some((p)=>!p.text.trim()&&p.op!=="\n"))return null
+if(/[<>]\s*$/.test(parts[parts.length-1].text))return null
+if(/^\s*:/.test(parts[0].text)||termCmdWord(parts[0].text)==="rem")return parts.length===1&&!tail?{kind:"zero-level",place:"own"}:null
+const words=parts.map((p)=>termCmdWord(p.text))
+if(words.some((word)=>word==="rem"||word.charAt(0)==="%"))return null
+if(words.some((word)=>word==="for"||word==="if"))return !tail&&termCmdLoopIsQuiet(last)?{kind:"loop",place:"own"}:null
+let from=parts.length-1
+while(from>0&&parts[from].op!=="&"&&parts[from].op!=="\n")from--
+const segment=parts.slice(from)
+const internal=TERM_CMD_INTERNAL.has(words[words.length-1])
+const redirect=segment.some((p)=>/[<>]/.test(p.redirect?p.text.replace(/\d?>\s*nul\b/gi," ").replace(/2>&1/g," "):""))
+const risky=redirect||segment.some((p)=>TERM_CMD_SILENT.has(termCmdWord(p.text)))
+const either=segment.some((p)=>p.op==="||")
+if(tail){
+if(tail!=="&"||either||redirect)return null
+if(!internal)return risky?null:{kind:"code",place:"bare"}
+return !risky&&TERM_CMD_QUIET.has(words[words.length-1])?{kind:"loop",place:"bare"}:null
+}
+if(either)return {kind:(internal?"zero-":"clear-")+(risky?"strict":"level"),place:"suffix"}
+if(internal)return {kind:"zero-"+(!risky?"level":segment.length>1?"strict":"one"),place:"suffix"}
+return {kind:risky?"keep-strict":"code",place:"suffix"}
+}
+function termCmdMarker(jobId,plan){
+const marker=termCmdMarkerText(plan.kind).split("{K}").join(TERM_JOB_TOKEN+jobId)
+if(plan.place==="own")return "\r\n"+marker
+if(plan.place==="bare")return marker
+return (plan.kind==="code"?"&":"&&")+marker
+}
+function termCmdJobLine(tab,text,jobId){
+const pending=String(tab.pendingRaw||"").replace(TERM_ANSI_OTHER_RE,"").replace(TERM_ANSI_SGR_RE,"")
+const asked=/More\?\s*$/.test(pending)
+const inside=asked||(!!tab.cmdOpen&&!/>\s*$/.test(pending))
+const before=inside?tab.cmdOpen||"":""
+const whole=before?before+"\n"+text:text
+tab.cmdOpen=termCmdStatements(whole).open?whole:""
+if(inside&&!before)return text
+const plan=termCmdMarkerPlan(whole)
+return plan?text+termCmdMarker(jobId,plan):text
+}
 function termJobEpilogue(shellId,jobId){
 const family=termShellFamily(shellId)
-if(family==="cmd")return " &call echo "+TERM_JOB_TOKEN+jobId+"^|%^ERRORLEVEL%^|%^CD%"+TERM_JOB_END
+if(family==="cmd")return termCmdMarker(jobId,{kind:"code",place:"suffix"})
 if(family==="powershell")return ' ;$LoyaOk=$?;Write-Output "'+TERM_JOB_TOKEN+jobId+'|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)'+TERM_JOB_END+'"'
 return " ;printf '"+TERM_JOB_TOKEN+"%s|%s|%s"+TERM_JOB_END+"\\n' '"+jobId+"' \"$?\" \"$PWD\""
 }

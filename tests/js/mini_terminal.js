@@ -358,9 +358,18 @@ check("main: the main window finishes the job when mini does not read",!adopted.
 await host.context.termMiniJobStarted(info,{job_key:"jlate",command:"whoami"})
 await host.context.late.pop()()
 check("main: a job that ended before it was announced does not stay running",!adopted.activeJob)
+await host.context.termMiniJobStarted(info,{job_key:"jgone",command:"whoami"})
+const answering=host.context.bridgeCall
+host.context.bridgeCall=(name,args)=>name==="terminal.job_get"?Promise.resolve({state:"superseded",exit_code:null,cwd:""}):answering(name,args)
+const beforeGone=host.named("terminal.job_finish").length
+await host.context.late.pop()()
+check("main: a job without an exit code is not finished by the late check",host.named("terminal.job_finish").length===beforeGone&&adopted.activeJob.jobId==="jgone")
+host.context.bridgeCall=answering
 await host.context.termMiniJobStarted(info,{job_key:"jstop",command:"ping -t x"})
 host.context.termMiniInterrupted(info)
 check("main: a stop in the mini window marks the job interrupted",adopted.activeJob.interrupted===true)
+await host.context.termMiniJobStarted(info,{job_key:"jopen",command:"(echo a"})
+check("main: a block opened in the mini window is known in the main window",host.context.termJobPayload(adopted,"echo b","jnext")==="echo b"&&adopted.cmdOpen==="(echo a\necho b")
 await host.context.termMiniReveal(info)
 check("main: Open in the main window opens the panel on that session",host.context.opened===1&&host.state.activeId==="m1")
 let closed=null
