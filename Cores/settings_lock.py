@@ -74,7 +74,7 @@ def _current(p):
         return _MISSING
 def load_json(p,default=None):
     ds=_docs(p)
-    if ds is None:value=_current(p)
+    if ds is None:value=_load(p)
     else:
         try:
             row=ds.get_raw(ds.rel_name(p))
@@ -141,10 +141,11 @@ def update_json(p,mutate):
     """Read the dict at p, let mutate(d) change it in place, write it back - all under SETTINGS_LOCK. Returns the write result."""
     with SETTINGS_LOCK:
         try:d=load_json(p,{})
-        except SettingsUnreadable:
+        except SettingsUnreadable as failure:
             ds=_docs(p)
             if ds is not None and not ds.available():return False
-            raise
+            if _is_settings(p) or not isinstance(failure,SettingsDamaged):raise
+            d={}
         if not isinstance(d,dict):raise _refusal(p,"is damaged")
         mutate(d)
         return write_json(p,d)
