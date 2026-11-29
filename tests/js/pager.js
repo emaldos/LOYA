@@ -59,6 +59,15 @@ check("Escape cancels",calls.length===0&&input.value==="3")
 input.value="3"
 input.fire("blur")
 check("the current page does not reload",calls.length===0)
+input.value="4"
+document.activeElement=input
+bar.update({page:2,pages:6,label:"121 commands",size:50})
+check("a background update keeps a half typed number",input.value==="4"&&host.children[0].textContent==="121 commands")
+bar.update({page:3,pages:6,label:"121 commands",size:50})
+check("a new page still replaces the number",input.value==="4"&&label.textContent==="of 6")
+bar.update({page:1,pages:6,label:"121 commands",size:50})
+check("the box follows the page while focused",input.value==="2")
+document.activeElement=null
 bar.update({page:0,pages:1,label:"",size:20})
 check("one page disables every button",[first,previous,next,last].every((node)=>node.disabled))
 const select=host.children[2].children[0]
@@ -70,6 +79,7 @@ pager.create(bare,{onPage(){}})
 check("no size box without onSize",bare.children[2].children.length===0)
 const css=read("UI","css","pager.css")
 check("the bars are opaque",/--bar-solid:[^;}]*var\(--bg\)/.test(css)&&/\.data-bar\{[^}]*background:var\(--bar-solid\)/.test(css)&&/thead th\{[^}]*background:var\(--bar-solid\)/.test(css))
+check("a narrow card wraps the bar instead of cutting it",/\.pager-bar\{[^}]*flex-wrap:wrap/.test(css))
 for(const name of ["page-first","page-last"])check(name+" icon is local",fs.existsSync(path.join(ROOT,"Assets","icons",name+".svg")))
 const page=read("UI","windows","main.html")
 check("main window loads the pager",page.includes("css/pager.css")&&page.includes("components/pager.js"))

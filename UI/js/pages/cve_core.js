@@ -176,7 +176,23 @@ const lim=num(x.limit)
 out.limit=lim===null?100:Math.max(1,Math.min(500,Math.floor(lim)))
 const off=num(x.offset)
 if(off!==null&&off>0)out.offset=Math.floor(off)
+const keep=out.unread_only&&Array.isArray(x.keep)?x.keep.map(normId).filter(Boolean).slice(-500):[]
+if(keep.length)out.keep=keep
 return out
+}
+function feedLabel(total,unread){
+const shown=Math.max(0,num(total)||0)
+const open=Math.max(0,num(unread)||0)
+if(!shown&&!open)return ""
+return fmtCount(shown)+(shown===1?" CVE":" CVEs")+" \u00b7 "+fmtCount(open)+" unread"
+}
+function watchTerm(rec){
+const clean=(v)=>{const s=str(v).replace(/[_\s]+/g," ").trim();return /^(n\/a|unknown|unspecified)$/i.test(s)?"":s}
+const hit=(rec&&Array.isArray(rec.affected)?rec.affected:[]).find((a)=>a&&clean(a.product))
+if(!hit)return ""
+const vendor=clean(hit.vendor),product=clean(hit.product)
+const known=!vendor||product.toLowerCase().includes(vendor.split(" ")[0].toLowerCase())
+return (known?product:vendor+" "+product).slice(0,80).trim()
 }
 function watchNormalize(list,add){
 const out=[]
@@ -256,6 +272,6 @@ const head=n.kind==="kev"?"New CISA KEV entry":n.kind==="watch"?"Watchlist match
 const body=clip(n.message||n.title||"",160)
 return head+": "+id+(body&&body!==id?" - "+body:"")
 }
-return {SEVERITIES,REF_KINDS,esc,safeUrl,normId,extractIds,normSeverity,sevLabel,sevClass,sevRank,fmtScore,fmtEpss,fmtDate,fmtDateTime,relTime,refKind,refKindLabel,refIcon,clip,summaryLine,feedFilterNormalize,watchNormalize,mdText,toMarkdown,notifyText,searchFilters,fmtCount,isIndexOnly,stateLabel,indexCount,resultsTitle,emptyResultsText}
+return {SEVERITIES,REF_KINDS,esc,safeUrl,normId,extractIds,normSeverity,sevLabel,sevClass,sevRank,fmtScore,fmtEpss,fmtDate,fmtDateTime,relTime,refKind,refKindLabel,refIcon,clip,summaryLine,feedFilterNormalize,feedLabel,watchTerm,watchNormalize,mdText,toMarkdown,notifyText,searchFilters,fmtCount,isIndexOnly,stateLabel,indexCount,resultsTitle,emptyResultsText}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=CveCore
