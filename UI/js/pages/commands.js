@@ -335,7 +335,7 @@ items.push({label:"Edit",icon:"edit",fn:()=>cmdsOpenForm(row)})
 items.push({sep:true})
 items.push(cmdsArchiveItem(row))
 items.push({label:"Delete",icon:"close",fn:()=>cmdsDeleteCommand(row),danger:row.src==="CommandsNotes"})
-openContextMenu(items,x,y)
+openContextMenu(items,x,Math.max(8,Math.min(y,window.innerHeight-items.length*36-24)))
 }
 function cmdsFormatTime(text){
 const stamp=Date.parse(String(text||""))
@@ -725,13 +725,12 @@ document.getElementById("cmdsCategoryHistory").innerHTML=(h.categories||[]).map(
 document.getElementById("cmdsSubHistory").innerHTML=(h.subcategories||[]).map((n)=>`<option value="${cmdsEscapeHtml(n)}">`).join("")
 }
 function cmdsRefresh(){
-return bridgeCall("commands.stamp").catch(()=>"").then((stamp)=>Promise.all([bridgeCall("commands.list",[archSyncToggle("commands")]),bridgeCall("commands.history"),bridgeCall("search.favorites"),bridgeCall("search.live_target")]).then((results)=>{
+return bridgeCall("commands.stamp").catch(()=>"").then((stamp)=>Promise.all([bridgeCall("commands.list",[archSyncToggle("commands")]),bridgeCall("commands.history"),bridgeCall("search.favorites").catch(()=>null),bridgeCall("search.live_target").catch(()=>null)]).then((results)=>{
 cmdsState.stamp=stamp||""
 cmdsState.rows=results[0]
 cmdsState.history=results[1]
-cmdsState.favorites=results[2].favorites
-cmdsState.favoritesSaved=results[2].favorites_only
-cmdsApplyLive(results[3])
+if(results[2]){cmdsState.favorites=results[2].favorites;cmdsState.favoritesSaved=results[2].favorites_only}
+if(results[3])cmdsApplyLive(results[3])
 cmdsRenderCategoryFilter()
 cmdsRenderTable()
 cmdsPopulateHistoryLists()
