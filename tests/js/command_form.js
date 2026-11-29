@@ -33,7 +33,8 @@ eq("two equal words: deleting the first leaves the second plain",track("{t}{t}",
 eq("a mark on something that is no name any more is not saved",T.join("a {x,y} b",one),"a {x,y} b")
 eq("nor after a dollar",T.join("a${x}",[{at:2,mark:"!"}]),"a${x}")
 eq("a typed ! or = is found",[T.literal("a {!x} {=y}",[]),T.literal("a {x}",one)],[[{at:2,mark:"!"},{at:7,mark:"="}],[]])
-eq("which pair is under the pointer",[T.pairAt("a {b} c",3),T.pairAt("a {b} c",5),T.pairAt("a {b} c",6),T.pairAt("{\nb}",1),T.pairAt("{ {a} }",4)],[{start:2,end:5},{start:2,end:5},null,null,{start:2,end:5}])
+const pairIn=(text,offset)=>T.pairAt(T.explain(text,[]),offset)
+eq("which pair is under the pointer, the inner one of two",[pairIn("a {b} c",3),pairIn("a {b} c",5),pairIn("a {b} c",6),pairIn("{ {a} }",4),pairIn("{{b}}",2)],[{start:2,end:5},{start:2,end:5},null,{start:2,end:5},{start:1,end:4}])
 eq("a position stays on the same text when spaces go",T.mapPosition("a { IPv4 } b","a {IPv4} b",8),7)
 const live={ipv4:"10.0.0.5",password:"Winter2026!",empty:""}
 eq("the preview is filled, secrets are masked, ignored stays {word}",T.preview("x {IPv4} {Password} {!tmp} {Port}\n y",live),"x 10.0.0.5 "+T.MASK+" {tmp} {Port} ⏎ y")
