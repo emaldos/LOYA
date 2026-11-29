@@ -144,6 +144,11 @@ class SilentTests(shared.ElementCase):
         note_id=self.note("D",self.block("jq '{!name}' f","Scan"))
         result=call("notes_update",note_id=note_id,name="D",content=self.block("useradd '{name}'","Scan"),group="G",tags="t")
         self.assertEqual((["useradd '{name}'"],[("name","ignored","not in the new text")]),(self.note_commands(note_id),[(item["name"],item["from"],item["to"]) for item in result["marks_changed"]]))
+    def test_another_block_id_is_another_block(self):
+        note_id=self.note("E",self.block("jq '{!name}' f","Scan"))
+        data=ai_elements.stored_blocks(ns.note_by_id(note_id)["content"])[0]["data"]
+        result=call("notes_update",note_id=note_id,name="E",content=ns._cmd_card_token_html(dict(data,cid="another",command="jq '{name}' f")),group="G",tags="t")
+        self.assertEqual((["jq '{name}' f"],None,["not in the new text"]),(self.note_commands(note_id),result.get("marks_kept"),[item["to"] for item in result["marks_changed"]]))
     def test_an_edit_is_not_undone_with_the_mark(self):
         command_id=self.command("curl {URL} -d '{!a}' {b}")
         call("commands_update",cmd_id=command_id,note_name="cmd",category="Recon",sub_category="Ports",command="curl {URL} -d '{b}' {a}")
