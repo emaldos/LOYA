@@ -72,7 +72,6 @@ def _parse_cmd_blocks(text):
         if _norm(d["command"]):out.append(d)
     return out
 def _sync_commands(con,note_id,note_name,note_text,now):
-    _ensure_cmd_schema(con)
     cmds=note_text if isinstance(note_text,list) else _parse_cmd_blocks(note_text)
     cur=con.cursor()
     nn=(note_name or "").strip()
@@ -1911,59 +1910,129 @@ def prepare_note_html(content,note_name="",dbp=None):
     if notes is not None:t=render_index_blocks(t,[n for n in notes if not n.get("archived")],None,note_name,dbp)
     if "notelink:" in t:t=normalize_note_links(t,notes)
     return sanitize_note_html(t)
-def replace_saved_content(dbp,note_id,content):
+def replace_saved_content(dbp,note_id,content,expected=None):
     # Used after a new note's attachments are moved under its id: rewrite the row and its first history entry instead of saving twice.
     with _common_db.connection(dbp,timeout=5) as con:
         _ensure_schema(con)
-        cur=con.cursor()
+        cur=_begin(con)
+        cur.execute("SELECT content FROM Notes WHERE id=?",(int(note_id),))
+        row=cur.fetchone()
+        if not row:return
+        if expected is not None and (row[0] or "")!=expected:
+            current=row[0] or ""
+            for attachment_id in set(_ATTACHMENT_ID_RX.findall(content)):
+                current=current.replace(_file_url(os.path.join(_attachments_pending_dir(),attachment_id))+".",_file_url(os.path.join(_attachments_note_dir(note_id),attachment_id))+".")
+            cur.execute("UPDATE Notes SET content=? WHERE id=?",(current,int(note_id)))
+            cur.execute("UPDATE NotesHistory SET content=? WHERE note_id=? AND content=?",(content,int(note_id),expected))
+            return
         cur.execute("UPDATE Notes SET content=? WHERE id=?",(content,int(note_id)))
         cur.execute("UPDATE NotesHistory SET content=? WHERE id=(SELECT MAX(id) FROM NotesHistory WHERE note_id=?)",(content,int(note_id)))
-        con.commit()
 _FOLD_HEADING_RX=re.compile(r"""<(/?)h([1-4])(?=[\s>/])([^<>]{0,8000})>""",re.I)
 _FOLD_ATTR_RX=re.compile(r"""\sdata-collapsed(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?(?=\s|$)""",re.I)
 _FOLD_BLANK_RX=re.compile(r"[\s\u200b\ufeff\u001c-\u001f\u0085]+")
 _FOLD_MAX=2000
 def _fold_label(inner):
     return _FOLD_BLANK_RX.sub("",html.unescape(re.sub(r"<[^<>]*>","",inner or "")))
-def apply_folds(content,folds):
-    wanted=set()
-    for item in (folds if isinstance(folds,(list,tuple)) else [])[:_FOLD_MAX]:
-        if not isinstance(item,(list,tuple)) or len(item)!=3:continue
-        level,label,nth=item
-        if isinstance(level,bool) or isinstance(nth,bool) or not isinstance(level,int) or not isinstance(nth,int) or not isinstance(label,str):continue
-        wanted.add((level,label,nth))
-    text=content or ""
-    seen={};parts=[];copied=0;opened=None
+def _fold_headings(text):
+    out=[];opened=None
     for match in _FOLD_HEADING_RX.finditer(text):
-        level=int(match.group(2))
         if not match.group(1):
             opened=match
             continue
-        if opened is None or int(opened.group(2))!=level:continue
-        label=_fold_label(text[opened.end():match.start()])
-        nth=seen.get((level,label),-1)+1
-        seen[(level,label)]=nth
-        attributes=opened.group(3)
-        folded=(level,label,nth) in wanted
-        if folded!=bool(_FOLD_ATTR_RX.search(attributes)) and attributes.count('"')%2==0 and attributes.count("'")%2==0:
-            parts.append(text[copied:opened.start(3)])
-            parts.append(_FOLD_ATTR_RX.sub("",attributes)+(' data-collapsed="1"' if folded else ""))
-            copied=opened.end(3)
+        if opened is None or opened.group(2)!=match.group(2):continue
+        out.append({"key":(int(opened.group(2)),_fold_label(text[opened.end():match.start()])),"attributes":opened.group(3),"span":opened.span(3),"tag":opened.start(),"after":match.end(),"folded":bool(_FOLD_ATTR_RX.search(opened.group(3)))})
         opened=None
-    parts.append(text[copied:])
-    return "".join(parts)
-def set_note_folds(dbp,note_id,folds):
+    seen={}
+    for head in out:
+        head["nth"]=seen.get(head["key"],-1)+1
+        seen[head["key"]]=head["nth"]
+    return out
+def _write_folds(text,heads,states):
+    parts=[];copied=0
+    for head,state in zip(heads,states):
+        attributes=head["attributes"]
+        if state is None or state==head["folded"] or attributes.count('"')%2 or attributes.count("'")%2:continue
+        parts.append(text[copied:head["span"][0]])
+        parts.append(_FOLD_ATTR_RX.sub("",attributes)+(' data-collapsed="1"' if state else ""))
+        copied=head["span"][1]
+    return "".join(parts)+text[copied:]
+def _fold_number(value):return isinstance(value,int) and not isinstance(value,bool)
+def _fold_wishes(folds):
+    out=set()
+    for item in (folds if isinstance(folds,(list,tuple)) else [])[:_FOLD_MAX]:
+        if isinstance(item,(list,tuple)) and len(item)==3 and _fold_number(item[0]) and isinstance(item[1],str) and _fold_number(item[2]):out.add(((item[0],item[1]),item[2]))
+    return out
+def _fold_outline(outline):
+    if not isinstance(outline,(list,tuple)):return None
+    out=[]
+    for item in outline:
+        if not isinstance(item,(list,tuple)) or len(item)!=2 or not _fold_number(item[0]) or not isinstance(item[1],str):return None
+        out.append((item[0],item[1]))
+    return out
+def note_fold_rev(content):
+    return hashlib.sha256((content or "").encode("utf-8","surrogatepass")).hexdigest()[:32]
+def apply_folds(content,folds):
+    text=content or "";heads=_fold_headings(text);wishes=_fold_wishes(folds)
+    return _write_folds(text,heads,[(head["key"],head["nth"]) in wishes for head in heads])
+def resolve_folds(content,folds,rev="",outline=None,exact=True):
+    text=content or "";heads=_fold_headings(text);wishes=_fold_wishes(folds);known=_fold_outline(outline)
+    keys=[head["key"] for head in heads]
+    if exact and rev and rev==note_fold_rev(text) and (known is None or known==keys):
+        return _write_folds(text,heads,[(head["key"],head["nth"]) in wishes for head in heads]),0,True
+    have={};listed={};wanted={}
+    for key in keys:have[key]=have.get(key,0)+1
+    for key in known or []:listed[key]=listed.get(key,0)+1
+    for key,_nth in wishes:wanted[key]=wanted.get(key,0)+1
+    states={};skipped=0
+    for key,count in have.items():
+        wish=wanted.get(key,0);same=count==listed.get(key,0) if known is not None else count==1 or not wish
+        if known is not None and key not in listed:continue
+        if same and wish in (0,count):states[key]=bool(wish)
+        else:skipped+=count
+    skipped+=sum(wish for key,wish in wanted.items() if key not in have)
+    return _write_folds(text,heads,[states.get(key) for key in keys]),skipped,False
+def merge_folds(old,new):
+    text=new or ""
+    if "data-collapsed" not in (old or "").lower() and "data-collapsed" not in text.lower():return text
+    before=_fold_headings(old or "");after=_fold_headings(text)
+    groups={}
+    for index,head in enumerate(before):groups.setdefault(head["key"],([],[]))[0].append(index)
+    for index,head in enumerate(after):groups.setdefault(head["key"],([],[]))[1].append(index)
+    same_order=[head["key"] for head in before]==[head["key"] for head in after]
+    states=[None]*len(after)
+    def body(source,heads,index):
+        return source[heads[index]["after"]:heads[index+1]["tag"] if index+1<len(heads) else len(source)]
+    for old_list,new_list in groups.values():
+        if not old_list or not new_list:continue
+        if len(old_list)==len(new_list)==1:
+            states[new_list[0]]=before[old_list[0]]["folded"]
+            continue
+        if len(old_list)==len(new_list) and len({before[index]["folded"] for index in old_list})==1:
+            for index in new_list:states[index]=before[old_list[0]]["folded"]
+            continue
+        old_bodies=[_fold_label(body(old,before,index)) for index in old_list]
+        new_bodies=[_fold_label(body(text,after,index)) for index in new_list]
+        taken=set();open_new=[]
+        for place,value in enumerate(new_bodies):
+            if old_bodies.count(value)==1 and new_bodies.count(value)==1:
+                at=old_bodies.index(value);taken.add(at)
+                states[new_list[place]]=before[old_list[at]]["folded"]
+            else:open_new.append(place)
+        if same_order:
+            for place in open_new:
+                if place not in taken:states[new_list[place]]=before[old_list[place]]["folded"]
+    return _write_folds(text,after,states)
+def set_note_folds(dbp,note_id,folds,rev="",outline=None,exact=True):
     with _common_db.connection(dbp,timeout=5) as con:
         _ensure_schema(con)
-        cur=con.cursor()
+        cur=_begin(con)
         cur.execute("SELECT content FROM Notes WHERE id=?",(int(note_id),))
         row=cur.fetchone()
         if not row:raise ValueError("Note not found.")
-        content=apply_folds(row[0] or "",folds)
-        if content==(row[0] or ""):return False
-        cur.execute("UPDATE Notes SET content=? WHERE id=?",(content,int(note_id)))
-        con.commit()
-    return True
+        stored=row[0] or ""
+        content,skipped,placed=resolve_folds(stored,folds,rev,outline,exact)
+        if content!=stored:cur.execute("UPDATE Notes SET content=? WHERE id=?",(content,int(note_id)))
+    return {"changed":content!=stored,"skipped":skipped,"exact":placed,"same":bool(rev) and rev==note_fold_rev(stored),"rev":note_fold_rev(content)}
 def load_draft():
     d=_read_json(_draft_recovery_path())
     return d if isinstance(d,dict) and (_norm(d.get("name",""))or _norm(d.get("html",""))or d.get("cmd_cards")) else None
@@ -1982,21 +2051,39 @@ def clear_draft():
         return False
 def _cmd_rows_key(rows):
     return [tuple(_norm(x) for x in r[:5])+((r[5] or "").rstrip(),) for r in rows]
-def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags=""):
+class NoteChanged(ValueError):
+    pass
+_NOTE_RETRIES=8
+def note_row(dbp,note_id):
+    with _common_db.connection(dbp,timeout=5) as con:
+        row=con.execute("SELECT note_name,group_name,tags,content FROM Notes WHERE id=?",(int(note_id),)).fetchone()
+    return tuple(value or "" for value in row) if row else None
+def retry_note_change(work):
+    for attempt in range(_NOTE_RETRIES):
+        try:return work()
+        except NoteChanged:
+            if attempt==_NOTE_RETRIES-1:raise
+def _check_expected(old,expect):
+    if expect is None:return
+    if not old or any(value is not None and (old[index] or "")!=value for index,value in enumerate(expect)):raise NoteChanged("The note was changed at the same time. Try again.")
+def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",expect=None,outcome=None):
     """cmds=None (what every caller should pass) rebuilds the note's Commands rows from the cards in htmls, as the original did on every save."""
     now=datetime.now(timezone.utc).isoformat()
     tags=_norm(tags)
     if cmds is None:cmds=extract_editor_cmd_cards(htmls,name)
     with _common_db.connection(dbp,timeout=5) as con:
         _ensure_schema(con);_ensure_cmd_schema(con)
-        cur=con.cursor()
+        cur=_begin(con)
         if note_id:
             cur.execute("SELECT id FROM Notes WHERE note_name=? AND id<>?",(name,int(note_id)))
             if cur.fetchone():raise ValueError(f'A note named "{name}" already exists.')
             cur.execute("SELECT note_name,group_name,tags,content FROM Notes WHERE id=?",(int(note_id),))
             old=cur.fetchone()
+            _check_expected(old,expect)
             # The note was deleted while it was open (another page, Mini, AI): save it as a new note instead of updating nothing and reporting success.
             if not old:note_id=None
+            elif not fold_rev or fold_rev!=note_fold_rev(old[3]):htmls=merge_folds(old[3],htmls)
+        if outcome is not None:outcome["content"]=htmls or ""
         if note_id:
             if old and (old[0] or "")==name and _norm(old[1])==_norm(group_name) and _norm(old[2])==tags and (old[3] or "")==(htmls or ""):
                 cur.execute("SELECT cmd_note_title,category,sub_category,description,tags,command FROM Commands WHERE note_id=? ORDER BY id",(int(note_id),))
@@ -2080,14 +2167,15 @@ def diff_versions(note_id,version_id):
 def restore_version(note_id,version_id):
     row=_history_row(note_id,version_id)
     if not row:raise ValueError("Version not found.")
-    content=row[0] or ""
     dbp=_db_path()
-    notes=_load_notes(dbp,True)
-    note=next((n for n in notes if int(n["id"])==int(note_id)),None)
-    if not note:raise ValueError("Note not found.")
-    content=prepare_note_html(content,note["note_name"],dbp)
-    nid,ncmd,action=save_note(dbp,note_id,note["note_name"],note["group_name"],content,None,note.get("tags",""))
-    return {"id":nid,"action":action}
+    def work():
+        current=note_row(dbp,note_id)
+        if not current:raise ValueError("Note not found.")
+        name=current[0].strip()
+        content=prepare_note_html(row[0] or "",name,dbp)
+        nid,ncmd,action=save_note(dbp,note_id,name,_norm(current[1]),content,None,_norm(current[2]),"",current[:3]+(None,))
+        return {"id":nid,"action":action}
+    return retry_note_change(work)
 def all_tags():
     dbp=_db_path()
     notes=_load_notes(dbp)

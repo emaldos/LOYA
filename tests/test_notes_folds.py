@@ -19,19 +19,20 @@ class NotesFoldsTest(unittest.TestCase):
         ns._abs=self._abs
         ns._SETTINGS_CACHE=None;ns._SETTINGS_MTIME=None
         self.iso.stop()
+    def _rev(self):return self.api.edit_content(self.note_id)["fold_rev"]
     def _stored(self):return ns.note_by_id(self.note_id)
     def test_a_folded_note_opens_and_stays_open(self):
-        self.assertTrue(self.api.set_folds(self.note_id,[]))
+        self.assertTrue(self.api.set_folds(self.note_id,[])["changed"])
         self.assertNotIn("data-collapsed",self.api.get(self.note_id)["content_html"])
         self.assertNotIn("data-collapsed",self.api.edit_content(self.note_id)["content_html"])
         self.assertEqual(self._stored()["content"],NOTE.replace(' data-collapsed="1"',""))
     def test_only_the_named_heading_is_folded(self):
-        self.api.set_folds(self.note_id,[[2,"Using",1]])
+        self.api.set_folds(self.note_id,[[2,"Using",1]],self._rev())
         content=self._stored()["content"]
         self.assertEqual(content.count("data-collapsed"),1)
         self.assertIn('<h2>Using</h2><p>set</p><h2 data-collapsed="1">Using</h2>',content)
     def test_the_label_ignores_markup_entities_and_spaces(self):
-        self.assertFalse(self.api.set_folds(self.note_id,[[1,"Nmap&co",0]]))
+        self.assertFalse(self.api.set_folds(self.note_id,[[1,"Nmap&co",0]])["changed"])
         self.assertEqual(self._stored()["content"],NOTE)
     def test_a_fold_is_not_an_edit(self):
         before=self._stored()

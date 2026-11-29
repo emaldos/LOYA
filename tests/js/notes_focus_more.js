@@ -17,12 +17,13 @@ querySelector(){return null},querySelectorAll(){return []},contains:(n)=>n===el,
 appendChild(c){c.parentNode=el;el.children.push(c)},after(c){c.parentNode=el.parentNode;el.next=c},remove(){if(el.parentNode&&el.parentNode.children)el.parentNode.children=el.parentNode.children.filter((c)=>c!==el);el.parentNode=null},focus(){el.focused=(el.focused||0)+1}}
 return el
 }
+let main=async()=>{}
 const moreCode=part(editor,"function notesEdMoreRemembered(","function notesEdSavePins(")
 check("More is a part of the toolbar, not a panel over it",!!moreCode)
 if(moreCode){
 const saved=[]
 const prefs={}
-const state={bars:[],moreCount:0}
+const state={bars:[],moreCount:0,moreWanted:null,moreSave:null}
 const body=fakeElement("body")
 const env=new Function("document","notesEdState","NotesEd","notesEdPrefs","notesEdSetPref","notesEdPins","notesEdAllowedFor","notesEdMenuClose","notesEdBubbleHide","notesClosePopover","notesEdRefresh","notesEdRefreshSoon","notesEdKeepSelection","notesEdToolClick","notesEdSizeChange","notesEdRovingKeys","notesEdToolHtml","notesEdIconHtml","notesEscapeHtml",moreCode+"\nreturn {toggle:notesEdMoreToggle,sync:notesEdMoreSync,set:notesEdMoreSet,render:notesEdMoreRender}")({createElement:()=>fakeElement(),activeElement:null,body},state,E,()=>prefs,(k,v)=>{saved.push([k,v]);prefs[k]=v},()=>E.defaultMain(),(bar)=>(id)=>!(bar.host&&bar.host.features&&bar.host.features[id]===false),()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},(id)=>`<button data-ed="${id}"></button>`,()=>"",(s)=>String(s))
 const makeBar=(host,framed)=>{
@@ -36,7 +37,10 @@ state.bars.push(bar)
 return bar
 }
 const bar=makeBar(null,true)
+const settle=()=>new Promise((resolve)=>setImmediate(resolve))
+main=async()=>{
 env.toggle(bar)
+await settle()
 check("More opens inside the toolbar's own frame",!!bar.more&&bar.frame.children[0]===bar.more&&body.children.length===0)
 eq("the button says what it does now",[bar.button.attrs["aria-expanded"],bar.button.attrs["aria-controls"]===bar.more.id,bar.label.textContent],["true",true,"Less"])
 eq("the state is remembered",saved,[["editor_toolbar_more",true]])
@@ -55,9 +59,17 @@ check("a report field expands its own bar, right under it, without the tools it 
 check("two bars never share an id",rep.more.id!==bar.more.id)
 check("and the note editor's setting is not changed by it",saved.length===1)
 env.toggle(rep);env.toggle(bar)
+await settle()
 check("Less collapses it and is remembered",!bar.more&&!rep.more&&prefs.editor_toolbar_more===false&&bar.label.textContent==="More"&&bar.frame.children.length===0)
-prefs.editor_toolbar_more=true;env.sync()
+prefs.editor_toolbar_more=true;state.moreWanted=null;env.sync()
 check("the remembered state comes back with the preferences",!!bar.more)
+saved.length=0
+prefs.editor_toolbar_more=true;env.toggle(bar);env.toggle(bar);env.toggle(bar)
+prefs.editor_toolbar_more=true;env.sync()
+check("an old answer never reopens a bar that was closed since",!bar.more)
+await settle();await settle()
+eq("quick clicks: the last one is what is stored, in order",saved[saved.length-1],["editor_toolbar_more",false])
+}
 }
 check("a tool does not close the expanded bar",!/where==="more"\)\{anchor=null/.test(editor)&&!/notesEdMoreClose/.test(editor))
 check("the expanded bar is no popover: Escape in the text closes the editor as before",/function notesEdOverlayOpen\(\)\{return !!notesEdState\.menu\}/.test(editor))
@@ -127,5 +139,7 @@ check("Close focus mode is next to the toolbar, the rest of the editor is not to
 check("the panels underneath keep their size: only the positioned box changes",/#root\.notes-focus :is\(\.work-area,\.content\)\{position:static\}/.test(css)&&!/notes-focus[^{]*(ai-panel|terminal-panel)/.test(css))
 check("the focus icon is a local file",fs.existsSync(path.join(ROOT,"Assets","icons","focus.svg"))&&/\.icon-focus\{[^}]*Assets\/icons\/focus\.svg/.test(css))
 }
+main().then(()=>{
 console.log("notes_focus_more: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
+}).catch((err)=>{console.log("  FAIL  "+(err&&err.stack||err));process.exit(1)})
