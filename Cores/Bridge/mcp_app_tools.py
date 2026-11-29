@@ -114,7 +114,7 @@ def page(items,offset=0,limit=50):
     except Exception:limit=50
     chunk=items[offset:offset+limit]
     return {"items":_cap(chunk),"total":len(items),"offset":offset,"limit":limit,"more":offset+limit<len(items)}
-_PAGE_FOR_KIND={"notes":"notes","commands":"commands","targets":"targets","reports":"reporting","quickrun":"snippets","dashboard":"dashboard","cve":"cve"}
+_PAGE_FOR_KIND={"notes":"notes","commands":"commands","targets":"targets","reports":"reporting","quickrun":"commands","dashboard":"dashboard","cve":"cve"}
 ui_events=[]
 _last_notify={}
 _ENTITY_KIND={"Notes":"notes","Commands":"commands","Targets":"targets","Parameter":"targets","Reports":"reports","Quick Run":"quickrun","Action Chains":"chains","Tags":"notes","Recycle Bin":"dashboard","CVE Intel":"cve"}
@@ -486,11 +486,11 @@ def register(server,check):
         out["feed_total"]=f.get("total");out["unread"]=f.get("unread")
         return out
     # ---- Quick Run
-    @server.tool(description="The Quick Run favourites (pinned commands), as keys 'source:id' matching quickrun_list.")
+    @server.tool(description="The favorites of the Commands tab (starred commands, also used by Quick Run), as keys 'source:id' matching quickrun_list.")
     def quickrun_favorites() -> dict:
         check("quickrun_favorites",{})
         return search_api.favorites()
-    @server.tool(description="Pin or unpin a Quick Run command as a favourite. key is 'source:id' (source and id from quickrun_list).")
+    @server.tool(description="Star or unstar a command in the Commands tab as a favorite. key is 'source:id' (source and id from quickrun_list).")
     def quickrun_favorite_set(key: str,favorite: bool=True) -> dict:
         check("quickrun_favorite_set",{"key":key,"favorite":favorite})
         if not re.match(r"^[A-Za-z0-9_]{1,40}:\d{1,12}$",str(key or "")):raise ValueError("key must look like 'CommandsNotes:12'.")

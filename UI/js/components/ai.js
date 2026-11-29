@@ -221,11 +221,13 @@ if(aiState.genToken===genToken)aiState.sessionId=r.session_id
 aiState.activeStreamId=r.stream_id
 const poll=()=>{
 if(aiState.cancelRequested&&!agent){
+bridgeCall("ai.chat_abort_stream",[r.stream_id]).catch(()=>{})
 resolve({cancelled:true,text:aiState.lastStreamText})
 return
 }
 bridgeCall(agent?"extAgents.run_poll":"ai.chat_send_stream_poll",[r.session_id,aiState.selectedKind,r.stream_id]).then((res)=>{
 if(aiState.cancelRequested&&!agent){
+bridgeCall("ai.chat_abort_stream",[r.stream_id]).catch(()=>{})
 resolve({cancelled:true,text:res.text||aiState.lastStreamText})
 return
 }

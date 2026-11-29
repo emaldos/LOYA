@@ -2,7 +2,7 @@
 name: loya-recon
 description: Run reconnaissance through LOYA with human approval - pick commands from Quick Run or the command library, queue them on the terminal, read the results, and turn them into notes, targets and findings. Use for scanning and enumeration tasks.
 ---
-<!-- loya-skill-version: 4 -->
+<!-- loya-skill-version: 5 -->
 # Recon with approval
 
 You cannot run anything directly. Every command is a request that the operator approves in LOYA. Plan so each approval is worth it.
@@ -14,7 +14,7 @@ You cannot run anything directly. Every command is a request that the operator a
 - Mark progress with `targets_set_engagement_status`.
 
 ## 2. Pick commands
-- Prefer the operator's own commands: `quickrun_list` (with `{placeholders}` already filled from the live target) and `commands_list`.
+- Prefer the operator's own commands from the Commands tab: `quickrun_favorites` (the starred ones), `quickrun_list` (with `{placeholders}` already filled from the live target) and `commands_list`.
 - `quickrun_list` reports `missing` placeholders; fill those values on the target first.
 - Stay in scope. Never widen ranges or add targets the operator did not give you. Prefer quiet, targeted scans first; call out noisy or risky options (brute force, exploits, DoS-prone flags) before asking.
 
