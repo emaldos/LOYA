@@ -5,6 +5,7 @@ from Cores.Bridge import api
 from Cores import target_profiles
 from Cores.Services import ai_sessions_service,notes_service,quick_space_service,search_service,security_service,targets_service
 from Cores.Theme import tokens
+from Cores.Update import health_check,update_helpers
 ALLOWED={"Cores/common_db.py","Cores/Theme/tokens.py","Cores/Update/apply_update.py"}
 HARD_CODED=re.compile(r"_(?:abs|root)\(\s*[\"']Data[\"']")
 class DataIsolationTests(unittest.TestCase):
@@ -39,6 +40,18 @@ class DataIsolationTests(unittest.TestCase):
         session=os.path.realpath(SESSION_DIR)
         self.assertEqual([],[path for path in paths if os.path.commonpath([session,os.path.realpath(path)])!=session])
         self.iso.start()
+class LogAndUpdateTests(unittest.TestCase):
+    def test_logs_and_update_files_are_in_the_session_folder(self):
+        session=os.path.realpath(SESSION_DIR)
+        paths=[common_db.logs_dir(),health_check.logs_dir(),health_check.update_state_path(),health_check.version_info_path() if hasattr(health_check,"version_info_path") else update_helpers.version_info_path(),update_helpers.version_info_path(),update_helpers.legacy_version_info_path(),update_helpers.update_state_path(),update_helpers.update_log_path()]
+        self.assertEqual([],[str(path) for path in paths if os.path.commonpath([session,os.path.realpath(path)])!=session])
+    def test_no_service_names_the_logs_folder_itself(self):
+        found=[]
+        for name in os.listdir(os.path.join(ROOT,"Cores","Services")):
+            if not name.endswith(".py"):continue
+            with open(os.path.join(ROOT,"Cores","Services",name),encoding="utf-8") as handle:
+                if re.search(r"_(?:abs|root)\(\s*[\"']Logs[\"']",handle.read()):found.append(name)
+        self.assertEqual([],found)
 class ShellHistoryTests(unittest.TestCase):
     def test_shells_started_by_tests_keep_their_history_in_the_session_folder(self):
         self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(os.environ["HISTFILE"])))

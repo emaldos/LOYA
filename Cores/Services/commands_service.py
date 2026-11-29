@@ -5,7 +5,7 @@ from Cores import common_db as _common_db
 from Cores import recycle_bin as _recycle_bin
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
-    d=_abs("Logs");os.makedirs(d,exist_ok=True)
+    d=_common_db.logs_dir()
     lg=logging.getLogger("CommandsNotes");lg.setLevel(logging.INFO)
     fp=os.path.abspath(os.path.join(d,"CommandsNotes_log.log"))
     for h in list(lg.handlers):

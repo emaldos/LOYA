@@ -1,4 +1,5 @@
 import atexit,os,sys,tempfile,shutil,subprocess
+from pathlib import Path
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:sys.path.insert(0,ROOT)
 def hide_child_windows():
@@ -22,6 +23,11 @@ def _session_folder(*parts):
 from Cores.Update import health_check as _app_health_check
 REAL_BACKUPS_DIR=common_db.backups_dir
 REAL_HEALTH_DATA_DIR=_app_health_check.data_dir
+def _outside_the_app(real,target):
+    def redirected():
+        path=real()
+        return target if os.path.normcase(os.path.realpath(path)).startswith(os.path.normcase(os.path.realpath(ROOT))+os.sep) else path
+    return redirected
 def isolate_process():
     from Cores.Update import health_check
     from Cores.Theme import tokens
@@ -30,6 +36,13 @@ def isolate_process():
     health_check.data_dir=lambda:common_db.data_dir()
     health_check.settings_path=lambda:os.path.join(common_db.data_dir(),"settings.json")
     tokens.SETTINGS_PATH=os.path.join(_session_folder("Data"),"settings.json")
+    common_db.logs_dir=lambda:_session_folder("Logs")
+    health_check.logs_dir=lambda:_session_folder("Logs")
+    from Cores.Update import update_helpers
+    update_folder=_session_folder("Update")
+    for name in ("CurrentVersion.info","CurentVersion.info"):shutil.copyfile(update_helpers.update_dir().joinpath(name),os.path.join(update_folder,name))
+    for name,target in (("version_info_path",Path(update_folder,"CurrentVersion.info")),("legacy_version_info_path",Path(update_folder,"CurentVersion.info")),("update_state_path",Path(update_folder,"state.json")),("update_log_path",Path(_session_folder("Logs"),"Update_log.log"))):
+        setattr(update_helpers,name,_outside_the_app(getattr(update_helpers,name),target))
     os.environ["HISTFILE"]=os.path.join(SESSION_DIR,"shell_history")
 isolate_process()
 class IsolatedData:

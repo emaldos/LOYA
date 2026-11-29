@@ -18,7 +18,7 @@ def _pal():
     except Exception:return {}
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
-    d=_abs("Logs");os.makedirs(d,exist_ok=True)
+    d=_common_db.logs_dir()
     lg=logging.getLogger("Note");lg.setLevel(logging.INFO)
     fp=os.path.abspath(os.path.join(d,"Note_log.log"))
     for h in list(lg.handlers):
