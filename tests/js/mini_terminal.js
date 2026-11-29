@@ -69,14 +69,14 @@ check("html: terminal.js is loaded before the mini scripts and confirm-dialog be
 check("html: the main window loads the hand over script after the terminal",MAIN_HTML.indexOf("components/terminal.js")<MAIN_HTML.indexOf("components/terminal-mini.js"))
 check("html: no inline style or script in the mini page",!/\sstyle="|<script>|\son\w+="/.test(MINI_HTML))
 check("html: every icon button of the Terminal tab has a name",[...MINI_HTML.matchAll(/<button[^>]*id="miniTerm\w+Btn"[^>]*>/g)].every((m)=>/aria-label="|NoticeBtn/.test(m[0])))
-check("css: one rule per line and no motion",MINI_CSS.trim().split("\n").every((line)=>/^[^{}]+\{[^{}]*\}$/.test(line))&&!/transition|animation/.test(MINI_CSS))
+check("css: one rule per line and no motion",MINI_CSS.trim().split("\n").every((line)=>/^[^{}]+\{[^{}]*\}$|^@media [^{}]+\{$|^\}$/.test(line))&&!/transition|animation/.test(MINI_CSS))
 const allowed=read("Cores","Bridge","mini_terminal_api.py").match(/MINI_TERMINAL_METHODS=\(([^)]*)\)/)[1].match(/\w+/g)
 const used=[...new Set([...MINI_TERMINAL.matchAll(/bridgeCall\("(\w+)\.(\w+)"/g)].map((m)=>m[1]+"."+m[2]))]
 check("bridge: the tab calls only the mini terminal and every call is on the allow list",used.every((name)=>name.startsWith("miniTerminal.")&&allowed.indexOf(name.split(".")[1])>=0),used.join(" "))
 check("bridge: every allowed method is used",allowed.every((name)=>used.indexOf("miniTerminal."+name)>=0),allowed.join(" "))
 check("bridge: the mini page never reaches the main terminal bridge",!/"terminal\.\w+"/.test(MINI_TERMINAL+MINI))
 const run=loadMini({"search.live_target":{name:"Box",map:{ip:"10.0.0.5"}}})
-run.context.M.liveMap={ip:"10.0.0.5"}
+run.context.M.liveMap={ip:"10.0.0.5",home:"never"}
 const row={id:4,src:"CommandsNotes",title:"scan",command:"nmap -sV {IP} ${HOME}",raw:{noise_level:"low"}}
 run.context.miniRunCommand(row,"copy",{})
 check("commands: copy fills the live target and leaves shell variables alone",run.copied[0]==="nmap -sV 10.0.0.5 ${HOME}",run.copied[0])
@@ -117,10 +117,11 @@ check("confirm: Run sends it once",risky.named("miniTerminal.run").length===1)
 risky.context.miniRunCommand({id:1,src:"Commands",command:"ping {IP}"},"run")
 await flush()
 check("confirm: a placeholder without a live value is asked about",risky.confirms.length===3&&risky.confirms[2].options.bodyHtml.indexOf("{IP}")>=0)
+risky.context.miniSwitchTab("quick")
 risky.context.miniLock()
 risky.confirms[2].resolve(true)
 await flush()
-check("confirm: a confirmation answered after the lock sends nothing",risky.named("miniTerminal.run").length===1)
+check("confirm: a confirmation answered after the lock sends nothing",risky.named("miniTerminal.run").length===1&&risky.context.M.tab==="quick")
 risky.context.miniRunCommand({id:1,src:"Commands",command:"whoami"},"run")
 await flush()
 check("lock: no command runs from the Commands tab while locked",risky.named("miniTerminal.run").length===1)
@@ -298,6 +299,12 @@ check("end: a shell that ended is said and no longer read",ended.context.T.tabs[
 ended.get("miniTermInput").value="whoami"
 await ended.context.miniTermSubmit()
 check("end: the next command starts a new session",ended.named("miniTerminal.create").length===1&&ended.named("miniTerminal.run")[0].args[0]==="s9")
+const named=loadMini({"miniTerminal.session_name":{label:"CMD1",auto:true}})
+named.context.miniSwitchTab("terminal")
+await flush()
+named.get("miniTermNewBtn").listeners.click[0]()
+await flush()
+check("names: a new session shows the name the backend gave it",named.context.T.tabs.find((entry)=>entry.sessionId==="s9").label==="CMD1")
 const broken=loadMini({"miniTerminal.run":()=>{throw new Error("This session has ended.")}})
 broken.context.miniSwitchTab("terminal")
 await flush()
@@ -360,6 +367,13 @@ let closed=null
 host.context.termCloseTab=(id,confirmed)=>{closed=[id,confirmed]}
 await host.context.termMiniEnded(info)
 check("main: a session ended in the mini window closes its tab without a question",JSON.stringify(closed)===JSON.stringify(["m1",true]))
+const autoHost=loadMain()
+let passedOptions=null
+autoHost.context.termAddSessionTab=(id,shell,prefix,options)=>{passedOptions=options;autoHost.state.tabs.push({sessionId:id,shellId:shell,label:options.name||options.autoLabel})}
+await autoHost.context.termMiniAdopt(Object.assign({},info,{label:"CMD3",auto:true}))
+check("main: an automatic name stays automatic and is not sent back as a rename",passedOptions.name===""&&passedOptions.autoLabel==="CMD3"&&autoHost.named("terminal.rename").length===0)
+await autoHost.context.termMiniAdopt(Object.assign({},info,{session_id:"m2",label:"My shell",auto:false}))
+check("main: a chosen name stays a chosen name",passedOptions.name==="My shell"&&passedOptions.autoLabel==="")
 const restored=loadMain()
 restored.state.workspace={panes:[{shell_id:"cmd",name:"Saved"}]}
 restored.context.termRestoreWorkspaceOrNew=()=>{restored.state.workspaceRestored=true;restored.state.tabs.push({sessionId:"saved",shellId:"cmd",label:"Saved",buffer:"",history:[]});restored.state.activeId="saved";return Promise.resolve()}

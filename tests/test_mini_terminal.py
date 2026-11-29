@@ -9,7 +9,7 @@ try:
     from Cores.Bridge import mini_terminal_api as bridge
 except Exception:
     api=None
-EXPECTED_METHODS={"options","sessions","create","output","run","press","finish","end","open_in_main"}
+EXPECTED_METHODS={"options","sessions","create","session_name","output","run","press","finish","end","open_in_main"}
 EXPECTED_MODULES={"window","theme","notes","commands","search","security","miniTerminal"}
 class FakeProcess:
     pid=0
@@ -110,7 +110,7 @@ class AllowListTests(MiniTerminalCase):
     def test_every_method_is_refused_while_locked_and_reaches_no_backend(self):
         sess=self.fake()
         sess._append(b"secret output\r\n")
-        arguments={"options":(),"sessions":(),"create":("cmd",80,24),"output":(sess.id,0),"run":(sess.id,"jone","echo hi",job_line("jone","echo hi")),"press":(sess.id,"interrupt"),"finish":("jone",0),"end":(sess.id,),"open_in_main":(sess.id,)}
+        arguments={"options":(),"sessions":(),"create":("cmd",80,24),"session_name":(sess.id,),"output":(sess.id,0),"run":(sess.id,"jone","echo hi",job_line("jone","echo hi")),"press":(sess.id,"interrupt"),"finish":("jone",0),"end":(sess.id,),"open_in_main":(sess.id,)}
         self.assertEqual(EXPECTED_METHODS,set(arguments))
         self.assertIn("secret output",self.terminal.output(sess.id,0)["text"])
         common_db.set_locked(True)
@@ -196,7 +196,7 @@ class RunTests(MiniTerminalCase):
         with self.assertRaisesRegex(ValueError,"Open it in the main window"):self.run_echo(raw)
         with self.assertRaisesRegex(ValueError,"Open it in the main window"):self.terminal.press(raw.id,"interrupt")
         elevated=self.fake(elevated=True)
-        for call in (lambda:self.run_echo(elevated,"jtwo"),lambda:self.terminal.press(elevated.id,"interrupt"),lambda:self.terminal.end(elevated.id),lambda:self.terminal.open_in_main(elevated.id)):
+        for call in (lambda:self.run_echo(elevated,"jtwo"),lambda:self.terminal.press(elevated.id,"interrupt"),lambda:self.terminal.end(elevated.id),lambda:self.terminal.session_name(elevated.id),lambda:self.terminal.open_in_main(elevated.id)):
             with self.assertRaises(ValueError):call()
         self.assertTrue(self.terminal.output(elevated.id,0)["gone"])
         self.assertEqual(([],[]),(raw.written,elevated.written))
@@ -284,6 +284,29 @@ class OutputTests(MiniTerminalCase):
         svc.set_session_label(plain.id,"PS1")
         listed=[entry for entry in self.terminal.sessions() if entry["session_id"] in self.sessions]
         self.assertEqual([(plain.id,"cmd","PS1")],[(entry["session_id"],entry["shell_id"],entry["label"]) for entry in listed])
+class NameTests(MiniTerminalCase):
+    def test_the_name_is_the_label_of_the_backend_session(self):
+        sess=self.fake()
+        svc.set_session_label(sess.id,"My shell")
+        self.assertEqual({"label":"My shell","auto":False},self.terminal.session_name(sess.id))
+    def test_the_numbering_of_the_terminal_service_is_used_where_it_exists(self):
+        sess=self.fake()
+        with mock.patch.object(svc,"session_name",lambda session_id,hint="":{"label":"CMD3","auto":True},create=True):
+            self.assertEqual({"label":"CMD3","auto":True},self.terminal.session_name(sess.id))
+            self.terminal.run(sess.id,"jone","echo hi",job_line("jone","echo hi"))
+        self.assertIn('"label": "CMD3", "auto": true',self.main.scripts[-1])
+    def test_a_service_without_numbering_gives_the_plain_label(self):
+        sess=self.fake()
+        with mock.patch.object(svc,"session_name",None,create=True):self.assertEqual({"label":"","auto":False},self.terminal.session_name(sess.id))
+    @unittest.skipUnless(hasattr(svc,"session_name"),"the session numbering comes with the terminal branch")
+    def test_a_new_session_shares_the_numbering_of_the_main_terminal(self):
+        with mock.patch.object(svc,"TerminalSession",FakeTerminal),mock.patch.object(svc,"list_shells",return_value=[{"id":"cmd","label":"CMD"}]):
+            first=svc.create_session("cmd")
+            self.sessions.append(first)
+            info=self.terminal.create("cmd")
+            self.sessions.append(info["session_id"])
+        self.assertEqual(["CMD1","CMD2"],[svc.session_name(first)["label"],info["label"]])
+        self.assertTrue(info["auto"])
 class MainWindowTests(MiniTerminalCase):
     def test_a_new_session_is_handed_to_the_main_terminal(self):
         with mock.patch.object(svc,"TerminalSession",FakeTerminal),mock.patch.object(svc,"list_shells",return_value=[{"id":"cmd","label":"Command Prompt"}]):info=self.terminal.create("cmd",90,20)
@@ -352,6 +375,7 @@ class RunningTasksTests(MiniTerminalCase):
         self.mini.window.close(True)
         timers[0]()
         self.assertEqual([],self.destroyed)
+        self.assertEqual(1,sum("runningTasksOpen" in script for script in self.main.scripts))
     def test_quitting_goes_through_when_nothing_runs(self):
         self.terminal.finish("jone",0)
         self.assertTrue(self.mini.window.close(True))

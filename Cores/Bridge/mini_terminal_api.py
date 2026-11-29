@@ -1,7 +1,7 @@
 import json
 import re
 from Cores.Services import terminal_service as _terminal_svc
-MINI_TERMINAL_METHODS=("options","sessions","create","output","run","press","finish","end","open_in_main")
+MINI_TERMINAL_METHODS=("options","sessions","create","session_name","output","run","press","finish","end","open_in_main")
 _OPTION_KEYS=("platform","command_click_action","command_run_confirm","run_destination","confirm_multiline_paste")
 _SOURCES=("terminal","command")
 _JOB_KEY_RX=re.compile(r"j[a-z0-9]{1,24}\Z")
@@ -30,9 +30,14 @@ class MiniTerminalAPI:
     def __init__(self,window_api):
         self._window_api=window_api
         self._jobs={}
+    def _name(self,sess):
+        lookup=getattr(_terminal_svc,"session_name",None)
+        name=lookup(sess.id) if callable(lookup) else {"label":sess.label}
+        return {"label":str(name.get("label") or ""),"auto":bool(name.get("auto"))}
     def _info(self,session_id):
         sess=_terminal_svc.shared_session(session_id)
-        return {"session_id":sess.id,"shell_id":sess.shell_id,"label":sess.label or "","cols":int(sess.cols or 0),"rows":int(sess.rows or 0),"raw":bool(sess.raw)}
+        name=self._name(sess)
+        return {"session_id":sess.id,"shell_id":sess.shell_id,"label":name["label"],"auto":name["auto"],"cols":int(sess.cols or 0),"rows":int(sess.rows or 0),"raw":bool(sess.raw)}
     def _tell_main(self,function_name,*arguments):
         return self._window_api._run_in_main("typeof "+function_name+"==='function'&&"+function_name+"("+",".join(json.dumps(argument) for argument in arguments)+");0")
     def options(self):
@@ -47,6 +52,8 @@ class MiniTerminalAPI:
         info=self._info(session_id)
         self._tell_main("termMiniAdopt",info)
         return info
+    def session_name(self,session_id):
+        return self._name(_terminal_svc.shared_session(session_id))
     def output(self,session_id,cursor=0):
         try:sess=_terminal_svc.shared_session(session_id)
         except ValueError:return {"text":"","cursor":0,"reset":False,"alive":False,"gone":True,"raw":False,"cols":0}
