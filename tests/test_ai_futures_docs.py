@@ -95,7 +95,7 @@ class ExamplePackageTests(unittest.TestCase):
         counts=manifest["counts"]
         self.assertEqual(counts["source"],counts["approved"]+counts["skipped"]+counts["quarantined"])
         self.assertGreater(counts["skipped"],0);self.assertGreater(counts["quarantined"],0)
-        self.assertEqual("2.0.0",manifest["app_version"])
+        self.assertEqual("2.0.1",manifest["app_version"])
     def test_example_matches_what_the_code_writes_today(self):
         output=tempfile.mkdtemp(prefix="loya_test_example_")
         try:

@@ -8,7 +8,7 @@
 
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
-[![Version](https://img.shields.io/badge/version-2.0.0-blueviolet.svg)](Cores/Update/CurrentVersion.info)
+[![Version](https://img.shields.io/badge/version-2.0.1-blueviolet.svg)](Cores/Update/CurrentVersion.info)
 [![License](https://img.shields.io/badge/license-LOYA%20Community%20%28honor--based%29-green.svg)](LICENSE)
 
 </div>
@@ -36,20 +36,30 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 |---|---|
 | [Notes](#notes) | Rich-text editor with Markdown-as-you-type, command blocks, findings, callouts, drawings, IOC and encoding tools |
 | [Targets and live target](#targets-and-the-live-target) | Target profiles with `{Placeholder}` values that fill every command; one live target drives the whole app |
-| [Commands and Terminal](#commands-quick-run-and-terminal) | Command library, Quick Run, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
+| [Commands and Terminal](#commands-and-terminal) | Command library filled in for the live target, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
 | [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
 | [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
 | [AI](#ai-claude-code-codex-and-mcp) | Local MCP server for Claude Code / Codex and other clients, gated by AI Roles with approvals and audit |
 | [Security](#security-and-encryption-at-rest) | App lock, SQLCipher database with an Argon2id-derived key, encrypted backups, audit log |
 | [Backups](#backups-import-and-export) | Always encrypted full backups and restore, Export my work / import it, per-type import and export |
-| [AI Futures](#ai-futures-dataset-export) | Offline export of your approved knowledge as datasets for RAG, fine tuning, pentest knowledge and evaluation, with review, pseudonyms and validation (coming in 2.0.0) |
+| [AI Futures](#ai-futures-dataset-export) | Offline export of your approved knowledge as datasets for RAG, fine tuning, pentest knowledge and evaluation, with review, pseudonyms and validation |
 
 <p align="center">
   <img src="Docs/screenshots/notes.png" alt="Notes page with demo data" width="900">
 </p>
 
 > All screenshots use made-up demo data (ACME Demo Corp, `demo.example.com`, documentation IP ranges).
+
+### New in 2.0.1
+- **One Commands tab**: Quick Run is now part of Commands. **Fill for live target** shows every command filled in, each row has Copy and Run, and Favorites and sorting moved along. A click opens a centred card with the details, command and tags.
+- **Pages**: Commands, Targets, Set Elements, Loot and CVE News have the same bottom bar with first, previous, a page number you can type, next and last. Rows no longer show behind the header or the bar.
+- **Notes**: fixed headings that folded by themselves, the **More** button expands the toolbar, and **Focus mode** (next to Maximize) leaves only the editor. Drag categories, sub categories and notes into your own order (**Manual order**, or Alt+Up and Alt+Down). **Delete Group** works on a group with notes after you type CONFIRM, and the notes go to the Recycle Bin. A command block takes up to 5 tags.
+- **Terminal**: Sessions and Split layout sit next to Clear, shells have plain names, sessions are named PS1, PS2, CMD1 until you rename them, **Close this side** is on the right click menu of a split header, and with several sides a new session asks where to open. Commands in a CMD session now report that they ended, with their exit code.
+- **Mini Window**: a **Terminal** tab that shares its sessions with the main window, and Run on every command.
+- **CVE News**: a CVE opens in a card over the list, and the list has pages.
+- **AI**: index notes with link buttons, one category with sub categories for everything made in one request, tools to order notes and categories and to delete a category (a category with notes always asks you), and a Stop that really stops.
+- **New logo**.
 
 ### New in 2.0.0
 - **Scan import**: Targets > **Import scan** (or drop a file on the Targets page) reads nmap (normal, XML, grepable), masscan (list, JSON, XML), nuclei JSONL and ffuf JSON. A preview shows which targets are created, updated or skipped and which elements get filled, with an optional scope, before **Import N targets** applies it.
@@ -85,7 +95,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - Optional note groups with a folded Navigate tree
 - Group Manager (group and note context menus) for create, rename, move, remove-from-group, and delete-empty-group actions
 - **Notes sidebar** (the left bar): a view switcher organises the list by **Groups**, **Tags**, **Recent** (Today, Yesterday, Last 7 days, Last 30 days, Older) or **Targets** (the targets of the active profile: notes tied to a target first, then notes whose text mentions its name or address). Sort by name, last edited or created, in either direction; filter chips narrow the list to pinned notes, notes with findings, notes with command blocks, or untagged notes
-- Groups named `Parent/Child` nest as sub-groups (turn this off in the view options if you use `/` in group names). Every header shows a count and folds; **Expand all / Collapse all** is one click. Right-click a group for New Note Here, New Sub-group, Rename (inline - also `F2` or the group menu), Colour and Icon, and Delete Empty Group. Renaming a parent renames its sub-groups with it
+- Groups named `Parent/Child` nest as sub-groups (turn this off in the view options if you use `/` in group names). Every header shows a count and folds; **Expand all / Collapse all** is one click. Right-click a group for New Note Here, New Sub-group, Rename (inline - also `F2` or the group menu), Colour and Icon, Move Up and Move Down, and Delete Group (a group with notes asks you to type CONFIRM, and its notes go to the Recycle Bin). Renaming a parent renames its sub-groups with it
 - Drag a note onto a group to move it, onto **Pinned** to pin it, and drag pinned notes to reorder them (the note menu also has Move Up / Move Down in Pinned). Recently opened notes are listed at the top, and a **Current note** button scrolls back to the open note
 - Each row shows the name, when it was edited (`2h`, `3d`), the number of command blocks, a dot for the highest finding severity in the note, and up to two tags; hover a row for Pin, Open in editor and More. Rows can be comfortable or compact, and the bar can be resized by dragging its right edge (double-click resets it)
 - Search (`/` or `Ctrl+Shift+F`) highlights the matched text and shows a match count; choose where to look - name, tags, and note content (the text and commands inside every note, with a snippet under each hit). Up / Down move through the results, Enter opens one, Esc clears. In the list itself the arrow keys move, Left / Right fold and unfold a group, Enter opens
@@ -123,14 +133,14 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 
 - Reusable placeholders such as `{IP}`, `{IPv4/Subnet}`, `{User Name}` and `{URL Path / Login}`, grouped into **target profiles** (one per engagement).
 - Each target has values for those placeholders and an engagement status (Not Started, In Progress, Compromised, Reported).
-- One target is **live**: the title-bar badge and the Dashboard card show it, and its values fill commands in Notes, Commands, Quick Run, the terminal, Chains and the Mini Window.
+- One target is **live**: the title-bar badge and the Dashboard card show it, and its values fill commands in Notes, Commands, the terminal, Chains and the Mini Window.
 - Only `{IDENTIFIER}` patterns are placeholders: shell `{}` (for example `find . -exec ls {} \;`) and JSON bodies (`{"key":"value"}`) are left alone.
 - Values that look like passwords, hashes, tokens or keys are shown hidden to AI tools unless you allow **Targets > Secrets** in AI Roles.
 
-### Commands, Quick Run and Terminal
+### Commands and Terminal
 
 - **Commands**: standalone commands and commands linked from notes, with type, noise level, tags, Command Info, Open Related Note and Copy. Editing a note-linked command updates the notes that use it.
-- **Quick Run** (formerly Snippets): a compact, searchable command table with favourites and sort, also used by the **Mini Window** (a small always-handy window with commands, targets and Quick Space).
+- **Fill for live target** (the former Quick Run): the same list shows every command filled in for the live target, with copy, run, favourites and sort. The **Mini Window** is a small always-handy window with commands, targets, Quick Space and a terminal.
 - **Terminal** extension: a resizable panel with named sessions, split layouts (side by side, stacked, 2x2 and more), saved sessions, recently closed sessions, a Jobs drawer and in-app elevation (`sudo` in the terminal on Linux, UAC on Windows).
 - **PowerShell everywhere**: PowerShell 7 or Windows PowerShell on Windows; on Linux `pwsh` is offered when installed, with a guided `apt-get install powershell` when it is not.
 - **Kali Linux on WSL** (Windows): a step-by-step setup that installs WSL and Kali, then lets you pick NAT, mirrored, bridged or a static IP; it only edits `%UserProfile%\.wslconfig` (after a backup).
@@ -138,7 +148,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 <details>
 <summary><b>Terminal sessions and split view</b></summary>
 
-- **Named sessions** - double-click a tab (or a pane header), or right-click it and pick Rename. Default names stay as before (`zsh 1`, `PowerShell 2`).
+- **Named sessions** - double-click a tab (or a pane header), or right-click it and pick Rename. Default names are short (`PS1`, `PS2`, `CMD1`, `ZSH1`) until you rename a session.
 - **Split layouts** - the layout button in the tab row offers Single, Side by side, Stacked, One on top with two below, Two left with one right, and a 2x2 grid. Each pane shows one session and sizes its own pty (`stty size` matches the pane); drag the bars between panes to resize, double-click a bar to even it out, drag a tab onto a pane to show it there. The focused pane has the accent ring and gets the keyboard, search and command suggestions. Alt+Arrow moves between panes. The layout, bar positions and which session sits in which pane are remembered and come back (as fresh shells in the same folders) the next time the panel opens.
 - **Saved sessions** - the folder button opens the Sessions drawer. "Save current..." stores a name, shell or profile, working directory, optional startup commands and, if you tick it, the current output. Opening one starts a new shell there, runs the startup commands and shows the saved output greyed above a divider. Rename, edit and delete from the row menu.
 - **Recently closed** - the last 10 closed sessions are kept (this run and across restarts) with their folder and last 32 KB of output, secrets redacted; untick "Keep output" to store none. Reopen, or press Ctrl+Shift+T, starts a fresh shell with the same name and folder and shows the old output as history - a closed process itself cannot be brought back.
@@ -157,7 +167,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </details>
 
 <details>
-<summary><b>Commands, Quick Run, Mini Window and tables</b></summary>
+<summary><b>Commands, Mini Window and tables</b></summary>
 
 **Commands**
 - Standalone commands and commands linked from notes
@@ -165,20 +175,19 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - Command Info shows command details, related note usage, metadata, and the full command
 - Editing a note-linked command warns when it is used in notes and updates the related notes after save
 
-**Quick Run (formerly Snippets)**
-- Compact command table matching the Mini Window Commands view
-- Search, Favorites, and Sort By controls
-- Favorites can be sorted first, and commands can be copied quickly
-- Related-note opening is available when a command belongs to a note
-- Quick Run refreshes after note save/delete and when the Quick Run page is opened
+**Fill for live target (formerly Quick Run)**
+- A toggle in the Commands toolbar: rows show the command filled in, and Copy copies what is shown
+- Run and Copy on every row, with Favorites and sort controls
+- Old Quick Run links, shortcuts and dashboard cards open Commands
 
 **Mini Window**
-- Small command, target, and Quick Space workspace
+- Small command, target, Quick Space and terminal workspace
+- The Terminal tab uses the same sessions and jobs as the main window
 - Commands use the same related-note picker and copy flow as the main app
 - Quick Space supports autosave, manual save, and theme-matched controls
 
 **Tables**
-- The Commands and Quick Run tables support sortable columns: click any column header to sort ascending, click again to sort descending. Action columns (favorite, delete) are not sortable and keep their position. Notes uses a groups tree + list, not a sortable data table.
+- The Commands table supports sortable columns: click any column header to sort ascending, click again to sort descending. Action columns (favorite, delete) are not sortable and keep their position. Notes uses a groups tree + list, not a sortable data table.
 
 </details>
 
@@ -339,7 +348,7 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 ### AI: Claude Code, Codex and MCP
 
 - **Bring your own CLI**: Settings > AI > Agents > **Connections** detects your installed official **Claude Code** (`claude`) or **Codex** (`codex`) CLI. You sign in inside the official CLI yourself (LOYA never touches its credentials); **Connect to LOYA** registers LOYA's MCP server with the CLI's own command (`claude mcp add --scope user ... loya-note` / `codex mcp add loya-note ...`) through a small stdio bridge (`Cores/Bridge/mcp_cli_bridge.py`), and installs the bundled LOYA skills.
-- **Local MCP server**: 144 tools plus resources and prompts covering Notes, Reports, Commands, Targets, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
+- **Local MCP server**: 149 tools plus resources and prompts covering Notes, Reports, Commands, Targets, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
 - **AI Roles** (Settings > AI > Roles): gates every tool for every client, connected CLIs included. Allow / Ask / Deny per entity and action, with Read-only, Assistant, Full and Custom presets. Deletes, shell access and secret reads are denied by default; **Ask** shows an approval prompt in the app; every call is audit-logged.
 - **External Agents** (Settings > AI > Agents, off by default): Claude Agent (Claude Agent SDK with your Anthropic API key) and OpenAI Codex (with your OpenAI API key) inside the AI panel, each run in an isolated process and workspace.
 - The in-app AI panel also supports Ollama, LM Studio, hosted APIs and external MCP providers.
@@ -489,7 +498,7 @@ Backups:
 <summary><b>Dashboard, Settings and Recycle Bin</b></summary>
 
 **Dashboard**
-- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets / Quick Run, then the round AI Assistant and Terminal buttons, then Chains / Reporting / CVE Intel / Settings
+- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then the round AI Assistant and Terminal buttons, then Chains / Reporting / CVE Intel / Settings
 - A customizable grid of cards ("widgets"): statistics (note count, command count, target count, Recycle Bin count, backup age, storage size, recent activity) and "wheels" (radial gauges such as notes-per-group or backup freshness)
 - Card sizes range from a quarter-width sliver up to a full-width row
 - Edit Mode lets cards be dragged to reorder/resize, or removed, and an "Add Card" tile creates new ones by picking a widget type and size
@@ -614,7 +623,7 @@ A WSL pass is not a Linux pass. It covers the kernel-level behaviour above, but 
 Issues and pull requests are welcome at [github.com/emaldos/LOYA](https://github.com/emaldos/LOYA). A few house rules:
 
 - **Windows and Linux both.** Every change must work on both platforms; gate platform-specific code and keep the other platform's behaviour unchanged.
-- **Version changes are deliberate.** The current version is 2.0.0; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
+- **Version changes are deliberate.** The current version is 2.0.1; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
 - **LF line endings.** Do not commit files whose only change is CRLF churn.
 - Add a regression test for every fix (Python in `tests/`, browser-side logic in `tests/js/`).
 
@@ -695,6 +704,7 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 <details>
 <summary><b>Version history</b></summary>
 
+- **2.0.1**: Quick Run merged into Commands with a centred card, page bars on Commands, Targets and CVE News, the heading fold fix, Focus mode, drag to order categories and notes, Delete Group with a typed confirmation, short terminal session names and side choice, a terminal in the Mini Window, CVE News cards, AI index notes with link buttons and category tools, CMD jobs that end with their exit code, and a new logo. See [Docs/HISTORY.md](Docs/HISTORY.md#201).
 - **2.0.0**: terminal jobs keep running after LOYA closes or crashes and are attached again on the next start, scan import into Targets (nmap, masscan, nuclei, ffuf), a Loot store with hash identification, `[[` note links and notes tied to targets, CVSS 4.0, ATT&CK and EPSS on findings, report version compare, UI zoom and reduce motion, AI Futures dataset export, the Archive, no console windows on Windows, and a full security audit. See [Docs/HISTORY.md](Docs/HISTORY.md#200).
 - **1.0.4**: "Export my work" replaces the full Data/ export: it carries only your notes, commands, Quick Run items, targets and elements, reports, chains and diagrams (run history optional, settings opt-in), never API keys, connection tokens, the audit log or machine state, and can be protected with a password; Import previews the file and merges or replaces. Every full backup is now encrypted with a password (or the encryption-at-rest PIN) and restore always asks for it. Backups and exports no longer include the Claude Code / Codex connection tokens.
 - **1.0.3**: the launcher notices when the system Python changes under an existing install (for example Kali moving from Python 3.13 to 3.14) and rebuilds the virtual environment by itself, rebuilds it when its Python no longer starts, ties the "requirements up to date" cache to the Python version, checks that pywebview really imports, and reports an app that stops right after starting with the real error instead of "LOYA NG is running".
