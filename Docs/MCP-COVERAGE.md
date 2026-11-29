@@ -11,6 +11,8 @@ Where the tools live:
 - The app-wide tools, resources and prompts are in `Cores/Bridge/mcp_app_tools.py`.
 - The index note tools, the placement of new notes and the link report are in `Cores/Bridge/mcp_note_tools.py`, on top of `Cores/Services/ai_note_links.py` (links) and `Cores/Services/ai_placement.py` (one category per request). `tests/test_ai_note_links.py` and `tests/test_ai_placement.py` check them.
 - The rules an AI reads about categories, links and what LOYA holds are in `Cores/Services/ai_workspace_rules.py`. The MCP instructions, tool descriptions, in-app prompt, skills and templates all take them from there.
+- The element tools are in `Cores/Bridge/mcp_element_tools.py`, on top of `Cores/Services/ai_elements.py` and `ai_element_store.py`. `tests/test_ai_elements.py` checks them.
+- The archive tools are in `Cores/Bridge/mcp_archive_tools.py`. `tests/test_archive.py` checks them.
 - The chain Run History and chain/run bundle tools are in `Cores/Bridge/mcp_chain_history_tools.py`. `tests/test_mcp_chain_history.py` checks their gating.
 - The chain diagram building tools (node catalog, validate, node-by-node edits, node output) are in `Cores/Bridge/mcp_flow_tools.py`. `tests/test_flow_nodes.py` checks their gating, redaction and size caps.
 
@@ -33,7 +35,7 @@ Coverage, before and after S31:
 - Element marks (2.0.1): 3 tools, `command_elements` and `command_elements_mark` (Commands > Read) and `command_elements_save` (Commands > Edit). Total: **152**. A command block in a note also needs Notes > Read to look at and Notes > Edit to change. Whether an element exists and whether the live target has a value are shown only when Parameter > Read and Targets > Read are Allow. No permission was added.
 - MCP resources: 0 → 3.
 - MCP prompts: 0 → 2.
-- User-facing features covered: about 45% → about 85%. The rest are operator-only by design.
+- User-facing features covered in S31: about 45% → about 85% (an estimate, not counted again since). The rest are operator-only by design.
 
 ## Feature matrix
 
@@ -58,6 +60,8 @@ Coverage, before and after S31:
 | Notes | Order of categories and notes (shows in Manual order, which only the operator switches on) | `notes_groups_reorder`, `notes_reorder` | `notes_edit` (also Notes > Read) | new (2.0.1) |
 | Notes | Delete Group: the category, its sub categories and their notes go to the Recycle Bin | `notes_group_delete` | `notes_delete` (Deny; not empty: always asks) | new (2.0.1) |
 | Notes | Manual order on or off, move a category into another, folds, Focus mode, toolbar | - | - | operator only (UI preferences and bulk structure change) |
+| Commands | Commands page: Fill for live target, page size, card, command form | - | - | operator only (UI) |
+| Mini Window | Open it, its Terminal tab | - | - | operator only (UI; no tool can open or change it) |
 | Commands | List / create / update / delete | `commands_*` | `commands_*` | yes |
 | Commands | Elements in a command: see every `{ }` with its kind and reason, make it an element or not an element in a text or in a stored command. `commands_update`, `notes_update`, `notes_append`, `chain_update`, `chain_node_set`, `report_section_update` and `findings_update` (command blocks in report text) keep the operator's marks (`marks_kept`, `marks_changed`) | `command_elements`, `command_elements_mark`, `command_elements_save` | `commands_read`, `commands_edit` (command blocks also `notes_read` / `notes_edit`) | new (2.0.1) |
 | Commands | Command history, past runs of a command | `commands_history`, `command_runs` | `commands_read` | new |
@@ -114,6 +118,7 @@ Coverage, before and after S31:
 | Chain history | Export or import bundles as files, clear from the UI | - | - | operator only (file dialogs) |
 | Terminal | Sessions, read output, queue a command, status, interrupt | `terminal_*` | `terminal_read/run/kill` (shell, Deny) | yes |
 | Terminal | Job history and job output (redacted) | `terminal_jobs_list`, `terminal_job_get` | `terminal_read` (Deny) | new |
+| Templates | The import format for notes, commands or targets as a prompt | `ai_prompt_template` | `templates_read` | yes |
 | Tags | List / rename / merge / delete | `tags_*` | `tags_*` | yes |
 | Recycle Bin | List / restore / purge | `recycle_*` | `recycle_*` | yes |
 | Settings | Read the non-secret settings | `settings_get` | `settings_read` | yes |

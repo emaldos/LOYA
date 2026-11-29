@@ -10,6 +10,7 @@ from Cores import common_db
 from Cores import db_driver as _db_driver
 from Cores import recycle_bin as _recycle_bin
 from Cores import elements as _elements
+from Cores import command_text as _command_text
 from Cores import settings_lock as _settings_lock
 from Cores import target_profiles as _profiles
 from Cores.Services import attack_index as _attack
@@ -345,7 +346,7 @@ def map_command_blocks(rich,change):
         stop=rich.find("</pre>",start,end) if start else -1
         if stop!=-1:
             pieces=re.split(r"(<[^<>]*>)",rich[start:stop])
-            out.append(rich[last:start]+"".join(piece if piece.startswith("<") else html.escape(change(html.unescape(piece)),quote=False) for piece in pieces))
+            out.append(rich[last:start]+"".join(piece if piece.startswith("<") else html.escape(change(_command_text.decode(piece)),quote=False) for piece in pieces))
             last=stop
         at=rich.find(_COMMAND_FIGURE,end)
     return "".join(out)+rich[last:] if out else rich

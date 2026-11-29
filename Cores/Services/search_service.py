@@ -1,4 +1,4 @@
-import os,json,re,html,logging
+import os,json,re,logging
 from Cores import settings_lock as _settings_lock
 from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
@@ -7,6 +7,7 @@ from Cores import note_refs as _note_refs
 from Cores import target_profiles as _target_profiles
 from Cores import doc_store as _doc_store
 from Cores import elements as _elements
+from Cores import command_text as _command_text
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_common_db.logs_dir()
@@ -38,7 +39,7 @@ def _ell(s,n):
     if not s:return ""
     return (s[:max(0,n-3)]+"...") if len(s)>n else s
 def _clean_cmd(s):
-    raw=html.unescape(str(s or ""))
+    raw=_command_text.decode(str(s or ""))
     low=raw.lower()
     if not ("<span" in low or "<pre" in low or "<p" in low or "<div" in low or "<br" in low or "style=" in low or "-qt-" in low):
         # Plain commands keep their indentation and tabs; only legacy rich-text HTML is flattened (same rule as commands_service).
