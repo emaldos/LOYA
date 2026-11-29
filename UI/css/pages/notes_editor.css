@@ -84,6 +84,9 @@
 .notes-ed-tile-pin.pinned{border-style:solid;border-color:var(--accent-a);background:var(--accent-a-soft)}
 .notes-ed-pin-mark{flex:0 0 auto;width:12px!important;height:12px!important;opacity:0;color:var(--accent-a)!important}
 .notes-ed-tile-pin.pinned .notes-ed-pin-mark{opacity:1}
+.notes-cmd-tags-hint{margin:4px 0 0;font-size:11px;line-height:1.4;color:var(--text-dim)}
+.notes-cmd-tags-hint.limit{color:var(--accent-a)}
+.notes-cmd-tags-hint.error{color:var(--danger)}
 /* ---- selection bubble */
 .notes-ed-bubble{position:fixed;z-index:93;display:flex;align-items:center;gap:2px;padding:4px;border-radius:11px;border:1px solid var(--glass-border);background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);box-shadow:0 12px 30px -10px rgba(0,0,0,0.6);-webkit-user-select:none;user-select:none}
 .notes-ed-bubble.hidden{display:none}

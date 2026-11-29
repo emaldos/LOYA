@@ -1408,6 +1408,31 @@ if(catList)catList.innerHTML=(h.categories||[]).map((n)=>`<option value="${notes
 if(subList)subList.innerHTML=(h.subcategories||[]).map((n)=>`<option value="${notesEscapeHtml(n)}">`).join("")
 }).catch(()=>{})
 }
+function notesWireCmdTags(input,hint,existingTags){
+const show=(message,bad,atLimit)=>{hint.textContent=message;hint.classList.toggle("error",!!bad);hint.classList.toggle("limit",!!atLimit&&!bad);input.setAttribute("aria-invalid",bad?"true":"false")}
+const refresh=()=>{const state=NotesEd.cmdTagState(input.value,existingTags);show(state.message,!state.ok,state.atLimit);return state.ok}
+const limit=(e)=>{
+if(e&&e.isComposing)return
+const clamped=NotesEd.cmdTagClamp(input.value,existingTags)
+if(clamped.cut)input.value=clamped.text
+if(refresh()&&clamped.cut)show(`A command block can have at most ${NotesEd.CMD_TAGS_MAX} tags: ${clamped.cut} left out.`,true)
+}
+input.addEventListener("input",limit)
+input.addEventListener("compositionend",()=>limit())
+refresh()
+return ()=>{
+limit()
+const ok=NotesEd.cmdTagState(input.value,existingTags).ok
+if(!ok){refresh();input.focus()}
+return ok
+}
+}
+function notesCmdWithinTagLimit(data){
+const first=NotesEd.cmdTagsFirst(data.tags)
+if(!first.cut)return data
+showToast(`A command block can have at most ${NotesEd.CMD_TAGS_MAX} tags: ${first.cut} of "${data.cmd_note_title||"Command"}" left out`,"error")
+return Object.assign({},data,{tags:first.tags})
+}
 function notesOpenCmdPopover(anchorEl,editCid){
 const pop=notesOpenPopover(anchorEl,320)
 const existing=editCid?notesState.cmdCards[editCid]:null
@@ -1419,7 +1444,7 @@ pop.innerHTML=`<div class="notes-popover-title">${existing?"Edit Command Block":
 <div class="notes-popover-field"><label>Category</label><input type="text" id="notesCmdCategory" list="notesCmdCategoryHistory"></div>
 <div class="notes-popover-field"><label>Sub Category</label><input type="text" id="notesCmdSub" list="notesCmdSubHistory"></div>
 <div class="notes-popover-field"><label>Description</label><input type="text" id="notesCmdDesc"></div>
-<div class="notes-popover-field"><label>Tags (comma separated)</label><input type="text" id="notesCmdTags"></div>
+<div class="notes-popover-field"><label for="notesCmdTags">Tags (comma separated, at most ${NotesEd.CMD_TAGS_MAX})</label><input type="text" id="notesCmdTags" autocomplete="off" aria-describedby="notesCmdTagsHint"><p class="notes-cmd-tags-hint" id="notesCmdTagsHint" aria-live="polite"></p></div>
 <div class="notes-popover-field"><label>Command</label><textarea id="notesCmdCommand"></textarea></div>
 <div class="notes-popover-actions"><button type="button" id="notesCmdCancel">Cancel</button><button type="button" class="notes-popover-confirm" id="notesCmdInsert">${existing?"Save":"Insert"}</button></div>`
 notesPopulateCmdHistory()
@@ -1448,6 +1473,7 @@ pop.querySelector("#notesCmdCommand").value=existing.command||""
 }
 else pop.querySelector("#notesCmdTitle").value=notesHost&&notesHost.title?notesHost.title():document.getElementById("notesEditorName").value.trim()
 syncTypeOtherVisibility()
+const tagsCheck=notesWireCmdTags(pop.querySelector("#notesCmdTags"),pop.querySelector("#notesCmdTagsHint"),existing?existing.tags:"")
 const cmdTa=pop.querySelector("#notesCmdCommand")
 const prefs=notesState.prefs||{}
 cmdTa.style.height=(prefs.cmd_box_command_height||86)+"px"
@@ -1462,6 +1488,7 @@ pop.querySelector("#notesCmdInsert").addEventListener("click",()=>{
 const commandType=typeSelect.value==="Other"?(typeOtherInput.value.trim()||"Other"):typeSelect.value
 const data={cmd_note_title:pop.querySelector("#notesCmdTitle").value.trim(),category:pop.querySelector("#notesCmdCategory").value.trim(),sub_category:pop.querySelector("#notesCmdSub").value.trim(),description:pop.querySelector("#notesCmdDesc").value.trim(),tags:pop.querySelector("#notesCmdTags").value.trim(),command:pop.querySelector("#notesCmdCommand").value,command_type:commandType}
 if(!data.command.trim()){notesClosePopover();return}
+if(!tagsCheck())return
 if(existing){
 notesState.cmdCards[editCid]=data
 const card=notesEditorBody().querySelector(`.cmd-card-embed[data-cid="${editCid}"]`)
@@ -1656,6 +1683,7 @@ bridgeCall("notes.new_from_template",[t.id]).then((data)=>{
 const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
 notesResetEditor(null,"","","","",notesProFoldFree(data.content_html),cmdCards)
+notesLimitTemplateTags()
 notesClosePopover()
 }).catch((err)=>showToast(err&&err.message?err.message:"Failed to load template","error"))
 })
@@ -1675,6 +1703,17 @@ list.appendChild(row)
 }).catch(()=>{})
 }
 render()
+}
+function notesLimitTemplateTags(){
+let cut=false
+Object.keys(notesState.cmdCards).forEach((cid)=>{
+const data=notesState.cmdCards[cid],card=notesCmdWithinTagLimit(data)
+if(card===data)return
+cut=true
+notesState.cmdCards[cid]=card
+notesEditorBody().querySelectorAll(".cmd-card-embed").forEach((el)=>{if(el.dataset.cid===cid)el.replaceWith(notesRenderCmdCardEmbed(cid,card))})
+})
+if(cut)notesUndoReset(notesEditorBody().innerHTML)
 }
 function notesOpenSaveTemplatePopover(anchorEl){
 const pop=notesOpenPopover(anchorEl,280)
@@ -2440,8 +2479,9 @@ function insert(r){
 const data={cmd_note_title:r.title||r.cmd_note_title||"",category:r.category||"",sub_category:r.sub||r.sub_category||"",description:r.description||"",tags:r.tags||"",command:r.command||"",command_type:r.command_type||"other"}
 closeModal()
 const cid=notesGenCid()
-notesState.cmdCards[cid]=data
-notesInsertNodeAtCursor(notesRenderCmdCardEmbed(cid,data))
+const card=notesCmdWithinTagLimit(data)
+notesState.cmdCards[cid]=card
+notesInsertNodeAtCursor(notesRenderCmdCardEmbed(cid,card))
 }
 function render(){
 const q=search.value.trim().toLowerCase()
