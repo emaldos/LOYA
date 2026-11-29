@@ -97,7 +97,7 @@ def build_server():
     def notes_delete(note_id: int) -> bool:
         _check("notes_delete",locals())
         return notes_api.delete(note_id)
-    @server.tool(description="List all standalone commands. Archived commands, and the commands of archived notes, are left out unless include_archived is true.")
+    @server.tool(description="List the saved commands: standalone commands (src CommandsNotes) and command blocks in notes (src Commands). A standalone command and a block can have the same id, so pass src as source to the tools that take a command id. Archived commands, and the commands of archived notes, are left out unless include_archived is true.")
     def commands_list(include_archived: bool=False) -> list:
         _check("commands_list",locals())
         return commands_api.list(include_archived)
@@ -107,19 +107,19 @@ def build_server():
         keys_before=_element_keys()
         placement=_note_tools.place_command(category,sub_category)
         saved=commands_api.create(note_name,placement["category"],placement["sub_category"],command,_norm_tags(tags),description)
-        return _with_elements(dict(saved,placement=_placement.record("command",int(saved["id"]),note_name,placement)),[command],keys_before)
-    @server.tool(description="Update an existing standalone command entry by id. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). Element marks ({!word}, {=Name}) the operator set stay on every occurrence that is still the same, also when the text you send has none: marks_kept and marks_changed list them, command_elements_save changes one. The type and noise level of the command stay. The result has elements and placement, as for commands_create. "+_element_rules.ELEMENT_RULE_SHORT)
-    def commands_update(cmd_id: int,note_name: str,category: str,sub_category: str,command: str,tags: str|list="",description: str="") -> dict:
-        _check("commands_update",locals())
+        return _with_elements(dict(saved,source="CommandsNotes",placement=_placement.record("command",int(saved["id"]),note_name,placement)),[command],keys_before)
+    @server.tool(description="Update an existing standalone command entry by id. When a command block in a note has the same id, source (CommandsNotes) is needed. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). Element marks ({!word}, {=Name}) the operator set stay on every occurrence that is still the same, also when the text you send has none: marks_kept and marks_changed list them, command_elements_save changes one. The type and noise level of the command stay. The result has elements and placement, as for commands_create. "+_element_rules.ELEMENT_RULE_SHORT)
+    def commands_update(cmd_id: int,note_name: str,category: str,sub_category: str,command: str,tags: str|list="",description: str="",source: str="") -> dict:
+        _element_tools.standalone("commands_update",_check,{"cmd_id":cmd_id,"note_name":note_name,"category":category,"sub_category":sub_category,"command":command,"tags":tags,"description":description,"source":source},cmd_id,source)
         keys_before=_element_keys()
         placement=_note_tools.place_command(category,sub_category)
         command,marks_kept,marks_changed,kind=_element_tools.keep_for_command(cmd_id,command)
         saved=commands_api.update(cmd_id,note_name,placement["category"],placement["sub_category"],command,_norm_tags(tags),description,**kind)
         result=_ai_elements.with_marks(dict(saved,placement=_placement.moved("command",int(saved["id"]),placement)),marks_kept,marks_changed)
         return _with_elements(result,[command],keys_before)
-    @server.tool(description="Delete a standalone command entry by id.")
-    def commands_delete(cmd_id: int) -> bool:
-        _check("commands_delete",locals())
+    @server.tool(description="Delete a standalone command entry by id. When a command block in a note has the same id, source (CommandsNotes) is needed. A block is deleted by editing its note.")
+    def commands_delete(cmd_id: int,source: str="") -> bool:
+        _element_tools.standalone("commands_delete",_check,{"cmd_id":cmd_id,"source":source},cmd_id,source)
         return commands_api.delete(cmd_id,"CommandsNotes")
     @server.tool(description="List the elements (target parameters, the {Name} placeholder keys that commands use) with priority, manual flag, links and meaning (what the name stands for, e.g. IP address for IPv4, IP or RHOST). Call this before writing any command in a note or a standalone command, and reuse an element that means the same thing instead of a literal value or a near-duplicate name.")
     def parameter_list() -> list:
@@ -206,14 +206,14 @@ def build_server():
             out.append({"id":r.get("id"),"source":r.get("src") or r.get("db") or "","title":title,"category":r.get("category",""),"command":cmd,"resolved":resolved,"missing":rep.missing(cmd)})
             if len(out)>=100:break
         return out
-    @server.tool(description="Ask to run one Quick Run command (by the id from quickrun_list) with the live target's values filled in. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet.")
-    def quickrun_run(command_id: int,reason: str="") -> dict:
+    @server.tool(description="Ask to run one Quick Run command (by the id and source from quickrun_list; a standalone command and a command block can have the same id, then source is needed) with the live target's values filled in. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet.")
+    def quickrun_run(command_id: int,reason: str="",source: str="") -> dict:
         _lock_check()
         if _ai_svc.tool_decision("quickrun_run")=="deny":_check("quickrun_run",locals())
         from Cores.Services import search_service as _search_svc
         _dbp,rows=_search_svc._load_cmds()
-        row=next((r for r in rows if str(r.get("id"))==str(command_id)),None)
-        if row is None:raise ValueError("No such Quick Run command.")
+        row=_element_tools._store.pick(rows,command_id,source)
+        named=_element_tools.named(row)
         from Cores.Bridge import mcp_app_tools as _app_tools
         raw=str(row.get("command") or "")
         resolved=_live_resolver().apply(raw)
@@ -221,12 +221,12 @@ def build_server():
         missing=_live_resolver().missing(raw)
         if missing:raise ValueError("Fill these in on the live target first: "+", ".join("{"+m+"}" for m in missing))
         unsafe=_live_resolver().unsafe_values(raw)
-        level=_check("quickrun_run",{"command_id":command_id,"command":shown,"reason":reason,"unsafe_target_values":unsafe},defer_ask=True)
+        level=_check("quickrun_run",{**named,"command_id":command_id,"command":shown,"reason":reason,"unsafe_target_values":unsafe},defer_ask=True)
         if unsafe or _element_tools.run_needs_review(raw,resolved):level="ask"
         # The real values go only into the queued command, which the operator sees and approves in the app.
-        out=_terminal_svc.request_ai_command(resolved,"",reason or ("Quick Run: "+str(row.get("title") or "")),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
+        out=_terminal_svc.request_ai_command(resolved,"","Quick Run "+named["title"]+" ("+named["kind"]+")"+(". "+reason if reason else ""),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
         if isinstance(out,dict) and out.get("command")==resolved:out=dict(out,command=shown)
-        return out
+        return dict(out,source=row["src"],title=str(row.get("title") or "")) if isinstance(out,dict) else out
     @server.tool(description="List the operator's Action Chains (ordered command sequences) with their id, name and number of steps. Archived chains are left out unless include_archived is true.")
     def chains_list(include_archived: bool=False) -> list:
         _check("chains_list",locals())

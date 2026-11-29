@@ -285,10 +285,14 @@ def register(server,check):
     def commands_history(limit: int=50,offset: int=0) -> dict:
         check("commands_history",{"limit":limit})
         return page(commands_api.history(),offset,limit)
-    @server.tool(description="Past runs of one saved command (source is 'CommandsNotes' for standalone commands or 'Notes' for command blocks in notes): time, target and the text that ran.")
-    def command_runs(command_id: int,source: str="CommandsNotes",limit: int=50) -> dict:
+    @server.tool(description="Past runs of one saved command (source is 'CommandsNotes' for standalone commands or 'Commands' for command blocks in notes, needed when both have that id): time, target and the text that ran.")
+    def command_runs(command_id: int,source: str="",limit: int=50) -> dict:
         check("command_runs",{"command_id":command_id,"source":source})
-        return page(commands_api.runs(command_id,source),0,limit)
+        if not str(source or "").strip():
+            from Cores.Services import ai_element_store as _store
+            rows=[row for row in commands_api.list() if str(row["id"])==str(command_id).strip()]
+            source=_store.pick(rows,command_id)["src"] if rows else "CommandsNotes"
+        return dict(page(commands_api.runs(command_id,source),0,limit),source=source)
     @server.tool(description="List terminal jobs (commands run in the operator's terminal sessions) with state, exit code and timing. Needs AI Roles > Terminal > Read.")
     def terminal_jobs_list(limit: int=50,session_id: str="") -> dict:
         check("terminal_jobs_list",{"limit":limit,"session_id":session_id})

@@ -1,4 +1,4 @@
-import hashlib,os
+import hashlib,os,unicodedata
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import elements as _elements
@@ -9,16 +9,36 @@ SOURCES=("CommandsNotes","Commands")
 CHANGED_MAX=1000
 CHANGED_KEY="ai_changed_marks"
 NO_COMMAND="No such command. commands_list shows the id and the source of each one."
+BLOCK_REFUSED="That is a command block in a note. Change it through the note (notes_update), its marks with command_elements_save; a block is deleted by editing the note."
+TITLE_MAX=60
 def _source(value):
     source=str(value or "").strip() or "CommandsNotes"
     if source not in SOURCES:raise ValueError("source is CommandsNotes (a standalone command) or Commands (a command block in a note), as commands_list returns it.")
     return source
-def live_command(command_id,source):
-    source=_source(source)
+def label(row):
+    title="".join(char if unicodedata.category(char) not in ("Cc","Cf","Zl","Zp","Co","Cs") else " " for char in str(row.get("title") or row.get("cmd_note_title") or ""))
+    title=" ".join(title.split()).replace('"',"'")
+    return '"'+(title if len(title)<=TITLE_MAX else title[:TITLE_MAX-3]+"...")+'"'
+def place(row):return "a standalone command" if row["src"]=="CommandsNotes" else "a command block in a note"
+def pick(rows,command_id,source=""):
+    wanted=str(command_id).strip()
+    chosen=_source(source) if str(source or "").strip() else ""
+    hits=[row for row in rows if str(row.get("id"))==wanted and row.get("src") in SOURCES and (not chosen or row["src"]==chosen)]
+    if not hits:raise ValueError(NO_COMMAND)
+    if len(hits)>1:raise ValueError(f"The id {wanted} belongs to {len(hits)} commands: "+" and ".join(f"{label(row)} ({place(row)}, source {row['src']})" for row in hits)+". Nothing was done. Pass source to say which one you mean.")
+    return hits[0]
+def live_command(command_id,source=""):
     _path,rows=_commands._load_cmds()
-    row=next((row for row in rows if row["src"]==source and str(row["id"])==str(command_id).strip()),None)
-    if row is None:raise ValueError(NO_COMMAND)
-    return dict(row,command=_raw(source,row["id"]))
+    row=pick(rows,command_id,source)
+    return dict(row,command=_raw(row["src"],row["id"]))
+def standalone_command(command_id,source=""):
+    _path,rows=_commands._load_cmds(True)
+    if str(source or "").strip() and _source(source)=="Commands":raise ValueError(BLOCK_REFUSED)
+    live=[row for row in rows if not row.get("archived")]
+    if str(source or "").strip():return next((row for row in rows if row["src"]=="CommandsNotes" and str(row["id"])==str(command_id).strip()),None)
+    hits=[row for row in live if str(row["id"])==str(command_id).strip()]
+    if hits and pick(live,command_id)["src"]=="Commands":raise ValueError(BLOCK_REFUSED)
+    return hits[0] if hits else next((row for row in rows if row["src"]=="CommandsNotes" and str(row["id"])==str(command_id).strip()),None)
 def stored_command(command_id):
     _path,rows=_commands._load_cmds(True)
     row=next((row for row in rows if row["src"]=="CommandsNotes" and str(row["id"])==str(command_id).strip()),None)
