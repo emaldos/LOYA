@@ -396,6 +396,13 @@ class ReviewTests(shared.ElementCase):
         data=ai_elements.stored_blocks(ns.note_by_id(second)["content"])[0]["data"]
         self.assertNotIn("marks_changed",call("notes_update",note_id=second,name="Second",content=ns._cmd_card_token_html(dict(data,command="echo {IPv4}"))))
         self.assertEqual("pending",self.run_state(self.block_id(second),"Commands"))
+    def test_a_copied_block_with_another_text_carries_it_by_its_id(self):
+        self.run_levels();self.target(IPv4="10.0.0.7",name="n")
+        note_id=self.note("Page",self.block("awk '{!name}' {IPv4}"))
+        call("command_elements_save",command_id=self.block_id(note_id),source="Commands",make="element",words=["name"])
+        data=ai_elements.stored_blocks(ns.note_by_id(note_id)["content"])[0]["data"]
+        second=self.notes.save(None,"Second","G",ns._cmd_card_token_html(dict(data,command="ping {IPv4}")),[],"")["id"]
+        self.assertEqual("pending",self.run_state(self.block_id(second),"Commands"))
     def test_a_block_that_the_ai_writes_anew_carries_it(self):
         self.run_levels();self.target(IPv4="10.0.0.7",name="n")
         note_id=self.note("Page",self.block("awk '{!name}' {IPv4}"))
