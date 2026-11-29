@@ -3,7 +3,7 @@
 // figure.rpt-ev and .rpt-widget only exist in report fields (evidence snapshots, generated-block markers): they get the plain move / delete bar.
 const NOTES_PRO_BLOCK_SEL="figure.note-embed,.cmd-card-embed,table,.note-callout,pre.note-code,figure.rpt-ev,.rpt-widget"
 const NOTES_PRO_LANGS=["bash","powershell","cmd","python","sql","http","json","xml","javascript","php","c","go","output","text"]
-let notesProState={hover:null,cell:null,hideTimer:null,drag:null,colCand:null,colDrag:null,imgDrag:null,slash:null,suggestTimer:null,suggestHidden:false,suggestCache:null,aiSuggest:null,countTimer:null,outlineTimer:null,tintTimer:null,chipTimer:null,chipFor:null,foldPress:null,foldSave:null}
+let notesProState={hover:null,cell:null,hideTimer:null,drag:null,colCand:null,colDrag:null,imgDrag:null,slash:null,suggestTimer:null,suggestHidden:false,suggestCache:null,aiSuggest:null,countTimer:null,outlineTimer:null,tintTimer:null,chipTimer:null,chipFor:null,foldPress:null,foldSave:null,foldStuck:null}
 // ---------------------------------------------------------------- sanitising
 function notesProSanitizeNode(root,mode,images){
 const walk=(node)=>{
@@ -575,21 +575,59 @@ notesProFoldUnhide(tpl.content)
 tpl.content.querySelectorAll("[data-collapsed]").forEach((h)=>h.removeAttribute("data-collapsed"))
 return tpl.innerHTML
 }
+const NOTES_PRO_FOLD_WAIT=1500
+function notesProFoldOutline(root){return Array.from(root.querySelectorAll("h1,h2,h3,h4")).map((h)=>[notesProHeadingLevel(h),notesProFoldLabel(h)])}
+function notesProFoldQueue(work){
+const next=notesProFoldFlush().then(work).catch((err)=>console.error("fold state not stored",err))
+notesProState.foldSave=next
+return next
+}
+function notesProFoldDraft(){
+if(notesState.dirty){notesScheduleDraftSave();return}
+const editId=notesState.editId||null
+const stale=()=>!notesState.draft||(notesState.draft.note_id||null)!==editId||(notesState.editId||null)!==editId||notesState.saving||!notesEditorOpen()
+if(stale())return
+notesProFoldQueue(()=>{
+if(stale())return null
+const payload=notesBuildDraftPayload()
+return bridgeCall("notes.draft_save",[payload]).then(()=>{if(!stale())notesState.draft=payload;else if(!notesState.draft&&!notesState.dirty)return bridgeCall("notes.draft_clear")})
+})
+}
 function notesProFoldSave(root){
 if(!root)return
 const viewer=root.id==="notesViewerBody"
 if(!viewer&&!(notesHost&&notesHost.native)){notesHostTouch();return}
+if(!viewer)notesProFoldDraft()
 const id=viewer?notesState.selectedId:notesState.editId
-if(!viewer&&notesState.dirty)notesScheduleDraftSave()
-else if(!viewer&&notesState.draft&&(notesState.draft.note_id||null)===(notesState.editId||null)){
-const payload=notesBuildDraftPayload()
-bridgeCall("notes.draft_save",[payload]).then(()=>{notesState.draft=payload}).catch(()=>{})
-}
-if(!id)return
-const keys=notesProFoldKeys(root)
-notesProState.foldSave=notesProFoldFlush().then(()=>bridgeCall("notes.set_folds",[id,keys])).catch((err)=>console.error("fold state not stored",err))
+const saving=viewer?null:notesState.saveRun
+if(!id&&!saving)return
+const keys=notesProFoldKeys(root),outline=notesProFoldOutline(root),clean=viewer||!notesState.dirty
+const held=viewer?notesState.selectedNote:notesState,editRun=notesState.editRun
+notesProFoldQueue(()=>Promise.resolve(saving).then((saved)=>{
+const target=id||(saved&&saved.id)
+if(!target)return null
+const own=viewer||notesState.editRun===editRun
+const rev=saved?saved.fold_rev:held&&own?(viewer?held.fold_rev:held.foldRev):""
+return bridgeCall("notes.set_folds",[target,keys,rev||"",outline,!!saved||clean]).then((res)=>{
+if(!res)return
+const next=res.same?res.rev:""
+if(viewer&&held)held.fold_rev=next
+else if(notesState.editId===target&&notesState.editRun===editRun)notesState.foldRev=next
+if(res.skipped&&clean)showToast("The note changed at the same time: some sections keep their stored state")
+})
+}))
 }
 function notesProFoldFlush(){return notesProState.foldSave||Promise.resolve()}
+function notesProFoldSettled(){
+const pending=notesProState.foldSave
+if(!pending||pending===notesProState.foldStuck)return Promise.resolve()
+return new Promise((resolve)=>{
+let done=false
+const finish=()=>{if(!done){done=true;clearTimeout(timer);resolve()}}
+const timer=setTimeout(()=>{if(!done){notesProState.foldStuck=pending;finish()}},NOTES_PRO_FOLD_WAIT)
+pending.then(finish,finish)
+})
+}
 function notesProToggleCollapse(h){
 const root=h.closest(".notes-editor-body,#notesViewerBody")
 if(!root)return

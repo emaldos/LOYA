@@ -525,8 +525,8 @@ class NotesAPI(BridgeModule):
         return bool(webbrowser.open(u))
     def set_editor_pref(self,key,value):
         return _notes_svc.set_editor_pref(key,value)
-    def set_folds(self,note_id,folds):
-        return _notes_svc.set_note_folds(_notes_svc._db_path(),_note_id(note_id),folds)
+    def set_folds(self,note_id,folds,rev="",outline=None,exact=True):
+        return _notes_svc.set_note_folds(_notes_svc._db_path(),_note_id(note_id),folds,rev if isinstance(rev,str) else "",outline,exact is True)
     def set_pinned(self,note_id,note_name,pinned):
         return _notes_svc.set_pinned(note_id,note_name,bool(pinned))
     def tags(self):
@@ -542,7 +542,7 @@ class NotesAPI(BridgeModule):
         cmds=_notes_svc._load_note_commands(dbp,note_id=note["id"],note_name=note["note_name"])
         linked=_notes_svc.linked_from_notes(dbp,note,[n for n in notes if not n.get("archived")])
         _archive_svc.touch("notes",note["id"])
-        return {"archived":bool(note.get("archived")),"archived_at":note.get("archived_at",""),"archived_reason":note.get("archived_reason",""),"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"created_at":note["created_at"],"updated_at":note["updated_at"],"created_label":_notes_svc._fmt_note_time(note["created_at"]),"updated_label":_notes_svc._fmt_note_time(note["updated_at"]),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_note_content(note["content"],notes,note["note_name"],cmds)),"commands":cmds,"pinned":note["id"] in _notes_svc.pinned_note_ids(),"linked":[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"updated_label":_notes_svc._fmt_note_time(n["updated_at"])} for n in linked],"targets":_notes_svc.note_target_list(note["id"])}
+        return {"archived":bool(note.get("archived")),"archived_at":note.get("archived_at",""),"archived_reason":note.get("archived_reason",""),"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"created_at":note["created_at"],"updated_at":note["updated_at"],"created_label":_notes_svc._fmt_note_time(note["created_at"]),"updated_label":_notes_svc._fmt_note_time(note["updated_at"]),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_note_content(note["content"],notes,note["note_name"],cmds)),"commands":cmds,"pinned":note["id"] in _notes_svc.pinned_note_ids(),"linked":[{"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"updated_label":_notes_svc._fmt_note_time(n["updated_at"])} for n in linked],"targets":_notes_svc.note_target_list(note["id"]),"fold_rev":_notes_svc.note_fold_rev(note["content"])}
     def edit_content(self,note_id):
         dbp=_notes_svc._db_path()
         notes=_notes_svc._load_notes(dbp,True)
@@ -555,8 +555,8 @@ class NotesAPI(BridgeModule):
         content=_notes_svc.normalize_note_links(content,notes)
         content=_notes_svc.render_index_blocks(content,[n for n in notes if not n.get("archived")],note["id"],note["note_name"],dbp,True)
         cmds=_notes_svc.extract_editor_cmd_cards(content,note["note_name"])
-        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds}
-    def save(self,note_id,name,group_name,content_html,cmds,tags=""):
+        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds,"fold_rev":_notes_svc.note_fold_rev(note["content"])}
+    def save(self,note_id,name,group_name,content_html,cmds,tags="",fold_rev=""):
         name=_notes_svc._norm(name)
         if not name:raise ValueError("Note name is required.")
         group_name=_notes_svc._norm(group_name);tags=_notes_svc._norm(tags)
@@ -565,32 +565,37 @@ class NotesAPI(BridgeModule):
         final_html=_notes_svc.prepare_note_html(_notes_svc.finalize_editor_content(_notes_svc.sanitize_note_html(content_html),_notes_clean_cmds(cmds)),name,dbp)
         if _notes_svc.note_html_is_empty(final_html):raise ValueError("Note area is empty.")
         _notes_svc.check_note_block_tags(final_html,note_id,name,dbp)
+        outcome={}
         if note_id:
             final_html=_notes_svc.finalize_attachments(final_html,note_id)
-            nid,ncmd,action=_notes_svc.save_note(dbp,note_id,name,group_name,final_html,None,tags)
+            nid,ncmd,action=_notes_svc.save_note(dbp,note_id,name,group_name,final_html,None,tags,fold_rev if isinstance(fold_rev,str) else "",None,outcome)
+            final_html=outcome["content"]
         else:
             nid,ncmd,action=_notes_svc.save_note(dbp,None,name,group_name,final_html,None,tags)
             moved_html=_notes_svc.finalize_attachments(final_html,nid)
             if moved_html!=final_html:
-                _notes_svc.replace_saved_content(dbp,nid,moved_html);final_html=moved_html
+                _notes_svc.replace_saved_content(dbp,nid,moved_html,final_html);final_html=moved_html
         if action!="unchanged" and not _archive_svc.is_archived("notes",nid):_semantic_svc.index_note(nid,name,_notes_svc._strip_html(final_html))
         _archive_svc.touch("notes",nid)
         _targets_svc.auto_add_target_values()
-        return {"id":nid,"action":action,"command_count":ncmd}
+        return {"id":nid,"action":action,"command_count":ncmd,"fold_rev":_notes_svc.note_fold_rev(final_html)}
     def append(self,note_id,content_html):
+        return _notes_svc.retry_note_change(lambda:self._append_once(note_id,content_html))
+    def _append_once(self,note_id,content_html):
         dbp=_notes_svc._db_path()
-        notes=_notes_svc._load_notes(dbp,True)
         note_id=_note_id(note_id)
-        note=next((n for n in notes if int(n["id"])==note_id),None)
+        note=_notes_svc.note_by_id(note_id,dbp)
         if not note:raise ValueError(f"note not found: {note_id}")
         addition=(content_html or "").strip()
         if not addition:raise ValueError("content is required.")
+        expect=_notes_svc.note_row(dbp,note_id)
+        if not expect or expect[3]!=note["content"]:raise _notes_svc.NoteChanged("The note was changed at the same time. Try again.")
         existing=_notes_svc.ensure_db_cards(_notes_svc.upgrade_legacy_content(note["content"],note["note_name"]),_notes_svc._load_note_commands(dbp,note_id=note["id"],note_name=note["note_name"]))
         # Same write-side sanitising as save(): notes_append is reachable from MCP agents. The whole result is cleaned so a tag left
         # open at the end of the addition cannot pick up attributes from what follows.
         combined=_notes_svc.prepare_note_html(_notes_svc.sanitize_note_html(existing+addition),note["note_name"],dbp)
         _notes_svc.check_note_block_tags(combined,note_id,note["note_name"],dbp)
-        nid,ncmd,action=_notes_svc.save_note(dbp,note_id,note["note_name"],note["group_name"],combined,None,note.get("tags",""))
+        nid,ncmd,action=_notes_svc.save_note(dbp,note_id,note["note_name"],note["group_name"],combined,None,note.get("tags",""),"",expect)
         if not note.get("archived"):_semantic_svc.index_note(nid,note["note_name"],_notes_svc._strip_html(combined))
         _archive_svc.touch("notes",nid)
         _targets_svc.auto_add_target_values()
