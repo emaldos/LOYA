@@ -3,46 +3,8 @@ let miniState={tab:"commands",cmds:[],favorites:[],favoritesOnly:false,cmdSearch
 function miniEscapeHtml(s){
 return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
 }
-function miniIterPlaceholders(text){
-const t=String(text||"")
-const out=[]
-const keyRe=/^[A-Za-z_][A-Za-z0-9_ ]*$/
-let i=0
-const n=t.length
-while(i<n){
-if(t[i]!=="{"){i++;continue}
-const start=i
-let j=i+1,bad=false
-while(j<n&&t[j]!=="}"){
-if(t[j]==="{"||t[j]==="\r"||t[j]==="\n")bad=true
-j++
-}
-if(j>=n)break
-if(!bad&&!(start>0&&t[start-1]==="$")){
-const raw=t.slice(start+1,j).trim()
-if(raw&&keyRe.test(raw))out.push([start,j+1,raw])
-}
-i=j+1
-}
-return out
-}
-function miniResolveCommand(cmd){
-const s=(cmd||"").toString().trim()
-if(!s)return ""
-const map=miniState.liveMap
-if(!map||Object.keys(map).length===0)return s
-const spans=miniIterPlaceholders(s)
-if(!spans.length)return s
-let out="",last=0
-spans.forEach(([start,end,key])=>{
-out+=s.slice(last,start)
-const lk=key.toLowerCase()
-out+=Object.prototype.hasOwnProperty.call(map,lk)?map[lk]:s.slice(start,end)
-last=end
-})
-out+=s.slice(last)
-return out
-}
+function miniFill(cmd){return LoyaElements.resolve((cmd||"").toString().trim(),miniState.liveMap)}
+function miniResolveCommand(cmd){return miniFill(cmd).text}
 function miniCompactCmd(cmd){
 const raw=(cmd||"").toString().trim()
 if(!raw)return ""
@@ -80,8 +42,10 @@ if(miniState.locked||!text)return
 if(!navigator.clipboard){showToast("Could not copy.","error");return}
 navigator.clipboard.writeText(text).then(()=>showToast("Copied","success",1200)).catch(()=>showToast("Could not copy.","error"))
 }
-let miniFavoriteQueue=Promise.resolve()
+const MINI_SAVE_WAIT_MS=8000
+let miniFavoriteQueue=Promise.resolve(),miniFavoriteTurn=0,miniFavoriteApplied=0
 const miniFavoriteRequests=new Map()
+const miniFavoriteNewest=new Map()
 function miniToggleFavorite(n){
 const key=miniFavKey(n)
 if(!key)return
@@ -94,21 +58,43 @@ const request=miniFavoriteRequests.get("filter")
 const on=!(request?request.wanted:miniState.favoritesOnly)
 return miniChangeFavorites("filter",on,"search.set_favorites_only",[on])
 }
-function miniChangeFavorites(name,wanted,method,args){
-const request={wanted}
-miniFavoriteRequests.set(name,request)
-const done=(stored)=>{
+function miniSettled(promise){
+return new Promise((resolve)=>{
+const timer=setTimeout(resolve,MINI_SAVE_WAIT_MS)
+const end=()=>{clearTimeout(timer);resolve()}
+promise.then(end,end)
+})
+}
+function miniQueued(task){
+const run=miniFavoriteQueue.then(task)
+miniFavoriteQueue=miniFavoriteQueue.then(()=>miniSettled(run))
+return run
+}
+function miniApplyFavorites(stored,turn,name){
+if(turn<miniFavoriteApplied)return false
+miniFavoriteApplied=turn
 miniState.favorites=stored.favorites
 if(name==="filter")miniState.favoritesOnly=stored.favorites_only
+return true
 }
-miniFavoriteQueue=miniFavoriteQueue.then(()=>bridgeCall(method,args).then(done).catch((err)=>{
+function miniChangeFavorites(name,wanted,method,args){
+const request={wanted,again:()=>miniChangeFavorites(name,wanted,method,args)}
+const turn=++miniFavoriteTurn
+miniFavoriteRequests.set(name,request)
+miniFavoriteNewest.set(name,request)
+const done=(stored)=>{
+if(miniApplyFavorites(stored,turn,name))return
+if(miniFavoriteNewest.get(name)!==request){miniFavoriteNewest.get(name).again();return}
+const next=++miniFavoriteTurn
+miniQueued(()=>bridgeCall("search.favorites").then((now)=>{if(miniApplyFavorites(now,next,name))miniRenderCmds()})).catch(()=>{})
+}
+return miniQueued(()=>bridgeCall(method,args).then(done).catch((err)=>{
 showToast(err&&err.message?err.message:"Could not save the favorites.","error")
 return bridgeCall("search.favorites").then(done).catch(()=>{})
 })).then(()=>{
 if(miniFavoriteRequests.get(name)===request)miniFavoriteRequests.delete(name)
 miniRenderCmds()
 })
-return miniFavoriteQueue
 }
 function miniCmdMeta(n){
 const parts=[]
@@ -268,7 +254,8 @@ miniTermShown()
 function miniRunCommand(n,action,event){
 if(miniState.locked)return Promise.resolve(null)
 const raw=n.command||""
-const text=miniResolveCommand(raw)
+const filled=miniFill(raw)
+const text=filled.text
 if(!text.trim()){showToast("Nothing to run","error");return Promise.resolve(null)}
 if(event&&event.altKey){miniCopy(raw);return Promise.resolve(null)}
 const chosen=termResolveClickAction(action,event)
@@ -276,7 +263,7 @@ if(chosen==="ask"){miniAskAction(n,event);return Promise.resolve(null)}
 if(chosen==="insert")return miniTermStage(text)
 if(chosen!=="run"){miniCopy(text);return Promise.resolve(null)}
 const snapshot=miniState.liveMap
-return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,source:"command",destination:event&&event.destination}).then((id)=>{
+return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,unresolved:filled.missing,source:"command",destination:event&&event.destination}).then((id)=>{
 if(id)bridgeCall("commands.record_run",[n.id,n.src,text,snapshot]).catch(()=>{})
 return id
 })

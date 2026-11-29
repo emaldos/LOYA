@@ -122,7 +122,7 @@ let last=0
 list.forEach((span)=>{
 const start=span.start-offset,end=span.end-offset
 if(start>last)out.push({text:line.slice(last,start)})
-out.push({text:line.slice(start,end),kind:span.kind==="ignored"?"ignored":"element",start:span.start})
+out.push({text:line.slice(start,end),kind:span.kind==="ignored"?"ignored":"element",mark:span.kind==="element"?"":span.kind,start:span.start})
 last=end
 })
 if(last<line.length)out.push({text:line.slice(last)})
@@ -139,13 +139,23 @@ offset+=line.length+1
 })
 return out
 }
+function storedOf(pre){
+if(pre.loyaCommand!==undefined)return pre.loyaCommand
+let out=""
+pre.childNodes.forEach((node)=>{
+const text=node.textContent||""
+const mark=node.nodeType!==1?"":node.classList.contains("cmd-card-ignored")?"!":node.classList.contains("cmd-card-forced")?"=":""
+out+=mark&&/^\{[^!=]/.test(text)?"{"+mark+text.slice(1):text
+})
+return out
+}
 function paint(pre,stored){
 const shown=split(stored)
 while(pre.firstChild)pre.removeChild(pre.firstChild)
 pieces(shown.text,0,spans(shown.text,shown.marks)).forEach((part)=>{
 if(!part.kind){pre.appendChild(document.createTextNode(part.text));return}
 const span=document.createElement("span")
-span.className="cmd-card-el cmd-card-el-"+part.kind
+span.className="cmd-card-el cmd-card-el-"+part.kind+(part.mark?" cmd-card-"+part.mark:"")
 span.title=part.kind==="element"?"Element: filled with the live target's value":"Ignored: sent as it is written"
 span.textContent=part.text
 pre.appendChild(span)
@@ -155,7 +165,7 @@ pre.loyaCommand=asText(stored)
 function filled(stored){
 return bridgeCall("search.live_target").catch(()=>null).then((live)=>elements().fill(stored,lookup(live&&live.map)))
 }
-return {split,join,valid,spans,explain,plainReason,toStored,change,track,mapPosition,literal,pairAt,keys,lookup,preview,lines,paint,filled,isSecret,isPair,MASK}
+return {split,join,valid,spans,explain,plainReason,toStored,change,track,mapPosition,literal,pairAt,keys,lookup,preview,lines,paint,storedOf,filled,isSecret,isPair,MASK}
 })()
 const LoyaCommandEditor=(function(){
 const T=LoyaCommandText

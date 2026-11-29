@@ -1,4 +1,5 @@
 // Chain diagram model (UI/js/components/flow-model.js) and the DOM-free helpers of the editor (UI/js/components/flow-editor.js).
+global.LoyaElements=require("../../UI/js/components/elements.js")
 const fs=require("fs")
 const path=require("path")
 const vm=require("vm")
@@ -15,12 +16,14 @@ function throws(name,fn){let ok=false;try{fn()}catch(e){ok=e instanceof Error||(
 // ---- the model loads without any DOM (no document/window in the sandbox) and exports through module.exports
 // The page loads flow-catalog.js first (the global FLOW_CATALOG), then the model: the same here.
 const sandbox={module:{exports:{}},console}
+sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
 vm.runInContext(CATALOG+"\n"+MODEL,sandbox)
 const M=sandbox.module.exports
 const CAT=M.FLOW_CAT
 // ... and once with no catalog at all (no global, no require): only the built-in types exist.
 const bare={module:{exports:{}},console}
+bare.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(bare)
 vm.runInContext(MODEL,bare)
 const M0=bare.module.exports
@@ -447,6 +450,7 @@ eq("geometry: card sizes of the studio (240 wide, 46 head, 24 summary, 22 per po
 }
 // ---- editor: DOM-free helpers (the file must load with no DOM at all)
 const es={module:{exports:{}},console}
+es.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(es)
 vm.runInContext(CATALOG+"\n"+MODEL,es)
 let editorLoaded=true;try{vm.runInContext(EDITOR,es)}catch(e){editorLoaded=false;console.log("  editor load error: "+e.message)}

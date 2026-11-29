@@ -134,7 +134,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - Reusable placeholders such as `{IP}`, `{IPv4/Subnet}`, `{User Name}` and `{URL Path / Login}`, grouped into **target profiles** (one per engagement).
 - Each target has values for those placeholders and an engagement status (Not Started, In Progress, Compromised, Reported).
 - One target is **live**: the title-bar badge and the Dashboard card show it, and its values fill commands in Notes, Commands, the terminal, Chains and the Mini Window.
-- Only `{IDENTIFIER}` patterns are placeholders: shell `{}` (for example `find . -exec ls {} \;`) and JSON bodies (`{"key":"value"}`) are left alone.
+- An element is `{name}`: a letter or `_` first, then letters, digits, `_`, spaces and `/`, at most 64 characters, no space right inside the braces. Elements also work inside JSON (`{"ip":"{IPv4}"}`, `{"port":{Port}}`). Left alone: shell `${HOME}`, `{}` and `{1..5}`, templates `{{ name }}`, git `@{upstream}`, curl `%{http_code}`, code blocks such as `awk '{ if(x) {print} }'` and GraphQL fields. When the rule reads one differently than you mean, mark that one: `{!name}` is never an element and `{=name}` always is. Every copy, run and chain sends plain `{name}` text without the marks; the saved command, the raw copy, exports and backups keep them.
 - Values that look like passwords, hashes, tokens or keys are shown hidden to AI tools unless you allow **Targets > Secrets** in AI Roles.
 
 ### Commands and Terminal
