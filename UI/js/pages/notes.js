@@ -227,9 +227,8 @@ return bridgeCall("notes.delete_group_plan",[g.group_name]).then((fresh)=>notesC
 function notesStripHtmlPreview(html){
 return notesInertText(html).trim().slice(0,160)
 }
-function notesDiscardDraft(){
-notesDraftClear().then(notesRenderGroups)
-notesRenderGroups()
+function notesDiscardDraft(draft){
+return notesDraftClear(draft?(item)=>item===notesDraftFind(draft):null).then(notesRenderGroups).catch((err)=>showToast(err&&err.message?err.message:"The draft could not be discarded.","error"))
 }
 function notesTogglePinned(note){
 const next=!note.pinned
@@ -377,7 +376,7 @@ body.querySelectorAll(".cmd-card-copy").forEach((btn)=>{
 btn.addEventListener("click",()=>{
 const card=btn.closest(".cmd-card")
 const code=card?card.querySelector(".cmd-card-code"):null
-if(code)notesCopyCommand(code.loyaCommand===undefined?code.textContent:code.loyaCommand)
+if(code)notesCopyCommand(LoyaCommandText.storedOf(code))
 })
 })
 const linksToIds=[];const linksToSeen=new Set()
@@ -553,7 +552,9 @@ notesSetViewerMode("empty")
 notesRenderTabStrip()
 notesRenderGroups()
 }
+function notesFormOpen(){return typeof LoyaCommandForm!=="undefined"&&LoyaCommandForm.isOpen()}
 function notesOpen(id){
+if(notesFormOpen()){LoyaCommandForm.leave().then((free)=>{if(free)notesOpen(id)});return}
 if(notesEditorOpen()&&notesState.dirty){notesConfirmLeaveEditor().then((r)=>{if(r===true){notesCancelEdit();notesOpenNow(id)}else if(r==="saved")notesOpenNow(id)});return}
 notesOpenNow(id)
 }
@@ -591,7 +592,7 @@ return `<span class="cmd-card-type cmd-card-type-${notesCmdTypeSlug(t)}">${notes
 function notesCmdCodeHtml(command){
 const text=String(command||"")
 let out="",last=0
-LoyaElements.parse(text).forEach((span)=>{
+LoyaElements.tokens(text).forEach((span)=>{
 if(span.kind==="element")return
 out+=notesEscapeHtml(text.slice(last,span.start))+`<span class="cmd-card-${span.kind}">${notesEscapeHtml("{"+span.key+"}")}</span>`
 last=span.end
@@ -717,7 +718,7 @@ function notesOpenCmdCardMenu(card,anchorEl){
 const rect=anchorEl.getBoundingClientRect()
 openContextMenu([
 {label:"Edit",icon:"edit",fn:()=>notesOpenCmdPopover(anchorEl,card.dataset.cid)},
-{label:"Copy raw",icon:"copy",fn:()=>{const data=notesState.cmdCards[card.dataset.cid];if(data)notesProCopy(data.command||"","Command copied as it is written")}},
+{label:"Copy raw",icon:"copy",fn:()=>{const data=notesState.cmdCards[card.dataset.cid];if(data){notesProCopy(data.command||"","Command copied as it is written");LoyaCommandEditor.rawCopied(data.command)}}},
 {label:"Delete",icon:"close",danger:true,fn:()=>notesDeleteCmdCard(card)}
 ],rect.left,rect.bottom+4)
 }
@@ -1426,6 +1427,8 @@ const host=notesHost,existing=editCid?notesState.cmdCards[editCid]:null
 const range=notesState.savedRange?notesState.savedRange.cloneRange():null
 const noteName=host&&host.title?host.title():document.getElementById("notesEditorName").value.trim()
 const prefs=notesState.prefs||{}
+const run=notesState.editRun,inReport=!!host&&!host.native
+const gone=()=>inReport?notesHosts.includes(host)&&host.body.isConnected?"":"The report field of this command is not open any more. Nothing was saved. Copy the command before you close this.":notesSameEdit(run)?"":"The note of this command is not open any more. Nothing was saved. Copy the command before you close this."
 LoyaCommandForm.open({
 title:existing?"Edit command block":"New command block",
 subtitle:preset?"Takes the place of the selection. The command is added to Commands when the note is saved.":host&&!host.native?"In this report field":noteName?"In the note "+noteName:"In this note",
@@ -1435,15 +1438,18 @@ tagMax:NotesEd.CMD_TAGS_MAX,
 tagsBefore:existing?existing.tags:"",
 focus:existing||preset?"command":"",
 values:Object.assign({cmd_note_title:existing?"":noteName},existing||{},preset||{}),
-current:existing&&(!host||host.native)&&notesState.editId?()=>bridgeCall("notes.edit_content",[notesState.editId]).then((data)=>data.commands.find((item)=>item.cid===editCid)||null):null,
+gone,
+current:existing&&!inReport&&notesState.editId?()=>bridgeCall("notes.edit_content",[notesState.editId]).then((data)=>data.commands.find((item)=>item.cid===editCid)||null):null,
 height:{value:prefs.cmd_box_command_height,store:(px)=>bridgeCall("notes.set_editor_pref",["cmd_box_command_height",px]).then((p)=>{notesState.prefs=p}).catch(()=>{})},
 onSave:(data)=>{
+if(gone())throw new Error(gone())
 notesHostActivate(host)
 if(existing){
 const card=Object.assign({},existing,data)
-notesState.cmdCards[editCid]=card
 const shown=Array.from(notesEditorBody().querySelectorAll(".cmd-card-embed")).find((el)=>el.dataset.cid===editCid)
-if(shown)shown.replaceWith(notesRenderCmdCardEmbed(editCid,card))
+if(!shown)throw new Error("This command block is not in the text any more. Nothing was saved. Copy the command before you close this.")
+notesState.cmdCards[editCid]=card
+shown.replaceWith(notesRenderCmdCardEmbed(editCid,card))
 notesMarkDirty()
 return true
 }
@@ -1454,6 +1460,7 @@ notesInsertNodeAtCursor(notesRenderCmdCardEmbed(cid,data))
 return true
 },
 onClose:(saved)=>{
+if(gone())return
 notesHostActivate(host)
 notesEditorBody().focus({preventScroll:true})
 if(!saved&&range){notesState.savedRange=range;notesRestoreRange()}
@@ -2117,6 +2124,7 @@ const ask=notesState.openAsk,run=notesState.editRun
 return ()=>notesState.openAsk===ask&&notesState.editRun===run&&!(notesEditorOpen()&&notesState.dirty)
 }
 function notesFreeEditor(then){
+if(notesFormOpen()){LoyaCommandForm.leave().then((free)=>{if(free)notesFreeEditor(then)});return}
 if(!notesEditorOpen()||!notesState.dirty){then();return}
 notesConfirmLeaveEditor().then((r)=>{
 if(r===true){notesCancelEdit();then()}
@@ -2130,39 +2138,122 @@ return next
 }
 const NOTES_SESSION=Math.random().toString(36).slice(2)
 function notesRunToken(run){return NOTES_SESSION+":"+(run===undefined?notesState.editRun||0:run||0)}
-function notesDraftOf(draft,run,noteId){return !!draft&&(draft.run===notesRunToken(run)||!!noteId&&draft.note_id===noteId)}
-function notesDraftWrite(payload){
-const full=Object.assign({},payload,{kept:notesState.draftsKept||[]})
-return bridgeCall("notes.draft_save",[full]).then(()=>{notesState.draft=full;notesRenderGroups();return full})
+const NOTES_DRAFTS_KEPT=20
+const NOTES_DRAFTS_SIZE=2097152
+function notesDraftOf(draft,run,noteId){
+if(!draft)return false
+if(draft.run===notesRunToken(run))return true
+if(!noteId||draft.note_id!==noteId)return false
+const own=NOTES_SESSION+":",made=String(draft.run||"")
+return !made.startsWith(own)||Number(made.slice(own.length))<=(run||0)
+}
+function notesDraftText(draft){return JSON.stringify([draft.note_id||null,draft.name||"",draft.group||"",draft.tags||"",draft.html||"",draft.cmd_cards||[]])}
+function notesDraftPart(draft){
+const part=Object.assign({},draft)
+delete part.kept
+return part
+}
+function notesDraftTrim(current,others){
+const seen=new Set([notesDraftText(current)]),kept=[],dropped=[]
+let size=0
+others.forEach((draft)=>{
+const text=notesDraftText(draft)
+if(seen.has(text))return
+seen.add(text)
+if(kept.length&&(kept.length>=NOTES_DRAFTS_KEPT||size+text.length>NOTES_DRAFTS_SIZE)){dropped.push(draft);return}
+size+=text.length
+kept.push(notesDraftPart(draft))
+})
+return {kept,dropped}
+}
+function notesDraftWrite(payload,others){
+const current=notesDraftPart(payload),list=notesDraftTrim(current,others)
+return bridgeCall("notes.draft_save",[Object.assign({},current,{kept:list.kept})]).then(()=>{
+notesState.draft=current
+notesState.draftsKept=list.kept
+notesRenderGroups()
+if(list.dropped.length)showToast("Too many drafts are waiting. Removed: "+list.dropped.map((draft)=>draft.name||"Untitled").join(", "),"error")
+return current
+})
+}
+function notesDraftList(){return [notesState.draft].concat(notesState.draftsKept||[]).filter(Boolean)}
+function notesDraftSame(draft,payload){return draft.run===payload.run||!!payload.note_id&&draft.note_id===payload.note_id}
+function notesDraftTakeOver(stored){
+const part=(draft)=>Object.assign(notesDraftPart(draft),draft.base_rev?{}:{base_saved_at:draft.base_saved_at||draft.saved_at||""})
+notesState.draft=stored?part(stored):null
+notesState.draftsKept=stored&&Array.isArray(stored.kept)?stored.kept.map(part):[]
+notesState.draftsUnread=false
+}
+function notesDraftWork(work){
+return notesDraftQueue(()=>notesState.draftsUnread?bridgeCall("notes.draft_get").then(notesDraftTakeOver).then(work):work())
 }
 function notesDraftStore(payload){
-return notesDraftQueue(()=>{
-const current=notesState.draft
-const same=current&&(current.run===payload.run||!!payload.note_id&&current.note_id===payload.note_id)
-if(current&&!same)notesState.draftsKept=[Object.assign({},current,{kept:undefined})].concat(notesState.draftsKept||[])
-return notesDraftWrite(payload)
-})
+return notesDraftWork(()=>notesDraftWrite(payload,notesDraftList().filter((draft)=>!notesDraftSame(draft,payload))))
 }
 function notesDraftClear(own){
-return notesDraftQueue(()=>{
-if(own&&!own(notesState.draft))return null
+return notesDraftWork(()=>{
+const list=notesDraftList()
+const rest=own?list.filter((draft)=>!own(draft)):notesState.draftsKept||[]
+if(own&&rest.length===list.length)return null
+if(rest.length)return notesDraftWrite(rest[0],rest.slice(1))
 return bridgeCall("notes.draft_clear").then(()=>{
 notesState.draft=null
-const kept=notesState.draftsKept||[]
-if(!kept.length)return null
-notesState.draftsKept=kept.slice(1)
-return notesDraftWrite(kept[0])
+notesState.draftsKept=[]
+notesRenderGroups()
 })
-}).catch(()=>null)
+})
 }
-function notesDraftClearRun(run,noteId){return notesDraftClear((draft)=>notesDraftOf(draft,run,noteId)).then(notesRenderGroups)}
+function notesDraftClearRun(run,noteId,seq){
+const later=(draft)=>seq!==undefined&&draft.run===notesRunToken(run)&&(draft.seq||0)>seq
+return notesDraftClear((draft)=>notesDraftOf(draft,run,noteId)&&!later(draft)).then(notesRenderGroups).catch((err)=>console.error("draft removal failed",err))
+}
 function notesDraftKeep(payload){
-return notesDraftQueue(()=>{
+return notesDraftWork(()=>{
 const current=notesState.draft
-if(!current||notesDraftOf(current,null,payload.note_id)||current.run===payload.run)return notesDraftWrite(payload)
-notesState.draftsKept=(notesState.draftsKept||[]).concat([payload])
-return notesDraftWrite(current)
+const others=(notesState.draftsKept||[]).filter((draft)=>!notesDraftSame(draft,payload))
+if(!current)return notesDraftWrite(payload,others)
+if(current.run===payload.run)return notesDraftWrite((current.seq||0)>(payload.seq||0)?current:payload,others)
+const run=Number(String(payload.run||"").split(":").pop())
+if(notesDraftOf(current,run,payload.note_id))return notesDraftWrite(payload,others)
+return notesDraftWrite(current,[payload].concat(others))
 })
+}
+function notesDraftFind(draft){
+const text=notesDraftText(draft),list=notesDraftList()
+return list.find((item)=>item.run===draft.run&&notesDraftText(item)===text)||list.find((item)=>notesDraftText(item)===text)||list.find((item)=>notesDraftSame(item,draft))||null
+}
+function notesDraftResumed(found){
+const list=notesDraftList()
+notesState.draft=Object.assign({},found,{run:notesRunToken()})
+notesState.draftsKept=list.filter((item)=>item!==found)
+}
+function notesDraftSeq(){
+notesState.draftSeq=(notesState.draftSeq||0)+1
+return notesState.draftSeq
+}
+function notesDraftAskOver(run,found){
+return appConfirm("The stored note was changed"+(found.updated_label?" on "+found.updated_label:"")+" after this draft was made. Replace the stored text with the draft? The stored text stays in the versions of the note.",{okLabel:"Replace",danger:true}).then((ok)=>{
+if(!notesSameEdit(run))return false
+if(ok!==true){notesShowError("Not saved: the stored note is newer than this draft.");return false}
+notesState.draftBase={rev:found.rev||"",saved_at:""}
+notesState.saving=false
+return notesSaveNote()
+})
+}
+function notesDraftBase(draft){return {rev:draft.base_rev||"",saved_at:draft.base_rev?"":draft.base_saved_at||draft.saved_at||""}}
+function notesDraftNotice(text,blank){
+const notice=document.getElementById("notesEditorDraftNotice")
+notice.classList.toggle("hidden",!text)
+notice.querySelector("span").textContent=text
+document.getElementById("notesEditorDraftDiscard").classList.toggle("hidden",!blank)
+}
+function notesDraftCheckBase(noteId){
+const run=notesState.editRun
+return bridgeCall("notes.draft_state",[noteId,notesState.draftBase]).then((found)=>{
+if(!notesSameEdit(run)||!found)return
+if(found.state==="newer")notesDraftNotice("This draft is older than the stored note"+(found.updated_label?" (changed "+found.updated_label+")":"")+". Save asks before it replaces the note.",false)
+if(found.state==="missing")notesDraftNotice("The note of this draft was deleted. Save stores the draft as a new note.",false)
+}).catch((err)=>console.error("draft check failed",err))
 }
 function notesResetEditor(id,origName,name,group,tags,contentHtml,cmdCards,showDraftNotice){
 notesHostActivate(notesHostNotes)
@@ -2172,6 +2263,8 @@ notesBacklinkState.dismissed.clear()
 notesState.editId=id
 notesState.editOrigName=origName||""
 notesState.foldRev=""
+notesState.textRev=""
+notesState.draftBase=null
 notesState.editRun=(notesState.editRun||0)+1
 notesState.cmdCards=cmdCards||{}
 notesState.dirty=false
@@ -2189,7 +2282,7 @@ notesPaintCards(notesEditorBody(),notesState.cmdCards)
 notesUndoReset(notesEditorBody().innerHTML)
 notesPhScheduleRefresh()
 document.getElementById("notesEditorError").classList.add("hidden")
-document.getElementById("notesEditorDraftNotice").classList.toggle("hidden",!showDraftNotice)
+notesDraftNotice(showDraftNotice?"Restored an unsaved draft.":"",showDraftNotice)
 notesShowEditor(true)
 notesProOnEditorReset()
 document.getElementById("notesEditorName").focus()
@@ -2215,6 +2308,7 @@ const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
 notesResetEditor(data.id,data.note_name,data.note_name,data.group_name,data.tags,data.content_html,cmdCards)
 notesState.foldRev=data.fold_rev||""
+notesState.textRev=data.text_rev||""
 }).catch((err)=>console.error("edit load failed",err))
 })
 }
@@ -2253,7 +2347,8 @@ return Promise.resolve(false)
 if(notesState.saving)return Promise.resolve(false)
 notesState.saving=true
 const editRun=notesState.editRun,editId=notesState.editId,origName=notesState.editOrigName
-const take=()=>({name:document.getElementById("notesEditorName").value.trim()||name,group:document.getElementById("notesEditorGroup").value.trim(),content:notesSerializeContent(),cmds:notesCollectCmds(),tags:document.getElementById("notesEditorTags").value.trim(),rev:notesState.foldRev||""})
+const take=()=>({name:document.getElementById("notesEditorName").value.trim()||name,group:document.getElementById("notesEditorGroup").value.trim(),content:notesSerializeContent(),cmds:notesCollectCmds(),tags:document.getElementById("notesEditorTags").value.trim(),rev:notesState.foldRev||"",seq:notesDraftSeq()})
+const base=notesState.draftBase||null,textRev=notesState.textRev||""
 let sent=take()
 notesState.saveHeld=notesState.pendingAttachments.concat(notesExtractAttachmentIds(sent.content))
 const run=notesProFoldSettled().then(()=>{
@@ -2261,17 +2356,22 @@ if(notesSameEdit(editRun)){
 sent=take()
 notesState.saveHeld=notesState.pendingAttachments.concat(notesExtractAttachmentIds(sent.content))
 }
-return bridgeCall("notes.save",[editId,sent.name,sent.group,sent.content,sent.cmds,sent.tags,sent.rev])
+return bridgeCall("notes.save",[editId,sent.name,sent.group,sent.content,sent.cmds,sent.tags,sent.rev].concat(base&&editId?[base]:[]))
 })
-const stored=run.then((res)=>res,()=>null)
+const stored=run.then((res)=>res&&res.action==="newer"?null:res,()=>null)
 notesState.saveRun=stored
 const text=(note)=>JSON.stringify([note.name,note.group,note.tags,note.content,note.cmds])
 return run.then((res)=>{
 notesState.saveRun=null
+if(res.action==="newer"){
+if(!notesSameEdit(editRun))throw new Error("The stored note is newer than this draft.")
+notesState.saveHeld=[]
+return notesDraftAskOver(editRun,res)
+}
 const used=notesExtractAttachmentIds(sent.content),held=notesState.saveHeld||[]
 notesState.saveHeld=[]
 if(!notesSameEdit(editRun)){
-notesDraftClear((draft)=>!!draft&&draft.run===notesRunToken(editRun)).then(notesRenderGroups)
+notesDraftClearRun(editRun,editId,sent.seq)
 notesDiscardAttachments(held.filter((id)=>!used.includes(id)&&!notesState.pendingAttachments.includes(id)))
 showToast("Saved "+sent.name)
 return notesRefreshLists().then(()=>false)
@@ -2281,6 +2381,9 @@ if(text(take())!==text(sent)){
 notesState.editId=res.id
 notesState.editOrigName=sent.name
 notesState.foldRev=res.fold_rev||""
+notesState.textRev=res.text_rev||""
+notesState.draftBase=null
+if(base)notesDraftNotice("",false)
 notesState.pendingAttachments=notesState.pendingAttachments.filter((id)=>!used.includes(id))
 notesMoveAttachmentLinks(res.id,used)
 showToast("Saved. What you typed since is not saved yet.")
@@ -2300,7 +2403,7 @@ console.error("note save failed",err)
 const reason=err&&err.message?err.message:"Save failed"
 notesState.saveHeld=[]
 if(notesSameEdit(editRun)){notesShowError(reason);return false}
-const kept={note_id:editId,orig_name:origName,name:sent.name,group:sent.group,tags:sent.tags,html:sent.content,cmd_cards:sent.cmds,run:notesRunToken(editRun)}
+const kept={note_id:editId,orig_name:origName,name:sent.name,group:sent.group,tags:sent.tags,html:sent.content,cmd_cards:sent.cmds,run:notesRunToken(editRun),seq:sent.seq,base_rev:base?base.rev:textRev,base_saved_at:base?base.saved_at:""}
 const keep=notesDraftKeep(kept).then(()=>true,()=>false)
 return keep.then((ok)=>{
 showToast(sent.name+" was not saved: "+reason+(ok?" Its text is kept as a draft.":" Its text could not be kept as a draft either."),"error")
@@ -2322,6 +2425,7 @@ return !!ed&&!ed.classList.contains("hidden")
 }
 // N10: the original asked Save / Discard / Cancel before closing a changed note (Note.py _confirm_save_if_dirty). Resolves true when the editor may close.
 function notesConfirmLeaveEditor(){
+if(notesFormOpen())return LoyaCommandForm.leave().then((free)=>free?notesConfirmLeaveEditor():false)
 if(!notesEditorOpen()||!notesState.dirty)return Promise.resolve(true)
 return appConfirm("This note has unsaved changes.",{okLabel:"Save",extraLabel:"Discard",cancelLabel:"Cancel"}).then((r)=>{
 if(r==="extra")return true
@@ -2335,8 +2439,8 @@ notesConfirmLeaveEditor().then((r)=>{if(r===true)notesCancelEdit()})
 function notesCancelEdit(){
 notesDiscardPendingAttachments()
 notesBacklinkHide()
+if(notesState.dirty)notesDraftClearRun(notesState.editRun,null)
 notesState.dirty=false
-notesDraftClearRun(notesState.editRun,notesState.editId)
 notesState.editRun=(notesState.editRun||0)+1
 if(notesState.draftTimer){clearTimeout(notesState.draftTimer);notesState.draftTimer=null}
 notesShowEditor(false)
@@ -2357,7 +2461,8 @@ showToast("Saved as draft")
 }).catch((err)=>showToast(err&&err.message?err.message:"Save as draft failed","error"))
 }
 function notesBuildDraftPayload(){
-return {run:notesRunToken(),note_id:notesState.editId,orig_name:notesState.editOrigName,name:document.getElementById("notesEditorName").value.trim(),group:document.getElementById("notesEditorGroup").value.trim(),tags:document.getElementById("notesEditorTags").value.trim(),html:notesSerializeContent(),cmd_cards:notesCollectCmds()}
+const base=notesState.draftBase
+return {seq:notesDraftSeq(),base_rev:base?base.rev:notesState.textRev||"",base_saved_at:base?base.saved_at:"",run:notesRunToken(),note_id:notesState.editId,orig_name:notesState.editOrigName,name:document.getElementById("notesEditorName").value.trim(),group:document.getElementById("notesEditorGroup").value.trim(),tags:document.getElementById("notesEditorTags").value.trim(),html:notesSerializeContent(),cmd_cards:notesCollectCmds()}
 }
 function notesScheduleDraftSave(){
 if(notesState.draftTimer)return
@@ -2369,6 +2474,11 @@ notesDraftStore(notesBuildDraftPayload()).catch((err)=>console.error("draft save
 },1500)
 }
 function notesApplyDraft(d,showNotice){
+if(notesEditorOpen()&&d.run===notesRunToken())return
+notesFreeEditor(()=>notesApplyDraftNow(notesDraftFind(d)||d,showNotice))
+}
+function notesApplyDraftNow(d,showNotice){
+const found=notesDraftFind(d)
 const cmdCards={}
 ;(d.cmd_cards||[]).forEach((c)=>{if(c&&c.cid)cmdCards[c.cid]=c})
 let html=d.html||""
@@ -2377,22 +2487,26 @@ const marker=`<span class="cmd-card-marker" data-cid="${cid}"></span>`
 if(html.includes(marker))html=html.replace(marker,notesRenderCmdCardEmbed(cid,cmdCards[cid]).outerHTML)
 })
 notesResetEditor(d.note_id||null,d.orig_name||"",d.name||"",d.group||"",d.tags||"",html,cmdCards,showNotice)
-notesState.draft=Object.assign({},d,{run:notesRunToken()})
+if(found)notesDraftResumed(found)
+if(!d.note_id)return
+notesState.draftBase=notesDraftBase(d)
+notesDraftCheckBase(d.note_id)
 }
 function notesCheckDraft(){
-bridgeCall("notes.draft_get").then((d)=>{
-notesState.draft=d||null
-notesState.draftsKept=d&&Array.isArray(d.kept)?d.kept:[]
+notesState.draftsUnread=true
+notesDraftQueue(()=>bridgeCall("notes.draft_get").then((d)=>{notesDraftTakeOver(d);return d})).then((d)=>{
 notesRenderGroups()
 if(!d||!d.note_id)return
 document.getElementById("notesDraftBanner").classList.remove("hidden")
 document.getElementById("notesDraftEdit").onclick=()=>{
 document.getElementById("notesDraftBanner").classList.add("hidden")
-notesFreeEditor(()=>notesApplyDraft(d))
+const now=notesDraftFind(d)
+if(now)notesApplyDraft(now)
+else showToast("This draft was saved or discarded.")
 }
 document.getElementById("notesDraftDiscard").onclick=()=>{
 document.getElementById("notesDraftBanner").classList.add("hidden")
-notesDiscardDraft()
+notesDiscardDraft(d)
 }
 document.getElementById("notesDraftDismiss").onclick=()=>{
 document.getElementById("notesDraftBanner").classList.add("hidden")
@@ -2520,7 +2634,7 @@ const out={known:[],unknown:[],invalid:[],ref:[]}
 notesTextRanges(root,(n)=>{
 const t=n.textContent||""
 const marked=n.parentElement&&n.parentElement.closest(".cmd-card-ignored,.cmd-card-forced")
-const spans=n.parentElement&&n.parentElement.closest(".cmd-card-el")?[]:!marked?LoyaElements.parse(t):marked.classList.contains("cmd-card-forced")?[{start:0,end:t.length,key:t.slice(1,-1),kind:"forced"}]:[]
+const spans=n.parentElement&&n.parentElement.closest(".cmd-card-el,.cmd-card-literal")?[]:!marked?LoyaElements.parse(t):marked.classList.contains("cmd-card-forced")?[{start:0,end:t.length,key:t.slice(1,-1),kind:"forced"}]:[]
 spans.forEach((span)=>{if(span.kind==="ignored")return;const r=document.createRange();r.setStart(n,span.start);r.setEnd(n,span.end);out[notesPhClassify(span.key,keys)].push(r)})
 if(/-notename-/i.test(t)&&!(n.parentElement&&n.parentElement.closest("a.note-ref,.note-ref"))){const rx=/-Notename-([^\r\n-]+)-/gi;let m;while((m=rx.exec(t))){const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);out.ref.push(r)}}
 })
@@ -2798,8 +2912,7 @@ document.getElementById("notesEditorCancel").addEventListener("click",notesReque
 document.getElementById("notesEditorSaveDraft").addEventListener("click",notesSaveAsDraft)
 document.getElementById("notesEditorSave").addEventListener("click",notesSaveNote)
 document.getElementById("notesEditorDraftDiscard").addEventListener("click",()=>{
-notesDraftClear()
-notesRenderGroups()
+notesDraftClearRun(notesState.editRun,null)
 notesResetEditor(null,"","","","","",{})
 })
 notesHostNotes=notesHostMount({id:"notes",native:true,body:document.getElementById("notesEditorBody"),wrap:document.getElementById("notesEdWrap"),root:document.getElementById("notesEditor"),isOpen:notesEditorOpen})

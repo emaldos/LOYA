@@ -1,4 +1,5 @@
 import os,json,logging,hashlib,re,html,base64,ipaddress
+from html.entities import html5 as _ENTITIES
 from Cores import common_db as _common_db
 from Cores import settings_lock as _settings_lock
 from logging.handlers import RotatingFileHandler
@@ -432,12 +433,42 @@ def _commands_for_key(dbp,key,include_unlinked=False):
 def _replace_placeholders(text,old_keys,new_key):
     if not text:return text
     out=str(text)
-    return _elements.rename(out,old_keys,new_key) if html.unescape(out)==out else _elements.rename_in_markup(out,old_keys,new_key)
+    plain=html.unescape(out)
+    if plain==out:return _elements.rename(out,old_keys,new_key)
+    if _is_rich_text(plain):return _elements.rename_in_markup(out,old_keys,new_key)
+    return _rename_behind_entities(out,plain,old_keys,new_key)
+_ENTITY_RE=re.compile(r"&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)")
+_RICH_TEXT_MARKS=("<span","<pre","<p","<div","<br","style=","-qt-")
+def _is_rich_text(text):
+    low=text.lower()
+    return any(mark in low for mark in _RICH_TEXT_MARKS)
+def _entity_length(entity):
+    name=entity[1:]
+    if name[0]=="#" or name in _ENTITIES:return len(entity)
+    return next((size+1 for size in range(len(name)-1,1,-1) if name[:size] in _ENTITIES),0)
+def _rename_behind_entities(stored,plain,old_keys,new_key):
+    shown=[];places=[];last=0
+    def put(piece,start,step):
+        shown.append(piece)
+        places.extend(start+index*step for index in range(len(piece)))
+    for match in _ENTITY_RE.finditer(stored):
+        put(stored[last:match.start()],last,1)
+        last=match.start()+_entity_length(match.group(0))
+        put(html.unescape(stored[match.start():last]),match.start(),0)
+        put(stored[last:match.end()],last,1)
+        last=match.end()
+    put(stored[last:],last,1)
+    places.append(len(stored))
+    if "".join(shown)!=plain:return _elements.rename_in_markup(stored,old_keys,new_key)
+    out=[];last=0
+    for start,end,replacement in _elements.rename_edits(plain,old_keys,new_key):
+        out+=[stored[last:places[start]],html.escape(replacement,quote=False)]
+        last=places[end]
+    return "".join(out)+stored[last:]
 def _clean_cmd_text(text):
     if text is None:return ""
     raw=html.unescape(str(text))
-    low=raw.lower()
-    if "<span" in low or "<pre" in low or "<p" in low or "<div" in low or "<br" in low or "style=" in low or "-qt-" in low:
+    if _is_rich_text(raw):
         raw=re.sub(r"<[^>]+>"," ",raw)
     raw=raw.replace("\xa0"," ")
     raw=re.sub(r"[ \t\r\f\v]+"," ",raw)

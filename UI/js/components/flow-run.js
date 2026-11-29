@@ -130,7 +130,7 @@ const o=opts||{}
 const text=(v)=>v===undefined||v===null?"":String(v)
 const commands=(Array.isArray(p.commands)?p.commands:[]).map((c)=>{
 const resolved=text(c&&(c.resolved===undefined||c.resolved===null||c.resolved===""?c.text:c.resolved))
-return {node:text(c&&c.node),title:text(c&&c.title),text:text(c&&c.text),resolved:resolved,missing:(c&&Array.isArray(c.missing)?c.missing:[]).map(text),destructive:!!(c&&c.destructive)||flowCommandIsDestructive(resolved)}
+return {node:text(c&&c.node),title:text(c&&c.title),text:text(c&&c.text),resolved:resolved,missing:(c&&Array.isArray(c.missing)?c.missing:[]).map(text),lookalikes:(c&&Array.isArray(c.lookalikes)?c.lookalikes:[]).map(text),destructive:!!(c&&c.destructive)||flowCommandIsDestructive(resolved)}
 })
 const groups=[]
 const byNode={}
@@ -160,7 +160,7 @@ if(scripts.length)bits.push(scripts.length+" script"+(scripts.length===1?"":"s")
 if(Number(p.approvals)>0)bits.push(Number(p.approvals)+" approval stop"+(Number(p.approvals)===1?"":"s"))
 return {name:text(o.name),fromNode:o.from_node?text(o.from_node):"",target:text(p.target&&p.target.name),commands:commands,groups:groups,scripts:scripts,approvals:Number(p.approvals)||0,
 missing:missing,errors:errors,warnings:warnings,blocked:!!blockText,blockText:blockText,aiMade:!!p.ai_made,needsReview:!!p.needs_review,destructive:destructive,
-sandbox:box,policy:policy,fingerprint:text(p.fingerprint),
+lookalikes:Array.from(new Set(commands.flatMap((c)=>c.lookalikes))),sandbox:box,policy:policy,fingerprint:text(p.fingerprint),
 summary:bits.join(", "),runLabel:o.from_node?"Run from this node":"Run chain"}
 }
 // Why the script policy stops a run, and where to change it.
@@ -197,10 +197,11 @@ if(m.sandbox.mode==="none")html+='<div class="fr-banner fr-banner-danger fr-bann
 else html+='<div class="fr-plan-note fr-sandbox-note">Scripts run in a sandbox ('+E(m.sandbox.mode)+")"+(m.sandbox.networkIsolation?", without network access unless a script node allows it":"")+".</div>"
 }
 if(m.errors&&m.errors.length)html+='<ul class="term-risk-list fr-errors">'+m.errors.map((e)=>"<li>"+E(e)+"</li>").join("")+"</ul>"
+if(m.lookalikes&&m.lookalikes.length)html+='<ul class="term-risk-list"><li>'+E(LoyaElements.lookalikeText(m.lookalikes))+"</li></ul>"
 html+='<div class="fr-plan-summary">'+E(m.summary||"")+"</div>"
 html+='<div class="fr-plan">'
 ;(m.groups||[]).forEach((g)=>{
-html+='<div class="fr-plan-node"><div class="fr-plan-title">'+E(g.title)+'<span class="fr-plan-id">'+E(g.node)+"</span></div>"+g.commands.map((c)=>'<div class="fr-plan-cmd'+(c.destructive?" is-destructive":"")+(c.missing.length?" is-missing":"")+'"><pre class="fr-plan-text"'+(c.text&&c.text!==c.resolved?' title="'+E(c.text)+'"':"")+">"+E(c.resolved)+"</pre>"+(c.destructive||c.missing.length?'<div class="fr-plan-flags">'+(c.destructive?'<span class="fr-flag fr-flag-danger">Destructive</span>':"")+c.missing.map((k)=>'<span class="fr-flag fr-flag-missing">Missing {'+E(k)+"}</span>").join("")+"</div>":"")+"</div>").join("")+"</div>"
+html+='<div class="fr-plan-node"><div class="fr-plan-title">'+E(g.title)+'<span class="fr-plan-id">'+E(g.node)+"</span></div>"+g.commands.map((c)=>'<div class="fr-plan-cmd'+(c.destructive?" is-destructive":"")+(c.missing.length?" is-missing":"")+'"><pre class="fr-plan-text"'+(c.text&&c.text!==c.resolved?' title="'+E(c.text)+'"':"")+">"+E(c.resolved)+"</pre>"+(c.destructive||c.missing.length||c.lookalikes.length?'<div class="fr-plan-flags">'+(c.destructive?'<span class="fr-flag fr-flag-danger">Destructive</span>':"")+c.missing.map((k)=>'<span class="fr-flag fr-flag-missing">Missing {'+E(k)+"}</span>").join("")+c.lookalikes.map((k)=>'<span class="fr-flag fr-flag-missing">Sent as text: '+E(k)+"</span>").join("")+"</div>":"")+"</div>").join("")+"</div>"
 })
 ;(m.scripts||[]).forEach((s)=>{
 const body=Object.prototype.hasOwnProperty.call(code,s.node)?code[s.node]:null
