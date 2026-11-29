@@ -2207,7 +2207,11 @@ el.classList.remove("hidden")
 }
 function notesSaveNote(){
 const name=document.getElementById("notesEditorName").value.trim()
-if(!name){notesShowError("Note name is required.");return Promise.resolve(false)}
+if(!name){
+if(notesFocusLeave(false))document.getElementById("notesEditorName").focus()
+notesShowError("Note name is required.")
+return Promise.resolve(false)
+}
 // One save at a time: a double or triple click must not send the note twice.
 if(notesState.saving)return Promise.resolve(false)
 notesState.saving=true
@@ -2678,7 +2682,9 @@ return
 }
 if(e.key==="Escape"){
 if(notesFindState.open){e.preventDefault();notesFindClose();return}
-if(notesEditorOpen()&&!document.getElementById("notesPopover")&&!document.getElementById("appModalBackdrop")&&!document.getElementById("appContextMenu")&&!document.getElementById("notesBacklinkChip")&&!document.getElementById("notesPhSuggest")&&!notesProOverlayOpen()){e.preventDefault();notesRequestCloseEditor()}
+if(document.getElementById("notesPopover")&&!document.querySelector(".ui-select-popover,#appModalBackdrop")){e.preventDefault();notesClosePopover();if(notesEditorOpen()){notesEditorBody().focus({preventScroll:true});notesRestoreRange()}return}
+if(notesFocusState.overlayAtKey)return
+if(notesEditorOpen()&&!document.getElementById("notesPopover")&&!document.getElementById("appModalBackdrop")&&!document.getElementById("appContextMenu")&&!document.getElementById("notesBacklinkChip")&&!document.getElementById("notesPhSuggest")&&!notesProOverlayOpen()){e.preventDefault();if(!notesFocusLeave())notesRequestCloseEditor()}
 }
 }
 function initNotes(){

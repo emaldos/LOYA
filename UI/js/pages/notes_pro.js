@@ -1910,6 +1910,51 @@ const next=!(notesState.prefs&&notesState.prefs.editor_maximized)
 notesProSetPref("editor_maximized",next)
 notesProApplyMax()
 }
+// ---------------------------------------------------------------- focus mode
+// The editor fills the window below the title bar. The panels it covers keep their size and their state; they only stop taking focus until focus mode ends.
+const notesFocusState={on:false,observer:null,overlayAtKey:false}
+const NOTES_FOCUS_COVERED=["aiPanel","terminalPanel"]
+const NOTES_FOCUS_POPUPS="#notesPopover,#appModalBackdrop,#appContextMenu,#notesBacklinkChip,#notesPhSuggest,.confirm-overlay,.notes-ed-menu,#notesSlashMenu,.palette-overlay:not(.hidden),#toastHistoryPopover,#notesFindBar"
+function notesFocusKeepCaret(change){
+const body=notesEditorBody()
+const range=notesState.savedRange&&body.contains(notesState.savedRange.startContainer)?notesState.savedRange.cloneRange():null
+const top=body.scrollTop
+change()
+body.focus({preventScroll:true})
+if(range){notesState.savedRange=range;notesRestoreRange()}
+body.scrollTop=top
+notesProLayoutHover()
+}
+function notesFocusApply(on){
+notesFocusState.on=on
+document.getElementById("root").classList.toggle("notes-focus",on)
+NOTES_FOCUS_COVERED.forEach((id)=>{const el=document.getElementById(id);if(el)el.inert=on})
+const btn=document.getElementById("notesFocusBtn")
+if(btn)btn.classList.toggle("active",on)
+if(notesFocusState.observer){notesFocusState.observer.disconnect();notesFocusState.observer=null}
+if(!on)return
+// Anything that shows the lock screen, the AI panel or the Terminal panel ends focus mode: they would open underneath it.
+const hiddenNow=()=>NOTES_FOCUS_COVERED.concat(["lockOverlay"]).map((id)=>{const el=document.getElementById(id);return !el||el.classList.contains("hidden")})
+const before=hiddenNow()
+notesFocusState.observer=new MutationObserver(()=>{const now=hiddenNow();if(now.some((hidden,i)=>before[i]&&!hidden))notesFocusLeave(false);else now.forEach((hidden,i)=>{before[i]=hidden})})
+NOTES_FOCUS_COVERED.concat(["lockOverlay"]).forEach((id)=>{const el=document.getElementById(id);if(el)notesFocusState.observer.observe(el,{attributes:true,attributeFilter:["class"]})})
+}
+function notesFocusEnter(){
+if(notesFocusState.on||!notesEditorOpen())return
+notesHostActivate(notesHostNotes)
+notesFocusKeepCaret(()=>notesFocusApply(true))
+}
+// keepFocus false: something else (the lock screen, a panel, another page) takes the keyboard.
+function notesFocusLeave(keepFocus){
+if(!notesFocusState.on)return false
+if(keepFocus===false||!notesEditorOpen())notesFocusApply(false)
+else notesFocusKeepCaret(()=>notesFocusApply(false))
+return true
+}
+// Whether something was open above the editor when Escape went down: its own handler may already have closed it by the time the editor sees the key.
+function notesFocusSeeKey(e){
+if(e.key==="Escape")notesFocusState.overlayAtKey=!!document.querySelector(NOTES_FOCUS_POPUPS)
+}
 // ---------------------------------------------------------------- lifecycle hooks called from notes.js
 function notesProOnPrefs(){
 notesProApplyMax()
@@ -1919,6 +1964,7 @@ if(notesEditorOpen()){notesProRenderOutline();notesProScheduleSuggest()}
 function notesProOnEditorReset(){
 const body=notesEditorBody()
 body.querySelectorAll(".note-embed-toolbar,.note-embed-resize").forEach((el)=>el.remove())
+notesFocusLeave(false)
 notesProState.suggestHidden=false
 notesProState.suggestCache=null
 notesProState.aiSuggest=null
@@ -1935,6 +1981,7 @@ notesProScheduleSuggest()
 requestAnimationFrame(notesEdOnEditorShown)
 }
 function notesProOnEditorClosed(){
+notesFocusLeave(false)
 notesEdOnEditorClosed()
 notesProSlashClose()
 notesProChipHide()
@@ -2009,6 +2056,10 @@ const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.addEventListene
 // The toolbar itself is drawn and wired by notes_editor.js from the command registry.
 on("notesOutlineBtn",notesProToggleOutline)
 on("notesMaxBtn",notesProToggleMax)
+on("notesFocusBtn",notesFocusEnter)
+on("notesFocusClose",()=>notesFocusLeave())
+window.addEventListener("keydown",notesFocusSeeKey,true)
+document.addEventListener("loya:page-shown",()=>notesFocusLeave(false))
 document.getElementById("notesEditorName").addEventListener("input",()=>{if(notesProState.suggestTimer===null)notesProScheduleSuggest()})
 notesProApplyMax()
 }
