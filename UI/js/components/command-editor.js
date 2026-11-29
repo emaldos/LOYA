@@ -5,11 +5,10 @@ const MASK="••••••"
 const asText=(value)=>value===undefined||value===null?"":String(value)
 const isSecret=(key)=>SECRET.test(String(key||""))
 function isPair(text,at){
-if(text[at]!=="{")return false
 const close=text.indexOf("}",at)
 if(close<0||close-at>80)return false
 const before=at>0?text[at-1]:""
-const span=elements().parse(before+"{!"+text.slice(at+1,close+1)).find((item)=>item.start===before.length)
+const span=elements().parse(before+text.slice(at,at+1)+"!"+text.slice(at+1,close+1)).find((item)=>item.start===before.length)
 return !!span&&span.kind==="ignored"&&span.end===before.length+close-at+2
 }
 function split(stored){
@@ -90,17 +89,9 @@ const stored=join(text,marks)
 const known=new Set(valid(text,marks).map((item,index)=>item.at+index))
 return elements().parse(stored).filter((span)=>span.kind!=="element"&&!known.has(span.start)).map((span)=>({at:span.start-valid(text,marks).filter((item,index)=>item.at+index<span.start).length,mark:span.kind==="ignored"?"!":"="}))
 }
-function pairAt(text,offset){
-for(let open=Math.min(offset,text.length-1);open>=0;open--){
-const character=text[open]
-if(character==="\n"&&open<offset)return null
-if(character==="}"&&open<offset-1)return null
-if(character!=="{")continue
-const close=text.indexOf("}",open+1)
-if(close<0||/[\n{]/.test(text.slice(open+1,close))||offset>close+1)return null
-return {start:open,end:close+1}
-}
-return null
+function pairAt(list,offset){
+const around=list.filter((item)=>item.number>0&&item.start<=offset&&offset<=item.end)
+return around.length?{start:around[around.length-1].start,end:around[around.length-1].end}:null
 }
 function keys(text,marks){
 const out=[]
@@ -147,7 +138,7 @@ let out=""
 pre.childNodes.forEach((node)=>{
 const text=node.textContent||""
 const mark=node.nodeType!==1?"":node.classList.contains("cmd-card-ignored")?"!":node.classList.contains("cmd-card-forced")?"=":""
-out+=mark&&/^\{[^!=]/.test(text)?"{"+mark+text.slice(1):text
+out+=mark?text.slice(0,1)+mark+text.slice(1):text
 })
 return out
 }
@@ -450,7 +441,7 @@ input.addEventListener("mousemove",(event)=>{
 clearTimeout(hover)
 const x=event.clientX,y=event.clientY
 hover=setTimeout(()=>{
-const at=offsetAt(x,y),pair=at<0?null:T.pairAt(text,at)
+const at=offsetAt(x,y),pair=at<0?null:T.pairAt(api.explained,at)
 const shown=pair&&covers(pair.start,pair.end,x,y)?api.reason(pair.start):""
 input.title=shown?"Not an element: "+shown:""
 },160)
@@ -485,7 +476,7 @@ offset=offsetAt(point[0],point[1])
 }
 let span=offset<0?null:list.find((item)=>offset>=item.start&&offset<=item.end)||null
 if(span&&point&&!covers(span.start,span.end,point[0],point[1]))span=null
-let pair=offset<0?null:span?{start:span.start,end:span.end}:T.pairAt(text,offset)
+let pair=offset<0?null:span?{start:span.start,end:span.end}:T.pairAt(api.explained,offset)
 if(pair&&point&&!covers(pair.start,pair.end,point[0],point[1]))pair=null
 const at=point||(()=>{const rect=rects(span?span.start:selection.end,span?span.end:selection.end)[0];return rect?[rect.left,rect.bottom+4]:[40,40]})()
 opts.onMenu({x:at[0],y:at[1],span,pair,selection:selected?selection:null,range:selected?{start:selection.start,end:selection.end}:pair,keyboard:!point})
