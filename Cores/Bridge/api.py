@@ -36,7 +36,7 @@ MINI_MIN_W,MINI_MIN_H=320,240
 MINI_COLLAPSED_H=60
 _windows={}
 def _root(*p):return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p))
-def _settings_path():return _root("Data","settings.json")
+def _settings_path():return _health_check.settings_path()
 def read_settings():
     try:
         with open(_settings_path(),"r",encoding="utf-8") as f:

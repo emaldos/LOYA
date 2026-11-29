@@ -1,9 +1,9 @@
 import os,json
 from Cores import settings_lock as _settings_lock
+from Cores import common_db as _common_db
 from Cores import doc_store as _doc_store
-def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _data_dir():
-    d=_abs("Data");os.makedirs(d,exist_ok=True);return d
+    return _common_db.data_dir()
 def _settings_path():
     return os.path.join(_data_dir(),"settings.json")
 def _quick_space_path():

@@ -24,6 +24,9 @@ class IsolatedData:
         from Cores.Update import health_check as _hc
         self._settings_path=_hc.settings_path
         _hc.settings_path=lambda:os.path.join(self.dir,"settings.json")
+        from Cores.Theme import tokens as _tokens
+        self._tokens_settings=_tokens.SETTINGS_PATH
+        _tokens.SETTINGS_PATH=os.path.join(self.dir,"settings.json")
         self._session_key=common_db.session_key();common_db.set_session_key(None)
         # Backups (pre-encryption .loyabak, data backups) stay in the scratch area, never the app's real Backups/.
         self._backups_dir=common_db.backups_dir
@@ -42,6 +45,8 @@ class IsolatedData:
         if getattr(self,"_settings_path",None) is not None:
             from Cores.Update import health_check as _hc
             _hc.settings_path=self._settings_path;self._settings_path=None
+            from Cores.Theme import tokens as _tokens
+            _tokens.SETTINGS_PATH=self._tokens_settings
             common_db.set_session_key(self._session_key)
             common_db.backups_dir=self._backups_dir
         if getattr(self,"_seed_dir",None) is not None:
