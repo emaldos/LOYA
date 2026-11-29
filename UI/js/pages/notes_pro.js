@@ -584,14 +584,10 @@ return next
 }
 function notesProFoldDraft(){
 if(notesState.dirty){notesScheduleDraftSave();return}
-const editId=notesState.editId||null
+const editId=notesState.editId||null,run=notesState.editRun
 const stale=()=>!notesState.draft||(notesState.draft.note_id||null)!==editId||(notesState.editId||null)!==editId||notesState.saving||!notesEditorOpen()
 if(stale())return
-notesProFoldQueue(()=>{
-if(stale())return null
-const payload=notesBuildDraftPayload()
-return bridgeCall("notes.draft_save",[payload]).then(()=>{if(!stale())notesState.draft=payload;else if(!notesState.draft&&!notesState.dirty)return bridgeCall("notes.draft_clear")})
-})
+notesProFoldQueue(()=>stale()?null:notesDraftStore(notesBuildDraftPayload()).then(()=>{if(stale()&&!notesState.dirty&&!notesState.saving)return notesDraftClearRun(run,editId)}))
 }
 function notesProFoldSave(root){
 if(!root)return
@@ -1285,9 +1281,10 @@ if(fig.dataset.kind==="sketch"){
 notesDrawOpen({title:"Edit drawing",image:null,model:model||{w:900,h:500,bg:"#ffffff",shapes:[]},onSave:(m,png)=>notesProStoreFlat(fig,m,png,true)})
 return
 }
-const id=fig.dataset.attachmentId||""
+const id=fig.dataset.attachmentId||"",run=notesState.editRun,native=!notesHost||notesHost.native
 if(!id){showToast("Only pictures attached to this note can be annotated","error");return}
 notesHostData(id).then((url)=>notesProLoadImage(url)).then((img)=>{
+if(!fig.isConnected||(native&&!notesSameEdit(run)))return
 notesDrawOpen({title:"Annotate image",image:img,model:model||{shapes:[]},onSave:(m,png)=>notesProStoreFlat(fig,m,png,false)})
 }).catch((err)=>showToast(err&&err.message?err.message:"Could not open the image","error"))
 }
@@ -1352,14 +1349,16 @@ spot.node.deleteData(start,spot.length+close)
 const at=document.createRange()
 at.setStart(spot.node,start)
 at.collapse(true)
+const run=notesState.editRun
 const named=item.id==="create"?bridgeCall("notes.save",[null,item.noteName,document.getElementById("notesEditorGroup").value||"","<h1>"+NotesPro.escapeHtml(item.noteName)+"</h1>",[],""]).then((res)=>{notesRefreshLists();return res.id}):Promise.resolve(item.noteId)
 named.then((noteId)=>bridgeCall("notes.link_token",[noteId,item.noteName])).then((token)=>{
+if(!notesSameEdit(run))return
 const link=document.createElement("a")
 link.href="notelink:"+token
 link.textContent=item.noteName
 notesInsertNodeAtRange(link,at)
 if(item.id==="create")showToast("Created note \""+item.noteName+"\"")
-}).catch((err)=>{notesInsertNodeAtRange(document.createTextNode("[["+item.noteName+"]]"),at);showToast(err&&err.message?err.message:"Could not link the note","error")})
+}).catch((err)=>{if(!notesSameEdit(run))return;notesInsertNodeAtRange(document.createTextNode("[["+item.noteName+"]]"),at);showToast(err&&err.message?err.message:"Could not link the note","error")})
 }
 function notesProSlashCheck(){
 const range=notesProSel()
@@ -1850,9 +1849,9 @@ function notesProComputeSuggest(){
 const on=notesProSuggestEnabled()
 if(!notesEditorOpen()||(!on.title&&!on.tags)){notesProRenderSuggest(null);return}
 const body=notesEditorBody()
-const text=(body.innerText||body.textContent||"").slice(0,20000)
+const text=(body.innerText||body.textContent||"").slice(0,20000),run=notesState.editRun
 notesProSuggestData().then((data)=>{
-if(!notesEditorOpen())return
+if(!notesSameEdit(run))return
 const current=notesEditorTagsArray()
 const headings=Array.from(body.querySelectorAll("h1,h2,h3")).map((h)=>h.textContent.trim()).filter(Boolean)
 const out={titles:[],tags:[],ai:data.ai}
@@ -1916,10 +1915,12 @@ function notesProAskAi(btn,data){
 const body=notesEditorBody()
 const plain=(body.innerText||body.textContent||"").replace(/\s+\n/g,"\n").trim().slice(0,4000)
 if(!plain){showToast("Write some note content first","error");return}
+const run=notesState.editRun
 btn.disabled=true
 btn.textContent="Asking..."
 const prompt=`Suggest a short title (max 8 words) and 2-5 short lowercase tags for this penetration testing note. Reply with exactly two lines and nothing else:\nTITLE: <title>\nTAGS: <tag>, <tag>, <tag>\n\n---\n${plain}\n---`
 aiOpenPanel().then(()=>aiSendExternalPrompt(prompt)).then((reply)=>{
+if(!notesSameEdit(run))return
 notesProState.aiSuggest=notesProParseAiSuggest(reply)
 if(!notesProState.aiSuggest.titles.length&&!notesProState.aiSuggest.tags.length)showToast("The AI reply had no usable title or tags","error")
 notesProRenderSuggest(data)
@@ -1941,7 +1942,7 @@ notesProApplyMax()
 }
 const notesFocusState={on:false,observer:null,overlayAtKey:false}
 const NOTES_FOCUS_COVERED=["aiPanel","terminalPanel"]
-const NOTES_FOCUS_POPUPS="#notesPopover,#appModalBackdrop,#appContextMenu,#notesBacklinkChip,#notesPhSuggest,.confirm-overlay,.notes-ed-menu,#notesSlashMenu,.palette-overlay:not(.hidden),#toastHistoryPopover,#notesFindBar"
+const NOTES_FOCUS_POPUPS="#notesPopover,#cmdForm,#appModalBackdrop,#appContextMenu,#notesBacklinkChip,.confirm-overlay,.notes-ed-menu,#notesSlashMenu,.palette-overlay:not(.hidden),#toastHistoryPopover,#notesFindBar"
 function notesFocusKeepCaret(change){
 const body=notesEditorBody()
 const range=notesState.savedRange&&body.contains(notesState.savedRange.startContainer)?notesState.savedRange.cloneRange():null

@@ -13,7 +13,7 @@ return source.slice(start,next<0?undefined:next)
 let passed=0,failed=0
 function check(name,cond,detail){if(cond){passed++;return}failed++;console.log("  FAIL  "+name+(detail?"  ->  "+detail:""))}
 function eq(name,a,b){check(name,JSON.stringify(a)===JSON.stringify(b),JSON.stringify(a)+" != "+JSON.stringify(b))}
-const names=["notesHostHas","notesHostEl","notesHostWrap","notesHostOpen","notesHostTag","notesHostBodies","notesHostFor","notesHostTouch","notesHostStore","notesHostData","notesHostActivate","notesHostUnmount","notesEditorBody"]
+const names=["notesSameEdit","notesDiscardAttachments","notesHostHas","notesHostEl","notesHostWrap","notesHostOpen","notesHostTag","notesHostBodies","notesHostFor","notesHostTouch","notesHostStore","notesHostData","notesHostActivate","notesHostUnmount","notesEditorBody"]
 const log=[]
 function body(id){return {id:id,innerHTML:"<p>"+id+"</p>",isConnected:true,contains:(n)=>n===id}}
 const wrapOf=(id)=>({id:"wrap-"+id,kids:[],appendChild(o){if(o.parentNode)o.parentNode.kids=[];o.parentNode=this;this.kids=[o]}})

@@ -10,6 +10,7 @@
 .titlebar-spacer{flex:1}
 /* Narrow windows: the centred search would cover the live-target badge and the bell, so it joins the flex row and shrinks to its icon. */
 @media (max-width:1100px){.titlebar-title{flex:0 0 auto;white-space:nowrap}.titlebar-search{position:static;transform:none;flex:0 8 240px;width:auto;min-width:36px;padding:6px 11px}}
+@media (max-width:1540px){html:is([data-zoom="130"],[data-zoom="140"],[data-zoom="150"]) .titlebar-title{flex:0 0 auto;white-space:nowrap}html:is([data-zoom="130"],[data-zoom="140"],[data-zoom="150"]) .titlebar-search{position:static;transform:none;flex:0 8 240px;width:auto;min-width:36px;padding:6px 11px}}
 @media (max-width:640px){.titlebar-title,.titlebar-version-badge{display:none}}
 .body-row{flex:1;display:flex;flex-direction:row;min-height:0;gap:10px}
 .work-area{position:relative;flex:1;min-width:0;min-height:0;display:flex;flex-direction:row;gap:10px}

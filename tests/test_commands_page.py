@@ -18,7 +18,7 @@ class NormalizeTests(unittest.TestCase):
     def test_new_command_form_defaults_noise_to_normal(self):
         js=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","UI","js","pages","commands.js"),encoding="utf-8").read()
         new_branch=js.split('const h=cmdsState.history||{}',1)[1].split("}",1)[0]
-        self.assertIn('#cmdsFieldNoise").value="normal"',new_branch)
+        self.assertIn('noise_level:"normal"',new_branch)
     def test_command_field_overtypes_auto_closed_brace(self):
         js=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","UI","js","pages","commands.js"),encoding="utf-8").read()
         wire=js.split("function cmdsWireCommandSuggest(",1)[1].split("function cmdsWireTagSuggest(",1)[0]
