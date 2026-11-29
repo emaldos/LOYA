@@ -20,7 +20,7 @@ class Case(unittest.TestCase):
         self.path=os.path.join(self.dir,"settings.json")
         self.forget()
         self.waits=[]
-        self.patches=[mock.patch.object(settings_lock.time,"sleep",self.waits.append),mock.patch.object(tokens,"BOOT_JS_PATH",os.path.join(self.dir,"boot.js")),mock.patch.object(update_service,"_settings_path",lambda:self.path),mock.patch.object(sec,"_KDF",FAST_KDF)]
+        self.patches=[mock.patch.object(settings_lock,"_sleep",self.waits.append),mock.patch.object(tokens,"BOOT_JS_PATH",os.path.join(self.dir,"boot.js")),mock.patch.object(update_service,"_settings_path",lambda:self.path),mock.patch.object(sec,"_KDF",FAST_KDF)]
         for patch in self.patches:patch.start()
         sec.clear_session_pin();common_db.set_locked(False)
     def tearDown(self):
@@ -101,12 +101,12 @@ class SafeFileTests(Case):
         self.put(b'{"k":')
         def finish(seconds):
             self.waits.append(seconds);self.put({"k":1})
-        with mock.patch.object(settings_lock.time,"sleep",finish):self.assertTrue(settings_lock.update_json(self.path,lambda d:d.__setitem__("more",2)))
+        with mock.patch.object(settings_lock,"_sleep",finish):self.assertTrue(settings_lock.update_json(self.path,lambda d:d.__setitem__("more",2)))
         self.assertEqual({"k":1,"more":2},self.data())
     def test_a_file_that_is_missing_for_a_moment_is_not_replaced(self):
         self.put(LOCKED);settings_lock.read_json(self.path,{})
         content=self.raw();os.remove(self.path)
-        with mock.patch.object(settings_lock.time,"sleep",lambda seconds:self.put(content)):settings_lock.update_json(self.path,lambda d:d.__setitem__("k",1))
+        with mock.patch.object(settings_lock,"_sleep",lambda seconds:self.put(content)):settings_lock.update_json(self.path,lambda d:d.__setitem__("k",1))
         self.assertEqual({**LOCKED,"k":1},self.data())
     @unittest.skipUnless(os.name=="nt","a share lock exists only on Windows")
     def test_a_real_windows_lock_refuses(self):

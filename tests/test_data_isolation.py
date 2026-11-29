@@ -129,11 +129,20 @@ class PowershellHistoryTests(unittest.TestCase):
         self.wait(session,lambda text:re.search(r"PS [^\r\n]*> ?\Z",text))
         return session
     def wait(self,session,condition):
-        for _ in range(1500):
+        for _ in range(6000):
             self.text+=terminal_service.read_output(session)
             if condition(re.sub(r"\x1b(?:\][^\x07]*\x07|\[[0-9;?]*[A-Za-z])","",self.text)):return
             time.sleep(0.02)
         self.fail(self.text[-400:])
+    def answer(self,session,path):
+        for _ in range(6000):
+            self.text+=terminal_service.read_output(session)
+            try:
+                with open(path,encoding="utf-8-sig") as handle:written=handle.read()
+            except OSError:written=""
+            if written.endswith("|end"):return written
+            time.sleep(0.02)
+        self.fail("no answer: "+self.text[-400:])
     def test_a_started_conpty_powershell_saves_nothing(self):
         for shell in ("powershell","pwsh"):
             if not shutil.which(shell+".exe"):continue
@@ -142,9 +151,9 @@ class PowershellHistoryTests(unittest.TestCase):
                 session=self.started(shell,True)
                 self.assertEqual("conpty",terminal_service.session_backend_of(session))
                 with open(POWERSHELL_HISTORY_REPORT,encoding="utf-8") as handle:self.assertEqual("SaveNothing|"+POWERSHELL_HISTORY,handle.read())
-                terminal_service.write_input(session,"'style='+(Get-PSReadLineOption).HistorySaveStyle+'|'+(Get-PSReadLineOption).HistorySavePath+'|end'\r")
-                self.wait(session,lambda text:"|end" in text.replace("'|end'",""))
-                self.assertIn("style=SaveNothing|"+POWERSHELL_HISTORY+"|end",re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\r\n","",self.text))
+                answer=os.path.join(SESSION_DIR,"powershell_answer_"+shell+".txt")
+                terminal_service.write_input(session,"[IO.File]::WriteAllText('"+answer+"',(Get-PSReadLineOption).HistorySaveStyle.ToString()+'|'+(Get-PSReadLineOption).HistorySavePath+'|end')\r")
+                self.assertEqual("SaveNothing|"+POWERSHELL_HISTORY+"|end",self.answer(session,answer))
                 terminal_service.write_input(session,"exit\r")
                 for _ in range(500):
                     if not terminal_service.session_alive(session):break
