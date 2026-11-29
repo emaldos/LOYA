@@ -3,7 +3,7 @@ from datetime import datetime,timezone
 from Cores import common_db,recycle_bin,target_profiles
 from Cores.Update import get_app_version as _get_app_version
 from Cores import doc_store as _doc_store
-_settings_lock=threading.Lock()
+from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
 def _root(*p):return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p))
 def _backups_dir():return common_db.backups_dir()
 def _targets_path():return target_profiles.profile_targets_json_path()

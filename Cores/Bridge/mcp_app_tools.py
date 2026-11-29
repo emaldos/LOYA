@@ -494,10 +494,8 @@ def register(server,check):
     def quickrun_favorite_set(key: str,favorite: bool=True) -> dict:
         check("quickrun_favorite_set",{"key":key,"favorite":favorite})
         if not re.match(r"^[A-Za-z0-9_]{1,40}:\d{1,12}$",str(key or "")):raise ValueError("key must look like 'CommandsNotes:12'.")
-        cur=search_api.favorites()
-        favs=[f for f in cur["favorites"] if f!=key]+([key] if favorite else [])
-        search_api.set_favorites(favs,cur["favorites_only"]);notify_ui("quickrun")
-        return search_api.favorites()
+        stored=search_api.set_favorite(key,favorite);notify_ui("quickrun")
+        return stored
     # ---- resources and prompts (read-only; resources go through the same permission checks)
     @server.resource("loya://app/context",name="app-context",description="What the operator is looking at: page, selected note/report, live target (secrets hidden).",mime_type="application/json")
     def res_app_context() -> str:
