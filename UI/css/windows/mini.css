@@ -5,7 +5,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .mini-frame{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
 .mini-topbar{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;flex:0 0 auto;cursor:grab;-webkit-user-select:none;user-select:none}
 .mini-tabs{display:flex;gap:4px;flex:1 1 auto;min-width:0}
-.mini-tab{padding:6px 12px;border-radius:8px;border:none;background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.mini-tab{padding:6px 9px;border-radius:8px;border:none;background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 .mini-tab:hover{color:var(--text)}
 .mini-tab.active{color:var(--text);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft))}
 .mini-controls{display:flex;gap:4px;flex:0 0 auto;margin-left:6px}

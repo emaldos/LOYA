@@ -7,7 +7,7 @@ return !termState.tabs.length&&!termState.workspaceRestored&&!!workspace&&Array.
 function termMiniAddTab(info){
 if(termFindTab(info.session_id))return
 const previous=termState.activeId
-termAddSessionTab(info.session_id,info.shell_id,undefined,{cols:info.cols||0,rows:info.rows||0,name:info.label||""})
+termAddSessionTab(info.session_id,info.shell_id,undefined,{cols:info.cols||0,rows:info.rows||0,name:info.auto?"":info.label||"",autoLabel:info.auto?info.label:""})
 const tab=termFindTab(info.session_id)
 if(tab&&tab.label!==info.label)bridgeCall("terminal.rename",[info.session_id,tab.label]).catch(()=>{})
 if(previous&&termFindTab(previous))termActivateTab(previous)

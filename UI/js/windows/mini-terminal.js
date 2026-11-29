@@ -115,8 +115,16 @@ return bridgeCall("miniTerminal.create",[miniTermEl("miniTermShell").value||"",g
 if(miniState.locked)throw new Error("LOYA NG is locked.")
 const tab=miniTermAdd(info)
 miniTermSelect(tab.sessionId)
+miniTermName(tab)
 return tab
 })
+}
+function miniTermName(tab){
+return bridgeCall("miniTerminal.session_name",[tab.sessionId]).then((name)=>{
+if(miniState.locked||!name||!name.label||!termFindTab(tab.sessionId))return
+tab.label=name.label
+miniTermRenderSessions()
+}).catch(()=>{})
 }
 function miniTermUsable(tab){
 return !!tab&&!tab.dead&&!tab.raw&&!tab.fullScreen
