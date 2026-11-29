@@ -2049,6 +2049,7 @@ const risks=[]
 if(String(meta.noise_level||"").toLowerCase()==="destructive")risks.push("This command is marked destructive.")
 const unresolved=Array.isArray(meta.unresolved)?meta.unresolved:termUnresolvedPlaceholders(text)
 if(unresolved.length)risks.push("Unresolved placeholder"+(unresolved.length>1?"s":"")+": "+unresolved.map((k)=>"{"+k+"}").join(", "))
+if(meta.lookalikes&&meta.lookalikes.length)risks.push(LoyaElements.lookalikeText(meta.lookalikes))
 TERM_DESTRUCTIVE_RULES.forEach((rule)=>{if(rule.re.test(text))risks.push("Matches a destructive pattern - "+rule.label+".")})
 if(TERM_ELEVATION_RULE.test(text))risks.push("Requests elevated privileges.")
 const tab=termFindTab(termState.activeId)
@@ -2768,9 +2769,12 @@ const checked=selected[target.id]?" checked":""
 return '<label class="term-fanout-row'+(unresolved?" unresolved":"")+'"><input type="checkbox" data-target="'+termEscapeHtml(target.id)+'"'+checked+'><span class="term-fanout-name">'+termEscapeHtml(target.name)+'</span><span class="term-fanout-cmd">'+termEscapeHtml(resolved)+'</span></label>'
 }).join("")
 }
+function termElementNames(){return bridgeCall("search.live_target").then((live)=>(live&&live.names)||[]).catch(()=>[])}
 function termOpenFanoutModal(template,meta){
 if(!template||!template.trim()){showToast("Nothing to run","error");return}
-bridgeCall("targets.targets").then((targets)=>{
+Promise.all([bridgeCall("targets.targets"),termElementNames()]).then(([targets,names])=>{
+const lookalikes=LoyaElements.lookalikes(template,names)
+const warning=LoyaElements.lookalikeText(lookalikes)
 if(!targets||!targets.length){showToast("No targets defined yet","error");return}
 const selected={}
 targets.forEach((t)=>{selected[t.id]=t.status==="live"})
@@ -2783,8 +2787,8 @@ const note=el.querySelector("#termFanoutNote")
 function refreshNote(){
 const count=Object.keys(selected).filter((id)=>selected[id]).length
 const unresolved=targets.filter((t)=>selected[t.id]&&termMissingForTarget(template,t).length).length
-note.textContent=count?count+" target"+(count===1?"":"s")+" selected"+(unresolved?" - "+unresolved+" still have unresolved placeholders":""):"Select at least one target."
-note.classList.toggle("warn",unresolved>0)
+note.textContent=(count?count+" target"+(count===1?"":"s")+" selected"+(unresolved?" - "+unresolved+" still have unresolved placeholders":""):"Select at least one target.")+(warning?" "+warning:"")
+note.classList.toggle("warn",unresolved>0||warning!=="")
 }
 list.addEventListener("change",(e)=>{
 const box=e.target.closest("input[type=checkbox]")
@@ -2803,11 +2807,11 @@ const chosen=targets.filter((t)=>selected[t.id])
 if(!chosen.length){showToast("Select at least one target","error");return}
 const limit=parseInt(el.querySelector("#termFanoutLimit").value,10)||4
 const items=chosen.map((t)=>({label:t.name,command:termResolveForTarget(template,t)}))
-const risky=items.filter((item,index)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:termMissingForTarget(template,chosen[index])})).length).length
+const risky=items.filter((item,index)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:termMissingForTarget(template,chosen[index]),lookalikes})).length).length
 closeModal()
 const proceed=()=>termStartFanout(items,limit)
 if(!risky||termState.snippetRunConfirm==="never"){proceed();return}
-appConfirm("Run this command against "+items.length+" targets?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:true,bodyHtml:'<div class="term-risk-list-wrap">'+risky+" of "+items.length+' resolved commands were flagged risky.</div><pre class="term-run-preview">'+termEscapeHtml(items.map((i)=>i.command).join("\n"))+"</pre>"}).then((ok)=>{if(ok)proceed()})
+appConfirm("Run this command against "+items.length+" targets?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:true,bodyHtml:'<div class="term-risk-list-wrap">'+risky+" of "+items.length+' resolved commands were flagged risky.'+(warning?' '+termEscapeHtml(warning):'')+'</div><pre class="term-run-preview">'+termEscapeHtml(items.map((i)=>i.command).join("\n"))+"</pre>"}).then((ok)=>{if(ok)proceed()})
 })
 refreshNote()
 }).catch((err)=>showToast(err&&err.message?err.message:"Could not load targets","error"))
@@ -2839,15 +2843,18 @@ return null
 })
 }
 function termRunPlaybook(playbookId,name){
-return bridgeCall("playbooks.commands",[playbookId]).then((items)=>{
+return Promise.all([bridgeCall("playbooks.commands",[playbookId]),termElementNames()]).then(([items,names])=>{
 if(!items||!items.length){showToast("This action chain has no runnable steps","error");return null}
 const missing=items.map((item)=>LoyaElements.keys(item.command))
+const lookalikes=items.map((item)=>LoyaElements.lookalikes(item.command,names))
 items=items.map((item)=>Object.assign({},item,{command:LoyaElements.plain(item.command)}))
 const unresolved=missing.filter((keys)=>keys.length).length
-const risky=items.filter((item,index)=>termCommandRisks(item.command,{noise_level:item.noise_level,unresolved:missing[index]}).length).length
+const risky=items.filter((item,index)=>termCommandRisks(item.command,{noise_level:item.noise_level,unresolved:missing[index],lookalikes:lookalikes[index]}).length).length
 const notes=[]
 if(risky)notes.push("<li>"+risky+" of "+items.length+" steps were flagged risky.</li>")
 if(unresolved)notes.push("<li>"+unresolved+" step"+(unresolved===1?"":"s")+" still contain unresolved placeholders.</li>")
+const warning=LoyaElements.lookalikeText(Array.from(new Set(lookalikes.flat())))
+if(warning)notes.push("<li>"+termEscapeHtml(warning)+"</li>")
 const body='<div class="term-run-destination">Steps run one at a time in the background, not in a terminal session.</div>'+(notes.length?'<ul class="term-risk-list">'+notes.join("")+"</ul>":"")+'<pre class="term-run-preview">'+termEscapeHtml(items.map((item,index)=>(index+1)+". "+item.command).join("\n"))+"</pre>"
 return termAskChainPolicy(name,items.length,body,risky>0).then((policy)=>{
 if(!policy)return null
@@ -2990,7 +2997,7 @@ return termAiAsk(`You are assisting a penetration tester at a ${tab.shellId||"sh
 }).then((reply)=>{
 const command=termExtractCommand(reply)
 if(!command){showStatusIsland("The AI did not propose a runnable command");return ""}
-return termStageCommand(command).then(()=>{
+return termStageCommand(LoyaElements.plain(command),LoyaElements.resolve(command,{}).ignored).then(()=>{
 showStatusIsland("Suggestion staged - review it, then press Enter to run")
 return command
 })
