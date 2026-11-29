@@ -766,6 +766,19 @@ class TargetsAPI:
         return self._store
     def _visible(self):
         return _targets_svc.visible_targets(self._get_store().targets)
+    PAGE_SIZES=CommandsAPI.PAGE_SIZES
+    PAGE_SIZE_KEYS={"targets":"targets_page_size","elements":"elements_page_size","loot":"loot_page_size"}
+    def get_page_sizes(self):
+        stored=read_settings()
+        return {tab:stored.get(key) if stored.get(key) in self.PAGE_SIZES else 20 for tab,key in self.PAGE_SIZE_KEYS.items()}
+    def set_page_size(self,tab,n):
+        key=self.PAGE_SIZE_KEYS.get(tab) if isinstance(tab,str) else None
+        try:size=int(n)
+        except (TypeError,ValueError):raise ValueError("Invalid page size")
+        if not key or size not in self.PAGE_SIZES:raise ValueError("Invalid page size")
+        from Cores import settings_lock as _sl
+        _sl.update_json(_settings_path(),lambda d:d.__setitem__(key,size))
+        return size
     def targets(self,include_archived=False):
         return _targets_svc.visible_targets(self._get_store().targets,bool(include_archived))
     def list_profiles(self,include_archived=False):
