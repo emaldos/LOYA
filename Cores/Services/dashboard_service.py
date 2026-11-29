@@ -363,7 +363,7 @@ def _most_used_commands(limit=8):
         r=rows.get((src,int(cid)))
         if not r:continue
         ts=_parse_iso_ts(last)
-        out.append(dict(r,id=int(cid),src=src,runs=int(count),relative=_relative_time(ts) if ts else "",resolved=rep.apply(r["command"]),missing=rep.missing(r["command"])))
+        out.append(dict(r,id=int(cid),src=src,runs=int(count),relative=_relative_time(ts) if ts else "",resolved=rep.apply(r["command"]),missing=rep.missing(r["command"]),lookalikes=rep.lookalikes(r["command"])))
         if len(out)>=limit:break
     return out
 def _favorite_snippets(limit=8):
@@ -381,7 +381,7 @@ def _favorite_snippets(limit=8):
     for src,cid in keys:
         r=rows.get((src,cid))
         if not r:continue
-        out.append(dict(r,id=cid,src=src,resolved=rep.apply(r["command"]),missing=rep.missing(r["command"])))
+        out.append(dict(r,id=cid,src=src,resolved=rep.apply(r["command"]),missing=rep.missing(r["command"]),lookalikes=rep.lookalikes(r["command"])))
     out.sort(key=lambda x:x["title"].lower())
     return out[:limit]
 def _notes_lists(limit=8):

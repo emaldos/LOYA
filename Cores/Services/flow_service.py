@@ -4,6 +4,7 @@ as a derived straight-line diagram and its PlaybookSteps are never touched."""
 import copy,hashlib,json,re
 from datetime import datetime,timedelta
 from Cores import common_db
+from Cores import elements as _elements
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
 from Cores.Services import flow_schema as _schema
 from Cores.Services import flow_store as _store
@@ -70,9 +71,21 @@ def _cycle_issues(graph,playbook_id):
             loop=" > ".join(name_of(pid) for pid in [own]+trail)
             issues.append({"node":item.get("id"),"edge":None,"code":"subchain_cycle","message":(item.get("title") or "Sub-chain")+": this chain would run itself ("+loop+")."})
     return issues
+def _lookalike_issues(graph):
+    from Cores.Services import search_service as _search
+    try:names=_search.element_names()
+    except Exception:names=[]
+    out=[]
+    for line in _schema.graph_commands(graph) if names else []:
+        found=_elements.lookalikes(line["text"],names)
+        issue={"code":"looks_like_element","message":_elements.lookalike_text(found),"node":line["node"],"edge":None}
+        if found and issue not in out:out.append(issue)
+    return out
 def _checked(graph,playbook_id=None):
     """flow_schema.validate_graph plus the checks that need the other chains (sub-chain cycles)."""
     result=_schema.validate_graph(graph)
+    looks=_lookalike_issues(result["graph"])
+    if looks:result=dict(result,warnings=list(result["warnings"])+looks)
     extra=_cycle_issues(result["graph"],playbook_id) if playbook_id is not None else []
     if extra:result=dict(result,ok=False,errors=list(result["errors"])+extra)
     return result
@@ -332,7 +345,7 @@ def _plan(loaded,graph=None,from_node=None):
         resolved,missing,_warn=_engine.resolve_command(line["text"],replacer,keep_tokens=True)
         for m in missing:
             if m not in missing_all:missing_all.append(m)
-        commands.append({"node":line["node"],"title":line["title"],"text":line["text"],"resolved":resolved,"missing":missing,"destructive":bool(term.command_is_destructive(resolved)),"unsafe":replacer.unsafe_values(line["text"]) if hasattr(replacer,"unsafe_values") else []})
+        commands.append({"node":line["node"],"title":line["title"],"text":line["text"],"resolved":resolved,"missing":missing,"destructive":bool(term.command_is_destructive(resolved)),"unsafe":replacer.unsafe_values(line["text"]) if hasattr(replacer,"unsafe_values") else [],"lookalikes":replacer.lookalikes(line["text"]) if hasattr(replacer,"lookalikes") else []})
     network={n["id"]:(n.get("config") or {}).get("network") is True for n in normal["nodes"] if n["type"]=="script"}
     scripts=[{"node":s["node"],"title":s["title"],"language":s["language"],"lines":len(str(s["code"]).splitlines()),"network":bool(network.get(s["node"]))} for s in _schema.graph_scripts(normal) if s["node"] in scope]
     sandbox=_sandbox_info()
@@ -705,7 +718,7 @@ def ai_run_info(playbook_id):
     unsafe=sorted({key for c in info["commands"] for key in c.get("unsafe") or []})
     target_fingerprint=hashlib.sha256(json.dumps([info["target"]["name"],info["target"]["values"]],sort_keys=True,default=str).encode("utf-8")).hexdigest()
     # A sub-chain's commands are not listed in the prompt, so a chain that runs one always goes to the operator.
-    return {"playbook_id":loaded["book"]["id"],"name":loaded["book"]["name"],"derived":loaded["derived"],"unreviewed":unreviewed,"destructive":destructive,"scripts":len(info["scripts"]),"subchains":subchains,"commands":[c["resolved"] for c in info["commands"]],"actions":actions,"target":info["target"]["name"],"target_fingerprint":target_fingerprint,"unsafe_values":unsafe,"fingerprint":info["fingerprint"],"force_ask":bool(unreviewed or destructive or info["scripts"] or subchains or outside or unsafe)}
+    return {"playbook_id":loaded["book"]["id"],"name":loaded["book"]["name"],"derived":loaded["derived"],"unreviewed":unreviewed,"destructive":destructive,"scripts":len(info["scripts"]),"subchains":subchains,"commands":[c["resolved"] for c in info["commands"]],"actions":actions,"target":info["target"]["name"],"target_fingerprint":target_fingerprint,"unsafe_values":unsafe,"lookalikes":list(dict.fromkeys(found for c in info["commands"] for found in c.get("lookalikes") or [])),"fingerprint":info["fingerprint"],"force_ask":bool(unreviewed or destructive or info["scripts"] or subchains or outside or unsafe)}
 def ai_run(playbook_id,fingerprint="",approved_first_run=False,operator_approved=False):
     """Start a real run for an AI caller AFTER mcp_server authorized it. fingerprint (from ai_run_info) pins the run to
     the diagram the operator was shown: a chain edited while the approval was pending is refused.

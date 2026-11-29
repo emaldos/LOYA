@@ -182,6 +182,23 @@ check("scripts and styles are loaded, after the elements rule",main.indexOf("com
 check("no second parser",!/\/\\\{\[\^\{\}/.test(formSource)&&!/notesPhIsCandidate/.test(notes)&&/LoyaElements\.parse\(t\)/.test(notes))
 const pre={childNodes:[{nodeType:3,textContent:"a {x} "},{nodeType:1,textContent:"{tmp}",classList:{contains:(name)=>name==="cmd-card-ignored"}},{nodeType:1,textContent:"{y}",classList:{contains:(name)=>name==="cmd-card-forced"}}]}
 eq("a block drawn by the server gives its marks back, so Copy and Edit know them",T.storedOf(pre),"a {x} {!tmp}{=y}")
+const drawn=(nodes)=>({childNodes:nodes.map((node)=>typeof node==="string"?{nodeType:3,textContent:node}:{nodeType:1,textContent:node[1],classList:{contains:(name)=>name===node[0]}})})
+eq("a literal drawn by the server gives its escape back",T.storedOf(drawn(["a ",["cmd-card-literal","{!x}"]," ",["cmd-card-literal","{=y}"]," {{!note}} {z}"])),"a {!!x} {!=y} {{!note}} {z}")
+eq("marks in drawn text are text",T.storedOf(drawn(["a {!x} {=y} {!!z} {IPv4}"])),"a {!!x} {!=y} {!!!z} {IPv4}")
+const painted={childNodes:[],get firstChild(){return this.childNodes[0]||null},removeChild(node){this.childNodes.splice(this.childNodes.indexOf(node),1)},appendChild(node){this.childNodes.push(node)}}
+const documentBefore=global.document
+global.document={createTextNode:(text)=>({nodeType:3,textContent:text}),createElement:()=>({nodeType:1,textContent:"",className:"",get classList(){return {contains:(name)=>this.className.split(" ").includes(name)}}})}
+;["q={!!lucene} {!ig} {IPv4} {=f} {!=it}","{{!!x}} {{!note}} ${!!y}","plain"].forEach((stored)=>{
+T.paint(painted,stored)
+const elements=require("../../UI/js/components/elements.js")
+eq("a drawn block shows what is sent: "+stored,painted.childNodes.map((node)=>node.textContent).join(""),elements.plain(stored))
+delete painted.loyaCommand
+eq("and can be read back: "+stored,T.storedOf(painted),stored)
+})
+global.document=documentBefore
+eq("the line of what runs shows a literal as it is sent",T.filledParts("a {!!x} {!z} {x}",{x:"1"}).map((part)=>part.text).join(""),"a {!x} {z} 1")
+eq("the editor keeps a literal byte for byte",T.join(T.split("a {!!x} {!=y} {!z}").text,T.split("a {!!x} {!=y} {!z}").marks),"a {!!x} {!=y} {!z}")
+eq("the editor does not turn a literal into a mark",T.literal("a {!!x} {!=y}",[]),[])
 pre.loyaCommand="kept {!z}"
 eq("a block drawn here remembers its stored text",T.storedOf(pre),"kept {!z}")
 global.bridgeCall=()=>Promise.resolve({name:"DC",map:{x:"1.2.3.4",tmp:"WRONG"}})

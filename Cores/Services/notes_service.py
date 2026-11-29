@@ -1681,7 +1681,7 @@ def _cmd_type_badge_html(d):
     return f'<span class="cmd-card-type cmd-card-type-{_cmd_type_slug(t)}">{html.escape(t)}</span>'
 def _cmd_code_html(cmd):
     out=[];last=0
-    for span in _elements.parse(cmd):
+    for span in _elements.tokens(cmd):
         if span["kind"]=="element":continue
         out.append(html.escape(cmd[last:span["start"]])+f'<span class="cmd-card-{span["kind"]}">{{{html.escape(span["key"])}}}</span>')
         last=span["end"]
