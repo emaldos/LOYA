@@ -754,7 +754,7 @@ class AIPermissionError(PermissionError):pass
 def ensure_still_allowed(tool_name,summary=""):
     if common_db.db_locked():
         log_activity(tool_name,"refused - locked after the approval",summary,False)
-        raise AIPermissionError("LOYA NG was locked meanwhile, so nothing was done.")
+        raise AIPermissionError("LOYA NG was locked while it waited for the answer, so nothing was done.")
     if tool_decision(tool_name)=="deny":
         log_activity(tool_name,"denied by AI Roles after the approval",summary,False)
         entity,action=PERMISSION_LABELS.get(permission_key(tool_name),("",tool_name))

@@ -228,7 +228,7 @@ class ChangeTests(ElementCase):
         self.assertEqual("other",self.raw(command_id))
         self.assertEqual(["awk '{print}'"],self.note_commands(note_id))
         second=self.command("jq '{name}'")
-        with Operator("once",before=lambda:common_db.set_locked(True)):self.assertIn("locked meanwhile",error_of("command_elements_save",command_id=second,make="not_element",all=True))
+        with Operator("once",before=lambda:common_db.set_locked(True)):self.assertIn("locked while it waited",error_of("command_elements_save",command_id=second,make="not_element",all=True))
         common_db.set_locked(False)
         self.assertEqual("jq '{name}'",self.raw(second))
     def test_archived_and_unknown_commands(self):
