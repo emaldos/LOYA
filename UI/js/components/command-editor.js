@@ -51,6 +51,12 @@ function plainReason(list,start){
 const item=list.find((entry)=>entry.start===start&&entry.kind==="plain")
 return item&&item.reason?item.reason:""
 }
+function replaced(before,after,range){
+if(!range||!Number.isInteger(range.start)||!Number.isInteger(range.end)||range.start>range.end||range.end>before.length)return null
+const tail=before.length-range.end,from=after.length-tail
+if(from<range.start||after.slice(0,range.start)!==before.slice(0,range.start)||after.slice(from)!==before.slice(range.end))return null
+return {start:range.start,end:range.end,inserted:after.slice(range.start,from)}
+}
 function change(before,after,caret){
 const shared=Math.min(before.length,after.length)
 let head=0,tail=-1
@@ -66,8 +72,8 @@ while(tail<shared-head&&before[before.length-1-tail]===after[after.length-1-tail
 }
 return {start:head,end:before.length-tail,inserted:after.slice(head,after.length-tail)}
 }
-function track(before,after,marks,caret){
-const edit=change(before,after,caret)
+function track(before,after,marks,caret,range){
+const edit=replaced(before,after,range)||change(before,after,caret)
 const delta=after.length-before.length
 const kept=[]
 marks.forEach((item)=>{
@@ -178,7 +184,7 @@ return {split,join,valid,spans,explain,plainReason,toStored,change,track,mapPosi
 })()
 const LoyaCommandEditor=(function(){
 const T=LoyaCommandText
-const SNAPSHOTS=200
+const STEPS=200
 const LARGE=60000
 const clip={text:"",marks:[]}
 function create(host,options){
@@ -192,14 +198,31 @@ if(opts.id)input.id=opts.id
 if(opts.label)input.setAttribute("aria-label",opts.label)
 host.appendChild(root)
 let text="",marks=[],drawn=[],rows=[],list=[],applying=false,pending=0,revealing=0,pressed=null
-let explained=null,hover=0
-const snapshots=new Map()
-const undoMarks=[],redoMarks=[]
-function remember(){
-snapshots.delete(text)
-snapshots.set(text,marks.map((item)=>Object.assign({},item)))
-const limit=text.length>LARGE?20:SNAPSHOTS
-while(snapshots.size>limit)snapshots.delete(snapshots.keys().next().value)
+let explained=null,hover=0,place=0,chosen=null
+const steps=[]
+const copyOf=(items)=>items.map((item)=>Object.assign({},item))
+function remember(only){
+steps.length=place+1
+steps.push({text,marks:copyOf(marks),only:!!only,undone:false})
+const limit=text.length>LARGE?20:STEPS
+while(steps.length>limit)steps.shift()
+place=steps.length-1
+}
+function restore(index){
+place=index
+marks=copyOf(steps[index].marks)
+}
+function stepFor(value,back){
+if(back){
+for(let index=place-1;index>=0;index--)if(steps[index].text===value)return index
+return -1
+}
+for(let index=place+1;index<steps.length;index++){
+if(steps[index].text!==value)continue
+while(index+1<steps.length&&steps[index+1].only&&!steps[index+1].undone)index++
+return index
+}
+return -1
 }
 function fillRow(row,line){
 line.parts.forEach((part,index)=>{
@@ -272,7 +295,7 @@ let caret=input.selectionEnd
 found.slice().reverse().forEach((item)=>{
 replaceRange(item.at+1,item.at+2,"")
 if(caret>item.at+1)caret--
-marks=T.track(text,input.value,marks,item.at+1).marks
+marks=T.track(text,input.value,marks,item.at+1,{start:item.at+1,end:item.at+2}).marks
 text=input.value
 marks.push({at:item.at,mark:item.mark})
 })
@@ -282,30 +305,29 @@ input.setSelectionRange(caret,caret)
 function sync(event){
 const type=event&&event.inputType||""
 const history=type==="historyUndo"||type==="historyRedo"
-const value=input.value
-if(value===text&&!history)return
-if(history&&snapshots.has(value)){
-marks=snapshots.get(value).map((item)=>Object.assign({},item))
+const value=input.value,range=chosen
+chosen=null
+if(value===text&&!history&&!(range&&range.start<range.end))return
+const known=history?stepFor(value,type==="historyUndo"):-1
+if(known>=0){
+restore(known)
 text=value
 }else{
 const caret=type==="deleteByDrag"?undefined:input.selectionEnd
-const tracked=T.track(text,value,marks,caret)
+const tracked=T.track(text,value,marks,caret,history?null:range)
 marks=tracked.marks
 text=value
-if(!history&&clip.marks.length&&tracked.edit.inserted&&tracked.edit.inserted.replace(/\r\n?/g,"\n")===clip.text&&/^insertFrom(Paste|Drop|Yank)|^insertText$/.test(type||"insertText"))clip.marks.forEach((item)=>marks.push({at:tracked.edit.start+item.at,mark:item.mark}))
+if(!history&&clip.marks.length&&tracked.edit.inserted&&tracked.edit.inserted.replace(/\r\n?/g,"\n")===clip.text&&/^insertFrom(Paste|Drop|Yank)$/.test(type))clip.marks.forEach((item)=>marks.push({at:tracked.edit.start+item.at,mark:item.mark}))
 marks.sort((a,b)=>a.at-b.at)
-if(!history){
-redoMarks.length=0
-if(!(event&&event.isComposing))convertLiterals()
-}
-}
+if(!history&&!(event&&event.isComposing))convertLiterals()
 remember()
+}
 redraw()
 revealSoon()
 }
-function setMarks(next){
-marks=next.map((item)=>Object.assign({},item)).sort((a,b)=>a.at-b.at)
-remember()
+function setMarks(next,only){
+marks=copyOf(next).sort((a,b)=>a.at-b.at)
+remember(only)
 draw()
 }
 function same(one,other){return one.length===other.length&&one.every((item,index)=>item.at===other[index].at&&item.mark===other[index].mark)}
@@ -314,16 +336,12 @@ const next=T.split(stored)
 const selection=[input.selectionStart,input.selectionEnd,input.selectionDirection]
 if(next.text===text){
 if(same(T.valid(text,marks),next.marks))return false
-undoMarks.push({text,before:marks.map((item)=>Object.assign({},item)),after:next.marks})
-redoMarks.length=0
-setMarks(next.marks)
+setMarks(next.marks,true)
 }else{
 const edit=T.change(text,next.text)
 const from=T.mapPosition(text,next.text,selection[0]),to=T.mapPosition(text,next.text,selection[1])
-remember()
 replaceRange(edit.start,edit.end,edit.inserted)
 text=input.value
-redoMarks.length=0
 setMarks(next.marks)
 selection[0]=from
 selection[1]=to
@@ -333,27 +351,23 @@ input.setSelectionRange(selection[0],selection[1],selection[2])
 return true
 }
 function undo(){
-const top=undoMarks[undoMarks.length-1]
-if(top&&top.text===text&&same(T.valid(text,marks),T.valid(text,top.after))){
-undoMarks.pop()
-redoMarks.push(top)
-setMarks(top.before)
+if(!place||!steps[place].only)return false
+steps[place].undone=true
+restore(place-1)
+draw()
 return true
-}
-return false
 }
 function redo(){
-const top=redoMarks[redoMarks.length-1]
-if(top&&top.text===text&&same(T.valid(text,marks),T.valid(text,top.before))){
-redoMarks.pop()
-undoMarks.push(top)
-setMarks(top.after)
+const next=steps[place+1]
+if(!next||!next.only)return false
+next.undone=false
+restore(place+1)
+draw()
 return true
-}
-return false
 }
 function insert(start,end,value,caret){
 replaceRange(start,end,value)
+chosen={start,end}
 sync({inputType:"insertText"})
 if(Number.isInteger(caret))input.setSelectionRange(caret,caret)
 }
@@ -371,10 +385,9 @@ const shown=T.split(raw)
 if(!shown.marks.length)return
 event.preventDefault()
 const at=input.selectionStart
-const old=T.track(text,text.slice(0,at)+shown.text+text.slice(input.selectionEnd),marks,at+shown.text.length).marks
+const old=T.track(text,text.slice(0,at)+shown.text+text.slice(input.selectionEnd),marks,at+shown.text.length,{start:at,end:input.selectionEnd}).marks
 replaceRange(at,input.selectionEnd,shown.text)
 text=input.value
-redoMarks.length=0
 setMarks(old.concat(shown.marks.map((item)=>({at:at+item.at,mark:item.mark}))))
 reveal()
 }
@@ -439,8 +452,9 @@ const scale=root.offsetHeight?box.height/root.offsetHeight:1
 if(at.bottom+6>box.bottom)root.scrollTop+=(at.bottom+6-box.bottom)/(scale||1)
 else if(at.top-6<box.top)root.scrollTop-=(box.top-at.top+6)/(scale||1)
 }
+input.addEventListener("beforeinput",(event)=>{if(!applying)chosen=/^insert/.test(event.inputType||"")&&event.inputType!=="insertFromDrop"||input.selectionStart!==input.selectionEnd?{start:input.selectionStart,end:input.selectionEnd}:null})
 input.addEventListener("input",(event)=>{if(!applying)sync(event)})
-input.addEventListener("compositionend",()=>{if(!applying)sync({inputType:"insertCompositionText"});convertLiterals();remember();redraw()})
+input.addEventListener("compositionend",()=>{if(!applying)sync({inputType:"insertCompositionText"});if(T.literal(text,marks).length){convertLiterals();remember();redraw()}})
 input.addEventListener("copy",copied)
 input.addEventListener("cut",copied)
 input.addEventListener("dragstart",copied)
@@ -508,9 +522,7 @@ const next=T.split(String(stored===undefined||stored===null?"":stored).replace(/
 input.value=next.text
 text=input.value
 marks=next.marks
-snapshots.clear()
-undoMarks.length=0
-redoMarks.length=0
+place=-1
 remember()
 tidy()
 draw()

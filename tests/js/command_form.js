@@ -65,6 +65,7 @@ const fire=(name,event)=>(listeners[name]||[]).forEach((fn)=>fn(Object.assign({p
 const write=(text,type)=>{
 native.stack.push([input.value,input.selectionStart]);native.redo.length=0
 const a=input.selectionStart,b=input.selectionEnd
+fire("beforeinput",{inputType:type||"insertText"})
 input.value=input.value.slice(0,a)+text+input.value.slice(b)
 input.selectionStart=input.selectionEnd=a+text.length
 fire("input",{inputType:type||"insertText"})
@@ -110,6 +111,39 @@ eq("stored text that is pasted shows no marks and keeps them",[w.input.value,w.e
 w=makeEditor("echo ")
 w.type("{!x}",5)
 eq("a typed ! becomes the mark",[w.input.value,w.editor.value()],["echo {x}","echo {!x}"])
+for(const [stored,word,put,wanted] of [["echo {!b} x","{b}","{IPv4}","echo {IPv4} x"],["echo {=b} x","{b}","{IPv4}","echo {IPv4} x"],["echo {!b} x","{b","{IPv4","echo {IPv4} x"],["a {!b}{!c}","{b}","{z}","a {z}{!c}"],["a {!b}{!c}","{b}{c}","{z}","a {z}"],["a {!b}{!b}","{b}","{b}","a {b}{!b}"]]){
+for(const how of ["insertText","insertFromPaste"]){
+w=makeEditor(stored)
+const from=w.input.value.indexOf(word)
+w.input.setSelectionRange(from,from+word.length)
+if(how==="insertText")w.type(put,from,from+word.length)
+else w.paste(put)
+eq(how+" "+put+" over "+word+" in "+stored+" does not take its mark",w.editor.value(),wanted)
+w.undo();eq("and undo brings the mark back",w.editor.value(),stored)
+}
+}
+w=makeEditor("echo {!b} x")
+w.type("{}",5,8);w.type("IPv4",6)
+eq("typing the new word brace by brace over a selected ignored one",w.editor.value(),"echo {IPv4} x")
+w=makeEditor("echo {!b} x")
+w.editor.insert(5,8,"{IPv4}")
+eq("the same from the element list",w.editor.value(),"echo {IPv4} x")
+w=makeEditor("a {!b} c")
+w.input.setSelectionRange(2,5);w.fire("copy",{});w.input.setSelectionRange(8,8);w.type("{b}",8)
+eq("text that is typed never takes the mark of something that was copied",w.editor.value(),"a {!b} c{b}")
+w=makeEditor("a {b} c")
+w.editor.toggle(span(w,"b"));w.type("X",7);w.backspace(8);w.editor.toggle(span(w,"b"));w.type("Y",7)
+const seen=[w.editor.value()]
+for(let step=0;step<5;step++){w.undo();seen.push(w.editor.value())}
+eq("undo goes back through the same text with the marks it had each time",seen,["a {b} cY","a {b} c","a {!b} c","a {!b} cX","a {!b} c","a {b} c"])
+const again=[]
+for(let step=0;step<5;step++){w.redo();again.push(w.editor.value())}
+eq("and redo forward through them",again,seen.slice(0,5).reverse())
+w=makeEditor("{b}")
+w.type("Z",3);w.editor.toggle(span(w,"b"));w.type("",3,4);w.type("Z",3);w.editor.toggle(span(w,"b"))
+const back=[w.editor.value()]
+for(let step=0;step<5;step++){w.undo();back.push(w.editor.value())}
+eq("the same with the text in between removed and typed again",back,["{b}Z","{!b}Z","{!b}","{!b}Z","{b}Z","{b}"])
 w=makeEditor("docker {{ IPv4 }} and {a,b} {{Port}}")
 w.input.setSelectionRange(8,36,"backward")
 let result=w.editor.force({start:8,end:36})
