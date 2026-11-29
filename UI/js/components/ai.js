@@ -417,12 +417,13 @@ const raw=arg||(attached?attached.detail:"")
 if(!raw){showStatusIsland("/run needs a command","error");return}
 if(!aiTerminalReady()){showStatusIsland("The terminal is not available here","error");return}
 if(attached&&!arg)aiTakeAttachments()
-return bridgeCall("ai.resolve_placeholders",[raw]).catch(()=>LoyaElements.plain(raw)).then((cmd)=>termStageCommand(cmd).then(()=>aiNotice("Typed into the terminal (not run): "+cmd))).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not reach the terminal","error"))
+return bridgeCall("ai.resolve_placeholders",[raw]).catch(()=>LoyaElements.plain(raw)).then((cmd)=>termStageCommand(cmd).then(()=>aiNotice("Typed into the terminal (not run): "+(typeof liveBadgeHide==="function"?liveBadgeHide(cmd):raw)))).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not reach the terminal","error"))
 }
 if(name==="target"){
 if(!arg)return bridgeCall("ai.live_target").then((t)=>{
 if(!t||!t.name){aiNotice("No live target. Use /target <name> to pick one.");return}
-const values=Object.keys(t.values||{}).map((k)=>k+": "+t.values[k]).join("\n")
+const shown=LoyaElements.maskValues(t.values)
+const values=Object.keys(shown).map((k)=>k+": "+shown[k]).join("\n")
 aiNotice("Live target: "+t.name+(values?"\n"+values:""))
 }).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not read the live target","error"))
 return bridgeCall("ai.complete",[arg,["target"],1]).then((rows)=>{

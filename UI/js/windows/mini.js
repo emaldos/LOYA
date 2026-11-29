@@ -138,9 +138,9 @@ const tr=document.createElement("tr")
 tr.className="mini-cmd-row"
 tr.tabIndex=0
 const isFav=miniIsFav(n)
-const resolved=miniResolveCommand(n.command)
+const shown=LoyaElements.shown((n.command||"").toString().trim(),miniState.liveMap)
 const meta=miniCmdMeta(n)
-tr.innerHTML=`<td class="mini-cmd-fav"><button type="button" class="mini-fav-toggle${isFav?" active":""}" title="Toggle favorite"><i class="icon ${isFav?"icon-star-filled":"icon-star"}"></i></button></td><td class="mini-cmd-title"${meta?` title="${miniEscapeHtml(meta)}"`:""}>${miniEscapeHtml(n.title||"Untitled")}</td><td class="mini-cmd-cmd" title="${miniEscapeHtml(resolved)}">${miniEscapeHtml(miniCompactCmd(resolved))}</td><td class="mini-cmd-run"><button type="button" class="mini-run-btn" title="Run in the Terminal tab" aria-label="Run in the Terminal tab"><i class="icon icon-play"></i></button></td>`
+tr.innerHTML=`<td class="mini-cmd-fav"><button type="button" class="mini-fav-toggle${isFav?" active":""}" title="Toggle favorite"><i class="icon ${isFav?"icon-star-filled":"icon-star"}"></i></button></td><td class="mini-cmd-title"${meta?` title="${miniEscapeHtml(meta)}"`:""}>${miniEscapeHtml(n.title||"Untitled")}</td><td class="mini-cmd-cmd" title="${miniEscapeHtml(shown)}">${miniEscapeHtml(miniCompactCmd(shown))}</td><td class="mini-cmd-run"><button type="button" class="mini-run-btn" title="Run in the Terminal tab" aria-label="Run in the Terminal tab"><i class="icon icon-play"></i></button></td>`
 tr.querySelector(".mini-fav-toggle").addEventListener("click",(e)=>{e.stopPropagation();miniToggleFavorite(n)})
 tr.querySelector(".mini-run-btn").addEventListener("click",(e)=>{e.stopPropagation();miniRunCommand(n,"run")})
 tr.addEventListener("click",(e)=>miniRunCommand(n,miniRowAction(),e))
