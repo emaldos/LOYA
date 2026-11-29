@@ -48,7 +48,7 @@ const color=normHex(st.color),icon=pick(st.icon,ICONS,"")
 if(k&&(color||icon))styles[String(k).toLowerCase()]={color,icon}
 })
 const scopes=Array.isArray(p.scopes)?pickList(p.scopes,SCOPES):["name","tags"]
-return {view:pick(p.view,VIEWS,"groups"),sort:pick(p.sort,SORTS,"name"),dir:pick(p.dir,DIRS,"asc"),density:pick(p.density,DENSITIES,"comfortable"),width:clampWidth(p.width,p.width_min,p.width_max),width_min:p.width_min||WIDTH_MIN,width_max:p.width_max||WIDTH_MAX,filters:pickList(p.filters,FILTERS),scopes:scopes.length?scopes:["name"],nested:p.nested!==false,show_recent:p.show_recent!==false,group_styles:styles}
+return {view:pick(p.view,VIEWS,"groups"),sort:pick(p.sort,SORTS,"name"),dir:pick(p.dir,DIRS,"asc"),density:pick(p.density,DENSITIES,"comfortable"),width:clampWidth(p.width,p.width_min,p.width_max),width_min:p.width_min||WIDTH_MIN,width_max:p.width_max||WIDTH_MAX,filters:pickList(p.filters,FILTERS),scopes:scopes.length?scopes:["name"],nested:p.nested!==false,show_recent:p.show_recent!==false,manual:p.manual===true,group_styles:styles}
 }
 function splitTags(s){
 const out=[],seen=new Set()
@@ -177,6 +177,16 @@ if(!c&&s!=="name")c=byName(a,b)*sign
 return c*sign||x[1]-y[1]
 }).map((x)=>x[0])
 }
+function position(value){return typeof value==="number"&&isFinite(value)?value:null}
+function byPosition(a,b){
+if(a===null||b===null)return a===null&&b===null?0:a===null?1:-1
+return a-b
+}
+function manualNotes(notes){
+return notes.slice().sort((a,b)=>byPosition(position(a.position),position(b.position))||a.id-b.id)
+}
+function manualOn(prefs){return !!prefs.manual&&prefs.view==="groups"}
+function orderNotes(notes,prefs){return manualOn(prefs)?manualNotes(notes):sortNotes(notes,prefs.sort,prefs.dir)}
 // ---- groups
 function groupKey(name){
 const k=norm(name).toLowerCase()
@@ -194,12 +204,12 @@ if(v&&!seen.has(v.toLowerCase()))seen.set(v.toLowerCase(),v)
 return Array.from(seen.values()).sort(cmpText)
 }
 // Tree of groups. With nesting on, "CTF/HTB" sits under "CTF"; a parent that is not a group itself is a virtual node (real:false).
-function groupTree(names,nested){
+function groupTree(names,nested,order){
 const root={children:[],byKey:new Map()}
 const node=(key,name,label,depth,parent)=>{
 let n=root.byKey.get(key)
 if(!n){
-n={key,name,label,depth,real:false,children:[],rows:[],total:0}
+n={key,name,label,depth,parent:parent?parent.key:"",real:false,children:[],rows:[],total:0}
 root.byKey.set(key,n)
 ;(parent?parent.children:root.children).push(n)
 }
@@ -219,7 +229,8 @@ parent=node(last?name.toLowerCase():path.toLowerCase(),last?name:path,p,i,parent
 if(last)parent.real=true
 })
 })
-const sortRec=(list)=>{list.sort((a,b)=>cmpText(a.label,b.label));list.forEach((n)=>sortRec(n.children))}
+const rank=(n)=>order?position(order[n.key]):null
+const sortRec=(list)=>{list.sort((a,b)=>byPosition(rank(a),rank(b))||cmpText(a.label,b.label));list.forEach((n)=>sortRec(n.children))}
 sortRec(root.children)
 return root
 }
@@ -238,7 +249,7 @@ const words=searchWords(state.search)
 const searching=words.length>0
 const filtering=prefs.filters.length>0
 const base=filterNotes(all,prefs.filters).filter((n)=>matchNote(n,words,prefs.scopes,state.contentIds))
-const sorted=sortNotes(base,prefs.sort,prefs.dir)
+const sorted=orderNotes(base,prefs)
 const byId=new Map(sorted.map((n)=>[n.id,n]))
 const sections=[]
 const sec=(key,kind,label,rows,extra)=>Object.assign({key,kind,label,title:label,depth:0,group:null,real:false,rows,count:rows.length,children:[]},extra||{})
@@ -252,7 +263,7 @@ if(recent.length)sections.push(sec(RECENT,"recent","Recently opened",recent))
 }
 const ungrouped=sorted.filter((n)=>!norm(n.group_name))
 if(ungrouped.length)sections.push(sec(UNGROUPED,"group","Ungrouped",ungrouped,{group:""}))
-const tree=groupTree(groupNames(all,state.groups),prefs.nested)
+const tree=groupTree(groupNames(all,state.groups),prefs.nested,manualOn(prefs)?state.groupOrder||{}:null)
 sorted.forEach((n)=>{
 const g=norm(n.group_name)
 if(!g)return
@@ -260,7 +271,7 @@ const node=tree.byKey.get(g.toLowerCase())
 if(node)node.rows.push(n)
 })
 treeTotals(tree.children)
-const conv=(n)=>sec(n.key,"group",n.label,n.rows,{title:n.name,depth:n.depth,group:n.name,real:n.real,count:n.total,children:n.children.filter((c)=>c.total>0||!(searching||filtering)).map(conv)})
+const conv=(n)=>sec(n.key,"group",n.label,n.rows,{title:n.name,depth:n.depth,group:n.name,parent:n.parent,real:n.real,count:n.total,children:n.children.filter((c)=>c.total>0||!(searching||filtering)).map(conv)})
 tree.children.forEach((n)=>{if(n.total>0||!(searching||filtering))sections.push(conv(n))})
 }else if(prefs.view==="tags"){
 const byTag=new Map(),untagged=[]
@@ -305,7 +316,7 @@ function flatten(sections,collapsed,forceOpen){
 const items=[]
 const walk=(s,depth)=>{
 const closed=!forceOpen&&!!(collapsed&&collapsed[s.key])
-items.push({type:"head",key:s.key,kind:s.kind,label:s.label,title:s.title,depth,count:s.count,collapsed:closed,group:s.group,real:s.real,hasChildren:s.children.length>0,tag:s.tag})
+items.push({type:"head",key:s.key,kind:s.kind,label:s.label,title:s.title,depth,count:s.count,collapsed:closed,group:s.group,parent:s.parent||"",real:s.real,hasChildren:s.children.length>0,tag:s.tag})
 if(closed)return
 if(s.kind==="draft"){items.push({type:"draft",section:s.key,kind:s.kind,depth:depth+1,draft:s.draft});return}
 s.rows.forEach((n)=>items.push({type:"row",note:n,section:s.key,kind:s.kind,depth:depth+1}))
@@ -400,12 +411,125 @@ if(!o.length||g.length<o.length)return ""
 for(let i=0;i<o.length;i++)if(g[i].toLowerCase()!==o[i].toLowerCase())return ""
 return pathParts(newPath).concat(g.slice(o.length)).join("/")
 }
+function groupNoteIds(notes,group,prefs){
+const key=groupKey(group)
+return orderNotes((notes||[]).filter((n)=>groupKey(n.group_name)===key),prefs).map((n)=>n.id)
+}
+function orderedGroups(notes,groups,prefs,order){
+const tree=groupTree(groupNames(notes,groups),prefs.nested,manualOn(prefs)?order||{}:null)
+const out=[]
+const walk=(list)=>list.forEach((n)=>{out.push({key:n.key,name:n.name,parent:n.parent});walk(n.children)})
+walk(tree.children)
+return out
+}
+function siblingNames(list,parent){return list.filter((g)=>g.parent===parent).map((g)=>g.name)}
+function moveName(names,name,anchor,after){
+const keys=names.map((n)=>norm(n).toLowerCase())
+const moved=reorder(keys,norm(name).toLowerCase(),norm(anchor).toLowerCase(),after)
+return moved.map((k)=>names[keys.indexOf(k)])
+}
+function insideGroup(key,root,nested){return key===root||(!!nested&&key.indexOf(root+"/")===0)}
+function subtreeEnd(items,i){
+let j=i+1
+while(j<items.length&&items[j].depth>items[i].depth)j++
+return j
+}
+function headIndex(items,i){
+if(items[i].type==="head")return i
+for(let j=i;j>=0;j--)if(items[j].type==="head"&&items[j].key===items[i].section)return j
+return -1
+}
+function dragOf(it,view){
+if(!it)return null
+if(it.type==="row")return {type:"note",note:it.note,title:it.note.note_name}
+if(it.type==="head"&&it.kind==="group"&&it.group&&view==="groups")return {type:"group",key:it.key,group:it.group,parent:it.parent,title:it.title}
+return null
+}
+function dropNote(items,i,fraction,drag,opts){
+const it=items[i],note=drag.note
+if(!it)return null
+if(it.kind==="pinned"){
+if(it.type==="row"&&note.pinned)return it.note.id===note.id?null:{type:"reorder",toId:it.note.id,after:fraction>0.5,index:i}
+return note.pinned?null:{type:"pin"}
+}
+if(it.kind!=="group"||opts.view!=="groups")return null
+const head=headIndex(items,i)
+if(head<0)return null
+const group=items[head].group||"",same=groupKey(group)===groupKey(note.group_name)
+if(it.type==="row"&&(same||opts.manual))return it.note.id===note.id?null:{type:"place",group,same,anchor:it.note.id,after:fraction>0.5,index:i}
+return same?null:{type:"move",group,head,row:it.type==="head"?-1:i}
+}
+function placeBeside(items,head,after){
+return {type:"groupPlace",anchor:items[head].key,group:items[head].group,parent:items[head].parent,after,head}
+}
+function dropGroup(items,i,fraction,drag,opts){
+if(opts.view!=="groups")return null
+const isGroup=(it)=>it.type==="head"&&it.kind==="group"&&!!it.group
+if(i>=items.length){
+for(let j=items.length-1;j>=0;j--)if(isGroup(items[j])&&items[j].depth===0)return items[j].key===drag.key?null:placeBeside(items,j,true)
+return null
+}
+const it=items[i]
+if(isGroup(it)){
+if(insideGroup(it.key,drag.key,opts.nested))return null
+const open=!it.collapsed&&subtreeEnd(items,i)>i+1
+if(!opts.nested)return opts.edges?null:placeBeside(items,i,!open&&fraction>0.5)
+if(!opts.edges&&fraction<0.25)return placeBeside(items,i,false)
+if(!opts.edges&&fraction>0.75&&!open)return placeBeside(items,i,true)
+return it.key===drag.parent?null:{type:"groupInto",group:it.group,head:i}
+}
+if(it.kind!=="group")return null
+let j=headIndex(items,i)
+while(j>=0&&isGroup(items[j])){
+const head=items[j]
+if(head.key===drag.key)return null
+if(head.parent===drag.parent)return placeBeside(items,j,true)
+const parent=head.parent
+do j--
+while(j>=0&&!(items[j].type==="head"&&items[j].key===parent))
+}
+return null
+}
+function dropTarget(items,i,fraction,drag,opts){
+if(!drag||i<0)return null
+return drag.type==="group"?dropGroup(items,i,fraction,drag,opts):dropNote(items,i,fraction,drag,opts)
+}
+function dropLine(items,lay,target){
+if(target.type==="groupPlace"){
+const item=items[target.head]
+if(!target.after)return {y:lay.tops[target.head],depth:item.depth}
+const end=subtreeEnd(items,target.head)
+return {y:end<items.length?lay.tops[end]-(items[end].type==="head"&&items[end].depth===0?3:0):lay.total,depth:item.depth}
+}
+if(target.type==="reorder"||target.type==="place")return {y:lay.tops[target.index]+(target.after?itemHeight(items[target.index],lay.heights):0),depth:items[target.index].depth}
+return null
+}
+function itemAt(items,lay,y){
+if(y<0||!items.length)return {index:-1,fraction:0}
+if(y>=lay.total)return {index:items.length,fraction:0}
+const index=windowRange(lay.tops,lay.total,y,0,0).start
+return {index,fraction:Math.max(0,Math.min(1,(y-lay.tops[index])/itemHeight(items[index],lay.heights)))}
+}
+function nudge(items,i,delta){
+const it=items[i]
+if(!it||it.kind==="draft")return null
+if(it.type==="row"){
+const next=items[i+delta]
+if(it.kind!=="group"||!next||next.type!=="row"||next.section!==it.section)return null
+return {type:"place",group:it.note.group_name||"",same:true,anchor:next.note.id,after:delta>0}
+}
+if(it.type!=="head"||it.kind!=="group"||!it.group)return null
+const peers=[]
+items.forEach((x,j)=>{if(x.type==="head"&&x.kind==="group"&&x.group&&x.parent===it.parent)peers.push(j)})
+const at=peers.indexOf(i)+delta
+return at<0||at>=peers.length?null:placeBeside(items,peers[at],delta>0)
+}
 function countLabel(model){
 const n=model.matched,t=model.total
 if(model.searching)return n+(n===1?" match":" matches")
 if(model.filtering)return n+" of "+t
 return t+(t===1?" note":" notes")
 }
-return {VIEWS,SORTS,DIRS,DENSITIES,FILTERS,SCOPES,SEVERITIES,ICONS,COLORS,UNGROUPED,PINNED,RECENT,HEIGHTS,BUCKETS,cmpText,norm,normHex,clampWidth,normPrefs,splitTags,sevRank,sevLabel,relTime,relTimeLong,dayBucket,searchWords,matchNote,matchRanges,highlight,noteHas,filterNotes,filterCounts,sortNotes,groupKey,pathParts,groupNames,groupTree,buildSections,flatten,layout,itemHeight,windowRange,rowIndex,sectionPath,sectionKeys,firstStop,reorder,moveBy,renamedPath,countLabel}
+return {VIEWS,SORTS,DIRS,DENSITIES,FILTERS,SCOPES,SEVERITIES,ICONS,COLORS,UNGROUPED,PINNED,RECENT,HEIGHTS,BUCKETS,cmpText,norm,normHex,clampWidth,normPrefs,splitTags,sevRank,sevLabel,relTime,relTimeLong,dayBucket,searchWords,matchNote,matchRanges,highlight,noteHas,filterNotes,filterCounts,sortNotes,groupKey,pathParts,groupNames,groupTree,buildSections,flatten,layout,itemHeight,windowRange,rowIndex,sectionPath,sectionKeys,firstStop,reorder,moveBy,renamedPath,countLabel,manualNotes,manualOn,groupNoteIds,orderedGroups,siblingNames,moveName,subtreeEnd,dragOf,dropTarget,dropLine,itemAt,nudge}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=NotesSidebar

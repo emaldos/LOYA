@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-105 registered sources: 18 eligible, 20 review, 67 excluded.
+107 registered sources: 18 eligible, 20 review, 69 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -40,6 +40,8 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:Notes` | eligible | Notes are the user's own cybersecurity knowledge. Text is sanitized for secrets, credential callouts and target values before preview. | note | user-content |  |
 | `db:NotesHistory` | review | Older note revisions can hold text the user later removed on purpose, so they need explicit selection and review. | note_revision | user-content |  |
 | `db:NoteTargets` | eligible | Explicit note to target links. Only the pseudonymous relationship is exported, never the target itself. |  | user-content | pseudonymized: profile_id, target_id; read with db:Notes; relationships only |
+| `db:NoteOrder` | excluded | The order the user gave the notes of a group: interface state. |  |  |  |
+| `db:NoteGroupOrder` | excluded | The order the user gave the note groups: interface state. |  |  |  |
 | `db:Commands` | eligible | Commands kept inside notes, with their {Element} placeholders. Values typed into a command line are sanitized. | command | user-content |  |
 | `db:CommandsNotes` | eligible | The command library: generic tool syntax with placeholders. | command | user-content |  |
 | `db:CommandsHistory` | review | Older command revisions, only on explicit selection. | command_revision | user-content |  |

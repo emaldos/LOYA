@@ -58,8 +58,8 @@ class MigrationTests(IsolatedCase):
             self.assertEqual(registry.EXCLUDED,registry.decision("db:"+table).classification)
         recorded=[row[0] for row in connection.execute("SELECT version FROM SchemaMigrations")]
         for step in S37_TABLES:self.assertEqual(1,recorded.count(step),step)
-        self.assertEqual(30,connection.execute("PRAGMA user_version").fetchone()[0])
-    def test_schema_version_stays_at_30(self):self.assertEqual(30,common_db.DB_SCHEMA_VERSION)
+        self.assertEqual(common_db.DB_SCHEMA_VERSION,connection.execute("PRAGMA user_version").fetchone()[0])
+    def test_schema_version_is_past_the_archive_step(self):self.assertGreaterEqual(common_db.DB_SCHEMA_VERSION,31)
     def test_fresh_database(self):
         with common_db.connection() as connection:
             self.check_tables(connection)

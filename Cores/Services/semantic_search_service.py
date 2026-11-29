@@ -119,6 +119,14 @@ def index_note(note_id,title,text):
 def remove_note(note_id):
     try:_index_doc("note",note_id,"","")
     except Exception:pass
+def remove_notes(note_ids):
+    try:
+        with _lock:
+            idx=_load_index()
+            gone=[key for key in (f"note:{note_id}" for note_id in note_ids or []) if key in idx["docs"]]
+            for key in gone:idx["docs"].pop(key,None)
+            if gone:_write_json(_index_path(),idx)
+    except Exception:pass
 def index_command(cmd_id,title,text):
     try:_index_doc("command",cmd_id,title,text)
     except Exception:pass

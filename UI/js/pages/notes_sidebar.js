@@ -1,7 +1,7 @@
 // Notes sidebar (DOM side). Pure logic lives in notes_sidebar_core.js (NotesSidebar). notes.js keeps the note actions (open, move, pin,
 // delete, group manager) and calls notesSbInit() once the markup exists, notesSbSetData() after each refresh and notesSbRender() to redraw.
 // The list is virtual: only the rows in view are in the DOM, so 500+ notes scroll and filter without rebuilding the whole list.
-const notesSb={data:{groups:[],pinned:[],recent:[],targets:[]},prefs:NotesSidebar.normPrefs({}),model:null,items:[],lay:{tops:[],total:0,heights:NotesSidebar.HEIGHTS.comfortable},els:new Map(),cursor:"",hits:new Map(),hitsQuery:"",hitsTimer:null,hitsSeq:0,hitsPending:false,session:{},renaming:null,drag:null,raf:0,loaded:false,stickyKey:"",lastRenderMs:0}
+const notesSb={data:{groups:[],pinned:[],recent:[],targets:[],groupOrder:{}},prefs:NotesSidebar.normPrefs({}),model:null,items:[],lay:{tops:[],total:0,heights:NotesSidebar.HEIGHTS.comfortable},els:new Map(),cursor:"",hits:new Map(),hitsQuery:"",hitsTimer:null,hitsSeq:0,hitsPending:false,session:{},renaming:null,drag:null,raf:0,loaded:false,stickyKey:"",lastRenderMs:0}
 function notesSbList(){return document.getElementById("notesGroups")}
 function notesSbItemKey(it){
 if(it.type==="head")return "h:"+it.key
@@ -15,7 +15,7 @@ function notesSbQuery(){return (notesState.search||"").trim()}
 // ---- data
 function notesSbSetData(payload){
 const d=payload||{}
-notesSb.data={groups:d.groups||[],pinned:d.pinned||[],recent:d.recent||[],targets:d.targets||[]}
+notesSb.data={groups:d.groups||[],pinned:d.pinned||[],recent:d.recent||[],targets:d.targets||[],groupOrder:d.group_order||{}}
 notesSb.prefs=NotesSidebar.normPrefs(d.prefs||notesSb.prefs)
 notesSb.loaded=true
 notesState.notes=d.notes||[]
@@ -55,11 +55,12 @@ const on=p.scopes.indexOf(b.dataset.scope)>=0
 b.classList.toggle("active",on)
 b.setAttribute("aria-pressed",on?"true":"false")
 })
-const labels={name:"Name",edited:"Edited",created:"Created"}
-document.getElementById("notesSbSortLabel").textContent=labels[p.sort]
+const labels={name:p.dir==="desc"?"Z-A":"A-Z",edited:"Edited",created:"Created"}
+const manual=NotesSidebar.manualOn(p)
+document.getElementById("notesSbSortLabel").textContent=manual?"Manual":labels[p.sort]
 const sortBtn=document.getElementById("notesSbSort")
-sortBtn.querySelector(".icon").className="icon icon-arrow-"+(p.dir==="desc"?"down":"up")
-sortBtn.title="Sort: "+labels[p.sort]+(p.dir==="desc"?", descending":", ascending")
+sortBtn.querySelector(".icon").className="icon icon-"+(manual?"grip":p.dir==="desc"?"arrow-down":"arrow-up")
+sortBtn.title=manual?"Sort: Manual order":"Sort: "+labels[p.sort]+(p.dir==="desc"?", descending":", ascending")
 const handle=document.getElementById("notesSbResize")
 handle.setAttribute("aria-valuenow",String(p.width))
 handle.setAttribute("aria-valuemin",String(p.width_min))
@@ -69,7 +70,7 @@ handle.setAttribute("aria-valuemax",String(p.width_max))
 function notesSbCompute(){
 const q=notesSbQuery()
 const useHits=notesSbContentOn()&&q&&notesSb.hitsQuery===q
-const model=NotesSidebar.buildSections({notes:notesState.notes,groups:notesSb.data.groups,pinned:notesSb.data.pinned,recent:notesSb.data.recent,targets:notesSb.data.targets,prefs:notesSb.prefs,search:q,contentIds:useHits?new Set(notesSb.hits.keys()):null,draft:notesState.draft,now:Date.now()})
+const model=NotesSidebar.buildSections({notes:notesState.notes,groups:notesSb.data.groups,pinned:notesSb.data.pinned,recent:notesSb.data.recent,targets:notesSb.data.targets,groupOrder:notesSb.data.groupOrder,prefs:notesSb.prefs,search:q,contentIds:useHits?new Set(notesSb.hits.keys()):null,draft:notesState.draft,now:Date.now()})
 notesSb.model=model
 notesSb.items=NotesSidebar.flatten(model.sections,notesSbCollapsedMap(),model.searching)
 notesSb.lay=NotesSidebar.layout(notesSb.items,notesSb.prefs.density)
@@ -80,6 +81,7 @@ if(!list||!notesSb.loaded)return
 const t0=performance.now()
 const o=opts||{}
 if(notesSb.renaming&&!o.keepRename)notesSb.renaming=null
+notesSbEndDrag()
 notesSbCompute()
 let canvas=list.querySelector(".notes-sb-canvas")
 if(!canvas){
@@ -223,7 +225,6 @@ el.innerHTML=notesSbHeadHtml(it)
 const n=it.note
 el.className="notes-row"+(n.id===notesState.selectedId?" active":"")
 el.setAttribute("aria-selected",n.id===notesState.selectedId?"true":"false")
-el.draggable=true
 el.dataset.id=String(n.id)
 el.innerHTML=notesSbRowHtml(it)
 }else if(it.type==="draft"){
@@ -386,7 +387,11 @@ else if(it.type==="row")notesOpen(it.note.id)
 else if(it.type==="draft")notesApplyDraft(it.draft,false)
 }
 function notesSbListKeydown(e){
-if(e.target!==notesSbList()||e.ctrlKey||e.metaKey||e.altKey)return
+if(e.target!==notesSbList()||e.ctrlKey||e.metaKey)return
+if(e.altKey){
+if(!e.shiftKey&&(e.key==="ArrowUp"||e.key==="ArrowDown")){e.preventDefault();notesSbNudge(e.key==="ArrowDown"?1:-1)}
+return
+}
 const items=notesSb.items
 const i=notesSbCursorIndex()
 const it=i>=0?items[i]:null
@@ -518,20 +523,24 @@ openContextMenu(items,r.left,r.bottom+4)
 }
 function notesSbOpenSortMenu(btn){
 const p=notesSb.prefs
+const manual=NotesSidebar.manualOn(p)
 const set=(sort)=>{
-if(sort!==p.sort){
+if(manual)notesSbSetPref("manual",false)
+if(sort!==p.sort||(manual&&sort==="name"&&p.dir!=="asc")){
 notesSbSetPref("sort",sort)
 notesSbSetPref("dir",sort==="name"?"asc":"desc")
 }
 }
 notesSbMenuAt(btn,[
-{label:notesSbCheck(p.sort==="name","Name"),fn:()=>set("name")},
-{label:notesSbCheck(p.sort==="edited","Last edited"),fn:()=>set("edited")},
-{label:notesSbCheck(p.sort==="created","Created"),fn:()=>set("created")},
+{label:notesSbCheck(manual,"Manual order"),disabled:p.view!=="groups",fn:()=>{if(!manual)notesSbQueue(()=>notesSbStartManual().then(notesRefreshLists))}},
+{label:notesSbCheck(!manual&&p.sort==="name","A-Z"),fn:()=>set("name")},
+{label:notesSbCheck(!manual&&p.sort==="edited","Last edited"),fn:()=>set("edited")},
+{label:notesSbCheck(!manual&&p.sort==="created","Created"),fn:()=>set("created")}
+].concat(manual?[]:[
 {sep:true},
 {label:notesSbCheck(p.dir==="asc",p.sort==="name"?"A to Z":"Oldest first"),fn:()=>notesSbSetPref("dir","asc")},
 {label:notesSbCheck(p.dir==="desc",p.sort==="name"?"Z to A":"Newest first"),fn:()=>notesSbSetPref("dir","desc")}
-])
+]))
 }
 function notesSbOpenOptionsMenu(btn){
 const p=notesSb.prefs
@@ -555,7 +564,7 @@ notesSb.data.pinned=NotesSidebar.moveBy(notesSb.data.pinned,note.id,delta)
 notesSbRender({keepScroll:true})
 bridgeCall("notes.reorder_pinned",[notesSb.data.pinned]).catch((err)=>showToast(err&&err.message?err.message:"Reorder failed","error"))
 }
-function notesSbOpenNoteMenu(note,x,y){
+function notesSbOpenNoteMenu(note,x,y,it){
 const pinned=notesSb.data.pinned
 const at=pinned.indexOf(note.id)
 const items=[
@@ -567,6 +576,7 @@ if(at>=0&&pinned.length>1){
 items.push({label:"Move Up in Pinned",icon:"arrow-up",disabled:at===0,fn:()=>notesSbMovePinned(note,-1)})
 items.push({label:"Move Down in Pinned",icon:"arrow-down",disabled:at===pinned.length-1,fn:()=>notesSbMovePinned(note,1)})
 }
+if(it&&it.kind==="group")notesSbMoveItems(it).forEach((x)=>items.push(x))
 items.push({sep:true},
 {label:"Move to Group...",icon:"folder",fn:()=>notesPickGroup(note.group_name,"Move Note",(g)=>notesMoveNote(note,g))},
 {label:"Remove from Group",icon:"close",disabled:!note.group_name,fn:()=>notesMoveNote(note,"")},
@@ -574,6 +584,7 @@ items.push({sep:true},
 archMenuItem("notes",{id:note.id,title:note.note_name,archived:!!note.archived},()=>notesAfterArchive(note.id)),
 {label:"Delete",icon:"close",danger:true,fn:(e)=>notesDeleteNote(note,!!(e&&e.shiftKey))})
 openContextMenu(items,x,y)
+notesSbFitMenu()
 }
 function notesSbNewNoteInGroup(group){
 notesOpenNewNote()
@@ -622,14 +633,23 @@ const items=[
 {label:"Rename Group",icon:"edit",disabled:!named,fn:()=>notesSbStartRename(it)},
 {label:"Colour and Icon...",icon:"color",fn:()=>notesSbOpenStylePopover(it,anchorEl||notesSb.els.get("h:"+it.key)||notesSbList())},
 {sep:true}
-].concat(all,[
+].concat(notesSbMoveItems(it),[{sep:true}],all,[
 {sep:true},
-{label:"Delete Empty Group",icon:"trash",danger:true,disabled:!named||!it.real||it.count>0||it.hasChildren,fn:()=>notesDeleteGroup({group_name:it.group,label:it.group})}
+{label:"Delete Group",icon:"trash",danger:true,disabled:!named||!it.real,fn:()=>notesDeleteGroup({group_name:it.group,label:it.group})}
 ])
 openContextMenu(items,x,y)
+notesSbFitMenu()
+}
+function notesSbFitMenu(){
+const menu=document.getElementById("appContextMenu")
+if(!menu)return
+menu.style.maxHeight=window.innerHeight-16+"px"
+menu.style.overflowY="auto"
+const box=menu.getBoundingClientRect()
+if(box.bottom>window.innerHeight-8)menu.style.top=Math.max(8,Math.round(window.innerHeight-8-box.height))+"px"
 }
 function notesSbOpenMenu(it,x,y,anchorEl){
-if(it.type==="row")notesSbOpenNoteMenu(it.note,x,y)
+if(it.type==="row")notesSbOpenNoteMenu(it.note,x,y,it)
 else if(it.type==="head")notesSbOpenHeadMenu(it,x,y,anchorEl)
 else if(it.type==="draft")notesSbOpenHeadMenu({kind:"draft",draft:it.draft},x,y)
 }
@@ -726,6 +746,7 @@ const it=notesSb.items[Number(el.dataset.i)]
 return it?{it,el}:null
 }
 function notesSbOnClick(e){
+if(notesSb.dragEnded&&Date.now()-notesSb.dragEnded<80){notesSb.dragEnded=0;return}
 const hit=notesSbItemFromEvent(e)
 if(!hit){
 const b=e.target.closest("[data-empty]")
@@ -744,7 +765,7 @@ const r=act.getBoundingClientRect()
 if(it.type==="row"){
 if(act.dataset.act==="pin")notesTogglePinned(it.note)
 else if(act.dataset.act==="edit")notesOpenEditNote(it.note.id)
-else notesSbOpenNoteMenu(it.note,r.left,r.bottom+4)
+else notesSbOpenNoteMenu(it.note,r.left,r.bottom+4,it)
 }else if(it.type==="head"){
 if(act.dataset.act==="add")notesSbNewNoteInGroup(it.group||"")
 else notesSbOpenHeadMenu(it,r.left,r.bottom+4,hit.el)
@@ -782,77 +803,222 @@ openContextMenu([
 {label:"Collapse all",icon:"shrink",fn:()=>notesSbSetAllCollapsed(true)}
 ],x,y)
 }
-// ---- drag and drop: a note onto a group moves it, onto Pinned pins it, and pinned notes reorder among themselves.
-function notesSbDropTarget(e){
-const d=notesSb.drag
-const hit=notesSbItemFromEvent(e)
-if(!d||!hit||hit.el.id==="notesSbSticky"&&hit.it.kind!=="group"&&hit.it.kind!=="pinned")return null
-const it=hit.it
-const kind=it.kind
-if(kind==="pinned"){
-if(it.type==="row"&&d.note.pinned){
-if(it.note.id===d.note.id)return null
-const r=hit.el.getBoundingClientRect()
-return {type:"reorder",el:hit.el,toId:it.note.id,after:e.clientY>r.top+r.height/2}
+function notesSbFail(err,fallback){
+showToast(err&&err.message?err.message:fallback,"error")
+return notesRefreshLists()
 }
-if(d.note.pinned)return null
-return {type:"pin",el:notesSb.els.get("h:"+NotesSidebar.PINNED)||hit.el}
+function notesSbQueue(job){
+notesSb.queue=(notesSb.queue||Promise.resolve()).then(job).catch((err)=>notesSbFail(err,"Could not change the order")).catch(()=>{})
+return notesSb.queue
 }
-if(kind!=="group"||notesSb.prefs.view!=="groups")return null
-let head=it
-if(it.type!=="head"){
-head=null
-for(let i=Number(hit.el.dataset.i);i>=0;i--){const x=notesSb.items[i];if(x.type==="head"&&x.key===it.section){head=x;break}}
-if(!head)return null
+function notesSbGroupList(){return NotesSidebar.orderedGroups(notesState.notes,notesSb.data.groups,notesSb.prefs,notesSb.data.groupOrder)}
+function notesSbStartManual(){
+const ids=NotesSidebar.sortNotes(notesState.notes,notesSb.prefs.sort,notesSb.prefs.dir).map((n)=>n.id)
+return bridgeCall("notes.start_manual_order",[ids,notesSbGroupList().map((g)=>g.name)]).then((prefs)=>{
+notesSb.prefs=NotesSidebar.normPrefs(prefs||Object.assign({},notesSb.prefs,{manual:true}))
+notesSbApplyPrefs()
+})
 }
-const group=head.group||""
-if(group.toLowerCase()===(d.note.group_name||"").toLowerCase())return null
-return {type:"move",el:hit.el.id==="notesSbSticky"?hit.el:(notesSb.els.get("h:"+head.key)||hit.el),group,rowEl:it.type!=="head"?hit.el:null}
+function notesSbShowOrder(){
+notesSbRender({keepScroll:true})
+const i=notesSbCursorIndex()
+if(i>=0)notesSbScrollToIndex(i,false)
 }
-function notesSbClearDropMarks(){
-notesSbList().parentElement.querySelectorAll(".drop,.drop-before,.drop-after,.drop-in").forEach((el)=>el.classList.remove("drop","drop-before","drop-after","drop-in"))
+function notesSbNowManual(){
+return notesRefreshLists().then(()=>{notesSbShowOrder();showToast("Switched to manual order")})
 }
-function notesSbOnDragStart(e){
-const hit=notesSbItemFromEvent(e)
-if(!hit||hit.it.type!=="row"||notesSb.renaming){e.preventDefault();return}
-notesSb.drag={note:hit.it.note,el:hit.el}
-try{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",hit.it.note.note_name||"")}catch(err){}
-hit.el.classList.add("dragging")
-notesSbList().classList.add("dragging")
+function notesSbPlaceNote(note,t){
+if(!t.same){
+return bridgeCall("notes.move_note",[note.id,t.group]).then(()=>bridgeCall("notes.place_note",[note.id,t.anchor,t.after])).then(()=>notesAfterGroupChange(t.group?`Moved note to ${t.group}`:"Removed note from group"))
 }
-function notesSbOnDragOver(e){
-if(!notesSb.drag)return
-const list=notesSbList()
-const box=list.getBoundingClientRect()
-if(e.clientY<box.top+26)list.scrollTop-=12
-else if(e.clientY>box.bottom-26)list.scrollTop+=12
-const t=notesSbDropTarget(e)
-notesSbClearDropMarks()
-if(!t)return
-e.preventDefault()
-try{e.dataTransfer.dropEffect="move"}catch(err){}
-if(t.type==="reorder")t.el.classList.add(t.after?"drop-after":"drop-before")
-else{t.el.classList.add("drop");if(t.rowEl)t.rowEl.classList.add("drop-in")}
+const ids=NotesSidebar.groupNoteIds(notesState.notes,note.group_name,notesSb.prefs)
+const next=NotesSidebar.reorder(ids,note.id,t.anchor,t.after)
+if(next.join()===ids.join())return Promise.resolve()
+if(!NotesSidebar.manualOn(notesSb.prefs))return notesSbStartManual().then(()=>bridgeCall("notes.reorder_notes",[note.group_name||"",next])).then(notesSbNowManual)
+return bridgeCall("notes.place_note",[note.id,t.anchor,t.after]).then((changed)=>{
+const map=changed||{}
+notesState.notes.forEach((n)=>{if(map[n.id]!==undefined)n.position=map[n.id]})
+notesSbShowOrder()
+})
 }
-function notesSbOnDrop(e){
-const d=notesSb.drag
-const t=notesSbDropTarget(e)
-notesSbEndDrag()
-if(!d||!t)return
-e.preventDefault()
-if(t.type==="reorder"){
-notesSb.data.pinned=NotesSidebar.reorder(notesSb.data.pinned,d.note.id,t.toId,t.after)
+function notesSbMoveGroup(drag,parent,anchor,after){
+return bridgeCall("notes.move_group",[drag.group,parent,anchor||"",!!after]).then((res)=>{
+const name=res&&res.group?res.group:drag.group
+notesSb.cursor="h:"+name.toLowerCase()
+return notesAfterGroupChange(parent?`Moved group to ${name}`:`Moved ${name} to the top level`)
+})
+}
+function notesSbPlaceGroup(drag,t){
+const nested=notesSb.prefs.nested,manual=NotesSidebar.manualOn(notesSb.prefs)
+const names=NotesSidebar.siblingNames(notesSbGroupList(),t.parent)
+if(t.parent!==drag.parent){
+const ready=manual?Promise.resolve():notesSbStartManual().then(()=>bridgeCall("notes.reorder_groups",[t.parent,names,nested]))
+return ready.then(()=>notesSbMoveGroup(drag,t.parent,t.group,t.after))
+}
+const next=NotesSidebar.moveName(names,drag.group,t.group,t.after)
+if(next.join("\n")===names.join("\n"))return Promise.resolve()
+if(!manual)return notesSbStartManual().then(()=>bridgeCall("notes.reorder_groups",[t.parent,next,nested])).then(notesSbNowManual)
+return bridgeCall("notes.place_group",[drag.group,t.group,t.after,nested]).then((order)=>{
+notesSb.data.groupOrder=order||notesSb.data.groupOrder
+notesSbShowOrder()
+})
+}
+function notesSbApplyDrop(drag,t){
+if(t.type==="place")notesSbQueue(()=>notesSbPlaceNote(drag.note,t))
+else if(t.type==="groupPlace")notesSbQueue(()=>notesSbPlaceGroup(drag,t))
+else if(t.type==="groupInto")notesSbQueue(()=>notesSbMoveGroup(drag,t.group))
+else if(t.type==="move")notesMoveNote(drag.note,t.group)
+else if(t.type==="pin")notesTogglePinned(drag.note)
+else if(t.type==="reorder"){
+notesSb.data.pinned=NotesSidebar.reorder(notesSb.data.pinned,drag.note.id,t.toId,t.after)
 notesSbRender({keepScroll:true})
 bridgeCall("notes.reorder_pinned",[notesSb.data.pinned]).catch((err)=>showToast(err&&err.message?err.message:"Reorder failed","error"))
-}else if(t.type==="pin")notesTogglePinned(d.note)
-else notesMoveNote(d.note,t.group)
+}
+}
+function notesSbNudge(delta,key){
+return notesSbQueue(()=>{
+if(key)notesSb.cursor=key
+const i=notesSbCursorIndex(),it=notesSb.items[i]
+if(!it)return
+if(it.type==="row"&&it.kind==="pinned"){notesSbMovePinned(it.note,delta);return}
+const t=NotesSidebar.nudge(notesSb.items,i,delta)
+if(!t)return
+return t.type==="place"?notesSbPlaceNote(it.note,t):notesSbPlaceGroup(NotesSidebar.dragOf(it,"groups"),t)
+})
+}
+function notesSbMoveItems(it){
+const key=notesSbItemKey(it),i=notesSb.items.findIndex((x)=>notesSbItemKey(x)===key)
+return [{label:"Move Up",icon:"arrow-up",disabled:!NotesSidebar.nudge(notesSb.items,i,-1),fn:()=>notesSbNudge(-1,key)},{label:"Move Down",icon:"arrow-down",disabled:!NotesSidebar.nudge(notesSb.items,i,1),fn:()=>notesSbNudge(1,key)}]
+}
+// ---- drag with pointer events (HTML5 drag and drop is unreliable in WebKitGTK): a note onto a group moves it, onto Pinned pins it, pinned notes, notes and groups reorder among themselves.
+function notesSbDropTarget(x,y){
+const d=notesSb.drag,list=notesSbList(),box=list.getBoundingClientRect()
+if(!d||x<box.left||x>box.right||y<box.top||y>box.bottom)return null
+const sticky=document.getElementById("notesSbSticky")
+const opts={view:notesSb.prefs.view,manual:NotesSidebar.manualOn(notesSb.prefs),nested:notesSb.prefs.nested}
+if(!sticky.classList.contains("hidden")&&y<sticky.getBoundingClientRect().bottom)return NotesSidebar.dropTarget(notesSb.items,Number(sticky.dataset.i),0.5,d.what,Object.assign(opts,{edges:true}))
+const hit=NotesSidebar.itemAt(notesSb.items,notesSb.lay,y-box.top+list.scrollTop)
+return NotesSidebar.dropTarget(notesSb.items,hit.index,hit.fraction,d.what,opts)
+}
+function notesSbClearDropMarks(){
+notesSbList().parentElement.querySelectorAll(".drop,.drop-in").forEach((el)=>el.classList.remove("drop","drop-in"))
+const line=notesSb.drag&&notesSb.drag.line
+if(line)line.classList.add("hidden")
+}
+function notesSbMarkDrop(t){
+notesSbClearDropMarks()
+const d=notesSb.drag
+d.target=t
+d.ghost.classList.toggle("no-drop",!t)
+if(!t)return
+const line=NotesSidebar.dropLine(notesSb.items,notesSb.lay,t)
+if(line){
+const list=notesSbList()
+d.line.classList.remove("hidden")
+d.line.style.top=Math.max(list.scrollTop+1,Math.min(line.y,list.scrollTop+list.clientHeight-2))+"px"
+d.line.style.setProperty("--d",String(line.depth))
+return
+}
+const sticky=document.getElementById("notesSbSticky")
+const index=t.type==="pin"?notesSb.items.findIndex((x)=>x.type==="head"&&x.kind==="pinned"):t.head
+const head=index>=0&&notesSb.els.get(notesSbItemKey(notesSb.items[index]))
+if(head)head.classList.add("drop")
+if(!sticky.classList.contains("hidden")&&Number(sticky.dataset.i)===index)sticky.classList.add("drop")
+const row=t.row>=0&&notesSb.els.get(notesSbItemKey(notesSb.items[t.row]))
+if(row)row.classList.add("drop-in")
+}
+function notesSbDragStart(what,el,x,y){
+const list=notesSbList()
+const line=document.createElement("div")
+line.className="notes-sb-dropline hidden"
+list.querySelector(".notes-sb-canvas").appendChild(line)
+const ghost=document.createElement("div")
+ghost.className="notes-sb-ghost glass-panel"
+ghost.setAttribute("aria-hidden","true")
+ghost.textContent=what.title||""
+document.body.appendChild(ghost)
+notesSb.drag={what,el,line,ghost,x,y,target:null,frame:0}
+el.classList.add("dragging")
+list.classList.add("dragging")
+const tick=()=>{
+const d=notesSb.drag
+if(!d)return
+const box=list.getBoundingClientRect(),before=list.scrollTop
+if(d.x>=box.left&&d.x<=box.right){
+if(d.y<box.top+26)list.scrollTop-=8
+else if(d.y>box.bottom-26)list.scrollTop+=8
+}
+if(list.scrollTop!==before){notesSbWindow();notesSbMarkDrop(notesSbDropTarget(d.x,d.y))}
+d.frame=requestAnimationFrame(tick)
+}
+notesSb.drag.frame=requestAnimationFrame(tick)
+}
+function notesSbDragMove(x,y){
+const d=notesSb.drag
+d.x=x;d.y=y
+d.ghost.style.left=x+12+"px"
+d.ghost.style.top=y+10+"px"
+notesSbMarkDrop(notesSbDropTarget(x,y))
+}
+function notesSbOnPointerDown(e){
+if(e.button!==0||e.pointerType==="touch"||notesSb.renaming||notesSb.drag||e.target.closest("[data-act],input"))return
+const hit=notesSbItemFromEvent(e)
+const what=hit&&NotesSidebar.dragOf(hit.it,notesSb.prefs.view)
+if(!what)return
+const startX=e.clientX,startY=e.clientY
+let started=false
+const stop=()=>{
+window.removeEventListener("pointermove",move,true)
+window.removeEventListener("pointerup",up,true)
+window.removeEventListener("pointercancel",cancel,true)
+window.removeEventListener("blur",cancel)
+document.removeEventListener("keydown",key,true)
+}
+const cancel=()=>{stop();notesSbEndDrag()}
+const move=(ev)=>{
+if(ev.pointerId!==e.pointerId)return
+if(ev.buttons===0||(started&&!notesSb.drag)){cancel();return}
+if(!started){
+if(Math.abs(ev.clientX-startX)+Math.abs(ev.clientY-startY)<6)return
+started=true
+const el=notesSb.els.get(notesSbItemKey(hit.it))||hit.el
+notesSbDragStart(what,el,ev.clientX,ev.clientY)
+}
+ev.preventDefault()
+notesSbDragMove(ev.clientX,ev.clientY)
+}
+const up=(ev)=>{
+if(ev.pointerId!==e.pointerId)return
+stop()
+if(!started||!notesSb.drag)return
+const t=notesSbDropTarget(ev.clientX,ev.clientY)
+notesSbEndDrag()
+if(t)notesSbApplyDrop(what,t)
+}
+const key=(ev)=>{
+if(ev.key!=="Escape"||!notesSb.drag)return
+ev.preventDefault()
+ev.stopPropagation()
+cancel()
+window.addEventListener("pointerup",()=>{notesSb.dragEnded=Date.now()},{capture:true,once:true})
+}
+window.addEventListener("pointermove",move,true)
+window.addEventListener("pointerup",up,true)
+window.addEventListener("pointercancel",cancel,true)
+window.addEventListener("blur",cancel)
+document.addEventListener("keydown",key,true)
 }
 function notesSbEndDrag(){
-if(!notesSb.drag)return
-if(notesSb.drag.el)notesSb.drag.el.classList.remove("dragging")
-notesSb.drag=null
-notesSbList().classList.remove("dragging")
+const d=notesSb.drag
+if(!d)return
+cancelAnimationFrame(d.frame)
 notesSbClearDropMarks()
+if(d.el)d.el.classList.remove("dragging")
+d.line.remove()
+d.ghost.remove()
+notesSb.drag=null
+notesSb.dragEnded=Date.now()
+notesSbList().classList.remove("dragging")
 notesSbWindow()
 }
 // ---- init
@@ -906,11 +1072,8 @@ list.addEventListener("dblclick",notesSbOnDblClick)
 wrap.addEventListener("contextmenu",notesSbOnContextMenu)
 list.addEventListener("keydown",notesSbListKeydown)
 list.addEventListener("focus",()=>{if(!notesSb.cursor&&notesSb.items.length){const i=Math.max(NotesSidebar.rowIndex(notesSb.items,notesState.selectedId),NotesSidebar.firstStop(notesSb.items));if(i>=0)notesSbSetCursor(notesSbItemKey(notesSb.items[i]))}})
-wrap.addEventListener("dragstart",notesSbOnDragStart)
-wrap.addEventListener("dragover",notesSbOnDragOver)
-wrap.addEventListener("drop",notesSbOnDrop)
-wrap.addEventListener("dragend",notesSbEndDrag)
-wrap.addEventListener("dragleave",(e)=>{if(!wrap.contains(e.relatedTarget))notesSbClearDropMarks()})
+list.addEventListener("pointerdown",notesSbOnPointerDown)
+wrap.addEventListener("dragstart",(e)=>e.preventDefault())
 document.addEventListener("keydown",notesSbGlobalKeydown)
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(notesSb.loaded)notesSbWindow()}).observe(list)
 else window.addEventListener("resize",()=>{if(notesSb.loaded)notesSbWindow()})

@@ -32,14 +32,14 @@ class Base(unittest.TestCase):
     def report(self,title="ACME external"):return reports_service.create_report({"title":title})["id"]
 class MigrationTests(Base):
     def test_step_30_adds_the_archive_columns(self):
-        self.assertEqual(30,common_db.DB_SCHEMA_VERSION)
+        self.assertGreaterEqual(common_db.DB_SCHEMA_VERSION,30)
         with common_db.connection() as con:
             common_db.ensure_schema(con)
             for table in common_db.ARCHIVE_TABLES:
                 columns={row[1] for row in con.execute(f"PRAGMA table_info({table})")}
                 self.assertTrue({"archived_at","archived_reason","last_used_at"}<=columns,table)
             self.assertIn(30,[row[0] for row in con.execute("SELECT version FROM SchemaMigrations")])
-            self.assertEqual(30,con.execute("PRAGMA user_version").fetchone()[0])
+            self.assertEqual(common_db.DB_SCHEMA_VERSION,con.execute("PRAGMA user_version").fetchone()[0])
     def test_upgrade_from_21_keeps_rows(self):
         path=os.path.join(self.dir,"old.db")
         import sqlite3
@@ -50,7 +50,7 @@ class MigrationTests(Base):
         common_db.ensure_schema(con)
         row=con.execute("SELECT note_name,archived_at FROM Notes").fetchone()
         version=con.execute("PRAGMA user_version").fetchone()[0];con.close()
-        self.assertEqual(("old",None),row);self.assertEqual(30,version)
+        self.assertEqual(("old",None),row);self.assertEqual(common_db.DB_SCHEMA_VERSION,version)
 class RoundTripTests(Base):
     def test_notes_round_trip_and_direct_open(self):
         keep=self.note("Keep me");old=self.note("Old engagement")
