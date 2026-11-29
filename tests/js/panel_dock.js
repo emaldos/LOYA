@@ -66,13 +66,15 @@ const plan=(w)=>T.termHeadOverflowPlan(w-22,widths)
 const p900=plan(900),p600=plan(600),p400=plan(400),p320=plan(320)
 check("900 px: nothing overflows",p900.overflow.length===0)
 check("600 px: nothing overflows",p600.overflow.length===0)
-check("400 px: job blocks and record go to More",p400.overflow.join()==="terminalBlocksBtn,terminalRecordBtn",p400.overflow.join())
-check("320 px: elevate, clear, blocks, record go to More",p320.overflow.join()==="terminalElevateBtn,terminalClearBtn,terminalBlocksBtn,terminalRecordBtn",p320.overflow.join())
+check("400 px: elevate, indicators, job blocks and record go to More",p400.overflow.join()==="terminalElevateBtn,terminalIocBtn,terminalBlocksBtn,terminalRecordBtn",p400.overflow.join())
+check("320 px: save and the AI button go to More as well",p320.overflow.join()==="terminalElevateBtn,terminalIocBtn,terminalBlocksBtn,terminalRecordBtn,terminalSaveBtn,terminalAiBtn",p320.overflow.join())
+check("Clear is an icon only while something is in More",!p600.compact&&p400.compact&&p320.compact)
 for(const w of [320,400,600,900]){
 const p=plan(w)
 check(w+" px: layout, maximize and close always visible",["terminalLayoutBtn","terminalMaximizeBtn","terminalCloseBtn"].every((id)=>p.visible.includes(id)))
+check(w+" px: Clear, sessions and split stay visible side by side",["terminalClearBtn","terminalSessionsBtn","terminalSplitBtn"].every((id)=>p.visible.includes(id))&&p.visible.indexOf("terminalSessionsBtn")===p.visible.indexOf("terminalClearBtn")+1&&p.visible.indexOf("terminalSplitBtn")===p.visible.indexOf("terminalClearBtn")+2)
 check(w+" px: search and jobs stay visible",p.visible.includes("terminalSearchBtn")&&p.visible.includes("terminalJobsBtn"))
-const used=p.visible.reduce((s,id)=>s+widths[id],0)+(p.visible.length-1)*4+(p.overflow.length?30:0)+8
+const used=p.visible.reduce((s,id)=>s+(p.compact?26:widths[id]),0)+(p.visible.length-1)*4+(p.overflow.length?30:0)+8
 check(w+" px: visible buttons fit on one row",used<=w-22,used+" > "+(w-22))
 }
 let prev=-1,mono=true
