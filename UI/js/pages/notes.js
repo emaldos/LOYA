@@ -367,6 +367,7 @@ if(editBtn){editBtn.disabled=!!note.archived;editBtn.title=note.archived?"Unarch
 const body=document.getElementById("notesViewerBody")
 notesFindClose()
 notesProSetHtml(body,note.content_html)
+notesPaintCards(body)
 notesProDecorate(body)
 notesDecorateAttachmentChips(body)
 notesWireAttachmentChips(body,"view")
@@ -376,7 +377,7 @@ body.querySelectorAll(".cmd-card-copy").forEach((btn)=>{
 btn.addEventListener("click",()=>{
 const card=btn.closest(".cmd-card")
 const code=card?card.querySelector(".cmd-card-code"):null
-if(code&&navigator.clipboard)navigator.clipboard.writeText(code.textContent||"").then(()=>showToast("Command copied")).catch(()=>{})
+if(code)notesCopyCommand(code.loyaCommand===undefined?code.textContent:code.loyaCommand)
 })
 })
 const linksToIds=[];const linksToSeen=new Set()
@@ -429,7 +430,7 @@ if(!d.command)return ""
 const norm=(t)=>String(t||"").replace(/\s+/g," ").trim()
 const cardTok=String(imgSrc||"").replace(/^cmdcard:/i,"")
 if(cardTok&&cardTok===tok&&!norm(shownText))return d.command
-return norm(shownText)===norm(d.command)?d.command:null
+return norm(shownText)===norm(d.command)||(typeof LoyaElements!=="undefined"&&norm(shownText)===norm(LoyaElements.plain(d.command)))?d.command:null
 }
 function notesHandleLinkClick(a,e,allowOpen){
 e.preventDefault()
@@ -446,7 +447,7 @@ if(/^cmd/i.test(href)){
 const img=a.querySelector("img[src^='cmdcard:']")
 const cmd=notesCmdLinkCopyText(href,a.textContent,img?img.getAttribute("src"):"")
 if(cmd===null){showToast("Not copied: this link's command is not the text it shows","error");return}
-if(cmd&&navigator.clipboard)navigator.clipboard.writeText(cmd).then(()=>showToast("Command copied")).catch(()=>{})
+if(cmd)notesCopyCommand(cmd)
 return
 }
 if(/^(https?:|mailto:)/i.test(href))bridgeCall("notes.open_url",[href]).catch((err)=>showToast(err&&err.message?err.message:"Could not open link","error"))
@@ -594,7 +595,8 @@ el.setAttribute("contenteditable","false")
 el.draggable=true
 el.dataset.cid=cid
 const meta=[data.category,data.sub_category].filter(Boolean).join(" / ")
-el.innerHTML=`<div class="cmd-card-head"><span class="cmd-card-grip" title="Drag to move"><i class="icon icon-grip"></i></span><span class="cmd-card-title">${notesEscapeHtml(data.cmd_note_title||"Command")}</span>${notesCmdTypeBadgeHtml(data.command_type)}${meta?`<span class="cmd-card-meta">${notesEscapeHtml(meta)}</span>`:""}<span class="cmd-card-actions"><button type="button" class="cmd-card-align-btn${align==="left"?" active":""}" data-align="left" title="Align left"><i class="icon icon-align-left"></i></button><button type="button" class="cmd-card-align-btn${align==="center"?" active":""}" data-align="center" title="Align center"><i class="icon icon-align-center"></i></button><button type="button" class="cmd-card-align-btn${align==="right"?" active":""}" data-align="right" title="Align right"><i class="icon icon-align-right"></i></button><button type="button" class="cmd-card-copy" title="Copy command">Copy</button><button type="button" class="cmd-card-menu" title="More options"><i class="icon icon-dots-vertical"></i></button></span></div>${data.description?`<div class="cmd-card-desc">${notesEscapeHtml(data.description)}</div>`:""}<pre class="cmd-card-code">${notesEscapeHtml(data.command||"")}</pre>`
+el.innerHTML=`<div class="cmd-card-head"><span class="cmd-card-grip" title="Drag to move"><i class="icon icon-grip"></i></span><span class="cmd-card-title">${notesEscapeHtml(data.cmd_note_title||"Command")}</span>${notesCmdTypeBadgeHtml(data.command_type)}${meta?`<span class="cmd-card-meta">${notesEscapeHtml(meta)}</span>`:""}<span class="cmd-card-actions"><button type="button" class="cmd-card-align-btn${align==="left"?" active":""}" data-align="left" title="Align left"><i class="icon icon-align-left"></i></button><button type="button" class="cmd-card-align-btn${align==="center"?" active":""}" data-align="center" title="Align center"><i class="icon icon-align-center"></i></button><button type="button" class="cmd-card-align-btn${align==="right"?" active":""}" data-align="right" title="Align right"><i class="icon icon-align-right"></i></button><button type="button" class="cmd-card-copy" title="Copy command">Copy</button><button type="button" class="cmd-card-menu" title="More options"><i class="icon icon-dots-vertical"></i></button></span></div>${data.description?`<div class="cmd-card-desc">${notesEscapeHtml(data.description)}</div>`:""}<pre class="cmd-card-code"></pre>`
+LoyaCommandText.paint(el.querySelector(".cmd-card-code"),data.command||"")
 return el
 }
 // ---- editor hosts. Every editor function below (and in notes_pro.js) works on ONE active host: the note editor, or another rich field mounted with notesHostMount (report sections).
@@ -666,7 +668,7 @@ notesUpdateFontSizeDisplay()
 }
 // A pointer that only passes over another editor on its way to a popover or a menu must not switch hosts.
 function notesHostBusy(){
-return !!(notesProState.drag||notesProState.imgDrag||notesProState.colDrag||document.getElementById("notesPopover")||document.getElementById("appContextMenu")||document.getElementById("appModalBackdrop")||notesProOverlayOpen())
+return !!(notesProState.drag||notesProState.imgDrag||notesProState.colDrag||document.getElementById("notesPopover")||document.getElementById("cmdForm")||document.getElementById("appContextMenu")||document.getElementById("appModalBackdrop")||notesProOverlayOpen())
 }
 function notesHostMount(h){
 notesHosts.push(h)
@@ -704,6 +706,7 @@ function notesOpenCmdCardMenu(card,anchorEl){
 const rect=anchorEl.getBoundingClientRect()
 openContextMenu([
 {label:"Edit",icon:"edit",fn:()=>notesOpenCmdPopover(anchorEl,card.dataset.cid)},
+{label:"Copy raw",icon:"copy",fn:()=>{const data=notesState.cmdCards[card.dataset.cid];if(data)notesProCopy(data.command||"","Command copied as it is written")}},
 {label:"Delete",icon:"close",danger:true,fn:()=>notesDeleteCmdCard(card)}
 ],rect.left,rect.bottom+4)
 }
@@ -746,7 +749,7 @@ const alignBtn=e.target.closest(".cmd-card-align-btn")
 if(copyBtn){
 const card=copyBtn.closest(".cmd-card-embed")
 const data=notesState.cmdCards[card.dataset.cid]
-if(data&&navigator.clipboard)navigator.clipboard.writeText(data.command||"").catch(()=>{})
+if(data)notesCopyCommand(data.command)
 }else if(menuBtn){
 const card=menuBtn.closest(".cmd-card-embed")
 notesOpenCmdCardMenu(card,menuBtn)
@@ -1135,12 +1138,10 @@ function notesClosePopover(){
 const existing=document.getElementById("notesPopover")
 if(existing)existing.remove()
 document.removeEventListener("mousedown",notesPopoverOutsideClick,true)
-notesPhSuggestHide()
 }
 function notesPopoverOutsideClick(e){
 const pop=document.getElementById("notesPopover")
-const suggest=document.getElementById("notesPhSuggest")
-if(pop&&!pop.contains(e.target)&&!(suggest&&suggest.contains(e.target))&&!e.target.closest(".ui-select-popover"))notesClosePopover()
+if(pop&&!pop.contains(e.target)&&!e.target.closest(".ui-select-popover"))notesClosePopover()
 }
 function notesOpenPopover(anchorEl,widthPx){
 notesClosePopover()
@@ -1370,12 +1371,6 @@ el.querySelector("#notesTagPickerDone").addEventListener("click",()=>closeModal(
 render()
 search.focus()
 }
-let notesPhSuggestState={items:[],selected:0,textarea:null,start:0,end:0}
-function notesPhSuggestHide(){
-const el=document.getElementById("notesPhSuggest")
-if(el)el.remove()
-notesPhSuggestState={items:[],selected:0,textarea:null,start:0,end:0}
-}
 function notesCaretCoords(textarea,position){
 const style=getComputedStyle(textarea)
 const div=document.createElement("div")
@@ -1399,118 +1394,14 @@ const lineHeight=parseInt(style.lineHeight,10)||16
 document.body.removeChild(div)
 return {top:top+lineHeight,left}
 }
-function notesBraceContext(textarea){
-const pos=textarea.selectionStart
-const text=textarea.value
-const left=text.slice(0,pos)
-const lastOpen=left.lastIndexOf("{")
-if(lastOpen<0)return null
-const lastClose=left.lastIndexOf("}")
-if(lastClose>lastOpen)return null
-const prefix=left.slice(lastOpen+1)
-if(/[{}\r\n]/.test(prefix))return null
-return {prefix,start:lastOpen+1,end:pos}
-}
-function notesPhSuggestRender(textarea){
-let el=document.getElementById("notesPhSuggest")
-if(!el){
-el=document.createElement("div")
-el.id="notesPhSuggest"
-el.className="notes-ph-suggest glass-panel"
-document.body.appendChild(el)
-}
-el.innerHTML=""
-notesPhSuggestState.items.forEach((k,i)=>{
-const item=document.createElement("button")
-item.type="button"
-item.className="notes-ph-suggest-item"+(i===notesPhSuggestState.selected?" active":"")
-item.textContent=k
-item.addEventListener("mousedown",(e)=>{e.preventDefault();notesPhSuggestApply(i)})
-el.appendChild(item)
+function notesPaintCards(root,cards){
+root.querySelectorAll(".cmd-card .cmd-card-code").forEach((pre)=>{
+const card=pre.closest(".cmd-card"),data=cards&&card.dataset.cid?cards[card.dataset.cid]:null
+LoyaCommandText.paint(pre,data?data.command||"":pre.textContent)
 })
-const coords=notesCaretCoords(textarea,textarea.selectionStart)
-el.style.top=Math.round(Math.min(coords.top,window.innerHeight-el.offsetHeight-8))+"px"
-el.style.left=Math.round(Math.min(coords.left,window.innerWidth-220))+"px"
 }
-function notesPhSuggestShow(textarea){
-const ctx=notesBraceContext(textarea)
-if(!ctx){notesPhSuggestHide();return}
-bridgeCall("targets.keys").then((keys)=>{
-if(document.activeElement!==textarea)return
-const ctx2=notesBraceContext(textarea)
-if(!ctx2)return
-let items=(keys||[]).map((k)=>k.key).filter(Boolean)
-const lp=ctx2.prefix.toLowerCase()
-if(lp)items=items.filter((k)=>k.toLowerCase().startsWith(lp))
-if(!items.length){notesPhSuggestHide();return}
-notesPhSuggestState={items,selected:0,textarea,start:ctx2.start,end:ctx2.end}
-notesPhSuggestRender(textarea)
-}).catch(()=>notesPhSuggestHide())
-}
-function notesPhSuggestApply(index){
-const st=notesPhSuggestState
-const key=st.items[index]
-if(!key||!st.textarea)return
-const ta=st.textarea
-const before=ta.value.slice(0,st.start)
-let after=ta.value.slice(st.end)
-if(after.startsWith("}"))after=after.slice(1)
-ta.value=before+key+"}"+after
-const newPos=before.length+key.length+1
-ta.selectionStart=ta.selectionEnd=newPos
-notesPhSuggestHide()
-ta.focus()
-}
-function notesWirePlaceholderSuggest(textarea){
-textarea.addEventListener("keydown",(e)=>{
-const st=notesPhSuggestState
-if(st.items.length&&st.textarea===textarea){
-if(e.key==="ArrowDown"){e.preventDefault();st.selected=Math.min(st.items.length-1,st.selected+1);notesPhSuggestRender(textarea);return}
-if(e.key==="ArrowUp"){e.preventDefault();st.selected=Math.max(0,st.selected-1);notesPhSuggestRender(textarea);return}
-if(e.key==="Enter"||e.key==="Tab"){e.preventDefault();notesPhSuggestApply(st.selected);return}
-if(e.key==="Escape"){e.preventDefault();notesPhSuggestHide();return}
-}
-if(e.key==="{"){
-e.preventDefault()
-const start=textarea.selectionStart
-const end=textarea.selectionEnd
-const val=textarea.value
-textarea.value=val.slice(0,start)+"{}"+val.slice(end)
-textarea.selectionStart=textarea.selectionEnd=start+1
-notesPhSuggestShow(textarea)
-return
-}
-if(e.key==="}")notesPhSuggestHide()
-})
-textarea.addEventListener("input",()=>notesPhSuggestShow(textarea))
-textarea.addEventListener("blur",()=>setTimeout(notesPhSuggestHide,150))
-}
-function notesPopulateCmdHistory(){
-bridgeCall("commands.history").then((h)=>{
-const catList=document.getElementById("notesCmdCategoryHistory")
-const subList=document.getElementById("notesCmdSubHistory")
-if(catList)catList.innerHTML=(h.categories||[]).map((n)=>`<option value="${notesEscapeHtml(n)}">`).join("")
-if(subList)subList.innerHTML=(h.subcategories||[]).map((n)=>`<option value="${notesEscapeHtml(n)}">`).join("")
-}).catch(()=>{})
-}
-function notesWireCmdTags(input,hint,existingTags){
-const show=(message,bad,atLimit)=>{hint.textContent=message;hint.classList.toggle("error",!!bad);hint.classList.toggle("limit",!!atLimit&&!bad);input.setAttribute("aria-invalid",bad?"true":"false")}
-const refresh=()=>{const state=NotesEd.cmdTagState(input.value,existingTags);show(state.message,!state.ok,state.atLimit);return state.ok}
-const limit=(e)=>{
-if(e&&e.isComposing)return
-const clamped=NotesEd.cmdTagClamp(input.value,existingTags)
-if(clamped.cut)input.value=clamped.text
-if(refresh()&&clamped.cut)show(`A command block can have at most ${NotesEd.CMD_TAGS_MAX} tags: ${clamped.cut} left out.`,true)
-}
-input.addEventListener("input",limit)
-input.addEventListener("compositionend",()=>limit())
-refresh()
-return ()=>{
-limit()
-const ok=NotesEd.cmdTagState(input.value,existingTags).ok
-if(!ok){refresh();input.focus()}
-return ok
-}
+function notesCopyCommand(stored){
+return LoyaCommandText.filled(stored||"").then((text)=>notesProCopy(text,"Command copied"))
 }
 function notesCmdWithinTagLimit(data){
 const first=NotesEd.cmdTagsFirst(data.tags)
@@ -1518,73 +1409,44 @@ if(!first.cut)return data
 showToast(`A command block can have at most ${NotesEd.CMD_TAGS_MAX} tags: ${first.cut} of "${data.cmd_note_title||"Command"}" left out`,"error")
 return Object.assign({},data,{tags:first.tags})
 }
-function notesOpenCmdPopover(anchorEl,editCid){
-const pop=notesOpenPopover(anchorEl,320)
-const existing=editCid?notesState.cmdCards[editCid]:null
-const typeOptions=COMMAND_TYPE_OPTIONS.map((t)=>`<option value="${notesEscapeHtml(t)}">${notesEscapeHtml(t)}</option>`).join("")
-pop.innerHTML=`<div class="notes-popover-title">${existing?"Edit Command Block":"Command Block"}</div>
-<div class="notes-popover-field"><label>Command Note Title</label><input type="text" id="notesCmdTitle"></div>
-<div class="notes-popover-field"><label>Command Type</label><select id="notesCmdType">${typeOptions}</select></div>
-<div class="notes-popover-field hidden" id="notesCmdTypeOtherWrap"><label>Custom Type</label><input type="text" id="notesCmdTypeOther"></div>
-<div class="notes-popover-field"><label>Category</label><input type="text" id="notesCmdCategory" list="notesCmdCategoryHistory"></div>
-<div class="notes-popover-field"><label>Sub Category</label><input type="text" id="notesCmdSub" list="notesCmdSubHistory"></div>
-<div class="notes-popover-field"><label>Description</label><input type="text" id="notesCmdDesc"></div>
-<div class="notes-popover-field"><label for="notesCmdTags">Tags (comma separated, at most ${NotesEd.CMD_TAGS_MAX})</label><input type="text" id="notesCmdTags" autocomplete="off" aria-describedby="notesCmdTagsHint"><p class="notes-cmd-tags-hint" id="notesCmdTagsHint" aria-live="polite"></p></div>
-<div class="notes-popover-field"><label>Command</label><textarea id="notesCmdCommand"></textarea></div>
-<div class="notes-popover-actions"><button type="button" id="notesCmdCancel">Cancel</button><button type="button" class="notes-popover-confirm" id="notesCmdInsert">${existing?"Save":"Insert"}</button></div>`
-notesPopulateCmdHistory()
-notesWirePlaceholderSuggest(pop.querySelector("#notesCmdCommand"))
-const typeSelect=pop.querySelector("#notesCmdType")
-const typeOtherWrap=pop.querySelector("#notesCmdTypeOtherWrap")
-const typeOtherInput=pop.querySelector("#notesCmdTypeOther")
-function syncTypeOtherVisibility(){
-typeOtherWrap.classList.toggle("hidden",typeSelect.value!=="Other")
-}
-typeSelect.addEventListener("change",syncTypeOtherVisibility)
-if(existing){
-pop.querySelector("#notesCmdTitle").value=existing.cmd_note_title||""
-const existingType=existing.command_type||"other"
-if(COMMAND_TYPE_OPTIONS.some((t)=>t.toLowerCase()===existingType.toLowerCase())){
-typeSelect.value=COMMAND_TYPE_OPTIONS.find((t)=>t.toLowerCase()===existingType.toLowerCase())
-}else{
-typeSelect.value="Other"
-typeOtherInput.value=existing.command_type||""
-}
-pop.querySelector("#notesCmdCategory").value=existing.category||""
-pop.querySelector("#notesCmdSub").value=existing.sub_category||""
-pop.querySelector("#notesCmdDesc").value=existing.description||""
-pop.querySelector("#notesCmdTags").value=existing.tags||""
-pop.querySelector("#notesCmdCommand").value=existing.command||""
-}
-else pop.querySelector("#notesCmdTitle").value=notesHost&&notesHost.title?notesHost.title():document.getElementById("notesEditorName").value.trim()
-syncTypeOtherVisibility()
-const tagsCheck=notesWireCmdTags(pop.querySelector("#notesCmdTags"),pop.querySelector("#notesCmdTagsHint"),existing?existing.tags:"")
-const cmdTa=pop.querySelector("#notesCmdCommand")
+function notesOpenCmdPopover(anchorEl,editCid,preset){
+notesClosePopover()
+const host=notesHost,existing=editCid?notesState.cmdCards[editCid]:null
+const range=notesState.savedRange?notesState.savedRange.cloneRange():null
+const noteName=host&&host.title?host.title():document.getElementById("notesEditorName").value.trim()
 const prefs=notesState.prefs||{}
-cmdTa.style.height=(prefs.cmd_box_command_height||86)+"px"
-cmdTa.style.minHeight=(prefs.cmd_box_min||72)+"px"
-cmdTa.style.maxHeight=(prefs.cmd_box_max||180)+"px"
-cmdTa.style.resize="vertical"
-const startH=cmdTa.offsetHeight
-const keepHeight=()=>{const h=Math.round(cmdTa.offsetHeight);if(h&&Math.abs(h-startH)>2)bridgeCall("notes.set_editor_pref",["cmd_box_command_height",h]).then((p)=>{notesState.prefs=p}).catch(()=>{})}
-pop.addEventListener("mouseup",keepHeight)
-pop.querySelector("#notesCmdCancel").addEventListener("click",notesClosePopover)
-pop.querySelector("#notesCmdInsert").addEventListener("click",()=>{
-const commandType=typeSelect.value==="Other"?(typeOtherInput.value.trim()||"Other"):typeSelect.value
-const data={cmd_note_title:pop.querySelector("#notesCmdTitle").value.trim(),category:pop.querySelector("#notesCmdCategory").value.trim(),sub_category:pop.querySelector("#notesCmdSub").value.trim(),description:pop.querySelector("#notesCmdDesc").value.trim(),tags:pop.querySelector("#notesCmdTags").value.trim(),command:pop.querySelector("#notesCmdCommand").value,command_type:commandType}
-if(!data.command.trim()){notesClosePopover();return}
-if(!tagsCheck())return
+LoyaCommandForm.open({
+title:existing?"Edit command block":"New command block",
+subtitle:preset?"Takes the place of the selection. The command is added to Commands when the note is saved.":host&&!host.native?"In this report field":noteName?"In the note "+noteName:"In this note",
+saveLabel:existing?"Save":"Insert",
+align:true,
+tagMax:NotesEd.CMD_TAGS_MAX,
+tagsBefore:existing?existing.tags:"",
+focus:existing||preset?"command":"",
+values:Object.assign({cmd_note_title:existing?"":noteName},existing||{},preset||{}),
+current:existing&&(!host||host.native)&&notesState.editId?()=>bridgeCall("notes.edit_content",[notesState.editId]).then((data)=>data.commands.find((item)=>item.cid===editCid)||null):null,
+height:{value:prefs.cmd_box_command_height,store:(px)=>bridgeCall("notes.set_editor_pref",["cmd_box_command_height",px]).then((p)=>{notesState.prefs=p}).catch(()=>{})},
+onSave:(data)=>{
+notesHostActivate(host)
 if(existing){
-notesState.cmdCards[editCid]=data
-const card=notesEditorBody().querySelector(`.cmd-card-embed[data-cid="${editCid}"]`)
-if(card)card.replaceWith(notesRenderCmdCardEmbed(editCid,data))
+const card=Object.assign({},existing,data)
+notesState.cmdCards[editCid]=card
+const shown=Array.from(notesEditorBody().querySelectorAll(".cmd-card-embed")).find((el)=>el.dataset.cid===editCid)
+if(shown)shown.replaceWith(notesRenderCmdCardEmbed(editCid,card))
 notesMarkDirty()
-}else{
+return true
+}
 const cid=notesGenCid()
 notesState.cmdCards[cid]=data
+if(range)notesState.savedRange=range
 notesInsertNodeAtCursor(notesRenderCmdCardEmbed(cid,data))
+return true
+},
+onClose:(saved)=>{
+notesHostActivate(host)
+notesEditorBody().focus({preventScroll:true})
+if(!saved&&range){notesState.savedRange=range;notesRestoreRange()}
 }
-notesClosePopover()
 })
 }
 function notesOpenLinkPopover(anchorEl){
@@ -2312,6 +2174,7 @@ document.getElementById("notesTagSuggestions").classList.add("hidden")
 document.getElementById("notesTagSuggestions").innerHTML=""
 notesFindClose()
 notesProSetHtml(notesEditorBody(),contentHtml||"")
+notesPaintCards(notesEditorBody(),notesState.cmdCards)
 notesUndoReset(notesEditorBody().innerHTML)
 notesPhScheduleRefresh()
 document.getElementById("notesEditorError").classList.add("hidden")
@@ -2641,17 +2504,14 @@ const k=(inner||"").trim()
 if(!k||k!==inner||/[{}\r\n]/.test(k))return "invalid"
 return keys.has(k.toLowerCase())?"known":"unknown"
 }
-// A {KEY} only counts as a placeholder when it is not a shell variable (${HOME}) and its name is identifier-like, the same rule as snippets.js snipIterPlaceholders: {id,email}, {2,3} and {1..10} are plain text.
-function notesPhIsCandidate(text,index,inner){
-if(index>0&&text[index-1]==="$")return false
-const k=(inner||"").trim()
-return !k||/^[A-Za-z_][A-Za-z0-9_ ]*$/.test(k)
-}
 function notesPhRanges(root,keys){
 const out={known:[],unknown:[],invalid:[],ref:[]}
 notesTextRanges(root,(n)=>{
 const t=n.textContent||""
-if(t.indexOf("{")>=0){const rx=/\{([^{}\r\n]*)\}/g;let m;while((m=rx.exec(t))){if(!notesPhIsCandidate(t,m.index,m[1]))continue;const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);out[notesPhClassify(m[1],keys)].push(r)}}
+if(t.indexOf("{")>=0&&!(n.parentElement&&n.parentElement.closest(".cmd-card-code")))LoyaElements.parse(t).forEach((span)=>{
+if(span.kind==="ignored")return
+const r=document.createRange();r.setStart(n,span.start);r.setEnd(n,span.end);out[notesPhClassify(span.key,keys)].push(r)
+})
 if(/-notename-/i.test(t)&&!(n.parentElement&&n.parentElement.closest("a.note-ref,.note-ref"))){const rx=/-Notename-([^\r\n-]+)-/gi;let m;while((m=rx.exec(t))){const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);out.ref.push(r)}}
 })
 return out
@@ -2898,7 +2758,7 @@ if(e.key==="Escape"){
 if(notesFindState.open){e.preventDefault();notesFindClose();return}
 if(document.getElementById("notesPopover")&&!document.querySelector(".ui-select-popover,#appModalBackdrop")){e.preventDefault();notesClosePopover();if(notesEditorOpen()){notesEditorBody().focus({preventScroll:true});notesRestoreRange()}return}
 if(notesFocusState.overlayAtKey)return
-if(notesEditorOpen()&&!document.getElementById("notesPopover")&&!document.getElementById("appModalBackdrop")&&!document.getElementById("appContextMenu")&&!document.getElementById("notesBacklinkChip")&&!document.getElementById("notesPhSuggest")&&!notesProOverlayOpen()){e.preventDefault();if(!notesFocusLeave())notesRequestCloseEditor()}
+if(notesEditorOpen()&&!document.getElementById("notesPopover")&&!document.getElementById("appModalBackdrop")&&!document.getElementById("appContextMenu")&&!document.getElementById("notesBacklinkChip")&&!notesProOverlayOpen()){e.preventDefault();if(!notesFocusLeave())notesRequestCloseEditor()}
 }
 }
 function initNotes(){
