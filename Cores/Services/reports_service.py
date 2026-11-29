@@ -353,9 +353,9 @@ def shown_rich(rich):return map_command_blocks(rich,_elements.plain)
 def _described(rich):
     def words(text):
         out=[];last=0
-        for span in _elements.parse(text):
+        for span in _elements.tokens(text):
             if span["kind"]=="element":continue
-            out.append(text[last:span["start"]]+"{"+span["key"]+"}"+(" (not an element)" if span["kind"]=="ignored" else " (element)"))
+            out.append(text[last:span["start"]]+"{"+span["key"]+"}"+{"ignored":" (not an element)","forced":" (element)"}.get(span["kind"],""))
             last=span["end"]
         return "".join(out)+text[last:]
     return map_command_blocks(rich,words)

@@ -5,9 +5,9 @@ MARKS={"element":"","forced":"=","ignored":"!"}
 HOSTILE_VALUES=("{x}","{!x}","{=x}","}","{","{{","}}",'"',"$","{IPv4}")
 HOSTILE='''
 from Cores import elements
-for unit in ("{","}","${","{{","}}","{!a","{=a","{a ",'{"',"{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{!a}}","{{!a}}","{a:          {b}}"," "*999+"{{b}","{"+"a"*64):
+for unit in ("{","}","${","{{","}}","{!a","{=a","{a ",'{"',"{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{!a}}","{{!a}}","{!!a}","{!!!!!!!!","{!=a}","{a:          {b}}"," "*999+"{{b}","{"+"a"*64):
     text=unit*((1000000 if unit=="{" else 200000)//len(unit))
-    elements.parse(text);elements.fill(text,lambda _key:"x");elements.plain(text);elements.toggle(text,0);elements.force(text,0,len(text));elements.explain(text);elements.older(text);elements.rename(text,["a"],"b");elements.rename_in_markup(text,["a"],"b")
+    elements.parse(text);elements.fill(text,lambda _key:"x");elements.plain(text);elements.literal(text);elements.lookalikes(text,["a"]);elements.toggle(text,0);elements.force(text,0,len(text));elements.explain(text);elements.older(text);elements.rename(text,["a"],"b");elements.rename_in_markup(text,["a"],"b")
 print("done")
 '''
 class ElementCaseTests(unittest.TestCase):
@@ -41,6 +41,21 @@ class ElementCaseTests(unittest.TestCase):
     def test_force(self):
         for case in self.cases["force"]:
             with self.subTest(case=case):self.assertEqual({"text":case["forced"],"count":case["count"],"refused":case["refused"]},elements.force(case["text"],case["start"],case["end"]))
+    def test_literal_and_plain(self):
+        for case in self.cases["literal"]:
+            with self.subTest(case=case):
+                self.assertEqual(case["escaped"],elements.literal(case["text"]))
+                self.assertEqual(case["text"],elements.plain(case["escaped"]))
+                self.assertEqual([],[span for span in elements.parse(case["escaped"]) if span["kind"]!="element"])
+        for case in self.cases["parse"]:
+            with self.subTest(text=case["text"]):
+                text=case["text"]
+                self.assertEqual(text,elements.plain(elements.literal(text)))
+                self.assertEqual(text,elements.plain(elements.plain(elements.literal(elements.literal(text)))))
+                found=elements.tokens(text)
+                self.assertEqual(elements.parse(text),[span for span in found if span["kind"]!="literal"])
+                for span in found:
+                    if span["kind"]=="literal":self.assertEqual("{!"+span["key"]+"}",text[span["start"]:span["end"]])
     def test_explain_numbers_and_reasons(self):
         for case in self.cases["explain"]:
             with self.subTest(text=case["text"]):self.assertEqual(case["items"],[[item["key"],item["number"],item["kind"],item["code"]] for item in elements.explain(case["text"])])
@@ -62,20 +77,22 @@ class ElementCaseTests(unittest.TestCase):
             ("{IPv4} {=IPv4}",["IPv4"],"IP.v4","{IP.v4} {IP.v4}"),
             ("{!word} {word}",["!word","word"],"x","{!word} {x}"),
             ("awk '{ {=n} {n} }'",["n"],"m","awk '{ {=m} {n} }'"),
+            ("{!!a} {!=a} {a} {=a} {{!!a}}",["a","!a","=a"],"b","{!!a} {!=a} {b} {=b} {{!!a}}"),
             ("nothing",["a"],"b","nothing")):
             self.assertEqual(expected,elements.rename(text,olds,new),text)
         self.assertEqual("<p>{IP} {=IP} {!IPv4} ${IPv4}</p>",elements.rename_in_markup("<p>{IPv4} {=ipv4} {!IPv4} ${IPv4}</p>",["IPv4"],"IP"))
+        self.assertEqual("{!!a} {!=a} {b}",elements.rename_in_markup("{!!a} {!=a} {a}",["a","!a","=a"],"b"))
         self.assertEqual("{!w}",elements.rename_in_markup("{!w}",["!w"],"x"))
     def test_older_names_are_only_those_the_rule_cannot_accept(self):
         self.assertEqual(["IP.v4","IP-v4","Paßwort"],[span["key"] for span in elements.older("{IPv4} {IP.v4} {IP-v4} {Paßwort} ${a.b} {{a.b}} {1.2} {a,b} {!a.b} {=a.b} {}")])
         self.assertEqual(["IPv4","IP.v4","Port"],elements.names("{IPv4} {IP.v4} {=Port} {!x}"))
     def test_a_value_is_never_read_again(self):
         for case in self.cases["parse"]:
-            text=case["text"];spans=elements.parse(text)
+            text=case["text"];spans=elements.tokens(text)
             for value in HOSTILE_VALUES:
                 expected="";last=0
                 for span in spans:
-                    expected+=text[last:span["start"]]+("{"+span["key"]+"}" if span["kind"]=="ignored" else value);last=span["end"]
+                    expected+=text[last:span["start"]]+(value if span["kind"] in ("element","forced") else "{"+span["key"]+"}");last=span["end"]
                 self.assertEqual(expected+text[last:],elements.fill(text,lambda _key,value=value:value),(text,value))
     def test_empty_values_missing_and_no_text(self):
         self.assertEqual("ab",elements.fill("a{IPv4}b",lambda _key:""))

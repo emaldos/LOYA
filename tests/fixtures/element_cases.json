@@ -89,7 +89,7 @@
 {"text":"echo ${=word} {=word}","spans":["=word"],"filled":"echo ${=word} <word>","sent":"echo ${=word} {word}"},
 {"text":"echo {!} {! x} {!1} {!x }","spans":[],"filled":"echo {!} {! x} {!1} {!x }","sent":"echo {!} {! x} {!1} {!x }"},
 {"text":"echo {=} {= x} {=1} {=x }","spans":[],"filled":"echo {=} {= x} {=1} {=x }","sent":"echo {=} {= x} {=1} {=x }"},
-{"text":"echo {!!x} {==x} {!=x} {=!x}","spans":[],"filled":"echo {!!x} {==x} {!=x} {=!x}","sent":"echo {!!x} {==x} {!=x} {=!x}"},
+{"text":"echo {!!x} {==x} {!=x} {=!x}","spans":[],"filled":"echo {!x} {==x} {=x} {=!x}","sent":"echo {!x} {==x} {=x} {=!x}"},
 {"text":"echo {!a}{!b}{c}","spans":["!a","!b","c"],"filled":"echo {a}{b}<c>","sent":"echo {a}{b}{c}"},
 {"text":"git log @{!u}","spans":["!u"],"filled":"git log @{u}","sent":"git log @{u}"},
 {"text":"git log @{=u}","spans":["=u"],"filled":"git log @<u>","sent":"git log @{u}"},
@@ -299,7 +299,18 @@
 {"text":"{\"a\":{!note}}","spans":["!note"],"filled":"{\"a\":{note}}","sent":"{\"a\":{note}}"},
 {"text":"{{!--note--}} {X}","spans":["X"],"filled":"{{!--note--}} <X>","sent":"{{!--note--}} {X}"},
 {"text":"{{=note}} {X}","spans":["=note","X"],"filled":"{<note>} <X>","sent":"{{note}} {X}"},
-{"text":"{{!a}}{{!b}}{X}","spans":["X"],"filled":"{{!a}}{{!b}}<X>","sent":"{{!a}}{{!b}}{X}"}
+{"text":"{{!a}}{{!b}}{X}","spans":["X"],"filled":"{{!a}}{{!b}}<X>","sent":"{{!a}}{{!b}}{X}"},
+{"text":"curl 'http://h/solr/select?q={!!lucene}x' {IPv4}","spans":["IPv4"],"filled":"curl 'http://h/solr/select?q={!lucene}x' <IPv4>","sent":"curl 'http://h/solr/select?q={!lucene}x' {IPv4}"},
+{"text":"doT {!=it} {=it}","spans":["=it"],"filled":"doT {=it} <it>","sent":"doT {=it} {it}"},
+{"text":"{{!!x}} {{!=x}} {{!!=x}} {X}","spans":["X"],"filled":"{{!x}} {{=x}} {{!=x}} <X>","sent":"{{!x}} {{=x}} {{!=x}} {X}"},
+{"text":"${!!x} ${!=x} {X}","spans":["X"],"filled":"${!!x} ${!=x} <X>","sent":"${!!x} ${!=x} {X}"},
+{"text":"awk '{ {!!a} {=b} }'","spans":["=b"],"filled":"awk '{ {!a} <b> }'","sent":"awk '{ {!a} {b} }'"},
+{"text":"{!!a}{!!b}{!a}{X}","spans":["!a","X"],"filled":"{!a}{!b}{a}<X>","sent":"{!a}{!b}{a}{X}"},
+{"text":"{! !a} {!! a} {!!a } {!!} {!!1} {!!a.b}","spans":[],"filled":"{! !a} {!! a} {!!a } {!!} {!!1} {!!a.b}","sent":"{! !a} {!! a} {!!a } {!!} {!!1} {!!a.b}"},
+{"text":"{!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {X}","spans":["X"],"filled":"{!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} <X>","sent":"{!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {X}"},
+{"text":"{\"a\":\"{!!IPv4}\",\"b\":{IPv4}}","spans":["IPv4"],"filled":"{\"a\":\"{!IPv4}\",\"b\":<IPv4>}","sent":"{\"a\":\"{!IPv4}\",\"b\":{IPv4}}"},
+{"text":"@{!!u} %{!!url} %header{!!x} {X}","spans":["X"],"filled":"@{!u} %{!url} %header{!x} <X>","sent":"@{!u} %{!url} %header{!x} {X}"},
+{"text":"{!!a {X}","spans":["X"],"filled":"{!!a <X>","sent":"{!!a {X}"}
 ],"toggle":[
 {"text":"echo {IPv4}","start":5,"toggled":"echo {!IPv4}"},
 {"text":"echo {!IPv4}","start":5,"toggled":"echo {IPv4}"},
@@ -317,7 +328,9 @@
 {"text":"echo {IPv4}","start":4,"toggled":"echo {IPv4}"},
 {"text":"echo ${IPv4}","start":6,"toggled":"echo ${IPv4}"},
 {"text":"{\"a\":\"{IPv4}\"}","start":6,"toggled":"{\"a\":\"{!IPv4}\"}"},
-{"text":"{\"q\":\"{users{!name}}\"}","start":12,"toggled":"{\"q\":\"{users{=name}}\"}"}
+{"text":"{\"q\":\"{users{!name}}\"}","start":12,"toggled":"{\"q\":\"{users{=name}}\"}"},
+{"text":"echo {!!IPv4} {IPv4}","start":5,"toggled":"echo {!!IPv4} {IPv4}"},
+{"text":"echo {!=IPv4}","start":5,"toggled":"echo {!=IPv4}"}
 ],"force":[
 {"text":"echo { IPv4 }","start":5,"end":13,"forced":"echo {IPv4}","count":1,"refused":[]},
 {"text":"echo { IPv4 }","start":13,"end":5,"forced":"echo {IPv4}","count":1,"refused":[]},
@@ -351,7 +364,11 @@
 {"text":"awk '{ if(x) {print} else {next} }'","start":5,"end":6,"forced":"awk '{ if(x) {=print} else {=next} }'","count":2,"refused":[]},
 {"text":"echo {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}","start":5,"end":72,"forced":"echo {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}","count":0,"refused":[{"name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reason":"Not a name: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..."}]},
 {"text":"echo { a","start":5,"end":8,"forced":"echo { a","count":0,"refused":[]},
-{"text":"echo {a\n}","start":5,"end":9,"forced":"echo {a\n}","count":0,"refused":[{"name":"a\n","reason":"Not a name: a\n"}]}
+{"text":"echo {a\n}","start":5,"end":9,"forced":"echo {a\n}","count":0,"refused":[{"name":"a\n","reason":"Not a name: a\n"}]},
+{"text":"echo {!!IPv4}","start":5,"end":13,"forced":"echo {IPv4}","count":1,"refused":[]},
+{"text":"{{!!IPv4}}","start":1,"end":9,"forced":"{{=IPv4}}","count":1,"refused":[]},
+{"text":"echo {!=IPv4} {!! b }","start":0,"end":21,"forced":"echo {IPv4} {b}","count":2,"refused":[]},
+{"text":"echo {!!}","start":5,"end":9,"forced":"echo {!!}","count":0,"refused":[{"name":"!!","reason":"Not a name: !!"}]}
 ],"explain":[
 {"text":"a {IPv4} {!IPv4} { IPv4 } {=IPv4} ${IPv4}","items":[["IPv4",1,"element",""],["IPv4",2,"ignored",""],["IPv4",3,"plain","space"],["IPv4",4,"forced",""],["IPv4",5,"plain","dollar"]]},
 {"text":"${a:-{b}} {b}","items":[["",0,"plain","dollar"],["b",1,"plain","shell"],["b",2,"element",""]]},
@@ -366,5 +383,30 @@
 {"text":"no braces","items":[]},
 {"text":"{{!note}} {note}","items":[["",0,"plain","holds"],["note",1,"plain","comment"],["note",2,"element",""]]},
 {"text":"%header{location} %output{location}","items":[["location",1,"plain","curl"],["location",2,"plain","curl"]]},
-{"text":"{ open {IPv4}","items":[["IPv4",1,"element",""]]}
+{"text":"{ open {IPv4}","items":[["IPv4",1,"element",""]]},
+{"text":"{!!IPv4} {IPv4} {!=IPv4} {!IPv4}","items":[["IPv4",1,"plain","literal"],["IPv4",2,"element",""],["IPv4",3,"plain","literal"],["IPv4",4,"ignored",""]]},
+{"text":"{{!!a}} ${!!a}","items":[["",0,"plain","holds"],["a",1,"plain","literal"],["a",2,"plain","dollar"]]}
+],"literal":[
+{"text":"curl 'q={!lucene}x' {IPv4} {=it}","escaped":"curl 'q={!!lucene}x' {IPv4} {!=it}"},
+{"text":"{!!x} {!=x} {!!=x} {!!!x}","escaped":"{!!!x} {!!=x} {!!!=x} {!!!!x}"},
+{"text":"{{!x}} {{=x}} {{!!x}} {{!=x}}","escaped":"{{!x}} {{!=x}} {{!!!x}} {{!!=x}}"},
+{"text":"${!x} ${=x} ${a {!x}} {!x}","escaped":"${!x} ${=x} ${a {!x}} {!!x}"},
+{"text":"{==x} {=!x} {! x} {!1} {!}","escaped":"{==x} {=!x} {! x} {!1} {!}"},
+{"text":"{IPv4} { IPv4 } {{IPv4}}","escaped":"{IPv4} { IPv4 } {{IPv4}}"},
+{"text":"","escaped":""},
+{"text":"{!a {!b}","escaped":"{!a {!!b}"}
+],"lookalikes":[
+{"text":"nmap { IPv4 } {IPv4}","names":["IPv4","u","url","print","X"],"found":["{ IPv4 }"]},
+{"text":"{ ipv4 } { IPv4 } { ipv4 }","names":["IPv4","u","url","print","X"],"found":["{ ipv4 }","{ IPv4 }"]},
+{"text":"git diff @{u}","names":["IPv4","u","url","print","X"],"found":["{u}"]},
+{"text":"curl -w '%{url}' %header{X}","names":["IPv4","u","url","print","X"],"found":["{url}","{X}"]},
+{"text":"pwsh -c \"1..5 | % { ping {IPv4} }\"","names":["IPv4","u","url","print","X"],"found":["{IPv4}"]},
+{"text":"pwsh { ping {IPv4} }","names":["IPv4","u","url","print","X"],"found":["{IPv4}"]},
+{"text":"{users{X}}","names":["IPv4","u","url","print","X"],"found":["{X}"]},
+{"text":"awk '{ if(x) {print} }'","names":["IPv4","u","url","print","X"],"found":["{print}"]},
+{"text":"{{IPv4}} {{ IPv4 }} {{ {IPv4} }} {{!X}}","names":["IPv4","u","url","print","X"],"found":[]},
+{"text":"${IPv4} ${a:-{IPv4}} ${ IPv4 } $ {X}","names":["IPv4","u","url","print","X"],"found":[]},
+{"text":"{!IPv4} {=IPv4} {!!IPv4} {!=IPv4} {IPv4}","names":["IPv4","u","url","print","X"],"found":[]},
+{"text":"{ Port } @{upstream} { } {1..5} {a,b}","names":["IPv4","u","url","print","X"],"found":[]},
+{"text":"","names":["IPv4","u","url","print","X"],"found":[]}
 ]}

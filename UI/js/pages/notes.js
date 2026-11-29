@@ -376,7 +376,7 @@ body.querySelectorAll(".cmd-card-copy").forEach((btn)=>{
 btn.addEventListener("click",()=>{
 const card=btn.closest(".cmd-card")
 const code=card?card.querySelector(".cmd-card-code"):null
-if(code)notesCopyCommand(code.loyaCommand===undefined?code.textContent:code.loyaCommand)
+if(code)notesCopyCommand(LoyaCommandText.storedOf(code))
 })
 })
 const linksToIds=[];const linksToSeen=new Set()
@@ -592,7 +592,7 @@ return `<span class="cmd-card-type cmd-card-type-${notesCmdTypeSlug(t)}">${notes
 function notesCmdCodeHtml(command){
 const text=String(command||"")
 let out="",last=0
-LoyaElements.parse(text).forEach((span)=>{
+LoyaElements.tokens(text).forEach((span)=>{
 if(span.kind==="element")return
 out+=notesEscapeHtml(text.slice(last,span.start))+`<span class="cmd-card-${span.kind}">${notesEscapeHtml("{"+span.key+"}")}</span>`
 last=span.end
@@ -2634,7 +2634,7 @@ const out={known:[],unknown:[],invalid:[],ref:[]}
 notesTextRanges(root,(n)=>{
 const t=n.textContent||""
 const marked=n.parentElement&&n.parentElement.closest(".cmd-card-ignored,.cmd-card-forced")
-const spans=n.parentElement&&n.parentElement.closest(".cmd-card-el")?[]:!marked?LoyaElements.parse(t):marked.classList.contains("cmd-card-forced")?[{start:0,end:t.length,key:t.slice(1,-1),kind:"forced"}]:[]
+const spans=n.parentElement&&n.parentElement.closest(".cmd-card-el,.cmd-card-literal")?[]:!marked?LoyaElements.parse(t):marked.classList.contains("cmd-card-forced")?[{start:0,end:t.length,key:t.slice(1,-1),kind:"forced"}]:[]
 spans.forEach((span)=>{if(span.kind==="ignored")return;const r=document.createRange();r.setStart(n,span.start);r.setEnd(n,span.end);out[notesPhClassify(span.key,keys)].push(r)})
 if(/-notename-/i.test(t)&&!(n.parentElement&&n.parentElement.closest("a.note-ref,.note-ref"))){const rx=/-Notename-([^\r\n-]+)-/gi;let m;while((m=rx.exec(t))){const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);out.ref.push(r)}}
 })

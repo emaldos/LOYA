@@ -325,12 +325,12 @@ return cmdsTargetSnapshot().then((snap)=>bridgeCall("commands.record_run",[row.i
 }
 // Fill {KEY} placeholders from the live target; keys without a live value stay as {KEY} for the run prompt.
 function cmdsApplyLiveMap(text,map){return LoyaElements.resolve(text,map).text}
-function cmdsResolveLive(text){return cmdsTargetSnapshot().then((map)=>LoyaElements.resolve(text,map))}
+function cmdsResolveLive(text){return bridgeCall("search.live_target").catch(()=>null).then((live)=>LoyaElements.resolve(text,(live&&live.map)||{},(live&&live.names)||[]))}
 function cmdsRunInTerminal(row,textOverride,event){
 const raw=textOverride!==undefined?textOverride:(row.command||"")
 if(!raw.trim()){showToast("Nothing to run","error");return}
 const meta={noise_level:row.noise_level,confirmMode:event&&event.confirmMode?event.confirmMode:termState.commandRunConfirm,destination:event&&event.destination?event.destination:undefined}
-;(textOverride!==undefined?Promise.resolve({text:raw}):cmdsResolveLive(raw)).then((filled)=>termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing})).then((id)=>{
+;(textOverride!==undefined?Promise.resolve({text:raw}):cmdsResolveLive(raw)).then((filled)=>termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes})).then((id)=>{
 if(id)cmdsRecordRun(row,filled.text)
 })).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 }
@@ -341,7 +341,7 @@ function cmdsRunButton(row,event){
 if(event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
 const action=termResolveClickAction("run",event)
 if(action==="run"){cmdsRunRow(row);return}
-cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode(),unresolved:filled.missing,ignored:filled.ignored},event))
+cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode(),unresolved:filled.missing,lookalikes:filled.lookalikes,ignored:filled.ignored},event))
 }
 function cmdsHandleRowClick(row,event){
 if(event&&event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
@@ -355,7 +355,7 @@ const action=termResolveClickAction(termState.commandClickAction,ev)
 if(action==="copy"){cmdsOpenCard(row);return}
 if(action==="run"){cmdsRunRow(row);return}
 const meta={noise_level:row.noise_level,confirmMode:cmdsConfirmMode()}
-cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,Object.assign(meta,{unresolved:filled.missing,ignored:filled.ignored}),ev))
+cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes,ignored:filled.ignored}),ev))
 }
 function cmdsOpenRelatedNote(row,x,y){
 if(row.src!=="Commands"){showToast("This command is not linked to a note.","error");return}
