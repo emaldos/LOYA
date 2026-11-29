@@ -1,5 +1,5 @@
 .cmds-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}
-.cmds-search{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--glass-bg);border:1px solid var(--glass-border);flex:1;max-width:320px}
+.cmds-search{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--glass-bg);border:1px solid var(--glass-border);flex:1;min-width:160px;max-width:320px}
 .cmds-search .icon{width:14px;height:14px;color:var(--text-dim)}
 .cmds-search input{flex:1;border:none;background:transparent;color:var(--text);font-size:12px;outline:none;-webkit-user-select:text;user-select:text}
 .cmds-filter{padding:8px 12px;border-radius:10px;background:var(--glass-bg);border:1px solid var(--glass-border);color:var(--text);font-size:12px;outline:none}
@@ -13,9 +13,10 @@
 /* Less room (terminal docked, small window): drop the least needed columns before the table has to scroll sideways
    and hide the Run button. Sub Category and Description first, then Category, then Type. */
 .cmds-table-wrap{container-type:inline-size;container-name:cmds-table}
-@container cmds-table (max-width:1100px){.cmds-table :is(th,td):is(:nth-child(5),:nth-child(7)){display:none}}
-@container cmds-table (max-width:900px){.cmds-table :is(th,td):nth-child(4){display:none}}
-@container cmds-table (max-width:720px){.cmds-table :is(th,td):nth-child(8){display:none}}
+@container cmds-table (max-width:1100px){.cmds-table :is(th,td):is(:nth-child(6),:nth-child(8)){display:none}}
+@container cmds-table (max-width:900px){.cmds-table :is(th,td):nth-child(5){display:none}}
+@container cmds-table (max-width:720px){.cmds-table :is(th,td):nth-child(9){display:none}}
+@container cmds-table (max-width:560px){.cmds-table :is(th,td):nth-child(4){display:none}}
 .cmds-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 .cmds-table th{text-align:left;padding:10px 12px;font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.04em;cursor:pointer;-webkit-user-select:none;user-select:none;white-space:nowrap}
 .cmds-table th:hover{color:var(--text)}
@@ -36,7 +37,20 @@
 .cmds-noise-stealthy{color:#4ade80;border-color:#4ade80}
 .cmds-noise-noisy{color:#fb923c;border-color:#fb923c}
 .cmds-noise-destructive{color:#f87171;border-color:#f87171}
-.cmds-col-run{width:32px}
+.cmds-col-fav,.cmds-col-run{width:32px;cursor:default!important}
+.cmds-row .cmds-cell-fav{padding:6px 0 6px 10px}
+.cmds-fav-toggle{width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:none;background:transparent;border-radius:6px;color:var(--text-dim);cursor:pointer}
+.cmds-fav-toggle:hover{background:var(--glass-bg)}
+.cmds-fav-toggle.active{color:#f5c542}
+.cmds-fav-toggle .icon{width:14px;height:14px}
+.cmds-row .cmds-cell-run{padding:6px 12px;white-space:nowrap}
+.cmds-cell-run .cmds-run-btn{display:inline-flex;vertical-align:middle}
+.cmds-cell-run .cmds-run-btn+.cmds-run-btn{margin-left:6px}
+.cmds-toggle{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;background:var(--glass-bg);border:1px solid var(--glass-border);color:var(--text-dim);cursor:pointer;font-size:12px;font-family:inherit;font-weight:600;white-space:nowrap}
+.cmds-toggle:hover{color:var(--text)}
+.cmds-toggle.active{color:var(--text);border-color:var(--accent-a);background:var(--accent-a-soft)}
+.cmds-toggle .icon{width:14px;height:14px}
+.cmds-toggle:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
 .cmds-run-btn{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--glass-border);background:transparent;border-radius:7px;color:var(--text-dim);cursor:pointer}
 .cmds-run-btn:hover{border-color:var(--accent-a);color:var(--text);background:var(--glass-bg)}
 .cmds-run-btn .icon{width:12px;height:12px}
@@ -114,5 +128,11 @@
 [data-theme="light"] .cmds-noise-destructive{color:#b91c1c;border-color:#b91c1c}
 [data-theme="light"] .cmds-badge-standalone{color:color-mix(in srgb,var(--accent-a) 70%,#000)}
 [data-theme="light"] .cmds-badge-linked{color:color-mix(in srgb,var(--accent-b) 70%,#000)}
+[data-theme="light"] .cmds-fav-toggle.active{color:#b45309}
+.snip-note-popover{position:fixed;z-index:70;width:280px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.snip-note-popover-title{font-size:12px;font-weight:700;color:var(--text)}
+.snip-note-popover-list{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow:auto}
+.snip-note-popover-item{padding:8px 10px;border-radius:8px;background:transparent;border:none;color:var(--text);cursor:pointer;font-size:12px;text-align:left}
+.snip-note-popover-item:hover{background:var(--glass-bg)}
 .cmds-arch-slot{display:flex;align-items:center}
 .cmds-row .arch-chip{margin-left:6px}

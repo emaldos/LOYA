@@ -1,4 +1,5 @@
-const PAGE_LOADERS={dashboard:initDashboard,notes:initNotes,reporting:initReporting,commands:initCommands,chains:initChains,cve:initCve,targets:initTargets,snippets:initSnippets,settings:initSettings,archive:initArchive}
+const PAGE_LOADERS={dashboard:initDashboard,notes:initNotes,reporting:initReporting,commands:initCommands,chains:initChains,cve:initCve,targets:initTargets,settings:initSettings,archive:initArchive}
+const PAGE_ALIASES={snippets:()=>goToPage("commands").then(()=>cmdsOpenQuickRun())}
 const pagesLoaded={}
 const pageReady={}
 let idleState={lastActivity:Date.now(),autoLockMinutes:0,locked:false}
@@ -42,6 +43,7 @@ pageReady[key]=Promise.resolve(PAGE_LOADERS[key]())
 return pageReady[key]
 }
 function goToPage(key){
+if(Object.prototype.hasOwnProperty.call(PAGE_ALIASES,key))return PAGE_ALIASES[key]()
 document.querySelectorAll(".nav-btn[data-page]").forEach((btn)=>btn.classList.toggle("active",btn.dataset.page===key))
 document.querySelectorAll(".page").forEach((page)=>page.classList.toggle("active",page.dataset.page===key))
 // Pages init once; they subscribe to "loya:page-shown" (detail.page, detail.first) to reload data that changed while they were hidden.

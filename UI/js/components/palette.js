@@ -20,7 +20,8 @@ const PALETTE_ACTIONS=[
 {id:"new-chain",label:"New chain",keywords:"chains playbook caller diagram demo template action chain step list",run:()=>goToPage("chains").then(()=>chainsNewChooser())},
 {id:"nav-cve",label:"Go to CVE Intel",keywords:"cve vulnerability vulnerabilities nvd kev epss news",run:()=>goToPage("cve")},
 {id:"nav-targets",label:"Go to Targets",run:()=>goToPage("targets")},
-{id:"nav-snippets",label:"Go to Quick Run",keywords:"snippets cheat sheet favourites",run:()=>goToPage("snippets")},
+{id:"nav-commands",label:"Go to Commands",run:()=>goToPage("commands")},
+{id:"nav-snippets",label:"Commands: Fill for live target",keywords:"quick run snippets cheat sheet favourites favorites",run:()=>goToPage("snippets")},
 {id:"nav-settings",label:"Go to Settings",run:()=>goToPage("settings")},
 {id:"nav-archive",label:"Go to Archive",keywords:"archived old unarchive restore hidden",run:()=>goToPage("archive")},
 {id:"new-note",label:"New Note",run:()=>goToPage("notes").then(()=>notesOpenNewNote())},
@@ -60,7 +61,7 @@ if(q&&!item.__action)bridgeCall("search.record_recent_query",[q]).catch(()=>{})
 paletteClose()
 if(item.__action){item.run();return}
 if(item.kind==="note"){goToPage("notes").then(()=>{if(typeof notesOpen==="function")notesOpen(item.id)});return}
-if(item.kind==="command"){goToPage(item.src==="CommandsNotes"?"snippets":"commands");return}
+if(item.kind==="command"){goToPage("commands").then(()=>{if(typeof cmdsOpenCommand==="function")return cmdsOpenCommand(item.id,item.src)});return}
 if(item.kind==="target"){goToPage("targets");return}
 }
 function paletteRenderResults(){

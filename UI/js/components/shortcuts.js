@@ -11,6 +11,15 @@ const APP_SHORTCUTS=[
 {keys:"Alt+C",desc:"Add Command"},
 {keys:"Alt+T",desc:"Add Target"}
 ]},
+{scope:"Commands",items:[
+{keys:"Click  or  Enter",desc:"Open the command (Settings can make it run, type or ask)"},
+{keys:"Double-click",desc:"Edit the command"},
+{keys:"Ctrl+Click",desc:"Run it, filled in for the live target"},
+{keys:"Shift+Click",desc:"Type it in the terminal without running"},
+{keys:"Alt+Click",desc:"Copy it with its placeholders"},
+{keys:"Middle-click",desc:"Run it in a new session"},
+{keys:"Up / Down",desc:"Move between commands"}
+]},
 {scope:"Note Editor",items:[
 {keys:"Ctrl+S",desc:"Save note"},
 {keys:"Ctrl+Z",desc:"Undo"},

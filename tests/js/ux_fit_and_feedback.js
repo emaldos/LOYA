@@ -103,9 +103,9 @@ eq("pill: long messages stay up longer, capped at 9 s",[I.statusIslandDuration("
 const cmdCell=rule(COMMANDS,".cmds-cell-command")
 check("commands: the command column takes the leftover width (ellipsis idiom), no fixed 320px",/width:100%/.test(cmdCell)&&/max-width:0/.test(cmdCell)&&/min-width:140px/.test(cmdCell)&&!/320px/.test(cmdCell)&&/text-overflow:ellipsis/.test(cmdCell),cmdCell)
 
-check("commands: with less room the least needed columns go before the table scrolls sideways",/\.cmds-table-wrap\{container-type:inline-size;container-name:cmds-table\}/.test(COMMANDS)&&/@container cmds-table \(max-width:1100px\)\{\.cmds-table :is\(th,td\):is\(:nth-child\(5\),:nth-child\(7\)\)\{display:none\}\}/.test(COMMANDS)&&/@container cmds-table \(max-width:900px\)/.test(COMMANDS)&&/@container cmds-table \(max-width:720px\)/.test(COMMANDS))
+check("commands: with less room the least needed columns go before the table scrolls sideways",/\.cmds-table-wrap\{container-type:inline-size;container-name:cmds-table\}/.test(COMMANDS)&&/@container cmds-table \(max-width:1100px\)\{\.cmds-table :is\(th,td\):is\(:nth-child\(6\),:nth-child\(8\)\)\{display:none\}\}/.test(COMMANDS)&&/@container cmds-table \(max-width:900px\)/.test(COMMANDS)&&/@container cmds-table \(max-width:720px\)/.test(COMMANDS))
 const HEAD=read("UI","pages","commands.html")
-eq("commands: the hidden columns are Category, Sub Category, Description and Type",[4,5,7,8].map((n)=>(HEAD.match(/<th[^>]*>[^<]*<\/th>/g)||[])[n-1].replace(/<[^>]+>/g,"")),["Category","Sub Category","Description","Type"])
+eq("commands: the hidden columns are Category, Sub Category, Description and Type",[5,6,8,9].map((n)=>(HEAD.match(/<th[^>]*>[^<]*<\/th>/g)||[])[n-1].replace(/<[^>]+>/g,"")),["Category","Sub Category","Description","Type"])
 // ---- d) the diagram view in a narrow room
 eq("compact: below 960 px of room",[C.chainsFlowIsCompact(800),C.chainsFlowIsCompact(959),C.chainsFlowIsCompact(960),C.chainsFlowIsCompact(1400),C.chainsFlowIsCompact(0)],[true,true,false,false,false])
 eq("refit: on a panel-sized jump or a mode change, not on small drags or the first size",[C.chainsFlowNeedsRefit(1180,800,false),C.chainsFlowNeedsRefit(800,1180,false),C.chainsFlowNeedsRefit(1180,1170,false),C.chainsFlowNeedsRefit(1000,950,true),C.chainsFlowNeedsRefit(0,800,true)],[true,true,false,true,false])

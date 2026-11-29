@@ -656,6 +656,12 @@ class CommandsAPI:
         from Cores import settings_lock as _sl
         _sl.update_json(_settings_path(),lambda d:d.__setitem__("commands_page_size",n))
         return n
+    def get_fill_live(self):
+        return read_settings().get("commands_fill_live") is not False
+    def set_fill_live(self,on):
+        from Cores import settings_lock as _sl
+        _sl.update_json(_settings_path(),lambda d:d.__setitem__("commands_fill_live",bool(on)))
+        return bool(on)
     def list(self,include_archived=False):
         _commands_svc._sync_missing_note_cmds(_commands_svc._db_path())
         _dbp,rows=_commands_svc._load_cmds(bool(include_archived))
