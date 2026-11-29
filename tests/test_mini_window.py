@@ -24,6 +24,8 @@ class MiniCloseTests(unittest.TestCase):
     def setUp(self):
         self.saved=[];self.destroyed=[]
         self._old=(qs._save_mini_settings,api._destroy_soon,dict(api._windows))
+        self._tasks=api._running_tasks_safe
+        api._running_tasks_safe=lambda:[]
         api._quick_svc._save_mini_settings=lambda cfg:self.saved.append(dict(cfg)) or True
         api._destroy_soon=lambda w,delay=0.15:self.destroyed.append(w)
         self.main=_Win();self.win=_Win()
@@ -31,6 +33,7 @@ class MiniCloseTests(unittest.TestCase):
         self.m=api.MiniWindowAPI();self.m.bind(self.win,(5,6,520,420),(520,420))
     def tearDown(self):
         api._quick_svc._save_mini_settings,api._destroy_soon,w=self._old
+        api._running_tasks_safe=self._tasks
         api._windows.clear();api._windows.update(w)
     def _wait(self,cond,t=2.0):
         end=time.time()+t

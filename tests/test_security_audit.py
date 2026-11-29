@@ -79,6 +79,14 @@ class BridgeExposureTests(unittest.TestCase):
             with self.assertRaises(ValueError):a.notes.list()
             with self.assertRaises(ValueError):a.extAgents.overview()
             with self.assertRaises(ValueError):a.update.start_update()
+            for root in (a,api.MiniApi()):
+                for name in _exposed(root):
+                    owner,_,method=name.rpartition(".")
+                    open_names=api._LOCK_OPEN_TOP if not owner else api._LOCK_OPEN.get(owner,set())
+                    if open_names is None or method in open_names:continue
+                    target=root
+                    for part in name.split("."):target=getattr(target,part)
+                    with self.assertRaisesRegex(ValueError,"LOYA NG is locked",msg=name):target()
         finally:api._common_db.set_locked(False)
 @unittest.skipIf(os.name=="nt","POSIX permissions")
 class DataPermissionTests(unittest.TestCase):
