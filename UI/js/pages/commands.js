@@ -1,5 +1,5 @@
 let cmdsState={rows:[],search:"",categoryFilter:"",linkFilter:"",sortKey:"",sortDir:1,history:{},page:0,pageSize:20,stamp:"",pollTimer:null,clickTimer:null}
-const CMDS_PAGE_SIZES=[10,20,50,100]
+let cmdsPager=null
 // Escapes quotes too: the result is also placed inside HTML attributes (title, data-*, value). The old textContent/innerHTML
 // trick left " unescaped, so a saved name like  " onmouseover="...  injected a handler with full bridge access.
 function cmdsEscapeHtml(s){
@@ -21,12 +21,6 @@ if(av<bv)return -1*dir
 if(av>bv)return 1*dir
 return 0
 })
-}
-function cmdsPageSlice(list,page,size){
-const per=Math.max(1,parseInt(size,10)||20)
-const pages=Math.max(1,Math.ceil(list.length/per))
-const p=Math.min(Math.max(0,page|0),pages-1)
-return {rows:list.slice(p*per,p*per+per),page:p,pages}
 }
 function cmdsBraceContext(text,pos){
 const left=String(text||"").slice(0,pos)
@@ -138,7 +132,7 @@ const tbody=document.getElementById("cmdsTableBody")
 if(!tbody)return
 tbody.innerHTML=""
 const list=cmdsFilterSort()
-const view=cmdsPageSlice(list,cmdsState.page,cmdsState.pageSize)
+const view=LoyaPager.slice(list,cmdsState.page,cmdsState.pageSize)
 cmdsState.page=view.page
 document.getElementById("cmdsEmptyMsg").classList.toggle("hidden",list.length>0)
 view.rows.forEach((row)=>tbody.appendChild(cmdsRenderRow(row)))
@@ -148,10 +142,19 @@ th.classList.toggle("sorted",on)
 if(!th.dataset.label)th.dataset.label=th.textContent
 th.textContent=th.dataset.label+(on?(cmdsState.sortDir>0?" ▲":" ▼"):"")
 })
-document.getElementById("cmdsTotal").textContent="Total: "+list.length
-document.getElementById("cmdsPageLabel").textContent=(view.page+1)+" of "+view.pages
-document.getElementById("cmdsPagePrev").disabled=view.page<=0
-document.getElementById("cmdsPageNext").disabled=view.page>=view.pages-1
+if(cmdsPager)cmdsPager.update({page:view.page,pages:view.pages,label:"Total: "+list.length,size:cmdsState.pageSize})
+}
+function cmdsShowPage(page){
+cmdsState.page=page
+cmdsRenderTable()
+const scroller=document.getElementById("cmdsTableScroll")
+if(scroller)scroller.scrollTop=0
+}
+function cmdsSetPageSize(size){
+if(!LoyaPager.DEFAULT_SIZES.includes(size))return
+cmdsState.pageSize=size
+bridgeCall("commands.set_page_size",[size]).catch(()=>{})
+cmdsShowPage(0)
 }
 function cmdsCopyCommand(row){
 if(navigator.clipboard)navigator.clipboard.writeText(row.command||"").catch(()=>{})
@@ -578,13 +581,9 @@ document.querySelector('.page[data-page="commands"]').innerHTML=html
 document.getElementById("cmdsSearchInput").addEventListener("input",(e)=>{cmdsState.search=e.target.value;cmdsState.page=0;cmdsRenderTable()})
 document.getElementById("cmdsCategoryFilter").addEventListener("change",(e)=>{cmdsState.categoryFilter=e.target.value;cmdsState.page=0;cmdsRenderTable()})
 document.getElementById("cmdsLinkFilter").addEventListener("change",(e)=>{cmdsState.linkFilter=e.target.value;cmdsState.page=0;cmdsRenderTable()})
-const sizeSel=document.getElementById("cmdsPageSize")
-sizeSel.value=String(cmdsState.pageSize)
+cmdsPager=LoyaPager.create(document.getElementById("cmdsPager"),{size:cmdsState.pageSize,onPage:cmdsShowPage,onSize:cmdsSetPageSize})
 // Saved through the bridge: WebKitGTK runs in private mode, where localStorage does not exist.
-bridgeCall("commands.get_page_size").then((ps)=>{ps=parseInt(ps,10);if(CMDS_PAGE_SIZES.includes(ps)&&ps!==cmdsState.pageSize){cmdsState.pageSize=ps;sizeSel.value=String(ps);cmdsState.page=0;cmdsRenderTable()}}).catch(()=>{})
-sizeSel.addEventListener("change",()=>{cmdsState.pageSize=parseInt(sizeSel.value,10)||20;cmdsState.page=0;bridgeCall("commands.set_page_size",[cmdsState.pageSize]).catch(()=>{});cmdsRenderTable()})
-document.getElementById("cmdsPagePrev").addEventListener("click",()=>{cmdsState.page--;cmdsRenderTable()})
-document.getElementById("cmdsPageNext").addEventListener("click",()=>{cmdsState.page++;cmdsRenderTable()})
+bridgeCall("commands.get_page_size").then((saved)=>{const size=parseInt(saved,10);if(LoyaPager.DEFAULT_SIZES.includes(size)&&size!==cmdsState.pageSize){cmdsState.pageSize=size;cmdsShowPage(0)}}).catch(()=>{})
 document.addEventListener("loya:page-shown",(e)=>{if(e.detail&&e.detail.page==="commands"&&!e.detail.first)cmdsRefresh().catch((err)=>console.error("commands refresh failed",err))})
 // A key rename or merge in Targets rewrites {KEY}s inside saved commands, so reload the table.
 document.addEventListener("loya:target-keys-changed",()=>{cmdsRefresh().catch((err)=>console.error("commands refresh failed",err))})
