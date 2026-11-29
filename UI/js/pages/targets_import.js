@@ -183,7 +183,10 @@ bridgeCall("targets.scan_apply",[tgtImpState.plan.plan_id,choices]).then((summar
 closeModal(true)
 tgtImpState.plan=null
 showToast(tgtImpToastText(summary))
-return tgtKeysChanged("import")
+return tgtKeysChanged("import").then(()=>{
+tgtSwitchTab("targets")
+tgtShowTargetNamed((summary.targets||[])[0])
+})
 }).catch((err)=>{
 tgtImpSetBusy(pop,false,"Import")
 tgtImpError(pop,tgtErr(err,"Import failed"))

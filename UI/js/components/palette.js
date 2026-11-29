@@ -61,7 +61,7 @@ paletteClose()
 if(item.__action){item.run();return}
 if(item.kind==="note"){goToPage("notes").then(()=>{if(typeof notesOpen==="function")notesOpen(item.id)});return}
 if(item.kind==="command"){goToPage(item.src==="CommandsNotes"?"snippets":"commands");return}
-if(item.kind==="target"){goToPage("targets");return}
+if(item.kind==="target"){goToPage("targets").then(()=>{if(typeof tgtRevealTarget==="function")tgtRevealTarget(item.id).catch(()=>{})});return}
 }
 function paletteRenderResults(){
 const wrap=document.getElementById("paletteResults")
