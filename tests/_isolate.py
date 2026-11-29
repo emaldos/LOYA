@@ -19,6 +19,9 @@ def _session_folder(*parts):
     folder=os.path.join(SESSION_DIR,*parts)
     os.makedirs(folder,exist_ok=True)
     return folder
+from Cores.Update import health_check as _app_health_check
+REAL_BACKUPS_DIR=common_db.backups_dir
+REAL_HEALTH_DATA_DIR=_app_health_check.data_dir
 def isolate_process():
     from Cores.Update import health_check
     from Cores.Theme import tokens

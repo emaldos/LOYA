@@ -7,7 +7,7 @@ import unittest
 import zipfile
 from unittest import mock
 
-from _isolate import IsolatedData
+from _isolate import IsolatedData, REAL_BACKUPS_DIR, REAL_HEALTH_DATA_DIR
 from Cores import common_db, crypto_store, db_driver, doc_store, loyabak, secret_store
 from Cores.Update import backup_restore, health_check
 from Cores.Services import security_service as sec
@@ -334,12 +334,13 @@ class EncryptedModeTests(Case):
         after = set(os.listdir(real)) if os.path.isdir(real) else set()
         self.assertEqual(before, after, "nothing was written into the app's real Backups/")
         # Without the _isolate override, a moved Data/ still never uses the app's Backups/.
-        override = common_db.backups_dir
-        common_db.backups_dir = self.iso._backups_dir
+        override, health_data_dir = common_db.backups_dir, hc.data_dir
+        common_db.backups_dir, hc.data_dir = REAL_BACKUPS_DIR, REAL_HEALTH_DATA_DIR
         try:
+            self.assertNotEqual(os.path.normcase(os.path.abspath(hc.data_dir())), os.path.normcase(os.path.abspath(common_db.data_dir())))
             self.assertEqual(os.path.join(self.dir, "_backups"), common_db.backups_dir())
         finally:
-            common_db.backups_dir = override
+            common_db.backups_dir, hc.data_dir = override, health_data_dir
 
     def test_loyabak_tamper_is_detected(self):
         self.enable()
