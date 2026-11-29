@@ -516,9 +516,6 @@ if(row)cmdsOpenCard(row)
 else showToast("That command no longer exists","error")
 })
 }
-function cmdsClosePopover(){
-closeModal(true)
-}
 function cmdsSuggestHide(){
 const el=document.getElementById("cmdsSuggest")
 if(el)el.remove()
@@ -572,7 +569,7 @@ if(e.key==="Enter"||e.key==="Tab"){e.preventDefault();cmdsSuggestPick(st.selecte
 if(e.key==="Escape"){e.preventDefault();cmdsSuggestHide();return true}
 return false
 }
-function cmdsWireCommandSuggest(ta,getRows,markDirty){
+function cmdsWireCommandSuggest(ta,getRows,markDirty,replace){
 function refresh(){
 const ctx=cmdsBraceContext(ta.value,ta.selectionStart)
 if(!ctx||ta.selectionStart!==ta.selectionEnd||document.activeElement!==ta){if(cmdsSuggestState.input===ta)cmdsSuggestHide();return}
@@ -585,8 +582,11 @@ cmdsSuggestShow(ta,items,(it)=>{
 const c=cmdsBraceContext(ta.value,ta.selectionStart)
 if(!c)return
 const res=cmdsApplyBraceKey(ta.value,c,it.key)
+if(replace)replace(c.start,c.end+(ta.value.charAt(c.end)==="}"?1:0),it.key+"}",res.pos)
+else{
 ta.value=res.text
 ta.selectionStart=ta.selectionEnd=res.pos
+}
 ta.focus()
 markDirty()
 })
@@ -597,8 +597,11 @@ if(cmdsSuggestKeydown(e,ta))return
 if(e.key==="{"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
 e.preventDefault()
 const s=ta.selectionStart,en=ta.selectionEnd
+if(replace)replace(s,en,"{}",s+1)
+else{
 ta.value=ta.value.slice(0,s)+"{}"+ta.value.slice(en)
 ta.selectionStart=ta.selectionEnd=s+1
+}
 markDirty()
 refresh()
 return
@@ -610,10 +613,10 @@ ta.addEventListener("input",refresh)
 ta.addEventListener("click",refresh)
 ta.addEventListener("blur",()=>setTimeout(()=>{if(cmdsSuggestState.input===ta&&document.activeElement!==ta)cmdsSuggestHide()},150))
 }
-function cmdsWireTagSuggest(input){
+function cmdsWireTagSuggest(input,getTags){
 function refresh(){
 const ctx=cmdsTagContext(input.value,input.selectionStart)
-const items=cmdsTagMatches(cmdsState.history.tags||[],input.value,ctx,8).map((t)=>({label:t,tag:t}))
+const items=cmdsTagMatches((getTags?getTags():cmdsState.history.tags)||[],input.value,ctx,8).map((t)=>({label:t,tag:t}))
 if(!items.length||document.activeElement!==input){if(cmdsSuggestState.input===input)cmdsSuggestHide();return}
 cmdsSuggestShow(input,items,(it)=>{
 const c=cmdsTagContext(input.value,input.selectionStart)
@@ -628,144 +631,34 @@ input.addEventListener("keydown",(e)=>{cmdsSuggestKeydown(e,input)})
 input.addEventListener("input",refresh)
 input.addEventListener("blur",()=>setTimeout(()=>{if(cmdsSuggestState.input===input&&document.activeElement!==input)cmdsSuggestHide()},150))
 }
-function cmdsOpenElementsPanel(pop,ta,getRows,markDirty){
-const panel=pop.querySelector("#cmdsElementsPanel")
-if(!panel.classList.contains("hidden")){panel.classList.add("hidden");return}
-const sel={start:ta.selectionStart,end:ta.selectionEnd}
-panel.classList.remove("hidden")
-const search=panel.querySelector("#cmdsElementsSearch")
-const list=panel.querySelector("#cmdsElementsList")
-search.value=""
-list.innerHTML='<div class="cmds-elements-empty">Loading...</div>'
-function insert(r){
-const res=cmdsInsertToken(ta.value,sel.start,sel.end,r.token||r.key)
-ta.value=res.text
-panel.classList.add("hidden")
-ta.focus()
-ta.selectionStart=ta.selectionEnd=res.pos
-markDirty()
-}
-getRows().then((rows)=>{
-function render(){
-const q=search.value.trim().replace(/^\{+|\}+$/g,"").toLowerCase()
-const shown=(rows||[]).filter((r)=>!q||(r.key+" "+(r.source||"")).toLowerCase().includes(q))
-list.innerHTML=shown.length?"":'<div class="cmds-elements-empty">No elements found</div>'
-shown.forEach((r)=>{
-const b=document.createElement("button")
-b.type="button"
-b.className="cmds-elements-item"
-b.innerHTML=`<span class="cmds-elements-token">${cmdsEscapeHtml(r.token||"{"+r.key+"}")}</span><span class="cmds-elements-meta">${cmdsEscapeHtml("used "+(r.usage||0)+" | "+(r.source||""))}</span>`
-b.title="Usage: "+(r.usage||0)+" | Priority: "+(r.priority||0)+" | Source: "+(r.source||"")
-b.addEventListener("click",()=>insert(r))
-list.appendChild(b)
-})
-}
-search.oninput=render
-search.onkeydown=(e)=>{if(e.key==="Enter"){e.preventDefault();const first=list.querySelector(".cmds-elements-item");if(first)first.click()}}
-render()
-search.focus()
-})
-}
 function cmdsOpenForm(row){
 const isEdit=!!row
 const isLinked=isEdit&&row.src==="Commands"
-const pop=document.createElement("div")
-pop.id="cmdsFormPopover"
-pop.className="cmds-popover glass-panel"
-const typeOptions=COMMAND_TYPE_OPTIONS.map((t)=>`<option value="${cmdsEscapeHtml(t)}">${cmdsEscapeHtml(t)}</option>`).join("")
-const noiseOptions=NOISE_LEVEL_OPTIONS.map((t)=>`<option value="${t}">${t.charAt(0).toUpperCase()+t.slice(1)}</option>`).join("")
-pop.innerHTML=`<div class="cmds-popover-title">${isEdit?"Edit Command":"New Command"}</div><div class="cmds-popover-warning hidden" id="cmdsFormWarning"></div><div class="cmds-popover-field"><label>Command Note Title</label><input type="text" id="cmdsFieldTitle" list="cmdsNoteHistory"></div><div class="cmds-popover-field"><label>Command Type</label><select id="cmdsFieldType">${typeOptions}</select></div><div class="cmds-popover-field hidden" id="cmdsFieldTypeOtherWrap"><label>Custom Type</label><input type="text" id="cmdsFieldTypeOther"></div><div class="cmds-popover-field"><label>OPSEC / Noise Level</label><select id="cmdsFieldNoise">${noiseOptions}</select></div><div class="cmds-popover-field"><label>Category</label><input type="text" id="cmdsFieldCategory" list="cmdsCategoryHistory"></div><div class="cmds-popover-field"><label>Sub Category</label><input type="text" id="cmdsFieldSub" list="cmdsSubHistory"></div><div class="cmds-popover-field"><label>Description</label><input type="text" id="cmdsFieldDesc"></div><div class="cmds-popover-field"><label>Tags (comma separated)</label><input type="text" id="cmdsFieldTags" autocomplete="off"></div><div class="cmds-popover-field cmds-command-field"><div class="cmds-field-head"><label>Command</label><button type="button" class="cmds-elements-btn" id="cmdsElementsBtn" title="Insert an existing target element">{ } Elements</button></div><textarea id="cmdsFieldCommand" placeholder="Type { to insert a target element"></textarea><div class="cmds-elements-panel hidden" id="cmdsElementsPanel"><input type="text" id="cmdsElementsSearch" placeholder="Search elements..." autocomplete="off"><div class="cmds-elements-list" id="cmdsElementsList"></div></div></div><div class="cmds-popover-error hidden" id="cmdsFormError"></div><div class="cmds-popover-actions"><button type="button" id="cmdsFormCancel">Cancel</button><button type="button" class="cmds-popover-confirm" id="cmdsFormSave">${isEdit?"Save":"Create"}</button></div>`
-const typeSelect=pop.querySelector("#cmdsFieldType")
-const typeOtherWrap=pop.querySelector("#cmdsFieldTypeOtherWrap")
-const typeOtherInput=pop.querySelector("#cmdsFieldTypeOther")
-const ta=pop.querySelector("#cmdsFieldCommand")
-const elementsPanel=pop.querySelector("#cmdsElementsPanel")
-let savedSig="",saving=false,elementRows=null
-function getRows(){
-if(!elementRows)elementRows=bridgeCall("commands.target_elements",["",0]).catch(()=>{elementRows=null;return []})
-return elementRows
-}
-function readForm(){
-const commandType=typeSelect.value==="Other"?(typeOtherInput.value.trim()||"Other"):typeSelect.value
-return {cmd_note_title:pop.querySelector("#cmdsFieldTitle").value.trim(),category:pop.querySelector("#cmdsFieldCategory").value.trim(),sub_category:pop.querySelector("#cmdsFieldSub").value.trim(),description:pop.querySelector("#cmdsFieldDesc").value.trim(),tags:pop.querySelector("#cmdsFieldTags").value.trim(),command:ta.value,command_type:commandType,noise_level:pop.querySelector("#cmdsFieldNoise").value}
-}
-const isDirty=()=>cmdsFormSig(readForm())!==savedSig
-function save(){
-if(saving)return Promise.resolve(false)
-const data=readForm()
-const errEl=pop.querySelector("#cmdsFormError")
-errEl.classList.add("hidden")
-let action
-if(!isEdit)action=bridgeCall("commands.create",[data.cmd_note_title,data.category,data.sub_category,data.command,data.tags,data.description,data.command_type,data.noise_level])
-else if(isLinked)action=bridgeCall("commands.update_linked",[row,data])
-else action=bridgeCall("commands.update",[row.id,data.cmd_note_title,data.category,data.sub_category,data.command,data.tags,data.description,data.command_type,data.noise_level])
-saving=true
-return action.then(()=>{saving=false;cmdsSuggestHide();cmdsClosePopover();cmdsRefresh();return true}).catch((err)=>{
-saving=false
-errEl.textContent=err&&err.message?err.message:"Save failed"
-errEl.classList.remove("hidden")
-return false
-})
-}
-function beforeClose(){
-cmdsSuggestHide()
-if(!isDirty())return true
-return appConfirm("You have unsaved changes to this command.",{okLabel:"Save",extraLabel:"Discard",cancelLabel:"Keep Editing"}).then((r)=>{
-if(r==="extra")return true
-if(r===true)return save().then(()=>false)
-return false
-})
-}
-function onEscape(){
-if(cmdsSuggestState.items.length){cmdsSuggestHide();return false}
-if(!elementsPanel.classList.contains("hidden")){elementsPanel.classList.add("hidden");ta.focus();return false}
-return true
-}
-openModal(pop,{closeOnBackdrop:false,onBeforeClose:beforeClose,onEscape})
-function syncTypeOtherVisibility(){
-typeOtherWrap.classList.toggle("hidden",typeSelect.value!=="Other")
-}
-typeSelect.addEventListener("change",syncTypeOtherVisibility)
-if(isEdit){
-pop.querySelector("#cmdsFieldTitle").value=row.cmd_note_title||row.title||""
-const existingType=row.command_type||"other"
-if(COMMAND_TYPE_OPTIONS.some((t)=>t.toLowerCase()===existingType.toLowerCase())){
-typeSelect.value=COMMAND_TYPE_OPTIONS.find((t)=>t.toLowerCase()===existingType.toLowerCase())
-}else{
-typeSelect.value="Other"
-typeOtherInput.value=row.command_type||""
-}
-pop.querySelector("#cmdsFieldNoise").value=NOISE_LEVEL_OPTIONS.includes(row.noise_level)?row.noise_level:"normal"
-pop.querySelector("#cmdsFieldCategory").value=row.category||""
-pop.querySelector("#cmdsFieldSub").value=row.sub||""
-pop.querySelector("#cmdsFieldDesc").value=row.description||""
-pop.querySelector("#cmdsFieldTags").value=row.tags||""
-ta.value=row.command||""
-}else{
 const h=cmdsState.history||{}
-pop.querySelector("#cmdsFieldTitle").value=h.last_note||""
-pop.querySelector("#cmdsFieldCategory").value=h.last_category||""
-pop.querySelector("#cmdsFieldSub").value=h.last_subcategory||""
-pop.querySelector("#cmdsFieldNoise").value="normal"
+let values={cmd_note_title:h.last_note||"",category:h.last_category||"",sub_category:h.last_subcategory||"",noise_level:"normal"}
+if(isEdit)values={cmd_note_title:row.cmd_note_title||row.title||"",command_type:row.command_type||"other",noise_level:row.noise_level,category:row.category||"",sub_category:row.sub||"",description:row.description||"",tags:row.tags||"",command:row.command||""}
+const write=(data)=>{
+if(!isEdit)return bridgeCall("commands.create",[data.cmd_note_title,data.category,data.sub_category,data.command,data.tags,data.description,data.command_type,data.noise_level])
+if(isLinked)return bridgeCall("commands.update_linked",[row,data])
+return bridgeCall("commands.update",[row.id,data.cmd_note_title,data.category,data.sub_category,data.command,data.tags,data.description,data.command_type,data.noise_level])
 }
-syncTypeOtherVisibility()
-savedSig=cmdsFormSig(readForm())
-if(isLinked){
-bridgeCall("commands.linked_note_count",[row]).then((count)=>{
-if(count>=1){
-const w=pop.querySelector("#cmdsFormWarning")
-w.textContent="This command is used in "+count+" note"+(count===1?"":"s")+". If you update it here, it will be updated in all related notes."
-w.classList.remove("hidden")
-}
-}).catch(()=>{})
-}
-cmdsWireCommandSuggest(ta,getRows,()=>{})
-cmdsWireTagSuggest(pop.querySelector("#cmdsFieldTags"))
-pop.querySelector("#cmdsElementsBtn").addEventListener("click",()=>cmdsOpenElementsPanel(pop,ta,getRows,()=>{}))
-pop.querySelector("#cmdsFormCancel").addEventListener("click",()=>closeModal())
-pop.querySelector("#cmdsFormSave").addEventListener("click",save)
-const titleEl=pop.querySelector("#cmdsFieldTitle")
-;(isEdit||titleEl.value?ta:titleEl).focus()
+return LoyaCommandForm.open({
+title:isEdit?"Edit command":"New command",
+subtitle:isLinked?"From the note "+(row.note_name||""):"In the command library",
+saveLabel:isEdit?"Save":"Create",
+noise:true,
+required:["cmd_note_title","command","category","sub_category"],
+tagMax:isLinked?NotesEd.CMD_TAGS_MAX:0,
+tagsBefore:isLinked?row.tags||"":"",
+focus:isEdit?"command":"",
+values,
+warning:isLinked?()=>bridgeCall("commands.linked_note_count",[row]).then((count)=>count>=1?"This command is used in "+count+" note"+(count===1?"":"s")+". If you update it here, it will be updated in all related notes.":""):null,
+current:isEdit?()=>bridgeCall("commands.list",[true]).then((list)=>{
+const now=list.find((item)=>item.src===row.src&&item.id===row.id)
+return now?{cmd_note_title:now.cmd_note_title||now.title||"",command_type:now.command_type||"other",noise_level:now.noise_level,category:now.category||"",sub_category:now.sub||"",description:now.description||"",tags:now.tags||"",command:now.command||""}:null
+}):null,
+onSave:(data)=>write(data).then(()=>{cmdsRefresh();return true})
+})
 }
 function cmdsPopulateHistoryLists(){
 const h=cmdsState.history

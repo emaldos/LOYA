@@ -134,7 +134,7 @@ eq("dashboard: without a filled text it still sends no marks",world.log.runs[1][
 check("chains: the AI chain card and the run panel show no marks",JS("components","ai-chain-card.js").includes("aiChainText(LoyaElements.plain(aiChainIsObj(c)?c.text:c),160)")&&JS("components","flow-run.js").includes("LoyaElements.plain(c&&c.text)"))
 check("ai: text from a reply is typed without marks",AI.includes("termStageCommand(LoyaElements.plain(command))")&&AI.includes(".catch(()=>LoyaElements.plain(raw))"))
 check("chains page: copy and text of a step",JS("pages","chains.js").includes("writeText(LoyaElements.plain(cmd.command))")&&JS("pages","chains.js").includes("chainsEscapeHtml(LoyaElements.plain(cmd.command))"))
-check("notes editor: the copy entries of a card",JS("pages","notes_editor.js").includes('notesEdCopy(LoyaElements.plain(d.command),"Command copied")')&&JS("pages","notes.js").includes("writeText(LoyaElements.plain(data.command))"))
+check("notes editor: the copy entries of a card",JS("pages","notes_editor.js").includes("if(d)notesCopyCommand(d.command)")&&JS("pages","notes.js").includes("if(data)notesCopyCommand(data.command)")&&JS("pages","notes.js").includes('LoyaCommandText.filled(stored||"").then((text)=>notesProCopy(text,'))
 global.LoyaElements=require("../../UI/js/components/elements.js")
 const core=require("../../UI/js/pages/reporting_core.js")
 const FIGURE='<figure class="rpt-cmd" data-type="bash"><figcaption>T</figcaption><pre>'+MARKED.replace(/"/g,"&quot;")+"</pre></figure>"

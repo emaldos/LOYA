@@ -358,8 +358,9 @@ out.scrollIntoView({block:"nearest"})
 function notesEdCopy(text,msg){notesProCopy(text,msg)}
 function notesEdPaste(plain){
 if(!navigator.clipboard||!navigator.clipboard.readText){showToast("Use Ctrl+V to paste here","error");return}
+const host=notesHost,run=notesState.editRun
 navigator.clipboard.readText().then((t)=>{
-if(!t)return
+if(!t||notesHost!==host||((!host||host.native)&&!notesSameEdit(run)))return
 notesEdFocus()
 const range=notesProSel()
 if(range&&notesProInside(range,"pre.note-code")){notesProInsertPlain(t.replace(/\r\n?/g,"\n"));notesProScheduleTint();return}
@@ -378,11 +379,7 @@ setTimeout(go,termState.tabs&&termState.tabs.length?0:350)
 }
 function notesEdSaveCommand(ctx){
 const text=ctx.text.trim()
-notesOpenCmdPopover(notesEdAnchor("ins.cmd"))
-const ta=document.getElementById("notesCmdCommand")
-if(ta){ta.value=text;ta.dispatchEvent(new Event("input",{bubbles:true}))}
-const pop=document.getElementById("notesPopover")
-if(pop){const hint=document.createElement("p");hint.className="notes-pro-hint";hint.textContent="Insert replaces the selection with a command card. The command is added to Commands when the note is saved.";pop.insertBefore(hint,pop.querySelector(".notes-popover-actions"))}
+notesOpenCmdPopover(notesEdAnchor("ins.cmd"),"",{command:text})
 }
 function notesEdToggleSecret(ctx){
 if(ctx.secret&&!ctx.hasSel){ctx.secret.classList.toggle("revealed");return}
@@ -473,7 +470,7 @@ const NOTES_ED_RUN={
 "clip.paste":()=>notesEdPaste(false),
 "clip.pastePlain":()=>notesEdPaste(true),
 "card.edit":(ctx)=>notesOpenCmdPopover(notesEdAnchor("ins.cmd"),ctx.card.dataset.cid),
-"card.copy":(ctx)=>{const d=notesState.cmdCards[ctx.card.dataset.cid];if(d)notesEdCopy(LoyaElements.plain(d.command),"Command copied")},
+"card.copy":(ctx)=>{const d=notesState.cmdCards[ctx.card.dataset.cid];if(d)notesCopyCommand(d.command)},
 "card.delete":(ctx)=>notesDeleteCmdCard(ctx.card),
 "link.open":(ctx)=>notesHandleLinkClick(ctx.link,{preventDefault(){}},true),
 "link.remove":(ctx)=>{const a=ctx.link,p=a.parentNode;while(a.firstChild)p.insertBefore(a.firstChild,a);a.remove();notesMarkDirty()},
@@ -802,7 +799,7 @@ function notesEdBubbleUpdate(){
 const body=notesEdBody()
 if(!body)return
 const sel=window.getSelection()
-const ok=notesHostOpen()&&notesEdPrefs().editor_bubble_off!==true&&!notesEdState.mouseDown&&sel&&sel.rangeCount&&!sel.isCollapsed&&body.contains(sel.getRangeAt(0).commonAncestorContainer)&&document.activeElement===body&&!notesEdState.menu&&!document.getElementById("notesPopover")&&!document.getElementById("notesSlashMenu")&&!(typeof notesDrawIsOpen==="function"&&notesDrawIsOpen())
+const ok=notesHostOpen()&&notesEdPrefs().editor_bubble_off!==true&&!notesEdState.mouseDown&&sel&&sel.rangeCount&&!sel.isCollapsed&&body.contains(sel.getRangeAt(0).commonAncestorContainer)&&document.activeElement===body&&!notesEdState.menu&&!document.getElementById("notesPopover")&&!document.getElementById("cmdForm")&&!document.getElementById("notesSlashMenu")&&!(typeof notesDrawIsOpen==="function"&&notesDrawIsOpen())
 if(!ok||!sel.toString().trim()){if(!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#notesEdBubble")))notesEdBubbleHide();return}
 const range=sel.getRangeAt(0)
 const rects=Array.from(range.getClientRects()).filter((r)=>r.width>0&&r.height>0)
@@ -1479,7 +1476,7 @@ if(node.nodeType!==1)return null
 if(node.matches(".cmd-card-embed")){
 const d=notesState.cmdCards[node.dataset.cid]
 if(!d)return ""
-return (d.cmd_note_title?"**"+d.cmd_note_title+"**\n\n":"")+"```bash\n"+(d.command||"")+"\n```"
+return (d.cmd_note_title?"**"+d.cmd_note_title+"**\n\n":"")+"```bash\n"+LoyaElements.plain(d.command||"")+"\n```"
 }
 if(node.matches("figure.note-embed")){
 const img=node.querySelector("img")

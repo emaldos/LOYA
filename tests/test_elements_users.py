@@ -206,7 +206,6 @@ ALLOWED={
     "UI/js/components/flow-rules.js":"${name} values of a chain and the regular expression guard",
     "UI/js/components/terminal.js":"the fork bomb rule",
     "UI/js/pages/commands.js":"suggests a name while the user types after {",
-    "UI/js/pages/notes.js":"suggests a name while the user types after {",
     "UI/js/pages/reporting_core.js":"{{company}} fields of report templates",
     "UI/js/pages/targets.js":"takes the braces off a name typed into the Set Elements form"}
 GONE=("snipIterPlaceholders","miniIterPlaceholders","snipResolveCommand","notesPhIsCandidate","_iter_placeholders","_iter_brace_keys","_missing_placeholders(text","_placeholder_spans","PLACEHOLDER_PATTERN","_MISSING_RE")

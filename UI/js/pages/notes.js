@@ -70,11 +70,11 @@ function notesDoSuggestTags(){
 const body=document.getElementById("notesEditorBody")
 const plain=notesPlainTextFromHtml(body.innerHTML).slice(0,4000)
 if(!plain){showToast("Write some note content first","error");return}
-const btn=document.getElementById("notesTagSuggestBtn")
+const btn=document.getElementById("notesTagSuggestBtn"),run=notesState.editRun
 btn.disabled=true
 const prompt=`Suggest 2-4 short, lowercase tags for this pentest note based on its content. Reply with ONLY a comma-separated list of tags, nothing else - no explanation.\n\n---\n${plain}\n---`
 aiOpenPanel().then(()=>aiSendExternalPrompt(prompt)).then((replyText)=>{
-notesRenderTagSuggestions(replyText)
+if(notesSameEdit(run))notesRenderTagSuggestions(replyText)
 }).catch((err)=>showToast(err&&err.message?err.message:"Tag suggestion failed","error")).finally(()=>{btn.disabled=false})
 }
 // Matches the original: the note name or its group (plus NG's tags), not the body.
@@ -96,7 +96,7 @@ notesSetViewerMode("empty")
 }
 }
 return notesRefreshLists().then(()=>{
-if(wasActive&&notesState.selectedId)return bridgeCall("notes.get",[notesState.selectedId]).then(notesRenderViewer)
+if(wasActive&&notesState.selectedId)return bridgeCall("notes.get",[notesState.selectedId]).then(notesShowLoaded)
 })
 }).then(()=>showToast("Note moved to Recycle Bin")).catch((err)=>showToast(err&&err.message?err.message:"Delete failed","error"))
 }
@@ -110,7 +110,7 @@ return Array.from(new Set(notesState.groups.filter((g)=>g.group_name&&g.group_na
 function notesAfterGroupChange(msg){
 return notesRefreshLists().then(()=>{
 if(msg)showToast(msg)
-if(notesState.selectedId&&document.getElementById("notesEditor").classList.contains("hidden"))return bridgeCall("notes.get",[notesState.selectedId]).then(notesRenderViewer).catch(()=>{})
+if(notesState.selectedId&&document.getElementById("notesEditor").classList.contains("hidden"))return bridgeCall("notes.get",[notesState.selectedId]).then(notesShowLoaded).catch(()=>{})
 })
 }
 function notesMoveNote(note,group){
@@ -228,8 +228,7 @@ function notesStripHtmlPreview(html){
 return notesInertText(html).trim().slice(0,160)
 }
 function notesDiscardDraft(){
-bridgeCall("notes.draft_clear").catch(()=>{})
-notesState.draft=null
+notesDraftClear().then(notesRenderGroups)
 notesRenderGroups()
 }
 function notesTogglePinned(note){
@@ -271,7 +270,7 @@ function notesRenderGroups(){
 notesSbRender()
 }
 function notesAfterArchive(id){
-return notesRefreshLists().then(()=>{if(notesState.selectedId===id&&!notesEditorOpen())return bridgeCall("notes.get",[id]).then(notesRenderViewer).catch(()=>{})})
+return notesRefreshLists().then(()=>{if(notesState.selectedId===id&&!notesEditorOpen())return bridgeCall("notes.get",[id]).then(notesShowLoaded).catch(()=>{})})
 }
 function notesRefreshLists(){
 // One bridge call (notes.sidebar) carries the notes, groups, pinned order, recents and sidebar preferences: a single DB read per refresh.
@@ -346,6 +345,9 @@ render()
 }).catch((err)=>showToast(err&&err.message?err.message:"Could not load the targets","error"))
 search.focus()
 }
+function notesShowLoaded(note){
+if(!notesEditorOpen()&&note&&note.id===notesState.selectedId)notesRenderViewer(note)
+}
 function notesRenderViewer(note){
 notesState.selectedId=note.id
 notesState.selectedNote=note
@@ -365,6 +367,7 @@ if(editBtn){editBtn.disabled=!!note.archived;editBtn.title=note.archived?"Unarch
 const body=document.getElementById("notesViewerBody")
 notesFindClose()
 notesProSetHtml(body,note.content_html)
+notesPaintCards(body)
 notesProDecorate(body)
 notesDecorateAttachmentChips(body)
 notesWireAttachmentChips(body,"view")
@@ -374,7 +377,7 @@ body.querySelectorAll(".cmd-card-copy").forEach((btn)=>{
 btn.addEventListener("click",()=>{
 const card=btn.closest(".cmd-card")
 const code=card?card.querySelector(".cmd-card-code"):null
-if(code&&navigator.clipboard)navigator.clipboard.writeText(code.textContent||"").then(()=>showToast("Command copied")).catch(()=>{})
+if(code)notesCopyCommand(code.loyaCommand===undefined?code.textContent:code.loyaCommand)
 })
 })
 const linksToIds=[];const linksToSeen=new Set()
@@ -445,7 +448,7 @@ if(/^cmd/i.test(href)){
 const img=a.querySelector("img[src^='cmdcard:']")
 const cmd=notesCmdLinkCopyText(href,a.textContent,img?img.getAttribute("src"):"")
 if(cmd===null){showToast("Not copied: this link's command is not the text it shows","error");return}
-if(cmd&&navigator.clipboard)navigator.clipboard.writeText(cmd).then(()=>showToast("Command copied")).catch(()=>{})
+if(cmd)notesCopyCommand(notesDecodeCmdToken(href.replace(/^cmd[a-z]*:(edit:|copy:)?/i,"")).command)
 return
 }
 if(/^(https?:|mailto:)/i.test(href))bridgeCall("notes.open_url",[href]).catch((err)=>showToast(err&&err.message?err.message:"Could not open link","error"))
@@ -564,7 +567,8 @@ notesState.selectedId=id
 notesRenderGroups()
 notesRenderTabStrip()
 bridgeCall("notes.touch_recent",[id]).catch(()=>{})
-notesProFoldSettled().then(()=>bridgeCall("notes.get",[id])).then(notesRenderViewer).catch((err)=>console.error("note load failed",err))
+const wanted=notesOpenAsk()
+notesProFoldSettled().then(()=>bridgeCall("notes.get",[id])).then((note)=>{if(wanted())notesRenderViewer(note)}).catch((err)=>console.error("note load failed",err))
 }
 function notesCardKey(cmd){
 return [cmd.cmd_note_title||"",cmd.category||"",cmd.sub_category||"",cmd.description||"",cmd.tags||"",cmd.command||""].join("|")
@@ -603,6 +607,7 @@ el.draggable=true
 el.dataset.cid=cid
 const meta=[data.category,data.sub_category].filter(Boolean).join(" / ")
 el.innerHTML=`<div class="cmd-card-head"><span class="cmd-card-grip" title="Drag to move"><i class="icon icon-grip"></i></span><span class="cmd-card-title">${notesEscapeHtml(data.cmd_note_title||"Command")}</span>${notesCmdTypeBadgeHtml(data.command_type)}${meta?`<span class="cmd-card-meta">${notesEscapeHtml(meta)}</span>`:""}<span class="cmd-card-actions"><button type="button" class="cmd-card-align-btn${align==="left"?" active":""}" data-align="left" title="Align left"><i class="icon icon-align-left"></i></button><button type="button" class="cmd-card-align-btn${align==="center"?" active":""}" data-align="center" title="Align center"><i class="icon icon-align-center"></i></button><button type="button" class="cmd-card-align-btn${align==="right"?" active":""}" data-align="right" title="Align right"><i class="icon icon-align-right"></i></button><button type="button" class="cmd-card-copy" title="Copy command">Copy</button><button type="button" class="cmd-card-menu" title="More options"><i class="icon icon-dots-vertical"></i></button></span></div>${data.description?`<div class="cmd-card-desc">${notesEscapeHtml(data.description)}</div>`:""}<pre class="cmd-card-code">${notesCmdCodeHtml(data.command)}</pre>`
+LoyaCommandText.paint(el.querySelector(".cmd-card-code"),data.command||"")
 return el
 }
 // ---- editor hosts. Every editor function below (and in notes_pro.js) works on ONE active host: the note editor, or another rich field mounted with notesHostMount (report sections).
@@ -629,7 +634,15 @@ notesScheduleDraftSave()
 }
 function notesHostStore(name,dataUrl){
 if(notesHost&&notesHost.store)return notesHost.store(name,dataUrl)
-return bridgeCall("notes.insert_attachment",[name,dataUrl]).then((att)=>{notesState.pendingAttachments.push(att.id);return att})
+const run=notesState.editRun
+return bridgeCall("notes.insert_attachment",[name,dataUrl]).then((att)=>{
+if(!notesSameEdit(run)){
+notesDiscardAttachments([att.id])
+throw new Error("The note was closed before the file was added to it.")
+}
+notesState.pendingAttachments.push(att.id)
+return att
+})
 }
 function notesHostData(id){
 if(notesHost&&notesHost.data)return notesHost.data(id)
@@ -666,7 +679,7 @@ notesUpdateFontSizeDisplay()
 }
 // A pointer that only passes over another editor on its way to a popover or a menu must not switch hosts.
 function notesHostBusy(){
-return !!(notesProState.drag||notesProState.imgDrag||notesProState.colDrag||document.getElementById("notesPopover")||document.getElementById("appContextMenu")||document.getElementById("appModalBackdrop")||notesProOverlayOpen())
+return !!(notesProState.drag||notesProState.imgDrag||notesProState.colDrag||document.getElementById("notesPopover")||document.getElementById("cmdForm")||document.getElementById("appContextMenu")||document.getElementById("appModalBackdrop")||notesProOverlayOpen())
 }
 function notesHostMount(h){
 notesHosts.push(h)
@@ -704,6 +717,7 @@ function notesOpenCmdCardMenu(card,anchorEl){
 const rect=anchorEl.getBoundingClientRect()
 openContextMenu([
 {label:"Edit",icon:"edit",fn:()=>notesOpenCmdPopover(anchorEl,card.dataset.cid)},
+{label:"Copy raw",icon:"copy",fn:()=>{const data=notesState.cmdCards[card.dataset.cid];if(data)notesProCopy(data.command||"","Command copied as it is written")}},
 {label:"Delete",icon:"close",danger:true,fn:()=>notesDeleteCmdCard(card)}
 ],rect.left,rect.bottom+4)
 }
@@ -746,7 +760,7 @@ const alignBtn=e.target.closest(".cmd-card-align-btn")
 if(copyBtn){
 const card=copyBtn.closest(".cmd-card-embed")
 const data=notesState.cmdCards[card.dataset.cid]
-if(data&&navigator.clipboard)navigator.clipboard.writeText(LoyaElements.plain(data.command)).catch(()=>{})
+if(data)notesCopyCommand(data.command)
 }else if(menuBtn){
 const card=menuBtn.closest(".cmd-card-embed")
 notesOpenCmdCardMenu(card,menuBtn)
@@ -1135,12 +1149,10 @@ function notesClosePopover(){
 const existing=document.getElementById("notesPopover")
 if(existing)existing.remove()
 document.removeEventListener("mousedown",notesPopoverOutsideClick,true)
-notesPhSuggestHide()
 }
 function notesPopoverOutsideClick(e){
 const pop=document.getElementById("notesPopover")
-const suggest=document.getElementById("notesPhSuggest")
-if(pop&&!pop.contains(e.target)&&!(suggest&&suggest.contains(e.target))&&!e.target.closest(".ui-select-popover"))notesClosePopover()
+if(pop&&!pop.contains(e.target)&&!e.target.closest(".ui-select-popover"))notesClosePopover()
 }
 function notesOpenPopover(anchorEl,widthPx){
 notesClosePopover()
@@ -1370,12 +1382,6 @@ el.querySelector("#notesTagPickerDone").addEventListener("click",()=>closeModal(
 render()
 search.focus()
 }
-let notesPhSuggestState={items:[],selected:0,textarea:null,start:0,end:0}
-function notesPhSuggestHide(){
-const el=document.getElementById("notesPhSuggest")
-if(el)el.remove()
-notesPhSuggestState={items:[],selected:0,textarea:null,start:0,end:0}
-}
 function notesCaretCoords(textarea,position){
 const style=getComputedStyle(textarea)
 const div=document.createElement("div")
@@ -1399,118 +1405,14 @@ const lineHeight=parseInt(style.lineHeight,10)||16
 document.body.removeChild(div)
 return {top:top+lineHeight,left}
 }
-function notesBraceContext(textarea){
-const pos=textarea.selectionStart
-const text=textarea.value
-const left=text.slice(0,pos)
-const lastOpen=left.lastIndexOf("{")
-if(lastOpen<0)return null
-const lastClose=left.lastIndexOf("}")
-if(lastClose>lastOpen)return null
-const prefix=left.slice(lastOpen+1)
-if(/[{}\r\n]/.test(prefix))return null
-return {prefix,start:lastOpen+1,end:pos}
-}
-function notesPhSuggestRender(textarea){
-let el=document.getElementById("notesPhSuggest")
-if(!el){
-el=document.createElement("div")
-el.id="notesPhSuggest"
-el.className="notes-ph-suggest glass-panel"
-document.body.appendChild(el)
-}
-el.innerHTML=""
-notesPhSuggestState.items.forEach((k,i)=>{
-const item=document.createElement("button")
-item.type="button"
-item.className="notes-ph-suggest-item"+(i===notesPhSuggestState.selected?" active":"")
-item.textContent=k
-item.addEventListener("mousedown",(e)=>{e.preventDefault();notesPhSuggestApply(i)})
-el.appendChild(item)
+function notesPaintCards(root,cards){
+root.querySelectorAll(".cmd-card .cmd-card-code").forEach((pre)=>{
+const card=pre.closest(".cmd-card"),data=cards&&card.dataset.cid?cards[card.dataset.cid]:null
+LoyaCommandText.paint(pre,data?data.command||"":LoyaCommandText.storedOf(pre))
 })
-const coords=notesCaretCoords(textarea,textarea.selectionStart)
-el.style.top=Math.round(Math.min(coords.top,window.innerHeight-el.offsetHeight-8))+"px"
-el.style.left=Math.round(Math.min(coords.left,window.innerWidth-220))+"px"
 }
-function notesPhSuggestShow(textarea){
-const ctx=notesBraceContext(textarea)
-if(!ctx){notesPhSuggestHide();return}
-bridgeCall("targets.keys").then((keys)=>{
-if(document.activeElement!==textarea)return
-const ctx2=notesBraceContext(textarea)
-if(!ctx2)return
-let items=(keys||[]).map((k)=>k.key).filter(Boolean)
-const lp=ctx2.prefix.toLowerCase()
-if(lp)items=items.filter((k)=>k.toLowerCase().startsWith(lp))
-if(!items.length){notesPhSuggestHide();return}
-notesPhSuggestState={items,selected:0,textarea,start:ctx2.start,end:ctx2.end}
-notesPhSuggestRender(textarea)
-}).catch(()=>notesPhSuggestHide())
-}
-function notesPhSuggestApply(index){
-const st=notesPhSuggestState
-const key=st.items[index]
-if(!key||!st.textarea)return
-const ta=st.textarea
-const before=ta.value.slice(0,st.start)
-let after=ta.value.slice(st.end)
-if(after.startsWith("}"))after=after.slice(1)
-ta.value=before+key+"}"+after
-const newPos=before.length+key.length+1
-ta.selectionStart=ta.selectionEnd=newPos
-notesPhSuggestHide()
-ta.focus()
-}
-function notesWirePlaceholderSuggest(textarea){
-textarea.addEventListener("keydown",(e)=>{
-const st=notesPhSuggestState
-if(st.items.length&&st.textarea===textarea){
-if(e.key==="ArrowDown"){e.preventDefault();st.selected=Math.min(st.items.length-1,st.selected+1);notesPhSuggestRender(textarea);return}
-if(e.key==="ArrowUp"){e.preventDefault();st.selected=Math.max(0,st.selected-1);notesPhSuggestRender(textarea);return}
-if(e.key==="Enter"||e.key==="Tab"){e.preventDefault();notesPhSuggestApply(st.selected);return}
-if(e.key==="Escape"){e.preventDefault();notesPhSuggestHide();return}
-}
-if(e.key==="{"){
-e.preventDefault()
-const start=textarea.selectionStart
-const end=textarea.selectionEnd
-const val=textarea.value
-textarea.value=val.slice(0,start)+"{}"+val.slice(end)
-textarea.selectionStart=textarea.selectionEnd=start+1
-notesPhSuggestShow(textarea)
-return
-}
-if(e.key==="}")notesPhSuggestHide()
-})
-textarea.addEventListener("input",()=>notesPhSuggestShow(textarea))
-textarea.addEventListener("blur",()=>setTimeout(notesPhSuggestHide,150))
-}
-function notesPopulateCmdHistory(){
-bridgeCall("commands.history").then((h)=>{
-const catList=document.getElementById("notesCmdCategoryHistory")
-const subList=document.getElementById("notesCmdSubHistory")
-if(catList)catList.innerHTML=(h.categories||[]).map((n)=>`<option value="${notesEscapeHtml(n)}">`).join("")
-if(subList)subList.innerHTML=(h.subcategories||[]).map((n)=>`<option value="${notesEscapeHtml(n)}">`).join("")
-}).catch(()=>{})
-}
-function notesWireCmdTags(input,hint,existingTags){
-const show=(message,bad,atLimit)=>{hint.textContent=message;hint.classList.toggle("error",!!bad);hint.classList.toggle("limit",!!atLimit&&!bad);input.setAttribute("aria-invalid",bad?"true":"false")}
-const refresh=()=>{const state=NotesEd.cmdTagState(input.value,existingTags);show(state.message,!state.ok,state.atLimit);return state.ok}
-const limit=(e)=>{
-if(e&&e.isComposing)return
-const clamped=NotesEd.cmdTagClamp(input.value,existingTags)
-if(clamped.cut)input.value=clamped.text
-if(refresh()&&clamped.cut)show(`A command block can have at most ${NotesEd.CMD_TAGS_MAX} tags: ${clamped.cut} left out.`,true)
-}
-input.addEventListener("input",limit)
-input.addEventListener("compositionend",()=>limit())
-refresh()
-return ()=>{
-limit()
-const ok=NotesEd.cmdTagState(input.value,existingTags).ok
-if(!ok){refresh();input.focus()}
-return ok
-}
+function notesCopyCommand(stored){
+return LoyaCommandText.filled(stored||"").then((text)=>notesProCopy(text,"Command copied"))
 }
 function notesCmdWithinTagLimit(data){
 const first=NotesEd.cmdTagsFirst(data.tags)
@@ -1518,73 +1420,44 @@ if(!first.cut)return data
 showToast(`A command block can have at most ${NotesEd.CMD_TAGS_MAX} tags: ${first.cut} of "${data.cmd_note_title||"Command"}" left out`,"error")
 return Object.assign({},data,{tags:first.tags})
 }
-function notesOpenCmdPopover(anchorEl,editCid){
-const pop=notesOpenPopover(anchorEl,320)
-const existing=editCid?notesState.cmdCards[editCid]:null
-const typeOptions=COMMAND_TYPE_OPTIONS.map((t)=>`<option value="${notesEscapeHtml(t)}">${notesEscapeHtml(t)}</option>`).join("")
-pop.innerHTML=`<div class="notes-popover-title">${existing?"Edit Command Block":"Command Block"}</div>
-<div class="notes-popover-field"><label>Command Note Title</label><input type="text" id="notesCmdTitle"></div>
-<div class="notes-popover-field"><label>Command Type</label><select id="notesCmdType">${typeOptions}</select></div>
-<div class="notes-popover-field hidden" id="notesCmdTypeOtherWrap"><label>Custom Type</label><input type="text" id="notesCmdTypeOther"></div>
-<div class="notes-popover-field"><label>Category</label><input type="text" id="notesCmdCategory" list="notesCmdCategoryHistory"></div>
-<div class="notes-popover-field"><label>Sub Category</label><input type="text" id="notesCmdSub" list="notesCmdSubHistory"></div>
-<div class="notes-popover-field"><label>Description</label><input type="text" id="notesCmdDesc"></div>
-<div class="notes-popover-field"><label for="notesCmdTags">Tags (comma separated, at most ${NotesEd.CMD_TAGS_MAX})</label><input type="text" id="notesCmdTags" autocomplete="off" aria-describedby="notesCmdTagsHint"><p class="notes-cmd-tags-hint" id="notesCmdTagsHint" aria-live="polite"></p></div>
-<div class="notes-popover-field"><label>Command</label><textarea id="notesCmdCommand"></textarea></div>
-<div class="notes-popover-actions"><button type="button" id="notesCmdCancel">Cancel</button><button type="button" class="notes-popover-confirm" id="notesCmdInsert">${existing?"Save":"Insert"}</button></div>`
-notesPopulateCmdHistory()
-notesWirePlaceholderSuggest(pop.querySelector("#notesCmdCommand"))
-const typeSelect=pop.querySelector("#notesCmdType")
-const typeOtherWrap=pop.querySelector("#notesCmdTypeOtherWrap")
-const typeOtherInput=pop.querySelector("#notesCmdTypeOther")
-function syncTypeOtherVisibility(){
-typeOtherWrap.classList.toggle("hidden",typeSelect.value!=="Other")
-}
-typeSelect.addEventListener("change",syncTypeOtherVisibility)
-if(existing){
-pop.querySelector("#notesCmdTitle").value=existing.cmd_note_title||""
-const existingType=existing.command_type||"other"
-if(COMMAND_TYPE_OPTIONS.some((t)=>t.toLowerCase()===existingType.toLowerCase())){
-typeSelect.value=COMMAND_TYPE_OPTIONS.find((t)=>t.toLowerCase()===existingType.toLowerCase())
-}else{
-typeSelect.value="Other"
-typeOtherInput.value=existing.command_type||""
-}
-pop.querySelector("#notesCmdCategory").value=existing.category||""
-pop.querySelector("#notesCmdSub").value=existing.sub_category||""
-pop.querySelector("#notesCmdDesc").value=existing.description||""
-pop.querySelector("#notesCmdTags").value=existing.tags||""
-pop.querySelector("#notesCmdCommand").value=existing.command||""
-}
-else pop.querySelector("#notesCmdTitle").value=notesHost&&notesHost.title?notesHost.title():document.getElementById("notesEditorName").value.trim()
-syncTypeOtherVisibility()
-const tagsCheck=notesWireCmdTags(pop.querySelector("#notesCmdTags"),pop.querySelector("#notesCmdTagsHint"),existing?existing.tags:"")
-const cmdTa=pop.querySelector("#notesCmdCommand")
+function notesOpenCmdPopover(anchorEl,editCid,preset){
+notesClosePopover()
+const host=notesHost,existing=editCid?notesState.cmdCards[editCid]:null
+const range=notesState.savedRange?notesState.savedRange.cloneRange():null
+const noteName=host&&host.title?host.title():document.getElementById("notesEditorName").value.trim()
 const prefs=notesState.prefs||{}
-cmdTa.style.height=(prefs.cmd_box_command_height||86)+"px"
-cmdTa.style.minHeight=(prefs.cmd_box_min||72)+"px"
-cmdTa.style.maxHeight=(prefs.cmd_box_max||180)+"px"
-cmdTa.style.resize="vertical"
-const startH=cmdTa.offsetHeight
-const keepHeight=()=>{const h=Math.round(cmdTa.offsetHeight);if(h&&Math.abs(h-startH)>2)bridgeCall("notes.set_editor_pref",["cmd_box_command_height",h]).then((p)=>{notesState.prefs=p}).catch(()=>{})}
-pop.addEventListener("mouseup",keepHeight)
-pop.querySelector("#notesCmdCancel").addEventListener("click",notesClosePopover)
-pop.querySelector("#notesCmdInsert").addEventListener("click",()=>{
-const commandType=typeSelect.value==="Other"?(typeOtherInput.value.trim()||"Other"):typeSelect.value
-const data={cmd_note_title:pop.querySelector("#notesCmdTitle").value.trim(),category:pop.querySelector("#notesCmdCategory").value.trim(),sub_category:pop.querySelector("#notesCmdSub").value.trim(),description:pop.querySelector("#notesCmdDesc").value.trim(),tags:pop.querySelector("#notesCmdTags").value.trim(),command:pop.querySelector("#notesCmdCommand").value,command_type:commandType}
-if(!data.command.trim()){notesClosePopover();return}
-if(!tagsCheck())return
+LoyaCommandForm.open({
+title:existing?"Edit command block":"New command block",
+subtitle:preset?"Takes the place of the selection. The command is added to Commands when the note is saved.":host&&!host.native?"In this report field":noteName?"In the note "+noteName:"In this note",
+saveLabel:existing?"Save":"Insert",
+align:true,
+tagMax:NotesEd.CMD_TAGS_MAX,
+tagsBefore:existing?existing.tags:"",
+focus:existing||preset?"command":"",
+values:Object.assign({cmd_note_title:existing?"":noteName},existing||{},preset||{}),
+current:existing&&(!host||host.native)&&notesState.editId?()=>bridgeCall("notes.edit_content",[notesState.editId]).then((data)=>data.commands.find((item)=>item.cid===editCid)||null):null,
+height:{value:prefs.cmd_box_command_height,store:(px)=>bridgeCall("notes.set_editor_pref",["cmd_box_command_height",px]).then((p)=>{notesState.prefs=p}).catch(()=>{})},
+onSave:(data)=>{
+notesHostActivate(host)
 if(existing){
-notesState.cmdCards[editCid]=data
-const card=notesEditorBody().querySelector(`.cmd-card-embed[data-cid="${editCid}"]`)
-if(card)card.replaceWith(notesRenderCmdCardEmbed(editCid,data))
+const card=Object.assign({},existing,data)
+notesState.cmdCards[editCid]=card
+const shown=Array.from(notesEditorBody().querySelectorAll(".cmd-card-embed")).find((el)=>el.dataset.cid===editCid)
+if(shown)shown.replaceWith(notesRenderCmdCardEmbed(editCid,card))
 notesMarkDirty()
-}else{
+return true
+}
 const cid=notesGenCid()
 notesState.cmdCards[cid]=data
+if(range)notesState.savedRange=range
 notesInsertNodeAtCursor(notesRenderCmdCardEmbed(cid,data))
+return true
+},
+onClose:(saved)=>{
+notesHostActivate(host)
+notesEditorBody().focus({preventScroll:true})
+if(!saved&&range){notesState.savedRange=range;notesRestoreRange()}
 }
-notesClosePopover()
 })
 }
 function notesOpenLinkPopover(anchorEl){
@@ -1602,7 +1475,9 @@ const item=document.createElement("button")
 item.className="notes-popover-item"
 item.textContent=n.note_name
 item.addEventListener("click",()=>{
+const run=notesState.editRun
 bridgeCall("notes.link_token",[n.id,n.note_name]).then((token)=>{
+if(!notesSameEdit(run))return
 const a=document.createElement("a")
 a.href="notelink:"+token
 a.textContent=selText||n.note_name
@@ -1623,7 +1498,9 @@ search.focus()
 const NOTES_INDEX_KINDS=[{id:"group",label:"Group"},{id:"tag",label:"Tag"},{id:"target",label:"Target"},{id:"notes",label:"Picked notes"}]
 function notesInsertIndexBlock(kind,value){
 const nameInput=document.getElementById("notesEditorName")
+const run=notesState.editRun
 return bridgeCall("notes.index_block",[kind,value,notesState.editId||null,nameInput?nameInput.value:""]).then((res)=>{
+if(!notesSameEdit(run))return
 const block=notesProFragment(res.html,"render").firstElementChild
 if(!block)return
 notesClosePopover()
@@ -1764,13 +1641,17 @@ item.type="button"
 item.className="notes-popover-item"
 item.textContent=t.name
 item.addEventListener("click",()=>{
+notesFreeEditor(()=>{
+const wanted=notesOpenAsk()
 bridgeCall("notes.new_from_template",[t.id]).then((data)=>{
+if(!wanted())return
 const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
 notesResetEditor(null,"","","","",notesProFoldFree(data.content_html),cmdCards)
 notesLimitTemplateTags()
 notesClosePopover()
 }).catch((err)=>showToast(err&&err.message?err.message:"Failed to load template","error"))
+})
 })
 const del=document.createElement("button")
 del.type="button"
@@ -1892,7 +1773,9 @@ const full=textNode.textContent||""
 const before=full.slice(0,st.start)
 const matchText=full.slice(st.start,st.end)
 const after=full.slice(st.end)
+const run=notesState.editRun
 bridgeCall("notes.link_token",[st.noteId,st.title]).then((token)=>{
+if(!notesSameEdit(run)||!textNode.isConnected||textNode.parentNode!==parent||(textNode.textContent||"")!==full)return
 const a=document.createElement("a")
 a.href="notelink:"+token
 a.textContent=matchText
@@ -2218,11 +2101,68 @@ let m
 while((m=rx.exec(html||"")))ids.push(m[1])
 return ids
 }
-function notesDiscardPendingAttachments(){
-if(notesState.pendingAttachments.length){
-bridgeCall("notes.discard_pending_attachments",[notesState.pendingAttachments]).catch(()=>{})
+function notesDiscardAttachments(ids){
+const held=notesState.saveHeld||[]
+const free=(ids||[]).filter((id)=>!held.includes(id))
+if(free.length)bridgeCall("notes.discard_pending_attachments",[free]).catch(()=>{})
 }
+function notesDiscardPendingAttachments(){
+notesDiscardAttachments(notesState.pendingAttachments)
 notesState.pendingAttachments=[]
+}
+function notesSameEdit(run){return notesState.editRun===run&&notesEditorOpen()}
+function notesOpenAsk(){
+notesState.openAsk=(notesState.openAsk||0)+1
+const ask=notesState.openAsk,run=notesState.editRun
+return ()=>notesState.openAsk===ask&&notesState.editRun===run&&!(notesEditorOpen()&&notesState.dirty)
+}
+function notesFreeEditor(then){
+if(!notesEditorOpen()||!notesState.dirty){then();return}
+notesConfirmLeaveEditor().then((r)=>{
+if(r===true){notesCancelEdit();then()}
+else if(r==="saved")then()
+})
+}
+function notesDraftQueue(work){
+const next=(notesState.draftRun||Promise.resolve()).then(work)
+notesState.draftRun=next.catch(()=>{})
+return next
+}
+const NOTES_SESSION=Math.random().toString(36).slice(2)
+function notesRunToken(run){return NOTES_SESSION+":"+(run===undefined?notesState.editRun||0:run||0)}
+function notesDraftOf(draft,run,noteId){return !!draft&&(draft.run===notesRunToken(run)||!!noteId&&draft.note_id===noteId)}
+function notesDraftWrite(payload){
+const full=Object.assign({},payload,{kept:notesState.draftsKept||[]})
+return bridgeCall("notes.draft_save",[full]).then(()=>{notesState.draft=full;notesRenderGroups();return full})
+}
+function notesDraftStore(payload){
+return notesDraftQueue(()=>{
+const current=notesState.draft
+const same=current&&(current.run===payload.run||!!payload.note_id&&current.note_id===payload.note_id)
+if(current&&!same)notesState.draftsKept=[Object.assign({},current,{kept:undefined})].concat(notesState.draftsKept||[])
+return notesDraftWrite(payload)
+})
+}
+function notesDraftClear(own){
+return notesDraftQueue(()=>{
+if(own&&!own(notesState.draft))return null
+return bridgeCall("notes.draft_clear").then(()=>{
+notesState.draft=null
+const kept=notesState.draftsKept||[]
+if(!kept.length)return null
+notesState.draftsKept=kept.slice(1)
+return notesDraftWrite(kept[0])
+})
+}).catch(()=>null)
+}
+function notesDraftClearRun(run,noteId){return notesDraftClear((draft)=>notesDraftOf(draft,run,noteId)).then(notesRenderGroups)}
+function notesDraftKeep(payload){
+return notesDraftQueue(()=>{
+const current=notesState.draft
+if(!current||notesDraftOf(current,null,payload.note_id)||current.run===payload.run)return notesDraftWrite(payload)
+notesState.draftsKept=(notesState.draftsKept||[]).concat([payload])
+return notesDraftWrite(current)
+})
 }
 function notesResetEditor(id,origName,name,group,tags,contentHtml,cmdCards,showDraftNotice){
 notesHostActivate(notesHostNotes)
@@ -2245,6 +2185,7 @@ document.getElementById("notesTagSuggestions").classList.add("hidden")
 document.getElementById("notesTagSuggestions").innerHTML=""
 notesFindClose()
 notesProSetHtml(notesEditorBody(),contentHtml||"")
+notesPaintCards(notesEditorBody(),notesState.cmdCards)
 notesUndoReset(notesEditorBody().innerHTML)
 notesPhScheduleRefresh()
 document.getElementById("notesEditorError").classList.add("hidden")
@@ -2254,20 +2195,28 @@ notesProOnEditorReset()
 document.getElementById("notesEditorName").focus()
 }
 function notesOpenNewNote(){
-bridgeCall("notes.draft_get").then((d)=>{
+notesFreeEditor(()=>{
+const wanted=notesOpenAsk()
+notesDraftQueue(()=>bridgeCall("notes.draft_get")).then((d)=>{
+if(!wanted())return
 if(d&&!d.note_id)notesApplyDraft(d,true)
 else notesResetEditor(null,"","","","","",{})
-}).catch(()=>notesResetEditor(null,"","","","","",{}))
+}).catch(()=>{if(wanted())notesResetEditor(null,"","","","","",{})})
+})
 }
 function notesOpenEditNote(id){
 // No selection (the note was closed or deleted): nothing to edit, and the backend must not be asked for a null id.
 if(id===null||id===undefined)return
+notesFreeEditor(()=>{
+const wanted=notesOpenAsk()
 notesProFoldSettled().then(()=>bridgeCall("notes.edit_content",[id])).then((data)=>{
+if(!wanted())return
 const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
 notesResetEditor(data.id,data.note_name,data.note_name,data.group_name,data.tags,data.content_html,cmdCards)
 notesState.foldRev=data.fold_rev||""
 }).catch((err)=>console.error("edit load failed",err))
+})
 }
 function notesSerializeContent(){
 notesHostActivate(notesHostNotes)
@@ -2303,28 +2252,69 @@ return Promise.resolve(false)
 // One save at a time: a double or triple click must not send the note twice.
 if(notesState.saving)return Promise.resolve(false)
 notesState.saving=true
-const editRun=notesState.editRun,editId=notesState.editId
+const editRun=notesState.editRun,editId=notesState.editId,origName=notesState.editOrigName
 const take=()=>({name:document.getElementById("notesEditorName").value.trim()||name,group:document.getElementById("notesEditorGroup").value.trim(),content:notesSerializeContent(),cmds:notesCollectCmds(),tags:document.getElementById("notesEditorTags").value.trim(),rev:notesState.foldRev||""})
-const first=take()
+let sent=take()
+notesState.saveHeld=notesState.pendingAttachments.concat(notesExtractAttachmentIds(sent.content))
 const run=notesProFoldSettled().then(()=>{
-const note=notesState.editRun===editRun&&notesEditorOpen()?take():first
-return bridgeCall("notes.save",[editId,note.name,note.group,note.content,note.cmds,note.tags,note.rev])
+if(notesSameEdit(editRun)){
+sent=take()
+notesState.saveHeld=notesState.pendingAttachments.concat(notesExtractAttachmentIds(sent.content))
+}
+return bridgeCall("notes.save",[editId,sent.name,sent.group,sent.content,sent.cmds,sent.tags,sent.rev])
 })
 const stored=run.then((res)=>res,()=>null)
 notesState.saveRun=stored
+const text=(note)=>JSON.stringify([note.name,note.group,note.tags,note.content,note.cmds])
 return run.then((res)=>{
 notesState.saveRun=null
-notesState.dirty=false
+const used=notesExtractAttachmentIds(sent.content),held=notesState.saveHeld||[]
+notesState.saveHeld=[]
+if(!notesSameEdit(editRun)){
+notesDraftClear((draft)=>!!draft&&draft.run===notesRunToken(editRun)).then(notesRenderGroups)
+notesDiscardAttachments(held.filter((id)=>!used.includes(id)&&!notesState.pendingAttachments.includes(id)))
+showToast("Saved "+sent.name)
+return notesRefreshLists().then(()=>false)
+}
 if(res.action==="unchanged")showToast("Already saved")
+if(text(take())!==text(sent)){
+notesState.editId=res.id
+notesState.editOrigName=sent.name
+notesState.foldRev=res.fold_rev||""
+notesState.pendingAttachments=notesState.pendingAttachments.filter((id)=>!used.includes(id))
+notesMoveAttachmentLinks(res.id,used)
+showToast("Saved. What you typed since is not saved yet.")
+notesScheduleDraftSave()
+return notesRefreshLists().then(()=>false)
+}
+notesState.dirty=false
 notesState.pendingAttachments=[]
-bridgeCall("notes.draft_clear").catch(()=>{})
-notesState.draft=null
-return notesRefreshLists().then(()=>{notesOpen(res.id);return true})
+notesDraftClearRun(editRun,editId)
+return notesRefreshLists().then(()=>{
+if(!notesSameEdit(editRun))return false
+notesOpen(res.id)
+return true
+})
 }).catch((err)=>{
 console.error("note save failed",err)
-notesShowError(err&&err.message?err.message:"Save failed")
+const reason=err&&err.message?err.message:"Save failed"
+notesState.saveHeld=[]
+if(notesSameEdit(editRun)){notesShowError(reason);return false}
+const kept={note_id:editId,orig_name:origName,name:sent.name,group:sent.group,tags:sent.tags,html:sent.content,cmd_cards:sent.cmds,run:notesRunToken(editRun)}
+const keep=notesDraftKeep(kept).then(()=>true,()=>false)
+return keep.then((ok)=>{
+showToast(sent.name+" was not saved: "+reason+(ok?" Its text is kept as a draft.":" Its text could not be kept as a draft either."),"error")
 return false
+})
 }).finally(()=>{notesState.saving=false;if(notesState.saveRun===stored)notesState.saveRun=null})
+}
+function notesMoveAttachmentLinks(noteId,ids){
+notesEditorBody().querySelectorAll("figure[data-attachment-id],img").forEach((el)=>{
+;["src","data-attachment-url","data-loya-file-src"].forEach((name)=>{
+const value=el.getAttribute(name)
+if(value&&ids.some((id)=>value.includes("/_pending/"+id)))el.setAttribute(name,value.replace("/_pending/","/"+noteId+"/"))
+})
+})
 }
 function notesEditorOpen(){
 const ed=document.getElementById("notesEditor")
@@ -2346,36 +2336,36 @@ function notesCancelEdit(){
 notesDiscardPendingAttachments()
 notesBacklinkHide()
 notesState.dirty=false
+notesDraftClearRun(notesState.editRun,notesState.editId)
+notesState.editRun=(notesState.editRun||0)+1
 if(notesState.draftTimer){clearTimeout(notesState.draftTimer);notesState.draftTimer=null}
-bridgeCall("notes.draft_clear").catch(()=>{})
-notesState.draft=null
 notesShowEditor(false)
 notesRenderGroups()
 }
 function notesSaveAsDraft(){
-const payload=notesBuildDraftPayload()
-bridgeCall("notes.draft_save",[payload]).then(()=>{
+const payload=notesBuildDraftPayload(),run=notesState.editRun
+const text=(draft)=>JSON.stringify([draft.name,draft.group,draft.tags,draft.html,draft.cmd_cards])
+notesDraftStore(payload).then(()=>{
+if(!notesSameEdit(run)){showToast("Saved as draft");return}
+if(text(notesBuildDraftPayload())!==text(payload)){notesScheduleDraftSave();showToast("Saved as draft. What you typed since is not in it yet.");return}
 notesState.dirty=false
+notesState.pendingAttachments=[]
 if(notesState.draftTimer){clearTimeout(notesState.draftTimer);notesState.draftTimer=null}
-notesState.draft=payload
 notesShowEditor(false)
 notesRenderGroups()
 showToast("Saved as draft")
 }).catch((err)=>showToast(err&&err.message?err.message:"Save as draft failed","error"))
 }
 function notesBuildDraftPayload(){
-return {note_id:notesState.editId,orig_name:notesState.editOrigName,name:document.getElementById("notesEditorName").value.trim(),group:document.getElementById("notesEditorGroup").value.trim(),tags:document.getElementById("notesEditorTags").value.trim(),html:notesSerializeContent(),cmd_cards:notesCollectCmds()}
+return {run:notesRunToken(),note_id:notesState.editId,orig_name:notesState.editOrigName,name:document.getElementById("notesEditorName").value.trim(),group:document.getElementById("notesEditorGroup").value.trim(),tags:document.getElementById("notesEditorTags").value.trim(),html:notesSerializeContent(),cmd_cards:notesCollectCmds()}
 }
 function notesScheduleDraftSave(){
 if(notesState.draftTimer)return
 notesState.draftTimer=setTimeout(()=>{
 notesState.draftTimer=null
 if(!notesState.dirty)return
-const payload=notesBuildDraftPayload()
-bridgeCall("notes.draft_save",[payload]).then(()=>{
-notesState.draft=payload
-notesRenderGroups()
-}).catch((err)=>console.error("draft save failed",err))
+if(!notesEditorOpen())return
+notesDraftStore(notesBuildDraftPayload()).catch((err)=>console.error("draft save failed",err))
 },1500)
 }
 function notesApplyDraft(d,showNotice){
@@ -2387,16 +2377,18 @@ const marker=`<span class="cmd-card-marker" data-cid="${cid}"></span>`
 if(html.includes(marker))html=html.replace(marker,notesRenderCmdCardEmbed(cid,cmdCards[cid]).outerHTML)
 })
 notesResetEditor(d.note_id||null,d.orig_name||"",d.name||"",d.group||"",d.tags||"",html,cmdCards,showNotice)
+notesState.draft=Object.assign({},d,{run:notesRunToken()})
 }
 function notesCheckDraft(){
 bridgeCall("notes.draft_get").then((d)=>{
 notesState.draft=d||null
+notesState.draftsKept=d&&Array.isArray(d.kept)?d.kept:[]
 notesRenderGroups()
 if(!d||!d.note_id)return
 document.getElementById("notesDraftBanner").classList.remove("hidden")
 document.getElementById("notesDraftEdit").onclick=()=>{
 document.getElementById("notesDraftBanner").classList.add("hidden")
-notesApplyDraft(d)
+notesFreeEditor(()=>notesApplyDraft(d))
 }
 document.getElementById("notesDraftDiscard").onclick=()=>{
 document.getElementById("notesDraftBanner").classList.add("hidden")
@@ -2528,7 +2520,7 @@ const out={known:[],unknown:[],invalid:[],ref:[]}
 notesTextRanges(root,(n)=>{
 const t=n.textContent||""
 const marked=n.parentElement&&n.parentElement.closest(".cmd-card-ignored,.cmd-card-forced")
-const spans=!marked?LoyaElements.parse(t):marked.classList.contains("cmd-card-forced")?[{start:0,end:t.length,key:t.slice(1,-1),kind:"forced"}]:[]
+const spans=n.parentElement&&n.parentElement.closest(".cmd-card-el")?[]:!marked?LoyaElements.parse(t):marked.classList.contains("cmd-card-forced")?[{start:0,end:t.length,key:t.slice(1,-1),kind:"forced"}]:[]
 spans.forEach((span)=>{if(span.kind==="ignored")return;const r=document.createRange();r.setStart(n,span.start);r.setEnd(n,span.end);out[notesPhClassify(span.key,keys)].push(r)})
 if(/-notename-/i.test(t)&&!(n.parentElement&&n.parentElement.closest("a.note-ref,.note-ref"))){const rx=/-Notename-([^\r\n-]+)-/gi;let m;while((m=rx.exec(t))){const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);out.ref.push(r)}}
 })
@@ -2732,11 +2724,13 @@ notesPhKeys=null
 notesPhScheduleRefresh()
 const kind=e&&e.detail&&e.detail.kind
 if(kind&&!["rename","merge","remove"].includes(kind))return
+const run=notesState.editRun
 notesRefreshLists().then(()=>{
+if(notesEditorOpen()&&notesState.editRun!==run)return
 if(notesEditorOpen()&&notesState.editId){
 if(!notesState.dirty){notesOpenEditNote(notesState.editId);return}
-appConfirm("Target keys were renamed or merged while this note is open, and the note was updated on disk. Reload it now? Your unsaved edits will be lost. If you keep editing, saving will write the old key names back.",{okLabel:"Reload",cancelLabel:"Keep editing"}).then((yes)=>{if(yes){notesState.dirty=false;notesOpenEditNote(notesState.editId)}})
-}else if(!notesEditorOpen()&&notesState.selectedId)bridgeCall("notes.get",[notesState.selectedId]).then(notesRenderViewer).catch(()=>{})
+appConfirm("Target keys were renamed or merged while this note is open, and the note was updated on disk. Reload it now? Your unsaved edits will be lost. If you keep editing, saving will write the old key names back.",{okLabel:"Reload",cancelLabel:"Keep editing"}).then((yes)=>{if(yes&&notesSameEdit(run)){notesState.dirty=false;notesOpenEditNote(notesState.editId)}})
+}else if(!notesEditorOpen()&&notesState.selectedId)bridgeCall("notes.get",[notesState.selectedId]).then(notesShowLoaded).catch(()=>{})
 }).catch(()=>{})
 }
 function notesOnPageShown(e){
@@ -2744,7 +2738,7 @@ if(!e.detail||e.detail.page!=="notes"||e.detail.first)return
 notesPhKeys=null
 notesRefreshLists().then(()=>{
 // The open note may have been deleted elsewhere (terminal, AI, another page): do not keep showing its old title and body.
-if(!notesEditorOpen()&&notesState.selectedId)return bridgeCall("notes.get",[notesState.selectedId]).then(notesRenderViewer).catch(()=>{notesState.selectedId=null;notesState.selectedNote=null;notesSetViewerMode("empty");notesRenderGroups();notesRenderTabStrip()})
+if(!notesEditorOpen()&&notesState.selectedId)return bridgeCall("notes.get",[notesState.selectedId]).then(notesShowLoaded).catch(()=>{if(notesEditorOpen())return;notesState.selectedId=null;notesState.selectedNote=null;notesSetViewerMode("empty");notesRenderGroups();notesRenderTabStrip()})
 }).catch((err)=>console.error("notes refresh failed",err))
 }
 function notesPageActive(){
@@ -2774,7 +2768,7 @@ if(e.key==="Escape"){
 if(notesFindState.open){e.preventDefault();notesFindClose();return}
 if(document.getElementById("notesPopover")&&!document.querySelector(".ui-select-popover,#appModalBackdrop")){e.preventDefault();notesClosePopover();if(notesEditorOpen()){notesEditorBody().focus({preventScroll:true});notesRestoreRange()}return}
 if(notesFocusState.overlayAtKey)return
-if(notesEditorOpen()&&!document.getElementById("notesPopover")&&!document.getElementById("appModalBackdrop")&&!document.getElementById("appContextMenu")&&!document.getElementById("notesBacklinkChip")&&!document.getElementById("notesPhSuggest")&&!notesProOverlayOpen()){e.preventDefault();if(!notesFocusLeave())notesRequestCloseEditor()}
+if(notesEditorOpen()&&!document.getElementById("notesPopover")&&!document.getElementById("appModalBackdrop")&&!document.getElementById("appContextMenu")&&!document.getElementById("notesBacklinkChip")&&!notesProOverlayOpen()){e.preventDefault();if(!notesFocusLeave())notesRequestCloseEditor()}
 }
 }
 function initNotes(){
@@ -2804,8 +2798,7 @@ document.getElementById("notesEditorCancel").addEventListener("click",notesReque
 document.getElementById("notesEditorSaveDraft").addEventListener("click",notesSaveAsDraft)
 document.getElementById("notesEditorSave").addEventListener("click",notesSaveNote)
 document.getElementById("notesEditorDraftDiscard").addEventListener("click",()=>{
-bridgeCall("notes.draft_clear").catch(()=>{})
-notesState.draft=null
+notesDraftClear()
 notesRenderGroups()
 notesResetEditor(null,"","","","","",{})
 })
