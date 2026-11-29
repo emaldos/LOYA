@@ -718,7 +718,7 @@ function notesOpenCmdCardMenu(card,anchorEl){
 const rect=anchorEl.getBoundingClientRect()
 openContextMenu([
 {label:"Edit",icon:"edit",fn:()=>notesOpenCmdPopover(anchorEl,card.dataset.cid)},
-{label:"Copy raw",icon:"copy",fn:()=>{const data=notesState.cmdCards[card.dataset.cid];if(data)notesProCopy(data.command||"","Command copied as it is written")}},
+{label:"Copy raw",icon:"copy",fn:()=>{const data=notesState.cmdCards[card.dataset.cid];if(data){notesProCopy(data.command||"","Command copied as it is written");LoyaCommandEditor.rawCopied(data.command)}}},
 {label:"Delete",icon:"close",danger:true,fn:()=>notesDeleteCmdCard(card)}
 ],rect.left,rect.bottom+4)
 }

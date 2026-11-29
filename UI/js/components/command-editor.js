@@ -4,44 +4,63 @@ const SECRET=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|ot
 const MASK="••••••"
 const asText=(value)=>value===undefined||value===null?"":String(value)
 const isSecret=(key)=>SECRET.test(String(key||""))
-function isPair(text,at){
+const TEXT="~"
+const written=(mark)=>mark==="="?"=":"!"
+function isPair(text,at,mark){
 const close=text.indexOf("}",at)
 if(close<0||close-at>80)return false
 const before=at>0?text[at-1]:""
-const span=elements().parse(before+text.slice(at,at+1)+"!"+text.slice(at+1,close+1)).find((item)=>item.start===before.length)
-return !!span&&span.kind==="ignored"&&span.end===before.length+close-at+2
+const span=elements().tokens(before+text.slice(at,at+1)+"!"+text.slice(at+1,close+1)).find((item)=>item.start===before.length)
+return !!span&&span.kind===(mark===TEXT?"literal":"ignored")&&span.end===before.length+close-at+2
 }
 function split(stored){
 const source=asText(stored),marks=[]
 let text="",last=0
-elements().parse(source).forEach((span)=>{
+elements().tokens(source).forEach((span)=>{
 if(span.kind==="element")return
 text+=source.slice(last,span.start+1)
-marks.push({at:text.length-1,mark:span.kind==="ignored"?"!":"="})
+marks.push({at:text.length-1,mark:span.kind==="ignored"?"!":span.kind==="forced"?"=":TEXT})
 last=span.start+2
 })
 return {text:text+source.slice(last),marks}
 }
-function valid(text,marks){return (marks||[]).filter((item)=>isPair(text,item.at)).sort((a,b)=>a.at-b.at)}
-function join(text,marks){
+function valid(text,marks){return (marks||[]).filter((item)=>isPair(text,item.at,item.mark)).sort((a,b)=>a.at-b.at)}
+function put(text,used){
 let out="",last=0
-valid(text,marks).forEach((item)=>{out+=text.slice(last,item.at+1)+item.mark;last=item.at+1})
+used.forEach((item)=>{out+=text.slice(last,item.at+1)+written(item.mark);last=item.at+1})
 return out+text.slice(last)
 }
-function toStored(text,marks,position){return position+valid(text,marks).filter((item)=>item.at<position).length}
-function spans(text,marks){
-const used=valid(text,marks)
+function whole(text,marks){
+const used=valid(text,marks),stored=put(text,used),tokens=elements().tokens(stored)
+const all=[]
+let next=0,typed=false
+tokens.forEach((span)=>{
+if(span.kind==="element")return
+while(next<used.length&&used[next].at+next<span.start)next++
+if(next<used.length&&used[next].at+next===span.start)return
+all.push({at:span.start-next,mark:TEXT})
+typed=true
+})
+if(!typed)return {used,stored,tokens}
+const merged=used.concat(all).sort((one,other)=>one.at-other.at),full=put(text,merged)
+return {used:merged,stored:full,tokens:elements().tokens(full)}
+}
+function join(text,marks){return whole(text,marks).stored}
+function toStored(text,marks,position){return position+whole(text,marks).used.filter((item)=>item.at<position).length}
+function shownTokens(text,marks){
+const found=whole(text,marks),used=found.used
 let next=0
-return elements().parse(join(text,used)).map((span)=>{
+return found.tokens.map((span)=>{
 while(next<used.length&&used[next].at+next<span.start)next++
 const own=span.kind==="element"?0:1
 return {start:span.start-next,end:span.end-next-own,key:span.key,kind:span.kind}
 })
 }
+function spans(text,marks){return shownTokens(text,marks).filter((span)=>span.kind!=="literal")}
 function explain(text,marks){
-const used=valid(text,marks)
+const found=whole(text,marks),used=found.used
 let next=0
-return elements().explain(join(text,used)).map((item)=>{
+return elements().explain(found.stored).map((item)=>{
 while(next<used.length&&used[next].at+next<item.start)next++
 const inside=used.filter((mark,index)=>mark.at+index>=item.start&&mark.at+index<item.end).length
 return Object.assign({},item,{start:item.start-next,end:item.end-next-inside})
@@ -90,11 +109,6 @@ i++
 }
 return j
 }
-function literal(text,marks){
-const stored=join(text,marks)
-const known=new Set(valid(text,marks).map((item,index)=>item.at+index))
-return elements().parse(stored).filter((span)=>span.kind!=="element"&&!known.has(span.start)).map((span)=>({at:span.start-valid(text,marks).filter((item,index)=>item.at+index<span.start).length,mark:span.kind==="ignored"?"!":"="}))
-}
 function pairAt(list,offset){
 const around=list.filter((item)=>item.number>0&&item.start<=offset&&offset<=item.end)
 return around.length?{start:around[around.length-1].start,end:around[around.length-1].end}:null
@@ -138,7 +152,7 @@ let last=0
 list.forEach((span)=>{
 const start=span.start-offset,end=span.end-offset
 if(start>last)out.push({text:line.slice(last,start)})
-out.push({text:line.slice(start,end),kind:span.kind==="ignored"?"ignored":"element",mark:span.kind==="element"?"":span.kind,start:span.start})
+out.push({text:line.slice(start,end),kind:span.kind==="ignored"||span.kind==="literal"?span.kind:"element",mark:span.kind==="element"?"":span.kind,start:span.start})
 last=end
 })
 if(last<line.length)out.push({text:line.slice(last)})
@@ -166,28 +180,14 @@ out+=mark?text.slice(0,1)+mark+text.slice(1):elements().literal(text)
 })
 return out
 }
-function paintText(pre,text){
-let last=0
-const put=(part)=>{if(part)pre.appendChild(document.createTextNode(part))}
-elements().tokens(text).filter((span)=>span.kind==="literal").forEach((token)=>{
-put(text.slice(last,token.start))
-const span=document.createElement("span")
-span.className="cmd-card-literal"
-span.title="Text: sent as it is shown"
-span.textContent="{"+token.key+"}"
-pre.appendChild(span)
-last=token.end
-})
-put(text.slice(last))
-}
 function paint(pre,stored){
 const shown=split(stored)
 while(pre.firstChild)pre.removeChild(pre.firstChild)
-pieces(shown.text,0,spans(shown.text,shown.marks)).forEach((part)=>{
-if(!part.kind){paintText(pre,part.text);return}
+pieces(shown.text,0,shownTokens(shown.text,shown.marks)).forEach((part)=>{
+if(!part.kind){pre.appendChild(document.createTextNode(part.text));return}
 const span=document.createElement("span")
-span.className="cmd-card-el cmd-card-el-"+part.kind+(part.mark?" cmd-card-"+part.mark:"")
-span.title=part.kind==="element"?"Element: filled with the live target's value":"Ignored: sent as it is written"
+span.className=part.kind==="literal"?"cmd-card-literal":"cmd-card-el cmd-card-el-"+part.kind+(part.mark?" cmd-card-"+part.mark:"")
+span.title=part.kind==="literal"?"Text: sent as it is shown":part.kind==="element"?"Element: filled with the live target's value":"Ignored: sent as it is written"
 span.textContent=part.text
 pre.appendChild(span)
 })
@@ -196,13 +196,18 @@ pre.loyaCommand=asText(stored)
 function filled(stored){
 return bridgeCall("search.live_target").catch(()=>null).then((live)=>elements().fill(stored,lookup(live&&live.map)))
 }
-return {split,join,valid,spans,explain,plainReason,toStored,change,track,mapPosition,literal,pairAt,keys,lookup,preview,filledParts,lines,paint,storedOf,filled,isSecret,isPair,MASK}
+return {split,join,valid,spans,shownTokens,explain,plainReason,toStored,change,track,mapPosition,pairAt,keys,lookup,preview,filledParts,lines,paint,storedOf,filled,isSecret,isPair,MASK}
 })()
 const LoyaCommandEditor=(function(){
 const T=LoyaCommandText
 const STEPS=200
 const LARGE=60000
-const clip={text:"",marks:[]}
+const clip={text:"",marks:[],raw:""}
+function rawCopied(stored){
+clip.text=""
+clip.marks=[]
+clip.raw=String(stored===undefined||stored===null?"":stored).replace(/\r\n?/g,"\n")
+}
 function create(host,options){
 const opts=options||{}
 const root=document.createElement("div")
@@ -214,7 +219,7 @@ if(opts.id)input.id=opts.id
 if(opts.label)input.setAttribute("aria-label",opts.label)
 host.appendChild(root)
 let text="",marks=[],drawn=[],rows=[],list=[],applying=false,pending=0,revealing=0,pressed=null
-let explained=null,hover=0,place=0,chosen=null
+let explained=null,hover=0,place=0,chosen=null,opened={given:"",stored:""}
 const steps=[]
 const copyOf=(items)=>items.map((item)=>Object.assign({},item))
 function remember(only){
@@ -304,20 +309,6 @@ try{done=value===""?document.execCommand("delete",false,null):document.execComma
 if(!done||input.value===before&&value!==before.slice(start,end))input.setRangeText(value,start,end,"end")
 applying=false
 }
-function convertLiterals(){
-const found=T.literal(text,marks)
-if(!found.length)return
-let caret=input.selectionEnd
-found.slice().reverse().forEach((item)=>{
-replaceRange(item.at+1,item.at+2,"")
-if(caret>item.at+1)caret--
-marks=T.track(text,input.value,marks,item.at+1,{start:item.at+1,end:item.at+2}).marks
-text=input.value
-marks.push({at:item.at,mark:item.mark})
-})
-marks.sort((a,b)=>a.at-b.at)
-input.setSelectionRange(caret,caret)
-}
 function sync(event){
 const type=event&&event.inputType||""
 const history=type==="historyUndo"||type==="historyRedo"
@@ -335,7 +326,6 @@ marks=tracked.marks
 text=value
 if(!history&&clip.marks.length&&tracked.edit.inserted&&tracked.edit.inserted.replace(/\r\n?/g,"\n")===clip.text&&/^insertFrom(Paste|Drop|Yank)$/.test(type))clip.marks.forEach((item)=>marks.push({at:tracked.edit.start+item.at,mark:item.mark}))
 marks.sort((a,b)=>a.at-b.at)
-if(!history&&!(event&&event.isComposing))convertLiterals()
 remember()
 }
 redraw()
@@ -346,12 +336,11 @@ marks=copyOf(next).sort((a,b)=>a.at-b.at)
 remember(only)
 draw()
 }
-function same(one,other){return one.length===other.length&&one.every((item,index)=>item.at===other[index].at&&item.mark===other[index].mark)}
 function apply(stored){
 const next=T.split(stored)
 const selection=[input.selectionStart,input.selectionEnd,input.selectionDirection]
 if(next.text===text){
-if(same(T.valid(text,marks),next.marks))return false
+if(T.join(text,marks)===T.join(next.text,next.marks))return false
 setMarks(next.marks,true)
 }else{
 const edit=T.change(text,next.text)
@@ -390,23 +379,32 @@ if(Number.isInteger(caret))input.setSelectionRange(caret,caret)
 function copied(){
 const start=input.selectionStart,end=input.selectionEnd
 if(start===end)return
+clip.raw=""
 clip.text=text.slice(start,end)
 clip.marks=T.valid(text,marks).filter((item)=>item.at>=start&&item.at<end).map((item)=>({at:item.at-start,mark:item.mark}))
+}
+function pasteRaw(raw){
+const shown=T.split(raw)
+const start=input.selectionStart,end=input.selectionEnd
+if(raw!==clip.raw||!shown.marks.length){
+replaceRange(start,end,raw)
+chosen={start,end}
+sync({inputType:"insertFromPaste"})
+return
+}
+const old=T.track(text,text.slice(0,start)+shown.text+text.slice(end),marks,start+shown.text.length,{start,end}).marks
+replaceRange(start,end,shown.text)
+text=input.value
+setMarks(old.concat(shown.marks.map((item)=>({at:start+item.at,mark:item.mark}))))
+reveal()
 }
 function paste(event){
 if(input.readOnly)return
 const data=event.clipboardData
 const raw=data?data.getData("text/plain").replace(/\r\n?/g,"\n"):""
-if(!raw)return
-const shown=T.split(raw)
-if(!shown.marks.length)return
+if(!raw||raw!==clip.raw)return
 event.preventDefault()
-const at=input.selectionStart
-const old=T.track(text,text.slice(0,at)+shown.text+text.slice(input.selectionEnd),marks,at+shown.text.length,{start:at,end:input.selectionEnd}).marks
-replaceRange(at,input.selectionEnd,shown.text)
-text=input.value
-setMarks(old.concat(shown.marks.map((item)=>({at:at+item.at,mark:item.mark}))))
-reveal()
+pasteRaw(raw)
 }
 function nodeAt(offset){
 let index=0
@@ -471,7 +469,7 @@ else if(at.top-6<box.top)root.scrollTop-=(box.top-at.top+6)/(scale||1)
 }
 input.addEventListener("beforeinput",(event)=>{if(!applying)chosen=/^insert/.test(event.inputType||"")&&event.inputType!=="insertFromDrop"||input.selectionStart!==input.selectionEnd?{start:input.selectionStart,end:input.selectionEnd}:null})
 input.addEventListener("input",(event)=>{if(!applying)sync(event)})
-input.addEventListener("compositionend",()=>{if(!applying)sync({inputType:"insertCompositionText"});if(T.literal(text,marks).length){convertLiterals();remember();redraw()}})
+input.addEventListener("compositionend",()=>{if(!applying)sync({inputType:"insertCompositionText"})})
 input.addEventListener("copy",copied)
 input.addEventListener("cut",copied)
 input.addEventListener("dragstart",copied)
@@ -533,24 +531,26 @@ root,input,
 get text(){return text},
 get marks(){return T.valid(text,marks)},
 get spans(){settle();return list},
-value:()=>T.join(text,marks),
+value(){const now=T.join(text,marks);return now===opened.stored?opened.given:now},
 load(stored){
-const next=T.split(String(stored===undefined||stored===null?"":stored).replace(/\r\n?/g,"\n"))
+const given=String(stored===undefined||stored===null?"":stored)
+const next=T.split(given.replace(/\r\n?/g,"\n"))
 input.value=next.text
 text=input.value
 marks=next.marks
+opened={given,stored:T.join(text,marks)}
 place=-1
 remember()
 tidy()
 draw()
 },
-apply,insert,undo,redo,rects,offsetAt,
+apply,insert,paste:pasteRaw,undo,redo,rects,offsetAt,
 get explained(){settle();if(!explained)explained=T.explain(text,marks);return explained},
 reason(start){return T.plainReason(api.explained,start)},
 stored:(position)=>T.toStored(text,marks,position),
-toggle(span){return apply(LoyaElements.toggle(api.value(),api.stored(span.start)))},
+toggle(span){return apply(LoyaElements.toggle(T.join(text,marks),api.stored(span.start)))},
 toggleAll(key,kind){
-let stored=api.value()
+let stored=T.join(text,marks)
 for(;;){
 const span=LoyaElements.parse(stored).find((item)=>item.key===key&&(item.kind==="ignored")===(kind==="ignored"))
 if(!span)break
@@ -560,13 +560,13 @@ stored=next
 }
 return apply(stored)
 },
-force(range){return LoyaElements.force(api.value(),api.stored(range.start),api.stored(range.end))},
+force(range){return LoyaElements.force(T.join(text,marks),api.stored(range.start),api.stored(range.end))},
 go(span){input.focus({preventScroll:true});input.setSelectionRange(span.start,span.end);reveal()},
 focus(){input.focus()}
 }
 api.load(opts.value)
 return api
 }
-return {create}
+return {create,rawCopied}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaCommandText,LoyaCommandEditor}
