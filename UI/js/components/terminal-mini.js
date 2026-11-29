@@ -54,7 +54,7 @@ function termMiniSettleJob(tab,jobKey){
 const waiting=()=>!!tab.activeJob&&tab.activeJob.jobId===jobKey
 if(!waiting())return Promise.resolve(false)
 return bridgeCall("terminal.job_get",[jobKey]).then((row)=>{
-if(!row||row.state==="running"||row.state==="pending"||!waiting())return false
+if(!row||row.exit_code===null||row.exit_code===undefined||!waiting())return false
 termResolveJob(tab,{jobId:jobKey,exitCode:row.exit_code,cwd:row.cwd||""})
 return true
 }).catch(()=>false)
