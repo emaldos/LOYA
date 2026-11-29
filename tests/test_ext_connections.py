@@ -3,7 +3,7 @@
 No real CLI is run and no real config is touched: HOME, CLAUDE_CONFIG_DIR and CODEX_HOME point into a temp folder and
 `claude` / `codex` are fake scripts on PATH that log their argv and answer like the real commands. The MCP traffic is real:
 the stdio bridge is run as a child process against the in-app HTTP server on a free port."""
-import json,os,signal,socket,stat,subprocess,sys,tempfile,textwrap,time,unittest
+import contextlib,json,os,signal,socket,stat,subprocess,sys,tempfile,textwrap,time,unittest
 from unittest import mock
 from _isolate import IsolatedData
 from Cores import common_db
@@ -112,6 +112,15 @@ def wait_for(cond,timeout):
         if cond():return True
         time.sleep(0.05)
     return bool(cond())
+@contextlib.contextmanager
+def open_stdin():
+    reader,writer=os.pipe()
+    saved=os.dup(0)
+    os.dup2(reader,0)
+    try:yield
+    finally:
+        os.dup2(saved,0)
+        for descriptor in (reader,writer,saved):os.close(descriptor)
 def pid_gone(pid):
     """True when the process no longer exists (a zombie waiting for its parent counts as gone)."""
     if os.path.isdir("/proc"):
@@ -209,8 +218,7 @@ class ConnectionsTest(unittest.TestCase):
         conn.signin_status("claude_code")  # help probe cached
         self.env.hang("claude",["auth","status"],secs=30)
         with mock.patch.object(conn,"CLI_TIMEOUT",1):
-            t=time.monotonic();s=conn.signin_status("claude_code")
-        self.assertLess(time.monotonic()-t,5)
+            s=conn.signin_status("claude_code")
         self.assertEqual("unknown",s["state"]);self.assertIn("did not answer",s["detail"])
     def test_help_probe_timeout_is_unknown_and_not_cached(self):
         self.env.set_state("claude",signed=True)
@@ -409,27 +417,20 @@ class ConnectionsTest(unittest.TestCase):
     def test_run_returns_when_cli_leaves_a_helper_holding_stdout(self):
         pidf=os.path.join(self.env.tmp,"helper.pid")
         p=self.script("leaves_helper",f"sleep 60 &\necho $! > '{pidf}.tmp'; mv '{pidf}.tmp' '{pidf}'\necho hello\necho oops >&2\nexit 0")
-        t=time.monotonic()
-        rc,out,err=conn._run([p],timeout=5)
-        took=time.monotonic()-t
-        self.kill_later(read_pid(pidf))
-        self.assertLess(took,2.5)
+        rc,out,err=conn._run([p],timeout=600)
+        helper=read_pid(pidf);self.kill_later(helper)
+        self.assertFalse(pid_gone(helper),"the call waited for the helper")
         self.assertEqual((0,"hello\n","oops\n"),(rc,out,err))
     def test_run_timeout_kills_the_whole_process_group(self):
         pidf=os.path.join(self.env.tmp,"child.pid")
-        p=self.script("hangs",f"echo started\nsleep 60 &\necho $! > '{pidf}.tmp'; mv '{pidf}.tmp' '{pidf}'\nwait")
-        t=time.monotonic()
-        rc,out,err=conn._run([p],timeout=1)
-        took=time.monotonic()-t
+        p=self.script("hangs",f"echo started\nsleep 300 &\necho $! > '{pidf}.tmp'; mv '{pidf}.tmp' '{pidf}'\nwait")
+        rc,out,err=conn._run([p],timeout=3)
         child=read_pid(pidf,1);self.kill_later(child)
-        self.assertLess(took,3)
         self.assertEqual(124,rc);self.assertTrue(err.endswith("timed out"),err);self.assertEqual("started\n",out)
-        self.assertTrue(wait_for(lambda:pid_gone(child),2),"the CLI's child survived the timeout")
+        self.assertTrue(wait_for(lambda:pid_gone(child),60),"the CLI's child survived the timeout")
     def test_run_gives_the_cli_no_stdin(self):
         p=self.script("reads_stdin",'read line\necho "got:[$line]"')
-        t=time.monotonic()
-        rc,out,_err=conn._run([p],timeout=10)
-        self.assertLess(time.monotonic()-t,2)
+        with open_stdin():rc,out,_err=conn._run([p],timeout=30)
         self.assertNotEqual(124,rc);self.assertIn("got:[]",out)
     def test_run_missing_program(self):
         rc,_o,err=conn._run([os.path.join(self.env.bin,"nope")],timeout=5)
@@ -442,18 +443,17 @@ class ConnectionsTest(unittest.TestCase):
         self.assertTrue(wait_for(done,timeout),r)
         return r
     def test_job_returns_at_once_and_cancel_stops_the_cli(self):
-        pidf=self.env.hang("claude",["--version"],30)
-        t=time.monotonic()
+        pidf=self.env.hang("claude",["--version"],300)
         jid=conn.job_start("status","claude_code")["job"]
-        self.assertLess(time.monotonic()-t,0.5)
-        pid=read_pid(pidf);self.kill_later(pid)
+        pid=read_pid(pidf,60);self.kill_later(pid)
         r=conn.job_poll(jid)
+        self.assertFalse(pid_gone(pid),"job_start waited for the CLI")
         self.assertFalse(r["done"]);self.assertIn("elapsed",r)
         self.assertEqual({"cancelled":True},conn.job_cancel(jid))
-        r=self.poll_until_done(jid,2)
+        r=self.poll_until_done(jid,60)
         self.assertTrue(r.get("cancelled"),r)
-        self.assertTrue(wait_for(lambda:conn._jobs[jid].done,2),"the job thread did not stop")
-        self.assertTrue(wait_for(lambda:pid_gone(pid),2),"the hung CLI is still running")
+        self.assertTrue(wait_for(lambda:conn._jobs[jid].done,60),"the job thread did not stop")
+        self.assertTrue(wait_for(lambda:pid_gone(pid),60),"the hung CLI is still running")
         self.assertTrue(conn.job_poll(jid)["cancelled"])
     def test_job_result_and_error(self):
         r=self.poll_until_done(conn.job_start("status","codex_cli")["job"])
