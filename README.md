@@ -13,7 +13,7 @@
 
 </div>
 
-![LOYA NG dashboard with demo data](Docs/screenshots/dashboard.png)
+![LOYA NG dashboard with the live target, activity and recent jobs, demo data](Docs/screenshots/dashboard.png)
 
 > **Disclaimer:** LOYA NG is open source and public. Only the official repository is maintained by the author; forks and modified copies are not the author's responsibility. Use it only on systems you are authorized to test. Optional AI features send the content you share to the provider you choose. See [DISCLAIMER.md](DISCLAIMER.md).
 
@@ -46,19 +46,45 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | [AI Futures](#ai-futures-dataset-export) | Offline export of your approved knowledge as datasets for RAG, fine tuning, pentest knowledge and evaluation, with review, pseudonyms and validation |
 
 <p align="center">
-  <img src="Docs/screenshots/notes.png" alt="Notes page with demo data" width="900">
+  <img src="Docs/screenshots/notes.png" alt="Notes page with categories, a command block with green elements and a finding, demo data" width="900">
 </p>
 
 > All screenshots use made-up demo data (ACME Demo Corp, `demo.example.com`, documentation IP ranges).
 
+### Screenshots
+
+<table>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/commands.png"><img src="Docs/screenshots/commands.png" alt="Commands page with every command filled in for the live target and the page bar"></a><br>Commands, filled for the live target</td>
+<td width="50%" align="center"><a href="Docs/screenshots/command-card.png"><img src="Docs/screenshots/command-card.png" alt="Centred card of one command with its details, tags and recent runs"></a><br>The card of a command</td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/command-form.png"><img src="Docs/screenshots/command-form.png" alt="New command form with the elements marked in green and their values below"></a><br>New command form, elements in green</td>
+<td width="50%" align="center"><a href="Docs/screenshots/terminal.png"><img src="Docs/screenshots/terminal.png" alt="Split terminal with a PowerShell and a CMD session below a note, nmap output shown as a table"></a><br>Split terminal</td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/focus-mode.png"><img src="Docs/screenshots/focus-mode.png" alt="Note editor in Focus mode with a command block and a finding"></a><br>Focus mode in the note editor</td>
+<td width="50%" align="center"><a href="Docs/screenshots/targets.png"><img src="Docs/screenshots/targets.png" alt="Targets page with statuses, the live target and the page bar"></a><br>Targets</td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/cve-news.png"><img src="Docs/screenshots/cve-news.png" alt="CVE details in a card over the CVE News list"></a><br>CVE News, a CVE in its card</td>
+<td width="50%" align="center"><a href="Docs/screenshots/reporting.png"><img src="Docs/screenshots/reporting.png" alt="Report editor with the list of findings and one finding open"></a><br>Reporting, findings</td>
+</tr>
+</table>
+
 ### New in 2.0.1
-- **One Commands tab**: Quick Run is now part of Commands. **Fill for live target** shows every command filled in, each row has Copy and Run, and Favorites and sorting moved along. A click opens a centred card with the details, command and tags.
-- **Pages**: Commands, Targets, Set Elements, Loot and CVE News have the same bottom bar with first, previous, a page number you can type, next and last. Rows no longer show behind the header or the bar.
-- **Notes**: fixed headings that folded by themselves, the **More** button expands the toolbar, and **Focus mode** (next to Maximize) leaves only the editor. Drag categories, sub categories and notes into your own order (**Manual order**, or Alt+Up and Alt+Down). **Delete Group** works on a group with notes after you type CONFIRM, and the notes go to the Recycle Bin. A command block takes up to 5 tags.
-- **Terminal**: Sessions and Split layout sit next to Clear, shells have plain names, sessions are named PS1, PS2, CMD1 until you rename them, **Close this side** is on the right click menu of a split header, and with several sides a new session asks where to open. Commands in a CMD session now report that they ended, with their exit code.
+- **One Commands tab**: Quick Run is now part of Commands. **Fill for live target** shows every command filled in, each row has Copy and Run, and Favorites and sorting moved along. A click opens a centred card with the details, the command and the tags.
+- **Page bars**: Commands, Targets, Set Elements, Loot and CVE News have the same bottom bar with first, previous, a page number you can type, next and last. Rows no longer show behind the header or the bar.
+- **Elements you control**: one rule decides everywhere which `{name}` is an element, so `{IPv4/Subnet}` and elements inside JSON (`{"ip":"{IPv4}"}`) now fill. While you write a command its elements are green. Right click one for **Ignore - Not element**, or select `{ ... }` and choose **Element**.
+- **New command form**: one form in notes, reports and Commands, with line numbers, the elements of the command and their live values, the command as it will run, and a question before it overwrites a change made somewhere else. A command block takes up to 5 tags.
+- **Note editor**: **More** opens all tools under the toolbar, **Focus mode** (next to Maximize) leaves only the text and the tools, and headings that folded by themselves are fixed: a section stays open or folded until you change it.
+- **Order and groups**: drag categories, sub categories and notes into your own order (**Manual order**, or Alt+Up and Alt+Down). **Delete Group** works on a group with notes after you type CONFIRM, and the notes go to the Recycle Bin.
+- **Saves**: a note save, a fold, text added by the AI and a restored version no longer overwrite each other. A save that fails after you opened another note keeps its text as a draft.
+- **Terminal**: Sessions and Split layout sit next to Clear, shells have plain names, sessions are called PS1, PS2, CMD1 until you rename them, **Close this side** is on the right click menu of a split header, and with several sides a new session asks where to open.
+- **Job results**: commands in a CMD session report that they ended, with their exit code where CMD gives one. A job whose end cannot be read is closed as **no exit code** when the shell is back at its prompt and nothing runs.
 - **Mini Window**: a **Terminal** tab that shares its sessions with the main window, and Run on every command.
 - **CVE News**: a CVE opens in a card over the list, and the list has pages.
-- **AI**: index notes with link buttons, one category with sub categories for everything made in one request, tools to order notes and categories and to delete a category (a category with notes always asks you), and a Stop that really stops.
+- **AI**: index notes with link buttons, one category with sub categories for everything made in one request, tools to order notes and categories, to delete a category (one with notes always asks you) and to see and change the elements of a command, and a Stop that also ends the message on the server.
 - **New logo**.
 
 ### New in 2.0.0
@@ -74,11 +100,11 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 ### Notes
 
 - Rich text notes with embedded **command blocks** that copy with one click and fill placeholders from the live target.
-- **Markdown as you type** and Markdown paste, a slash menu (`/`), a two-tier toolbar, a selection toolbar and a full right-click menu.
+- **Markdown as you type** and Markdown paste, a slash menu (`/`), a toolbar that expands, a selection toolbar and a full right-click menu.
 - Pentest blocks: **Finding / Vulnerability callouts** with a CVSS 3.1 calculator, finding template, credentials (masked), evidence, command output, **nmap to table**, ATT&CK technique tags.
 - Pentest tools on the selection: encode / decode (Base64, URL, HTML, hex, JWT view), hashes, defang / refang, IOC extraction, send to terminal, save as command.
-- Drawing and screenshot annotation (pixelate and redact are burned into exports), tables, checklists, foldable headings, outline.
-- Sidebar by **Groups** (nested `Parent/Child`), **Tags**, **Recent** or **Targets**, with filters, pinning, drag and drop, and full-text search.
+- Drawing and screenshot annotation (pixelate and redact are burned into exports), tables, checklists, foldable headings, outline, **Focus mode**.
+- Sidebar by **Groups** (nested `Parent/Child`), **Tags**, **Recent** or **Targets**, with filters, pinning, your own order by dragging, and full-text search.
 - Backlinks (`Linked from`), a note graph, note history, and an allow-list sanitiser for anything pasted, imported or restored.
 
 <details>
@@ -86,17 +112,17 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 
 - Rich text notes with embedded command blocks
 - Create Note supports text alignment, text color, highlight color, font-size controls, bullet and numbered lists, tables (right-click a cell for row/column tools), note linking (the selected text becomes the link text), horizontal lines (button, or `---` then Enter), `Ctrl+S`, and draft recovery
-- **Pick Command** (toolbar) searches the existing commands and inserts the chosen one as a card; `Ctrl+Shift+C` opens the new command block form
+- **Pick Command** (toolbar) searches the existing commands and inserts the chosen one as a card; `Ctrl+Shift+C` opens the form for a new command block (see [Commands and Terminal](#commands-and-terminal)). A block takes at most 5 tags; an older block with more keeps them, but no tag can be added
 - Right-clicking in the editor offers the command, link, list and table actions; rich text pastes keep their formatting (`Ctrl+Shift+V` pastes plain text) and pasted images are saved as attachments
-- Closing the editor with unsaved changes asks Save / Discard / Cancel
-- Draft recovery dialog offers **Edit Draft** so a nameless draft can be completed before saving
-- Command blocks support click-to-copy from the note viewer and themed HTML exports
+- Closing the editor, or opening or starting another note, with unsaved changes asks Save / Discard / Cancel
+- Draft recovery dialog offers **Edit Draft** so a nameless draft can be completed before saving. When a save fails after you moved on to another note, its text is kept as a draft and a message says so
+- Command blocks copy with one click from the note viewer, filled in for the live target. **Copy raw** in the menu of a block in the editor copies the stored text
 - Stable note opening through `note_id`
 - Optional note groups with a folded Navigate tree
-- Group Manager (group and note context menus) for create, rename, move, remove-from-group, and delete-empty-group actions
+- Group Manager (group and note context menus) for create, rename, move, remove from group and Delete Group
 - **Notes sidebar** (the left bar): a view switcher organises the list by **Groups**, **Tags**, **Recent** (Today, Yesterday, Last 7 days, Last 30 days, Older) or **Targets** (the targets of the active profile: notes tied to a target first, then notes whose text mentions its name or address). Sort by name, last edited or created, in either direction; filter chips narrow the list to pinned notes, notes with findings, notes with command blocks, or untagged notes
-- Groups named `Parent/Child` nest as sub-groups (turn this off in the view options if you use `/` in group names). Every header shows a count and folds; **Expand all / Collapse all** is one click. Right-click a group for New Note Here, New Sub-group, Rename (inline - also `F2` or the group menu), Colour and Icon, Move Up and Move Down, and Delete Group (a group with notes asks you to type CONFIRM, and its notes go to the Recycle Bin). Renaming a parent renames its sub-groups with it
-- Drag a note onto a group to move it, onto **Pinned** to pin it, and drag pinned notes to reorder them (the note menu also has Move Up / Move Down in Pinned). Recently opened notes are listed at the top, and a **Current note** button scrolls back to the open note
+- Groups named `Parent/Child` nest as sub-groups (turn this off in the view options if you use `/` in group names). Every header shows a count and folds; **Expand all / Collapse all** is one click. Right-click a group for New Note Here, New Sub-group, Rename (inline - also `F2` or the group menu), Colour and Icon, Move Up and Move Down, and Delete Group (a group with notes shows what goes with it and asks you to type CONFIRM; the notes, archived ones too, go to the Recycle Bin, and restoring one brings back its group, place and colour). Renaming a parent renames its sub-groups with it
+- Drag a note onto a group to move it, onto **Pinned** to pin it, and drag pinned notes to reorder them (the note menu also has Move Up / Move Down in Pinned). In the Groups view, drag groups and notes between each other to set your own order: the list switches to **Manual order** (also in the sort menu), and Alt+Up / Alt+Down or Move Up / Move Down in the menu move one step. A group dropped on another becomes its sub-group. New and moved notes go last, and Export my work carries the order. Recently opened notes are listed at the top, and a **Current note** button scrolls back to the open note
 - Each row shows the name, when it was edited (`2h`, `3d`), the number of command blocks, a dot for the highest finding severity in the note, and up to two tags; hover a row for Pin, Open in editor and More. Rows can be comfortable or compact, and the bar can be resized by dragging its right edge (double-click resets it)
 - Search (`/` or `Ctrl+Shift+F`) highlights the matched text and shows a match count; choose where to look - name, tags, and note content (the text and commands inside every note, with a snippet under each hit). Up / Down move through the results, Enter opens one, Esc clears. In the list itself the arrow keys move, Left / Right fold and unfold a group, Enter opens
 - The sidebar's view, sort, filters, search scopes, density, width and group colours are saved in `Data/settings.json`; the list draws only the rows in view, so it stays quick with many hundreds of notes
@@ -109,7 +135,8 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - **Bigger editor**: the note editor opens as a large card (about 1200 px wide, 88% of the window height) with a maximize / restore button that fills the content area; the choice, like the outline panel, is remembered in `Data/settings.json`
 - **Markdown as you type**: `#` / `##` / `###` + space make headings, `-` / `*` / `+` a bullet list, `1.` a numbered list, `>` a quote, `[]` / `[x]` a checklist, `---` / `***` + Enter a divider, and ```` ``` ```` (optionally ```` ```bash ````) + Enter opens a code block (a closing ```` ``` ````, `Ctrl+Enter`, `Esc` or arrow-down at the end leaves it). `` `code` ``, `**bold**`, `*italic*` / `_italic_`, `~~strike~~` and `[text](url)` convert when the closing marker is typed, and `| a | b |` followed by `|---|---|` + Enter becomes a table. One `Ctrl+Z` right after a conversion brings the typed text back
 - **Markdown paste**: plain text that is clearly Markdown (fenced blocks, headings, lists, tables, links) is pasted as formatted blocks, with a "Pasted as Markdown - Ctrl+Z to keep plain text" toast; `Ctrl+Shift+V` still pastes plain text, and anything pasted inside a code block stays plain
-- **Editor toolbar in two tiers**: the main bar holds the daily tools in groups - a text-style dropdown (Normal, Heading 1-3, Quote, Code block), Bold / Italic / Underline / Strikethrough, text colour and highlight (click applies the current colour, the arrow opens the palette), bullet / numbered / check lists, Link, Image, Command block, Finding and Table. Everything else is in **More**, grouped and labelled: Format (font size, inline code, clear formatting), Alignment, Insert, Callouts, Pentest, Selection tools, View and editing. Tooltips show the shortcut; buttons light up for what the caret is in and grey out where they do not apply. **Customise** (in More) pins or unpins any tool - the layout is kept in `Data/settings.json` - and when the editor is narrow the last tools move into More on their own
+- **Editor toolbar**: the first row holds the daily tools in groups - a text-style dropdown (Normal, Heading 1-3, Quote, Code block), Bold / Italic / Underline / Strikethrough, text colour and highlight (click applies the current colour, the arrow opens the palette), bullet / numbered / check lists, Link, Image, Command block, Finding and Table. **More** opens everything else under it, grouped and labelled: Format (font size, inline code, clear formatting), Alignment, Insert, Callouts, Pentest, Selection tools, View and editing. In notes it stays open until you press **Less**, also in the next note. Tooltips show the shortcut; buttons light up for what the caret is in and grey out where they do not apply. **Customise** (in More) pins or unpins any tool - the layout is kept in `Data/settings.json` - and when the editor is narrow the last tools move into More on their own
+- **Focus mode**: the button next to Maximize leaves only the text and the editor tools. **Close focus mode**, Esc or going to another page ends it
 - **Selection toolbar**: select text (mouse, double-click or Shift+Arrow) and a small bar appears next to it with B / I / U / S, text colour, highlight, smaller / larger, inline code, link, clear formatting and a shield menu with the selection tools. It never takes the selection away, hides when you type, scroll or press Escape, and `Alt+F10` moves the keyboard into it (or into the main toolbar). It can be switched off in More > Selection toolbar
 - **Right-click menu** with the same tools as the toolbar: a quick format row, then Format (colour and highlight palettes, size), Paragraph, Insert (command block, saved command, image, table, divider, code block, checklist, timestamp, drawing, link, the callouts, finding template, command output, nmap table, ATT&CK technique), Block (move up / down, duplicate, align, convert to, delete), Table (inside a table), Selection / Pentest tools and Cut / Copy / Paste / Paste as plain text. Submenus open on hover or with the arrow keys and stay inside the window; `Shift+F10` or the Menu key opens it at the caret, and Shift+right-click still gives the system menu
 - **Pentest tools on the selection** (bubble shield menu, right-click, More): **Encode / decode** (Base64, URL, URL every character, HTML entities, hex, and a JWT view with header, payload and warnings such as `alg: none`, an expired token or a `kid`) with a preview and Replace / Copy / Insert as code; **Hash** (MD5, SHA-1, SHA-256, NTLM); **Defang / Refang**; **IOC tools**; **Send to terminal** (puts the text on the terminal input line - it is never run for you); **Save as command** (the command form opens with the selection filled in); **Wrap as code block**; **Wrap as evidence** (an Evidence block with a source and a timestamp); **Mask as secret** / **Copy unmasked**; **Credential** (a selected `user:password` or `DOMAIN\user:password@host` fills the form); **Copy as Markdown** and **Copy as plain text** (the selection, or the whole note)
@@ -118,7 +145,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - **Slash menu**: `/` at the start of a line lists the same commands the toolbar and the right-click menu use - headings, lists, checklist, table, code block, quote, link, callouts, the finding template, command output, nmap table, ATT&CK technique, drawing, image, command block, saved command, divider, timestamp and outline; type to filter, arrows + Enter to pick
 - **Callouts**: Finding and Vulnerability (severity Critical / High / Medium / Low / Info and an optional CVSS score, which sets the severity), Info, Warning, Evidence, and Credential (a small form; the secret is shown masked with **Show** / **Copy** on hover). Any selected text can be masked as a secret from the toolbar. A **Finding template** inserts title, severity, CVSS, affected hosts, references, description, steps to reproduce, impact and remediation
 - **Code blocks** keep whitespace, use the monospace font, carry a language label (bash, powershell, python, sql, ...) with a light syntax tint, and have a Copy button in the editor and the viewer
-- **Checklists** with clickable boxes, **headings** that fold their section (click the marker in front of the heading), an **outline** panel listing the headings and findings, timestamps (`Ctrl+Shift+;` or the clock button), and a word / character / finding / checklist counter under the editor
+- **Checklists** with clickable boxes, **headings** that fold their section (click the marker in front of the heading, or `Ctrl+Alt+F` in the editor; a fold is stored at once, in the viewer too, and changes only when you change it), an **outline** panel listing the headings and findings, timestamps (`Ctrl+Shift+;` or the clock button), and a word / character / finding / checklist counter under the editor
 - **Drawing and annotation**: hover a picture and press **Annotate** to draw on it, or insert a standalone **Drawing** - pen, line, arrow, rectangle, ellipse, highlight box, pixelate, solid redact, text label and numbered step markers, with colour and stroke width, select / move / resize / delete, undo / redo, zoom, and tool hotkeys. The original picture is kept and the shapes stay editable (stored with the note); the viewer and reports use a flattened PNG in which pixelated and redacted areas are burned in
 - **Positioning**: every image, drawing, attachment, command card, table, callout and code block shows a small bar on hover with a drag grip, move up / down and delete; pictures and tables can be aligned left / centre / right, pictures can float left or right with the text wrapping around them and are resized with a corner handle
 - **Tables**: hover a table for `+` bars that add a row (bottom) or a column (right), a row handle and a column handle (insert before / after, move, delete, header row on / off, fit column), drag a column border to resize it, and `Tab` / `Shift+Tab` move between cells (Tab in the last cell adds a row)
@@ -134,13 +161,15 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - Reusable placeholders such as `{IP}`, `{IPv4/Subnet}`, `{User Name}` and `{URL Path / Login}`, grouped into **target profiles** (one per engagement).
 - Each target has values for those placeholders and an engagement status (Not Started, In Progress, Compromised, Reported).
 - One target is **live**: the title-bar badge and the Dashboard card show it, and its values fill commands in Notes, Commands, the terminal, Chains and the Mini Window.
-- An element is `{name}`: a letter or `_` first, then letters, digits, `_`, spaces and `/`, at most 64 characters, no space right inside the braces. Elements also work inside JSON (`{"ip":"{IPv4}"}`, `{"port":{Port}}`). Left alone: shell `${HOME}`, `{}` and `{1..5}`, templates `{{ name }}`, git `@{upstream}`, curl `%{http_code}`, code blocks such as `awk '{ if(x) {print} }'` and GraphQL fields. When the rule reads one differently than you mean, mark that one: `{!name}` is never an element and `{=name}` always is. Every copy, run and chain sends plain `{name}` text without the marks; the saved command, the raw copy, exports and backups keep them.
+- An element is `{name}`: a letter or `_` first, then letters, digits, `_`, spaces and `/`, at most 64 characters, no space right inside the braces. Elements also work inside JSON (`{"ip":"{IPv4}"}`, `{"port":{Port}}`). Left alone: shell `${HOME}`, `{}` and `{1..5}`, `{ name }` with spaces, templates `{{ name }}`, git `@{upstream}`, curl `%{http_code}`, code blocks such as `awk '{ if(x) {print} }'` and GraphQL fields. When the rule reads one differently than you mean, mark that one in the command form (stored as `{!name}`, never an element, or `{=name}`, always one). Every copy, run and chain sends plain `{name}` text without the marks, and reports, their exports and Copy as Markdown show it that way. The saved command, Copy raw, note, command and work exports, and backups keep the marks.
 - Values that look like passwords, hashes, tokens or keys are shown hidden to AI tools unless you allow **Targets > Secrets** in AI Roles.
 
 ### Commands and Terminal
 
 - **Commands**: standalone commands and commands linked from notes, with type, noise level, tags, Command Info, Open Related Note and Copy. Editing a note-linked command updates the notes that use it.
-- **Fill for live target** (the former Quick Run): the same list shows every command filled in for the live target, with copy, run, favourites and sort. The **Mini Window** is a small always-handy window with commands, targets, Quick Space and a terminal.
+- **Fill for live target** (the former Quick Run): the same list shows every command filled in for the live target, with copy, run, favourites and sort.
+- **Command form**: one form for command blocks in notes and reports and for the Commands page. Elements are green while you write, with **Ignore - Not element**, **Use as element** and **Element** on the right click menu.
+- The **Mini Window** is a small always-handy window with commands, targets, Quick Space and a terminal.
 - **Terminal** extension: a resizable panel with named sessions, split layouts (side by side, stacked, 2x2 and more), saved sessions, recently closed sessions, a Jobs drawer and in-app elevation (`sudo` in the terminal on Linux, UAC on Windows).
 - **PowerShell everywhere**: PowerShell 7 or Windows PowerShell on Windows; on Linux `pwsh` is offered when installed, with a guided `apt-get install powershell` when it is not.
 - **Kali Linux on WSL** (Windows): a step-by-step setup that installs WSL and Kali, then lets you pick NAT, mirrored, bridged or a static IP; it only edits `%UserProfile%\.wslconfig` (after a backup).
@@ -149,19 +178,21 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 <summary><b>Terminal sessions and split view</b></summary>
 
 - **Named sessions** - double-click a tab (or a pane header), or right-click it and pick Rename. Default names are short (`PS1`, `PS2`, `CMD1`, `ZSH1`) until you rename a session.
-- **Split layouts** - the layout button in the tab row offers Single, Side by side, Stacked, One on top with two below, Two left with one right, and a 2x2 grid. Each pane shows one session and sizes its own pty (`stty size` matches the pane); drag the bars between panes to resize, double-click a bar to even it out, drag a tab onto a pane to show it there. The focused pane has the accent ring and gets the keyboard, search and command suggestions. Alt+Arrow moves between panes. The layout, bar positions and which session sits in which pane are remembered and come back (as fresh shells in the same folders) the next time the panel opens.
-- **Saved sessions** - the folder button opens the Sessions drawer. "Save current..." stores a name, shell or profile, working directory, optional startup commands and, if you tick it, the current output. Opening one starts a new shell there, runs the startup commands and shows the saved output greyed above a divider. Rename, edit and delete from the row menu.
+- **Split layouts** - the layout button next to Clear offers Single, Side by side, Stacked, One on top with two below, Two left with one right, and a 2x2 grid. Each pane shows one session and sizes its own pty (`stty size` matches the pane); drag the bars between panes to resize, double-click a bar to even it out, drag a tab onto a pane to show it there. Right-click a pane header for **Close this side**: the other panes take its space and its session stays open in the session list. With several panes a new session asks which side to use (press its number, use the arrows and Enter, or click; Escape opens nothing). The focused pane has the accent ring and gets the keyboard, search and command suggestions. Alt+Arrow moves between panes. The layout, bar positions and which session sits in which pane are remembered and come back (as fresh shells in the same folders) the next time the panel opens.
+- **Saved sessions** - the folder button next to Clear opens the Sessions drawer. "Save current..." stores a name, shell or profile, working directory, optional startup commands and, if you tick it, the current output. Opening one starts a new shell there, runs the startup commands and shows the saved output greyed above a divider. Rename, edit and delete from the row menu.
 - **Recently closed** - the last 10 closed sessions are kept (this run and across restarts) with their folder and last 32 KB of output, secrets redacted; untick "Keep output" to store none. Reopen, or press Ctrl+Shift+T, starts a fresh shell with the same name and folder and shows the old output as history - a closed process itself cannot be brought back.
 - Saved, closed and layout data live in `Data/terminal_sessions.json`; the new shortcuts can be rebound in Settings -> Extensions with the other terminal shortcuts.
+- **Jobs** - a command in a session is a job with its output, exit code and folder. In CMD the code comes from `%ERRORLEVEL%` and the text of your command is never changed. Where CMD cannot tell the code (open quotes, some `for` and `if` lines, very long lines) the job gets no end marker. A job without a result stays Running until a CMD or Linux shell is idle at its own prompt and LOYA can tell that nothing runs; then it ends as **no exit code**.
 
 </details>
 
 <details>
 <summary><b>Shells, PowerShell and Kali Linux on WSL</b></summary>
 
+- **Names** - the session list shows PowerShell, CMD, Bash, Zsh, Kali Linux and so on (PowerShell 7 when both PowerShells are installed), and Claude Code and Codex when they can be opened.
 - **Default shell** - Settings -> Extensions -> Terminal Shells. "Automatic" (the default) is PowerShell 7 (`pwsh`) when it is installed, otherwise Windows PowerShell, on Windows, and your login shell on Linux. An explicit choice is kept even while that shell is missing and is used again when it comes back. Right-click the terminal's **+** button to start one session with another shell.
 - **Linux: PowerShell** - when `pwsh` is on PATH the new-session menu offers "PowerShell" (bash and zsh are offered too when installed). Without it the menu shows "PowerShell (not installed) - Install...": after a confirmation it opens a terminal session that runs `sudo sh -c 'apt-get update && apt-get install -y powershell'` (Kali packages PowerShell in its own repository; you type your sudo password in the session), then refreshes the shell list. LOYA answers PowerShell's cursor-position query and shows each typed line once.
-- **Windows: Kali Linux on WSL** - Settings -> Extensions -> Kali Linux on WSL. Turning it on asks you to acknowledge two notes (also behind the red "!" next to the setup / Update button): WSL network settings apply to every WSL distro, and applying a change restarts WSL. The step-by-step setup only runs when you start it: install WSL (`wsl.exe --install --no-distribution`, one UAC prompt; the setup resumes after the restart Windows may need), install Kali (`wsl.exe --install -d kali-linux` in a terminal session, optionally `--web-download`), create your Kali user in that session, choose the network, then check the IP, a gateway ping and a DNS lookup. Afterwards "Kali Linux (WSL)" appears in the new-session menu.
+- **Windows: Kali Linux on WSL** - Settings -> Extensions -> Kali Linux on WSL. Turning it on asks you to acknowledge two notes (also behind the red "!" next to the setup / Update button): WSL network settings apply to every WSL distro, and applying a change restarts WSL. The step-by-step setup only runs when you start it: install WSL (`wsl.exe --install --no-distribution`, one UAC prompt; the setup resumes after the restart Windows may need), install Kali (`wsl.exe --install -d kali-linux` in a terminal session, optionally `--web-download`), create your Kali user in that session, choose the network, then check the IP, a gateway ping and a DNS lookup. Afterwards "Kali Linux" appears in the new-session menu.
 - **Network modes** - "Default (NAT)", "Same IP as this computer" (`networkingMode=mirrored`, Windows 11 22H2 build 22621.2359 or newer), "Separate device on the network" (`networkingMode=bridged` with an existing **external** Hyper-V switch) and "Custom IP" (bridged, `dhcp=false`, and a static IP, mask or prefix, gateway, DNS and optional MAC set inside Kali at boot). Options that cannot work on this computer are greyed out with the reason (for example Windows Home has no Hyper-V). LOYA changes WSL settings only: it merges the networking lines into `%UserProfile%\.wslconfig` after a timestamped backup, keeps every other line, and never creates virtual switches or changes the host's network adapters. Change the mode later with the Update button; "Restore previous .wslconfig", "Restart WSL" and "Remove Kali setup" (which deletes the distro only if you tick the box and type its name) are next to it. Every change is validated, shown before it runs, audit-logged, and refused while the app is locked.
 
 </details>
@@ -171,9 +202,15 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 
 **Commands**
 - Standalone commands and commands linked from notes
-- Right-click actions are focused on `Open Related Note` and `Copy Command`
-- Command Info shows command details, related note usage, metadata, and the full command
+- A click (or Enter) opens the command in a centred card: its data in two columns, below it the command with its buttons (copy, copy raw, run, type without running, run against targets), the description, the tags, the notes that use it and its last runs. Settings > Extensions can make a click run the command, type it, or ask
+- Ctrl+click runs, Shift+click types it without running, Alt+click copies the stored text, a double click edits and a middle click runs in a new session
 - Editing a note-linked command warns when it is used in notes and updates the related notes after save
+
+**Command form** (notes, reports and Commands)
+- Elements are green, ignored ones grey. Below the command are a chip per element with its value for the live target (secrets hidden), and **Runs on** the live target with the command as it will run
+- Right click an element: **Ignore - Not element**, ignore all of that name, **Set value for the live target**, **Find in Targets**. On an ignored one: **Use as element**. Select `{ ... }` and right click for **Element**; when it cannot be one, the entry says why. `Shift+F10` opens the menu at the caret, and Undo takes each action back
+- `{` offers the known elements, `Ctrl+Enter` saves, Esc with changes asks before it closes
+- When the same command was changed somewhere else meanwhile (for example by the AI), saving asks which version to keep
 
 **Fill for live target (formerly Quick Run)**
 - A toggle in the Commands toolbar: rows show the command filled in, and Copy copies what is shown
@@ -182,11 +219,13 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 
 **Mini Window**
 - Small command, target, Quick Space and terminal workspace
-- The Terminal tab uses the same sessions and jobs as the main window
-- Commands use the same related-note picker and copy flow as the main app
+- The Terminal tab uses the same sessions and jobs as the main window: type a command, stop it, or open the session in the main window. A full screen program (vim, htop) needs the main window, and elevated sessions are not listed here
+- Run on every command, with the same confirmation settings as Commands
+- Quitting from the Mini Window while tasks run opens the main window with the **Tasks are still running** card
 - Quick Space supports autosave, manual save, and theme-matched controls
 
 **Tables**
+- Commands, Targets, Set Elements, Loot and CVE News show pages of 10, 20, 50 or 100 rows (remembered for each list) with first, previous, a page number, next and last
 - The Commands table supports sortable columns: click any column header to sort ascending, click again to sort descending. Action columns (favorite, delete) are not sortable and keep their position. Notes uses a groups tree + list, not a sortable data table.
 
 </details>
@@ -309,7 +348,7 @@ The **Reporting** tab (between Chains and CVE Intel in the dock) is for writing 
 - **Offline index** of every published CVE (about 430,000 entries: ID, title, severity and score, CWE, KEV flag, dates): search by ID, ID prefix, product or keyword with no network from the first start.
 - Optional **online lookups** (off by default) for full details: CVSS v3.1 / v4.0, CWE, affected products, CISA KEV status, EPSS and references, cached for offline use.
 - **How to protect yourself**: KEV required action, vendor guidance and generic CWE guidance that ships with the app.
-- **News** feed of new and modified CVEs and KEV entries, a product **watchlist**, CVE callouts in notes and **From CVE** findings in reports.
+- **News** feed of new and modified CVEs and KEV entries, in pages, a product **watchlist**, CVE callouts in notes and **From CVE** findings in reports.
 
 <details>
 <summary><b>CVE Intel: full reference</b></summary>
@@ -319,8 +358,8 @@ The **CVE Intel** page (dock, or `Go to CVE Intel` in the palette) looks up vuln
 - **Lookup**: type or paste one or more CVE ids, or any text that contains them (tool output, an advisory, an e-mail). The detail card shows the description, published / modified dates, CVSS v3.1 and v4.0 (vector, score, severity), CWE, affected products, CISA KEV status (date added, due date, required action, known ransomware use), the EPSS score and percentile, tagged references (Patch, Vendor Advisory, Exploit, ...) and links to the online pages on cve.org, nvd.nist.gov and the CISA KEV catalog. The footer says whether the card came from the cache or a live lookup and when it was fetched; Refresh fetches it again.
 - **Offline index**: the app includes an index of every published CVE (ID, title, severity and score, CWE, KEV flag, published / modified dates, rejected state) - about 430,000 entries - so searching by ID, ID prefix (`2021-442`), product or keyword, with a minimum-severity or KEV-only filter, works with no network from the first start. A result that is only in the index opens as a summary card with **Fetch full details** (shown when online lookups are allowed).
 - **How to protect yourself**: three clearly labelled parts - the **CISA KEV required action** (when the CVE is in the catalog), **vendor guidance** (the patch, vendor-advisory and mitigation links published for that CVE) and **generic guidance** for the weakness class (CWE): mitigation and detection advice that ships with the app (`Cores/Services/cve_guidance.py`, about 50 common CWEs) and works offline. Generic guidance is always marked as not specific to the product; it never replaces the vendor's fix.
-- **News**: newly published and modified CVEs from NVD plus new CISA KEV entries, with filters (minimum severity, KEV only, EPSS threshold, vendor / product keywords, date range, unread, watchlist) and read / unread state. A **watchlist** of products and keywords is matched on your computer against what was downloaded; matches and new KEV entries appear in the notification bell.
-- **Notes**: `CVE` in the editor's More panel, right-click menu and `/` menu inserts a CVE as a vulnerability callout. `CVE-YYYY-NNNN` text in a note you are viewing opens the detail card when clicked.
+- **News**: newly published and modified CVEs from NVD plus new CISA KEV entries, with filters (minimum severity, KEV only, EPSS threshold, vendor / product keywords, date range, unread, watchlist) and read / unread state. The list has pages. A click opens the CVE in a card over it, with **Open in Lookup** and **Add to watchlist**; the close button, Esc or a click outside closes it. A **watchlist** of products and keywords is matched on your computer against what was downloaded; matches and new KEV entries appear in the notification bell.
+- **Notes**: `CVE` in the editor's More tools, right-click menu and `/` menu inserts a CVE as a vulnerability callout. `CVE-YYYY-NNNN` text in a note you are viewing opens the detail card when clicked.
 - **Reporting**: "From CVE" in findings fills the title, severity, CVSS vector and score, CWE, description, impact, remediation and references from a CVE (bridge: `cve.search`, `cve.lookup`, `cve.to_finding`); every field stays editable.
 - **AI / MCP**: the read-only tool `cve_lookup` goes through AI Roles (`CVE Intel > Read`) and follows the same online / offline rules as the page.
 
@@ -350,6 +389,9 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 - **Bring your own CLI**: Settings > AI > Agents > **Connections** detects your installed official **Claude Code** (`claude`) or **Codex** (`codex`) CLI. You sign in inside the official CLI yourself (LOYA never touches its credentials); **Connect to LOYA** registers LOYA's MCP server with the CLI's own command (`claude mcp add --scope user ... loya-note` / `codex mcp add loya-note ...`) through a small stdio bridge (`Cores/Bridge/mcp_cli_bridge.py`), and installs the bundled LOYA skills.
 - **Local MCP server**: 152 tools plus resources and prompts covering Notes, Reports, Commands, Targets, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
 - **AI Roles** (Settings > AI > Roles): gates every tool for every client, connected CLIs included. Allow / Ask / Deny per entity and action, with Read-only, Assistant, Full and Custom presets. Deletes, shell access and secret reads are denied by default; **Ask** shows an approval prompt in the app; every call is audit-logged.
+- **Notes, links and categories**: an AI writes `[[Note name]]` and LOYA makes it a button that opens the note, index notes list a category, a tag, a target or chosen notes, and everything made in one request goes under one category with sub categories.
+- **Elements**: the AI can see which `{ }` in a command is an element and why, and can mark one.
+- **Stop** in the AI panel ends the message on the server: no further tool call starts, and an approval it waits for is denied.
 - **External Agents** (Settings > AI > Agents, off by default): Claude Agent (Claude Agent SDK with your Anthropic API key) and OpenAI Codex (with your OpenAI API key) inside the AI panel, each run in an isolated process and workspace.
 - The in-app AI panel also supports Ollama, LM Studio, hosted APIs and external MCP providers.
 
@@ -490,7 +532,7 @@ Backups:
 
 - **Dashboard**: the default tab, a customizable grid of cards (statistics, gauges, live target, quick actions, activity, recent jobs) with an Edit Layout mode and saved layouts.
 - **Settings**: Security, Backup, Import & Export, Tags (rename / merge / delete across notes and commands), Update, Recycle Bin, AI, Extensions, CVE Intel and Appearance (theme, style, accent, zoom from 80% to 150% with Ctrl+=, Ctrl+- and Ctrl+0, and Motion: Follow system, Reduce or Full).
-- **Recycle Bin**: deleted notes, commands, targets and report items are soft-deleted first, with a retention period (default 30 days).
+- **Recycle Bin**: deleted notes, note groups, commands, targets, loot and report items are soft-deleted first, with a retention period (default 30 days).
 - **Archive**: notes, commands, reports, chains, targets and target profiles can be archived instead of deleted (item menus, the target row, the profile list). Archived items leave lists, search, pickers, the dashboard, autocomplete and AI context, but are never deleted. Each list has an **Include archived** switch, an archived item opened directly shows an **Archived** banner with **Unarchive**, and archiving a target can take its tied notes and reports along. The Archive page (command palette > Go to Archive, or Settings > Recycle Bin > Open Archive) filters by type, archived date and last use, and unarchives or deletes (to the Recycle Bin) in bulk. Settings > Recycle Bin can suggest archiving items not used for a number of days; this is off by default and never archives without your confirmation.
 - **In-app updater** that only accepts a verified release from the official repository, with automatic rollback.
 
@@ -510,7 +552,7 @@ Backups:
 - Settings pages reload their data when you switch to them
 
 **Recycle Bin**
-- Deleted notes, standalone commands, and targets are soft-deleted first
+- Deleted notes, note groups, standalone commands, targets, loot and report items are soft-deleted first
 - Recycle-bin retention defaults to 30 days (1-365, set in `Settings > Recycle Bin`); a new retention applies to items deleted after the change
 - Restore and permanent delete run one item at a time and report each failure (for example a name that already exists); Purge Now empties the whole bin, whatever filter is shown
 - Restored notes keep their tags and linked commands
@@ -593,7 +635,7 @@ Created at runtime and never committed: `Data/` (database, settings, stores), `L
 
 **Working on the code?** Start with the developer docs in [Docs/](Docs/README.md): architecture, subsystem internals, the development workflow and the project history.
 
-The regression suites are pure logic: no GUI, no running app and no venv required. The Python tests are plain `unittest`, so they run with any Python 3.10+ and are also collected by `pytest` if you prefer it (`pytest` is a dev-only dependency and is not in `Requirements.json`).
+The regression suites need no GUI and no running app. The Python tests are plain `unittest` and use the packages of `Requirements.json`, so run them with the Python of the venv (any Python 3.10+ that has the packages works). `pytest` collects them too if you prefer it (`pytest` is a dev-only dependency and is not in `Requirements.json`).
 
 ```bash
 python -m unittest discover -s tests -p "test_*.py"
@@ -605,7 +647,7 @@ node tests/js/run_all.js
 
 The Python suite covers, among others, terminal secret redaction, the terminal job registry lifecycle, background batch execution and concurrency limits, sequential action chains and their stop/continue policies, chain diagrams and script isolation, panel layout persistence, session teardown and process reaping, shell profile validation, saved and recently closed session storage, WSL and shell command mapping, `common_db` schema migrations, encryption at rest and backups, the updater pipeline, AI Roles and the MCP tools, reporting, CVE Intel, the elevated-session handshake, and theme ANSI palette generation.
 
-The Node suite covers the browser-side logic that cannot be reached from Python: incremental versus full terminal rendering across randomised chunk boundaries, shell job-marker parsing and stripping for cmd, PowerShell and POSIX, indicator detection, destructive-command risk rules, fan-out target resolution, tab reordering, scrollback search, terminal dock and resize geometry, split-pane rectangles, splitter clamping and pane-to-pane focus, the persisted workspace shape, the recently-closed list trimming, visible-first polling, job chain grouping and progress, and the security audit checks.
+The Node suite covers the browser-side logic that cannot be reached from Python: incremental versus full terminal rendering across randomised chunk boundaries, shell job-marker parsing and stripping for cmd, PowerShell and POSIX, indicator detection, destructive-command risk rules, fan-out target resolution, tab reordering, scrollback search, terminal dock and resize geometry, split-pane rectangles, splitter clamping and pane-to-pane focus, the persisted workspace shape, the recently-closed list trimming, visible-first polling, job chain grouping and progress, the element rule, the command form, the page bars, the order and folds of notes, the Mini Window terminal, and the security audit checks.
 
 **Testing the Linux code path.** Some of the terminal is POSIX-only - the pty, the `TIOCSWINSZ` resize, process groups and signal handling have no Windows equivalent. Those tests live in [`tests/test_posix_pty.py`](tests/test_posix_pty.py) and skip themselves on Windows, so on Linux the ordinary command above runs them with nothing extra to remember.
 
@@ -633,7 +675,6 @@ The repository ships [Claude Code](https://claude.com/claude-code) skills in [`.
 |---|---|
 | [`ng-quality-gate`](.claude/skills/ng-quality-gate/SKILL.md) | **Run before every commit:** `.claude/skills/ng-quality-gate/scripts/gate.sh` runs both test suites, flags CRLF churn, checks the version was not changed by accident and refuses to stage data or secrets. Stage files by name, never `git add -A`. |
 | [`linux-ui-audit`](.claude/skills/linux-ui-audit/SKILL.md) | Launch the app under a harness, drive it, query the live DOM and screenshot it, with a checklist of WebKitGTK pitfalls. `seed_demo.py` fills a data folder with fake demo data (the screenshots in this README come from it). |
-| [`port-from-original`](.claude/skills/port-from-original/SKILL.md) | Compare a feature with the original [LOYA Note](https://github.com/emaldos/LOYA-Note), which is the behaviour spec, and port what is missing. |
 
 ## Security
 
@@ -704,7 +745,7 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 <details>
 <summary><b>Version history</b></summary>
 
-- **2.0.1**: Quick Run merged into Commands with a centred card, page bars on Commands, Targets and CVE News, the heading fold fix, Focus mode, drag to order categories and notes, Delete Group with a typed confirmation, short terminal session names and side choice, a terminal in the Mini Window, CVE News cards, AI index notes with link buttons and category tools, CMD jobs that end with their exit code, and a new logo. See [Docs/HISTORY.md](Docs/HISTORY.md#201).
+- **2.0.1**: Quick Run merged into Commands with a centred card, page bars on Commands, Targets and CVE News, one rule for elements with Ignore and Element, a new command form, the heading fold fix, Focus mode, drag to order categories and notes, Delete Group with a typed confirmation, note saves that cannot overwrite each other, short terminal session names and side choice, a terminal in the Mini Window, CVE News cards, AI index notes with link buttons, category and element tools, CMD jobs that end with their exit code, tests that keep to a temporary folder, and a new logo. See [Docs/HISTORY.md](Docs/HISTORY.md#201).
 - **2.0.0**: terminal jobs keep running after LOYA closes or crashes and are attached again on the next start, scan import into Targets (nmap, masscan, nuclei, ffuf), a Loot store with hash identification, `[[` note links and notes tied to targets, CVSS 4.0, ATT&CK and EPSS on findings, report version compare, UI zoom and reduce motion, AI Futures dataset export, the Archive, no console windows on Windows, and a full security audit. See [Docs/HISTORY.md](Docs/HISTORY.md#200).
 - **1.0.4**: "Export my work" replaces the full Data/ export: it carries only your notes, commands, Quick Run items, targets and elements, reports, chains and diagrams (run history optional, settings opt-in), never API keys, connection tokens, the audit log or machine state, and can be protected with a password; Import previews the file and merges or replaces. Every full backup is now encrypted with a password (or the encryption-at-rest PIN) and restore always asks for it. Backups and exports no longer include the Claude Code / Codex connection tokens.
 - **1.0.3**: the launcher notices when the system Python changes under an existing install (for example Kali moving from Python 3.13 to 3.14) and rebuilds the virtual environment by itself, rebuilds it when its Python no longer starts, ties the "requirements up to date" cache to the Python version, checks that pywebview really imports, and reports an app that stops right after starting with the real error instead of "LOYA NG is running".
@@ -725,4 +766,4 @@ LOYA NG is released under the **LOYA Note Community License (Honor-Based)**, a p
 
 "LOYA" stands for "Language Of Your Attack".
 
-**Links:** [Repository](https://github.com/emaldos/LOYA) | [Issues](https://github.com/emaldos/LOYA/issues) | [License](LICENSE) | [Disclaimer](DISCLAIMER.md) | [Security audit](Docs/SECURITY-AUDIT.md) | [MCP coverage](Docs/MCP-COVERAGE.md) | [Original LOYA Note](https://github.com/emaldos/LOYA-Note)
+**Links:** [Repository](https://github.com/emaldos/LOYA) | [Issues](https://github.com/emaldos/LOYA/issues) | [License](LICENSE) | [Disclaimer](DISCLAIMER.md) | [Security audit](Docs/SECURITY-AUDIT.md) | [MCP coverage](Docs/MCP-COVERAGE.md)

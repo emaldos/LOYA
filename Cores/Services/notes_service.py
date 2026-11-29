@@ -9,6 +9,7 @@ from Cores import note_order as _note_order
 from Cores import target_profiles as _target_profiles
 from Cores import recycle_bin as _recycle_bin
 from Cores import elements as _elements
+from Cores import command_text as _command_text
 from Cores import settings_lock as _settings_lock
 from Cores.Theme import palettes as _palettes
 from Cores.Theme import tokens as _tokens
@@ -105,7 +106,7 @@ def _sync_commands(con,note_id,note_name,note_text,now):
         _insert_cmd_history(cur,cid,int(note_id),*vals[:7],"insert",now)
     con.commit()
     return len(cmds)
-def _strip_html(s):
+def _strip_html(s,decode=html.unescape):
     if not s:return ""
     t=str(s)
     t=re.sub(r"(?i)<br\s*/?>","\n",t)
@@ -115,7 +116,7 @@ def _strip_html(s):
     t=re.sub(r"(?i)<span[^>]*>","",t)
     t=re.sub(r"(?i)</span>","",t)
     t=re.sub(r"<[^>]+>","",t)
-    t=html.unescape(t)
+    t=decode(t)
     t=t.replace("\r\n","\n").replace("\r","\n")
     lines=[ln.rstrip() for ln in t.split("\n")]
     while lines and not lines[0].strip():lines.pop(0)
@@ -278,6 +279,8 @@ def finalize_attachments(content_html,note_id):
             try:shutil.move(src,dest)
             except Exception:continue
             t=t.replace(_file_url(src),_file_url(dest))
+        for fname in os.listdir(dest_dir):
+            if fname.startswith(aid+".") or fname==aid:t=t.replace(_file_url(os.path.join(pending,fname)),_file_url(os.path.join(dest_dir,fname)))
     return t
 def discard_pending_attachments(ids):
     pending=_attachments_pending_dir()
@@ -1584,7 +1587,7 @@ def upgrade_legacy_content(content,note_name=""):
     if "cmd" in low:t=_LEGACY_CMD_TABLE_RX.sub(_legacy_table_repl,t)
     if "c [" in low or "c[" in low:
         def crepl(m):
-            body=_strip_html(re.sub(r"</(?:div|li|h[1-6])\s*>","\n",m.group(2) or "",flags=re.I)).rstrip()
+            body=_strip_html(re.sub(r"</(?:div|li|h[1-6])\s*>","\n",m.group(2) or "",flags=re.I),_command_text.decode).rstrip()
             if not _norm(body):return m.group(0)
             d=_parse_cmd_meta(html.unescape(re.sub(r"<[^>]+>","",m.group(1) or "")))
             if not _norm(d.get("cmd_note_title","")):d["cmd_note_title"]=_norm(note_name)
@@ -1652,7 +1655,7 @@ def _cmd_type_badge_html(d):
     return f'<span class="cmd-card-type cmd-card-type-{_cmd_type_slug(t)}">{html.escape(t)}</span>'
 def _cmd_code_html(cmd):
     out=[];last=0
-    for span in _elements.parse(cmd):
+    for span in _elements.tokens(cmd):
         if span["kind"]=="element":continue
         out.append(html.escape(cmd[last:span["start"]])+f'<span class="cmd-card-{span["kind"]}">{{{html.escape(span["key"])}}}</span>')
         last=span["end"]
@@ -1950,6 +1953,9 @@ def _fold_outline(outline):
     return out
 def note_fold_rev(content):
     return hashlib.sha256((content or "").encode("utf-8","surrogatepass")).hexdigest()[:32]
+def note_text_rev(name,group_name,tags,content):
+    parts=[name or "",_norm(group_name),_norm(tags),apply_folds(content,[])]
+    return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()[:32]
 def apply_folds(content,folds):
     text=content or "";heads=_fold_headings(text);wishes=_fold_wishes(folds)
     return _write_folds(text,heads,[(head["key"],head["nth"]) in wishes for head in heads])
@@ -2034,6 +2040,37 @@ def _cmd_rows_key(rows):
     return [tuple(_norm(x) for x in r[:5])+((r[5] or "").rstrip(),) for r in rows]
 class NoteChanged(ValueError):
     pass
+class NoteNewer(ValueError):
+    pass
+NOTE_NEWER_MESSAGE="The stored note is newer than this draft."
+def _note_time(value):
+    try:
+        found=datetime.fromisoformat(_norm(value).replace("Z","+00:00"))
+        return found if found.tzinfo else found.replace(tzinfo=timezone.utc)
+    except Exception:return None
+def draft_outdated(row,updated_at,base):
+    base=base if isinstance(base,dict) else {}
+    rev=base.get("rev")
+    if isinstance(rev,str) and rev:return rev!=note_text_rev(*row)
+    made,changed=_note_time(base.get("saved_at")),_note_time(updated_at)
+    return not made or not changed or changed>made
+def _state_row(note_id,dbp=None):
+    with _common_db.connection(dbp or _db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        return con.execute("SELECT note_name,group_name,tags,content,updated_at FROM Notes WHERE id=?",(int(note_id),)).fetchone()
+def note_changed_since(note_id,base,dbp=None):
+    row=_state_row(note_id,dbp)
+    return tuple(value or "" for value in row[:4]) if row and draft_outdated(row[:4],row[4],base) else None
+def copy_name(name,dbp=None):
+    taken={_kci(note.get("note_name","")) for note in _load_notes(dbp or _db_path(),True)}
+    number=1;found=name+" (my version)"
+    while _kci(found) in taken:
+        number+=1;found=f"{name} (my version {number})"
+    return found
+def draft_state(note_id,base,dbp=None):
+    row=_state_row(note_id,dbp)
+    if not row:return {"state":"missing","rev":"","updated_label":""}
+    return {"state":"newer" if draft_outdated(row[:4],row[4],base) else "same","rev":note_text_rev(*row[:4]),"updated_label":_fmt_note_time(row[4])}
 _NOTE_RETRIES=60
 _NOTE_APPEND_LOCK=threading.Lock()
 def _retry_pause(attempt):time.sleep(random.uniform(0.002,min(0.06,0.006*(attempt+1))))
@@ -2051,7 +2088,7 @@ def retry_note_change(work):
 def _check_expected(old,expect):
     if expect is None:return
     if not old or any(value is not None and (old[index] or "")!=value for index,value in enumerate(expect)):raise NoteChanged("The note was changed at the same time. Try again.")
-def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",expect=None,outcome=None):
+def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",expect=None,outcome=None,base=None):
     """cmds=None (what every caller should pass) rebuilds the note's Commands rows from the cards in htmls, as the original did on every save."""
     now=datetime.now(timezone.utc).isoformat()
     tags=_norm(tags)
@@ -2062,9 +2099,10 @@ def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",ex
         if note_id:
             cur.execute("SELECT id FROM Notes WHERE note_name=? AND id<>?",(name,int(note_id)))
             if cur.fetchone():raise ValueError(f'A note named "{name}" already exists.')
-            cur.execute("SELECT note_name,group_name,tags,content FROM Notes WHERE id=?",(int(note_id),))
+            cur.execute("SELECT note_name,group_name,tags,content,updated_at FROM Notes WHERE id=?",(int(note_id),))
             old=cur.fetchone()
             _check_expected(old,expect)
+            if base is not None and old and draft_outdated(old[:4],old[4],base):raise NoteNewer(NOTE_NEWER_MESSAGE)
             # The note was deleted while it was open (another page, Mini, AI): save it as a new note instead of updating nothing and reporting success.
             if not old:note_id=None
             elif not fold_rev or fold_rev!=note_fold_rev(old[3]):htmls=merge_folds(old[3],htmls)
@@ -2076,6 +2114,9 @@ def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",ex
                 want=_cmd_rows_key([(c.get("cmd_note_title",""),c.get("category",""),c.get("sub_category",""),c.get("description",""),c.get("tags",""),c.get("command","")) for c in cmds])
                 if have==want:return int(note_id),len(have),"unchanged"
                 return int(note_id),_sync_commands(con,int(note_id),name,cmds,now),"update"
+            if base is not None or expect is not None:
+                known=cur.execute("SELECT 1 FROM NotesHistory WHERE note_id=? AND content=?",(int(note_id),old[3] or "")).fetchone()
+                if not known:_insert_note_history(cur,int(note_id),old[0],old[1],old[3] or "","update",now)
             cur.execute("UPDATE Notes SET note_name=?,group_name=?,tags=?,content=?,updated_at=? WHERE id=?",(name,group_name,tags,htmls,now,int(note_id)))
             nid=int(note_id)
             if _kci(old[1])!=_kci(group_name):_note_order.drop_note(cur,nid)

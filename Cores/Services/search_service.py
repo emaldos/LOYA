@@ -1,4 +1,4 @@
-import os,json,re,html,logging
+import os,json,re,logging
 from Cores import settings_lock as _settings_lock
 from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
@@ -7,6 +7,7 @@ from Cores import note_refs as _note_refs
 from Cores import target_profiles as _target_profiles
 from Cores import doc_store as _doc_store
 from Cores import elements as _elements
+from Cores import command_text as _command_text
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_common_db.logs_dir()
@@ -38,7 +39,7 @@ def _ell(s,n):
     if not s:return ""
     return (s[:max(0,n-3)]+"...") if len(s)>n else s
 def _clean_cmd(s):
-    raw=html.unescape(str(s or ""))
+    raw=_command_text.decode(str(s or ""))
     low=raw.lower()
     if not ("<span" in low or "<pre" in low or "<p" in low or "<div" in low or "<br" in low or "style=" in low or "-qt-" in low):
         # Plain commands keep their indentation and tabs; only legacy rich-text HTML is flattened (same rule as commands_service).
@@ -364,12 +365,19 @@ def record_recent_query(query):
     items=items[:10]
     _write_json(_palette_recent_path(),items)
     return items
+def _target_values_path():return _target_profiles.profile_target_values_path()
+def element_names():
+    data=_read_json(_target_values_path(),{})
+    rows=list(data) if isinstance(data,dict) else [(row.get("key") or row.get("name")) if isinstance(row,dict) else row for row in data] if isinstance(data,list) else []
+    return [name for name in (_norm(row) for row in rows) if name]
 class LiveTargetContext:
     def __init__(self):
         self.path=_targets_path()
         self.mtime=_safe_mtime(self.path)
         self.name=""
         self.map={}
+        self.names=[]
+        self.names_mark=None
         self.reload()
     def reload(self):
         self.path=_targets_path()
@@ -389,10 +397,15 @@ class LiveTargetContext:
                 kk=_l(k);vv=_norm(v)
                 if kk and vv:m[kk]=vv
         self.map=m
+        self.names_mark=self._names_mark()
+        self.names=element_names()
+    def _names_mark(self):
+        path=_target_values_path()
+        return path,_safe_mtime(path)
     def changed(self):
         p=_targets_path()
         mt=_safe_mtime(p)
-        return p!=self.path or mt!=self.mtime
+        return p!=self.path or mt!=self.mtime or self._names_mark()!=self.names_mark
 class CommandReplacer:
     def __init__(self,ctx):
         self.ctx=ctx
@@ -401,6 +414,7 @@ class CommandReplacer:
         return mp.get(_l(key))
     def apply(self,cmd):return _elements.fill(_norm(cmd),self._value)
     def missing(self,cmd):return sorted(_elements.missing(_norm(cmd),self._value))
+    def lookalikes(self,cmd):return _elements.lookalikes(_norm(cmd),list(getattr(self.ctx,"names",()) or ())+list(getattr(self.ctx,"map",{}) or {}))
     def unsafe_values(self,cmd):
         found=[]
         for key in _elements.keys(_norm(cmd)):
