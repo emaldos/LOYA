@@ -429,8 +429,9 @@ const d=notesDecodeCmdToken(tok)
 if(!d.command)return ""
 const norm=(t)=>String(t||"").replace(/\s+/g," ").trim()
 const cardTok=String(imgSrc||"").replace(/^cmdcard:/i,"")
-if(cardTok&&cardTok===tok&&!norm(shownText))return d.command
-return norm(shownText)===norm(d.command)||(typeof LoyaElements!=="undefined"&&norm(shownText)===norm(LoyaElements.plain(d.command)))?d.command:null
+const sent=LoyaElements.plain(d.command)
+if(cardTok&&cardTok===tok&&!norm(shownText))return sent
+return norm(shownText)===norm(sent)?sent:null
 }
 function notesHandleLinkClick(a,e,allowOpen){
 e.preventDefault()
@@ -447,7 +448,7 @@ if(/^cmd/i.test(href)){
 const img=a.querySelector("img[src^='cmdcard:']")
 const cmd=notesCmdLinkCopyText(href,a.textContent,img?img.getAttribute("src"):"")
 if(cmd===null){showToast("Not copied: this link's command is not the text it shows","error");return}
-if(cmd)notesCopyCommand(cmd)
+if(cmd)notesCopyCommand(notesDecodeCmdToken(href.replace(/^cmd[a-z]*:(edit:|copy:)?/i,"")).command)
 return
 }
 if(/^(https?:|mailto:)/i.test(href))bridgeCall("notes.open_url",[href]).catch((err)=>showToast(err&&err.message?err.message:"Could not open link","error"))
@@ -587,6 +588,16 @@ function notesCmdTypeBadgeHtml(type){
 const t=type||"other"
 return `<span class="cmd-card-type cmd-card-type-${notesCmdTypeSlug(t)}">${notesEscapeHtml(t)}</span>`
 }
+function notesCmdCodeHtml(command){
+const text=String(command||"")
+let out="",last=0
+LoyaElements.parse(text).forEach((span)=>{
+if(span.kind==="element")return
+out+=notesEscapeHtml(text.slice(last,span.start))+`<span class="cmd-card-${span.kind}">${notesEscapeHtml("{"+span.key+"}")}</span>`
+last=span.end
+})
+return out+notesEscapeHtml(text.slice(last))
+}
 function notesRenderCmdCardEmbed(cid,data){
 const el=document.createElement("div")
 const align=data.align||""
@@ -595,7 +606,7 @@ el.setAttribute("contenteditable","false")
 el.draggable=true
 el.dataset.cid=cid
 const meta=[data.category,data.sub_category].filter(Boolean).join(" / ")
-el.innerHTML=`<div class="cmd-card-head"><span class="cmd-card-grip" title="Drag to move"><i class="icon icon-grip"></i></span><span class="cmd-card-title">${notesEscapeHtml(data.cmd_note_title||"Command")}</span>${notesCmdTypeBadgeHtml(data.command_type)}${meta?`<span class="cmd-card-meta">${notesEscapeHtml(meta)}</span>`:""}<span class="cmd-card-actions"><button type="button" class="cmd-card-align-btn${align==="left"?" active":""}" data-align="left" title="Align left"><i class="icon icon-align-left"></i></button><button type="button" class="cmd-card-align-btn${align==="center"?" active":""}" data-align="center" title="Align center"><i class="icon icon-align-center"></i></button><button type="button" class="cmd-card-align-btn${align==="right"?" active":""}" data-align="right" title="Align right"><i class="icon icon-align-right"></i></button><button type="button" class="cmd-card-copy" title="Copy command">Copy</button><button type="button" class="cmd-card-menu" title="More options"><i class="icon icon-dots-vertical"></i></button></span></div>${data.description?`<div class="cmd-card-desc">${notesEscapeHtml(data.description)}</div>`:""}<pre class="cmd-card-code"></pre>`
+el.innerHTML=`<div class="cmd-card-head"><span class="cmd-card-grip" title="Drag to move"><i class="icon icon-grip"></i></span><span class="cmd-card-title">${notesEscapeHtml(data.cmd_note_title||"Command")}</span>${notesCmdTypeBadgeHtml(data.command_type)}${meta?`<span class="cmd-card-meta">${notesEscapeHtml(meta)}</span>`:""}<span class="cmd-card-actions"><button type="button" class="cmd-card-align-btn${align==="left"?" active":""}" data-align="left" title="Align left"><i class="icon icon-align-left"></i></button><button type="button" class="cmd-card-align-btn${align==="center"?" active":""}" data-align="center" title="Align center"><i class="icon icon-align-center"></i></button><button type="button" class="cmd-card-align-btn${align==="right"?" active":""}" data-align="right" title="Align right"><i class="icon icon-align-right"></i></button><button type="button" class="cmd-card-copy" title="Copy command">Copy</button><button type="button" class="cmd-card-menu" title="More options"><i class="icon icon-dots-vertical"></i></button></span></div>${data.description?`<div class="cmd-card-desc">${notesEscapeHtml(data.description)}</div>`:""}<pre class="cmd-card-code">${notesCmdCodeHtml(data.command)}</pre>`
 LoyaCommandText.paint(el.querySelector(".cmd-card-code"),data.command||"")
 return el
 }
@@ -1397,7 +1408,7 @@ return {top:top+lineHeight,left}
 function notesPaintCards(root,cards){
 root.querySelectorAll(".cmd-card .cmd-card-code").forEach((pre)=>{
 const card=pre.closest(".cmd-card"),data=cards&&card.dataset.cid?cards[card.dataset.cid]:null
-LoyaCommandText.paint(pre,data?data.command||"":pre.textContent)
+LoyaCommandText.paint(pre,data?data.command||"":LoyaCommandText.storedOf(pre))
 })
 }
 function notesCopyCommand(stored){
@@ -2508,10 +2519,9 @@ function notesPhRanges(root,keys){
 const out={known:[],unknown:[],invalid:[],ref:[]}
 notesTextRanges(root,(n)=>{
 const t=n.textContent||""
-if(t.indexOf("{")>=0&&!(n.parentElement&&n.parentElement.closest(".cmd-card-code")))LoyaElements.parse(t).forEach((span)=>{
-if(span.kind==="ignored")return
-const r=document.createRange();r.setStart(n,span.start);r.setEnd(n,span.end);out[notesPhClassify(span.key,keys)].push(r)
-})
+const marked=n.parentElement&&n.parentElement.closest(".cmd-card-ignored,.cmd-card-forced")
+const spans=n.parentElement&&n.parentElement.closest(".cmd-card-el")?[]:!marked?LoyaElements.parse(t):marked.classList.contains("cmd-card-forced")?[{start:0,end:t.length,key:t.slice(1,-1),kind:"forced"}]:[]
+spans.forEach((span)=>{if(span.kind==="ignored")return;const r=document.createRange();r.setStart(n,span.start);r.setEnd(n,span.end);out[notesPhClassify(span.key,keys)].push(r)})
 if(/-notename-/i.test(t)&&!(n.parentElement&&n.parentElement.closest("a.note-ref,.note-ref"))){const rx=/-Notename-([^\r\n-]+)-/gi;let m;while((m=rx.exec(t))){const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);out.ref.push(r)}}
 })
 return out

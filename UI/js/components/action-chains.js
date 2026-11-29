@@ -55,18 +55,13 @@ const name=text.slice(1)
 return (callers||[]).find((c)=>c&&c.caller===name)||null
 }
 function acPlaceholderKeys(command){
-if(typeof snipIterPlaceholders!=="function")return []
-const source=String(command||"")
 const seen={}
-const out=[]
-snipIterPlaceholders(source).forEach((span)=>{
-if(span[0]>0&&source[span[0]-1]==="$")return
-const lower=span[2].toLowerCase()
-if(seen[lower])return
+return LoyaElements.keys(command).filter((key)=>{
+const lower=key.toLowerCase()
+if(seen[lower])return false
 seen[lower]=true
-out.push(span[2])
+return true
 })
-return out
 }
 function acValueMap(values){
 const map={}
@@ -91,20 +86,7 @@ function acFirstBlockedStep(steps,values){
 const missing=acMissingByStep(steps,values)
 return missing.length?missing[0].index:-1
 }
-function acResolveCommand(command,values){
-const text=String(command||"")
-if(typeof snipIterPlaceholders!=="function")return text
-const map=acValueMap(values)
-let out="",last=0
-snipIterPlaceholders(text).forEach((span)=>{
-if(span[0]>0&&text[span[0]-1]==="$")return
-out+=text.slice(last,span[0])
-const lower=span[2].toLowerCase()
-out+=Object.prototype.hasOwnProperty.call(map,lower)?map[lower]:"{"+span[2]+"}"
-last=span[1]
-})
-return out+text.slice(last)
-}
+function acResolveCommand(command,values){return LoyaElements.resolve(command,acValueMap(values)).text}
 // The items sent to terminal.chain_start. stopAt>=0 marks that step and every later one skipped (the backend runs only the ones before).
 function acBuildChainItems(steps,values,stopAt){
 const missing={}
@@ -338,7 +320,7 @@ return {started:false,reason:"error"}
 function acConfirmAndStart(ctx,steps,target,stopAt){
 const items=acBuildChainItems(steps,target.values,stopAt)
 const runnable=stopAt>=0?items.slice(0,stopAt):items
-const risky=runnable.filter((item,i)=>typeof termCommandRisks==="function"&&termCommandRisks(item.command,{noise_level:steps[i].noise_level}).length).length
+const risky=runnable.filter((item,i)=>typeof termCommandRisks==="function"&&termCommandRisks(item.command,{noise_level:steps[i].noise_level,unresolved:LoyaElements.resolve(steps[i].command,acValueMap(target.values)).missing}).length).length
 const notes=[]
 if(risky)notes.push("<li>"+risky+" of "+runnable.length+" steps were flagged risky.</li>")
 if(stopAt>=0)notes.push("<li>Stops before step "+(stopAt+1)+" - steps "+(stopAt+1)+"-"+items.length+" will be skipped (missing target values).</li>")

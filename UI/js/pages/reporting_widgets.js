@@ -801,7 +801,7 @@ const put=(k,v)=>{v=String(v||"").replace(/[^A-Za-z0-9 ._+#\/(),\-]/g," ").repla
 put("data-type",d.command_type);put("data-cat",(d.category||"").replace(/,/g," "));put("data-sub",(d.sub_category||"").replace(/,/g," "));put("data-tags",d.tags)
 const cap=document.createElement("figcaption");cap.textContent=d.cmd_note_title||"Command";f.appendChild(cap)
 if(d.description){const p=document.createElement("p");p.textContent=d.description;f.appendChild(p)}
-const pre=document.createElement("pre");pre.textContent=d.command;f.appendChild(pre)
+const pre=document.createElement("pre");pre.textContent=LoyaElements.plain(d.command);f.appendChild(pre)
 card.replaceWith(f)
 })
 styleToData(c,theme)

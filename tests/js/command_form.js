@@ -172,3 +172,4 @@ check("scripts and styles are loaded, after the elements rule",main.indexOf("com
 check("no second parser",!/\/\\\{\[\^\{\}/.test(formSource)&&!/notesPhIsCandidate/.test(notes)&&/LoyaElements\.parse\(t\)/.test(notes))
 console.log("command_form: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
+}).catch((err)=>{console.log("  FAIL  "+(err&&err.stack||err));process.exit(1)})

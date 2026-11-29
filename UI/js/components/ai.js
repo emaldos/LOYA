@@ -417,7 +417,7 @@ const raw=arg||(attached?attached.detail:"")
 if(!raw){showStatusIsland("/run needs a command","error");return}
 if(!aiTerminalReady()){showStatusIsland("The terminal is not available here","error");return}
 if(attached&&!arg)aiTakeAttachments()
-return bridgeCall("ai.resolve_placeholders",[raw]).catch(()=>raw).then((cmd)=>termStageCommand(cmd).then(()=>aiNotice("Typed into the terminal (not run): "+cmd))).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not reach the terminal","error"))
+return bridgeCall("ai.resolve_placeholders",[raw]).catch(()=>LoyaElements.plain(raw)).then((cmd)=>termStageCommand(cmd).then(()=>aiNotice("Typed into the terminal (not run): "+cmd))).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not reach the terminal","error"))
 }
 if(name==="target"){
 if(!arg)return bridgeCall("ai.live_target").then((t)=>{
@@ -870,7 +870,7 @@ bar.appendChild(b)
 add("Copy","copy","Copy the reply",()=>{if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>showToast("Copied")).catch(()=>showToast("Copy failed","error"))})
 if(command)add("To terminal","command-line","Type the suggested command into the terminal - it is not run",()=>{
 if(!aiTerminalReady()){showToast("The terminal is not available here","error");return}
-termStageCommand(command).catch((err)=>showToast(err&&err.message?err.message:"Could not reach the terminal","error"))
+termStageCommand(LoyaElements.plain(command)).catch((err)=>showToast(err&&err.message?err.message:"Could not reach the terminal","error"))
 })
 add("To note","save","Save the reply into a note",()=>aiSaveReplyToNote(text))
 return bar
