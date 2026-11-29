@@ -17,11 +17,11 @@ Start here if you cloned this repository to work on it. The root [README](../REA
 | [AI-FUTURES-SOURCES.md](AI-FUTURES-SOURCES.md) | Every data source of the app and whether AI Futures dataset export may read it |
 | [AI-FUTURES-CONTRACTS.md](AI-FUTURES-CONTRACTS.md) | The AI Futures record model, ids and hashes, interfaces, profiles, package layout and reserved schema steps |
 | [`Cores/storage_migration_plan.md`](../Cores/storage_migration_plan.md) | The as built storage and encryption design |
-| [`.claude/skills/`](../.claude/skills) | Checklists for the quality gate, the Linux UI audit and porting from the original LOYA Note |
+| [`.claude/skills/`](../.claude/skills) | Checklists for the quality gate and the Linux UI audit |
 | `screenshots/` | Images used by the root README |
 ## Five things to know before your first change
 - Run the app with `python RunNote.py` and the tests through discovery: `python -m unittest discover -s tests -p "test_*.py"` and `node tests/js/run_all.js` (every `tests/js` runner).
 - Every change has to work on Windows and Linux.
 - `Data/`, `Logs/` and `Backups/` hold real user data and are never committed. Stage files by name.
 - New bridge methods are refused while the app is locked unless you add them to `_LOCK_OPEN`.
-- The original [LOYA Note](https://github.com/emaldos/LOYA-Note) is the behaviour spec when you are unsure how a feature should act.
+- When you are unsure how a feature should act, the tests and these pages say what is intended.
