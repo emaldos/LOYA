@@ -21,6 +21,12 @@ def register_permissions():
 def all_tool_names():
     return [tool for tools in _EXTRA_TOOLS.values() for tool in tools]
 register_permissions()
+def _marks_reported(chain_id,change):
+    from Cores.Services import ai_elements as _ai_elements
+    from Cores.Services import flow_service as _flows
+    before=_flows.get(chain_id)["graph"]
+    out=change()
+    return _ai_elements.with_marks(out,[],_ai_elements.graph_difference(before,_flows.get(chain_id)["graph"]))
 def register(server,check):
     from Cores.Services import flow_service as _flows
     @server.tool(description="The node types a chain diagram can use. Without `type`: a short, paged list ({type, label, category, ports, description}) - filter with category "
@@ -39,19 +45,19 @@ def register(server,check):
                  "The diagram must still validate. Like chain_update this marks the chain AI-made and unreviewed. Returns node_id, edge_id, ok, errors and warnings.")
     def chain_node_add(chain_id: int,type: str,config: dict|None=None,title: str="",after: str="",port: str="",x: float|None=None,y: float|None=None) -> dict:
         check("chain_node_add",{"chain_id":chain_id,"type":type,"title":title,"after":after,"port":port})
-        return _flows.ai_node_add(chain_id,type,config,title,x,y,after,port,_ai.client_label())
+        return _marks_reported(chain_id,lambda:_flows.ai_node_add(chain_id,type,config,title,x,y,after,port,_ai.client_label()))
     @server.tool(description="Change ONE node of an existing chain's diagram: config is merged key by key into the node's config (send only what changes), title, x and y only when given. "
                  "The diagram must still validate; the chain is marked AI-made and unreviewed.")
     def chain_node_set(chain_id: int,node_id: str,config: dict|None=None,title: str="",x: float|None=None,y: float|None=None) -> dict:
-        check("chain_node_set",{"chain_id":chain_id,"node_id":node_id,"title":title,"keys":sorted(config)[:20] if isinstance(config,dict) else []})
+        from Cores.Bridge import mcp_approval as _approval
         from Cores.Bridge import mcp_element_tools as _element_tools
         from Cores.Services import ai_elements as _ai_elements
-        config,marks_kept,marks_changed=_element_tools.keep_for_node(chain_id,node_id,config)
-        return _ai_elements.with_marks(_flows.ai_node_set(chain_id,node_id,config,title,x,y,_ai.client_label()),marks_kept,marks_changed)
+        plan=_approval.confirmed(check,"chain_node_set",{"chain_id":chain_id,"node_id":node_id,"keys":sorted(str(name) for name in config)[:20] if isinstance(config,dict) else [],"title":title},lambda:_element_tools.graph_plan(chain_id,_element_tools.with_node(node_id,config,title,x,y)))
+        return _ai_elements.with_marks(dict(_flows.ai_update(chain_id,plan["graph"],"",_ai.client_label()),node_id=str(node_id)),plan["kept"],plan["changed"])
     @server.tool(description="Delete ONE node (not the Start node) and every connection that touches it from an existing chain's diagram. The chain is marked AI-made and unreviewed.")
     def chain_node_delete(chain_id: int,node_id: str) -> dict:
         check("chain_node_delete",{"chain_id":chain_id,"node_id":node_id})
-        return _flows.ai_node_delete(chain_id,node_id,_ai.client_label())
+        return _marks_reported(chain_id,lambda:_flows.ai_node_delete(chain_id,node_id,_ai.client_label()))
     @server.tool(description="Connect two nodes of an existing chain's diagram: from_node's output port -> to_node's input (port empty = the first output). remove=true deletes that connection instead. "
                  "The chain is marked AI-made and unreviewed.")
     def chain_connect(chain_id: int,from_node: str,to_node: str,port: str="",remove: bool=False) -> dict:

@@ -96,6 +96,7 @@ CLASSIFICATION = {
     "doc:note_draft_recovery.json": {"class": MACHINE},
     "doc:recent_searches.json": {"class": MACHINE},
     "doc:palette_recent.json": {"class": MACHINE},
+    "doc:ai_command_review.json": {"class": MACHINE, "note": "commands whose element marks an AI changed: row ids and keyed hashes of this machine"},
     "dir:external_agents": {"class": MACHINE, "note": "CLI connection tokens, agent configs, usage, sessions, cli_workspace"},
     "dir:job_output": {"class": MACHINE},
     "dir:_backups": {"class": MACHINE, "note": "backups"},
