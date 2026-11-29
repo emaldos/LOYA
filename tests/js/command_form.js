@@ -32,7 +32,26 @@ eq("two equal words: deleting the second keeps the first mark",track("{t}{t}",[{
 eq("two equal words: deleting the first leaves the second plain",track("{t}{t}",[{at:0,mark:"!"}],"{t}",0),[])
 eq("a mark on something that is no name any more is not saved",T.join("a {x,y} b",one),"a {x,y} b")
 eq("nor after a dollar",T.join("a${x}",[{at:2,mark:"!"}]),"a${x}")
-eq("a typed ! or = is found",[T.literal("a {!x} {=y}",[]),T.literal("a {x}",one)],[[{at:2,mark:"!"},{at:7,mark:"="}],[]])
+eq("text that looks like a mark is stored as text",[T.join("a {!x} {=y} {!!z}",[]),T.join("a {x}",one)],["a {!!x} {!=y} {!!!z}","a {!x}"])
+eq("and is shown as it was typed, without a mark",[T.split("a {!!x} {!=y} {!!!z}").text,T.spans("a {!x} {=y}",[])],["a {!x} {=y} {!!z}",[]])
+eq("its reason",T.explain("a {!x} {b}",[]).map((item)=>[item.start,item.end,item.kind,item.code]),[[2,6,"plain","literal"],[7,10,"element",""]])
+eq("a mark that turned into text by typing is text",T.join("a {!x}",one),"a {!!x}")
+eq("text that loses its ! is what is left",T.spans("a {x}",[{at:2,mark:"~"}]).map((span)=>span.kind),["element"])
+let seedOf=7;const draw=(limit)=>{seedOf=(Math.imul(seedOf,1103515245)+12345)&0x7fffffff;return (seedOf>>>9)%limit}
+const PIECES=["{!a}","{=a}","{a}","{!!a}","{!=a}","{{","}}","${","}","{","!","=","a"," ","\"","\n","{ a }","{{!a}}"]
+const wrongText=[],wrongLoad=[],wrongPlace=[]
+for(let round=0;round<6000;round++){
+let text="";for(let count=1+draw(7);count>0;count--)text+=PIECES[draw(PIECES.length)]
+const stored=T.join(text,[]),again=T.split(stored)
+if(Elements.plain(stored)!==text&&wrongText.length<3)wrongText.push([text,stored,Elements.plain(stored)])
+if((again.text!==text||T.join(again.text,again.marks)!==stored)&&wrongLoad.length<3)wrongLoad.push([text,stored,again])
+const back=T.split(text)
+if(T.join(back.text,back.marks)!==text&&wrongLoad.length<3)wrongLoad.push(["stored",text,back])
+if(T.spans(text,[]).some((span)=>text.slice(span.start,span.end)!=="{"+span.key+"}")&&wrongPlace.length<3)wrongPlace.push(text)
+}
+eq("whatever is typed is sent as it was typed",wrongText,[])
+eq("and loads and saves as it is",wrongLoad,[])
+eq("with its elements in their place",wrongPlace,[])
 const pairIn=(text,offset)=>T.pairAt(T.explain(text,[]),offset)
 eq("which pair is under the pointer, the inner one of two",[pairIn("a {b} c",3),pairIn("a {b} c",5),pairIn("a {b} c",6),pairIn("{ {a} }",4),pairIn("{{b}}",2)],[{start:2,end:5},{start:2,end:5},null,{start:2,end:5},{start:1,end:4}])
 eq("a position stays on the same text when spaces go",T.mapPosition("a { IPv4 } b","a {IPv4} b",8),7)
@@ -73,7 +92,7 @@ fire("input",{inputType:type||"insertText"})
 const doc={activeElement:null,createElement:(tag)=>doc.count++===0?root:element(),count:0,createTextNode:(text)=>({nodeValue:text}),createDocumentFragment:element,execCommand(command,ui,text){if(command!=="insertText"&&command!=="delete")return false;write(command==="delete"?"":text,command==="delete"?"deleteContentBackward":"insertText");return true}}
 const {LoyaCommandEditor}=new Function("document","requestAnimationFrame","cancelAnimationFrame","LoyaElements","require","module",source+"\nreturn {LoyaCommandEditor}")(doc,()=>1,()=>{},Elements,require,undefined)
 const editor=LoyaCommandEditor.create(element(),{value})
-return {editor,input,layer,fire,
+return {editor,input,layer,fire,rawCopied:(stored)=>LoyaCommandEditor.rawCopied&&LoyaCommandEditor.rawCopied(stored),
 type(text,from,to){input.setSelectionRange(from,to===undefined?from:to);doc.activeElement=input;write(text)},
 backspace(position){input.setSelectionRange(position-1,position);write("","deleteContentBackward")},
 undo(){if(editor.undo())return;const last=native.stack.pop();if(!last)return;native.redo.push([input.value,input.selectionStart]);input.value=last[0];input.selectionStart=input.selectionEnd=last[1];fire("input",{inputType:"historyUndo"})},
@@ -107,10 +126,34 @@ w.input.setSelectionRange(0,1);w.fire("copy",{});w.input.setSelectionRange(9,9);
 eq("the same text from somewhere else has no mark",w.editor.value(),"x {!tmp} y{tmp}")
 w=makeEditor("")
 w.paste("curl {!a} {=b} {IPv4}")
-eq("stored text that is pasted shows no marks and keeps them",[w.input.value,w.editor.value()],["curl {a} {b} {IPv4}","curl {!a} {=b} {IPv4}"])
+eq("text with a ! that is pasted is that text",[w.input.value,w.editor.value()],["curl {!a} {=b} {IPv4}","curl {!!a} {!=b} {IPv4}"])
+w=makeEditor("x ")
+w.rawCopied("curl {!a} {=b} {!!c}");w.input.setSelectionRange(2,2);w.paste("curl {!a} {=b} {!!c}")
+eq("what Copy raw copied keeps its marks",[w.input.value,w.editor.value()],["x curl {a} {b} {!c}","x curl {!a} {=b} {!!c}"])
+w.undo();eq("and undo removes it in one step",w.editor.value(),"x ")
+w.input.setSelectionRange(2,2);w.paste("curl {!a}")
+eq("other text does not",w.editor.value(),"x curl {!!a}")
+w=makeEditor("x {a}");w.rawCopied("{!a}");w.input.setSelectionRange(0,1);w.fire("copy",{});w.input.setSelectionRange(5,5);w.paste("{!a}")
+eq("after something else was copied here neither",w.editor.value(),"x {a}{!!a}")
+w=makeEditor("x {!b} y")
+w.rawCopied("{!b}");w.input.setSelectionRange(2,5);if(w.editor.paste)w.editor.paste("{!b}")
+eq("Paste of the menu does the same over a selection",w.editor.value(),"x {!b} y")
 w=makeEditor("echo ")
 w.type("{!x}",5)
-eq("a typed ! becomes the mark",[w.input.value,w.editor.value()],["echo {x}","echo {!x}"])
+eq("a typed ! is text",[w.input.value,w.editor.value(),w.editor.spans.length],["echo {!x}","echo {!!x}",0])
+w.undo();eq("and one step",w.editor.value(),"echo ")
+w.redo();w.editor.apply(w.editor.force({start:5,end:9}).text)
+eq("Element makes it an element",[w.input.value,w.editor.value()],["echo {x}","echo {x}"])
+w.undo();eq("undo makes it text again",[w.input.value,w.editor.value()],["echo {!x}","echo {!!x}"])
+eq("an action that changes nothing is no step",w.editor.apply(w.editor.value()),false)
+w=makeEditor("echo {{!!x}} {{!note}} {!!y}")
+eq("text inside a template keeps its escape, a comment has none",[w.input.value,w.editor.value()],["echo {{!x}} {{!note}} {!y}","echo {{!!x}} {{!note}} {!!y}"])
+w.type("Q",0)
+eq("also while something before it changes",w.editor.value(),"Qecho {{!!x}} {{!note}} {!!y}")
+w=makeEditor("a {!b} c")
+w.input.setSelectionRange(2,5);w.fire("copy",{});w.input.setSelectionRange(8,8);w.paste("{b}");w.type("!",3)
+eq("a ! typed into an ignored word makes it that text",w.editor.value(),"a {!!b} c{!b}")
+w.undo();eq("and undo brings the ignored one back",w.editor.value(),"a {!b} c{!b}")
 for(const [stored,word,put,wanted] of [["echo {!b} x","{b}","{IPv4}","echo {IPv4} x"],["echo {=b} x","{b}","{IPv4}","echo {IPv4} x"],["echo {!b} x","{b","{IPv4","echo {IPv4} x"],["a {!b}{!c}","{b}","{z}","a {z}{!c}"],["a {!b}{!c}","{b}{c}","{z}","a {z}"],["a {!b}{!b}","{b}","{b}","a {b}{!b}"]]){
 for(const how of ["insertText","insertFromPaste"]){
 w=makeEditor(stored)
@@ -157,7 +200,13 @@ w.type("\nnew",3)
 w.backspace(4)
 check("nothing is removed from the layer while typing, so the browser keeps one undo step for a typed word",!w.layer.removed)
 w=makeEditor("a\r\nb {!x}\r\nc")
-eq("line ends",[w.input.value,w.editor.value()],["a\nb {x}\nc","a\nb {!x}\nc"])
+eq("line ends are kept when nothing is changed",[w.input.value,w.editor.value()],["a\nb {x}\nc","a\r\nb {!x}\r\nc"])
+w.editor.toggle(span(w,"x"));eq("an action works with the shown ones",w.editor.value(),"a\nb {x}\nc")
+w.undo();eq("and undo gives the stored text back",w.editor.value(),"a\r\nb {!x}\r\nc")
+w.type("Z",0);eq("after an edit they are those of the form",w.editor.value(),"Za\nb {!x}\nc")
+eq("every shared case opens and saves byte for byte in the form",texts.concat(["a\r\n{!x}\r","{!!x}\r\n{!=y}"]).filter((text)=>text.length<20000&&makeEditor(text).editor.value()!==text),[])
+eq("and after typing a letter and taking it back",texts.filter((text)=>text.length<20000&&!text.includes("\r")).filter((text)=>{const made=makeEditor(text);made.type("Q",0);made.undo();return made.editor.value()!==text}),[])
+eq("every shared case is shown as the text that is sent",texts.filter((text)=>T.split(text).text!==Elements.plain(text)),[])
 const Form=new Function("document","window","LoyaCommandText","LoyaCommandEditor","LoyaElements","NotesEd","module",formSource+"\nreturn LoyaCommandForm")({},{},T,{},Elements,require(at("UI","js","pages","notes_editor_core.js")),undefined)
 const full={cmd_note_title:"t",category:"c",sub_category:"s",command:"id",tags:"a,b"}
 eq("errors are told per field",[Form.check({command:" "},{}),Object.keys(Form.check({command:"id"},{required:["cmd_note_title","command","category","sub_category"]})),Form.check(full,{required:["cmd_note_title","command","category","sub_category"]})],[{command:"Write the command first."},["cmd_note_title","category","sub_category"],{}])
@@ -213,6 +262,7 @@ check("editing keeps what the form does not show, like the place of the block",/
 check("nothing works in the form while LOYA is locked",/if\(closed\|\|locked\(\)/.test(formSource))
 check("note and viewer mark elements, Copy is filled",/LoyaCommandText\.paint\(/.test(notes)&&/notesPaintCards\(body\)/.test(notes)&&(notes.match(/notesCopyCommand\(/g)||[]).length>=4)
 check("scripts and styles are loaded, after the elements rule",main.indexOf("components/elements.js")>0&&main.indexOf("components/elements.js")<main.indexOf("components/command-editor.js")&&main.indexOf("components/command-editor.js")<main.indexOf("components/command-form.js")&&main.includes("css/command-form.css"))
+check("Copy raw tells the editor what it copied, in a note and in Commands",/notesProCopy\(data\.command\|\|"",[^;]*;LoyaCommandEditor\.rawCopied\(data\.command\)/.test(notes)&&/function cmdsCopyRaw\(row\)\{\ncmdsCopyText\(row\.command\)\n[^\n]*LoyaCommandEditor\.rawCopied\(row\.command\)/.test(commands)&&(commands.match(/cmdsCopyRaw\(row\)/g)||[]).length===5)
 check("no second parser",!/\/\\\{\[\^\{\}/.test(formSource)&&!/notesPhIsCandidate/.test(notes)&&/LoyaElements\.parse\(t\)/.test(notes))
 const pre={childNodes:[{nodeType:3,textContent:"a {x} "},{nodeType:1,textContent:"{tmp}",classList:{contains:(name)=>name==="cmd-card-ignored"}},{nodeType:1,textContent:"{y}",classList:{contains:(name)=>name==="cmd-card-forced"}}]}
 eq("a block drawn by the server gives its marks back, so Copy and Edit know them",T.storedOf(pre),"a {x} {!tmp}{=y}")
@@ -232,7 +282,7 @@ eq("and can be read back: "+stored,T.storedOf(painted),stored)
 global.document=documentBefore
 eq("the line of what runs shows a literal as it is sent",T.filledParts("a {!!x} {!z} {x}",{x:"1"}).map((part)=>part.text).join(""),"a {!x} {z} 1")
 eq("the editor keeps a literal byte for byte",T.join(T.split("a {!!x} {!=y} {!z}").text,T.split("a {!!x} {!=y} {!z}").marks),"a {!!x} {!=y} {!z}")
-eq("the editor does not turn a literal into a mark",T.literal("a {!!x} {!=y}",[]),[])
+eq("the editor shows a literal as it is sent and not as a mark",[T.split("a {!!x} {!=y}").text,T.spans("a {!x} {=y}",T.split("a {!!x} {!=y}").marks)],["a {!x} {=y}",[]])
 pre.loyaCommand="kept {!z}"
 eq("a block drawn here remembers its stored text",T.storedOf(pre),"kept {!z}")
 global.bridgeCall=()=>Promise.resolve({name:"DC",map:{x:"1.2.3.4",tmp:"WRONG"}})

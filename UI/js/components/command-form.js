@@ -400,7 +400,7 @@ if(!navigator.clipboard||!navigator.clipboard.readText){showToast("Use Ctrl+V to
 navigator.clipboard.readText().then((raw)=>{
 if(!raw||closed)return
 editor.focus()
-editor.insert(editor.input.selectionStart,editor.input.selectionEnd,raw.replace(/\r\n?/g,"\n"))
+editor.paste(raw.replace(/\r\n?/g,"\n"))
 }).catch(()=>showToast("Use Ctrl+V to paste here","error"))
 }
 function openMenu(hit){
