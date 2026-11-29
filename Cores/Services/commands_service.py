@@ -356,8 +356,7 @@ def _insert_cmd(dbp,note_name,category,subcat,cmd,tags,desc,command_type="other"
         except Exception:cid=None
         _insert_cmdn_history(cur,cid,note_name,category,subcat,cmd,tags,desc,"insert",now)
         con.commit()
-        try:return int(cur.lastrowid)
-        except Exception:return None
+        return cid
 def _update_cmd(dbp,nid,note_name,category,subcat,cmd,tags,desc,command_type="other",noise_level="normal"):
     if nid is None:return False
     with _common_db.connection(dbp,timeout=5) as con:

@@ -2,7 +2,7 @@
 name: loya-reporting
 description: Build or extend a penetration-test report in LOYA - sections, findings with CVSS/CWE/CVE, evidence, remediation, versions and schedule - using the CVE and Findings Library tools. Use when asked to write, fill or review a report.
 ---
-<!-- loya-skill-version: 2 -->
+<!-- loya-skill-version: 3 -->
 # Reports in LOYA
 
 ## Find or create the report
@@ -34,7 +34,7 @@ Rules:
 - Status: `open`, `retest`, `fixed` or `accepted`.
 
 ## Evidence
-- Command output: `report_evidence_add_text(content, title, command)`.
+- Command output: `report_evidence_add_text(content, title, command)`. Write the command as it was sent: no `{!word}` or `{=Name}` marks in evidence, findings or sections. `sent` of `command_elements` is that text.
 - Screenshots: `report_evidence_add_image(name, data_base64, title)`.
 - `evidence_list` / `evidence_get` find what is already captured from the terminal. Reference an evidence item from the finding's steps rather than pasting long output. Secrets are redacted by the evidence store.
 
