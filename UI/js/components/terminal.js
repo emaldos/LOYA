@@ -2763,10 +2763,9 @@ function termResolveForTarget(template,target){return LoyaElements.resolve(templ
 function termMissingForTarget(template,target){return LoyaElements.resolve(template,target.values).missing}
 function termFanoutRowsHtml(template,targets,selected){
 return targets.map((target)=>{
-const resolved=termResolveForTarget(template,target)
 const unresolved=termMissingForTarget(template,target).length>0
 const checked=selected[target.id]?" checked":""
-return '<label class="term-fanout-row'+(unresolved?" unresolved":"")+'"><input type="checkbox" data-target="'+termEscapeHtml(target.id)+'"'+checked+'><span class="term-fanout-name">'+termEscapeHtml(target.name)+'</span><span class="term-fanout-cmd">'+termEscapeHtml(resolved)+'</span></label>'
+return '<label class="term-fanout-row'+(unresolved?" unresolved":"")+'"><input type="checkbox" data-target="'+termEscapeHtml(target.id)+'"'+checked+'><span class="term-fanout-name">'+termEscapeHtml(target.name)+'</span><span class="term-fanout-cmd">'+termEscapeHtml(LoyaElements.shown(template,target.values))+'</span></label>'
 }).join("")
 }
 function termElementNames(){return bridgeCall("search.live_target").then((live)=>(live&&live.names)||[]).catch(()=>[])}

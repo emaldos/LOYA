@@ -279,8 +279,21 @@ last=span.end
 })
 return {text:out+text.slice(last),missing,open,ignored:words.filter((word)=>!missing.includes(word)),lookalikes:lookalikes(text,known)}
 }
+const SECRET=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer/i
+const MASK="••••••"
+const isSecret=(key)=>SECRET.test(asText(key))
+function maskValues(values){
+const out={}
+Object.keys(values||{}).forEach((key)=>{const value=values[key];out[key]=isSecret(key)&&asText(value).trim()!==""?MASK:value})
+return out
+}
+function shown(value,values){return resolve(value,maskValues(values)).text}
+function hide(value,values){
+const secrets=Object.keys(values||{}).filter(isSecret).map((key)=>asText(values[key]).trim()).filter(Boolean)
+return secrets.sort((a,b)=>b.length-a.length).reduce((text,secret)=>text.split(secret).join(MASK),asText(value))
+}
 function keys(value){return parse(value).filter((span)=>span.kind!=="ignored").map((span)=>span.key)}
 function missing(value,lookup){return Array.from(new Set(keys(value))).filter((key)=>{const found=lookup(key);return found===undefined||found===null})}
-return {parse,tokens,fill,plain,literal,toggle,force,explain,resolve,keys,missing,lookalikes,lookalikeText,REASONS}
+return {parse,tokens,fill,plain,literal,toggle,force,explain,resolve,keys,missing,lookalikes,lookalikeText,REASONS,MASK,isSecret,maskValues,shown,hide}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=LoyaElements

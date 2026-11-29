@@ -419,7 +419,7 @@ const meta=[n.type,n.visits>1?n.visits+" visits":"",n.branch?"branch "+n.branch:
 const hasBody=n.error||n.stdout||n.stderr||(n.resolved&&n.resolved.length)
 return '<details class="chh-node chh-node-'+nk+'" data-node="'+chhEscape(n.node)+'"'+(open.has(n.node)?" open":"")+'><summary><span class="chh-pill chh-'+nk+'">'+chhEscape(n.state||"pending")+'</span><span class="chh-node-title">'+chhEscape(n.title)+'</span><span class="chh-node-meta">'+chhEscape(meta)+"</span>"+(n.started_at?'<span class="chh-node-time">'+chhEscape(chhTime(n.started_at).slice(11))+"</span>":"")+"</summary>"+
 (hasBody?'<div class="chh-node-body">'+(n.error?'<div class="chh-node-error">'+chhEscape(n.error)+"</div>":"")+
-(n.resolved&&n.resolved.length?'<div class="chh-out-label">Commands</div><pre class="chh-pre">'+chhEscape(n.resolved.join("\n"))+"</pre>":"")+
+(n.resolved&&n.resolved.length?'<div class="chh-out-label">Commands</div><pre class="chh-pre">'+chhEscape(n.resolved.map((text)=>typeof liveBadgeHide==="function"?liveBadgeHide(text):text).join("\n"))+"</pre>":"")+
 (n.stdout?'<div class="chh-out-label">Output (last part)</div><pre class="chh-pre">'+chhEscape(n.stdout)+"</pre>":"")+
 (n.stderr?'<div class="chh-out-label chh-bad-text">Errors (last part)</div><pre class="chh-pre chh-pre-err">'+chhEscape(n.stderr)+"</pre>":"")+"</div>":'<div class="chh-node-body chh-dim">'+(n.started_at?"No output.":"This node did not run.")+"</div>")+"</details>"
 }).join("")+"</div>":'<div class="chh-empty">This run has no node results.</div>'

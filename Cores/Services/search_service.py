@@ -1,4 +1,5 @@
 import os,json,re,logging
+from Cores import secret_keys as _secret_keys
 from Cores import settings_lock as _settings_lock
 from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
@@ -345,7 +346,7 @@ def global_search(query,limit=30,hide_secret_values=False,include_archived=False
                 values={k:v for k,v in values.items() if not _app_tools.is_secret_key(k)}
             text=" ".join([name]+[f"{k} {v}" for k,v in values.items()])
             score=_fuzzy_score(q,text)
-            if score>0:results.append({"kind":"target","id":t.get("id"),"title":name or "Untitled","preview":", ".join(f"{k}: {v}" for k,v in values.items()),"score":score,"archived":bool(t.get("archived_at"))})
+            if score>0:results.append({"kind":"target","id":t.get("id"),"title":name or "Untitled","preview":", ".join(f"{k}: {v}" for k,v in _secret_keys.mask_values(values).items()),"score":score,"archived":bool(t.get("archived_at"))})
     except Exception as e:
         _log("[!]",f"global_search targets failed ({e})")
     results.sort(key=lambda r:r["score"],reverse=True)
@@ -421,4 +422,8 @@ class CommandReplacer:
             value=self._value(key)
             if value is not None and UNSAFE_PLACEHOLDER_VALUE.search(str(value)) and key not in found:found.append(key)
         return found
+class ShownReplacer(CommandReplacer):
+    def _value(self,key):
+        value=super()._value(key)
+        return _secret_keys.MASK if value and _secret_keys.is_secret_key(key) else value
 UNSAFE_PLACEHOLDER_VALUE=re.compile(r"[\x00-\x1f\x7f;&|`$<>()'\"]|^\s*-")

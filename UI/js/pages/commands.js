@@ -127,7 +127,7 @@ function cmdsRowKey(row){return row.src+":"+row.id}
 function cmdsRowHtml(row){
 const linked=row.src==="Commands"
 const favorite=cmdsIsFavorite(row)
-const shown=cmdsShownCommand(row)
+const shown=cmdsDisplayCommand(row)
 return `<td class="cmds-cell-fav"><button type="button" class="cmds-fav-toggle${favorite?" active":""}" title="${favorite?"Remove Favorite":"Add Favorite"}" aria-pressed="${favorite}"><i class="icon ${favorite?"icon-star-filled":"icon-star"}"></i></button></td><td class="cmds-cell-title" title="${cmdsEscapeHtml(row.title)}">${cmdsEscapeHtml(row.title)}</td><td>${notesCmdTypeBadgeHtml(row.command_type)}</td><td>${cmdsNoiseBadgeHtml(row.noise_level)}</td><td>${cmdsEscapeHtml(row.category)}</td><td>${cmdsEscapeHtml(row.sub)}</td><td class="cmds-cell-command" title="${cmdsEscapeHtml(shown)}">${cmdsEscapeHtml(shown)}</td><td class="cmds-cell-desc" title="${cmdsEscapeHtml(row.description)}">${cmdsEscapeHtml(row.description)}</td><td><span class="cmds-badge ${linked?"cmds-badge-linked":"cmds-badge-standalone"}">${linked?"Linked":"Standalone"}</span>${archChipHtml(row)}</td><td class="cmds-cell-run"><button type="button" class="cmds-run-btn cmds-copy-btn" title="Copy Command" aria-label="Copy Command"><i class="icon icon-copy"></i></button><button type="button" class="cmds-run-btn cmds-go-btn" title="Run in Terminal" aria-label="Run in Terminal"><i class="icon icon-command-line"></i></button></td>`
 }
 function cmdsFocusRow(key){
@@ -200,6 +200,13 @@ if(typeof LoyaCommandEditor!=="undefined")LoyaCommandEditor.rawCopied(row.comman
 }
 function cmdsShownCommand(row){
 return cmdsApplyLiveMap(String(row.command||"").trim(),cmdsState.fillLive?cmdsState.liveMap:{})
+}
+function cmdsDisplayCommand(row){
+return LoyaElements.shown(String(row.command||"").trim(),cmdsState.fillLive?cmdsState.liveMap:{})
+}
+function cmdsRunShown(row,run){
+const values=(run&&run.target_snapshot)||{},text=String(run&&run.text||"")
+return LoyaElements.resolve(String(row.command||"").trim(),values).text===text.trim()?LoyaElements.shown(String(row.command||"").trim(),values):LoyaElements.hide(text,values)
 }
 function cmdsCopyCommand(row){
 cmdsCopyText(cmdsShownCommand(row))
@@ -317,6 +324,10 @@ return cmdsSettled(favorites,CMDS_SAVE_WAIT_MS)
 })
 }
 const NOISE_LEVEL_OPTIONS=["stealthy","normal","noisy","destructive"]
+function cmdsNoiseLabel(level){
+const text=String(level||"normal")
+return text.charAt(0).toUpperCase()+text.slice(1)
+}
 function cmdsNoiseBadgeHtml(level){
 const v=(level||"normal").toLowerCase()
 return `<span class="cmds-noise cmds-noise-${cmdsEscapeHtml(v)}">${cmdsEscapeHtml(v)}</span>`
@@ -396,7 +407,7 @@ return isNaN(stamp)?String(text||"")||"-":new Date(stamp).toLocaleString(undefin
 }
 function cmdsCardFields(row){
 const linked=row.src==="Commands"
-return [["Shell",row.command_type||"other"],["Noise",row.noise_level||"normal"],["Category",row.category],["Sub Category",row.sub],["Type",linked?"Linked to a note":"Standalone"],["Linked note",linked?row.note_name:"","cmdsCardNotes"],["Used in",linked?"...":"0 notes","cmdsCardUsedIn"],["Group",row.group_name],["Size",cmdsSizeLabel(row.command)],["Last run","...","cmdsCardLastRun"],["Created","...","cmdsCardCreated"],["Updated","...","cmdsCardUpdated"]]
+return [["Shell",row.command_type||"other"],["Noise",cmdsNoiseLabel(row.noise_level)],["Category",row.category],["Sub Category",row.sub],["Type",linked?"Linked to a note":"Standalone"],["Linked note",linked?row.note_name:"","cmdsCardNotes"],["Used in",linked?"...":"0 notes","cmdsCardUsedIn"],["Group",row.group_name],["Size",cmdsSizeLabel(row.command)],["Last run","...","cmdsCardLastRun"],["Created","...","cmdsCardCreated"],["Updated","...","cmdsCardUpdated"]]
 }
 function cmdsCardFieldHtml(field){
 return `<div class="cmds-card-field"><dt>${cmdsEscapeHtml(field[0])}</dt><dd${field[2]?` id="${cmdsEscapeHtml(field[2])}"`:""}>${cmdsEscapeHtml(field[1]||"-")}</dd></div>`
@@ -450,7 +461,7 @@ button.firstElementChild.className="icon "+(on?"icon-star-filled":"icon-star")
 }
 const shownText=()=>cmdsApplyLiveMap(row.command||"",fill.checked?liveMap:{})
 function showCommand(){
-part("cmdsCardCode").textContent=shownText()
+part("cmdsCardCode").textContent=LoyaElements.shown(row.command||"",fill.checked?liveMap:{})
 const missing=LoyaElements.resolve(row.command||"",liveMap).missing
 part("cmdsCardMissing").textContent=missing.length?"No value in the live target for: "+missing.map((name)=>"{"+name+"}").join(", "):""
 part("cmdsCardMissing").classList.toggle("hidden",!missing.length||!fill.checked)
@@ -485,7 +496,7 @@ part("cmdsCardLastRun").textContent=runs.length?cmdsFormatTime(runs[0].ran_at):"
 if(!runs.length)return
 const wrap=part("cmdsCardRuns")
 wrap.classList.remove("hidden")
-wrap.innerHTML="<h4>Recently run</h4>"+runs.map((run)=>`<div class="cmds-card-run" title="${cmdsEscapeHtml(run.text)}"><span>${cmdsEscapeHtml(cmdsFormatTime(run.ran_at))}</span><code>${cmdsEscapeHtml(run.text)}</code></div>`).join("")
+wrap.innerHTML="<h4>Recently run</h4>"+runs.map((run)=>{const text=cmdsEscapeHtml(cmdsRunShown(row,run));return `<div class="cmds-card-run" title="${text}"><span>${cmdsEscapeHtml(cmdsFormatTime(run.ran_at))}</span><code>${text}</code></div>`}).join("")
 })).catch((err)=>console.error("command runs failed",err))
 if(!linked)return
 const related=part("cmdsCardRelated")
