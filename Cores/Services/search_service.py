@@ -364,12 +364,19 @@ def record_recent_query(query):
     items=items[:10]
     _write_json(_palette_recent_path(),items)
     return items
+def _target_values_path():return _target_profiles.profile_target_values_path()
+def element_names():
+    data=_read_json(_target_values_path(),{})
+    rows=list(data) if isinstance(data,dict) else [(row.get("key") or row.get("name")) if isinstance(row,dict) else row for row in data] if isinstance(data,list) else []
+    return [name for name in (_norm(row) for row in rows) if name]
 class LiveTargetContext:
     def __init__(self):
         self.path=_targets_path()
         self.mtime=_safe_mtime(self.path)
         self.name=""
         self.map={}
+        self.names=[]
+        self.names_mark=None
         self.reload()
     def reload(self):
         self.path=_targets_path()
@@ -389,10 +396,15 @@ class LiveTargetContext:
                 kk=_l(k);vv=_norm(v)
                 if kk and vv:m[kk]=vv
         self.map=m
+        self.names_mark=self._names_mark()
+        self.names=element_names()
+    def _names_mark(self):
+        path=_target_values_path()
+        return path,_safe_mtime(path)
     def changed(self):
         p=_targets_path()
         mt=_safe_mtime(p)
-        return p!=self.path or mt!=self.mtime
+        return p!=self.path or mt!=self.mtime or self._names_mark()!=self.names_mark
 class CommandReplacer:
     def __init__(self,ctx):
         self.ctx=ctx
@@ -401,6 +413,7 @@ class CommandReplacer:
         return mp.get(_l(key))
     def apply(self,cmd):return _elements.fill(_norm(cmd),self._value)
     def missing(self,cmd):return sorted(_elements.missing(_norm(cmd),self._value))
+    def lookalikes(self,cmd):return _elements.lookalikes(_norm(cmd),list(getattr(self.ctx,"names",()) or ())+list(getattr(self.ctx,"map",{}) or {}))
     def unsafe_values(self,cmd):
         found=[]
         for key in _elements.keys(_norm(cmd)):

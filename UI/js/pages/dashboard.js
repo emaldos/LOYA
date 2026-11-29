@@ -294,7 +294,7 @@ function dashCmdRow(c){return {id:c.id,src:c.src,noise_level:c.noise_level,title
 function dashRunCommand(c,stage){
 const text=c.resolved||LoyaElements.plain(c.command)
 if(stage){termStageCommand(text,LoyaElements.resolve(c.command,{}).ignored).catch((err)=>showToast(dashErr(err,"Terminal unavailable"),"error"));return}
-termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard",unresolved:c.missing}).then((id)=>{
+termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard",unresolved:c.missing,lookalikes:c.lookalikes}).then((id)=>{
 if(!id)return
 bridgeCall("search.live_target").then((res)=>bridgeCall("commands.record_run",[c.id,c.src,text,(res&&res.map)||{}])).catch(()=>{}).then(()=>dashRefresh(true))
 }).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))

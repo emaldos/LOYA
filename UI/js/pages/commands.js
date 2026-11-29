@@ -194,6 +194,10 @@ return cmdsSaveSetting("page_size",size,cmdsState.pageSize,(value)=>{cmdsState.p
 function cmdsCopyText(text){
 if(navigator.clipboard)navigator.clipboard.writeText(text||"").catch(()=>{})
 }
+function cmdsCopyRaw(row){
+cmdsCopyText(row.command)
+if(typeof LoyaCommandEditor!=="undefined")LoyaCommandEditor.rawCopied(row.command)
+}
 function cmdsShownCommand(row){
 return cmdsApplyLiveMap(String(row.command||"").trim(),cmdsState.fillLive?cmdsState.liveMap:{})
 }
@@ -325,12 +329,12 @@ return cmdsTargetSnapshot().then((snap)=>bridgeCall("commands.record_run",[row.i
 }
 // Fill {KEY} placeholders from the live target; keys without a live value stay as {KEY} for the run prompt.
 function cmdsApplyLiveMap(text,map){return LoyaElements.resolve(text,map).text}
-function cmdsResolveLive(text){return cmdsTargetSnapshot().then((map)=>LoyaElements.resolve(text,map))}
+function cmdsResolveLive(text){return bridgeCall("search.live_target").catch(()=>null).then((live)=>LoyaElements.resolve(text,(live&&live.map)||{},(live&&live.names)||[]))}
 function cmdsRunInTerminal(row,textOverride,event){
 const raw=textOverride!==undefined?textOverride:(row.command||"")
 if(!raw.trim()){showToast("Nothing to run","error");return}
 const meta={noise_level:row.noise_level,confirmMode:event&&event.confirmMode?event.confirmMode:termState.commandRunConfirm,destination:event&&event.destination?event.destination:undefined}
-;(textOverride!==undefined?Promise.resolve({text:raw}):cmdsResolveLive(raw)).then((filled)=>termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing})).then((id)=>{
+;(textOverride!==undefined?Promise.resolve({text:raw}):cmdsResolveLive(raw)).then((filled)=>termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes})).then((id)=>{
 if(id)cmdsRecordRun(row,filled.text)
 })).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 }
@@ -338,13 +342,13 @@ function cmdsStricterConfirm(first,second){return termStricterConfirm(first,seco
 function cmdsConfirmMode(){return cmdsStricterConfirm(termState.commandRunConfirm,termState.snippetRunConfirm)}
 function cmdsRunRow(row,destination){cmdsRunInTerminal(row,undefined,{confirmMode:cmdsConfirmMode(),destination})}
 function cmdsRunButton(row,event){
-if(event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
+if(event.altKey){cmdsCopyRaw(row);showToast("Copied raw command");return}
 const action=termResolveClickAction("run",event)
 if(action==="run"){cmdsRunRow(row);return}
-cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode(),unresolved:filled.missing,ignored:filled.ignored},event))
+cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode(),unresolved:filled.missing,lookalikes:filled.lookalikes,ignored:filled.ignored},event))
 }
 function cmdsHandleRowClick(row,event){
-if(event&&event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
+if(event&&event.altKey){cmdsCopyRaw(row);showToast("Copied raw command");return}
 clearTimeout(cmdsState.clickTimer)
 if(event&&event.detail>1)return
 const ev={ctrlKey:event.ctrlKey,metaKey:event.metaKey,shiftKey:event.shiftKey,altKey:false,clientX:event.clientX,clientY:event.clientY}
@@ -355,7 +359,7 @@ const action=termResolveClickAction(termState.commandClickAction,ev)
 if(action==="copy"){cmdsOpenCard(row);return}
 if(action==="run"){cmdsRunRow(row);return}
 const meta={noise_level:row.noise_level,confirmMode:cmdsConfirmMode()}
-cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,Object.assign(meta,{unresolved:filled.missing,ignored:filled.ignored}),ev))
+cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes,ignored:filled.ignored}),ev))
 }
 function cmdsOpenRelatedNote(row,x,y){
 if(row.src!=="Commands"){showToast("This command is not linked to a note.","error");return}
@@ -377,7 +381,7 @@ if(row.archived&&row.src==="Commands"&&!row.own_archived)return {label:"Archived
 return archMenuItem("commands",{id:row.id,src:row.src,title:row.title,archived:!!row.archived},()=>cmdsRefresh())
 }
 function cmdsOpenContextMenu(row,x,y){
-const items=[{label:"Command Info",icon:"info",fn:()=>cmdsOpenCard(row)},{label:"Copy Command",icon:"copy",fn:()=>cmdsCopyCommand(row)},{label:"Copy Raw Command",icon:"copy",fn:()=>cmdsCopyText(row.command)},{label:"Copy Title",icon:"copy",fn:()=>cmdsCopyText(row.title)},{label:"Run in Terminal",icon:"command-line",fn:()=>cmdsRunRow(row)},{label:"Run against targets...",icon:"target",fn:()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level})}]
+const items=[{label:"Command Info",icon:"info",fn:()=>cmdsOpenCard(row)},{label:"Copy Command",icon:"copy",fn:()=>cmdsCopyCommand(row)},{label:"Copy Raw Command",icon:"copy",fn:()=>cmdsCopyRaw(row)},{label:"Copy Title",icon:"copy",fn:()=>cmdsCopyText(row.title)},{label:"Run in Terminal",icon:"command-line",fn:()=>cmdsRunRow(row)},{label:"Run against targets...",icon:"target",fn:()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level})}]
 items.push({label:cmdsIsFavorite(row)?"Remove Favorite":"Add Favorite",icon:"star",fn:()=>cmdsToggleFavorite(row)})
 if(row.src==="Commands")items.push({label:"Open Related Note",icon:"edit",fn:()=>cmdsOpenRelatedNote(row,x,y)})
 items.push({label:"Edit",icon:"edit",fn:()=>cmdsOpenForm(row)})
@@ -454,7 +458,7 @@ part("cmdsCardMissing").classList.toggle("hidden",!missing.length||!fill.checked
 const closeThen=(action)=>(event)=>{closeModal(true);action(event)}
 part("cmdsCardClose").addEventListener("click",()=>closeModal())
 part("cmdsCardFav").addEventListener("click",()=>cmdsToggleFavorite(row).then(showFavorite))
-part("cmdsCardCopyRaw").addEventListener("click",()=>{cmdsCopyText(row.command);showToast("Copied raw command")})
+part("cmdsCardCopyRaw").addEventListener("click",()=>{cmdsCopyRaw(row);showToast("Copied raw command")})
 fill.addEventListener("change",showCommand)
 part("cmdsCardCopy").addEventListener("click",()=>{cmdsCopyText(shownText());showToast("Copied command")})
 part("cmdsCardRun").addEventListener("click",()=>cmdsRunRow(row))
