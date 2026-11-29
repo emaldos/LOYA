@@ -107,7 +107,7 @@ return "info"
 function renderJobs(data){
 data=data||{}
 const items=data.items||[]
-if(!items.length)return dashEmpty("No jobs yet - run a command from Commands or Quick Run.",dashBtn("goto","Open Commands","commands",' data-page="commands"',"dash-empty-btn"))
+if(!items.length)return dashEmpty("No jobs yet - run a command from Commands.",dashBtn("goto","Open Commands","commands",' data-page="commands"',"dash-empty-btn"))
 const rows=items.map((j,i)=>{
 const state=DASH_JOB_STATES[j.state]||j.state||"-"
 const code=j.state==="failed"&&j.exit_code!==null&&j.exit_code!==undefined?" "+j.exit_code:""
@@ -275,7 +275,7 @@ if(widget==="missing_placeholders")return renderChips(stats.missing_placeholders
 if(widget==="security_health")return renderStatus(stats.security_health)
 if(widget==="reports")return renderReports(stats.reports)
 if(widget==="most_used_commands")return renderCommandList(stats.most_used_commands,"most_used_commands","No runs yet - commands you run from Commands show up here.",dashBtn("goto","Open Commands","commands",' data-page="commands"',"dash-empty-btn"))
-if(widget==="favorite_snippets")return renderCommandList(stats.favorite_snippets,"favorite_snippets","No favourites yet - star commands on the Quick Run page.",dashBtn("goto","Open Quick Run","play",' data-page="snippets"',"dash-empty-btn"))
+if(widget==="favorite_snippets")return renderCommandList(stats.favorite_snippets,"favorite_snippets","No favourites yet - star commands on the Commands page.",dashBtn("goto","Open Commands","commands",' data-page="commands"',"dash-empty-btn"))
 if(widget==="recent_notes")return renderNoteList(stats.recent_notes,"recent_notes","No notes yet.",dashBtn("quick","Add note","edit",' data-q="note"',"dash-empty-btn"))
 if(widget==="pinned_notes")return renderNoteList(stats.pinned_notes,"pinned_notes","No pinned notes - pin one from the Notes list.",dashBtn("goto","Open Notes","edit",' data-page="notes"',"dash-empty-btn"))
 const info=cardStatInfo(widget,stats)

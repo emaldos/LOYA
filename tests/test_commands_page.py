@@ -102,4 +102,30 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(c.update_linked(row,{"cmd_note_title":" New  T","category":"K","sub_category":"S","tags":"q; q ,w","command":"ls -la"}))
         self.assertEqual([("New T","q,w")],[(r["title"],r["tags"]) for r in c.list() if r["src"]=="Commands"])
         self.assertTrue(c.stamp())
+    def test_details_give_the_dates_of_both_kinds_and_nothing_else(self):
+        c=self.api.CommandsAPI()
+        standalone=c.create("T","C","S","id","","")["id"]
+        con=sqlite3.connect(common_db.db_path());con.execute("INSERT INTO Notes(note_name,content) VALUES('L','<C [Category: K, Sub Category: S]>ls</C>')");con.commit();con.close()
+        linked=[r for r in c.list() if r["src"]=="Commands"][0]["id"]
+        for command_id,src in ((standalone,"CommandsNotes"),(linked,"Commands")):
+            details=c.details(command_id,src)
+            self.assertEqual({"created_at","updated_at","archived_at"},set(details))
+            self.assertTrue(details["created_at"] and details["updated_at"])
+        for command_id,src in ((standalone,"Notes"),(standalone,"CommandsNotes; DROP TABLE Notes"),("1 OR 1=1","Commands"),(None,"Commands"),(999,"Commands")):
+            self.assertEqual({"created_at":"","updated_at":"","archived_at":""},c.details(command_id,src))
+    def test_commands_lists_everything_quick_run_listed(self):
+        c=self.api.CommandsAPI();q=self.api.SearchAPI()
+        c.create("Standalone","C","S","nmap {IP}","a,b","d","PowerShell","noisy")
+        con=sqlite3.connect(common_db.db_path());con.execute("INSERT INTO Notes(note_name,group_name,content) VALUES('L','G','<C [Category: K, Sub Category: S]>ls {IP}</C>')");con.commit();con.close()
+        shown=("id","src","title","note_name","group_name","category","sub","command","tags","description","command_type","archived")
+        quick={(r["src"],r["id"]):r for r in q.list()}
+        listed={(r["src"],r["id"]):r for r in c.list()}
+        self.assertEqual(2,len(quick))
+        self.assertEqual(set(quick),set(listed))
+        for key,row in quick.items():
+            for field in shown:
+                if field in row:self.assertEqual(row[field],listed[key][field],field)
+        with mock.patch("Cores.Services.search_service._settings_path",lambda:os.path.join(self.iso.dir,"settings.json")):
+            self.assertTrue(q.set_favorites([f"{src}:{cid}" for src,cid in quick],False))
+            self.assertEqual({f"{src}:{cid}" for src,cid in listed},set(q.favorites()["favorites"]))
 if __name__=="__main__":unittest.main()

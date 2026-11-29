@@ -21,7 +21,7 @@ WIDGET_CATALOG=[
     {"id":"engagements","label":"Engagements","icon":"table","kind":"bars","default_size":"1x1","group":"Targets","description":"Targets by engagement status."},
     {"id":"notes_by_group","label":"Notes by Group","icon":"table","kind":"wheel","default_size":"1x1","group":"Notes","description":"How your notes are spread across groups."},
     {"id":"most_used_commands","label":"Most-Used Commands","icon":"commands","kind":"list","default_size":"1x1.5","group":"Commands","description":"Commands you run most, ready to run, insert or copy with the live target filled in."},
-    {"id":"favorite_snippets","label":"Quick Run Favourites","icon":"star-filled","kind":"list","default_size":"1x1.5","group":"Commands","description":"Commands you starred on Quick Run, ready to run, insert or copy."},
+    {"id":"favorite_snippets","label":"Favourite Commands","icon":"star-filled","kind":"list","default_size":"1x1.5","group":"Commands","description":"Commands you starred, ready to run, insert or copy."},
     {"id":"missing_placeholders","label":"Missing Elements","icon":"info","kind":"chips","default_size":"1x1.5","group":"Targets","description":"{KEYS} your commands use that the live target has no value for."},
     {"id":"reports","label":"Reports","icon":"report","kind":"reports","default_size":"1x1.5","group":"Reporting","description":"Reports by status, open findings by severity, the next deadline and your latest reports."},
     {"id":"recent_notes","label":"Recently Edited Notes","icon":"edit","kind":"list","default_size":"1x1","group":"Notes","description":"Notes you changed most recently."},

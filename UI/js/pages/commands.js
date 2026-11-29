@@ -1,5 +1,5 @@
-let cmdsState={rows:[],search:"",categoryFilter:"",linkFilter:"",sortKey:"",sortDir:1,history:{},page:0,pageSize:20,stamp:"",pollTimer:null,clickTimer:null}
-const CMDS_PAGE_SIZES=[10,20,50,100]
+let cmdsState={rows:[],search:"",categoryFilter:"",linkFilter:"",sortKey:"",sortDir:1,history:{},page:0,pageSize:20,stamp:"",pollTimer:null,clickTimer:null,sortMode:"",fillLive:true,favorites:[],favoritesOnly:false,favoritesSaved:false,liveMap:{},liveName:"",liveSig:""}
+let cmdsPager=null
 // Escapes quotes too: the result is also placed inside HTML attributes (title, data-*, value). The old textContent/innerHTML
 // trick left " unescaped, so a saved name like  " onmouseover="...  injected a handler with full bridge access.
 function cmdsEscapeHtml(s){
@@ -10,8 +10,10 @@ let list=rows||[]
 const q=(st.search||"").trim().toLowerCase()
 if(st.linkFilter==="linked")list=list.filter((r)=>r.src==="Commands")
 else if(st.linkFilter==="standalone")list=list.filter((r)=>r.src==="CommandsNotes")
-if(q)list=list.filter((r)=>[r.title,r.note_name,r.category,r.sub,r.tags,r.command,r.description].join(" ").toLowerCase().includes(q))
+if(q)list=list.filter((r)=>[r.title,r.note_name,r.group_name,r.category,r.sub,r.tags,r.command,r.description].join(" ").toLowerCase().includes(q))
 if(st.categoryFilter)list=list.filter((r)=>r.category===st.categoryFilter)
+if(st.favoritesOnly)list=list.filter((r)=>(st.favorites||[]).includes(snipFavKey(r)))
+if(st.sortMode)return snipSortRows(list,st.sortMode,(r)=>(st.favorites||[]).includes(snipFavKey(r)))
 const key=st.sortKey,dir=st.sortDir||1
 if(!key)return list.slice()
 return list.slice().sort((a,b)=>{
@@ -21,12 +23,6 @@ if(av<bv)return -1*dir
 if(av>bv)return 1*dir
 return 0
 })
-}
-function cmdsPageSlice(list,page,size){
-const per=Math.max(1,parseInt(size,10)||20)
-const pages=Math.max(1,Math.ceil(list.length/per))
-const p=Math.min(Math.max(0,page|0),pages-1)
-return {rows:list.slice(p*per,p*per+per),page:p,pages}
 }
 function cmdsBraceContext(text,pos){
 const left=String(text||"").slice(0,pos)
@@ -120,41 +116,142 @@ sel.innerHTML='<option value="">All Categories</option>'+cats.map((c)=>`<option 
 sel.value=cats.includes(cur)?cur:""
 cmdsState.categoryFilter=sel.value
 }
+function cmdsRowKey(row){return row.src+":"+row.id}
+function cmdsRowHtml(row){
+const linked=row.src==="Commands"
+const favorite=cmdsIsFavorite(row)
+const shown=cmdsShownCommand(row)
+return `<td class="cmds-cell-fav"><button type="button" class="cmds-fav-toggle${favorite?" active":""}" title="${favorite?"Remove Favorite":"Add Favorite"}" aria-pressed="${favorite}"><i class="icon ${favorite?"icon-star-filled":"icon-star"}"></i></button></td><td class="cmds-cell-title" title="${cmdsEscapeHtml(row.title)}">${cmdsEscapeHtml(row.title)}</td><td>${notesCmdTypeBadgeHtml(row.command_type)}</td><td>${cmdsNoiseBadgeHtml(row.noise_level)}</td><td>${cmdsEscapeHtml(row.category)}</td><td>${cmdsEscapeHtml(row.sub)}</td><td class="cmds-cell-command" title="${cmdsEscapeHtml(shown)}">${cmdsEscapeHtml(shown)}</td><td class="cmds-cell-desc" title="${cmdsEscapeHtml(row.description)}">${cmdsEscapeHtml(row.description)}</td><td><span class="cmds-badge ${linked?"cmds-badge-linked":"cmds-badge-standalone"}">${linked?"Linked":"Standalone"}</span>${archChipHtml(row)}</td><td class="cmds-cell-run"><button type="button" class="cmds-run-btn cmds-copy-btn" title="Copy Command" aria-label="Copy Command"><i class="icon icon-copy"></i></button><button type="button" class="cmds-run-btn cmds-go-btn" title="Run in Terminal" aria-label="Run in Terminal"><i class="icon icon-command-line"></i></button></td>`
+}
+function cmdsFocusRow(key){
+const tbody=document.getElementById("cmdsTableBody")
+const row=tbody&&Array.from(tbody.children).find((item)=>item.dataset.key===key)
+if(row)row.focus()
+}
+function cmdsRowKeydown(row,tr,event){
+if(event.target!==tr)return
+if(event.key==="Enter"||event.key===" "){event.preventDefault();cmdsRowAction(row,event);return}
+const step=event.key==="ArrowDown"?tr.nextElementSibling:event.key==="ArrowUp"?tr.previousElementSibling:null
+if(step){event.preventDefault();step.focus()}
+}
 function cmdsRenderRow(row){
 const tr=document.createElement("tr")
 tr.className="cmds-row"
-const tags=(row.tags||"").split(",").map((t)=>t.trim()).filter(Boolean)
-tr.innerHTML=`<td class="cmds-cell-title">${cmdsEscapeHtml(row.title)}</td><td>${notesCmdTypeBadgeHtml(row.command_type)}</td><td>${cmdsNoiseBadgeHtml(row.noise_level)}</td><td>${cmdsEscapeHtml(row.category)}</td><td>${cmdsEscapeHtml(row.sub)}</td><td class="cmds-cell-command">${cmdsEscapeHtml(row.command)}</td><td class="cmds-cell-desc" title="${cmdsEscapeHtml(row.description)}">${cmdsEscapeHtml(row.description)}</td><td><div class="cmds-cell-tags">${tags.map((t)=>`<span class="cmds-tag">${cmdsEscapeHtml(t)}</span>`).join("")}</div></td><td><span class="cmds-badge ${row.src==="Commands"?"cmds-badge-linked":"cmds-badge-standalone"}">${row.src==="Commands"?"Linked":"Standalone"}</span>${archChipHtml(row)}</td><td><button type="button" class="cmds-run-btn" title="Run in Terminal"><i class="icon icon-command-line"></i></button></td>`
-tr.querySelector(".cmds-run-btn").addEventListener("click",(e)=>{e.stopPropagation();cmdsRunInTerminal(row,undefined,e)})
-tr.querySelector(".cmds-run-btn").addEventListener("dblclick",(e)=>e.stopPropagation())
+tr.tabIndex=0
+tr.dataset.key=cmdsRowKey(row)
+tr.innerHTML=cmdsRowHtml(row)
+tr.querySelector(".cmds-fav-toggle").addEventListener("click",(e)=>{e.stopPropagation();cmdsToggleFavorite(row)})
+tr.querySelector(".cmds-copy-btn").addEventListener("click",(e)=>{e.stopPropagation();cmdsCopyCommand(row);showToast("Copied command")})
+tr.querySelector(".cmds-go-btn").addEventListener("click",(e)=>{e.stopPropagation();cmdsRunButton(row,e)})
+tr.querySelectorAll("button").forEach((button)=>button.addEventListener("dblclick",(e)=>e.stopPropagation()))
 tr.addEventListener("click",(e)=>cmdsHandleRowClick(row,e))
+tr.addEventListener("keydown",(e)=>cmdsRowKeydown(row,tr,e))
 tr.addEventListener("dblclick",(e)=>{e.preventDefault();clearTimeout(cmdsState.clickTimer);cmdsOpenForm(row)})
-tr.addEventListener("auxclick",(e)=>{if(e.button===1){e.preventDefault();cmdsRunInTerminal(row,undefined,{destination:"new"})}})
+tr.addEventListener("auxclick",(e)=>{if(e.button===1){e.preventDefault();cmdsRunRow(row,"new")}})
 tr.addEventListener("contextmenu",(e)=>{e.preventDefault();cmdsOpenContextMenu(row,e.clientX,e.clientY)})
 return tr
 }
 function cmdsRenderTable(){
 const tbody=document.getElementById("cmdsTableBody")
 if(!tbody)return
+const active=document.activeElement
+const focusedRow=active&&tbody.contains(active)?active.closest("tr"):null
 tbody.innerHTML=""
 const list=cmdsFilterSort()
-const view=cmdsPageSlice(list,cmdsState.page,cmdsState.pageSize)
+const view=LoyaPager.slice(list,cmdsState.page,cmdsState.pageSize)
 cmdsState.page=view.page
-document.getElementById("cmdsEmptyMsg").classList.toggle("hidden",list.length>0)
+const empty=document.getElementById("cmdsEmptyMsg")
+empty.classList.toggle("hidden",list.length>0)
+empty.textContent=cmdsState.favoritesOnly?"No favorite commands found. Star a command, or turn Favorites off to see them all.":"No commands found"
+cmdsSyncToolbar()
 view.rows.forEach((row)=>tbody.appendChild(cmdsRenderRow(row)))
+if(focusedRow)cmdsFocusRow(focusedRow.dataset.key)
 document.querySelectorAll(".cmds-table th[data-sort]").forEach((th)=>{
 const on=th.dataset.sort===cmdsState.sortKey
 th.classList.toggle("sorted",on)
 if(!th.dataset.label)th.dataset.label=th.textContent
 th.textContent=th.dataset.label+(on?(cmdsState.sortDir>0?" ▲":" ▼"):"")
 })
-document.getElementById("cmdsTotal").textContent="Total: "+list.length
-document.getElementById("cmdsPageLabel").textContent=(view.page+1)+" of "+view.pages
-document.getElementById("cmdsPagePrev").disabled=view.page<=0
-document.getElementById("cmdsPageNext").disabled=view.page>=view.pages-1
+if(cmdsPager)cmdsPager.update({page:view.page,pages:view.pages,label:cmdsTotalLabel(list.length,cmdsState),size:cmdsState.pageSize})
+}
+function cmdsShowPage(page){
+cmdsState.page=page
+cmdsRenderTable()
+const scroller=document.getElementById("cmdsTableScroll")
+if(scroller)scroller.scrollTop=0
+}
+function cmdsSetPageSize(size){
+if(!LoyaPager.DEFAULT_SIZES.includes(size))return
+cmdsState.pageSize=size
+bridgeCall("commands.set_page_size",[size]).catch(()=>{})
+cmdsShowPage(0)
+}
+function cmdsCopyText(text){
+if(navigator.clipboard)navigator.clipboard.writeText(text||"").catch(()=>{})
+}
+function cmdsShownCommand(row){
+return cmdsState.fillLive?snipResolveCommand(row.command,cmdsState.liveMap):row.command||""
 }
 function cmdsCopyCommand(row){
-if(navigator.clipboard)navigator.clipboard.writeText(row.command||"").catch(()=>{})
+cmdsCopyText(cmdsShownCommand(row))
+}
+function cmdsTotalLabel(count,state){
+const total=count===state.rows.length?"Total: "+count:"Total: "+count+" of "+state.rows.length
+if(!state.fillLive)return total
+return total+(state.liveName?", filled for "+state.liveName:", no live target")
+}
+function cmdsSyncToolbar(){
+;[["cmdsFillBtn",cmdsState.fillLive],["cmdsFavBtn",cmdsState.favoritesOnly]].forEach(([id,on])=>{
+const button=document.getElementById(id)
+button.classList.toggle("active",on)
+button.setAttribute("aria-pressed",String(on))
+})
+const sort=document.getElementById("cmdsSortMode")
+if(sort.value!==cmdsState.sortMode)sort.value=cmdsState.sortMode
+}
+function cmdsIsFavorite(row){return cmdsState.favorites.includes(snipFavKey(row))}
+function cmdsSaveFavorites(change){
+return bridgeCall("search.favorites").then((saved)=>{
+const next=change(saved)
+return bridgeCall("search.set_favorites",[next.favorites,next.favorites_only]).then(()=>{
+cmdsState.favorites=next.favorites
+cmdsState.favoritesSaved=next.favorites_only
+cmdsRenderTable()
+})
+}).catch((err)=>showToast(err&&err.message?err.message:"Could not save the favorites","error"))
+}
+function cmdsToggleFavorite(row){
+const key=snipFavKey(row)
+const add=!cmdsIsFavorite(row)
+return cmdsSaveFavorites((saved)=>({favorites:saved.favorites.filter((item)=>item!==key).concat(add?[key]:[]),favorites_only:saved.favorites_only}))
+}
+function cmdsSetFavoritesOnly(on){
+cmdsState.favoritesOnly=on
+cmdsShowPage(0)
+return cmdsSaveFavorites((saved)=>({favorites:saved.favorites,favorites_only:on}))
+}
+function cmdsSetFillLive(on){
+cmdsState.fillLive=on
+bridgeCall("commands.set_fill_live",[on]).catch((err)=>console.error("set_fill_live failed",err))
+cmdsRenderTable()
+}
+function cmdsApplyLive(result){
+const signature=snipLiveSig(result)
+if(signature===cmdsState.liveSig)return false
+cmdsState.liveSig=signature
+cmdsState.liveMap=(result&&result.map)||{}
+cmdsState.liveName=(result&&result.name)||""
+return true
+}
+function cmdsRefreshLive(){
+return bridgeCall("search.live_target").then((result)=>{if(cmdsApplyLive(result)&&cmdsState.fillLive)cmdsRenderTable()}).catch(()=>{})
+}
+function cmdsOpenQuickRun(){
+return cmdsRefresh().then(()=>{
+cmdsState.fillLive=true
+cmdsState.favoritesOnly=cmdsState.favoritesSaved
+cmdsShowPage(0)
+})
 }
 const NOISE_LEVEL_OPTIONS=["stealthy","normal","noisy","destructive"]
 function cmdsNoiseBadgeHtml(level){
@@ -167,7 +264,7 @@ return bridgeCall("search.live_target").then((res)=>(res&&res.map)||{}).catch(()
 function cmdsRecordRun(row,text){
 return cmdsTargetSnapshot().then((snap)=>bridgeCall("commands.record_run",[row.id,row.src,text,snap]).catch(()=>{}))
 }
-// Fill {KEY} placeholders from the live target, as Snippets does; keys without a live value stay as {KEY} for the run prompt.
+// Fill {KEY} placeholders from the live target; keys without a live value stay as {KEY} for the run prompt.
 function cmdsApplyLiveMap(text,map){
 if(typeof snipIterPlaceholders!=="function"||!map||!Object.keys(map).length)return text
 let out="",last=0
@@ -183,23 +280,33 @@ function cmdsResolveLive(text){return cmdsTargetSnapshot().then((map)=>cmdsApply
 function cmdsRunInTerminal(row,textOverride,event){
 const raw=textOverride!==undefined?textOverride:(row.command||"")
 if(!raw.trim()){showToast("Nothing to run","error");return}
-const meta={noise_level:row.noise_level,confirmMode:termState.commandRunConfirm,destination:event&&event.destination?event.destination:undefined}
+const meta={noise_level:row.noise_level,confirmMode:event&&event.confirmMode?event.confirmMode:termState.commandRunConfirm,destination:event&&event.destination?event.destination:undefined}
 ;(textOverride!==undefined?Promise.resolve(raw):cmdsResolveLive(raw)).then((text)=>termDispatchRun(text,meta).then((id)=>{
 if(id)cmdsRecordRun(row,text)
 })).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 }
+function cmdsStricterConfirm(first,second){return ["always","risky","never"].find((mode)=>mode===first||mode===second)||"risky"}
+function cmdsConfirmMode(){return cmdsStricterConfirm(termState.commandRunConfirm,termState.snippetRunConfirm)}
+function cmdsRunRow(row,destination){cmdsRunInTerminal(row,undefined,{confirmMode:cmdsConfirmMode(),destination})}
+function cmdsRunButton(row,event){
+if(event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
+const action=termResolveClickAction("run",event)
+if(action==="run"){cmdsRunRow(row);return}
+cmdsResolveLive(row.command||"").then((text)=>termPerformClickAction(action,text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode()},event))
+}
 function cmdsHandleRowClick(row,event){
-if(event&&event.altKey){cmdsCopyCommand(row);showToast("Copied raw command");return}
+if(event&&event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
 clearTimeout(cmdsState.clickTimer)
 if(event&&event.detail>1)return
 const ev={ctrlKey:event.ctrlKey,metaKey:event.metaKey,shiftKey:event.shiftKey,altKey:false,clientX:event.clientX,clientY:event.clientY}
-cmdsState.clickTimer=setTimeout(()=>{
+cmdsState.clickTimer=setTimeout(()=>{if(cmdsPageActive())cmdsRowAction(row,ev)},240)
+}
+function cmdsRowAction(row,ev){
 const action=termResolveClickAction(termState.commandClickAction,ev)
-if(action==="copy"){cmdsOpenInfoPanel(row);return}
-if(action==="run"){cmdsRunInTerminal(row,undefined,ev);return}
-const meta={noise_level:row.noise_level,confirmMode:termState.commandRunConfirm}
+if(action==="copy"){cmdsOpenCard(row);return}
+if(action==="run"){cmdsRunRow(row);return}
+const meta={noise_level:row.noise_level,confirmMode:cmdsConfirmMode()}
 cmdsResolveLive(row.command||"").then((text)=>termPerformClickAction(action,text,meta,ev))
-},240)
 }
 function cmdsOpenRelatedNote(row,x,y){
 if(row.src!=="Commands"){showToast("This command is not linked to a note.","error");return}
@@ -216,75 +323,149 @@ if(!yes)return
 bridgeCall("commands.delete",[row.id,row.src]).then(()=>cmdsRefresh()).catch((err)=>showToast(err&&err.message?err.message:"Delete failed","error"))
 })
 }
+function cmdsArchiveItem(row){
+if(row.archived&&row.src==="Commands"&&!row.own_archived)return {label:"Archived with its note",icon:"archive",disabled:true,fn:()=>{}}
+return archMenuItem("commands",{id:row.id,src:row.src,title:row.title,archived:!!row.archived},()=>cmdsRefresh())
+}
 function cmdsOpenContextMenu(row,x,y){
-const items=[{label:"Command Info",icon:"info",fn:()=>cmdsOpenInfoPanel(row)},{label:"Copy Command",icon:"copy",fn:()=>cmdsCopyCommand(row)},{label:"Run in Terminal",icon:"command-line",fn:()=>cmdsRunInTerminal(row)},{label:"Run against targets...",icon:"target",fn:()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level})}]
+const items=[{label:"Command Info",icon:"info",fn:()=>cmdsOpenCard(row)},{label:"Copy Command",icon:"copy",fn:()=>cmdsCopyCommand(row)},{label:"Copy Raw Command",icon:"copy",fn:()=>cmdsCopyText(row.command)},{label:"Copy Title",icon:"copy",fn:()=>cmdsCopyText(row.title)},{label:"Run in Terminal",icon:"command-line",fn:()=>cmdsRunRow(row)},{label:"Run against targets...",icon:"target",fn:()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level})}]
+items.push({label:cmdsIsFavorite(row)?"Remove Favorite":"Add Favorite",icon:"star",fn:()=>cmdsToggleFavorite(row)})
 if(row.src==="Commands")items.push({label:"Open Related Note",icon:"edit",fn:()=>cmdsOpenRelatedNote(row,x,y)})
 items.push({label:"Edit",icon:"edit",fn:()=>cmdsOpenForm(row)})
 items.push({sep:true})
-if(row.archived&&row.src==="Commands"&&!row.own_archived)items.push({label:"Archived with its note",icon:"archive",disabled:true,fn:()=>{}})
-else items.push(archMenuItem("commands",{id:row.id,src:row.src,title:row.title,archived:!!row.archived},()=>cmdsRefresh()))
+items.push(cmdsArchiveItem(row))
 items.push({label:"Delete",icon:"close",fn:()=>cmdsDeleteCommand(row),danger:row.src==="CommandsNotes"})
-openContextMenu(items,x,y)
+openContextMenu(items,x,Math.max(8,Math.min(y,window.innerHeight-items.length*36-24)))
 }
-function cmdsCloseInfoPanel(){
-const overlay=document.getElementById("cmdsInfoOverlay")
-if(overlay)overlay.remove()
-const panel=document.getElementById("cmdsInfoPanel")
-if(panel)panel.remove()
+function cmdsFormatTime(text){
+const stamp=Date.parse(String(text||""))
+return isNaN(stamp)?String(text||"")||"-":new Date(stamp).toLocaleString(undefined,{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})
 }
-function cmdsInfoRowHtml(label,value,id){
-return `<div class="cmds-info-row"><label>${cmdsEscapeHtml(label)}</label><div${id?` id="${id}"`:""}>${cmdsEscapeHtml(value||"-")}</div></div>`
-}
-function cmdsOpenInfoPanel(row){
-cmdsCloseInfoPanel()
-const overlay=document.createElement("div")
-overlay.id="cmdsInfoOverlay"
-overlay.className="cmds-panel-overlay"
-overlay.addEventListener("click",cmdsCloseInfoPanel)
-document.body.appendChild(overlay)
-const tags=(row.tags||"").split(",").map((t)=>t.trim()).filter(Boolean)
+function cmdsCardFields(row){
 const linked=row.src==="Commands"
-const panel=document.createElement("div")
-panel.id="cmdsInfoPanel"
-panel.className="cmds-info-panel glass-panel"
-panel.innerHTML=`<div class="cmds-info-head"><h3>${cmdsEscapeHtml(row.title)}</h3>${notesCmdTypeBadgeHtml(row.command_type)}${cmdsNoiseBadgeHtml(row.noise_level)}<button class="cmds-info-close" id="cmdsInfoCloseBtn">&times;</button></div>${cmdsInfoRowHtml("Type",linked?"Linked to Note":"Standalone")}${cmdsInfoRowHtml("Used In",linked?"...":"0 notes","cmdsInfoUsedIn")}${linked?cmdsInfoRowHtml("Related Notes","...","cmdsInfoRelated"):""}${cmdsInfoRowHtml("Group",row.group_name)}${cmdsInfoRowHtml("Category",(row.category||"")+" / "+(row.sub||""))}${row.description?cmdsInfoRowHtml("Description",row.description):""}${cmdsInfoRowHtml("Size",cmdsSizeLabel(row.command))}<div class="cmds-info-row"><label>Command</label><pre class="cmds-info-code">${cmdsEscapeHtml(row.command)}</pre></div>${tags.length?`<div class="cmds-info-row"><label>Tags</label><div class="cmds-cell-tags">${tags.map((t)=>`<span class="cmds-tag">${cmdsEscapeHtml(t)}</span>`).join("")}</div></div>`:""}<div class="cmds-info-links hidden" id="cmdsInfoLinks"></div><div class="cmds-info-runs hidden" id="cmdsInfoRuns"></div><div class="cmds-info-actions"><button id="cmdsInfoCopyBtn">Copy</button><button id="cmdsInfoRunBtn">Run</button>${linked?'<button id="cmdsInfoRelatedBtn" disabled>Open Related</button>':""}<button id="cmdsInfoEditBtn">Edit</button>${row.src==="CommandsNotes"?'<button class="danger" id="cmdsInfoDeleteBtn">Delete</button>':""}</div>`
-document.body.appendChild(panel)
-panel.querySelector("#cmdsInfoCloseBtn").addEventListener("click",cmdsCloseInfoPanel)
-panel.querySelector("#cmdsInfoCopyBtn").addEventListener("click",()=>{cmdsCopyCommand(row);showToast("Copied command")})
-panel.querySelector("#cmdsInfoRunBtn").addEventListener("click",()=>cmdsRunInTerminal(row))
-panel.querySelector("#cmdsInfoEditBtn").addEventListener("click",()=>{cmdsCloseInfoPanel();cmdsOpenForm(row)})
-const delBtn=panel.querySelector("#cmdsInfoDeleteBtn")
-if(delBtn)delBtn.addEventListener("click",()=>{cmdsCloseInfoPanel();cmdsDeleteCommand(row)})
-bridgeCall("commands.runs",[row.id,row.src]).then((runs)=>{
-if(!runs.length)return
-const wrap=document.getElementById("cmdsInfoRuns")
-if(!wrap)return
-wrap.classList.remove("hidden")
-wrap.innerHTML='<label class="cmds-info-links-title">Recently run</label>'+runs.map((r)=>`<div class="cmds-info-run-item" title="${cmdsEscapeHtml(r.text)}"><span>${cmdsEscapeHtml(r.ran_at)}</span></div>`).join("")
-}).catch(()=>{})
-if(linked){
-bridgeCall("search.related_notes",[row]).then((all)=>{
-if(document.getElementById("cmdsInfoPanel")!==panel)return
-const notes=all||[]
-const openable=notes.filter((n)=>n.note_id!=null)
-panel.querySelector("#cmdsInfoUsedIn").textContent=notes.length+" note"+(notes.length===1?"":"s")
-panel.querySelector("#cmdsInfoRelated").textContent=cmdsRelatedSummary(notes)
-const relBtn=panel.querySelector("#cmdsInfoRelatedBtn")
-relBtn.disabled=!openable.length
-relBtn.addEventListener("click",(e)=>{cmdsCloseInfoPanel();cmdsOpenRelatedNote(row,e.clientX-280,e.clientY-120)})
-if(!openable.length)return
-const wrap=panel.querySelector("#cmdsInfoLinks")
-wrap.classList.remove("hidden")
-wrap.innerHTML='<label class="cmds-info-links-title">Used in '+openable.length+" note"+(openable.length===1?"":"s")+"</label>"
-openable.forEach((r)=>{
-const btn=document.createElement("button")
-btn.className="cmds-info-link-item"
-btn.textContent=(r.note_name||"Untitled")+(r.group_name?"  |  "+r.group_name:"")
-btn.addEventListener("click",()=>{cmdsCloseInfoPanel();goToPage("notes").then(()=>notesOpen(r.note_id))})
-wrap.appendChild(btn)
-})
-}).catch((err)=>console.error("related notes failed",err))
+return [["Shell",row.command_type||"other"],["Noise",row.noise_level||"normal"],["Category",row.category],["Sub Category",row.sub],["Type",linked?"Linked to a note":"Standalone"],["Linked note",linked?row.note_name:"","cmdsCardNotes"],["Used in",linked?"...":"0 notes","cmdsCardUsedIn"],["Group",row.group_name],["Size",cmdsSizeLabel(row.command)],["Last run","...","cmdsCardLastRun"],["Created","...","cmdsCardCreated"],["Updated","...","cmdsCardUpdated"]]
 }
+function cmdsCardFieldHtml(field){
+return `<div class="cmds-card-field"><dt>${cmdsEscapeHtml(field[0])}</dt><dd${field[2]?` id="${cmdsEscapeHtml(field[2])}"`:""}>${cmdsEscapeHtml(field[1]||"-")}</dd></div>`
+}
+function cmdsCardButtonHtml(id,label,icon,title){
+return `<button type="button" class="cmds-card-btn" id="${id}"${title?` title="${cmdsEscapeHtml(title)}"`:""}><i class="icon icon-${icon}"></i><span>${cmdsEscapeHtml(label)}</span></button>`
+}
+function cmdsCardHtml(row){
+const linked=row.src==="Commands"
+const tags=cmdsSplitTags(row.tags)
+const archive=cmdsArchiveItem(row)
+const head=`<div class="cmds-card-head"><h3 id="cmdsCardTitle">${cmdsEscapeHtml(row.title)}</h3>${notesCmdTypeBadgeHtml(row.command_type)}${cmdsNoiseBadgeHtml(row.noise_level)}${archChipHtml(row)}<button type="button" class="cmds-card-close cmds-fav-toggle" id="cmdsCardFav"><i class="icon"></i></button><button type="button" class="cmds-card-close" id="cmdsCardClose" title="Close" aria-label="Close"><i class="icon icon-close"></i></button></div>`
+const command=`<section class="cmds-card-section"><div class="cmds-card-section-head"><h4>Command</h4><label class="cmds-card-fill"><input type="checkbox" id="cmdsCardFill"><span>Fill for live target</span></label></div><pre class="cmds-card-code" id="cmdsCardCode" tabindex="0"></pre><p class="cmds-card-missing hidden" id="cmdsCardMissing"></p><div class="cmds-card-buttons">${cmdsCardButtonHtml("cmdsCardCopy","Copy","copy","Copy the command as shown")}${cmdsCardButtonHtml("cmdsCardCopyRaw","Copy raw","copy","Copy the command with its placeholders")}${cmdsCardButtonHtml("cmdsCardRun","Run","command-line","Run in the terminal, filled for the live target")}${cmdsCardButtonHtml("cmdsCardInsert","Type without running","edit","Put the filled command in the terminal input")}${cmdsCardButtonHtml("cmdsCardFanout","Run against targets...","target")}</div></section>`
+const description=`<section class="cmds-card-section"><h4>Description</h4><p class="cmds-card-text">${cmdsEscapeHtml(row.description||"-")}</p></section>`
+const tagList=`<section class="cmds-card-section"><h4>Tags</h4><div class="cmds-card-tags">${tags.length?tags.map((tag)=>`<span class="cmds-tag">${cmdsEscapeHtml(tag)}</span>`).join(""):"-"}</div></section>`
+const extra='<section class="cmds-card-section hidden" id="cmdsCardLinks"></section><section class="cmds-card-section hidden" id="cmdsCardRuns"></section>'
+const foot=`<div class="cmds-card-foot">${cmdsCardButtonHtml("cmdsCardEdit","Edit","edit")}${linked?cmdsCardButtonHtml("cmdsCardRelated","Open Related Note","link"):""}${cmdsCardButtonHtml("cmdsCardArchive",archive.label,archive.icon)}<button type="button" class="cmds-card-btn danger" id="cmdsCardDelete"><i class="icon icon-trash"></i><span>Delete</span></button></div>`
+return `${head}<div class="cmds-card-body"><dl class="cmds-card-grid">${cmdsCardFields(row).map(cmdsCardFieldHtml).join("")}</dl>${command}${description}${tagList}${extra}</div>${foot}`
+}
+function cmdsCardTrapTab(card,event){
+if(event.key!=="Tab")return
+const stops=Array.from(card.querySelectorAll("button,input,[tabindex]")).filter((item)=>!item.disabled&&item.tabIndex>=0&&item.offsetParent!==null)
+if(!stops.length)return
+const first=stops[0],last=stops[stops.length-1]
+if(event.shiftKey&&(document.activeElement===first||document.activeElement===card)){event.preventDefault();last.focus()}
+else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
+}
+function cmdsOpenCard(row){
+const linked=row.src==="Commands"
+const key=cmdsRowKey(row)
+const card=document.createElement("div")
+card.id="cmdsCard"
+card.className="cmds-card glass-panel"
+card.tabIndex=-1
+card.setAttribute("role","dialog")
+card.setAttribute("aria-modal","true")
+card.setAttribute("aria-labelledby","cmdsCardTitle")
+card.innerHTML=cmdsCardHtml(row)
+const part=(id)=>card.querySelector("#"+id)
+let liveMap=cmdsState.liveMap
+const fill=part("cmdsCardFill")
+fill.checked=cmdsState.fillLive
+function showFavorite(){
+const on=cmdsIsFavorite(row)
+const button=part("cmdsCardFav")
+button.classList.toggle("active",on)
+button.title=on?"Remove Favorite":"Add Favorite"
+button.setAttribute("aria-label",button.title)
+button.setAttribute("aria-pressed",String(on))
+button.firstElementChild.className="icon "+(on?"icon-star-filled":"icon-star")
+}
+const shownText=()=>fill.checked?cmdsApplyLiveMap(row.command||"",liveMap):row.command||""
+function showCommand(){
+part("cmdsCardCode").textContent=shownText()
+const missing=Array.from(new Set(snipIterPlaceholders(row.command||"").map((span)=>span[2]).filter((name)=>!Object.prototype.hasOwnProperty.call(liveMap,name.toLowerCase()))))
+part("cmdsCardMissing").textContent=missing.length?"No value in the live target for: "+missing.map((name)=>"{"+name+"}").join(", "):""
+part("cmdsCardMissing").classList.toggle("hidden",!missing.length||!fill.checked)
+}
+const closeThen=(action)=>(event)=>{closeModal(true);action(event)}
+part("cmdsCardClose").addEventListener("click",()=>closeModal())
+part("cmdsCardFav").addEventListener("click",()=>cmdsToggleFavorite(row).then(showFavorite))
+part("cmdsCardCopyRaw").addEventListener("click",()=>{cmdsCopyText(row.command);showToast("Copied raw command")})
+fill.addEventListener("change",showCommand)
+part("cmdsCardCopy").addEventListener("click",()=>{cmdsCopyText(shownText());showToast("Copied command")})
+part("cmdsCardRun").addEventListener("click",()=>cmdsRunRow(row))
+part("cmdsCardInsert").addEventListener("click",()=>cmdsResolveLive(row.command||"").then((text)=>termPerformClickAction("insert",text)))
+part("cmdsCardFanout").addEventListener("click",()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level}))
+part("cmdsCardEdit").addEventListener("click",closeThen(()=>cmdsOpenForm(row)))
+part("cmdsCardDelete").addEventListener("click",closeThen(()=>cmdsDeleteCommand(row)))
+const archive=cmdsArchiveItem(row)
+part("cmdsCardArchive").disabled=!!archive.disabled
+part("cmdsCardArchive").addEventListener("click",closeThen(archive.fn))
+card.addEventListener("keydown",(event)=>cmdsCardTrapTab(card,event))
+openModal(card,{onBeforeClose:()=>{setTimeout(()=>cmdsFocusRow(key),0);return true}})
+showCommand()
+showFavorite()
+card.focus()
+const current=(apply)=>(result)=>{if(document.getElementById("cmdsCard")===card)apply(result)}
+cmdsTargetSnapshot().then(current((map)=>{liveMap=map;showCommand()}))
+bridgeCall("commands.details",[row.id,row.src]).then(current((details)=>{
+part("cmdsCardCreated").textContent=cmdsFormatTime(details.created_at)
+part("cmdsCardUpdated").textContent=cmdsFormatTime(details.updated_at)
+})).catch((err)=>console.error("command details failed",err))
+bridgeCall("commands.runs",[row.id,row.src]).then(current((runs)=>{
+part("cmdsCardLastRun").textContent=runs.length?cmdsFormatTime(runs[0].ran_at):"Never"
+if(!runs.length)return
+const wrap=part("cmdsCardRuns")
+wrap.classList.remove("hidden")
+wrap.innerHTML="<h4>Recently run</h4>"+runs.map((run)=>`<div class="cmds-card-run" title="${cmdsEscapeHtml(run.text)}"><span>${cmdsEscapeHtml(cmdsFormatTime(run.ran_at))}</span><code>${cmdsEscapeHtml(run.text)}</code></div>`).join("")
+})).catch((err)=>console.error("command runs failed",err))
+if(!linked)return
+const related=part("cmdsCardRelated")
+related.disabled=true
+related.addEventListener("click",closeThen((event)=>cmdsOpenRelatedNote(row,event.clientX-280,event.clientY-120)))
+bridgeCall("search.related_notes",[row]).then(current((all)=>{
+const notes=all||[]
+const openable=notes.filter((note)=>note.note_id!=null)
+part("cmdsCardUsedIn").textContent=notes.length+" note"+(notes.length===1?"":"s")
+if(notes.length)part("cmdsCardNotes").textContent=cmdsRelatedSummary(notes)
+related.disabled=!openable.length
+if(!openable.length)return
+const wrap=part("cmdsCardLinks")
+wrap.classList.remove("hidden")
+wrap.innerHTML=`<h4>Used in ${openable.length} note${openable.length===1?"":"s"}</h4>`
+openable.forEach((note)=>{
+const button=document.createElement("button")
+button.type="button"
+button.className="cmds-card-link"
+button.textContent=(note.note_name||"Untitled")+(note.group_name?"  |  "+note.group_name:"")
+button.addEventListener("click",closeThen(()=>goToPage("notes").then(()=>notesOpen(note.note_id))))
+wrap.appendChild(button)
+})
+})).catch((err)=>console.error("related notes failed",err))
+}
+function cmdsOpenCommand(id,src){
+const find=()=>(cmdsState.rows||[]).find((row)=>String(row.id)===String(id)&&row.src===src)
+const ready=find()?Promise.resolve():cmdsRefresh()
+return ready.then(()=>{
+const row=find()
+if(row)cmdsOpenCard(row)
+else showToast("That command no longer exists","error")
+})
 }
 function cmdsClosePopover(){
 closeModal(true)
@@ -544,10 +725,12 @@ document.getElementById("cmdsCategoryHistory").innerHTML=(h.categories||[]).map(
 document.getElementById("cmdsSubHistory").innerHTML=(h.subcategories||[]).map((n)=>`<option value="${cmdsEscapeHtml(n)}">`).join("")
 }
 function cmdsRefresh(){
-return bridgeCall("commands.stamp").catch(()=>"").then((stamp)=>Promise.all([bridgeCall("commands.list",[archSyncToggle("commands")]),bridgeCall("commands.history")]).then((results)=>{
+return bridgeCall("commands.stamp").catch(()=>"").then((stamp)=>Promise.all([bridgeCall("commands.list",[archSyncToggle("commands")]),bridgeCall("commands.history"),bridgeCall("search.favorites").catch(()=>null),bridgeCall("search.live_target").catch(()=>null)]).then((results)=>{
 cmdsState.stamp=stamp||""
 cmdsState.rows=results[0]
 cmdsState.history=results[1]
+if(results[2]){cmdsState.favorites=results[2].favorites;cmdsState.favoritesSaved=results[2].favorites_only}
+if(results[3])cmdsApplyLive(results[3])
 cmdsRenderCategoryFilter()
 cmdsRenderTable()
 cmdsPopulateHistoryLists()
@@ -558,7 +741,9 @@ const p=document.querySelector('.page[data-page="commands"]')
 return !!(p&&p.classList.contains("active"))&&!document.hidden
 }
 function cmdsPollStamp(){
-if(!cmdsPageActive()||!cmdsState.stamp)return
+if(!cmdsPageActive())return
+if(cmdsState.fillLive)cmdsRefreshLive()
+if(!cmdsState.stamp)return
 bridgeCall("commands.stamp").then((st)=>{if(st&&st!==cmdsState.stamp)cmdsRefresh()}).catch(()=>{})
 }
 function cmdsWireTableHeader(){
@@ -567,6 +752,7 @@ th.addEventListener("click",()=>{
 const key=th.dataset.sort
 if(cmdsState.sortKey===key)cmdsState.sortDir*=-1
 else{cmdsState.sortKey=key;cmdsState.sortDir=1}
+cmdsState.sortMode=""
 cmdsState.page=0
 cmdsRenderTable()
 })
@@ -578,18 +764,20 @@ document.querySelector('.page[data-page="commands"]').innerHTML=html
 document.getElementById("cmdsSearchInput").addEventListener("input",(e)=>{cmdsState.search=e.target.value;cmdsState.page=0;cmdsRenderTable()})
 document.getElementById("cmdsCategoryFilter").addEventListener("change",(e)=>{cmdsState.categoryFilter=e.target.value;cmdsState.page=0;cmdsRenderTable()})
 document.getElementById("cmdsLinkFilter").addEventListener("change",(e)=>{cmdsState.linkFilter=e.target.value;cmdsState.page=0;cmdsRenderTable()})
-const sizeSel=document.getElementById("cmdsPageSize")
-sizeSel.value=String(cmdsState.pageSize)
+document.getElementById("cmdsSortMode").addEventListener("change",(e)=>{cmdsState.sortMode=e.target.value;cmdsState.sortKey="";cmdsShowPage(0)})
+document.getElementById("cmdsFillBtn").addEventListener("click",()=>cmdsSetFillLive(!cmdsState.fillLive))
+document.getElementById("cmdsFavBtn").addEventListener("click",()=>cmdsSetFavoritesOnly(!cmdsState.favoritesOnly))
+bridgeCall("commands.get_fill_live").then((on)=>{if(on!==cmdsState.fillLive){cmdsState.fillLive=!!on;cmdsRenderTable()}}).catch(()=>{})
+cmdsPager=LoyaPager.create(document.getElementById("cmdsPager"),{size:cmdsState.pageSize,onPage:cmdsShowPage,onSize:cmdsSetPageSize})
 // Saved through the bridge: WebKitGTK runs in private mode, where localStorage does not exist.
-bridgeCall("commands.get_page_size").then((ps)=>{ps=parseInt(ps,10);if(CMDS_PAGE_SIZES.includes(ps)&&ps!==cmdsState.pageSize){cmdsState.pageSize=ps;sizeSel.value=String(ps);cmdsState.page=0;cmdsRenderTable()}}).catch(()=>{})
-sizeSel.addEventListener("change",()=>{cmdsState.pageSize=parseInt(sizeSel.value,10)||20;cmdsState.page=0;bridgeCall("commands.set_page_size",[cmdsState.pageSize]).catch(()=>{});cmdsRenderTable()})
-document.getElementById("cmdsPagePrev").addEventListener("click",()=>{cmdsState.page--;cmdsRenderTable()})
-document.getElementById("cmdsPageNext").addEventListener("click",()=>{cmdsState.page++;cmdsRenderTable()})
+bridgeCall("commands.get_page_size").then((saved)=>{const size=parseInt(saved,10);if(LoyaPager.DEFAULT_SIZES.includes(size)&&size!==cmdsState.pageSize){cmdsState.pageSize=size;cmdsShowPage(0)}}).catch(()=>{})
 document.addEventListener("loya:page-shown",(e)=>{if(e.detail&&e.detail.page==="commands"&&!e.detail.first)cmdsRefresh().catch((err)=>console.error("commands refresh failed",err))})
+document.addEventListener("loya:live-target-changed",()=>{if(cmdsPageActive())cmdsRefreshLive()})
+document.addEventListener("loya:ai-data-changed",(e)=>{if(e.detail&&e.detail.kind==="quickrun"&&cmdsPageActive())cmdsRefresh().catch((err)=>console.error("commands refresh failed",err))})
 // A key rename or merge in Targets rewrites {KEY}s inside saved commands, so reload the table.
 document.addEventListener("loya:target-keys-changed",()=>{cmdsRefresh().catch((err)=>console.error("commands refresh failed",err))})
 if(cmdsState.pollTimer)clearInterval(cmdsState.pollTimer)
-cmdsState.pollTimer=setInterval(cmdsPollStamp,3000)
+cmdsState.pollTimer=setInterval(cmdsPollStamp,2500)
 document.getElementById("cmdsNewBtn").addEventListener("click",()=>cmdsOpenForm(null))
 archWireToggle(document.getElementById("cmdsArchToggle"),"commands",()=>{cmdsState.page=0;cmdsRefresh()})
 cmdsWireTableHeader()

@@ -220,10 +220,8 @@
 <div id="setTermShellsRoot"></div>
 <div class="set-box glass-panel">
 <div class="set-box-title">Running Commands</div>
-<p class="set-info">Controls what happens when you click a row on the Snippets and Commands pages, and how much confirmation a run needs before it reaches a shell.</p>
-<div class="set-row"><span>Clicking a Quick Run command</span><select id="setSnipClickAction" class="set-select"><option value="copy">Copies the command</option><option value="run">Runs it in the terminal</option><option value="insert">Types it without running</option><option value="ask">Asks every time</option></select></div>
-<div class="set-row"><span>Clicking a command</span><select id="setCmdClickAction" class="set-select"><option value="copy">Copies the command</option><option value="run">Runs it in the terminal</option><option value="insert">Types it without running</option><option value="ask">Asks every time</option></select></div>
-<div class="set-row"><span>Confirm Quick Run runs</span><select id="setSnipRunConfirm" class="set-select"><option value="always">Always</option><option value="risky">Only risky commands</option><option value="never">Never</option></select></div>
+<p class="set-info">Controls what happens when you click a row on the Commands page, and how much confirmation a run needs before it reaches a shell.</p>
+<div class="set-row"><span>Clicking a command</span><select id="setCmdClickAction" class="set-select"><option value="copy">Opens the command</option><option value="run">Runs it in the terminal</option><option value="insert">Types it without running</option><option value="ask">Asks every time</option></select></div>
 <div class="set-row"><span>Confirm command runs</span><select id="setCmdRunConfirm" class="set-select"><option value="always">Always</option><option value="risky">Only risky commands</option><option value="never">Never</option></select></div>
 <div class="set-row"><span>Send runs to</span><select id="setRunDestination" class="set-select"><option value="active">The active session</option><option value="new">A new session each time</option><option value="pick">Ask which session</option></select></div>
 <div class="set-row"><label class="set-check"><input type="checkbox" id="setTermPasteConfirm"><span>Confirm before pasting multiple lines into the terminal</span></label></div>
