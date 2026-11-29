@@ -4,8 +4,10 @@ from Cores.Services import ai_service as _ai_svc
 from Cores.Services import semantic_search_service as _semantic_svc
 from Cores.Services import ai_element_rules as _element_rules
 from Cores.Services import ai_data_framing as _framing
+from Cores.Services import ai_workspace_rules as _workspace_rules
+from Cores.Services import ai_placement as _placement
 from Cores.Bridge import mcp_server as _mcp_server
-MAX_TOOL_ITERS=5
+MAX_TOOL_ITERS=16
 ANTHROPIC_MAX_TOKENS=16000
 BASE_SYSTEM_PROMPT=("You are the AI assistant embedded in LOYA NG, a penetration-testing notes and command manager. You act through the provided tools - use them rather than only describing what you would do.\n\n"
     +_framing.DATA_RULE+"\n\n"
@@ -13,7 +15,8 @@ BASE_SYSTEM_PROMPT=("You are the AI assistant embedded in LOYA NG, a penetration
     "- notes_create/notes_update REPLACE the note's entire content. If the user asks you to ADD or APPEND something to a note that already exists, use notes_append instead - never call notes_update with content you don't already have, since it would erase everything else in the note.\n"
     "- To include a runnable command block inside note content, first call notes_command_block_html with the command's details, then paste its returned HTML snippet directly into the content you send to notes_create/notes_update/notes_append. Never hand-write command block markup yourself - it uses an internal encoded format and will not work otherwise.\n"
     "- tags fields are always a comma-separated string, e.g. \"recon, web\".\n\n"
-    "If you are unsure of the exact expected format for notes, commands, or targets data, call ai_prompt_template with the relevant kind before writing.\n\n"
+    "ai_prompt_template gives the file format for importing notes, commands or targets by hand. It is not the format of the tools: notes_create takes HTML or plain Markdown, and command blocks come from notes_command_block_html.\n\n"
+    +_workspace_rules.all_rules_text()+"\n\n"
     +_element_rules.element_rule_text()+"\n")
 def base_system_prompt():
     return BASE_SYSTEM_PROMPT+"- The element names that already exist are in this data section:\n"+_framing.data_section("element names",_element_rules.existing_elements_text(_element_rules.current_element_names()))+"\n"
@@ -291,6 +294,7 @@ def send_message(provider_kind,history,text,on_delta=None,on_status=None,user_me
     cfg=providers.get(provider_kind)
     if provider_kind=="mcp":raise ValueError("An MCP server only provides tools, it cannot answer chat messages. Enable API, Ollama or LM Studio in Settings and pick it in the AI panel.")
     if not cfg or not cfg["enabled"]:raise ValueError("That AI provider is not enabled. Turn it on in Settings > Extensions > AI.")
+    _placement.start_batch()
     system_context=system_context_for(text)
     if provider_kind=="ollama":
         base_url=f"http://{cfg['host']}:{cfg['port']}"

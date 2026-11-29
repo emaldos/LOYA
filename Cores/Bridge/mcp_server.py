@@ -8,6 +8,9 @@ from Cores.Services import reports_service as _reports_svc
 from Cores.Services import report_ai as _report_ai_svc
 from Cores.Services import ai_element_rules as _element_rules
 from Cores.Services import ai_data_framing as _framing
+from Cores.Services import ai_workspace_rules as _workspace_rules
+from Cores.Services import ai_placement as _placement
+from Cores.Services import ai_note_links as _note_links
 def _lock_check():
     if _api._common_db.db_locked():raise ValueError("LOYA NG is locked. Unlock the app before using its tools.")
 def _check(name,args=None,defer_ask=False,force_ask=False):
@@ -35,10 +38,11 @@ def _restore_root_logging(handlers,level):
     root.setLevel(level)
 def build_server():
     root_handlers=list(logging.getLogger().handlers);root_level=logging.getLogger().level
-    server=MCPServer("LOYA NG",log_level=SDK_LOG_LEVEL,instructions="Tools for creating and managing notes, commands, targets and penetration-test reports (reports, their sections and findings, the Findings Library and captured evidence) in LOYA NG. Terminal tools may also be available; they are off unless the operator has granted them, and terminal_run only queues a command for human approval rather than executing it.\n\n"+_framing.DATA_RULE+"\n\n"+_element_rules.element_rule_text())
+    server=MCPServer("LOYA NG",log_level=SDK_LOG_LEVEL,instructions="Tools for LOYA NG, a penetration tester's workspace: notes and index notes, commands, targets, scan import, loot, reports with findings and evidence, CVE data, Action Chains and the archive. Call app_context first when a request says this note, this report or the target. Terminal tools may also be available; they are off unless the operator has granted them, and terminal_run only queues a command for human approval rather than executing it. An AI Roles denial is final: do not look for another tool that does the same, name the permission to the operator.\n\n"+_framing.DATA_RULE+"\n\n"+_element_rules.element_rule_text()+"\n\n"+_workspace_rules.all_rules_text())
     _restore_root_logging(root_handlers,root_level)
     notes_api=_api.NotesAPI()
     commands_api=_api.CommandsAPI()
+    from Cores.Bridge import mcp_note_tools as _note_tools
     targets_api=_api.TargetsAPI()
     @server.tool(description="List all notes with id, name, group, tags, and a content preview. Archived notes are left out unless include_archived is true.")
     def notes_list(include_archived: bool=False) -> list:
@@ -49,27 +53,41 @@ def build_server():
         _check("notes_get",locals())
         note=notes_api.get(note_id)
         if note.get("archived"):raise ValueError("That note is archived. The operator can unarchive it in LOYA.")
-        return note
-    @server.tool(description="Create a new note. content is HTML. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). To include a runnable command block in content, call notes_command_block_html first and paste its returned snippet in - do not hand-write command block HTML. The result has elements: the elements the commands use, the new ones this save registered, and any hard-coded value to replace. "+_element_rules.ELEMENT_RULE_SHORT)
-    def notes_create(name: str,content: str,group: str="",tags: str|list="") -> dict:
+        return _note_tools.masked_note(note)
+    @server.tool(description="Create a new note. content is HTML or Markdown (content_format auto, html or markdown; auto takes text without any HTML tag but with Markdown headings, lists, quotes or fences as Markdown). category and sub_category say where it goes (sub_category is optional; group=\"Category/Sub category\" does the same in one string); a category that already exists under the same meaning is reused. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). To include a runnable command block in content, call notes_command_block_html first and paste its returned snippet in - do not hand-write command block HTML. The result has elements: the elements the commands use, the new ones this save registered, and any hard-coded value to replace; placement: where the note went; and links: what the [[...]] links point to. For an index of notes use notes_index_create. "+_workspace_rules.ORGANIZE_SHORT+" "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
+    def notes_create(name: str,content: str,group: str="",tags: str|list="",category: str="",sub_category: str="",content_format: str="auto") -> dict:
         _check("notes_create",locals())
         keys_before=_element_keys()
-        return _with_elements(notes_api.save(None,name,group,content,[],_norm_tags(tags)),_element_rules.commands_in_note_html(content),keys_before)
-    @server.tool(description="REPLACE an existing note's entire name/content/group/tags with the values given - anything not repeated here is lost. To add new material to a note without erasing what's already there, use notes_append instead. tags is a comma-separated string (a list of strings is also accepted). The result has elements, as for notes_create. "+_element_rules.ELEMENT_RULE_SHORT)
-    def notes_update(note_id: int,name: str,content: str,group: str="",tags: str|list="") -> dict:
+        placement=_note_tools.place_note(group,category,sub_category)
+        resolver=_note_tools.new_resolver()
+        content=resolver.resolve(_note_links.note_html(content,content_format))
+        saved=notes_api.save(None,name,placement["group"],content,[],_norm_tags(tags))
+        result=dict(saved,placement=_placement.record("note",int(saved["id"]),name,placement))
+        return _with_elements(_note_tools.with_links(result,resolver,saved["id"],name),_element_rules.commands_in_note_html(content),keys_before)
+    @server.tool(description="REPLACE an existing note's entire name/content/group/tags with the values given - anything not repeated here is lost. To add new material to a note without erasing what's already there, use notes_append instead. Start from content_html of notes_get: its link buttons, index lists and command blocks can be sent back unchanged. group (or category and sub_category) is where the note stays, so repeat its group_name. tags is a comma-separated string (a list of strings is also accepted). The result has elements, placement and links, as for notes_create. "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
+    def notes_update(note_id: int,name: str,content: str,group: str="",tags: str|list="",category: str="",sub_category: str="",content_format: str="auto") -> dict:
         _check("notes_update",locals())
-        notes_api.get(note_id)
+        note=notes_api.get(note_id)
         keys_before=_element_keys()
-        return _with_elements(notes_api.save(note_id,name,group,content,[],_norm_tags(tags)),_element_rules.commands_in_note_html(content),keys_before)
-    @server.tool(description="Append new HTML content to the END of an existing note, keeping everything already in it (including any command blocks). Use this whenever the user asks to add/append something to a note they already have - do NOT use notes_update for that, it would erase the existing content. The result has elements, as for notes_create. "+_element_rules.ELEMENT_RULE_SHORT)
-    def notes_append(note_id: int,content: str) -> dict:
+        placement=_note_tools.place_note(group,category,sub_category)
+        resolver=_note_tools.new_resolver()
+        content,kept=_note_links.restore_rendered(_note_links.note_html(content,content_format),_note_tools.stored_note(note["id"]))
+        content=_note_links.put_back(resolver.resolve(content),kept)
+        saved=notes_api.save(note_id,name,placement["group"],content,[],_norm_tags(tags))
+        result=dict(saved,placement=_placement.moved("note",int(saved["id"]),placement))
+        return _with_elements(_note_tools.with_links(result,resolver,saved["id"],name),_element_rules.commands_in_note_html(content),keys_before)
+    @server.tool(description="Append new HTML content to the END of an existing note, keeping everything already in it (including any command blocks). Use this whenever the user asks to add/append something to a note they already have - do NOT use notes_update for that, it would erase the existing content. The result has elements and links, as for notes_create. "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
+    def notes_append(note_id: int,content: str,content_format: str="auto") -> dict:
         _check("notes_append",locals())
         keys_before=_element_keys()
-        return _with_elements(notes_api.append(note_id,content),_element_rules.commands_in_note_html(content),keys_before)
-    @server.tool(description="Get the exact HTML snippet for one runnable command block, to embed directly inside the content string passed to notes_create/notes_update/notes_append. Call this once per command you want to include - never hand-write the command block markup yourself, it has an internal encoded format that must be generated by this tool. Call parameter_list before writing the first command. "+_element_rules.ELEMENT_RULE_SHORT)
+        resolver=_note_tools.new_resolver()
+        content=resolver.resolve(_note_links.note_html(content,content_format))
+        return _with_elements(_note_tools.with_links(notes_api.append(note_id,content),resolver),_element_rules.commands_in_note_html(content),keys_before)
+    @server.tool(description="Get the exact HTML snippet for one runnable command block, to embed directly inside the content string passed to notes_create/notes_update/notes_append. Call this once per command you want to include - never hand-write the command block markup yourself, it has an internal encoded format that must be generated by this tool. Use one category for every block and note of the same subject, and sub_category for the part; an existing command category that means the same is reused. A block takes at most 5 tags. Call parameter_list before writing the first command. "+_element_rules.ELEMENT_RULE_SHORT)
     def notes_command_block_html(command: str,cmd_note_title: str="",category: str="",sub_category: str="",tags: str|list="",description: str="") -> str:
         _check("notes_command_block_html",locals())
-        return notes_api.command_block_html(cmd_note_title,category,sub_category,command,_norm_tags(tags),description)
+        place=_note_tools.place_command(category,sub_category)
+        return notes_api.command_block_html(cmd_note_title,place["category"],place["sub_category"],command,_note_tools.block_tags(_norm_tags(tags)),description)
     @server.tool(description="Delete a note (moves it to the Recycle Bin).")
     def notes_delete(note_id: int) -> bool:
         _check("notes_delete",locals())
@@ -78,16 +96,20 @@ def build_server():
     def commands_list(include_archived: bool=False) -> list:
         _check("commands_list",locals())
         return commands_api.list(include_archived)
-    @server.tool(description="Create a new standalone command entry. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). Call parameter_list first. The result has elements: the elements the command uses, the new ones this save registered, and any hard-coded value to replace. "+_element_rules.ELEMENT_RULE_SHORT)
+    @server.tool(description="Create a new standalone command entry. category and sub_category are required; a category that already exists under the same meaning is reused. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). Call parameter_list first. The result has elements: the elements the command uses, the new ones this save registered, and any hard-coded value to replace; and placement: the category and sub category it went to. "+_workspace_rules.ORGANIZE_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
     def commands_create(note_name: str,category: str,sub_category: str,command: str,tags: str|list="",description: str="") -> dict:
         _check("commands_create",locals())
         keys_before=_element_keys()
-        return _with_elements(commands_api.create(note_name,category,sub_category,command,_norm_tags(tags),description),[command],keys_before)
-    @server.tool(description="Update an existing standalone command entry by id. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). The result has elements, as for commands_create. "+_element_rules.ELEMENT_RULE_SHORT)
+        placement=_note_tools.place_command(category,sub_category)
+        saved=commands_api.create(note_name,placement["category"],placement["sub_category"],command,_norm_tags(tags),description)
+        return _with_elements(dict(saved,placement=_placement.record("command",int(saved["id"]),note_name,placement)),[command],keys_before)
+    @server.tool(description="Update an existing standalone command entry by id. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). The result has elements and placement, as for commands_create. "+_element_rules.ELEMENT_RULE_SHORT)
     def commands_update(cmd_id: int,note_name: str,category: str,sub_category: str,command: str,tags: str|list="",description: str="") -> dict:
         _check("commands_update",locals())
         keys_before=_element_keys()
-        return _with_elements(commands_api.update(cmd_id,note_name,category,sub_category,command,_norm_tags(tags),description),[command],keys_before)
+        placement=_note_tools.place_command(category,sub_category)
+        saved=commands_api.update(cmd_id,note_name,placement["category"],placement["sub_category"],command,_norm_tags(tags),description)
+        return _with_elements(dict(saved,placement=_placement.moved("command",int(saved["id"]),placement)),[command],keys_before)
     @server.tool(description="Delete a standalone command entry by id.")
     def commands_delete(cmd_id: int) -> bool:
         _check("commands_delete",locals())
@@ -375,8 +397,8 @@ def build_server():
     def findings_list(report_id: int) -> list:
         _check("findings_list",locals())
         return _reports_svc.get_report(report_id)["findings"]
-    @server.tool(description="Add a finding to a report and return it. severity is critical, high, medium, low or info; leave it empty to take it from the CVSS score. cvss_vector is a CVSS 3.1 base vector such as CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H - the app computes the score from it. description, impact, steps (steps to reproduce) and remediation are HTML, sanitised to the report's rich-text subset. status is open, retest, fixed or accepted. cwe looks like CWE-79 and owasp like A03:2021 Injection. likelihood is low, medium or high. affected is a list of asset names or of {\"name\":\"web01\",\"value\":\"10.0.0.5\"} objects. tags is a comma-separated string (a list of strings is also accepted). Only report what the operator's notes and evidence support - do not invent findings.")
-    def findings_add(report_id: int,title: str,severity: str="",cvss_vector: str="",description: str="",impact: str="",steps: str="",remediation: str="",status: str="open",cwe: str="",owasp: str="",likelihood: str="",references: list|None=None,affected: list|None=None,tags: str|list="") -> dict:
+    @server.tool(description="Add a finding to a report and return it. severity is critical, high, medium, low or info; leave it empty to take it from the CVSS score. cvss_vector is a CVSS 3.1 base vector such as CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H or a CVSS 4.0 vector such as CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N - the app computes the score from it. attack is a list of ATT&CK technique ids, e.g. [\"T1110.003\"]. description, impact, steps (steps to reproduce) and remediation are HTML, sanitised to the report's rich-text subset. status is open, retest, fixed or accepted. cwe looks like CWE-79 and owasp like A03:2021 Injection. likelihood is low, medium or high. affected is a list of asset names or of {\"name\":\"web01\",\"value\":\"10.0.0.5\"} objects. tags is a comma-separated string (a list of strings is also accepted). Only report what the operator's notes and evidence support - do not invent findings.")
+    def findings_add(report_id: int,title: str,severity: str="",cvss_vector: str="",description: str="",impact: str="",steps: str="",remediation: str="",status: str="open",cwe: str="",owasp: str="",likelihood: str="",references: list|None=None,affected: list|None=None,tags: str|list="",attack: list|None=None) -> dict:
         _check("findings_add",locals())
         fields={"title":title,"description":description,"impact":impact,"steps":steps,"remediation":remediation,"cwe":cwe,"owasp":owasp,"likelihood":likelihood,"source":{"kind":"ai","ref":""}}
         if severity:fields["severity"]=severity
@@ -384,9 +406,10 @@ def build_server():
         if status:fields["status"]=status
         if references:fields["references"]=references
         if affected:fields["affected"]=affected
+        if attack:fields["attack"]=attack
         if tags:fields["tags"]=tags
         return _reports_svc.add_finding(report_id,fields)
-    @server.tool(description="Change fields of one finding by id and return the finding. fields is a merge patch: only the keys you send change. Keys: title, severity, cvss_vector (the score is recomputed), status, cwe, owasp, likelihood, references (list), affected (list), tags, retest_notes, and the HTML fields description, impact, steps and remediation - each of those is replaced as a whole and sanitised to the report's rich-text subset.")
+    @server.tool(description="Change fields of one finding by id and return the finding. fields is a merge patch: only the keys you send change. Keys: title, severity, cvss_vector (the score is recomputed), status, cwe, owasp, likelihood, references (list), affected (list), attack (list of ATT&CK technique ids), tags, retest_notes, and the HTML fields description, impact, steps and remediation - each of those is replaced as a whole and sanitised to the report's rich-text subset.")
     def findings_update(finding_id: int,fields: dict) -> dict:
         _check("findings_update",locals())
         if not isinstance(fields,dict) or not fields:raise ValueError("Nothing to change: pass at least one field.")
@@ -429,6 +452,7 @@ def build_server():
     # Chain diagram building blocks: the node catalog, validate without saving, node-by-node edits, a run's node output: Cores/Bridge/mcp_flow_tools.py.
     from Cores.Bridge import mcp_flow_tools as _flow_tools
     _flow_tools.register(server,_check)
+    _note_tools.register(server,_check)
     from Cores.Bridge import mcp_archive_tools as _archive_tools
     _archive_tools.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.

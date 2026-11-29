@@ -1,5 +1,6 @@
 import json,zipfile,os
 from Cores.Services import ai_element_rules as _element_rules
+from Cores.Services import ai_workspace_rules as _workspace_rules
 def _json_template(obj):return json.dumps(obj,ensure_ascii=False,indent=2)+"\n"
 def _ai_template_root():
     return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","AI Template"))
@@ -36,7 +37,13 @@ def _command_tags(dbp):
                         seen[k]=True;out.append(tag)
     except Exception:pass
     return out
-def _ai_knowledge_block():
+def _note_group_names():
+    try:
+        from Cores.Services import ai_placement as _placement
+        from Cores.Services import ai_service as _ai_svc
+        return _placement.note_groups() if _ai_svc.tool_allowed("notes_list") else []
+    except Exception:return []
+def _ai_knowledge_block(kind="notes"):
     cats,submap=[],{}
     tags=[]
     keys=[]
@@ -62,6 +69,10 @@ def _ai_knowledge_block():
         lines.append("Existing categories (with sub categories): "+"; ".join(cat_lines)+".")
     if tags:
         lines.append("Existing tags: "+", ".join(tags)+".")
+    groups=_note_group_names() if kind=="notes" else []
+    if groups:lines.append("Existing note groups (Category/Sub Category): "+"; ".join(groups)+".")
+    lines.append(_workspace_rules.ORGANIZE_TEMPLATE)
+    if kind=="notes":lines.append(_workspace_rules.LINK_TEMPLATE)
     lines.append(_element_rules.element_rule_for_template(keys))
     return " ".join(lines)
 def _inject_knowledge(text,knowledge):
@@ -124,7 +135,9 @@ def ai_notes_template():
 Rewrite the user's note into LOYA Note structured markdown.
 Return only the import content from section 2.
 Use one H1 line for the note name.
-Use an optional Group line directly after the H1.
+Use a Group line directly after the H1. Group: Category/Sub Category puts the note in a sub category.
+When there are several notes, put them all under one category, with sub categories below it.
+Link to another note with [[Note name]] or [[Note name|text to show]]. An index note is a list of such links.
 Keep commands inside LOYA command blocks exactly.
 Available note features: Note Name, Group, normal text, command block, bold, italic, underline, font size, text color, reference color, left or center alignment, bullet list, numbered list, and table.
 Markdown can represent bold, italic, lists, tables, headings, and links.
@@ -132,11 +145,12 @@ For LOYA command blocks, use this exact wrapper:
 <C [Command Note Tittle: ..., Category: ..., Sub Category: ..., Tags: ..., Description: ...] >
 command text here
 </C>
+A command block takes at most 5 tags.
 
 ## 2. Exact Import Format
 ```markdown
 # Example Note
-Group: Examples
+Group: Examples/Basics
 
 This is normal note text.
 
@@ -165,6 +179,7 @@ Rewrite the user's command list into LOYA Commands Notes markdown.
 Return only the import content from section 2.
 Each command must be under a level 2 heading.
 Use Category, Sub Category, Tags, and Description metadata when available.
+When there are several commands on one subject, give them all the same Category and sort them with Sub Category.
 Put the command body inside one fenced code block.
 Do not add explanations outside the format.
 
@@ -258,7 +273,7 @@ def ai_template_text(kind):
         fn=_AI_TEMPLATES.get(kind)
         text=fn() if fn else ""
     if text and kind in ("notes","commands"):
-        text=_inject_knowledge(text,_ai_knowledge_block())
+        text=_inject_knowledge(text,_ai_knowledge_block(kind))
     return text
 def write_human_bundle(out_path):
     entries=[

@@ -9,6 +9,8 @@ How the tools are gated:
 Where the tools live:
 - The core tools are in `Cores/Bridge/mcp_server.py`.
 - The app-wide tools, resources and prompts are in `Cores/Bridge/mcp_app_tools.py`.
+- The index note tools, the placement of new notes and the link report are in `Cores/Bridge/mcp_note_tools.py`, on top of `Cores/Services/ai_note_links.py` (links) and `Cores/Services/ai_placement.py` (one category per request). `tests/test_ai_note_links.py` and `tests/test_ai_placement.py` check them.
+- The rules an AI reads about categories, links and what LOYA holds are in `Cores/Services/ai_workspace_rules.py`. The MCP instructions, tool descriptions, in-app prompt, skills and templates all take them from there.
 - The chain Run History and chain/run bundle tools are in `Cores/Bridge/mcp_chain_history_tools.py`. `tests/test_mcp_chain_history.py` checks their gating.
 - The chain diagram building tools (node catalog, validate, node-by-node edits, node output) are in `Cores/Bridge/mcp_flow_tools.py`. `tests/test_flow_nodes.py` checks their gating, redaction and size caps.
 
@@ -26,6 +28,7 @@ Coverage, before and after S31:
 - Scan import (S11): 1 tool (`targets_import_scan`) that turns nmap, masscan, nuclei or ffuf output into targets. Total: **127**. It uses the existing Targets > Edit permission.
 - Loot (S13): 2 tools (`loot_list`, `loot_add`) for the credentials collected per target. Total: **129**. `loot_list` uses Targets > Read and hides every secret; `reveal=true` also needs Targets > Secrets. `loot_add` uses Targets > Edit. `recycle_list` now hides the secret of deleted loot too.
 - Archive (S50): 15 tools, three per area: `notes_archive`, `notes_unarchive`, `notes_archived_list`, and the same for `commands`, `reports`, `targets` and `chains`. Total: **144**. Archive and unarchive use the area's existing Edit permission (chains: Chain Diagrams > Edit), the archived lists its Read permission. `notes_list`, `commands_list`, `targets_list`, `reports_list` and `chains_list` leave archived items out unless `include_archived` is true, and AI search, completions and attached context never show them.
+- Index notes and links (2.0.1, P16): 2 tools (`notes_index_create`, `notes_index_add`) that build a note, or the end of a note, with buttons to other notes. Total: **146**. `notes_index_create` uses Notes > Add and `notes_index_add` Notes > Edit; both also need Notes > Read because they return note names, and `list_target` also needs Targets > Read. No permission was added.
 - MCP resources: 0 → 3.
 - MCP prompts: 0 → 2.
 - User-facing features covered: about 45% → about 85%. The rest are operator-only by design.
@@ -40,6 +43,9 @@ Coverage, before and after S31:
 | App | Dashboard layout, theme, window, onboarding | - | - | operator only (UI preferences) |
 | Notes | List / read / create / append / replace / delete | `notes_list`, `notes_get`, `notes_create`, `notes_append`, `notes_update`, `notes_delete` | `notes_read/add/edit/delete` | yes |
 | Notes | Command blocks inside notes | `notes_command_block_html` | `notes_read` | yes |
+| Notes | Links to other notes: `[[Note name]]`, `[[Note name|text]]` or `[[id:12]]` in HTML or Markdown content becomes a button that opens the note. The result has `links` (linked, unresolved, ambiguous, not_links) | `notes_create`, `notes_update`, `notes_append` | `notes_add/edit` | new (2.0.1) |
+| Notes | Index notes for a category, a tag, a target or a list of notes | `notes_index_create`, `notes_index_add` | `notes_add`, `notes_edit` (also Notes > Read, and Targets > Read for a target) | new (2.0.1) |
+| Notes and commands | One category per request: `category` and `sub_category` on the create tools, an existing category with the same meaning is reused, `placement` in the result reports where an item went and when one batch is scattered | `notes_create`, `notes_update`, `notes_move`, `notes_group_create`, `notes_index_create`, `notes_command_block_html`, `commands_create`, `commands_update` | `notes_add/edit`, `commands_add/edit` | new (2.0.1) |
 | Notes | Full-text search | `notes_search` | `notes_read` | new |
 | Notes | Groups: list, create, rename, move a note | `notes_groups`, `notes_group_create`, `notes_group_rename`, `notes_move` | `notes_read/add/edit` | new |
 | Notes | Pin | `notes_pin` | `notes_edit` | new |
@@ -47,7 +53,7 @@ Coverage, before and after S31:
 | Notes | Attachments (add) | `notes_attachment_add` (base64 content only) | `notes_edit` | new |
 | Notes | Attachments from a file path | - | - | operator only (no disk paths; an agent sends the bytes) |
 | Notes | Note templates, drafts, sidebar preferences, editor preferences | - | - | operator only (editor state) |
-| Notes | Delete group | - | - | operator only (bulk structure change) |
+| Notes | Delete group, order of categories and notes | - | - | operator only (bulk structure change) |
 | Commands | List / create / update / delete | `commands_*` | `commands_*` | yes |
 | Commands | Command history, past runs of a command | `commands_history`, `command_runs` | `commands_read` | new |
 | Quick Run | List (placeholders filled), run with approval | `quickrun_list`, `quickrun_run` | `quickrun_read`, `quickrun_run` (shell) | yes |
@@ -166,6 +172,8 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `notes_group_create` | `notes_add` | Notes > Add | Allow | yes |
 | `notes_group_rename` | `notes_edit` | Notes > Edit | Allow | yes |
 | `notes_groups` | `notes_read` | Notes > Read | Allow | yes |
+| `notes_index_add` | `notes_edit` | Notes > Edit | Allow |  |
+| `notes_index_create` | `notes_add` | Notes > Add | Allow |  |
 | `notes_list` | `notes_read` | Notes > Read | Allow |  |
 | `notes_move` | `notes_edit` | Notes > Edit | Allow | yes |
 | `notes_pin` | `notes_edit` | Notes > Edit | Allow | yes |
@@ -269,6 +277,7 @@ How the server behaves after the v2.0.0 security sessions (V06 to V15). The find
 - **Tokens and sessions** (SA-120 to SA-124): every request needs a bearer token. A session id is bound to the token that opened it, so another client's token gets 404. The `Authorization` header never reaches a tool. Host and Origin must be localhost names with a numeric port. At most 100 headers, 16 KiB of headers and 4 MiB of body.
 - **Session grants per owner** (SA-185): "Allow for this session" covers only the client that was asked: the chat session of an external agent, the connection of a connected CLI, or the in-app AI. Every other client still gets the prompt.
 - **Approvals** (SA-123, SA-182 to SA-184): a cancel denies that call's pending prompt. A prompt shows every command line in full (up to 20000 characters). A chain run is planned again after the approval and refused when the diagram, the target or the resolved commands changed. A target value with shell syntax, a control character or a leading `-` always sends the run to the operator.
+- **Links and placement** (2.0.1): a link in AI content is resolved by the server from a name or an id to LOYA's own note link token, so it can carry no URL, script or event handler, and the saved content goes through the note sanitiser as before. Only live notes and live categories are matched: an archived note is reported like a missing one, `notes_get` shows a link to it as a missing link, and an archived target cannot be indexed. Candidates of an ambiguous name are listed only when Notes > Read is Allow. Categories are matched only when the Read permission of that area is not Deny.
 - **Edit tools cannot create** (SA-180): `notes_update` and `targets_update` refuse an id that does not exist or a target of another profile.
 - **Terminal queue owners and expiry** (SA-186): a queued `terminal_run` or `quickrun_run` request records its caller and the prompt says "Requested by ...". Only that caller can read it through `terminal_run_status`. Revoking the client's token (an agent run that ends) denies its queued requests, and a request nobody answers expires after 15 minutes.
 - **Chain files and SSRF** (SA-181, SA-189): file nodes refuse `Data/`, `Backups/`, UNC, device and stream paths and names that end in a space or a dot. The HTTP node refuses a redirect to a loopback, private, link-local, reserved, multicast or cloud metadata address, checks the address it really connects to (so a DNS change is caught), gives a host taken from a run value no loopback exception, and drops credential headers when a redirect leaves the origin. An AI run of a chain with an HTTP, file, script or sub-chain node always asks. Command and script nodes can still reach any address and file nodes can write outside `Data/` and `Backups/` (SA-309).
