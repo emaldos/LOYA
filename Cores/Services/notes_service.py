@@ -278,6 +278,8 @@ def finalize_attachments(content_html,note_id):
             try:shutil.move(src,dest)
             except Exception:continue
             t=t.replace(_file_url(src),_file_url(dest))
+        for fname in os.listdir(dest_dir):
+            if fname.startswith(aid+".") or fname==aid:t=t.replace(_file_url(os.path.join(pending,fname)),_file_url(os.path.join(dest_dir,fname)))
     return t
 def discard_pending_attachments(ids):
     pending=_attachments_pending_dir()
@@ -2080,10 +2082,21 @@ def draft_outdated(row,updated_at,base):
     if isinstance(rev,str) and rev:return rev!=note_text_rev(*row)
     made,changed=_note_time(base.get("saved_at")),_note_time(updated_at)
     return not made or not changed or changed>made
-def draft_state(note_id,base,dbp=None):
+def _state_row(note_id,dbp=None):
     with _common_db.connection(dbp or _db_path(),timeout=5) as con:
         _ensure_schema(con)
-        row=con.execute("SELECT note_name,group_name,tags,content,updated_at FROM Notes WHERE id=?",(int(note_id),)).fetchone()
+        return con.execute("SELECT note_name,group_name,tags,content,updated_at FROM Notes WHERE id=?",(int(note_id),)).fetchone()
+def note_changed_since(note_id,base,dbp=None):
+    row=_state_row(note_id,dbp)
+    return tuple(value or "" for value in row[:4]) if row and draft_outdated(row[:4],row[4],base) else None
+def copy_name(name,dbp=None):
+    taken={_kci(note.get("note_name","")) for note in _load_notes(dbp or _db_path(),True)}
+    number=1;found=name+" (my version)"
+    while _kci(found) in taken:
+        number+=1;found=f"{name} (my version {number})"
+    return found
+def draft_state(note_id,base,dbp=None):
+    row=_state_row(note_id,dbp)
     if not row:return {"state":"missing","rev":"","updated_label":""}
     return {"state":"newer" if draft_outdated(row[:4],row[4],base) else "same","rev":note_text_rev(*row[:4]),"updated_label":_fmt_note_time(row[4])}
 _NOTE_RETRIES=60
@@ -2129,6 +2142,9 @@ def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",ex
                 want=_cmd_rows_key([(c.get("cmd_note_title",""),c.get("category",""),c.get("sub_category",""),c.get("description",""),c.get("tags",""),c.get("command","")) for c in cmds])
                 if have==want:return int(note_id),len(have),"unchanged"
                 return int(note_id),_sync_commands(con,int(note_id),name,cmds,now),"update"
+            if base is not None or expect is not None:
+                known=cur.execute("SELECT 1 FROM NotesHistory WHERE note_id=? AND content=?",(int(note_id),old[3] or "")).fetchone()
+                if not known:_insert_note_history(cur,int(note_id),old[0],old[1],old[3] or "","update",now)
             cur.execute("UPDATE Notes SET note_name=?,group_name=?,tags=?,content=?,updated_at=? WHERE id=?",(name,group_name,tags,htmls,now,int(note_id)))
             nid=int(note_id)
             if _kci(old[1])!=_kci(group_name):_note_order.drop_note(cur,nid)

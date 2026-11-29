@@ -4,6 +4,7 @@ _diag_log=logging.getLogger("Note")
 from Cores.Theme import tokens as _tokens
 from Cores.Services import dashboard_service as _dashboard
 from Cores.Services import notes_service as _notes_svc
+from Cores.Services import note_merge as _note_merge
 from Cores.Services import commands_service as _commands_svc
 from Cores.Services import playbooks_service as _playbooks_svc
 from Cores.Services import flow_service as _flow_svc
@@ -425,6 +426,8 @@ def _notes_clean_cmds(cmds):
         align=_notes_svc._norm(c.get("align",""))
         clean_cmds.append({"cid":_notes_svc._norm(c.get("cid","")),"cmd_note_title":_notes_svc._norm(c.get("cmd_note_title","")),"category":_notes_svc._norm(c.get("category","")),"sub_category":_notes_svc._norm(c.get("sub_category","")),"description":_notes_svc._norm(c.get("description","")),"tags":_notes_svc._norm(c.get("tags","")),"command":(c.get("command","") or "").rstrip(),"align":align if align in ("left","center","right") else "","command_type":_notes_svc._norm(c.get("command_type","")) or "other"})
     return clean_cmds
+def _note_base(name,group_name,tags,content):
+    return {"rev":_notes_svc.note_text_rev(name,group_name,tags,content),"saved_at":"","name":name or "","group":group_name or "","tags":tags or "","content":content or ""}
 def _note_id(v):
     # The UI can ask with no selection (null id): answer with a clean message instead of a TypeError from int(None).
     if v is None or isinstance(v,bool) or (isinstance(v,str) and not v.strip()):raise ValueError("No note selected.")
@@ -555,7 +558,7 @@ class NotesAPI(BridgeModule):
         content=_notes_svc.normalize_note_links(content,notes)
         content=_notes_svc.render_index_blocks(content,[n for n in notes if not n.get("archived")],note["id"],note["note_name"],dbp,True)
         cmds=_notes_svc.extract_editor_cmd_cards(content,note["note_name"])
-        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds,"fold_rev":_notes_svc.note_fold_rev(note["content"]),"text_rev":_notes_svc.note_text_rev(note["note_name"],note["group_name"],note.get("tags",""),note["content"])}
+        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds,"fold_rev":_notes_svc.note_fold_rev(note["content"]),"text_rev":_notes_svc.note_text_rev(note["note_name"],note["group_name"],note.get("tags",""),note["content"]),"base":_note_base(note["note_name"],note["group_name"],note.get("tags",""),note["content"])}
     def save(self,note_id,name,group_name,content_html,cmds,tags="",fold_rev="",base=None):
         name=_notes_svc._norm(name)
         if not name:raise ValueError("Note name is required.")
@@ -565,14 +568,18 @@ class NotesAPI(BridgeModule):
         final_html=_notes_svc.prepare_note_html(_notes_svc.finalize_editor_content(_notes_svc.sanitize_note_html(content_html),_notes_clean_cmds(cmds)),name,dbp)
         if _notes_svc.note_html_is_empty(final_html):raise ValueError("Note area is empty.")
         _notes_svc.check_note_block_tags(final_html,note_id,name,dbp)
-        outcome={}
+        outcome={};expect=None
         base=base if isinstance(base,dict) and note_id else None
-        if base is not None:
-            found=_notes_svc.draft_state(_note_id(note_id),base,dbp)
-            if found["state"]=="newer":return dict(found,id=note_id,action="newer")
+        mine=_note_base(name,group_name,tags,final_html)
+        stored=_notes_svc.note_changed_since(_note_id(note_id),base,dbp) if base is not None else None
+        if stored is not None:
+            merged=_note_merge.merge(base,stored,(name,group_name,tags,final_html),dbp)
+            if merged is None:return dict(_notes_svc.draft_state(_note_id(note_id),base,dbp),id=note_id,action="newer",copy_name=_notes_svc.copy_name(name,dbp))
+            name,group_name,tags,final_html=merged
+            base=None;expect=stored
         if note_id:
             final_html=_notes_svc.finalize_attachments(final_html,note_id)
-            nid,ncmd,action=_notes_svc.save_note(dbp,note_id,name,group_name,final_html,None,tags,fold_rev if isinstance(fold_rev,str) else "",None,outcome,base)
+            nid,ncmd,action=_notes_svc.save_note(dbp,note_id,name,group_name,final_html,None,tags,fold_rev if isinstance(fold_rev,str) else "",expect,outcome,base)
             final_html=outcome["content"]
         else:
             nid,ncmd,action=_notes_svc.save_note(dbp,None,name,group_name,final_html,None,tags)
@@ -582,7 +589,7 @@ class NotesAPI(BridgeModule):
         if action!="unchanged" and not _archive_svc.is_archived("notes",nid):_semantic_svc.index_note(nid,name,_notes_svc._strip_html(final_html))
         _archive_svc.touch("notes",nid)
         _targets_svc.auto_add_target_values()
-        return {"id":nid,"action":action,"command_count":ncmd,"fold_rev":_notes_svc.note_fold_rev(final_html),"text_rev":_notes_svc.note_text_rev(name,group_name,tags,final_html)}
+        return {"id":nid,"action":action,"command_count":ncmd,"fold_rev":_notes_svc.note_fold_rev(final_html),"text_rev":_notes_svc.note_text_rev(name,group_name,tags,final_html),"base":mine if stored is not None else _note_base(name,group_name,tags,final_html)}
     def append(self,note_id,content_html):
         with _notes_svc._NOTE_APPEND_LOCK:return _notes_svc.retry_note_change(lambda:self._append_once(note_id,content_html))
     def _append_once(self,note_id,content_html):

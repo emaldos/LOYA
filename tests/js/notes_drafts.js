@@ -171,6 +171,41 @@ w.html="A sent and typed since"
 w.asDraft();await turn()
 let_go();await failing;await turn()
 eq("and a failure of that save does not put the older text over it",w.on(),"A sent and typed since")
+const opened={rev:"r1",saved_at:"",name:"Note A",group:"",tags:"",content:"stored"}
+const changed=(list)=>!list[0]?{id:9,action:"insert"}:(list[7]||{}).rev==="r1"?{id:1,action:"newer",rev:"r2",updated_label:"today",copy_name:"Note A (my version)"}:{id:1,action:"update"}
+const normal=()=>{w=world();w.edit(1,"mine","Note A");w.state.editBase=opened;w.saveAnswer=changed}
+normal();w.answers=[false]
+eq("a normal edit of a note that changed meanwhile asks and stores nothing on Cancel",[await w.save(),w.asked.length,w.log.filter((name)=>name==="notes.save").length,w.state.dirty,w.open],[false,1,1,true,true])
+check("it says why",/changed while you were editing/.test(w.shown.join()),w.shown)
+eq("the save carries what was opened",w.saved&&w.saved[7],opened)
+normal();w.answers=[true]
+eq("Replace it saves over the version that was asked about",[await w.save(),w.saved[0],w.saved[7]],[true,1,{rev:"r2",saved_at:""}])
+normal();w.answers=["extra"]
+eq("Keep both saves a new note under the other name and opens it",[await w.save(),w.saved[0],w.saved[1],w.saved[3],w.saved.length,w.log.includes("open:9")],[true,null,"Note A (my version)","mine",7,true])
+normal();w.held=new Promise((resolve)=>{let_go=resolve})
+const gone=w.save();await turn();w.edit(2,"B");let_go();await gone;await turn()
+eq("when that note was left before the answer, its text is kept as a draft",[w.on(),w.asked.length],["mine",0])
+w=world()
+w.edit(1,"failed text","Note A");w.held=new Promise((resolve)=>{let_go=resolve});w.saveAnswer=new Error("disk full")
+let lost=w.save();await turn();w.edit(2,"B");let_go();await lost;await turn()
+w.held=null
+await w.put(1,"a new edit","Note A")
+eq("a new edit does not remove the text of a failed save",[w.on(),w.behind()],["a new edit",["failed text"]])
+await w.put(1,"and one more","Note A")
+eq("nor does one more",[w.on(),w.behind()],["and one more",["failed text"]])
+for(let i=0;i<40;i++)await w.put(i+10,"text "+i)
+check("nor do many drafts of other notes",w.behind().includes("failed text")&&w.behind().length===20,w.behind())
+w.edit(1,"saved","Note A");w.saveAnswer={id:1,action:"update"}
+await w.save();await turn()
+check("a save of that note does",!w.behind().includes("failed text")&&w.on()!=="failed text",w.behind())
+w=world({note_id:5,name:"five",html:"failed five",cmd_cards:[],failed:true,base_rev:"r1",run:"old:1"})
+w.open=false
+w.check();await turn()
+w.apply(w.state.draft);await turn()
+w.state.dirty=true;w.html="failed five, more"
+await w.store(w.payload())
+await w.put(5,"another edit")
+eq("also after it was opened again and typed in",w.behind(),["failed five, more"])
 w=world()
 await w.put(1,"A");await w.put(2,"B")
 eq("a 2.0.0 reader of the file finds the newest draft in the old fields",[w.disk.note_id,w.disk.html,w.disk.name,Array.isArray(w.disk.cmd_cards)],[2,"B","Note 2",true])
