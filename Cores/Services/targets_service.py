@@ -466,6 +466,7 @@ def _rename_placeholders_db(dbp,old_keys,new_key):
     con=None
     try:
         con=_common_db.connect(dbp,timeout=5)
+        con.execute("BEGIN IMMEDIATE")
         cur=con.cursor()
         for table,label in (("Commands","commands"),("CommandsNotes","commands_notes")):
             cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?",(table,))
