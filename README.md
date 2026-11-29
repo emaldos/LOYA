@@ -6,8 +6,6 @@
 
 **A local-first desktop workspace for penetration testers: notes, commands, targets, automation, reporting and CVE intel in one app.**
 
-This repository is **LOYA NG** (version 2.0.0), the next generation of the original [LOYA Note](https://github.com/emaldos/LOYA-Note).
-
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
 [![Version](https://img.shields.io/badge/version-2.0.0-blueviolet.svg)](Cores/Update/CurrentVersion.info)
