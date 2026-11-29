@@ -153,6 +153,14 @@ class TextStaysTextTests(LinkCase):
         self.assertIn("<code>[[Target]]</code>",content)
         self.assertIn("<pre>grep x\n\nsee [[Target]]",content)
         self.assertIn("if [[ -f x ]]; then [[Target]]",content)
+    def test_markdown_markers_inside_brackets_are_kept(self):
+        from Cores.Services.ai_note_links import LinkResolver,note_html
+        for span in ("[[**bold**]]","[[_a_ _b_]]","[[*x* *y*]]","[[__init__]]","[[1](2)]]","[[a <b> & \"c\"]]"):
+            with self.subTest(span=span):
+                resolver=LinkResolver(True,[])
+                content=resolver.resolve(note_html("# T\n\ntext "+span+" end","markdown"))
+                self.assertEqual("<h1>T</h1>\n<p>text "+html.escape(span)+" end</p>",content)
+                self.assertEqual([span[2:-2]],resolver.report()["not_links"])
     def test_code_elements_and_text_split_over_tags(self):
         for index,content in enumerate(("<pre>[[Target]]</pre>","<p><code>[[Target]]</code></p>","<p>[[<b>Target</b>]]</p>","<p>[<b>[Target]</b>]</p>","<p>grep <b>[[Target]]</b></p>","<p><b>grep</b> [[Target]]</p>","<p>s = <i>[[Target]]</i></p>","<p>arr<b></b>[[Target]]</p>","<p>local s =<br>[[Target]]</p>","<p>[[Target]]<b>+</b></p>",'<p><img alt="[[Target]]" src="x.png"></p>')):
             with self.subTest(content=content):
