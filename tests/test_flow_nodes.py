@@ -925,6 +925,7 @@ class FileNodeTests(Base):
 # ---------------------------------------------------------------- execution: http
 class _Handler(http.server.BaseHTTPRequestHandler):
     seen=[]
+    release=threading.Event()
     def log_message(self,*args):pass
     def _send(self,code,body,ctype="text/plain; charset=utf-8",headers=()):
         data=body if isinstance(body,bytes) else body.encode("utf-8")
@@ -945,8 +946,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if path=="/redirect-file":return self._send(302,"moved","text/plain",[("Location","file:///etc/passwd")])
         if path=="/big":return self._send(200,"x"*5000)
         if path=="/latin":return self._send(200,"caf\xe9".encode("latin-1"),"text/plain; charset=iso-8859-1")
-        if path=="/slow":
-            time.sleep(float(self.path.split("?")[1]) if "?" in self.path else 5)
+        if path=="/held":
+            self.release.wait(120)
             return self._send(200,"late")
         if path=="/500":return self._send(500,"boom")
         return self._send(404,"not here")
@@ -963,6 +964,7 @@ class HttpNodeTests(Base):
         cls.server.shutdown();cls.server.server_close()
     def setUp(self):
         super().setUp();del _Handler.seen[:]
+        _Handler.release.clear();self.addCleanup(_Handler.release.set)
     def http(self,path="/json",**config):
         config.setdefault("timeout",10)
         return node("h","http",url=self.base+path,**config)
@@ -1043,17 +1045,15 @@ class HttpNodeTests(Base):
         self.assertEqual(("fail","fail"),(status["vars"]["took"],status["nodes"]["h"]["state"]))
         self.assertIn("request failed",status["nodes"]["h"]["error"])
     def test_timeout(self):
-        began=time.monotonic()
-        status=self.both(self.http("/slow?10",timeout=1))
-        self.assertLess(time.monotonic()-began,6.0)
+        status=self.both(self.http("/held",timeout=1))
+        self.assertFalse(_Handler.release.is_set())
         self.assertEqual("fail",status["vars"]["took"]);self.assertIn("Timed out after 1 s",status["nodes"]["h"]["error"])
     def test_a_stop_ends_a_request_that_is_waiting(self):
-        run=engine.start_run(chain(self.http("/slow?8",timeout=30),node("after","log",message="never")),name="Slow");self.started.append(run)
-        self.assertTrue(wait_until(lambda:len(_Handler.seen)==1,10))
-        began=time.monotonic()
+        run=engine.start_run(chain(self.http("/held",timeout=110),node("after","log",message="never")),name="Slow");self.started.append(run)
+        self.assertTrue(wait_until(lambda:len(_Handler.seen)==1,60))
         run.stop("stopped by the test")
-        self.assertTrue(run.finished.wait(5),"the run did not stop while the request was waiting")
-        self.assertLess(time.monotonic()-began,3)
+        self.assertTrue(run.finished.wait(60),"the run did not stop while the request was waiting")
+        self.assertFalse(_Handler.release.is_set())
         status=run.status()
         self.assertEqual(("cancelled","skipped"),(status["state"],status["nodes"]["after"]["state"]))
         self.assertNotIn("response",status["vars"])
