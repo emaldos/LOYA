@@ -2155,15 +2155,15 @@ return part
 }
 function notesDraftTrim(current,others){
 const seen=new Set([notesDraftText(current)]),kept=[],dropped=[]
-let size=0
-others.forEach((draft)=>{
-const text=notesDraftText(draft)
-if(seen.has(text))return
-seen.add(text)
-if(kept.length&&(kept.length>=NOTES_DRAFTS_KEPT||size+text.length>NOTES_DRAFTS_SIZE)){dropped.push(draft);return}
-size+=text.length
-kept.push(notesDraftPart(draft))
+const list=others.map((draft)=>({draft,text:notesDraftText(draft)})).filter((item)=>!seen.has(item.text)&&seen.add(item.text))
+let size=0,count=0
+list.filter((item)=>item.draft.failed).concat(list.filter((item)=>!item.draft.failed)).forEach((item)=>{
+if(count&&item!==list[0]&&(count>=NOTES_DRAFTS_KEPT||size+item.text.length>NOTES_DRAFTS_SIZE))return
+size+=item.text.length
+count++
+item.stays=true
 })
+list.forEach((item)=>{if(item.stays)kept.push(notesDraftPart(item.draft));else dropped.push(item.draft)})
 return {kept,dropped}
 }
 function notesDraftWrite(payload,others){
@@ -2178,6 +2178,7 @@ return current
 }
 function notesDraftList(){return [notesState.draft].concat(notesState.draftsKept||[]).filter(Boolean)}
 function notesDraftSame(draft,payload){return draft.run===payload.run||!!payload.note_id&&draft.note_id===payload.note_id}
+function notesDraftReplaced(draft,payload){return draft.run===payload.run||!draft.failed&&notesDraftSame(draft,payload)}
 function notesDraftTakeOver(stored){
 const part=(draft)=>Object.assign(notesDraftPart(draft),draft.base_rev?{}:{base_saved_at:draft.base_saved_at||draft.saved_at||""})
 notesState.draft=stored?part(stored):null
@@ -2188,7 +2189,7 @@ function notesDraftWork(work){
 return notesDraftQueue(()=>notesState.draftsUnread?bridgeCall("notes.draft_get").then(notesDraftTakeOver).then(work):work())
 }
 function notesDraftStore(payload){
-return notesDraftWork(()=>notesDraftWrite(payload,notesDraftList().filter((draft)=>!notesDraftSame(draft,payload))))
+return notesDraftWork(()=>notesDraftWrite(payload,notesDraftList().filter((draft)=>!notesDraftReplaced(draft,payload))))
 }
 function notesDraftClear(own){
 return notesDraftWork(()=>{
@@ -2210,11 +2211,11 @@ return notesDraftClear((draft)=>notesDraftOf(draft,run,noteId)&&!later(draft)).t
 function notesDraftKeep(payload){
 return notesDraftWork(()=>{
 const current=notesState.draft
-const others=(notesState.draftsKept||[]).filter((draft)=>!notesDraftSame(draft,payload))
+const others=(notesState.draftsKept||[]).filter((draft)=>!notesDraftReplaced(draft,payload))
 if(!current)return notesDraftWrite(payload,others)
 if(current.run===payload.run)return notesDraftWrite((current.seq||0)>(payload.seq||0)?current:payload,others)
 const run=Number(String(payload.run||"").split(":").pop())
-if(notesDraftOf(current,run,payload.note_id))return notesDraftWrite(payload,others)
+if(notesDraftOf(current,run,payload.note_id))return notesDraftWrite(payload,current.failed?[current].concat(others):others)
 return notesDraftWrite(current,[payload].concat(others))
 })
 }
@@ -2231,11 +2232,23 @@ function notesDraftSeq(){
 notesState.draftSeq=(notesState.draftSeq||0)+1
 return notesState.draftSeq
 }
-function notesDraftAskOver(run,found){
-return appConfirm("The stored note was changed"+(found.updated_label?" on "+found.updated_label:"")+" after this draft was made. Replace the stored text with the draft? The stored text stays in the versions of the note.",{okLabel:"Replace",danger:true}).then((ok)=>{
+function notesDraftAskOver(run,found,draft){
+const when=found.updated_label?" on "+found.updated_label:"",what=draft?" after this draft was made":" while you were editing it"
+return appConfirm("The stored note was changed"+when+what+". Replace it with your text (the stored text stays in the versions of the note), or keep both and save yours as \""+found.copy_name+"\"?",{okLabel:"Replace it",extraLabel:"Keep both",danger:true,wide:true}).then((answer)=>{
 if(!notesSameEdit(run))return false
-if(ok!==true){notesShowError("Not saved: the stored note is newer than this draft.");return false}
-notesState.draftBase={rev:found.rev||"",saved_at:""}
+if(answer===true)notesState.draftBase={rev:found.rev||"",saved_at:""}
+else if(answer==="extra"){
+notesState.editId=null
+notesState.editOrigName=""
+notesState.draftBase=null
+notesState.editBase=null
+notesState.draftFailed=false
+document.getElementById("notesEditorName").value=found.copy_name
+notesDraftNotice("",false)
+}else{
+notesShowError("Not saved: the stored note was changed"+what+".")
+return false
+}
 notesState.saving=false
 return notesSaveNote()
 })
@@ -2265,6 +2278,8 @@ notesState.editOrigName=origName||""
 notesState.foldRev=""
 notesState.textRev=""
 notesState.draftBase=null
+notesState.editBase=null
+notesState.draftFailed=false
 notesState.editRun=(notesState.editRun||0)+1
 notesState.cmdCards=cmdCards||{}
 notesState.dirty=false
@@ -2309,6 +2324,7 @@ data.commands.forEach((c)=>{cmdCards[c.cid]=c})
 notesResetEditor(data.id,data.note_name,data.note_name,data.group_name,data.tags,data.content_html,cmdCards)
 notesState.foldRev=data.fold_rev||""
 notesState.textRev=data.text_rev||""
+notesState.editBase=data.base||null
 }).catch((err)=>console.error("edit load failed",err))
 })
 }
@@ -2348,7 +2364,7 @@ if(notesState.saving)return Promise.resolve(false)
 notesState.saving=true
 const editRun=notesState.editRun,editId=notesState.editId,origName=notesState.editOrigName
 const take=()=>({name:document.getElementById("notesEditorName").value.trim()||name,group:document.getElementById("notesEditorGroup").value.trim(),content:notesSerializeContent(),cmds:notesCollectCmds(),tags:document.getElementById("notesEditorTags").value.trim(),rev:notesState.foldRev||"",seq:notesDraftSeq()})
-const base=notesState.draftBase||null,textRev=notesState.textRev||""
+const base=notesState.draftBase||null,textRev=notesState.textRev||"",known=base||notesState.editBase||null
 let sent=take()
 notesState.saveHeld=notesState.pendingAttachments.concat(notesExtractAttachmentIds(sent.content))
 const run=notesProFoldSettled().then(()=>{
@@ -2356,7 +2372,7 @@ if(notesSameEdit(editRun)){
 sent=take()
 notesState.saveHeld=notesState.pendingAttachments.concat(notesExtractAttachmentIds(sent.content))
 }
-return bridgeCall("notes.save",[editId,sent.name,sent.group,sent.content,sent.cmds,sent.tags,sent.rev].concat(base&&editId?[base]:[]))
+return bridgeCall("notes.save",[editId,sent.name,sent.group,sent.content,sent.cmds,sent.tags,sent.rev].concat(known&&editId?[known]:[]))
 })
 const stored=run.then((res)=>res&&res.action==="newer"?null:res,()=>null)
 notesState.saveRun=stored
@@ -2364,9 +2380,9 @@ const text=(note)=>JSON.stringify([note.name,note.group,note.tags,note.content,n
 return run.then((res)=>{
 notesState.saveRun=null
 if(res.action==="newer"){
-if(!notesSameEdit(editRun))throw new Error("The stored note is newer than this draft.")
+if(!notesSameEdit(editRun))throw new Error("The stored note was changed meanwhile.")
 notesState.saveHeld=[]
-return notesDraftAskOver(editRun,res)
+return notesDraftAskOver(editRun,res,!!base)
 }
 const used=notesExtractAttachmentIds(sent.content),held=notesState.saveHeld||[]
 notesState.saveHeld=[]
@@ -2383,6 +2399,7 @@ notesState.editOrigName=sent.name
 notesState.foldRev=res.fold_rev||""
 notesState.textRev=res.text_rev||""
 notesState.draftBase=null
+notesState.editBase=res.base||null
 if(base)notesDraftNotice("",false)
 notesState.pendingAttachments=notesState.pendingAttachments.filter((id)=>!used.includes(id))
 notesMoveAttachmentLinks(res.id,used)
@@ -2403,7 +2420,7 @@ console.error("note save failed",err)
 const reason=err&&err.message?err.message:"Save failed"
 notesState.saveHeld=[]
 if(notesSameEdit(editRun)){notesShowError(reason);return false}
-const kept={note_id:editId,orig_name:origName,name:sent.name,group:sent.group,tags:sent.tags,html:sent.content,cmd_cards:sent.cmds,run:notesRunToken(editRun),seq:sent.seq,base_rev:base?base.rev:textRev,base_saved_at:base?base.saved_at:""}
+const kept={note_id:editId,orig_name:origName,name:sent.name,group:sent.group,tags:sent.tags,html:sent.content,cmd_cards:sent.cmds,failed:true,run:notesRunToken(editRun),seq:sent.seq,base_rev:base?base.rev:textRev,base_saved_at:base?base.saved_at:""}
 const keep=notesDraftKeep(kept).then(()=>true,()=>false)
 return keep.then((ok)=>{
 showToast(sent.name+" was not saved: "+reason+(ok?" Its text is kept as a draft.":" Its text could not be kept as a draft either."),"error")
@@ -2462,7 +2479,7 @@ showToast("Saved as draft")
 }
 function notesBuildDraftPayload(){
 const base=notesState.draftBase
-return {seq:notesDraftSeq(),base_rev:base?base.rev:notesState.textRev||"",base_saved_at:base?base.saved_at:"",run:notesRunToken(),note_id:notesState.editId,orig_name:notesState.editOrigName,name:document.getElementById("notesEditorName").value.trim(),group:document.getElementById("notesEditorGroup").value.trim(),tags:document.getElementById("notesEditorTags").value.trim(),html:notesSerializeContent(),cmd_cards:notesCollectCmds()}
+return {failed:!!notesState.draftFailed,seq:notesDraftSeq(),base_rev:base?base.rev:notesState.textRev||"",base_saved_at:base?base.saved_at:"",run:notesRunToken(),note_id:notesState.editId,orig_name:notesState.editOrigName,name:document.getElementById("notesEditorName").value.trim(),group:document.getElementById("notesEditorGroup").value.trim(),tags:document.getElementById("notesEditorTags").value.trim(),html:notesSerializeContent(),cmd_cards:notesCollectCmds()}
 }
 function notesScheduleDraftSave(){
 if(notesState.draftTimer)return
@@ -2488,6 +2505,7 @@ if(html.includes(marker))html=html.replace(marker,notesRenderCmdCardEmbed(cid,cm
 })
 notesResetEditor(d.note_id||null,d.orig_name||"",d.name||"",d.group||"",d.tags||"",html,cmdCards,showNotice)
 if(found)notesDraftResumed(found)
+notesState.draftFailed=!!d.failed
 if(!d.note_id)return
 notesState.draftBase=notesDraftBase(d)
 notesDraftCheckBase(d.note_id)
