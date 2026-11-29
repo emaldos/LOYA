@@ -473,7 +473,7 @@ const NOTES_ED_RUN={
 "clip.paste":()=>notesEdPaste(false),
 "clip.pastePlain":()=>notesEdPaste(true),
 "card.edit":(ctx)=>notesOpenCmdPopover(notesEdAnchor("ins.cmd"),ctx.card.dataset.cid),
-"card.copy":(ctx)=>{const d=notesState.cmdCards[ctx.card.dataset.cid];if(d)notesEdCopy(d.command||"","Command copied")},
+"card.copy":(ctx)=>{const d=notesState.cmdCards[ctx.card.dataset.cid];if(d)notesEdCopy(LoyaElements.plain(d.command),"Command copied")},
 "card.delete":(ctx)=>notesDeleteCmdCard(ctx.card),
 "link.open":(ctx)=>notesHandleLinkClick(ctx.link,{preventDefault(){}},true),
 "link.remove":(ctx)=>{const a=ctx.link,p=a.parentNode;while(a.firstChild)p.insertBefore(a.firstChild,a);a.remove();notesMarkDirty()},

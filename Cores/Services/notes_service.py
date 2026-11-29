@@ -1679,6 +1679,13 @@ def _cmd_type_slug(t):
 def _cmd_type_badge_html(d):
     t=_norm(d.get("command_type","")) or "other"
     return f'<span class="cmd-card-type cmd-card-type-{_cmd_type_slug(t)}">{html.escape(t)}</span>'
+def _cmd_code_html(cmd):
+    out=[];last=0
+    for span in _elements.parse(cmd):
+        if span["kind"]=="element":continue
+        out.append(html.escape(cmd[last:span["start"]])+f'<span class="cmd-card-{span["kind"]}">{{{html.escape(span["key"])}}}</span>')
+        last=span["end"]
+    return "".join(out)+html.escape(cmd[last:])
 def _cmd_card_html(token):
     d=_decode_cmd_data(token)
     title=_norm(d.get("cmd_note_title","")) or "Command"
@@ -1691,7 +1698,7 @@ def _cmd_card_html(token):
     tags_html="".join(f'<span class="cmd-card-tag">{html.escape(t)}</span>' for t in tags)
     tags_wrap=f'<div class="cmd-card-tags">{tags_html}</div>' if tags_html else ""
     align_class=_cmd_card_align_class(d)
-    return f'<div class="cmd-card{align_class}"><div class="cmd-card-head"><span class="cmd-card-title">{html.escape(title)}</span>{_cmd_type_badge_html(d)}{meta_html}<span class="cmd-card-actions"><button type="button" class="cmd-card-copy" title="Copy command">Copy</button></span></div>{desc_html}<pre class="cmd-card-code">{html.escape(_elements.plain(cmd))}</pre>{tags_wrap}</div>'
+    return f'<div class="cmd-card{align_class}"><div class="cmd-card-head"><span class="cmd-card-title">{html.escape(title)}</span>{_cmd_type_badge_html(d)}{meta_html}<span class="cmd-card-actions"><button type="button" class="cmd-card-copy" title="Copy command">Copy</button></span></div>{desc_html}<pre class="cmd-card-code">{_cmd_code_html(cmd)}</pre>{tags_wrap}</div>'
 def _note_link_repl(m,lookup=None):
     data=_decode_note_link_data(m.group(1))
     if lookup is not None:
@@ -1834,7 +1841,7 @@ def _cmd_card_embed_html(d):
     align=_norm(d.get("align",""))
     align_class=_cmd_card_align_class(d)
     align_btns="".join(f'<button type="button" class="cmd-card-align-btn{" active" if align==a else ""}" data-align="{a}" title="Align {a}"><i class="icon icon-align-{a}"></i></button>' for a in ("left","center","right"))
-    return f'<div class="cmd-card cmd-card-embed{align_class}" contenteditable="false" draggable="true" data-cid="{html.escape(cid)}"><div class="cmd-card-head"><span class="cmd-card-grip" title="Drag to move"><i class="icon icon-grip"></i></span><span class="cmd-card-title">{html.escape(title)}</span>{_cmd_type_badge_html(d)}{meta_html}<span class="cmd-card-actions">{align_btns}<button type="button" class="cmd-card-copy" title="Copy command">Copy</button><button type="button" class="cmd-card-menu" title="More options"><i class="icon icon-dots-vertical"></i></button></span></div>{desc_html}<pre class="cmd-card-code">{html.escape(_elements.plain(cmd))}</pre>{tags_wrap}</div>'
+    return f'<div class="cmd-card cmd-card-embed{align_class}" contenteditable="false" draggable="true" data-cid="{html.escape(cid)}"><div class="cmd-card-head"><span class="cmd-card-grip" title="Drag to move"><i class="icon icon-grip"></i></span><span class="cmd-card-title">{html.escape(title)}</span>{_cmd_type_badge_html(d)}{meta_html}<span class="cmd-card-actions">{align_btns}<button type="button" class="cmd-card-copy" title="Copy command">Copy</button><button type="button" class="cmd-card-menu" title="More options"><i class="icon icon-dots-vertical"></i></button></span></div>{desc_html}<pre class="cmd-card-code">{_cmd_code_html(cmd)}</pre>{tags_wrap}</div>'
 def render_editor_content(content,note_name=""):
     t=rewrite_legacy_image_paths(upgrade_legacy_content(content,note_name))
     t=_CMD_CARD_A_RX.sub(lambda m:_cmd_card_embed_html(_decode_cmd_data(m.group(1))),t)

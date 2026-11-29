@@ -254,9 +254,8 @@ return out
 }
 function flowFieldGraphPlaceholders(graph){
 const out=[],seen={}
-const re=/(^|[^$\\])\{([A-Za-z_][A-Za-z0-9_ ]{0,39})\}/g
 const walk=(v,depth)=>{
-if(typeof v==="string"){let m;re.lastIndex=0;while((m=re.exec(v))){if(!seen["$"+m[2]]){seen["$"+m[2]]=true;out.push(m[2])}re.lastIndex=m.index+m[0].length-1}}
+if(typeof v==="string")LoyaElements.keys(v).forEach((key)=>{if(!seen["$"+key]){seen["$"+key]=true;out.push(key)}})
 else if(v&&typeof v==="object"&&depth<6)(Array.isArray(v)?v:Object.keys(v).map((k)=>v[k])).forEach((x)=>walk(x,depth+1))
 }
 ;(graph&&Array.isArray(graph.nodes)?graph.nodes:[]).forEach((n)=>walk(n&&n.config,0))
@@ -273,7 +272,7 @@ const items=[
 {group:"Loop",value:"${item}",hint:"Current item of a For each"},
 {group:"Loop",value:"${index}",hint:"Position of that item, from 0"}]
 const ph=[]
-;(Array.isArray(o.placeholders)&&o.placeholders.length?o.placeholders:FLOW_FIELD_PLACEHOLDERS).concat(flowFieldGraphPlaceholders(graph)).forEach((p)=>{const name=String(p);if(/^[A-Za-z_][A-Za-z0-9_ ]{0,39}$/.test(name)&&ph.indexOf(name)===-1)ph.push(name)})
+;(Array.isArray(o.placeholders)&&o.placeholders.length?o.placeholders:FLOW_FIELD_PLACEHOLDERS).concat(flowFieldGraphPlaceholders(graph)).forEach((p)=>{const name=String(p);if(/^[A-Za-z_][A-Za-z0-9_ /]{0,63}$/.test(name)&&ph.indexOf(name)===-1)ph.push(name)})
 ph.slice(0,FLOW_FIELD_LIMITS.menuVars).forEach((p)=>items.push({group:"Live target",value:"{"+p+"}",hint:"Filled from the live target"}))
 const nodes=graph&&Array.isArray(graph.nodes)?graph.nodes:[]
 // A node's own variable is not set yet while it runs, so only the other nodes' names are offered.
@@ -307,7 +306,7 @@ const f=field||{},c=ctx||{},t=flowFieldType(f),E=flowFieldEsc
 const text=value===undefined||value===null?"":typeof value==="object"?JSON.stringify(value):String(value)
 const plain=' spellcheck="false" autocomplete="off" autocapitalize="off"'
 const invalid=c.invalid?" invalid":""
-const expr=text.indexOf("${")!==-1||/\{[A-Za-z_][A-Za-z0-9_ ]*\}/.test(text)?" ff-expr":""
+const expr=text.indexOf("${")!==-1||LoyaElements.keys(text).length?" ff-expr":""
 const max=Number(f.max_chars)
 const cap=' maxlength="'+(isFinite(max)&&max>0?Math.floor(max):FLOW_FIELD_LIMITS.chars)+'"'
 switch(t){

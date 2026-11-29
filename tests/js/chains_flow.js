@@ -79,6 +79,7 @@ return ed
 }
 box.flowInspectorCreate=(host,editor,deps)=>{const insp={el:new El("div"),deps:deps,shown:undefined,flushed:0,refreshed:0,show(id){insp.shown=id},refresh(){insp.refreshed++},setIssues(i){insp.issues=i},flush(){insp.flushed++},destroy(){insp.destroyed=true}};box.inspector=insp;return insp}
 box.flowRunCreate=(host,editor,deps)=>{const run={deps:deps,calls:[],watching:false,confirmAndRun(id,o){run.calls.push(["run",id,o]);return Promise.resolve("r1")},dryRun(id,g){run.calls.push(["dry",id,g]);return Promise.resolve("d1")},showHistory(id){run.calls.push(["history",id])},showStored(id){run.calls.push(["stored",id])},attach(id){run.calls.push(["attach",id])},isWatching(){return run.watching},status(){return null},destroy(){run.destroyed=true}};(box.runs=box.runs||[]).push(run);if(editor)box.run=run;return run}
+box.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(box)
 vm.runInContext(MODEL+"\n"+RULES+"\n"+SRC,box)
 // let/const of the scripts are not properties of the sandbox: fetch them by name

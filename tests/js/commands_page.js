@@ -31,6 +31,7 @@ notesCmdTypeBadgeHtml:(type)=>"<b>"+sandbox.cmdsEscapeHtml(type)+"</b>",
 archChipHtml:(row)=>row.archived?"<i>Archived</i>":"",
 archMenuItem:(area,item)=>({label:item.archived?"Unarchive":"Archive",icon:"archive",fn(){}}),
 showToast(){},bridgeCall:()=>Promise.resolve([])}
+sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
 vm.runInContext(read("UI","js","pages","snippets.js"),sandbox)
 vm.runInContext(read("UI","js","components","terminal.js").split("\n").find((line)=>line.startsWith("function termStricterConfirm(")),sandbox)
@@ -82,10 +83,11 @@ const APP=read("UI","js","app.js")
 const SNIPPETS=read("UI","js","pages","snippets.js")
 const SETTINGS=read("UI","js","pages","settings.js")
 check("quick run: no nav button and no page of its own",!/data-page="snippets"/.test(MAIN)&&!MAIN.includes("pages/snippets.css")&&!fs.existsSync(path.join(ROOT,"UI","pages","snippets.html"))&&!fs.existsSync(path.join(ROOT,"UI","css","pages","snippets.css")))
-check("quick run: the placeholder helpers other files use are still loaded",MAIN.includes("pages/snippets.js")&&["snipEscapeHtml","snipIterPlaceholders","snipResolveCommand","snipFavKey"].every((name)=>SNIPPETS.includes("function "+name+"(")))
+check("quick run: the helpers other files use are still loaded",MAIN.includes("pages/snippets.js")&&["snipEscapeHtml","snipFavKey","snipSortRows","snipShowInNote"].every((name)=>SNIPPETS.includes("function "+name+"(")))
 check("quick run: nothing in the interface names the old page",["UI/windows/main.html","UI/pages/commands.html","UI/js/components/palette.js","UI/js/components/card.js","UI/js/components/shortcuts.js"].every((file)=>!/Quick Run|Snippets page/.test(read(...file.split("/")))))
 const visits=[]
 const appSandbox={pagesLoaded:{},ensurePageLoaded:()=>Promise.resolve("loaded"),CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail}},document:{querySelectorAll:()=>[],dispatchEvent:(event)=>visits.push(event.detail.page)},cmdsOpenQuickRun:()=>{visits.push("quick run state");return Promise.resolve()}}
+appSandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(appSandbox)
 const aliasAt=APP.indexOf("const PAGE_ALIASES"),goAt=APP.indexOf("function goToPage")
 vm.runInContext((aliasAt>=0?APP.slice(aliasAt,APP.indexOf("const pagesLoaded")):"")+APP.slice(goAt,APP.indexOf("function initTitlebarVersion")),appSandbox)
@@ -96,7 +98,7 @@ run("cmdsState.fillLive=false")
 check("fill: with the toggle off the row shows the placeholders",sandbox.cmdsRowHtml(SAFE_ROW).includes("nmap {IP}"))
 run("cmdsState.fillLive=true")
 check("fill: a value from the live target is escaped in the row",(()=>{run("cmdsState.liveMap={ip:'<img src=x>'}");const html=sandbox.cmdsRowHtml(SAFE_ROW);run('cmdsState.liveMap={ip:"10.0.0.5"}');return !html.includes("<img")})())
-check("fill: unknown keys and shell variables stay",run('snipResolveCommand("  a {IP} {X} ${IP} ",cmdsState.liveMap)')==="a 10.0.0.5 {X} ${IP}")
+check("fill: unknown keys and shell variables stay",run('cmdsShownCommand({command:"  a {IP} {X} ${IP} "})')==="a 10.0.0.5 {X} ${IP}")
 check("row: star, copy and run on every row",["cmds-fav-toggle active","cmds-copy-btn","cmds-go-btn"].every((name)=>sandbox.cmdsRowHtml(SAFE_ROW).includes(name))&&!sandbox.cmdsRowHtml(EVIL_ROW).includes("cmds-fav-toggle active"))
 check("list: favorites only",run('cmdsFilterRows([{id:8,src:"CommandsNotes"},{id:8,src:"Commands"}],{favoritesOnly:true,favorites:["CommandsNotes:8"]})').map((row)=>row.src).join()==="CommandsNotes")
 check("list: the Quick Run search by group works",run('cmdsFilterRows([{id:1,group_name:"Internal"},{id:2}],{search:"internal"})').length===1)
