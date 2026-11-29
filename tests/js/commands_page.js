@@ -18,7 +18,7 @@ check("bars: the shared bars are opaque",/--bar-solid:linear-gradient\(var\(--gl
 check("bars: the card keeps a size that does not depend on its rows",/flex:1 1 0;min-height:\d+px/.test(rule(CSS,".cmds-table-wrap"))&&/\.page\[data-page="commands"\]\.active\{display:flex;flex-direction:column\}/.test(CSS))
 check("pager: the old pager is gone",!/cmdsPagePrev|cmdsPageNext|cmdsPageLabel|cmdsPageSlice|CMDS_PAGE_SIZES|cmds-page-btn|cmds-pager|cmds-per-page/.test(HTML+JS+CSS))
 check("pager: built with LoyaPager",JS.includes('LoyaPager.create(document.getElementById("cmdsPager")')&&JS.includes("LoyaPager.slice(list,cmdsState.page,cmdsState.pageSize)"))
-check("pager: the saved page size is still read and written",JS.includes('bridgeCall("commands.get_page_size")')&&JS.includes('bridgeCall("commands.set_page_size",[size])'))
+check("pager: the saved page size is still read and written",JS.includes('cmdsReadSetting("page_size"')&&JS.includes('cmdsSaveSetting("page_size",size')&&JS.includes('bridgeCall("commands.set_"+name,[value])'))
 const vm=require("vm")
 const timers=[]
 const log=[]
@@ -104,21 +104,24 @@ check("list: the four Quick Run sorts",sorted("A -> Z")==="2,1,3"&&sorted("Z -> 
 check("list: the total says what is hidden and what fills the commands",run('[cmdsTotalLabel(3,{rows:[1,2,3],fillLive:true,liveName:"DC01"}),cmdsTotalLabel(1,{rows:[1,2,3],fillLive:true,liveName:""}),cmdsTotalLabel(3,{rows:[1,2,3],fillLive:false})]').join("|")==="Total: 3, filled for DC01|Total: 1 of 3, no live target|Total: 3")
 check("menu and card: every Quick Run action is there",["Copy Command","Copy Raw Command","Copy Title","Run in Terminal","Run against targets...","Add Favorite","Remove Favorite","Open Related Note"].every((label)=>JS.includes(label))&&["cmdsCardFav","cmdsCardCopyRaw"].every((id)=>sandbox.cmdsCardHtml(SAFE_ROW).includes('id="'+id+'"')))
 check("runs: the stricter of the two old confirm settings wins",run('[["never","always"],["risky","never"],["never","never"],["always","risky"],[undefined,undefined]].map((pair)=>cmdsStricterConfirm(pair[0],pair[1]))').join()==="always,risky,never,always,risky")
-check("settings: one click setting and one confirm setting, saved under both old keys",!/setSnipClickAction|setSnipRunConfirm/.test(SETTINGS+read("UI","pages","settings.html"))&&SETTINGS.includes("values.snippet_run_confirm=values.command_run_confirm")&&SETTINGS.includes("values.snippet_click_action=values.command_click_action"))
+check("settings: one click setting and one confirm setting, saved under both old keys",!/setSnipClickAction|setSnipRunConfirm/.test(SETTINGS+read("UI","pages","settings.html"))&&SETTINGS.includes('if(field==="command_run_confirm")values.snippet_run_confirm=el.value')&&SETTINGS.includes('if(field==="command_click_action")values.snippet_click_action=el.value'))
 check("refresh: an AI change to the favorites reloads the list",/"loya:ai-data-changed",\(e\)=>\{if\(e\.detail&&e\.detail\.kind==="quickrun"/.test(JS))
 check("refresh: a new live target refills the list",/"loya:live-target-changed",\(\)=>\{if\(cmdsPageActive\(\)\)cmdsRefreshLive\(\)\}/.test(JS))
 const saved={favorites:["Commands:1","CommandsNotes:8"],favorites_only:true}
 const writes=[]
-sandbox.bridgeCall=(name,args)=>{if(name==="search.favorites")return Promise.resolve({favorites:saved.favorites.slice(),favorites_only:saved.favorites_only});writes.push([name,args]);return Promise.resolve(true)}
+sandbox.bridgeCall=(name,args)=>{
+if(name==="search.set_favorite"){writes.push([name,args]);saved.favorites=saved.favorites.filter((item)=>item!==args[0]).concat(args[1]?[args[0]]:[])}
+return Promise.resolve({favorites:saved.favorites.slice(),favorites_only:saved.favorites_only})
+}
 const finish=()=>{
 console.log("commands_page: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
 }
 Promise.resolve()
 .then(()=>run('cmdsState.favorites=["CommandsNotes:8"];cmdsToggleFavorite({id:9,src:"Commands"})'))
-.then(()=>check("favorites: starring keeps stars made elsewhere and the saved filter",JSON.stringify(writes.pop())===JSON.stringify(["search.set_favorites",[["Commands:1","CommandsNotes:8","Commands:9"],true]]),JSON.stringify(writes)))
+.then(()=>check("favorites: starring keeps stars made elsewhere and the saved filter",JSON.stringify(writes)===JSON.stringify([["search.set_favorite",["Commands:9",true]]])&&run("cmdsState.favorites.join()+cmdsState.favoritesSaved")==="Commands:1,CommandsNotes:8,Commands:9true",JSON.stringify(writes)))
 .then(()=>run('cmdsToggleFavorite({id:8,src:"CommandsNotes"})'))
-.then(()=>check("favorites: unstarring removes only that command",JSON.stringify(writes.pop()[1][0])==='["Commands:1"]'))
+.then(()=>check("favorites: unstarring removes only that command",run("cmdsState.favorites.join()")==="Commands:1,Commands:9"&&JSON.stringify(writes.pop()[1])==='["CommandsNotes:8",false]'))
 .then(()=>run('cmdsRefresh=()=>Promise.resolve();cmdsState.fillLive=false;cmdsState.favoritesOnly=false;cmdsState.favoritesSaved=true;cmdsOpenQuickRun()'))
 .then(()=>check("entry: the Quick Run state fills the commands and brings back the saved favorites filter",run("cmdsState.fillLive===true&&cmdsState.favoritesOnly===true")))
 .then(()=>vm.runInContext('goToPage("snippets")',appSandbox))

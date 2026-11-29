@@ -1,5 +1,9 @@
 let cmdsState={rows:[],search:"",categoryFilter:"",linkFilter:"",sortKey:"",sortDir:1,history:{},page:0,pageSize:20,stamp:"",pollTimer:null,clickTimer:null,sortMode:"",fillLive:true,favorites:[],favoritesOnly:false,favoritesSaved:false,liveMap:{},liveName:"",liveSig:""}
 let cmdsPager=null
+let cmdsSaveQueue=Promise.resolve()
+let cmdsRefreshStarted=0,cmdsRefreshApplied=0
+const cmdsFavoriteRequests=new Map()
+const cmdsSettingRequests=new Map()
 // Escapes quotes too: the result is also placed inside HTML attributes (title, data-*, value). The old textContent/innerHTML
 // trick left " unescaped, so a saved name like  " onmouseover="...  injected a handler with full bridge access.
 function cmdsEscapeHtml(s){
@@ -182,9 +186,7 @@ if(scroller)scroller.scrollTop=0
 }
 function cmdsSetPageSize(size){
 if(!LoyaPager.DEFAULT_SIZES.includes(size))return
-cmdsState.pageSize=size
-bridgeCall("commands.set_page_size",[size]).catch(()=>{})
-cmdsShowPage(0)
+return cmdsSaveSetting("page_size",size,cmdsState.pageSize,(value)=>{cmdsState.pageSize=value;cmdsShowPage(0)})
 }
 function cmdsCopyText(text){
 if(navigator.clipboard)navigator.clipboard.writeText(text||"").catch(()=>{})
@@ -210,30 +212,61 @@ const sort=document.getElementById("cmdsSortMode")
 if(sort.value!==cmdsState.sortMode)sort.value=cmdsState.sortMode
 }
 function cmdsIsFavorite(row){return cmdsState.favorites.includes(snipFavKey(row))}
-function cmdsSaveFavorites(change){
-return bridgeCall("search.favorites").then((saved)=>{
-const next=change(saved)
-return bridgeCall("search.set_favorites",[next.favorites,next.favorites_only]).then(()=>{
-cmdsState.favorites=next.favorites
-cmdsState.favoritesSaved=next.favorites_only
+function cmdsQueued(task){
+const run=cmdsSaveQueue.then(task)
+cmdsSaveQueue=run.catch(()=>{})
+return run
+}
+function cmdsApplyFavorites(stored){
+cmdsState.favorites=stored.favorites
+cmdsState.favoritesSaved=stored.favorites_only
+}
+function cmdsReadFavorites(){
+return cmdsQueued(()=>bridgeCall("search.favorites").then(cmdsApplyFavorites))
+}
+function cmdsSaveFailed(err,fallback){showToast(err&&err.message?err.message:fallback,"error")}
+function cmdsChangeFavorites(name,wanted,method,args,applied){
+const request={wanted}
+cmdsFavoriteRequests.set(name,request)
+const done=(stored)=>{cmdsApplyFavorites(stored);if(applied)applied()}
+return cmdsQueued(()=>bridgeCall(method,args).then(done).catch((err)=>{
+cmdsSaveFailed(err,"Could not save the favorites")
+return bridgeCall("search.favorites").then(done).catch(()=>{})
+})).then(()=>{
+if(cmdsFavoriteRequests.get(name)===request)cmdsFavoriteRequests.delete(name)
 cmdsRenderTable()
 })
-}).catch((err)=>showToast(err&&err.message?err.message:"Could not save the favorites","error"))
+}
+function cmdsWanted(name,shown){
+const request=cmdsFavoriteRequests.get(name)
+return !(request?request.wanted:shown)
 }
 function cmdsToggleFavorite(row){
 const key=snipFavKey(row)
-const add=!cmdsIsFavorite(row)
-return cmdsSaveFavorites((saved)=>({favorites:saved.favorites.filter((item)=>item!==key).concat(add?[key]:[]),favorites_only:saved.favorites_only}))
+const add=cmdsWanted("star:"+key,cmdsIsFavorite(row))
+return cmdsChangeFavorites("star:"+key,add,"search.set_favorite",[key,add])
 }
-function cmdsSetFavoritesOnly(on){
-cmdsState.favoritesOnly=on
-cmdsShowPage(0)
-return cmdsSaveFavorites((saved)=>({favorites:saved.favorites,favorites_only:on}))
+function cmdsToggleFavoritesOnly(){
+const on=cmdsWanted("filter",cmdsState.favoritesOnly)
+return cmdsChangeFavorites("filter",on,"search.set_favorites_only",[on],()=>{cmdsState.favoritesOnly=cmdsState.favoritesSaved;cmdsState.page=0})
+}
+function cmdsSaveSetting(name,value,before,apply){
+const request={}
+cmdsSettingRequests.set(name,request)
+const restore=(stored)=>{if(cmdsSettingRequests.get(name)===request)apply(stored)}
+apply(value)
+return cmdsQueued(()=>bridgeCall("commands.set_"+name,[value]).catch((err)=>{
+cmdsSaveFailed(err,"Could not save the setting")
+return bridgeCall("commands.get_"+name).then(restore,()=>restore(before))
+}))
 }
 function cmdsSetFillLive(on){
-cmdsState.fillLive=on
-bridgeCall("commands.set_fill_live",[on]).catch((err)=>console.error("set_fill_live failed",err))
-cmdsRenderTable()
+return cmdsSaveSetting("fill_live",on,cmdsState.fillLive,(value)=>{cmdsState.fillLive=value!==false;cmdsRenderTable()})
+}
+function cmdsReadSetting(name,apply){
+const request={}
+cmdsSettingRequests.set(name,request)
+return cmdsQueued(()=>bridgeCall("commands.get_"+name)).then((stored)=>{if(cmdsSettingRequests.get(name)===request)apply(stored)}).catch(()=>{})
 }
 function cmdsApplyLive(result){
 const signature=snipLiveSig(result)
@@ -725,11 +758,13 @@ document.getElementById("cmdsCategoryHistory").innerHTML=(h.categories||[]).map(
 document.getElementById("cmdsSubHistory").innerHTML=(h.subcategories||[]).map((n)=>`<option value="${cmdsEscapeHtml(n)}">`).join("")
 }
 function cmdsRefresh(){
-return bridgeCall("commands.stamp").catch(()=>"").then((stamp)=>Promise.all([bridgeCall("commands.list",[archSyncToggle("commands")]),bridgeCall("commands.history"),bridgeCall("search.favorites").catch(()=>null),bridgeCall("search.live_target").catch(()=>null)]).then((results)=>{
+const started=++cmdsRefreshStarted
+return bridgeCall("commands.stamp").catch(()=>"").then((stamp)=>Promise.all([bridgeCall("commands.list",[archSyncToggle("commands")]),bridgeCall("commands.history"),cmdsReadFavorites().catch(()=>null),bridgeCall("search.live_target").catch(()=>null)]).then((results)=>{
+if(started<cmdsRefreshApplied)return
+cmdsRefreshApplied=started
 cmdsState.stamp=stamp||""
 cmdsState.rows=results[0]
 cmdsState.history=results[1]
-if(results[2]){cmdsState.favorites=results[2].favorites;cmdsState.favoritesSaved=results[2].favorites_only}
 if(results[3])cmdsApplyLive(results[3])
 cmdsRenderCategoryFilter()
 cmdsRenderTable()
@@ -766,11 +801,11 @@ document.getElementById("cmdsCategoryFilter").addEventListener("change",(e)=>{cm
 document.getElementById("cmdsLinkFilter").addEventListener("change",(e)=>{cmdsState.linkFilter=e.target.value;cmdsState.page=0;cmdsRenderTable()})
 document.getElementById("cmdsSortMode").addEventListener("change",(e)=>{cmdsState.sortMode=e.target.value;cmdsState.sortKey="";cmdsShowPage(0)})
 document.getElementById("cmdsFillBtn").addEventListener("click",()=>cmdsSetFillLive(!cmdsState.fillLive))
-document.getElementById("cmdsFavBtn").addEventListener("click",()=>cmdsSetFavoritesOnly(!cmdsState.favoritesOnly))
-bridgeCall("commands.get_fill_live").then((on)=>{if(on!==cmdsState.fillLive){cmdsState.fillLive=!!on;cmdsRenderTable()}}).catch(()=>{})
+document.getElementById("cmdsFavBtn").addEventListener("click",cmdsToggleFavoritesOnly)
+const fillRead=cmdsReadSetting("fill_live",(on)=>{cmdsState.fillLive=on!==false})
 cmdsPager=LoyaPager.create(document.getElementById("cmdsPager"),{size:cmdsState.pageSize,onPage:cmdsShowPage,onSize:cmdsSetPageSize})
 // Saved through the bridge: WebKitGTK runs in private mode, where localStorage does not exist.
-bridgeCall("commands.get_page_size").then((saved)=>{const size=parseInt(saved,10);if(LoyaPager.DEFAULT_SIZES.includes(size)&&size!==cmdsState.pageSize){cmdsState.pageSize=size;cmdsShowPage(0)}}).catch(()=>{})
+const sizeRead=cmdsReadSetting("page_size",(saved)=>{const size=parseInt(saved,10);if(LoyaPager.DEFAULT_SIZES.includes(size))cmdsState.pageSize=size})
 document.addEventListener("loya:page-shown",(e)=>{if(e.detail&&e.detail.page==="commands"&&!e.detail.first)cmdsRefresh().catch((err)=>console.error("commands refresh failed",err))})
 document.addEventListener("loya:live-target-changed",()=>{if(cmdsPageActive())cmdsRefreshLive()})
 document.addEventListener("loya:ai-data-changed",(e)=>{if(e.detail&&e.detail.kind==="quickrun"&&cmdsPageActive())cmdsRefresh().catch((err)=>console.error("commands refresh failed",err))})
@@ -781,6 +816,6 @@ cmdsState.pollTimer=setInterval(cmdsPollStamp,2500)
 document.getElementById("cmdsNewBtn").addEventListener("click",()=>cmdsOpenForm(null))
 archWireToggle(document.getElementById("cmdsArchToggle"),"commands",()=>{cmdsState.page=0;cmdsRefresh()})
 cmdsWireTableHeader()
-return cmdsRefresh()
+return Promise.all([fillRead,sizeRead]).then(cmdsRefresh)
 }).catch((err)=>console.error("commands init failed",err))
 }

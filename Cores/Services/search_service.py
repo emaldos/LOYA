@@ -176,15 +176,27 @@ def load_favorites():
     favs=m.get("favorites",[]) if isinstance(m,dict) else []
     if not isinstance(favs,list):favs=[]
     return [str(x) for x in favs if str(x).strip()],bool(m.get("favorites_only",False)) if isinstance(m,dict) else False
-@_settings_lock.serialized
+def _change_favorites(change):
+    stored={}
+    def mutate(d):
+        m=d.get("mini_window") if isinstance(d.get("mini_window"),dict) else {}
+        listed=m.get("favorites") if isinstance(m.get("favorites"),list) else []
+        favorites={str(x) for x in listed if str(x).strip()}
+        favorites,only=change(favorites,bool(m.get("favorites_only",False)))
+        m["favorites"]=sorted(favorites)
+        m["favorites_only"]=bool(only)
+        d["mini_window"]=m
+        stored.update({"favorites":list(m["favorites"]),"favorites_only":m["favorites_only"]})
+    return stored if _settings_lock.update_json(_settings_path(),mutate) else None
 def save_favorites(favorites,favorites_only):
-    d=_read_json(_settings_path(),{})
-    if not isinstance(d,dict):d={}
-    m=d.get("mini_window",{}) if isinstance(d.get("mini_window",{}),dict) else {}
-    m["favorites"]=sorted(set(str(x) for x in (favorites or []) if str(x).strip()))
-    m["favorites_only"]=bool(favorites_only)
-    d["mini_window"]=m
-    return _write_json(_settings_path(),d)
+    wanted={str(x) for x in (favorites or []) if str(x).strip()}
+    return _change_favorites(lambda _favorites,_only:(wanted,favorites_only)) is not None
+def set_favorite(key,favorite):
+    key=str(key if key is not None else "")
+    if not key.strip() or len(key)>4000:raise ValueError("Invalid favorite.")
+    return _change_favorites(lambda favorites,only:(favorites|{key} if favorite else favorites-{key},only))
+def set_favorites_only(on):
+    return _change_favorites(lambda favorites,_only:(favorites,bool(on)))
 def fav_key(n):
     if not isinstance(n,dict):return ""
     src=n.get("src") or ""
