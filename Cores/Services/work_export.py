@@ -39,6 +39,8 @@ CONTENT, MACHINE, REBUILDABLE = "content", "machine_secret", "rebuildable"
 CLASSIFICATION = {
     # ---- content tables
     "db:Notes": {"class": CONTENT, "kind": "notes"},
+    "db:NoteOrder": {"class": CONTENT, "kind": "notes"},
+    "db:NoteGroupOrder": {"class": CONTENT, "kind": "notes"},
     "db:NotesHistory": {"class": CONTENT, "kind": "note_versions"},
     "db:CommandsNotes": {"class": CONTENT, "kind": "command_notes"},
     "db:Commands": {"class": CONTENT, "kind": "commands"},

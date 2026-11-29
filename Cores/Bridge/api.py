@@ -463,10 +463,25 @@ class NotesAPI(BridgeModule):
         return changed
     def move_note(self,note_id,group_name):
         return _notes_svc.move_note_to_group(_notes_svc._db_path(),_note_id(note_id),group_name)
-    def delete_group(self,group_name):
-        ok=_notes_svc.delete_empty_group(_notes_svc._db_path(),group_name)
-        if ok:_notes_svc.move_group_style(group_name,"")
-        return ok
+    def delete_group_plan(self,group_name):
+        return _notes_svc.group_delete_plan(group_name)
+    def delete_group(self,group_name,confirm="",expected=""):
+        result=_notes_svc.delete_group(group_name,confirm,expected)
+        _semantic_svc.remove_notes(result["note_ids"])
+        _notes_svc.purge_orphan_attachments(_notes_svc._db_path())
+        return result
+    def reorder_groups(self,parent,names,nested=True):
+        return _notes_svc.reorder_groups(parent,names,bool(nested))
+    def place_group(self,group_name,anchor,after=False,nested=True):
+        return _notes_svc.place_group(group_name,anchor,bool(after),bool(nested))
+    def move_group(self,group_name,new_parent="",anchor="",after=False):
+        return _notes_svc.move_group(group_name,new_parent,anchor,bool(after))
+    def reorder_notes(self,group_name,note_ids):
+        return _notes_svc.reorder_notes(group_name,note_ids)
+    def place_note(self,note_id,anchor_id,after=False):
+        return _notes_svc.place_note(_note_id(note_id),_note_id(anchor_id),bool(after))
+    def start_manual_order(self,note_ids=None,group_names=None):
+        return _notes_svc.start_manual_order(note_ids,group_names)
     # ---- Notes sidebar (left bar): one payload per refresh, preferences in settings.json, content search.
     def _sidebar_targets(self):
         # Read the active profile's Targets.json directly: building a targets Store here would prune and rewrite it on every refresh.

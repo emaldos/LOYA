@@ -3,6 +3,7 @@ from datetime import datetime,timedelta,timezone
 from Cores import common_db
 from Cores import target_profiles as _target_profiles
 from Cores import note_targets as _note_targets
+from Cores import note_order as _note_order
 RETENTION_DAYS=30
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
 from Cores import doc_store as _doc_store
@@ -13,7 +14,8 @@ TYPE_REPORT="report"
 TYPE_REPORT_FINDING="report_finding"
 TYPE_REPORT_EVIDENCE="report_evidence"
 TYPE_LOOT="loot"
-TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot"}
+TYPE_NOTE_GROUP="note_group"
+TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot",TYPE_NOTE_GROUP:"Note group"}
 def _norm(v):return str(v or "").strip()
 def _utc_now():return datetime.now(timezone.utc)
 def _iso(dt):return dt.astimezone(timezone.utc).isoformat()
@@ -132,6 +134,18 @@ def delete_entry(entry_id,dbp=None):
         return False,str(e)
     _purge_orphan_files(dbp)
     return True,"Deleted permanently"
+def _restore_archive(cur,table,item_id,row):
+    values=[_norm(row.get(name)) or None for name in ("archived_at","archived_reason","last_used_at")]
+    if any(values):cur.execute(f"UPDATE {table} SET archived_at=?,archived_reason=?,last_used_at=? WHERE id=?",(*values,int(item_id)))
+def _restore_note_group(cur,payload):
+    if not _norm(payload.get("group")):raise ValueError("Recycle Bin group payload is invalid.")
+    _note_order.restore_group_rows(cur,payload.get("group_order"))
+def _restore_group_info(payload):
+    if not payload.get("group_info"):return
+    try:
+        from Cores.Services import notes_service as _notes_svc
+        _notes_svc.restore_group_info(payload["group_info"])
+    except Exception:pass
 def _restore_note(cur,payload):
     note=payload.get("note",{}) if isinstance(payload,dict) else {}
     commands=payload.get("commands",[]) if isinstance(payload.get("commands",[]),list) else []
@@ -150,6 +164,9 @@ def _restore_note(cur,payload):
     try:cur.execute("INSERT INTO NotesHistory(note_id,note_name,group_name,content,action,action_at) VALUES(?,?,?,?,?,?)",(note_id,note_name,group_name,content,"restore",stamp))
     except Exception:pass
     _note_targets.restore_note_links(cur,note_id,payload.get("targets"))
+    _note_order.restore_note(cur,note_id,payload.get("position"))
+    _note_order.restore_group_rows(cur,payload.get("group_order"))
+    _restore_archive(cur,"Notes",note_id,note)
     for row in commands:
         if not isinstance(row,dict):continue
         ttl=_norm(row.get("cmd_note_title","")) or note_name
@@ -162,6 +179,7 @@ def _restore_note(cur,payload):
         c_updated=_norm(row.get("updated_at","")) or c_created
         cur.execute("INSERT INTO Commands(note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,command_type,noise_level,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(note_id,note_name,ttl,cat,sub,desc,tags,command,_norm(row.get("command_type","")) or "other",_norm(row.get("noise_level","")) or "normal",c_created,c_updated))
         cmd_id=int(cur.lastrowid or 0)
+        _restore_archive(cur,"Commands",cmd_id,row)
         try:cur.execute("INSERT INTO CommandsHistory(cmd_id,note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,action,action_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(cmd_id,note_id,note_name,ttl,cat,sub,desc,tags,command,"restore",stamp))
         except Exception:pass
 def _restore_command(cur,payload):
@@ -227,12 +245,14 @@ def restore_entry(entry_id,dbp=None):
             elif entity_type==TYPE_REPORT_EVIDENCE:
                 from Cores.Services import evidence_service as _evidence_svc
                 _evidence_svc.restore_entry(payload,cur)
+            elif entity_type==TYPE_NOTE_GROUP:_restore_note_group(cur,payload)
             elif entity_type==TYPE_LOOT:
                 from Cores.Services import loot_service as _loot_svc
                 _loot_svc.restore_from_bin(cur,payload)
             else:return False,"Unsupported Recycle Bin item."
             cur.execute("DELETE FROM RecycleBin WHERE id=?",(int(entry_id),))
             con.commit()
+            if entity_type in (TYPE_NOTE,TYPE_NOTE_GROUP):_restore_group_info(payload)
             return True,"Restored"
         except Exception as e:
             con.rollback()

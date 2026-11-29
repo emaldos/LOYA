@@ -5,6 +5,7 @@ from Cores import common_db as _common_db
 from Cores import db_driver as _db_driver
 from Cores import note_refs as _note_refs
 from Cores import note_targets as _note_targets
+from Cores import note_order as _note_order
 from Cores import target_profiles as _target_profiles
 from Cores import recycle_bin as _recycle_bin
 from Cores import settings_lock as _settings_lock
@@ -894,40 +895,38 @@ def _load_note_commands(dbp,note_id=None,note_name=""):
     except Exception as e:
         _log("[!]",f"Load note commands failed ({e})")
         return []
+def _recycle_note(cur,note_id,now,group_info=None):
+    nid=int(note_id)
+    cur.execute("SELECT note_name,group_name,tags,content,created_at,updated_at,archived_at,archived_reason,last_used_at FROM Notes WHERE id=?",(nid,))
+    row=cur.fetchone()
+    if not row:raise ValueError("Note not found.")
+    note_name,group_name,tags,content,created_at,updated_at,archived_at,archived_reason,last_used_at=(value or "" for value in row)
+    _insert_note_history(cur,nid,note_name,group_name,content,"delete",now)
+    commands=[]
+    cur.execute("SELECT id,note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,created_at,updated_at,command_type,noise_level,archived_at,archived_reason,last_used_at FROM Commands WHERE note_id=? ORDER BY id",(nid,))
+    for found in cur.fetchall():
+        _insert_cmd_history(cur,*found[:9],"delete",now)
+        commands.append({"id":found[0],"note_id":found[1],"note_name":found[2],"cmd_note_title":found[3],"category":found[4],"sub_category":found[5],"description":found[6],"tags":found[7],"command":found[8],"created_at":found[9] or "","updated_at":found[10] or "","command_type":found[11] or "other","noise_level":found[12] or "normal","archived_at":found[13] or "","archived_reason":found[14] or "","last_used_at":found[15] or ""})
+    note={"id":nid,"note_name":note_name,"group_name":group_name,"tags":tags,"content":content,"created_at":created_at,"updated_at":updated_at,"archived_at":archived_at,"archived_reason":archived_reason,"last_used_at":last_used_at}
+    payload={"note":note,"commands":commands,"targets":_note_targets.links_of_note(cur,nid),"position":_note_order.note_position(cur,nid),"group_order":_note_order.chain_rows(cur,group_name)}
+    if group_info:payload["group_info"]=group_info
+    _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_NOTE,note_name,payload,source="Notes",entity_key=str(nid),deleted_at=now,expires_at=_recycle_bin.expires_text())
+    cur.execute("DELETE FROM Commands WHERE note_id=?",(nid,))
+    _note_targets.remove_note(cur,nid)
+    _note_order.drop_note(cur,nid)
+    cur.execute("DELETE FROM Notes WHERE id=?",(nid,))
 def _delete_note(dbp,name):
     try:
         with _common_db.connection(dbp,timeout=5) as con:
             _ensure_schema(con);_ensure_cmd_schema(con)
             cur=con.cursor()
-            cols=set(_table_cols(cur,"Notes"))
-            sel="id,note_name"+(",group_name" if "group_name" in cols else "")+",content,created_at,updated_at"
-            cur.execute(f"SELECT {sel} FROM Notes WHERE note_name=?",(name,))
-            r=cur.fetchone()
-            if not r:return False
-            nid=int(r[0]);now=datetime.now(timezone.utc).isoformat()
-            group_name=(r[2] if "group_name" in cols else "")
-            content=(r[3] if "group_name" in cols else r[2])
-            created_at=(r[4] if "group_name" in cols else r[3])
-            updated_at=(r[5] if "group_name" in cols else r[4])
-            note_tags=""
-            if "tags" in cols:
-                cur.execute("SELECT tags FROM Notes WHERE id=?",(nid,));tr=cur.fetchone();note_tags=(tr[0] if tr else "") or ""
-            _insert_note_history(cur,nid,r[1] or "",group_name or "",content or "","delete",now)
-            recycle_cmds=[]
-            try:
-                cur.execute("SELECT id,note_id,note_name,cmd_note_title,category,sub_category,description,tags,command,created_at,updated_at,command_type,noise_level FROM Commands WHERE note_id=?",(nid,))
-                for row in cur.fetchall():
-                    _insert_cmd_history(cur,row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],row[8],"delete",now)
-                    recycle_cmds.append({"id":row[0],"note_id":row[1],"note_name":row[2],"cmd_note_title":row[3],"category":row[4],"sub_category":row[5],"description":row[6],"tags":row[7],"command":row[8],"created_at":row[9] or "","updated_at":row[10] or "","command_type":row[11] or "other","noise_level":row[12] or "normal"})
-            except Exception:pass
-            target_links=_note_targets.links_of_note(cur,nid)
-            _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_NOTE,r[1] or "",{"note":{"id":nid,"note_name":r[1] or "","group_name":group_name or "","tags":note_tags,"content":content or "","created_at":created_at or "","updated_at":updated_at or ""},"commands":recycle_cmds,"targets":target_links},source="Notes",entity_key=str(nid),deleted_at=now,expires_at=_recycle_bin.expires_text())
-            con.execute("DELETE FROM Commands WHERE note_id=?",(nid,))
-            _note_targets.remove_note(cur,nid)
-            cur.execute("DELETE FROM Notes WHERE id=?",(nid,))
-            con.commit()
-            _unpin_note(nid)
-            return bool(cur.rowcount)
+            cur.execute("SELECT id FROM Notes WHERE note_name=?",(name,))
+            found=cur.fetchone()
+            if not found:return False
+            nid=int(found[0])
+            _recycle_note(cur,nid,datetime.now(timezone.utc).isoformat())
+        _unpin_note(nid)
+        return True
     except Exception as e:
         _log("[!]",f"Delete note failed ({e})")
         return False
@@ -989,7 +988,7 @@ def apply_group_update(dbp,notes,target_group,action):
     for n in notes or []:
         try:nid=int(n.get("id"))
         except Exception:continue
-        rows.append({"id":nid,"note_name":_norm(n.get("note_name","")),"content":n.get("content","") or ""})
+        rows.append({"id":nid,"note_name":_norm(n.get("note_name","")),"content":n.get("content","") or "","moved":_kci(n.get("group_name",""))!=_kci(target_group)})
     if not rows:return 0,[]
     target=_norm(target_group)
     now=datetime.now(timezone.utc).isoformat()
@@ -998,6 +997,7 @@ def apply_group_update(dbp,notes,target_group,action):
         cur=con.cursor()
         for row in rows:
             cur.execute("UPDATE Notes SET group_name=?,updated_at=? WHERE id=?",(target,now,int(row["id"])))
+            if action!="group_rename" and row["moved"]:_note_order.drop_note(cur,row["id"])
             _insert_note_history(cur,row["id"],row["note_name"],target,row["content"],action,now)
     return len(rows),[r["id"] for r in rows]
 _NAV_UNGROUPED_KEY="__ungrouped__"
@@ -1020,13 +1020,20 @@ def rename_group(dbp,old_group,new_group):
     if not old:raise ValueError("Ungrouped notes cannot be renamed. Move a note into a named group instead.")
     if not new:raise ValueError("Group name is required.")
     if _kci(old)==_kci(new):return 0
-    notes=[n for n in _load_notes(dbp,True) if _kci(n["group_name"])==_kci(old)]
+    existing=_load_notes(dbp,True)
+    notes=[n for n in existing if _kci(n["group_name"])==_kci(old)]
+    merging=any(_kci(n["group_name"])==_kci(new) for n in existing)
     changed=apply_group_update(dbp,notes,new,"group_rename")[0] if notes else 0
     meta=_load_notes_meta()
     groups=[g for g in meta["groups"] if _kci(g)!=_kci(old)]
     if not any(_kci(g)==_kci(new) for g in groups):groups.append(new)
     collapsed=[(new if _nav_group_key(c)==_kci(old) else c) for c in meta["nav_collapsed_groups"]]
     _store_meta(meta,groups=groups,collapsed=collapsed)
+    with _common_db.connection(dbp,timeout=5) as con:
+        _ensure_schema(con)
+        cur=con.cursor()
+        _note_order.rename_path(cur,_group_names(cur),old,new)
+        if merging:_note_order.append_notes(cur,[n["id"] for n in notes])
     return changed
 def move_note_to_group(dbp,note_id,target_group):
     note=next((n for n in _load_notes(dbp,True) if int(n["id"])==int(note_id)),None)
@@ -1035,13 +1042,148 @@ def move_note_to_group(dbp,note_id,target_group):
     if target:target=ensure_group_meta(target) or target
     if _kci(target)==_kci(note["group_name"]) and target==note["group_name"]:return 0
     return apply_group_update(dbp,[note],target,"group_move" if target else "ungroup")[0]
-def delete_empty_group(dbp,group_name):
-    grp=_norm(group_name)
-    if not grp:return False
-    if any(_kci(n["group_name"])==_kci(grp) for n in _load_notes(dbp,True)):raise ValueError("Move or ungroup all notes before deleting this group.")
-    meta=_load_notes_meta()
-    _store_meta(meta,groups=[g for g in meta["groups"] if _kci(g)!=_kci(grp)],collapsed=[c for c in meta["nav_collapsed_groups"] if _nav_group_key(c)!=_kci(grp)])
-    return True
+DELETE_GROUP_WORD="CONFIRM"
+def _group_names(cur,meta=None):
+    cur.execute("SELECT DISTINCT group_name FROM Notes")
+    return _dedupe_ci(list((meta or _load_notes_meta())["groups"])+[row[0] or "" for row in cur.fetchall()])
+def _group_is_inside(name,group,nested):
+    if _kci(name)==_kci(group):return True
+    key=_note_order.path_key(group)
+    return bool(nested) and key==_kci(group) and _note_order.path_key(name).startswith(key+"/")
+def _count_text(count,word):return f"{count} {word}{'' if count==1 else 's'}"
+def _group_delete_plan(cur,meta,group,nested):
+    key=_kci(group)
+    if not key or key==_NAV_UNGROUPED_KEY:raise ValueError("Ungrouped notes are not a group. Choose a named group.")
+    names=[name for name in _group_names(cur,meta) if _group_is_inside(name,group,nested)]
+    if not names:raise ValueError("Group not found.")
+    cur.execute("SELECT id,group_name,archived_at FROM Notes ORDER BY id")
+    notes=[(int(row[0]),_norm(row[1]),bool(_norm(row[2]))) for row in cur.fetchall() if _norm(row[1]) and _group_is_inside(row[1],group,nested)]
+    pinned={_note_refs.note_ref_id(ref) for ref in meta["pinned"]}
+    nodes=[node for node in _note_order.tree_nodes(names,nested).values() if _group_is_inside(node["name"],group,nested)]
+    subgroups=[node["name"] for node in nodes if node["key"]!=key]
+    token=hashlib.sha256(json.dumps([sorted(_kci(name) for name in names),[[row[0],row[2]] for row in notes]]).encode("utf-8")).hexdigest()[:16]
+    return {"group":next((name for name in names if _kci(name)==key),_norm(group)),"notes":len(notes),"archived":sum(1 for row in notes if row[2]),"pinned":sum(1 for row in notes if row[0] in pinned),"subgroups":subgroups,"note_ids":[row[0] for row in notes],"empty":not notes and not subgroups,"token":token,"rows":notes,"names":names,"keys":[key]+[node["key"] for node in nodes if node["key"]!=key]}
+def group_delete_plan(group_name):
+    nested=sidebar_prefs()["nested"]
+    with _common_db.connection(_db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        plan=_group_delete_plan(con.cursor(),_load_notes_meta(),group_name,nested)
+    return {name:plan[name] for name in ("group","notes","archived","pinned","subgroups","note_ids","empty","token")}
+def _commit_with_meta(con,meta,before):
+    path=_notes_meta_path()
+    stored=_doc_store.active(path)
+    data={"pinned":_note_refs.dedupe_note_refs(meta["pinned"]),"recent":_note_refs.dedupe_note_refs(meta["recent"]),"groups":_dedupe_ci(meta["groups"]),"nav_collapsed_groups":_dedupe_ci(meta["nav_collapsed_groups"])}
+    if stored:_doc_store.put_raw(_doc_store.rel_name(path),json.dumps(data,ensure_ascii=False,indent=2),con=con)
+    elif not _write_json(path,data):raise ValueError("Could not save the list of groups, so nothing was changed.")
+    try:con.commit()
+    except Exception:
+        if not stored:_write_json(path,before)
+        raise
+def _begin(con):
+    con.commit()
+    con.execute("BEGIN IMMEDIATE")
+    return con.cursor()
+def _group_info(meta,styles,name,keys):
+    wanted=[key for key in _note_order.chain_keys(name) if key in keys]
+    return {"declared":[group for group in meta["groups"] if _kci(group) in wanted],"styles":{key:styles[key] for key in wanted if key in styles}}
+def delete_group(group_name,confirm="",expected=""):
+    nested=sidebar_prefs()["nested"];styles=_sb_group_styles(_sb_dict().get("group_styles"))
+    with _common_db.connection(_db_path(),timeout=5) as con:
+        _ensure_schema(con);_ensure_cmd_schema(con)
+        cur=_begin(con)
+        before=_load_notes_meta()
+        plan=_group_delete_plan(cur,before,group_name,nested)
+        if _norm(expected) and _norm(expected)!=plan["token"]:raise ValueError("This group changed since the dialog was opened. Nothing was deleted. Check it and try again.")
+        if not plan["empty"] and (confirm.strip() if isinstance(confirm,str) else "")!=DELETE_GROUP_WORD:
+            raise ValueError(f"The group {plan['group']} is not empty: {_count_text(plan['notes'],'note')} ({plan['archived']} archived, {plan['pinned']} pinned) and {_count_text(len(plan['subgroups']),'sub group')}. Confirm with {DELETE_GROUP_WORD} to move them to the Recycle Bin.")
+        now=datetime.now(timezone.utc).isoformat();keys=set(plan["keys"]);gone=set(plan["note_ids"]);covered=set()
+        for note_id,name,_archived in plan["rows"]:
+            covered.update(_note_order.chain_keys(name))
+            _recycle_note(cur,note_id,now,_group_info(before,styles,name,keys))
+        for name in plan["names"]:
+            if plan["empty"] or _kci(name) in covered:continue
+            _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_NOTE_GROUP,name,{"group":name,"group_order":_note_order.chain_rows(cur,name),"group_info":_group_info(before,styles,name,keys)},source="Notes",entity_key=_kci(name),deleted_at=now,expires_at=_recycle_bin.expires_text())
+        _note_order.drop_groups(cur,keys)
+        meta={"pinned":[ref for ref in before["pinned"] if _note_refs.note_ref_id(ref) not in gone],"recent":before["recent"],"groups":[group for group in before["groups"] if _kci(group) not in keys],"nav_collapsed_groups":[group for group in before["nav_collapsed_groups"] if _nav_group_key(group) not in keys]}
+        _commit_with_meta(con,meta,before)
+    for key in keys:move_group_style(key,"")
+    return {"group":plan["group"],"notes":plan["notes"],"subgroups":len(plan["subgroups"]),"note_ids":plan["note_ids"]}
+def restore_group_info(group_info):
+    info=group_info if isinstance(group_info,dict) else {}
+    meta=_load_notes_meta();have={_kci(group) for group in meta["groups"]}
+    missing=[group for group in _dedupe_ci([name for name in info.get("declared") or [] if isinstance(name,str)]) if _kci(group) not in have]
+    if missing:_store_meta(meta,groups=meta["groups"]+missing)
+    current=_sb_group_styles(_sb_dict().get("group_styles"))
+    for key,style in _sb_group_styles(info.get("styles")).items():
+        if key not in current:set_group_style(key,style["color"],style["icon"])
+def _with_order(work):
+    with _common_db.connection(_db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        return work(_begin(con))
+def reorder_groups(parent,names,nested=True):
+    def work(cur):
+        _note_order.set_group_order(cur,_group_names(cur),parent,names,bool(nested))
+        return _note_order.group_positions(cur,_note_order.scope_of(nested))
+    return _with_order(work)
+def place_group(group_name,anchor,after=False,nested=True):
+    def work(cur):
+        _note_order.place_group(cur,_group_names(cur),group_name,anchor,bool(after),bool(nested))
+        return _note_order.group_positions(cur,_note_order.scope_of(nested))
+    return _with_order(work)
+def reorder_notes(group,note_ids):
+    return _with_order(lambda cur:_note_order.set_note_order(cur,group,note_ids))
+def place_note(note_id,anchor_id,after=False):
+    return _with_order(lambda cur:_note_order.place_note(cur,int(note_id),int(anchor_id),bool(after)))
+def sync_order(note_ids=None,group_names=None,nested=True):
+    rank={};group_rank={}
+    for value in note_ids if isinstance(note_ids,(list,tuple)) else []:
+        if isinstance(value,int) and not isinstance(value,bool):rank.setdefault(value,len(rank))
+    for name in group_names if isinstance(group_names,(list,tuple)) else []:
+        if isinstance(name,str):group_rank.setdefault(_kci(name),len(group_rank))
+    def work(cur):
+        _note_order.sync_notes(cur,rank)
+        _note_order.sync_groups(cur,_group_names(cur),bool(nested),group_rank)
+    _with_order(work)
+def start_manual_order(note_ids=None,group_names=None):
+    sync_order(note_ids,group_names,sidebar_prefs()["nested"])
+    return _sb_update(lambda sb:sb.__setitem__("manual",True))
+def move_group(group_name,new_parent="",anchor="",after=False):
+    group=_norm(group_name);key=_kci(group);parts=_note_order.path_parts(group)
+    if not parts or key==_NAV_UNGROUPED_KEY:raise ValueError("Ungrouped notes are not a group. Choose a named group.")
+    with _common_db.connection(_db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        cur=_begin(con)
+        before=_load_notes_meta();names=_group_names(cur,before);nodes=_note_order.tree_nodes(names,True)
+        parent=nodes.get(_kci(new_parent)) or nodes.get(_note_order.path_key(new_parent)) if _norm(new_parent) else None
+        if _norm(new_parent) and not parent:raise ValueError("The group to move into was not found.")
+        inside=[name for name in names if _group_is_inside(name,group,True)]
+        if not inside:raise ValueError("Group not found.")
+        if parent and _group_is_inside(parent["name"],group,True):raise ValueError("A group cannot be moved into itself.")
+        destination="/".join((_note_order.path_parts(parent["name"]) if parent else [])+parts[-1:])
+        def renamed(name):return destination if _kci(name)==key else "/".join(_note_order.path_parts(destination)+_note_order.path_parts(name)[len(parts):])
+        jobs={_kci(name):renamed(name) for name in inside} if _kci(destination)!=key else {}
+        pairs=[(node["key"],_kci(renamed(node["name"]))) for node in _note_order.tree_nodes(inside,True).values() if _group_is_inside(node["name"],group,True)] if jobs else []
+        if jobs and _kci(destination) in _note_order.tree_nodes([name for name in names if _kci(name) not in jobs],True):raise ValueError(f"A group named {parts[-1]} already exists there.")
+        now=datetime.now(timezone.utc).isoformat();changed=0
+        cur.execute("SELECT id,group_name FROM Notes")
+        for note_id,name in cur.fetchall():
+            target=jobs.get(_kci(name)) if _norm(name) else None
+            if not target:continue
+            cur.execute("UPDATE Notes SET group_name=?,updated_at=? WHERE id=?",(target,now,int(note_id)))
+            cur.execute("INSERT INTO NotesHistory(note_id,note_name,group_name,content,action,action_at) SELECT id,note_name,group_name,content,'group_rename',? FROM Notes WHERE id=?",(now,int(note_id)))
+            changed+=1
+        if jobs:
+            _note_order.drop_groups(cur,[key])
+            _note_order.rename_groups(cur,pairs)
+        moved=dict(pairs)
+        meta=dict(before,groups=[jobs.get(_kci(name),name) for name in before["groups"]],nav_collapsed_groups=[moved.get(_nav_group_key(name),name) for name in before["nav_collapsed_groups"]])
+        if _norm(anchor):
+            after_names=_group_names(cur,meta)
+            _note_order.sync_groups(cur,after_names,True)
+            _note_order.place_group(cur,after_names,destination,anchor,bool(after),True)
+        _commit_with_meta(con,meta,before)
+    for old,new in pairs:move_group_style(old,new)
+    return {"group":destination,"changed":changed}
 def collapsed_group_keys():
     return [_nav_group_key(c) for c in _load_notes_meta().get("nav_collapsed_groups",[])]
 def set_group_collapsed(group_name,collapsed):
@@ -1137,7 +1279,7 @@ _SB_DENSITIES=("comfortable","compact")
 _SB_FILTERS=("pinned","findings","commands","untagged")
 _SB_SCOPES=("name","tags","content")
 _SB_ICONS=("folder","target","command-line","report","star","file","link","brain","search","list","home","info")
-_SB_BOOL_PREFS={"nested":True,"show_recent":True}
+_SB_BOOL_PREFS={"nested":True,"show_recent":True,"manual":False}
 _SB_W_MIN=220
 _SB_W_MAX=560
 _SB_W_DEFAULT=280
@@ -1359,6 +1501,21 @@ def set_groups_collapsed(group_names,collapsed):
     if collapsed:rows+=[_norm(g) or _NAV_UNGROUPED_KEY for g in group_names if _nav_group_key(g) in keys]
     _store_meta(meta,collapsed=rows)
     return collapsed_group_keys()
+def _sidebar_order(prefs):
+    try:
+        with _common_db.connection(_db_path(),timeout=5) as con:
+            _ensure_schema(con)
+            cur=con.cursor()
+            if prefs["manual"]:
+                names=_group_names(cur)
+                if _note_order.needs_sync(cur,names,prefs["nested"]):
+                    cur=_begin(con)
+                    _note_order.sync_notes(cur)
+                    _note_order.sync_groups(cur,names,prefs["nested"])
+            return _note_order.note_positions(cur),_note_order.group_positions(cur,_note_order.scope_of(prefs["nested"]))
+    except Exception as e:
+        _log("[!]",f"Load note order failed ({e})")
+        return {},{}
 def sidebar_data(dbp,targets=None,target_links=None,include_archived=False):
     notes=_load_notes(dbp,include_archived)
     meta=_load_notes_meta()
@@ -1368,10 +1525,12 @@ def sidebar_data(dbp,targets=None,target_links=None,include_archived=False):
     terms=target_terms(targets)
     target_names={_norm(t.get("id")):_norm(t.get("name")) for t in (targets if isinstance(targets,(list,tuple)) else []) if isinstance(t,dict) and _norm(t.get("id")) and _norm(t.get("name"))}
     sig=json.dumps(terms,sort_keys=True)
+    prefs=sidebar_prefs()
+    positions,group_order=_sidebar_order(prefs)
     rows=[]
     for n in notes:
         m=_sb_cached(_SB_META_CACHE,n,lambda x:note_sidebar_meta(x.get("content","")))
-        row={"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_fmt_note_time(n["updated_at"]),"updated_ts":note_epoch_ms(n["updated_at"]),"created_ts":note_epoch_ms(n["created_at"]),"pinned":int(n["id"]) in pset,"archived":bool(n.get("archived"))}
+        row={"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_fmt_note_time(n["updated_at"]),"updated_ts":note_epoch_ms(n["updated_at"]),"created_ts":note_epoch_ms(n["created_at"]),"pinned":int(n["id"]) in pset,"archived":bool(n.get("archived")),"position":positions.get(int(n["id"]))}
         row.update(m)
         if terms:row["targets"]=_sb_cached(_SB_TEXT_CACHE,{"id":("t",n["id"]),"updated_at":n["updated_at"],"content":n["content"],"note_name":n["note_name"]+"\0"+n["group_name"]+"\0"+n.get("tags","")+"\0"+sig},lambda x:note_targets(n,terms))
         linked=[target_names[t] for t in (target_links or {}).get(int(n["id"]),[]) if t in target_names]
@@ -1380,7 +1539,7 @@ def sidebar_data(dbp,targets=None,target_links=None,include_archived=False):
     _sb_prune(_SB_META_CACHE,notes)
     live_text=live|{("t",i) for i in live}
     for k in [k for k in _SB_TEXT_CACHE if k not in live_text]:_SB_TEXT_CACHE.pop(k,None)
-    return {"notes":rows,"groups":_dedupe_ci(meta["groups"]),"collapsed":[_nav_group_key(c) for c in meta["nav_collapsed_groups"]],"pinned":pinned,"recent":recent_note_ids(live),"targets":[t["name"] for t in terms],"prefs":sidebar_prefs(),"include_archived":bool(include_archived),"now":int(datetime.now(timezone.utc).timestamp()*1000)}
+    return {"notes":rows,"groups":_dedupe_ci(meta["groups"]),"collapsed":[_nav_group_key(c) for c in meta["nav_collapsed_groups"]],"pinned":pinned,"recent":recent_note_ids(live),"targets":[t["name"] for t in terms],"prefs":prefs,"group_order":group_order,"include_archived":bool(include_archived),"now":int(datetime.now(timezone.utc).timestamp()*1000)}
 def _sb_snippet(text,pos,size,before=14,after=90):
     a=max(0,pos-before);b=min(len(text),pos+size+after)
     s=" ".join(text[a:b].split())
@@ -1765,6 +1924,7 @@ def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags=""):
                 return int(note_id),_sync_commands(con,int(note_id),name,cmds,now),"update"
             cur.execute("UPDATE Notes SET note_name=?,group_name=?,tags=?,content=?,updated_at=? WHERE id=?",(name,group_name,tags,htmls,now,int(note_id)))
             nid=int(note_id)
+            if _kci(old[1])!=_kci(group_name):_note_order.drop_note(cur,nid)
             action="update"
         else:
             # A new note never replaces an existing one with the same name. A repeat of the identical save (double-clicked Save) returns that note unchanged.
