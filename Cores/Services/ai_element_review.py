@@ -56,7 +56,9 @@ def remember(items):
     try:_change(put)
     except Exception:raise ValueError(NOT_RECORDED)
 def flagged_keys():
-    with _lock:return set(_read()["rows"])
+    try:
+        with _lock:return set(_read()["rows"])
+    except Exception:raise ValueError(NOT_RECORDED)
 def _current_texts(keys):
     out={}
     with _common_db.connection(_commands._db_path(),timeout=5) as con:
