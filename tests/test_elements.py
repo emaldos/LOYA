@@ -5,7 +5,7 @@ MARKS={"element":"","forced":"=","ignored":"!"}
 HOSTILE_VALUES=("{x}","{!x}","{=x}","}","{","{{","}}",'"',"$","{IPv4}")
 HOSTILE='''
 from Cores import elements
-for unit in ("{","}","${","{{","}}","{!a","{=a","{a ",'{"',"{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{"+"a"*64):
+for unit in ("{","}","${","{{","}}","{!a","{=a","{a ",'{"',"{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{!a}}","{{!a}}","{a:          {b}}"," "*999+"{{b}","{"+"a"*64):
     text=unit*((1000000 if unit=="{" else 200000)//len(unit))
     elements.parse(text);elements.fill(text,lambda _key:"x");elements.plain(text);elements.toggle(text,0);elements.force(text,0,len(text));elements.explain(text);elements.older(text);elements.rename(text,["a"],"b");elements.rename_in_markup(text,["a"],"b")
 print("done")
