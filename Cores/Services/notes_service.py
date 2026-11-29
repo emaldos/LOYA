@@ -121,7 +121,7 @@ def _strip_html(s):
     while lines and not lines[-1].strip():lines.pop()
     return "\n".join(lines)
 def _notes_meta_path():
-    d=_abs("Data");os.makedirs(d,exist_ok=True)
+    d=_common_db.data_dir()
     return os.path.join(d,"notes_meta.json")
 def _read_json(p):
     if _doc_store.active(p):return _doc_store.read_json(p,None)
@@ -190,7 +190,7 @@ def set_pinned(note_id,note_name,pinned):
     _save_notes_meta(filtered,meta.get("recent",[]),meta.get("groups",[]),meta.get("nav_collapsed_groups",[]))
     return bool(pinned)
 def _templates_path():
-    d=_abs("Data");os.makedirs(d,exist_ok=True)
+    d=_common_db.data_dir()
     return os.path.join(d,"notes_templates.json")
 def list_templates():
     items=_read_json(_templates_path())
@@ -612,7 +612,7 @@ def _unpin_note(note_id):
     if len(filtered)!=len(current):
         _save_notes_meta(filtered,meta.get("recent",[]),meta.get("groups",[]),meta.get("nav_collapsed_groups",[]))
 def _settings_path():
-    d=_abs("Data");os.makedirs(d,exist_ok=True)
+    d=_common_db.data_dir()
     return os.path.join(d,"settings.json")
 _SETTINGS_CACHE=None
 _SETTINGS_MTIME=None
@@ -707,7 +707,7 @@ def _set_note_highlight_color_setting(hexv):
     s["note_highlight_color"]=c
     _write_settings(s)
 def _draft_recovery_path():
-    d=_abs("Data");os.makedirs(d,exist_ok=True)
+    d=_common_db.data_dir()
     return os.path.join(d,"note_draft_recovery.json")
 def _iter_note_refs(text):
     t=text or ""
@@ -1473,7 +1473,7 @@ def ensure_db_cards(content,db_cmds):
     if "cmdcard:" in t or not db_cmds:return t
     return t+"".join(f"<p>{_cmd_card_token_html(c)}</p>" for c in db_cmds if isinstance(c,dict) and _norm(c.get("command","")))
 def _note_images_dir():
-    return _abs("Data","NoteImages")
+    return os.path.join(_common_db.data_dir(),"NoteImages")
 def rewrite_legacy_image_paths(content):
     """Images pasted in the original app were saved as absolute paths under its Data/NoteImages; point them at this install's copy (or keep the old file if it still exists)."""
     t=content or ""

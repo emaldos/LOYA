@@ -162,13 +162,13 @@ def _write_json(p,obj):
         except Exception:pass
         return False
 def _searches_path():
-    d=_abs("Data");os.makedirs(d,exist_ok=True)
+    d=_common_db.data_dir()
     return os.path.join(d,"saved_searches.json")
 def _recent_searches_path():
-    d=_abs("Data");os.makedirs(d,exist_ok=True)
+    d=_common_db.data_dir()
     return os.path.join(d,"recent_searches.json")
 def _settings_path():
-    d=_abs("Data");os.makedirs(d,exist_ok=True)
+    d=_common_db.data_dir()
     return os.path.join(d,"settings.json")
 def load_favorites():
     d=_read_json(_settings_path(),{})
@@ -353,7 +353,7 @@ def global_search(query,limit=30,hide_secret_values=False,include_archived=False
     results.sort(key=lambda r:r["score"],reverse=True)
     return results[:limit]
 def _palette_recent_path():
-    d=_abs("Data");os.makedirs(d,exist_ok=True)
+    d=_common_db.data_dir()
     return os.path.join(d,"palette_recent.json")
 def list_recent_queries():
     d=_read_json(_palette_recent_path(),[])

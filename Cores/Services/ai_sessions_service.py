@@ -1,10 +1,10 @@
 import os,json,uuid,threading
 from datetime import datetime,timezone
+from Cores import common_db as _common_db
 from Cores import doc_store as _doc_store
 _settings_lock=threading.Lock()
-def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _sessions_dir():
-    d=_abs("Data","ai_sessions");os.makedirs(d,exist_ok=True)
+    d=os.path.join(_common_db.data_dir(),"ai_sessions");os.makedirs(d,exist_ok=True)
     return d
 def _index_path():return os.path.join(_sessions_dir(),"index.json")
 def _session_path(sid):return os.path.join(_sessions_dir(),f"{sid}.json")
