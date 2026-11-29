@@ -695,6 +695,17 @@ out+=res.text+(nl?"\n":"")
 })
 return out
 }
+function termMarkResultEnd(tab,complete,results){
+const job=tab.activeJob
+if(!job||termShellFamily(tab.shellId)==="posix"||!results.some((result)=>result.jobId===job.jobId))return
+TERM_JOB_RESULT_RE.lastIndex=0
+let match
+while((match=TERM_JOB_RESULT_RE.exec(complete))!==null&&match[1]!==job.jobId);
+if(!match)return
+const visible=tab.visible||""
+const after=termStripJobMarkers(complete.slice(match.index+match[0].length),tab.shellId)
+termMarkJobOutput(tab,job,"outputEnd",visible.endsWith(after)?visible.length-after.length:visible.length)
+}
 // Moves a job's block start (startIdx) or records where its own output starts / ends, on every copy of the job.
 function termMarkJobOutput(tab,job,key,at){
 job[key]=at
@@ -787,7 +798,7 @@ if(!capture||(jobId&&capture.jobId!==jobId)){return}
 tab.pendingCapture=null
 if(!capture.kind)return
 // POSIX jobs know where their own output starts and ends (after the echoed command line, before the next prompt).
-const captured=capture.outputStart!==undefined?tab.buffer.slice(capture.outputStart,capture.outputEnd!==undefined?capture.outputEnd:undefined):tab.buffer.slice(capture.startIdx)
+const captured=capture.outputStart!==undefined?tab.buffer.slice(capture.outputStart,capture.outputEnd):tab.buffer.slice(capture.startIdx,capture.outputEnd)
 const rows=termParseListing(capture.kind,capture.long,capture.outputStart!==undefined?captured.replace(TERM_ANSI_SGR_RE,"").replace(TERM_ANSI_OTHER_RE,""):captured)
 if(!rows||!rows.length)return
 if(!tab.listings)tab.listings=[]
@@ -1639,6 +1650,7 @@ if(complete&&complete.indexOf("\x1b[")>=0){
 const collapsed=termApplyRedraw(tab.visible||"")
 if(collapsed!==(tab.visible||"")){tab.visible=collapsed;termInvalidateRender(tab)}
 }
+termMarkResultEnd(tab,complete,results)
 tab.buffer=(tab.visible||"")+termPendingVisible(tab)
 results.forEach((result)=>termResolveJob(tab,result))
 if(termCheckPromptReturn(tab)||results.length)tab.buffer=(tab.visible||"")+termPendingVisible(tab)
