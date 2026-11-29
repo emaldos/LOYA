@@ -222,11 +222,13 @@ button.notes-tag-more:hover{background:var(--accent-a-soft)}
 .cmd-card-align-left{max-width:70%;margin-right:auto}
 .cmd-card-align-center{max-width:70%;margin-left:auto;margin-right:auto}
 .cmd-card-align-right{max-width:70%;margin-left:auto}
-.cmd-card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.cmd-card-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .cmd-card-grip{display:inline-flex;align-items:center;color:var(--text-dim);opacity:0.7;flex:0 0 auto}
 .cmd-card-grip .icon{width:12px;height:12px}
-.cmd-card-title{font-size:12px;font-weight:700;color:var(--text)}
-.cmd-card-meta{font-size:11px;color:var(--text-dim)}
+.cmd-card-title{flex:1 1 0;min-width:60px;font-size:12px;font-weight:700;color:var(--text);text-align:left;overflow-wrap:anywhere}
+.cmd-card-meta{flex:0 0 min(150px,20%);min-width:0;font-size:11px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmd-card-head>.cmd-card-type{box-sizing:border-box;width:92px;text-align:center;overflow:hidden;text-overflow:ellipsis}
+.cmd-card-head>.cmd-card-type+.cmd-card-actions{margin-left:calc(min(150px,20%) + 10px)}
 .cmd-card-type{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;padding:2px 7px;border-radius:8px;background:var(--glass-bg);border:1px solid var(--glass-border);color:var(--text-dim);flex:0 0 auto;white-space:nowrap}
 .cmd-card-type-linux-shell{color:#4ade80;border-color:#4ade80}
 .cmd-card-type-powershell{color:#60a5fa;border-color:#60a5fa}
