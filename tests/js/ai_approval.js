@@ -1,0 +1,21 @@
+const fs=require("fs")
+const path=require("path")
+const vm=require("vm")
+const ROOT=path.resolve(__dirname,"..","..")
+const source=fs.readFileSync(path.join(ROOT,"UI","js","components","ai.js"),"utf8")
+let passed=0,failed=0
+function check(name,cond,detail){if(cond){passed++;return}failed++;console.log("  FAIL  "+name+(detail?"  ->  "+detail:""))}
+const start=source.indexOf("function aiApprovalTexts(req){")
+const end=source.indexOf("function aiShowApproval(",start)
+check("the texts of an approval are built in one place",start>0&&end>start&&source.slice(end).includes("${aiApprovalTexts(req)}"))
+const context={aiEscapeHtml:(text)=>String(text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+vm.runInNewContext(start>0?source.slice(start,end):"",context)
+const texts=context.aiApprovalTexts||(()=>"")
+const change=texts({commands:["echo {x}","echo {!x} <b>"],labels:["Before","After"]})
+check("a change shows Before and After",/Before:<\/div><pre[^>]*>echo \{x\}<\/pre><div[^>]*>After:<\/div><pre[^>]*>echo \{!x\} &lt;b&gt;<\/pre>/.test(change),change)
+check("a change is never called a run",!/will run/.test(change)&&change!=="")
+check("a run is called a run",/Exact command that will run:/.test(texts({commands:["id"],labels:[""]}))&&/Exact commands that will run:/.test(texts({commands:["id","ls"]})))
+check("a label is escaped",!/<img/.test(texts({commands:["a"],labels:["<img src=x>"]}))&&/&lt;img/.test(texts({commands:["a"],labels:["<img src=x>"]})))
+check("nothing to show, nothing shown",texts({})===""&&texts({commands:[],labels:[]})==="")
+console.log(passed+" passed, "+failed+" failed")
+process.exit(failed?1:0)

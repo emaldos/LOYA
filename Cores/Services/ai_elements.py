@@ -98,11 +98,11 @@ def marked(text):return [span for span in spans(text) if span["kind"] in MARKED]
 def _entry(span,**fields):return dict({"name":span["key"][:NAME_SHOWN],"occurrence":span["number"]},**fields)
 def lost(text,**fields):return [_entry(span,**dict({"from":span["kind"],"to":GONE},**fields)) for span in marked(text)]
 def added(text,**fields):return [_entry(span,**dict({"from":NONE,"to":span["kind"]},**fields)) for span in marked(text)]
-def _same_ends(first,second):
+def _same_ends(first,second,overlap=False):
     limit=min(len(first),len(second));head=0
     while head<limit and first[head]==second[head]:head+=1
     tail=0
-    while tail<limit-head and first[-1-tail]==second[-1-tail]:tail+=1
+    while tail<limit-(0 if overlap else head) and first[-1-tail]==second[-1-tail]:tail+=1
     return head,tail
 def _list_difference(old,new):
     left=marked(old);right=marked(new);out=[]
@@ -157,17 +157,21 @@ def keep_marks(old,new):
             place=span["start"] if span["end"]<=head else span["start"]+shift if span["start"]>=len(old)-tail else None
             now=by_start.get(place)
             if now is not None and now["kind"]==span["kind"] and now["key"]==span["key"]:settled.add(number);used.add(place)
-        head,tail=_same_ends(shown,new)
+        head,tail=_same_ends(shown,new,True)
         shift=len(new)-len(shown)
+        kinds={span["shown"]:(span["kind"],span["key"]) for span in spans(old)}
         for number,span in enumerate(left):
             if number in settled:continue
-            place=span["shown"] if span["shown_end"]<head else span["shown"]+shift if span["shown"]>len(shown)-tail else None
-            if place is None or place in used or new[place:place+len(span["key"])+2]!="{"+span["key"]+"}":continue
+            places={place for place,inside in ((span["shown"],span["shown_end"]<head),(span["shown"]+shift,span["shown"]>len(shown)-tail)) if inside}
+            if len(places)!=1:continue
+            place=places.pop()
+            rivals=[origin for origin,inside in ((place,place+len(span["key"])+2<head),(place-shift,place>len(new)-tail)) if inside and origin!=span["shown"]]
+            if any(kinds.get(origin)!=(span["kind"],span["key"]) for origin in rivals) or place in used or not new.startswith("{"+span["key"]+"}",place):continue
             settled.add(number);used.add(place)
             edits.append({"at":place,"end":place+len(span["key"])+2,"text":old[span["start"]:span["end"]],"span":span})
         for number,span in enumerate(left):
             if number in settled or span["kind"]!="literal":continue
-            now=next((other for other in new_marks if other["start"] not in used and new[other["start"]:other["end"]]=="{"+span["key"]+"}"),None)
+            now=next((other for other in new_marks if other["start"] not in used and new.startswith("{"+span["key"]+"}",other["start"])),None)
             if now is None:continue
             settled.add(number);used.add(now["start"])
             edits.append({"at":now["start"],"end":now["end"],"text":old[span["start"]:span["end"]],"span":span})
