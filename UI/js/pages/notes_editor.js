@@ -1,7 +1,7 @@
 // Note editor options (DOM side): the main toolbar, the More panel with pin / unpin, the selection bubble, the right-click menu with submenus and the pentest tool panels.
 // Every surface is drawn from the one registry in notes_editor_core.js (NotesEd.COMMANDS); what a command does lives in NOTES_ED_RUN below, keyed by the same id, so the surfaces cannot drift apart.
 // Nothing here is saved with a note: the bubble, the menus and the panels live outside the contenteditable body.
-let notesEdState={bars:[],moreCount:0,mouseDown:false,bubbleTimer:null,refreshRaf:0,anchor:null,menu:null,docWired:false,pinsKey:""}
+let notesEdState={bars:[],moreCount:0,moreWanted:null,moreSave:null,mouseDown:false,bubbleTimer:null,refreshRaf:0,anchor:null,menu:null,docWired:false,pinsKey:""}
 // ---------------------------------------------------------------- mounting
 // The editor works on the active host (notes.js: notesHost / notesEditorBody()). A host gets the whole set by 1) having its body wired - notesProWireBody() does that for every host - and
 // 2) optionally mounting a registry toolbar into any element with notesEdMountToolbar(el,{host}). Bubble, right-click menu and shortcuts need no toolbar at all.
@@ -658,7 +658,12 @@ const cur=notesEdStyleOf(ctx).tag
 const row=(id,tag,cls)=>({cmd:id,cls,active:cur===tag})
 notesEdMenuOpen([row("style.p","p","notes-ed-st-p"),row("style.h1","h1","notes-ed-st-h1"),row("style.h2","h2","notes-ed-st-h2"),row("style.h3","h3","notes-ed-st-h3"),row("style.quote","blockquote","notes-ed-st-quote"),{cmd:"ins.code",label:"Code block",cls:"notes-ed-st-code",active:cur==="pre",opts:{convert:true}}],r.left,r.bottom+4,{ctx})
 }
-function notesEdMoreRemembered(bar){return !bar.host&&notesEdPrefs().editor_toolbar_more===true}
+function notesEdMoreRemembered(bar){return !bar.host&&(notesEdState.moreWanted===null?notesEdPrefs().editor_toolbar_more===true:notesEdState.moreWanted)}
+function notesEdMoreRemember(open){
+notesEdState.moreWanted=open
+const send=()=>notesEdState.moreWanted===open?notesEdSetPref("editor_toolbar_more",open):null
+notesEdState.moreSave=(notesEdState.moreSave||Promise.resolve()).then(send)
+}
 function notesEdMoreButton(bar){
 const btn=bar.el.querySelector(".notes-ed-more-btn")
 if(!btn)return
@@ -705,7 +710,7 @@ notesEdMoreRender(bar)
 function notesEdMoreToggle(bar){
 notesEdMenuClose();notesEdBubbleHide();notesClosePopover()
 notesEdMoreSet(bar,!bar.more)
-if(!bar.host)notesEdSetPref("editor_toolbar_more",!!bar.more)
+if(!bar.host)notesEdMoreRemember(!!bar.more)
 notesEdRefreshSoon()
 }
 function notesEdMoreSync(){notesEdState.bars.forEach((bar)=>{if(!bar.host)notesEdMoreSet(bar,notesEdMoreRemembered(bar))})}

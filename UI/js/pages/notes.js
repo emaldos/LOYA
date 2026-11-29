@@ -563,7 +563,7 @@ notesState.selectedId=id
 notesRenderGroups()
 notesRenderTabStrip()
 bridgeCall("notes.touch_recent",[id]).catch(()=>{})
-notesProFoldFlush().then(()=>bridgeCall("notes.get",[id])).then(notesRenderViewer).catch((err)=>console.error("note load failed",err))
+notesProFoldSettled().then(()=>bridgeCall("notes.get",[id])).then(notesRenderViewer).catch((err)=>console.error("note load failed",err))
 }
 function notesCardKey(cmd){
 return [cmd.cmd_note_title||"",cmd.category||"",cmd.sub_category||"",cmd.description||"",cmd.tags||"",cmd.command||""].join("|")
@@ -2220,6 +2220,8 @@ notesBacklinkHide()
 notesBacklinkState.dismissed.clear()
 notesState.editId=id
 notesState.editOrigName=origName||""
+notesState.foldRev=""
+notesState.editRun=(notesState.editRun||0)+1
 notesState.cmdCards=cmdCards||{}
 notesState.dirty=false
 notesState.savedRange=null
@@ -2249,10 +2251,11 @@ else notesResetEditor(null,"","","","","",{})
 function notesOpenEditNote(id){
 // No selection (the note was closed or deleted): nothing to edit, and the backend must not be asked for a null id.
 if(id===null||id===undefined)return
-notesProFoldFlush().then(()=>bridgeCall("notes.edit_content",[id])).then((data)=>{
+notesProFoldSettled().then(()=>bridgeCall("notes.edit_content",[id])).then((data)=>{
 const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
 notesResetEditor(data.id,data.note_name,data.note_name,data.group_name,data.tags,data.content_html,cmdCards)
+notesState.foldRev=data.fold_rev||""
 }).catch((err)=>console.error("edit load failed",err))
 }
 function notesSerializeContent(){
@@ -2289,11 +2292,17 @@ return Promise.resolve(false)
 // One save at a time: a double or triple click must not send the note twice.
 if(notesState.saving)return Promise.resolve(false)
 notesState.saving=true
-const group=document.getElementById("notesEditorGroup").value.trim()
-const tags=document.getElementById("notesEditorTags").value.trim()
-const content=notesSerializeContent()
-const cmds=notesCollectCmds()
-return bridgeCall("notes.save",[notesState.editId,name,group,content,cmds,tags]).then((res)=>{
+const editRun=notesState.editRun,editId=notesState.editId
+const take=()=>({name:document.getElementById("notesEditorName").value.trim()||name,group:document.getElementById("notesEditorGroup").value.trim(),content:notesSerializeContent(),cmds:notesCollectCmds(),tags:document.getElementById("notesEditorTags").value.trim(),rev:notesState.foldRev||""})
+const first=take()
+const run=notesProFoldSettled().then(()=>{
+const note=notesState.editRun===editRun&&notesEditorOpen()?take():first
+return bridgeCall("notes.save",[editId,note.name,note.group,note.content,note.cmds,note.tags,note.rev])
+})
+const stored=run.then((res)=>res,()=>null)
+notesState.saveRun=stored
+return run.then((res)=>{
+notesState.saveRun=null
 notesState.dirty=false
 if(res.action==="unchanged")showToast("Already saved")
 notesState.pendingAttachments=[]
@@ -2304,7 +2313,7 @@ return notesRefreshLists().then(()=>{notesOpen(res.id);return true})
 console.error("note save failed",err)
 notesShowError(err&&err.message?err.message:"Save failed")
 return false
-}).finally(()=>{notesState.saving=false})
+}).finally(()=>{notesState.saving=false;if(notesState.saveRun===stored)notesState.saveRun=null})
 }
 function notesEditorOpen(){
 const ed=document.getElementById("notesEditor")
