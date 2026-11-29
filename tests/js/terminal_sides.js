@@ -6,7 +6,8 @@ const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
 const SOURCE=read("UI","js","components","terminal.js")
 const MENU=read("UI","js","components","terminal-menu.js")
 const HTML=read("UI","windows","main.html")
-let passed=0,failed=0
+let passed=0,failed=0,finished=false
+process.on("exit",()=>{if(!finished){console.log("  FAIL  the run stopped before the end: something waits for an answer");process.exitCode=1}})
 function check(name,condition,detail){if(condition){passed++;return}failed++;console.log("  FAIL  "+name+(detail?"  ->  "+detail:""))}
 function same(name,actual,expected){check(name,JSON.stringify(actual)===JSON.stringify(expected),JSON.stringify(actual)+" != "+JSON.stringify(expected))}
 const flush=()=>new Promise((resolve)=>setImmediate(resolve))
@@ -67,12 +68,12 @@ return event
 const press=(target)=>Array.from(documentListeners.mousedown||[]).forEach((fn)=>fn({target}))
 const shown=()=>state.panes.map((p)=>p.sessionId)
 const named=(name)=>calls.filter((call)=>call.name===name)
-return {context,state,calls,toasts,islands,nodes,doc,key,press,shown,named,make,side:()=>context.__side()}
+return {context,state,calls,toasts,islands,nodes,doc,key,press,shown,named,make,side:()=>context.__side(),asking:()=>!!context.__side()}
 }
 async function main(){
 const one=load("single",["a"])
 await one.context.termNewTab()
-same("one side: nothing is asked",[one.side(),one.named("terminal.create").length],[null,1])
+same("one side: nothing is asked",[one.asking(),one.named("terminal.create").length],[false,1])
 check("the tab takes the name from the backend",one.state.tabs[1].label==="CMD1"&&one.state.tabs[1].autoName===true,JSON.stringify(one.state.tabs[1].label))
 same("an automatic name sends no label and no rename",[one.named("terminal.create")[0].args[6],one.named("terminal.rename").length],["",0])
 await one.context.termNewTab("cmd",{name:"recon"})
@@ -98,7 +99,7 @@ cancel.context.termNewTab().catch((err)=>{error=err})
 await settle()
 const escape=cancel.key("Escape")
 await settle()
-same("Escape creates nothing",[cancel.named("terminal.create").length,cancel.side(),cancel.shown()],[0,null,["a","b"]])
+same("Escape creates nothing",[cancel.named("terminal.create").length,cancel.asking(),cancel.shown()],[0,false,["a","b"]])
 check("a cancelled choice says so and the key goes no further",!!error&&error.cancelled===true&&escape.prevented&&escape.stopped)
 cancel.context.termNewTabFailed(error)
 check("a cancelled choice shows no error",!cancel.toasts.length,cancel.toasts.join())
@@ -106,12 +107,12 @@ cancel.context.termNewTab().catch(()=>{})
 await settle()
 cancel.press(cancel.make("div"))
 await settle()
-same("a click elsewhere cancels too",[cancel.named("terminal.create").length,cancel.side()],[0,null])
+same("a click elsewhere cancels too",[cancel.named("terminal.create").length,cancel.asking()],[0,false])
 cancel.context.termNewTab().catch(()=>{})
 await settle()
 cancel.context.termSetLockPaused(true)
 await settle()
-same("locking cancels it",[cancel.named("terminal.create").length,cancel.side()],[0,null])
+same("locking cancels it",[cancel.named("terminal.create").length,cancel.asking()],[0,false])
 cancel.context.termNewTab().catch(()=>{})
 await settle()
 check("nothing is asked or created while locked",!cancel.side()&&!cancel.named("terminal.create").length)
@@ -151,7 +152,7 @@ await settle()
 same("a click on a side opens it there",click.shown(),["n1",null])
 const auto=load("cols2",["a","b"])
 await auto.context.termRunTargetSession({destination:"new",source:"ai"})
-same("an AI run is never asked and goes to the active side",[auto.side(),auto.named("terminal.create").length,auto.shown()],[null,1,["n1","b"]])
+same("an AI run is never asked and goes to the active side",[auto.asking(),auto.named("terminal.create").length,auto.shown()],[false,1,["n1","b"]])
 await auto.context.termOpenTaskSession("pwsh_install",{})
 check("a task session is never asked",!auto.side()&&auto.state.tabs.some((t)=>t.sessionId==="t1"&&t.label==="Install PowerShell"))
 let ran="unset"
@@ -195,7 +196,7 @@ check("a saved name never changes",closed.state.tabs[4].label==="PS1"&&closed.st
 const restore=load("cols2",[null,null])
 restore.state.workspace={layout:"cols2",panes:[{name:"CMD7",auto:true,shell_id:"cmd"},{name:"recon",auto:false,shell_id:"cmd"}]}
 await restore.context.termRestoreWorkspaceOrNew()
-same("a restart asks nothing, renumbers automatic names and keeps the users",[restore.side(),restore.named("terminal.create").map((call)=>call.args[6]),restore.state.tabs.map((t)=>t.label)],[null,["","recon"],["CMD1","recon"]])
+same("a restart asks nothing, renumbers automatic names and keeps the users",[restore.asking(),restore.named("terminal.create").map((call)=>call.args[6]),restore.state.tabs.map((t)=>t.label)],[false,["","recon"],["CMD1","recon"]])
 same("each session goes back to its side",restore.shown(),["n1","n2"])
 for(const [layout,count] of [["cols2",2],["rows2",2],["top1bottom2",3],["left2right1",3],["grid4",4]]){
 for(let index=0;index<count;index++){
@@ -230,7 +231,7 @@ asked.context.termNewTab().catch(()=>{})
 await settle()
 asked.context.termClosePane(1)
 await settle()
-same("closing a side cancels an open question",[asked.side(),asked.named("terminal.create").length],[null,0])
+same("closing a side cancels an open question",[asked.asking(),asked.named("terminal.create").length],[false,0])
 const menu=load("cols2",["a","b"])
 let opened=null
 menu.context.termCtxOpenItems=(items,x,y,fromKeyboard)=>{opened={items,fromKeyboard}}
@@ -244,7 +245,7 @@ here.context.termOpenPaneSwitcher(here.state.panes[1],here.make("button"))
 check("the session button of a side has Close this side too",opened.items.some((item)=>item.label==="Close this side"))
 opened.items.find((item)=>item.label==="New session here").fn()
 await settle()
-same("New session here already names the side, so it does not ask",[here.side(),here.shown()],[null,["a","n1"]])
+same("New session here already names the side, so it does not ask",[here.asking(),here.shown()],[false,["a","n1"]])
 check("a right click and the menu key on the header open it",/pane\.head\.addEventListener\("contextmenu"[\s\S]{0,400}termOpenPaneMenu/.test(SOURCE)&&/e\.key==="ContextMenu"\|\|\(e\.shiftKey&&e\.key==="F10"\)/.test(SOURCE))
 const ctx=new Function(MENU.slice(0,MENU.indexOf("// ---- DOM"))+";return termCtxBuildItems")()
 const session=(layout)=>ctx({selection:"",hasSession:true,hasOutput:true,layout,mode:"right",fontSize:12,canSplit:true}).find((item)=>item.id==="session").submenu.map((item)=>item.id)
@@ -253,6 +254,7 @@ const left=/<div class="terminal-panel-actions-left">([\s\S]*?)<\/div>/.exec(HTM
 same("sessions and split sit right after Clear",Array.from(left.matchAll(/id="(terminal\w+Btn)"/g)).map((match)=>match[1]),["terminalElevateBtn","terminalClearBtn","terminalSessionsBtn","terminalSplitBtn"])
 check("they are in the markup once",HTML.split('id="terminalSessionsBtn"').length===2&&HTML.split('id="terminalSplitBtn"').length===2)
 console.log("terminal_sides: "+passed+" passed, "+failed+" failed")
+finished=true
 if(failed)process.exit(1)
 }
-main().catch((err)=>{console.log("  FAIL  "+(err&&err.stack||err));process.exit(1)})
+main().catch((err)=>{finished=true;console.log("  FAIL  "+(err&&err.stack||err));process.exit(1)})
