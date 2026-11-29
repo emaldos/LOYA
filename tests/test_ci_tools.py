@@ -1,4 +1,5 @@
 import os,re,shutil,subprocess,sys,unittest
+from unittest import mock
 from _isolate import ROOT
 import RunNote
 TOOLS=os.path.join(ROOT,"tools")
@@ -14,6 +15,20 @@ class CiInstallTests(unittest.TestCase):
         command=ci_install.install_command(["one==1","two>=2"])
         self.assertEqual([sys.executable,"-m","pip","install"],command[:4])
         self.assertEqual(["one==1","two>=2"],command[-2:])
+    def test_the_launcher_and_ci_prefer_wheels_over_building_from_source(self):
+        commands=[]
+        with mock.patch.object(RunNote,"_run",lambda command,label:commands.append(command) or (0,"")):
+            self.assertTrue(RunNote._ensure_deps("python",["one==1","two>=2"])[0])
+        self.assertEqual(1,len(commands))
+        self.assertIn("--prefer-binary",commands[0])
+        self.assertEqual(["one==1","two>=2"],commands[0][-2:])
+        self.assertIn("--prefer-binary",ci_install.install_command(["one==1","two>=2"]))
+    def test_the_launcher_keeps_preferring_wheels_when_it_retries(self):
+        commands=[]
+        with mock.patch.object(RunNote,"_run",lambda command,label:commands.append(command) or (1,"SSL: CERTIFICATE_VERIFY_FAILED")):
+            self.assertFalse(RunNote._ensure_deps("python",["one==1"])[0])
+        self.assertEqual(2,len(commands))
+        self.assertTrue(all("--prefer-binary" in command for command in commands),commands)
     def test_dry_run_installs_nothing(self):
         calls=[]
         original=ci_install.subprocess.call

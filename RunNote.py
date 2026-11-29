@@ -433,7 +433,7 @@ def _ensure_pip(py):
 def _ensure_deps(py,reqs):
     if not reqs:
         return True,""
-    cmd=[py,"-m","pip","install","--upgrade","--upgrade-strategy","only-if-needed"]+reqs
+    cmd=[py,"-m","pip","install","--upgrade","--upgrade-strategy","only-if-needed","--prefer-binary"]+reqs
     rc,tail=_run(cmd,"Installing/Updating requirements")
     if rc==0:
         return True,tail
