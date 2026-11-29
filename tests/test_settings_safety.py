@@ -192,6 +192,11 @@ class SafeFileTests(Case):
             with open(path,"wb") as handle:handle.write(b'{"saved":[')
             self.assertTrue(work())
             with open(path,"rb") as handle:self.assertEqual({"k":1},json.load(handle))
+    def test_a_strict_read_of_another_store_never_takes_damage_for_missing(self):
+        path=os.path.join(self.dir,"terminal_sessions.json")
+        self.assertIsNone(settings_lock.load_json(path))
+        with open(path,"wb") as handle:handle.write(b'{"saved":[')
+        with self.assertRaises(REFUSED):settings_lock.load_json(path)
     def test_another_store_that_may_not_be_read_is_refused(self):
         self.path=os.path.join(self.dir,"QuicSpace.json")
         self.put({"text":"kept"})
@@ -388,6 +393,13 @@ class FailClosedTests(Case):
         self.assertTrue(sec.needs_unlock())
         self.put({"security":{"app_lock_enabled":False}})
         self.assertFalse(sec.needs_unlock())
+    def test_a_read_that_failed_is_not_remembered_as_the_state_of_the_new_file(self):
+        self.put({"security":{}})
+        self.assertFalse(common_db.encryption_configured())
+        self.put({"security":{"enc_enabled":True,"enc_version":2}})
+        patch,state=self.denied()
+        with patch:self.assertFalse(common_db.encryption_configured())
+        self.assertTrue(common_db.encryption_configured())
     def test_a_lock_reported_off_before_the_damage_stays_off(self):
         self.make_key()
         self.put({"security":{"app_lock_enabled":False}})
@@ -502,7 +514,7 @@ class EncryptedTests(Case):
         with mock.patch.object(sec,"_check_pin",watch),mock.patch.object(sec,"save_security_settings",side_effect=REFUSED("settings.json is damaged")):ok,message=sec.unlock(PIN)
         self.assertFalse(ok);self.assertIn("settings.json",message)
         self.assertTrue(common_db.is_locked());self.assertIsNone(common_db.session_key())
-        with self.assertRaises(Exception):made[0].hex()
+        with self.assertRaises(crypto_store.CryptoStoreError):made[0].sqlcipher_key()
     def test_the_start_check_makes_no_plain_target_files(self):
         sec.lock_now("idle");self.forget();self.put(DAMAGED["cut off"])
         with mock.patch.object(health_check,"data_dir",lambda:self.dir):report=health_check.run_health_check()
