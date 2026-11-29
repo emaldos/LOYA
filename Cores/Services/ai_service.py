@@ -408,8 +408,8 @@ def register_permission(key,entity,action,tools,shell=False,delete=None,default=
 for _key,_entity,_action,_tools,_shell in (
     ("notes_read","Notes","Read",["notes_list","notes_get","notes_command_block_html","notes_archived_list"],False),
     ("notes_add","Notes","Add",["notes_create","notes_index_create"],False),
-    ("notes_edit","Notes","Edit",["notes_update","notes_append","notes_index_add","notes_archive","notes_unarchive"],False),
-    ("notes_delete","Notes","Delete",["notes_delete"],False),
+    ("notes_edit","Notes","Edit",["notes_update","notes_append","notes_index_add","notes_groups_reorder","notes_reorder","notes_archive","notes_unarchive"],False),
+    ("notes_delete","Notes","Delete",["notes_delete","notes_group_delete"],False),
     ("reports_read","Reports","Read",["reports_list","reports_get","findings_list","report_templates_list","findings_library_search","evidence_list","evidence_get","report_export","reports_archived_list"],False),
     ("reports_add","Reports","Add",["reports_create","report_section_add","findings_add"],False),
     ("reports_edit","Reports","Edit",["reports_update","report_section_update","findings_update","reports_archive","reports_unarchive"],False),

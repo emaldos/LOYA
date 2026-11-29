@@ -1,4 +1,5 @@
-import asyncio,json,threading,uuid,urllib.request,urllib.error
+import asyncio,contextvars,json,threading,uuid,urllib.request,urllib.error
+from Cores import common_db as _common_db
 from mcp.server.mcpserver.exceptions import ToolError
 from Cores.Services import ai_service as _ai_svc
 from Cores.Services import semantic_search_service as _semantic_svc
@@ -71,6 +72,45 @@ def _tools_openai_format():
     return [{"type":"function","function":{"name":t.name,"description":t.description or "","parameters":t.input_schema}} for t in _list_tools()]
 def _tools_anthropic_format():
     return [{"name":t.name,"description":t.description or "","input_schema":t.input_schema} for t in _list_tools()]
+class ChatStopped(Exception):pass
+_STOP=contextvars.ContextVar("loya_ai_chat_stop",default=None)
+def _check_stop():
+    event=_STOP.get()
+    if event is not None and event.is_set():raise ChatStopped("Stopped.")
+    if _common_db.db_locked():raise ChatStopped("Stopped: LOYA NG was locked.")
+NOT_RUN="Error: not run, the message was stopped before this call."
+class RepeatGuard:
+    def __init__(self):
+        self.progress=0
+        self.failed={}
+    @staticmethod
+    def key(name,args):return name+" "+json.dumps(args,sort_keys=True,default=str)
+    def useless(self,name,args):
+        known=self.failed.get(self.key(name,args))
+        return known is not None and known[0]==self.progress
+    def seen(self,name,args,ok,result):
+        if ok:
+            self.progress+=1
+            return False
+        known=self.failed.get(self.key(name,args))
+        self.failed[self.key(name,args)]=(self.progress,str(result))
+        return known is not None and known[1]==str(result)
+def _run_tool_calls(history,calls,guard,on_status):
+    stopped=""
+    for call_id,name,args in calls:
+        if stopped:
+            history.append({"role":"tool","tool_call_id":call_id,"tool_name":name,"content":NOT_RUN})
+            continue
+        _check_stop()
+        if guard.useless(name,args):
+            stopped=f"(Stopped: the AI repeated a call that had just failed, {name}. {guard.failed[guard.key(name,args)][1][:300]})"
+            history.append({"role":"tool","tool_call_id":call_id,"tool_name":name,"content":NOT_RUN})
+            continue
+        if on_status:on_status(f"Using tool: {name}…")
+        ok,result=_call_tool(name,args)
+        history.append({"role":"tool","tool_call_id":call_id,"tool_name":name,"content":json.dumps(result) if ok else f"Error: {result}"})
+        if guard.seen(name,args,ok,result):stopped=f"(Stopped: the same call failed again with the same error, {name}. {str(result)[:300]})"
+    return stopped
 def _http_error_text(e):
     try:raw=e.read().decode("utf-8","replace")
     except Exception:raw=""
@@ -102,6 +142,7 @@ def _http_post_sse_lines(url,body,headers=None,timeout=120):
     req=urllib.request.Request(url,data=data,headers=hdrs,method="POST")
     with _open(req,timeout) as resp:
         for raw_line in resp:
+            _check_stop()
             yield raw_line.decode("utf-8","replace").rstrip("\r\n")
 def _to_openai_messages(history):
     out=[]
@@ -140,7 +181,9 @@ def _chat_openai_compatible_turn(url,body,headers,on_delta):
 def chat_openai_compatible(base_url,model,history,headers=None,on_delta=None,on_status=None,system_context=None):
     tools=_tools_openai_format()
     url=base_url.rstrip("/")+"/v1/chat/completions"
+    guard=RepeatGuard()
     for _ in range(MAX_TOOL_ITERS):
+        _check_stop()
         streaming=on_delta is not None
         messages=_to_openai_messages(history)
         if system_context:messages=[{"role":"system","content":system_context}]+messages
@@ -163,14 +206,16 @@ def chat_openai_compatible(base_url,model,history,headers=None,on_delta=None,on_
             history.append({"role":"assistant","content":msg_content if msg_content.strip() else "(The model returned an empty reply.)"})
             return history
         history.append({"role":"assistant","content":msg_content or None,"tool_calls":tool_calls})
+        calls=[]
         for tc in tool_calls:
             fn=tc.get("function",{})
-            name=fn.get("name","")
-            if on_status:on_status(f"Using tool: {name}…")
             try:args=json.loads(fn.get("arguments") or "{}")
             except Exception:args={}
-            ok,result=_call_tool(name,args)
-            history.append({"role":"tool","tool_call_id":tc.get("id",""),"tool_name":name,"content":json.dumps(result) if ok else f"Error: {result}"})
+            calls.append((tc.get("id",""),fn.get("name",""),args))
+        stopped=_run_tool_calls(history,calls,guard,on_status)
+        if stopped:
+            history.append({"role":"assistant","content":stopped})
+            return history
     history.append({"role":"assistant","content":"(stopped after too many tool calls)"})
     return history
 def _to_anthropic_messages(history):
@@ -248,7 +293,9 @@ def chat_anthropic(base_url,model,history,api_key,on_delta=None,on_status=None,s
     tools=_tools_anthropic_format()
     headers={"x-api-key":api_key,"anthropic-version":"2023-06-01"}
     url=base_url.rstrip("/")+"/v1/messages"
+    guard=RepeatGuard()
     for _ in range(MAX_TOOL_ITERS):
+        _check_stop()
         streaming=on_delta is not None
         body={"model":model,"max_tokens":ANTHROPIC_MAX_TOKENS,"messages":_to_anthropic_messages(history),"tools":tools,"stream":streaming}
         if system_context:body["system"]=system_context
@@ -267,10 +314,10 @@ def chat_anthropic(base_url,model,history,api_key,on_delta=None,on_status=None,s
         turn={"role":"assistant","content":text,"tool_calls":tool_uses}
         if thinking:turn["thinking"]=thinking
         history.append(turn)
-        for b in tool_uses:
-            if on_status:on_status(f"Using tool: {b['name']}…")
-            ok,result=_call_tool(b["name"],b.get("input",{}))
-            history.append({"role":"tool","tool_call_id":b["id"],"tool_name":b["name"],"content":json.dumps(result) if ok else f"Error: {result}"})
+        stopped=_run_tool_calls(history,[(b["id"],b["name"],b.get("input",{})) for b in tool_uses],guard,on_status)
+        if stopped:
+            history.append({"role":"assistant","content":stopped})
+            return history
     history.append({"role":"assistant","content":"(stopped after too many tool calls)"})
     return history
 def _first_ollama_model():
@@ -317,13 +364,15 @@ _streams={}
 _streams_lock=threading.Lock()
 def start_stream(provider_kind,history,text,user_meta=None):
     stream_id=uuid.uuid4().hex[:16]
-    buf={"text":"","status":"","done":False,"error":None,"history":None}
+    buf={"text":"","status":"","done":False,"error":None,"history":None,"stop":threading.Event()}
     with _streams_lock:_streams[stream_id]=buf
     def on_delta(chunk):
         with _streams_lock:buf["text"]+=chunk
     def on_status(msg):
         with _streams_lock:buf["status"]=msg
     def run():
+        _STOP.set(buf["stop"])
+        call_token=_ai_svc.set_call(stream_id)
         try:
             result_history=send_message(provider_kind,list(history),text,on_delta=on_delta,on_status=on_status,user_meta=user_meta)
             with _streams_lock:
@@ -333,6 +382,7 @@ def start_stream(provider_kind,history,text,user_meta=None):
             with _streams_lock:
                 buf["error"]=str(e)
                 buf["done"]=True
+        finally:_ai_svc.reset_call(call_token,stream_id)
     threading.Thread(target=run,daemon=True).start()
     return stream_id
 def poll_stream(stream_id):
@@ -345,6 +395,8 @@ def poll_stream(stream_id):
             del _streams[stream_id]
         return out
 def abort_stream(stream_id):
-    with _streams_lock:
-        _streams.pop(stream_id,None)
+    with _streams_lock:buf=_streams.pop(stream_id,None)
+    if buf is not None:
+        buf["stop"].set()
+        if not buf["done"]:_ai_svc.cancel_call_approvals(stream_id)
     return True

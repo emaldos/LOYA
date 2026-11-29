@@ -29,6 +29,7 @@ Coverage, before and after S31:
 - Loot (S13): 2 tools (`loot_list`, `loot_add`) for the credentials collected per target. Total: **129**. `loot_list` uses Targets > Read and hides every secret; `reveal=true` also needs Targets > Secrets. `loot_add` uses Targets > Edit. `recycle_list` now hides the secret of deleted loot too.
 - Archive (S50): 15 tools, three per area: `notes_archive`, `notes_unarchive`, `notes_archived_list`, and the same for `commands`, `reports`, `targets` and `chains`. Total: **144**. Archive and unarchive use the area's existing Edit permission (chains: Chain Diagrams > Edit), the archived lists its Read permission. `notes_list`, `commands_list`, `targets_list`, `reports_list` and `chains_list` leave archived items out unless `include_archived` is true, and AI search, completions and attached context never show them.
 - Index notes and links (2.0.1, P16): 2 tools (`notes_index_create`, `notes_index_add`) that build a note, or the end of a note, with buttons to other notes. Total: **146**. `notes_index_create` uses Notes > Add and `notes_index_add` Notes > Edit; both also need Notes > Read because they return note names, and `list_target` also needs Targets > Read. No permission was added.
+- Categories (2.0.1, P16 phase 2): 3 tools, `notes_groups_reorder`, `notes_reorder` (Notes > Edit, also Notes > Read) and `notes_group_delete` (Notes > Delete, Deny by default). Total: **149**. A category that is not empty is deleted only after the operator approved that call, also with Allow or a session grant. No permission was added.
 - MCP resources: 0 → 3.
 - MCP prompts: 0 → 2.
 - User-facing features covered: about 45% → about 85%. The rest are operator-only by design.
@@ -53,11 +54,13 @@ Coverage, before and after S31:
 | Notes | Attachments (add) | `notes_attachment_add` (base64 content only) | `notes_edit` | new |
 | Notes | Attachments from a file path | - | - | operator only (no disk paths; an agent sends the bytes) |
 | Notes | Note templates, drafts, sidebar preferences, editor preferences | - | - | operator only (editor state) |
-| Notes | Delete group, order of categories and notes | - | - | operator only (bulk structure change) |
+| Notes | Order of categories and notes (shows in Manual order, which only the operator switches on) | `notes_groups_reorder`, `notes_reorder` | `notes_edit` (also Notes > Read) | new (2.0.1) |
+| Notes | Delete Group: the category, its sub categories and their notes go to the Recycle Bin | `notes_group_delete` | `notes_delete` (Deny; not empty: always asks) | new (2.0.1) |
+| Notes | Manual order on or off, move a category into another, folds, Focus mode, toolbar | - | - | operator only (UI preferences and bulk structure change) |
 | Commands | List / create / update / delete | `commands_*` | `commands_*` | yes |
 | Commands | Command history, past runs of a command | `commands_history`, `command_runs` | `commands_read` | new |
 | Quick Run | List (placeholders filled), run with approval | `quickrun_list`, `quickrun_run` | `quickrun_read`, `quickrun_run` (shell) | yes |
-| Quick Run | Favourites: read, pin/unpin | `quickrun_favorites`, `quickrun_favorite_set` | `quickrun_read`, `quickrun_edit` (Ask) | new |
+| Quick Run | Favorites of the Commands tab: read, star/unstar | `quickrun_favorites`, `quickrun_favorite_set` | `quickrun_read`, `quickrun_edit` (Ask) | new |
 | Targets | List / add / update / delete (secret values masked) | `targets_list`, `targets_add`, `targets_update`, `targets_remove` | `targets_*` | yes (masking new) |
 | Targets | Live target: read, set | `targets_live_get`, `targets_set_live`, resource `loya://targets/live` | `targets_read/edit` | new |
 | Targets | Engagement status | `targets_set_engagement_status` | `targets_edit` | new |
@@ -171,7 +174,10 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `notes_get` | `notes_read` | Notes > Read | Allow |  |
 | `notes_group_create` | `notes_add` | Notes > Add | Allow | yes |
 | `notes_group_rename` | `notes_edit` | Notes > Edit | Allow | yes |
+| `notes_group_delete` | `notes_delete` | Notes > Delete | Deny |  |
 | `notes_groups` | `notes_read` | Notes > Read | Allow | yes |
+| `notes_groups_reorder` | `notes_edit` | Notes > Edit | Allow |  |
+| `notes_reorder` | `notes_edit` | Notes > Edit | Allow |  |
 | `notes_index_add` | `notes_edit` | Notes > Edit | Allow |  |
 | `notes_index_create` | `notes_add` | Notes > Add | Allow |  |
 | `notes_list` | `notes_read` | Notes > Read | Allow |  |
@@ -278,6 +284,8 @@ How the server behaves after the v2.0.0 security sessions (V06 to V15). The find
 - **Session grants per owner** (SA-185): "Allow for this session" covers only the client that was asked: the chat session of an external agent, the connection of a connected CLI, or the in-app AI. Every other client still gets the prompt.
 - **Approvals** (SA-123, SA-182 to SA-184): a cancel denies that call's pending prompt. A prompt shows every command line in full (up to 20000 characters). A chain run is planned again after the approval and refused when the diagram, the target or the resolved commands changed. A target value with shell syntax, a control character or a leading `-` always sends the run to the operator.
 - **Links and placement** (2.0.1): a link in AI content is resolved by the server from a name or an id to LOYA's own note link token, so it can carry no URL, script or event handler, and the saved content goes through the note sanitiser as before. Only live notes and live categories are matched: an archived note is reported like a missing one, `notes_get` shows a link to it as a missing link, and an archived target cannot be indexed. Candidates of an ambiguous name are listed only when Notes > Read is Allow. Categories are matched only when the Read permission of that area is not Deny.
+- **Deleting a category** (2.0.1): `notes_group_delete` matches the exact name of a category the AI can see, plans the delete, and asks with force_ask when it is not empty. The prompt shows the counts first (archived and pinned included), then the category and up to three note names, each on one line, without control or direction characters, quoted and at most 40 characters. After the approval the lock and the permission are checked again, the confirmation word is sent by the server (the tool has no parameter for it) and the plan token refuses the call when the category changed while it waited.
+- **In-app chat loop** (2.0.1): at most 16 rounds per message. Stop ends the message before the next round, the next tool call or the next streamed line, and denies its pending approval. The loop also stops when LOYA is locked and when the AI repeats the same failing call.
 - **Edit tools cannot create** (SA-180): `notes_update` and `targets_update` refuse an id that does not exist or a target of another profile.
 - **Terminal queue owners and expiry** (SA-186): a queued `terminal_run` or `quickrun_run` request records its caller and the prompt says "Requested by ...". Only that caller can read it through `terminal_run_status`. Revoking the client's token (an agent run that ends) denies its queued requests, and a request nobody answers expires after 15 minutes.
 - **Chain files and SSRF** (SA-181, SA-189): file nodes refuse `Data/`, `Backups/`, UNC, device and stream paths and names that end in a space or a dot. The HTTP node refuses a redirect to a loopback, private, link-local, reserved, multicast or cloud metadata address, checks the address it really connects to (so a DNS change is caught), gives a host taken from a run value no loopback exception, and drops credential headers when a redirect leaves the origin. An AI run of a chain with an HTTP, file, script or sub-chain node always asks. Command and script nodes can still reach any address and file nodes can write outside `Data/` and `Backups/` (SA-309).
