@@ -332,6 +332,7 @@ const SAN_EMBED_CLS=["note-embed-inline","note-embed-float-left","note-embed-flo
 const SAN_SPAN_CLS=["rpt-redact","note-secret","note-ts","rpt-fref","rpt-ph","rpt-tv"]
 // A target value key as the Targets page allows it; "@name" / "@status" are the target's own fields (same rule as reports_service._TV_KEY_RX).
 const SAN_TV_KEY=/^@?[^\u0000-\u001f\u007f"'<>&{}\\`$,;=|()*]{1,80}$/
+function commandDecode(text){return sanDecode(text.replace(/&(?!#[0-9]+;|#[xX][0-9a-fA-F]+;|[A-Za-z][A-Za-z0-9]*;)/g,"&amp;"))}
 function sanDecode(s){
 return s.replace(/&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,31});?/g,(all,body)=>{
 if(body.charAt(0)==="#"){
@@ -817,7 +818,7 @@ if(!Object.prototype.hasOwnProperty.call(SAN_VOID,m[2]))stack.push(n)
 return root
 }
 function mdNodeHtml(n){
-if(typeof n==="string")return sanText(n)
+if(typeof n==="string")return n.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
 let a=""
 Object.keys(n.attrs).forEach((k)=>{a+=" "+k+"=\""+escapeHtml(n.attrs[k])+"\""})
 if(Object.prototype.hasOwnProperty.call(SAN_VOID,n.tag))return "<"+n.tag+a+">"
@@ -1097,7 +1098,7 @@ return String(html===undefined||html===null?"":html).split(/(?=<figure class="rp
 if(part.indexOf("<figure class=\"rpt-cmd\"")!==0)return part
 const end=part.indexOf("</figure>"),open=part.indexOf("<pre"),start=open<0?-1:part.indexOf(">",open)+1,stop=start>0?part.indexOf("</pre>",start):-1
 if(stop<0||stop>end)return part
-return part.slice(0,start)+part.slice(start,stop).split(/(<[^<>]*>)/).map((piece)=>piece[0]==="<"?piece:escapeHtml(LoyaElements.plain(sanDecode(piece)))).join("")+part.slice(stop)
+return part.slice(0,start)+part.slice(start,stop).split(/(<[^<>]*>)/).map((piece)=>piece[0]==="<"?piece:escapeHtml(LoyaElements.plain(commandDecode(piece)))).join("")+part.slice(stop)
 }).join("")
 }
 function htmlToText(html){

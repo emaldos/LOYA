@@ -1,5 +1,4 @@
 import os,json,logging,hashlib,re,html,base64,ipaddress
-from html.entities import html5 as _ENTITIES
 from Cores import common_db as _common_db
 from Cores import settings_lock as _settings_lock
 from logging.handlers import RotatingFileHandler
@@ -10,6 +9,7 @@ from Cores import note_targets as _note_targets
 from Cores import target_profiles as _profiles
 from Cores import doc_store as _doc_store
 from Cores import elements as _elements
+from Cores import command_text as _command_text
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_health_check.logs_dir();os.makedirs(d,exist_ok=True)
@@ -147,9 +147,9 @@ def _table_cols(cur,t):
     try:cur.execute(f"PRAGMA table_info({t})");return [r[1] for r in cur.fetchall()]
     except Exception:return []
 def _extract_keys_from_text(text):
-    return [k for k in _elements.keys(html.unescape(str(text or ""))) if _is_valid_key(k)]
+    return [k for k in _elements.keys(_command_text.decode(text)) if _is_valid_key(k)]
 def _older_keys_from_text(text):
-    return [span["key"] for span in _elements.older(html.unescape(str(text or ""))) if _is_valid_key(span["key"])]
+    return [span["key"] for span in _elements.older(_command_text.decode(text)) if _is_valid_key(span["key"])]
 def _used_keys_from_text(text):return _extract_keys_from_text(text)+_older_keys_from_text(text)
 def _extract_keys_from_db(dbp,tables=("Commands","CommandsNotes")):
     keys=[]
@@ -433,41 +433,22 @@ def _commands_for_key(dbp,key,include_unlinked=False):
 def _replace_placeholders(text,old_keys,new_key):
     if not text:return text
     out=str(text)
-    plain=html.unescape(out)
+    plain=_command_text.decode(out)
     if plain==out:return _elements.rename(out,old_keys,new_key)
     if _is_rich_text(plain):return _elements.rename_in_markup(out,old_keys,new_key)
-    return _rename_behind_entities(out,plain,old_keys,new_key)
-_ENTITY_RE=re.compile(r"&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)")
+    _plain,places=_command_text.decode_with_places(out)
+    renamed=[];last=0
+    for start,end,replacement in _elements.rename_edits(plain,old_keys,new_key):
+        renamed+=[out[last:places[start]],html.escape(replacement,quote=False)]
+        last=places[end]
+    return "".join(renamed)+out[last:]
 _RICH_TEXT_MARKS=("<span","<pre","<p","<div","<br","style=","-qt-")
 def _is_rich_text(text):
     low=text.lower()
     return any(mark in low for mark in _RICH_TEXT_MARKS)
-def _entity_length(entity):
-    name=entity[1:]
-    if name[0]=="#" or name in _ENTITIES:return len(entity)
-    return next((size+1 for size in range(len(name)-1,1,-1) if name[:size] in _ENTITIES),0)
-def _rename_behind_entities(stored,plain,old_keys,new_key):
-    shown=[];places=[];last=0
-    def put(piece,start,step):
-        shown.append(piece)
-        places.extend(start+index*step for index in range(len(piece)))
-    for match in _ENTITY_RE.finditer(stored):
-        put(stored[last:match.start()],last,1)
-        last=match.start()+_entity_length(match.group(0))
-        put(html.unescape(stored[match.start():last]),match.start(),0)
-        put(stored[last:match.end()],last,1)
-        last=match.end()
-    put(stored[last:],last,1)
-    places.append(len(stored))
-    if "".join(shown)!=plain:return _elements.rename_in_markup(stored,old_keys,new_key)
-    out=[];last=0
-    for start,end,replacement in _elements.rename_edits(plain,old_keys,new_key):
-        out+=[stored[last:places[start]],html.escape(replacement,quote=False)]
-        last=places[end]
-    return "".join(out)+stored[last:]
 def _clean_cmd_text(text):
     if text is None:return ""
-    raw=html.unescape(str(text))
+    raw=_command_text.decode(text)
     if _is_rich_text(raw):
         raw=re.sub(r"<[^>]+>"," ",raw)
     raw=raw.replace("\xa0"," ")

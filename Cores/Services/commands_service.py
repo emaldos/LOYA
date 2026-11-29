@@ -3,6 +3,7 @@ from datetime import datetime,timezone
 from logging.handlers import RotatingFileHandler
 from Cores import common_db as _common_db
 from Cores import recycle_bin as _recycle_bin
+from Cores import command_text as _command_text
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_common_db.logs_dir()
@@ -36,7 +37,7 @@ def _ell(s,n):
     if not s:return ""
     return (s[:max(0,n-3)]+"...") if len(s)>n else s
 def _clean_cmd(s):
-    raw=html.unescape(str(s or ""))
+    raw=_command_text.decode(str(s or ""))
     low=raw.lower()
     if not ("<span" in low or "<pre" in low or "<p" in low or "<div" in low or "<br" in low or "style=" in low or "-qt-" in low):
         # Plain commands keep their indentation and tabs (heredocs, scripts); only legacy rich-text HTML is flattened below.
@@ -58,6 +59,8 @@ def _cmd_norm_data(d):
 def _cmd_id(d):
     x=_cmd_norm_data(d);raw="|".join([x.get("cmd_note_title",""),x.get("category",""),x.get("sub_category",""),x.get("description",""),x.get("tags",""),_norm(x.get("command",""))])
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12] if raw else ""
+def _match_id(item,command):return _cmd_id(dict(item,command=html.unescape(str(command or ""))))
+def _same_text(one,other):return _clean_shown(one)==_clean_shown(other)
 def _encode_cmd_data(d):
     x=_cmd_norm_data(d);x["cid"]=_cmd_id(x)
     raw=json.dumps(x,ensure_ascii=False)
@@ -107,7 +110,7 @@ def _sync_missing_note_cmds(dbp):
         now=datetime.now(timezone.utc).isoformat()
         total=0
         for nid,name,content in rows:
-            raw=html.unescape(content or "")
+            raw=_command_text.decode(content or "")
             cmds=_parse_cmd_blocks(raw)
             if not cmds:continue
             try:cur.execute("DELETE FROM Commands WHERE note_id=?",(int(nid),))
@@ -223,7 +226,7 @@ def _delete_cmd(item):
         return False
 def _linked_command_rows(dbp,item):
     if not isinstance(item,dict):return []
-    target=_cmd_id(item);out=[]
+    target=_match_id(item,item.get("command",""));out=[]
     try:
         with _common_db.connection(dbp,timeout=5) as con:
             _ensure_schema(con);cur=con.cursor();cols=set(_table_cols(cur,"Commands"))
@@ -235,7 +238,7 @@ def _linked_command_rows(dbp,item):
                 i=0;rid=r[i];i+=1;nid=(r[i] if has_note_id else None);i+=1 if has_note_id else 0;nn=r[i];i+=1;cat=r[i];i+=1;sub=r[i];i+=1;cmd=r[i];i+=1;tags=r[i];i+=1;desc=(r[i] if has_desc else "");i+=1 if has_desc else 0;ttl=(r[i] if has_title else "")
                 raw_ttl=_norm(ttl)
                 row={"id":int(rid),"note_id":int(nid) if str(nid).isdigit() else None,"note_name":_norm(nn),"cmd_note_title":raw_ttl,"title":raw_ttl or _norm(nn),"category":_norm(cat),"sub":_norm(sub),"sub_category":_norm(sub),"description":_norm(desc),"tags":_norm(tags),"command":_clean_cmd(cmd)}
-                if _cmd_id(row)==target:out.append(row)
+                if target in (_match_id(row,row["command"]),_match_id(row,cmd)):out.append(row)
     except Exception as e:_log("[!]",f"Linked command lookup failed ({e})")
     if not out and item.get("id") is not None:out=[item]
     return out
@@ -285,15 +288,16 @@ def _decode_card_token(tok):
 def _rewrite_card_tokens(htmls,old_item,new_item):
     """Re-encode every command card in a note that holds old_item. Cards written by the note editor carry cid/align/command_type and a
     different key order, so they never match an exact token string; match on the command's identity instead and keep cid/align."""
-    target=_cmd_id(old_item);new_data=_cmd_norm_data(new_item);cache={}
+    target=_match_id(old_item,old_item.get("command",""));new_data=_cmd_norm_data(new_item);cache={}
+    same=_same_text(old_item.get("command",""),new_data["command"])
     if not target:return htmls
     def repl(m):
         tok=m.group(2)
         if tok not in cache:
             cache[tok]=tok;d=_decode_card_token(tok)
-            if d is not None and (_cmd_id(d)==target or _cmd_id(dict(d,command=_clean_cmd(d.get("command",""))))==target):
+            if d is not None and target in (_match_id(d,d.get("command","")),_match_id(d,_clean_cmd(d.get("command","")))):
                 nd=dict(d);nd.update(new_data)
-                nd["command"]=_unchanged_stored(d.get("command",""),new_data["command"])
+                nd["command"]=d.get("command","") if same else _unchanged_stored(d.get("command",""),new_data["command"])
                 if _norm(new_item.get("command_type","")):nd["command_type"]=_norm(new_item.get("command_type",""))
                 if not _norm(nd.get("cid","")):nd["cid"]=_cmd_id(nd)
                 cache[tok]=base64.urlsafe_b64encode(json.dumps(nd,ensure_ascii=False).encode("utf-8")).decode("ascii").rstrip("=")
@@ -315,7 +319,7 @@ def _update_linked_command(dbp,old_item,new_item):
                 new_noise=_norm_noise_level(new_item.get("noise_level",""))
                 cur.execute(f"UPDATE Commands SET cmd_note_title=?,category=?,sub_category=?,description=?,tags=?,command=?,command_type=?,noise_level=?,updated_at=? WHERE id IN ({q})",(new_data["cmd_note_title"],new_data["category"],new_data["sub_category"],new_data["description"],new_data["tags"],new_data["command"],new_type,new_noise,now,*ids))
             for r in before if ids else []:
-                kept=_unchanged_stored(r[8],new_data["command"])
+                kept=(r[8] or "") if _same_text(old_item.get("command",""),new_data["command"]) else _unchanged_stored(r[8],new_data["command"])
                 if kept!=new_data["command"]:cur.execute("UPDATE Commands SET command=? WHERE id=?",(kept,int(r[0])))
             note_ids=[];note_names=[]
             for r in rows:
