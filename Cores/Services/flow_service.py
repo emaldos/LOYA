@@ -329,6 +329,9 @@ def _subchains(graph,scope):
                 row["error"]="That chain no longer exists."
         out.append(row)
     return out
+def _shown_replacer(replacer):
+    from Cores.Services import search_service as _search
+    return _search.ShownReplacer(replacer.ctx) if getattr(replacer,"ctx",None) is not None else replacer
 def _plan(loaded,graph=None,from_node=None):
     term=_terminal()
     check=_checked(graph if graph is not None else loaded["graph"],loaded["book"]["id"])
@@ -345,7 +348,7 @@ def _plan(loaded,graph=None,from_node=None):
         resolved,missing,_warn=_engine.resolve_command(line["text"],replacer,keep_tokens=True)
         for m in missing:
             if m not in missing_all:missing_all.append(m)
-        commands.append({"node":line["node"],"title":line["title"],"text":line["text"],"resolved":resolved,"missing":missing,"destructive":bool(term.command_is_destructive(resolved)),"unsafe":replacer.unsafe_values(line["text"]) if hasattr(replacer,"unsafe_values") else [],"lookalikes":replacer.lookalikes(line["text"]) if hasattr(replacer,"lookalikes") else []})
+        commands.append({"node":line["node"],"title":line["title"],"text":line["text"],"resolved":resolved,"shown":_engine.resolve_command(line["text"],_shown_replacer(replacer),keep_tokens=True)[0],"missing":missing,"destructive":bool(term.command_is_destructive(resolved)),"unsafe":replacer.unsafe_values(line["text"]) if hasattr(replacer,"unsafe_values") else [],"lookalikes":replacer.lookalikes(line["text"]) if hasattr(replacer,"lookalikes") else []})
     network={n["id"]:(n.get("config") or {}).get("network") is True for n in normal["nodes"] if n["type"]=="script"}
     scripts=[{"node":s["node"],"title":s["title"],"language":s["language"],"lines":len(str(s["code"]).splitlines()),"network":bool(network.get(s["node"]))} for s in _schema.graph_scripts(normal) if s["node"] in scope]
     sandbox=_sandbox_info()

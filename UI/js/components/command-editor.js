@@ -1,9 +1,8 @@
 const LoyaCommandText=(function(){
 const elements=()=>typeof LoyaElements!=="undefined"?LoyaElements:require("./elements.js")
-const SECRET=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer/i
-const MASK="••••••"
+const MASK=elements().MASK
 const asText=(value)=>value===undefined||value===null?"":String(value)
-const isSecret=(key)=>SECRET.test(String(key||""))
+const isSecret=(key)=>elements().isSecret(key)
 const TEXT="~"
 const written=(mark)=>mark==="="?"=":"!"
 function isPair(text,at,mark){

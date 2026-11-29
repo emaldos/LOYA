@@ -112,7 +112,7 @@ const rows=items.map((j,i)=>{
 const state=DASH_JOB_STATES[j.state]||j.state||"-"
 const code=j.state==="failed"&&j.exit_code!==null&&j.exit_code!==undefined?" "+j.exit_code:""
 const meta=[j.relative,dashFmtDuration(j.duration_s)].filter(Boolean).join(" - ")
-return `<li class="dash-row"><button type="button" class="dash-row-main" data-act="job-open" data-idx="${i}" title="View output"><span class="dash-pill ${dashJobStateLevel(j.state)}">${dashEsc(state+code)}</span><span class="dash-row-text"><span class="dash-row-title mono">${dashEsc(j.command||j.label||"command")}</span><span class="dash-row-meta">${dashEsc(meta)}</span></span></button><span class="dash-row-actions">${dashBtn("job-rerun","Re-run","play",` data-idx="${i}"`)}</span></li>`
+return `<li class="dash-row"><button type="button" class="dash-row-main" data-act="job-open" data-idx="${i}" title="View output"><span class="dash-pill ${dashJobStateLevel(j.state)}">${dashEsc(state+code)}</span><span class="dash-row-text"><span class="dash-row-title mono">${dashEsc(j.shown||"command")}</span><span class="dash-row-meta">${dashEsc(meta)}</span></span></button><span class="dash-row-actions">${dashBtn("job-rerun","Re-run","play",` data-idx="${i}"`)}</span></li>`
 }).join("")
 return `<ul class="dash-list">${rows}</ul>`
 }
@@ -121,7 +121,8 @@ if(!items||!items.length)return dashEmpty(emptyText,emptyAction||"")
 const rows=items.map((c,i)=>{
 const a=` data-list="${listKey}" data-idx="${i}"`
 const meta=[c.runs?dashPlural(c.runs,"run"):"",c.relative||"",c.meta||""].filter(Boolean).join(" - ")
-return `<li class="dash-row"><button type="button" class="dash-row-main" data-act="cmd-open"${a} title="${dashEsc(c.resolved||c.command)}"><span class="dash-row-text"><span class="dash-row-title">${dashEsc(c.title)}</span><span class="dash-row-meta mono">${dashEsc(c.resolved||c.command)}</span>${meta?`<span class="dash-row-meta">${dashEsc(meta)}</span>`:""}</span></button><span class="dash-row-actions">${dashBtn("cmd-run","Run in terminal","play",a)}${dashBtn("cmd-insert","Type into terminal without running","command-line",a)}${dashBtn("cmd-copy","Copy (live target filled in)","copy",a)}</span></li>`
+const shown=dashEsc(c.shown||LoyaElements.plain(c.command))
+return `<li class="dash-row"><button type="button" class="dash-row-main" data-act="cmd-open"${a} title="${shown}"><span class="dash-row-text"><span class="dash-row-title">${dashEsc(c.title)}</span><span class="dash-row-meta mono">${shown}</span>${meta?`<span class="dash-row-meta">${dashEsc(meta)}</span>`:""}</span></button><span class="dash-row-actions">${dashBtn("cmd-run","Run in terminal","play",a)}${dashBtn("cmd-insert","Type into terminal without running","command-line",a)}${dashBtn("cmd-copy","Copy (live target filled in)","copy",a)}</span></li>`
 }).join("")
 return `<ul class="dash-list">${rows}</ul>`
 }
@@ -188,7 +189,7 @@ const cur=targets.find((x)=>x.live)
 const sel=`<button type="button" class="dash-live-pick" data-act="live-pick" aria-haspopup="listbox" title="Switch live target - search by name, IP or domain">${dashIcon("target")}<span class="dash-live-pick-name">${dashEsc(cur?cur.name:"No live target")}</span>${dashIcon("arrow-down")}</button>`
 const t=data.target
 if(!t)return `<div class="dash-live">${sel}${dashEmpty("No live target - pick one above so commands get its values.")}</div>`
-const vals=(t.values||[]).map((v,i)=>`<li class="dash-kv"><span class="dash-kv-key">{${dashEsc(v.key)}}</span><span class="dash-kv-val mono" title="${dashEsc(v.value)}">${dashEsc(v.value)}</span>${dashBtn("copy-value","Copy "+v.key,"copy",` data-idx="${i}"`)}</li>`).join("")
+const vals=(t.values||[]).map((v,i)=>`<li class="dash-kv"><span class="dash-kv-key">{${dashEsc(v.key)}}</span><span class="dash-kv-val mono" title="${LoyaElements.isSecret(v.key)?"Hidden, the copy button copies the value":dashEsc(v.value)}">${LoyaElements.isSecret(v.key)?LoyaElements.MASK:dashEsc(v.value)}</span>${dashBtn("copy-value","Copy "+v.key,"copy",` data-idx="${i}"`)}</li>`).join("")
 const more=t.value_count>(t.values||[]).length?`<li class="dash-kv-more">+${t.value_count-(t.values||[]).length} more</li>`:""
 return `<div class="dash-live"><div class="dash-live-head">${sel}<span class="dash-pill eng-${dashEsc(t.engagement_status)}">${dashEsc(t.engagement_label)}</span></div>${vals?`<ul class="dash-kv-list">${vals}${more}</ul>`:dashEmpty("This target has no values yet.")}<div class="dash-card-foot"><span class="dash-foot-note">Profile: ${dashEsc(data.profile||"Default")}</span>${dashBtn("target-edit","Edit values","edit","","dash-link-btn")}</div></div>`
 }
