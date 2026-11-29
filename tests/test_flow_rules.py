@@ -1,5 +1,6 @@
 import ast,json,os,re,shlex,shutil,subprocess,sys,tempfile,time,unittest
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from unittest import mock
 from _isolate import IsolatedData
 from Cores.Services import flow_rules as rules
 from Cores.Services.flow_rules import RuleError
@@ -144,14 +145,26 @@ class RegexRunTests(unittest.TestCase):
         self.assertLess(time.monotonic()-started,1.0)
     def test_catastrophic_pattern_that_passes_the_screen_is_killed_by_the_timeout(self):
         rules.check_regex(r"(x+x+)+y")   # the static screen cannot see this one
-        started=time.monotonic()
-        with self.assertRaises(RuleError) as caught:rules.regex_search(r"(x+x+)+y","x"*40,timeout=0.5)
-        elapsed=time.monotonic()-started
+        ended=[]
+        real=subprocess.run
+        def spy(argv,**options):
+            done=real(argv,**options);ended.append((done.returncode,done.stdout));return done
+        with mock.patch.object(rules.subprocess,"run",spy):
+            with self.assertRaises(RuleError) as caught:rules.regex_search(r"(x+x+)+y","x"*40,timeout=0.5)
+            self.assertEqual("regex timed out",str(caught.exception))
+            with self.assertRaises(RuleError) as caught:rules.regex_findall(r"(.*,)*$",","*40+"x",timeout=0.5)
+            self.assertEqual("regex timed out",str(caught.exception))
+        self.assertEqual([(rules.MATCHER_TIMED_OUT,b"")]*2,ended)
+    def test_the_time_the_helper_needs_to_start_does_not_count(self):
+        real=rules._matcher_argv()
+        slow=real[:-1]+["import time;time.sleep(3)\n"+real[-1]]
+        with mock.patch.object(rules,"_matcher_argv",lambda:slow):
+            self.assertEqual(["1.2.3"],rules.regex_findall(r"((?:\d+\.)+\d+)","1.2.3",timeout=1))
+    def test_a_helper_that_never_starts_is_killed(self):
+        real=rules._matcher_argv()
+        with mock.patch.object(rules,"_matcher_argv",lambda:real[:-1]+["import time;time.sleep(600)"]),mock.patch.object(rules,"MATCHER_START_SECONDS",0.5):
+            with self.assertRaises(RuleError) as caught:rules.regex_findall(r"((?:\d+\.)+\d+)","1.2.3",timeout=0.5)
         self.assertEqual("regex timed out",str(caught.exception))
-        self.assertLess(elapsed,4.0)
-        started=time.monotonic()
-        with self.assertRaises(RuleError):rules.regex_findall(r"(.*,)*$",","*40+"x",timeout=0.5)
-        self.assertLess(time.monotonic()-started,4.0)
     def test_non_trivial_pattern_runs_in_the_helper_process(self):
         calls=[]
         real=rules._run_isolated
