@@ -14,6 +14,7 @@ Rules for every tool here:
 import json,re,threading
 from Cores.Services import ai_service as _ai
 from Cores.Services import ai_element_rules as _element_rules
+from Cores.Services import ai_workspace_rules as _workspace_rules
 MAX_PAGE=200
 MAX_TEXT=40_000
 # ---------------------------------------------------------------- permissions (new keys; existing keys are reused where the tool fits)
@@ -233,22 +234,24 @@ def register(server,check):
     def notes_search(query: str,limit: int=50,offset: int=0) -> dict:
         check("notes_search",{"query":query})
         return page(notes_api.search_content(str(query or "")[:200],MAX_PAGE*2),offset,limit)
-    @server.tool(description="List note groups (folders) with their note counts and pinned notes.")
+    @server.tool(description="List the note categories (groups) with their note counts and pinned notes. A name with a slash is a sub category: Active Directory/Kerberos lies under Active Directory. Look here before you create notes and reuse a category that means the same.")
     def notes_groups() -> list:
         check("notes_groups",{})
         return _cap(notes_api.groups())
-    @server.tool(description="Create an empty note group (folder).")
-    def notes_group_create(name: str) -> dict:
-        check("notes_group_create",{"name":name})
-        r=notes_api.create_group(name);notify_ui("notes");return r if isinstance(r,dict) else {"ok":bool(r),"group":name}
-    @server.tool(description="Rename a note group; its notes move with it.")
+    @server.tool(description="Create an empty note category (group) with exactly this name, or a sub category when parent names the category above it. notes_create makes its category by itself, so this is only for an empty one. similar in the result names an existing category that means the same: prefer that one. "+_workspace_rules.ORGANIZE_SHORT)
+    def notes_group_create(name: str,parent: str="") -> dict:
+        check("notes_group_create",{"name":name,"parent":parent})
+        from Cores.Bridge import mcp_note_tools as _note_tools
+        r=_note_tools.create_group(notes_api,name,parent);notify_ui("notes");return r
+    @server.tool(description="Rename a note category (group); its notes move with it. Only the exact group is renamed: a sub category (Parent/Child) is a group of its own and needs its own call.")
     def notes_group_rename(old_name: str,new_name: str) -> dict:
         check("notes_group_rename",{"old_name":old_name,"new_name":new_name})
         r=notes_api.rename_group(old_name,new_name);notify_ui("notes");return {"changed":r}
-    @server.tool(description="Move a note into a group (an empty group name moves it out of every group).")
-    def notes_move(note_id: int,group: str) -> dict:
-        check("notes_move",{"note_id":note_id,"group":group})
-        r=notes_api.move_note(note_id,group);notify_ui("notes");return {"ok":bool(r) if not isinstance(r,dict) else True,"result":r}
+    @server.tool(description="Move a note into a category: category and sub_category, or group as Category/Sub category (all empty moves it out of every category). A category that already exists under the same meaning is reused; placement says where the note is now.")
+    def notes_move(note_id: int,group: str="",category: str="",sub_category: str="") -> dict:
+        check("notes_move",{"note_id":note_id,"group":group,"category":category,"sub_category":sub_category})
+        from Cores.Bridge import mcp_note_tools as _note_tools
+        r=_note_tools.move_note(notes_api,note_id,group,category,sub_category);notify_ui("notes");return r
     @server.tool(description="Pin or unpin a note in the sidebar.")
     def notes_pin(note_id: int,pinned: bool=True) -> dict:
         check("notes_pin",{"note_id":note_id,"pinned":pinned})
@@ -514,7 +517,7 @@ def register(server,check):
         from Cores.Services import ai_data_framing as _framing
         return ("Create a LOYA note"+(" with the title in the title data section" if title else "")+" from the tool output in the output data section. Use notes_create; put each command that was run in a command block "
                 "(get the HTML from notes_command_block_html), summarise what was found, and mark anything sensitive as a credential callout instead of copying secrets. "
-                +_element_rules.ELEMENT_RULE_SHORT+" "+_framing.DATA_RULE+"\n\n"+(_framing.data_section("title",str(title)[:200])+"\n" if title else "")+_framing.data_section("output",str(output or "")[:MAX_TEXT]))
+                +_workspace_rules.ORGANIZE_SHORT+" "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT+" "+_framing.DATA_RULE+"\n\n"+(_framing.data_section("title",str(title)[:200])+"\n" if title else "")+_framing.data_section("output",str(output or "")[:MAX_TEXT]))
     @server.prompt(name="loya-finding-from-cve",description="Add a report finding from a CVE and tailor it to the engagement.")
     def prompt_finding_from_cve(report_id: str,cve_id: str) -> str:
         return (f"In report {report_id}, call findings_add_from_cve for {cve_id}. Then read the live target (targets_live_get) and the report (reports_get), "

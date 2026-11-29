@@ -1,0 +1,5 @@
+.note-index-list{display:flex;flex-wrap:wrap;gap:8px;padding-left:0;list-style:none}
+.note-index-list li{display:flex;max-width:100%;margin:0}
+.note-index-list a,.note-link-button{display:inline-flex;align-items:center;box-sizing:border-box;max-width:100%;margin:1px 0;padding:4px 10px;border:1px solid var(--glass-border);border-radius:8px;background:var(--glass-bg);color:var(--accent-a);font-weight:600;line-height:1.4;text-decoration:none;overflow-wrap:anywhere;cursor:pointer}
+.note-index-list a:hover,.note-link-button:hover{border-color:var(--accent-a);background:var(--accent-a-soft);text-decoration:none}
+.note-index-list a:focus-visible,.note-link-button:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
