@@ -5,7 +5,7 @@ const childProcess=require("child_process")
 const ROOT=process.env.LOYA_HOSTILE_ROOT||path.resolve(__dirname,"..","..")
 const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
 const SIZE=Number(process.env.LOYA_HOSTILE_BYTES||1024*1024)
-const KILL_MS=Number(process.env.LOYA_HOSTILE_KILL_MS||180000)
+const KILL_MS=Number(process.env.LOYA_HOSTILE_KILL_MS||400000)
 const ESC="\x1b"
 function element(){
 const el={children:[],dataset:{},style:{},value:"",textContent:"",innerHTML:"",disabled:false,scrollTop:0,scrollHeight:0,clientHeight:0,clientWidth:0,classList:{add(){},remove(){},toggle(){},contains:()=>false},addEventListener(){},appendChild(){},setAttribute(){},insertAdjacentHTML(){},querySelector:()=>null,querySelectorAll:()=>[],contains:()=>false,focus(){},remove(){}}

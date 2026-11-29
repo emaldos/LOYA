@@ -2,6 +2,7 @@ import os,json,glob,threading,functools,time
 # One process-wide lock for every read-modify-write of Data/settings.json. pywebview runs bridge calls on parallel threads, so two writers
 # that each read the file, change their own key and write it back can drop each other's key. Re-entrant so a locked writer may call another.
 SETTINGS_LOCK=threading.RLock()
+_sleep=time.sleep
 READ_ATTEMPTS=9
 PARSE_ATTEMPTS=3
 BAD_SECONDS=2.0
@@ -29,7 +30,7 @@ def _docs(p):
 def _refusal(p,reason,kind=SettingsUnreadable):return kind(os.path.basename(p)+" "+reason+". Nothing was changed. Close other programs that may be using the file, or restore it from a backup.")
 def _bytes(p,attempts):
     for attempt in range(attempts):
-        if attempt:time.sleep(0.02*attempt)
+        if attempt:_sleep(0.02*attempt)
         error=None
         try:
             with open(p,"rb") as handle:return handle.read()
@@ -45,7 +46,7 @@ def _parse(p,raw):
 def _load(p,attempts=READ_ATTEMPTS):
     name=_name(p)
     for attempt in range(min(PARSE_ATTEMPTS,attempts)):
-        if attempt:time.sleep(0.05)
+        if attempt:_sleep(0.05)
         saves=_SAVES.get(name,0)
         raw=_bytes(p,attempts)
         if raw is _MISSING:
@@ -110,7 +111,7 @@ def _replace(source,destination,attempts=20):
             os.replace(source,destination);return
         except PermissionError:
             if os.name!="nt" or attempt==attempts-1:raise
-            time.sleep(0.01*(attempt+1))
+            _sleep(0.01*(attempt+1))
 def write_json(p,obj):
     ds=_docs(p)
     if ds is not None:return ds.write_json(p,obj)
