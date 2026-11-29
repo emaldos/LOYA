@@ -1,8 +1,9 @@
 /* CVE Intel page. Colours come from the theme tokens; the severity hues are the only local ones and are set per theme for contrast. */
-.cve-page{--cve-crit-bg:rgba(239,68,68,0.20);--cve-crit:#fca5a5;--cve-high-bg:rgba(249,115,22,0.20);--cve-high:#fdba74;--cve-med-bg:rgba(234,179,8,0.18);--cve-med:#fde047;--cve-low-bg:rgba(34,197,94,0.17);--cve-low:#86efac;--cve-ransom-bg:rgba(168,85,247,0.22);--cve-ransom:#d8b4fe;height:100%;min-height:0;display:flex;flex-direction:column;gap:10px;font-family:var(--font-ui);color:var(--text)}
-[data-theme="light"] .cve-page{--cve-crit-bg:rgba(220,38,38,0.13);--cve-crit:#b91c1c;--cve-high-bg:rgba(234,88,12,0.14);--cve-high:#c2410c;--cve-med-bg:rgba(202,138,4,0.17);--cve-med:#854d0e;--cve-low-bg:rgba(22,163,74,0.14);--cve-low:#166534;--cve-ransom-bg:rgba(147,51,234,0.13);--cve-ransom:#6b21a8}
-.cve-page input,.cve-page select,.cve-page textarea,.cve-page button{font-family:inherit}
-.cve-page .hidden{display:none!important}
+.cve-page,.cve-card{--cve-crit-bg:rgba(239,68,68,0.20);--cve-crit:#fca5a5;--cve-high-bg:rgba(249,115,22,0.20);--cve-high:#fdba74;--cve-med-bg:rgba(234,179,8,0.18);--cve-med:#fde047;--cve-low-bg:rgba(34,197,94,0.17);--cve-low:#86efac;--cve-ransom-bg:rgba(168,85,247,0.22);--cve-ransom:#d8b4fe;font-family:var(--font-ui);color:var(--text)}
+.cve-page{height:100%;min-height:0;display:flex;flex-direction:column;gap:10px}
+[data-theme="light"] .cve-page,[data-theme="light"] .cve-card{--cve-crit-bg:rgba(220,38,38,0.13);--cve-crit:#b91c1c;--cve-high-bg:rgba(234,88,12,0.14);--cve-high:#c2410c;--cve-med-bg:rgba(202,138,4,0.17);--cve-med:#854d0e;--cve-low-bg:rgba(22,163,74,0.14);--cve-low:#166534;--cve-ransom-bg:rgba(147,51,234,0.13);--cve-ransom:#6b21a8}
+.cve-page input,.cve-page select,.cve-page textarea,.cve-page button,.cve-card button{font-family:inherit}
+.cve-page .hidden,.cve-card .hidden{display:none!important}
 .cve-spacer{flex:1 1 auto}
 .cve-dim{color:var(--text-dim);font-size:11px}
 .cve-hint{margin:0;font-size:11px;line-height:1.45;color:var(--text-dim)}
@@ -143,6 +144,14 @@
 .cve-origin{padding:2px 9px;border-radius:999px;font-size:10px;font-weight:700;border:1px solid var(--glass-border);color:var(--text-dim)}
 .cve-origin-live{border-color:var(--accent-a);color:var(--accent-a)}
 .cve-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.cve-card{box-sizing:border-box;width:min(880px,100%);max-width:100%;height:820px;max-height:100%;padding:0;display:flex;flex-direction:column;overflow:hidden;outline:none}
+.cve-card-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px 10px 20px;border-bottom:1px solid var(--glass-border)}
+.cve-card-title{flex:1 1 auto;font-size:13px;font-weight:700;color:var(--text)}
+.cve-card-head .set-btn{padding:6px 12px}
+.cve-card-close{flex:0 0 auto;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:none;border-radius:8px;background:transparent;color:var(--text-dim);cursor:pointer}
+.cve-card-close:hover{background:var(--glass-bg);color:var(--text)}
+.cve-card-close:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
+.cve-card-close .icon{width:12px;height:12px}
 /* news */
 .cve-news-bar{flex:0 0 auto;display:flex;flex-direction:column;gap:10px;padding:12px 14px}
 .cve-filters{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
@@ -157,11 +166,10 @@
 .cve-news-status{font-size:11px;color:var(--text-dim);white-space:nowrap}
 .cve-news-error{padding:7px 11px;border-radius:9px;border:1px solid var(--danger);font-size:11.5px;line-height:1.45;color:var(--text);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .cve-news-body{flex:1 1 auto;min-height:0;display:flex;gap:12px}
-.cve-feed{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;padding:6px}
-.cve-feed-list{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.cve-feed{flex:1 1 auto;min-width:0}
+.cve-feed-list{display:flex;flex-direction:column;gap:2px;padding:6px;outline:none}
+.cve-feed-list>.cve-row{flex:0 0 auto}
 .cve-feed-list .cve-row{border-bottom-color:transparent}
-.cve-feed-foot{flex:0 0 auto;display:flex;align-items:center;gap:10px;min-height:20px;padding:6px 8px 2px;font-size:11px;color:var(--text-dim)}
-.cve-feed-foot .set-btn{padding:4px 10px;margin-left:auto}
 .cve-watch{flex:0 0 250px;min-height:0;display:flex;flex-direction:column;gap:9px;padding:14px;overflow:auto}
 .cve-watch-title{font-size:12px;font-weight:700;letter-spacing:0.03em;text-transform:uppercase;color:var(--text)}
 .cve-watch-add{display:flex;gap:6px}

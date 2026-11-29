@@ -138,6 +138,17 @@ def _stored():
     d=_settings_lock.read_json(_settings_path(),{})
     c=d.get("cve") if isinstance(d,dict) else None
     return c if isinstance(c,dict) else {}
+NEWS_PAGE_SIZES=(10,20,50,100)
+def news_page_size():
+    stored=_settings_lock.read_json(_settings_path(),{})
+    size=stored.get("cve_news_page_size") if isinstance(stored,dict) else None
+    return size if size in NEWS_PAGE_SIZES else 20
+def set_news_page_size(size):
+    try:wanted=int(size)
+    except (TypeError,ValueError):raise CveError("Invalid page size","invalid")
+    if wanted not in NEWS_PAGE_SIZES:raise CveError("Invalid page size","invalid")
+    if not _settings_lock.update_json(_settings_path(),lambda d:d.__setitem__("cve_news_page_size",wanted)):raise CveError("Could not save the page size.","io")
+    return wanted
 def _int(v,lo,hi,default):
     f=_num(v)
     return default if f is None else max(lo,min(hi,int(f)))
@@ -1120,7 +1131,9 @@ def feed(filters=None):
     for key,op in (("from",">="),("to","<=")):
         d=str(filters.get(key) or "")
         if re.match(r"^\d{4}-\d{2}-\d{2}$",d):where.append(f"substr(published,1,10){op}?");args.append(d)
-    if filters.get("unread_only") is True:where.append("is_read=0")
+    if filters.get("unread_only") is True:
+        keep=_norm_ids(filters.get("keep"),500)
+        where.append("(is_read=0"+(" OR cve_id IN ("+",".join("?"*len(keep))+")" if keep else "")+")");args+=keep
     if filters.get("watch_only") is True:where.append("watch_hit IS NOT NULL AND watch_hit<>''")
     limit=_int(filters.get("limit"),1,500,100);offset=_int(filters.get("offset"),0,10**7,0)
     w=" AND ".join(where)
@@ -1132,6 +1145,12 @@ def feed(filters=None):
         out={"items":[_summary(r) for r in rows],"total":int(total),"unread":int(unread)}
         out.update(_refresh_state(cur))
     return out
+def _norm_ids(ids,limit):
+    clean=[]
+    for i in ids if isinstance(ids,list) else []:
+        try:clean.append(norm_id(i))
+        except CveError:pass
+    return clean[-limit:]
 def mark_read(ids,read=True):
     _require_unlocked()
     clean=[]
