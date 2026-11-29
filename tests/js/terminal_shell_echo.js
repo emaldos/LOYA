@@ -178,7 +178,7 @@ check("job line: trailing & keeps the job in the background without ';&'",jl("sl
 check("job line: trailing ; is not doubled",jl("ls;",ep).line==="ls"+ep)
 check("job line: && stays a list",jl("a && b",ep).line==="a && b"+ep)
 check("job line: an open quote goes without the marker",jl("echo \"x",ep).open&&jl("echo \"x",ep).line==="echo \"x")
-for(const shell of ["cmd","powershell","pwsh"]){
+for(const shell of ["powershell","pwsh"]){
 const tab={shellId:shell}
 check(shell+": payload is the command plus its marker, unchanged",t.ctx.termJobPayload(tab,"dir # x","jq")==="dir # x"+t.ctx.termJobEpilogue(shell,"jq"))
 }

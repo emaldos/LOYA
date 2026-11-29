@@ -38,7 +38,7 @@ class PlainTerminalTextTests(unittest.TestCase):
         self.assertEqual(ts.plain_terminal_text("\u327f"+"a"*38+"b",40),"\u327f"+"a"*38+"b")
         self.assertEqual(ts.plain_terminal_text("out\n__LOYA_JOB__j1|0|/x__END__\nnext"),"out\nnext")
         # Windows shells' echoed markers go too.
-        self.assertEqual(ts.plain_terminal_text('C:\\>dir &call echo __LOYA_JOB__j1^|%^ERRORLEVEL%^|%^CD%__END__'),"C:\\>dir")
+        self.assertEqual(ts.plain_terminal_text("C:\\>dir&"+ts.cmd_marker_text("code").replace("{K}","__LOYA_JOB__j1")),"C:\\>dir")
         self.assertEqual(ts.plain_terminal_text('PS C:\\> ls ;$LoyaOk=$?;Write-Output "__LOYA_JOB__j1|$(1)|x__END__"'),"PS C:\\> ls")
     def test_peek_plain_uses_the_session_width(self):
         class Fake:
