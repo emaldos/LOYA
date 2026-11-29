@@ -75,7 +75,7 @@ const end=pro.indexOf("function notesProOutlineOpen(")
 const hasFoldCode=pro.indexOf("function notesProFoldNodes(")>0
 const undoPart=notes.slice(notes.indexOf("function notesMarkDirty("),notes.indexOf("let notesUndoState="))+notes.slice(notes.indexOf("function notesUndoPushSnapshot("),notes.indexOf("function notesUndoScheduleSnapshot("))+notes.slice(notes.indexOf("function notesUndoReset("),notes.indexOf("function notesUndoUndo("))
 const env=new Function("document","window","getComputedStyle","bridgeCall","showToast","Node","log",`
-let notesState={selectedId:7,editId:3,dirty:false,draft:null,savedRange:null}
+let notesState={selectedId:7,selectedNote:{id:7,fold_rev:"rev7"},editId:3,editRun:1,foldRev:"rev3",dirty:false,draft:null,savedRange:null,saveRun:null}
 let notesProState={foldPress:null,foldSave:null}
 let notesUndoState={stack:[],pointer:0,debounceTimer:null,applying:false}
 const NOTES_UNDO_MAX=50
@@ -97,7 +97,7 @@ ${pro.slice(start,end)}
 ${hasFoldCode?"":"function notesProFoldSync(){}\nfunction notesProFoldKeys(){return []}\nfunction notesProFoldNodes(){return []}\nfunction notesProFoldFree(h){return h}"}
 ${undoPart}
 return {state:notesState,pro:notesProState,undo:()=>notesUndoState,setBody:(b)=>{body=b;if(b)b.focus=()=>{}},setHost:(h)=>{notesHost=h},apply:notesProApplyCollapse,toggle:notesProToggleCollapse,sync:notesProFoldSync,keys:notesProFoldKeys,free:notesProFoldFree,click:notesProHeadingFoldClick,down:typeof notesProFoldMouseDown==="function"?notesProFoldMouseDown:()=>{},open:typeof notesProFoldOpen==="function"?notesProFoldOpen:()=>0,headFor:typeof notesProFoldHeadFor==="function"?notesProFoldHeadFor:()=>null,flush:typeof notesProFoldFlush==="function"?notesProFoldFlush:()=>Promise.resolve(),reset:notesUndoReset,push:notesUndoPushSnapshot,undoTo:notesUndoApply,dirty:notesMarkDirty}
-`)(documentStub,{getSelection:()=>selection?{rangeCount:1,getRangeAt:()=>({startContainer:selection})}:{rangeCount:0}},(h)=>({direction:(h.attrs||{}).dir||"ltr"}),(name,args)=>{bridge.push([name,args]);return Promise.resolve(true)},()=>{},{DOCUMENT_POSITION_FOLLOWING:4},bridge)
+`)(documentStub,{getSelection:()=>selection?{rangeCount:1,getRangeAt:()=>({startContainer:selection})}:{rangeCount:0}},(h)=>({direction:(h.attrs||{}).dir||"ltr"}),(name,args)=>{bridge.push([name,args]);return Promise.resolve({rev:name==="notes.set_folds"?args[2]:"",same:true,skipped:0})},()=>{},{DOCUMENT_POSITION_FOLLOWING:4},bridge)
 function make(html,viewer){
 const el=new Element("div")
 if(viewer)el.attrs.id="notesViewerBody";else el.className="notes-editor-body"
@@ -209,13 +209,13 @@ env.apply(b)
 env.toggle(head(b,"A"))
 return env.flush()
 }).then(()=>{
-eq("viewer: opening a section is stored with the note",bridge.filter((x)=>Array.isArray(x)),[["notes.set_folds",[7,[]]]])
+eq("viewer: opening a section is stored with the note",bridge.filter((x)=>Array.isArray(x)),[["notes.set_folds",[7,[],"rev7",[[1,"A"]],true]]])
 bridge.length=0
 b=make("<h1>A</h1><p>one</p>")
 env.toggle(head(b,"A"))
 return env.flush()
 }).then(()=>{
-eq("editor: a fold is stored at once, without Save",bridge.filter((x)=>Array.isArray(x)),[["notes.set_folds",[3,[[1,"A",0]]]]])
+eq("editor: a fold is stored at once, without Save",bridge.filter((x)=>Array.isArray(x)),[["notes.set_folds",[3,[[1,"A",0]],"rev3",[[1,"A"]],true]]])
 bridge.length=0
 b=make("<h3>A</h3><p>one</p>")
 env.setHost({id:"report"})
@@ -230,7 +230,7 @@ check("the outline no longer opens sections behind the user's back",!/querySelec
 check("the viewer draws real buttons with their state",/notesProFoldButtons\(root\)\nnotesProApplyCollapse\(root\)/.test(pro)&&/aria-expanded/.test(pro)&&/\.note-fold-btn:focus-visible\{/.test(css))
 check("buttons and helper spans are removed before saving",/querySelectorAll\("\.note-fold-btn"\)\.forEach\(\(el\)=>el\.remove\(\)\)\nnotesProFoldUnhide\(clone\)/.test(pro))
 check("new notes from a template start open",/notesResetEditor\(null,"","","","",notesProFoldFree\(data\.content_html\),cmdCards\)/.test(notes)&&/const content=notesProFoldFree\(notesSerializeContent\(\)\)\nconst cmds=notesCollectCmds\(\)\nbridgeCall\("notes\.save_template"/.test(notes))
-check("opening a note waits for a fold that is still being stored",(notes.match(/notesProFoldFlush\(\)\.then/g)||[]).length===2)
+check("opening a note waits for a fold that is still being stored",(notes.match(/notesProFoldSettled\(\)\.then\(\(\)=>bridgeCall\("notes\.(get|edit_content)"/g)||[]).length===2)
 check("duplicating a block does not copy its fold state",/\[clone\]\.concat\(Array\.from\(clone\.querySelectorAll\("\[data-collapsed\]"\)\)\)/.test(editor))
 console.log("notes folds: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
