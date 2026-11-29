@@ -15,7 +15,9 @@ node tests/js/run_all.js
 - On Windows use `.venv_windows\Scripts\python.exe`, on Linux `.venv_linux/bin/python3`.
 - Each file in `tests/js/` is its own runner. `run_all.js` runs every one of them (`run.js` is the main one) and exits 1 when any fails; `node tests/js/run_all.js notes_pro.js` runs only the runners you name. Set `LOYA_JS_RUNNER_TIMEOUT_MS` to change the 10 minute limit per runner.
 - POSIX only terminal tests live in `tests/test_posix_pty.py` and skip on Windows. Run them on Linux or in WSL, from a copy inside the WSL filesystem, never from `/mnt/...` (both installs would share one `Data/`).
-- The full Python suite takes about 8 minutes.
+- The full Python suite takes well over half an hour on one machine (2114 s in the last measured 2.0.0 run), and the CI jobs have two hours.
+- **Tests write into a temporary folder only.** `tests/_isolate.py` moves the data, backup, log and update state folders and the shell history (`HISTFILE`, PSReadLine) of the test process to a temporary folder as soon as it is imported, and `IsolatedData` gives one test its own `Data/`. Every test file that uses the app must import it, directly or through a helper; services ask `common_db.data_dir()` and `common_db.logs_dir()` instead of building a path. `tests/test_data_isolation.py` fails on a file or a service that does not.
+- Tests do not depend on a stopwatch: prove the order of events, not how long they took.
 ### Windows test results
 The 56 Windows failures known up to 1.0.4 were gone through in the v2.0.0 sessions S09 and S10. Most were real Windows bugs or tests that assumed a POSIX machine; the suite is expected to pass on Windows now. What was learnt, so new tests do not bring them back:
 - **Compare paths by their real spelling.** `tempfile` on Windows often returns the 8.3 short form (`C:\Users\RUNNER~1\...`, also on GitHub runners) while `Path.resolve()` returns the long form. Compare with `os.path.normcase(os.path.realpath(...))` on both sides, never `abspath` against `resolve`.
@@ -24,9 +26,9 @@ The 56 Windows failures known up to 1.0.4 were gone through in the v2.0.0 sessio
 - **The default shell on Windows is PowerShell.** `echo a b` prints two lines there, `>nul` and `1>&2` do not work, and `{ ... }` blocks look like target placeholders. Quote multi word echoes and pick per shell commands with `per_shell()` from `tests/_flow_helpers.py`.
 - **Home is `USERPROFILE`, not `HOME`.** A test that fakes the home folder sets both.
 - **Text tools have other defaults.** The `pdftotext` on PATH may be xpdf, which writes Latin-1 unless given `-enc UTF-8`.
-Tests skipped on Windows say why in the skip reason: POSIX permission bits, POSIX shell script stubs, symlinks that need Developer Mode, or a temp folder that sits inside a git repository on that machine (`test_ext_cli_launch` workspace tests; a home folder kept under git does that). Timing tests (`test_flow_engine` parallel and timeout checks, `test_db_driver` leftover sidecar check) can fail on a heavily loaded machine; rerun the file once before you treat that as a regression.
+Tests skipped on Windows say why in the skip reason: POSIX permission bits, POSIX shell script stubs, symlinks that need Developer Mode, or a temp folder that sits inside a git repository on that machine (`test_ext_cli_launch` workspace tests; a home folder kept under git does that). Some older tests still assert elapsed time (for example the `test_db_driver` leftover sidecar check) and can fail on a heavily loaded machine; rerun the file once before you treat that as a regression.
 ### Automatic tests on GitHub
-`.github/workflows/tests.yml` runs on every push, pull request and by hand (Actions > tests > Run workflow). Jobs:
+`.github/workflows/tests.yml` (120 minutes for each test job) runs on every push, pull request and by hand (Actions > tests > Run workflow). Jobs:
 - **Line endings** runs `python tools/ci_checks.py line-endings` and fails when any tracked text file is stored with CRLF.
 - **Version references agree** runs `python tools/ci_checks.py version`: `CurrentVersion.info`, `CurentVersion.info`, `DEFAULT_APP_VERSION` in `update_helpers.py` and the `RunNote.py` fallback must hold the same version.
 - **Tests** runs on `windows-latest` and `ubuntu-latest` with Python 3.12, 3.13 and 3.14 and Node 22. It installs the pinned `Requirements.json` packages with `python tools/ci_install.py` (the same package list `RunNote.py` installs, `--dry-run` prints the pip command), then runs the Python suite (under `xvfb-run` on Linux) and `node tests/js/run_all.js`. On Linux it adds `poppler-utils`, `bubblewrap` and `xvfb`.
@@ -69,8 +71,12 @@ Run `.claude/skills/ng-quality-gate/scripts/gate.sh`. It runs both suites, lists
 2. Map it to a permission key in `Cores/Services/ai_service.py`.
 3. Add it to [MCP-COVERAGE.md](MCP-COVERAGE.md) and update the tool total there and in the root README.
 4. If AI agents should use it, mention it in the bundled skills under `AI Template/skills/`. A test checks that every tool a skill names exists.
+### Read or change braces in a command
+Never write a regular expression for `{name}`. Use `Cores/elements.py` or `LoyaElements`: `fill` for text that is sent or copied, `plain` for text that is shown or exported, `parse` or `keys` to look. Change the rule in both files together and add the case to `tests/fixtures/element_cases.json`; `tests/test_elements.py` and `tests/js/elements.js` run it on both, and `tests/test_elements_users.py` and `tests/js/elements_users.js` fail when another file reads braces on its own.
+### Add a table with pages
+Put the table in `.data-card` > `.data-scroll` and an empty `.data-bar` under it (`UI/css/pager.css`), create the bar with `LoyaPager.create(host,{onPage,onSize,size})`, cut the list with `LoyaPager.slice`, and store the page size through a bridge setter that changes one key.
 ### Change what AI agents are told
-The rule for writing commands with `{Element}` placeholders lives once, in `Cores/Services/ai_element_rules.py`. The in app AI, the Claude Agent prompt, the MCP server instructions, the tool descriptions, the AI templates and the bundled skills all read it from there (skills through the `<!-- loya-element-rule -->` marker). Edit it there, not in the copies.
+What an AI reads about categories, links and what LOYA holds lives once in `Cores/Services/ai_workspace_rules.py` (skills take it from the `<!-- loya-organize-rule -->`, `<!-- loya-link-rule -->` and `<!-- loya-workspace-rule -->` markers). The rule for writing commands with `{Element}` placeholders lives once too, in `Cores/Services/ai_element_rules.py`. The in app AI, the Claude Agent prompt, the MCP server instructions, the tool descriptions, the AI templates and the bundled skills all read it from there (skills through the `<!-- loya-element-rule -->` marker). Edit it there, not in the copies.
 ## Testing on a real desktop
 - Use the `linux-ui-audit` skill on Linux: it launches the app under a harness, drives it with real input, screenshots it and queries the live DOM. `seed_demo.py` fills a throwaway data folder with fake demo data.
 - Before a release, run the app on a real Windows machine and on a real Linux desktop (Kali XFCE on X11 is the tested one). WSL is not enough for window, notification or elevation behaviour.
@@ -87,7 +93,6 @@ Security checks before every release, with the release venv (run them again afte
 |---|---|
 | `.claude/skills/ng-quality-gate/` | Pre commit gate script and rules |
 | `.claude/skills/linux-ui-audit/` | Linux UI harness, demo data seeder and WebKitGTK pitfall list |
-| `.claude/skills/port-from-original/` | Procedure for comparing a feature with the original LOYA Note |
 | `AI Template/skills/` | Skills LOYA installs into the user's Claude Code or Codex when they connect it |
 | `tools/build_cve_index.py` | Builds the offline CVE index for releases |
 | `tools/build_attack_index.py` | Rebuilds `Assets/attack/attack-enterprise.json` (technique id, name, tactics, URL) from MITRE's Enterprise ATT&CK STIX bundle; the result is small and lives in git |
