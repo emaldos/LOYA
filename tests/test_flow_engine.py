@@ -1,5 +1,5 @@
 """Chain Diagrams executor: branching, loops, limits, timeouts, stop/pause/approval, dry runs, sub-chains and the lock."""
-import os,sys,subprocess,time,unittest
+import os,sys,shutil,subprocess,tempfile,time,unittest
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
 from _flow_helpers import WINDOWS,PY,slow,node,cmd,graph,set_live_target,wait_until,per_shell
@@ -12,6 +12,15 @@ from Cores.Services import security_service as security
 def jobs_of(run_id):
     status=terminal.chain_status(run_id)
     return status["steps"] if status else []
+MEET_SCRIPT="""import os,sys,time
+folder=os.path.dirname(os.path.abspath(__file__))
+open(os.path.join(folder,sys.argv[1]+".started"),"w").close()
+deadline=time.monotonic()+60
+while sum(name.endswith(".started") for name in os.listdir(folder))<3:
+    if time.monotonic()>deadline:sys.exit(3)
+    time.sleep(0.05)
+print(sys.argv[1])
+"""
 class Base(unittest.TestCase):
     def setUp(self):
         self.iso=IsolatedData();self.iso.start()
@@ -110,10 +119,13 @@ class CommandTests(Base):
         self.assertIn("three",status["nodes"]["a"]["output"]["stdout"])
         self.assertEqual("fail",status["nodes"]["a"]["state"])
     def test_parallel_commands_all_run(self):
-        started=time.time()
-        status=self.run_graph(graph([cmd("a","sleep 2; echo p1","sleep 2; echo p2","sleep 2; echo p3",mode="parallel")],["start.out>a"]))
+        folder=tempfile.mkdtemp(prefix="loya_parallel_")
+        self.addCleanup(shutil.rmtree,folder,ignore_errors=True)
+        script=os.path.join(folder,"meet.py")
+        with open(script,"w",encoding="utf-8") as handle:handle.write(MEET_SCRIPT)
+        run=lambda word:per_shell("","& ","")+PY+' -I "'+script+'" '+word
+        status=self.run_graph(graph([cmd("a",run("p1"),run("p2"),run("p3"),mode="parallel")],["start.out>a"]),timeout=90)
         self.assertEqual("done",status["state"])
-        self.assertLess(time.time()-started,5.0)
         for word in ("p1","p2","p3"):self.assertIn(word,status["nodes"]["a"]["output"]["stdout"])
         self.assertEqual(3,len(status["nodes"]["a"]["job_keys"]))
     def test_several_edges_from_one_port_run_in_edge_order(self):
