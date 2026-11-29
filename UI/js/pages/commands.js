@@ -318,7 +318,7 @@ const meta={noise_level:row.noise_level,confirmMode:event&&event.confirmMode?eve
 if(id)cmdsRecordRun(row,text)
 })).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 }
-function cmdsStricterConfirm(first,second){return ["always","risky","never"].find((mode)=>mode===first||mode===second)||"risky"}
+function cmdsStricterConfirm(first,second){return termStricterConfirm(first,second)}
 function cmdsConfirmMode(){return cmdsStricterConfirm(termState.commandRunConfirm,termState.snippetRunConfirm)}
 function cmdsRunRow(row,destination){cmdsRunInTerminal(row,undefined,{confirmMode:cmdsConfirmMode(),destination})}
 function cmdsRunButton(row,event){

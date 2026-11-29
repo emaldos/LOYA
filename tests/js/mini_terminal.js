@@ -299,6 +299,36 @@ check("end: a shell that ended is said and no longer read",ended.context.T.tabs[
 ended.get("miniTermInput").value="whoami"
 await ended.context.miniTermSubmit()
 check("end: the next command starts a new session",ended.named("miniTerminal.create").length===1&&ended.named("miniTerminal.run")[0].args[0]==="s9")
+const strict=loadMini({"miniTerminal.options":{platform:"windows",shells:[{id:"cmd",label:"CMD"}],command_click_action:"copy",command_run_confirm:"risky",snippet_run_confirm:"always",run_destination:"active"}})
+strict.context.miniRunCommand({id:1,src:"Commands",command:"whoami"},"run")
+await flush()
+check("confirm: the stricter of the two saved settings asks even for a plain command",strict.confirms.length===1&&strict.named("miniTerminal.run").length===0)
+const settle=loadMini({"miniTerminal.settle":{state:"orphaned",exit_code:null,cwd:""}})
+settle.context.miniSwitchTab("terminal")
+await flush()
+const settleTab=settle.context.T.tabs[0]
+settle.get("miniTermInput").value="dir |"
+await settle.context.miniTermSubmit()
+const quiet=async(page,tab,count)=>{for(let turn=0;turn<count;turn++){page.context.miniTermReceive(tab,{text:"",cursor:tab.cursor,alive:true,cols:80});await flush()}}
+await quiet(settle,settleTab,5)
+check("settle: a command that just started is not asked about",settle.named("miniTerminal.settle").length===0&&settleTab.activeJob)
+settle.context.miniTermReceive(settleTab,{text:"more output\n",cursor:12,alive:true,cols:80})
+await quiet(settle,settleTab,5)
+check("settle: output starts the quiet time again",settle.named("miniTerminal.settle").length===0)
+await quiet(settle,settleTab,2)
+check("settle: a quiet command is asked about with its own job",settle.named("miniTerminal.settle").length===1&&settle.named("miniTerminal.settle")[0].args[1]===settle.named("miniTerminal.run")[0].args[1])
+check("settle: it ends without an exit code and says so",!settleTab.activeJob&&settle.get("miniTermState").textContent==="No exit code"&&!settle.get("miniTermDot").classList.contains("active"))
+check("settle: the mini window never reports it as finished with a code",settle.named("miniTerminal.finish").length===0)
+settle.get("miniTermInput").value="whoami"
+await settle.context.miniTermSubmit()
+check("settle: the next command runs as usual",settle.get("miniTermState").textContent==="Running")
+const still=loadMini({"miniTerminal.settle":null})
+still.context.miniSwitchTab("terminal")
+await flush()
+still.get("miniTermInput").value="ping -t x"
+await still.context.miniTermSubmit()
+await quiet(still,still.context.T.tabs[0],40)
+check("settle: a command that still runs stays running",!!still.context.T.tabs[0].activeJob&&still.named("miniTerminal.settle").length>=5&&still.get("miniTermState").textContent==="Running")
 const named=loadMini({"miniTerminal.session_name":{label:"CMD1",auto:true}})
 named.context.miniSwitchTab("terminal")
 await flush()
@@ -337,6 +367,28 @@ context.termOpenPanel=()=>{context.T.open=true;context.opened=(context.opened||0
 context.T.shells=[{id:"cmd",label:"Command Prompt"}]
 context.T.panes=[]
 return {context,state:context.T,calls,named:(name)=>calls.filter((call)=>call.name===name)}
+}
+for(const how of ["typed","commands","mini"]){
+const end=loadMain()
+end.state.shells=[{id:"cmd",label:"CMD"}]
+end.state.tabs=[{sessionId:"own",shellId:"cmd",label:"Own",buffer:"",visible:"",pendingRaw:"",history:[],listings:[],jobHistory:[],renderVersion:0,pendingCapture:null}]
+end.state.activeId="own"
+const own=end.state.tabs[0]
+let answer=null
+const plain=end.context.bridgeCall
+end.context.bridgeCall=(name,args)=>name==="terminal.job_settle"?(end.calls.push({name,args}),Promise.resolve(answer)):plain(name,args)
+if(how==="typed")end.context.termSubmitCommand("dir |")
+else if(how==="commands"){end.context.termRunTargetSession=()=>Promise.resolve("own");await end.context.termRunCommandText("dir |",{source:"command"})}
+else await end.context.termMiniJobStarted({session_id:"own",shell_id:"cmd",label:"",cols:80,rows:20},{job_key:"jm",command:"dir |"})
+const ticks=async(count)=>{for(let turn=0;turn<count;turn++){end.context.termCheckPendingCapture(own);await flush()}}
+await ticks(80)
+check("settle "+how+": a command that still runs is never ended by waiting",!!own.activeJob&&end.named("terminal.job_settle").length>=10&&end.named("terminal.job_mark").every((call)=>call.args[1]!=="orphaned"))
+answer={state:"orphaned",exit_code:null,cwd:""}
+const jobId=own.activeJob.jobId
+await ticks(8)
+const record=own.jobHistory.find((entry)=>entry.jobId===jobId)
+check("settle "+how+": it ends without an exit code",!own.activeJob&&own.lastExitCode===null&&record.endIdx!==null&&end.context.termJobBlockState(record)==="orphaned"&&/no exit code/.test(end.context.termJobBlockOpenHtml(record)))
+check("settle "+how+": and is never stored as finished",end.named("terminal.job_finish").length===0)
 }
 const info={session_id:"m1",shell_id:"cmd",label:"",cols:80,rows:20,raw:false}
 const host=loadMain()

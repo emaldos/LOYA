@@ -1,4 +1,4 @@
-import json,os,re,shutil,subprocess,time,unittest
+import json,os,re,shutil,subprocess,sys,time,unittest
 from unittest import mock
 from _isolate import ROOT,IsolatedData
 from Cores.Services import terminal_service as svc
@@ -17,6 +17,7 @@ context.T.platform="windows"
 const newTab=(shell)=>({sessionId:"s",shellId:shell||"cmd",label:"t",buffer:"",dead:false,history:[],listings:[],pendingCapture:null,visible:"",pendingRaw:"",activeJob:null,jobHistory:[],lastExitCode:null,cwd:"",renderVersion:0,renderedLen:0,ansiClasses:[],cols:120,rows:30})
 const out=[]
 for(const item of request){
+if(item.posix){out.push(item.posix.map((text)=>context.termPosixJobLine(text,item.epilogue).line));continue}
 if(item.kinds){out.push(vm.runInContext("TERM_CMD_KINDS.map((kind)=>[kind,termCmdMarkerText(kind)])",context));continue}
 if(item.payload!==undefined){
 const tab=newTab(item.shell)
@@ -98,6 +99,32 @@ class PlanTests(unittest.TestCase):
             line=separate_payloads([command])[0]
             self.assertIn("__LOYA_JOB__",line,command)
             self.assertTrue(bridge.line_matches_command(command,line,"jp0x0","cmd"),command)
+    def test_a_line_that_does_not_fit_is_sent_as_it_is(self):
+        for command in ("echo ","foo ","echo a&foo "):
+            fits,length=None,0
+            for length in range(7200,8300):
+                text=command+"A"*(length-len(command))
+                if any(svc.cmd_marker_fits(line) for line in svc._cmd_marked_lines(text,"jp0x0")):fits=length
+            texts=[command+"A"*(size-len(command)) for size in (7400,fits,fits+1,7900,8189,8190,8191,8300,20000)]
+            for text,line in zip(texts,separate_payloads(texts)):
+                if len(text)>fits:self.assertEqual(text+"\r\n",line,len(text))
+                else:
+                    self.assertTrue(line.startswith(text),len(text))
+                    self.assertLessEqual(len(line)-2,8190)
+                key=re.search(r"__LOYA_JOB__([0-9a-z]+)=",line)
+                self.assertTrue(bridge.line_matches_command(text,line,key.group(1) if key else "jp0x0","cmd"),len(text))
+        wide="echo "+"\u4f60"*2700
+        self.assertEqual(wide+"\r\n",separate_payloads([wide])[0])
+        several="echo "+"A"*4000+"\necho "+"B"*4000
+        self.assertEqual(several+"\r\n",separate_payloads([several])[0])
+    def test_a_marked_line_that_does_not_fit_is_refused_by_the_mini_window(self):
+        text="echo "+"A"*8000
+        for line in svc._cmd_marked_lines(text,"jone"):self.assertFalse(bridge.line_matches_command(text,line+"\r\n","jone","cmd"))
+        self.assertTrue(bridge.line_matches_command(text,text+"\r\n","jone","cmd"))
+    def test_the_posix_line_of_the_panel_is_the_one_the_mini_window_expects(self):
+        texts=["ls","ls;","ls; # note","# only","a#b","echo $# # x","sleep 5 &","a &&","a && b","a \\;","a\\;","a;;","a&;","a \\","echo 'one","echo 'it''s' # no","echo \"a # b\"","echo `a`","echo `a","echo $(a","echo (a)","echo $'a\\'b' # c","a\nb","a # x\nb","a\nb # x","a\n","a \n ","\n","","  ","a  \t","a |","a >&","a & # b","'a\nb'","a\n# b","a;\n","a\n\n"," ; "," ;","&"]
+        built=ask_node([{"posix":texts,"epilogue":" ;EPI"}])[0]
+        for text,line in zip(texts,built):self.assertEqual(line,bridge._posix_job_line(text,"EPI"),repr(text))
     def test_powershell_and_posix_payloads_are_byte_for_byte_those_of_5adb0f4(self):
         with open(os.path.join(ROOT,"tests","fixtures","terminal_payloads_5adb0f4.json"),encoding="utf-8") as handle:pinned=json.load(handle)
         for shell,entries in pinned.items():
@@ -184,6 +211,155 @@ class RealCmdCase(unittest.TestCase):
         got=self.send(command,**options)
         self.assertEqual(code,got,(command,self.text[-900:]))
         return self.plain
+class CmdLimitTests(RealCmdCase):
+    def longest_marked(self,command,kind):
+        marker=svc.cmd_marker_text(kind).replace("{K}","__LOYA_JOB__jr100")
+        return max(size for size in range(7200,8190) if svc.cmd_marker_fits("A"*size+("&" if kind=="code" else "&&")+marker))
+    def run_once(self,size,command):
+        name="ran%d.txt"%size
+        text=command%name
+        text+="A"*(size-len(text))
+        path=os.path.join(self.work,name)
+        if os.path.isfile(path):os.remove(path)
+        code=self.send(text)
+        ran=0
+        if os.path.isfile(path):
+            with open(path,encoding="utf-8") as handle:ran=len(handle.read().split())
+        return code,ran
+    def test_around_the_limits_a_command_runs_once_or_not_at_all_and_the_next_one_works(self):
+        for command,kind in (("echo ran>>%s&echo ","zero-level"),("cmd /c \"echo ran>>%s\"&cmd /c rem ","code")):
+            fits=self.longest_marked(command,kind)
+            marked=set()
+            for size,expected in ((fits-12,1),(fits,1),(fits+1,1),(fits+12,1),(7900,1),(8100,1),(8189,1),(8190,1)):
+                with self.subTest(size=size,command=command):
+                    code,ran=self.run_once(size,command)
+                    self.assertEqual(expected,ran,self.text[-400:])
+                    self.assertEqual(0 if self.marked else None,code)
+                    marked.add((size,self.marked))
+                    self.assertNotIn("not recognized",self.text)
+                    self.assertNotIn("COMSPEC",self.plain)
+                    self.assertIn("[alive]",self.check("echo [alive]",0))
+            self.assertIn((fits-12,True),marked)
+            self.assertIn((fits+12,False),marked)
+    def test_a_line_over_the_limit_runs_no_piece_of_a_marker(self):
+        for size in (8191,8300):
+            code,ran=self.run_once(size,"echo ran>>%s&echo ")
+            self.assertLessEqual(ran,1)
+            self.assertIsNone(code)
+            self.assertNotIn("__LOYA_JOB__",self.text)
+            svc.write_input(self.session,"\r\n")
+            self.read_until(self.prompted)
+            self.assertIn("[alive]",self.check("echo [alive]",0))
+    def test_a_line_that_grows_too_long_when_its_variables_are_filled_runs_nothing(self):
+        self.check("set LONGTEXT="+"B"*4000,0)
+        code=self.send("echo ran>>grown.txt&echo %LONGTEXT% %LONGTEXT%",wait=lambda text:"too long" in text and self.prompted(text) or "__DONE__" in text.split("\n",1)[-1] and self.prompted(text))
+        self.assertIsNone(code)
+        self.assertFalse(os.path.exists(os.path.join(self.work,"grown.txt")))
+        svc.write_input(self.session,"\r\n")
+        self.read_until(self.prompted)
+        self.assertIn("[alive]",self.check("echo [alive]",0))
+    def test_letters_of_more_than_one_byte(self):
+        text="echo ran>>wide.txt&echo "+"\u00e9"*2600
+        self.send(text)
+        with open(os.path.join(self.work,"wide.txt"),encoding="utf-8") as handle:self.assertEqual(["ran"],handle.read().split())
+        self.assertIn("[alive]",self.check("echo [alive]",0))
+class CmdLimitConptyTests(CmdLimitTests):
+    conpty=True
+class SettleTests(RealCmdCase):
+    def settled(self,command,key="jsettle",tries=400,before=None):
+        svc.start_job(key,self.session,command)
+        svc.write_input(self.session,command+"\r\n")
+        if before:before()
+        for _ in range(tries):
+            job=svc.settle_job(self.session,key)
+            if job:return job
+            time.sleep(0.02)
+        return None
+    def test_a_command_without_a_marker_ends_without_an_exit_code(self):
+        for number,command in enumerate(("echo \"open","for %i in (1 2) do cmd /c echo ran%i","cmd /c exit 3 > out.txt","dir |","if exist child.py cmd /c exit 1","cd . & echo \"open")):
+            job=self.settled(command,"js%d"%number)
+            self.assertIsNotNone(job,command)
+            self.assertEqual(("orphaned",None),(job["state"],job["exit_code"]),command)
+    def test_a_program_that_still_runs_is_never_settled(self):
+        marker=os.path.join(self.work,"child.txt")
+        command="cmd /c \"echo started>child.txt& ping -n 60 127.0.0.1 >nul\" > out.txt"
+        self.assertIsNone(self.settled(command,"jrun",tries=150))
+        self.assertTrue(os.path.isfile(marker))
+        self.assertEqual("running",svc.get_job("jrun")["state"])
+        self.assertIn("job:jrun",[task["id"] for task in svc.running_tasks()])
+        svc.end_session(self.session)
+    def test_a_program_that_prints_a_prompt_and_still_runs_is_never_settled(self):
+        with open(os.path.join(self.work,"fake.py"),"w",encoding="utf-8") as handle:handle.write("import sys,time\nsys.stdout.write('\\nC:\\\\fake>')\nsys.stdout.flush()\ntime.sleep(60)\n")
+        command='"'+sys.executable+'" fake.py'
+        self.assertIsNone(self.settled(command,"jfake",tries=150))
+        self.assertEqual("C:\\fake>",svc._prompt_line(svc._sessions[self.session].peek()))
+        self.assertEqual("running",svc.get_job("jfake")["state"])
+        svc.end_session(self.session)
+    def test_a_question_of_cmd_is_never_settled(self):
+        self.assertIsNone(self.settled("set /p X=C:\\fake^>","jask",tries=120))
+        svc.write_input(self.session,"answer\r\n")
+        self.assertIsNotNone(self.settled("rem after","jafter"))
+    def test_a_batch_file_that_shows_a_prompt_of_its_own_is_never_settled(self):
+        with open(os.path.join(self.work,"repl.bat"),"w",newline="") as handle:handle.write("@echo.\r\n@set /p X=C:\\fake^>\r\n")
+        for number,command in enumerate((".\\repl.bat","call .\\repl","for %i in (1) do .\\repl.bat","echo a & .\\repl > out.txt","cd . & repl.bat > out.txt","\".\\repl.bat\"","if exist repl.bat .\\repl","(echo a & .\\repl)")):
+            self.assertIsNone(self.settled(command,"jb%d"%number,tries=90),command)
+            svc.write_input(self.session,"answer\r\n")
+            self.read_until(self.prompted)
+    def test_an_open_block_is_never_settled(self):
+        self.assertIsNone(self.settled("(echo a","jopen",tries=120))
+    def test_a_marker_that_nobody_read_gives_the_real_code(self):
+        line=ask_node([{"payload":["cmd /c exit 7"],"key":"jun"}])[0][0]
+        svc.start_job("jun0",self.session,"cmd /c exit 7")
+        svc.write_input(self.session,line)
+        self.read_until(lambda text:"__DONE__\r" in text)
+        job=svc.settle_job(self.session,"jun0")
+        self.assertEqual(("failed",7),(job["state"],job["exit_code"]))
+    def test_a_settled_job_no_longer_shows_as_a_running_task(self):
+        self.assertIsNotNone(self.settled("echo \"open","jcard"))
+        self.assertEqual([],[task for task in svc.running_tasks() if task["id"]=="job:jcard"])
+    def test_an_unsettled_job_is_settled_when_the_card_asks(self):
+        svc.start_job("jlate",self.session,"echo \"open")
+        svc.write_input(self.session,"echo \"open\r\n")
+        for _ in range(400):
+            if not [task for task in svc.running_tasks() if task["id"]=="job:jlate"]:break
+            time.sleep(0.02)
+        self.assertEqual(("orphaned",None),(svc.get_job("jlate")["state"],svc.get_job("jlate")["exit_code"]))
+    def test_the_words_that_run_are_found(self):
+        for command,words in (("echo hi",["echo"]),("@echo hi & foo.exe x|find y",["echo","foo.exe","find"]),("for %i in (1 2) do (ping %i & foo)",["ping","foo"]),("if exist \"a b\" (foo) else bar",["foo","bar"]),("if a==b \"c:\\x y\\z.bat\" q",["c:\\x y\\z.bat"]),("echo a^&b",["echo"]),("echo \"a & b\"",["echo"]),("foo > x & bar",["foo","bar"]),("a\nb",["a","b"])):
+            self.assertEqual(words,svc._cmd_words(command),command)
+    def test_sessions_that_cannot_be_asked_are_left_alone(self):
+        svc.start_job("jgone","no-such-session","x")
+        self.assertIsNone(svc.settle_job("no-such-session","jgone"))
+        sess=svc._sessions[self.session]
+        svc._note_job_folder(self.session)
+        with mock.patch.object(sess,"_last_output",0):self.assertTrue(svc._shell_at_prompt(sess,"echo hi"))
+        for name,value in (("_last_output",time.monotonic()+100),):
+            with mock.patch.object(sess,name,value):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
+        for name,value in (("elevated",True),("raw",True),("task","pwsh_install"),("shell_id","wsl:kali-linux")):
+            with mock.patch.object(sess,name,value,create=True),mock.patch.object(sess,"_last_output",0):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
+class SettleConptyTests(SettleTests):
+    conpty=True
+@unittest.skipUnless(os.name=="nt","Windows PowerShell")
+class SettlePowershellTests(unittest.TestCase):
+    def test_a_cmdlet_that_still_runs_is_never_settled(self):
+        iso=IsolatedData();iso.start()
+        try:
+            with mock.patch.object(svc,"list_wsl_distros",return_value=[]):session=svc.create_session("powershell",None,120,30,cwd=iso.dir)
+            text=""
+            for _ in range(600):
+                text+=svc.read_output(session)
+                if text.rstrip().endswith(">"):break
+                time.sleep(0.02)
+            for command,expected in (("Start-Sleep 60 # quiet",None),):
+                svc.start_job("jps",session,command)
+                svc.write_input(session,command+"\r\n")
+                for _ in range(150):
+                    job=svc.settle_job(session,"jps")
+                    if job:break
+                    time.sleep(0.02)
+                self.assertEqual(expected,job)
+            svc.end_session(session)
+        finally:iso.stop()
 class CmdMarkerTests(RealCmdCase):
     last_of_two_lines=6
     def test_exit_codes(self):

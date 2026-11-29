@@ -135,7 +135,7 @@ const items=[
 openContextMenu(items,x,y)
 }
 const TERM_ANSI_SGR_RE=/\x1b\[([0-9;]*)m/g
-const TERM_ANSI_OTHER_RE=/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_].*?\x1b\\|\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78c]|\x0c/g
+const TERM_ANSI_OTHER_RE=/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b\r\n]*(?:\x1b[^\\PX^_\r\n][^\x1b\r\n]*)*\x1b\\|\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78c]|\x0c/g
 const TERM_ANSI_SGR_KEEP_RE=/\x1b\[[0-9;]*m/g
 // Where typing goes: the xterm of a tab in full terminal mode (terminal-emu.js), else the line input box.
 function termIsEmu(tab){return !!tab&&typeof termEmuOn==="function"&&termEmuOn(tab)}
@@ -145,14 +145,16 @@ if(termIsEmu(tab)){termEmuFocus(tab);return}
 const input=document.getElementById("terminalInput")
 if(input)input.focus()
 }
-const TERM_REDRAW_RE=/\r*\x1b\[(\d*)A(?:\x1b\[[0-9;]*m)*\r*\x1b\[0?J/
+const TERM_REDRAW_RE=/\x1b\[(\d*)A(?:\x1b\[[0-9;]*m)*\r*\x1b\[0?J/
 function termApplyRedraw(text){
 let out=text
 for(let guard=0;guard<200;guard++){
 const match=TERM_REDRAW_RE.exec(out)
 if(!match)break
 const up=Math.max(1,parseInt(match[1]||"1",10)||1)
-let head=out.slice(0,match.index)
+let start=match.index
+while(start>0&&out[start-1]==="\r")start--
+let head=out.slice(0,start)
 for(let step=0;step<=up;step++){
 const cut=head.lastIndexOf("\n")
 head=cut<0?"":head.slice(0,cut)
@@ -213,8 +215,8 @@ const TERM_IOC_RULES=[
 {kind:"sha256",label:"SHA256",re:/\b[0-9a-f]{64}\b/gi},
 {kind:"sha1",label:"SHA1",re:/\b[0-9a-f]{40}\b/gi},
 {kind:"md5",label:"MD5",re:/\b[0-9a-f]{32}\b/gi},
-{kind:"email",label:"Email",re:/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g},
-{kind:"domain",label:"Domain",re:/\b(?!(?:\d{1,3}\.){3}\d{1,3}\b)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|dev|local|gov|edu|co|uk|de|fr|ru|cn|info|biz|xyz|internal|lan|htb)\b/gi},
+{kind:"email",label:"Email",re:/\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}\b/g},
+{kind:"domain",label:"Domain",re:/\b(?!(?:\d{1,3}\.){3}\d{1,3}\b)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,32}(?:com|net|org|io|dev|local|gov|edu|co|uk|de|fr|ru|cn|info|biz|xyz|internal|lan|htb)\b/gi},
 {kind:"unc",label:"UNC Path",re:/\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9._$-]+/g}
 ]
 const TERM_IOC_TARGET_KEY={url:"URL",ip:"IPv4",ipv6:"IPv6",domain:"DOMAIN",hostport:"HOSTPORT",cidr:"CIDR",mac:"MAC",email:"EMAIL",cve:"CVE",md5:"MD5",sha1:"SHA1",sha256:"SHA256",unc:"UNC"}
@@ -232,13 +234,15 @@ return result
 }
 function termScanIocs(raw){
 const matches=[]
+const taken=new Uint8Array(raw.length)
 TERM_IOC_RULES.forEach((rule)=>{
 rule.re.lastIndex=0
 let m
 while((m=rule.re.exec(raw))!==null){
 const start=m.index,end=m.index+m[0].length
 if(m[0].length===0){rule.re.lastIndex++;continue}
-if(matches.some((x)=>start<x.end&&end>x.start))continue
+if(taken.subarray(start,end).indexOf(1)>=0)continue
+taken.fill(1,start,end)
 matches.push({start,end,kind:rule.kind,value:m[0]})
 }
 })
@@ -331,12 +335,31 @@ const TERM_CMD_WRAP="(?:\\r\\n\\x1b\\[\\d+;\\d+H[^\\r\\n\\x1b])?"
 function termCmdEchoPattern(){
 const literal=(text)=>Array.from(text).map((ch)=>ch.replace(/[.*+?^${}()|[\]\\\/]/g,"\\$&")+TERM_CMD_WRAP).join("")
 const key=literal(TERM_JOB_TOKEN)+"(?:[0-9a-z]"+TERM_CMD_WRAP+"){1,24}"
-const lines=TERM_CMD_KINDS.map((kind)=>termCmdMarkerText(kind).split("{K}").map(literal).join(key))
-return new RegExp("(?:&"+TERM_CMD_WRAP+"){0,2}(?:"+lines.join("|")+")|(?:^|\\x07|\\x1b\\[[0-9;?]*[A-Za-z])"+key+literal("__DONE__")+"\\r?\\n?|&{0,2}set "+TERM_JOB_TOKEN+"[0-9a-z]{0,24}(?:=(?:1(?:&[^\\r\\n]*)?)?)?(?![^])","gm")
+const lines=termCmdShared(TERM_CMD_KINDS.map((kind)=>Array.from(termCmdMarkerText(kind).split("{K}").join("\0"))),(ch)=>ch==="\0"?key:literal(ch))
+return new RegExp("(?:&"+TERM_CMD_WRAP+"){0,2}"+lines+"|(?:^|\\x07|\\x1b\\[[0-9;?]*[A-Za-z])"+key+literal("__DONE__")+"\\r?\\n?","gm")
 }
-const TERM_JOB_ECHO_RE={cmd:termCmdEchoPattern(),powershell:/\s*;\$LoyaOk=\$\?;Write-Output "__LOYA_JOB__[^\r\n]*/g,posix:/\s*;?printf '__LOYA_JOB__[^\r\n]*/g}
+const TERM_CMD_PARTIAL_RE=/[0-9a-z]{0,24}(?:=1&|=?1?(?![^])|=(?![^]))/y
+function termCmdCutPartial(text){
+const head="set "+TERM_JOB_TOKEN
+const line=Math.max(text.lastIndexOf("\n"),text.lastIndexOf("\r"))+1
+for(let at=text.indexOf(head,line);at>=0;at=text.indexOf(head,at+1)){
+TERM_CMD_PARTIAL_RE.lastIndex=at+head.length
+if(!TERM_CMD_PARTIAL_RE.test(text))continue
+let from=at
+while(from>at-2&&from>line&&text[from-1]==="&")from--
+return text.slice(0,from)
+}
+return text
+}
+function termCmdShared(lists,render){
+const groups=new Map()
+lists.forEach((list)=>groups.set(list[0],(groups.get(list[0])||[]).concat([list.slice(1)])))
+const parts=[...groups].map(([ch,rest])=>ch===undefined?"":render(ch)+(rest.length===1?rest[0].map(render).join(""):termCmdShared(rest,render)))
+return parts.length===1?parts[0]:"(?:"+parts.join("|")+")"
+}
+const TERM_JOB_ECHO_RE={cmd:termCmdEchoPattern(),powershell:/;\$LoyaOk=\$\?;Write-Output "__LOYA_JOB__[^\r\n]*/g,posix:/;?printf '__LOYA_JOB__[^\r\n]*/g}
 const TERM_JOB_ECHO_START={cmd:"&set ",powershell:' ;$LoyaOk=$?;Write-Output "',posix:" ;printf '"}
-const TERM_JOB_FALLBACK_TICKS=60
+const TERM_SETTLE_TICKS=6
 function termShellFamily(shellId){
 if(shellId==="powershell"||shellId==="pwsh")return "powershell"
 if(shellId==="cmd")return "cmd"
@@ -458,6 +481,13 @@ if(plan.place==="own")return "\r\n"+marker
 if(plan.place==="bare")return marker
 return (plan.kind==="code"?"&":"&&")+marker
 }
+const TERM_CMD_LINE_MAX=8190
+const TERM_CMD_LINE_RESERVE=160
+function termCmdFits(text,marker){
+const full=text+marker
+if(full.length>TERM_CMD_LINE_MAX)return false
+return unescape(encodeURIComponent(full.toWellFormed?full.toWellFormed():full.replace(/[\ud800-\udfff]/g,"?"))).length+TERM_CMD_LINE_RESERVE<=TERM_CMD_LINE_MAX
+}
 function termCmdJobLine(tab,text,jobId){
 const pending=String(tab.pendingRaw||"").replace(TERM_ANSI_OTHER_RE,"").replace(TERM_ANSI_SGR_RE,"")
 const asked=/More\?\s*$/.test(pending)
@@ -467,7 +497,9 @@ const whole=before?before+"\n"+text:text
 tab.cmdOpen=termCmdStatements(whole).open?whole:""
 if(inside&&!before)return text
 const plan=termCmdMarkerPlan(whole)
-return plan?text+termCmdMarker(jobId,plan):text
+if(!plan)return text
+const marker=termCmdMarker(jobId,plan)
+return termCmdFits(text,marker)?text+marker:text
 }
 function termJobEpilogue(shellId,jobId){
 const family=termShellFamily(shellId)
@@ -484,9 +516,19 @@ return out
 }
 function termStripJobMarkers(text,shellId){
 let out=String(text||"").replace(TERM_JOB_RESULT_RE,"")
-const echoRe=TERM_JOB_ECHO_RE[termShellFamily(shellId)]
-if(echoRe){echoRe.lastIndex=0;out=out.replace(echoRe,"")}
-return out
+const family=termShellFamily(shellId)
+const echoRe=TERM_JOB_ECHO_RE[family]
+echoRe.lastIndex=0
+if(family==="cmd")return out.replace(echoRe,"")
+return termCutEcho(out,echoRe)
+}
+function termCutEcho(text,echoRe){
+let out="",from=0,match
+while((match=echoRe.exec(text))!==null){
+out+=text.slice(from,match.index).trimEnd()
+from=match.index+match[0].length
+}
+return from?out+text.slice(from):text
 }
 function termTrimTrailingPrefixOf(text,token){
 const max=Math.min(token.length-1,text.length)
@@ -494,7 +536,8 @@ for(let n=max;n>0;n--){if(text.endsWith(token.slice(0,n)))return text.slice(0,te
 return text
 }
 function termStripPartialMarker(text,shellId){
-const cleaned=termStripJobMarkers(text,shellId)
+const stripped=termStripJobMarkers(text,shellId)
+const cleaned=termShellFamily(shellId)==="cmd"?termCmdCutPartial(stripped):stripped
 const tokenAt=cleaned.indexOf(TERM_JOB_TOKEN)
 if(tokenAt>=0)return cleaned.slice(0,tokenAt)
 const start=TERM_JOB_ECHO_START[termShellFamily(shellId)]
@@ -515,7 +558,8 @@ return tab.activeJob?termStripPartialMarker(raw,tab.shellId):termStripJobMarkers
 // shows; the epilogue is then cut off by position, never matched from the raw echo. Lines without these moves are untouched.
 const TERM_LINE_EDIT_RE=/\x08|\x1b\[\d*[CDG]|[^\r\n]\r\x1b\[K/
 const TERM_EMU_SEQ_RE=/\x1b(?:\[([0-9;?:>=!]*)[ -\/]*([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[PX^_][\s\S]*?(?:\x1b\\|$)|[()*+#%][\s\S]?|[\s\S]?)/y
-const TERM_EMU_REDRAW_RE=/\r*\x1b\[\d*A(?:\x1b\[[0-9;]*m)*\r*\x1b\[0?J/g
+const TERM_EMU_MAX_DOWN=2000
+const TERM_EMU_REDRAW_RE=/\x1b\[\d*A(?:\x1b\[[0-9;]*m)*\r*\x1b\[0?J/g
 function termCharWidth(cp){
 if((cp>=0x300&&cp<=0x36f)||(cp>=0x200b&&cp<=0x200f)||cp===0xfe0f||cp===0x20e3)return 0
 if(cp<0x1100)return 1
@@ -547,12 +591,12 @@ if(f==="D"){col=Math.max(0,col-n);wrap=false}
 else if(f==="C"){col=Math.min(W-1,col+n);wrap=false}
 else if(f==="G"){col=Math.min(W-1,n-1);wrap=false}
 else if(f==="A"){row=Math.max(0,row-n);wrap=false}
-else if(f==="B"){row+=n;wrap=false;while(rows.length<=row)rows.push([])}
+else if(f==="B"){row=Math.min(row+n,Math.max(rows.length-1,TERM_EMU_MAX_DOWN));wrap=false;while(rows.length<=row)rows.push([])}
 else if(f==="K"){if(mode===0)r.length=Math.min(r.length,col);else if(mode===1){for(let k=0;k<=col&&k<r.length;k++)r[k]=undefined}else r.length=0}
 else if(f==="J"){if(mode===0){r.length=Math.min(r.length,col);rows.length=row+1}}
 else if(f==="P"){r.splice(col,n)}
 else if(f==="X"){for(let k=col;k<col+n&&k<r.length;k++)r[k]=undefined}
-else if(f==="@"){if(col<r.length){r.splice(col,0,...new Array(n));if(r.length>W)r.length=W}}
+else if(f==="@"){if(col<r.length){r.splice(col,0,...new Array(Math.min(n,W)));if(r.length>W)r.length=W}}
 }
 }
 i+=len
@@ -614,7 +658,7 @@ if(!job||job.promptCells!==undefined||termShellFamily(tab.shellId)!=="posix")ret
 const em=termEmulateLine(tab.pendingRaw||"",tab.cols)
 job.promptCells=em.cells.length
 // After "Clear output" the prompt line is gone from the panel until the shell prints a new one: use the last one seen.
-job.promptPlain=em.plain.replace(/\s+$/,"")||tab.lastPromptPlain||""
+job.promptPlain=em.plain.trimEnd()||tab.lastPromptPlain||""
 if(job.promptPlain)tab.lastPromptPlain=job.promptPlain
 job.echoLines=0
 }
@@ -661,11 +705,11 @@ if(capture&&capture.jobId===job.jobId)capture[key]=at
 }
 // The end marker never runs when the shell rejects the line (syntax error) or when Ctrl+C aborts it. Then the prompt the
 // command was typed at comes back with no marker: close the job with the status the shell itself would report.
-const TERM_SHELL_DIAG_RE=/(?:^|\n)\s*(-?(?:ba|z|da|k|mk|)sh)(?::| \d+:| line \d+:) /
+const TERM_SHELL_DIAG_RE=/(?:^|\n)[^\S\n]*(-?(?:ba|z|da|k|mk|)sh)(?::| \d+:| line \d+:) /
 function termCheckPromptReturn(tab){
 const job=tab.activeJob
 if(!job||!job.promptPlain||!job.echoLines||termShellFamily(tab.shellId)!=="posix")return false
-if(termEmulateLine(tab.pendingRaw||"",tab.cols).plain.replace(/\s+$/,"")!==job.promptPlain)return false
+if(termEmulateLine(tab.pendingRaw||"",tab.cols).plain.trimEnd()!==job.promptPlain)return false
 let exitCode=null
 if(job.interrupted)exitCode=130
 else{
@@ -1653,18 +1697,43 @@ termRenderTabs()
 termAppend(id,tab.emulator?"\r\n[process exited]\r\n":"\n[process exited]\n")
 showStatusIsland((tab.label||"Terminal session")+" ended","error")
 }
+function termQuietJob(tab){
+const job=tab.activeJob
+if(!job||job.settling)return null
+if(job.quietLength!==tab.buffer.length){
+job.quietLength=tab.buffer.length
+job.quietTicks=0
+return null
+}
+job.quietTicks+=1
+return job.quietTicks%TERM_SETTLE_TICKS===0?job:null
+}
 function termCheckPendingCapture(tab){
-const capture=tab.pendingCapture
-if(!capture)return
-if(tab.buffer.length>capture.lastLen){
-capture.lastLen=tab.buffer.length
-capture.quietTicks=0
+const job=termQuietJob(tab)
+if(!job)return Promise.resolve(false)
+job.settling=true
+return bridgeCall("terminal.job_settle",[tab.sessionId,job.jobId]).then((row)=>{
+job.settling=false
+if(!row||tab.activeJob!==job)return false
+termSettleJob(tab,job,row)
+return true
+}).catch(()=>{job.settling=false;return false})
+}
+function termSettleJob(tab,job,row){
+if(row.exit_code!==null&&row.exit_code!==undefined){
+termResolveJob(tab,{jobId:job.jobId,exitCode:row.exit_code,cwd:row.cwd||""})
 return
 }
-capture.quietTicks+=1
-if(capture.quietTicks<TERM_JOB_FALLBACK_TICKS)return
-if(tab.activeJob&&tab.activeJob.jobId===capture.jobId){bridgeCall("terminal.job_mark",[capture.jobId,"orphaned"]).catch(()=>{});tab.activeJob=null}
-termFinalizeCapture(tab,capture.jobId)
+tab.activeJob=null
+tab.lastExitCode=null
+tab.continuation=null
+job.endedAt=Date.now()
+job.endIdx=tab.buffer.length
+termCloseJobOffset(tab,job.jobId,job.endIdx,null)
+termFinalizeCapture(tab,job.jobId)
+if(termState.jobsOpen)termRefreshJobs()
+termRenderTabs()
+termRenderSession(tab.sessionId)
 if(tab.sessionId===termState.activeId)termUpdateStatusBar()
 }
 const TERM_POLL_MIN_MS=60
@@ -1999,6 +2068,7 @@ if(termState.runDestination==="new")return "a new terminal session"
 const tab=termFindTab(termState.activeId)
 return tab?tab.label:"a new terminal session"
 }
+function termStricterConfirm(first,second){return ["always","risky","never"].find((mode)=>mode===first||mode===second)||"risky"}
 function termShouldConfirmRun(mode,risks){
 if(mode==="never")return false
 if(mode==="always")return true
@@ -3047,7 +3117,7 @@ const listingCmd=termDetectListingCommand(val,tab.shellId)
 termSupersedeActiveJob(tab)
 const jobId=termNewJobId()
 tab.activeJob={jobId,command:val,startIdx:tab.buffer.length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
-tab.pendingCapture={command:val,jobId,kind:listingCmd?listingCmd.kind:null,long:listingCmd?listingCmd.long:false,startIdx:tab.buffer.length,lastLen:tab.buffer.length,quietTicks:0}
+tab.pendingCapture={command:val,jobId,kind:listingCmd?listingCmd.kind:null,long:listingCmd?listingCmd.long:false,startIdx:tab.buffer.length}
 termRecordJobStart(tab,tab.activeJob,"terminal")
 termRecordJobOffset(tab,tab.activeJob)
 payload=termJobPayload(tab,val,jobId)
@@ -3244,7 +3314,7 @@ tab.visible=""
 tab.pendingRaw=""
 tab.listings=[]
 tab.jobHistory=record?[Object.assign(record,{startIdx:0})]:[]
-tab.pendingCapture=capture?Object.assign(capture,{startIdx:0,lastLen:0}):null
+tab.pendingCapture=capture?Object.assign(capture,{startIdx:0}):null
 tab.renderedLen=0
 tab.ansiClasses=[]
 tab.prior=null

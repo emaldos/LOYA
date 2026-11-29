@@ -50,7 +50,7 @@ miniTerm.options=options||{}
 termState.shells=miniTerm.options.shells||[]
 termState.platform=miniTerm.options.platform||""
 termState.commandClickAction=miniTerm.options.command_click_action||"copy"
-termState.commandRunConfirm=miniTerm.options.command_run_confirm||"risky"
+termState.commandRunConfirm=termStricterConfirm(miniTerm.options.command_run_confirm,miniTerm.options.snippet_run_confirm)
 termState.runDestination=miniTerm.options.run_destination||"active"
 termState.confirmMultilinePaste=miniTerm.options.confirm_multiline_paste!==false
 miniTermRenderShells()
@@ -195,9 +195,29 @@ if(result.cols)tab.cols=result.cols
 if(result.text)miniTermAppend(tab,result.text)
 const ended=!result.alive&&!tab.dead
 if(ended)miniTermHandleEnd(tab)
+else miniTermSettle(tab)
 if(tab!==miniTermTab())return
 if(result.text||result.reset||ended)miniTermRender()
 else miniTermRenderStatus()
+}
+function miniTermSettle(tab){
+const job=termQuietJob(tab)
+if(!job)return Promise.resolve(false)
+job.settling=true
+return bridgeCall("miniTerminal.settle",[tab.sessionId,job.jobId]).then((row)=>{
+job.settling=false
+if(!row||tab.activeJob!==job||miniState.locked)return false
+if(row.exit_code!==null&&row.exit_code!==undefined){miniTermResolve(tab,{jobId:job.jobId,exitCode:row.exit_code,cwd:row.cwd||""})}
+else{
+delete miniTerm.jobs[job.jobId]
+tab.activeJob=null
+tab.continuation=null
+tab.lastExitCode=null
+tab.noExitCode=true
+}
+if(tab===miniTermTab())miniTermRenderStatus()
+return true
+}).catch(()=>{job.settling=false;return false})
 }
 function miniTermHandleEnd(tab){
 tab.dead=true
@@ -249,7 +269,7 @@ if(tab.activeJob)tab.activeJob.startIdx=Math.max(0,tab.activeJob.startIdx-cut)
 function miniTermCheckPrompt(tab){
 const job=tab.activeJob
 if(!job||!job.promptPlain||!job.echoLines||termShellFamily(tab.shellId)!=="posix")return
-if(termEmulateLine(tab.pendingRaw||"",tab.cols).plain.replace(/\s+$/,"")!==job.promptPlain)return
+if(termEmulateLine(tab.pendingRaw||"",tab.cols).plain.trimEnd()!==job.promptPlain)return
 let exitCode=130
 if(!job.interrupted){
 const since=String(tab.visible||"").slice(Math.max(0,job.startIdx||0)).replace(TERM_ANSI_SGR_RE,"").replace(TERM_ANSI_OTHER_RE,"")
@@ -260,6 +280,7 @@ exitCode=/^-?zsh$/i.test(refused[1])?1:2
 miniTermResolve(tab,{jobId:job.jobId,exitCode,cwd:tab.cwd||""})
 }
 function miniTermResolve(tab,result){
+tab.noExitCode=false
 tab.lastExitCode=result.exitCode
 if(result.cwd)tab.cwd=result.cwd
 const job=tab.activeJob
@@ -282,7 +303,7 @@ const tab=miniTermTab()
 const full=!!tab&&!tab.dead&&(tab.raw||tab.fullScreen)
 miniTermEl("miniTermNotice").classList.toggle("hidden",!full)
 miniTermEl("miniTermDot").classList.toggle("active",!!tab&&!!tab.activeJob)
-miniTermEl("miniTermState").textContent=!tab?"No session":tab.dead?"Ended":tab.activeJob?"Running":termExitLabel(tab.lastExitCode)||"Ready"
+miniTermEl("miniTermState").textContent=!tab?"No session":tab.dead?"Ended":tab.activeJob?"Running":termExitLabel(tab.lastExitCode)||(tab.noExitCode?"No exit code":"Ready")
 miniTermEl("miniTermCwd").textContent=tab?tab.cwd||miniTermTabLabel(tab):""
 miniTermEl("miniTermStopBtn").disabled=!tab||tab.dead||full
 miniTermEl("miniTermOpenBtn").disabled=!tab||tab.dead
@@ -312,6 +333,7 @@ const jobId=open?open.jobId:termNewJobId()
 const whole=open?open.text+"\n"+text:text
 if(open)tab.activeJob.command=whole
 else{
+tab.noExitCode=false
 tab.continuation=null
 if(termIsClearCommand(text))termResetTabOutput(tab)
 tab.activeJob={jobId,command:text,startIdx:(tab.visible||"").length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
