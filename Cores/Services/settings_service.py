@@ -52,8 +52,9 @@ def _write_json(p,obj):
             if os.path.isfile(t):os.remove(t)
         except Exception:pass
         return False
-def _read_settings():return _read_json(_settings_path(),{})
-def _write_settings(data):return _write_json(_settings_path(),data or {})
+def _read_settings():return _settings_lock.read_settings(_settings_path())
+def _load_settings():return _settings_lock.load_settings(_settings_path())
+def _write_settings(data):return _settings_lock.write_json(_settings_path(),data or {})
 def _get_backup_settings():
     d=_read_settings()
     b=d.get("backup",{}) if isinstance(d,dict) else {}
@@ -64,8 +65,7 @@ def _get_backup_settings():
     return {"auto_enabled":bool(b.get("auto_enabled",False)),"interval_hours":max(1,interval),"keep":max(1,keep),"offsite_dir":_norm(b.get("offsite_dir",""))}
 @_settings_lock.serialized
 def _save_backup_settings(cfg):
-    d=_read_settings()
-    if not isinstance(d,dict):d={}
+    d=_load_settings()
     cur=d.get("backup",{}) if isinstance(d.get("backup",{}),dict) else {}
     cur.update({"auto_enabled":bool(cfg.get("auto_enabled",False)),"interval_hours":int(cfg.get("interval_hours",24)),"keep":int(cfg.get("keep",20)),"offsite_dir":_norm(cfg.get("offsite_dir",""))})
     d["backup"]=cur
@@ -76,8 +76,7 @@ def get_notification_settings():
     return {"os_enabled":bool(n.get("os_enabled",False))}
 @_settings_lock.serialized
 def set_notification_settings(enabled):
-    d=_read_settings()
-    if not isinstance(d,dict):d={}
+    d=_load_settings()
     d["notifications"]={"os_enabled":bool(enabled)}
     _write_settings(d)
     return get_notification_settings()
@@ -87,8 +86,7 @@ def get_onboarding_state():
     return {"first_run_complete":bool(o.get("first_run_complete",False))}
 @_settings_lock.serialized
 def set_onboarding_complete(complete=True):
-    d=_read_settings()
-    if not isinstance(d,dict):d={}
+    d=_load_settings()
     d["onboarding"]={"first_run_complete":bool(complete)}
     _write_settings(d)
     return get_onboarding_state()
@@ -98,8 +96,7 @@ def get_focus_mode_enabled():
     return bool(fm.get("enabled",False))
 @_settings_lock.serialized
 def set_focus_mode_enabled(enabled):
-    d=_read_settings()
-    if not isinstance(d,dict):d={}
+    d=_load_settings()
     d["focus_mode"]={"enabled":bool(enabled)}
     _write_settings(d)
     return get_focus_mode_enabled()
@@ -437,8 +434,7 @@ def get_backup_notice():
     return n if isinstance(n,dict) and n.get("text") else None
 @_settings_lock.serialized
 def _set_backup_notice(text):
-    d=_read_settings()
-    if not isinstance(d,dict):d={}
+    d=_load_settings()
     cur=d.get("backup",{}) if isinstance(d.get("backup",{}),dict) else {}
     if text:cur["notice"]={"text":str(text),"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())}
     elif "notice" in cur:cur.pop("notice",None)
@@ -559,6 +555,7 @@ class TagManager:
         res={"commands_notes":0,"linked":0,"notes":0,"note_tags":0}
         if not old_set or not os.path.isfile(self.db_path):return res
         with _common_db.connection(self.db_path,timeout=5) as con:
+            con.execute("BEGIN IMMEDIATE")
             cur=con.cursor()
             res["commands_notes"]=self._update_table(cur,"CommandsNotes",mode,old_set,new_tag)
             res["note_tags"]=self._update_table(cur,"Notes",mode,old_set,new_tag)

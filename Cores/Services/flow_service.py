@@ -6,6 +6,7 @@ from datetime import datetime,timedelta
 from Cores import common_db
 from Cores import elements as _elements
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
+from Cores import settings_lock as _settings_file
 from Cores.Services import flow_schema as _schema
 from Cores.Services import flow_store as _store
 from Cores.Services import flow_engine as _engine
@@ -275,7 +276,9 @@ SCRIPT_ISOLATION_MODES=("allow","sandboxed")
 SCRIPTS_BLOCKED="Script isolation is set to Sandboxed and no sandbox is available on this computer, so the script nodes of this chain cannot run."
 def _global_isolation():
     from Cores.Services import ai_service
-    flows_ext=ai_service._extensions(ai_service._read_settings()).get("flows")
+    try:settings=ai_service._known_settings()
+    except _settings_file.SettingsUnreadable:return "sandboxed"
+    flows_ext=ai_service._extensions(settings).get("flows")
     mode=(flows_ext if isinstance(flows_ext,dict) else {}).get("script_isolation")
     return mode if mode in SCRIPT_ISOLATION_MODES else "allow"
 def policy_get():
@@ -287,7 +290,7 @@ def policy_set(values):
     if mode not in SCRIPT_ISOLATION_MODES:raise ValueError("script_isolation must be 'allow' or 'sandboxed'.")
     from Cores.Services import ai_service
     with _settings_lock:
-        data=ai_service._read_settings()
+        data=ai_service._load_settings()
         ext=ai_service._extensions(data)
         flows_ext=dict(ext.get("flows")) if isinstance(ext.get("flows"),dict) else {}
         old=flows_ext.get("script_isolation") if flows_ext.get("script_isolation") in SCRIPT_ISOLATION_MODES else "allow"
@@ -556,7 +559,7 @@ def prefs_get():
 def prefs_set(values):
     from Cores.Services import ai_service
     with _settings_lock:
-        data=ai_service._read_settings()
+        data=ai_service._load_settings()
         ext=ai_service._extensions(data)
         merged=_clean_prefs(dict(_clean_prefs(ext.get("flow_editor")),**(values if isinstance(values,dict) else {})))
         ext["flow_editor"]=merged

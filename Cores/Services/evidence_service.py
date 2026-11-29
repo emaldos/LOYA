@@ -66,8 +66,8 @@ def redact_enabled():
         return bool(value)
     except Exception:pass
     try:
-        with open(_settings_path(),"r",encoding="utf-8") as handle:data=json.load(handle)
-        reports=data.get("reports",{}) if isinstance(data,dict) else {}
+        from Cores import settings_lock as _settings_lock
+        reports=_settings_lock.known_settings(_settings_path()).get("reports",{})
         if isinstance(reports,dict) and "redact_evidence" in reports:return bool(reports.get("redact_evidence"))
     except Exception:pass
     return True

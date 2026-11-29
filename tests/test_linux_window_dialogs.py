@@ -23,12 +23,12 @@ class _Platform:
 class _Settings:
     def __init__(self,initial=None):self.data=dict(initial or {});self.writes=0
     def __enter__(self):
-        self._r,self._w=api.read_settings,api.write_settings
-        api.read_settings=lambda:dict(self.data)
+        self._r,self._l,self._w=api.read_settings,api.load_settings,api.write_settings
+        api.read_settings=api.load_settings=lambda:dict(self.data)
         def write(d):self.writes+=1;self.data=dict(d)
         api.write_settings=write
         return self
-    def __exit__(self,*a):api.read_settings,api.write_settings=self._r,self._w
+    def __exit__(self,*a):api.read_settings,api.load_settings,api.write_settings=self._r,self._l,self._w
 class _DialogWindow:
     def __init__(self,answers,confirm=True):
         self.answers=list(answers);self.calls=[];self.confirms=[];self.confirm=confirm

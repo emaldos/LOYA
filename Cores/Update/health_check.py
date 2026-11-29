@@ -5,6 +5,7 @@ from dataclasses import dataclass,field
 from pathlib import Path
 from Cores import common_db
 from Cores import recycle_bin
+from Cores import settings_lock
 from . import update_helpers as _update_helpers
 from . import update_service as _update_service
 DEFAULT_APP_VERSION=_update_helpers.DEFAULT_APP_VERSION
@@ -139,6 +140,19 @@ def _load_json_checked(path,label,valid_types,report,repair_on_invalid=False,def
         report.errors.append(f"{label} must be {names}.")
         return None
     return data
+def _load_settings_checked(report):
+    path=settings_path()
+    try:data=settings_lock.load_json(path)
+    except settings_lock.SettingsUnreadable as error:
+        report.errors.append(f"Data/settings.json cannot be used and was left as it is: {error}{_copy_beside(path)}")
+        return None
+    if data is not None:return data
+    _write_json(path,default_settings())
+    report.repairs.append("Created Data/settings.json")
+    return default_settings()
+def _copy_beside(path):
+    try:return f" A copy is kept as {settings_lock.keep_copy(path)}."
+    except OSError:return ""
 def _ensure_version_info(report):
     path=version_info_path()
     legacy_path=str(_update_helpers.legacy_version_info_path())
@@ -324,14 +338,7 @@ def run_health_check(after_security=False):
     _ensure_dir(backups_dir(),"Backups/",report)
     _ensure_dir(update_dir(),"Cores/Update/",report)
     _ensure_dir(old_versions_dir(),"Cores/Update/OldVersions/",report)
-    settings_data=_load_json_checked(
-        settings_path(),
-        "Data/settings.json",
-        (dict,),
-        report,
-        False,
-        default_settings(),
-    )
+    settings_data=_load_settings_checked(report)
     # With encryption at rest on these stores are rows of the encrypted DB (Cores/doc_store.py): never recreate them as files.
     try:
         from Cores import doc_store as _docs

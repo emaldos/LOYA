@@ -14,9 +14,9 @@ from Cores.Services import ai_placement as _placement
 from Cores.Services import ai_note_links as _note_links
 def _lock_check():
     if _api._common_db.db_locked():raise ValueError("LOYA NG is locked. Unlock the app before using its tools.")
-def _check(name,args=None,defer_ask=False,force_ask=False):
+def _check(name,args=None,defer_ask=False,force_ask=False,shown=()):
     _lock_check()
-    return _ai_svc.authorize(name,args,defer_ask=defer_ask,force_ask=force_ask)
+    return _ai_svc.authorize(name,args,defer_ask=defer_ask,force_ask=force_ask,shown=shown)
 MARKS_REMOVED="The element marks were taken out: {!word} is sent as {word} and {=Name} as {Name}. To send the text {!word} itself, write {!!word}; for {=word}, write {!=word}."
 def _with_lookalikes(out,found):return dict(out,looks_like_elements=_elements.lookalike_text(found)) if found and isinstance(out,dict) else out
 def _live_resolver():
@@ -44,6 +44,7 @@ def build_server():
     commands_api=_api.CommandsAPI()
     from Cores.Bridge import mcp_note_tools as _note_tools
     from Cores.Bridge import mcp_element_tools as _element_tools
+    from Cores.Bridge import mcp_approval as _approval
     from Cores.Services import ai_elements as _ai_elements
     targets_api=_api.TargetsAPI()
     @server.tool(description="List all notes with id, name, group, tags, and a content preview. Archived notes are left out unless include_archived is true.")
@@ -66,30 +67,31 @@ def build_server():
         saved=notes_api.save(None,name,placement["group"],content,[],_norm_tags(tags))
         result=dict(saved,placement=_placement.record("note",int(saved["id"]),name,placement))
         return _with_elements(_note_tools.with_links(result,resolver,saved["id"],name),_element_rules.commands_in_note_html(content),keys_before)
-    @server.tool(description="REPLACE an existing note's entire name/content/group/tags with the values given - anything not repeated here is lost. To add new material to a note without erasing what's already there, use notes_append instead. Start from content_html of notes_get: its link buttons, index lists and command blocks can be sent back unchanged. content_format as in notes_create; what you send back unchanged stays as it is, and Markdown added before or after it is converted on its own. group (or category and sub_category) is where the note stays, so repeat its group_name. tags is a comma-separated string (a list of strings is also accepted). Element marks ({!word}, {=Name}) the operator set in command blocks stay when the block is still the same: marks_kept and marks_changed list them. The result has elements, placement and links, as for notes_create. "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
+    @server.tool(description="REPLACE an existing note's entire name/content/group/tags with the values given - anything not repeated here is lost. To add new material to a note without erasing what's already there, use notes_append instead. Start from content_html of notes_get: its link buttons, index lists and command blocks can be sent back unchanged. content_format as in notes_create; what you send back unchanged stays as it is, and Markdown added before or after it is converted on its own. group (or category and sub_category) is where the note stays, so repeat its group_name. tags is a comma-separated string (a list of strings is also accepted). Element marks ({!word}, {=Name}) the operator set in command blocks stay when the block is the same one (sent back unchanged, or with the same title and text) and the text around the mark did not change: marks_kept lists them, marks_changed lists every other mark that went or came. The result has elements, placement and links, as for notes_create. "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
     def notes_update(note_id: int,name: str,content: str,group: str="",tags: str|list="",category: str="",sub_category: str="",content_format: str="auto") -> dict:
-        _check("notes_update",locals())
-        note=notes_api.get(note_id)
+        def build():
+            note=notes_api.get(note_id)
+            resolver=_note_tools.new_resolver()
+            def final_content(stored):
+                text,kept=_note_links.restore_rendered(_note_links.update_html(content,content_format,_note_tools.masked_note(note)["content_html"]),stored)
+                return kept.show(resolver.resolve(text,_note_links.Protected(stored)))
+            return _element_tools.note_plan(note["id"],name,_norm_tags(tags),resolver,_note_tools.place_note(group,category,sub_category),final_content)
+        plan=_approval.confirmed(_check,"notes_update",{"note_id":note_id,"group":group,"category":category,"sub_category":sub_category,"name":name,"tags":tags,"content":content},build)
         keys_before=_element_keys()
-        placement=_note_tools.place_note(group,category,sub_category)
-        resolver=_note_tools.new_resolver()
-        stored=_note_tools.stored_note(note["id"])
-        content,kept=_note_links.restore_rendered(_note_links.update_html(content,content_format,_note_tools.masked_note(note)["content_html"]),stored)
-        content=kept.show(resolver.resolve(content,_note_links.Protected(stored)))
-        content,marks_kept,marks_changed=_element_tools.keep_for_note(content,stored)
-        saved=notes_api.save(note_id,name,placement["group"],content,[],_norm_tags(tags))
-        result=_ai_elements.with_marks(dict(saved,placement=_placement.moved("note",int(saved["id"]),placement)),marks_kept,marks_changed)
-        return _with_elements(_note_tools.with_links(result,resolver,saved["id"],name),_element_rules.commands_in_note_html(content),keys_before)
+        _element_tools.remember_blocks(note_id,plan)
+        saved=notes_api.save(note_id,name,plan["placement"]["group"],plan["content"],[],_norm_tags(tags))
+        result=_ai_elements.with_marks(dict(saved,placement=_placement.moved("note",int(saved["id"]),plan["placement"])),plan["kept"],plan["changed"])
+        return _with_elements(_note_tools.with_links(result,plan["resolver"],saved["id"],name),_element_rules.commands_in_note_html(plan["content"]),keys_before)
     @server.tool(description="Append new HTML content to the END of an existing note, keeping everything already in it (including any command blocks). Use this whenever the user asks to add/append something to a note they already have - do NOT use notes_update for that, it would erase the existing content. The result has elements and links, as for notes_create. "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
     def notes_append(note_id: int,content: str,content_format: str="auto") -> dict:
-        _check("notes_append",locals())
+        def build():
+            resolver=_note_tools.new_resolver()
+            return _element_tools.append_plan(note_id,lambda stored:resolver.resolve(_note_links.append_html(content,content_format,stored["content"]),_note_links.Protected(stored)),resolver)
+        plan=_approval.confirmed(_check,"notes_append",{"note_id":note_id,"content":content},build)
         keys_before=_element_keys()
-        resolver=_note_tools.new_resolver()
-        stored=_note_tools.stored_note(note_id)
-        content=resolver.resolve(_note_links.append_html(content,content_format,stored["content"]),_note_links.Protected(stored))
-        content,marks_kept,_changed=_element_tools.keep_for_note(content,stored)
-        result=_ai_elements.with_marks(notes_api.append(note_id,content),marks_kept,[])
-        return _with_elements(_note_tools.with_links(result,resolver),_element_rules.commands_in_note_html(content),keys_before)
+        _element_tools.remember_blocks(plan["stored"]["id"],plan)
+        result=_ai_elements.with_marks(notes_api.append(note_id,plan["addition"]),[],plan["changed"])
+        return _with_elements(_note_tools.with_links(result,plan["resolver"]),_element_rules.commands_in_note_html(plan["addition"]),keys_before)
     @server.tool(description="Get the exact HTML snippet for one runnable command block, to embed directly inside the content string passed to notes_create/notes_update/notes_append. Call this once per command you want to include - never hand-write the command block markup yourself, it has an internal encoded format that must be generated by this tool. Use one category for every block and note of the same subject, and sub_category for the part; an existing command category that means the same is reused. A block takes at most "+str(_workspace_rules.CMD_BLOCK_TAGS_MAX)+" tags. Call parameter_list before writing the first command. "+_element_rules.ELEMENT_RULE_SHORT)
     def notes_command_block_html(command: str,cmd_note_title: str="",category: str="",sub_category: str="",tags: str|list="",description: str="") -> str:
         _check("notes_command_block_html",locals())
@@ -99,7 +101,7 @@ def build_server():
     def notes_delete(note_id: int) -> bool:
         _check("notes_delete",locals())
         return notes_api.delete(note_id)
-    @server.tool(description="List all standalone commands. Archived commands, and the commands of archived notes, are left out unless include_archived is true.")
+    @server.tool(description="List the saved commands: standalone commands (src CommandsNotes) and command blocks in notes (src Commands). A standalone command and a block can have the same id, so pass src as source to the tools that take a command id. Archived commands, and the commands of archived notes, are left out unless include_archived is true.")
     def commands_list(include_archived: bool=False) -> list:
         _check("commands_list",locals())
         return commands_api.list(include_archived)
@@ -109,19 +111,17 @@ def build_server():
         keys_before=_element_keys()
         placement=_note_tools.place_command(category,sub_category)
         saved=commands_api.create(note_name,placement["category"],placement["sub_category"],command,_norm_tags(tags),description)
-        return _with_elements(dict(saved,placement=_placement.record("command",int(saved["id"]),note_name,placement)),[command],keys_before)
-    @server.tool(description="Update an existing standalone command entry by id. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). Element marks ({!word}, {=Name}) the operator set stay on every occurrence that is still the same, also when the text you send has none: marks_kept and marks_changed list them, command_elements_save changes one. The type and noise level of the command stay. The result has elements and placement, as for commands_create. "+_element_rules.ELEMENT_RULE_SHORT)
-    def commands_update(cmd_id: int,note_name: str,category: str,sub_category: str,command: str,tags: str|list="",description: str="") -> dict:
-        _check("commands_update",locals())
+        return _with_elements(dict(saved,source="CommandsNotes",placement=_placement.record("command",int(saved["id"]),note_name,placement)),[command],keys_before)
+    @server.tool(description="Update an existing standalone command entry by id. When a command block in a note has the same id, source (CommandsNotes) is needed. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). Element marks ({!word}, {=Name}) the operator set stay where they stand between unchanged text, also when the text you send has none: marks_kept lists them, marks_changed lists every other mark that went or came, command_elements_save changes one. Change one place at a time to keep them. The type and noise level of the command stay. The result has elements and placement, as for commands_create. "+_element_rules.ELEMENT_RULE_SHORT)
+    def commands_update(cmd_id: int,note_name: str,category: str,sub_category: str,command: str,tags: str|list="",description: str="",source: str="") -> dict:
+        plan=_approval.confirmed(_check,"commands_update",{"cmd_id":cmd_id,"category":category,"sub_category":sub_category,"note_name":note_name,"tags":tags,"description":description},lambda:_element_tools.command_plan(cmd_id,source,note_name,category,sub_category,command,_norm_tags(tags),description,_note_tools.place_command))
         keys_before=_element_keys()
-        placement=_note_tools.place_command(category,sub_category)
-        command,marks_kept,marks_changed,kind=_element_tools.keep_for_command(cmd_id,command)
-        saved=commands_api.update(cmd_id,note_name,placement["category"],placement["sub_category"],command,_norm_tags(tags),description,**kind)
-        result=_ai_elements.with_marks(dict(saved,placement=_placement.moved("command",int(saved["id"]),placement)),marks_kept,marks_changed)
-        return _with_elements(result,[command],keys_before)
-    @server.tool(description="Delete a standalone command entry by id.")
-    def commands_delete(cmd_id: int) -> bool:
-        _check("commands_delete",locals())
+        saved=_element_tools.save_command(commands_api,plan)
+        result=_ai_elements.with_marks(dict(saved,placement=_placement.moved("command",int(saved["id"]),plan["placement"])),plan["kept"],plan["changed"])
+        return _with_elements(result,[plan["save"]["command"]],keys_before)
+    @server.tool(description="Delete a standalone command entry by id. When a command block in a note has the same id, source (CommandsNotes) is needed. A block is deleted by editing its note.")
+    def commands_delete(cmd_id: int,source: str="") -> bool:
+        _element_tools.standalone("commands_delete",_check,{"cmd_id":cmd_id,"source":source},cmd_id,source)
         return commands_api.delete(cmd_id,"CommandsNotes")
     @server.tool(description="List the elements (target parameters, the {Name} placeholder keys that commands use) with priority, manual flag, links and meaning (what the name stands for, e.g. IP address for IPv4, IP or RHOST). Call this before writing any command in a note or a standalone command, and reuse an element that means the same thing instead of a literal value or a near-duplicate name.")
     def parameter_list() -> list:
@@ -211,14 +211,14 @@ def build_server():
             out[-1]=_with_lookalikes(out[-1],rep.lookalikes(cmd))
             if len(out)>=100:break
         return out
-    @server.tool(description="Ask to run one Quick Run command (by the id from quickrun_list) with the live target's values filled in. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet.")
-    def quickrun_run(command_id: int,reason: str="") -> dict:
+    @server.tool(description="Ask to run one Quick Run command (by the id and source from quickrun_list; a standalone command and a command block can have the same id, then source is needed) with the live target's values filled in. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet.")
+    def quickrun_run(command_id: int,reason: str="",source: str="") -> dict:
         _lock_check()
         if _ai_svc.tool_decision("quickrun_run")=="deny":_check("quickrun_run",locals())
         from Cores.Services import search_service as _search_svc
         _dbp,rows=_search_svc._load_cmds()
-        row=next((r for r in rows if str(r.get("id"))==str(command_id)),None)
-        if row is None:raise ValueError("No such Quick Run command.")
+        row=_element_tools._store.pick(rows,command_id,source)
+        named=_element_tools.named(row)
         from Cores.Bridge import mcp_app_tools as _app_tools
         raw=str(row.get("command") or "")
         resolved=_live_resolver().apply(raw)
@@ -226,11 +226,14 @@ def build_server():
         missing=_live_resolver().missing(raw)
         if missing:raise ValueError("Fill these in on the live target first: "+", ".join("{"+m+"}" for m in missing))
         unsafe=_live_resolver().unsafe_values(raw)
-        level=_check("quickrun_run",{"command_id":command_id,"command":shown,"reason":reason,"unsafe_target_values":unsafe},defer_ask=True)
-        if unsafe or _element_tools.run_needs_review(raw,resolved):level="ask"
+        level=_check("quickrun_run",{**named,"command_id":command_id,"command":shown,"reason":reason,"unsafe_target_values":unsafe},defer_ask=True)
+        review=_element_tools.run_needs_review(row)
+        if unsafe or review:level="ask"
         # The real values go only into the queued command, which the operator sees and approves in the app.
-        out=_terminal_svc.request_ai_command(resolved,"",reason or ("Quick Run: "+str(row.get("title") or "")),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
+        out=_terminal_svc.request_ai_command(resolved,"","Quick Run "+named["title"]+" ("+named["kind"]+")"+(". "+reason if reason else ""),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
         if isinstance(out,dict) and out.get("command")==resolved:out=dict(out,command=shown)
+        if review and isinstance(out,dict):_element_tools._review.waiting(out.get("request_id"),row)
+        if isinstance(out,dict):out=dict(out,source=row["src"],title=str(row.get("title") or ""))
         return _with_lookalikes(out,_live_resolver().lookalikes(raw))
     @server.tool(description="List the operator's Action Chains (ordered command sequences) with their id, name and number of steps. Archived chains are left out unless include_archived is true.")
     def chains_list(include_archived: bool=False) -> list:
@@ -256,9 +259,9 @@ def build_server():
             if missing:raise ValueError(f"Step {n} ({step['label']}) needs values the live target does not have: "+", ".join("{"+m+"}" for m in missing))
             items.append({"command":cmd,"label":step["label"]})
         destructive=any(_terminal_svc.command_is_destructive(i["command"]) for i in items)
-        unreviewed=[step["command"] for step in steps if _element_tools._store.needs_review(step["command"])]
+        unreviewed=[step["command"] for step in steps if _element_tools.run_needs_review({"command":step["command"]})]
         _check("chains_run",{"chain_id":chain_id,"steps":[i["command"] for i in items],"unsafe_target_values":unsafe},force_ask=destructive or bool(unsafe) or bool(unreviewed))
-        for command in unreviewed:_element_tools._store.forget_changed(command)
+        for command in unreviewed:_element_tools._review.approved([],command)
         book=_chains_svc.get_playbook(chain_id) or {}
         return _with_lookalikes(_terminal_svc.start_chain("",items,"stop","ai",str(book.get("name") or "")),list(dict.fromkeys(found for step in steps for found in rep.lookalikes(step["command"]))))
     @server.tool(description="Status of an Action Chain started with chains_run: each step's state, exit code and output tail.")
@@ -304,10 +307,9 @@ def build_server():
     @server.tool(description="Replace the WHOLE diagram of an existing Action Chain (and optionally rename it). Call chain_get first, change the graph it returns and send all of it back: nodes and edges you leave out are removed. Same graph format as chain_create: nodes {id,type,title,x,y,config}, edges {id,from,port,to} leaving a named output port - command: success/fail; decision: its branch names plus the else name; script: its branches plus error; parse: out/nomatch; foreach: item/done; approval: approved/rejected; subchain: success/fail; start, set, wait, output: out. "
         "Decision conditions are {source,field,op,value} (for example {\"source\":\"port_open\",\"op\":\"is_true\",\"value\":\"445\"} or {\"source\":\"output\",\"op\":\"contains\",\"value\":\"ttl=\"}); chain_templates lists every config key. The graph must validate: the error lists what to fix. Element marks the operator set in a command stay where the text is still the same (marks_kept, marks_changed). The chain becomes AI-made and unreviewed again, so its next run needs the operator's approval.")
     def chain_update(chain_id: int,graph: dict,name: str="") -> dict:
-        _check("chain_update",{"chain_id":chain_id,"name":name,"nodes":len((graph or {}).get("nodes") or []) if isinstance(graph,dict) else 0})
         from Cores.Services import flow_service as _flow_svc
-        graph,marks_kept,marks_changed=_element_tools.keep_for_graph(chain_id,graph)
-        return _ai_elements.with_marks(_flow_svc.ai_update(chain_id,graph,name,_ai_svc.client_label()),marks_kept,marks_changed)
+        plan=_approval.confirmed(_check,"chain_update",{"chain_id":chain_id,"nodes":len((graph or {}).get("nodes") or []) if isinstance(graph,dict) else 0,"name":name},lambda:_element_tools.graph_plan(chain_id,lambda _stored:graph))
+        return _ai_elements.with_marks(_flow_svc.ai_update(chain_id,plan["graph"],name,_ai_svc.client_label()),plan["kept"],plan["changed"])
     @server.tool(description="Dry-run a chain diagram: nothing is executed. Returns which nodes a run could reach, every command with the live target's values filled in and what the HTTP, file and app nodes would do.")
     def chain_dry_run(chain_id: int) -> dict:
         _check("chain_dry_run",locals())
@@ -403,14 +405,8 @@ def build_server():
         return _reports_svc.add_section(report_id,{"kind":kind or "custom","title":title,"content":content,"after_id":after_id if after_id and after_id>0 else None})
     @server.tool(description="REPLACE the title and/or the content of one report section, by the section id from reports_get. A field you leave out is not changed, but content you pass replaces the section's whole text - read the section first if you mean to extend it. content is HTML and is sanitised to the report's rich-text subset. Element marks the operator set in its command blocks stay where the command is still the same (marks_kept, marks_changed).")
     def report_section_update(section_id: int,title: str|None=None,content: str|None=None) -> dict:
-        _check("report_section_update",locals())
-        patch={}
-        if title is not None:patch["title"]=title
-        if content is not None:patch["content"]=content
-        if not patch:raise ValueError("Nothing to change: pass a title or content.")
-        marks_kept,marks_changed=[],[]
-        if "content" in patch:patch["content"],marks_kept,marks_changed=_element_tools.keep_for_section(section_id,patch["content"])
-        return _ai_elements.with_marks(_reports_svc.update_section(section_id,patch),marks_kept,marks_changed)
+        plan=_approval.confirmed(_check,"report_section_update",{"section_id":section_id,"title":title},lambda:_element_tools.section_plan(section_id,title,content))
+        return _ai_elements.with_marks(_reports_svc.update_section(section_id,_element_tools.stored_patch(plan)),plan["kept"],plan["changed"])
     @server.tool(description="List the findings of one report, in report order, with every field: id, title, severity (critical, high, medium, low or info), cvss_vector and cvss_score, status (open, retest, fixed or accepted), cwe, owasp, references, affected assets, and the HTML fields description, impact, steps (steps to reproduce) and remediation.")
     def findings_list(report_id: int) -> list:
         _check("findings_list",locals())
@@ -429,10 +425,8 @@ def build_server():
         return _reports_svc.add_finding(report_id,fields)
     @server.tool(description="Change fields of one finding by id and return the finding. fields is a merge patch: only the keys you send change. Keys: title, severity, cvss_vector (the score is recomputed), status, cwe, owasp, likelihood, references (list), affected (list), attack (list of ATT&CK technique ids), tags, retest_notes, and the HTML fields description, impact, steps and remediation - each of those is replaced as a whole and sanitised to the report's rich-text subset. Element marks the operator set in their command blocks stay where the command is still the same (marks_kept, marks_changed).")
     def findings_update(finding_id: int,fields: dict) -> dict:
-        _check("findings_update",locals())
-        if not isinstance(fields,dict) or not fields:raise ValueError("Nothing to change: pass at least one field.")
-        fields,marks_kept,marks_changed=_element_tools.keep_for_finding(finding_id,{k:v for k,v in fields.items() if k not in ("evidence","source")})
-        return _ai_elements.with_marks(_reports_svc.update_finding(finding_id,fields),marks_kept,marks_changed)
+        plan=_approval.confirmed(_check,"findings_update",{"finding_id":finding_id,"fields":sorted(str(name) for name in fields)[:30] if isinstance(fields,dict) else []},lambda:_element_tools.finding_plan(finding_id,fields))
+        return _ai_elements.with_marks(_reports_svc.update_finding(finding_id,_element_tools.stored_patch(plan)),plan["kept"],plan["changed"])
     @server.tool(description="Delete one finding by id (moves it to the Recycle Bin, where the operator can restore it).")
     def findings_delete(finding_id: int) -> bool:
         _check("findings_delete",locals())

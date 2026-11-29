@@ -43,12 +43,12 @@ class FavoritesTests(unittest.TestCase):
             self.assertIn("Commands:3",self.search.set_favorite("Commands:3",True)["favorites"])
     def test_every_change_reads_and_writes_under_the_settings_lock(self):
         watched=WatchedLock(threading.RLock());seen=[]
-        read,write=settings_lock.read_json,settings_lock.write_json
-        def read_json(*arguments):
+        read,write=settings_lock.load_json,settings_lock.write_json
+        def load_json(*arguments):
             seen.append(("read",watched.depth));return read(*arguments)
         def write_json(*arguments):
             seen.append(("write",watched.depth));return write(*arguments)
-        with mock.patch.object(settings_lock,"SETTINGS_LOCK",watched),mock.patch.object(settings_lock,"read_json",read_json),mock.patch.object(settings_lock,"write_json",write_json):
+        with mock.patch.object(settings_lock,"SETTINGS_LOCK",watched),mock.patch.object(settings_lock,"load_json",load_json),mock.patch.object(settings_lock,"write_json",write_json):
             for change in (lambda:self.search.set_favorite("Commands:2",True),lambda:self.search.set_favorites_only(False),lambda:self.search.set_favorites(["Commands:4"],True)):
                 del seen[:]
                 change()

@@ -1,0 +1,228 @@
+{
+  "backup": {
+    "auto_enabled": true,
+    "interval_hours": 12,
+    "keep": 7,
+    "offsite_dir": ""
+  },
+  "chat_output": {
+    "structured_output": false
+  },
+  "security": {
+    "app_lock_enabled": false,
+    "pin_salt": "",
+    "pin_hash": "",
+    "enc_enabled": false,
+    "enc_salt": "",
+    "auto_lock_minutes": 15
+  },
+  "targets": {
+    "allow_dots_colons": true
+  },
+  "update": {
+    "auto_enabled": false,
+    "check_interval_hours": 24,
+    "repo_url": "https://github.com/emaldos/LOYA",
+    "manifest_url": "https://api.github.com/repos/emaldos/LOYA/releases/latest",
+    "last_checked": "",
+    "last_channel": "stable"
+  },
+  "appearance": {
+    "mode": "royal",
+    "theme": "royal",
+    "accent_a": "#6366f1",
+    "accent_b": "#8b5cf6",
+    "zoom": 110
+  },
+  "notifications": {
+    "os_enabled": true
+  },
+  "onboarding": {
+    "first_run_complete": true
+  },
+  "note_text_color": "#ff8800",
+  "note": {
+    "sidebar": {
+      "view": "tags"
+    }
+  },
+  "note_highlight_color": "#00ff00",
+  "extensions": {
+    "terminal_panel_mode": "bottom",
+    "terminal_panel_height": 400,
+    "terminal_font_size": 14,
+    "terminal_profiles": [
+      {
+        "id": "64fef7ea53",
+        "name": "Ünïcode",
+        "shell_id": "bash",
+        "cwd": "",
+        "startup": "echo \"hi\"",
+        "env": {},
+        "color": "accent"
+      }
+    ],
+    "ai_enabled": false,
+    "ai_permissions": {
+      "notes_read": "deny",
+      "notes_add": "deny",
+      "notes_edit": "deny",
+      "notes_delete": "deny",
+      "reports_read": "allow",
+      "reports_add": "allow",
+      "reports_edit": "allow",
+      "reports_delete": "deny",
+      "commands_read": "allow",
+      "commands_add": "allow",
+      "commands_edit": "allow",
+      "commands_delete": "deny",
+      "targets_read": "allow",
+      "targets_add": "allow",
+      "targets_edit": "allow",
+      "targets_delete": "deny",
+      "parameter_read": "allow",
+      "parameter_add": "allow",
+      "parameter_edit": "allow",
+      "parameter_delete": "deny",
+      "templates_read": "allow",
+      "quickrun_read": "allow",
+      "quickrun_run": "deny",
+      "chains_read": "allow",
+      "chains_run": "deny",
+      "chain_diagrams_read": "allow",
+      "chain_diagrams_add": "allow",
+      "chain_diagrams_edit": "allow",
+      "chain_diagrams_run": "deny",
+      "tags_read": "allow",
+      "tags_edit": "allow",
+      "tags_delete": "deny",
+      "recycle_read": "allow",
+      "recycle_restore": "allow",
+      "recycle_delete": "deny",
+      "settings_read": "allow",
+      "cve_read": "allow",
+      "terminal_read": "deny",
+      "terminal_run": "deny",
+      "terminal_kill": "deny"
+    },
+    "external_agents": {
+      "redact": false
+    }
+  },
+  "dashboard_layouts": {
+    "Mine": [
+      {
+        "id": "quick_actions",
+        "widget": "quick_actions",
+        "size": "1x1"
+      },
+      {
+        "id": "live_target",
+        "widget": "live_target",
+        "size": "1x1"
+      },
+      {
+        "id": "notes_count",
+        "widget": "notes_count",
+        "size": "0.25x1.5"
+      },
+      {
+        "id": "commands_count",
+        "widget": "commands_count",
+        "size": "0.25x1.5"
+      },
+      {
+        "id": "targets_count",
+        "widget": "targets_count",
+        "size": "0.25x1.5"
+      },
+      {
+        "id": "terminal_jobs",
+        "widget": "terminal_jobs",
+        "size": "0.25x1.5"
+      },
+      {
+        "id": "activity_heat",
+        "widget": "activity_heat",
+        "size": "2x0.5"
+      },
+      {
+        "id": "recent_activity",
+        "widget": "recent_activity",
+        "size": "1x1.5"
+      },
+      {
+        "id": "recent_jobs",
+        "widget": "recent_jobs",
+        "size": "1x1.5"
+      },
+      {
+        "id": "engagements",
+        "widget": "engagements",
+        "size": "1x1"
+      },
+      {
+        "id": "notes_by_group",
+        "widget": "notes_by_group",
+        "size": "1x1"
+      },
+      {
+        "id": "most_used_commands",
+        "widget": "most_used_commands",
+        "size": "1x1.5"
+      },
+      {
+        "id": "missing_placeholders",
+        "widget": "missing_placeholders",
+        "size": "1x1.5"
+      },
+      {
+        "id": "recent_notes",
+        "widget": "recent_notes",
+        "size": "1x1"
+      },
+      {
+        "id": "security_health",
+        "widget": "security_health",
+        "size": "1x1"
+      }
+    ]
+  },
+  "mini_window": {
+    "favorites": [
+      "Commands:3"
+    ],
+    "favorites_only": true,
+    "x": 10,
+    "y": 20,
+    "w": 600,
+    "h": 500,
+    "always_on_top": true
+  },
+  "reports": {
+    "default_format": "pdf",
+    "page_size": "A4",
+    "include_appendices": true,
+    "include_toc": true,
+    "branding": {
+      "company": "",
+      "logo_asset": "",
+      "accent": "#1f4e79",
+      "secondary": "#5b6770",
+      "banner": "",
+      "footer": "",
+      "cover_subtitle": "",
+      "show_cover": true,
+      "theme": "corporate",
+      "font": "theme",
+      "cover_style": ""
+    },
+    "testers": [],
+    "classification": "Confidential",
+    "redact_evidence": false
+  },
+  "archive": {
+    "suggest_enabled": true,
+    "suggest_days": 90
+  }
+}

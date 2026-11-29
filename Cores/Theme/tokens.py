@@ -14,13 +14,8 @@ GLASS={
     "light":{"bg":"#e8edf6","bg-blob-a":"#3b82f655","bg-blob-b":"#a855f755","text":"#12172a","text-dim":"#4f596a","glass-bg":"rgba(255,255,255,0.66)","glass-border":"rgba(28,45,80,0.16)","glass-blur":"22px","glass-shadow":"0 1px 2px rgba(20,30,60,0.06),0 10px 32px -8px rgba(20,30,60,0.18)","accent-a":"#3b82f6","accent-b":"#a855f7","accent-a-soft":"rgba(59,130,246,0.15)","accent-b-soft":"rgba(168,85,247,0.15)","radius":"18px","danger":"#dc2626"},
     "royal":{"bg":"#0a0805","bg-blob-a":"#d4af3788","bg-blob-b":"#c0c0c088","text":"#f7f1e3","text-dim":"#b8ac8e","glass-bg":"rgba(255,223,158,0.05)","glass-border":"rgba(255,223,158,0.14)","glass-blur":"22px","glass-shadow":"0 12px 40px rgba(0,0,0,0.55)","accent-a":"#d4af37","accent-b":"#c0c0c0","accent-a-soft":"rgba(212,175,55,0.20)","accent-b-soft":"rgba(192,192,192,0.20)","radius":"18px","danger":"#ef4444"},
 }
-def _read_settings():
-    try:
-        with open(SETTINGS_PATH,"r",encoding="utf-8") as f:
-            d=json.load(f)
-        return d if isinstance(d,dict) else {}
-    except Exception:
-        return {}
+def _read_settings():return _settings_lock.read_settings(SETTINGS_PATH)
+def _load_settings():return _settings_lock.load_settings(SETTINGS_PATH)
 def _write_settings(d):
     with _settings_lock.SETTINGS_LOCK:_settings_lock.write_json(SETTINGS_PATH,d)
 def current_mode():
@@ -35,7 +30,7 @@ def current_theme():
 def set_mode(mode):
     mode=str(mode or "").strip().lower()
     if mode not in MODES:return False
-    d=_read_settings()
+    d=_load_settings()
     appearance=d.get("appearance",{}) if isinstance(d.get("appearance"),dict) else {}
     appearance["mode"]=mode
     appearance["theme"]=mode if mode in _palettes.PALETTES else _palettes.DEFAULT_THEME
@@ -138,7 +133,7 @@ def current_accent():
 def set_accent(a,b):
     a=str(a or "").strip();b=str(b or "").strip()
     if not _HEX_RX.match(a) or not _HEX_RX.match(b):return False
-    d=_read_settings()
+    d=_load_settings()
     appearance=d.get("appearance",{}) if isinstance(d.get("appearance"),dict) else {}
     appearance["accent_a"]=a
     appearance["accent_b"]=b

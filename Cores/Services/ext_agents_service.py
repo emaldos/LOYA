@@ -16,6 +16,7 @@ import os,sys,re,json,time,uuid,shutil,signal,hashlib,threading,subprocess,urlli
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
+from Cores import settings_lock as _settings_file
 from Cores.Services import ai_service as _ai
 from Cores.Services import ai_element_rules as _element_rules
 from Cores import doc_store as _doc_store
@@ -56,17 +57,9 @@ def _audit(event,detail,success=True):
     except Exception:pass
 # ---------------------------------------------------------------- settings
 def _settings_path():return os.path.join(_common_db.data_dir(),"settings.json")
-def _read_settings():
-    try:
-        with open(_settings_path(),"r",encoding="utf-8") as f:d=json.load(f)
-        return d if isinstance(d,dict) else {}
-    except Exception:return {}
-def _write_settings(d):
-    p=_settings_path()
-    os.makedirs(os.path.dirname(p),exist_ok=True)
-    tmp=p+".tmp"
-    with open(tmp,"w",encoding="utf-8") as f:json.dump(d,f,ensure_ascii=False,indent=2)
-    os.replace(tmp,p)
+def _read_settings():return _settings_file.read_settings(_settings_path())
+def _load_settings():return _settings_file.load_settings(_settings_path())
+def _write_settings(d):_settings_file.save_settings(_settings_path(),d)
 def _store(d):
     ext=d.get("extensions") if isinstance(d.get("extensions"),dict) else {}
     st=ext.get("external_agents") if isinstance(ext.get("external_agents"),dict) else {}
@@ -82,7 +75,7 @@ def _cfg(provider,d=None):
     return out
 def _save_cfg(provider,mutate):
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext,st=_store(d)
         providers=st.get("providers") if isinstance(st.get("providers"),dict) else {}
         cur=_cfg(provider,d)
@@ -98,7 +91,7 @@ def redaction_enabled():
     return bool(st.get("redact",True))
 def set_redaction(enabled):
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext,st=_store(d)
         st["redact"]=bool(enabled)
         ext["external_agents"]=st
