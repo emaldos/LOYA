@@ -1,13 +1,15 @@
-import difflib,html,re
+import html,re
+from collections import Counter
 from Cores import elements as _elements
 TEXT_MAX=100_000
 LISTED_MAX=300
-CHOSEN_MAX=200
-PAIRS_MAX=400
-LIKE_MAX=40
+EDIT_MAX=20_000
+BRACES_MAX=50
 NAME_SHOWN=80
 UNFILLED_NODES=("script","comment")
-MARKS={"element":"","forced":"=","ignored":"!"}
+MARKED=("ignored","forced","literal")
+GONE="not in the new text"
+NONE="not in the old text"
 CODE_WORDS=frozenset("print printf next getline exit begin end nr nf name id ids value values key keys type kind status state data item items node nodes edge edges user_id field fields result results code http_code size length count index i j k n x y z s f v e err error line text msg message body obj object args argv env self this true false null none pass return if else for while do done then function func def class lambda var let const echo cat ls pwd whoami upstream head tail format title label metadata spec".split())
 CODE_PROGRAMS=(
     (re.compile(r"(?:^|[\s|;&(/])(?:jq|yq|gojq)\b"),"jq"),
@@ -18,6 +20,7 @@ CODE_PROGRAMS=(
     (re.compile(r"\s(?:--format|--template|-o\s+(?:go-template|jsonpath))\b"),"an output format"),
     (re.compile(r"\b(?:query|mutation|subscription)\b\s*\w*\s*\{",re.I),"GraphQL"),
 )
+_tokens=getattr(_elements,"tokens",_elements.parse)
 def _text(value):return "" if value is None else str(value)
 def _checked(text):
     text=_text(text)
@@ -54,17 +57,18 @@ def _picked(found,occurrences,words,every):
         if not hits:unknown.append({"name":_text(value)[:NAME_SHOWN],"reason":"The command has no { } with this word."})
     return sorted({row["index"]:row for row in chosen}.values(),key=lambda row:row["index"]),unknown
 def mark(text,make,occurrences=None,words=None,every=False):
-    text=_checked(text)
+    text=_text(text)
+    if len(text)>EDIT_MAX:raise ValueError(f"The command is longer than {EDIT_MAX} characters, so its marks can only be changed in LOYA.")
     wanted=_text(make).strip().lower().replace(" ","_")
     if wanted not in ("element","not_element"):raise ValueError("make is element or not_element.")
     found=rows(text)
     chosen,refused=_picked(found,occurrences,words,bool(every))
     if not chosen and not refused:raise ValueError("Say which { } to change: occurrences (the index numbers of command_elements), words, or all=true.")
-    if len(chosen)>CHOSEN_MAX:raise ValueError(f"At most {CHOSEN_MAX} {{ }} can be changed at once.")
+    if len(chosen)>BRACES_MAX:raise ValueError(f"At most {BRACES_MAX} {{ }} can be changed at once.")
     before=text;changed=[]
-    for row in chosen:
-        now=rows(text)[row["index"]-1]
-        name=now["key"][:NAME_SHOWN]
+    for row in reversed(chosen):
+        name=row["key"][:NAME_SHOWN]
+        now=dict(row)
         if wanted=="element":
             if now["kind"] in ("element","forced"):
                 if not every:refused.append({"index":row["index"],"name":name,"reason":"It is an element already."})
@@ -79,172 +83,258 @@ def mark(text,make,occurrences=None,words=None,every=False):
                 if not every:refused.append({"index":row["index"],"name":name,"reason":"It is ignored already." if now["kind"]=="ignored" else "It is no element: "+now["reason"]})
                 continue
             text=_elements.toggle(text,now["start"])
-        changed.append({"index":row["index"],"name":name,"from":row["kind"],"to":rows(text)[row["index"]-1]["kind"]})
-    return {"before":before,"after":text,"changed":changed,"refused":refused,"sent":_elements.plain(text)}
-def _words_at(text,row):
-    start=max(text.rfind(" ",0,row["start"]),text.rfind("\n",0,row["start"]))+1
-    ends=[place for place in (text.find(" ",row["end"]),text.find("\n",row["end"])) if place!=-1]
-    return text[start:row["start"]],text[row["end"]:min(ends) if ends else len(text)]
-def _aligned(old_rows,new_rows,old_plain,new_plain):
-    pairs={}
-    if [row["key"] for row in old_rows]==[row["key"] for row in new_rows]:return {number:number for number in range(len(new_rows))}
-    prefix=0;limit=min(len(old_plain),len(new_plain))
-    while prefix<limit and old_plain[prefix]==new_plain[prefix]:prefix+=1
-    suffix=0
-    while suffix<limit-prefix and old_plain[-1-suffix]==new_plain[-1-suffix]:suffix+=1
-    head=0
-    while head<min(len(old_rows),len(new_rows)) and old_rows[head]["plain_end"]<=prefix and new_rows[head]["plain_end"]<=prefix and old_rows[head]["key"]==new_rows[head]["key"]:
-        pairs[head]=head;head+=1
+        changed.append({"index":row["index"],"name":name,"from":row["kind"],"to":""})
+    final=rows(text)
+    for item in changed:item["to"]=final[item["index"]-1]["kind"]
+    return {"before":before,"after":text,"changed":changed[::-1],"refused":sorted(refused,key=lambda item:item["index"] if isinstance(item.get("index"),int) else 0),"sent":_elements.plain(text)}
+def spans(text):
+    out=[];removed=0;counts={}
+    for span in _tokens(_text(text)):
+        key=span["key"];counts[key]=counts.get(key,0)+1
+        shown=span["start"]-removed
+        out.append(dict(span,shown=shown,shown_end=shown+len(key)+2,number=counts[key]))
+        if span["kind"]!="element":removed+=span["end"]-span["start"]-len(key)-2
+    return out
+def marked(text):return [span for span in spans(text) if span["kind"] in MARKED]
+def _entry(span,**fields):return dict({"name":span["key"][:NAME_SHOWN],"occurrence":span["number"]},**fields)
+def lost(text,**fields):return [_entry(span,**dict({"from":span["kind"],"to":GONE},**fields)) for span in marked(text)]
+def added(text,**fields):return [_entry(span,**dict({"from":NONE,"to":span["kind"]},**fields)) for span in marked(text)]
+def _same_ends(first,second):
+    limit=min(len(first),len(second));head=0
+    while head<limit and first[head]==second[head]:head+=1
     tail=0
-    while tail<min(len(old_rows),len(new_rows))-head and old_rows[-1-tail]["plain_start"]>=len(old_plain)-suffix and new_rows[-1-tail]["plain_start"]>=len(new_plain)-suffix and old_rows[-1-tail]["key"]==new_rows[-1-tail]["key"]:
-        pairs[len(new_rows)-1-tail]=len(old_rows)-1-tail;tail+=1
-    old_middle=list(range(head,len(old_rows)-tail));new_middle=list(range(head,len(new_rows)-tail))
-    if len(old_middle)<=PAIRS_MAX and len(new_middle)<=PAIRS_MAX:
-        for shape in ("context","key"):
-            left=[number for number in old_middle if number not in pairs.values()];right=[number for number in new_middle if number not in pairs]
-            first=[(old_rows[number]["key"],old_rows[number]["around"] if shape=="context" else "") for number in left]
-            second=[(new_rows[number]["key"],new_rows[number]["around"] if shape=="context" else "") for number in right]
-            for block in difflib.SequenceMatcher(None,first,second,autojunk=False).get_matching_blocks():
-                for step in range(block.size):
-                    old_number=left[block.a+step];new_number=right[block.b+step]
-                    same_count=sum(1 for number in left if old_rows[number]["key"]==old_rows[old_number]["key"])==sum(1 for number in right if new_rows[number]["key"]==new_rows[new_number]["key"])
-                    if shape=="context" or same_count:pairs[new_number]=old_number
-    return pairs
-def _leaves(text):
-    found=[]
-    removed=0
-    plain=_elements.plain(text)
-    for row in rows(text):
-        marked=row["kind"] in ("ignored","forced")
-        if row["number"]:found.append(dict(row,plain_start=row["start"]-removed,plain_end=row["end"]-removed-(1 if marked else 0)))
-        if marked:removed+=1
-    for row in found:row["around"]=_words_at(plain,{"start":row["plain_start"],"end":row["plain_end"]})
-    return found,plain
-def _marked(text,wanted):
-    for _round in range(4):
-        parts=[];last=0
-        for row,kind in wanted:
-            parts+=[text[last:row["start"]],"{"+MARKS[kind]+row["key"]+"}"];last=row["end"]
-        changed="".join(parts)+text[last:]
-        now=rows(changed)
-        good=[(row,kind) for row,kind in wanted if now[row["index"]-1]["kind"]==kind and now[row["index"]-1]["key"]==row["key"]]
-        if len(good)==len(wanted):return changed,wanted
-        wanted=good
+    while tail<limit-head and first[-1-tail]==second[-1-tail]:tail+=1
+    return head,tail
+def _list_difference(old,new):
+    left=marked(old);right=marked(new);out=[]
+    pool={}
+    for span in left:pool.setdefault((span["key"],span["kind"]),[]).append(span)
+    for span in right:
+        same=pool.get((span["key"],span["kind"]))
+        if same:same.pop()
+        else:out.append(_entry(span,**{"from":NONE,"to":span["kind"]}))
+    return [_entry(span,**{"from":span["kind"],"to":GONE}) for same in pool.values() for span in same]+out
+def _write(text,edits):
+    edits=sorted(edits,key=lambda edit:edit["at"])
+    for _round in range(3):
+        parts=[];last=0;starts=[];length=0
+        for edit in edits:
+            piece=text[last:edit["at"]];parts.append(piece);length+=len(piece);starts.append(length)
+            parts.append(edit["text"]);length+=len(edit["text"]);last=edit["end"]
+        parts.append(text[last:])
+        made="".join(parts)
+        kinds={span["start"]:(span["kind"],span["key"]) for span in _tokens(made)}
+        good=[edit for edit,start in zip(edits,starts) if kinds.get(start)==(edit["span"]["kind"],edit["span"]["key"])]
+        if len(good)==len(edits):return made,edits
+        edits=good
     return text,[]
 def keep_marks(old,new):
     old=_text(old);new=_text(new)
-    kept=[];changed=[]
-    if len(old)>TEXT_MAX or len(new)>TEXT_MAX:return new,kept,changed
-    if old==new or not any(row["kind"] in ("ignored","forced") for row in _elements.parse(old)) and not any(row["kind"] in ("ignored","forced") for row in _elements.parse(new)):return new,kept,changed
-    old_rows,old_plain=_leaves(old);new_rows,new_plain=_leaves(new)
-    pairs=_aligned(old_rows,new_rows,old_plain,new_plain)
-    wanted=[]
-    for new_number in sorted(pairs):
-        before=old_rows[pairs[new_number]];now=new_rows[new_number]
-        entry={"name":now["key"][:NAME_SHOWN],"occurrence":now["number"]}
-        if before["kind"]==now["kind"]:continue
-        if before["kind"] in ("ignored","forced") and now["kind"] in ("element","plain"):
-            wanted.append((now,before["kind"]))
-            continue
-        changed.append(dict(entry,**{"from":before["kind"],"to":now["kind"]}))
-    text,good=_marked(new,wanted)
-    kept=[{"name":row["key"][:NAME_SHOWN],"occurrence":row["number"],"kind":kind} for row,kind in good]
-    done={row["index"] for row,_kind in good}
-    changed+=[{"name":row["key"][:NAME_SHOWN],"occurrence":row["number"],"from":kind,"to":row["kind"]} for row,kind in wanted if row["index"] not in done]
-    matched=set(pairs.values())
-    for number,row in enumerate(old_rows):
-        if number not in matched and row["kind"] in ("ignored","forced"):changed.append({"name":row["key"][:NAME_SHOWN],"occurrence":row["number"],"from":row["kind"],"to":"not in the new text"})
-    for number,row in enumerate(new_rows):
-        if number not in pairs and row["kind"] in ("ignored","forced"):changed.append({"name":row["key"][:NAME_SHOWN],"occurrence":row["number"],"from":"not in the old text","to":row["kind"]})
+    if old==new:return new,[],[]
+    shown=_elements.plain(old)
+    left=marked(old)
+    if new==shown:return old,[_entry(span,kind=span["kind"]) for span in left],[]
+    right=spans(new)
+    new_marks=[span for span in right if span["kind"] in MARKED]
+    if not left and not new_marks:return new,[],[]
+    if len(old)>EDIT_MAX or len(new)>EDIT_MAX or old.count("{")>BRACES_MAX or new.count("{")>BRACES_MAX:return new,[],_list_difference(old,new)
+    settled=set();used=set();edits=[];changed=[]
+    if _elements.plain(new)==shown:
+        at={span["shown"]:span for span in right}
+        for number,span in enumerate(left):
+            settled.add(number)
+            now=at.get(span["shown"])
+            if now is not None:used.add(now["start"])
+            if now is not None and now["kind"]==span["kind"] and now["key"]==span["key"]:continue
+            if now is not None and now["kind"] in MARKED:
+                changed.append(_entry(now,**{"from":span["kind"],"to":now["kind"]}));continue
+            start=now["start"] if now is not None else span["shown"]+sum(other["end"]-other["start"]-len(other["key"])-2 for other in right if other["kind"]!="element" and other["shown"]<span["shown"])
+            edits.append({"at":start,"end":start+len(span["key"])+2,"text":old[span["start"]:span["end"]],"span":span})
+    else:
+        head,tail=_same_ends(old,new)
+        shift=len(new)-len(old)
+        by_start={span["start"]:span for span in new_marks}
+        for number,span in enumerate(left):
+            place=span["start"] if span["end"]<=head else span["start"]+shift if span["start"]>=len(old)-tail else None
+            now=by_start.get(place)
+            if now is not None and now["kind"]==span["kind"] and now["key"]==span["key"]:settled.add(number);used.add(place)
+        head,tail=_same_ends(shown,new)
+        shift=len(new)-len(shown)
+        for number,span in enumerate(left):
+            if number in settled:continue
+            place=span["shown"] if span["shown_end"]<head else span["shown"]+shift if span["shown"]>len(shown)-tail else None
+            if place is None or place in used or new[place:place+len(span["key"])+2]!="{"+span["key"]+"}":continue
+            settled.add(number);used.add(place)
+            edits.append({"at":place,"end":place+len(span["key"])+2,"text":old[span["start"]:span["end"]],"span":span})
+        for number,span in enumerate(left):
+            if number in settled or span["kind"]!="literal":continue
+            now=next((other for other in new_marks if other["start"] not in used and new[other["start"]:other["end"]]=="{"+span["key"]+"}"),None)
+            if now is None:continue
+            settled.add(number);used.add(now["start"])
+            edits.append({"at":now["start"],"end":now["end"],"text":old[span["start"]:span["end"]],"span":span})
+    text,good=_write(new,edits)
+    if _elements.plain(text)!=_elements.plain(new) and not any(edit["span"]["kind"]=="literal" for edit in good):return new,[],_list_difference(old,new)
+    done={id(edit) for edit in good}
+    kept=[_entry(edit["span"],kind=edit["span"]["kind"]) for edit in good]
+    for edit in edits:
+        if id(edit) not in done:changed.append(_entry(edit["span"],**{"from":edit["span"]["kind"],"to":GONE}))
+        if id(edit) not in done:used.discard(edit["at"])
+    changed+=[_entry(span,**{"from":span["kind"],"to":GONE}) for number,span in enumerate(left) if number not in settled]
+    changed+=[_entry(span,**{"from":NONE,"to":span["kind"]}) for span in new_marks if span["start"] not in used]
+    if not _adds_up(left,text,changed):return new,[],_list_difference(old,new)
     return text,kept,changed
-def _card_label(data):return "|".join(" ".join(_text(data.get(name)).split()).lower() for name in ("cmd_note_title","category","sub_category"))
-def keep_marks_in_cards(content,stored_content,note_name="",on_changed=None):
+def _adds_up(left,text,changed):
+    count=Counter((span["key"],span["kind"]) for span in left)
+    count.subtract((item["name"],item["from"]) for item in changed if item["from"]!=NONE)
+    count.update((item["name"],item["to"]) for item in changed if item["to"]!=GONE)
+    count.subtract((span["key"],span["kind"]) for span in marked(text))
+    return not any(count.values())
+def _title(value):return _text(value).strip()[:NAME_SHOWN]
+def _shown_both(text):return (_elements.plain(text),text)
+def _pair(old,new,rules):
+    partner={};taken=set()
+    for old_key,new_keys in rules:
+        pool={}
+        for place,unit in enumerate(old):
+            if place not in taken:pool.setdefault(old_key(unit),[]).append(place)
+        for places in pool.values():places.reverse()
+        for number,unit in enumerate(new):
+            places=next((pool[key] for key in new_keys(unit) if pool.get(key)),None) if number not in partner else None
+            if places:
+                partner[number]=places.pop();taken.add(partner[number])
+    return partner,[place for place in range(len(old)) if place not in taken]
+def _units(text):
     from Cores.Services import notes_service as _notes
-    old=[data for data in (_notes._decode_cmd_data(token) for token in dict.fromkeys(_notes._CMD_CARD_IMG_RX.findall(_notes.upgrade_legacy_content(stored_content,note_name)))) if _text(data.get("command")).strip()]
+    out=[]
+    for match in re.finditer(_notes._CMD_CARD_A_RX.pattern+"|"+_notes._CMD_CARD_IMG_RX.pattern,text,re.I):
+        token=match.group(1) or match.group(2)
+        out.append({"start":match.start(),"end":match.end(),"token":token,"data":_notes._decode_cmd_data(token)})
+    return out
+def stored_blocks(content,note_name=""):
+    from Cores.Services import notes_service as _notes
+    return _units(_notes.upgrade_legacy_content(content,note_name))
+def cid_of(unit):
+    from Cores.Services import notes_service as _notes
+    return _text(unit["data"].get("cid")).strip() or _notes._cmd_id(unit["data"])
+def _has_own_cid(unit):
+    from Cores.Services import notes_service as _notes
+    return cid_of(unit)!=_notes._cmd_id(unit["data"])
+def _block_title(unit):return _text(unit["data"].get("cmd_note_title"))
+def command_of(unit):return _text(unit["data"].get("command"))
+def keep_marks_in_cards(content,stored_content,note_name=""):
+    from Cores.Services import notes_service as _notes
     text=_text(content)
-    if not any(row["kind"] in ("ignored","forced") for data in old for row in _elements.parse(data.get("command"))):return text,[],[]
-    tokens=[token for token in dict.fromkeys(_notes._CMD_CARD_IMG_RX.findall(text))]
-    cards={token:_notes._decode_cmd_data(token) for token in tokens}
-    stored_texts={_text(data.get("command")) for data in old}
-    open_old=[data for data in old if _text(data.get("command")) not in {_text(card.get("command")) for card in cards.values()}]
-    kept=[];changed=[];replace={}
-    waiting=[token for token in tokens if _text(cards[token].get("command")) and _text(cards[token].get("command")) not in stored_texts]
-    for same in (lambda card,data:_elements.plain(card.get("command"))==_elements.plain(data.get("command")) and _card_label(card)==_card_label(data),lambda card,data:_elements.plain(card.get("command"))==_elements.plain(data.get("command")),lambda card,data:_card_label(card)==_card_label(data)):
-        for token in list(waiting):
-            match=next((data for data in open_old if same(cards[token],data)),None)
-            if match is None:continue
-            open_old.remove(match);waiting.remove(token)
-            card=dict(cards[token])
-            made,card_kept,card_changed=keep_marks(match.get("command"),card.get("command"))
-            title=" ".join(_text(card.get("cmd_note_title")).split())[:NAME_SHOWN]
-            kept+=[dict(item,block=title) for item in card_kept];changed+=[dict(item,block=title) for item in card_changed]
-            if card_changed and on_changed:on_changed(made)
-            if made!=card.get("command"):
-                card["command"]=made;card["cid"]=_notes._cmd_id(card)
-                replace[token]=_notes._encode_cmd_data(card)
-    if replace:text=re.sub(r"((?:cmdcard|cmd:edit):)([A-Za-z0-9_-]+)",lambda match:match.group(1)+replace.get(match.group(2),match.group(2)),text)
-    return text,kept,changed
+    old=stored_blocks(stored_content,note_name);new=_units(text)
+    partner,free=_pair(old,new,(
+        (lambda unit:unit["token"],lambda unit:(unit["token"],)),
+        (cid_of,lambda unit:(cid_of(unit),)),
+        (lambda unit:(_block_title(unit),_elements.plain(command_of(unit))),lambda unit:() if _has_own_cid(unit) else [(_block_title(unit),shown) for shown in _shown_both(command_of(unit))]),
+    ))
+    kept=[];changed=[];parts=[];last=0;touched=[]
+    for number,unit in enumerate(new):
+        title=_title(unit["data"].get("cmd_note_title"));command=command_of(unit);cid=cid_of(unit)
+        if number in partner:
+            match=old[partner[number]]
+            made,unit_kept,unit_changed=keep_marks(command_of(match),command)
+            kept+=[dict(item,block=title) for item in unit_kept];changed+=[dict(item,block=title) for item in unit_changed]
+            if made!=command or (unit["token"]!=match["token"] and cid_of(match)!=cid):
+                card=dict(unit["data"],command=made,cid=cid_of(match))
+                fresh=_notes._encode_cmd_data(card)
+                parts+=[text[last:unit["start"]],text[unit["start"]:unit["end"]].replace(unit["token"],fresh)];last=unit["end"]
+                cid=cid_of(match)
+        else:
+            unit_changed=added(command,block=title);changed+=unit_changed
+        if unit_changed:touched.append(cid)
+    for place in free:changed+=lost(command_of(old[place]),block=_title(old[place]["data"].get("cmd_note_title")))
+    return "".join(parts)+text[last:],kept,changed,touched
+def marks_added_in_cards(content):
+    changed=[];touched=[]
+    for unit in _units(_text(content)):
+        found=added(command_of(unit),block=_title(unit["data"].get("cmd_note_title")))
+        if found:changed+=found;touched.append(cid_of(unit))
+    return changed,touched
+def _texts(value,path=()):
+    if isinstance(value,str):return [(path,value)]
+    if isinstance(value,list):return [found for number,item in enumerate(value) for found in _texts(item,path+(number,))]
+    if isinstance(value,dict):return [found for name,item in value.items() for found in _texts(item,path+(str(name),))]
+    return []
+def _put(value,path,text):
+    if not path:return text
+    if isinstance(value,list):return [_put(item,path[1:],text) if number==path[0] else item for number,item in enumerate(value)]
+    return {name:_put(item,path[1:],text) if str(name)==path[0] else item for name,item in value.items()}
+def _nodes(graph):return [node for node in (graph.get("nodes") if isinstance(graph,dict) else None) or [] if isinstance(node,dict)]
+def _node_key(node):return (_text(node.get("id")),_text(node.get("type")))
+def _node_label(node):return _title(node.get("title") or node.get("id"))
 def keep_marks_in_graph(graph,stored_graph):
-    if not isinstance(graph,dict) or not isinstance(stored_graph,dict):return graph,[],[]
-    old={node.get("id"):node for node in stored_graph.get("nodes") or [] if isinstance(node,dict)}
-    kept=[];changed=[];nodes=[]
+    if not isinstance(graph,dict):return graph,[],[]
+    old=[node for node in _nodes(stored_graph) if node.get("type") not in UNFILLED_NODES]
+    new=[node for node in _nodes(graph) if node.get("type") not in UNFILLED_NODES]
+    partner,free=_pair(old,new,((_node_key,lambda node:(_node_key(node),)),))
+    kept=[];changed=[];nodes=[];number=-1
     for node in graph.get("nodes") or []:
-        before=old.get(node.get("id")) if isinstance(node,dict) else None
-        if before is None or before.get("type")!=node.get("type") or node.get("type") in UNFILLED_NODES:
+        if not isinstance(node,dict) or node.get("type") in UNFILLED_NODES:
             nodes.append(node);continue
-        label=_text(node.get("title") or node.get("id"))[:NAME_SHOWN]
-        config,found_kept,found_changed=_keep_in_value(node.get("config"),before.get("config"))
-        kept+=[dict(item,node=label) for item in found_kept];changed+=[dict(item,node=label) for item in found_changed]
+        number+=1
+        config,found_kept,found_changed=_keep_in_config(node.get("config"),old[partner[number]].get("config") if number in partner else None)
+        kept+=[dict(item,node=_node_label(node)) for item in found_kept];changed+=[dict(item,node=_node_label(node)) for item in found_changed]
         nodes.append(dict(node,config=config) if config is not node.get("config") else node)
+    for place in free:changed+=[dict(item,node=_node_label(old[place])) for _path,text in _texts(old[place].get("config")) for item in lost(text)]
     return dict(graph,nodes=nodes),kept,changed
-def _likeness(first,second):
-    if not isinstance(first,str) or not isinstance(second,str):return 0
-    return difflib.SequenceMatcher(None,first[:400],second[:400],autojunk=False).ratio()
-def _plain_value(value):
-    if isinstance(value,str):return _elements.plain(value)
-    if isinstance(value,dict):return _elements.plain(value["text"]) if isinstance(value.get("text"),str) else {name:_plain_value(item) for name,item in value.items()}
-    return value
-def _keep_in_value(value,before):
-    if isinstance(value,str) and isinstance(before,str):return keep_marks(before,value)
-    if isinstance(value,list) and isinstance(before,list):
-        out=[];kept=[];changed=[]
-        free=list(range(len(before)));partner={}
-        plain_before=[_plain_value(item) for item in before]
-        for number,item in enumerate(value):
-            hit=next((place for place in free if plain_before[place]==_plain_value(item)),None)
-            if hit is not None:
-                partner[number]=hit;free.remove(hit)
-        for number,item in enumerate(value):
-            if number in partner or not free:continue
-            best=max(free,key=lambda place:(_likeness(_plain_value(item),plain_before[place]),place==number)) if len(free)<=LIKE_MAX else number if number in free else None
-            if best is not None and (best==number or _likeness(_plain_value(item),plain_before[best])>=0.5):
-                partner[number]=best;free.remove(best)
-        for number,item in enumerate(value):
-            made,item_kept,item_changed=_keep_in_value(item,before[partner[number]]) if number in partner else (item,[],[])
-            out.append(made);kept+=item_kept;changed+=item_changed
-        return out,kept,changed
-    if isinstance(value,dict) and isinstance(before,dict):
-        out={};kept=[];changed=[]
-        for name,item in value.items():
-            made,item_kept,item_changed=_keep_in_value(item,before[name]) if name in before else (item,[],[])
-            out[name]=made;kept+=item_kept;changed+=item_changed
-        return out,kept,changed
-    return value,[],[]
+def _keep_in_config(config,before):
+    old=_texts(before);new=_texts(config)
+    shape=lambda path:tuple(part for part in path if not isinstance(part,int))
+    old_lengths=Counter(shape(path) for path,_found in old);new_lengths=Counter(shape(path) for path,_found in new)
+    partner,free=_pair(old,new,(
+        (lambda item:(shape(item[0]),_elements.plain(item[1])),lambda item:[(shape(item[0]),shown) for shown in _shown_both(item[1])]),
+        (lambda item:item[0],lambda item:(item[0],) if old_lengths[shape(item[0])]==new_lengths[shape(item[0])] else ()),
+    ))
+    kept=[];changed=[]
+    for number,(path,text) in enumerate(new):
+        made,found_kept,found_changed=keep_marks(old[partner[number]][1],text) if number in partner else (text,[],added(text))
+        kept+=found_kept;changed+=found_changed
+        if made!=text:config=_put(config,path,made)
+    for place in free:changed+=lost(old[place][1])
+    return config,kept,changed
+_CAPTION_RX=re.compile(r"<figcaption[^<>]*>((?:(?!</figcaption>).)*)</figcaption>",re.S)
+def _bare(markup):return html.unescape(re.sub(r"<[^<>]*>","",markup))
+def _figures(rich):
+    from Cores.Services import reports_service as _reports
+    rich=_text(rich);out=[];at=rich.find(_reports._COMMAND_FIGURE)
+    while at!=-1:
+        end=rich.find("</figure>",at)
+        if end==-1:break
+        found=[]
+        _reports.map_command_blocks(rich[at:end+9],lambda text:found.append(text) or text)
+        caption=_CAPTION_RX.search(rich[at:end])
+        out.append({"title":_bare(caption.group(1)) if caption else "","texts":tuple(found),"start":at,"end":end+9})
+        at=rich.find(_reports._COMMAND_FIGURE,end)
+    return out
 def keep_marks_in_report(content,stored_content):
     from Cores.Services import reports_service as _reports
-    old=[]
-    _reports.map_command_blocks(stored_content,lambda command:old.append(command) or command)
-    if not any(row["kind"] in ("ignored","forced") for command in old for row in _elements.parse(command)):return content,[],[]
     text=_reports._rich(content)
-    new=[]
-    _reports.map_command_blocks(text,lambda command:new.append(command) or command)
-    value,kept,changed=_keep_in_value(new,old)
-    queue=iter(value)
-    return _reports.map_command_blocks(text,lambda command:next(queue)),kept,changed
+    old=_figures(stored_content);new=_figures(text)
+    if not old and not new:return content,[],[]
+    shown=lambda figure:(figure["title"],tuple(_elements.plain(piece) for piece in figure["texts"]))
+    written=lambda figure:(figure["title"],figure["texts"])
+    partner,free=_pair(old,new,((written,lambda figure:(written(figure),)),(shown,lambda figure:(shown(figure),written(figure)))))
+    kept=[];changed=[];parts=[];last=0
+    for number,figure in enumerate(new):
+        title=_title(figure["title"])
+        if number not in partner:
+            changed+=[item for piece in figure["texts"] for item in added(piece,block=title)];continue
+        made=[keep_marks(before,piece) for before,piece in zip(old[partner[number]]["texts"],figure["texts"])]
+        kept+=[dict(item,block=title) for found in made for item in found[1]];changed+=[dict(item,block=title) for found in made for item in found[2]]
+        pieces=tuple(found[0] for found in made)
+        if pieces!=figure["texts"]:
+            queue=iter(pieces)
+            parts+=[text[last:figure["start"]],_reports.map_command_blocks(text[figure["start"]:figure["end"]],lambda _piece:next(queue))];last=figure["end"]
+    for place in free:changed+=[item for piece in old[place]["texts"] for item in lost(piece,block=_title(old[place]["title"]))]
+    return ("".join(parts)+text[last:]) if parts else text,kept,changed
 def with_marks(result,kept,changed):
     if not isinstance(result,dict):return result
     if kept:result=dict(result,marks_kept=kept[:LISTED_MAX],marks_kept_note="The operator marked these, so the marks stay although the text you sent did not have them. command_elements_save changes a mark.")
-    if changed:result=dict(result,marks_changed=changed[:LISTED_MAX])
+    if changed:result=dict(result,marks_changed=changed)
+    if len(kept)>LISTED_MAX:result=dict(result,marks_kept_total=len(kept))
     return result
 def code_program(command):
     return next((label for pattern,label in CODE_PROGRAMS if pattern.search(_text(command))),"")
