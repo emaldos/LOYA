@@ -9,6 +9,7 @@ from urllib.parse import unquote
 from Cores import common_db
 from Cores import db_driver as _db_driver
 from Cores import recycle_bin as _recycle_bin
+from Cores import elements as _elements
 from Cores import settings_lock as _settings_lock
 from Cores import target_profiles as _profiles
 from Cores.Services import attack_index as _attack
@@ -2363,7 +2364,7 @@ def _note_html_to_rich(content,note_id):
     from Cores.Services import notes_service as _notes
     def card(m):
         d=_notes._decode_cmd_data(m.group(1))
-        cmd=_s(d.get("command"))
+        cmd=_elements.plain(_s(d.get("command")))
         if not cmd:return ""
         title=_s(d.get("cmd_note_title"),200)
         return (f"<p><strong>{html.escape(title,quote=False)}</strong></p>" if title else "")+f"<pre>{html.escape(cmd,quote=False)}</pre>"
@@ -2406,5 +2407,5 @@ def note_findings(note_ids):
         except Exception:continue
     return out
 def _cmd_pre(_notes,m):
-    cmd=_s(_notes._decode_cmd_data(m.group(1)).get("command"))
+    cmd=_elements.plain(_s(_notes._decode_cmd_data(m.group(1)).get("command")))
     return f"<pre>{html.escape(cmd,quote=False)}</pre>" if cmd else ""
