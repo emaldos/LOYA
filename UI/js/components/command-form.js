@@ -53,7 +53,7 @@ counts.set(id,chip)
 return Array.from(counts.values())
 }
 function refusal(editor,range,result){
-const found=editor.explained.find((item)=>item.kind==="plain"&&item.reason&&item.start<range.end&&item.end>range.start)
+const found=editor.explained.find((item)=>item.kind==="plain"&&item.reason&&item.number>0&&item.start<range.end&&item.end>range.start)
 const name=result.refused[0].name
 return found?"{"+(name.length>40?name.slice(0,40)+"...":name)+"}: "+found.reason:result.refused[0].reason
 }
@@ -406,7 +406,7 @@ if(!options.current||!baseline)return Promise.resolve(true)
 return stored().then((now)=>{
 if(now===undefined||now&&signature(now)===signature(baseline))return true
 const text=now?"This command was changed somewhere else while you were editing it, for example by the AI.":"This command is no longer where it was when you opened it. It was changed or removed somewhere else."
-return appConfirm(text+" What should be kept?",{okLabel:"Save mine",extraLabel:now?"Load the other version":undefined,cancelLabel:"Keep editing"}).then((answer)=>{
+return appConfirm(text+" What should be kept?",{okLabel:"Save mine",extraLabel:now?"Load the other version":undefined,cancelLabel:"Keep editing",wide:true}).then((answer)=>{
 if(answer==="extra"&&now){baseline=now;loadValues(now)}
 return answer===true
 })
