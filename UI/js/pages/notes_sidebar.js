@@ -325,6 +325,7 @@ if(top+notesSb.lay.heights.row>list.scrollTop&&top<list.scrollTop+list.clientHei
 }
 }
 btn.classList.toggle("hidden",!show)
+list.parentElement.classList.toggle("has-jump",show)
 }
 function notesSbScrollToIndex(i,center){
 const list=notesSbList()
