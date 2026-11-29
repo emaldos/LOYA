@@ -181,6 +181,7 @@ Each command must be under a level 2 heading.
 Use Category, Sub Category, Tags, and Description metadata when available.
 When there are several commands on one subject, give them all the same Category and sort them with Sub Category.
 Put the command body inside one fenced code block.
+Write braces that are code as {!word} (jq '{!name}'): LOYA sends {word} and fills nothing. JSON and ${...} need nothing.
 Do not add explanations outside the format.
 
 ## 2. Exact Import Format

@@ -1,4 +1,5 @@
 import atexit,os,sys,tempfile,shutil,subprocess
+from pathlib import Path
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:sys.path.insert(0,ROOT)
 def hide_child_windows():
@@ -15,6 +16,33 @@ from Cores import common_db
 REAL_DATA_DIR=os.path.realpath(os.path.join(ROOT,"Data"))
 SESSION_DIR=tempfile.mkdtemp(prefix="loya_test_session_")
 atexit.register(shutil.rmtree,SESSION_DIR,True)
+POWERSHELL_HISTORY=os.path.join(SESSION_DIR,"powershell_history.txt")
+POWERSHELL_HISTORY_REPORT=os.path.join(SESSION_DIR,"powershell_history_report.txt")
+POWERSHELL_SETUP="try{Import-Module PSReadLine;Set-PSReadLineOption -HistorySaveStyle SaveNothing -HistorySavePath '"+POWERSHELL_HISTORY.replace("'","''")+"';$LoyaOption=Get-PSReadLineOption;[IO.File]::WriteAllText('"+POWERSHELL_HISTORY_REPORT.replace("'","''")+"',[string]$LoyaOption.HistorySaveStyle+'|'+$LoyaOption.HistorySavePath)}catch{Remove-Module PSReadLine -ErrorAction SilentlyContinue}"
+_POWERSHELL_ONE_SHOT=("-c","-f","-e","-enc","-ec","-noni","-noninteractive","/c","/f")
+def without_history(command):
+    if not isinstance(command,(list,tuple)) or not command:return command
+    name=os.path.basename(str(command[0])).lower()
+    if name not in ("powershell","powershell.exe","pwsh","pwsh.exe"):return command
+    for part in command[1:]:
+        option=str(part).lower()
+        if option in _POWERSHELL_ONE_SHOT or option.startswith(("-com","-fi","-enco")):return command
+    return list(command)+["-NoExit","-Command",POWERSHELL_SETUP]
+def keep_powershell_history_out():
+    if not getattr(subprocess.Popen.__init__,"_loya_no_history",False):
+        original=subprocess.Popen.__init__
+        def quiet_init(self,args,*arguments,**keywords):original(self,without_history(args),*arguments,**keywords)
+        quiet_init._loya_hidden=getattr(original,"_loya_hidden",False)
+        quiet_init._loya_no_history=True
+        subprocess.Popen.__init__=quiet_init
+    if os.name!="nt":return
+    from Cores.Services import conpty
+    if getattr(conpty.ConptySession._start,"_loya_no_history",False):return
+    start=conpty.ConptySession._start
+    def quiet_start(self,cmd,*arguments,**keywords):return start(self,without_history(cmd),*arguments,**keywords)
+    quiet_start._loya_no_history=True
+    conpty.ConptySession._start=quiet_start
+keep_powershell_history_out()
 def _session_folder(*parts):
     folder=os.path.join(SESSION_DIR,*parts)
     os.makedirs(folder,exist_ok=True)
@@ -22,6 +50,11 @@ def _session_folder(*parts):
 from Cores.Update import health_check as _app_health_check
 REAL_BACKUPS_DIR=common_db.backups_dir
 REAL_HEALTH_DATA_DIR=_app_health_check.data_dir
+def _outside_the_app(real,target):
+    def redirected():
+        path=real()
+        return target if os.path.normcase(os.path.realpath(path)).startswith(os.path.normcase(os.path.realpath(ROOT))+os.sep) else path
+    return redirected
 def isolate_process():
     from Cores.Update import health_check
     from Cores.Theme import tokens
@@ -30,6 +63,13 @@ def isolate_process():
     health_check.data_dir=lambda:common_db.data_dir()
     health_check.settings_path=lambda:os.path.join(common_db.data_dir(),"settings.json")
     tokens.SETTINGS_PATH=os.path.join(_session_folder("Data"),"settings.json")
+    common_db.logs_dir=lambda:_session_folder("Logs")
+    health_check.logs_dir=lambda:_session_folder("Logs")
+    from Cores.Update import update_helpers
+    update_folder=_session_folder("Update")
+    for name in ("CurrentVersion.info","CurentVersion.info"):shutil.copyfile(update_helpers.update_dir().joinpath(name),os.path.join(update_folder,name))
+    for name,target in (("version_info_path",Path(update_folder,"CurrentVersion.info")),("legacy_version_info_path",Path(update_folder,"CurentVersion.info")),("update_state_path",Path(update_folder,"state.json")),("update_log_path",Path(_session_folder("Logs"),"Update_log.log"))):
+        setattr(update_helpers,name,_outside_the_app(getattr(update_helpers,name),target))
     os.environ["HISTFILE"]=os.path.join(SESSION_DIR,"shell_history")
 isolate_process()
 class IsolatedData:

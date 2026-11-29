@@ -274,7 +274,7 @@ class RuleTextTests(PlacementCase):
     def test_permissions_did_not_widen(self):
         fresh={"notes_add":"allow","notes_read":"allow","notes_edit":"allow","notes_delete":"deny","commands_delete":"deny","targets_secrets":"deny","audit_read":"deny","terminal_run":"deny","chains_run":"deny","quickrun_edit":"ask"}
         self.assertEqual(fresh,{key:ai._DEFAULT_LEVELS[key] for key in fresh})
-        self.assertEqual(144+2+3,len({tool for tools in ai.PERMISSION_TOOL_MAP.values() for tool in tools}))
+        self.assertEqual(144+2+3+3,len({tool for tools in ai.PERMISSION_TOOL_MAP.values() for tool in tools}))
 class ToolRoundTests(PlacementCase):
     def test_the_in_app_ai_has_enough_rounds_for_a_set_of_notes_and_an_index(self):
         replies=[("notes_groups",{})]+[("notes_create",{"name":f"Part {number}","content":"<p>x</p>","category":"Topic","sub_category":f"Sub {number}"}) for number in range(1,9)]+[("notes_index_create",{"name":"Topic index","list_category":"Topic"})]
