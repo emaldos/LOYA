@@ -598,7 +598,6 @@ function notesEdRenderToolbar(){
 notesEdState.bars.forEach(notesEdRenderBar)
 notesEdRefresh()
 }
-// Tools that do not fit the editor's width are hidden here and listed first when the bar is expanded.
 function notesEdFit(bar){
 const tb=bar.el
 const more=tb.querySelector(".notes-ed-more-btn")
@@ -659,7 +658,6 @@ const cur=notesEdStyleOf(ctx).tag
 const row=(id,tag,cls)=>({cmd:id,cls,active:cur===tag})
 notesEdMenuOpen([row("style.p","p","notes-ed-st-p"),row("style.h1","h1","notes-ed-st-h1"),row("style.h2","h2","notes-ed-st-h2"),row("style.h3","h3","notes-ed-st-h3"),row("style.quote","blockquote","notes-ed-st-quote"),{cmd:"ins.code",label:"Code block",cls:"notes-ed-st-code",active:cur==="pre",opts:{convert:true}}],r.left,r.bottom+4,{ctx})
 }
-// ---------------------------------------------------------------- More: the toolbar expands in place, under its first row
 function notesEdMoreRemembered(bar){return !bar.host&&notesEdPrefs().editor_toolbar_more===true}
 function notesEdMoreButton(bar){
 const btn=bar.el.querySelector(".notes-ed-more-btn")
