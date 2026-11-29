@@ -141,6 +141,8 @@ eq("a selection without braces does not offer Element",labels(menuOf("plain text
 eq("a selection with two pairs says how many",labels(menuOf("{{a}} {{b}}",{start:0,end:11},{selection:true}))[0],"Element (2 in the selection)")
 let item=menuOf("x {a,b} y",{start:2,end:7},{selection:true})[0]
 check("not a name: shown disabled, with the shared reason",item.label==="Element"&&item.disabled===true&&item.note.includes(Elements.REASONS.not_name),item)
+item=menuOf("docker {{.Names}}",{start:8,end:16},{selection:true})[0]
+check("the reason is about the inner pair that was refused, not the braces around it",item.disabled===true&&item.note.includes(Elements.REASONS.not_name),item)
 eq("half a pair stands for the whole pair",labels(menuOf("x {{abc}} y",{start:3,end:6},{selection:true}))[0],"Element")
 item=menuOf("docker {{abc}}",{start:8,end:13},{pair:true})[0]
 check("right click on a plain pair: Element, with the reason why it is plain",item.label==="Element"&&!item.disabled&&item.note===Elements.REASONS.double,item)
