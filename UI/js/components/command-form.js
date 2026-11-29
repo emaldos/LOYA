@@ -5,9 +5,32 @@ const TYPES=["Linux Shell","PowerShell","CMD","SQL","Other"]
 const NOISE=["stealthy","normal","noisy","destructive"]
 const REQUIRED={cmd_note_title:"Give the command a title.",category:"Choose or type a category.",sub_category:"Choose or type a sub category.",command:"Write the command first."}
 const FIELDS={cmd_note_title:"Title",type:"Type",noise_level:"Noise",category:"Category",sub_category:"Sub",description:"Desc",tags:"Tags",command:"Command"}
-let current=null
+let current=null,held=null,watching=false
 const esc=(value)=>String(value===undefined||value===null?"":value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
 const locked=()=>{const overlay=document.getElementById("lockOverlay");return !!overlay&&!overlay.classList.contains("hidden")}
+function lockChanged(){
+if(locked()){if(current)current.lock();return}
+if(!held)return
+const kept=held
+held=null
+Promise.resolve(kept.run).then((stored)=>{
+if(stored===true)return
+open(kept.options,kept)
+showToast("The command you were writing is back as it was before the lock.")
+})
+}
+function watchLock(){
+const overlay=document.getElementById("lockOverlay")
+if(watching||!overlay||typeof MutationObserver==="undefined")return
+watching=true
+new MutationObserver(lockChanged).observe(overlay,{attributes:true,attributeFilter:["class"]})
+}
+function leave(){return current?current.close(true):Promise.resolve(true)}
+function beforePage(key){
+if(!current)return null
+const page=document.querySelector(".page.active")
+return page&&page.dataset.page===key?null:leave()
+}
 function typeChoice(value){
 const known=TYPES.find((type)=>type.toLowerCase()===String(value||"").toLowerCase())
 if(!value)return {type:TYPES[0],other:""}
@@ -202,9 +225,10 @@ ${options.align?`<details class="cmdform-more" id="cmdFormMore"><summary>Advance
 </div>
 <div class="cmdform-foot"><p class="cmdform-hint"><kbd>Ctrl+Enter</kbd> ${esc(options.saveLabel||"Save")} <span class="cmdform-hint-more"><kbd>Right click</kbd> on <span class="cmd-card-el cmd-card-el-element">{ }</span> for its menu</span></p><p class="cmdform-error cmdform-error-foot" id="cmdFormErrorAll" role="alert"></p><button type="button" class="cmdform-cancel" id="cmdFormCancel">Cancel</button><button type="button" class="cmdform-save" id="cmdFormSave">${esc(options.saveLabel||"Save")}</button></div>`
 }
-function open(options){
-if(current)current.destroy()
-const values=Object.assign({cmd_note_title:"",command_type:"",noise_level:"normal",category:"",sub_category:"",description:"",tags:"",command:"",align:""},options.values||{})
+function open(options,resumed){
+if(current)return leave().then((free)=>free?open(options,resumed):null)
+watchLock()
+const values=Object.assign({cmd_note_title:"",command_type:"",noise_level:"normal",category:"",sub_category:"",description:"",tags:"",command:"",align:""},options.values||{},resumed?resumed.values:{})
 const before=document.activeElement
 const backdrop=document.createElement("div")
 backdrop.id="cmdForm"
@@ -218,7 +242,7 @@ box.innerHTML=markup(options)
 backdrop.appendChild(box)
 const part=(id)=>box.querySelector("#"+id)
 const fieldInput=(name)=>part("cmdForm"+FIELDS[name])
-let live=null,saving=false,closed=false,elementRows=null,history={tags:[]},chipFrame=0,startSignature="",guarding=false,baseline=null,fullOpen=false
+let live=null,saving=false,saveRun=null,busy=null,closed=false,elementRows=null,history={tags:[]},chipFrame=0,startSignature="",guarding=false,baseline=null,fullOpen=false
 let editor=null
 editor=LoyaCommandEditor.create(part("cmdFormEditor"),{id:"cmdFormCommand",label:"Command",placeholder:"nmap -sV {IPv4}    type { for an element",value:values.command,onChange:()=>changed(),onMenu:(hit)=>openMenu(hit)})
 editor.input.setAttribute("aria-describedby","cmdFormErrorCommand")
@@ -380,6 +404,7 @@ editor.insert(editor.input.selectionStart,editor.input.selectionEnd,raw.replace(
 }).catch(()=>showToast("Use Ctrl+V to paste here","error"))
 }
 function openMenu(hit){
+if(saving)return
 const inNote=typeof notesEditorOpen==="function"&&notesEditorOpen()
 menuOpen(menuModel(hit,editor,{live,setValue,find:findInTargets,findBlocked:inNote?"Close the note first":"",paste:pasteText}),hit.x,hit.y,editor.input,hit.keyboard)
 }
@@ -399,21 +424,42 @@ const data=read()
 const errors=check(data,options)
 showErrors(errors,"")
 if(Object.keys(errors).length)return Promise.resolve(false)
-saving=true
-part("cmdFormSave").disabled=true
-return conflict().then((go)=>go?options.onSave(data):false).then((result)=>{
-saving=false
-if(result===false){part("cmdFormSave").disabled=false;return false}
+const gone=options.gone?options.gone():""
+if(gone){showErrors({},gone);return Promise.resolve(false)}
+setBusy(true)
+saveRun=conflict().then((go)=>go&&!closed?options.onSave(data):false).then((result)=>{
+setBusy(false)
+if(result===false)return false
 destroy(true)
 return true
 }).catch((err)=>{
-saving=false
-part("cmdFormSave").disabled=false
+setBusy(false)
 const message=err&&err.message?err.message:"Save failed"
 const name=fieldOfError(message)
-showErrors(name?{[name]:message}:{},name?"":message)
+if(!closed)showErrors(name?{[name]:message}:{},name?"":message)
 return false
 })
+return saveRun
+}
+function setBusy(on){
+saving=on
+if(closed)return
+editor.input.readOnly=on
+box.setAttribute("aria-busy",on?"true":"false")
+part("cmdFormSave").textContent=on?"Saving...":options.saveLabel||"Save"
+if(on){
+menuClose()
+suggestClose()
+if(typeof uiSelectClose==="function")uiSelectClose()
+const active=document.activeElement
+busy={active,controls:Array.from(box.querySelectorAll("button,input,select")).filter((control)=>!control.disabled)}
+busy.controls.forEach((control)=>{control.disabled=true})
+return
+}
+saveRun=null
+busy.controls.forEach((control)=>{control.disabled=false})
+if(box.contains(busy.active)&&!box.contains(document.activeElement))busy.active.focus({preventScroll:true})
+busy=null
 }
 function stored(){return options.current?Promise.resolve().then(options.current).catch(()=>undefined):Promise.resolve(undefined)}
 function conflict(){
@@ -440,19 +486,25 @@ showCount()
 startSignature=signature(read())
 editor.focus()
 }
-function requestClose(){
+function requestClose(leaving){
 if(closed)return Promise.resolve(true)
+if(saving)return saveRun.then(()=>closed||requestClose(leaving))
 if(guarding)return Promise.resolve(false)
 if(!dirty()){destroy(false);return Promise.resolve(true)}
 guarding=true
-return appConfirm("You have unsaved changes to this command.",{okLabel:options.saveLabel||"Save",extraLabel:"Discard",cancelLabel:"Keep editing"}).then((answer)=>{
+return appConfirm("You have unsaved changes to this command.",{okLabel:options.saveLabel||"Save",extraLabel:"Discard",cancelLabel:leaving===true?"Stay":"Keep editing"}).then((answer)=>{
 guarding=false
+if(closed){if(answer==="extra"&&held&&held.box===box)held=null;return false}
 if(answer==="extra"){destroy(false);return true}
 if(answer===true)return save()
 return false
 })
 }
-function destroy(saved){
+function lock(){
+if(dirty()||saving)held={options,values:read(),signature:startSignature,baseline,run:saveRun,box}
+destroy(false,true)
+}
+function destroy(saved,quiet){
 if(closed)return
 closed=true
 current=null
@@ -461,6 +513,7 @@ menuClose()
 suggestClose()
 window.removeEventListener("keydown",onKey,true)
 backdrop.remove()
+if(quiet)return
 if(options.onClose)options.onClose(!!saved)
 else if(before&&typeof before.focus==="function"&&document.contains(before))before.focus({preventScroll:true})
 }
@@ -474,7 +527,7 @@ if(event.key==="Escape"&&!event.isComposing){
 if(document.getElementById("uiSelectPopover"))return
 event.preventDefault()
 event.stopPropagation()
-if(suggestClose())return
+if(saving||suggestClose())return
 if(!part("cmdFormValue").classList.contains("hidden")){part("cmdFormValueCancel").click();return}
 if(elementsOpen()){elementsToggle(false);editor.focus();return}
 requestClose()
@@ -549,9 +602,9 @@ drawFound()
 if(fullOpen)part("cmdFormRuns").scrollIntoView({block:"nearest"})
 })
 part("cmdFormSave").addEventListener("click",save)
-part("cmdFormCancel").addEventListener("click",requestClose)
-part("cmdFormX").addEventListener("click",requestClose)
-backdrop.addEventListener("mousedown",(event)=>{if(event.target===backdrop)requestClose()})
+part("cmdFormCancel").addEventListener("click",()=>requestClose())
+part("cmdFormX").addEventListener("click",()=>requestClose())
+backdrop.addEventListener("mousedown",(event)=>{if(event.target===backdrop&&!saving)requestClose()})
 backdrop.addEventListener("keydown",(event)=>{if(!((event.ctrlKey||event.metaKey)&&/^[=+\-0k]$/i.test(event.key)))event.stopPropagation()})
 window.addEventListener("keydown",onKey,true)
 if(typeof cmdsWireCommandSuggest==="function")cmdsWireCommandSuggest(editor.input,rows,()=>{},(start,end,text,caret)=>editor.insert(start,end,text,caret))
@@ -560,8 +613,9 @@ if(typeof cmdsWireTagSuggest==="function")cmdsWireTagSuggest(fieldInput("tags"),
 showAlign()
 syncOther()
 showCount()
-startSignature=signature(read())
-if(options.current)stored().then((now)=>{baseline=now||null})
+startSignature=resumed?resumed.signature:signature(read())
+if(resumed&&resumed.baseline)baseline=resumed.baseline
+else if(options.current)stored().then((now)=>{baseline=now||null})
 if(align&&part("cmdFormMore"))part("cmdFormMore").open=true
 bridgeCall("commands.history").catch(()=>null).then((found)=>{
 if(!found||closed)return
@@ -580,9 +634,10 @@ editor.root.addEventListener("mouseup",()=>{const now=editor.root.offsetHeight;i
 drawFound()
 loadLive()
 ;(options.focus==="command"||fieldInput("cmd_note_title").value.trim()?editor.input:fieldInput("cmd_note_title")).focus({preventScroll:true})
-current={close:requestClose,destroy:()=>destroy(false),editor,save,dirty,read}
+current={close:requestClose,lock,destroy:()=>destroy(false),editor,save,dirty,read}
+if(resumed&&options.gone&&options.gone())showErrors({},options.gone())
 return current
 }
-return {open,isOpen:()=>!!current,get current(){return current},check,typeChoice,signature,fieldOfError,tagCounter,chipModel,menuModel,TYPES,NOISE}
+return {open,leave,beforePage,isOpen:()=>!!current,get current(){return current},check,typeChoice,signature,fieldOfError,tagCounter,chipModel,menuModel,TYPES,NOISE}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=LoyaCommandForm

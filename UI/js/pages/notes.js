@@ -552,7 +552,9 @@ notesSetViewerMode("empty")
 notesRenderTabStrip()
 notesRenderGroups()
 }
+function notesFormOpen(){return typeof LoyaCommandForm!=="undefined"&&LoyaCommandForm.isOpen()}
 function notesOpen(id){
+if(notesFormOpen()){LoyaCommandForm.leave().then((free)=>{if(free)notesOpen(id)});return}
 if(notesEditorOpen()&&notesState.dirty){notesConfirmLeaveEditor().then((r)=>{if(r===true){notesCancelEdit();notesOpenNow(id)}else if(r==="saved")notesOpenNow(id)});return}
 notesOpenNow(id)
 }
@@ -1425,6 +1427,8 @@ const host=notesHost,existing=editCid?notesState.cmdCards[editCid]:null
 const range=notesState.savedRange?notesState.savedRange.cloneRange():null
 const noteName=host&&host.title?host.title():document.getElementById("notesEditorName").value.trim()
 const prefs=notesState.prefs||{}
+const run=notesState.editRun,inReport=!!host&&!host.native
+const gone=()=>inReport?notesHosts.includes(host)&&host.body.isConnected?"":"The report field of this command is not open any more. Nothing was saved. Copy the command before you close this.":notesSameEdit(run)?"":"The note of this command is not open any more. Nothing was saved. Copy the command before you close this."
 LoyaCommandForm.open({
 title:existing?"Edit command block":"New command block",
 subtitle:preset?"Takes the place of the selection. The command is added to Commands when the note is saved.":host&&!host.native?"In this report field":noteName?"In the note "+noteName:"In this note",
@@ -1434,15 +1438,18 @@ tagMax:NotesEd.CMD_TAGS_MAX,
 tagsBefore:existing?existing.tags:"",
 focus:existing||preset?"command":"",
 values:Object.assign({cmd_note_title:existing?"":noteName},existing||{},preset||{}),
-current:existing&&(!host||host.native)&&notesState.editId?()=>bridgeCall("notes.edit_content",[notesState.editId]).then((data)=>data.commands.find((item)=>item.cid===editCid)||null):null,
+gone,
+current:existing&&!inReport&&notesState.editId?()=>bridgeCall("notes.edit_content",[notesState.editId]).then((data)=>data.commands.find((item)=>item.cid===editCid)||null):null,
 height:{value:prefs.cmd_box_command_height,store:(px)=>bridgeCall("notes.set_editor_pref",["cmd_box_command_height",px]).then((p)=>{notesState.prefs=p}).catch(()=>{})},
 onSave:(data)=>{
+if(gone())throw new Error(gone())
 notesHostActivate(host)
 if(existing){
 const card=Object.assign({},existing,data)
-notesState.cmdCards[editCid]=card
 const shown=Array.from(notesEditorBody().querySelectorAll(".cmd-card-embed")).find((el)=>el.dataset.cid===editCid)
-if(shown)shown.replaceWith(notesRenderCmdCardEmbed(editCid,card))
+if(!shown)throw new Error("This command block is not in the text any more. Nothing was saved. Copy the command before you close this.")
+notesState.cmdCards[editCid]=card
+shown.replaceWith(notesRenderCmdCardEmbed(editCid,card))
 notesMarkDirty()
 return true
 }
@@ -1453,6 +1460,7 @@ notesInsertNodeAtCursor(notesRenderCmdCardEmbed(cid,data))
 return true
 },
 onClose:(saved)=>{
+if(gone())return
 notesHostActivate(host)
 notesEditorBody().focus({preventScroll:true})
 if(!saved&&range){notesState.savedRange=range;notesRestoreRange()}
@@ -2116,6 +2124,7 @@ const ask=notesState.openAsk,run=notesState.editRun
 return ()=>notesState.openAsk===ask&&notesState.editRun===run&&!(notesEditorOpen()&&notesState.dirty)
 }
 function notesFreeEditor(then){
+if(notesFormOpen()){LoyaCommandForm.leave().then((free)=>{if(free)notesFreeEditor(then)});return}
 if(!notesEditorOpen()||!notesState.dirty){then();return}
 notesConfirmLeaveEditor().then((r)=>{
 if(r===true){notesCancelEdit();then()}
@@ -2416,6 +2425,7 @@ return !!ed&&!ed.classList.contains("hidden")
 }
 // N10: the original asked Save / Discard / Cancel before closing a changed note (Note.py _confirm_save_if_dirty). Resolves true when the editor may close.
 function notesConfirmLeaveEditor(){
+if(notesFormOpen())return LoyaCommandForm.leave().then((free)=>free?notesConfirmLeaveEditor():false)
 if(!notesEditorOpen()||!notesState.dirty)return Promise.resolve(true)
 return appConfirm("This note has unsaved changes.",{okLabel:"Save",extraLabel:"Discard",cancelLabel:"Cancel"}).then((r)=>{
 if(r==="extra")return true
