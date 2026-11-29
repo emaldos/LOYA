@@ -88,7 +88,7 @@ function aiChainNodeDetail(node){
 const cfg=aiChainIsObj(node.config)?node.config:{}
 const type=node.type
 if(type==="command"){
-const list=(Array.isArray(cfg.commands)?cfg.commands:(typeof cfg.commands==="string"?[cfg.commands]:[])).map((c)=>aiChainText(aiChainIsObj(c)?c.text:c,160)).filter(Boolean)
+const list=(Array.isArray(cfg.commands)?cfg.commands:(typeof cfg.commands==="string"?[cfg.commands]:[])).map((c)=>aiChainText(LoyaElements.plain(aiChainIsObj(c)?c.text:c),160)).filter(Boolean)
 if(!list.length)return "(no command)"
 return list[0]+(list.length>1?"  (+"+(list.length-1)+" more"+(cfg.mode==="parallel"?", in parallel":"")+")":"")
 }

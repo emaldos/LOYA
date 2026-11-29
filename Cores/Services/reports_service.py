@@ -332,6 +332,36 @@ def _rich(text):
     return _sanitize(t,img_resolver=_data_image_resolver if "data:image/" in t.lower() else None)
 _TAG_STRIP_RX=re.compile(r"<[^>]+>")
 def _plain(rich):return html.unescape(_TAG_STRIP_RX.sub(" ",rich or "")).strip()
+_COMMAND_FIGURE='<figure class="rpt-cmd"'
+def map_command_blocks(rich,change):
+    """The command of every command block goes through change(text); everything else stays as it is."""
+    rich=rich if isinstance(rich,str) else ""
+    out=[];last=0;at=rich.find(_COMMAND_FIGURE)
+    while at!=-1:
+        end=rich.find("</figure>",at)
+        if end==-1:break
+        opened=rich.find("<pre",at,end)
+        start=rich.find(">",opened,end)+1 if opened!=-1 else 0
+        stop=rich.find("</pre>",start,end) if start else -1
+        if stop!=-1:
+            pieces=re.split(r"(<[^<>]*>)",rich[start:stop])
+            out.append(rich[last:start]+"".join(piece if piece.startswith("<") else html.escape(change(html.unescape(piece)),quote=False) for piece in pieces))
+            last=stop
+        at=rich.find(_COMMAND_FIGURE,end)
+    return "".join(out)+rich[last:] if out else rich
+def shown_rich(rich):return map_command_blocks(rich,_elements.plain)
+def _described(rich):
+    def words(text):
+        out=[];last=0
+        for span in _elements.parse(text):
+            if span["kind"]=="element":continue
+            out.append(text[last:span["start"]]+"{"+span["key"]+"}"+(" (not an element)" if span["kind"]=="ignored" else " (element)"))
+            last=span["end"]
+        return "".join(out)+text[last:]
+    return map_command_blocks(rich,words)
+def _compare_rich(before,after):
+    left=_plain(shown_rich(before));right=_plain(shown_rich(after))
+    return (left,right) if left!=right or _plain(before)==_plain(after) else (_plain(_described(before)),_plain(_described(after)))
 def _rich_empty(rich):return not _plain(rich) and "<img" not in (rich or "") and "<hr>" not in (rich or "")
 # ---- assets (images only, stored as BLOBs)
 def _b64_bytes(data_b64):
@@ -1659,7 +1689,7 @@ def _compare_text(v):
     return "" if v is None else str(v)
 def _compare_value(field,kind,item,target_names):
     v=item.get(field)
-    if kind=="rich":return _plain(v if isinstance(v,str) else "")
+    if kind=="rich":return _plain(shown_rich(v))
     if field=="cvss_score":return "" if v is None or v=="" else f"{float(v):.1f}" if isinstance(v,(int,float)) and not isinstance(v,bool) else _s(v)
     if kind!="list":return _compare_text(v)
     rows=[]
@@ -1693,6 +1723,7 @@ def _compare_finding_fields(a,b,left_names,right_names):
     for field,label,kind in _COMPARE_FINDING_FIELDS:
         before=_compare_value(field,kind,a,left_names) if a is not None else ""
         after=_compare_value(field,kind,b,right_names) if b is not None else ""
+        if kind=="rich" and a is not None and b is not None:before,after=_compare_rich(_s(a.get(field)),_s(b.get(field)))
         if before!=after:rows.append({"field":field,"label":label,"before":before,"after":after,"diff":word_diff(before,after) if kind in ("rich","text","list") else []})
     return rows
 def version_compare(report_id,left,right):
@@ -1713,15 +1744,15 @@ def version_compare(report_id,left,right):
     pairs,removed,added=_compare_match(left_sections,right_sections)
     for i,j in sorted(pairs,key=lambda p:p[1]):
         a=left_sections[i];b=right_sections[j]
-        before=_plain(_s(a.get("content")));after=_plain(_s(b.get("content")))
+        before,after=_compare_rich(_s(a.get("content")),_s(b.get("content")))
         changes=[name for name,x,y in (("title",_s(a.get("title")),_s(b.get("title"))),("content",before,after),("hidden",bool(a.get("hidden")),bool(b.get("hidden")))) if x!=y]
         sections.append({"state":"changed" if changes else "unchanged","uid":_s(b.get("uid")),"title":_s(b.get("title")),"before_title":_s(a.get("title")),"changes":changes,"hidden":[bool(a.get("hidden")),bool(b.get("hidden"))],"diff":word_diff(before,after) if "content" in changes else []})
     for j in added:
         b=right_sections[j]
-        sections.append({"state":"added","uid":_s(b.get("uid")),"title":_s(b.get("title")),"before_title":"","changes":[],"hidden":[False,bool(b.get("hidden"))],"diff":word_diff("",_plain(_s(b.get("content"))))})
+        sections.append({"state":"added","uid":_s(b.get("uid")),"title":_s(b.get("title")),"before_title":"","changes":[],"hidden":[False,bool(b.get("hidden"))],"diff":word_diff("",_plain(shown_rich(_s(b.get("content")))))})
     for i in removed:
         a=left_sections[i]
-        sections.append({"state":"removed","uid":_s(a.get("uid")),"title":_s(a.get("title")),"before_title":_s(a.get("title")),"changes":[],"hidden":[bool(a.get("hidden")),False],"diff":word_diff(_plain(_s(a.get("content"))),"")})
+        sections.append({"state":"removed","uid":_s(a.get("uid")),"title":_s(a.get("title")),"before_title":_s(a.get("title")),"changes":[],"hidden":[bool(a.get("hidden")),False],"diff":word_diff(_plain(shown_rich(_s(a.get("content")))),"")})
     left_names={_s(t.get("uid")):_s(t.get("name")) for t in _compare_list(left_snap,"targets")}
     right_names={_s(t.get("uid")):_s(t.get("name")) for t in _compare_list(right_snap,"targets")}
     findings=[]
