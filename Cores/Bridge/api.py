@@ -951,7 +951,7 @@ class MiniWindowAPI(BridgeModule):
         size=size or (geo[2:] if geo else None)
         self._size=(int(size[0]),int(size[1])) if size else None
         self._collapsed=False
-        self._allow_close=False;self._quitting=False;self._last_activity=0.0
+        self._allow_close=False;self._quitting=False;self._card_offered=False;self._last_activity=0.0
         window.events.moved+=self._on_moved
         window.events.resized+=self._on_resized
         window.events.closing+=self._on_closing
@@ -979,8 +979,9 @@ class MiniWindowAPI(BridgeModule):
         _windows.pop("mini",None)
     def _quit_from_wm(self,grace=3.0):
         # The page saves Quick Space and calls close(True); if it cannot (hung page), quit anyway after a grace period.
+        self._card_offered=False
         def fallback():
-            if _windows.get("mini") is self._window:self.close(True)
+            if not self._card_offered and _windows.get("mini") is self._window:self.close(True)
         t=threading.Timer(grace,fallback);t.daemon=True;t.start()
         try:self._window.run_js("miniCloseApp();0")
         except Exception:pass
@@ -1001,6 +1002,7 @@ class MiniWindowAPI(BridgeModule):
         return True
     def close(self,quit_app=True):
         # ORIG MiniWindow.closeEvent saved and quit: with main hidden a bare destroy left an invisible process behind.
+        if quit_app and self._offer_task_card():return False
         self._allow_close=True
         self._save_geometry(live=True)
         _windows.pop("mini",None)
@@ -1061,6 +1063,23 @@ class MiniWindowAPI(BridgeModule):
         except Exception:pass
         _quick_svc._save_mini_settings({"always_on_top":on_top})
         return on_top
+    def _run_in_main(self,script):
+        main=_windows.get("main")
+        if main is None:return False
+        try:
+            if hasattr(main,"run_js"):main.run_js(script)
+            else:main.evaluate_js(script)
+        except Exception:return False
+        return True
+    def _show_main(self):
+        return self.restore() if _windows.get("main") is not None else False
+    def _offer_task_card(self):
+        if _windows.get("main") is None or _CLOSE_STATE["approved"] or _common_db.is_locked():return False
+        if not _running_tasks_safe():return False
+        self._card_offered=True
+        self._quitting=False
+        self.restore()
+        return self._run_in_main("typeof runningTasksOpen==='function'&&runningTasksOpen();0")
     def restore(self):
         self._save_geometry(live=True)
         main=_windows.get("main")
@@ -1096,6 +1115,7 @@ class MiniApi:
         self.commands=CommandsAPI()
         self.search=SearchAPI()
         self.security=SecurityAPI()
+        self.miniTerminal=MiniTerminalAPI(self.window)
         _guard_while_locked(self)
     def settings(self):
         return _quick_svc._get_mini_settings()
@@ -2147,6 +2167,7 @@ from Cores.Bridge.chain_history_api import ChainHistoryAPI
 from Cores.Bridge.loot_api import LootAPI
 from Cores.Bridge.archive_api import ArchiveAPI
 from Cores.Bridge.ai_futures_api import AiFuturesAPI
+from Cores.Bridge.mini_terminal_api import MiniTerminalAPI
 class Api:
     def __init__(self):
         self.window=WindowAPI()

@@ -6,7 +6,9 @@
 <link rel="stylesheet" href="../css/theme.css">
 <link rel="stylesheet" href="../css/base.css">
 <link rel="stylesheet" href="../css/components.css">
+<link rel="stylesheet" href="../css/terminal.css">
 <link rel="stylesheet" href="../css/windows/mini.css">
+<link rel="stylesheet" href="../css/windows/mini-terminal.css">
 <link rel="stylesheet" href="../css/glass.css">
 <script src="../js/appearance-boot.js"></script>
 </head>
@@ -18,6 +20,7 @@
 <button type="button" class="mini-tab active" data-tab="commands" title="Commands">Commands</button>
 <button type="button" class="mini-tab" data-tab="targets" title="Targets">Targets</button>
 <button type="button" class="mini-tab" data-tab="quick" title="Quick Space">Quick Space</button>
+<button type="button" class="mini-tab" data-tab="terminal" title="Terminal">Terminal</button>
 </div>
 <span class="mini-collapsed-label" id="miniCollapsedLabel">LOYA NG Mini</span>
 <div class="mini-controls">
@@ -61,6 +64,23 @@
 <button type="button" class="mini-tb-btn" id="miniQuickSaveBtn" title="Save (Ctrl+S)"><i class="icon icon-save"></i></button>
 </div>
 </div>
+<div class="mini-page" data-page="terminal">
+<div class="mini-toolbar mini-term-bar">
+<select id="miniTermSession" class="mini-input mini-term-select" title="Session" aria-label="Session"></select>
+<select id="miniTermShell" class="mini-input mini-term-select" title="Shell for a new session" aria-label="Shell for a new session"></select>
+<button type="button" class="mini-fav-btn" id="miniTermNewBtn" title="New session" aria-label="New session"><i class="icon icon-add"></i></button>
+<button type="button" class="mini-fav-btn" id="miniTermStopBtn" title="Stop the running command" aria-label="Stop the running command"><i class="icon icon-stop"></i></button>
+<button type="button" class="mini-fav-btn" id="miniTermClearBtn" title="Clear the output (Ctrl+L)" aria-label="Clear the output"><i class="icon icon-trash"></i></button>
+<button type="button" class="mini-fav-btn" id="miniTermOpenBtn" title="Open in the main window" aria-label="Open in the main window"><i class="icon icon-fullscreen"></i></button>
+</div>
+<div class="mini-term-notice hidden" id="miniTermNotice"><span>A full screen program is running in this session.</span><button type="button" class="mini-lock-btn" id="miniTermNoticeBtn">Open in the main window</button></div>
+<div class="terminal-output mini-term-output" id="miniTermOutput" tabindex="0" role="log" aria-label="Terminal output"></div>
+<div class="mini-term-input-row">
+<textarea class="mini-input mini-term-input" id="miniTermInput" rows="1" spellcheck="false" autocomplete="off" placeholder="Type a command..." aria-label="Command"></textarea>
+<button type="button" class="mini-fav-btn" id="miniTermRunBtn" title="Run (Enter)" aria-label="Run"><i class="icon icon-play"></i></button>
+</div>
+<div class="mini-status-bar"><span class="mini-status-dot" id="miniTermDot"></span><span id="miniTermState">No session</span><span class="mini-status-target" id="miniTermCwd"></span></div>
+</div>
 </div>
 <div class="mini-lock-overlay hidden" id="miniLockOverlay">
 <div class="mini-lock-title">LOYA NG is locked</div>
@@ -75,7 +95,10 @@
 <script src="../js/components/theme.js"></script>
 <script src="../js/components/toast.js"></script>
 <script src="../js/components/context-menu.js"></script>
+<script src="../js/components/confirm-dialog.js"></script>
+<script src="../js/components/terminal.js"></script>
 <script src="../js/pages/notes_pro_core.js"></script>
+<script src="../js/windows/mini-terminal.js"></script>
 <script src="../js/windows/mini.js"></script>
 </body>
 </html>

@@ -250,6 +250,7 @@ class TerminalSession:
         self._closed=False
         self._master_fd=None
         self._tail=bytearray()
+        self._total_bytes=0
         self._pty=None
         self.backend="pipe"
         self.elevated=False
@@ -370,10 +371,22 @@ class TerminalSession:
             self._buf.extend(chunk)
             if len(self._buf)>_MAX_SESSION_BUFFER:del self._buf[:len(self._buf)-_MAX_SESSION_BUFFER]
             self._tail.extend(chunk)
+            self._total_bytes=getattr(self,"_total_bytes",0)+len(chunk)
             if len(self._tail)>_SESSION_TAIL_BYTES:del self._tail[:len(self._tail)-_SESSION_TAIL_BYTES]
     def peek(self):
         with self._buf_lock:
             return bytes(self._tail).decode("utf-8",errors="replace")
+    def read_since(self,cursor):
+        with self._buf_lock:
+            tail=bytes(self._tail)
+            total=self._total_bytes
+        start=total-len(tail)
+        reset=not start<=cursor<=total
+        data=tail if reset else tail[cursor-start:]
+        if reset and start>0:data=data[data.find(b"\n")+1:]
+        decoder=codecs.getincrementaldecoder("utf-8")("replace")
+        text=decoder.decode(data)
+        return {"text":text,"cursor":total-len(decoder.getstate()[0]),"reset":reset}
     def _read_loop(self):
         try:
             if self._pty is not None:
@@ -731,6 +744,19 @@ def set_session_raw(session_id,on):
     if callable(setter):setter(on)
     else:setattr(sess,"raw",bool(on))
     return {"raw":bool(getattr(sess,"raw",False)),"backend":session_backend(sess)}
+def shared_sessions():
+    with _lock:items=list(_sessions.values())
+    return [{"session_id":s.id,"shell_id":s.shell_id,"label":getattr(s,"label","") or "","backend":session_backend(s),"raw":bool(getattr(s,"raw",False)),"cols":int(getattr(s,"cols",0) or 0)} for s in items if isinstance(s,TerminalSession) and not s.elevated and s.alive()]
+def shared_session(session_id):
+    sess=_sessions.get(session_id)
+    if not isinstance(sess,TerminalSession) or sess.elevated:raise ValueError("Unknown terminal session.")
+    return sess
+def end_session(session_id):
+    sess=shared_session(session_id)
+    for job in list_jobs(session_id):
+        if job["state"] in ("running","pending"):mark_job(job["job_key"],"killed")
+    if _IS_WINDOWS and sess.alive() and sess._pty is None:kill_job_tree(sess.proc.pid)
+    return close_session(session_id)
 def peek_output(session_id):
     session=_sessions.get(session_id)
     if session is None:return None
