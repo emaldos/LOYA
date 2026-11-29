@@ -1,14 +1,16 @@
 const LoyaCommandText=(function(){
 const elements=()=>typeof LoyaElements!=="undefined"?LoyaElements:require("./elements.js")
-const NAME=/\{[A-Za-z_][A-Za-z0-9_ /]{0,63}\}/y
 const SECRET=/pass|pwd|secret|token|hash|ntlm|key|cred|cookie|session|private|otp|pin|bearer/i
 const MASK="••••••"
 const asText=(value)=>value===undefined||value===null?"":String(value)
 const isSecret=(key)=>SECRET.test(String(key||""))
 function isPair(text,at){
-NAME.lastIndex=at
-const match=NAME.exec(text)
-return !!match&&!match[0].endsWith(" }")&&!(at>0&&text[at-1]==="$")
+if(text[at]!=="{")return false
+const close=text.indexOf("}",at)
+if(close<0||close-at>80)return false
+const before=at>0?text[at-1]:""
+const span=elements().parse(before+"{!"+text.slice(at+1,close+1)).find((item)=>item.start===before.length)
+return !!span&&span.kind==="ignored"&&span.end===before.length+close-at+2
 }
 function split(stored){
 const source=asText(stored),marks=[]
