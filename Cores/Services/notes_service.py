@@ -1062,7 +1062,7 @@ def _cmd_box_command_height():
     s=_read_settings()
     n=s.get("note",{}) if isinstance(s,dict) and isinstance(s.get("note",{}),dict) else {}
     return _cmd_box_height_clamp(n.get("cmd_box_command_height",_CMD_BOX_CMD_DEFAULT_H))
-_NOTE_BOOL_PREFS=("editor_maximized","editor_outline","suggest_title","suggest_tags","auto_pairs_off","editor_bubble_off")
+_NOTE_BOOL_PREFS=("editor_maximized","editor_outline","suggest_title","suggest_tags","auto_pairs_off","editor_bubble_off","editor_toolbar_more")
 _TOOLBAR_ID_RX=re.compile(r"^[a-z][a-zA-Z0-9.]{0,39}$")
 def _toolbar_main(v):
     """The pinned main-bar tools of the note editor: a list of command ids, or None for the default bar. The UI drops ids it does not know."""
