@@ -1801,6 +1801,8 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.session_cwd(session_id)
     def rename(self,session_id,label):
         return _terminal_svc.set_session_label(session_id,label)
+    def session_name(self,session_id,hint=""):
+        return _terminal_svc.session_name(session_id,hint)
     def sessions_state(self):
         return _terminal_svc.sessions_state()
     def saved_save(self,entry):
