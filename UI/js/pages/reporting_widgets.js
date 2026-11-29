@@ -1631,7 +1631,7 @@ return api
 function render(container,html){
 container.classList.add("rpt-rich-view","note-body")
 const tpl=document.createElement("template")
-tpl.innerHTML=RC.sanitizeHtml(html||"")
+tpl.innerHTML=RC.shownHtml(RC.sanitizeHtml(html||""))
 tpl.content.querySelectorAll("img").forEach((img)=>{
 const m=/^rptasset:(.+)$/.exec(img.getAttribute("src")||"")
 img.removeAttribute("src")
