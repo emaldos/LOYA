@@ -38,6 +38,23 @@ def keep_for_node(chain_id,node_id,config):
     if node is None:return config,[],[]
     graph,kept,changed=_ai_elements.keep_marks_in_graph({"nodes":[{"id":node_id,"type":node.get("type"),"title":node.get("title"),"config":config}]},{"nodes":[node]})
     return graph["nodes"][0]["config"],kept,changed
+def keep_for_section(section_id,content):
+    from Cores.Services import reports_service as _reports
+    stored=""
+    with _common_db.connection(_common_db.db_path(),timeout=5) as con:
+        row=con.execute("SELECT content FROM ReportSections WHERE id=?",(int(section_id),)).fetchone()
+        stored=(row[0] or "") if row else ""
+    return _ai_elements.keep_marks_in_report(content,stored)
+def keep_for_finding(finding_id,fields):
+    from Cores.Services import reports_service as _reports
+    texts=[name for name in _reports._RICH_FIELDS if isinstance(fields.get(name),str)]
+    if not texts:return fields,[],[]
+    stored=_reports.get_finding(finding_id)
+    out=dict(fields);kept=[];changed=[]
+    for name in texts:
+        out[name],found_kept,found_changed=_ai_elements.keep_marks_in_report(fields[name],stored.get(name) or "")
+        kept+=[dict(item,field=name) for item in found_kept];changed+=[dict(item,field=name) for item in found_changed]
+    return out,kept,changed
 def run_needs_review(command,resolved):
     if not _store.needs_review(command):return False
     from Cores.Services import terminal_service as _terminal
