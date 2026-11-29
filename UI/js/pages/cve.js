@@ -2,7 +2,8 @@
 // "How to protect yourself" block, and the News feed with filters and the watchlist. Pure helpers live in cve_core.js (CveCore).
 // Every field of a CVE record is remote text: it is only ever written through cveE() (CveCore.esc) or textContent, and links are
 // https-only buttons opened in the system browser through notes.open_url - nothing here navigates the app window.
-let cveState={ready:false,tab:"lookup",status:null,settings:null,ids:[],record:null,results:[],resultsTitle:"Saved CVEs",errors:[],searchTimer:null,searchSeq:0,lookupSeq:0,loading:"",affAll:false,refsAll:false,filters:null,feed:null,feedSeq:0,feedLimit:100,filterTimer:null,refreshPoll:null,unread:0,pendingId:"",searchFilters:{severity:"",kev_only:false},searchIndex:null,searchQuery:""}
+let cveState={ready:false,tab:"lookup",status:null,settings:null,ids:[],record:null,results:[],resultsTitle:"Saved CVEs",errors:[],searchTimer:null,searchSeq:0,lookupSeq:0,loading:"",affAll:false,refsAll:false,filters:null,feed:null,feedSeq:0,feedPage:0,feedSize:20,feedKeep:[],feedPager:null,filterTimer:null,refreshPoll:null,unread:0,pendingId:"",searchFilters:{severity:"",kev_only:false},searchIndex:null,searchQuery:""}
+let cveCard=null
 const CVE_AFFECTED_FIRST=12
 const CVE_REFS_FIRST=15
 function cveE(s){return CveCore.esc(s)}
@@ -71,6 +72,7 @@ if(tab)tab.click()
 }
 function cveSwitchTab(tab){
 cveState.tab=tab==="news"?"news":"lookup"
+if(cveState.tab!=="news")cveCardDismiss()
 document.querySelectorAll(".cve-tab").forEach((b)=>b.classList.toggle("active",b.dataset.cveTab===cveState.tab))
 document.querySelectorAll(".cve-view").forEach((v)=>v.classList.toggle("hidden",v.dataset.cveView!==cveState.tab))
 if(cveState.tab==="news")cveLoadFeed()
@@ -167,24 +169,26 @@ cveState.resultsTitle="Lookup results"
 cveRenderResults(cveErr(err,"Lookup failed"))
 })
 }
-function cveShowRecord(id,refresh){
+function cveViewOpen(view){return view===cveState||(view===cveCard&&view.card.isConnected)}
+function cveShowRecord(id,refresh,target){
+const view=target||cveState
 const cid=CveCore.normId(id)
 if(!cid){cveToast("That is not a CVE ID","error");return Promise.resolve(null)}
-const seq=++cveState.lookupSeq
-cveState.loading=cid
-cveRenderDetail()
+const seq=++view.lookupSeq
+view.loading=cid
+cveRenderDetail("","",view)
 return cveCall("lookup",[cid,!!refresh]).then((rec)=>{
-if(seq!==cveState.lookupSeq)return rec
-cveState.loading=""
-cveSetRecord(rec)
-cveRenderResults()
+if(seq!==view.lookupSeq||!cveViewOpen(view))return rec
+view.loading=""
+cveSetRecord(rec,view)
+if(view===cveState)cveRenderResults()
 if(refresh)cveToast(rec&&rec.origin==="live"?cid+" refreshed":cid+" shown from the cache")
 cveLoadStatus()
 return rec
 }).catch((err)=>{
-if(seq!==cveState.lookupSeq)return null
-cveState.loading=""
-cveRenderDetail(cveErr(err,"Could not look up "+cid),cid)
+if(seq!==view.lookupSeq||!cveViewOpen(view))return null
+view.loading=""
+cveRenderDetail(cveErr(err,"Could not look up "+cid),cid,view)
 return null
 })
 }
@@ -213,11 +217,12 @@ if(!row)return
 if(row.dataset.cveIndex==="1")cveShowIndex(row.dataset.cveId)
 else cveShowRecord(row.dataset.cveId,false)
 }
-function cveSetRecord(rec){
-cveState.record=rec&&rec.id?rec:null
-cveState.affAll=false
-cveState.refsAll=false
-cveRenderDetail()
+function cveSetRecord(rec,target){
+const view=target||cveState
+view.record=rec&&rec.id?rec:null
+view.affAll=false
+view.refsAll=false
+cveRenderDetail("","",view)
 }
 // ---------------------------------------------------------------- detail card
 function cveCvssRow(label,m){
@@ -252,24 +257,31 @@ out.push(`<div class="cve-protect-part cve-protect-generic"><div class="cve-prot
 }
 return out.join("")
 }
-function cveRenderDetail(errorText,errorId){
-const box=cveEl("cveDetail")
+function cveRenderDetail(errorText,errorId,target){
+const view=target||cveState
+const box=view===cveState?cveEl("cveDetail"):view.box
 if(!box)return
-if(cveState.loading){box.innerHTML=`<div class="cve-empty"><span class="cve-spinner"></span>Looking up ${cveE(cveState.loading)}...</div>`;return}
-if(errorText){
-box.innerHTML=`<div class="cve-empty cve-empty-error"><div class="cve-empty-title">${cveE(errorId||"Lookup failed")}</div><div>${cveE(errorText)}</div>${errorId?`<div class="cve-actions">${cveLinkBtn("https://www.cve.org/CVERecord?id="+encodeURIComponent(errorId),"Open on cve.org","set-btn")}${cveLinkBtn("https://nvd.nist.gov/vuln/detail/"+encodeURIComponent(errorId),"Open on NVD","set-btn")}</div>`:""}</div>`
-return
+const focused=view!==cveState&&box.contains(document.activeElement)
+box.innerHTML=cveDetailHtml(view,errorText,errorId)
+if(view===cveState)return
+cveCardSyncWatch(view)
+if(focused)view.card.focus({preventScroll:true})
 }
-const r=cveState.record
-if(!r){box.innerHTML='<div class="cve-empty"><i class="icon icon-shield"></i><div class="cve-empty-title">CVE Intel</div><div>Paste a CVE ID on the left to see its severity, exploitation status, affected products and how to protect yourself.</div></div>';return}
+function cveDetailHtml(view,errorText,errorId){
+if(view.loading)return `<div class="cve-empty"><span class="cve-spinner"></span>Looking up ${cveE(view.loading)}...</div>`
+if(errorText){
+return `<div class="cve-empty cve-empty-error"><div class="cve-empty-title">${cveE(errorId||"Lookup failed")}</div><div>${cveE(errorText)}</div>${errorId?`<div class="cve-actions">${cveLinkBtn("https://www.cve.org/CVERecord?id="+encodeURIComponent(errorId),"Open on cve.org","set-btn")}${cveLinkBtn("https://nvd.nist.gov/vuln/detail/"+encodeURIComponent(errorId),"Open on NVD","set-btn")}</div>`:""}</div>`
+}
+const r=view.record
+if(!r)return '<div class="cve-empty"><i class="icon icon-shield"></i><div class="cve-empty-title">CVE Intel</div><div>Paste a CVE ID on the left to see its severity, exploitation status, affected products and how to protect yourself.</div></div>'
 const cv=r.cvss||{}
 const kev=r.kev&&r.kev.in_kev?r.kev:null
 const links=r.links||{}
 const aff=Array.isArray(r.affected)?r.affected:[]
-const affShown=cveState.affAll?aff:aff.slice(0,CVE_AFFECTED_FIRST)
+const affShown=view.affAll?aff:aff.slice(0,CVE_AFFECTED_FIRST)
 const affTotal=Math.max(aff.length,parseInt(r.affected_total,10)||0)
 const refs=Array.isArray(r.references)?r.references:[]
-const refsShown=cveState.refsAll?refs:refs.slice(0,CVE_REFS_FIRST)
+const refsShown=view.refsAll?refs:refs.slice(0,CVE_REFS_FIRST)
 const cwes=Array.isArray(r.cwes)?r.cwes:[]
 const summary=CveCore.isIndexOnly(r)
 const origin=r.origin==="live"?"Live":summary?"From the offline index":"From cache"
@@ -278,7 +290,7 @@ const stateChip=CveCore.stateLabel(r.state)?`<span class="cve-badge cve-badge-pl
 const summaryNote=!summary?"":canFetch?'<div class="cve-summary-note"><i class="icon icon-info"></i><span>This is the summary from the bundled offline index. The description details, affected products, references and vendor guidance are fetched on request.</span><button type="button" class="set-btn primary" data-cve-act="fetch">Fetch full details</button></div>':'<div class="cve-summary-note"><i class="icon icon-info"></i><span>Online lookups are off - this is the summary from the bundled index.</span><button type="button" class="set-btn" data-cve-act="settings">Open Settings</button></div>'
 const protect=cveProtectHtml(r,summary)
 const insert=typeof cveNotesInsertRecord==="function"?'<button type="button" class="set-btn" data-cve-act="insert">Insert into note</button>':""
-box.innerHTML=`<div class="cve-detail-scroll">
+return `<div class="cve-detail-scroll">
 <div class="cve-detail-head">
 <div class="cve-detail-id">${cveE(r.id)}</div>
 <div class="cve-detail-badges">${cveSevBadge(r.severity,r.score)}${cveKevBadge(kev)}${r.status?`<span class="cve-badge cve-badge-plain">${cveE(r.status)}</span>`:""}${stateChip}${r.partial&&!summary?'<span class="cve-badge cve-badge-plain" title="Only part of this record is saved. Refresh it online for the full record.">partial</span>':""}</div>
@@ -297,11 +309,11 @@ ${kev?`<div class="cve-kv"><span class="cve-k">CISA KEV</span><span class="cve-v
 </div>
 ${protect?`<div class="cve-section cve-protect"><div class="cve-section-title"><i class="icon icon-shield"></i>How to protect yourself</div>${protect}</div>`:""}
 ${summary&&!aff.length?"":`<div class="cve-section"><div class="cve-section-title">Affected products${affTotal?` <span class="cve-dim">(${affTotal})</span>`:""}</div>
-${aff.length?`<div class="cve-table-wrap"><table class="cve-table"><thead><tr><th>Vendor</th><th>Product</th><th>Versions</th></tr></thead><tbody>${affShown.map((a)=>`<tr><td>${cveE(a.vendor)}</td><td>${cveE(a.product)}</td><td>${cveE(a.versions)}</td></tr>`).join("")}</tbody></table></div>${aff.length>CVE_AFFECTED_FIRST?`<button type="button" class="cve-more" data-cve-act="aff">${cveState.affAll?"Show fewer":"Show all "+aff.length}</button>`:""}${affTotal>aff.length?`<div class="cve-dim">Showing ${aff.length} of ${affTotal}. The full list is on the NVD page.</div>`:""}`:'<div class="cve-dim">No affected product data is listed yet.</div>'}
+${aff.length?`<div class="cve-table-wrap"><table class="cve-table"><thead><tr><th>Vendor</th><th>Product</th><th>Versions</th></tr></thead><tbody>${affShown.map((a)=>`<tr><td>${cveE(a.vendor)}</td><td>${cveE(a.product)}</td><td>${cveE(a.versions)}</td></tr>`).join("")}</tbody></table></div>${aff.length>CVE_AFFECTED_FIRST?`<button type="button" class="cve-more" data-cve-act="aff">${view.affAll?"Show fewer":"Show all "+aff.length}</button>`:""}${affTotal>aff.length?`<div class="cve-dim">Showing ${aff.length} of ${affTotal}. The full list is on the NVD page.</div>`:""}`:'<div class="cve-dim">No affected product data is listed yet.</div>'}
 </div>`}
 <div class="cve-section"><div class="cve-section-title">${summary&&!refs.length?"Online pages":`References <span class="cve-dim">(${refs.length})</span>`}</div>
 <div class="cve-online">${cveLinkBtn(links.cve_org,"cve.org record","cve-online-btn")}${cveLinkBtn(links.nvd,"NVD detail page","cve-online-btn")}${kev?cveLinkBtn(links.kev,"CISA KEV catalog","cve-online-btn"):""}</div>
-${refs.length?`<ul class="cve-refs">${refsShown.map(cveRefHtml).join("")}</ul>${refs.length>CVE_REFS_FIRST?`<button type="button" class="cve-more" data-cve-act="refs">${cveState.refsAll?"Show fewer":"Show all "+refs.length}</button>`:""}`:summary?"":'<div class="cve-dim">No references listed.</div>'}
+${refs.length?`<ul class="cve-refs">${refsShown.map(cveRefHtml).join("")}</ul>${refs.length>CVE_REFS_FIRST?`<button type="button" class="cve-more" data-cve-act="refs">${view.refsAll?"Show fewer":"Show all "+refs.length}</button>`:""}`:summary?"":'<div class="cve-dim">No references listed.</div>'}
 </div>
 </div>
 <div class="cve-detail-foot">
@@ -313,22 +325,94 @@ ${insert}
 <button type="button" class="set-btn primary" data-cve-act="refresh"${canFetch?"":" disabled"} title="${canFetch?(summary?"Fetch the full record from the online sources":"Fetch this CVE again from the online sources"):"Online lookups are off"}"><i class="icon icon-refresh"></i><span>${summary?"Fetch full details":"Refresh"}</span></button>
 </div>`
 }
-function cveDetailClick(e){
+function cveDetailClick(e,view){
 const link=e.target.closest("[data-cve-url]")
 if(link){e.preventDefault();cveOpenUrl(link.dataset.cveUrl);return}
 const act=e.target.closest("[data-cve-act]")
 if(!act||act.disabled)return
-const r=cveState.record
+const r=view.record
 if(!r)return
 const a=act.dataset.cveAct
 if(a==="settings"){cveGoSettings();return}
-if(a==="fetch"){cveShowRecord(r.id,true);return}
-if(a==="aff"){cveState.affAll=!cveState.affAll;cveRenderDetail()}
-else if(a==="refs"){cveState.refsAll=!cveState.refsAll;cveRenderDetail()}
+if(a==="fetch"){cveShowRecord(r.id,true,view);return}
+if(a==="aff"){view.affAll=!view.affAll;cveRenderDetail("","",view)}
+else if(a==="refs"){view.refsAll=!view.refsAll;cveRenderDetail("","",view)}
 else if(a==="copyid")cveCopy(r.id,"CVE ID copied")
 else if(a==="copymd")cveCopy(CveCore.toMarkdown(r),"Copied as Markdown")
-else if(a==="refresh")cveShowRecord(r.id,true)
+else if(a==="refresh")cveShowRecord(r.id,true,view)
 else if(a==="insert"&&typeof cveNotesInsertRecord==="function")cveNotesInsertRecord(r)
+}
+function cveOpenCard(id){
+const cid=CveCore.normId(id)
+if(!cid)return Promise.resolve(null)
+const card=document.createElement("div")
+card.className="cve-card glass-panel"
+card.tabIndex=-1
+card.setAttribute("role","dialog")
+card.setAttribute("aria-modal","true")
+card.setAttribute("aria-label",cid+" details")
+card.innerHTML='<header class="cve-card-head"><span class="cve-card-title">CVE details</span><button type="button" class="set-btn hidden" data-cve-card="watch">Add to watchlist</button><button type="button" class="set-btn" data-cve-card="lookup">Open in Lookup</button><button type="button" class="cve-card-close" data-cve-card="close" title="Close (Esc)" aria-label="Close"><i class="icon icon-close"></i></button></header><div class="cve-detail cve-card-body"></div>'
+const view={id:cid,card,box:card.querySelector(".cve-card-body"),record:null,loading:"",affAll:false,refsAll:false,lookupSeq:0}
+card.addEventListener("click",(e)=>cveCardClick(e,view))
+card.addEventListener("keydown",(e)=>cveCardKeydown(e,card))
+openModal(card,{onBeforeClose:()=>cveCardClosed(view,true)})
+cveCard=view
+card.focus({preventScroll:true})
+return cveShowRecord(cid,false,view)
+}
+function cveCardClosed(view,restoreFocus){
+if(cveCard!==view)return
+cveCard=null
+if(restoreFocus)setTimeout(()=>{if(!cveCard&&cveState.tab==="news")cveFocusFeedRow(view.id,false)},0)
+}
+function cveCardDismiss(){
+const view=cveCard
+if(!view)return
+cveCardClosed(view,false)
+if(view.card.isConnected)closeModal(true)
+}
+function cveCardClick(e,view){
+const own=e.target.closest("[data-cve-card]")
+if(!own){cveDetailClick(e,view);return}
+const act=own.dataset.cveCard
+if(act==="close")closeModal()
+else if(act==="lookup")cveCardToLookup(view)
+else if(act==="watch")cveCardWatch(view)
+}
+function cveCardKeydown(e,card){
+if(e.key!=="Tab")return
+const stops=Array.from(card.querySelectorAll("button")).filter((b)=>!b.disabled&&!b.classList.contains("hidden"))
+const last=stops[stops.length-1]
+if(e.shiftKey&&(document.activeElement===stops[0]||document.activeElement===card)){e.preventDefault();last.focus()}
+else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();stops[0].focus()}
+}
+function cveCardToLookup(view){
+const rec=view.record
+cveSwitchTab("lookup")
+if(!rec){cveShowRecord(view.id,false);return}
+cveState.lookupSeq++
+cveState.loading=""
+cveSetRecord(rec)
+cveRenderResults()
+}
+function cveWatchTerms(){return cveState.settings&&Array.isArray(cveState.settings.watchlist)?cveState.settings.watchlist:[]}
+function cveCardSyncWatch(view){
+const btn=view.card.querySelector('[data-cve-card="watch"]')
+const term=view.loading?"":CveCore.watchTerm(view.record)
+const listed=cveWatchTerms().some((t)=>String(t).toLowerCase()===term.toLowerCase())
+btn.classList.toggle("hidden",!term)
+btn.disabled=listed
+btn.textContent=listed?"On the watchlist":"Add to watchlist"
+btn.title=listed?term+" is on the watchlist":"Watch for new CVEs that match: "+term
+}
+function cveCardWatch(view){
+const term=CveCore.watchTerm(view.record)
+if(!term)return
+cveSaveWatch(CveCore.watchNormalize(cveWatchTerms(),term),"Added. New CVEs that match are flagged from the next refresh.").then(()=>{
+const added=cveWatchTerms().some((t)=>String(t).toLowerCase()===term.toLowerCase())
+cveToast(added?term+" is on the watchlist":"Could not save the watchlist",added?"info":"error")
+if(cveViewOpen(view))cveCardSyncWatch(view)
+})
 }
 // ---------------------------------------------------------------- news feed
 function cveFiltersFromSettings(){
@@ -349,7 +433,11 @@ cveEl("cveFWatch").checked=!!f.watch_only
 function cveReadFilters(){
 const pct=parseFloat(cveEl("cveFEpss").value)
 cveState.filters={severity:cveEl("cveFSeverity").value,kev_only:cveEl("cveFKev").checked,epss_min:isNaN(pct)?0:Math.max(0,Math.min(100,pct))/100,q:cveEl("cveFQuery").value,from:cveEl("cveFFrom").value,to:cveEl("cveFTo").value,unread_only:cveEl("cveFUnread").checked,watch_only:cveEl("cveFWatch").checked}
-cveState.feedLimit=100
+cveResetFeedPage()
+}
+function cveResetFeedPage(){
+cveState.feedPage=0
+cveState.feedKeep=[]
 }
 function cveFiltersChanged(delay){
 cveReadFilters()
@@ -359,10 +447,13 @@ cveState.filterTimer=setTimeout(()=>cveLoadFeed(),delay||0)
 function cveLoadFeed(){
 if(!cveState.ready)return Promise.resolve()
 if(!cveState.filters)cveState.filters=cveFiltersFromSettings()
-const f=CveCore.feedFilterNormalize(Object.assign({},cveState.filters,{limit:cveState.feedLimit}))
+const page=cveState.feedPage,size=cveState.feedSize
+const f=CveCore.feedFilterNormalize(Object.assign({},cveState.filters,{limit:size,offset:page*size,keep:cveState.feedKeep}))
 const seq=++cveState.feedSeq
 return cveCall("feed",[f]).then((feed)=>{
 if(seq!==cveState.feedSeq)return
+const last=LoyaPager.clampPage(page,(feed&&feed.total)||0,size)
+if(last!==page){cveState.feedPage=last;return cveLoadFeed()}
 cveState.feed=feed||{items:[],total:0,unread:0}
 cveSetUnread(cveState.feed.unread)
 cveRenderFeed()
@@ -372,12 +463,39 @@ cveState.feed=null
 cveRenderFeed(cveErr(err,"Could not load the feed"))
 })
 }
-function cveRenderFeed(errorText){
+function cveGoToFeedPage(page){
+cveState.feedPage=page
+cveRenderFeedPager()
+return cveLoadFeed().then(()=>{const list=cveEl("cveFeedList");if(list)list.scrollTop=0})
+}
+function cveSetFeedSize(size){
+cveState.feedSize=size
+cveCall("set_page_size",[size]).catch(()=>{})
+return cveGoToFeedPage(0)
+}
+function cveRenderFeedPager(){
+const host=cveEl("cveFeedPager")
+if(!host)return
+if(!cveState.feedPager||cveState.feedPager.element!==host)cveState.feedPager=LoyaPager.create(host,{size:cveState.feedSize,onPage:cveGoToFeedPage,onSize:cveSetFeedSize})
+const feed=cveState.feed||{total:0,unread:0}
+cveState.feedPager.update({page:LoyaPager.clampPage(cveState.feedPage,feed.total||0,cveState.feedSize),pages:LoyaPager.pageCount(feed.total||0,cveState.feedSize),label:CveCore.feedLabel(feed.total,feed.unread),size:cveState.feedSize})
+}
+function cveFocusFeedRow(id,onReadButton){
 const list=cveEl("cveFeedList")
 if(!list)return
+const row=Array.from(list.children).find((el)=>el.dataset.cveId===id)
+const target=row?(onReadButton&&row.querySelector("[data-cve-read]"))||row:list
+target.focus({preventScroll:true})
+}
+function cveRenderFeedState(){
+const items=cveState.feed&&cveState.feed.items
+if(items&&items.length)cveRenderFeedHead()
+else cveRenderFeed()
+}
+function cveRenderFeedHead(){
 const feed=cveState.feed||{items:[],total:0,unread:0}
 const st=cveState.status||{}
-const items=Array.isArray(feed.items)?feed.items:[]
+if(!cveEl("cveRefreshBtn"))return
 const refreshing=!!feed.refreshing
 const btn=cveEl("cveRefreshBtn")
 btn.disabled=refreshing||!st.can_fetch
@@ -388,8 +506,19 @@ const errBox=cveEl("cveNewsError")
 errBox.classList.toggle("hidden",!feed.refresh_error)
 errBox.textContent=feed.refresh_error?"Last refresh failed: "+feed.refresh_error:""
 cveEl("cveMarkAllBtn").disabled=!feed.unread
-cveEl("cveFeedTotal").textContent=errorText?"":(items.length?items.length+" of "+(feed.total||items.length)+" shown · "+(feed.unread||0)+" unread":"")
-cveEl("cveFeedMore").classList.toggle("hidden",!(items.length<(feed.total||0)&&cveState.feedLimit<500))
+cveRenderFeedPager()
+}
+function cveRenderFeed(errorText){
+const list=cveEl("cveFeedList")
+if(!list)return
+cveRenderFeedHead()
+const feed=cveState.feed||{items:[],total:0,unread:0}
+const st=cveState.status||{}
+const refreshing=!!feed.refreshing
+const items=Array.isArray(feed.items)?feed.items:[]
+const held=document.activeElement&&list.contains(document.activeElement)?document.activeElement.closest(".cve-row"):null
+const heldId=held?held.dataset.cveId:""
+const heldRead=!!held&&held!==document.activeElement
 if(errorText){list.innerHTML=`<div class="cve-empty cve-empty-error">${cveE(errorText)}</div>`;return}
 if(!items.length){
 let msg="No CVE matches these filters."
@@ -399,6 +528,7 @@ list.innerHTML=`<div class="cve-empty">${cveE(msg)}</div>`
 return
 }
 list.innerHTML=items.map((s)=>cveRowHtml(s,{feed:true})).join("")
+if(heldId)cveFocusFeedRow(heldId,heldRead)
 }
 function cveSetUnread(n){
 cveState.unread=Math.max(0,parseInt(n,10)||0)
@@ -413,6 +543,7 @@ badge.textContent=label
 badge.classList.toggle("hidden",!cveState.unread)
 }
 function cveMarkRead(ids,read){
+if(cveState.filters&&cveState.filters.unread_only)cveState.feedKeep=cveState.feedKeep.filter((id)=>!ids.includes(id)).concat(ids).slice(-500)
 return cveCall("mark_read",[ids,read!==false]).then((unread)=>{
 const set=new Set(ids)
 if(cveState.feed&&Array.isArray(cveState.feed.items))cveState.feed.items.forEach((s)=>{if(set.has(s.id))s.is_read=read!==false})
@@ -429,8 +560,7 @@ const readBtn=e.target.closest("[data-cve-read]")
 if(readBtn){e.stopPropagation();cveMarkRead([id],readBtn.dataset.cveRead==="1");return}
 const item=cveState.feed&&(cveState.feed.items||[]).find((s)=>s.id===id)
 if(item&&!item.is_read)cveMarkRead([id],true)
-cveSwitchTab("lookup")
-cveShowRecord(id,false)
+cveOpenCard(id)
 }
 function cveRefreshFeed(){
 const btn=cveEl("cveRefreshBtn")
@@ -438,9 +568,9 @@ btn.disabled=true
 cveCall("refresh_feed").then((res)=>{
 if(res&&res.message)cveToast(res.message,res.started||res.refreshing?"info":"error")
 if(cveState.feed)cveState.feed.refreshing=!!(res&&res.refreshing)
-cveRenderFeed()
+cveRenderFeedState()
 if(res&&res.refreshing)cvePollRefresh()
-}).catch((err)=>{cveToast(cveErr(err,"Could not refresh the feed"),"error");cveRenderFeed()})
+}).catch((err)=>{cveToast(cveErr(err,"Could not refresh the feed"),"error");cveRenderFeedState()})
 }
 // While a refresh runs the feed is polled every few seconds; the slow background tick takes over afterwards.
 function cvePollRefresh(){
@@ -459,6 +589,9 @@ cveLoadStatus();cveLoadFeed()
 // ---------------------------------------------------------------- watchlist
 function cveLoadSettings(){
 return cveCall("get_settings").then((s)=>{cveState.settings=s||{};cveRenderWatch();return s}).catch(()=>{cveState.settings=cveState.settings||{};cveRenderWatch()})
+}
+function cveLoadFeedSize(){
+return cveCall("get_page_size").then((size)=>{if(LoyaPager.DEFAULT_SIZES.includes(size))cveState.feedSize=size}).catch(()=>{})
 }
 function cveRenderWatch(){
 const list=cveEl("cveWatchList")
@@ -501,7 +634,8 @@ const was=!!cveState.feed.refreshing
 cveState.feed.refreshing=!!t.refreshing
 if(t.last_refresh)cveState.feed.last_refresh=t.last_refresh
 cveState.feed.refresh_error=t.refresh_error||""
-if(cveState.ready&&cveState.tab==="news"){if(was&&!t.refreshing)cveLoadFeed();else cveRenderFeed()}
+if(typeof t.unread==="number")cveState.feed.unread=t.unread
+if(cveState.ready&&cveState.tab==="news"){if(was&&!t.refreshing)cveLoadFeed();else cveRenderFeedState()}
 }
 return t
 }
@@ -527,9 +661,11 @@ return cveShowRecord(cid,false)
 })
 }
 function cveOnPageShown(e){
+if(e.detail&&e.detail.page!=="cve")cveCardDismiss()
 if(!e.detail||e.detail.page!=="cve"||e.detail.first||!cveState.ready)return
 cveLoadStatus()
 cveLoadSettings()
+cveState.feedKeep=[]
 if(cveState.tab==="news")cveLoadFeed()
 else if(!cveEl("cveSearchInput").value.trim()&&!cveState.errors.length)cveSearchCache("")
 }
@@ -550,13 +686,12 @@ results.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){const 
 const searchFilterChanged=()=>{cveState.searchFilters={severity:cveEl("cveSSeverity").value,kev_only:cveEl("cveSKev").checked};cveSearchCache(input.value)}
 cveEl("cveSSeverity").addEventListener("change",searchFilterChanged)
 cveEl("cveSKev").addEventListener("change",searchFilterChanged)
-cveEl("cveDetail").addEventListener("click",cveDetailClick)
+cveEl("cveDetail").addEventListener("click",(e)=>cveDetailClick(e,cveState))
 ;["cveFSeverity","cveFKev","cveFUnread","cveFWatch","cveFFrom","cveFTo"].forEach((id)=>cveEl(id).addEventListener("change",()=>cveFiltersChanged(0)))
 ;["cveFEpss","cveFQuery"].forEach((id)=>cveEl(id).addEventListener("input",()=>cveFiltersChanged(300)))
-cveEl("cveFReset").addEventListener("click",()=>{cveState.filters=cveFiltersFromSettings();cveState.feedLimit=100;cveApplyFiltersToForm();cveLoadFeed()})
+cveEl("cveFReset").addEventListener("click",()=>{cveState.filters=cveFiltersFromSettings();cveResetFeedPage();cveApplyFiltersToForm();cveLoadFeed()})
 cveEl("cveRefreshBtn").addEventListener("click",cveRefreshFeed)
-cveEl("cveMarkAllBtn").addEventListener("click",()=>cveCall("mark_all_read").then(()=>cveLoadFeed()).catch((err)=>cveToast(cveErr(err,"Could not mark the feed as read"),"error")))
-cveEl("cveFeedMore").addEventListener("click",()=>{cveState.feedLimit=Math.min(500,cveState.feedLimit+100);cveLoadFeed()})
+cveEl("cveMarkAllBtn").addEventListener("click",()=>cveCall("mark_all_read").then(()=>{cveState.feedKeep=[];return cveLoadFeed()}).catch((err)=>cveToast(cveErr(err,"Could not mark the feed as read"),"error")))
 const feedList=cveEl("cveFeedList")
 feedList.addEventListener("click",cveFeedClick)
 feedList.addEventListener("keydown",(e)=>{if((e.key==="Enter"||e.key===" ")&&e.target.classList&&e.target.classList.contains("cve-row")){e.preventDefault();cveFeedClick(e)}})
@@ -572,7 +707,7 @@ cveSaveWatch(cur,"Removed.")
 cveState.ready=true
 cveRenderChips()
 cveRenderDetail()
-return Promise.all([cveLoadStatus(),cveLoadSettings()]).then(()=>{
+return Promise.all([cveLoadStatus(),cveLoadSettings(),cveLoadFeedSize()]).then(()=>{
 cveState.filters=cveFiltersFromSettings()
 cveApplyFiltersToForm()
 cveSwitchTab(cveState.tab)

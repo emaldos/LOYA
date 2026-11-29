@@ -54,11 +54,12 @@ if(event.key==="Enter"){event.preventDefault();event.stopPropagation();commit();
 else if(event.key==="Escape"){event.preventDefault();event.stopPropagation();input.value=String(page+1);input.blur()}
 })
 function update(state){
+const typing=state.page===page&&document.activeElement===input
 page=state.page
 pages=state.pages
 total.textContent=state.label||""
 label.textContent="of "+pages
-input.value=String(page+1)
+if(!typing)input.value=String(page+1)
 input.style.setProperty("--pager-digits",String(Math.max(2,String(pages).length)))
 first.disabled=previous.disabled=page<=0
 next.disabled=last.disabled=page>=pages-1

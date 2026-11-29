@@ -1,4 +1,4 @@
-let tgtState={tab:"targets",targets:[],keys:[],targetSearch:"",keySearch:"",manualOnly:false,unusedOnly:false,keyPattern:false}
+let tgtState={tab:"targets",targets:[],keys:[],targetSearch:"",keySearch:"",manualOnly:false,unusedOnly:false,keyPattern:false,pages:{targets:0,elements:0,loot:0},sizes:{targets:20,elements:20,loot:20}}
 // Escapes quotes too: the result is also placed inside HTML attributes (title, data-*, value). The old textContent/innerHTML
 // trick left " unescaped, so a saved name like  " onmouseover="...  injected a handler with full bridge access.
 function tgtEscapeHtml(s){
@@ -100,13 +100,90 @@ function tgtCountLabel(shown,total,noun){
 if(shown===total)return total+" "+noun+(total===1?"":"s")
 return shown+" of "+total
 }
+function tgtPageOf(list,matches,size){
+const index=list.findIndex(matches)
+return index<0?-1:Math.floor(index/Math.max(1,size))
+}
 // ---- end pure helpers ----
+const TGT_PAGERS={targets:{host:"tgtPager",body:"tgtTableBody",render:()=>tgtRenderTargets(),bar:null},elements:{host:"keysPager",body:"keysTableBody",render:()=>tgtRenderKeys(),bar:null},loot:{host:"lootPager",body:"lootTableBody",render:()=>tgtLootRender(),bar:null}}
+function tgtGoToTablePage(tab,page){
+const spec=TGT_PAGERS[tab]
+tgtState.pages[tab]=page
+spec.render()
+const scroller=document.getElementById(spec.body).closest(".data-scroll")
+if(scroller)scroller.scrollTop=0
+}
+function tgtSetPageSize(tab,size){
+tgtState.sizes[tab]=size
+bridgeCall("targets.set_page_size",[tab,size]).catch(()=>{})
+tgtGoToTablePage(tab,0)
+}
+function tgtPageRows(tab,list,label){
+const spec=TGT_PAGERS[tab]
+const view=LoyaPager.slice(list,tgtState.pages[tab],tgtState.sizes[tab])
+tgtState.pages[tab]=view.page
+const host=document.getElementById(spec.host)
+if(host&&(!spec.bar||spec.bar.element!==host))spec.bar=LoyaPager.create(host,{size:tgtState.sizes[tab],onPage:(page)=>tgtGoToTablePage(tab,page),onSize:(size)=>tgtSetPageSize(tab,size)})
+if(spec.bar)spec.bar.update({page:view.page,pages:view.pages,label,size:tgtState.sizes[tab]})
+return view.rows
+}
+function tgtResetPages(){Object.keys(tgtState.pages).forEach((tab)=>{tgtState.pages[tab]=0})}
+function tgtLoadPageSizes(){
+return bridgeCall("targets.get_page_sizes").then((sizes)=>{
+Object.keys(tgtState.sizes).forEach((tab)=>{const size=parseInt(sizes&&sizes[tab],10);if(LoyaPager.DEFAULT_SIZES.includes(size))tgtState.sizes[tab]=size})
+}).catch(()=>{})
+}
+function tgtFindRow(tab,id){
+const body=document.getElementById(TGT_PAGERS[tab].body)
+return body?Array.from(body.children).find((tr)=>tr.dataset.rowId===String(id))||null:null
+}
+function tgtShowInTable(tab,list,matches,id){
+const page=tgtPageOf(list,matches,tgtState.sizes[tab])
+if(page<0)return false
+if(page!==tgtState.pages[tab])tgtGoToTablePage(tab,page)
+const row=tgtFindRow(tab,id)
+if(!row)return false
+row.scrollIntoView({block:"nearest"})
+row.classList.add("is-found")
+setTimeout(()=>row.classList.remove("is-found"),1600)
+return true
+}
+function tgtClearTargetSearch(){
+const input=document.getElementById("tgtSearchInput")
+if(input)input.value=""
+tgtState.targetSearch=""
+tgtSyncSearchClear("tgtSearchInput")
+tgtGoToTablePage("targets",0)
+}
+function tgtShowTarget(id){
+const matches=(t)=>t.id===id
+if(!document.getElementById("tgtTableBody")||!tgtState.targets.some(matches))return false
+if(!tgtFilterTargets().some(matches))tgtClearTargetSearch()
+return tgtShowInTable("targets",tgtFilterTargets(),matches,id)
+}
+function tgtRevealTarget(id){
+tgtSwitchTab("targets")
+return tgtRefreshTargets().then(()=>tgtShowTarget(id))
+}
+function tgtShowTargetNamed(name){
+const wanted=String(name||"").trim().toLowerCase()
+const hit=wanted&&tgtState.targets.find((t)=>(t.name||"").trim().toLowerCase()===wanted)
+return !!hit&&tgtShowTarget(hit.id)
+}
+function tgtShowKey(key){
+const matches=(k)=>k.key.toLowerCase()===String(key).toLowerCase()
+const hit=tgtState.keys.find(matches)
+if(!hit||!document.getElementById("keysTableBody"))return false
+if(!tgtFilterKeys().some(matches))tgtClearKeyFilters()
+return tgtShowInTable("elements",tgtFilterKeys(),matches,hit.key)
+}
 const TGT_EYE_SVG='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
 const TGT_EYE_OFF_SVG='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
 function tgtRenderTargetRow(t,keyOrder){
 const tr=document.createElement("tr")
 const live=t.status==="live"
 tr.className="tgt-row"+(live?" tgt-row-live":"")
+tr.dataset.rowId=String(t.id)
 const est=t.engagement_status||"not_started"
 const hint=tgtTargetHint(t,keyOrder)
 const hintHtml=hint.key?`<span class="tgt-hint-key">{${tgtEscapeHtml(hint.key)}}</span><span class="tgt-hint-val">${tgtEscapeHtml(hint.text)}</span>${hint.count?`<span class="tgt-hint-count">${tgtEscapeHtml(hint.count)}</span>`:""}`:`<span class="tgt-hint-count">${tgtEscapeHtml(hint.text)}</span>`
@@ -149,10 +226,9 @@ tbody.closest("table").classList.toggle("hidden",list.length===0)
 if(!list.length){
 empty.innerHTML=total?tgtEmptyHtml("icon-search","No targets match “"+tgtEscapeHtml(tgtState.targetSearch.trim())+"”","The search looks at target names and every value.","Clear search","clear"):tgtEmptyHtml("icon-target","No targets in this profile yet","A target holds the values ({IPv4}, {URL}, {Username}...) that your commands fill in.","Add Target","add")
 }
-const count=document.getElementById("tgtCount")
-if(count)count.textContent=total?tgtCountLabel(list.length,total,"target"):""
+const rows=tgtPageRows("targets",list,total?tgtCountLabel(list.length,total,"target"):"")
 const keyOrder=tgtState.keys.map((k)=>k.key)
-list.forEach((t)=>tbody.appendChild(tgtRenderTargetRow(t,keyOrder)))
+rows.forEach((t)=>tbody.appendChild(tgtRenderTargetRow(t,keyOrder)))
 }
 function tgtArchiveTarget(t){
 const item={id:t.id,title:t.name,archived:!!t.archived}
@@ -230,6 +306,7 @@ if(btn.classList.contains("active")){closeModal();return}
 bridgeCall("targets.switch_profile",[btn.dataset.id]).then(()=>{
 closeModal()
 tgtSyncProfileBtnLabel()
+tgtResetPages()
 return tgtKeysChanged("profile")
 }).catch((err)=>showToast(err&&err.message?err.message:"Switch failed","error"))
 })
@@ -248,6 +325,7 @@ appConfirm("Delete this profile? Its targets and values cannot be recovered.",{o
 if(!yes)return
 bridgeCall("targets.delete_profile",[btn.dataset.id]).then(()=>{
 tgtSyncProfileBtnLabel()
+tgtResetPages()
 Promise.all([tgtRefreshTargets(),tgtRefreshKeys()])
 tgtOpenProfilesMenu()
 }).catch((err)=>showToast(err&&err.message?err.message:"Delete failed","error"))
@@ -305,6 +383,10 @@ return `<div class="tgt-popover-field tgt-vfield${secret?" is-secret":""}" data-
 }
 function tgtOpenTargetForm(target){
 const isEdit=!!target
+if(isEdit){
+if(tgtState.tab!=="targets")tgtSwitchTab("targets")
+if(!tgtFindRow("targets",target.id))tgtShowTarget(target.id)
+}
 const pop=document.createElement("div")
 pop.id="tgtPopover"
 pop.className="tgt-popover tgt-form glass-panel"
@@ -444,7 +526,7 @@ saveBtn.disabled=true
 bridgeCall("targets.upsert_target",[isEdit?target.id:null,data.name,isEdit?target.status:"not_used",data.values,data.engagement]).then(()=>{
 closeModal(true)
 showToast(isEdit?`Saved ${data.name}`:`Added target ${data.name}`)
-return tgtRefreshTargets()
+return tgtRefreshTargets().then(()=>isEdit?tgtShowInTable("targets",tgtFilterTargets(),(t)=>t.id===target.id,target.id):tgtShowTargetNamed(data.name))
 }).catch((err)=>{
 errEl.textContent=err&&err.message?err.message:"Save failed"
 errEl.classList.remove("hidden")
@@ -512,6 +594,7 @@ return list
 function tgtRenderKeyRow(k){
 const tr=document.createElement("tr")
 tr.className="tgt-row"
+tr.dataset.rowId=k.key
 const key=tgtEscapeHtml(k.key)
 const links=k.links||0
 tr.innerHTML=`<td><div class="tgt-key-cell"><span class="tgt-brace">{</span><input type="text" class="tgt-key-name-input" value="${key}" title="Click to rename" aria-label="Rename element {${key}}" spellcheck="false" autocomplete="off"><span class="tgt-brace">}</span><span class="tgt-key-edit-hint">Enter to save &middot; Esc to cancel</span></div></td><td class="tgt-col-priority"><div class="tgt-stepper" title="Lower numbers are listed first"><button type="button" class="tgt-step" data-step="-1" aria-label="Lower priority number" tabindex="-1">&minus;</button><input type="text" inputmode="numeric" class="tgt-priority-input" value="${k.priority}" aria-label="Priority of {${key}}"><button type="button" class="tgt-step" data-step="1" aria-label="Higher priority number" tabindex="-1">+</button></div></td><td class="tgt-col-links"><button type="button" class="tgt-links-btn${links?"":" zero"}" title="Show the commands that use {${key}}">${links} ${links===1?"use":"uses"}</button></td><td class="tgt-col-manual">${k.manual?'<span class="tgt-manual-badge" title="Added by hand">Manual</span>':'<span class="tgt-auto-badge" title="Found in your commands">Auto</span>'}</td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-action="rename" title="Rename"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn danger" data-action="delete" title="${links?`Used in ${links} place${links===1?"":"s"}`:"Remove (Shift+click skips the confirm)"}"><i class="icon icon-trash"></i></button></div></td>`
@@ -562,9 +645,7 @@ if(!list.length){
 const filtered=total&&(tgtState.keySearch.trim()||tgtState.manualOnly||tgtState.unusedOnly)
 empty.innerHTML=filtered?tgtEmptyHtml("icon-search","No elements match these filters","Clear the search or turn off Manual only / Unused.","Clear filters","clear"):tgtEmptyHtml("icon-list","No elements yet","Elements are the {placeholders} commands use, such as {IPv4} or {URL}. They are also found automatically in your commands.","Add Element","add")
 }
-const count=document.getElementById("keysCount")
-if(count)count.textContent=total?tgtCountLabel(list.length,total,"element"):""
-list.forEach((k)=>tbody.appendChild(tgtRenderKeyRow(k)))
+tgtPageRows("elements",list,total?tgtCountLabel(list.length,total,"element"):"").forEach((k)=>tbody.appendChild(tgtRenderKeyRow(k)))
 }
 function tgtRefreshKeys(){
 return bridgeCall("targets.keys").then((keys)=>{
@@ -624,7 +705,7 @@ const priority=Math.max(0,Math.min(65535,parseInt(priorityInput&&priorityInput.v
 bridgeCall("targets.add_key",[key,priority]).then(()=>{
 closeModal(true)
 showToast(`Added element {${key}}`)
-return tgtKeysChanged("add")
+return tgtKeysChanged("add").then(()=>tgtShowKey(key))
 }).catch((err)=>showErr(tgtErr(err,"Add failed")))
 }
 function tgtPatternToggleHtml(id){
@@ -815,19 +896,30 @@ el.setAttribute("aria-pressed",on?"true":"false")
 function tgtSetManualOnly(val){
 tgtState.manualOnly=val
 if(val)tgtState.unusedOnly=false
-tgtSetChip("keyManualFilter",tgtState.manualOnly)
-tgtSetChip("keyUnusedFilter",tgtState.unusedOnly)
-tgtRenderKeys()
+tgtSyncKeyFilters()
 }
 function tgtSetUnusedOnly(val){
 tgtState.unusedOnly=val
 if(val)tgtState.manualOnly=false
+tgtSyncKeyFilters()
+}
+function tgtSyncKeyFilters(){
 tgtSetChip("keyManualFilter",tgtState.manualOnly)
 tgtSetChip("keyUnusedFilter",tgtState.unusedOnly)
-tgtRenderKeys()
+tgtGoToTablePage("elements",0)
 }
-function tgtBindSearch(id,stateKey,render){
+function tgtClearKeyFilters(){
+const input=document.getElementById("keyFilterInput")
+if(input)input.value=""
+tgtState.keySearch=""
+tgtState.manualOnly=false
+tgtState.unusedOnly=false
+tgtSyncSearchClear("keyFilterInput")
+tgtSyncKeyFilters()
+}
+function tgtBindSearch(id,stateKey,tab){
 const input=document.getElementById(id)
+const render=()=>tgtGoToTablePage(tab,0)
 input.addEventListener("input",()=>{tgtState[stateKey]=input.value;tgtSyncSearchClear(id);render()})
 input.addEventListener("keydown",(e)=>{if(e.key==="Escape"&&input.value){e.stopPropagation();input.value="";tgtState[stateKey]="";tgtSyncSearchClear(id);render()}})
 document.querySelector(`.tgt-search-clear[data-clear="${id}"]`).addEventListener("click",()=>{input.value="";tgtState[stateKey]="";tgtSyncSearchClear(id);render();input.focus()})
@@ -840,10 +932,10 @@ document.getElementById("tgtNewBtn").addEventListener("click",()=>tgtOpenTargetF
 document.getElementById("tgtImportBtn").addEventListener("click",()=>tgtImpOpen(null))
 tgtImpBindPageDrop(document.querySelector(".tgt-page"))
 document.getElementById("tgtProfileBtn").addEventListener("click",tgtOpenProfilesMenu)
-archWireToggle(document.getElementById("tgtArchToggle"),"targets",()=>tgtRefreshTargets())
+archWireToggle(document.getElementById("tgtArchToggle"),"targets",()=>{tgtState.pages.targets=0;tgtRefreshTargets()})
 tgtSyncProfileBtnLabel()
-tgtBindSearch("tgtSearchInput","targetSearch",tgtRenderTargets)
-tgtBindSearch("keyFilterInput","keySearch",tgtRenderKeys)
+tgtBindSearch("tgtSearchInput","targetSearch","targets")
+tgtBindSearch("keyFilterInput","keySearch","elements")
 document.getElementById("keyAddBtn").addEventListener("click",tgtOpenAddKeyModal)
 document.getElementById("keyToolsBtn").addEventListener("click",tgtToggleToolsMenu)
 document.getElementById("keyManualFilter").addEventListener("click",()=>tgtSetManualOnly(!tgtState.manualOnly))
@@ -852,16 +944,16 @@ document.getElementById("tgtEmptyMsg").addEventListener("click",(e)=>{
 const b=e.target.closest("[data-empty-act]")
 if(!b)return
 if(b.dataset.emptyAct==="add")tgtOpenTargetForm(null)
-else{const i=document.getElementById("tgtSearchInput");i.value="";tgtState.targetSearch="";tgtSyncSearchClear("tgtSearchInput");tgtRenderTargets()}
+else tgtClearTargetSearch()
 })
 document.getElementById("keysEmptyMsg").addEventListener("click",(e)=>{
 const b=e.target.closest("[data-empty-act]")
 if(!b)return
 if(b.dataset.emptyAct==="add")tgtOpenAddKeyModal()
-else{const i=document.getElementById("keyFilterInput");i.value="";tgtState.keySearch="";tgtSyncSearchClear("keyFilterInput");tgtSetManualOnly(false);tgtSetUnusedOnly(false)}
+else tgtClearKeyFilters()
 })
 tgtInitKeyPattern()
-return tgtRefreshAll()
+return tgtLoadPageSizes().then(()=>tgtRefreshAll())
 }).catch((err)=>console.error("targets init failed",err))
 }
 // T1: Mini, Recycle Bin restores, imports and command saves change targets/keys while this page is hidden.

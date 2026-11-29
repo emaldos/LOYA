@@ -28,7 +28,7 @@ function tgtLootRowHtml(item,revealed,selected){
 const shown=revealed&&revealed.has(item.id)
 const secret=item.has_secret?`<div class="tgt-loot-secret${shown?" is-shown":""}"><code>${tgtLootEsc(tgtLootSecretText(item,revealed))}</code><button type="button" class="tgt-vbtn" data-loot-act="reveal" title="${shown?"Hide":"Show"} secret" aria-label="${shown?"Hide":"Show"} secret"><i class="icon ${shown?"icon-shrink":"icon-expand"}"></i></button><button type="button" class="tgt-vbtn" data-loot-act="copy" title="Copy secret" aria-label="Copy secret"><i class="icon icon-copy"></i></button></div>`:'<span class="tgt-loot-none">-</span>'
 const hash=tgtLootHashLabel(item)
-return `<tr class="tgt-row tgt-loot-row" data-loot-id="${tgtLootEsc(item.id)}"><td><input type="checkbox" class="tgt-loot-pick" aria-label="Select"${selected&&selected.has(item.id)?" checked":""}></td><td>${item.target_id?tgtLootEsc(item.target_name||"(deleted target)"):'<span class="tgt-loot-none">Profile</span>'}</td><td><span class="tgt-loot-kind tgt-loot-kind-${tgtLootEsc(item.kind)}">${tgtLootEsc(tgtLootKindLabel(item.kind))}</span></td><td class="tgt-loot-user">${tgtLootEsc(item.username)||'<span class="tgt-loot-none">-</span>'}</td><td>${secret}${hash?`<div class="tgt-loot-hash">${tgtLootEsc(hash)}</div>`:""}</td><td class="tgt-loot-source">${tgtLootEsc(item.source)}${item.note?`<div class="tgt-loot-note">${tgtLootEsc(item.note)}</div>`:""}</td><td><button type="button" class="tgt-loot-verified${item.verified?" on":""}" data-loot-act="verify" aria-pressed="${item.verified?"true":"false"}" title="${item.verified?"Verified - click to unmark":"Mark as verified"}">${item.verified?"Verified":"Not verified"}</button></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-loot-act="edit" title="Edit"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn danger" data-loot-act="delete" title="Delete (Shift+click skips the confirm)"><i class="icon icon-trash"></i></button></div></td></tr>`
+return `<tr class="tgt-row tgt-loot-row" data-loot-id="${tgtLootEsc(item.id)}" data-row-id="${tgtLootEsc(item.id)}"><td><input type="checkbox" class="tgt-loot-pick" aria-label="Select"${selected&&selected.has(item.id)?" checked":""}></td><td>${item.target_id?tgtLootEsc(item.target_name||"(deleted target)"):'<span class="tgt-loot-none">Profile</span>'}</td><td><span class="tgt-loot-kind tgt-loot-kind-${tgtLootEsc(item.kind)}">${tgtLootEsc(tgtLootKindLabel(item.kind))}</span></td><td class="tgt-loot-user">${tgtLootEsc(item.username)||'<span class="tgt-loot-none">-</span>'}</td><td>${secret}${hash?`<div class="tgt-loot-hash">${tgtLootEsc(hash)}</div>`:""}</td><td class="tgt-loot-source">${tgtLootEsc(item.source)}${item.note?`<div class="tgt-loot-note">${tgtLootEsc(item.note)}</div>`:""}</td><td><button type="button" class="tgt-loot-verified${item.verified?" on":""}" data-loot-act="verify" aria-pressed="${item.verified?"true":"false"}" title="${item.verified?"Verified - click to unmark":"Mark as verified"}">${item.verified?"Verified":"Not verified"}</button></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-loot-act="edit" title="Edit"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn danger" data-loot-act="delete" title="Delete (Shift+click skips the confirm)"><i class="icon icon-trash"></i></button></div></td></tr>`
 }
 function tgtLootFormPayload(values){
 values=values||{}
@@ -72,17 +72,17 @@ function tgtLootRender(){
 const tbody=document.getElementById("lootTableBody")
 if(!tbody)return
 const list=tgtLootFilter(tgtLootState.items,tgtLootState.filters)
-tbody.innerHTML=list.map((it)=>tgtLootRowHtml(it,tgtLootState.revealed,tgtLootState.selected)).join("")
 const empty=document.getElementById("lootEmptyMsg")
 const total=tgtLootState.items.length
+tbody.innerHTML=tgtPageRows("loot",list,tgtLootCountLabel(list.length,total)).map((it)=>tgtLootRowHtml(it,tgtLootState.revealed,tgtLootState.selected)).join("")
 empty.classList.toggle("hidden",list.length>0)
 tbody.closest("table").classList.toggle("hidden",list.length===0)
 if(!list.length)empty.innerHTML=total?tgtEmptyHtml("icon-search","No loot matches these filters","Clear the search or pick another kind or target.","",""):tgtEmptyHtml("icon-key","No loot in this profile yet","Usernames, passwords, hashes, tokens and keys you collect show up here, one place for every target.","Add Loot","add")
-const count=document.getElementById("lootCount")
-if(count)count.textContent=tgtLootCountLabel(list.length,total)
 const report=document.getElementById("lootReportBtn")
 if(report){report.disabled=!tgtLootState.selected.size;report.querySelector("span").textContent=tgtLootState.selected.size?`Add ${tgtLootState.selected.size} to report`:"Add to report"}
 }
+function tgtLootFiltersChanged(){tgtGoToTablePage("loot",0)}
+function tgtLootShowItem(id){return tgtShowInTable("loot",tgtLootFilter(tgtLootState.items,tgtLootState.filters),(it)=>it.id===id,id)}
 function tgtLootItem(id){return tgtLootState.items.find((i)=>String(i.id)===String(id))}
 function tgtLootReveal(item){
 if(tgtLootState.revealed.has(item.id))return Promise.resolve(tgtLootState.revealed.get(item.id))
@@ -160,7 +160,8 @@ closeModal(true)
 tgtLootState.revealed.delete(isEdit?item.id:-1)
 showToast(isEdit?"Loot saved":(res&&res.duplicate?"Already in the loot list":"Loot added"))
 if(onSaved)onSaved()
-return tgtLootRefresh()
+const saved=isEdit?item.id:res&&res.item&&res.item.id
+return tgtLootRefresh().then(()=>tgtLootShowItem(saved))
 }).catch((e)=>{err.textContent=tgtErr(e,"Save failed");err.classList.remove("hidden")})
 })
 $("#lootFUser").focus()
@@ -223,7 +224,7 @@ section.querySelector('[data-loot-sec="add"]').addEventListener("click",()=>{
 Promise.resolve(typeof tgtFormConfirmDiscard==="function"?tgtFormConfirmDiscard(document.getElementById("tgtPopover")):true).then((ok)=>{if(ok!==false){closeModal(true);tgtLootOpenForm(null,target.id)}})
 })
 section.querySelector('[data-loot-sec="open"]').addEventListener("click",()=>{
-Promise.resolve(typeof tgtFormConfirmDiscard==="function"?tgtFormConfirmDiscard(document.getElementById("tgtPopover")):true).then((ok)=>{if(ok===false)return;closeModal(true);tgtLootState.filters.target=target.id;tgtSwitchTab("loot")})
+Promise.resolve(typeof tgtFormConfirmDiscard==="function"?tgtFormConfirmDiscard(document.getElementById("tgtPopover")):true).then((ok)=>{if(ok===false)return;closeModal(true);tgtLootState.filters.target=target.id;tgtState.pages.loot=0;tgtSwitchTab("loot")})
 })
 load()
 return section
@@ -234,12 +235,12 @@ if(!panel||panel.dataset.wired)return
 panel.dataset.wired="1"
 const kind=document.getElementById("lootKindFilter")
 kind.innerHTML='<option value="">All kinds</option>'+TGT_LOOT_KINDS.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")
-kind.addEventListener("change",()=>{tgtLootState.filters.kind=kind.value;tgtLootRender()})
-document.getElementById("lootTargetFilter").addEventListener("change",(e)=>{tgtLootState.filters.target=e.target.value;tgtLootRender()})
+kind.addEventListener("change",()=>{tgtLootState.filters.kind=kind.value;tgtLootFiltersChanged()})
+document.getElementById("lootTargetFilter").addEventListener("change",(e)=>{tgtLootState.filters.target=e.target.value;tgtLootFiltersChanged()})
 const search=document.getElementById("lootSearchInput")
-search.addEventListener("input",()=>{tgtLootState.filters.query=search.value;tgtSyncSearchClear("lootSearchInput");tgtLootRender()})
-document.querySelector('.tgt-search-clear[data-clear="lootSearchInput"]').addEventListener("click",()=>{search.value="";tgtLootState.filters.query="";tgtSyncSearchClear("lootSearchInput");tgtLootRender();search.focus()})
-document.getElementById("lootVerifiedFilter").addEventListener("click",()=>{tgtLootState.filters.verifiedOnly=!tgtLootState.filters.verifiedOnly;tgtSetChip("lootVerifiedFilter",tgtLootState.filters.verifiedOnly);tgtLootRender()})
+search.addEventListener("input",()=>{tgtLootState.filters.query=search.value;tgtSyncSearchClear("lootSearchInput");tgtLootFiltersChanged()})
+document.querySelector('.tgt-search-clear[data-clear="lootSearchInput"]').addEventListener("click",()=>{search.value="";tgtLootState.filters.query="";tgtSyncSearchClear("lootSearchInput");tgtLootFiltersChanged();search.focus()})
+document.getElementById("lootVerifiedFilter").addEventListener("click",()=>{tgtLootState.filters.verifiedOnly=!tgtLootState.filters.verifiedOnly;tgtSetChip("lootVerifiedFilter",tgtLootState.filters.verifiedOnly);tgtLootFiltersChanged()})
 document.getElementById("lootAddBtn").addEventListener("click",()=>tgtLootOpenForm(null,tgtLootState.filters.target!=="*"?tgtLootState.filters.target:""))
 document.getElementById("lootExportBtn").addEventListener("click",tgtLootOpenExport)
 document.getElementById("lootReportBtn").addEventListener("click",tgtLootOpenReportPicker)

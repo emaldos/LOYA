@@ -47,5 +47,9 @@ class CveAPI:
         return _cve.mark_read(ids,bool(read))
     def mark_all_read(self):
         return _cve.mark_all_read()
+    def get_page_size(self):
+        return _cve.news_page_size()
+    def set_page_size(self,size):
+        return _cve.set_news_page_size(size)
     def tick(self):
         return _cve.tick()
