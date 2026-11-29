@@ -1,5 +1,6 @@
 import asyncio,json,os,threading,time,unittest
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from unittest import mock
 from _isolate import IsolatedData
 from Cores.Services import ai_service as ai
 from Cores.Services import ai_chat_service as chat
@@ -106,7 +107,7 @@ class LocalMcpServerTests(unittest.TestCase):
         self.isolated.stop()
     def test_server_runs_in_the_app_process_so_terminal_requests_reach_the_app(self):
         from mcp.client.client import Client
-        st=mcp_local.start_server(18765)
+        with mock.patch.object(mcp_local,"AUTO_PORT_TRIES",0):st=mcp_local.start_server(None)
         self.assertTrue(st["running"])
         self.assertTrue(ai.get_providers()["mcp"]["enabled"])
         ai.set_permissions_bulk(["terminal_read","terminal_run"],True)
