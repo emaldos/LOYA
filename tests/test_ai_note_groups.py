@@ -136,7 +136,7 @@ class DeleteTests(GroupCase):
     def test_a_lock_or_a_deny_while_it_waits_is_refused(self):
         self.fill()
         ai.set_permission_levels({"notes_delete":"allow"})
-        with Operator("once",before=lambda:common_db.set_locked(True)):self.assertIn("locked",error_of("notes_group_delete",category="AD"))
+        with Operator("once",before=lambda:common_db.set_locked(True)):self.assertIn("locked while it waited",error_of("notes_group_delete",category="AD"))
         common_db.set_locked(False)
         with Operator("once",before=lambda:ai.set_permission_levels({"notes_delete":"deny"})):self.assertIn("set to Deny",error_of("notes_group_delete",category="AD"))
         self.assertEqual(["ACL abuse","Kerberoasting","XSS"],self.names())
