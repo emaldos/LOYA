@@ -299,7 +299,7 @@ def _update_linked_command(dbp,old_item,new_item):
     rows=_linked_command_rows(dbp,old_item);old_token=_encode_cmd_data(old_item);new_data=_cmd_norm_data(new_item);new_token=_encode_cmd_data(new_data);now=datetime.now(timezone.utc).isoformat()
     try:
         with _common_db.connection(dbp,timeout=5) as con:
-            _ensure_schema(con);cur=con.cursor();cmd_cols=set(_table_cols(cur,"Commands"));note_cols=set(_table_cols(cur,"Notes"))
+            _ensure_schema(con);con.commit();con.execute("BEGIN IMMEDIATE");cur=con.cursor();cmd_cols=set(_table_cols(cur,"Commands"));note_cols=set(_table_cols(cur,"Notes"))
             ids=[int(r.get("id")) for r in rows if str(r.get("id")).isdigit()]
             if ids:
                 q=",".join("?" for _ in ids)

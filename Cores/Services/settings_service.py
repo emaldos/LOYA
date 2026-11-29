@@ -555,6 +555,7 @@ class TagManager:
         res={"commands_notes":0,"linked":0,"notes":0,"note_tags":0}
         if not old_set or not os.path.isfile(self.db_path):return res
         with _common_db.connection(self.db_path,timeout=5) as con:
+            con.execute("BEGIN IMMEDIATE")
             cur=con.cursor()
             res["commands_notes"]=self._update_table(cur,"CommandsNotes",mode,old_set,new_tag)
             res["note_tags"]=self._update_table(cur,"Notes",mode,old_set,new_tag)
