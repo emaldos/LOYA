@@ -186,7 +186,7 @@ if(!termEmuOn(tab))return ""
 const buf=tab.emu.term.buffer.active
 const lines=[]
 for(let i=0;i<buf.length;i++){const line=buf.getLine(i);if(!line)continue;if(line.isWrapped&&lines.length)lines[lines.length-1]+=line.translateToString(true);else lines.push(line.translateToString(true))}
-return lines.join("\n").replace(/\s+$/,"")
+return lines.join("\n").trimEnd()
 }
 function termEmuSearchStatus(tab){
 const status=document.getElementById("terminalSearchStatus")

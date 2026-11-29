@@ -7,7 +7,7 @@ const TERM_CTX_FONT_MIN=9
 const TERM_CTX_FONT_MAX=22
 const TERM_CTX_CVE_RE=/\bCVE-(\d{4})-(\d{4,7})\b/i
 const TERM_CTX_URL_RE=/^https?:\/\/[^\s<>"'`]+$/i
-const TERM_CTX_ANSI_RE=/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][\s\S]*?\x1b\\|\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78]/g
+const TERM_CTX_ANSI_RE=/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b]*(?:\x1b[^\\PX^_][^\x1b]*)*\x1b\\|\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78]/g
 // What a piece of selected text can be used for. A CVE id counts when the selection is short and holds one;
 // a URL only when the whole selection is one http(s) link (the app only opens web links in the browser).
 function termCtxDetect(text){
@@ -23,7 +23,12 @@ if(bare.length<=2048&&TERM_CTX_URL_RE.test(bare))out.url=bare
 return out
 }
 function termCtxStripAnsi(text){
-return String(text||"").replace(TERM_CTX_ANSI_RE,"").replace(/\x1b/g,"").replace(/\r+\n/g,"\n").replace(/[^\n]*\r(?!\n)/g,"")
+const lines=String(text||"").replace(TERM_CTX_ANSI_RE,"").replace(/\x1b/g,"").split("\n")
+return lines.map((line,index)=>{
+let end=line.length
+if(index<lines.length-1)while(end>0&&line[end-1]==="\r")end--
+return line.slice(line.lastIndexOf("\r",end-1)+1,end)
+}).join("\n")
 }
 // "Paste as one line": every line break becomes a single space, so a multi-line clipboard can never run line by line.
 function termCtxOneLine(text){
@@ -237,7 +242,7 @@ function termCtxPlainBuffer(tab){
 if(termCtxEmu(tab)&&typeof termEmuText==="function")return termEmuText(tab)
 if(!tab||!tab.buffer)return ""
 const text=typeof termStripJobMarkers==="function"?termStripJobMarkers(tab.buffer,tab.shellId):tab.buffer
-return termCtxStripAnsi(text).replace(/\s+$/,"")
+return termCtxStripAnsi(text).trimEnd()
 }
 // Full terminal mode shares the search bar; the query runs through xterm's search addon instead of the line view's matcher.
 function termCtxFind(selection,tab){

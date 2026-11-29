@@ -1,7 +1,7 @@
 import json
 import re
 from Cores.Services import terminal_service as _terminal_svc
-MINI_TERMINAL_METHODS=("options","sessions","create","session_name","output","run","press","finish","end","open_in_main")
+MINI_TERMINAL_METHODS=("options","sessions","create","session_name","output","run","press","finish","settle","end","open_in_main")
 _OPTION_KEYS=("platform","command_click_action","command_run_confirm","run_destination","confirm_multiline_paste")
 _SOURCES=("terminal","command")
 _JOB_KEY_RX=re.compile(r"j[a-z0-9]{1,24}\Z")
@@ -17,7 +17,46 @@ def _epilogues(job_key):
         ' ;$LoyaOk=$?;Write-Output "__LOYA_JOB__'+job_key+'|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__"',
         "printf '__LOYA_JOB__%s|%s|%s__END__\\n' '"+job_key+"' \"$?\" \"$PWD\"",
     )
-_POSIX_DROPPED_RX=re.compile(r"\s*(?:;\s*)?(?:#[^\n]*)?\Z")
+_POSIX_WORD_BREAKS=" \t\n\r\f\v;&|()<>"
+def _posix_line_state(text):
+    quote="";depth=0;comment=-1;i=0;size=len(text)
+    while i<size:
+        char=text[i]
+        if not quote:
+            if char=="\\":
+                if i+1>=size:return True,comment
+                i+=2
+                continue
+            if char=="\n":comment=-1
+            elif char in "'\"`":quote=char
+            elif char=="$" and text[i+1:i+2]=="'":
+                quote="$";i+=1
+            elif char=="(":depth+=1
+            elif char==")" and depth:depth-=1
+            elif char=="#" and (i==0 or text[i-1] in _POSIX_WORD_BREAKS):
+                end=text.find("\n",i)
+                if end<0:
+                    comment=i
+                    break
+                i=end
+                continue
+        elif quote=="'":
+            if char=="'":quote=""
+        elif char=="\\":
+            i+=2
+            continue
+        elif char==quote or (quote=="$" and char=="'"):quote=""
+        i+=1
+    return bool(quote) or depth>0,comment
+def _posix_job_line(command,epilogue):
+    opened,comment=_posix_line_state(command)
+    if opened:return command
+    line=(command[:comment] if comment>=0 else command).rstrip(" \t")
+    if line.endswith(";") and line[-2:-1] not in ("\\","&",";"):line=line[:-1]
+    bare=line.rstrip()
+    alone=not bare or "\n" in line[len(bare):]
+    background=line.endswith("&") and line[-2:-1] not in ("\\","&","|",">")
+    return line+(" " if alone or background else " ;")+epilogue
 def line_matches_command(command,line,job_key,shell_id):
     newline="\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else "\r" if line.endswith("\r") else ""
     text=line[:-len(newline)] if newline else ""
@@ -25,18 +64,9 @@ def line_matches_command(command,line,job_key,shell_id):
     powershell,posix=_epilogues(job_key)
     if shell_id in ("powershell","pwsh"):return bool(newline) and text==command+powershell
     if newline!="\n":return False
-    if text==command or command.endswith("\n"+text):return True
-    if not text.endswith(posix):return False
-    core=text[:-len(posix)].rstrip()
-    core=core[:-1].rstrip() if core.endswith(";") else core
-    tail=command[len(core):] if command.startswith(core) else None
-    if tail is not None and _POSIX_DROPPED_RX.match(tail):return True
-    return any(_POSIX_DROPPED_RX.match(rest[len(core):]) for rest in _line_tails(command) if rest.startswith(core))
-def _line_tails(command):
-    start=command.find("\n")
-    while start>=0:
-        yield command[start+1:]
-        start=command.find("\n",start+1)
+    full=_posix_job_line(command,posix)
+    start=len(full)-len(text)
+    return text==full or (0<start<=len(command) and command[start-1]=="\n" and full.endswith(text))
 class MiniTerminalAPI:
     def __init__(self,window_api):
         self._window_api=window_api
@@ -54,6 +84,7 @@ class MiniTerminalAPI:
     def options(self):
         settings=_terminal_svc.get_settings()
         chosen={key:settings.get(key) for key in _OPTION_KEYS}
+        chosen["command_run_confirm"]=chosen["snippet_run_confirm"]=_terminal_svc.stricter_confirm(settings.get("command_run_confirm"),settings.get("snippet_run_confirm"))
         chosen["shells"]=[{"id":shell["id"],"label":shell["label"]} for shell in _terminal_svc.list_shells()]
         return chosen
     def sessions(self):
@@ -102,6 +133,11 @@ class MiniTerminalAPI:
     def finish(self,job_key,exit_code=None,cwd="",bytes_out=0):
         if self._jobs.pop(str(job_key or ""),None) is None:raise ValueError("Unknown job key.")
         return bool(_terminal_svc.finish_job(job_key,exit_code,str(cwd or "")[:4000],max(0,int(bytes_out or 0))))
+    def settle(self,session_id,job_key):
+        sess=_terminal_svc.shared_session(session_id)
+        if str(job_key or "") not in self._jobs:raise ValueError("Unknown job key.")
+        job=_terminal_svc.settle_job(sess.id,job_key)
+        return None if not job else {"state":job["state"],"exit_code":job["exit_code"],"cwd":job["cwd"] or ""}
     def end(self,session_id):
         info=self._info(session_id)
         self._tell_main("termMiniEnded",info)

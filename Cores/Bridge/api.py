@@ -1935,6 +1935,8 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.mark_job(job_key,state)
     def jobs_list(self,session_id=None,limit=200):
         return _terminal_svc.list_jobs(session_id,limit)
+    def job_settle(self,session_id,job_key):
+        return _terminal_svc.settle_job(session_id,job_key)
     def job_get(self,job_key):
         return _terminal_svc.get_job(job_key)
     def job_delete(self,job_key):
