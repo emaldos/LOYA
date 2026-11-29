@@ -555,8 +555,8 @@ class NotesAPI(BridgeModule):
         content=_notes_svc.normalize_note_links(content,notes)
         content=_notes_svc.render_index_blocks(content,[n for n in notes if not n.get("archived")],note["id"],note["note_name"],dbp,True)
         cmds=_notes_svc.extract_editor_cmd_cards(content,note["note_name"])
-        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds,"fold_rev":_notes_svc.note_fold_rev(note["content"])}
-    def save(self,note_id,name,group_name,content_html,cmds,tags="",fold_rev=""):
+        return {"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"tags":note.get("tags",""),"content_html":_notes_svc.sanitize_note_html(_notes_svc.render_editor_content(content,note["note_name"])),"commands":cmds,"fold_rev":_notes_svc.note_fold_rev(note["content"]),"text_rev":_notes_svc.note_text_rev(note["note_name"],note["group_name"],note.get("tags",""),note["content"])}
+    def save(self,note_id,name,group_name,content_html,cmds,tags="",fold_rev="",base=None):
         name=_notes_svc._norm(name)
         if not name:raise ValueError("Note name is required.")
         group_name=_notes_svc._norm(group_name);tags=_notes_svc._norm(tags)
@@ -566,9 +566,13 @@ class NotesAPI(BridgeModule):
         if _notes_svc.note_html_is_empty(final_html):raise ValueError("Note area is empty.")
         _notes_svc.check_note_block_tags(final_html,note_id,name,dbp)
         outcome={}
+        base=base if isinstance(base,dict) and note_id else None
+        if base is not None:
+            found=_notes_svc.draft_state(_note_id(note_id),base,dbp)
+            if found["state"]=="newer":return dict(found,id=note_id,action="newer")
         if note_id:
             final_html=_notes_svc.finalize_attachments(final_html,note_id)
-            nid,ncmd,action=_notes_svc.save_note(dbp,note_id,name,group_name,final_html,None,tags,fold_rev if isinstance(fold_rev,str) else "",None,outcome)
+            nid,ncmd,action=_notes_svc.save_note(dbp,note_id,name,group_name,final_html,None,tags,fold_rev if isinstance(fold_rev,str) else "",None,outcome,base)
             final_html=outcome["content"]
         else:
             nid,ncmd,action=_notes_svc.save_note(dbp,None,name,group_name,final_html,None,tags)
@@ -578,7 +582,7 @@ class NotesAPI(BridgeModule):
         if action!="unchanged" and not _archive_svc.is_archived("notes",nid):_semantic_svc.index_note(nid,name,_notes_svc._strip_html(final_html))
         _archive_svc.touch("notes",nid)
         _targets_svc.auto_add_target_values()
-        return {"id":nid,"action":action,"command_count":ncmd,"fold_rev":_notes_svc.note_fold_rev(final_html)}
+        return {"id":nid,"action":action,"command_count":ncmd,"fold_rev":_notes_svc.note_fold_rev(final_html),"text_rev":_notes_svc.note_text_rev(name,group_name,tags,final_html)}
     def append(self,note_id,content_html):
         with _notes_svc._NOTE_APPEND_LOCK:return _notes_svc.retry_note_change(lambda:self._append_once(note_id,content_html))
     def _append_once(self,note_id,content_html):
@@ -664,10 +668,12 @@ class NotesAPI(BridgeModule):
     def draft_get(self):
         return _notes_svc.load_draft()
     def draft_save(self,payload):
-        _notes_svc.save_draft(payload if isinstance(payload,dict) else {})
+        if not _notes_svc.save_draft(payload if isinstance(payload,dict) else {}):raise ValueError("The draft could not be written.")
         return True
+    def draft_state(self,note_id,base=None):
+        return _notes_svc.draft_state(_note_id(note_id),base)
     def draft_clear(self):
-        _notes_svc.clear_draft()
+        if not _notes_svc.clear_draft():raise ValueError("The draft could not be removed.")
         return True
 class CommandsAPI:
     # Persisted in settings.json: pywebview runs WebKitGTK in private mode, where localStorage does not exist.
