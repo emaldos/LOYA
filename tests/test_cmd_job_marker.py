@@ -1,4 +1,4 @@
-import json,os,re,shutil,subprocess,time,unittest
+import json,os,re,shutil,subprocess,sys,time,unittest
 from unittest import mock
 from _isolate import ROOT,IsolatedData
 from Cores.Services import terminal_service as svc
@@ -289,8 +289,10 @@ class SettleTests(RealCmdCase):
         self.assertIn("job:jrun",[task["id"] for task in svc.running_tasks()])
         svc.end_session(self.session)
     def test_a_program_that_prints_a_prompt_and_still_runs_is_never_settled(self):
-        command="cmd /c \"<nul set /p X=%SystemDrive%\\fake^>& ping -n 60 127.0.0.1 >nul\""
+        with open(os.path.join(self.work,"fake.py"),"w",encoding="utf-8") as handle:handle.write("import sys,time\nsys.stdout.write('\\nC:\\\\fake>')\nsys.stdout.flush()\ntime.sleep(60)\n")
+        command='"'+sys.executable+'" fake.py'
         self.assertIsNone(self.settled(command,"jfake",tries=150))
+        self.assertEqual("C:\\fake>",svc._prompt_line(svc._sessions[self.session].peek()))
         self.assertEqual("running",svc.get_job("jfake")["state"])
         svc.end_session(self.session)
     def test_a_question_of_cmd_is_never_settled(self):
@@ -329,8 +331,12 @@ class SettleTests(RealCmdCase):
         svc.start_job("jgone","no-such-session","x")
         self.assertIsNone(svc.settle_job("no-such-session","jgone"))
         sess=svc._sessions[self.session]
+        svc._note_job_folder(self.session)
+        with mock.patch.object(sess,"_last_output",0):self.assertTrue(svc._shell_at_prompt(sess,"echo hi"))
+        for name,value in (("_last_output",time.monotonic()+100),):
+            with mock.patch.object(sess,name,value):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
         for name,value in (("elevated",True),("raw",True),("task","pwsh_install"),("shell_id","wsl:kali-linux")):
-            with mock.patch.object(sess,name,value,create=True),mock.patch.object(sess,"_last_output",0):self.assertFalse(svc._shell_at_prompt(sess,"x"),name)
+            with mock.patch.object(sess,name,value,create=True),mock.patch.object(sess,"_last_output",0):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
 class SettleConptyTests(SettleTests):
     conpty=True
 @unittest.skipUnless(os.name=="nt","Windows PowerShell")
