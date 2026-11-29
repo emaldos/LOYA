@@ -932,7 +932,7 @@ class SearchAPI:
         return rows
     def live_target(self):
         ctx=self._get_ctx()
-        return {"name":ctx.name,"map":ctx.map}
+        return {"name":ctx.name,"map":ctx.map,"names":ctx.names}
     def favorites(self):
         favs,only=_search_svc.load_favorites()
         return {"favorites":favs,"favorites_only":only}

@@ -113,12 +113,13 @@ function filledParts(stored,map){
 const source=asText(stored),find=lookup(map),out=[]
 let last=0
 const put=(text,state)=>{if(text)out.push({text,state})}
-elements().parse(source).forEach((span)=>{
+elements().tokens(source).forEach((span)=>{
 put(source.slice(last,span.start),"")
 last=span.end
-const value=span.kind==="ignored"?undefined:find(span.key)
+const asWritten=span.kind==="ignored"||span.kind==="literal"
+const value=asWritten?undefined:find(span.key)
 const set=value!==undefined&&value!==null&&String(value)!==""
-if(span.kind==="ignored")put("{"+span.key+"}","")
+if(asWritten)put("{"+span.key+"}","")
 else if(set)put(isSecret(span.key)?MASK:String(value),"value")
 else put("{"+span.key+"}","missing")
 })
@@ -153,16 +154,31 @@ if(pre.loyaCommand!==undefined)return pre.loyaCommand
 let out=""
 pre.childNodes.forEach((node)=>{
 const text=node.textContent||""
-const mark=node.nodeType!==1?"":node.classList.contains("cmd-card-ignored")?"!":node.classList.contains("cmd-card-forced")?"=":""
-out+=mark?text.slice(0,1)+mark+text.slice(1):text
+const has=(name)=>node.nodeType===1&&node.classList.contains(name)
+const mark=has("cmd-card-ignored")||has("cmd-card-literal")?"!":has("cmd-card-forced")?"=":""
+out+=mark?text.slice(0,1)+mark+text.slice(1):elements().literal(text)
 })
 return out
+}
+function paintText(pre,text){
+let last=0
+const put=(part)=>{if(part)pre.appendChild(document.createTextNode(part))}
+elements().tokens(text).filter((span)=>span.kind==="literal").forEach((token)=>{
+put(text.slice(last,token.start))
+const span=document.createElement("span")
+span.className="cmd-card-literal"
+span.title="Text: sent as it is shown"
+span.textContent="{"+token.key+"}"
+pre.appendChild(span)
+last=token.end
+})
+put(text.slice(last))
 }
 function paint(pre,stored){
 const shown=split(stored)
 while(pre.firstChild)pre.removeChild(pre.firstChild)
 pieces(shown.text,0,spans(shown.text,shown.marks)).forEach((part)=>{
-if(!part.kind){pre.appendChild(document.createTextNode(part.text));return}
+if(!part.kind){paintText(pre,part.text);return}
 const span=document.createElement("span")
 span.className="cmd-card-el cmd-card-el-"+part.kind+(part.mark?" cmd-card-"+part.mark:"")
 span.title=part.kind==="element"?"Element: filled with the live target's value":"Ignored: sent as it is written"
