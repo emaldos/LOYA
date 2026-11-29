@@ -6,19 +6,20 @@ const notes=read("notes.js"),pro=read("notes_pro.js"),editor=read("notes_editor.
 let passed=0,failed=0
 function check(name,cond,detail){if(cond){passed++;return}failed++;console.log("  FAIL  "+name+(detail===undefined?"":"  ->  "+JSON.stringify(detail)))}
 function eq(name,a,b){check(name,JSON.stringify(a)===JSON.stringify(b),[a,b])}
-function grab(name){const start=notes.indexOf("function "+name+"(");if(start<0)return "";const next=notes.indexOf("\nfunction ",start+1);return notes.slice(start,next<0?undefined:next)}
+function grab(name){const start=notes.indexOf("function "+name+"(");if(start<0)return "";const ends=["\nfunction ","\nconst NOTES_"].map((mark)=>notes.indexOf(mark,start+1)).filter((at)=>at>0);return notes.slice(start,ends.length?Math.min(...ends):undefined)}
 const turn=async()=>{for(let i=0;i<20;i++)await Promise.resolve()}
 function world(){
 const calls=[],toasts=[],log=[]
 const fields={notesEditorName:"Note A",notesEditorGroup:"",notesEditorTags:""}
 const w={calls,toasts,log,fields,html:"A text",open:true,stored:null}
 const bridge=(name,args)=>new Promise((resolve,reject)=>{calls.push({name,args:JSON.parse(JSON.stringify(args||[])),resolve,reject})})
-const names=["notesDiscardAttachments","notesDiscardPendingAttachments","notesSameEdit","notesOpenAsk","notesFreeEditor","notesDraftQueue","notesRunToken","notesDraftOf","notesDraftWrite","notesDraftStore","notesDraftClear","notesDraftClearRun","notesDraftKeep","notesExtractAttachmentIds","notesSaveNote","notesMoveAttachmentLinks","notesConfirmLeaveEditor","notesCancelEdit","notesSaveAsDraft","notesBuildDraftPayload","notesOpenNewNote","notesOpenEditNote","notesOpenNow","notesShowLoaded","notesHostStore"]
+const names=["notesDiscardAttachments","notesDiscardPendingAttachments","notesSameEdit","notesOpenAsk","notesFreeEditor","notesDraftQueue","notesRunToken","notesDraftOf","notesDraftWrite","notesDraftStore","notesDraftClear","notesDraftClearRun","notesDraftKeep","notesDraftText","notesDraftPart","notesDraftTrim","notesDraftList","notesDraftSame","notesDraftTakeOver","notesDraftWork","notesDraftNotice","notesDraftAskOver","notesDraftSeq","notesExtractAttachmentIds","notesSaveNote","notesMoveAttachmentLinks","notesConfirmLeaveEditor","notesCancelEdit","notesSaveAsDraft","notesBuildDraftPayload","notesOpenNewNote","notesOpenEditNote","notesOpenNow","notesShowLoaded","notesHostStore"]
 const env=new Function("document","bridgeCall","w","fields","console",`
 let notesState={editId:1,editRun:1,editOrigName:"",foldRev:"r",dirty:true,saving:false,saveRun:null,draft:null,draftsKept:[],draftTimer:null,pendingAttachments:[],selectedId:1,openTabs:[]}
 let notesHost=null
 const NOTES_MAX_TABS=8
-${notes.includes("const NOTES_SESSION")?"":"const NOTES_SESSION=\"s\""}
+const NOTES_SESSION="s"
+${(notes.match(/^const NOTES_DRAFTS_.*$/gm)||[]).join("\n")}
 function notesEditorOpen(){return w.open}
 function notesProFoldSettled(){return Promise.resolve()}
 function notesProFoldFlush(){return Promise.resolve()}

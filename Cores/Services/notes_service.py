@@ -1979,6 +1979,9 @@ def _fold_outline(outline):
     return out
 def note_fold_rev(content):
     return hashlib.sha256((content or "").encode("utf-8","surrogatepass")).hexdigest()[:32]
+def note_text_rev(name,group_name,tags,content):
+    parts=[name or "",_norm(group_name),_norm(tags),apply_folds(content,[])]
+    return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()[:32]
 def apply_folds(content,folds):
     text=content or "";heads=_fold_headings(text);wishes=_fold_wishes(folds)
     return _write_folds(text,heads,[(head["key"],head["nth"]) in wishes for head in heads])
@@ -2063,6 +2066,26 @@ def _cmd_rows_key(rows):
     return [tuple(_norm(x) for x in r[:5])+((r[5] or "").rstrip(),) for r in rows]
 class NoteChanged(ValueError):
     pass
+class NoteNewer(ValueError):
+    pass
+NOTE_NEWER_MESSAGE="The stored note is newer than this draft."
+def _note_time(value):
+    try:
+        found=datetime.fromisoformat(_norm(value).replace("Z","+00:00"))
+        return found if found.tzinfo else found.replace(tzinfo=timezone.utc)
+    except Exception:return None
+def draft_outdated(row,updated_at,base):
+    base=base if isinstance(base,dict) else {}
+    rev=base.get("rev")
+    if isinstance(rev,str) and rev:return rev!=note_text_rev(*row)
+    made,changed=_note_time(base.get("saved_at")),_note_time(updated_at)
+    return not made or not changed or changed>made
+def draft_state(note_id,base,dbp=None):
+    with _common_db.connection(dbp or _db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        row=con.execute("SELECT note_name,group_name,tags,content,updated_at FROM Notes WHERE id=?",(int(note_id),)).fetchone()
+    if not row:return {"state":"missing","rev":"","updated_label":""}
+    return {"state":"newer" if draft_outdated(row[:4],row[4],base) else "same","rev":note_text_rev(*row[:4]),"updated_label":_fmt_note_time(row[4])}
 _NOTE_RETRIES=60
 _NOTE_APPEND_LOCK=threading.Lock()
 def _retry_pause(attempt):time.sleep(random.uniform(0.002,min(0.06,0.006*(attempt+1))))
@@ -2080,7 +2103,7 @@ def retry_note_change(work):
 def _check_expected(old,expect):
     if expect is None:return
     if not old or any(value is not None and (old[index] or "")!=value for index,value in enumerate(expect)):raise NoteChanged("The note was changed at the same time. Try again.")
-def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",expect=None,outcome=None):
+def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",expect=None,outcome=None,base=None):
     """cmds=None (what every caller should pass) rebuilds the note's Commands rows from the cards in htmls, as the original did on every save."""
     now=datetime.now(timezone.utc).isoformat()
     tags=_norm(tags)
@@ -2091,9 +2114,10 @@ def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",ex
         if note_id:
             cur.execute("SELECT id FROM Notes WHERE note_name=? AND id<>?",(name,int(note_id)))
             if cur.fetchone():raise ValueError(f'A note named "{name}" already exists.')
-            cur.execute("SELECT note_name,group_name,tags,content FROM Notes WHERE id=?",(int(note_id),))
+            cur.execute("SELECT note_name,group_name,tags,content,updated_at FROM Notes WHERE id=?",(int(note_id),))
             old=cur.fetchone()
             _check_expected(old,expect)
+            if base is not None and old and draft_outdated(old[:4],old[4],base):raise NoteNewer(NOTE_NEWER_MESSAGE)
             # The note was deleted while it was open (another page, Mini, AI): save it as a new note instead of updating nothing and reporting success.
             if not old:note_id=None
             elif not fold_rev or fold_rev!=note_fold_rev(old[3]):htmls=merge_folds(old[3],htmls)
