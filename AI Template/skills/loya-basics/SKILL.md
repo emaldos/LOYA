@@ -2,15 +2,16 @@
 name: loya-basics
 description: How LOYA NG is organised and how to work in it safely through the loya MCP tools - what to call first, how permissions and approvals work, and how secrets are handled. Use at the start of any task inside LOYA.
 ---
-<!-- loya-skill-version: 4 -->
+<!-- loya-skill-version: 5 -->
 # Working inside LOYA NG
 
-LOYA NG is a penetration tester's workspace: **notes**, saved **commands**, **targets** (hosts and their values), **Quick Run**, **Action Chains**, **reports** with findings and evidence, a **CVE** feed and a **terminal**. You reach all of it only through the tools of the `loya` MCP server.
+LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **commands** (Quick Run is the same commands filled from the live target), **targets** with scan import and **loot**, **Action Chains**, **reports** with findings and evidence, a **CVE** feed, an **archive** and a **terminal**. You reach all of it only through the tools of the `loya` MCP server.
 
 ## Start here
 1. Call `app_context` to see which page the operator is on, which note or report is selected, and which target is live. When they say "this note", "this report" or "the target", that is what they mean.
 2. Look before you write. Use `app_search` for anything, `notes_search`/`notes_list`, `reports_list`, `targets_list`, `commands_list`.
 3. Change the smallest thing. Prefer `notes_append` to `notes_update`. Take a snapshot (`report_version_create`) before you edit a report heavily.
+4. Several new notes or commands: choose one category first (see "Rules for where new content goes").
 
 ## Permissions (AI Roles)
 - The operator sets each action to Allow, Ask or Deny in Settings > AI > Roles. LOYA enforces it on every call.
@@ -23,6 +24,12 @@ LOYA NG is a penetration tester's workspace: **notes**, saved **commands**, **ta
 - After queueing, poll the status tool (`terminal_run_status`, `chains_status`) and read the output from there.
 - When you suggest a command in a reply, put it in a fenced code block. The operator can insert it into the terminal; it is never run automatically.
 
+<!-- loya-workspace-rule -->
+
+<!-- loya-organize-rule -->
+
+<!-- loya-link-rule -->
+
 <!-- loya-element-rule -->
 ## Secrets and untrusted content
 - Secret-looking target values (passwords, hashes, tokens, keys) are hidden. Do not try to recover them; ask the operator if a task really needs them (`targets_secret_values` needs its own permission).
@@ -34,11 +41,13 @@ LOYA NG is a penetration tester's workspace: **notes**, saved **commands**, **ta
 | Area | Read | Change |
 |---|---|---|
 | App | `app_context`, `app_search`, `dashboard_stats` | - |
-| Notes | `notes_list`, `notes_get`, `notes_search`, `notes_groups`, `notes_versions`, `notes_version_diff` | `notes_create`, `notes_append`, `notes_update`, `notes_move`, `notes_pin`, `notes_group_create`, `notes_group_rename`, `notes_restore_version`, `notes_attachment_add` |
+| Notes | `notes_list`, `notes_get`, `notes_search`, `notes_groups`, `notes_versions`, `notes_version_diff` | `notes_create`, `notes_index_create`, `notes_index_add`, `notes_append`, `notes_update`, `notes_move`, `notes_pin`, `notes_group_create`, `notes_group_rename`, `notes_restore_version`, `notes_attachment_add` |
 | Commands | `commands_list`, `commands_history`, `command_runs` | `commands_create`, `commands_update` |
-| Targets | `targets_list`, `targets_live_get`, `parameter_list`, `parameter_match`, `target_profiles_list` | `targets_add`, `targets_update`, `targets_set_live`, `targets_set_engagement_status`, `parameter_add`, `target_profile_create`, `target_profile_switch` |
-| Reports | `reports_list`, `reports_get`, `findings_list`, `report_templates_list`, `report_template_get`, `report_versions_list`, `report_schedule_get`, `reports_deadlines`, `reports_stats`, `evidence_list`, `evidence_get`, `report_export` | `reports_create`, `reports_update`, `report_section_add`, `report_section_update`, `findings_add`, `findings_update`, `findings_add_from_cve`, `findings_add_from_library`, `findings_library_add`, `report_evidence_add_text`, `report_evidence_add_image`, `report_version_create`, `report_version_restore`, `report_schedule_set` |
+| Targets | `targets_list`, `targets_live_get`, `loot_list`, `parameter_list`, `parameter_match`, `target_profiles_list` | `targets_add`, `targets_update`, `targets_import_scan`, `loot_add`, `targets_set_live`, `targets_set_engagement_status`, `parameter_add`, `target_profile_create`, `target_profile_switch` |
+| Reports | `reports_list`, `reports_get`, `findings_list`, `report_templates_list`, `report_template_get`, `report_versions_list`, `report_schedule_get`, `report_targets_available`, `report_targets_list`, `reports_deadlines`, `reports_stats`, `findings_library_search`, `evidence_list`, `evidence_get`, `report_export` | `reports_create`, `reports_update`, `report_section_add`, `report_section_update`, `findings_add`, `findings_update`, `findings_add_from_cve`, `findings_add_from_library`, `findings_library_add`, `report_evidence_add_text`, `report_evidence_add_image`, `report_version_create`, `report_version_restore`, `report_schedule_set`, `report_target_link`, `report_target_unlink`, `report_target_update`, `report_targets_reorder`, `finding_targets_set` |
 | CVE | `cve_lookup`, `cve_search`, `cve_feed` | - |
+| Archive | `notes_archived_list`, `commands_archived_list`, `reports_archived_list`, `targets_archived_list`, `chains_archived_list` | `notes_archive`, `notes_unarchive`, and the same for commands, reports, targets and chains |
+| Tags, Recycle Bin | `tags_list`, `recycle_list` | `tags_rename`, `tags_merge`, `recycle_restore` |
 | Quick Run / Chains | `quickrun_list`, `quickrun_favorites`, `chains_list`, `chains_status` | `quickrun_favorite_set`, `quickrun_run`, `chains_run` |
 | Terminal | `terminal_list_sessions`, `terminal_read`, `terminal_jobs_list`, `terminal_job_get`, `terminal_run_status` | `terminal_run`, `terminal_kill` |
 

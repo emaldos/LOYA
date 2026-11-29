@@ -18,7 +18,7 @@ def register(server,check):
     def notes_unarchive(note_ids: list) -> dict:
         check("notes_unarchive",{"note_ids":note_ids})
         out=_archive.unarchive("notes",note_ids);_notify("notes");return out
-    @server.tool(description="List the archived notes: id, title, group, when and why they were archived and when they were last used. notes_get still reads one.")
+    @server.tool(description="List the archived notes: id, title, group, when and why they were archived and when they were last used. notes_get refuses an archived note until notes_unarchive brings it back.")
     def notes_archived_list() -> list:
         check("notes_archived_list",{})
         return _listed(_archive.list_archived("notes"))

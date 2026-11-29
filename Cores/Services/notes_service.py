@@ -1543,7 +1543,8 @@ def _note_link_repl(m,lookup=None):
         nid=data.get("note_id")
         if nid is None:return m.group(2)
         nm=html.escape(_norm(data.get("note_name","")))
-    return f'<a href="#" class="note-link" data-note-id="{nid}" title="Open note: {nm}">{m.group(2)}</a>'
+    shape=" note-link-button" if "note-link-button" in m.group(0)[:m.start(2)-m.start()] else ""
+    return f'<a href="#" class="note-link{shape}" data-note-id="{nid}" title="Open note: {nm}">{m.group(2)}</a>'
 def _note_ref_text_repl(m,lookup):
     name=_norm(m.group(1))
     n=lookup[1].get(_kci(name)) if name else None
@@ -1571,7 +1572,7 @@ def index_rule_text(rule):
     if rule["kind"]=="notes":return "notes:"+",".join(str(i) for i in rule["ids"])
     return f'{rule["kind"]}:{rule["value"]}'
 def _index_group_match(group,value):
-    g=_kci(group);v=_kci(value)
+    g=re.sub(r"\s*/\s*","/",_kci(group));v=re.sub(r"\s*/\s*","/",_kci(value))
     return g==v or (v!="" and g.startswith(v+"/"))
 def index_rule_notes(rule,notes,self_id=None,self_name="",dbp=None):
     pool=[n for n in notes or [] if not (self_id is not None and int(n["id"])==int(self_id)) and not (self_name and _kci(n.get("note_name",""))==_kci(self_name))]

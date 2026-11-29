@@ -2,7 +2,7 @@
 name: loya-reporting
 description: Build or extend a penetration-test report in LOYA - sections, findings with CVSS/CWE/CVE, evidence, remediation, versions and schedule - using the CVE and Findings Library tools. Use when asked to write, fill or review a report.
 ---
-<!-- loya-skill-version: 1 -->
+<!-- loya-skill-version: 2 -->
 # Reports in LOYA
 
 ## Find or create the report
@@ -13,7 +13,8 @@ description: Build or extend a penetration-test report in LOYA - sections, findi
 ## Findings
 Fill each finding with:
 - `title`
-- `severity`, or better a `cvss_vector` (CVSS:3.1/...): LOYA computes the score and the severity
+- `severity`, or better a `cvss_vector` (CVSS:3.1/... or CVSS:4.0/...): LOYA computes the score and the severity
+- `attack`: ATT&CK technique ids such as `T1110.003`, when the finding shows that technique
 - `cwe`, and `owasp` where relevant
 - `description`, `impact`, `steps` (to reproduce) and `remediation`, written as short HTML paragraphs or lists
 - `affected` hosts/URLs and `references` (https URLs)
@@ -26,7 +27,9 @@ Ways to start a finding, best first:
 To reuse a good write-up later, save it with `findings_library_add`.
 
 Rules:
-- Do not invent CVEs, versions or CVSS metrics. If the evidence does not show it, say so in the finding.
+- `cve_lookup` also returns the EPSS score and whether the CVE is in CISA KEV: use them to order the findings, not to change the CVSS vector.
+- Link the hosts in scope with `report_target_link`, and say which ones a finding affects with `finding_targets_set`.
+- Do not invent CVEs, versions, CVSS metrics or techniques. If the evidence does not show it, say so in the finding.
 - Keep the CVE's CVSS vector unless you have evidence that the environment changes it. If it does, explain why in `impact`.
 - Status: `open`, `retest`, `fixed` or `accepted`.
 
