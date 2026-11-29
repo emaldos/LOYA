@@ -251,6 +251,8 @@ class TerminalSession:
         self._master_fd=None
         self._tail=bytearray()
         self._total_bytes=0
+        self._input_total=0
+        self._prompt_state=None
         self._last_output=time.monotonic()
         self._pty=None
         self.backend="pipe"
