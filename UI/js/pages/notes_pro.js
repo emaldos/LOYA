@@ -1942,7 +1942,7 @@ notesProApplyMax()
 }
 const notesFocusState={on:false,observer:null,overlayAtKey:false}
 const NOTES_FOCUS_COVERED=["aiPanel","terminalPanel"]
-const NOTES_FOCUS_POPUPS="#notesPopover,#appModalBackdrop,#appContextMenu,#notesBacklinkChip,#notesPhSuggest,.confirm-overlay,.notes-ed-menu,#notesSlashMenu,.palette-overlay:not(.hidden),#toastHistoryPopover,#notesFindBar"
+const NOTES_FOCUS_POPUPS="#notesPopover,#cmdForm,#appModalBackdrop,#appContextMenu,#notesBacklinkChip,.confirm-overlay,.notes-ed-menu,#notesSlashMenu,.palette-overlay:not(.hidden),#toastHistoryPopover,#notesFindBar"
 function notesFocusKeepCaret(change){
 const body=notesEditorBody()
 const range=notesState.savedRange&&body.contains(notesState.savedRange.startContainer)?notesState.savedRange.cloneRange():null

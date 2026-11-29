@@ -43,7 +43,8 @@ const APP_SHORTCUTS=[
 {keys:"Ctrl+Alt+F",desc:"Fold or open the section of the heading at the caret"},
 {keys:"Ctrl+Shift+V",desc:"Paste as plain text"},
 {keys:"Alt+F10",desc:"Move into the toolbar or selection bubble"},
-{keys:"Shift+F10  or  Menu",desc:"Open the editor menu at the caret"}
+{keys:"Shift+F10  or  Menu",desc:"Open the editor menu at the caret"},
+{keys:"Ctrl+Enter",desc:"Command form: save (Shift+F10 on an element: ignore it, make it an element)"}
 ]},
 {scope:"Reporting",items:[
 {keys:"Ctrl+S",desc:"Save the report now"},
