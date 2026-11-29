@@ -249,6 +249,17 @@ check("reports: a command block is stored with its marks",JS("pages","reporting_
 check("reports: the source view keeps the marks and reads them back",core.markdownToHtml(core.htmlToMarkdown(FIGURE)).includes("{!print}"))
 check("reports: the read only view shows no marks",/function render\(container,html\)\{[\s\S]{0,200}RC\.shownHtml\(RC\.sanitizeHtml\(html\|\|""\)\)/.test(JS("pages","reporting_widgets.js")))
 eq("reports: shown text has no marks",core.htmlToText(FIGURE),"T\n"+SENT)
+const URL_COMMAND='curl "http://h/?a=1&lt=2&copy=3&reg=4&#64=9&notit;" &lt; {x}'
+const escaped=(value)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+const URL_FIGURE='<figure class="rpt-cmd" data-type="bash"><figcaption>T</figcaption><pre>'+escaped(URL_COMMAND)+"</pre></figure>"
+eq("reports: a query string with & is shown as it is stored",core.htmlToText(URL_FIGURE),"T\n"+URL_COMMAND)
+eq("reports: saving it twice changes nothing",core.sanitizeHtml(core.sanitizeHtml(URL_FIGURE)),core.sanitizeHtml(URL_FIGURE))
+eq("reports: the source view keeps it",core.htmlToText(core.markdownToHtml(core.htmlToMarkdown(URL_FIGURE))).includes(URL_COMMAND),true)
+eq("reports: only a whole entity is decoded",core.shownHtml('<figure class="rpt-cmd"><pre>a&copy=1&lt=2&#64=3 &lt; &#64; {!x}</pre></figure>'),'<figure class="rpt-cmd"><pre>a&amp;copy=1&amp;lt=2&amp;#64=3 &lt; @ {x}</pre></figure>')
+const urlWorld=commands()
+urlWorld.run("cmdsRunInTerminal("+'({id:1,src:"CommandsNotes",command:'+JSON.stringify(URL_COMMAND+" {IPv4}")+'})'+")")
+await turn()
+eq("commands: a run sends it as it is stored",urlWorld.log.runs.map((run)=>run[0]),[URL_COMMAND+" 10.0.0.5"])
 eq("reports: only command blocks are touched",core.shownHtml("<p>{!a}</p><pre>{!b}</pre>"+'<figure class="rpt-cmd"><pre>{!c} &lt;b&gt;</pre></figure><p>{=d}</p>'),"<p>{!a}</p><pre>{!b}</pre>"+'<figure class="rpt-cmd"><pre>{c} &lt;b&gt;</pre></figure><p>{=d}</p>')
 })
 check("files: LF only",!fs.readFileSync(__filename,"utf8").includes("\r"))
