@@ -191,6 +191,7 @@ class ChangeTests(ElementCase):
         self.assertEqual([{"id":one,"name":"One"},{"id":two,"name":"Two"}],result["notes_changed"])
         for note_id in (one,two):self.assertIn("jq '{!name}' {IPv4}",self.note_commands(note_id))
         self.assertEqual(hidden_before,ns.note_by_id(hidden))
+        self.assertEqual(["jq '{name}' {IPv4}"],self.note_commands(hidden))
         now=ns.note_by_id(one)
         self.assertEqual({key:old_one[key] for key in ("note_name","group_name","tags","created_at")},{key:now[key] for key in ("note_name","group_name","tags","created_at")})
         self.assertIn('<h2 data-collapsed="1">Head</h2>',now["content"])
@@ -212,6 +213,10 @@ class ChangeTests(ElementCase):
         with Operator("deny") as operator:self.assertIn("did not approve",error_of("command_elements_save",**arguments))
         self.assertEqual(["command_elements_save"],[seen["tool"] for seen in operator.seen])
         self.assertIn("before=jq '{name}'",operator.seen[0]["summary"]);self.assertIn("after=jq '{!name}'",operator.seen[0]["summary"])
+        self.assertEqual(before,ns.note_by_id(note_id))
+        ai.set_permission_levels({"commands_edit":"allow","notes_edit":"ask"})
+        with Operator("deny") as operator:self.assertIn("did not approve Notes > Edit",error_of("command_elements_save",**arguments))
+        self.assertEqual(["notes_update"],[seen["tool"] for seen in operator.seen])
         self.assertEqual(before,ns.note_by_id(note_id))
     def test_a_change_while_the_approval_waits_is_refused(self):
         command_id=self.command("jq '{name}'");note_id=self.note("One",self.block("awk '{print}'"));block_id=self.block_id(note_id)
@@ -310,7 +315,25 @@ class OperatorWinsTests(ElementCase):
         self.assertTrue(flow_store.get_graph_row(chain)["ai_reviewed"])
         call("chain_node_set",chain_id=chain,node_id="n2",config={"commands":[{"text":"jq '{=name}' {IPv4} | head"}]})
         self.assertFalse(flow_store.get_graph_row(chain)["ai_reviewed"])
-    def test_the_ai_can_not_write_command_blocks_into_reports(self):
+    def test_command_blocks_in_reports_keep_the_marks(self):
+        def figure(command):return '<figure class="rpt-cmd" data-type="bash"><figcaption>T</figcaption><pre>'+command.replace("&","&amp;").replace("<","&lt;")+"</pre></figure>"
+        report=call("reports_create",title="R")["id"]
+        marked="jq '{!name}' {{ {=IPv4} }} <x> & y"
+        section=call("report_section_add",report_id=report,title="S",content="<p>a</p>"+figure(marked)+figure("echo {Other}"))["id"]
+        sent=elements.plain(marked)
+        result=call("report_section_update",section_id=section,content="<p>b</p>"+figure("echo {Other}")+figure(sent)+"<pre>jq '{name}'</pre>")
+        self.assertEqual(["name","IPv4"],[item["name"] for item in result["marks_kept"]])
+        content=next(row for row in call("reports_get",report_id=report)["sections"] if row["id"]==section)["content"]
+        self.assertIn("jq '{!name}' {{ {=IPv4} }} &lt;x&gt; &amp; y",content)
+        self.assertIn("<pre>jq '{name}'</pre>",content)
+        explicit=call("report_section_update",section_id=section,content=figure("jq '{=name}' {{ {IPv4} }} <x> & y"))
+        self.assertEqual([("name","ignored","forced")],[(item["name"],item["from"],item["to"]) for item in explicit["marks_changed"]])
+        finding=call("findings_add",report_id=report,title="F",steps=figure(marked),impact="<p>x</p>")["id"]
+        result=call("findings_update",finding_id=finding,fields={"steps":figure(sent+" -v"),"impact":"<p>y</p>","status":"open"})
+        self.assertIn("jq '{!name}' {{ {=IPv4} }} &lt;x&gt; &amp; y -v",result["steps"])
+        self.assertEqual({"steps"},{item["field"] for item in result["marks_kept"]})
+        self.assertEqual("<p>y</p>",result["impact"])
+    def test_note_cards_never_get_into_reports(self):
         report=call("reports_create",title="R")["id"]
         section=call("report_section_add",report_id=report,title="S",content=self.block("jq '{!name}'")+"<p>x</p>")
         self.assertNotIn("cmdcard",json.dumps(section));self.assertNotIn("{!name}",json.dumps(section))
@@ -469,6 +492,17 @@ class SecurityTests(ElementCase):
             self.assertEqual("pending",first["state"])
             terminal._ai_requests[first["request_id"]].update(state="finished")
             self.assertEqual("approved",call("quickrun_run",command_id=command_id)["state"])
+    def test_an_automatic_run_is_no_review(self):
+        self.run_levels();self.target(IPv4="10.0.0.7")
+        command_id=self.command("nmap {IPv4}")
+        first=call("quickrun_run",command_id=command_id)
+        self.assertEqual("approved",first["state"])
+        terminal._ai_requests[first["request_id"]].update(state="finished")
+        store.remember_changed("nmap {IPv4}")
+        second=call("quickrun_run",command_id=command_id)
+        self.assertEqual("pending",second["state"])
+        terminal._ai_requests[second["request_id"]].update(state="denied")
+        self.assertEqual("pending",call("quickrun_run",command_id=command_id)["state"])
     def test_an_edit_without_a_changed_mark_needs_no_new_review(self):
         self.run_levels();self.target(IPv4="10.0.0.7")
         command_id=self.command("jq '{!name}' {IPv4}")

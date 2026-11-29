@@ -230,6 +230,17 @@ def _keep_in_value(value,before):
             out[name]=made;kept+=item_kept;changed+=item_changed
         return out,kept,changed
     return value,[],[]
+def keep_marks_in_report(content,stored_content):
+    from Cores.Services import reports_service as _reports
+    old=[]
+    _reports.map_command_blocks(stored_content,lambda command:old.append(command) or command)
+    if not any(row["kind"] in ("ignored","forced") for command in old for row in _elements.parse(command)):return content,[],[]
+    text=_reports._rich(content)
+    new=[]
+    _reports.map_command_blocks(text,lambda command:new.append(command) or command)
+    value,kept,changed=_keep_in_value(new,old)
+    queue=iter(value)
+    return _reports.map_command_blocks(text,lambda command:next(queue)),kept,changed
 def with_marks(result,kept,changed):
     if not isinstance(result,dict):return result
     if kept:result=dict(result,marks_kept=kept[:LISTED_MAX],marks_kept_note="The operator marked these, so the marks stay although the text you sent did not have them. command_elements_save changes a mark.")

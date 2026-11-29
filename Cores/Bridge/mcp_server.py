@@ -396,14 +396,16 @@ def build_server():
     def report_section_add(report_id: int,title: str,content: str="",kind: str="custom",after_id: int=0) -> dict:
         _check("report_section_add",locals())
         return _reports_svc.add_section(report_id,{"kind":kind or "custom","title":title,"content":content,"after_id":after_id if after_id and after_id>0 else None})
-    @server.tool(description="REPLACE the title and/or the content of one report section, by the section id from reports_get. A field you leave out is not changed, but content you pass replaces the section's whole text - read the section first if you mean to extend it. content is HTML and is sanitised to the report's rich-text subset.")
+    @server.tool(description="REPLACE the title and/or the content of one report section, by the section id from reports_get. A field you leave out is not changed, but content you pass replaces the section's whole text - read the section first if you mean to extend it. content is HTML and is sanitised to the report's rich-text subset. Element marks the operator set in its command blocks stay where the command is still the same (marks_kept, marks_changed).")
     def report_section_update(section_id: int,title: str|None=None,content: str|None=None) -> dict:
         _check("report_section_update",locals())
         patch={}
         if title is not None:patch["title"]=title
         if content is not None:patch["content"]=content
         if not patch:raise ValueError("Nothing to change: pass a title or content.")
-        return _reports_svc.update_section(section_id,patch)
+        marks_kept,marks_changed=[],[]
+        if "content" in patch:patch["content"],marks_kept,marks_changed=_element_tools.keep_for_section(section_id,patch["content"])
+        return _ai_elements.with_marks(_reports_svc.update_section(section_id,patch),marks_kept,marks_changed)
     @server.tool(description="List the findings of one report, in report order, with every field: id, title, severity (critical, high, medium, low or info), cvss_vector and cvss_score, status (open, retest, fixed or accepted), cwe, owasp, references, affected assets, and the HTML fields description, impact, steps (steps to reproduce) and remediation.")
     def findings_list(report_id: int) -> list:
         _check("findings_list",locals())
@@ -420,11 +422,12 @@ def build_server():
         if attack:fields["attack"]=attack
         if tags:fields["tags"]=tags
         return _reports_svc.add_finding(report_id,fields)
-    @server.tool(description="Change fields of one finding by id and return the finding. fields is a merge patch: only the keys you send change. Keys: title, severity, cvss_vector (the score is recomputed), status, cwe, owasp, likelihood, references (list), affected (list), attack (list of ATT&CK technique ids), tags, retest_notes, and the HTML fields description, impact, steps and remediation - each of those is replaced as a whole and sanitised to the report's rich-text subset.")
+    @server.tool(description="Change fields of one finding by id and return the finding. fields is a merge patch: only the keys you send change. Keys: title, severity, cvss_vector (the score is recomputed), status, cwe, owasp, likelihood, references (list), affected (list), attack (list of ATT&CK technique ids), tags, retest_notes, and the HTML fields description, impact, steps and remediation - each of those is replaced as a whole and sanitised to the report's rich-text subset. Element marks the operator set in their command blocks stay where the command is still the same (marks_kept, marks_changed).")
     def findings_update(finding_id: int,fields: dict) -> dict:
         _check("findings_update",locals())
         if not isinstance(fields,dict) or not fields:raise ValueError("Nothing to change: pass at least one field.")
-        return _reports_svc.update_finding(finding_id,{k:v for k,v in fields.items() if k not in ("evidence","source")})
+        fields,marks_kept,marks_changed=_element_tools.keep_for_finding(finding_id,{k:v for k,v in fields.items() if k not in ("evidence","source")})
+        return _ai_elements.with_marks(_reports_svc.update_finding(finding_id,fields),marks_kept,marks_changed)
     @server.tool(description="Delete one finding by id (moves it to the Recycle Bin, where the operator can restore it).")
     def findings_delete(finding_id: int) -> bool:
         _check("findings_delete",locals())
