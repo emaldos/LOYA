@@ -292,9 +292,9 @@ return list[parseInt(el.dataset.idx,10)]||null
 }
 function dashCmdRow(c){return {id:c.id,src:c.src,noise_level:c.noise_level,title:c.title,command:c.command}}
 function dashRunCommand(c,stage){
-const text=c.resolved||c.command
+const text=c.resolved||LoyaElements.plain(c.command)
 if(stage){termStageCommand(text).catch((err)=>showToast(dashErr(err,"Terminal unavailable"),"error"));return}
-termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard"}).then((id)=>{
+termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard",unresolved:c.missing}).then((id)=>{
 if(!id)return
 bridgeCall("search.live_target").then((res)=>bridgeCall("commands.record_run",[c.id,c.src,text,(res&&res.map)||{}])).catch(()=>{}).then(()=>dashRefresh(true))
 }).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
@@ -433,7 +433,7 @@ if(act==="cmd-open"||act==="cmd-run"||act==="cmd-insert"||act==="cmd-copy"){
 const c=dashCmdItem(el)
 if(!c)return
 if(act==="cmd-open")return dashOpenCommand(c.id,c.src)
-if(act==="cmd-copy")return dashCopy(c.resolved||c.command,"Copied command")
+if(act==="cmd-copy")return dashCopy(c.resolved||LoyaElements.plain(c.command),"Copied command")
 return dashRunCommand(c,act==="cmd-insert")
 }
 }

@@ -192,7 +192,7 @@ function cmdsCopyText(text){
 if(navigator.clipboard)navigator.clipboard.writeText(text||"").catch(()=>{})
 }
 function cmdsShownCommand(row){
-return cmdsState.fillLive?snipResolveCommand(row.command,cmdsState.liveMap):row.command||""
+return cmdsApplyLiveMap(String(row.command||"").trim(),cmdsState.fillLive?cmdsState.liveMap:{})
 }
 function cmdsCopyCommand(row){
 cmdsCopyText(cmdsShownCommand(row))
@@ -298,24 +298,14 @@ function cmdsRecordRun(row,text){
 return cmdsTargetSnapshot().then((snap)=>bridgeCall("commands.record_run",[row.id,row.src,text,snap]).catch(()=>{}))
 }
 // Fill {KEY} placeholders from the live target; keys without a live value stay as {KEY} for the run prompt.
-function cmdsApplyLiveMap(text,map){
-if(typeof snipIterPlaceholders!=="function"||!map||!Object.keys(map).length)return text
-let out="",last=0
-snipIterPlaceholders(text).forEach(([start,end,key])=>{
-out+=text.slice(last,start)
-const lk=key.toLowerCase()
-out+=Object.prototype.hasOwnProperty.call(map,lk)?map[lk]:text.slice(start,end)
-last=end
-})
-return out+text.slice(last)
-}
-function cmdsResolveLive(text){return cmdsTargetSnapshot().then((map)=>cmdsApplyLiveMap(text,map))}
+function cmdsApplyLiveMap(text,map){return LoyaElements.resolve(text,map).text}
+function cmdsResolveLive(text){return cmdsTargetSnapshot().then((map)=>LoyaElements.resolve(text,map))}
 function cmdsRunInTerminal(row,textOverride,event){
 const raw=textOverride!==undefined?textOverride:(row.command||"")
 if(!raw.trim()){showToast("Nothing to run","error");return}
 const meta={noise_level:row.noise_level,confirmMode:event&&event.confirmMode?event.confirmMode:termState.commandRunConfirm,destination:event&&event.destination?event.destination:undefined}
-;(textOverride!==undefined?Promise.resolve(raw):cmdsResolveLive(raw)).then((text)=>termDispatchRun(text,meta).then((id)=>{
-if(id)cmdsRecordRun(row,text)
+;(textOverride!==undefined?Promise.resolve({text:raw}):cmdsResolveLive(raw)).then((filled)=>termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing})).then((id)=>{
+if(id)cmdsRecordRun(row,filled.text)
 })).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 }
 function cmdsStricterConfirm(first,second){return termStricterConfirm(first,second)}
@@ -325,7 +315,7 @@ function cmdsRunButton(row,event){
 if(event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
 const action=termResolveClickAction("run",event)
 if(action==="run"){cmdsRunRow(row);return}
-cmdsResolveLive(row.command||"").then((text)=>termPerformClickAction(action,text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode()},event))
+cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode(),unresolved:filled.missing},event))
 }
 function cmdsHandleRowClick(row,event){
 if(event&&event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
@@ -339,7 +329,7 @@ const action=termResolveClickAction(termState.commandClickAction,ev)
 if(action==="copy"){cmdsOpenCard(row);return}
 if(action==="run"){cmdsRunRow(row);return}
 const meta={noise_level:row.noise_level,confirmMode:cmdsConfirmMode()}
-cmdsResolveLive(row.command||"").then((text)=>termPerformClickAction(action,text,meta,ev))
+cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,Object.assign(meta,{unresolved:filled.missing}),ev))
 }
 function cmdsOpenRelatedNote(row,x,y){
 if(row.src!=="Commands"){showToast("This command is not linked to a note.","error");return}
@@ -428,10 +418,10 @@ button.setAttribute("aria-label",button.title)
 button.setAttribute("aria-pressed",String(on))
 button.firstElementChild.className="icon "+(on?"icon-star-filled":"icon-star")
 }
-const shownText=()=>fill.checked?cmdsApplyLiveMap(row.command||"",liveMap):row.command||""
+const shownText=()=>cmdsApplyLiveMap(row.command||"",fill.checked?liveMap:{})
 function showCommand(){
 part("cmdsCardCode").textContent=shownText()
-const missing=Array.from(new Set(snipIterPlaceholders(row.command||"").map((span)=>span[2]).filter((name)=>!Object.prototype.hasOwnProperty.call(liveMap,name.toLowerCase()))))
+const missing=LoyaElements.resolve(row.command||"",liveMap).missing
 part("cmdsCardMissing").textContent=missing.length?"No value in the live target for: "+missing.map((name)=>"{"+name+"}").join(", "):""
 part("cmdsCardMissing").classList.toggle("hidden",!missing.length||!fill.checked)
 }
@@ -442,7 +432,7 @@ part("cmdsCardCopyRaw").addEventListener("click",()=>{cmdsCopyText(row.command);
 fill.addEventListener("change",showCommand)
 part("cmdsCardCopy").addEventListener("click",()=>{cmdsCopyText(shownText());showToast("Copied command")})
 part("cmdsCardRun").addEventListener("click",()=>cmdsRunRow(row))
-part("cmdsCardInsert").addEventListener("click",()=>cmdsResolveLive(row.command||"").then((text)=>termPerformClickAction("insert",text)))
+part("cmdsCardInsert").addEventListener("click",()=>cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction("insert",filled.text)))
 part("cmdsCardFanout").addEventListener("click",()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level}))
 part("cmdsCardEdit").addEventListener("click",closeThen(()=>cmdsOpenForm(row)))
 part("cmdsCardDelete").addEventListener("click",closeThen(()=>cmdsDeleteCommand(row)))

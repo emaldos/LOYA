@@ -1,4 +1,5 @@
 // Regression tests for SECURITY-AUDIT.md (phase 1), JS side. Run: node tests/js/security_audit.js
+global.LoyaElements=require("../../UI/js/components/elements.js")
 const fs=require("fs")
 const path=require("path")
 const ROOT=path.resolve(__dirname,"..","..")

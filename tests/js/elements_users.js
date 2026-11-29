@@ -1,0 +1,142 @@
+const fs=require("fs")
+const path=require("path")
+const vm=require("vm")
+const ROOT=path.resolve(__dirname,"..","..")
+const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
+const JS=(...parts)=>read("UI","js",...parts)
+let passed=0,failed=0
+function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail===undefined?"":" -> "+detail))}}
+const eq=(name,got,want)=>check(name,JSON.stringify(got)===JSON.stringify(want),JSON.stringify(got)+" wanted "+JSON.stringify(want))
+const guarded=async(name,work)=>{try{await work()}catch(error){check(name,false,String(error&&error.message||error))}}
+const turn=async()=>{for(let count=0;count<12;count++)await new Promise((resolve)=>setImmediate(resolve))}
+const MARKED="awk '{!print}' {File} {=u} ${!arr} {\"ip\":\"{IPv4}\"}"
+const MAP={file:"/tmp/x",ipv4:"10.0.0.5",print:"never"}
+const FILLED="awk '{print}' /tmp/x {u} ${!arr} {\"ip\":\"10.0.0.5\"}"
+const SENT="awk '{print}' {File} {u} ${!arr} {\"ip\":\"{IPv4}\"}"
+const between=(text,from,to)=>{const start=text.indexOf(from);return text.slice(start,text.indexOf(to,start))}
+function element(){
+return {value:"",selection:null,innerHTML:"",textContent:"",dataset:{},style:{},children:[],classList:{add(){},remove(){},toggle(){},contains:()=>false},addEventListener(){},appendChild(child){this.children.push(child)},setAttribute(){},focus(){},setSelectionRange(start,end){this.selection=[start,end]},querySelector(){return element()},querySelectorAll:()=>[]}
+}
+function page(files,extra){
+const log={runs:[],stage:[],copied:[],toasts:[],chain:[],batch:[],records:[]}
+const input=element()
+const sandbox=Object.assign({console,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},window:{addEventListener(){},innerWidth:1200,innerHeight:800},navigator:{clipboard:{writeText:(text)=>{log.copied.push(text);return Promise.resolve()}}},
+document:{hidden:false,readyState:"loading",getElementById:(id)=>id==="terminalInput"?input:element(),querySelector:()=>null,querySelectorAll:()=>[],createElement:element,addEventListener(){},body:element()},
+showToast:(text)=>log.toasts.push(text),showStatusIsland(){},openModal(){},closeModal(){},openContextMenu:(items)=>{log.menu=items},appConfirm:()=>Promise.resolve(true),
+bridgeCall:(name,args)=>{
+if(name==="search.live_target")return Promise.resolve({name:"box",map:Object.assign({},MAP)})
+if(name==="terminal.chain_start"){log.chain.push(args[1].map((item)=>item.command));return Promise.resolve({})}
+if(name==="terminal.batch_start"){log.batch.push(args[1].map((item)=>item.command));return Promise.resolve({concurrency:1})}
+if(name==="commands.record_run"){log.records.push(args[2]);return Promise.resolve(true)}
+if(name==="playbooks.commands")return Promise.resolve([{label:"one",command:MARKED,noise_level:"normal"}])
+return Promise.resolve({})
+}},extra||{})
+vm.createContext(sandbox)
+vm.runInContext((fs.existsSync(path.join(ROOT,"UI","js","components","elements.js"))?JS("components","elements.js"):"")+"\n"+files.join("\n"),sandbox)
+return {sandbox,log,input,run:(code)=>vm.runInContext(code,sandbox)}
+}
+const TERMINAL=JS("components","terminal.js"),COMMANDS=JS("pages","commands.js"),SNIPPETS=JS("pages","snippets.js")
+const row='({id:1,src:"CommandsNotes",title:"T",noise_level:"normal",command:'+JSON.stringify(MARKED)+'})'
+;(async()=>{
+const commands=()=>{
+const world=page([TERMINAL,SNIPPETS,COMMANDS],{termStricterConfirm:undefined})
+world.run("cmdsRenderTable=()=>{};cmdsRenderCategoryFilter=()=>{};termDispatchRun=(text,meta)=>{__log.runs.push([text,meta&&meta.unresolved]);return Promise.resolve('s')};termStageCommand=(text)=>{__log.stage.push(text);return Promise.resolve(null)}",Object.assign(world.sandbox,{__log:world.log}))
+return world
+}
+await guarded("commands: run",async()=>{
+const world=commands()
+world.run("cmdsRunInTerminal("+row+")")
+await turn()
+eq("commands: a run sends the filled text and knows what is missing",world.log.runs,[[FILLED,["u"]]])
+eq("commands: the run history keeps the text that was sent",world.log.records,[FILLED])
+})
+await guarded("commands: other actions",async()=>{
+const world=commands()
+world.run("cmdsRunButton("+row+",{ctrlKey:true})");await turn()
+eq("commands: Ctrl copies the filled text",world.log.copied,[FILLED])
+world.run("cmdsRunButton("+row+",{shiftKey:true})");await turn()
+eq("commands: Shift types the filled text",world.log.stage,[FILLED])
+world.run("cmdsRunButton("+row+",{altKey:true})");await turn()
+eq("commands: Alt copies the raw text with its marks",world.log.copied[1],MARKED)
+world.run("cmdsState.liveMap="+JSON.stringify(MAP)+";cmdsState.fillLive=true;cmdsCopyCommand("+row+")")
+eq("commands: Copy with fill on",world.log.copied[2],FILLED)
+world.run("cmdsState.fillLive=false;cmdsCopyCommand("+row+")")
+eq("commands: Copy with fill off never holds a mark",world.log.copied[3],SENT)
+eq("commands: the list shows no marks with fill off",world.run("cmdsShownCommand("+row+")"),SENT)
+})
+await guarded("terminal: risks",async()=>{
+const world=page([TERMINAL])
+const unresolved=(text,meta)=>world.run("termCommandRisks("+JSON.stringify(text)+","+JSON.stringify(meta||{})+")").filter((risk)=>/Unresolved/.test(risk))
+eq("terminal: an ignored word or a value with braces is no risk when the caller knows what is missing",unresolved("echo {print} {x}",{unresolved:[]}),[])
+eq("terminal: the missing element is named",unresolved("echo {u}",{unresolved:["u"]}),["Unresolved placeholder: {u}"])
+eq("terminal: a typed line is read with the same rule",[unresolved("echo {IPv4}").length,unresolved("awk '{ if(x) {print} }' {{a}} @{u} %{http_code} ${b}").length,unresolved("curl -d '{\"ip\":\"{IPv4}\"}'").length],[1,0,1])
+eq("terminal: Tab jumps over ignored words",world.run("termPlaceholderSpans('a {!x} {y} {=z}')").map((span)=>span[2]),["y","z"])
+})
+await guarded("terminal: targets",async()=>{
+const world=page([TERMINAL])
+eq("terminal: run against targets fills each one",world.run("termResolveForTarget("+JSON.stringify(MARKED)+",{values:"+JSON.stringify({FILE:"/tmp/x",IPv4:"10.0.0.5",print:"never",u:""})+"})"),FILLED)
+const html=world.run("termFanoutRowsHtml('echo {!a} {IPv4}',[{id:'1',name:'one',values:{IPv4:'{Nope}'}},{id:'2',name:'two',values:{}}],{})")
+check("terminal: a row is unresolved only when an element has no value",/<label class="term-fanout-row">/.test(html)&&/<label class="term-fanout-row unresolved">/.test(html)&&html.split(" unresolved\"").length===2,html)
+check("terminal: the rows show no marks",!html.includes("{!")&&html.includes("echo {a} {Nope}"))
+})
+await guarded("terminal: suggestions",async()=>{
+const world=page([TERMINAL])
+world.run("termFindTab=()=>null;termUpdateLiveEcho=()=>{};termSuggestHide=()=>{};termSuggestAccept({command:'x {!a} {IPv4} {Port}'})")
+await turn()
+eq("terminal: an accepted suggestion is filled, without marks, with the first missing element selected",[world.input.value,world.input.selection],["x {a} 10.0.0.5 {Port}",[15,21]])
+})
+await guarded("terminal: playbook",async()=>{
+const world=page([TERMINAL])
+world.run("termRefreshJobs=()=>{};termStartJobsWatch=()=>{};termToggleJobsDrawer=()=>{};termRunPlaybook(1,'Chain')")
+await turn()
+eq("terminal: a chain started from the terminal sends no marks",world.log.chain,[[SENT]])
+})
+await guarded("action chains",async()=>{
+const world=page([TERMINAL,JS("components","action-chains.js")])
+const values={FILE:"/tmp/x",IPv4:"10.0.0.5",print:"never"}
+eq("chains: items are filled without marks",world.run("acBuildChainItems([{label:'a',command:"+JSON.stringify(MARKED)+"}],"+JSON.stringify(values)+",-1)").map((item)=>item.command),[FILLED])
+eq("chains: what is missing",world.run("acMissingByStep([{command:"+JSON.stringify(MARKED)+"}],"+JSON.stringify(values)+")").map((item)=>item.missing),[["u"]])
+})
+await guarded("mini",async()=>{
+const MINI=JS("windows","mini.js")
+const world=page([TERMINAL,MINI])
+world.run("miniTermDispatch=(text,meta)=>{__log.runs.push([text,meta.unresolved]);return Promise.resolve('s')};miniTermStage=(text)=>{__log.stage.push(text)};miniState.liveMap="+JSON.stringify(MAP),Object.assign(world.sandbox,{__log:world.log}))
+world.run("miniRunCommand("+row+",'run')");world.run("miniRunCommand("+row+",'insert')");await turn()
+eq("mini: a run sends the filled text and knows what is missing",world.log.runs,[[FILLED,["u"]]])
+eq("mini: typing without running",world.log.stage,[FILLED])
+const items=world.run("miniRunItems("+row+")")
+items.find((item)=>item.label==="Copy Command").fn();items.find((item)=>item.label==="Copy Raw Command").fn()
+eq("mini: copy and raw copy",world.log.copied,[FILLED,MARKED])
+eq("mini: without a live target no marks are shown",world.run("miniState.liveMap={};miniResolveCommand("+JSON.stringify(MARKED)+")"),SENT)
+})
+await guarded("flow",async()=>{
+const world=page([JS("components","flow-rules.js")])
+eq("flow: the chips list elements and forced ones once",world.run("flowPlaceholders("+JSON.stringify(MARKED+" {file} {{x}}")+")"),["File","u","IPv4"])
+const model=page([JS("components","flow-model.js")])
+eq("flow: the node on the diagram shows no marks",model.run("flowNodeSummary({type:'command',config:{commands:[{text:'echo {!a} {=b}'}]}})"),"echo {a} {b}")
+})
+await guarded("notes",async()=>{
+const NOTES=JS("pages","notes.js")
+const world=page([between(NOTES,"function notesDecodeCmdToken","function notesHandleLinkClick"),NOTES.includes("function notesCmdCodeHtml")?between(NOTES,"function notesCmdCodeHtml","function notesRenderCmdCardEmbed"):"","function notesEscapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}"],{atob:(text)=>Buffer.from(text,"base64").toString("binary"),TextDecoder,Uint8Array})
+const token=Buffer.from(JSON.stringify({command:MARKED})).toString("base64url")
+eq("notes: a command link copies what it shows, without marks",world.run("notesCmdLinkCopyText('cmd:"+token+"',"+JSON.stringify(SENT)+",'')"),SENT)
+eq("notes: a card copies the text without marks",world.run("notesCmdLinkCopyText('cmd:"+token+"','','cmdcard:"+token+"')"),SENT)
+eq("notes: a link that shows something else is refused",world.run("notesCmdLinkCopyText('cmd:"+token+"','ls','')"),null)
+eq("notes: a card in the editor shows names, tells ignored and forced apart, and stays escaped",world.run("notesCmdCodeHtml('<b> {!a} {c} {=d}')"),'&lt;b&gt; <span class="cmd-card-ignored">{a}</span> {c} <span class="cmd-card-forced">{d}</span>')
+})
+await guarded("dashboard and ai",async()=>{
+const DASH=JS("pages","dashboard.js"),AI=JS("components","ai.js")
+const world=page([between(DASH,"function dashRunCommand","function dashOpenCommand"),"let termState={commandRunConfirm:'risky'};function dashRefresh(){};function dashErr(){}"])
+world.run("termDispatchRun=(text,meta)=>{__log.runs.push([text,meta.unresolved]);return Promise.resolve('s')};dashRunCommand({id:1,src:'Commands',command:"+JSON.stringify(MARKED)+",resolved:"+JSON.stringify(FILLED)+",missing:['u']},false);dashRunCommand({id:1,src:'Commands',command:"+JSON.stringify(MARKED)+"},false)",Object.assign(world.sandbox,{__log:world.log}))
+await turn()
+eq("dashboard: a run sends the filled text and knows what is missing",world.log.runs[0],[FILLED,["u"]])
+eq("dashboard: without a filled text it still sends no marks",world.log.runs[1][0],SENT)
+check("ai: text from a reply is typed without marks",AI.includes("termStageCommand(LoyaElements.plain(command))")&&AI.includes(".catch(()=>LoyaElements.plain(raw))"))
+check("chains page: copy and text of a step",JS("pages","chains.js").includes("writeText(LoyaElements.plain(cmd.command))")&&JS("pages","chains.js").includes("chainsEscapeHtml(LoyaElements.plain(cmd.command))"))
+check("notes editor: the copy entries of a card",JS("pages","notes_editor.js").includes('notesEdCopy(LoyaElements.plain(d.command),"Command copied")')&&JS("pages","notes.js").includes("writeText(LoyaElements.plain(data.command))"))
+check("reports: a command put into a report holds no mark",JS("pages","reporting_widgets.js").includes("pre.textContent=LoyaElements.plain(d.command)"))
+})
+check("files: LF only",!fs.readFileSync(__filename,"utf8").includes("\r"))
+console.log("elements_users: "+passed+" passed, "+failed+" failed")
+process.exit(failed?1:0)
+})()
