@@ -125,12 +125,13 @@ let block=el
 while(block&&block!==body&&block.parentNode!==body)block=block.parentNode
 if(!block||block===body||block.nodeType!==1)block=null
 const finding=callout&&/^(finding|vuln)$/.test(callout.dataset.callout||"")?callout:null
-return {range,hasSel,text:hasSel?notesEdRangeText(range):"",el,card,fig,pre,code:pre,cell,table:cell,link:at("a"),secret,callout,finding,block,fmt:!card&&!fig&&!pre}
+const heading=el?notesProFoldHeadFor(body,el):null
+return {range,hasSel,text:hasSel?notesEdRangeText(range):"",el,card,fig,pre,code:pre,cell,table:cell,link:at("a"),secret,callout,finding,heading,block,fmt:!card&&!fig&&!pre}
 }
 function notesEdEnabled(cmd,ctx){return NotesEd.enabledFor(cmd,ctx)}
 function notesEdWhyDisabled(cmd,ctx){
 const n=(cmd.needs||[]).find((k)=>k==="sel"?!ctx.hasSel:!ctx[k])
-return {sel:"Select some text first",fmt:"Not available inside a code block or a command card",block:"Click inside a block first",table:"Click inside a table first",finding:"Click inside a finding or vulnerability callout first",secret:"Click a masked secret first"}[n]||"Not available here"
+return {sel:"Select some text first",fmt:"Not available inside a code block or a command card",block:"Click inside a block first",table:"Click inside a table first",finding:"Click inside a finding or vulnerability callout first",heading:"Click in a heading, or in the text under one, first",secret:"Click a masked secret first"}[n]||"Not available here"
 }
 function notesEdFocus(){
 const body=notesEdBody()
@@ -333,6 +334,8 @@ function notesEdDuplicateBlock(block){
 const clone=block.cloneNode(true)
 clone.querySelectorAll("[id]").forEach((n)=>n.removeAttribute("id"))
 clone.classList.remove("note-block-hover","note-block-dragging")
+notesProFoldUnhide(clone)
+;[clone].concat(Array.from(clone.querySelectorAll("[data-collapsed]"))).forEach((n)=>n.removeAttribute("data-collapsed"))
 const cards=clone.matches(".cmd-card-embed")?[clone]:Array.from(clone.querySelectorAll(".cmd-card-embed"))
 let out=clone
 cards.forEach((c)=>{
@@ -456,6 +459,8 @@ const NOTES_ED_RUN={
 "view.redo":()=>notesUndoRedo(),
 "view.find":()=>notesFindOpen(),
 "view.outline":()=>notesProToggleOutline(),
+"view.fold":(ctx)=>notesProToggleCollapse(ctx.heading),
+"view.unfold":()=>{const n=notesProFoldOpen(notesEdBody());showToast(n?"All sections are open":"No section is folded")},
 "view.pairs":()=>{const off=!(notesEdPrefs().auto_pairs_off===true);notesEdSetPref("auto_pairs_off",off);showToast(off?"Auto-close brackets is off":"Auto-close brackets is on")},
 "view.bubble":()=>{const off=!(notesEdPrefs().editor_bubble_off===true);notesEdSetPref("editor_bubble_off",off);showToast(off?"Selection toolbar is off":"Selection toolbar is on")},
 "view.remoteImages":()=>{const on=!(notesEdPrefs().block_remote_images!==false);notesEdSetPref("block_remote_images",on);showToast(on?"Remote images are blocked until clicked":"Remote images load automatically")},
@@ -492,6 +497,7 @@ const NOTES_ED_ACTIVE={
 "style.quote":(ctx)=>notesEdStyleOf(ctx).tag==="blockquote",
 "pt.secret":(ctx)=>!!ctx.secret&&!ctx.hasSel,
 "view.outline":()=>notesProOutlineOpen(),
+"view.fold":(ctx)=>!!ctx.heading&&ctx.heading.hasAttribute("data-collapsed"),
 "view.pairs":()=>!(notesEdPrefs().auto_pairs_off===true),
 "view.bubble":()=>!(notesEdPrefs().editor_bubble_off===true),
 "view.remoteImages":()=>notesEdPrefs().block_remote_images!==false

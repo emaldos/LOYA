@@ -1723,6 +1723,51 @@ def replace_saved_content(dbp,note_id,content):
         cur.execute("UPDATE Notes SET content=? WHERE id=?",(content,int(note_id)))
         cur.execute("UPDATE NotesHistory SET content=? WHERE id=(SELECT MAX(id) FROM NotesHistory WHERE note_id=?)",(content,int(note_id)))
         con.commit()
+_FOLD_HEADING_RX=re.compile(r"""<(/?)h([1-4])(?=[\s>/])([^<>]{0,8000})>""",re.I)
+_FOLD_ATTR_RX=re.compile(r"""\sdata-collapsed(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?(?=\s|$)""",re.I)
+_FOLD_BLANK_RX=re.compile(r"[\s\u200b\ufeff\u001c-\u001f\u0085]+")
+_FOLD_MAX=2000
+def _fold_label(inner):
+    return _FOLD_BLANK_RX.sub("",html.unescape(re.sub(r"<[^<>]*>","",inner or "")))
+def apply_folds(content,folds):
+    wanted=set()
+    for item in (folds if isinstance(folds,(list,tuple)) else [])[:_FOLD_MAX]:
+        if not isinstance(item,(list,tuple)) or len(item)!=3:continue
+        level,label,nth=item
+        if isinstance(level,bool) or isinstance(nth,bool) or not isinstance(level,int) or not isinstance(nth,int) or not isinstance(label,str):continue
+        wanted.add((level,label,nth))
+    text=content or ""
+    seen={};parts=[];copied=0;opened=None
+    for match in _FOLD_HEADING_RX.finditer(text):
+        level=int(match.group(2))
+        if not match.group(1):
+            opened=match
+            continue
+        if opened is None or int(opened.group(2))!=level:continue
+        label=_fold_label(text[opened.end():match.start()])
+        nth=seen.get((level,label),-1)+1
+        seen[(level,label)]=nth
+        attributes=opened.group(3)
+        folded=(level,label,nth) in wanted
+        if folded!=bool(_FOLD_ATTR_RX.search(attributes)) and attributes.count('"')%2==0 and attributes.count("'")%2==0:
+            parts.append(text[copied:opened.start(3)])
+            parts.append(_FOLD_ATTR_RX.sub("",attributes)+(' data-collapsed="1"' if folded else ""))
+            copied=opened.end(3)
+        opened=None
+    parts.append(text[copied:])
+    return "".join(parts)
+def set_note_folds(dbp,note_id,folds):
+    with _common_db.connection(dbp,timeout=5) as con:
+        _ensure_schema(con)
+        cur=con.cursor()
+        cur.execute("SELECT content FROM Notes WHERE id=?",(int(note_id),))
+        row=cur.fetchone()
+        if not row:raise ValueError("Note not found.")
+        content=apply_folds(row[0] or "",folds)
+        if content==(row[0] or ""):return False
+        cur.execute("UPDATE Notes SET content=? WHERE id=?",(content,int(note_id)))
+        con.commit()
+    return True
 def load_draft():
     d=_read_json(_draft_recovery_path())
     return d if isinstance(d,dict) and (_norm(d.get("name",""))or _norm(d.get("html",""))or d.get("cmd_cards")) else None
