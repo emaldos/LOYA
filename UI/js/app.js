@@ -44,6 +44,8 @@ return pageReady[key]
 }
 function goToPage(key){
 if(Object.prototype.hasOwnProperty.call(PAGE_ALIASES,key))return PAGE_ALIASES[key]()
+const asked=typeof LoyaCommandForm==="undefined"?null:LoyaCommandForm.beforePage(key)
+if(asked)return asked.then((free)=>free?goToPage(key):new Promise(()=>{}))
 document.querySelectorAll(".nav-btn[data-page]").forEach((btn)=>btn.classList.toggle("active",btn.dataset.page===key))
 document.querySelectorAll(".page").forEach((page)=>page.classList.toggle("active",page.dataset.page===key))
 // Pages init once; they subscribe to "loya:page-shown" (detail.page, detail.first) to reload data that changed while they were hidden.

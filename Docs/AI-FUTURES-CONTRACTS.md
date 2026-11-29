@@ -96,7 +96,7 @@ A target is never a record: it exists only as a `target:t-` pseudonym. Index rul
 | S37 | `history.py`, `saved_profiles.py`, `incremental.py`; schema steps 23 to 26 | Deletion markers in `metadata/deletions.jsonl` |
 | S38 | `generation.py` `Drafter` | Existing providers and consent only; drafts stay `pending` |
 | S39 | `tools/ai_futures/validate_dataset.py`, `dataset_statistics.py`, `convert_dataset.py` | Standard library only, never import `Cores`; S34 copies them into `utilities/` |
-| S40 | `tests/test_ai_futures_e2e.py`, `tests/test_ai_futures_security.py` | Fixes go to the owning module |
+| S40 | `tests/test_ai_futures_integration.py` | Fixes go to the owning module |
 | S41 | `Docs/AI-FUTURES.md`, `Docs/AI-DATASET-SCHEMAS.md`, `Docs/AI-DATASET-SECURITY.md` | Documents what the code does |
 ## Adapter map for S28
 | Module | Class | Source keys it reads |
