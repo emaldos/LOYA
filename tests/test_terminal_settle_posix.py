@@ -29,7 +29,7 @@ class PosixSettleCase(unittest.TestCase):
             if self.text.rsplit("\n",1)[-1].find("loya>")>=0 and svc._tty_prompt(svc._sessions[self.session]):return True
             time.sleep(0.02)
         return False
-    def settled(self,command,tries=140):
+    def settled(self,command,tries=80):
         self.number+=1
         key="jp%d"%self.number
         svc.start_job(key,self.session,command)
