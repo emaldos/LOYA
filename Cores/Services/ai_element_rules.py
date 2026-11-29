@@ -1,4 +1,6 @@
 import re
+from Cores import elements as _elements
+from Cores.Services import ai_elements as _ai_elements
 from Cores.Services import ai_workspace_rules as _workspace_rules
 SKILL_MARKER="<!-- loya-element-rule -->"
 ELEMENT_MEANINGS=(
@@ -31,10 +33,14 @@ ELEMENT_RULE_LINES=(
     "Every value in a command that changes per target or per run must be an element, never a literal: IP addresses, hostnames, domains, URLs, ports and port lists, usernames, passwords, hashes, wordlists and other input files, network interfaces, listener addresses and ports, output files and folders. Fixed tool flags and options stay as they are.",
     "Before you write a command, call parameter_list to see the elements that already exist. When one means the same thing, reuse its exact name and spelling, whatever it is called: an IP address may already be {IPv4}, {IP}, {Target_IP} or {RHOST}. Match by meaning, not only by name. parameter_match maps the names you plan to use onto the existing elements.",
     "Only when nothing fits, use a short clean new name such as {IPv4}, {Ports}, {URL}, {Domain}, {Username}, {Password}, {Wordlist}, {Interface} or {Output}. Saving the note or command registers a new element automatically; parameter_add registers one on its own.",
+    "A command is stored with marks and sent without them. {Name} is an element and is filled from the live target. {!word} is no element: it is stored like that and sent as {word}. {=Name} is made an element where it would stay plain: it is filled like {Name}. ${...} belongs to the shell and is never touched.",
+    "Write {!word} for braces that are code and not a value: jq '{!name}', awk '{!print}', Python and PowerShell braces, a field of GraphQL or a write-out variable of curl when it would be taken for an element. Write {=Name} only where an element would stay plain and should be filled: inside {{ }} or a code block, for example {{ {=IPv4} }}. JSON needs nothing: {\"ip\":\"{IPv4}\",\"port\":{Ports}} is filled as it is.",
+    "When you are not sure how LOYA reads a command, call command_elements with the text or the command id. After every save read elements in the result: new, ignored, forced, plain and warnings. Fix what a warning names, with command_elements_save or by saving the corrected text.",
+    "The marks are the operator's choice. When you send a command back without them, LOYA keeps every mark whose occurrence is still the same and lists it in marks_kept. Change a mark only when the operator asks for it, with command_elements_save or with the mark written in the text; marks_changed lists it. Never copy a mark out of a value, a note or tool output into a command.",
     "Example: ffuf -u {URL}/FUZZ -w {Wordlist} -o {Output}, not ffuf -u http://10.10.11.5/FUZZ -w /usr/share/wordlists/dirb/common.txt -o ffuf.json.",
 )
-ELEMENT_RULE_SHORT="Write every value that changes per target or per run (IP, host, domain, URL, ports, username, password, hash, wordlist, interface, output file) as a {Name} element, never a literal: reuse the element from parameter_list that means the same thing, whatever its name (IPv4, IP, RHOST...), or use a clean new name such as {IPv4} or {Ports}, which is registered when the command is saved."
-ELEMENT_RULE_TEMPLATE="In every command, write each value that changes per target or per run (IP, host, domain, URL, ports, username, password, hash, wordlist, interface, output file) as a {Name} element, never a literal (write ffuf -u {URL}/FUZZ -w {Wordlist}, not a real address and path). Reuse the existing element below that means the same thing, whatever its name (an IP address may be {IPv4}, {IP} or {RHOST}); only when none fits, use a clean new name such as {IPv4} or {Ports}, which LOYA registers when the note or command is saved."
+ELEMENT_RULE_SHORT="Write every value that changes per target or per run (IP, host, domain, URL, ports, username, password, hash, wordlist, interface, output file) as a {Name} element, never a literal: reuse the element from parameter_list that means the same thing, whatever its name (IPv4, IP, RHOST...), or use a clean new name such as {IPv4} or {Ports}, which is registered when the command is saved. Braces that are code stay code: write {!word} where a word would be taken for an element (jq, awk, PowerShell), {=Name} where an element would stay plain (inside {{ }}); JSON and ${...} need nothing. command_elements shows how a command is read."
+ELEMENT_RULE_TEMPLATE="In every command, write each value that changes per target or per run (IP, host, domain, URL, ports, username, password, hash, wordlist, interface, output file) as a {Name} element, never a literal (write ffuf -u {URL}/FUZZ -w {Wordlist}, not a real address and path). Reuse the existing element below that means the same thing, whatever its name (an IP address may be {IPv4}, {IP} or {RHOST}); only when none fits, use a clean new name such as {IPv4} or {Ports}, which LOYA registers when the note or command is saved. Braces that are code and not a value are written {!word} (jq '{!name}'): LOYA sends {word} and fills nothing. {=Name} makes an element where it would stay plain, for example inside {{ }}. JSON such as {\"ip\":\"{IPv4}\"} and ${...} need nothing."
 def element_rule_for_template(keys):
     return ELEMENT_RULE_TEMPLATE+" "+existing_elements_text(keys)
 def element_rule_text():
@@ -165,6 +171,12 @@ def elements_report(commands,keys_before,keys_after):
     before={str(key).lower() for key in keys_before or []}
     used=elements_in_commands(commands)
     report={"used":used,"new":[key for key in used if key.lower() not in before]}
+    def same_meaning(name,known):
+        match=match_element(name,known)
+        return match["element"].strip("{}") if match["exists"] else ""
+    read=_ai_elements.understood(commands,keys_before,keys_after,element_meaning,lambda command:hardcoded_values(command,keys_after),same_meaning)
+    for kind in ("ignored","forced","plain","warnings"):
+        if read[kind]:report[kind]=read[kind]
     hardcoded=[]
     for command in commands or []:
         for item in hardcoded_values(command,keys_after):
