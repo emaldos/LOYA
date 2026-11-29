@@ -2383,7 +2383,7 @@ notesState.editOrigName=sent.name
 notesState.foldRev=res.fold_rev||""
 notesState.textRev=res.text_rev||""
 notesState.draftBase=null
-notesDraftNotice("",false)
+if(base)notesDraftNotice("",false)
 notesState.pendingAttachments=notesState.pendingAttachments.filter((id)=>!used.includes(id))
 notesMoveAttachmentLinks(res.id,used)
 showToast("Saved. What you typed since is not saved yet.")
