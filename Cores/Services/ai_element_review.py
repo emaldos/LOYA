@@ -33,7 +33,7 @@ def _read():
     _forget_old_key()
     text=_stored_text()
     data=json.loads(text) if text else {"salt":secrets.token_hex(16),"rows":{},"ok":{}}
-    if not isinstance(data,dict) or not isinstance(data.get("salt"),str) or len(data["salt"])<32 or not all(isinstance(data.get(name),dict) for name in ("rows","ok")):raise ValueError(DOC+" cannot be read.")
+    if not isinstance(data,dict) or not isinstance(data.get("salt"),str) or len(data["salt"])<32 or not all(isinstance(data.get(name),dict) for name in ("rows","ok")) or not all(isinstance(value,list) for value in data["rows"].values()):raise ValueError(DOC+" cannot be read.")
     return data
 def _change(work):
     with _lock:
@@ -51,7 +51,7 @@ def remember(items):
     def put(data):
         for key,command in items:
             mark=_print(data,command)
-            data["rows"][key]=mark
+            data["rows"][key]=[value for value in data["rows"].get(key,[]) if value!=mark]+[mark]
             for other in [other for other,value in data["ok"].items() if value==mark or other==key or _same_cid(other,key)]:data["ok"].pop(other)
     try:_change(put)
     except Exception:raise ValueError(NOT_RECORDED)
@@ -73,6 +73,18 @@ def note_units(note_id):
     if not note:return []
     content=_notes.ensure_db_cards(_notes.upgrade_legacy_content(note["content"],note["note_name"]),_notes._load_note_commands(_notes._db_path(),note_id=note_id,note_name=note["note_name"]))
     return _ai_elements.stored_blocks(content)
+def flagged_among(texts):
+    try:
+        with _lock:
+            data=_read()
+            if not data["rows"] or not texts:return set()
+            marks={mark for value in data["rows"].values() for mark in value};current=set(_current_texts(data["rows"]).values())
+            out=set()
+            for key,command in texts.items():
+                mark=_print(data,command)
+                if key in data["rows"] or (data["ok"].get(key)!=mark and (mark in marks or _clean(command) in current or any(_same_cid(key,other) for other in data["rows"]))):out.add(key)
+            return out
+    except Exception:raise ValueError(NOT_RECORDED)
 def keys_of(row):
     if row.get("src")=="CommandsNotes":return [standalone_key(row["id"])]
     if row.get("note_id") is None:return []
@@ -87,13 +99,13 @@ def needs_review(row):
             if any(key in data["rows"] for key in keys):return True
             mark=_print(data,row.get("command"))
             if any(data["ok"].get(key)==mark for key in keys):return False
-            if mark in data["rows"].values() or any(_same_cid(key,other) for key in keys for other in data["rows"]):return True
+            if any(mark in value for value in data["rows"].values()) or any(_same_cid(key,other) for key in keys for other in data["rows"]):return True
             return _clean(row.get("command")) in _current_texts(data["rows"]).values()
     except Exception:return True
 def approved(keys,command):
     def drop(data):
         mark=_print(data,command);texts=_current_texts(data["rows"])
-        for other in [other for other,value in data["rows"].items() if other in keys or value==mark or texts.get(other)==_clean(command)]:data["rows"].pop(other)
+        for other in [other for other,value in data["rows"].items() if other in keys or mark in value or texts.get(other)==_clean(command)]:data["rows"].pop(other)
         for key in keys:
             data["ok"].pop(key,None)
             if any(_same_cid(key,other) for other in data["rows"]):data["ok"][key]=mark
