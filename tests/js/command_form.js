@@ -208,7 +208,7 @@ check("layer and textarea share every metric in one rule",!!shared&&["font-famil
 check("the text only turns transparent when the layer is drawn",css.includes(".cmded-live .cmded-input{color:transparent")&&!css.split("\n").some((line)=>line.startsWith(".cmded-input{")&&line.includes("color:transparent")))
 check("a scroll bar that comes and goes cannot rewrap the text",/\.cmded\{[^}]*scrollbar-gutter:stable/.test(css))
 check("notes, report fields and the Commands page open the same form",/LoyaCommandForm\.open\(\{/.test(notes)&&/LoyaCommandForm\.open\(\{/.test(commands)&&!/cmdsFieldTitle/.test(commands)&&!/notesCmdTitle/.test(notes))
-check("the form asks before it overwrites a block that was changed meanwhile",/conflict\(\)\.then\(\(go\)=>go\?options\.onSave\(data\):false\)/.test(formSource)&&/current:existing&&/.test(notes)&&/current:isEdit/.test(commands))
+check("the form asks before it overwrites a block that was changed meanwhile",/conflict\(\)\.then\(\(go\)=>go&&!closed\?options\.onSave\(data\):false\)/.test(formSource)&&/current:existing&&/.test(notes)&&/current:isEdit/.test(commands))
 check("editing keeps what the form does not show, like the place of the block",/const card=Object\.assign\(\{\},existing,data\)/.test(notes))
 check("nothing works in the form while LOYA is locked",/if\(closed\|\|locked\(\)/.test(formSource))
 check("note and viewer mark elements, Copy is filled",/LoyaCommandText\.paint\(/.test(notes)&&/notesPaintCards\(body\)/.test(notes)&&(notes.match(/notesCopyCommand\(/g)||[]).length>=4)
