@@ -15,6 +15,33 @@ from Cores import common_db
 REAL_DATA_DIR=os.path.realpath(os.path.join(ROOT,"Data"))
 SESSION_DIR=tempfile.mkdtemp(prefix="loya_test_session_")
 atexit.register(shutil.rmtree,SESSION_DIR,True)
+POWERSHELL_HISTORY=os.path.join(SESSION_DIR,"powershell_history.txt")
+POWERSHELL_HISTORY_REPORT=os.path.join(SESSION_DIR,"powershell_history_report.txt")
+POWERSHELL_SETUP="try{Import-Module PSReadLine;Set-PSReadLineOption -HistorySaveStyle SaveNothing -HistorySavePath '"+POWERSHELL_HISTORY.replace("'","''")+"';$LoyaOption=Get-PSReadLineOption;[IO.File]::WriteAllText('"+POWERSHELL_HISTORY_REPORT.replace("'","''")+"',[string]$LoyaOption.HistorySaveStyle+'|'+$LoyaOption.HistorySavePath)}catch{Remove-Module PSReadLine -ErrorAction SilentlyContinue}"
+_POWERSHELL_ONE_SHOT=("-c","-f","-e","-enc","-ec","-noni","-noninteractive","/c","/f")
+def without_history(command):
+    if not isinstance(command,(list,tuple)) or not command:return command
+    name=os.path.basename(str(command[0])).lower()
+    if name not in ("powershell","powershell.exe","pwsh","pwsh.exe"):return command
+    for part in command[1:]:
+        option=str(part).lower()
+        if option in _POWERSHELL_ONE_SHOT or option.startswith(("-com","-fi","-enco")):return command
+    return list(command)+["-NoExit","-Command",POWERSHELL_SETUP]
+def keep_powershell_history_out():
+    if not getattr(subprocess.Popen.__init__,"_loya_no_history",False):
+        original=subprocess.Popen.__init__
+        def quiet_init(self,args,*arguments,**keywords):original(self,without_history(args),*arguments,**keywords)
+        quiet_init._loya_hidden=getattr(original,"_loya_hidden",False)
+        quiet_init._loya_no_history=True
+        subprocess.Popen.__init__=quiet_init
+    if os.name!="nt":return
+    from Cores.Services import conpty
+    if getattr(conpty.ConptySession._start,"_loya_no_history",False):return
+    start=conpty.ConptySession._start
+    def quiet_start(self,cmd,*arguments,**keywords):return start(self,without_history(cmd),*arguments,**keywords)
+    quiet_start._loya_no_history=True
+    conpty.ConptySession._start=quiet_start
+keep_powershell_history_out()
 def _session_folder(*parts):
     folder=os.path.join(SESSION_DIR,*parts)
     os.makedirs(folder,exist_ok=True)
