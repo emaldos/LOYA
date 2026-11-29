@@ -47,6 +47,10 @@ def _clean_cmd(s):
     raw=re.sub(r"\n\s+","\n",raw)
     raw=re.sub(r"\s+\n","\n",raw)
     return raw.strip()
+def _unchanged_stored(stored,shown):
+    stored="" if stored is None else str(stored)
+    return stored if stored!=shown and _clean_cmd(stored)==_clean_shown(shown) else shown
+def _clean_shown(shown):return str(shown or "").replace("\r\n","\n").replace("\r","\n").strip()
 def _cmd_norm_data(d):
     d=d or {}
     title=d.get("cmd_note_title","") if "cmd_note_title" in d else (d.get("title","") or d.get("note_name",""))
@@ -287,8 +291,9 @@ def _rewrite_card_tokens(htmls,old_item,new_item):
         tok=m.group(2)
         if tok not in cache:
             cache[tok]=tok;d=_decode_card_token(tok)
-            if d is not None and _cmd_id(d)==target:
+            if d is not None and (_cmd_id(d)==target or _cmd_id(dict(d,command=_clean_cmd(d.get("command",""))))==target):
                 nd=dict(d);nd.update(new_data)
+                nd["command"]=_unchanged_stored(d.get("command",""),new_data["command"])
                 if _norm(new_item.get("command_type","")):nd["command_type"]=_norm(new_item.get("command_type",""))
                 if not _norm(nd.get("cid","")):nd["cid"]=_cmd_id(nd)
                 cache[tok]=base64.urlsafe_b64encode(json.dumps(nd,ensure_ascii=False).encode("utf-8")).decode("ascii").rstrip("=")
@@ -304,10 +309,14 @@ def _update_linked_command(dbp,old_item,new_item):
             if ids:
                 q=",".join("?" for _ in ids)
                 cur.execute(f"SELECT id,note_id,note_name,cmd_note_title,category,sub_category,description,tags,command FROM Commands WHERE id IN ({q})",ids)
-                for r in cur.fetchall():_insert_cmd_history(cur,r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],"update",now)
+                before=cur.fetchall()
+                for r in before:_insert_cmd_history(cur,r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],"update",now)
                 new_type=_norm_command_type(new_item.get("command_type",""))
                 new_noise=_norm_noise_level(new_item.get("noise_level",""))
                 cur.execute(f"UPDATE Commands SET cmd_note_title=?,category=?,sub_category=?,description=?,tags=?,command=?,command_type=?,noise_level=?,updated_at=? WHERE id IN ({q})",(new_data["cmd_note_title"],new_data["category"],new_data["sub_category"],new_data["description"],new_data["tags"],new_data["command"],new_type,new_noise,now,*ids))
+            for r in before if ids else []:
+                kept=_unchanged_stored(r[8],new_data["command"])
+                if kept!=new_data["command"]:cur.execute("UPDATE Commands SET command=? WHERE id=?",(kept,int(r[0])))
             note_ids=[];note_names=[]
             for r in rows:
                 if r.get("note_id") is not None:note_ids.append(int(r.get("note_id")))
@@ -366,6 +375,8 @@ def _update_cmd(dbp,nid,note_name,category,subcat,cmd,tags,desc,command_type="ot
         cur=con.cursor()
         cols=_table_cols(cur,"CommandsNotes")
         key_col="id" if "id" in cols else "rowid"
+        stored=cur.execute(f"SELECT command FROM CommandsNotes WHERE {key_col}=?",(int(nid),)).fetchone()
+        if stored:cmd=_unchanged_stored(stored[0],cmd)
         cur.execute(f"UPDATE CommandsNotes SET note_name=?,category=?,sub_category=?,command=?,tags=?,description=?,command_type=?,noise_level=?,updated_at=? WHERE {key_col}=?",(note_name,category,subcat,cmd,tags,desc,_norm_command_type(command_type),_norm_noise_level(noise_level),now,int(nid)))
         if cur.rowcount:
             try:
