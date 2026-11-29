@@ -76,7 +76,7 @@ def build_server():
                 text,kept=_note_links.restore_rendered(_note_links.update_html(content,content_format,_note_tools.masked_note(note)["content_html"]),stored)
                 return kept.show(resolver.resolve(text,_note_links.Protected(stored)))
             return _element_tools.note_plan(note["id"],name,_norm_tags(tags),resolver,_note_tools.place_note(group,category,sub_category),final_content)
-        plan=_approval.confirmed(_check,"notes_update",{"note_id":note_id,"group":group,"category":category,"sub_category":sub_category,"name":name,"tags":tags},build)
+        plan=_approval.confirmed(_check,"notes_update",{"note_id":note_id,"group":group,"category":category,"sub_category":sub_category,"name":name,"tags":tags,"content":content},build)
         keys_before=_element_keys()
         _element_tools.remember_blocks(note_id,plan)
         saved=notes_api.save(note_id,name,plan["placement"]["group"],plan["content"],[],_norm_tags(tags))
@@ -87,7 +87,7 @@ def build_server():
         def build():
             resolver=_note_tools.new_resolver()
             return _element_tools.append_plan(note_id,lambda stored:resolver.resolve(_note_links.append_html(content,content_format,stored["content"]),_note_links.Protected(stored)),resolver)
-        plan=_approval.confirmed(_check,"notes_append",{"note_id":note_id},build)
+        plan=_approval.confirmed(_check,"notes_append",{"note_id":note_id,"content":content},build)
         keys_before=_element_keys()
         _element_tools.remember_blocks(plan["stored"]["id"],plan)
         result=_ai_elements.with_marks(notes_api.append(note_id,plan["addition"]),[],plan["changed"])
