@@ -13,7 +13,7 @@
 
 </div>
 
-![LOYA NG dashboard with demo data](Docs/screenshots/dashboard.png)
+![LOYA NG dashboard with the live target, activity and recent jobs, demo data](Docs/screenshots/dashboard.png)
 
 > **Disclaimer:** LOYA NG is open source and public. Only the official repository is maintained by the author; forks and modified copies are not the author's responsibility. Use it only on systems you are authorized to test. Optional AI features send the content you share to the provider you choose. See [DISCLAIMER.md](DISCLAIMER.md).
 
@@ -46,10 +46,31 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | [AI Futures](#ai-futures-dataset-export) | Offline export of your approved knowledge as datasets for RAG, fine tuning, pentest knowledge and evaluation, with review, pseudonyms and validation |
 
 <p align="center">
-  <img src="Docs/screenshots/notes.png" alt="Notes page with demo data" width="900">
+  <img src="Docs/screenshots/notes.png" alt="Notes page with categories, a command block with green elements and a finding, demo data" width="900">
 </p>
 
 > All screenshots use made-up demo data (ACME Demo Corp, `demo.example.com`, documentation IP ranges).
+
+### Screenshots
+
+<table>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/commands.png"><img src="Docs/screenshots/commands.png" alt="Commands page with every command filled in for the live target and the page bar"></a><br>Commands, filled for the live target</td>
+<td width="50%" align="center"><a href="Docs/screenshots/command-card.png"><img src="Docs/screenshots/command-card.png" alt="Centred card of one command with its details, tags and recent runs"></a><br>The card of a command</td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/command-form.png"><img src="Docs/screenshots/command-form.png" alt="New command form with the elements marked in green and their values below"></a><br>New command form, elements in green</td>
+<td width="50%" align="center"><a href="Docs/screenshots/terminal.png"><img src="Docs/screenshots/terminal.png" alt="Split terminal with a PowerShell and a CMD session below a note, nmap output shown as a table"></a><br>Split terminal</td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/focus-mode.png"><img src="Docs/screenshots/focus-mode.png" alt="Note editor in Focus mode with a command block and a finding"></a><br>Focus mode in the note editor</td>
+<td width="50%" align="center"><a href="Docs/screenshots/targets.png"><img src="Docs/screenshots/targets.png" alt="Targets page with statuses, the live target and the page bar"></a><br>Targets</td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/cve-news.png"><img src="Docs/screenshots/cve-news.png" alt="CVE details in a card over the CVE News list"></a><br>CVE News, a CVE in its card</td>
+<td width="50%" align="center"><a href="Docs/screenshots/reporting.png"><img src="Docs/screenshots/reporting.png" alt="Report editor with the list of findings and one finding open"></a><br>Reporting, findings</td>
+</tr>
+</table>
 
 ### New in 2.0.1
 - **One Commands tab**: Quick Run is now part of Commands. **Fill for live target** shows every command filled in, each row has Copy and Run, and Favorites and sorting moved along. A click opens a centred card with the details, the command and the tags.
