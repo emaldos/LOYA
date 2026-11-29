@@ -156,7 +156,7 @@ def _settings_path():
     d=_common_db.data_dir()
     return os.path.join(d,"settings.json")
 def load_favorites():
-    d=_read_json(_settings_path(),{})
+    d=_settings_lock.read_settings(_settings_path())
     m=d.get("mini_window",{}) if isinstance(d,dict) else {}
     favs=m.get("favorites",[]) if isinstance(m,dict) else []
     if not isinstance(favs,list):favs=[]

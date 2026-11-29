@@ -80,16 +80,19 @@ def note_of(row):
 def _fingerprint(command):return hashlib.sha256(_elements._text(command).strip().encode("utf-8","surrogatepass")).hexdigest()[:32]
 def _settings_path():return os.path.join(_common_db.data_dir(),"settings.json")
 def _listed(data):return [value for value in data.get(CHANGED_KEY) or [] if isinstance(value,str)] if isinstance(data,dict) and isinstance(data.get(CHANGED_KEY),list) else []
+_unsaved=set()
 def remember_changed(command):
     mark=_fingerprint(command)
     def put(data):data[CHANGED_KEY]=([value for value in _listed(data) if value!=mark]+[mark])[-CHANGED_MAX:]
-    try:_settings_lock.update_json(_settings_path(),put)
-    except Exception:pass
+    try:saved=_settings_lock.update_json(_settings_path(),put)
+    except Exception:saved=False
+    if not saved:_unsaved.add(mark)
 def needs_review(command):
-    try:return _fingerprint(command) in _listed(_settings_lock.read_json(_settings_path(),{}))
+    try:return _fingerprint(command) in _unsaved or _fingerprint(command) in _listed(_settings_lock.load_settings(_settings_path()))
     except Exception:return True
 def forget_changed(command):
     mark=_fingerprint(command)
     def drop(data):data[CHANGED_KEY]=[value for value in _listed(data) if value!=mark]
+    _unsaved.discard(mark)
     try:_settings_lock.update_json(_settings_path(),drop)
     except Exception:pass

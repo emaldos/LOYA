@@ -1,9 +1,9 @@
 import os
-import json
 import time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
+from Cores import settings_lock
 DB_SCHEMA_VERSION=31
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
@@ -63,17 +63,20 @@ def _security_section():
         p=os.path.join(data_dir(),"settings.json")
     try:
         st=os.stat(p);sig=(p,st.st_mtime_ns,st.st_size)
-    except OSError:
+    except FileNotFoundError:
         return {}
-    if _SEC_CACHE["sig"]==sig:return _SEC_CACHE["sec"]
-    try:
-        with open(p,"r",encoding="utf-8") as f:d=json.load(f)
-        sec=d.get("security",{}) if isinstance(d,dict) else {}
-        if not isinstance(sec,dict):sec={}
-    except Exception:
-        sec={}
-    _SEC_CACHE["sig"]=sig;_SEC_CACHE["sec"]=sec
+    except OSError:
+        sig=None
+    if sig and _SEC_CACHE["sig"]==sig:return _SEC_CACHE["sec"]
+    try:sec=settings_lock.known_settings(p).get("security",{})
+    except settings_lock.SettingsUnreadable:return unknown_security()
+    if not isinstance(sec,dict):sec={}
+    if sig and not settings_lock.is_unreadable(p):_SEC_CACHE["sec"]=sec;_SEC_CACHE["sig"]=sig
     return sec
+def unknown_security():
+    encrypted=db_driver.file_kind(db_path())=="encrypted"
+    legacy=os.path.isfile(db_path()+".enc")
+    return {"app_lock_enabled":encrypted or legacy or os.path.isfile(key_path()),"enc_enabled":encrypted or legacy,"enc_version":2 if encrypted else 0}
 def encryption_configured():
     """True when encryption at rest (v2: SQLCipher + envelope key) is the configured mode."""
     sec=_security_section()

@@ -376,7 +376,7 @@ class BackupZipLimitTests(_tup._TempRoot):
 class SettingsWriteLockTests(unittest.TestCase):
     """H-10: every read-modify-write of settings.json happens under settings_lock.SETTINGS_LOCK."""
     def test_no_unlocked_settings_writer(self):
-        names={"_write_settings","write_settings","_write_json","write_json"}
+        names={"_write_settings","save_settings","write_settings","_write_json","write_json"}
         bad=[]
         import glob
         for f in glob.glob(os.path.join(ROOT,"Cores","**","*.py"),recursive=True):

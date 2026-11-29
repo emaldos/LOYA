@@ -82,47 +82,22 @@ def _read_settings():
     try:m=os.path.getmtime(p)
     except Exception:m=None
     if _SETTINGS_CACHE is not None and m==_SETTINGS_MTIME:return _SETTINGS_CACHE
-    try:
-        if not p or not os.path.isfile(p):
-            _SETTINGS_CACHE={}
-            _SETTINGS_MTIME=m
-            return _SETTINGS_CACHE
-        with open(p,"r",encoding="utf-8") as f:
-            d=json.load(f)
-            if not isinstance(d,dict):d={}
-            _SETTINGS_CACHE=d
-            _SETTINGS_MTIME=m
-            return d
-    except Exception:
-        _SETTINGS_CACHE={}
-        _SETTINGS_MTIME=m
-        return _SETTINGS_CACHE
+    settings=_settings_lock.read_settings(p)
+    if not _settings_lock.is_unreadable(p):_SETTINGS_CACHE,_SETTINGS_MTIME=settings,m
+    return settings
+def _load_settings():return _settings_lock.load_settings(_settings_path())
 def _write_settings(data):
-    global _SETTINGS_CACHE,_SETTINGS_MTIME
-    p=_settings_path()
-    t=p+".tmp"
-    try:
-        os.makedirs(os.path.dirname(p),exist_ok=True)
-        with open(t,"w",encoding="utf-8") as f:json.dump(data,f,ensure_ascii=False,indent=2)
-        os.replace(t,p)
-        _SETTINGS_CACHE=data if isinstance(data,dict) else {}
-        try:_SETTINGS_MTIME=os.path.getmtime(p)
-        except Exception:_SETTINGS_MTIME=None
-        return True
-    except Exception as e:
-        _log("[!]",f"Write settings failed: {p} ({e})")
-        try:
-            if os.path.isfile(t):os.remove(t)
-        except Exception:pass
-        return False
+    global _SETTINGS_CACHE
+    saved=_settings_lock.write_json(_settings_path(),data)
+    _SETTINGS_CACHE=None
+    return saved
 def _allow_dots_colons():
     s=_read_settings()
     t=s.get("targets",{}) if isinstance(s,dict) else {}
     return bool(t.get("allow_dots_colons",False))
 @_settings_lock.serialized
 def _set_allow_dots_colons(val):
-    s=_read_settings()
-    if not isinstance(s,dict):s={}
+    s=_load_settings()
     t=s.get("targets",{}) if isinstance(s.get("targets",{}),dict) else {}
     t["allow_dots_colons"]=bool(val)
     s["targets"]=t

@@ -200,12 +200,8 @@ def _settings_path():
 
 
 def _read_settings():
-    try:
-        with open(_settings_path(), "r", encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
+    from Cores import settings_lock as _settings_lock
+    return _settings_lock.known_settings(_settings_path())
 
 
 # ---------------------------------------------------------------- DB
