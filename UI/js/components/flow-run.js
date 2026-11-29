@@ -294,7 +294,7 @@ const cfg=n.config||{}
 const out=(s.nodes[id].output)||{}
 const lines=[]
 if(n.type==="command"){
-const resolved=Array.isArray(out.resolved)&&out.resolved.length?out.resolved:(Array.isArray(cfg.commands)?cfg.commands.map((c)=>c&&c.text):[])
+const resolved=Array.isArray(out.resolved)&&out.resolved.length?out.resolved:(Array.isArray(cfg.commands)?cfg.commands.map((c)=>LoyaElements.plain(c&&c.text)):[])
 resolved.forEach((c)=>lines.push({kind:"cmd",text:String(c===undefined||c===null?"":c)}))
 if(resolved.length>1)lines.push({kind:"text",text:cfg.mode==="parallel"?"All at once":"One after another"+(cfg.stop_on_fail===false?"":", stopping at the first failure")})
 }else if(n.type==="decision")flowDecisionDescribe(cfg).split("\n").forEach((l)=>lines.push({kind:"text",text:l}))
