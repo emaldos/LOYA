@@ -6,6 +6,7 @@ from Cores import common_db as _common_db
 from Cores import note_refs as _note_refs
 from Cores import target_profiles as _target_profiles
 from Cores import doc_store as _doc_store
+from Cores import elements as _elements
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_abs("Logs");os.makedirs(d,exist_ok=True)
@@ -48,22 +49,6 @@ def _clean_cmd(s):
     raw=re.sub(r"\n\s+","\n",raw)
     raw=re.sub(r"\s+\n","\n",raw)
     return raw.strip()
-_PH_KEY_RE=re.compile(r'^[A-Za-z_][A-Za-z0-9_ ]*$')
-def _iter_placeholders(text):
-    t=str(text or "")
-    i=0;n=len(t)
-    while i<n:
-        if t[i]!="{":
-            i+=1;continue
-        start=i;j=i+1;bad=False
-        while j<n and t[j]!="}":
-            if t[j] in "{\r\n":bad=True
-            j+=1
-        if j>=n:break
-        if not bad and not (start>0 and t[start-1]=="$"):
-            raw=t[start+1:j].strip()
-            if raw and _PH_KEY_RE.match(raw):yield start,j+1,raw
-        i=j+1
 def _safe_mtime(p):
     try:
         if p and _doc_store.is_doc_path(p):return _doc_store.mtime(p)
@@ -345,7 +330,7 @@ def global_search(query,limit=30,hide_secret_values=False,include_archived=False
             cmd=_clean_cmd(c.get("command",""))
             text=" ".join([title,cmd,_norm(c.get("tags","")),_norm(c.get("description",""))])
             score=_fuzzy_score(q,text)
-            if score>0:results.append({"kind":"command","id":c.get("id"),"src":c.get("src"),"title":title,"preview":_ell(cmd,160),"score":score,"archived":bool(c.get("archived"))})
+            if score>0:results.append({"kind":"command","id":c.get("id"),"src":c.get("src"),"title":title,"preview":_ell(_elements.plain(cmd),160),"score":score,"archived":bool(c.get("archived"))})
     except Exception as e:
         _log("[!]",f"global_search commands failed ({e})")
     try:
@@ -411,25 +396,15 @@ class LiveTargetContext:
 class CommandReplacer:
     def __init__(self,ctx):
         self.ctx=ctx
-    def apply(self,cmd):
-        s=_norm(cmd)
-        if not s:return ""
+    def _value(self,key):
         mp=getattr(self.ctx,"map",{}) or {}
-        if not mp:return s
-        out=[];last=0
-        try:
-            for start,end,key in _iter_placeholders(s):
-                out.append(s[last:start]);out.append(mp.get(_l(key),"{"+key+"}"));last=end
-            out.append(s[last:])
-            return "".join(out)
-        except Exception:return s
+        return mp.get(_l(key))
+    def apply(self,cmd):return _elements.fill(_norm(cmd),self._value)
+    def missing(self,cmd):return sorted(_elements.missing(_norm(cmd),self._value))
     def unsafe_values(self,cmd):
-        mp=getattr(self.ctx,"map",{}) or {}
         found=[]
-        try:
-            for _start,_end,key in _iter_placeholders(_norm(cmd)):
-                value=mp.get(_l(key))
-                if value is not None and UNSAFE_PLACEHOLDER_VALUE.search(str(value)) and key not in found:found.append(key)
-        except Exception:pass
+        for key in _elements.keys(_norm(cmd)):
+            value=self._value(key)
+            if value is not None and UNSAFE_PLACEHOLDER_VALUE.search(str(value)) and key not in found:found.append(key)
         return found
 UNSAFE_PLACEHOLDER_VALUE=re.compile(r"[\x00-\x1f\x7f;&|`$<>()'\"]|^\s*-")
