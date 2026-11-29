@@ -17,35 +17,41 @@ def _epilogues(job_key):
         ' ;$LoyaOk=$?;Write-Output "__LOYA_JOB__'+job_key+'|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__"',
         "printf '__LOYA_JOB__%s|%s|%s__END__\\n' '"+job_key+"' \"$?\" \"$PWD\"",
     )
-_POSIX_WORD_BREAKS=" \t\n\r\f\v;&|()<>"
+_JS_SPACE="\t\n\x0b\x0c\r   "+"".join(map(chr,range(0x2000,0x200b)))+"    　﻿"
+_POSIX_WORD_BREAKS=_JS_SPACE+";&|()<>"
+_POSIX_PLAIN_RX=re.compile(r"[\\\n'\"`$()#]")
+_POSIX_IN_RX={"'":re.compile(r"'"),"\"":re.compile(r"[\\\"]"),"`":re.compile(r"[\\`]"),"$'":re.compile(r"[\\']")}
 def _posix_line_state(text):
     quote="";depth=0;comment=-1;i=0;size=len(text)
     while i<size:
+        found=(_POSIX_IN_RX[quote] if quote else _POSIX_PLAIN_RX).search(text,i)
+        if not found:break
+        i=found.start()
         char=text[i]
-        if not quote:
+        if quote:
             if char=="\\":
-                if i+1>=size:return True,comment
                 i+=2
                 continue
-            if char=="\n":comment=-1
-            elif char in "'\"`":quote=char
-            elif char=="$" and text[i+1:i+2]=="'":
-                quote="$";i+=1
-            elif char=="(":depth+=1
-            elif char==")" and depth:depth-=1
-            elif char=="#" and (i==0 or text[i-1] in _POSIX_WORD_BREAKS):
-                end=text.find("\n",i)
-                if end<0:
-                    comment=i
-                    break
-                i=end
-                continue
-        elif quote=="'":
-            if char=="'":quote=""
+            quote=""
         elif char=="\\":
+            if i+1>=size:return True,comment
             i+=2
             continue
-        elif char==quote or (quote=="$" and char=="'"):quote=""
+        elif char=="\n":comment=-1
+        elif char in "'\"`":quote=char
+        elif char=="$":
+            if text[i+1:i+2]=="'":
+                quote="$'"
+                i+=1
+        elif char=="(":depth+=1
+        elif char==")":depth-=1 if depth else 0
+        elif i==0 or text[i-1] in _POSIX_WORD_BREAKS:
+            end=text.find("\n",i)
+            if end<0:
+                comment=i
+                break
+            i=end
+            continue
         i+=1
     return bool(quote) or depth>0,comment
 def _posix_job_line(command,epilogue):
@@ -53,17 +59,16 @@ def _posix_job_line(command,epilogue):
     if opened:return command
     line=(command[:comment] if comment>=0 else command).rstrip(" \t")
     if line.endswith(";") and line[-2:-1] not in ("\\","&",";"):line=line[:-1]
-    bare=line.rstrip()
+    bare=line.rstrip(_JS_SPACE)
     alone=not bare or "\n" in line[len(bare):]
     background=line.endswith("&") and line[-2:-1] not in ("\\","&","|",">")
     return line+(" " if alone or background else " ;")+epilogue
 def line_matches_command(command,line,job_key,shell_id):
-    newline="\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else "\r" if line.endswith("\r") else ""
-    text=line[:-len(newline)] if newline else ""
-    if shell_id=="cmd":return newline=="\r\n" and text in _terminal_svc.cmd_job_lines(command,job_key)
+    if shell_id=="cmd":return line.endswith("\r\n") and line[:-2] in _terminal_svc.cmd_job_lines(command,job_key)
     powershell,posix=_epilogues(job_key)
-    if shell_id in ("powershell","pwsh"):return bool(newline) and text==command+powershell
-    if newline!="\n":return False
+    if shell_id in ("powershell","pwsh"):return line in (command+powershell+newline for newline in ("\r\n","\r"))
+    if not line.endswith("\n"):return False
+    text=line[:-1]
     full=_posix_job_line(command,posix)
     start=len(full)-len(text)
     return text==full or (0<start<=len(command) and command[start-1]=="\n" and full.endswith(text))
