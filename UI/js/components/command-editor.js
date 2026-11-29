@@ -109,6 +109,22 @@ function preview(stored,map){
 const find=lookup(map)
 return elements().fill(stored,(key)=>{const value=find(key);return value!==undefined&&value!==null&&value!==""&&isSecret(key)?MASK:value}).replace(/\s*\r?\n\s*/g," ⏎ ").trim()
 }
+function filledParts(stored,map){
+const source=asText(stored),find=lookup(map),out=[]
+let last=0
+const put=(text,state)=>{if(text)out.push({text,state})}
+elements().parse(source).forEach((span)=>{
+put(source.slice(last,span.start),"")
+last=span.end
+const value=span.kind==="ignored"?undefined:find(span.key)
+const set=value!==undefined&&value!==null&&String(value)!==""
+if(span.kind==="ignored")put("{"+span.key+"}","")
+else if(set)put(isSecret(span.key)?MASK:String(value),"value")
+else put("{"+span.key+"}","missing")
+})
+put(source.slice(last),"")
+return out
+}
 function pieces(line,offset,list){
 const out=[]
 let last=0
@@ -158,7 +174,7 @@ pre.loyaCommand=asText(stored)
 function filled(stored){
 return bridgeCall("search.live_target").catch(()=>null).then((live)=>elements().fill(stored,lookup(live&&live.map)))
 }
-return {split,join,valid,spans,explain,plainReason,toStored,change,track,mapPosition,literal,pairAt,keys,lookup,preview,lines,paint,storedOf,filled,isSecret,isPair,MASK}
+return {split,join,valid,spans,explain,plainReason,toStored,change,track,mapPosition,literal,pairAt,keys,lookup,preview,filledParts,lines,paint,storedOf,filled,isSecret,isPair,MASK}
 })()
 const LoyaCommandEditor=(function(){
 const T=LoyaCommandText

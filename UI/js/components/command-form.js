@@ -186,7 +186,7 @@ ${input("cmd_note_title","Title"+need("cmd_note_title"),' list="cmdFormTitles" p
 <p class="cmdform-error" id="cmdFormErrorCommand" role="alert"></p>
 <div class="cmdform-found" id="cmdFormFound" role="group" aria-label="Elements in this command"><span class="cmdform-found-none" id="cmdFormNone">No elements. Write {IPv4} to use a value of the live target.</span></div>
 <div class="cmdform-value hidden" id="cmdFormValue"></div>
-<div class="cmdform-preview hidden" id="cmdFormPreview"><span class="cmdform-preview-label"></span><code></code></div>
+<div class="cmdform-runs hidden" id="cmdFormRuns"><button type="button" class="cmdform-preview" id="cmdFormPreview" aria-expanded="false" aria-controls="cmdFormFull"><i class="icon icon-caret-right"></i><span class="cmdform-preview-label"></span><code></code></button><div class="cmdform-full" id="cmdFormFull" role="region" aria-label="The whole command as it runs" tabindex="0" hidden></div></div>
 </div>
 <div class="cmdform-row">
 ${select("type","Shell type",TYPES)}
@@ -218,7 +218,7 @@ box.innerHTML=markup(options)
 backdrop.appendChild(box)
 const part=(id)=>box.querySelector("#"+id)
 const fieldInput=(name)=>part("cmdForm"+FIELDS[name])
-let live=null,saving=false,closed=false,elementRows=null,history={tags:[]},chipFrame=0,startSignature="",guarding=false,baseline=null
+let live=null,saving=false,closed=false,elementRows=null,history={tags:[]},chipFrame=0,startSignature="",guarding=false,baseline=null,fullOpen=false
 let editor=null
 editor=LoyaCommandEditor.create(part("cmdFormEditor"),{id:"cmdFormCommand",label:"Command",placeholder:"nmap -sV {IPv4}    type { for an element",value:values.command,onChange:()=>changed(),onMenu:(hit)=>openMenu(hit)})
 editor.input.setAttribute("aria-describedby","cmdFormErrorCommand")
@@ -300,15 +300,30 @@ button.title=chip.ignored?"Not an element: sent as it is written. Click to go to
 })
 chips.slice(model.length).forEach((item)=>{item.button.hidden=true})
 part("cmdFormNone").hidden=!!model.length
-const line=part("cmdFormPreview")
+const line=part("cmdFormPreview"),full=part("cmdFormFull")
 const show=!!(live&&live.name&&editor.text.trim())
-line.classList.toggle("hidden",!show)
+part("cmdFormRuns").classList.toggle("hidden",!show)
 if(!show)return
 const text=T.preview(editor.value(),live.map)
 const shown=text.length>2000?text.slice(0,2000)+"...":text
 setText(line.querySelector(".cmdform-preview-label"),"Runs on "+live.name)
 setText(line.querySelector("code"),shown)
-line.title=shown
+line.title=fullOpen?"Show one line":"Show the whole command"
+line.setAttribute("aria-expanded",fullOpen?"true":"false")
+full.hidden=!fullOpen
+if(fullOpen)drawFull(full,T.filledParts(editor.value(),live.map))
+}
+function drawFull(full,parts){
+parts.forEach((item,index)=>{
+let cell=full.children[index]
+if(!cell)cell=full.appendChild(document.createElement("span"))
+const name=item.state?"cmdform-full-"+item.state:""
+if(cell.className!==name)cell.className=name
+const title=item.state==="missing"?"The live target has no value for it":""
+if(cell.title!==title)cell.title=title
+setText(cell,item.text)
+})
+for(let index=parts.length;index<full.children.length;index++){setText(full.children[index],"");if(full.children[index].className)full.children[index].className=""}
 }
 function loadLive(){return bridgeCall("search.live_target").catch(()=>null).then((found)=>{if(closed)return;live=found&&found.name?found:null;drawFound()})}
 function rows(){
@@ -528,6 +543,11 @@ event.preventDefault()
 const buttons=Array.from(group.children)
 buttons[(buttons.findIndex((button)=>button.dataset.align===align)+step+buttons.length)%buttons.length].click()
 }))
+part("cmdFormPreview").addEventListener("click",()=>{
+fullOpen=!fullOpen
+drawFound()
+if(fullOpen)part("cmdFormRuns").scrollIntoView({block:"nearest"})
+})
 part("cmdFormSave").addEventListener("click",save)
 part("cmdFormCancel").addEventListener("click",requestClose)
 part("cmdFormX").addEventListener("click",requestClose)

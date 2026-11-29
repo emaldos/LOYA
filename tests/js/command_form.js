@@ -38,6 +38,13 @@ eq("which pair is under the pointer, the inner one of two",[pairIn("a {b} c",3),
 eq("a position stays on the same text when spaces go",T.mapPosition("a { IPv4 } b","a {IPv4} b",8),7)
 const live={ipv4:"10.0.0.5",password:"Winter2026!",empty:""}
 eq("the preview is filled, secrets are masked, ignored stays {word}",T.preview("x {IPv4} {Password} {!tmp} {Port}\n y",live),"x 10.0.0.5 "+T.MASK+" {tmp} {Port} ⏎ y")
+const parts=T.filledParts("curl {IPv4} {Password}\\\n -x {Port} {!tmp} {{=IPv4}}",Object.assign({},live,{ipv4:"{Port}"}))
+eq("the whole command as it runs: line breaks kept, secrets masked, ignored as {word}",parts.map((item)=>item.text).join(""),"curl {Port} "+T.MASK+"\\\n -x {Port} {tmp} {{Port}}")
+eq("values and elements without a value are told apart, a value is not read again",parts.filter((item)=>item.state).map((item)=>[item.text,item.state]),[["{Port}","value"],[T.MASK,"value"],["{Port}","missing"],["{Port}","value"]])
+eq("an empty value counts as none, like in the chips",T.filledParts("{empty}",live),[{text:"{empty}",state:"missing"}])
+check("the Runs on line is a button that opens to the whole text",/<button type="button" class="cmdform-preview" id="cmdFormPreview" aria-expanded="false" aria-controls="cmdFormFull">/.test(formSource)&&/id="cmdFormFull" role="region"[^>]*tabindex="0" hidden/.test(formSource)&&/fullOpen=!fullOpen\ndrawFound\(\)/.test(formSource)&&/setAttribute\("aria-expanded",fullOpen\?"true":"false"\)/.test(formSource))
+check("open: wrapped, line breaks kept, ten lines and then its own scrolling",/\.cmdform-full\{[^}]*max-height:216px[^}]*overflow:auto[^}]*line-height:20px[^}]*white-space:pre-wrap[^}]*overflow-wrap:anywhere/.test(css))
+check("the state is kept by the form, not by what is typed",(formSource.match(/fullOpen=/g)||[]).length===2)
 check("a value that looks like an element is not read again",T.preview("{IPv4}",{ipv4:"{!x} {Port}"})==="{!x} {Port}")
 eq("lines for the highlight layer join to the text",T.lines(shown.text,T.spans(shown.text,shown.marks)).map((line)=>line.parts.map((part)=>part.text).join("")).join("\n"),shown.text)
 const reasons=T.explain("docker {{.Names}} {{IPv4}} {a,b} {!x} ${y}",[])
