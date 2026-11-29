@@ -5,6 +5,7 @@ from Cores.Update import get_app_version as _get_app_version
 from Cores import doc_store as _doc_store
 from Cores import elements as _elements
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
+from Cores import settings_lock as _settings_file
 def _root(*p):return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p))
 def _backups_dir():return common_db.backups_dir()
 def _targets_path():return target_profiles.profile_targets_json_path()
@@ -754,19 +755,9 @@ def build_stats_report_pdf(out_path,stats):
             pdf.multi_cell(0,6,f"{item.get('label','-')}  -  {item.get('relative','')}",new_x="LMARGIN",new_y="NEXT")
     pdf.output(out_path)
 def _settings_path():return os.path.join(common_db.data_dir(),"settings.json")
-def _read_settings():
-    try:
-        with open(_settings_path(),"r",encoding="utf-8") as f:
-            d=json.load(f)
-        return d if isinstance(d,dict) else {}
-    except Exception:
-        return {}
-def _write_settings(d):
-    p=_settings_path()
-    os.makedirs(os.path.dirname(p),exist_ok=True)
-    tmp=p+".tmp"
-    with open(tmp,"w",encoding="utf-8") as f:json.dump(d,f,ensure_ascii=False,indent=2)
-    os.replace(tmp,p)
+def _read_settings():return _settings_file.read_settings(_settings_path())
+def _load_settings():return _settings_file.load_settings(_settings_path())
+def _write_settings(d):_settings_file.save_settings(_settings_path(),d)
 def _validate_cards(cards):
     if not isinstance(cards,list):raise ValueError("cards must be a list")
     widget_ids={w["id"] for w in WIDGET_CATALOG}
@@ -805,7 +796,7 @@ def apply_preset(preset_id):
 def save_layout(cards):
     clean=_validate_cards(cards)
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         d["dashboard"]={"cards":clean}
         _write_settings(d)
     return clean
@@ -817,7 +808,7 @@ def save_layout_as(name):
     name=(name or "").strip()
     if not name:raise ValueError("Layout name is required.")
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         dash=d.get("dashboard",{}) if isinstance(d.get("dashboard"),dict) else {}
         cards=_clean_loaded(dash.get("cards")) or [dict(c) for c in DEFAULT_LAYOUT]
         layouts=d.get("dashboard_layouts",{})
@@ -828,7 +819,7 @@ def save_layout_as(name):
     return sorted(layouts.keys())
 def apply_layout(name):
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         layouts=d.get("dashboard_layouts",{}) if isinstance(d.get("dashboard_layouts"),dict) else {}
         cards=layouts.get(name)
         if cards is None:raise ValueError("Layout not found.")
@@ -838,7 +829,7 @@ def apply_layout(name):
     return clean
 def delete_layout(name):
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         layouts=d.get("dashboard_layouts",{}) if isinstance(d.get("dashboard_layouts"),dict) else {}
         layouts.pop(name,None)
         d["dashboard_layouts"]=layouts
@@ -847,7 +838,7 @@ def delete_layout(name):
 def restore_default():
     clean=[dict(c) for c in DEFAULT_LAYOUT]
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         d["dashboard"]={"cards":clean}
         _write_settings(d)
     return clean

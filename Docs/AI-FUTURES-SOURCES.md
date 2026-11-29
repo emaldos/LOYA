@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-107 registered sources: 18 eligible, 20 review, 69 excluded.
+108 registered sources: 18 eligible, 20 review, 70 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -107,6 +107,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `doc:recent_searches.json` | excluded | Recent searches of this machine. |  |  |  |
 | `doc:palette_recent.json` | excluded | Command palette history. |  |  |  |
 | `doc:tag_colors.json` | excluded | Tag colours: interface state. |  |  |  |
+| `doc:ai_command_review.json` | excluded | Which commands the operator has to review: row ids and keyed hashes. |  |  |  |
 | `doc:external_agents/usage.json` | excluded | External agent usage counters. |  |  |  |
 | `doc:external_agents/sessions.json` | excluded | External agent session map. |  |  |  |
 | `derived:Targets.json#services` | review | Scan observations (port, protocol, service, version) of a target, tied to its pseudonym. Names and values stay out. | target_observation | user-content | pseudonymized: id |

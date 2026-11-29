@@ -128,6 +128,7 @@ SOURCES=(
     Source("doc:recent_searches.json",EXCLUDED,"Recent searches of this machine."),
     Source("doc:palette_recent.json",EXCLUDED,"Command palette history."),
     Source("doc:tag_colors.json",EXCLUDED,"Tag colours: interface state."),
+    Source("doc:ai_command_review.json",EXCLUDED,"Which commands the operator has to review: row ids and keyed hashes."),
     Source("doc:external_agents/usage.json",EXCLUDED,"External agent usage counters."),
     Source("doc:external_agents/sessions.json",EXCLUDED,"External agent session map."),
     Source("file:Note_LOYA_V1.db",EXCLUDED,"The raw application database is never copied into a dataset."),

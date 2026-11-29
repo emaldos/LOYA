@@ -1,4 +1,4 @@
-import os,json,base64,hashlib,hmac,re,math,sys,time,calendar,threading
+import os,json,base64,hashlib,hmac,re,math,sys,time,calendar,threading,functools
 from datetime import datetime,timezone,timedelta
 from Cores import common_db as _common_db
 from Cores import settings_lock as _settings_lock
@@ -30,10 +30,6 @@ AUDIT_EXPIRY_MAX=999
 AUDIT_EXPIRY_DEFAULT={"enabled":False,"amount":90,"unit":"days"}
 def _settings_path():return _health_check.settings_path()
 def _db_path():return _common_db.db_path()
-def _read_json(p,default):return _settings_lock.read_json(p,default)
-def _write_json(p,obj):return _settings_lock.write_json(p,obj)
-def _read_settings():return _read_json(_settings_path(),{})
-def _write_settings(d):return _write_json(_settings_path(),d or {})
 def _clean_pin(pin):return ("" if pin is None else str(pin)).strip()
 def _int(v,default=0):
     try:return int(v or 0)
@@ -42,8 +38,17 @@ def _float(v,default=0.0):
     try:return float(v or 0)
     except Exception:return default
 def get_security_settings():
-    d=_read_settings()
-    s=d.get("security",{}) if isinstance(d,dict) else {}
+    try:s=_settings_lock.known_settings(_settings_path()).get("security",{})
+    except _settings_lock.SettingsUnreadable:s=_common_db.unknown_security()
+    return _normal_security(s)
+def _stored_security():return _normal_security(_settings_lock.load_settings(_settings_path()).get("security",{}))
+def _needs_settings(fn):
+    @functools.wraps(fn)
+    def run(*a,**k):
+        try:return fn(*a,**k)
+        except _settings_lock.SettingsUnreadable as error:return False,str(error)
+    return run
+def _normal_security(s):
     if not isinstance(s,dict):s={}
     return {"app_lock_enabled":bool(s.get("app_lock_enabled",False)),"pin_salt":s.get("pin_salt",""),"pin_hash":s.get("pin_hash",""),"enc_enabled":bool(s.get("enc_enabled",False)),"enc_salt":s.get("enc_salt",""),"enc_version":_int(s.get("enc_version",0)),"auto_lock_minutes":_int(s.get("auto_lock_minutes",0)),"failed_attempts":max(0,_int(s.get("failed_attempts",0))),"lockout_until":_float(s.get("lockout_until",0)),"audit_expiry":_clean_audit_expiry(s.get("audit_expiry"))}
 def _audit_path():
@@ -522,7 +527,9 @@ def lockout_remaining(now=None,cfg=None):
     rem=cfg.get("lockout_until",0)-now
     if rem>LOCKOUT_MAX_SECONDS:
         # The clock went backwards: cap the wait instead of locking out for the size of the jump.
-        save_security_settings({"lockout_until":now+LOCKOUT_MAX_SECONDS});rem=LOCKOUT_MAX_SECONDS
+        rem=LOCKOUT_MAX_SECONDS
+        try:save_security_settings({"lockout_until":now+LOCKOUT_MAX_SECONDS})
+        except _settings_lock.SettingsUnreadable:pass
     return max(0,int(math.ceil(rem)))
 def _fmt_wait(sec):
     sec=int(sec)
@@ -555,10 +562,11 @@ def _open_encrypted(dek):
         con=_drv.connect(dbp,key=dek,timeout=10)
         con.close()
     _common_db.set_session_key(dek)
+@_needs_settings
 def unlock(pin,now=None):
     global _SESSION_OK
     with _UNLOCK_LOCK:
-        cfg=get_security_settings()
+        cfg=_stored_security()
         if not _lock_requested(cfg) and not (_common_db.is_locked() and pin_is_set(cfg)):
             _mark_unlocked()
             return True,"Not required."
@@ -578,8 +586,8 @@ def unlock(pin,now=None):
             if delay:return False,f"Wrong PIN. Too many wrong PINs. Try again in {_fmt_wait(delay)}."
             left=LOCKOUT_FREE_ATTEMPTS-failed
             return False,f"Wrong PIN. {left} more attempt{'s' if left!=1 else ''} before a delay." if left>0 else "Wrong PIN."
-        if cfg.get("failed_attempts") or cfg.get("lockout_until"):save_security_settings({"failed_attempts":0,"lockout_until":0})
         try:
+            if cfg.get("failed_attempts") or cfg.get("lockout_until"):save_security_settings({"failed_attempts":0,"lockout_until":0})
             if kind=="legacy":
                 dek=_new_keyfile(pin)
                 log_audit_event("pin_kdf_upgraded","v1 PBKDF2 hash replaced by an Argon2id key file",True)
@@ -622,10 +630,11 @@ def _pin_rule(pin,cfg):
     if len(pin)<MIN_PIN:return f"PIN should be at least {MIN_PIN} characters."
     if cfg.get("enc_enabled") and len(pin)<ENC_MIN_PIN:return f"With encryption at rest on, the PIN should be at least {ENC_MIN_PIN} characters."
     return ""
+@_needs_settings
 def set_pin(new_pin,current_pin=None):
     global _SESSION_OK
     new_pin=_clean_pin(new_pin)
-    cfg=get_security_settings()
+    cfg=_stored_security()
     bad=_pin_rule(new_pin,cfg)
     if bad:return False,bad
     if not _HAS_CRYPTO:return False,"cryptography is not installed."
@@ -647,9 +656,10 @@ def set_pin(new_pin,current_pin=None):
     _SESSION_OK=True
     log_audit_event("pin_change","",True)
     return True,"PIN updated."
+@_needs_settings
 def set_app_lock(enabled,new_pin=None):
     global _SESSION_OK
-    cfg=get_security_settings()
+    cfg=_stored_security()
     if enabled:
         if not pin_is_set(cfg):
             np=_clean_pin(new_pin)
@@ -688,9 +698,10 @@ def plain_export_allowed(pin,what,log_success=True):
         return False,"Wrong PIN. The unencrypted export was not written."
     if log_success:log_audit_event("plain_export",f"{what}: unencrypted export confirmed with the PIN",True)
     return True,""
+@_needs_settings
 def set_encryption(enabled,pin=None,new_pin=None):
     global _SESSION_OK
-    cfg=get_security_settings()
+    cfg=_stored_security()
     from Cores import storage_migration as _mig
     from Cores import db_driver as _drv
     if enabled:
@@ -758,10 +769,11 @@ def _drop_encrypted_key_refs():
         from Cores.Services import cve_service as _cve
         if _cve._stored().get("key_store")=="encrypted":_cve._save_private(key_store="",key_hint="",key_enc="")
     except Exception:pass
+@_needs_settings
 def reset_pin():
     """resetPIN.py: forget the PIN. Refused while encryption at rest is on: without the PIN the data key cannot be recovered,
     so a reset would only make the encrypted data unreadable."""
-    cfg=get_security_settings()
+    cfg=_stored_security()
     dbp=_db_path()
     try:
         from Cores import db_driver as _drv

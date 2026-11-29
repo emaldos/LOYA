@@ -18,6 +18,7 @@ _SESSION_TAIL_BYTES=64*1024
 _sessions={}
 _lock=threading.Lock()
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
+from Cores import settings_lock as _settings_file
 _WSL_PREFIX="wsl:"
 _wsl_cache=None
 def list_wsl_distros():
@@ -105,7 +106,7 @@ def set_default_shell(value):
     value=str(value or "").strip()
     if value!=DEFAULT_SHELL_AUTO and value not in {s["id"] for s in _available_shells()}:raise ValueError("That shell is not available on this computer.")
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         ext["terminal_default_shell"]=value
         d["extensions"]=ext
@@ -705,7 +706,7 @@ def save_profile(raw):
     profile=_clean_profile(raw)
     if not profile:raise ValueError("A profile name is required.")
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         items=[p for p in (_clean_profile(x) for x in _profile_store(d)) if p]
         replaced=False
@@ -722,7 +723,7 @@ def save_profile(raw):
 def delete_profile(profile_id):
     key=str(profile_id or "")
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         items=[p for p in (_clean_profile(x) for x in _profile_store(d)) if p and p["id"]!=key]
         ext["terminal_profiles"]=items
@@ -2033,20 +2034,11 @@ def render_export_html(title,body_html):
     safe_title=str(title or "Terminal session").replace("<","&lt;").replace(">","&gt;")
     return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>"+safe_title+"</title><style>"+_export_styles()+"</style></head><body><h1>"+safe_title+"</h1><pre>"+(body_html or "")+"</pre></body></html>"
 def _settings_path():return os.path.join(common_db.data_dir(),"settings.json")
-def _read_settings():
-    try:
-        with open(_settings_path(),"r",encoding="utf-8") as f:
-            d=json.load(f)
-        return d if isinstance(d,dict) else {}
-    except Exception:
-        return {}
+def _read_settings():return _settings_file.read_settings(_settings_path())
+def _load_settings():return _settings_file.load_settings(_settings_path())
 def _write_settings(d):
     if isinstance(d.get("extensions"),dict):d["extensions"].pop("terminal_enabled",None)
-    p=_settings_path()
-    os.makedirs(os.path.dirname(p),exist_ok=True)
-    tmp=p+".tmp"
-    with open(tmp,"w",encoding="utf-8") as f:json.dump(d,f,ensure_ascii=False,indent=2)
-    os.replace(tmp,p)
+    _settings_file.save_settings(_settings_path(),d)
 def _extensions(d):
     ext=d.get("extensions",{})
     return ext if isinstance(ext,dict) else {}
@@ -2081,7 +2073,7 @@ def get_settings():
 def set_run_behaviour(values):
     values=values if isinstance(values,dict) else {}
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         for key,choices in _RUN_CHOICES.items():
             if key not in values:continue
@@ -2096,7 +2088,7 @@ def set_run_behaviour(values):
     return get_settings()
 def set_enabled(enabled=True):
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         if "terminal_enabled" in ext:_write_settings(d)
     return get_settings()
@@ -2105,7 +2097,7 @@ def set_panel_width(width):
 def set_panel_layout(values):
     values=values if isinstance(values,dict) else {}
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         if "mode" in values:
             mode=str(values.get("mode") or "").strip().lower()
@@ -2156,7 +2148,7 @@ def _shortcuts(ext):
 def set_shortcuts(values):
     values=values if isinstance(values,dict) else {}
     with _settings_lock:
-        d=_read_settings()
+        d=_load_settings()
         ext=_extensions(d)
         merged=_shortcuts(ext)
         for action in SHORTCUT_DEFAULTS:
