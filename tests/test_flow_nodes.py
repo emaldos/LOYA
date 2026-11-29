@@ -2,6 +2,7 @@
 validation, the schema-1 migration, the math evaluator, the scan parsers and every field-driven node type run through a
 real FlowRun; plus the plan's `actions`, the AI gate (force_ask) and the MCP tools of Cores/Bridge/mcp_flow_tools.py."""
 import copy,http.server,json,os,shutil,sys,tempfile,threading,time,unittest
+from unittest import mock
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
 from _flow_helpers import WINDOWS,node,cmd,graph,set_live_target,wait_until
@@ -411,10 +412,16 @@ class MathTests(unittest.TestCase):
         with self.assertRaises(nodes.MathError):self.ev("a+1",a="__import__('os').getcwd()")
         with self.assertRaises(nodes.MathError):self.ev("${a}",a="1+1")
     def test_size_bounds(self):
-        for expr in ("9**9**9","2**100000","10**5000","(2**4000)*(2**4000)","99999999999999999999**300","1e308*10","2.0**5000","9"*61,"1"+"+1"*400,"("*70+"1"+")"*70,"-"*70+"1","1e400"):
-            began=time.monotonic()
-            with self.assertRaises(nodes.MathError,msg=expr[:30]):self.ev(expr)
-            self.assertLess(time.monotonic()-began,1.0,expr[:30])
+        seen=[]
+        check=nodes._math_check_number
+        def spy(value):
+            if isinstance(value,int):seen.append(value.bit_length())
+            return check(value)
+        for expr in ("2**100000","9**9**9","10**5000","(2**4000)*(2**4000)","99999999999999999999**300","1e308*10","2.0**5000","9"*61,"1"+"+1"*400,"("*70+"1"+")"*70,"-"*70+"1","1e400"):
+            del seen[:]
+            with mock.patch.object(nodes,"_math_check_number",spy):
+                with self.assertRaises(nodes.MathError,msg=expr[:30]):self.ev(expr)
+            self.assertLessEqual(max(seen,default=0),2*nodes._MATH_BITS_MAX,"a number past the limit was computed first: "+expr[:30])
         with self.assertRaises(nodes.MathError):self.ev("1+"*1100+"1")
         self.assertEqual(2**4000,self.ev("2**4000"))
         self.assertEqual(1267650600228229401496703205376,self.ev("2**100"))
