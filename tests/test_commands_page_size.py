@@ -26,4 +26,10 @@ class CommandsPageSizeTests(unittest.TestCase):
     def test_a_hand_edited_bad_value_falls_back(self):
         with open(self.path,"w",encoding="utf-8") as f:json.dump({"commands_page_size":33},f)
         self.assertEqual(20,self.cmds.get_page_size())
+    def test_fill_for_live_target_is_on_by_default_and_round_trips(self):
+        self.assertIs(True,self.cmds.get_fill_live())
+        self.assertIs(False,self.cmds.set_fill_live(0))
+        self.assertIs(False,self.cmds.get_fill_live())
+        self.assertIs(True,self.cmds.set_fill_live(True))
+        with open(self.path,encoding="utf-8") as f:self.assertEqual({"theme":"dark","commands_fill_live":True},json.load(f))
 if __name__=="__main__":unittest.main()

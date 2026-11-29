@@ -2223,8 +2223,8 @@ termSuggest.shortcuts=s.shortcuts||{}
 if(!termSuggest.enabled)termSuggestHide()
 }
 const TERM_JOB_SOURCE_ICON={terminal:"command-line",snippet:"copy",command:"list",playbook:"target",ai:"brain"}
-// What the user reads for a job source. "snippet" stays the stored value; the page is called Quick Run.
-const TERM_JOB_SOURCE_LABEL={terminal:"Typed in the terminal",snippet:"Quick Run",command:"Commands",playbook:"Action chain",ai:"AI",batch:"Fan-out run"}
+// What the user reads for a job source. "snippet" stays the stored value; it covers the Commands page.
+const TERM_JOB_SOURCE_LABEL={terminal:"Typed in the terminal",snippet:"Commands",command:"Commands",playbook:"Action chain",ai:"AI",batch:"Fan-out run"}
 function termJobDuration(job){
 const start=Date.parse(job.started_at||"")
 const end=job.ended_at?Date.parse(job.ended_at):Date.now()

@@ -2,6 +2,9 @@
 <div class="cmds-search"><i class="icon icon-search"></i><input type="text" id="cmdsSearchInput" placeholder="Search commands..."></div>
 <select class="cmds-filter" id="cmdsCategoryFilter"><option value="">All Categories</option></select>
 <select class="cmds-filter" id="cmdsLinkFilter" title="Filter by link"><option value="">All</option><option value="linked">Linked</option><option value="standalone">Not Linked</option></select>
+<select class="cmds-filter" id="cmdsSortMode" title="Sort the list"><option value="">Sort: Default</option><option value="A -> Z">A -&gt; Z</option><option value="Z -> A">Z -&gt; A</option><option value="Newest">Newest</option><option value="Fav First">Favorites first</option></select>
+<button type="button" class="cmds-toggle" id="cmdsFillBtn" aria-pressed="false" title="Show, copy and run every command filled in with the values of the live target"><i class="icon icon-target"></i><span>Fill for live target</span></button>
+<button type="button" class="cmds-toggle" id="cmdsFavBtn" aria-pressed="false" title="Show only favorite commands"><i class="icon icon-star"></i><span>Favorites</span></button>
 <span class="cmds-arch-slot" id="cmdsArchToggle"></span>
 <button class="cmds-new-btn" id="cmdsNewBtn"><i class="icon icon-add"></i><span>New Command</span></button>
 </div>
@@ -9,6 +12,7 @@
 <div class="data-scroll" id="cmdsTableScroll">
 <table class="cmds-table">
 <thead><tr>
+<th class="cmds-col-fav" aria-label="Favorite"></th>
 <th data-sort="title">Title</th>
 <th data-sort="command_type">Shell</th>
 <th data-sort="noise_level">Noise</th>
@@ -17,7 +21,7 @@
 <th data-sort="command">Command</th>
 <th data-sort="description">Description</th>
 <th class="cmds-col-src">Type</th>
-<th class="cmds-col-run"></th>
+<th class="cmds-col-run" aria-label="Copy and run"></th>
 </tr></thead>
 <tbody id="cmdsTableBody"></tbody>
 </table>
