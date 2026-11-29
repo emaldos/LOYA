@@ -435,6 +435,11 @@ def export_text(report_id,fmt="markdown"):
     report=_rx.load_report(report_id)
     if fmt=="json":
         payload=_rx.build_json(report)
+        for section in payload["report"].get("sections") or []:
+            if isinstance(section,dict) and "content" in section:section["content"]=_reports.shown_rich(section["content"])
+        for finding in payload["report"].get("findings") or []:
+            for key in RICH_FIELD_LABELS:
+                if isinstance(finding,dict) and isinstance(finding.get(key),str):finding[key]=_reports.shown_rich(finding[key])
         payload["assets"]={uid:{k:v for k,v in a.items() if k!="data_b64"} for uid,a in (payload.get("assets") or {}).items()}
         rows=[]
         for ev in payload.get("evidence") or []:

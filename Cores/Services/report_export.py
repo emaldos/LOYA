@@ -3,6 +3,7 @@ PDF, DOCX and XLSX live in report_export_pdf.py, report_export_docx.py and repor
 import os,re,io,json,html,base64,csv,zipfile,importlib,uuid
 from datetime import datetime,timezone
 from html.parser import HTMLParser
+from Cores import elements as _elements
 from Cores.Services import report_design as design
 from Cores.Services.report_design import SEVERITIES,SEV_LABELS,SEV_COLORS,SEV_TINTS,SEV_ON,SEV_INK
 from Cores import html_guard as _html_guard
@@ -542,7 +543,7 @@ def _cmd_block(n,ctx):
     cap=_find(n,"figcaption");pre=_find(n,"pre");title=""
     if cap is not None:
         r=[];_inline(cap.kids,{},r);title=runs_text(_tidy(r)).replace("\n"," ")
-    text=_pre_text(pre) if pre is not None else ""
+    text=_elements.plain(_pre_text(pre)) if pre is not None else ""
     desc=_mixed([k for k in n.kids if isinstance(k,str) or k.tag not in ("figcaption","pre")],ctx)
     if not text.strip() and not title and not desc:return None
     def attr(name,limit):
@@ -563,7 +564,7 @@ def _node_text(n):
 def _cmd_card_block(n,ctx):
     """The Notes editor's own command card markup (div.cmd-card), should it ever reach an exporter unconverted."""
     title=_find_cls(n,"cmd-card-title");code=_find_cls(n,"cmd-card-code");kind=_find_cls(n,"cmd-card-type")
-    text=_pre_text(code) if code is not None else ""
+    text=_elements.plain(_pre_text(code)) if code is not None else ""
     if not text.strip():return None
     return {"t":"cmd","title":(_node_text(title).replace("\n"," ") if title is not None else "") or "Command","kind":_node_text(kind)[:40] if kind is not None else "","category":"","desc":[],"text":ctx.red(text) if ctx else text}
 def parse_rich(markup,ctx=None):
