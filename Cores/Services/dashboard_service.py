@@ -251,7 +251,7 @@ def _kpis(now=None):
     }
 _ACTION_WORDS={"insert":"created","update":"edited","delete":"deleted","restore":"restored"}
 def _activity_feed(limit=12,now=None):
-    events=[]
+    events=[];targets=_read_targets()
     with _connect() as con:
         cur=con.cursor()
         cur.execute("SELECT note_id,note_name,action,action_at FROM NotesHistory ORDER BY id DESC LIMIT 200")
@@ -270,12 +270,12 @@ def _activity_feed(limit=12,now=None):
             if ts is None:continue
             word={"done":"finished","failed":"failed","killed":"interrupted","skipped":"skipped","orphaned":"lost","superseded":"replaced"}.get(state or "",state or "ended")
             if state=="failed" and code is not None:word=f"failed (exit {code})"
-            full=(command or label or "").strip()
+            full=_secret_keys.hide_values((command or label or "").strip(),targets)
             lines=full.splitlines() or ["command"]
             extra=len(lines)-1
             title=lines[0][:120]+(f" (+{extra} more line{'s' if extra>1 else ''})" if extra else "")
             events.append({"kind":"job","ref_id":key,"ref_src":"","title":title,"detail":full[:2000] if extra else "","action":word,"ts":ts})
-    for t in _read_targets():
+    for t in targets:
         created=_parse_iso_ts(t.get("created"));updated=_parse_iso_ts(t.get("updated"))
         ts=updated or created
         if ts is None:continue
@@ -311,10 +311,10 @@ def _recent_jobs(limit=8,now=None):
         total=int(cur.fetchone()[0])
         cur.execute("SELECT job_key,session_id,label,command,source,state,exit_code,started_at,ended_at FROM TerminalJobs ORDER BY id DESC LIMIT ?",(int(limit),))
         rows=cur.fetchall()
-    items=[]
+    items=[];targets=_read_targets()
     for key,sid,label,command,source,state,code,started,ended in rows:
         ts=_parse_iso_ts(started)
-        items.append({"job_key":key,"session_id":sid or "","label":label or "","command":command or "","source":source or "","state":state or "","exit_code":code,"started_at":started or "","ended_at":ended or "","duration_s":_duration_s(started,ended,now),"relative":_relative_time(ts) if ts else ""})
+        items.append({"job_key":key,"session_id":sid or "","label":label or "","command":command or "","shown":_secret_keys.hide_values(command or label or "",targets),"source":source or "","state":state or "","exit_code":code,"started_at":started or "","ended_at":ended or "","duration_s":_duration_s(started,ended,now),"relative":_relative_time(ts) if ts else ""})
     return {"running":running,"total":total,"items":items}
 ENGAGEMENT_STATUSES=[("not_started","Not Started"),("in_progress","In Progress"),("compromised","Compromised"),("reported","Reported")]
 def _engagements():
@@ -330,6 +330,9 @@ def _live_context():
 def _resolver():
     from Cores.Services import search_service as _search
     return _search.CommandReplacer(_live_context())
+def _shown_resolver():
+    from Cores.Services import search_service as _search
+    return _search.ShownReplacer(_live_context())
 def _clean_cmd(text):
     from Cores.Services import search_service as _search
     return _search._clean_cmd(text)
@@ -357,13 +360,13 @@ def _most_used_commands(limit=8):
         cur.execute("SELECT command_id,src,COUNT(*),MAX(ran_at) FROM CommandRuns WHERE command_id IS NOT NULL GROUP BY command_id,src ORDER BY COUNT(*) DESC,MAX(ran_at) DESC LIMIT ?",(int(limit)*3,))
         runs=cur.fetchall()
         rows=_command_rows(cur,[(src,cid) for cid,src,_,_ in runs])
-    rep=_resolver()
+    rep=_resolver();shown=_shown_resolver()
     out=[]
     for cid,src,count,last in runs:
         r=rows.get((src,int(cid)))
         if not r:continue
         ts=_parse_iso_ts(last)
-        out.append(dict(r,id=int(cid),src=src,runs=int(count),relative=_relative_time(ts) if ts else "",resolved=rep.apply(r["command"]),missing=rep.missing(r["command"]),lookalikes=rep.lookalikes(r["command"])))
+        out.append(dict(r,id=int(cid),src=src,runs=int(count),relative=_relative_time(ts) if ts else "",resolved=rep.apply(r["command"]),shown=shown.apply(r["command"]),missing=rep.missing(r["command"]),lookalikes=rep.lookalikes(r["command"])))
         if len(out)>=limit:break
     return out
 def _favorite_snippets(limit=8):
@@ -376,12 +379,12 @@ def _favorite_snippets(limit=8):
     if not keys:return []
     with _connect() as con:
         rows=_command_rows(con.cursor(),keys)
-    rep=_resolver()
+    rep=_resolver();shown=_shown_resolver()
     out=[]
     for src,cid in keys:
         r=rows.get((src,cid))
         if not r:continue
-        out.append(dict(r,id=cid,src=src,resolved=rep.apply(r["command"]),missing=rep.missing(r["command"]),lookalikes=rep.lookalikes(r["command"])))
+        out.append(dict(r,id=cid,src=src,resolved=rep.apply(r["command"]),shown=shown.apply(r["command"]),missing=rep.missing(r["command"]),lookalikes=rep.lookalikes(r["command"])))
     out.sort(key=lambda x:x["title"].lower())
     return out[:limit]
 def _notes_lists(limit=8):

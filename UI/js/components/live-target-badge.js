@@ -5,6 +5,7 @@ const liveBadge={target:null,profile:"",timer:null}
 function liveBadgeEsc(s){return String(s===undefined||s===null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 // Pure: the live target out of targets.targets(), or null.
 function liveBadgePick(targets){return (targets||[]).find((t)=>String(t.status||"").toLowerCase()==="live")||null}
+function liveBadgeHide(text){return LoyaElements.hide(text,liveBadge.target&&liveBadge.target.values)}
 function liveBadgeIsSecret(key){return LIVE_BADGE_SECRET_RX.test(String(key||""))}
 const LIVE_BADGE_ENGAGEMENT={not_started:"Not started",in_progress:"In progress",compromised:"Compromised",reported:"Reported"}
 function liveBadgeRefresh(){

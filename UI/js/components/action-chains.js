@@ -330,7 +330,7 @@ if(risky)notes.push("<li>"+risky+" of "+runnable.length+" steps were flagged ris
 const warning=LoyaElements.lookalikeText(Array.from(new Set(lookalikes.flat())))
 if(warning)notes.push("<li>"+acEscape(warning)+"</li>")
 if(stopAt>=0)notes.push("<li>Stops before step "+(stopAt+1)+" - steps "+(stopAt+1)+"-"+items.length+" will be skipped (missing target values).</li>")
-const preview=items.map((item,i)=>(stopAt>=0&&i>=stopAt?"-- ":"")+(i+1)+". "+item.command).join("\n")
+const preview=acBuildChainItems(steps,LoyaElements.maskValues(target.values),stopAt).map((item,i)=>(stopAt>=0&&i>=stopAt?"-- ":"")+(i+1)+". "+item.command).join("\n")
 const body='<div class="term-run-destination">Target <b>'+acEscape(target.name)+"</b>. Steps run one at a time in the background, not in a terminal session.</div>"+(notes.length?'<ul class="term-risk-list">'+notes.join("")+"</ul>":"")+'<pre class="term-run-preview">'+acEscape(preview)+"</pre>"
 const ask=typeof termAskChainPolicy==="function"?termAskChainPolicy(acChainTitle(ctx),runnable.length,body,risky>0):Promise.resolve("stop")
 return ask.then((policy)=>{

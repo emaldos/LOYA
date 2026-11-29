@@ -124,13 +124,14 @@ approval:state==="waiting_approval"&&s.approval&&s.approval.node?{node:String(s.
 counts:counts,percent:counts.total?Math.round(settled*100/counts.total):0,current:s.current||null,elapsed:elapsed,reason:String(s.reason||"")}
 }
 // flows.plan -> what the confirmation dialog shows and whether Run may be pressed.
+function flowRunHide(text){return typeof liveBadgeHide==="function"?liveBadgeHide(text):String(text===undefined||text===null?"":text)}
 function flowRunPlanModel(plan,opts){
 const p=plan&&typeof plan==="object"?plan:{}
 const o=opts||{}
 const text=(v)=>v===undefined||v===null?"":String(v)
 const commands=(Array.isArray(p.commands)?p.commands:[]).map((c)=>{
 const resolved=text(c&&(c.resolved===undefined||c.resolved===null||c.resolved===""?c.text:c.resolved))
-return {node:text(c&&c.node),title:text(c&&c.title),text:text(c&&c.text),resolved:resolved,missing:(c&&Array.isArray(c.missing)?c.missing:[]).map(text),lookalikes:(c&&Array.isArray(c.lookalikes)?c.lookalikes:[]).map(text),destructive:!!(c&&c.destructive)||flowCommandIsDestructive(resolved)}
+return {node:text(c&&c.node),title:text(c&&c.title),text:text(c&&c.text),resolved:resolved,shown:c&&c.shown?text(c.shown):flowRunHide(resolved),missing:(c&&Array.isArray(c.missing)?c.missing:[]).map(text),lookalikes:(c&&Array.isArray(c.lookalikes)?c.lookalikes:[]).map(text),destructive:!!(c&&c.destructive)||flowCommandIsDestructive(resolved)}
 })
 const groups=[]
 const byNode={}
@@ -201,7 +202,7 @@ if(m.lookalikes&&m.lookalikes.length)html+='<ul class="term-risk-list"><li>'+E(L
 html+='<div class="fr-plan-summary">'+E(m.summary||"")+"</div>"
 html+='<div class="fr-plan">'
 ;(m.groups||[]).forEach((g)=>{
-html+='<div class="fr-plan-node"><div class="fr-plan-title">'+E(g.title)+'<span class="fr-plan-id">'+E(g.node)+"</span></div>"+g.commands.map((c)=>'<div class="fr-plan-cmd'+(c.destructive?" is-destructive":"")+(c.missing.length?" is-missing":"")+'"><pre class="fr-plan-text"'+(c.text&&c.text!==c.resolved?' title="'+E(c.text)+'"':"")+">"+E(c.resolved)+"</pre>"+(c.destructive||c.missing.length||c.lookalikes.length?'<div class="fr-plan-flags">'+(c.destructive?'<span class="fr-flag fr-flag-danger">Destructive</span>':"")+c.missing.map((k)=>'<span class="fr-flag fr-flag-missing">Missing {'+E(k)+"}</span>").join("")+c.lookalikes.map((k)=>'<span class="fr-flag fr-flag-missing">Sent as text: '+E(k)+"</span>").join("")+"</div>":"")+"</div>").join("")+"</div>"
+html+='<div class="fr-plan-node"><div class="fr-plan-title">'+E(g.title)+'<span class="fr-plan-id">'+E(g.node)+"</span></div>"+g.commands.map((c)=>'<div class="fr-plan-cmd'+(c.destructive?" is-destructive":"")+(c.missing.length?" is-missing":"")+'"><pre class="fr-plan-text"'+(c.text&&c.text!==c.resolved?' title="'+E(c.text)+'"':"")+">"+E(c.shown)+"</pre>"+(c.destructive||c.missing.length||c.lookalikes.length?'<div class="fr-plan-flags">'+(c.destructive?'<span class="fr-flag fr-flag-danger">Destructive</span>':"")+c.missing.map((k)=>'<span class="fr-flag fr-flag-missing">Missing {'+E(k)+"}</span>").join("")+c.lookalikes.map((k)=>'<span class="fr-flag fr-flag-missing">Sent as text: '+E(k)+"</span>").join("")+"</div>":"")+"</div>").join("")+"</div>"
 })
 ;(m.scripts||[]).forEach((s)=>{
 const body=Object.prototype.hasOwnProperty.call(code,s.node)?code[s.node]:null
@@ -264,7 +265,7 @@ pane=body?'<pre class="fr-out" data-out="'+E(cur)+'">'+E(body)+"</pre>":'<div cl
 }
 return '<div class="fr-node-head"><span class="fr-node-title">'+E(v.title)+'</span><span class="fr-state fr-state-'+E(v.state)+'">'+E(v.stateLabel)+'</span><span class="fr-node-meta">'+E(v.meta)+"</span>"+(v.canRerun?'<button type="button" class="fr-btn" data-fr="rerun" title="Start a new run at this node, keeping the values of the last run"><i class="icon icon-refresh"></i><span>Re-run from this node</span></button>':"")+"</div>"+
 (v.error?'<div class="fr-node-error">'+E(v.error)+"</div>":"")+
-(v.resolved.length?'<pre class="fr-resolved">'+v.resolved.map((c)=>"$ "+E(c)).join("\n")+"</pre>":"")+
+(v.resolved.length?'<pre class="fr-resolved">'+v.resolved.map((c)=>"$ "+E(flowRunHide(c))).join("\n")+"</pre>":"")+
 (v.vars&&v.vars!=="{}"?'<div class="fr-node-vars"><span class="fr-label">Set</span><span class="fr-mono">'+E(v.vars.length>400?v.vars.slice(0,400)+"...":v.vars)+"</span></div>":"")+
 '<div class="fr-subtabs">'+tabs.map((t)=>'<button type="button" class="fr-subtab'+(t[0]===cur?" active":"")+(has[t[0]]?"":" is-empty")+'" data-fr="subtab" data-tab="'+t[0]+'">'+t[1]+"</button>").join("")+"</div>"+pane
 }
@@ -296,7 +297,7 @@ const out=(s.nodes[id].output)||{}
 const lines=[]
 if(n.type==="command"){
 const resolved=Array.isArray(out.resolved)&&out.resolved.length?out.resolved:(Array.isArray(cfg.commands)?cfg.commands.map((c)=>LoyaElements.plain(c&&c.text)):[])
-resolved.forEach((c)=>lines.push({kind:"cmd",text:String(c===undefined||c===null?"":c)}))
+resolved.forEach((c)=>lines.push({kind:"cmd",text:flowRunHide(c)}))
 if(resolved.length>1)lines.push({kind:"text",text:cfg.mode==="parallel"?"All at once":"One after another"+(cfg.stop_on_fail===false?"":", stopping at the first failure")})
 }else if(n.type==="decision")flowDecisionDescribe(cfg).split("\n").forEach((l)=>lines.push({kind:"text",text:l}))
 else if(n.type==="script")lines.push({kind:"text",text:String(cfg.language||"python")+" script, "+String(cfg.code||"").split("\n").length+" lines (branch decided when it runs)"})
