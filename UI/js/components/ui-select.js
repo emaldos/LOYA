@@ -53,7 +53,7 @@ const dot=document.createElement("span")
 dot.className="ui-select-status-dot "+status
 item.prepend(dot)
 if(opt.dataset.statusLabel)item.title=opt.dataset.statusLabel
-}
+}else if(opt.title)item.title=opt.title
 if(!opt.disabled)item.addEventListener("click",()=>{
 select.value=opt.value
 select.dispatchEvent(new Event("change",{bubbles:true}))

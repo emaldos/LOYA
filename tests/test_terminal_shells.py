@@ -27,7 +27,7 @@ class LinuxShellTests(ShellCase):
     def test_login_shell_first_then_other_shells_and_pwsh(self):
         shells=self.run_with(self.linux({"bash","zsh","pwsh"}),terminal.list_shells)
         self.assertEqual(["shell","bash","pwsh"],[s["id"] for s in shells])
-        self.assertEqual("zsh",shells[0]["label"])
+        self.assertEqual("Zsh",shells[0]["label"])
         self.assertEqual("PowerShell",shells[2]["label"])
         self.assertTrue(shells[0]["default"])
     def test_no_pwsh_means_no_pwsh_session_but_an_install_offer(self):
@@ -94,15 +94,15 @@ class WindowsShellTests(ShellCase):
         with self.assertRaises(ValueError):self.run_with(self.windows({"powershell.exe"}),lambda:terminal.set_default_shell("calc.exe"))
         settings=self.run_with(self.windows({"powershell.exe"}),lambda:terminal.set_default_shell("auto"))
         self.assertEqual("auto",settings["default_shell_choice"])
-    def test_kali_entry_only_after_setup(self):
+    def test_wsl_entries_are_named_after_the_distribution(self):
         shells=self.run_with(self.windows({"powershell.exe"},["Ubuntu","kali-linux"],kali_ready=False),terminal.list_shells)
         labels={s["id"]:s["label"] for s in shells}
-        self.assertEqual("WSL: kali-linux",labels["wsl:kali-linux"])
-        self.assertEqual("WSL: Ubuntu",labels["wsl:Ubuntu"])
+        self.assertEqual("Kali Linux",labels["wsl:kali-linux"])
+        self.assertEqual("Ubuntu",labels["wsl:Ubuntu"])
         shells=self.run_with(self.windows({"powershell.exe"},["Ubuntu","kali-linux"],kali_ready=True),terminal.list_shells)
         labels={s["id"]:s["label"] for s in shells}
-        self.assertEqual("Kali Linux (WSL)",labels["wsl:kali-linux"])
-        self.assertEqual("WSL: Ubuntu",labels["wsl:Ubuntu"])
+        self.assertEqual("Kali Linux",labels["wsl:kali-linux"])
+        self.assertEqual("Ubuntu",labels["wsl:Ubuntu"])
         extras=self.run_with(self.windows({"powershell.exe"},["kali-linux"],kali_ready=True),terminal.shell_extras)
         self.assertTrue(extras["kali_ready"])
     def test_kali_ready_needs_the_distro(self):
