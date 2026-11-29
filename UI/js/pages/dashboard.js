@@ -300,12 +300,7 @@ bridgeCall("search.live_target").then((res)=>bridgeCall("commands.record_run",[c
 }).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
 }
 function dashOpenCommand(id,src){
-const page=src==="CommandsNotes"?"commands":"commands"
-return dashQuickGoto(page,()=>{
-const row=(cmdsState.rows||[]).find((r)=>String(r.id)===String(id)&&r.src===src)
-if(row)cmdsOpenInfoPanel(row)
-else showToast("That command no longer exists","error")
-})
+return dashQuickGoto("commands",()=>cmdsOpenCommand(id,src))
 }
 function dashOpenJob(job){
 if(!job)return

@@ -102,4 +102,15 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(c.update_linked(row,{"cmd_note_title":" New  T","category":"K","sub_category":"S","tags":"q; q ,w","command":"ls -la"}))
         self.assertEqual([("New T","q,w")],[(r["title"],r["tags"]) for r in c.list() if r["src"]=="Commands"])
         self.assertTrue(c.stamp())
+    def test_details_give_the_dates_of_both_kinds_and_nothing_else(self):
+        c=self.api.CommandsAPI()
+        standalone=c.create("T","C","S","id","","")["id"]
+        con=sqlite3.connect(common_db.db_path());con.execute("INSERT INTO Notes(note_name,content) VALUES('L','<C [Category: K, Sub Category: S]>ls</C>')");con.commit();con.close()
+        linked=[r for r in c.list() if r["src"]=="Commands"][0]["id"]
+        for command_id,src in ((standalone,"CommandsNotes"),(linked,"Commands")):
+            details=c.details(command_id,src)
+            self.assertEqual({"created_at","updated_at","archived_at"},set(details))
+            self.assertTrue(details["created_at"] and details["updated_at"])
+        for command_id,src in ((standalone,"Notes"),(standalone,"CommandsNotes; DROP TABLE Notes"),("1 OR 1=1","Commands"),(None,"Commands"),(999,"Commands")):
+            self.assertEqual({"created_at":"","updated_at":"","archived_at":""},c.details(command_id,src))
 if __name__=="__main__":unittest.main()
