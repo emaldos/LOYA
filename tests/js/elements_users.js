@@ -85,6 +85,51 @@ world.run("termFindTab=()=>null;termUpdateLiveEcho=()=>{};termSuggestHide=()=>{}
 await turn()
 eq("terminal: an accepted suggestion is filled, without marks, with the first missing element selected",[world.input.value,world.input.selection],["x {a} 10.0.0.5 {Port}",[15,21]])
 })
+await guarded("terminal: Tab",async()=>{
+const world=page([TERMINAL])
+world.run("termFindTab=()=>null;termUpdateLiveEcho=()=>{};termSuggestHide=()=>{};termEnsureActiveSession=()=>Promise.resolve('s');termSubmitCommand=()=>{};termSuggestAccept({command:'x {!a} {Port} {!a} {=b}'})")
+await turn()
+const jump=()=>{world.input.selectionStart=world.input.selection[0];world.input.selectionEnd=world.input.selection[1];world.run("termJumpPlaceholder(1)");return world.input.value.slice(world.input.selection[0],world.input.selection[1])}
+eq("terminal: Tab skips words that are ignored in the saved command",[jump(),jump(),jump()],["{b}","{Port}","{b}"])
+world.run("termSendLine()")
+world.input.value="y {a}"
+world.input.selection=[0,0]
+eq("terminal: after the line was sent the same word is a normal one",jump(),"{a}")
+world.run("termPerformClickAction('insert','z {a} {Port}',{ignored:['a']})")
+await turn()
+world.input.selection=[0,0]
+eq("terminal: the same for a command that was typed without running",jump(),"{Port}")
+world.run("termClearStagedInput()")
+world.input.value="{a}"
+world.input.selection=[0,0]
+eq("terminal: clearing the line forgets the ignored words",jump(),"{a}")
+eq("terminal: an ignored word that is also a missing element still stops",world.run("LoyaElements.resolve('{!a} {a}',{}).ignored"),[])
+})
+await guarded("targets: page size",async()=>{
+const TARGETS=JS("pages","targets.js")
+const world=page(["let tgtState={sizes:{targets:20,elements:20,loot:20}};function tgtGoToTablePage(tab,page){__pages.push([tab,page])}",between(TARGETS,TARGETS.includes("const tgtSizeRequests")?"const tgtSizeRequests":"function tgtSetPageSize","function tgtPageRows")],{__pages:[]})
+const server={targets:20,elements:20,loot:20},waiting=[]
+let broken=""
+world.sandbox.bridgeCall=(name,args)=>new Promise((resolve,reject)=>waiting.push(()=>{
+if(name==="targets.get_page_sizes")return resolve(Object.assign({},server))
+if(broken==="refused")return reject(new Error("Save failed."))
+server[args[0]]=args[1]
+if(broken==="lost answer")return reject(new Error("lost"))
+resolve(args[1])
+}))
+const settle=async()=>{await turn();while(waiting.length){waiting.pop()();await turn()}}
+const shown=()=>world.run("JSON.stringify(tgtState.sizes)")
+for(broken of ["refused","lost answer"]){
+world.log.toasts.length=0
+world.run("tgtSetPageSize('loot',50)")
+await settle()
+eq("targets: a failed page size shows what is stored and says so ("+broken+")",[shown()===JSON.stringify(server),world.log.toasts.length],[true,1])
+}
+broken=""
+world.run("tgtSetPageSize('targets',50);tgtSetPageSize('targets',100);tgtSetPageSize('elements',10)")
+await settle()
+eq("targets: two sizes picked quickly store the last one",[server.targets,server.elements,shown()===JSON.stringify(server)],[100,10,true])
+})
 await guarded("terminal: playbook",async()=>{
 const world=page([TERMINAL])
 world.run("termRefreshJobs=()=>{};termStartJobsWatch=()=>{};termToggleJobsDrawer=()=>{};termRunPlaybook(1,'Chain')")

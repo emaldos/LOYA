@@ -341,7 +341,7 @@ function cmdsRunButton(row,event){
 if(event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
 const action=termResolveClickAction("run",event)
 if(action==="run"){cmdsRunRow(row);return}
-cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode(),unresolved:filled.missing},event))
+cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,{noise_level:row.noise_level,confirmMode:cmdsConfirmMode(),unresolved:filled.missing,ignored:filled.ignored},event))
 }
 function cmdsHandleRowClick(row,event){
 if(event&&event.altKey){cmdsCopyText(row.command);showToast("Copied raw command");return}
@@ -355,7 +355,7 @@ const action=termResolveClickAction(termState.commandClickAction,ev)
 if(action==="copy"){cmdsOpenCard(row);return}
 if(action==="run"){cmdsRunRow(row);return}
 const meta={noise_level:row.noise_level,confirmMode:cmdsConfirmMode()}
-cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,Object.assign(meta,{unresolved:filled.missing}),ev))
+cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction(action,filled.text,Object.assign(meta,{unresolved:filled.missing,ignored:filled.ignored}),ev))
 }
 function cmdsOpenRelatedNote(row,x,y){
 if(row.src!=="Commands"){showToast("This command is not linked to a note.","error");return}
@@ -458,7 +458,7 @@ part("cmdsCardCopyRaw").addEventListener("click",()=>{cmdsCopyText(row.command);
 fill.addEventListener("change",showCommand)
 part("cmdsCardCopy").addEventListener("click",()=>{cmdsCopyText(shownText());showToast("Copied command")})
 part("cmdsCardRun").addEventListener("click",()=>cmdsRunRow(row))
-part("cmdsCardInsert").addEventListener("click",()=>cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction("insert",filled.text)))
+part("cmdsCardInsert").addEventListener("click",()=>cmdsResolveLive(row.command||"").then((filled)=>termPerformClickAction("insert",filled.text,{ignored:filled.ignored})))
 part("cmdsCardFanout").addEventListener("click",()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level}))
 part("cmdsCardEdit").addEventListener("click",closeThen(()=>cmdsOpenForm(row)))
 part("cmdsCardDelete").addEventListener("click",closeThen(()=>cmdsDeleteCommand(row)))

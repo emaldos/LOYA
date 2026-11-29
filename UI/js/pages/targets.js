@@ -113,10 +113,20 @@ spec.render()
 const scroller=document.getElementById(spec.body).closest(".data-scroll")
 if(scroller)scroller.scrollTop=0
 }
+const tgtSizeRequests={}
 function tgtSetPageSize(tab,size){
-tgtState.sizes[tab]=size
-bridgeCall("targets.set_page_size",[tab,size]).catch(()=>{})
-tgtGoToTablePage(tab,0)
+const request=tgtSizeRequests[tab]={size}
+const before=tgtState.sizes[tab]
+const apply=(value)=>{tgtState.sizes[tab]=value;tgtGoToTablePage(tab,0)}
+const restore=(value)=>{if(tgtSizeRequests[tab]===request)apply(value)}
+apply(size)
+return bridgeCall("targets.set_page_size",[tab,size]).then(()=>{
+const newest=tgtSizeRequests[tab]
+if(newest!==request)return bridgeCall("targets.set_page_size",[tab,newest.size])
+}).catch((err)=>{
+showToast(err&&err.message?err.message:"Could not save the setting","error")
+return bridgeCall("targets.get_page_sizes").then((sizes)=>restore((sizes&&sizes[tab])||before),()=>restore(before))
+})
 }
 function tgtPageRows(tab,list,label){
 const spec=TGT_PAGERS[tab]

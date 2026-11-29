@@ -293,7 +293,7 @@ return list[parseInt(el.dataset.idx,10)]||null
 function dashCmdRow(c){return {id:c.id,src:c.src,noise_level:c.noise_level,title:c.title,command:c.command}}
 function dashRunCommand(c,stage){
 const text=c.resolved||LoyaElements.plain(c.command)
-if(stage){termStageCommand(text).catch((err)=>showToast(dashErr(err,"Terminal unavailable"),"error"));return}
+if(stage){termStageCommand(text,LoyaElements.resolve(c.command,{}).ignored).catch((err)=>showToast(dashErr(err,"Terminal unavailable"),"error"));return}
 termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard",unresolved:c.missing}).then((id)=>{
 if(!id)return
 bridgeCall("search.live_target").then((res)=>bridgeCall("commands.record_run",[c.id,c.src,text,(res&&res.map)||{}])).catch(()=>{}).then(()=>dashRefresh(true))

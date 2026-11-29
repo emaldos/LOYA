@@ -2081,12 +2081,13 @@ if(!ok)return null
 return termRunCommandText(text,meta)
 })
 }
-function termStageCommand(text){
+function termStageCommand(text,words){
 return termEnsureActiveSession().then(()=>{
 const emuTab=termFindTab(termState.activeId)
 if(termIsEmu(emuTab)){termEmuPaste(emuTab,text);termEmuFocus(emuTab);showStatusIsland("Command ready - press Enter to run");return null}
 const input=document.getElementById("terminalInput")
 input.value=text
+termState.plainWords=words||[]
 termUpdateLiveEcho()
 input.focus()
 showStatusIsland("Command ready - press Enter to run")
@@ -2096,7 +2097,7 @@ return null
 function termAskClickAction(text,meta,anchorX,anchorY){
 const items=[
 {label:"Run in Terminal",icon:"command-line",fn:()=>termDispatchRun(text,meta)},
-{label:"Type without running",icon:"edit",fn:()=>termStageCommand(text)},
+{label:"Type without running",icon:"edit",fn:()=>termStageCommand(text,meta&&meta.ignored)},
 {label:"Copy command",icon:"copy",fn:()=>{if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>showToast("Copied")).catch(()=>{})}}
 ]
 openContextMenu(items,anchorX,anchorY)
@@ -2105,7 +2106,7 @@ function termPerformClickAction(action,text,meta,event){
 if(!text||!text.trim()){showToast("Nothing to run","error");return}
 if(action==="ask"){termAskClickAction(text,meta,event?event.clientX:120,event?event.clientY:120);return}
 if(action==="run"){termDispatchRun(text,meta).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"));return}
-if(action==="insert"){termStageCommand(text).catch((err)=>showToast(err&&err.message?err.message:"Terminal unavailable","error"));return}
+if(action==="insert"){termStageCommand(text,meta&&meta.ignored).catch((err)=>showToast(err&&err.message?err.message:"Terminal unavailable","error"));return}
 if(navigator.clipboard)navigator.clipboard.writeText(text).catch(()=>{})
 }
 function termResolveClickAction(base,event){
@@ -2199,8 +2200,8 @@ scored.sort((a,b)=>b.score-a.score||a.entry.command.length-b.entry.command.lengt
 return scored.slice(0,limit||TERM_SUGGEST_LIMIT).map((x)=>x.entry)
 }
 function termPlaceholderSpans(text){return LoyaElements.parse(text).filter((span)=>span.kind!=="ignored").map((span)=>[span.start,span.end,span.key])}
-function termNextPlaceholder(text,selStart,selEnd,dir){
-const spans=termPlaceholderSpans(text)
+function termNextPlaceholder(text,selStart,selEnd,dir,words){
+const spans=termPlaceholderSpans(text).filter((span)=>!words||!words.includes(span[2]))
 if(!spans.length)return null
 if(dir<0){
 for(let i=spans.length-1;i>=0;i--)if(spans[i][1]<=selStart&&!(spans[i][0]===selStart&&spans[i][1]===selEnd))return spans[i]
@@ -2362,7 +2363,8 @@ termSuggest.timer=setTimeout(()=>termSuggestShow(keepManual),TERM_SUGGEST_DEBOUN
 function termSuggestLiveMap(){
 return bridgeCall("search.live_target").then((res)=>(res&&res.map)||{}).catch(()=>({}))
 }
-function termApplyStagedCommand(text,open){
+function termApplyStagedCommand(text,open,words){
+termState.plainWords=words||[]
 const input=document.getElementById("terminalInput")
 input.value=text
 const tab=termFindTab(termState.activeId)
@@ -2379,11 +2381,11 @@ function termSuggestAccept(entry){
 if(entry&&entry.chainCaller&&typeof loyaRunChainByCaller==="function"){termClearStagedInput();loyaRunChainByCaller(entry.chainCaller,{source:"terminal"});return}
 termSuggestHide()
 termSuggest.pendingValue=null
-termSuggestLiveMap().then((map)=>{const filled=LoyaElements.resolve(entry.command,map);termApplyStagedCommand(filled.text,filled.open)})
+termSuggestLiveMap().then((map)=>{const filled=LoyaElements.resolve(entry.command,map);termApplyStagedCommand(filled.text,filled.open,filled.ignored)})
 }
 function termJumpPlaceholder(dir){
 const input=document.getElementById("terminalInput")
-const span=termNextPlaceholder(input.value,input.selectionStart,input.selectionEnd,dir)
+const span=termNextPlaceholder(input.value,input.selectionStart,input.selectionEnd,dir,termState.plainWords)
 if(!span)return false
 input.setSelectionRange(span[0],span[1])
 termUpdateLiveEcho()
@@ -3110,6 +3112,7 @@ termSuggestHide()
 const input=document.getElementById("terminalInput")
 const val=input.value
 input.value=""
+termState.plainWords=[]
 termUpdateLiveEcho()
 termSubmitCommand(val)
 }
@@ -3128,6 +3131,7 @@ if(!out||!out.contains(sel.anchorNode))return ""
 return String(sel)
 }
 function termClearStagedInput(){
+termState.plainWords=[]
 termSuggestHide()
 const input=document.getElementById("terminalInput")
 input.value=""
@@ -3233,6 +3237,7 @@ function termRecallHistory(dir){
 const input=document.getElementById("terminalInput")
 const tab=termFindTab(termState.activeId)
 if(!tab||!tab.history.length)return
+termState.plainWords=[]
 if(dir<0){
 tab.historyIdx=tab.historyIdx===null?tab.history.length-1:Math.max(0,tab.historyIdx-1)
 input.value=tab.history[tab.historyIdx]
