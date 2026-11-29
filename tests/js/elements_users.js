@@ -140,6 +140,7 @@ const core=require("../../UI/js/pages/reporting_core.js")
 const FIGURE='<figure class="rpt-cmd" data-type="bash"><figcaption>T</figcaption><pre>'+MARKED.replace(/"/g,"&quot;")+"</pre></figure>"
 check("reports: a command block is stored with its marks",JS("pages","reporting_widgets.js").includes("pre.textContent=d.command;f.appendChild")&&core.sanitizeHtml(FIGURE).includes("{!print}")&&core.sanitizeHtml(FIGURE).includes("{=u}"))
 check("reports: the source view keeps the marks and reads them back",core.markdownToHtml(core.htmlToMarkdown(FIGURE)).includes("{!print}"))
+check("reports: the read only view shows no marks",/function render\(container,html\)\{[\s\S]{0,200}RC\.shownHtml\(RC\.sanitizeHtml\(html\|\|""\)\)/.test(JS("pages","reporting_widgets.js")))
 eq("reports: shown text has no marks",core.htmlToText(FIGURE),"T\n"+SENT)
 eq("reports: only command blocks are touched",core.shownHtml("<p>{!a}</p><pre>{!b}</pre>"+'<figure class="rpt-cmd"><pre>{!c} &lt;b&gt;</pre></figure><p>{=d}</p>'),"<p>{!a}</p><pre>{!b}</pre>"+'<figure class="rpt-cmd"><pre>{c} &lt;b&gt;</pre></figure><p>{=d}</p>')
 })
