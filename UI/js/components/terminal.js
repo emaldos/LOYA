@@ -112,7 +112,7 @@ add.id="terminalNewTabBtn"
 add.className="terminal-tab-new"
 add.title="New session"
 add.innerHTML='<i class="icon icon-add"></i>'
-add.addEventListener("click",()=>termNewTab())
+add.addEventListener("click",()=>termNewTab().catch(termNewTabFailed))
 add.addEventListener("contextmenu",(e)=>{e.preventDefault();termOpenNewSessionMenu(e.clientX,e.clientY)})
 add.title="New session (right-click to pick a shell)"
 wrap.appendChild(add)
@@ -122,7 +122,7 @@ function termOpenTabMenu(tab,x,y){
 const items=[
 {label:"Rename",icon:"edit",fn:()=>{const el=document.querySelector('.terminal-tab[data-id="'+tab.sessionId+'"]');if(el)termStartTabRename(el,tab)}},
 {label:"Save session...",icon:"save",disabled:!!tab.elevated,fn:()=>termOpenSaveSessionDialog(tab)},
-{label:"Duplicate session",icon:"copy",fn:()=>termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,{cwd:tab.cwd,emulator:tab.emulator}).catch(()=>{})},
+{label:"Duplicate session",icon:"copy",fn:()=>termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,{cwd:tab.cwd,emulator:tab.emulator}).catch(termNewTabFailed)},
 ...(typeof termEmuSetMode==="function"?[{label:"Full terminal mode"+(tab.emulator?" (on)":""),icon:tab.emulator?"check":"command-line",disabled:typeof termEmuLocked==="function"&&termEmuLocked(tab),fn:()=>termEmuSetMode(tab,!tab.emulator).then(()=>{if(tab.sessionId===termState.activeId)termFocusInput()})}]:[]),
 ...(typeof ReportEvidence!=="undefined"?ReportEvidence.tabMenuItems(tab):[]),
 {sep:true},
@@ -1601,6 +1601,7 @@ function termSetLockPaused(locked){
 if(locked){
 if(!termState.locked)termState.resumeAfterUnlock=termState.polling
 termState.locked=true
+if(typeof termCancelSide==="function")termCancelSide()
 termStopPolling()
 return
 }
@@ -1610,27 +1611,48 @@ termState.resumeAfterUnlock=false
 if(resume&&termState.tabs.length)termStartPolling()
 if(!termState.keptChecked&&typeof termReapKeptJobs==="function")termReapKeptJobs()
 }
-// "zsh 3" style default names: the count of open sessions plus one, moved past any name already taken (after a close,
-// a restore or a reopen the plain count could hand out a name that is still on screen).
+const TERM_NAME_PREFIXES={powershell:"PS",pwsh:"PS",cmd:"CMD"}
+function termNamePrefix(shellId,shellLabel){
+if(TERM_NAME_PREFIXES[shellId])return TERM_NAME_PREFIXES[shellId]
+const wsl=String(shellId||"").indexOf("wsl:")===0
+const word=(/[A-Za-z]+/.exec(wsl?shellId.slice(4):shellLabel||shellId||"")||[""])[0].toUpperCase()
+return word&&word.length<=8?word:(wsl?"WSL":"TERM")
+}
 function termDefaultLabel(prefix,tabs){
-const used=new Set((tabs||[]).map((t)=>t.label))
-let n=(tabs||[]).length+1
-while(used.has(prefix+" "+n))n++
-return prefix+" "+n
+const used=new Set((tabs||[]).map((t)=>String(t.label||"").toLowerCase()))
+let n=1
+while(used.has((prefix+n).toLowerCase()))n++
+return prefix+n
+}
+function termSessionName(sessionId,hint){
+return bridgeCall("terminal.session_name",[sessionId,hint||""]).then((res)=>res&&res.label?res.label:"").catch(()=>"")
+}
+function termNewTabFailed(err){
+if(err&&err.cancelled)return
+showToast(err&&err.message?err.message:"Could not start the session","error")
+}
+function termNullWhenCancelled(err){
+if(err&&err.cancelled)return null
+throw err
 }
 function termAddSessionTab(sessionId,shellId,labelPrefix,opts){
 opts=opts||{}
 const shell=termState.shells.find((s)=>s.id===shellId)
-const label=opts.name||termDefaultLabel(labelPrefix||(shell?shell.label:shellId),termState.tabs)
+const label=opts.name||opts.autoLabel||termDefaultLabel(labelPrefix==="Elevated"?"ADMIN":labelPrefix||termNamePrefix(shellId,shell&&shell.label),termState.tabs)
 const elevated=labelPrefix==="Elevated"
-termState.tabs.push({sessionId,shellId,label,buffer:"",dead:false,history:[],historyIdx:null,listings:[],pendingCapture:null,elevated,visible:"",pendingRaw:"",activeJob:null,jobHistory:[],lastExitCode:null,cwd:opts.cwd||"",renderVersion:0,renderedVersion:-1,renderedLen:0,ansiClasses:[],profileId:opts.profileId||"",prior:opts.prior||null,staged:"",cols:opts.cols||0,rows:opts.rows||0,rawInput:!!opts.rawInput,emulator:!!opts.emulator})
+termState.tabs.push({sessionId,shellId,label,autoName:!opts.name,buffer:"",dead:false,history:[],historyIdx:null,listings:[],pendingCapture:null,elevated,visible:"",pendingRaw:"",activeJob:null,jobHistory:[],lastExitCode:null,cwd:opts.cwd||"",renderVersion:0,renderedVersion:-1,renderedLen:0,ansiClasses:[],profileId:opts.profileId||"",prior:opts.prior||null,staged:"",cols:opts.cols||0,rows:opts.rows||0,rawInput:!!opts.rawInput,emulator:!!opts.emulator})
 if(opts.name)bridgeCall("terminal.rename",[sessionId,label]).catch(()=>{})
 termState.workspaceRestored=true
 const target=typeof opts.paneIndex==="number"?opts.paneIndex:-1
 const focused=termFocusedPane()
 // A new or reopened session goes into an empty pane before it replaces the one the user is looking at.
 const empty=target<0&&focused&&focused.sessionId?termState.panes.findIndex((p)=>!p.sessionId):-1
-if(target>=0&&target!==termState.focusPane&&termState.panes[target]&&!termState.panes[target].sessionId){
+if(target>=0&&opts.replace&&termState.panes[target]){
+termState.panes[target].followOutput=true
+termState.panes[target].pendingOutput=0
+termAssignPane(target,sessionId)
+termFocusPane(target)
+}else if(target>=0&&target!==termState.focusPane&&termState.panes[target]&&!termState.panes[target].sessionId){
 termAssignPane(target,sessionId)
 termRenderTabs()
 }else if(empty>=0){
@@ -1649,17 +1671,26 @@ return termState.profiles
 // The new-session choices: the shells (default first), then an install offer for PowerShell on Linux when pwsh is missing.
 // Values starting with "__" are actions, never shell ids.
 const TERM_INSTALL_PWSH="__install:pwsh"
-function termShellMenuOptions(shells,extras){
-const out=(shells||[]).map((s)=>({value:s.id,label:s.label+(s.default?" (default)":""),kind:"shell"}))
+function termShellMenuOptions(shells,extras,clis){
+const out=(shells||[]).map((s)=>({value:s.id,label:s.label,kind:"shell",title:[s.detail,s.default?"default for new sessions":""].filter(Boolean).join(" - ")})).concat(clis||[])
 const pwsh=extras&&extras.pwsh
 if(extras&&extras.platform==="linux"&&pwsh&&!pwsh.installed)out.push({value:TERM_INSTALL_PWSH,label:pwsh.installable?"PowerShell (not installed) \u2013 Install\u2026":"PowerShell (not installed)",kind:"install",disabled:!pwsh.installable,title:pwsh.installable?pwsh.command:pwsh.reason})
 return out
+}
+function termCliChoices(){
+if(typeof cliState==="undefined"||typeof CLI_ENTRY_KINDS==="undefined"||typeof cliCanOpen!=="function"||typeof cliOpen!=="function")return []
+return Object.keys(CLI_ENTRY_KINDS).filter((kind)=>cliCanOpen(cliState.states[CLI_ENTRY_KINDS[kind].tool])).map((kind)=>({value:kind,label:CLI_ENTRY_KINDS[kind].name.replace(/ CLI$/,""),kind:"cli",title:CLI_ENTRY_KINDS[kind].label+" in a terminal tab"}))
+}
+function termRefreshCliChoices(){
+termRenderShellSelect()
+if(typeof cliState==="undefined"||typeof cliRefreshStates!=="function"||cliState.checkedAt)return
+cliRefreshStates(false).then(termRenderShellSelect).catch(()=>{})
 }
 function termRenderShellSelect(){
 const select=document.getElementById("terminalShellSelect")
 if(!select)return
 const previous=select.value
-const shells=termShellMenuOptions(termState.shells,termState.extras).map((o)=>'<option value="'+termEscapeHtml(o.value)+'"'+(o.disabled?" disabled":"")+(o.title?' title="'+termEscapeHtml(o.title)+'"':"")+'>'+termEscapeHtml(o.label)+"</option>").join("")
+const shells=termShellMenuOptions(termState.shells,termState.extras,termCliChoices()).map((o)=>'<option value="'+termEscapeHtml(o.value)+'"'+(o.disabled?" disabled":"")+(o.title?' title="'+termEscapeHtml(o.title)+'"':"")+'>'+termEscapeHtml(o.label)+"</option>").join("")
 const profiles=(termState.profiles||[]).map((p)=>'<option value="profile:'+termEscapeHtml(p.id)+'">'+termEscapeHtml(p.name)+"</option>").join("")
 select.innerHTML=shells+profiles
 if(previous&&previous.indexOf("__")!==0)select.value=previous
@@ -1667,9 +1698,13 @@ if((!select.value||select.value.indexOf("__")===0)&&termState.shells.length)sele
 select.dataset.last=select.value
 }
 function termOpenNewSessionMenu(x,y){
-const items=termShellMenuOptions(termState.shells,termState.extras).map((o)=>({label:o.label,icon:o.kind==="install"?"add":"command-line",disabled:!!o.disabled,fn:()=>{if(o.kind==="install")termInstallPowershell();else termNewTab(o.value).catch((err)=>showToast(err&&err.message?err.message:"Could not start the session","error"))}}))
-;(termState.profiles||[]).forEach((p)=>items.push({label:p.name+" (profile)",icon:"command-line",fn:()=>termNewTab("profile:"+p.id).catch(()=>{})}))
-openContextMenu(items,x,y)
+const items=termShellMenuOptions(termState.shells,termState.extras,termCliChoices()).map((o)=>({label:o.label,title:o.title,icon:o.kind==="install"?"add":"command-line",disabled:!!o.disabled,fn:()=>{if(o.kind==="install")termInstallPowershell();else termNewTab(o.value).catch(termNewTabFailed)}}))
+;(termState.profiles||[]).forEach((p)=>items.push({label:p.name+" (profile)",icon:"command-line",fn:()=>termNewTab("profile:"+p.id).catch(termNewTabFailed)}))
+termOpenMenu(items,x,y,false)
+}
+function termOpenMenu(items,x,y,fromKeyboard){
+if(typeof termCtxOpenItems==="function")termCtxOpenItems(items,x,y,fromKeyboard)
+else openContextMenu(items,x,y)
 }
 function termReloadShells(){
 return Promise.all([bridgeCall("terminal.shells"),bridgeCall("terminal.shell_extras").catch(()=>null)]).then(([shells,extras])=>{
@@ -1688,6 +1723,7 @@ document.getElementById("terminalPanel").classList.remove("hidden")
 termApplyLayout()
 termApplyPaneLayout()
 termSyncToggleButtons()
+termRefreshCliChoices()
 }
 // Runs one of the backend's fixed task commands (installers, first-run steps) in a new session the user can type into.
 // onExit(code) is called once the process ends.
@@ -1696,7 +1732,7 @@ termShowPanelOnly()
 const grid=termCurrentGrid(termFocusedPane())
 return bridgeCall("terminal.create_task",[task,params||{},grid?grid.cols:0,grid?grid.rows:0]).then((res)=>{
 if(typeof onExit==="function")termState.taskWatch[res.session_id]=onExit
-termAddSessionTab(res.session_id,res.shell_id,res.label,{cols:grid?grid.cols:0,rows:grid?grid.rows:0})
+termAddSessionTab(res.session_id,res.shell_id,undefined,{autoLabel:res.label,cols:grid?grid.cols:0,rows:grid?grid.rows:0})
 return res
 })
 }
@@ -1721,8 +1757,19 @@ showToast(has?"PowerShell is installed. Pick it in the shell list.":"PowerShell 
 // opts: name, cwd, startup (saved / reopened sessions), prior {text,note} shown greyed above the new shell, paneIndex.
 function termNewTab(shellId,opts){
 opts=opts||{}
+return termPickSide(opts).then((side)=>termStartSession(shellId,Object.assign({},opts,side)))
+}
+function termStartCli(kind,opts){
+termState.cliSide=typeof opts.paneIndex==="number"?{paneIndex:opts.paneIndex,replace:!!opts.replace}:null
+return Promise.resolve(cliOpen(CLI_ENTRY_KINDS[kind].tool,true)).then(()=>{termState.cliSide=null;return null})
+}
+function termStartSession(shellId,opts){
 const sel=document.getElementById("terminalShellSelect")
-let chosen=shellId||(sel.value&&sel.value.indexOf("__")!==0?sel.value:"")||(termState.shells[0]&&termState.shells[0].id)
+let listed=sel.value&&sel.value.indexOf("__")!==0?sel.value:""
+if(opts.plain&&listed.indexOf("cli:")===0)listed=""
+let chosen=shellId||listed||(termState.shells[0]&&termState.shells[0].id)
+if(String(chosen||"").indexOf("cli:")===0&&termCliChoices().some((choice)=>choice.value===chosen))return termStartCli(chosen,opts)
+const name=opts.rawInput?"":opts.name||""
 const isProfile=String(chosen||"").indexOf("profile:")===0
 const profileId=isProfile?chosen.slice(8):null
 const profile=isProfile?(termState.profiles||[]).find((p)=>p.id===profileId):null
@@ -1731,10 +1778,10 @@ const pane=typeof opts.paneIndex==="number"?termState.panes[opts.paneIndex]:term
 const grid=termCurrentGrid(pane)
 // CLI tabs (rawInput) always run in full terminal mode; other tabs when asked, or when the setting is on for all new sessions.
 const emulator=typeof termEmuWants==="function"&&typeof termEmuAvailable==="function"&&termEmuAvailable()&&termEmuWants({rawInput:opts.rawInput,emulator:opts.emulator},termState.emuDefault)
-return bridgeCall("terminal.create",[isProfile?null:chosen,profileId,grid?grid.cols:0,grid?grid.rows:0,opts.cwd||"",opts.startup||"",opts.name||"",emulator]).then((sessionId)=>{
-termAddSessionTab(sessionId,profile?profile.shell_id:chosen,profile?profile.name:undefined,Object.assign({},opts,{profileId:profileId||"",cols:grid?grid.cols:0,rows:grid?grid.rows:0,emulator}))
+return bridgeCall("terminal.create",[isProfile?null:chosen,profileId,grid?grid.cols:0,grid?grid.rows:0,opts.cwd||"",opts.startup||"",name,emulator]).then((sessionId)=>(name?Promise.resolve(""):termSessionName(sessionId,opts.rawInput?opts.name:"")).then((autoLabel)=>{
+termAddSessionTab(sessionId,profile?profile.shell_id:chosen,profile?profile.name+" ":undefined,Object.assign({},opts,{name,autoLabel,profileId:profileId||"",cols:grid?grid.cols:0,rows:grid?grid.rows:0,emulator}))
 return sessionId
-}).catch((err)=>{console.error("terminal create failed",err);throw err})
+})).catch((err)=>{console.error("terminal create failed",err);throw err})
 }
 function termEnsureActiveSession(){
 // A closed panel with live sessions still has an activeId: open it (layout + polling) so a run or staged command is visible.
@@ -1743,7 +1790,7 @@ if(!termState.open){
 termState.open=true
 document.getElementById("terminalPanel").classList.remove("hidden")
 }
-return termNewTab().then((id)=>{termStartPolling();return id})
+return termNewTab(undefined,{plain:true}).then((id)=>{termStartPolling();return id})
 }
 function termOpenForRun(){
 if(!termState.open){
@@ -1754,7 +1801,8 @@ return Promise.resolve()
 }
 function termRunTargetSession(meta){
 const destination=(meta&&meta.destination)||termState.runDestination||"active"
-if(destination==="new"||!termState.activeId)return termOpenForRun().then(()=>termNewTab())
+const ask=!(meta&&(meta.source==="ai"||meta.source==="mcp"||meta.source==="job"))
+if(destination==="new"||!termState.activeId)return termOpenForRun().then(()=>termNewTab(undefined,{plain:true,ask}))
 return termEnsureActiveSession()
 }
 function termRecordCommandHistory(tab,text){
@@ -1779,7 +1827,7 @@ if(runTab)runTab.activeJob={jobId:runJobId,command:text,startIdx:runTab.buffer.l
 if(runTab)termRecordJobStart(runTab,runTab.activeJob,(meta&&meta.source)||"snippet")
 if(runTab)termRecordJobOffset(runTab,runTab.activeJob)
 return bridgeCall("terminal.write",[id,(runTab?termJobPayload(runTab,text,runJobId):text)+termSubmitNewline(runTab?runTab.shellId:(termFindTab(id)||{}).shellId)]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
-})
+}).catch(termNullWhenCancelled)
 }
 const TERM_DESTRUCTIVE_RULES=[
 {re:/\brm\s+(?:-\w*\s+)*-\w*[rf]/i,label:"recursive or forced delete"},
@@ -1849,7 +1897,7 @@ termUpdateLiveEcho()
 input.focus()
 showStatusIsland("Command ready - press Enter to run")
 return null
-})
+}).catch(termNullWhenCancelled)
 }
 function termAskClickAction(text,meta,anchorX,anchorY){
 const items=[
@@ -2476,7 +2524,8 @@ showStatusIsland(termState.jobBlocks?"Job blocks on":"Job blocks off")
 }
 function termPaletteAction(action){
 if(!termState.open)termOpenPanel()
-action()
+const started=action()
+if(started&&typeof started.catch==="function")started.catch(termNewTabFailed)
 }
 function termRunLastCommand(){
 const tab=termFindTab(termState.activeId)
@@ -3173,9 +3222,11 @@ else{termFillEmptyPanes();termStartPolling()}
 termFocusInput()
 termScheduleSizeSync()
 termSyncToggleButtons()
+termRefreshCliChoices()
 }
 function termClosePanel(){
 termSuggestHide()
+termCancelSide()
 termState.open=false
 document.getElementById("terminalPanel").classList.add("hidden")
 termApplyLayout()
@@ -3316,7 +3367,9 @@ if(opts&&opts.fromDrag&&termState.open&&typeof showStatusIsland==="function")sho
 // of wrapping into a broken second row. Listed in DOM order; priority 1 is the last to go; pinned never move.
 const TERM_HEAD_ITEMS=[
 {id:"terminalElevateBtn",priority:6,label:"Run elevated",icon:"elevate"},
-{id:"terminalClearBtn",priority:7,label:"Clear output",icon:"eraser"},
+{id:"terminalClearBtn",priority:0,label:"Clear output",icon:"eraser"},
+{id:"terminalSessionsBtn",pinned:true},
+{id:"terminalSplitBtn",pinned:true},
 {id:"terminalIocBtn",priority:5,label:"Extract indicators",icon:"ioc"},
 {id:"terminalSearchBtn",priority:1,label:"Search output",icon:"search"},
 {id:"terminalBlocksBtn",priority:9,label:"Group output into job blocks",icon:"table",toggle:true},
@@ -3330,13 +3383,16 @@ const TERM_HEAD_ITEMS=[
 {id:"terminalCloseBtn",pinned:true}
 ]
 const TERM_HEAD_GAP=4
+const TERM_HEAD_ICON_WIDTH=26
 const TERM_HEAD_GROUP_GAP=8
 // Room always left free between the two button groups so the header can still be grabbed to drag the panel.
 const TERM_HEAD_DRAG_SLACK=18
 // Pure: which header ids overflow for a given usable row width and per-id widths (tests/js/panel_dock.js).
 function termHeadOverflowPlan(available,widths){
-const items=TERM_HEAD_ITEMS.filter((it)=>!it.more).map((it)=>({id:it.id,width:widths[it.id]||0,priority:it.priority||0,pinned:!!it.pinned}))
-return panelDockOverflow(items,available-TERM_HEAD_GROUP_GAP-TERM_HEAD_DRAG_SLACK,{gap:TERM_HEAD_GAP,moreWidth:widths.terminalMoreBtn||26})
+const plan=(sizes)=>panelDockOverflow(TERM_HEAD_ITEMS.filter((it)=>!it.more).map((it)=>({id:it.id,width:sizes[it.id]||0,priority:it.priority||0,pinned:!!it.pinned})),available-TERM_HEAD_GROUP_GAP-TERM_HEAD_DRAG_SLACK,{gap:TERM_HEAD_GAP,moreWidth:sizes.terminalMoreBtn||26})
+const full=plan(widths)
+if(!full.overflow.length)return Object.assign(full,{compact:false})
+return Object.assign(plan(Object.assign({},widths,{terminalClearBtn:Math.min(widths.terminalClearBtn||0,TERM_HEAD_ICON_WIDTH)})),{compact:true})
 }
 let termHeadFrame=0
 function termScheduleHeadLayout(){
@@ -3350,10 +3406,12 @@ const more=document.getElementById("terminalMoreBtn")
 const widths={}
 TERM_HEAD_ITEMS.forEach((it)=>{const el=document.getElementById(it.id);if(el)el.classList.remove("term-head-overflow")})
 if(more)more.classList.remove("hidden")
+row.classList.remove("term-head-compact")
 TERM_HEAD_ITEMS.forEach((it)=>{const el=document.getElementById(it.id);widths[it.id]=el?el.offsetWidth:0})
 const style=window.getComputedStyle(row)
 const available=row.clientWidth-parseFloat(style.paddingLeft||0)-parseFloat(style.paddingRight||0)
 const plan=termHeadOverflowPlan(available,widths)
+row.classList.toggle("term-head-compact",plan.compact)
 plan.overflow.forEach((id)=>document.getElementById(id).classList.add("term-head-overflow"))
 termState.headOverflow=plan.overflow
 if(more)more.classList.toggle("hidden",!plan.overflow.length)
@@ -3401,10 +3459,11 @@ termApplySuggestSettings(s)
 }
 function termDoElevate(){
 const sel=document.getElementById("terminalShellSelect")
-bridgeCall("terminal.launch_elevated",[sel.value]).then((res)=>{
-if(res&&res.kind==="session")termAddSessionTab(res.session_id,sel.value,"Elevated")
-else if(res&&res.message)showToast(res.message)
-}).catch((err)=>showToast(err&&err.message?err.message:"Elevation failed","error"))
+const shell=termState.shells.some((s)=>s.id===sel.value)?sel.value:(termState.shells[0]||{}).id
+return termPickSide({}).then((side)=>bridgeCall("terminal.launch_elevated",[shell]).then((res)=>{
+if(res&&res.kind==="session")return termSessionName(res.session_id).then((autoLabel)=>termAddSessionTab(res.session_id,shell,"Elevated",Object.assign({autoLabel},side)))
+if(res&&res.message)showToast(res.message)
+})).catch((err)=>{if(!err||!err.cancelled)showToast(err&&err.message?err.message:"Elevation failed","error")})
 }
 // ---- Split panes (S16b). The panel shows 1-4 panes; each pane shows one session, the tabs stay the full session list.
 // The pure layout math below (rects, splitter clamping, neighbours, workspace snapshot, closed-list trimming) is
@@ -3481,8 +3540,25 @@ function termWorkspaceSnapshot(state){
 return {layout:termNormalizeLayout(state.layout),ratios:{v:termClampRatio(state.ratios&&state.ratios.v,0,0),h:termClampRatio(state.ratios&&state.ratios.h,0,0)},focus:state.focusPane||0,panes:(state.panes||[]).map((pane)=>{
 const tab=(state.tabs||[]).find((t)=>t.sessionId===pane.sessionId)
 if(!tab||tab.elevated)return null
-return {name:tab.label||"",shell_id:tab.shellId||"",profile_id:tab.profileId||"",cwd:tab.cwd||""}
+return {name:tab.label||"",auto:!!tab.autoName,shell_id:tab.shellId||"",profile_id:tab.profileId||"",cwd:tab.cwd||""}
 })}
+}
+const TERM_CLOSE_PLANS={cols2:[["single",[1]],["single",[0]]],rows2:[["single",[1]],["single",[0]]],top1bottom2:[["cols2",[1,2]],["rows2",[0,2]],["rows2",[0,1]]],left2right1:[["cols2",[1,2]],["cols2",[0,2]],["rows2",[0,1]]],grid4:[["top1bottom2",[1,2,3]],["top1bottom2",[0,2,3]],["left2right1",[0,3,1]],["left2right1",[0,2,1]]]}
+function termClosePlan(layout,index){
+const plans=TERM_CLOSE_PLANS[termNormalizeLayout(layout)]
+return plans&&plans[index]?{layout:plans[index][0],order:plans[index][1]}:null
+}
+function termSideKey(e,index,rects){
+const count=rects.length
+const digit=/^(?:Digit|Numpad)([1-9])$/.exec(e.code||"")||/^([1-9])$/.exec(e.key||"")
+if(e.key==="Escape")return {act:"cancel",index}
+if(e.ctrlKey||e.altKey||e.metaKey)return {act:"none",index}
+if(digit)return Number(digit[1])<=count?{act:"pick",index:Number(digit[1])-1}:{act:"none",index}
+if(e.key==="Enter"||e.key===" ")return {act:"pick",index}
+if(e.key==="Tab")return {act:"move",index:(index+(e.shiftKey?count-1:1))%count}
+const direction={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down"}[e.key]
+const next=direction?termPaneNeighbor(rects,index,direction):-1
+return direction?{act:"move",index:next>=0?next:index}:{act:"none",index}
 }
 // Newest first, at most max, and a session closed twice is only listed once (by its local id).
 function termPushClosed(list,entry,max){
@@ -3502,6 +3578,7 @@ return '<svg class="term-layout-icon" viewBox="0 0 30 20" aria-hidden="true" fil
 function termBuildPanes(){
 const wrap=document.getElementById("terminalPanes")
 if(!wrap)return
+termCancelSide()
 const count=termLayoutPaneCount(termState.layout)
 while(termState.panes.length<count)termState.panes.push(termCreatePane(wrap))
 while(termState.panes.length>count){
@@ -3517,7 +3594,7 @@ termUpdateSplitButton()
 function termCreatePane(wrap){
 const el=document.createElement("div")
 el.className="terminal-pane empty"
-el.innerHTML='<div class="terminal-pane-head"><span class="terminal-pane-dot"></span><button type="button" class="terminal-pane-title" title="Switch the session shown in this pane (double-click to rename)"><span class="terminal-pane-name"></span><i class="icon icon-arrow-down"></i></button><span class="terminal-pane-cwd"></span></div><div class="terminal-output" tabindex="-1"></div><div class="terminal-pane-empty"><span>No session in this pane</span><button type="button" class="terminal-pane-empty-btn" data-act="new">New session</button><button type="button" class="terminal-pane-empty-btn" data-act="pick">Show a session</button></div><button type="button" class="terminal-jump-bottom hidden"><i class="icon icon-arrow-down"></i><span class="terminal-jump-label">Jump to bottom</span></button>'
+el.innerHTML='<div class="terminal-pane-head" title="Right-click to close this side or change its session"><span class="terminal-pane-dot"></span><button type="button" class="terminal-pane-title" title="Switch the session shown in this pane (double-click to rename)"><span class="terminal-pane-name"></span><i class="icon icon-arrow-down"></i></button><span class="terminal-pane-cwd"></span></div><div class="terminal-output" tabindex="-1"></div><div class="terminal-pane-empty"><span>No session in this pane</span><button type="button" class="terminal-pane-empty-btn" data-act="new">New session</button><button type="button" class="terminal-pane-empty-btn" data-act="pick">Show a session</button></div><button type="button" class="terminal-jump-bottom hidden"><i class="icon icon-arrow-down"></i><span class="terminal-jump-label">Jump to bottom</span></button>'
 const pane={el,head:el.querySelector(".terminal-pane-head"),out:el.querySelector(".terminal-output"),jump:el.querySelector(".terminal-jump-bottom"),sessionId:null,renderedTabId:null,followOutput:true,pendingOutput:0}
 const index=()=>termState.panes.indexOf(pane)
 el.addEventListener("mousedown",(e)=>{if(index()!==termState.focusPane&&index()>=0)termFocusPane(index(),{noInput:!!e.target.closest(".terminal-output")})})
@@ -3532,13 +3609,28 @@ termUpdatePaneJump(pane)
 })
 pane.jump.addEventListener("click",()=>{termScrollToBottom(pane);termFocusInput()})
 const title=el.querySelector(".terminal-pane-title")
-title.addEventListener("click",(e)=>{e.stopPropagation();termOpenPaneSwitcher(pane,title)})
-title.addEventListener("dblclick",(e)=>{e.preventDefault();closeContextMenu();termStartPaneRename(pane)})
+title.addEventListener("click",(e)=>{e.stopPropagation();termOpenPaneSwitcher(pane,title,e.detail===0)})
+title.addEventListener("dblclick",(e)=>{e.preventDefault();closeContextMenu();if(typeof termCtxClose==="function")termCtxClose(false);termStartPaneRename(pane)})
+pane.head.addEventListener("contextmenu",(e)=>{
+if(e.target.closest("input"))return
+e.preventDefault()
+e.stopPropagation()
+const fromKeyboard=e.button!==2
+const box=title.getBoundingClientRect()
+termOpenPaneMenu(pane,fromKeyboard?box.left:e.clientX,fromKeyboard?box.bottom+4:e.clientY,fromKeyboard)
+})
+pane.head.addEventListener("keydown",(e)=>{
+if(e.target.closest("input")||!(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")))return
+e.preventDefault()
+e.stopPropagation()
+const box=title.getBoundingClientRect()
+termOpenPaneMenu(pane,box.left,box.bottom+4,true)
+})
 el.querySelector(".terminal-pane-empty").addEventListener("click",(e)=>{
 const btn=e.target.closest("[data-act]")
 if(!btn)return
 termFocusPane(index())
-if(btn.dataset.act==="new")termNewTab().catch(()=>{})
+if(btn.dataset.act==="new")termNewTab(undefined,{paneIndex:index(),replace:true}).catch(termNewTabFailed)
 else termOpenPaneSwitcher(pane,btn)
 })
 el.addEventListener("dragover",(e)=>{if(termState.dragTabId){e.preventDefault();el.classList.add("drop-target")}})
@@ -3686,7 +3778,7 @@ if(pane.sessionId)return
 const hidden=termNextHiddenTab()
 if(hidden){termAssignPane(i,hidden.sessionId);return}
 if(!termState.open)return
-chain=chain.then(()=>termState.panes[i]&&!termState.panes[i].sessionId?termNewTab(termFocusedShellChoice(),{paneIndex:i}).catch(()=>{}):null)
+chain=chain.then(()=>termState.panes[i]&&!termState.panes[i].sessionId?termNewTab(termFocusedShellChoice(),{paneIndex:i,plain:true}).catch(()=>{}):null)
 })
 return chain
 }
@@ -3712,6 +3804,170 @@ termScheduleSizeSync()
 termSaveWorkspaceSoon()
 showStatusIsland("Terminal layout: "+TERM_LAYOUTS[layout].label)
 termFocusInput()
+}
+function termClosePane(index){
+const plan=termClosePlan(termState.layout,index)
+const closing=termState.panes[index]
+if(!plan||!closing)return false
+const keep=plan.order.map((i)=>termState.panes[i])
+if(keep.some((pane)=>!pane))return false
+const focused=termFocusedPane()
+const before=focused?focused.sessionId:null
+const next=focused===closing?keep[Math.min(index,keep.length-1)]:focused
+const left=termFindTab(closing.sessionId)
+termState.panes=keep.concat([closing])
+termState.focusPane=keep.indexOf(next)
+termState.layout=plan.layout
+if(keep.length===1&&!next.sessionId&&closing.sessionId){
+next.sessionId=closing.sessionId
+next.renderedTabId=null
+closing.sessionId=null
+}
+termStashStagedInput(before,next.sessionId)
+termState.activeId=next.sessionId
+termBuildPanes()
+if(termState.searchQuery)termState.tabs.forEach(termInvalidateRender)
+termRenderAllPanes()
+termUpdateStatusBar()
+termRenderTabs()
+if(termState.searchQuery)termRunSearch()
+termScheduleSizeSync()
+termSaveWorkspaceSoon()
+showStatusIsland(left?"Side closed. "+left.label+" is still open in the session list":"Side closed")
+termFocusInput()
+return true
+}
+let termSide=null
+function termSideName(pane){
+const tab=pane?termFindTab(pane.sessionId):null
+return tab?tab.label:"Empty side"
+}
+function termPickSide(opts){
+if(typeof opts.paneIndex==="number")return Promise.resolve({})
+if(opts.rawInput&&termState.cliSide){
+const side=termState.cliSide
+termState.cliSide=null
+return Promise.resolve(side)
+}
+if(opts.ask===false||termState.panes.length<2)return Promise.resolve({})
+return termChooseSide().then((index)=>{
+if(index>=0)return {paneIndex:index,replace:true}
+throw Object.assign(new Error("No session was opened."),{cancelled:true})
+})
+}
+function termChooseSide(){
+termCancelSide()
+if(termState.locked)return Promise.resolve(-1)
+if(!termState.open)termShowPanelOnly()
+const wrap=document.getElementById("terminalPanes")
+if(!wrap)return Promise.resolve(-1)
+if(typeof termCtxClose==="function")termCtxClose(false)
+termSuggestHide()
+const rects=termPaneRects(termState.layout,termState.ratios).panes
+const el=document.createElement("div")
+el.className="term-side-chooser"
+el.setAttribute("role","dialog")
+el.setAttribute("aria-label","Choose the side for the new session")
+const hint=document.createElement("div")
+hint.className="term-side-hint"
+hint.textContent="Open the new session on which side? Press 1 to "+rects.length+", use the arrows and Enter, or click. Escape cancels."
+el.appendChild(hint)
+const area=document.createElement("div")
+area.className="term-side-area"
+el.appendChild(area)
+const buttons=rects.map((rect,i)=>{
+const button=document.createElement("button")
+button.type="button"
+button.className="term-side-option"
+const number=document.createElement("span")
+number.className="term-side-number"
+number.textContent=String(i+1)
+const name=document.createElement("span")
+name.className="term-side-name"
+button.appendChild(number)
+button.appendChild(name)
+Object.assign(button.style,termPaneStyle(rect))
+button.addEventListener("click",()=>termFinishSide(i))
+button.addEventListener("focus",()=>termMarkSide(i))
+button.addEventListener("mouseenter",()=>termMarkSide(i))
+area.appendChild(button)
+return button
+})
+wrap.appendChild(el)
+return new Promise((resolve)=>{
+const empty=termState.panes.findIndex((pane)=>!pane.sessionId)
+termSide={el,buttons,rects,index:-1,resolve}
+document.addEventListener("keydown",termSideKeydown,true)
+document.addEventListener("mousedown",termSideOutside,true)
+termRefreshSide()
+termMarkSide(empty>=0?empty:termState.focusPane,true)
+})
+}
+function termRefreshSide(){
+if(!termSide)return
+termSide.buttons.forEach((button,i)=>{
+const name=termSideName(termState.panes[i])
+button.querySelector(".term-side-name").textContent=name
+button.setAttribute("aria-label","Side "+(i+1)+", "+name)
+button.title=termState.panes[i]&&termState.panes[i].sessionId?"Opens here. "+name+" stays open in the session list":"Opens here"
+})
+}
+function termMarkSide(index,focus){
+if(!termSide||!termSide.buttons[index])return
+termSide.index=index
+termSide.buttons.forEach((button,i)=>button.classList.toggle("active",i===index))
+if(focus)termSide.buttons[index].focus()
+}
+function termFinishSide(index){
+const side=termSide
+if(!side)return
+termSide=null
+document.removeEventListener("keydown",termSideKeydown,true)
+document.removeEventListener("mousedown",termSideOutside,true)
+side.el.remove()
+side.resolve(index)
+}
+function termCancelSide(){
+if(termSide)termFinishSide(-1)
+}
+function termSideOutside(e){
+if(termSide&&!termSide.el.contains(e.target))termCancelSide()
+}
+function termSideKeydown(e){
+if(!termSide)return
+const target=e.target
+const panel=document.getElementById("terminalPanel")
+const inside=!!(panel&&target&&panel.contains(target))
+if(!inside&&target&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName||"")))return
+const action=termSideKey(e,termSide.index,termSide.rects)
+if(action.act==="none"){
+if(inside&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();e.stopImmediatePropagation()}
+return
+}
+e.preventDefault()
+e.stopImmediatePropagation()
+if(action.act==="move")termMarkSide(action.index,true)
+else if(action.act==="pick")termFinishSide(action.index)
+else{termCancelSide();termFocusInput()}
+}
+function termPaneMenuItems(pane){
+const i=termState.panes.indexOf(pane)
+const tab=termFindTab(pane.sessionId)
+const items=[{label:"New session here",icon:"add",fn:()=>{termFocusPane(i);termNewTab(undefined,{paneIndex:i,replace:true}).catch(termNewTabFailed)}}]
+if(tab){
+items.push({label:"Rename",icon:"edit",fn:()=>termStartPaneRename(pane)})
+items.push({label:"Save session...",icon:"save",disabled:!!tab.elevated,fn:()=>termOpenSaveSessionDialog(tab)})
+items.push({label:"Close session",icon:"close",fn:()=>termCloseTab(tab.sessionId)})
+}
+return items
+}
+function termCloseSideItems(pane){
+const tab=termFindTab(pane.sessionId)
+const note=tab?tab.label+" stays open in the session list":"This side has no session"
+return [{label:"Close this side",icon:"flow-split",title:note,fn:()=>termClosePane(termState.panes.indexOf(pane))},{label:note,icon:"info",disabled:true,fn:()=>{}}]
+}
+function termOpenPaneMenu(pane,x,y,fromKeyboard){
+termOpenMenu(termCloseSideItems(pane).concat([{sep:true}],termPaneMenuItems(pane)),x,y,fromKeyboard)
 }
 function termUpdateSplitButton(){
 const btn=document.getElementById("terminalSplitBtn")
@@ -3742,11 +3998,14 @@ pane.head.classList.toggle("busy",!!(tab&&tab.activeJob))
 pane.head.classList.toggle("dead",!!(tab&&tab.dead))
 pane.head.classList.toggle("elevated",!!(tab&&tab.elevated))
 })
+if(typeof termRefreshSide==="function")termRefreshSide()
 }
 function termSetTabLabel(tab,name){
 const label=String(name||"").trim().slice(0,60)
 if(!tab||!label)return
+if(label===tab.label){termRenderTabs();return}
 tab.label=label
+tab.autoName=false
 termRenderTabs()
 termUpdateStatusBar()
 bridgeCall("terminal.rename",[tab.sessionId,label]).catch(()=>{})
@@ -3780,7 +4039,7 @@ else if(e.key==="Escape"){e.preventDefault();commit(false);termFocusInput()}
 })
 input.addEventListener("blur",()=>commit(true))
 }
-function termOpenPaneSwitcher(pane,anchorEl){
+function termOpenPaneSwitcher(pane,anchorEl,fromKeyboard){
 const i=termState.panes.indexOf(pane)
 const box=anchorEl.getBoundingClientRect()
 const items=termState.tabs.map((t)=>{
@@ -3789,14 +4048,8 @@ const where=at>=0&&at!==i?"  (pane "+(at+1)+")":""
 return {label:t.label+where+(t.sessionId===pane.sessionId?"  ✓":""),icon:"command-line",fn:()=>{termAssignPane(i,t.sessionId);termFocusPane(i)}}
 })
 if(items.length)items.push({sep:true})
-items.push({label:"New session here",icon:"add",fn:()=>{termFocusPane(i);termNewTab().catch(()=>{})}})
-const tab=termFindTab(pane.sessionId)
-if(tab){
-items.push({label:"Rename",icon:"edit",fn:()=>termStartPaneRename(pane)})
-items.push({label:"Save session...",icon:"save",disabled:!!tab.elevated,fn:()=>termOpenSaveSessionDialog(tab)})
-items.push({label:"Close session",icon:"close",fn:()=>termCloseTab(tab.sessionId)})
-}
-openContextMenu(items,box.left,box.bottom+4)
+items.push(...termPaneMenuItems(pane),{sep:true},...termCloseSideItems(pane))
+termOpenMenu(items,box.left,box.bottom+4,!!fromKeyboard)
 }
 function termSaveWorkspaceSoon(){
 if(!termState.workspaceRestored)return
@@ -3811,13 +4064,13 @@ function termRestoreWorkspaceOrNew(){
 termState.workspaceRestored=true
 const ws=termState.workspace
 const descs=ws&&Array.isArray(ws.panes)?ws.panes:[]
-if(!descs.some(Boolean))return termNewTab().then(()=>termFillEmptyPanes()).catch(()=>{})
+if(!descs.some(Boolean))return termNewTab(undefined,{paneIndex:termState.focusPane,plain:true}).then(()=>termFillEmptyPanes()).catch(()=>{})
 const focus=termState.focusPane
 let chain=Promise.resolve()
 termState.panes.forEach((pane,i)=>{
 const d=descs[i]
 const shell=d?(d.profile_id&&(termState.profiles||[]).some((p)=>p.id===d.profile_id)?"profile:"+d.profile_id:(d.shell_id||undefined)):undefined
-chain=chain.then(()=>termNewTab(shell,{paneIndex:i,name:d&&d.name?d.name:"",cwd:d?d.cwd:""}).catch(()=>{}))
+chain=chain.then(()=>termNewTab(shell,{paneIndex:i,plain:true,name:d&&d.name&&!d.auto?d.name:"",cwd:d?d.cwd:""}).catch(()=>{}))
 })
 return chain.then(()=>{if(termState.panes[focus])termFocusPane(focus)})
 }
@@ -3844,7 +4097,7 @@ return st
 }
 function termRememberClosed(tab){
 const scrollback=termState.rememberOutput?((tab.prior&&tab.prior.text?tab.prior.text+"\n":"")+tab.buffer).slice(-32768):""
-const entry={name:tab.label,shell_id:tab.shellId,profile_id:tab.profileId||"",cwd:tab.cwd||"",scrollback}
+const entry={name:tab.label,auto:!!tab.autoName,shell_id:tab.shellId,profile_id:tab.profileId||"",cwd:tab.cwd||"",scrollback}
 return bridgeCall("terminal.closed_remember",[tab.sessionId,entry]).then(termApplySessionsState).catch(()=>{
 // The store could not be written: keep this run's list in memory so reopening still works until restart.
 termState.closed=termPushClosed(termState.closed,Object.assign({id:"local-"+Math.random().toString(36).slice(2,9),closed_at:new Date().toISOString()},entry))
@@ -3869,13 +4122,17 @@ return same?d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):d.toLocal
 function termReopenClosed(entryId){
 const entry=entryId?termState.closed.find((x)=>x.id===entryId):termState.closed[0]
 if(!entry){showStatusIsland("No recently closed sessions");return Promise.resolve(null)}
-termState.closed=termState.closed.filter((x)=>x!==entry)
+return termOpenForRun().then(()=>termPickSide({})).then((side)=>termTakeClosed(entry,side)).catch((err)=>{termNewTabFailed(err);return null})
+}
+function termTakeClosed(entry,side){
+if(!termState.closed.some((x)=>x.id===entry.id))return null
+termState.closed=termState.closed.filter((x)=>x.id!==entry.id)
 if(termState.sessionsOpen)termRenderSessionsDrawer()
 const take=String(entry.id).indexOf("local-")===0?Promise.resolve(entry):bridgeCall("terminal.closed_pop",[entry.id]).then((st)=>{termApplySessionsState(st);return (st&&st.entry)||entry}).catch(()=>entry)
-return take.then((e)=>termOpenForRun().then(()=>termNewTab(termShellChoiceFor(e),{name:e.name,cwd:e.cwd,prior:e.scrollback?{text:e.scrollback,note:"Reopened “"+e.name+"” as a new shell in the same folder - the output above is from the closed session"}:null}))).then((id)=>{
-showStatusIsland("Reopened "+entry.name+" (new shell)")
+return take.then((e)=>termNewTab(termShellChoiceFor(e),Object.assign({ask:false},side,{name:e.auto?"":e.name,cwd:e.cwd,prior:e.scrollback?{text:e.scrollback,note:"Reopened “"+e.name+"” as a new shell in the same folder - the output above is from the closed session"}:null}))).then((id)=>{
+showStatusIsland("Reopened "+(termFindTab(id)||entry).label+" (new shell)")
 return id
-}).catch((err)=>{showToast(err&&err.message?err.message:"Could not reopen the session","error");return null})
+})
 }
 function termOpenSavedSession(entryId){
 const entry=termState.saved.find((x)=>x.id===entryId)
@@ -3883,7 +4140,7 @@ if(!entry)return Promise.resolve(null)
 return termOpenForRun().then(()=>termNewTab(termShellChoiceFor(entry),{name:entry.name,cwd:entry.cwd,startup:entry.startup,prior:entry.scrollback?{text:entry.scrollback,note:"Saved output of “"+entry.name+"” ("+termWhen(entry.updated)+") - a new shell starts below"}:null})).then((id)=>{
 showStatusIsland("Opened "+entry.name+" (new shell)")
 return id
-}).catch((err)=>{showToast(err&&err.message?err.message:"Could not open the session","error");return null})
+}).catch((err)=>{termNewTabFailed(err);return null})
 }
 function termToggleSessionsDrawer(){
 termState.sessionsOpen=!termState.sessionsOpen

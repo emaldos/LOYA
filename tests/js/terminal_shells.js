@@ -12,18 +12,19 @@ function eq(name,a,b){check(name,JSON.stringify(a)===JSON.stringify(b),JSON.stri
 function slice(source,from,to){const a=source.indexOf(from),b=source.indexOf(to,a);if(a<0||b<0)throw new Error("slice "+from);return source.slice(a,b)}
 // ---- new-session menu (terminal.js)
 const menu=new Function(slice(TERM,"const TERM_INSTALL_PWSH","function termRenderShellSelect")+";return{termShellMenuOptions,TERM_INSTALL_PWSH}")()
-const linuxShells=[{id:"shell",label:"zsh",default:true},{id:"bash",label:"bash"}]
+const linuxShells=[{id:"shell",label:"Zsh",default:true},{id:"bash",label:"Bash"}]
 let opts=menu.termShellMenuOptions(linuxShells,{platform:"linux",pwsh:{installed:false,installable:true,command:"sudo sh -c 'apt-get update && apt-get install -y powershell'"}})
 eq("linux menu: shells then the install offer",opts.map((o)=>o.value),["shell","bash","__install:pwsh"])
-check("default shell is marked",opts[0].label==="zsh (default)")
+check("the default is in the tooltip and the label stays plain",opts[0].label==="Zsh"&&/default for new sessions/.test(opts[0].title)&&!opts[1].title,JSON.stringify(opts[0]))
 check("install label",opts[2].label==="PowerShell (not installed) – Install…"&&opts[2].kind==="install"&&!opts[2].disabled)
 check("install shows the command as a tooltip",opts[2].title.indexOf("apt-get install -y powershell")>=0)
 opts=menu.termShellMenuOptions(linuxShells.concat([{id:"pwsh",label:"PowerShell"}]),{platform:"linux",pwsh:{installed:true,installable:false}})
 eq("linux with pwsh: a real PowerShell session, no install offer",opts.map((o)=>o.value),["shell","bash","pwsh"])
 opts=menu.termShellMenuOptions(linuxShells,{platform:"linux",pwsh:{installed:false,installable:false,reason:"no apt"}})
 check("no apt: shown but disabled with the reason",opts[2].disabled===true&&opts[2].title==="no apt"&&opts[2].label==="PowerShell (not installed)")
-opts=menu.termShellMenuOptions([{id:"pwsh",label:"PowerShell 7",default:true},{id:"powershell",label:"Windows PowerShell"},{id:"cmd",label:"Command Prompt"},{id:"wsl:kali-linux",label:"Kali Linux (WSL)"}],{platform:"windows",kali_ready:true})
-eq("windows: no install entry, Kali as the backend names it",opts.map((o)=>o.label),["PowerShell 7 (default)","Windows PowerShell","Command Prompt","Kali Linux (WSL)"])
+opts=menu.termShellMenuOptions([{id:"pwsh",label:"PowerShell 7",default:true,detail:"PowerShell 7, C:/pwsh.exe"},{id:"powershell",label:"PowerShell"},{id:"cmd",label:"CMD"},{id:"wsl:kali-linux",label:"Kali Linux"}],{platform:"windows",kali_ready:true},[{value:"cli:claude_code",label:"Claude Code",kind:"cli",title:"x"}])
+eq("windows: plain names, no install entry, the CLIs last",opts.map((o)=>o.label),["PowerShell 7","PowerShell","CMD","Kali Linux","Claude Code"])
+eq("the path is in the tooltip",opts[0].title,"PowerShell 7, C:/pwsh.exe - default for new sessions")
 eq("no extras yet",menu.termShellMenuOptions(linuxShells,null).length,2)
 check("an action value is never used as a shell id",TERM.indexOf('sel.value.indexOf("__")!==0?sel.value:""')>=0)
 const nl=new Function("termState",slice(TERM,"function termShellFamily","function termNewJobId")+";return termSubmitNewline")
@@ -145,7 +146,7 @@ check("a click outside closes it",S.tshState.popover===null&&p3.removed)
 {
 const ts={tabs:[{sessionId:"a"}],polling:false,pollTimer:null,pollDelay:0,lastAliveCheck:0}
 let ticks=0
-const lockMod=new Function("termState","termPollTick","TERM_POLL_MIN_MS","clearTimeout",slice(TERM,"function termStartPolling","// \"zsh 3\" style default names")+";return{termStartPolling,termStopPolling,termSetLockPaused}")(ts,()=>{ticks++},60,()=>{})
+const lockMod=new Function("termState","termPollTick","TERM_POLL_MIN_MS","clearTimeout",slice(TERM,"function termStartPolling","const TERM_NAME_PREFIXES")+";return{termStartPolling,termStopPolling,termSetLockPaused}")(ts,()=>{ticks++},60,()=>{})
 lockMod.termStartPolling()
 check("polls when unlocked",ts.polling&&ticks===1)
 lockMod.termSetLockPaused(true)

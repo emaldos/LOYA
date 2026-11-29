@@ -169,7 +169,7 @@ check("Windows: the same write and resize bridge calls",W.calls.some((c)=>c[0]==
 // ---- source hooks
 check("main.html loads the vendored xterm locally, before terminal-emu.js",/vendor\/xterm\/xterm\.js/.test(HTML)&&HTML.indexOf("vendor/xterm/xterm.js")<HTML.indexOf("terminal-emu.js")&&/\.\.\/vendor\/xterm\/xterm\.css/.test(SOURCE)&&!/https?:\/\/[^"]*xterm/.test(HTML))
 check("main.html does not load the WebGL addon",!/addon-webgl/.test(HTML))
-check("terminal.create gets the emulator flag",/bridgeCall\("terminal\.create",\[[^\]]*opts\.name\|\|"",emulator\]/.test(TERMINAL))
+check("terminal.create gets the emulator flag",/bridgeCall\("terminal\.create",\[[^\]]*,name,emulator\]/.test(TERMINAL))
 check("new tabs follow the setting (termState.emuDefault)",/termEmuWants\(\{rawInput:opts\.rawInput,emulator:opts\.emulator\},termState\.emuDefault\)/.test(TERMINAL))
 check("the setting is read from terminal settings",/termState\.emuDefault=!!s\.full_terminal_default/.test(TERMINAL))
 check("output of an emulator tab goes to xterm",/if\(tab\.emulator&&typeof termEmuWrite==="function"&&termEmuWrite\(tab,text\)\)/.test(TERMINAL))
