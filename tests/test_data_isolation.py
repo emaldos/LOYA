@@ -1,10 +1,12 @@
-import os,re,shutil,subprocess,tempfile,unittest
-from _isolate import IsolatedData,REAL_DATA_DIR,ROOT,SESSION_DIR
+import os,re,shutil,subprocess,tempfile,time,unittest
+from unittest import mock
+from _isolate import IsolatedData,REAL_DATA_DIR,ROOT,SESSION_DIR,POWERSHELL_HISTORY,POWERSHELL_HISTORY_REPORT,POWERSHELL_SETUP,without_history
 from Cores import common_db
 from Cores.Bridge import api
 from Cores import target_profiles
-from Cores.Services import ai_sessions_service,notes_service,quick_space_service,search_service,security_service,targets_service
+from Cores.Services import ai_sessions_service,notes_service,quick_space_service,search_service,security_service,targets_service,terminal_service
 from Cores.Theme import tokens
+from Cores.Update import health_check,update_helpers
 ALLOWED={"Cores/common_db.py","Cores/Theme/tokens.py","Cores/Update/apply_update.py"}
 HARD_CODED=re.compile(r"_(?:abs|root)\(\s*[\"']Data[\"']")
 class DataIsolationTests(unittest.TestCase):
@@ -39,6 +41,18 @@ class DataIsolationTests(unittest.TestCase):
         session=os.path.realpath(SESSION_DIR)
         self.assertEqual([],[path for path in paths if os.path.commonpath([session,os.path.realpath(path)])!=session])
         self.iso.start()
+class LogAndUpdateTests(unittest.TestCase):
+    def test_logs_and_update_files_are_in_the_session_folder(self):
+        session=os.path.realpath(SESSION_DIR)
+        paths=[common_db.logs_dir(),health_check.logs_dir(),health_check.update_state_path(),health_check.version_info_path() if hasattr(health_check,"version_info_path") else update_helpers.version_info_path(),update_helpers.version_info_path(),update_helpers.legacy_version_info_path(),update_helpers.update_state_path(),update_helpers.update_log_path()]
+        self.assertEqual([],[str(path) for path in paths if os.path.commonpath([session,os.path.realpath(path)])!=session])
+    def test_no_service_names_the_logs_folder_itself(self):
+        found=[]
+        for name in os.listdir(os.path.join(ROOT,"Cores","Services")):
+            if not name.endswith(".py"):continue
+            with open(os.path.join(ROOT,"Cores","Services",name),encoding="utf-8") as handle:
+                if re.search(r"_(?:abs|root)\(\s*[\"']Logs[\"']",handle.read()):found.append(name)
+        self.assertEqual([],found)
 class ShellHistoryTests(unittest.TestCase):
     def test_shells_started_by_tests_keep_their_history_in_the_session_folder(self):
         self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(os.environ["HISTFILE"])))
@@ -83,4 +97,57 @@ class NoHardCodedDataFolderTests(unittest.TestCase):
                     for number,line in enumerate(handle,1):
                         if HARD_CODED.search(line):found.append(relative+":"+str(number))
         self.assertEqual([],found)
+@unittest.skipUnless(os.name=="nt","Windows")
+class PowershellHistoryTests(unittest.TestCase):
+    def real_history(self):
+        path=os.path.join(os.environ["APPDATA"],"Microsoft","Windows","PowerShell","PSReadLine","ConsoleHost_history.txt")
+        return (os.path.getsize(path),os.path.getmtime(path)) if os.path.isfile(path) else None
+    def test_every_interactive_powershell_is_started_without_a_history(self):
+        for command in (["powershell.exe","-NoLogo"],["pwsh.exe","-NoLogo"],["C:\\x\\PowerShell.EXE"],["/usr/bin/pwsh"]):self.assertEqual(command+["-NoExit","-Command",POWERSHELL_SETUP],without_history(command))
+        for command in (["powershell.exe","-NoProfile","-Command","1"],["pwsh","-c","1"],["powershell.exe","-File","x.ps1"],["powershell.exe","-EncodedCommand","x"],["powershell","-NonInteractive","-Command","1"],["cmd.exe"],["wsl.exe","-d","x"],"powershell.exe",[]):self.assertEqual(command,without_history(command))
+    def test_the_product_starts_powershell_as_before(self):
+        self.assertEqual(["powershell.exe","-NoLogo"],terminal_service._shell_command("powershell"))
+        self.assertEqual(["pwsh.exe","-NoLogo"],terminal_service._shell_command("pwsh"))
+    def started(self,shell,conpty):
+        iso=IsolatedData();iso.start()
+        self.addCleanup(iso.stop)
+        if os.path.exists(POWERSHELL_HISTORY_REPORT):os.remove(POWERSHELL_HISTORY_REPORT)
+        settings=terminal_service.get_settings
+        with mock.patch.object(terminal_service,"get_settings",lambda:dict(settings(),use_conpty=conpty)),mock.patch.object(terminal_service,"list_wsl_distros",return_value=[]):session=terminal_service.create_session(shell,None,120,30,cwd=iso.dir)
+        self.addCleanup(terminal_service.end_session,session)
+        self.text=""
+        self.wait(session,lambda text:re.search(r"PS [^\r\n]*> ?\Z",text))
+        return session
+    def wait(self,session,condition):
+        for _ in range(1500):
+            self.text+=terminal_service.read_output(session)
+            if condition(re.sub(r"\x1b(?:\][^\x07]*\x07|\[[0-9;?]*[A-Za-z])","",self.text)):return
+            time.sleep(0.02)
+        self.fail(self.text[-400:])
+    def test_a_started_conpty_powershell_saves_nothing(self):
+        for shell in ("powershell","pwsh"):
+            if not shutil.which(shell+".exe"):continue
+            with self.subTest(shell=shell):
+                before=self.real_history()
+                session=self.started(shell,True)
+                self.assertEqual("conpty",terminal_service.session_backend_of(session))
+                with open(POWERSHELL_HISTORY_REPORT,encoding="utf-8") as handle:self.assertEqual("SaveNothing|"+POWERSHELL_HISTORY,handle.read())
+                terminal_service.write_input(session,"'style='+(Get-PSReadLineOption).HistorySaveStyle+'|'+(Get-PSReadLineOption).HistorySavePath+'|end'\r")
+                self.wait(session,lambda text:"|end" in text.replace("'|end'",""))
+                self.assertIn("style=SaveNothing|"+POWERSHELL_HISTORY+"|end",re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\r\n","",self.text))
+                terminal_service.write_input(session,"exit\r")
+                for _ in range(500):
+                    if not terminal_service.session_alive(session):break
+                    time.sleep(0.02)
+                self.assertFalse(os.path.exists(POWERSHELL_HISTORY))
+                self.assertEqual(before,self.real_history())
+    def test_a_started_pipe_powershell_saves_nothing(self):
+        before=self.real_history()
+        session=self.started("powershell",False)
+        self.assertEqual("pipe",terminal_service.session_backend_of(session))
+        with open(POWERSHELL_HISTORY_REPORT,encoding="utf-8") as handle:self.assertEqual("SaveNothing|"+POWERSHELL_HISTORY,handle.read())
+        terminal_service.write_input(session,"'line='+1\r\n")
+        self.wait(session,lambda text:"line=1" in text)
+        self.assertFalse(os.path.exists(POWERSHELL_HISTORY))
+        self.assertEqual(before,self.real_history())
 if __name__=="__main__":unittest.main()

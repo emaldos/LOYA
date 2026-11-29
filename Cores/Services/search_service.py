@@ -9,7 +9,7 @@ from Cores import doc_store as _doc_store
 from Cores import elements as _elements
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
-    d=_abs("Logs");os.makedirs(d,exist_ok=True)
+    d=_common_db.logs_dir()
     lg=logging.getLogger("SearchCore");lg.setLevel(logging.INFO)
     fp=os.path.abspath(os.path.join(d,"SearchCore_log.log"))
     for h in list(lg.handlers):

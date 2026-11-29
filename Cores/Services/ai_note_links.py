@@ -32,6 +32,8 @@ _BREAK_TAGS=("p","div","li","br","tr","td","th","h1","h2","h3","h4","h5","h6","u
 _ANY_TAG_RX=re.compile(r"</?[a-zA-Z][a-zA-Z0-9]*[\s/>]")
 _MARKDOWN_RX=re.compile(r"^(?:#{1,6} \S|[-*] \S|\d{1,3}\. \S|> \S|```)",re.M)
 _BLOCK_HTML_RX=re.compile(r'<a href="cmd:edit:[A-Za-z0-9_-]+"><img src="cmdcard:[A-Za-z0-9_-]+"[^<>]*></a>')
+_RENDERED_RX=re.compile(r"""<[a-zA-Z][^<>]*(?:\bclass\s*=\s*["'][^"'<>]*\b(?:cmd-card|note-link|note-index|note-ref)\b|\bhref\s*=\s*["']notelink:)""")
+_CODE_SPAN_RX=re.compile(r"```.*?(?:```|\Z)|`[^`\n]+`",re.S)
 FORMATS=("auto","html","markdown")
 def _clean(text):return " ".join(str(text or "").split())
 def _plain(fragment):return _clean(html.unescape(re.sub(r"<[^<>]*>","",fragment)))
@@ -41,6 +43,7 @@ def note_html(content,content_format="auto"):
     if chosen not in FORMATS:raise ValueError("content_format is auto, html or markdown.")
     bare=_BLOCK_HTML_RX.sub("",text)
     if chosen=="html" or (chosen=="auto" and (_ANY_TAG_RX.search(bare) or not _MARKDOWN_RX.search(bare))):return text
+    if _RENDERED_RX.search(_CODE_SPAN_RX.sub("",bare)):raise ValueError("This content holds the HTML of a note (command blocks, links or an index). Markdown would turn it into text, so nothing was saved. Send it with content_format html or auto.")
     kept=Kept()
     text=_fenced(text)
     text=_BLOCK_HTML_RX.sub(lambda match:kept.hide(match.group(0)),text.replace("\x01",""))
@@ -101,19 +104,28 @@ def reads_as_link(before,after,strict):
     return True
 class Protected:
     def __init__(self,note=None):
-        self.spans=set();self.elements=set()
+        self.spans=set();self.elements=set();self.links={}
         if not note:return
         stored=_notes.upgrade_legacy_content(note["content"],note["note_name"])
-        shown=_notes.sanitize_note_html(_notes.render_note_content(note["content"],_notes._load_notes(_notes._db_path(),True),note["note_name"],_notes._load_note_commands(_notes._db_path(),note_id=note["id"],note_name=note["note_name"])))
-        for text in (note["content"],stored,shown):
+        for token in _notes._NOTE_LINK_TOKEN_RX.findall(stored):
+            data=_notes._decode_note_link_data(token)
+            if data.get("note_id") is not None:self.links[int(data["note_id"])]=data.get("note_name") or ""
+        for text in (note["content"],stored):
             for joint in (""," "):
                 plain=_clean(html.unescape(re.sub(r"<[^<>]*>",joint,text)))
                 self.spans.update(_clean(match.group(1)) for match in _WIKI_RX.finditer(plain))
             pieces=_segments(text)
             closers=_closers(pieces)
             for index,(kind,piece) in enumerate(pieces):
-                if kind=="tag" and index in closers:self.elements.add("".join(part for _kind,part in pieces[index:closers[index]+1]))
+                if kind=="tag" and index in closers and not _real_link(piece):self.elements.add("".join(part for _kind,part in pieces[index:closers[index]+1]))
     def span(self,body):return _clean(html.unescape(body)) in self.spans
+def _real_link(tag):
+    attributes=_attributes(tag)
+    href=attributes.get("href","").strip()
+    if href.lower().startswith(_notes._NOTE_LINK_ANCHOR):
+        data=_notes._decode_note_link_data(href[len(_notes._NOTE_LINK_ANCHOR):])
+        return data.get("note_id") is not None or bool(data.get("note_name"))
+    return _tag_name(tag)=="a" and "note-link" in attributes.get("class","").split() and attributes.get("data-note-id","").strip().isdigit()
 def _attributes(tag):
     out={}
     for name,value in _ATTRIBUTES_RX.findall(tag):
@@ -264,6 +276,7 @@ class LinkResolver:
         if state=="linked":
             self.linked[int(hit["id"])]=hit["note_name"]
             return self.anchor(int(hit["id"]),hit["note_name"],inner or html.escape(hit["note_name"],quote=False),button)
+        if note_id is not None and int(note_id) in self.protected.links:return self.anchor(int(note_id),self.protected.links[int(note_id)],inner,button)
         if name:
             state,_hit=self.take(None,name)
             return self.anchor(None,_clean(name)[:NAME_MAX],inner or html.escape(name,quote=False),button) if state=="unresolved" else inner
@@ -340,8 +353,9 @@ class LinkResolver:
 def mask_archived(content,live_ids):
     def shown(match):
         if int(match.group(1)) in live_ids:return match.group(0)
-        return f'<span class="note-link note-link-missing" title="Note not found: {html.escape(_plain(match.group(2)))}">{match.group(2)}</span>'
+        return _missing(_plain(match.group(2)),match.group(2))
     return _SHOWN_LINK_RX.sub(shown,content or "")
+def _missing(title,label):return f'<span class="note-link note-link-missing" title="Note not found: {html.escape(title)}">{label}</span>'
 def _stored_pairs(note,notes,live_ids):
     text=_notes.upgrade_legacy_content(note["content"],note["note_name"])
     text=_notes.ensure_db_cards(text,_notes._load_note_commands(_notes._db_path(),note_id=note["id"],note_name=note["note_name"]))
@@ -351,18 +365,55 @@ def _stored_pairs(note,notes,live_ids):
         text=pattern.sub("",text)
     for match in _notes._NOTE_LINK_A_RX.finditer(text):yield mask_archived(_notes._note_link_repl(match,lookup),live_ids),match.group(0)
     for match in _notes._NOTE_REF_HTML_RX.finditer(text):yield mask_archived(_notes._note_ref_text_repl(match,lookup),live_ids),match.group(0)
+    for match in _SHOWN_LINK_RX.finditer(text):
+        hit=lookup[0].get(int(match.group(1)))
+        if int(match.group(1)) in live_ids:continue
+        token=f'<a href="{_notes._NOTE_LINK_ANCHOR}{_notes._encode_note_link_data({"note_id":hit["id"],"note_name":hit["note_name"]})}">{match.group(2)}</a>' if hit else match.group(0)
+        yield mask_archived(match.group(0),live_ids),token
+    for match in _notes._NOTE_LINK_A_RX.finditer(text):
+        for title in (_plain(match.group(2)),_notes._note_refs.note_ref_name(_notes._decode_note_link_data(match.group(1)))):yield _missing(title,match.group(2)),match.group(0)
 def restore_rendered(content,note):
     text=str(content or "")
     kept=Kept()
     if "cmd-card" not in text and "note-link" not in text and "note-ref" not in text:return text,kept
     notes=_notes._load_notes(_notes._db_path(),True)
     live_ids={int(entry["id"]) for entry in notes if not entry.get("archived")}
+    wanted={}
     for shown,stored in _stored_pairs(note,notes,live_ids):
-        if shown in text:text=text.replace(shown,kept.hide(stored))
+        if shown in text:wanted.setdefault(shown,[]).append(stored)
+    for shown,values in wanted.items():
+        parts=text.split(shown)
+        if len(parts)<2:continue
+        out=[parts[0]]
+        for number,part in enumerate(parts[1:]):out+=[kept.hide(values[min(number,len(values)-1)]),part]
+        text="".join(out)
     return text,kept
-def update_html(content,content_format,note):
-    if _clean(content_format).lower() in ("","auto") and not _ANY_TAG_RX.search(_BLOCK_HTML_RX.sub("",note["content"] or "")):return note_html(content,"html")
-    return note_html(content,content_format)
+_LIST_LINE_RX=re.compile(r"\s*(?:[-*]|\d{1,3}\.)\s+\S")
+def _addition_html(addition,before,content_format):
+    if content_format=="auto" and not before.endswith(">") and _LIST_LINE_RX.match(before.rstrip().rsplit("\n",1)[-1]):
+        head,gap,tail=re.match(r"((?:(?!\n[ \t]*\n).)*)(\n[ \t]*\n)?(.*)$",addition,re.S).groups()
+        if all(_LIST_LINE_RX.match(line) or not line.strip() for line in head.split("\n")):return head+(gap or "")+(note_html(tail,content_format) if tail.strip() else tail)
+    return note_html(addition,content_format) if addition.strip() else addition
+def update_html(content,content_format,shown):
+    chosen=_clean(content_format).lower() or "auto"
+    text=str(content or "").replace("\r\n","\n");view=str(shown or "");base=view.replace("\r\n","\n").strip()
+    if chosen=="html" or not base:return note_html(content,chosen)
+    body=text.strip()
+    if body==base and chosen=="auto":return view
+    if chosen=="auto" and not _ANY_TAG_RX.search(base) and html.unescape(body)==html.unescape(base):return view
+    tagged=bool(_ANY_TAG_RX.search(base))
+    if chosen!="auto" and not tagged:return note_html(content,chosen)
+    if body.startswith(base):
+        addition=body[len(base):]
+        if base.endswith(">") or addition.startswith("\n"):return view.rstrip()+_addition_html(addition,base,chosen)
+    if body.endswith(base):
+        addition=body[:-len(base)]
+        if (base.startswith("<") or re.search(r"\n[ \t]*\n$",addition)) and addition.count("```")%2==0:return note_html(addition,chosen)+view.lstrip()
+    return note_html(content,chosen)
+def append_html(content,content_format,stored):
+    added=note_html(content,content_format)
+    before=str(stored or "").rstrip()
+    return "<br>"+added if before and not before.endswith(">") and not added.lstrip().startswith("<") else added
 def settle_pending(note_id,note_name):
     wanted=_clean(note_name).lower()
     notes=_notes._load_notes(_notes._db_path())

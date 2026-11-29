@@ -2,7 +2,7 @@
 name: loya-chains
 description: Use and build LOYA Action Chains - multi-step flows of commands, HTTP requests, parsers, loops and branches - list and run existing chains with approval, build and validate chain diagrams for the operator to review, and read run results. Use for repeatable recon or post-exploitation workflows.
 ---
-<!-- loya-skill-version: 5 -->
+<!-- loya-skill-version: 6 -->
 # Action Chains
 
 An Action Chain is a saved flow of command steps that LOYA runs in the terminal. The operator can also start it from the AI panel by typing `/<caller>`.
@@ -40,6 +40,7 @@ A node whose port is named fail or error takes that port when it fails. If nothi
 
 ### Values
 - `{IPv4}`, `{Host}`, `{URL}`: target placeholders (elements), filled from the operator's live target. Use them for anything about the target and for every value that changes per run (ports, wordlists, users, output files); never hard-code an address. Call `parameter_list` first and reuse an element that means the same thing, whatever its name (`{RHOST}` for an IP, for example).
+- Braces that are code are written `{!word}` (jq `{!name}`, awk `{!print}`) and sent as `{word}`; `{=IPv4}` makes an element where it would stay plain, inside `{{ }}` or a code block. JSON bodies need nothing. Check a command line with `command_elements`. Marks the operator set stay when you send a node back without them (`marks_kept`).
 - `${name}`, `${last.stdout}`, `${last.parsed}`, `${nodes.n2.stdout}`, `${item}`, `${index}`, `${target.ipv4}`: flow values. In a command line they are shell-quoted for you. Never use `${raw:...}`.
 - A node with a `var` field stores its result in that variable: `${scan.open_ports}`, `${response.status}`, `${response.json.items[0].name}`.
 - A config value that is exactly one `${...}` keeps lists and objects as they are, so `"items":"${scan.ports}"` loops over the real list.

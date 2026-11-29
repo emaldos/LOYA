@@ -2,7 +2,7 @@
 name: loya-recon
 description: Run reconnaissance through LOYA with human approval - pick commands from Quick Run or the command library, queue them on the terminal, read the results, and turn them into notes, targets and findings. Use for scanning and enumeration tasks.
 ---
-<!-- loya-skill-version: 5 -->
+<!-- loya-skill-version: 6 -->
 # Recon with approval
 
 You cannot run anything directly. Every command is a request that the operator approves in LOYA. Plan so each approval is worth it.
@@ -28,7 +28,7 @@ You cannot run anything directly. Every command is a request that the operator a
 ## 4. Record what you learned
 - Parse the output into facts: open ports, services, versions, users, shares, vulnerabilities.
 - Everything from one engagement or subject goes under one category, with sub categories below it (see `loya-basics`).
-- Append them to the host's note (`loya-notes` skill), with the command that produced them as a command block. In that saved command, write the values that change per target or per run (IP, ports, URL, wordlist, user, output file) as elements, reusing the names from `parameter_list` (see `loya-basics`), so the operator can run it again on another target.
+- Append them to the host's note (`loya-notes` skill), with the command that produced them as a command block. In that saved command, write the values that change per target or per run (IP, ports, URL, wordlist, user, output file) as elements, reusing the names from `parameter_list` (see `loya-basics`), write braces that are code as `{!word}` and check a command you are not sure about with `command_elements`, so the operator can run it again on another target.
 - nmap, masscan, nuclei or ffuf output goes into Targets in one step with `targets_import_scan`: call it with `preview_only=true` first, check which targets it creates or updates, then call it again without it. Keep `scope` to the ranges the operator gave you.
 - Credentials and hashes you find go into the target's loot with `loot_add` (the hash type and hashcat mode are identified for you), not into notes or target values. `loot_list` shows what is already collected; secrets stay hidden unless the operator allows Targets > Secrets.
 - Update target values (`targets_update`) with discovered data that later commands need, e.g. a domain or a web root.

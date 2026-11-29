@@ -5,7 +5,7 @@ from Cores import common_db as _common_db
 from Cores import recycle_bin as _recycle_bin
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
-    d=_abs("Logs");os.makedirs(d,exist_ok=True)
+    d=_common_db.logs_dir()
     lg=logging.getLogger("CommandsNotes");lg.setLevel(logging.INFO)
     fp=os.path.abspath(os.path.join(d,"CommandsNotes_log.log"))
     for h in list(lg.handlers):
@@ -356,8 +356,7 @@ def _insert_cmd(dbp,note_name,category,subcat,cmd,tags,desc,command_type="other"
         except Exception:cid=None
         _insert_cmdn_history(cur,cid,note_name,category,subcat,cmd,tags,desc,"insert",now)
         con.commit()
-        try:return int(cur.lastrowid)
-        except Exception:return None
+        return cid
 def _update_cmd(dbp,nid,note_name,category,subcat,cmd,tags,desc,command_type="other",noise_level="normal"):
     if nid is None:return False
     with _common_db.connection(dbp,timeout=5) as con:
