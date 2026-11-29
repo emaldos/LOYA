@@ -342,7 +342,7 @@ cards.forEach((c)=>{
 const data=notesState.cmdCards[c.dataset.cid]
 if(!data){if(c===clone)out=null;else c.remove();return}
 const cid=notesGenCid()
-notesState.cmdCards[cid]=Object.assign({},data)
+notesState.cmdCards[cid]=notesCmdWithinTagLimit(Object.assign({},data))
 const fresh=notesRenderCmdCardEmbed(cid,notesState.cmdCards[cid])
 if(c===clone)out=fresh;else c.replaceWith(fresh)
 })

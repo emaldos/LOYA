@@ -119,6 +119,42 @@ if(!c)return false
 const x=ctx||{}
 return (c.needs||[]).every((n)=>n==="sel"?!!x.hasSel:!!x[n])
 }
+// ---- command block tags
+const CMD_TAGS_MAX=5
+function cmdTagList(text){
+const out=[],seen=new Set()
+String(text||"").split(/[,;]/).forEach((part)=>{
+const tag=part.trim().replace(/\s+/g," ")
+if(!tag||seen.has(tag.toLowerCase()))return
+seen.add(tag.toLowerCase())
+out.push(tag)
+})
+return out
+}
+function cmdTagState(text,existing){
+const tags=cmdTagList(text),old=cmdTagList(existing)
+const had=new Set(old.map((tag)=>tag.toLowerCase()))
+const ok=tags.length<=CMD_TAGS_MAX||tags.every((tag)=>had.has(tag.toLowerCase()))
+let message=`${tags.length} of ${CMD_TAGS_MAX} tags`
+if(!ok)message=`A command block can have at most ${CMD_TAGS_MAX} tags. Remove ${tags.length-CMD_TAGS_MAX} to add another one.`
+else if(tags.length>CMD_TAGS_MAX)message=`This block has ${tags.length} tags and keeps them. The limit is ${CMD_TAGS_MAX}, so no tag can be added.`
+else if(tags.length===CMD_TAGS_MAX)message=`${tags.length} of ${CMD_TAGS_MAX} tags: that is the most a command block can have.`
+return {tags,ok,message,atLimit:tags.length>=CMD_TAGS_MAX}
+}
+function cmdTagClamp(text,existing){
+const limit=Math.max(CMD_TAGS_MAX,cmdTagList(existing).length)
+const total=cmdTagList(text).length
+if(total<=limit)return {text,cut:0}
+const parts=String(text).split(/([,;])/)
+let kept=""
+for(let i=0;i<parts.length;i+=2){
+const next=i?kept+parts[i-1]+parts[i]:parts[i]
+if(cmdTagList(next).length>limit)break
+kept=next
+}
+return {text:kept,cut:total-limit}
+}
+function cmdTagsFirst(text){const all=cmdTagList(text);return {tags:all.slice(0,CMD_TAGS_MAX).join(", "),cut:Math.max(0,all.length-CMD_TAGS_MAX)}}
 // ---- toolbar layout
 function defaultMain(){return COMMANDS.filter((c)=>c.tier==="main").map((c)=>c.id)}
 function pinnable(id){const c=get(id);return !!c&&(c.tier==="main"||c.tier==="advanced")}
@@ -870,6 +906,6 @@ const s=String(v===undefined||v===null?"":v).trim()
 if(!/^-?\d{1,5}$/.test(s))return ""
 return String(parseInt(s,10))
 }
-return {GROUPS,COMMANDS,MENU_LOCAL,TRANSFORMS,MITRE,CVSS_METRICS,get,group,title,enabledFor,defaultMain,pinnable,normPins,togglePin,barItems,fitCount,moreSections,bubbleItems,bubbleMenuItems,slashItems,menuModel,menuIds,shortcutParse,shortcutMatch,utf8Bytes,utf8Text,b64FromBytes,b64ToBytes,htmlEncode,htmlDecode,urlDecode,hexToBytes,transform,transformGuess,jwtDecode,md5,sha1,sha256,ntlm,hashes,mitreNorm,mitreLookup,mitreUrl,mitreSearch,mitreSuggest,nmapHosts,nmapTable,cvssParse,cvssVector,cvssScore,parseCredential,normExit}
+return {CMD_TAGS_MAX,cmdTagList,cmdTagState,cmdTagClamp,cmdTagsFirst,GROUPS,COMMANDS,MENU_LOCAL,TRANSFORMS,MITRE,CVSS_METRICS,get,group,title,enabledFor,defaultMain,pinnable,normPins,togglePin,barItems,fitCount,moreSections,bubbleItems,bubbleMenuItems,slashItems,menuModel,menuIds,shortcutParse,shortcutMatch,utf8Bytes,utf8Text,b64FromBytes,b64ToBytes,htmlEncode,htmlDecode,urlDecode,hexToBytes,transform,transformGuess,jwtDecode,md5,sha1,sha256,ntlm,hashes,mitreNorm,mitreLookup,mitreUrl,mitreSearch,mitreSuggest,nmapHosts,nmapTable,cvssParse,cvssVector,cvssScore,parseCredential,normExit}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=NotesEd

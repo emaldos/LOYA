@@ -1693,6 +1693,42 @@ def extract_editor_cmd_cards(content,note_name=""):
         d["cid"]=cid
         out.append(d)
     return out
+CMD_BLOCK_TAGS_MAX=5
+def _tag_keys(tags):
+    return frozenset(tag.lower() for tag in _split_tags(tags))
+def check_block_tags(tags,old_tags="",title=""):
+    new=_tag_keys(tags)
+    if len(new)<=CMD_BLOCK_TAGS_MAX or new<=_tag_keys(old_tags):return
+    raise ValueError(f'The command block "{_norm(title) or "Command"}" has {len(new)} tags. A command block can have at most {CMD_BLOCK_TAGS_MAX}.')
+def _block_tag_rows(content,note_name=""):
+    out=[];seen=set()
+    for match in _CMD_CARD_IMG_RX.finditer(upgrade_legacy_content(content,note_name)):
+        token=match.group(1)
+        if token in seen:continue
+        seen.add(token)
+        data=_decode_cmd_data(token)
+        tags=data.get("tags","")
+        out.append((str(data.get("cmd_note_title","") or ""),",".join(str(tag) for tag in tags) if isinstance(tags,(list,tuple)) else str(tags or "")))
+    return out
+def check_note_block_tags(content,note_id=None,note_name="",dbp=None):
+    over=[row for row in _block_tag_rows(content,note_name) if len(_tag_keys(row[1]))>CMD_BLOCK_TAGS_MAX]
+    if not over:return
+    dbp=dbp or _db_path()
+    old=[]
+    if note_id:
+        note=note_by_id(note_id,dbp)
+        if not note:return
+        old=[tags for _title,tags in _block_tag_rows(note["content"],note["note_name"])] or [row.get("tags","") for row in _load_note_commands(dbp,note_id=note_id,note_name=note["note_name"])]
+        old=[tags for tags in old if len(_tag_keys(tags))>CMD_BLOCK_TAGS_MAX]
+    rest=[]
+    for title,tags in over:
+        same=next((item for item in old if _tag_keys(item)==_tag_keys(tags)),None)
+        if same is None:rest.append((title,tags))
+        else:old.remove(same)
+    for title,tags in rest:
+        wider=next((item for item in old if _tag_keys(tags)<=_tag_keys(item)),None)
+        if wider is None:check_block_tags(tags,"",title)
+        else:old.remove(wider)
 def finalize_editor_content(content_html,cmds):
     by_cid={}
     for c in cmds or []:
