@@ -1,4 +1,4 @@
-import os,sys,tempfile,shutil,subprocess
+import atexit,os,sys,tempfile,shutil,subprocess
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:sys.path.insert(0,ROOT)
 def hide_child_windows():
@@ -12,6 +12,22 @@ def hide_child_windows():
     subprocess.Popen.__init__=hidden_init
 hide_child_windows()
 from Cores import common_db
+REAL_DATA_DIR=os.path.realpath(os.path.join(ROOT,"Data"))
+SESSION_DIR=tempfile.mkdtemp(prefix="loya_test_session_")
+atexit.register(shutil.rmtree,SESSION_DIR,True)
+def _session_folder(*parts):
+    folder=os.path.join(SESSION_DIR,*parts)
+    os.makedirs(folder,exist_ok=True)
+    return folder
+def isolate_process():
+    from Cores.Update import health_check
+    from Cores.Theme import tokens
+    common_db.data_dir=lambda:_session_folder("Data")
+    common_db.backups_dir=lambda:_session_folder("Backups")
+    health_check.data_dir=lambda:common_db.data_dir()
+    health_check.settings_path=lambda:os.path.join(common_db.data_dir(),"settings.json")
+    tokens.SETTINGS_PATH=os.path.join(_session_folder("Data"),"settings.json")
+isolate_process()
 class IsolatedData:
     def __init__(self):
         self.dir=None

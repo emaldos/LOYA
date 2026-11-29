@@ -1,6 +1,7 @@
 """plain_terminal_text: what the AI's terminal_read sees, checked against raw PTY bytes recorded from zsh (Kali's default
 /etc/skel/.zshrc: syntax highlighting, autosuggestions, two-line prompt) and bash. See tests/js/terminal_shell_echo.js."""
 import json,os,unittest
+import _isolate
 from Cores.Services import terminal_service as ts
 FIXTURES=os.path.join(os.path.dirname(__file__),"fixtures","terminal")
 def _raw(name):

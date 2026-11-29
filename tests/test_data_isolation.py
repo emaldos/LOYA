@@ -1,7 +1,9 @@
 import os,re,unittest
-from _isolate import IsolatedData,ROOT
+from _isolate import IsolatedData,REAL_DATA_DIR,ROOT,SESSION_DIR
+from Cores import common_db
 from Cores.Bridge import api
-from Cores.Services import ai_sessions_service,notes_service,quick_space_service,search_service
+from Cores import target_profiles
+from Cores.Services import ai_sessions_service,notes_service,quick_space_service,search_service,security_service,targets_service
 from Cores.Theme import tokens
 ALLOWED={"Cores/common_db.py","Cores/Theme/tokens.py","Cores/Update/apply_update.py"}
 HARD_CODED=re.compile(r"_(?:abs|root)\(\s*[\"']Data[\"']")
@@ -31,11 +33,32 @@ class DataIsolationTests(unittest.TestCase):
         search=api.SearchAPI()
         self.assertTrue(search.set_favorites(["CommandsNotes:41"],False))
         with open(os.path.join(self.dir,"settings.json"),encoding="utf-8") as handle:self.assertIn("CommandsNotes:41",handle.read())
-    def test_the_real_paths_come_back_after_a_test(self):
+    def test_after_a_test_every_path_is_in_the_session_folder_and_never_the_real_one(self):
         self.iso.stop()
-        expected=os.path.realpath(os.path.join(ROOT,"Data","settings.json"))
-        self.assertEqual(expected,os.path.realpath(tokens.SETTINGS_PATH))
+        paths=[common_db.data_dir(),common_db.backups_dir(),common_db.db_path(),api._settings_path(),security_service._settings_path(),security_service._audit_path(),tokens.SETTINGS_PATH,notes_service._notes_meta_path(),target_profiles._profiles_index_path(),targets_service._data_dir()]
+        session=os.path.realpath(SESSION_DIR)
+        self.assertEqual([],[path for path in paths if os.path.commonpath([session,os.path.realpath(path)])!=session])
         self.iso.start()
+class EveryTestFileIsIsolatedTests(unittest.TestCase):
+    def imports(self,text,module):
+        return any(re.match(r"\s*(?:from|import)\s+"+re.escape(module)+r"(?:[\s.,]|$)",line) for line in text.splitlines())
+    def unprotected(self,sources):
+        isolated={"_isolate"}
+        while True:
+            more={name for name,text in sources.items() if any(self.imports(text,helper) for helper in isolated)}-isolated
+            if not more:break
+            isolated|=more
+        return sorted(name for name,text in sources.items() if name.startswith("test_") and name not in isolated and (self.imports(text,"Cores") or self.imports(text,"LOYA_Note")))
+    def test_every_test_file_that_uses_the_app_loads_the_isolation(self):
+        sources={}
+        for name in os.listdir(os.path.join(ROOT,"tests")):
+            if not name.endswith(".py"):continue
+            with open(os.path.join(ROOT,"tests",name),encoding="utf-8") as handle:sources[name[:-3]]=handle.read()
+        self.assertGreater(len(sources),100)
+        self.assertEqual([],self.unprotected(sources))
+    def test_the_check_itself_finds_an_unprotected_file(self):
+        sources={"_isolate":"","_helper":"from _isolate import IsolatedData","test_direct":"import _isolate\nfrom Cores import common_db","test_helped":"from _helper import x\nfrom Cores.Services import notes_service","test_bare":"import os\nfrom Cores import common_db","test_lookalike":"import _isolated\nfrom Cores import common_db","test_other":"import os"}
+        self.assertEqual(["test_bare","test_lookalike"],self.unprotected(sources))
 class NoHardCodedDataFolderTests(unittest.TestCase):
     def test_services_ask_common_db_for_the_data_folder(self):
         found=[]
