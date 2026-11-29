@@ -170,6 +170,17 @@ check("nothing works in the form while LOYA is locked",/if\(closed\|\|locked\(\)
 check("note and viewer mark elements, Copy is filled",/LoyaCommandText\.paint\(/.test(notes)&&/notesPaintCards\(body\)/.test(notes)&&(notes.match(/notesCopyCommand\(/g)||[]).length>=4)
 check("scripts and styles are loaded, after the elements rule",main.indexOf("components/elements.js")>0&&main.indexOf("components/elements.js")<main.indexOf("components/command-editor.js")&&main.indexOf("components/command-editor.js")<main.indexOf("components/command-form.js")&&main.includes("css/command-form.css"))
 check("no second parser",!/\/\\\{\[\^\{\}/.test(formSource)&&!/notesPhIsCandidate/.test(notes)&&/LoyaElements\.parse\(t\)/.test(notes))
+const pre={childNodes:[{nodeType:3,textContent:"a {x} "},{nodeType:1,textContent:"{tmp}",classList:{contains:(name)=>name==="cmd-card-ignored"}},{nodeType:1,textContent:"{y}",classList:{contains:(name)=>name==="cmd-card-forced"}}]}
+eq("a block drawn by the server gives its marks back, so Copy and Edit know them",T.storedOf(pre),"a {x} {!tmp}{=y}")
+pre.loyaCommand="kept {!z}"
+eq("a block drawn here remembers its stored text",T.storedOf(pre),"kept {!z}")
+global.bridgeCall=()=>Promise.resolve({name:"DC",map:{x:"1.2.3.4",tmp:"WRONG"}})
+T.filled("a {x} {!tmp} {=y}").then((text)=>{
+eq("Copy: filled, ignored as {word}, no marks",text,"a 1.2.3.4 {tmp} {y}")
+global.bridgeCall=()=>Promise.reject(new Error("locked"))
+return T.filled("a {x} {!tmp}")
+}).then((text)=>{
+eq("Copy without a live target: as it is shown",text,"a {x} {tmp}")
 console.log("command_form: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
 }).catch((err)=>{console.log("  FAIL  "+(err&&err.stack||err));process.exit(1)})
