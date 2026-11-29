@@ -9,6 +9,7 @@ from Cores import note_targets as _note_targets
 from Cores import target_profiles as _profiles
 from Cores import doc_store as _doc_store
 from Cores import elements as _elements
+from Cores import command_text as _command_text
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_health_check.logs_dir();os.makedirs(d,exist_ok=True)
@@ -121,9 +122,9 @@ def _table_cols(cur,t):
     try:cur.execute(f"PRAGMA table_info({t})");return [r[1] for r in cur.fetchall()]
     except Exception:return []
 def _extract_keys_from_text(text):
-    return [k for k in _elements.keys(html.unescape(str(text or ""))) if _is_valid_key(k)]
+    return [k for k in _elements.keys(_command_text.decode(text)) if _is_valid_key(k)]
 def _older_keys_from_text(text):
-    return [span["key"] for span in _elements.older(html.unescape(str(text or ""))) if _is_valid_key(span["key"])]
+    return [span["key"] for span in _elements.older(_command_text.decode(text)) if _is_valid_key(span["key"])]
 def _used_keys_from_text(text):return _extract_keys_from_text(text)+_older_keys_from_text(text)
 def _extract_keys_from_db(dbp,tables=("Commands","CommandsNotes")):
     keys=[]
@@ -407,12 +408,23 @@ def _commands_for_key(dbp,key,include_unlinked=False):
 def _replace_placeholders(text,old_keys,new_key):
     if not text:return text
     out=str(text)
-    return _elements.rename(out,old_keys,new_key) if html.unescape(out)==out else _elements.rename_in_markup(out,old_keys,new_key)
+    plain=_command_text.decode(out)
+    if plain==out:return _elements.rename(out,old_keys,new_key)
+    if _is_rich_text(plain):return _elements.rename_in_markup(out,old_keys,new_key)
+    _plain,places=_command_text.decode_with_places(out)
+    renamed=[];last=0
+    for start,end,replacement in _elements.rename_edits(plain,old_keys,new_key):
+        renamed+=[out[last:places[start]],html.escape(replacement,quote=False)]
+        last=places[end]
+    return "".join(renamed)+out[last:]
+_RICH_TEXT_MARKS=("<span","<pre","<p","<div","<br","style=","-qt-")
+def _is_rich_text(text):
+    low=text.lower()
+    return any(mark in low for mark in _RICH_TEXT_MARKS)
 def _clean_cmd_text(text):
     if text is None:return ""
-    raw=html.unescape(str(text))
-    low=raw.lower()
-    if "<span" in low or "<pre" in low or "<p" in low or "<div" in low or "<br" in low or "style=" in low or "-qt-" in low:
+    raw=_command_text.decode(text)
+    if _is_rich_text(raw):
         raw=re.sub(r"<[^>]+>"," ",raw)
     raw=raw.replace("\xa0"," ")
     raw=re.sub(r"[ \t\r\f\v]+"," ",raw)

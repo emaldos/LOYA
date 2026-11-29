@@ -193,9 +193,10 @@ def _run_local(op,compiled,text,limit):
     return found
 # The helper process runs exactly this text, never anything built from user input: the pattern and the text arrive as JSON on stdin.
 _MATCHER_SOURCE=r'''
-import json,re,sys
+import faulthandler,json,re,sys
 def main():
     req=json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    faulthandler.dump_traceback_later(float(req["timeout"]),exit=True,file=sys.stderr)
     bits=0
     for ch in req.get("flags",""):bits|={"i":re.I,"m":re.M,"s":re.S,"x":re.X}.get(ch,0)
     rx=re.compile(req["pattern"],bits)
@@ -222,16 +223,19 @@ try:reply={"ok":True,"result":main()}
 except BaseException as exc:reply={"ok":False,"error":str(exc)[:300]}
 sys.stdout.buffer.write(json.dumps(reply).encode("ascii"))
 '''
+MATCHER_START_SECONDS=60.0
+MATCHER_TIMED_OUT=1
 def _matcher_argv():
     return [sys.executable,"-I","-S","-c",_MATCHER_SOURCE]
 def _run_isolated(op,pattern,flags,text,limit,timeout):
     if getattr(sys,"frozen",False) or not sys.executable:raise RuleError("This regex is too complex to run safely here.")
-    request=json.dumps({"op":op,"pattern":pattern,"flags":flags,"text":text,"limit":limit}).encode("ascii")
-    options={"input":request,"stdout":subprocess.PIPE,"stderr":subprocess.DEVNULL,"timeout":timeout}
+    request=json.dumps({"op":op,"pattern":pattern,"flags":flags,"text":text,"limit":limit,"timeout":timeout}).encode("ascii")
+    options={"input":request,"stdout":subprocess.PIPE,"stderr":subprocess.DEVNULL,"timeout":timeout+MATCHER_START_SECONDS}
     if os.name=="nt":options["creationflags"]=getattr(subprocess,"CREATE_NO_WINDOW",0)
     try:done=subprocess.run(_matcher_argv(),**options)   # run() kills the child when the timeout expires
     except subprocess.TimeoutExpired:raise RuleError("regex timed out") from None
     except OSError as exc:raise RuleError("The regex helper could not start: %s"%exc) from None
+    if done.returncode==MATCHER_TIMED_OUT and not done.stdout:raise RuleError("regex timed out")
     try:reply=json.loads(done.stdout.decode("ascii"))
     except ValueError:raise RuleError("The regex helper failed.") from None
     if not isinstance(reply,dict) or not reply.get("ok"):raise RuleError("Regex failed: %s"%(reply.get("error") if isinstance(reply,dict) else "no answer"))

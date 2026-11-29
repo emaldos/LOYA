@@ -6,7 +6,7 @@ from Cores.Bridge import api
 from Cores import target_profiles
 from Cores.Services import ai_sessions_service,notes_service,quick_space_service,search_service,security_service,targets_service,terminal_service
 from Cores.Theme import tokens
-from Cores.Update import health_check,update_helpers
+from Cores.Update import backup_restore,health_check,update_helpers
 ALLOWED={"Cores/common_db.py","Cores/Theme/tokens.py","Cores/Update/apply_update.py"}
 HARD_CODED=re.compile(r"_(?:abs|root)\(\s*[\"']Data[\"']")
 class DataIsolationTests(unittest.TestCase):
@@ -46,6 +46,16 @@ class LogAndUpdateTests(unittest.TestCase):
         session=os.path.realpath(SESSION_DIR)
         paths=[common_db.logs_dir(),health_check.logs_dir(),health_check.update_state_path(),health_check.version_info_path() if hasattr(health_check,"version_info_path") else update_helpers.version_info_path(),update_helpers.version_info_path(),update_helpers.legacy_version_info_path(),update_helpers.update_state_path(),update_helpers.update_log_path()]
         self.assertEqual([],[str(path) for path in paths if os.path.commonpath([session,os.path.realpath(path)])!=session])
+    def test_the_backup_logs_of_the_checkout_are_in_the_session_folder_and_other_installs_keep_theirs(self):
+        self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(backup_restore._logs_dir())))
+        self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(backup_restore._logs_dir(ROOT))))
+        other=tempfile.mkdtemp(prefix="loya_install_")
+        self.addCleanup(shutil.rmtree,other,ignore_errors=True)
+        self.assertEqual(os.path.realpath(os.path.join(other,"Logs")),os.path.realpath(backup_restore._logs_dir(other)))
+    def test_the_launcher_module_logs_in_the_session_folder(self):
+        import LOYA_Note
+        self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(LOYA_Note._abs("Logs"))))
+        self.assertEqual(os.path.realpath(os.path.join(ROOT,"Assets")),os.path.realpath(LOYA_Note._abs("Assets")))
     def test_no_service_names_the_logs_folder_itself(self):
         found=[]
         for name in os.listdir(os.path.join(ROOT,"Cores","Services")):

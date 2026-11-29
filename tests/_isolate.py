@@ -1,4 +1,4 @@
-import atexit,os,sys,tempfile,shutil,subprocess
+import atexit,importlib.util,os,sys,tempfile,shutil,subprocess
 from pathlib import Path
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:sys.path.insert(0,ROOT)
@@ -70,6 +70,27 @@ def isolate_process():
     for name in ("CurrentVersion.info","CurentVersion.info"):shutil.copyfile(update_helpers.update_dir().joinpath(name),os.path.join(update_folder,name))
     for name,target in (("version_info_path",Path(update_folder,"CurrentVersion.info")),("legacy_version_info_path",Path(update_folder,"CurentVersion.info")),("update_state_path",Path(update_folder,"state.json")),("update_log_path",Path(_session_folder("Logs"),"Update_log.log"))):
         setattr(update_helpers,name,_outside_the_app(getattr(update_helpers,name),target))
+    from Cores.Update import backup_restore
+    real_logs_dir=backup_restore._logs_dir
+    def logs_outside_the_app(root_dir=None):
+        root=backup_restore._root_dir(root_dir)
+        return Path(_session_folder("Logs")) if os.path.normcase(os.path.realpath(root))==os.path.normcase(os.path.realpath(ROOT)) else real_logs_dir(root_dir)
+    backup_restore._logs_dir=logs_outside_the_app
+    class LauncherLogs:
+        def find_spec(self,name,path=None,target=None):
+            if name!="LOYA_Note":return None
+            sys.meta_path.remove(self)
+            try:found=importlib.util.find_spec(name)
+            finally:sys.meta_path.insert(0,self)
+            if found is None or found.loader is None:return found
+            run=found.loader.exec_module
+            def exec_module(module):
+                run(module)
+                real=module._abs
+                module._abs=lambda *parts:_session_folder(*parts) if parts[:1]==("Logs",) else real(*parts)
+            found.loader.exec_module=exec_module
+            return found
+    sys.meta_path.insert(0,LauncherLogs())
     os.environ["HISTFILE"]=os.path.join(SESSION_DIR,"shell_history")
 isolate_process()
 class IsolatedData:

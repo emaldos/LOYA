@@ -1,5 +1,6 @@
 import html,html.parser,ipaddress,json,re
 from Cores import elements as _elements
+from Cores import command_text as _command_text
 from Cores.Services.ai_futures import contracts as _contracts
 from Cores.Services.ai_futures import models as _models
 from Cores.Services.ai_futures import profiles as _profiles
@@ -17,7 +18,7 @@ def file_pattern_path(profile_id,position,stem):return primary_file(profile_id,p
 def record_stem(record):return record.record_type.replace("_","-")+"-"+record.id.split(":",1)[1]
 def placeholders(text):
     found=[]
-    for name in _elements.names(html.unescape(str(text or ""))):
+    for name in _elements.names(_command_text.decode(text or "")):
         token="{"+name+"}"
         if token not in found:found.append(token)
     return found

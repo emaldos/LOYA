@@ -70,7 +70,7 @@ def mask_targets(targets):
         out.append(t)
     return out
 class _MaskedCtx:
-    def __init__(self,ctx):self.name=getattr(ctx,"name","");self.map=mask_values(getattr(ctx,"map",{}) or {})
+    def __init__(self,ctx):self.name=getattr(ctx,"name","");self.map=mask_values(getattr(ctx,"map",{}) or {});self.names=list(getattr(ctx,"names",()) or ())
 def masked_resolver():
     """Like the live-target placeholder resolver, but {Password}-style placeholders resolve to the mask. Use it for any
     text an AI reads; the real resolver is only for the command that is actually queued for the operator's approval."""
