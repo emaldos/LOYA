@@ -125,6 +125,7 @@ def _rich_kept(content,stored,images):
     from Cores.Services import reports_service as _reports
     return _ai_elements.keep_marks_in_report(_reports._sanitize(content,img_resolver=images),stored,_reports.sanitize_html)
 def section_plan(section_id,title,content):
+    if title is None and content is None:raise ValueError("Nothing to change: pass a title or content.")
     with _common_db.connection(_common_db.db_path(),timeout=5) as con:row=con.execute("SELECT title,content FROM ReportSections WHERE id=?",(int(section_id),)).fetchone()
     if row is None:raise ValueError("No such report section.")
     stored=row[1] or "";images=_Images();patch={};kept=[];changed=[]
@@ -133,6 +134,7 @@ def section_plan(section_id,title,content):
     shown=_approval.before_after(f"Title: {row[0]}\n\n{stored if content is not None else ''}",f"Title: {title if title is not None else row[0]}\n\n{patch.get('content','')}")
     return {"named":{"section":_store.label({"title":row[0]})},"final":(row[0],stored,patch),"shown":shown,"patch":patch,"images":images,"kept":kept,"changed":changed}
 def finding_plan(finding_id,fields):
+    if not isinstance(fields,dict) or not fields:raise ValueError("Nothing to change: pass at least one field.")
     from Cores.Services import reports_service as _reports
     stored=_reports.get_finding(finding_id)
     patch={name:value for name,value in fields.items() if name not in ("evidence","source")};images=_Images();kept=[];changed=[]

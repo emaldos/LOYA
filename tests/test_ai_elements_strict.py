@@ -44,14 +44,17 @@ class MatchTests(unittest.TestCase):
                 if new==shown:self.assertEqual((old,[]),(made,changed))
                 self.assertEqual([],[span for span in elements.parse(made) if span["kind"]!="element"],ascii((old,new,made)))
     def test_a_mark_is_kept_only_between_unchanged_text(self):
-        cases=(("jq '{!name}' f","jq '{name}' f | head","jq '{!name}' f | head"),("jq '{!name}' f","sudo jq '{name}' f","sudo jq '{!name}' f"),("jq '{!name}' f","useradd '{name}'","useradd '{name}'"),("echo {!x}","echo {x}y","echo {x}y"),("echo {!x}","echo {x} y","echo {x} y"),("{!x} a","b {x} a","b {x} a"),("a {!x} b","a {x}c b","a {x}c b"),("a {!x} {x} b","a {x} b","a {x} b"),("a {!x} b","a {X} b","a {X} b"),("a {!x} b c","a {x} b {x} c","a {!x} b {x} c"),("a {!!x} b","a {!x} b c","a {!!x} b c"))
+        cases=(("jq '{!name}' f","jq '{name}' f | head","jq '{!name}' f | head"),("jq '{!name}' f","sudo jq '{name}' f","sudo jq '{!name}' f"),("jq '{!name}' f","useradd '{name}'","useradd '{name}'"),("echo {!x}","echo {x}y","echo {x}y"),("echo {!x}","echo {x} y","echo {x} y"),("{!x} a","b {x} a","b {x} a"),("a {!x} b","a {x}c b","a {x}c b"),("a {!x} {x} b","a {x} b","a {x} b"),("a {!x} b","a {X} b","a {X} b"),("a {!x} b c","a {x} b {x} c","a {!x} b {x} c"),("a {!!x} b","a {!x} b c","a {!!x} b c"),("a {!x} b","a {x} b a {x} b","a {x} b a {x} b"))
         for old,new,stored in cases:
             with self.subTest(old=old,new=new):
                 made,kept,changed=ai_elements.keep_marks(old,new)
                 self.assertEqual(stored,made)
                 self.assertEqual((1,0) if stored!=new else (0,1),(len(kept),len(changed)))
+    def test_a_kept_mark_and_an_added_one_are_both_listed(self):
+        made,kept,changed=ai_elements.keep_marks("a {!x} b","a {x} b {!y} c")
+        self.assertEqual(("a {!x} b {!y} c",["x"],[("y","not in the old text","ignored")]),(made,[item["name"] for item in kept],[(item["name"],item["from"],item["to"]) for item in changed]))
     def test_over_the_limits_only_the_lists_are_compared(self):
-        for old,new in (("{!a} "+"x"*20001,"{a} "+"x"*20001+" y"),("b {!a} "+"{q} "*50,"b {a} "+"{q} "*50+"y")):
+        for old,new in (("{!a} "+"x"*20001,"{a} "+"x"*20001+" y"),("b {!a} "+"{q} "*50,"b {a} "+"{q} "*50+"y"),("b {!a} "+"{q} "*50,"b {a} y"),("b {!a} y","b {a} "+"{q} "*50)):
             made,kept,changed=ai_elements.keep_marks(old,new)
             self.assertEqual((new,[],[("a","ignored","not in the new text")]),(made,kept,[(item["name"],item["from"],item["to"]) for item in changed]))
             self.assertEqual(old,ai_elements.keep_marks(old,elements.plain(old))[0])
