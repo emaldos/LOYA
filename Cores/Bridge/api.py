@@ -580,16 +580,17 @@ class NotesAPI(BridgeModule):
         _targets_svc.auto_add_target_values()
         return {"id":nid,"action":action,"command_count":ncmd,"fold_rev":_notes_svc.note_fold_rev(final_html)}
     def append(self,note_id,content_html):
-        return _notes_svc.retry_note_change(lambda:self._append_once(note_id,content_html))
+        with _notes_svc._NOTE_APPEND_LOCK:return _notes_svc.retry_note_change(lambda:self._append_once(note_id,content_html))
     def _append_once(self,note_id,content_html):
         dbp=_notes_svc._db_path()
         note_id=_note_id(note_id)
-        note=_notes_svc.note_by_id(note_id,dbp)
+        if _common_db.is_locked():raise _common_db.DatabaseLocked(_common_db.LOCKED_MESSAGE)
+        expect=_notes_svc.note_row(dbp,note_id)
+        note=_notes_svc.note_by_id(note_id,dbp) if expect else None
         if not note:raise ValueError(f"note not found: {note_id}")
         addition=(content_html or "").strip()
         if not addition:raise ValueError("content is required.")
-        expect=_notes_svc.note_row(dbp,note_id)
-        if not expect or expect[3]!=note["content"]:raise _notes_svc.NoteChanged("The note was changed at the same time. Try again.")
+        if expect[3]!=note["content"]:raise _notes_svc.NoteChanged("The note was changed at the same time. Try again.")
         existing=_notes_svc.ensure_db_cards(_notes_svc.upgrade_legacy_content(note["content"],note["note_name"]),_notes_svc._load_note_commands(dbp,note_id=note["id"],note_name=note["note_name"]))
         # Same write-side sanitising as save(): notes_append is reachable from MCP agents. The whole result is cleaned so a tag left
         # open at the end of the addition cannot pick up attributes from what follows.

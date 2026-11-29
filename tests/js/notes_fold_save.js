@@ -15,7 +15,7 @@ const w={calls,timers,toasts,log,html:"<h1>A</h1>",keys:[],outline:[[1,"A"]],ope
 const body={id:"notesEditorBody"},viewer={id:"notesViewerBody"}
 const bridge=(name,args)=>new Promise((resolve,reject)=>{calls.push({name,args:JSON.parse(JSON.stringify(args||[])),resolve,reject})})
 const env=new Function("document","bridgeCall","showToast","setTimeout","clearTimeout","w","console",`
-let notesState={editId:3,editRun:1,foldRev:"r1",selectedId:7,selectedNote:{id:7,fold_rev:"v1"},dirty:false,saving:false,saveRun:null,draft:null,pendingAttachments:[]}
+let notesState={editId:3,editRun:1,editOrigName:"",draftsKept:[],foldRev:"r1",selectedId:7,selectedNote:{id:7,fold_rev:"v1"},dirty:false,saving:false,saveRun:null,draft:null,pendingAttachments:[]}
 let notesProState={foldSave:null,foldStuck:null}
 let notesHost={native:true}
 function notesEditorOpen(){return w.open}
@@ -35,7 +35,11 @@ notesProFoldKeys=()=>w.keys
 var notesProFoldKeys
 ${pro.includes("function notesProFoldOutline(")?"notesProFoldOutline=()=>w.outline":""}
 ${pro.includes("function notesProFoldSettled(")?"":"function notesProFoldSettled(){return notesProFoldFlush()}"}
-${part(notes,"function notesSaveNote(){","function notesEditorOpen(){")}
+function notesExtractAttachmentIds(){return []}
+function notesRenderGroups(){}
+function notesMoveAttachmentLinks(){}
+${part(notes,"function notesDiscardAttachments(","function notesResetEditor(")}
+${part(notes,"function notesSaveNote(){","function notesMoveAttachmentLinks(")}
 return {state:notesState,pro:notesProState,fold:notesProFoldSave,settled:notesProFoldSettled,save:notesSaveNote}
 `)({getElementById:(id)=>fields[id]},bridge,(m)=>toasts.push(m),(fn)=>{const t={fn,live:true};timers.push(t);return t},(t)=>{if(t)t.live=false},w,{error(){log.push("console")}})
 return Object.assign(w,env,{body,viewer,fold(keys,root){w.keys=keys;env.fold(root||body)},names:()=>calls.map((c)=>c.name),expire(){timers.filter((t)=>t.live).forEach((t)=>{t.live=false;t.fn()})},last:(name)=>calls.filter((c)=>c.name===name).pop()})
@@ -131,6 +135,8 @@ w.state.draft={note_id:3}
 w.fold(A);await turn()
 w.state.draft=null;w.open=false
 w.last("notes.draft_save").resolve(true);await turn()
+if(w.last("notes.draft_clear"))w.last("notes.draft_clear").resolve(true)
+await turn()
 check("a draft that arrives after the note was saved is cleared again",w.names().includes("notes.draft_clear")&&w.state.draft===null,w.names())
 console.log("notes_fold_save: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)

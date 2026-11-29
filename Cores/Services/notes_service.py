@@ -1,4 +1,4 @@
-import os,bisect,logging,hashlib,re,json,base64,html,csv,zipfile,shutil,uuid,difflib,io
+import os,bisect,threading,time,random,logging,hashlib,re,json,base64,html,csv,zipfile,shutil,uuid,difflib,io
 from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
@@ -2035,6 +2035,8 @@ def set_note_folds(dbp,note_id,folds,rev="",outline=None,exact=True):
     return {"changed":content!=stored,"skipped":skipped,"exact":placed,"same":bool(rev) and rev==note_fold_rev(stored),"rev":note_fold_rev(content)}
 def load_draft():
     d=_read_json(_draft_recovery_path())
+    kept=[item for item in d.get("kept") or [] if isinstance(item,dict)] if isinstance(d,dict) and isinstance(d.get("kept"),list) else []
+    if kept and not (_norm(d.get("name","")) or _norm(d.get("html","")) or d.get("cmd_cards")):d=dict(kept[0],kept=kept[1:])
     return d if isinstance(d,dict) and (_norm(d.get("name",""))or _norm(d.get("html",""))or d.get("cmd_cards")) else None
 def save_draft(payload):
     if not isinstance(payload,dict):return False
@@ -2053,9 +2055,12 @@ def _cmd_rows_key(rows):
     return [tuple(_norm(x) for x in r[:5])+((r[5] or "").rstrip(),) for r in rows]
 class NoteChanged(ValueError):
     pass
-_NOTE_RETRIES=8
+_NOTE_RETRIES=60
+_NOTE_APPEND_LOCK=threading.Lock()
+def _retry_pause(attempt):time.sleep(random.uniform(0.002,min(0.06,0.006*(attempt+1))))
 def note_row(dbp,note_id):
     with _common_db.connection(dbp,timeout=5) as con:
+        _ensure_schema(con)
         row=con.execute("SELECT note_name,group_name,tags,content FROM Notes WHERE id=?",(int(note_id),)).fetchone()
     return tuple(value or "" for value in row) if row else None
 def retry_note_change(work):
@@ -2063,6 +2068,7 @@ def retry_note_change(work):
         try:return work()
         except NoteChanged:
             if attempt==_NOTE_RETRIES-1:raise
+            _retry_pause(attempt)
 def _check_expected(old,expect):
     if expect is None:return
     if not old or any(value is not None and (old[index] or "")!=value for index,value in enumerate(expect)):raise NoteChanged("The note was changed at the same time. Try again.")
