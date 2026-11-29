@@ -302,12 +302,13 @@ document.getElementById("setEncToggle").checked=true
 })
 }
 }
-const SET_RUN_BEHAVIOUR_FIELDS={setSnipClickAction:"snippet_click_action",setCmdClickAction:"command_click_action",setSnipRunConfirm:"snippet_run_confirm",setCmdRunConfirm:"command_run_confirm",setRunDestination:"run_destination"}
+const SET_RUN_BEHAVIOUR_FIELDS={setCmdClickAction:"command_click_action",setCmdRunConfirm:"command_run_confirm",setRunDestination:"run_destination"}
 function setApplyRunBehaviour(s){
 Object.keys(SET_RUN_BEHAVIOUR_FIELDS).forEach((id)=>{
 const el=document.getElementById(id)
 if(el&&s[SET_RUN_BEHAVIOUR_FIELDS[id]])el.value=s[SET_RUN_BEHAVIOUR_FIELDS[id]]
 })
+document.getElementById("setCmdRunConfirm").value=cmdsStricterConfirm(s.command_run_confirm,s.snippet_run_confirm)
 document.getElementById("setTermPasteConfirm").checked=s.confirm_multiline_paste!==false
 const fullDefault=document.getElementById("setTermFullDefault")
 if(fullDefault)fullDefault.checked=!!s.full_terminal_default
@@ -315,6 +316,8 @@ if(fullDefault)fullDefault.checked=!!s.full_terminal_default
 function setDoSaveRunBehaviour(){
 const values={confirm_multiline_paste:document.getElementById("setTermPasteConfirm").checked,use_conpty:document.getElementById("setTermConpty").checked,full_terminal_default:!!(document.getElementById("setTermFullDefault")||{}).checked}
 Object.keys(SET_RUN_BEHAVIOUR_FIELDS).forEach((id)=>{values[SET_RUN_BEHAVIOUR_FIELDS[id]]=document.getElementById(id).value})
+values.snippet_click_action=values.command_click_action
+values.snippet_run_confirm=values.command_run_confirm
 bridgeCall("terminal.set_run_behaviour",[values]).then((s)=>{
 setApplyRunBehaviour(s)
 termApplyRunBehaviour(s)

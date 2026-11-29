@@ -22,7 +22,7 @@ Scripts are in `scripts/` (paths below are relative to this skill directory). Wo
 Wait for `console->stdout` in `app.log` before driving. **WebKit's console→stdout writes nothing on WebKitGTK 2.52**, so the harness installs an in-page collector (`window.onerror`, `unhandledrejection`, `console.error`/`warn`) about once a second and drains it to `app.log` as `[js-error] [window] ...` lines: `grep '\[js-error\]' app.log`. Errors thrown before the first drain after a load are missed; `console.log` is not captured. Python changes need stop + launch; CSS/JS changes only need `js.sh 'location.reload();1'`.
 
 Driving tips:
-- Navigate: `js.sh "document.querySelector('#bottomNav [data-page=settings]').click();1"` (pages: dashboard, notes, commands, targets, snippets, settings). Settings tabs: click the button whose text matches.
+- Navigate: `js.sh "document.querySelector('#bottomNav [data-page=settings]').click();1"` (pages: dashboard, notes, commands, targets, settings). Settings tabs: click the button whose text matches.
 - Real input for anything focus/keyboard/hover related: `xdotool mousemove/click/type/key` using `xdotool getwindowgeometry --shell <win>` offsets. The user may be using the same display - say so before moving their pointer.
 - ImageMagick 7: crops of `import` output keep a page offset - use `+repage` before `-crop`. Use `magick a b -compose difference -composite -colorspace gray -threshold 12% -format "%[fx:round(mean*w*h)]" info:` to count changed pixels (the `compare -metric AE` output is not a usable count here).
 - zsh does not word-split `$VAR`; loop over files explicitly.
