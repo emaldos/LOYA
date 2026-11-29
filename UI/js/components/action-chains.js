@@ -318,11 +318,17 @@ return {started:false,reason:"error"}
 })
 }
 function acConfirmAndStart(ctx,steps,target,stopAt){
+return bridgeCall("search.live_target").then((live)=>(live&&live.names)||[]).catch(()=>[]).then((names)=>acConfirmWithNames(ctx,steps,target,stopAt,names))
+}
+function acConfirmWithNames(ctx,steps,target,stopAt,names){
 const items=acBuildChainItems(steps,target.values,stopAt)
 const runnable=stopAt>=0?items.slice(0,stopAt):items
-const risky=runnable.filter((item,i)=>typeof termCommandRisks==="function"&&termCommandRisks(item.command,{noise_level:steps[i].noise_level,unresolved:LoyaElements.resolve(steps[i].command,acValueMap(target.values)).missing}).length).length
+const lookalikes=runnable.map((item,i)=>LoyaElements.lookalikes(steps[i].command,names))
+const risky=runnable.filter((item,i)=>typeof termCommandRisks==="function"&&termCommandRisks(item.command,{noise_level:steps[i].noise_level,unresolved:LoyaElements.resolve(steps[i].command,acValueMap(target.values)).missing,lookalikes:lookalikes[i]}).length).length
 const notes=[]
 if(risky)notes.push("<li>"+risky+" of "+runnable.length+" steps were flagged risky.</li>")
+const warning=LoyaElements.lookalikeText(Array.from(new Set(lookalikes.flat())))
+if(warning)notes.push("<li>"+acEscape(warning)+"</li>")
 if(stopAt>=0)notes.push("<li>Stops before step "+(stopAt+1)+" - steps "+(stopAt+1)+"-"+items.length+" will be skipped (missing target values).</li>")
 const preview=items.map((item,i)=>(stopAt>=0&&i>=stopAt?"-- ":"")+(i+1)+". "+item.command).join("\n")
 const body='<div class="term-run-destination">Target <b>'+acEscape(target.name)+"</b>. Steps run one at a time in the background, not in a terminal session.</div>"+(notes.length?'<ul class="term-risk-list">'+notes.join("")+"</ul>":"")+'<pre class="term-run-preview">'+acEscape(preview)+"</pre>"

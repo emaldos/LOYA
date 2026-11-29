@@ -5,12 +5,14 @@ const GIT_REFS=new Set(["upstream","u","push"])
 const CURL_VARIABLES=new Set("certs conn_id content_type errormsg exitcode filename_effective ftp_entry_path header_json http_code http_connect http_version json local_ip local_port method num_certs num_connects num_headers num_redirects num_retries onerror proxy_ssl_verify_result proxy_used redirect_url referer remote_ip remote_port response_code scheme size_download size_header size_request size_upload speed_download speed_upload ssl_verify_result stderr stdout time_appconnect time_connect time_namelookup time_posttransfer time_pretransfer time_queue time_redirect time_starttransfer time_total tls_earlydata url urlnum xfer_id".split(" "))
 const KINDS={"!":"ignored","=":"forced"}
 const REASON_LENGTH=40
+const LOOKALIKE=new Set(["space","git","curl","graphql","inside"])
 const REASONS={
 dollar:"A $ is right before it, so it belongs to the shell.",
 shell:"It is inside ${ }, which belongs to the shell.",
 double:"It is inside {{ }}, which belongs to a template.",
 not_name:"It is not a name: a name starts with a letter or _, has only letters, digits, _, spaces and /, and at most 64 characters.",
 space:"It has a space right inside the braces.",
+literal:"It is text: {!!name} is sent as {!name}, and {!=name} as {=name}.",
 comment:"It is a comment of a template such as {{!name}}.",
 git:"It is a git revision such as @{upstream}.",
 curl:"It is a variable of curl --write-out such as %{http_code}.",
@@ -28,7 +30,7 @@ while(first>0&&text[first-1]==="{")first--
 return (at-first)%2===1
 }
 function braces(text){
-const finder=new RegExp("\\{([!=])("+NAME+")\\}|[{}\"]","g")
+const finder=new RegExp("\\{(!*[!=])("+NAME+")\\}|[{}\"]","g")
 const found=[],doubles=[],marks=new Set()
 let match,last=-2
 while((match=finder.exec(text))){
@@ -87,7 +89,7 @@ let quotes=0,resume=0
 found.tokens.forEach((token)=>{
 const at=token.at
 if(at<resume)return
-if(token.mark){spans.push({start:at,end:token.end,key:token.key,kind:KINDS[token.mark]});return}
+if(token.mark){spans.push(token.mark.length>1?{start:at,end:token.end,key:token.mark.slice(1)+token.key,kind:"literal"}:{start:at,end:token.end,key:token.key,kind:KINDS[token.mark]});return}
 const character=text[at]
 if(character==='"'){quotes++;return}
 if(character==="}"){if(found.closes.has(at)&&outer.length)outer.pop();return}
@@ -102,15 +104,26 @@ else spans.push({start:at,end:resume,key:match[1],kind:"element"})
 })
 return {spans,plain,shells:found.shells,templates:found.templates}
 }
-function parse(value){
+function tokens(value){
 const text=asText(value)
 return text.includes("{")?scan(text).spans:[]
+}
+function parse(value){return tokens(value).filter((span)=>span.kind!=="literal")}
+function literal(value){
+const text=asText(value)
+let out="",last=0
+tokens(text).forEach((span)=>{
+if(span.kind==="element")return
+out+=text.slice(last,span.start+1)+"!"
+last=span.start+1
+})
+return out+text.slice(last)
 }
 function fill(value,lookup){
 const text=asText(value)
 let out="",last=0
-parse(text).forEach((span)=>{
-const filled=span.kind==="ignored"?undefined:lookup(span.key)
+tokens(text).forEach((span)=>{
+const filled=span.kind==="element"||span.kind==="forced"?lookup(span.key):undefined
 out+=text.slice(last,span.start)+(filled===undefined||filled===null?"{"+span.key+"}":String(filled))
 last=span.end
 })
@@ -143,6 +156,8 @@ const element=kindsAt(unmarked,[start])[0]==="element"
 if(span.kind==="ignored")return element?unmarked:put("=")
 return element?put("!"):unmarked
 }
+const marksOf=(inner)=>/^(?:!*[!=]|)/.exec(inner)[0]
+const bareName=(inner)=>trimSpaces(inner.slice(marksOf(inner).length))
 function bracePairs(text){
 const pairs=[],stack=[],finder=/[{}]/g
 let match
@@ -171,10 +186,10 @@ pairs.forEach((pair)=>{
 const kind=kinds.get(pair.start)
 if(low===high||!pair.leaf||pair.start<first||pair.end>last||kind==="element"||kind==="forced")return
 const inner=text.slice(pair.start+1,pair.end-1)
-const name=trimSpaces(inner[0]==="!"||inner[0]==="="?inner.slice(1):inner)
+const name=bareName(inner)
 if(!WHOLE_NAME.test(name))refused.push({start:pair.start,inner,reason:"Not a name: "+(inner.length>REASON_LENGTH?inner.slice(0,REASON_LENGTH)+"...":inner||"{}")})
 else if(pair.start>0&&text[pair.start-1]==="$")refused.push({start:pair.start,inner,reason:"After $ it belongs to the shell: "+name})
-else if(inner[0]==="!"&&kind!=="ignored"&&text.slice(Math.max(0,pair.start-2),pair.start)!=="${"&&isComment(text,pair.start,pair.end))refused.push({start:pair.start,inner,reason:"A comment of a template: "+name})
+else if(marksOf(inner)==="!"&&kind!=="ignored"&&text.slice(Math.max(0,pair.start-2),pair.start)!=="${"&&isComment(text,pair.start,pair.end))refused.push({start:pair.start,inner,reason:"A comment of a template: "+name})
 else chosen.push({start:pair.start,end:pair.end,name,mark:"",inner})
 })
 const build=()=>written(text,chosen.map((item)=>({start:item.start,end:item.end,replacement:"{"+item.mark+item.name+"}"})))
@@ -208,16 +223,18 @@ const kinds=new Map(found.spans.map((span)=>[span.start,span.kind]))
 const counts=new Map(),inShell=regionFinder(found.shells),inTemplate=regionFinder(found.templates)
 return bracePairs(text).map((pair)=>{
 const inner=text.slice(pair.start+1,pair.end-1)
-const key=pair.leaf?trimSpaces(inner[0]==="!"||inner[0]==="="?inner.slice(1):inner):""
-const kind=kinds.get(pair.start)||"plain"
+const key=pair.leaf?bareName(inner):""
+const token=kinds.get(pair.start)||"plain"
+const kind=token==="literal"?"plain":token
 const shell=inShell(pair.start),template=inTemplate(pair.start)
 let code=""
-if(kind==="plain"){
+if(token==="literal")code="literal"
+else if(kind==="plain"){
 if(pair.start>0&&text[pair.start-1]==="$")code="dollar"
 else if(shell)code="shell"
 else if(!pair.leaf)code="holds"
 else if(!WHOLE_NAME.test(key))code="not_name"
-else if(inner[0]==="!"&&isComment(text,pair.start,pair.end))code="comment"
+else if(marksOf(inner)==="!"&&isComment(text,pair.start,pair.end))code="comment"
 else if(found.plain.has(pair.start))code=found.plain.get(pair.start)
 else if(template)code="double"
 else code="space"
@@ -234,15 +251,25 @@ if(value!==undefined&&value!==null&&String(value)!=="")map.set(key.toLowerCase()
 })
 return map
 }
-function resolve(value,values){
+function lookalikes(value,known){
+const text=asText(value)
+const names=new Set(Array.from(known||[]).map((name)=>asText(name).trim().toLowerCase()))
+if(!names.size||!text.includes("{"))return []
+return Array.from(new Set(explain(text).filter((item)=>LOOKALIKE.has(item.code)&&names.has(item.key.toLowerCase())).map((item)=>text.slice(item.start,item.end))))
+}
+function lookalikeText(found){
+return found&&found.length?"Looks like an element but is sent as text: "+found.join(", ")+". Use Element in the command to fill it.":""
+}
+function resolve(value,values,known){
 const text=asText(value),map=valueMap(values),missing=[],open=[],words=[]
 let out="",last=0
-parse(text).forEach((span)=>{
+tokens(text).forEach((span)=>{
+const element=span.kind==="element"||span.kind==="forced"
 out+=text.slice(last,span.start)
 if(span.kind==="ignored"&&!words.includes(span.key))words.push(span.key)
-const found=span.kind==="ignored"?undefined:map.get(span.key.toLowerCase())
+const found=element?map.get(span.key.toLowerCase()):undefined
 if(found===undefined){
-if(span.kind!=="ignored"){
+if(element){
 open.push({start:out.length,end:out.length+span.key.length+2,key:span.key})
 if(!missing.includes(span.key))missing.push(span.key)
 }
@@ -250,10 +277,10 @@ out+="{"+span.key+"}"
 }else out+=found
 last=span.end
 })
-return {text:out+text.slice(last),missing,open,ignored:words.filter((word)=>!missing.includes(word))}
+return {text:out+text.slice(last),missing,open,ignored:words.filter((word)=>!missing.includes(word)),lookalikes:lookalikes(text,known)}
 }
 function keys(value){return parse(value).filter((span)=>span.kind!=="ignored").map((span)=>span.key)}
 function missing(value,lookup){return Array.from(new Set(keys(value))).filter((key)=>{const found=lookup(key);return found===undefined||found===null})}
-return {parse,fill,plain,toggle,force,explain,resolve,keys,missing,REASONS}
+return {parse,tokens,fill,plain,literal,toggle,force,explain,resolve,keys,missing,lookalikes,lookalikeText,REASONS}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=LoyaElements

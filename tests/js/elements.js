@@ -28,6 +28,25 @@ check("toggle switches "+item.text,span.kind==="ignored"?!!now&&now.kind!=="igno
 eq("toggle sends the same text without values "+item.text,E.plain(once),item.sent)
 })
 })
+CASES.literal.forEach((item)=>{
+eq("literal "+item.text,E.literal(item.text),item.escaped)
+eq("plain undoes literal "+item.text,E.plain(item.escaped),item.text)
+eq("literal: nothing in it is ignored or forced "+item.text,E.parse(item.escaped).filter((span)=>span.kind!=="element"),[])
+})
+CASES.lookalikes.forEach((item)=>{
+eq("looks like an element "+item.text,E.lookalikes(item.text,item.names),item.found)
+eq("resolve tells the same "+item.text,E.resolve(item.text,{},item.names).lookalikes,item.found)
+eq("without names nothing looks like one "+item.text,[E.lookalikes(item.text,[]),E.lookalikes(item.text),E.resolve(item.text,{}).lookalikes],[[],[],[]])
+})
+eq("the warning",[E.lookalikeText(["{ IPv4 }","{u}"]),E.lookalikeText([]),E.lookalikeText()],["Looks like an element but is sent as text: { IPv4 }, {u}. Use Element in the command to fill it.","",""])
+CASES.parse.forEach((item)=>{
+eq("plain undoes literal "+item.text,E.plain(E.literal(item.text)),item.text)
+eq("plain undoes literal twice "+item.text,E.plain(E.plain(E.literal(E.literal(item.text)))),item.text)
+const loose=E.tokens(item.text).filter((span)=>span.kind==="literal")
+check("a literal loses exactly one character "+item.text,loose.every((span)=>item.text.slice(span.start,span.end)==="{!"+span.key+"}"))
+eq("tokens without the literals are parse "+item.text,E.tokens(item.text).filter((span)=>span.kind!=="literal"),E.parse(item.text))
+})
+eq("resolve: a literal is not missing, not open, not ignored",E.resolve("{!!a} {!=b} {a}",{A:"{!!x}"}),{text:"{!a} {=b} {!!x}",missing:[],open:[],ignored:[],lookalikes:[]})
 CASES.toggle.forEach((item)=>eq("toggle "+item.text,E.toggle(item.text,item.start),item.toggled))
 CASES.force.forEach((item)=>{
 const got=E.force(item.text,item.start,item.end)
@@ -45,23 +64,23 @@ const after=E.explain(E.toggle(item.text,span.start)).find((brace)=>brace.start=
 check("the number of an occurrence survives a toggle "+item.text,before.number===after.number&&before.key===after.key)
 })
 })
-eq("resolve: text, what is missing and where it stands",E.resolve("{a} {!b} {B} {=c} {a}",{A:"1",c:""}),{text:"1 {b} {B} {c} 1",missing:["B","c"],open:[{start:6,end:9,key:"B"},{start:10,end:13,key:"c"}],ignored:["b"]})
+eq("resolve: text, what is missing and where it stands",E.resolve("{a} {!b} {B} {=c} {a}",{A:"1",c:""}),{text:"1 {b} {B} {c} 1",missing:["B","c"],open:[{start:6,end:9,key:"B"},{start:10,end:13,key:"c"}],ignored:["b"],lookalikes:[]})
 const HOSTILE_VALUES=["{x}","{!x}","{=x}","}","{","{{","}}","\"","$","{IPv4}"]
 CASES.parse.forEach((item)=>HOSTILE_VALUES.forEach((value)=>{
 let calls=0
 const filled=E.fill(item.text,()=>{calls++;return value})
-const parts=E.parse(item.text)
+const parts=E.tokens(item.text),filledIn=(span)=>span.kind==="element"||span.kind==="forced"
 let expected="",last=0
-parts.forEach((span)=>{expected+=item.text.slice(last,span.start)+(span.kind==="ignored"?"{"+span.key+"}":value);last=span.end})
+parts.forEach((span)=>{expected+=item.text.slice(last,span.start)+(filledIn(span)?value:"{"+span.key+"}");last=span.end})
 expected+=item.text.slice(last)
-check("a value is never read again: "+value+" in "+item.text,filled===expected&&calls===parts.filter((span)=>span.kind!=="ignored").length)
+check("a value is never read again: "+value+" in "+item.text,filled===expected&&calls===parts.filter(filledIn).length)
 }))
 check("an empty value is a value",E.fill("a{IPv4}b",()=>"")==="ab")
 check("zero is a value",E.fill("{Port}",()=>0)==="0")
 eq("missing: each key once, in order",E.missing("{b} {a} {b} {!c} {=d} {e}",(key)=>key==="e"?"":undefined),["b","a","d"])
 eq("no text",[E.parse(undefined),E.parse(null),E.fill(null,()=>"x"),E.plain(undefined),E.toggle(null,0),E.keys(""),E.force(null,0,5)],[[],[],"","","",[],{text:"",count:0,refused:[]}])
 eq("a number is text",E.plain(12),"12")
-const HOSTILE='const E=require(process.argv[1]);const n=1000000;["{","}","${","{{","}}","{!a","{=a","{a ","{\\"","{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{!a}}","{{!a}}","{a:          {b}}"," ".repeat(999)+"{{b}","{"+"a".repeat(64)].forEach((unit)=>{const text=unit.repeat(Math.floor(n/unit.length));E.parse(text);E.fill(text,()=>"x");E.plain(text);E.toggle(text,0);E.force(text,0,text.length);E.explain(text)});console.log("done")'
+const HOSTILE='const E=require(process.argv[1]);const n=1000000;["{","}","${","{{","}}","{!a","{=a","{a ","{\\"","{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{!a}}","{{!a}}","{!!a}","{!!!!!!!!","{!=a}","{a:          {b}}"," ".repeat(999)+"{{b}","{"+"a".repeat(64)].forEach((unit)=>{const text=unit.repeat(Math.floor(n/unit.length));E.parse(text);E.fill(text,()=>"x");E.plain(text);E.literal(text);E.lookalikes(text,["a"]);E.toggle(text,0);E.force(text,0,text.length);E.explain(text)});console.log("done")'
 const child=childProcess.spawnSync(process.execPath,["-e",HOSTILE,FILE],{encoding:"utf8",timeout:300000})
 check("hostile input of 1 MB finishes",child.stdout.trim()==="done",(child.stderr||String(child.error||"")).slice(0,200))
 ;[["main.html",read("UI","windows","main.html")],["mini.html",read("UI","windows","mini.html")]].forEach(([name,html])=>{
