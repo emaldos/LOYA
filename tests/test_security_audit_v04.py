@@ -2,6 +2,7 @@ import html,io,json,os,random,re,sqlite3,subprocess,sys,tempfile,time,unittest,z
 from unittest import mock
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData,ROOT
+from _child import run_child
 TOOLS=os.path.join(ROOT,"tools")
 if TOOLS not in sys.path:sys.path.insert(0,TOOLS)
 DATASET_TOOLS=os.path.join(TOOLS,"ai_futures")
@@ -46,7 +47,7 @@ class NoteSanitizerLinearTimeTests(unittest.TestCase):
         payloads={"unclosed tags":"<a "*400000,"quote pairs without a closing bracket":"<a "+'"x"'*400000,"quote pairs then a late bracket":"<a "+'"x"'*400000+"<b "+"'"*3+">","block openers":"<script>"*200000,"block openers without brackets":"<script"*200000,"mixed quotes":"<a '>'"*200000,"handlers":"<a "+'on=" '*200000+">","late closer":"<script"*100000+"</script>>"}
         for name,payload in payloads.items():self.assertLess(elapsed(notes.sanitize_note_html,payload),GENEROUS_SECONDS,name)
     def test_sa_150_twenty_quote_pairs_no_longer_hang(self):
-        self.assertLess(elapsed(notes.sanitize_note_html,"<a "+'"x"'*40),1)
+        self.assertEqual("<a "+'"x"'*40,run_child("from Cores.Services import notes_service as notes\nprint(notes.sanitize_note_html('<a '+'\"x\"'*40))"))
     def test_sa_150_results_are_unchanged(self):
         cases={"<img src=x' onerror=alert(1)//>":"<img src=x' >","<p>a</p><script>alert(1)</script><p>b</p>":"<p>a</p><p>b</p>","<SCRIPT>x</script >y":"y",'<img alt="a>b" onerror=alert(1) x=\'>':'<img alt="a>b"  x=\'>',"<a href=\"javascript:alert(1)\">x</a>":'<a href="#">x</a>',"<style><script>x</script>":"","<script <style>x</style>":"<script ","plain <b>text</b>":"plain <b>text</b>"}
         for payload,expected in cases.items():self.assertEqual(expected,notes.sanitize_note_html(payload),payload)
