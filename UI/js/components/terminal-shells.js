@@ -281,7 +281,7 @@ return tshRun(bridgeCall("wsl.apply_network",[values,true]).then((r)=>tshPollJob
 })
 on("tshLookup",()=>tshRun(bridgeCall("wsl.lookup_switches"),(names)=>names&&names.length?"Found: "+names.join(", "):"No external virtual switch exists."))
 on("tshVerify",()=>tshRun(bridgeCall("wsl.verify"),(v)=>v&&v.started?"Checked.":"Kali did not start."))
-on("tshFinish",()=>tshRun(bridgeCall("wsl.wizard_finish").then(tshAfterShellsChange),"Kali Linux on WSL is set up. It is in the terminal's + menu as Kali Linux (WSL)."))
+on("tshFinish",()=>tshRun(bridgeCall("wsl.wizard_finish").then(tshAfterShellsChange),"Kali Linux on WSL is set up. It is in the terminal's + menu as Kali Linux."))
 on("tshOpenKali",()=>{if(typeof termOpenShellSession!=="function")return;(typeof termReloadShells==="function"?termReloadShells():Promise.resolve()).then(()=>termOpenShellSession("wsl:kali-linux")).catch(tshError)})
 on("tshRestart",()=>tshConfirmPlan("restart",{},"Restart WSL",true).then((ok)=>ok&&tshRun(bridgeCall("wsl.restart"),(r)=>"WSL restarted."+tshClosedMsg(r))).catch(tshError))
 on("tshRollback",()=>appConfirm("Put the previous .wslconfig back and restart WSL?",{danger:true,okLabel:"Restore and restart",bodyHtml:tshNotesListHtml([tshNotes()[1]||""])}).then((ok)=>ok&&tshRun(bridgeCall("wsl.rollback"),(r)=>"Restored."+tshClosedMsg(r))))

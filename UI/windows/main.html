@@ -108,7 +108,9 @@
 <div class="terminal-panel-actions">
 <div class="terminal-panel-actions-left">
 <button type="button" class="terminal-head-btn" id="terminalElevateBtn" title="Run elevated"><i class="icon icon-elevate"></i></button>
-<button type="button" class="terminal-head-btn terminal-head-btn-text" id="terminalClearBtn" title="Clear output">Clear</button>
+<button type="button" class="terminal-head-btn terminal-head-btn-text" id="terminalClearBtn" title="Clear output" aria-label="Clear output"><i class="icon icon-eraser"></i><span class="terminal-clear-text">Clear</span></button>
+<button type="button" class="terminal-head-btn" id="terminalSessionsBtn" title="Saved and recently closed sessions" aria-label="Saved and recently closed sessions"><i class="icon icon-folder"></i></button>
+<button type="button" class="terminal-head-btn terminal-split-btn" id="terminalSplitBtn" title="Split layout" aria-label="Split layout"></button>
 </div>
 <div class="terminal-panel-actions-right">
 <button type="button" class="terminal-head-btn" id="terminalIocBtn" title="Extract indicators"><i class="icon icon-ioc"></i></button>
@@ -126,9 +128,7 @@
 </div>
 <div class="terminal-panel-tabs-row">
 <div class="terminal-tabs" id="terminalTabs"></div>
-<select id="terminalShellSelect" class="terminal-shell-select" data-drop-down="down"></select>
-<button type="button" class="terminal-head-btn" id="terminalSessionsBtn" title="Saved and recently closed sessions"><i class="icon icon-folder"></i></button>
-<button type="button" class="terminal-head-btn terminal-split-btn" id="terminalSplitBtn" title="Split layout"></button>
+<select id="terminalShellSelect" class="terminal-shell-select" data-drop-down="down" title="Shell for new sessions" aria-label="Shell for new sessions"></select>
 </div>
 </div>
 <div class="terminal-jobs-drawer hidden" id="terminalJobsDrawer">

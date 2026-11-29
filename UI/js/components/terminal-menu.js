@@ -86,6 +86,7 @@ const session=[
 {id:"full_terminal",label:"Full terminal mode",icon:"command-line",checkbox:true,checked:emu,disabled:!c.hasSession||!!c.emuLocked||c.canEmulate===false},
 {sep:true},
 single?{id:"split",label:"Split side by side",icon:"flow-split",disabled:!c.canSplit}:{id:"unsplit",label:"Single pane",icon:"flow-split"},
+...(single?[]:[{id:"close_side",label:"Close this side",icon:"flow-split",title:"Its session stays open in the session list"}]),
 {id:"split_pick",label:"Split layout...",icon:"table",disabled:!c.canSplit},
 {sep:true},
 {id:"send_session",label:"Send session to a note...",icon:"save",disabled:!c.hasOutput},
@@ -290,12 +291,13 @@ open_url:()=>bridgeCall("notes.open_url",[item.value]).catch((err)=>showToast(er
 cve:()=>Promise.resolve(cveOpenDetail(item.value)).catch(fail),
 search_loya:()=>termCtxSearchLoya(item.value),
 note:()=>termOpenNotePicker("Terminal selection - "+(tab&&tab.label?tab.label:"session")+" - "+new Date().toLocaleString(),item.value),
-new:()=>termNewTab().catch(fail),
+new:()=>termNewTab().catch(termNewTabFailed),
 new_pick:()=>termOpenNewSessionMenu(info.x,info.y),
-duplicate:()=>tab&&termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,{cwd:tab.cwd}).catch(fail),
+duplicate:()=>tab&&termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,{cwd:tab.cwd}).catch(termNewTabFailed),
 rename:()=>termCtxRename(tab,info.pane),
 split:()=>termSetLayout("cols2"),
 unsplit:()=>termSetLayout("single"),
+close_side:()=>termClosePane(termState.panes.indexOf(info.pane)),
 split_pick:()=>{const btn=document.getElementById("terminalSplitBtn");if(btn)termOpenSplitPicker(btn)},
 send_session:()=>termSendSessionToNote(),
 reopen:()=>termReopenClosed(),
@@ -381,7 +383,8 @@ if(it.checked!==undefined)b.setAttribute("aria-checked",it.checked?"true":"false
 if(it.submenu)b.setAttribute("aria-haspopup","menu")
 b.disabled=!!it.disabled
 if(it.disabled)b.setAttribute("aria-disabled","true")
-b.dataset.id=it.id
+b.dataset.id=it.id||""
+if(it.title)b.title=it.title
 const tail=it.submenu?'<i class="icon icon-caret-right term-ctx-caret"></i>':it.checked?'<i class="icon icon-check term-ctx-check"></i>':it.key?'<kbd class="term-ctx-key">'+termCtxEsc(it.key)+"</kbd>":""
 b.innerHTML=(it.icon?'<i class="icon icon-'+termCtxEsc(it.icon)+'"></i>':"")+'<span class="term-ctx-label">'+termCtxEsc(it.label)+"</span>"+tail
 el.appendChild(b)
@@ -449,6 +452,7 @@ if(!it||it.disabled)return
 if(it.submenu){termCtxOpenSub(menu,index,true);return}
 const info=termCtx.menus[0].info
 termCtxClose(false)
+if(typeof it.fn==="function"){it.fn();return}
 termCtxRun(it.id,it,info)
 }
 function termCtxKeydown(e){
@@ -478,7 +482,15 @@ termCtxClose(false)
 if(typeof closeContextMenu==="function")closeContextMenu()
 if(typeof termClosePopover==="function")termClosePopover()
 if(typeof termSuggestHide==="function")termSuggestHide()
-const items=termCtxBuildItems(termCtxContext(info))
+termCtxShow(termCtxBuildItems(termCtxContext(info)),x,y,info,fromKeyboard)
+}
+function termCtxOpenItems(items,x,y,fromKeyboard){
+termCtxClose(false)
+if(typeof closeContextMenu==="function")closeContextMenu()
+if(typeof termClosePopover==="function")termClosePopover()
+termCtxShow(items,x,y,{tab:termFindTab(termState.activeId)},fromKeyboard)
+}
+function termCtxShow(items,x,y,info,fromKeyboard){
 const menu=termCtxRenderMenu(items,0)
 menu.info=Object.assign({},info,{x,y})
 termCtx.menus=[menu]
