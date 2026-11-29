@@ -1,4 +1,5 @@
 import re
+from Cores.Services import ai_workspace_rules as _workspace_rules
 SKILL_MARKER="<!-- loya-element-rule -->"
 ELEMENT_MEANINGS=(
     ("IP address","IPv4",("ip","ipv4","ip4","ipaddr","ipaddress","ipv4address","targetip","targetipv4","tgtip","rhost","rhosts","rip","remoteip","remotehost","hostip","victimip","boxip","machineip","serverip")),
@@ -41,8 +42,7 @@ def element_rule_text():
 def element_rule_markdown():
     return "## Elements ({Name} placeholders)\n"+"\n".join("- "+line for line in ELEMENT_RULE_LINES)
 def expand_skill_text(text):
-    if SKILL_MARKER not in text:return text
-    return text.replace(SKILL_MARKER,element_rule_markdown())
+    return _workspace_rules.expand_markers(text.replace(SKILL_MARKER,element_rule_markdown()))
 def normalized_name(name):
     text=str(name or "").strip()
     if len(text)>=2 and text.startswith("{") and text.endswith("}"):text=text[1:-1]

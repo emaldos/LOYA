@@ -407,8 +407,8 @@ def register_permission(key,entity,action,tools,shell=False,delete=None,default=
     _ENTITY_ACTIONS.setdefault(entity,{})[action]=key
 for _key,_entity,_action,_tools,_shell in (
     ("notes_read","Notes","Read",["notes_list","notes_get","notes_command_block_html","notes_archived_list"],False),
-    ("notes_add","Notes","Add",["notes_create"],False),
-    ("notes_edit","Notes","Edit",["notes_update","notes_append","notes_archive","notes_unarchive"],False),
+    ("notes_add","Notes","Add",["notes_create","notes_index_create"],False),
+    ("notes_edit","Notes","Edit",["notes_update","notes_append","notes_index_add","notes_archive","notes_unarchive"],False),
     ("notes_delete","Notes","Delete",["notes_delete"],False),
     ("reports_read","Reports","Read",["reports_list","reports_get","findings_list","report_templates_list","findings_library_search","evidence_list","evidence_get","report_export","reports_archived_list"],False),
     ("reports_add","Reports","Add",["reports_create","report_section_add","findings_add"],False),
@@ -507,9 +507,9 @@ def assign_all_delete_permissions():
 def clear_all_delete_permissions():
     return set_permissions_bulk(list(_DELETE_PERMISSION_KEYS),False)
 ROLE_PRESETS=[
-    {"id":"read_only","label":"Read-only","description":"The AI can look at notes, commands, targets and the rest, but cannot change anything or touch the terminal."},
-    {"id":"assistant","label":"Assistant","description":"Reads freely. Every add or edit stops for your approval. No deletes, no shell - reading terminal output asks first."},
-    {"id":"full","label":"Full","description":"Reads, adds and edits without asking. Deletes and running or interrupting commands still ask every time."},
+    {"id":"read_only","label":"Read-only","description":"The AI can look at notes, commands, targets, reports, chains and the rest, but cannot change anything, read hidden secrets or the audit log, or touch the terminal."},
+    {"id":"assistant","label":"Assistant","description":"Reads freely. Every add or edit, the notes, index notes, links and archive included, stops for your approval. No deletes, no hidden secrets, no audit log, no shell - reading terminal output asks first."},
+    {"id":"full","label":"Full","description":"Reads, adds, edits and archives without asking. Deletes, hidden target secrets, the audit log and running or interrupting commands still ask every time."},
 ]
 def preset_levels(preset_id):
     out={}

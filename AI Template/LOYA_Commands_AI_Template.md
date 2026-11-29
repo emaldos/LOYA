@@ -5,6 +5,7 @@ Rewrite the user's command list into LOYA Commands Notes markdown.
 Return only the import content from section 2.
 Each command must be under a level 2 heading.
 Use Category, Sub Category, Tags, and Description metadata when available.
+When there are several commands on one subject, give them all the same Category and sort them with Sub Category.
 Put the command body inside one fenced code block.
 Do not add explanations outside the format.
 
