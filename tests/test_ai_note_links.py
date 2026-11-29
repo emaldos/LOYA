@@ -327,6 +327,169 @@ class SettleTests(LinkCase):
         try:made=call("notes_create",name="Kerberos",content="<p>x</p>")
         finally:ns._with_order=original
         self.assertNotIn("now_working_in",made.get("links",{}))
+MARKDOWN="# Title\n\n- one\n- two\n\n**bold**"
+MARKDOWN_HTML="<h1>Title</h1>\n<ul><li>one</li><li>two</li></ul>\n<p><b>bold</b></p>"
+class StoredAndNewTests(LinkCase):
+    def put(self,content):
+        self.count=getattr(self,"count",0)+1
+        return ns.save_note(ns._db_path(),None,f"Stored {self.count}","",content,None,"")[0]
+    def update(self,note_id,content,content_format="auto"):return call("notes_update",note_id=note_id,name=ns.note_by_id(note_id)["note_name"],content=content,content_format=content_format)
+    def shown(self,note_id):return call("notes_get",note_id=note_id)["content_html"]
+    STORED=("","hello world","- a\n- b","# raw heading\n\n- x","<p>hello</p>","<h2>A</h2>\n\n- loose line","a &lt;b&gt; &amp; c\n- d")
+    def test_markdown_replaces_any_stored_content(self):
+        for stored in self.STORED:
+            with self.subTest(stored=stored):
+                note_id=self.put(stored)
+                self.update(note_id,MARKDOWN)
+                self.assertEqual(MARKDOWN_HTML,self.stored(note_id))
+    def test_html_and_plain_text_replace_any_stored_content(self):
+        for stored in self.STORED:
+            for new in ("<p>new <b>x</b></p>","new plain text","two\nplain lines","<p>x</p>\n\n# not a heading"):
+                with self.subTest(stored=stored,new=new):
+                    note_id=self.put(stored)
+                    self.update(note_id,new)
+                    self.assertEqual(new,self.stored(note_id))
+    def test_unchanged_content_stays_byte_for_byte(self):
+        for stored in self.STORED[1:]+("- a\r\n- b\r\n","\n- a\n- b\n\n","1. x\n2. y\n> quote\n```\ncode\n```"):
+            for change in (lambda text:text,lambda text:text.strip(),lambda text:text.replace("\r\n","\n")+"\n",html.unescape if "&lt;" in stored else str):
+                with self.subTest(stored=stored):
+                    note_id=self.put(stored)
+                    self.update(note_id,change(self.shown(note_id)))
+                    self.assertEqual(stored,self.stored(note_id))
+    def test_stored_text_plus_markdown_converts_only_the_addition(self):
+        for stored in self.STORED[1:]:
+            with self.subTest(stored=stored):
+                note_id=self.put(stored)
+                self.update(note_id,self.shown(note_id)+"\n\n"+MARKDOWN)
+                self.assertEqual(stored+MARKDOWN_HTML,self.stored(note_id).replace("\n\n"+MARKDOWN_HTML,MARKDOWN_HTML))
+                note_id=self.put(stored)
+                self.update(note_id,MARKDOWN+"\n\n"+self.shown(note_id))
+                self.assertEqual(MARKDOWN_HTML+stored,self.stored(note_id))
+    def test_stored_text_plus_plain_text_or_html(self):
+        note_id=self.put("hello world");self.update(note_id,"hello world\nmore text")
+        self.assertEqual("hello world\nmore text",self.stored(note_id))
+        note_id=self.put("- a\n- b");self.update(note_id,"- a\n- b\n- c")
+        self.assertEqual("- a\n- b\n- c",self.stored(note_id))
+        note_id=self.put("- a\n- b");self.update(note_id,"- a\n- b\n- c\n\n## Next\n\n- d")
+        self.assertEqual("- a\n- b\n- c\n\n<h2>Next</h2>\n<ul><li>d</li></ul>",self.stored(note_id))
+        note_id=self.put("- a\n- b");self.update(note_id,"- a\n- b\n\n<p>html</p>")
+        self.assertEqual("- a\n- b\n\n<p>html</p>",self.stored(note_id))
+        note_id=self.put("<p>hello</p>");self.update(note_id,"<p>hello</p><p>more</p>")
+        self.assertEqual("<p>hello</p><p>more</p>",self.stored(note_id))
+    def test_a_stored_line_inside_new_markdown_is_not_taken_for_the_stored_note(self):
+        for stored,new in (("hello","# T\n\n```\nhello\n```"),("hello","# T\n\n```\ncode\n\nhello"),("two","- one\n- two"),("one","- one\n- two")):
+            with self.subTest(stored=stored,new=new):
+                note_id=self.put(stored)
+                self.update(note_id,new)
+                self.assertEqual(ns._markdown_to_html(new),self.stored(note_id))
+    def test_explicit_formats(self):
+        note_id=self.put("hello world");self.update(note_id,"- a","html")
+        self.assertEqual("- a",self.stored(note_id))
+        self.update(note_id,"- a","markdown")
+        self.assertEqual("<ul><li>a</li></ul>",self.stored(note_id))
+        self.update(note_id,"plain *x*","markdown")
+        self.assertEqual("<p>plain <i>x</i></p>",self.stored(note_id))
+    def test_markdown_never_swallows_command_blocks_and_links(self):
+        target=self.note("Target")
+        block=call("notes_command_block_html",command="nmap {IPv4}",cmd_note_title="t",category="c",sub_category="s")
+        note_id=call("notes_create",name="Page",content="<p>[[Target]]</p>"+block)["id"]
+        before=self.stored(note_id)
+        self.update(note_id,self.shown(note_id)+"\n\n"+MARKDOWN,"markdown")
+        self.assertEqual(before+MARKDOWN_HTML,self.stored(note_id))
+        shown=self.shown(note_id)
+        self.assertIn("nothing was saved",error_of("notes_update",note_id=note_id,name="Page",content=shown.replace("<h1>Title</h1>","# Other"),content_format="markdown"))
+        self.assertIn("nothing was saved",error_of("notes_create",name="Copy",content=shown,content_format="markdown"))
+        self.assertIn("nothing was saved",error_of("notes_append",note_id=note_id,content=shown,content_format="markdown"))
+        self.assertEqual([target],[found for found in self.opened(note_id)])
+        self.assertEqual(1,len(ns._load_note_commands(ns._db_path(),note_id=note_id)))
+        code=call("notes_create",name="Docs",content="# T\n\n`<a class=\"note-link\">`\n\n```\n<div class=\"cmd-card\">\n```",content_format="markdown")
+        self.assertEqual(1,self.stored(code["id"]).count("<h1>"))
+    def test_append_to_every_kind_of_note(self):
+        for stored in self.STORED:
+            for new,saved in ((MARKDOWN,MARKDOWN_HTML),("plain text","plain text"),("<p>x</p>","<p>x</p>"),("two\nlines","two\nlines")):
+                with self.subTest(stored=stored,new=new):
+                    note_id=self.put(stored)
+                    call("notes_append",note_id=note_id,content=new)
+                    joint="<br>" if stored and not stored.endswith(">") and not saved.startswith("<") else ""
+                    self.assertEqual(stored+joint+saved,self.stored(note_id))
+class CopiedLinkTests(LinkCase):
+    def setUp(self):
+        super().setUp()
+        self.first=self.note("First target","Grp")
+        self.index=call("notes_index_create",name="Idx",list_category="Grp",intro="hello")["id"]
+        self.second=self.note("Second target","Grp")
+    def get(self):return call("notes_get",note_id=self.index)
+    def links(self):return re.findall(r'<a [^>]*note-link[^>]*>.*?</a>',self.get()["content_html"])
+    def copy(self,link):
+        got=self.get()
+        call("notes_update",note_id=self.index,name="Idx",content=got["content_html"]+f"<p>See {link}</p>",group=got["group_name"])
+        return self.stored(self.index).rsplit("</div>",1)[1]
+    def test_a_link_copied_out_of_an_index_is_a_real_link(self):
+        for link,note_id in zip(self.links(),(self.first,self.second)):
+            with self.subTest(link=link):
+                tail=self.copy(link)
+                self.assertNotIn("data-note-id",tail)
+                self.assertIn(note_id,[data["note_id"] for data in self.tokens(tail)])
+    def test_a_copied_link_follows_rename_and_archive(self):
+        self.copy(self.links()[1])
+        self.assertIn("Idx",[row["note_name"] for row in api.NotesAPI().get(self.second)["linked"]])
+        ns.save_note(ns._db_path(),self.second,"Second renamed","Grp","<p>b</p>",None,"")
+        self.assertIn("Open note: Second renamed",self.get()["content_html"].rsplit("</div>",1)[1])
+        archive.archive("notes",[self.second],"manual")
+        shown=self.get()["content_html"]
+        self.assertNotIn("Second renamed",shown)
+        self.assertNotIn(f'data-note-id="{self.second}"',shown)
+        before=self.stored(self.index).rsplit("</div>",1)[1]
+        call("notes_update",note_id=self.index,name="Idx",content=shown,group="Grp")
+        self.assertEqual([data["note_id"] for data in self.tokens(before)],[data["note_id"] for data in self.tokens(self.stored(self.index).rsplit("</div>",1)[1])])
+    def test_append_turns_a_copied_link_into_a_real_one(self):
+        call("notes_append",note_id=self.index,content="<p>"+self.links()[1]+"</p>")
+        tail=self.stored(self.index).rsplit("</div>",1)[1]
+        self.assertNotIn("data-note-id",tail)
+        self.assertEqual([self.second],[data["note_id"] for data in self.tokens(tail)])
+    def test_a_raw_link_an_older_version_stored_is_healed(self):
+        raw=f'<p><a href="#" class="note-link" data-note-id="{self.second}" title="Open note: Second target">Second target</a></p>'
+        for archived in (False,True):
+            with self.subTest(archived=archived):
+                note_id=ns.save_note(ns._db_path(),None,f"Raw {archived}","",raw,None,"")[0]
+                if archived:archive.archive("notes",[self.second],"manual")
+                shown=call("notes_get",note_id=note_id)["content_html"]
+                call("notes_update",note_id=note_id,name=f"Raw {archived}",content=shown)
+                self.assertNotIn("data-note-id",self.stored(note_id))
+                self.assertEqual([self.second],self.linked_ids(note_id))
+    def test_operator_markup_that_is_no_real_link_stays(self):
+        content='<p><a href="#">Second target</a> <a href="/notes/1">x</a> <button data-note-id="1">Second target</button> <a href="https://example.com">[[Second target]]</a></p>'
+        note_id=ns.save_note(ns._db_path(),None,"Operator markup","",content,None,"")[0]
+        self.assertEqual("unchanged",call("notes_update",note_id=note_id,name="Operator markup",content=call("notes_get",note_id=note_id)["content_html"])["action"])
+        self.assertEqual(content,self.stored(note_id))
+    def test_a_note_archived_restored_or_deleted_between_get_and_update(self):
+        page=call("notes_create",name="Page",content="<p>[[Second target|see]]</p>")["id"]
+        before=self.stored(page)
+        steps=((lambda:None,lambda:archive.archive("notes",[self.second],"manual")),(lambda:archive.archive("notes",[self.second],"manual"),lambda:archive.unarchive("notes",[self.second])),(lambda:None,lambda:api.NotesAPI().delete(self.second)))
+        for number,(first,then) in enumerate(steps):
+            with self.subTest(step=number):
+                archive.unarchive("notes",[self.second]);first()
+                shown=call("notes_get",note_id=page)["content_html"]
+                then()
+                result=call("notes_update",note_id=page,name="Page",content=shown)
+                self.assertEqual([self.second],self.linked_ids(page),self.stored(page))
+                self.assertIn(">see</a>",self.stored(page))
+                self.assertNotIn("Second target",str(result.get("links",{})))
+        self.assertEqual(before,self.stored(page))
+    def test_links_that_look_the_same_keep_their_own_target(self):
+        twin=self.note("Twin");archive.archive("notes",[twin],"manual")
+        def link(data):return f'<a href="{ns._NOTE_LINK_ANCHOR}{ns._encode_note_link_data(data)}">Twin</a>'
+        content="<p>"+link({"note_id":9999,"note_name":"Twin gone"})+" "+link({"note_id":twin,"note_name":"Twin"})+" "+link({"note_id":8888,"note_name":"Twin lost"})+"</p>"
+        note_id=ns.save_note(ns._db_path(),None,"Twins","",content,None,"")[0]
+        call("notes_update",note_id=note_id,name="Twins",content=call("notes_get",note_id=note_id)["content_html"])
+        self.assertEqual(content,self.stored(note_id))
+        def labelled(data):return f'<a href="{ns._NOTE_LINK_ANCHOR}{ns._encode_note_link_data(data)}">Gone</a>'
+        content="<p>"+labelled({"note_id":9999,"note_name":"Gone"})+" "+labelled({"note_id":twin,"note_name":"Twin"})+"</p>"
+        note_id=ns.save_note(ns._db_path(),None,"Same look","",content,None,"")[0]
+        shown=call("notes_get",note_id=note_id)["content_html"]
+        self.assertEqual(1,len(set(re.findall(r"<span.*?</span>",shown))))
+        call("notes_update",note_id=note_id,name="Same look",content=shown)
+        self.assertEqual(content,self.stored(note_id))
 class ReportTests(LinkCase):
     def test_a_missing_note_is_reported_and_starts_to_work_when_it_is_made(self):
         index=call("notes_create",name="Index",content="<p>[[Kerberoasting]] and [[id:999]]</p>")

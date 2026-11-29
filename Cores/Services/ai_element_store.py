@@ -1,0 +1,95 @@
+import hashlib,os
+from datetime import datetime,timezone
+from Cores import common_db as _common_db
+from Cores import elements as _elements
+from Cores import settings_lock as _settings_lock
+from Cores.Services import commands_service as _commands
+from Cores.Services import notes_service as _notes
+SOURCES=("CommandsNotes","Commands")
+CHANGED_MAX=1000
+CHANGED_KEY="ai_changed_marks"
+NO_COMMAND="No such command. commands_list shows the id and the source of each one."
+def _source(value):
+    source=str(value or "").strip() or "CommandsNotes"
+    if source not in SOURCES:raise ValueError("source is CommandsNotes (a standalone command) or Commands (a command block in a note), as commands_list returns it.")
+    return source
+def live_command(command_id,source):
+    source=_source(source)
+    _path,rows=_commands._load_cmds()
+    row=next((row for row in rows if row["src"]==source and str(row["id"])==str(command_id).strip()),None)
+    if row is None:raise ValueError(NO_COMMAND)
+    return dict(row,command=_raw(source,row["id"]))
+def stored_command(command_id):
+    _path,rows=_commands._load_cmds(True)
+    row=next((row for row in rows if row["src"]=="CommandsNotes" and str(row["id"])==str(command_id).strip()),None)
+    return dict(row,command=_raw("CommandsNotes",row["id"])) if row else None
+def _raw(source,command_id):
+    with _common_db.connection(_commands._db_path(),timeout=5) as con:
+        row=con.execute(f"SELECT command FROM {source} WHERE id=?",(int(command_id),)).fetchone()
+    if row is None:raise ValueError(NO_COMMAND)
+    return row[0] or ""
+def raw_fields(command_id):
+    with _common_db.connection(_commands._db_path(),timeout=5) as con:
+        row=con.execute("SELECT note_name,category,sub_category,tags,description,command_type,noise_level FROM CommandsNotes WHERE id=?",(int(command_id),)).fetchone()
+    if row is None:raise ValueError(NO_COMMAND)
+    return dict(zip(("note_name","category","sub_category","tags","description","command_type","noise_level"),[value or "" for value in row]))
+def save_standalone(commands_api,command_id,after):
+    fields=raw_fields(command_id)
+    return commands_api.update(command_id,fields["note_name"] or "Unlinked",fields["category"] or "Uncategorized",fields["sub_category"] or "General",after,fields["tags"],fields["description"],fields["command_type"] or "other",fields["noise_level"] or "normal")
+def _live_linked(dbp,row):
+    item={"cmd_note_title":row["cmd_note_title"],"category":_empty(row["category"],"Uncategorized"),"sub_category":_empty(row["sub"],"General"),"description":row["description"],"tags":row["tags"],"command":row["command"],"id":row["id"]}
+    with _common_db.connection(dbp,timeout=5) as con:
+        stored=con.execute("SELECT cmd_note_title,category,sub_category,description,tags,command FROM Commands WHERE id=?",(int(row["id"]),)).fetchone()
+        hidden={int(found[0]) for found in con.execute("SELECT id FROM Commands WHERE archived_at IS NOT NULL AND archived_at<>''").fetchall()}
+        hidden_notes={int(found[0]) for found in con.execute("SELECT id FROM Notes WHERE archived_at IS NOT NULL AND archived_at<>''").fetchall()}
+    if stored:item.update(zip(("cmd_note_title","category","sub_category","description","tags","command"),[value or "" for value in stored]))
+    rows=[found for found in _commands._linked_command_rows(dbp,item) if int(found["id"]) not in hidden and found.get("note_id") not in hidden_notes]
+    return item,rows
+def _empty(value,default):return "" if value==default else value
+def save_block(row,after):
+    dbp=_commands._db_path()
+    old,linked=_live_linked(dbp,row)
+    if not linked:raise ValueError(NO_COMMAND)
+    new=dict(_commands._cmd_norm_data(old),command=after.rstrip())
+    now=datetime.now(timezone.utc).isoformat()
+    touched=[]
+    with _common_db.connection(dbp,timeout=5) as con:
+        _commands._ensure_schema(con)
+        con.commit();con.execute("BEGIN IMMEDIATE")
+        cur=con.cursor()
+        ids=[int(found["id"]) for found in linked]
+        marks=",".join("?" for _id in ids)
+        found_rows=cur.execute(f"SELECT id,note_id,note_name,cmd_note_title,category,sub_category,description,tags,command FROM Commands WHERE id IN ({marks})",ids).fetchall()
+        if len(found_rows)!=len(ids) or any(_commands._clean_cmd(found[8])!=_commands._clean_cmd(row["command"]) for found in found_rows):raise ValueError("The command changed meanwhile, so nothing was saved. Read it again.")
+        for found in found_rows:_commands._insert_cmd_history(cur,*found,"update",now)
+        cur.execute(f"UPDATE Commands SET command=?,updated_at=? WHERE id IN ({marks})",(new["command"],now,*ids))
+        for note_id in sorted({int(found[1]) for found in found_rows if found[1] is not None}):
+            note=cur.execute("SELECT note_name,content FROM Notes WHERE id=? AND (archived_at IS NULL OR archived_at='')",(note_id,)).fetchone()
+            if not note:continue
+            content=note[1] or ""
+            changed=_commands._rewrite_card_tokens(content,old,new)
+            if changed!=content:
+                cur.execute("UPDATE Notes SET content=?,updated_at=? WHERE id=?",(changed,now,note_id))
+                touched.append({"id":note_id,"name":note[0] or ""})
+    from Cores.Services import targets_service as _targets
+    _targets.auto_add_target_values()
+    return touched
+def note_of(row):
+    note=_notes.note_by_id(row["note_id"]) if row.get("note_id") is not None else None
+    return None if note and note.get("archived") else note
+def _fingerprint(command):return hashlib.sha256(_elements._text(command).strip().encode("utf-8","surrogatepass")).hexdigest()[:32]
+def _settings_path():return os.path.join(_common_db.data_dir(),"settings.json")
+def _listed(data):return [value for value in data.get(CHANGED_KEY) or [] if isinstance(value,str)] if isinstance(data,dict) and isinstance(data.get(CHANGED_KEY),list) else []
+def remember_changed(command):
+    mark=_fingerprint(command)
+    def put(data):data[CHANGED_KEY]=([value for value in _listed(data) if value!=mark]+[mark])[-CHANGED_MAX:]
+    try:_settings_lock.update_json(_settings_path(),put)
+    except Exception:pass
+def needs_review(command):
+    try:return _fingerprint(command) in _listed(_settings_lock.read_json(_settings_path(),{}))
+    except Exception:return True
+def forget_changed(command):
+    mark=_fingerprint(command)
+    def drop(data):data[CHANGED_KEY]=[value for value in _listed(data) if value!=mark]
+    try:_settings_lock.update_json(_settings_path(),drop)
+    except Exception:pass
