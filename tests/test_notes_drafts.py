@@ -1,7 +1,9 @@
-import os,sys,unittest
+import os,random,re,sys,unittest
+from unittest import mock
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
-from Cores import common_db
+from Cores import common_db,elements
+from Cores.Services import note_merge
 from Cores.Services import notes_service as ns
 from Cores.Bridge import api
 from Cores.Services import targets_service as ts
@@ -171,13 +173,49 @@ class NotesMergeTest(NotesDraftsCase):
             before=self._content()
             self.assertEqual(self._save(opened,FIRST+"<p>mine</p>"+(self._card(command=mine) if mine else ""))["action"],"newer",(theirs,mine))
             self.assertEqual(self._content(),before)
-    def test_an_element_that_was_renamed_is_renamed_in_mine_too(self):
+    def _asks_and_keeps(self,opened,mine):
+        before=self._content()
+        self.assertEqual(self._save(opened,mine)["action"],"newer")
+        self.assertEqual(self._content(),before)
+    def test_an_element_that_was_renamed_asks(self):
         opened=self._open(FIRST+"<p>use {IPv4} here</p>"+self._card())
         ts._rename_placeholders_db(ns._db_path(),["IPv4"],"Host")
         self.assertIn("{Host}",self._content())
-        self.assertEqual(self._save(opened,FIRST+"<p>use {IPv4} here and {IPv4} there</p>"+self._card())["action"],"update")
-        self.assertIn("use {Host} here and {Host} there",self._content())
-        self.assertEqual([card["command"] for card in ns.extract_editor_cmd_cards(self._content())],["nmap {Host} {x}"])
+        self._asks_and_keeps(opened,FIRST+"<p>use {IPv4} here and {IPv4} there</p>"+self._card())
+    def test_names_the_ai_replaced_are_never_replaced_in_what_the_operator_typed(self):
+        opened=self._open("<p>Host {IPv4}</p>"+self._card(command="nmap {IPv4}"))
+        self._store("<p>Host {DC_IP}</p>"+self._card(command="nmap {DC_IP}"))
+        typed="<p>Host {IPv4}</p>"+self._card(command="nmap {IPv4}")+self._card(cid="c2",cmd_note_title="Mine",command="rm -rf /srv/{IPv4}")
+        self._asks_and_keeps(opened,typed)
+        answer=self._save(opened,typed)
+        self.assertEqual(self.api.save(self.note_id,"N","G",typed,[],"t","",{"rev":answer["rev"]})["action"],"update")
+        self.assertEqual([card["command"] for card in ns.extract_editor_cmd_cards(self._content())],["nmap {IPv4}","rm -rf /srv/{IPv4}"])
+        versions=[ns._history_row(self.note_id,row["id"])[0] for row in ns.list_versions(self.note_id)]
+        self.assertTrue(any("{DC_IP}" in text for text in versions))
+    def test_a_name_that_became_one_that_was_there_asks(self):
+        opened=self._open("<p>{A1} and {B1}</p>")
+        self._store("<p>{B1} and {B1}</p>")
+        self._asks_and_keeps(opened,"<p>{A1} and {B1}</p><p>{A1} is different</p>")
+    def test_a_copy_the_operator_made_of_a_marked_block_asks(self):
+        opened=self._open(FIRST+self._card())
+        self._store(FIRST+self._card(command="nmap {IPv4} {!x}"))
+        self._asks_and_keeps(opened,FIRST+self._card()+self._card())
+    def test_text_that_looks_like_a_block_or_a_link_is_text(self):
+        marked=dict(self.CARD,command="nmap {IPv4} {!x}")
+        for kind,encode in (("cmdcard:",ns._encode_cmd_data),("cmd:edit:",ns._encode_cmd_data)):
+            old,new=kind+encode(self.CARD),kind+encode(marked)
+            opened=self._open("<p>"+old+"</p>"+self._card())
+            self._store("<p>"+new+"</p>"+self._card())
+            self._asks_and_keeps(opened,"<p>"+old+" mine</p>"+self._card())
+            opened=self._open(FIRST+self._card())
+            self._store(FIRST+self._card(command="nmap {IPv4} {!x}"))
+            self.assertEqual(self._save(opened,"<p>"+old+"</p>"+self._card())["action"],"update")
+            self.assertIn("<p>"+old+"</p>",self._content())
+        other=self.api.save(None,"Linked","G",FIRST,[],"")["id"]
+        token=lambda name:"notelink:"+ns._encode_note_link_data({"note_id":other,"note_name":name})
+        opened=self._open("<p>"+token("Linked")+"</p>")
+        self._store("<p>"+token("Other text")+"</p>")
+        self._asks_and_keeps(opened,"<p>mine</p>")
     def test_a_rename_together_with_another_change_asks(self):
         opened=self._open(FIRST+"<p>use {IPv4} here</p>")
         self._store(SECOND+"<p>use {Host} here</p>")
@@ -207,4 +245,77 @@ class NotesMergeTest(NotesDraftsCase):
         self._open(FIRST);self._store(SECOND)
         for base in ({},{"rev":"x"},{"rev":"x","name":"N","group":"G","tags":"t","content":None},{"rev":5}):
             self.assertEqual(self.api.save(self.note_id,"N","G",FIRST,[],"t","",base)["action"],"newer",base)
+class NotesMergePropertyTest(unittest.TestCase):
+    NAMES=("IPv4","DC_IP","A1","B1","x")
+    WORDS=("ping {%s}","host {%s} and {%s}","plain words","{!%s} text","&lt;b&gt; {%s}","cmdcard:abc","rm -rf /srv/{%s}")
+    COMMANDS=("nmap {%s}","rm -rf /srv/{%s}","echo {!%s} {%s}","curl {{%s}} {=%s}","awk '{print}'")
+    def _fill(self,pick):
+        text=pick.choice(self.WORDS)
+        return text%tuple(pick.choice(self.NAMES) for _ in range(text.count("%s")))
+    def _block(self,pick,cid):
+        command=pick.choice(self.COMMANDS)
+        return {"kind":"card","cid":cid,"title":pick.choice(("T","U")),"command":command%tuple(pick.choice(self.NAMES) for _ in range(command.count("%s")))}
+    def _part(self,pick,cid):return self._block(pick,cid) if pick.random()<0.4 else {"kind":"p" if pick.random()<0.8 else "h1","text":self._fill(pick),"folded":False}
+    def _html(self,parts):
+        out=[]
+        for part in parts:
+            if part["kind"]=="card":out.append("<p>"+ns._cmd_card_token_html({"cid":part["cid"],"cmd_note_title":part["title"],"category":"c","sub_category":"s","description":"","tags":"","command":part["command"]})+"</p>")
+            else:out.append("<"+part["kind"]+(' data-collapsed="1"' if part["folded"] and part["kind"]=="h1" else "")+">"+part["text"]+"</"+part["kind"]+">")
+        return "".join(out)
+    def _remark(self,pick,command):
+        spans=[span for span in elements.parse(command)]
+        return elements.toggle(command,pick.choice(spans)["start"]) if spans else command
+    def _changed(self,pick,parts,prefix,typing):
+        parts=[dict(part) for part in parts]
+        how=pick.choice(("rename","swap","marks","fold","text","add","remove","none","marks","command"))
+        if how in ("rename","swap"):
+            old,new=pick.sample(self.NAMES,2)
+            swap=lambda text:text.replace("{"+old+"}","{"+new+"}")
+            for part in parts:
+                key="command" if part["kind"]=="card" else "text"
+                part[key]=swap(part[key])
+        elif how in ("marks","command"):
+            for part in parts:
+                if part["kind"]=="card" and pick.random()<0.7:part["command"]=self._remark(pick,part["command"]) if how=="marks" else part["command"]+" -v"
+        elif how=="fold":
+            for part in parts:
+                if part["kind"]=="h1":part["folded"]=True
+        elif how=="text":
+            for part in parts[:1]:part["title" if part["kind"]=="card" else "text"]=self._fill(pick)
+        elif how=="remove" and parts:parts.pop(pick.randrange(len(parts)))
+        if how=="add" or typing and pick.random()<0.7:parts.insert(pick.randrange(len(parts)+1),self._part(pick,prefix+str(pick.randrange(9))))
+        return parts
+    def _read(self,content):
+        content=ns.apply_folds(content,[])
+        cards=[ns._decode_cmd_data(token) for token in re.findall(r'<img[^>]*src="cmdcard:([A-Za-z0-9_-]+)',content)]
+        return re.sub(r'(<a href="cmd:edit:|<img src="cmdcard:)[A-Za-z0-9_-]+',r"\1",content),cards
+    def test_a_merge_is_exactly_what_the_operator_sent(self):
+        pick=random.Random(20261130)
+        merged=0;marked=0
+        with mock.patch.object(ns,"_load_notes",return_value=[]):
+            for _round in range(6000):
+                base=[self._part(pick,"c"+str(index)) for index in range(pick.randrange(1,5))]
+                stored,mine=self._changed(pick,base,"s",False),self._changed(pick,base,"m",True)
+                base_html,stored_html,mine_html=self._html(base),self._html(stored),self._html(mine)
+                result=note_merge.merge({"name":"N","group":"G","tags":"t","content":base_html},("N","G","t",stored_html),("N","G","t",mine_html),None)
+                if result is None:continue
+                merged+=1
+                (text,cards),(sent_text,sent_cards)=self._read(result[3]),self._read(mine_html)
+                detail=(base_html,stored_html,mine_html,result[3])
+                self.assertEqual(result[:3],("N","G","t"))
+                self.assertEqual(text,sent_text,detail)
+                self.assertEqual(len(cards),len(sent_cards),detail)
+                untouched={part["cid"]:part["command"] for part in base if part["kind"]=="card"}
+                for card,sent in zip(cards,sent_cards):
+                    self.assertEqual({key:value for key,value in card.items() if key!="command"},{key:value for key,value in sent.items() if key!="command"},detail)
+                    if card["command"]==sent["command"]:continue
+                    marked+=1
+                    self.assertEqual(untouched.get(sent["cid"]),sent["command"],detail)
+                    self.assertEqual(elements.plain(card["command"]),elements.plain(sent["command"]),detail)
+                base_text,base_cards=self._read(base_html);stored_text,stored_cards=self._read(stored_html)
+                if stored_html!=mine_html:
+                    self.assertEqual(stored_text,base_text,detail)
+                    self.assertEqual([elements.plain(card["command"]) for card in stored_cards],[elements.plain(card["command"]) for card in base_cards],detail)
+        self.assertGreater(merged,500)
+        self.assertGreater(marked,50)
 if __name__=="__main__":unittest.main()
