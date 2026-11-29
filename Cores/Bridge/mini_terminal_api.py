@@ -14,18 +14,29 @@ def _enter_key(shell_id,platform):
     return "\r" if shell_id=="pwsh" else "\n"
 def _epilogues(job_key):
     return (
-        " &call echo __LOYA_JOB__"+job_key+"^|%^ERRORLEVEL%^|%^CD%__END__",
         ' ;$LoyaOk=$?;Write-Output "__LOYA_JOB__'+job_key+'|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__"',
         "printf '__LOYA_JOB__%s|%s|%s__END__\\n' '"+job_key+"' \"$?\" \"$PWD\"",
     )
-def line_matches_command(command,line,job_key):
-    text=line.rstrip("\r\n")
-    for epilogue in _epilogues(job_key):
-        if not text.endswith(epilogue):continue
-        text=text[:-len(epilogue)].rstrip()
-        if epilogue.startswith("printf") and text.endswith(";"):text=text[:-1]
-        break
-    return text.strip() in command
+_POSIX_DROPPED_RX=re.compile(r"\s*(?:;\s*)?(?:#[^\n]*)?\Z")
+def line_matches_command(command,line,job_key,shell_id):
+    newline="\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else "\r" if line.endswith("\r") else ""
+    text=line[:-len(newline)] if newline else ""
+    if shell_id=="cmd":return newline=="\r\n" and text in _terminal_svc.cmd_job_lines(command,job_key)
+    powershell,posix=_epilogues(job_key)
+    if shell_id in ("powershell","pwsh"):return bool(newline) and text==command+powershell
+    if newline!="\n":return False
+    if text==command or command.endswith("\n"+text):return True
+    if not text.endswith(posix):return False
+    core=text[:-len(posix)].rstrip()
+    core=core[:-1].rstrip() if core.endswith(";") else core
+    tail=command[len(core):] if command.startswith(core) else None
+    if tail is not None and _POSIX_DROPPED_RX.match(tail):return True
+    return any(_POSIX_DROPPED_RX.match(rest[len(core):]) for rest in _line_tails(command) if rest.startswith(core))
+def _line_tails(command):
+    start=command.find("\n")
+    while start>=0:
+        yield command[start+1:]
+        start=command.find("\n",start+1)
 class MiniTerminalAPI:
     def __init__(self,window_api):
         self._window_api=window_api
@@ -68,8 +79,8 @@ class MiniTerminalAPI:
         line=str(line or "")
         if not _JOB_KEY_RX.match(key):raise ValueError("Unknown job key.")
         if not command.strip() or len(command)>_COMMAND_MAX:raise ValueError("Nothing to run.")
-        if not line_matches_command(command,line,key):raise ValueError("The line does not match the command.")
         info=self._info(session_id)
+        if not line_matches_command(command,line,key,info["shell_id"]):raise ValueError("The line does not match the command.")
         if info["raw"]:raise ValueError(_FULL_SCREEN_MESSAGE)
         if not _terminal_svc.session_alive(session_id):raise ValueError("This session has ended.")
         _terminal_svc.start_job(key,session_id,command,source if source in _SOURCES else "terminal")

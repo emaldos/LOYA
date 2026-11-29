@@ -766,7 +766,31 @@ def peek_output(session_id):
 # is replayed on a `cols`-wide row so the result is what a terminal shows. LOYA's hidden job markers and their echo are removed.
 _PLAIN_SEQ_RE=re.compile(r"\x1b(?:\[([0-9;?:>=!]*)[ -/]*([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[PX^_].*?(?:\x1b\\|$)|[()*+#%].?|.?)",re.S)
 _JOB_RESULT_RE=re.compile(r"__LOYA_JOB__[0-9a-z]+\|-?\d+\|[^|\r\n]*__END__")
-_JOB_ECHO_RE=re.compile(r"\s*(?:;?printf '|&call echo |;\$LoyaOk=\$\?;Write-Output \")__LOYA_JOB__.*$")
+_JOB_ECHO_RE=re.compile(r"\s*(?:;?printf '|;\$LoyaOk=\$\?;Write-Output \")__LOYA_JOB__.*$")
+CMD_MARKER_KINDS=("code","loop","zero-level","zero-one","zero-strict","keep-strict","clear-level","clear-strict")
+def cmd_marker_text(kind):
+    def say(value):return "echo {K}^|"+value+"^|%~fm__END__"
+    def end(value):return "&echo {K}__DONE__&exit "+value+'"&set {K}='
+    head="set {K}=1&call set {K}=%^ERRORLEVEL%"
+    shell='&"%COMSPEC%" /q /d /s /c "'
+    if kind=="code":return head+shell+"for %m in (.)do "+say("%{K}%")+end("%{K}%")
+    if kind=="loop":return head+shell+"(if %{K}%==0 for %m in (.)do "+say("0")+")"+end("%{K}%")
+    success,failure=kind.split("-")
+    good={"zero":say("0"),"keep":say("%a"),"clear":"if %a==0 "+say("0")}[success]
+    bad={"level":"if %a==0 ("+say("1")+")else "+say("%a"),"one":say("1"),"strict":"if %a==0 "+say("1")}[failure]
+    return head+";%^{K}%"+shell+'for /f "tokens=1,2 delims=;" %a in ("%{K}%")do for %m in (.)do (if %b==1 ('+good+")else "+bad+")"+end("%a")
+_CMD_WRAP=r"(?:\r\n\x1b\[\d+;\d+H[^\r\n\x1b])?"
+def _cmd_literal(text):return "".join(re.escape(char)+_CMD_WRAP for char in text)
+_CMD_KEY=_cmd_literal("__LOYA_JOB__")+"(?:[0-9a-z]"+_CMD_WRAP+"){1,24}"
+_CMD_ECHO_RE=re.compile("(?:&"+_CMD_WRAP+"){0,2}(?:"+"|".join(_CMD_KEY.join(_cmd_literal(piece) for piece in text.split("{K}")) for text in map(cmd_marker_text,CMD_MARKER_KINDS))+")|(?:^|\x07|\x1b\\[[0-9;?]*[A-Za-z])"+_CMD_KEY+_cmd_literal("__DONE__")+"\r?\n?",re.M)
+def cmd_job_lines(command,job_key):
+    key="__LOYA_JOB__"+job_key
+    yield command
+    for kind in CMD_MARKER_KINDS:
+        marker=cmd_marker_text(kind).replace("{K}",key)
+        yield command+("&" if kind=="code" else "&&")+marker
+        if kind in ("zero-level","loop"):yield command+"\r\n"+marker
+        if kind in ("code","loop") and command.rstrip().endswith("&"):yield command+marker
 def _plain_line(line,cols):
     width=cols if cols and cols>=20 else 80
     rows=[[]];row=col=0;wrap=False;i=0
@@ -810,7 +834,7 @@ def peek_plain(session_id):
     return plain_terminal_text(session.peek(),getattr(session,"cols",0))
 def plain_terminal_text(text,cols=0):
     out=[]
-    for line in str(text or "").split("\n"):
+    for line in _CMD_ECHO_RE.sub("",str(text or "")).split("\n"):
         plain=_JOB_ECHO_RE.sub("",_JOB_RESULT_RE.sub("",_plain_line(line,cols))).rstrip()
         if plain or not _JOB_RESULT_RE.search(line):out.append(plain)
     return "\n".join(out)
