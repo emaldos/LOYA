@@ -18,6 +18,8 @@ check("a narrow-window rule exists for the title bar",/\.titlebar-search\{/.test
 check("narrow: search is in the flex row",/\.titlebar-search\{[^}]*position:static/.test(narrow)&&/\.titlebar-search\{[^}]*transform:none/.test(narrow))
 check("narrow: search can shrink to its icon",/\.titlebar-search\{[^}]*flex:0 \d+ /.test(narrow)&&/\.titlebar-search\{[^}]*min-width:36px/.test(narrow))
 check("narrow: the app name never wraps",/\.titlebar-title\{[^}]*white-space:nowrap/.test(narrow))
+const zoomed=media(1540)
+check("zoomed: the search leaves the centre before it reaches the bell",["130","140","150"].every((level)=>zoomed.includes('[data-zoom="'+level+'"]'))&&/\.titlebar-search\{[^}]*position:static[^}]*transform:none/.test(zoomed)&&/\.titlebar-title\{[^}]*white-space:nowrap/.test(zoomed))
 const tiny=media(640)
 check("very narrow: name and version are hidden so the window controls fit",/\.titlebar-title,\.titlebar-version-badge\{display:none\}/.test(tiny))
 console.log(passed+" passed, "+failed+" failed")
