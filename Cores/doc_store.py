@@ -39,6 +39,7 @@ DOC_PATTERNS = (
     "tag_colors.json",
     "external_agents/usage.json",
     "external_agents/sessions.json",
+    "ai_command_review.json",
 )
 _LOCK = threading.RLock()
 _TABLE_OK = set()

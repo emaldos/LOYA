@@ -4,7 +4,7 @@ from _isolate import IsolatedData,ROOT
 from Cores import common_db,crypto_store,db_driver,doc_store,recycle_bin,settings_lock,storage_migration
 from Cores.Bridge import api
 from Cores.Bridge.reports_io_api import ReportsIOAPI
-from Cores.Services import ai_element_store,ai_service,archive_service,cve_service,dashboard_service,evidence_service,ext_agents_service,flow_service,notes_service,quick_space_service,reports_service,search_service,settings_service,targets_service,terminal_service,work_export,work_import,wsl_kali_service
+from Cores.Services import ai_element_review,ai_service,archive_service,cve_service,dashboard_service,evidence_service,ext_agents_service,flow_service,notes_service,quick_space_service,reports_service,search_service,settings_service,targets_service,terminal_service,work_export,work_import,wsl_kali_service
 from Cores.Services import security_service as sec
 from Cores.Theme import tokens
 from Cores.Update import health_check,recovery,update_service
@@ -32,7 +32,7 @@ class Case(unittest.TestCase):
         for module in (notes_service,targets_service):module._SETTINGS_CACHE=None;module._SETTINGS_MTIME=None
         common_db._SEC_CACHE.update({"sig":None,"sec":{}})
         for name in ("_GOOD","_BAD"):getattr(settings_lock,name,{}).clear()
-        getattr(ai_element_store,"_unsaved",set()).clear()
+        ai_element_review._cleaned.clear()
     def put(self,content):
         with open(self.path,"wb") as handle:handle.write(content if isinstance(content,bytes) else json.dumps(content).encode("utf-8"))
     def raw(self):
@@ -286,8 +286,7 @@ QUIET={
     "mini.collapsed":lambda:mini().set_collapsed(True),
     "mini.on_top":lambda:mini().set_on_top(True),
     "ai.adopt":lambda:ai_service._adopt_plain_api_key("key"),
-    "elements.remember":lambda:ai_element_store.remember_changed("ls {a}"),
-    "elements.forget":lambda:ai_element_store.forget_changed("ls {a}"),
+    "elements.old_list":lambda:ai_element_review._forget_old_key(),
     "settings.clear_notice":lambda:settings_service.clear_backup_notice(),
     "terminal.enabled":lambda:terminal_service.set_enabled(True),
     "update.sync":lambda:update_service.sync_update_settings_from_state({"last_checked":"2026-01-01T00:00:00Z"}),
@@ -433,15 +432,36 @@ class FailClosedTests(Case):
         self.assertEqual("sandboxed",flow_service._global_isolation())
         self.assertTrue(ext_agents_service.redaction_enabled())
         self.assertTrue(evidence_service.redact_enabled())
-        self.assertTrue(ai_element_store.needs_review("ls {a}"))
-    def test_a_change_that_could_not_be_remembered_is_still_reviewed(self):
-        self.put(LOCKED);settings_lock.read_json(self.path,{})
+    def test_the_review_list_is_kept_and_asks_while_it_cannot_be_read(self):
+        with common_db.connection() as con:common_db.ensure_schema(con)
+        ai_element_review.remember([("c:1","ls {a}")])
+        row={"src":"CommandsNotes","id":1,"command":"ls {a}"};other={"src":"CommandsNotes","id":2,"command":"ls {b}"}
+        self.assertTrue(ai_element_review.needs_review(row));self.assertFalse(ai_element_review.needs_review(other))
+        settings=self.path;self.path=os.path.join(self.dir,ai_element_review.DOC);before=self.raw()
         patch,state=self.denied()
-        with patch:ai_element_store.remember_changed("ls {a}")
-        self.assertTrue(ai_element_store.needs_review("ls {a}"))
-        self.assertFalse(ai_element_store.needs_review("ls {b}"))
-        ai_element_store.forget_changed("ls {a}")
-        self.assertFalse(ai_element_store.needs_review("ls {a}"))
+        with patch:
+            self.assertTrue(ai_element_review.needs_review(other))
+            with self.assertRaises(ValueError):ai_element_review.remember([("c:2","ls {b}")])
+            ai_element_review.approved(["c:1"],"ls {a}")
+        self.assertEqual(before,self.raw())
+        for broken in (DAMAGED["cut off"],DAMAGED["empty"],DAMAGED["a list"]):
+            self.put(broken)
+            self.assertTrue(ai_element_review.needs_review(other))
+            with self.assertRaises(ValueError):ai_element_review.remember([("c:2","ls {b}")])
+            self.assertEqual(broken,self.raw())
+        self.path=settings
+    def test_the_review_list_works_while_the_settings_are_damaged(self):
+        self.put(DAMAGED["cut off"])
+        ai_element_review.remember([("c:1","ls {a}")])
+        self.assertTrue(ai_element_review.needs_review({"src":"CommandsNotes","id":1,"command":"ls {a}"}))
+        self.assertEqual(DAMAGED["cut off"],self.raw())
+    def test_the_old_review_list_goes_once_the_settings_can_be_read(self):
+        self.put({**LOCKED,"ai_changed_marks":["x"]})
+        patch,state=self.denied()
+        with patch:ai_element_review._forget_old_key()
+        self.assertIn("ai_changed_marks",self.data())
+        ai_element_review._forget_old_key()
+        self.assertEqual(LOCKED,self.data())
     def test_an_asset_of_the_report_defaults_is_not_purged(self):
         self.put(LOCKED)
         with common_db.connection() as con:
@@ -454,6 +474,13 @@ class FailClosedTests(Case):
             self.assertEqual(1,kept())
         self.assertEqual(1,reports_service.purge_orphan_assets(grace_seconds=0))
         self.assertEqual(0,kept())
+    def test_a_deleted_library_entry_does_not_come_back(self):
+        self.put(LOCKED)
+        entries=len(reports_service.library_list())
+        self.assertEqual(1,self.data()["reports"]["library_seed"])
+        with common_db.connection() as con:con.execute("DELETE FROM FindingLibrary WHERE id=(SELECT MIN(id) FROM FindingLibrary)")
+        self.forget();self.put(DAMAGED["cut off"])
+        self.assertEqual(entries-1,len(reports_service.library_list()))
     def test_an_export_without_readable_settings_is_refused(self):
         self.put(DAMAGED["cut off"])
         with self.assertRaises(REFUSED):work_export._read_settings()

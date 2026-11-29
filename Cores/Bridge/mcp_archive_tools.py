@@ -9,6 +9,19 @@ def _notify(kind):
     except Exception:
         pass
 def _listed(rows):return [{key:row[key] for key in ("id","src","title","detail","archived_at","archived_reason","last_used_at","profile_id") if key in row} for row in rows]
+def _commands_with_source(items,archived):
+    from Cores.Services import ai_element_store as _store
+    from Cores.Services import commands_service as _commands
+    out=[];rows=None
+    for item in _archive._items(items):
+        given=item.get("src") or item.get("source") if isinstance(item,dict) else ""
+        identifier=item.get("id") if isinstance(item,dict) else item
+        if not given and ":" in str(identifier):given,_,identifier=str(identifier).partition(":")
+        if not given:
+            if rows is None:rows=[row for row in _commands._load_cmds(True)[1] if bool(row.get("own_archived",row.get("archived")) if archived else row.get("archived"))==archived]
+            given=_store.pick(rows,identifier)["src"]
+        out.append({"id":identifier,"src":given})
+    return out
 def register(server,check):
     @server.tool(description="Archive notes by id. An archived note is never deleted: it leaves note lists, search, pickers, the dashboard and AI context, and notes_unarchive brings it back. Needs Notes > Edit.")
     def notes_archive(note_ids: list) -> dict:
@@ -22,14 +35,14 @@ def register(server,check):
     def notes_archived_list() -> list:
         check("notes_archived_list",{})
         return _listed(_archive.list_archived("notes"))
-    @server.tool(description='Archive commands. Each item is {"id": 12, "src": "CommandsNotes"} for a standalone command or {"id": 7, "src": "Commands"} for a command inside a note (src as commands_list returns it). Archived commands leave lists, Quick Run, search and AI context and are never deleted. Needs Commands > Edit.')
+    @server.tool(description='Archive commands. Each item is {"id": 12, "src": "CommandsNotes"} for a standalone command or {"id": 7, "src": "Commands"} for a command inside a note (src as commands_list returns it). src can be left out when only one command has that id. Archived commands leave lists, Quick Run, search and AI context and are never deleted. Needs Commands > Edit.')
     def commands_archive(commands: list) -> dict:
         check("commands_archive",{"commands":commands})
-        out=_archive.archive("commands",commands,"manual");_notify("commands");return out
+        out=_archive.archive("commands",_commands_with_source(commands,False),"manual");_notify("commands");return out
     @server.tool(description='Bring archived commands back, same items as commands_archive ({"id", "src"}). Needs Commands > Edit.')
     def commands_unarchive(commands: list) -> dict:
         check("commands_unarchive",{"commands":commands})
-        out=_archive.unarchive("commands",commands);_notify("commands");return out
+        out=_archive.unarchive("commands",_commands_with_source(commands,True));_notify("commands");return out
     @server.tool(description="List the archived commands with id, src, title, the first line of the command, and when they were archived and last used.")
     def commands_archived_list() -> list:
         check("commands_archived_list",{})

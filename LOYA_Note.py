@@ -270,6 +270,12 @@ def _scheduler_tick():
     _scheduled_report_reminders()
     _maybe_check_updates()
     _maybe_stage_update()
+    _repair_search_index()
+def _repair_search_index():
+    try:
+        from Cores.Services import semantic_search_service as _semantic
+        if _semantic.repair_once():_log("[+]","Search index of the commands rebuilt")
+    except Exception as e:_log("[-]",f"Search index not rebuilt ({e})")
 def _scheduler_loop(first_delay=5):
     if _SCHED_STOP.wait(first_delay):return
     while True:

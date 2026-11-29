@@ -1,4 +1,4 @@
-import os,json,shutil,threading,time,uuid,contextvars,urllib.request,urllib.error
+import os,json,shutil,threading,time,uuid,contextvars,unicodedata,urllib.request,urllib.error
 from Cores import common_db
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
 from Cores import settings_lock as _settings_file
@@ -607,11 +607,23 @@ _APPROVAL_KEEP=50
 _approvals={}
 _approvals_lock=threading.Lock()
 def _public_approval(rec):
-    return {k:rec[k] for k in ("id","tool","key","entity","action","summary","commands","state","created","expires","client","reason") if k in rec}
+    return {k:rec[k] for k in ("id","tool","key","entity","action","summary","commands","labels","state","created","expires","client","reason") if k in rec}
 APPROVAL_COMMAND_MAX=20000
 APPROVAL_COMMAND_COUNT=200
 _APPROVAL_COMMAND_KEYS=("command","commands","steps","actions")
 _APPROVAL_COMMANDS=contextvars.ContextVar("loya_ai_approval_commands",default=())
+_APPROVAL_LABELS=contextvars.ContextVar("loya_ai_approval_labels",default=())
+APPROVAL_SHOWN_MAX=1_000_000
+RUN_TOOLS=frozenset(("terminal_run","quickrun_run","chains_run","chain_run"))
+_HIDDEN_CATEGORIES=("Cc","Cf","Zl","Zp","Co","Cs")
+def visible(text,keep="\n\t"):
+    text=str(text or "")
+    if text.isascii() and text.isprintable():return text
+    return "".join(char if char in keep or unicodedata.category(char) not in _HIDDEN_CATEGORIES else f"\\u{ord(char):04x}" for char in text)
+def shown_texts(shown):
+    out=[(visible(label,""),visible(text)) for label,text in shown]
+    if sum(len(text) for _label,text in out)>APPROVAL_SHOWN_MAX:raise ValueError(f"This change is longer than {APPROVAL_SHOWN_MAX} characters, so it cannot be shown whole for an approval. Nothing was changed. Make smaller changes, or ask the operator to make this one.")
+    return out
 def approval_commands(args):
     if not isinstance(args,dict):return []
     found=[]
@@ -637,7 +649,7 @@ def request_approval(tool_name,summary="",timeout=None,reason=None,labels=None,c
         reason=_term.redact_secrets(reason)[0]
     except Exception:pass
     call_id=_CALL.get()
-    rec={"id":"apr"+uuid.uuid4().hex[:12],"tool":tool_name,"key":key,"entity":entity,"action":action,"summary":summary,"state":"pending","created":now,"expires":now+timeout,"client":client_label(client),"reason":reason or "","commands":list(_APPROVAL_COMMANDS.get() if commands is None else commands),"_client_id":(client or {}).get("id"),"_client":dict(client) if isinstance(client,dict) else None,"_call_id":call_id,"_event":threading.Event()}
+    rec={"id":"apr"+uuid.uuid4().hex[:12],"tool":tool_name,"key":key,"entity":entity,"action":action,"summary":summary,"state":"pending","created":now,"expires":now+timeout,"client":client_label(client),"reason":visible(reason or "",""),"commands":[visible(command) for command in (_APPROVAL_COMMANDS.get() if commands is None else commands)],"labels":list(_APPROVAL_LABELS.get()) if commands is None else [],"_client_id":(client or {}).get("id"),"_client":dict(client) if isinstance(client,dict) else None,"_call_id":call_id,"_event":threading.Event()}
     with _approvals_lock:
         if call_id is not None and call_id in _cancelled_calls:return "denied"
         done=[k for k,v in _approvals.items() if v["state"]!="pending"]
@@ -707,7 +719,7 @@ def summarize_args(args):
         if k.startswith("_") or not isinstance(v,_SUMMARY_TYPES) or v in ("",None) or v==[] or v=={}:continue
         if isinstance(v,(dict,list)):v=_mask_secret_keys(v)
         text=v if isinstance(v,str) else json.dumps(v,ensure_ascii=False,default=str)
-        text=mask(" ".join(str(text).split()))
+        text=visible(mask(" ".join(str(text).split())),"")
         parts.append(f"{k}={text[:120]+('…' if len(text)>120 else '')}")
     out="; ".join(parts)[:400]
     try:
@@ -734,7 +746,15 @@ def activity(limit=50):
     except Exception:limit=50
     return [r for r in rows if r.get("event")=="ai_tool"][:limit]
 class AIPermissionError(PermissionError):pass
-def authorize(tool_name,args=None,defer_ask=False,force_ask=False):
+def ensure_still_allowed(tool_name,summary=""):
+    if common_db.db_locked():
+        log_activity(tool_name,"refused - locked after the approval",summary,False)
+        raise AIPermissionError("LOYA NG was locked while it waited for the answer, so nothing was done.")
+    if tool_decision(tool_name)=="deny":
+        log_activity(tool_name,"denied by AI Roles after the approval",summary,False)
+        entity,action=PERMISSION_LABELS.get(permission_key(tool_name),("",tool_name))
+        raise AIPermissionError(f"AI permission {entity} > {action} was set to Deny meanwhile, so nothing was done.")
+def authorize(tool_name,args=None,defer_ask=False,force_ask=False,shown=()):
     """The single server-side gate every AI tool goes through. Raises AIPermissionError when the call may not run.
     Returns 'allow', or 'ask' when defer_ask is set and the caller hands the approval to its own queue (terminal_run)."""
     summary=summarize_args(args)
@@ -748,12 +768,17 @@ def authorize(tool_name,args=None,defer_ask=False,force_ask=False):
         log_activity(tool_name,"denied by AI Roles",summary,False)
         raise AIPermissionError(f"AI permission {entity} > {action} is set to Deny. The operator can change it in Settings > AI > Roles.")
     if lvl=="ask" and not defer_ask:
-        commands_token=_APPROVAL_COMMANDS.set(approval_commands(args))
+        texts=shown_texts(shown) if shown else [("" if tool_name in RUN_TOOLS else "Command",text) for text in approval_commands(args)]
+        commands_token=_APPROVAL_COMMANDS.set([text for _label,text in texts])
+        labels_token=_APPROVAL_LABELS.set([label for label,_text in texts])
         try:outcome=request_approval(tool_name,summary)
-        finally:_APPROVAL_COMMANDS.reset(commands_token)
+        finally:
+            _APPROVAL_LABELS.reset(labels_token)
+            _APPROVAL_COMMANDS.reset(commands_token)
         if outcome not in ("approved","approved_session"):
             log_activity(tool_name,"declined by the operator" if outcome=="denied" else "approval timed out",summary,False)
             raise AIPermissionError(f"The operator did not approve {entity} > {action} ('{tool_name}')." if outcome=="denied" else f"No one approved {entity} > {action} ('{tool_name}') in time.")
+        ensure_still_allowed(tool_name,summary)
         log_activity(tool_name,"approved for this session" if outcome=="approved_session" else "approved once",summary,True)
         return "allow"
     log_activity(tool_name,"allowed" if lvl=="allow" else "sent to the terminal approval queue",summary,True)

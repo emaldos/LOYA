@@ -403,6 +403,10 @@ def update_html(content,content_format,shown):
     if chosen=="auto" and not _ANY_TAG_RX.search(base) and html.unescape(body)==html.unescape(base):return view
     tagged=bool(_ANY_TAG_RX.search(base))
     if chosen!="auto" and not tagged:return note_html(content,chosen)
+    place=body.find(base)
+    if place>0 and place+len(base)<len(body) and body.count(base)==1:
+        top=body[:place];end=body[place+len(base):]
+        if (base.startswith("<") or re.search(r"\n[ \t]*\n$",top)) and top.count("```")%2==0 and (end.startswith("\n") if tagged and base.endswith(">") else re.match(r"[ \t]*\n[ \t]*\n",end)):return note_html(top,chosen)+view.strip()+_addition_html(end,base,chosen)
     if body.startswith(base):
         addition=body[len(base):]
         if base.endswith(">") or addition.startswith("\n"):return view.rstrip()+_addition_html(addition,base,chosen)
