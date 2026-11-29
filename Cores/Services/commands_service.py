@@ -539,7 +539,8 @@ def target_element_rows(dbp=None,prefix="",limit=0):
     for t in (tg if isinstance(tg,list) else []):
         if isinstance(t,dict) and isinstance(t.get("values"),dict):
             for k in t["values"].keys():add(k,0,False,"targets")
-    for v in usage.values():add((v or {}).get("key",""),0,False,"commands")
+    for v in usage.values():
+        if not v["older"]:add(v["key"],0,False,"commands")
     base=sorted(rows.values(),key=lambda r:(-int(r.get("usage",0) or 0),r.get("key","").lower()))
     pre=_norm_tag(prefix).strip("{}").lower()
     if pre:base=[r for r in base if r.get("key","").lower().startswith(pre)]

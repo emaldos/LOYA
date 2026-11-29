@@ -1,5 +1,6 @@
 import logging
 from mcp.server.mcpserver import MCPServer
+from Cores import elements as _elements
 from Cores.Bridge import api as _api
 from Cores.Services import templates_service as _templates_svc
 from Cores.Services import ai_service as _ai_svc
@@ -19,9 +20,6 @@ def _check(name,args=None,defer_ask=False,force_ask=False):
 def _live_resolver():
     from Cores.Services import search_service as _search_svc
     return _search_svc.CommandReplacer(_search_svc.LiveTargetContext())
-def _missing_placeholders(text):
-    import re
-    return sorted(set(re.findall(r"\{([A-Za-z_][A-Za-z0-9_ ]*)\}",text or "")))
 def _element_keys():return _element_rules.current_element_names()
 def _with_elements(result,commands,keys_before):
     if not isinstance(result,dict):return result
@@ -166,7 +164,8 @@ def build_server():
         return [{"session_id":sid,"shell":sess.shell_id,"alive":sess.alive(),"backend":sess.backend} for sid,sess in list(_terminal_svc._sessions.items())]
     @server.tool(description="Request that a shell command be run. This does NOT run it directly. Unless the operator has turned on automatic approval it returns state 'pending' and a request_id, and a human must approve it in the app first. Poll terminal_run_status with that request_id to find out what happened. Explain in reason why the command is needed - the operator sees it when deciding.")
     def terminal_run(command: str,reason: str="",shell: str="") -> dict:
-        level=_check("terminal_run",locals(),defer_ask=True)
+        command=_elements.plain(command)
+        level=_check("terminal_run",{"command":command,"reason":reason,"shell":shell},defer_ask=True)
         return _terminal_svc.request_ai_command(command,shell,reason,"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
     @server.tool(description="Check a request made with terminal_run. Returns its state - pending, denied, running or finished - plus the exit code and captured output once it has finished.")
     def terminal_run_status(request_id: str) -> dict:
@@ -197,7 +196,7 @@ def build_server():
             title=str(r.get("title") or r.get("cmd_note_title") or "")
             if q and q not in (title+" "+str(r.get("category",""))+" "+cmd).lower():continue
             resolved=rep.apply(cmd)
-            out.append({"id":r.get("id"),"source":r.get("src") or r.get("db") or "","title":title,"category":r.get("category",""),"command":cmd,"resolved":resolved,"missing":_missing_placeholders(resolved)})
+            out.append({"id":r.get("id"),"source":r.get("src") or r.get("db") or "","title":title,"category":r.get("category",""),"command":cmd,"resolved":resolved,"missing":rep.missing(cmd)})
             if len(out)>=100:break
         return out
     @server.tool(description="Ask to run one Quick Run command (by the id from quickrun_list) with the live target's values filled in. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet.")
@@ -212,7 +211,7 @@ def build_server():
         raw=str(row.get("command") or "")
         resolved=_live_resolver().apply(raw)
         shown=_app_tools.masked_resolver().apply(raw)  # what the AI and the audit summary see
-        missing=_missing_placeholders(resolved)
+        missing=_live_resolver().missing(raw)
         if missing:raise ValueError("Fill these in on the live target first: "+", ".join("{"+m+"}" for m in missing))
         unsafe=_live_resolver().unsafe_values(raw)
         level=_check("quickrun_run",{"command_id":command_id,"command":shown,"reason":reason,"unsafe_target_values":unsafe},defer_ask=True)
@@ -241,7 +240,7 @@ def build_server():
         for n,step in enumerate(steps,1):
             cmd=rep.apply(step["command"])
             unsafe+=[key for key in rep.unsafe_values(step["command"]) if key not in unsafe]
-            missing=_missing_placeholders(cmd)
+            missing=rep.missing(step["command"])
             if missing:raise ValueError(f"Step {n} ({step['label']}) needs values the live target does not have: "+", ".join("{"+m+"}" for m in missing))
             items.append({"command":cmd,"label":step["label"]})
         destructive=any(_terminal_svc.command_is_destructive(i["command"]) for i in items)
