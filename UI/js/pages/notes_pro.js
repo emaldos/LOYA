@@ -3,7 +3,7 @@
 // figure.rpt-ev and .rpt-widget only exist in report fields (evidence snapshots, generated-block markers): they get the plain move / delete bar.
 const NOTES_PRO_BLOCK_SEL="figure.note-embed,.cmd-card-embed,table,.note-callout,pre.note-code,figure.rpt-ev,.rpt-widget"
 const NOTES_PRO_LANGS=["bash","powershell","cmd","python","sql","http","json","xml","javascript","php","c","go","output","text"]
-let notesProState={hover:null,cell:null,hideTimer:null,drag:null,colCand:null,colDrag:null,imgDrag:null,slash:null,suggestTimer:null,suggestHidden:false,suggestCache:null,aiSuggest:null,countTimer:null,outlineTimer:null,tintTimer:null,chipTimer:null,chipFor:null}
+let notesProState={hover:null,cell:null,hideTimer:null,drag:null,colCand:null,colDrag:null,imgDrag:null,slash:null,suggestTimer:null,suggestHidden:false,suggestCache:null,aiSuggest:null,countTimer:null,outlineTimer:null,tintTimer:null,chipTimer:null,chipFor:null,foldPress:null,foldSave:null}
 // ---------------------------------------------------------------- sanitising
 function notesProSanitizeNode(root,mode,images){
 const walk=(node)=>{
@@ -111,7 +111,8 @@ function notesProCleanClone(clone){
 notesProUnblockForSave(clone)
 notesProAttachmentsForSave(clone)
 clone.querySelectorAll(".note-embed-toolbar,.note-embed-resize").forEach((el)=>el.remove())
-clone.querySelectorAll(".note-sec-hidden").forEach((el)=>el.classList.remove("note-sec-hidden"))
+clone.querySelectorAll(".note-fold-btn").forEach((el)=>el.remove())
+notesProFoldUnhide(clone)
 clone.querySelectorAll(".note-secret.revealed").forEach((el)=>el.classList.remove("revealed"))
 clone.querySelectorAll(".note-block-hover,.note-block-dragging").forEach((el)=>el.classList.remove("note-block-hover","note-block-dragging"))
 clone.querySelectorAll("[class='']").forEach((el)=>el.removeAttribute("class"))
@@ -229,13 +230,14 @@ return node
 function notesProEnsureTail(){
 const body=notesEditorBody()
 const last=body.lastElementChild
-if(!last)return
+if(!last||last.closest(".note-sec-hidden"))return
 if(last.matches("table,pre,figure,.note-callout,.cmd-card-embed,hr,blockquote,ul,ol")){let n=body.lastChild;while(n&&n!==last&&n.nodeType===3&&!n.textContent.trim())n=n.previousSibling;if(n===last)body.appendChild(notesProEmptyPara())}
 else if(last.matches("div,p")&&!last.firstChild)last.appendChild(document.createElement("br"))
 }
 function notesProAfterStructureChange(){
 if(notesHost&&notesHost.structure)notesHost.structure(notesEditorBody())
 notesProEnsureTail()
+notesProFoldSync()
 notesProScheduleOutline()
 notesProScheduleTint()
 notesProScheduleCount()
@@ -486,38 +488,201 @@ notesProSetCaret(sp,1)
 }
 // ---------------------------------------------------------------- collapsible sections, outline, counters, code tint
 function notesProHeadingLevel(el){const m=/^H([1-6])$/.exec(el.tagName||"");return m?parseInt(m[1],10):0}
+const NOTES_PRO_FOLD_SKIP=".note-callout,.cmd-card,table,figure,.note-index"
+const NOTES_PRO_FOLD_MARK=22
+function notesProFoldHeads(root){return root?Array.from(root.querySelectorAll("h1,h2,h3,h4")).filter((h)=>!h.closest(NOTES_PRO_FOLD_SKIP)):[]}
+function notesProFoldBox(n){return n.nodeType===1&&/^(DIV|CENTER)$/.test(n.tagName)&&!n.matches(NOTES_PRO_FOLD_SKIP)&&!n.closest(NOTES_PRO_FOLD_SKIP)}
+function notesProFoldEnds(n,level){return Array.from(n.querySelectorAll("h1,h2,h3,h4")).some((h)=>notesProHeadingLevel(h)<=level&&!h.closest(NOTES_PRO_FOLD_SKIP))}
+function notesProFoldNodes(root,h){
+const level=notesProHeadingLevel(h)
+const out=[]
+const visit=(n)=>{
+if(n.nodeType===3){if(n.textContent.replace(/[\s\u200b]+/g,""))out.push(n);return true}
+if(n.nodeType!==1)return true
+const own=notesProHeadingLevel(n)
+if(own&&own<=level)return false
+if(notesProFoldBox(n)&&notesProFoldEnds(n,level))return Array.from(n.childNodes).every(visit)
+out.push(n)
+return true
+}
+for(let at=h;at&&at!==root;){
+for(let n=at.nextSibling;n;n=n.nextSibling)if(!visit(n))return out
+at=at.parentNode
+if(!at||at===root||!notesProFoldBox(at))break
+}
+return out
+}
+function notesProFoldHidden(n){return n.nodeType===1&&n.classList.contains("note-sec-hidden")}
+function notesProFoldUnhide(root){
+root.querySelectorAll("span.note-fold-run").forEach((run)=>{const p=run.parentNode;while(run.firstChild)p.insertBefore(run.firstChild,run);run.remove();p.normalize()})
+root.querySelectorAll(".note-sec-hidden").forEach((el)=>{el.classList.remove("note-sec-hidden");if(!el.getAttribute("class"))el.removeAttribute("class")})
+}
+function notesProFoldLabel(h){return (h.textContent||"").replace(/[\s\u200b\ufeff\u001c-\u001f\u0085]+/g,"")}
 function notesProApplyCollapse(root){
 if(!root)return
-root.querySelectorAll(".note-sec-hidden").forEach((el)=>el.classList.remove("note-sec-hidden"))
-root.querySelectorAll("h1[data-collapsed],h2[data-collapsed],h3[data-collapsed],h4[data-collapsed]").forEach((h)=>{
-if(h.classList.contains("note-sec-hidden"))return
-const lvl=notesProHeadingLevel(h)
-let n=h.nextElementSibling
-while(n){
-const l=notesProHeadingLevel(n)
-if(l&&l<=lvl)break
-n.classList.add("note-sec-hidden")
-n=n.nextElementSibling
-}
+notesProFoldUnhide(root)
+notesProFoldHeads(root).forEach((h)=>{
+if(!h.hasAttribute("data-collapsed")||h.closest(".note-sec-hidden"))return
+const nodes=notesProFoldNodes(root,h)
+if(!nodes.length||!notesProFoldLabel(h)){h.removeAttribute("data-collapsed");return}
+nodes.forEach((n)=>{
+if(n.nodeType===1){n.classList.add("note-sec-hidden");return}
+const run=document.createElement("span")
+run.className="note-fold-run note-sec-hidden"
+n.replaceWith(run)
+run.appendChild(n)
 })
+})
+notesProFoldButtonState(root)
 }
-function notesProToggleCollapse(h){
-if(h.dataset.collapsed)delete h.dataset.collapsed
-else h.dataset.collapsed="1"
-const root=h.closest(".notes-editor-body,#notesViewerBody")
+// Text that is being written is never hidden: a folded heading whose section gained something visible, or holds the caret, opens, and nothing stays hidden without its heading.
+function notesProFoldSync(root){
+const body=root||notesEditorBody()
+if(!body||!body.querySelector||!body.querySelector("[data-collapsed],.note-sec-hidden"))return
+const sel=window.getSelection()
+const caret=sel&&sel.rangeCount?sel.getRangeAt(0).startContainer:null
+const heads=notesProFoldHeads(body).filter((h)=>h.hasAttribute("data-collapsed"))
+heads.forEach((h)=>{if(caret&&body.contains(caret)&&notesProFoldNodes(body,h).some((n)=>n.contains(caret)))h.removeAttribute("data-collapsed")})
+heads.forEach((h)=>{if(!h.closest(".note-sec-hidden")&&notesProFoldNodes(body,h).some((n)=>!notesProFoldHidden(n)))h.removeAttribute("data-collapsed")})
+notesProApplyCollapse(body)
+}
+// Which headings are folded, as [level, text, how many equal headings come before it]: the same list notes.set_folds takes.
+function notesProFoldKeys(root){
+const seen={}
+const out=[]
+Array.from(root.querySelectorAll("h1,h2,h3,h4")).forEach((h)=>{
+const level=notesProHeadingLevel(h),label=notesProFoldLabel(h),id=level+":"+label
+const nth=seen[id]=(seen[id]===undefined?-1:seen[id])+1
+if(h.hasAttribute("data-collapsed"))out.push([level,label,nth])
+})
+return out
+}
+function notesProFoldRestore(root,keys){
+const want=new Set(keys.map((k)=>k.join(":")))
+const seen={}
+notesProFoldUnhide(root)
+Array.from(root.querySelectorAll("h1,h2,h3,h4")).forEach((h)=>{
+const id=notesProHeadingLevel(h)+":"+notesProFoldLabel(h)
+const nth=seen[id]=(seen[id]===undefined?-1:seen[id])+1
+if(want.has(id+":"+nth))h.setAttribute("data-collapsed","1");else h.removeAttribute("data-collapsed")
+})
 notesProApplyCollapse(root)
-if(root&&root.classList.contains("notes-editor-body")){notesMarkDirty();notesProLayoutHover()}
 }
-// A click on the fold marker in front of a heading (drawn by CSS, so it is not part of the text).
-function notesProHeadingFoldClick(e){
+// The same HTML with every section open: undo steps, templates and pasted text carry no fold state.
+function notesProFoldFree(html){
+const text=html||""
+if(!/data-collapsed|note-sec-hidden|note-fold-run/.test(text))return text
+const tpl=document.createElement("template")
+tpl.innerHTML=text
+notesProFoldUnhide(tpl.content)
+tpl.content.querySelectorAll("[data-collapsed]").forEach((h)=>h.removeAttribute("data-collapsed"))
+return tpl.innerHTML
+}
+// The fold state is stored with the note the moment it changes, on its own: it is not an edit, it does not wait for Save and Cancel does not undo it.
+function notesProFoldSave(root){
+if(!root)return
+const viewer=root.id==="notesViewerBody"
+if(!viewer&&!(notesHost&&notesHost.native)){notesHostTouch();return}
+const id=viewer?notesState.selectedId:notesState.editId
+if(!viewer&&notesState.dirty)notesScheduleDraftSave()
+else if(!viewer&&notesState.draft&&(notesState.draft.note_id||null)===(notesState.editId||null)){
+const payload=notesBuildDraftPayload()
+bridgeCall("notes.draft_save",[payload]).then(()=>{notesState.draft=payload}).catch(()=>{})
+}
+if(!id)return
+const keys=notesProFoldKeys(root)
+notesProState.foldSave=notesProFoldFlush().then(()=>bridgeCall("notes.set_folds",[id,keys])).catch((err)=>console.error("fold state not stored",err))
+}
+function notesProFoldFlush(){return notesProState.foldSave||Promise.resolve()}
+function notesProToggleCollapse(h){
+const root=h.closest(".notes-editor-body,#notesViewerBody")
+if(!root)return
+if(h.hasAttribute("data-collapsed"))h.removeAttribute("data-collapsed")
+else if(!notesProFoldNodes(root,h).length){showToast("There is nothing under this heading to fold");return}
+else h.setAttribute("data-collapsed","1")
+notesProApplyCollapse(root)
+notesProFoldSave(root)
+if(root.classList.contains("notes-editor-body")){
+const sel=window.getSelection()
+const at=sel&&sel.rangeCount?notesProEl(sel.getRangeAt(0).startContainer):null
+if(at&&root.contains(at)&&at.closest(".note-sec-hidden"))notesProCaretInto(h,true)
+notesProLayoutHover()
+}
+}
+// Opens every folded section of root, or only the ones that hide target.
+function notesProFoldOpen(root,target){
+const heads=notesProFoldHeads(root).filter((h)=>h.hasAttribute("data-collapsed")&&(!target||notesProFoldNodes(root,h).some((n)=>n.contains(target))))
+if(!heads.length)return 0
+heads.forEach((h)=>h.removeAttribute("data-collapsed"))
+notesProApplyCollapse(root)
+notesProFoldSave(root)
+notesProLayoutHover()
+return heads.length
+}
+// The heading a fold command works on: the one the caret is in, else the one whose section holds the caret.
+function notesProFoldHeadFor(root,node){
+const el=notesProEl(node)
+if(!el||!root.contains(el))return null
+const heads=notesProFoldHeads(root)
+const own=heads.find((h)=>h.contains(el))
+if(own)return own
+return heads.reverse().find((h)=>(h.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING)&&notesProFoldNodes(root,h).some((n)=>n.contains(node)))||null
+}
+// The fold marker in front of a heading is drawn by CSS next to the first line of its text (centred and right aligned headings too), so it is found from the text, not from the heading's box.
+function notesProFoldMarkerHit(e){
 const t=notesProEl(e.target)
 const h=t?t.closest("h1,h2,h3,h4"):null
-if(!h||h.closest(".note-callout,.cmd-card,table"))return false
-const rect=h.getBoundingClientRect()
-if(e.clientX>rect.left+16||e.clientX<rect.left-4)return false
+if(!h||h.closest(NOTES_PRO_FOLD_SKIP)||!h.closest(".notes-editor-body"))return null
+const range=document.createRange()
+range.selectNodeContents(h)
+const line=Array.from(range.getClientRects()).find((r)=>r.width>0&&r.height>0)
+if(!line)return null
+const scale=h.offsetWidth?h.getBoundingClientRect().width/h.offsetWidth:1
+const mark=NOTES_PRO_FOLD_MARK*(scale||1)
+if(e.clientY<line.top-2||e.clientY>line.bottom+2)return null
+const gap=getComputedStyle(h).direction==="rtl"?e.clientX-line.right:line.left-e.clientX
+return gap>0&&gap<=mark?h:null
+}
+// A press and its release must both be on the same marker, so selecting text up to the start of a heading never folds it.
+function notesProFoldMouseDown(e){
+notesProState.foldPress=e.button===0?notesProFoldMarkerHit(e):null
+if(notesProState.foldPress)e.preventDefault()
+}
+function notesProHeadingFoldClick(e){
+const pressed=notesProState.foldPress
+notesProState.foldPress=null
+if(!pressed||notesProFoldMarkerHit(e)!==pressed)return false
 e.preventDefault()
-notesProToggleCollapse(h)
+notesProToggleCollapse(pressed)
 return true
+}
+// The viewer has a real button in front of every heading; it holds no text, so find and copy do not see it.
+function notesProFoldButtons(root){
+notesProFoldHeads(root).forEach((h)=>{
+if(h.querySelector(":scope > .note-fold-btn")||!notesProFoldLabel(h))return
+const button=document.createElement("button")
+button.type="button"
+button.className="note-fold-btn"
+button.setAttribute("contenteditable","false")
+h.classList.add("note-fold-own")
+h.insertBefore(button,h.firstChild)
+})
+notesProFoldButtonState(root)
+}
+function notesProFoldButtonState(root){
+root.querySelectorAll(".note-fold-btn").forEach((button)=>{
+const h=button.parentNode
+const folded=h.hasAttribute("data-collapsed")
+button.setAttribute("aria-expanded",folded?"false":"true")
+button.setAttribute("aria-label",(folded?"Open section: ":"Fold section: ")+h.textContent.trim())
+button.title=folded?"Open this section":"Fold this section"
+})
+}
+function notesProFoldButtonClick(e){
+const button=e.target&&e.target.closest?e.target.closest(".note-fold-btn"):null
+if(!button)return
+e.preventDefault()
+notesProToggleCollapse(button.parentNode)
 }
 function notesProOutlineOpen(){
 if(notesHost&&notesHost.prefGet){const v=notesHost.prefGet("editor_outline");if(v!==undefined)return !!v}
@@ -553,7 +718,7 @@ b.textContent=h.textContent.trim()
 b.title=h.textContent.trim()
 if(inFinding&&inFinding.dataset.sev&&notesProHeadingLevel(h)===3){const dot=document.createElement("span");dot.className="note-sev-dot note-sev-"+inFinding.dataset.sev;b.prepend(dot)}
 b.addEventListener("click",()=>{
-if(h.classList.contains("note-sec-hidden")){notesEditorBody().querySelectorAll("[data-collapsed]").forEach((x)=>delete x.dataset.collapsed);notesProApplyCollapse(notesEditorBody())}
+if(h.closest(".note-sec-hidden"))notesProFoldOpen(notesEditorBody(),h)
 h.scrollIntoView({block:"start",behavior:document.documentElement.getAttribute("data-motion")==="reduce"?"auto":"smooth"})
 })
 panel.appendChild(b)
@@ -609,6 +774,7 @@ notesProState.tintTimer=setTimeout(()=>{notesProState.tintTimer=null;notesProTin
 }
 // ---------------------------------------------------------------- viewer / shared decoration
 function notesProDecorate(root){
+notesProFoldButtons(root)
 notesProApplyCollapse(root)
 notesProScheduleTint()
 }
@@ -1525,8 +1691,9 @@ if(e&&e.inputType==="insertParagraph"&&range){
 const li=notesProInside(range,"ul.note-checklist > li")
 if(li&&li.dataset.checked&&!li.textContent.trim())li.removeAttribute("data-checked")
 const block=notesProCaretBlock(range)
-if(block&&block.dataset&&block.dataset.collapsed&&!block.textContent.trim())block.removeAttribute("data-collapsed")
+if(block&&block.hasAttribute("data-collapsed"))block.removeAttribute("data-collapsed")
 }
+notesProFoldSync()
 if(e&&e.inputType==="insertText"&&e.data&&"`*_~)".includes(e.data))notesProInlineConvert()
 notesProSlashCheck()
 notesProScheduleOutline()
@@ -1757,8 +1924,8 @@ notesProState.suggestCache=null
 notesProState.aiSuggest=null
 notesProSlashClose()
 notesProSetHover(null,null)
-notesProApplyCollapse(body)
 notesProEnsureTail()
+notesProApplyCollapse(body)
 notesProApplyMax()
 notesProRenderOutline()
 notesProScheduleTint()
@@ -1821,6 +1988,7 @@ function notesProWireBody(body){
 body.addEventListener("mousemove",notesProBodyMouseMove)
 body.addEventListener("mouseleave",()=>{if(notesProState.colCand&&!notesProState.colDrag){notesProState.colCand=null;body.classList.remove("note-col-resize")}notesProHideSoon()})
 body.addEventListener("mousedown",notesProColMouseDown,true)
+body.addEventListener("mousedown",notesProFoldMouseDown)
 body.addEventListener("scroll",()=>{notesProLayoutHover();notesProSlashClose()},{passive:true})
 body.addEventListener("keydown",notesProKeydown)
 body.addEventListener("input",notesProInput)
@@ -1836,7 +2004,7 @@ if(!body||!notesProOverlay())return
 notesProWireBody(body)
 const viewer=document.getElementById("notesViewerBody")
 notesProWireChips(viewer,true)
-viewer.addEventListener("click",(e)=>{notesProHeadingFoldClick(e)})
+viewer.addEventListener("click",notesProFoldButtonClick)
 const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.addEventListener("click",fn)}
 // The toolbar itself is drawn and wired by notes_editor.js from the command registry.
 on("notesOutlineBtn",notesProToggleOutline)

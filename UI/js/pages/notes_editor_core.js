@@ -3,7 +3,7 @@
 const NotesEd=(function(){
 // ---- command registry
 // tier: "main" is on the toolbar by default, "advanced" lives in the More panel (and can be pinned), "context" only appears in menus and the bubble.
-// needs: what must be true for the command to be enabled - sel (text selected), fmt (caret where inline formatting applies), block (a movable block), table (inside a table), finding (inside a finding / vulnerability callout).
+// needs: what must be true for the command to be enabled - sel (text selected), fmt (caret where inline formatting applies), block (a movable block), table (inside a table), heading (a heading or the text under one), finding (inside a finding / vulnerability callout).
 const GROUPS=[
 {id:"style",label:"Text style"},
 {id:"format",label:"Format"},
@@ -93,6 +93,8 @@ const COMMANDS=[
 {id:"view.redo",label:"Redo",icon:"redo",group:"view",tier:"advanced",shortcut:"Ctrl+Y"},
 {id:"view.find",label:"Find in note",icon:"search",group:"view",tier:"advanced",shortcut:"Ctrl+F"},
 {id:"view.outline",label:"Outline",icon:"list",group:"view",tier:"advanced",hint:"Show / hide the heading outline",slash:{hint:"Show / hide the heading outline",keys:"outline toc contents"}},
+{id:"view.fold",label:"Fold or open section",icon:"caret-right",group:"view",tier:"advanced",shortcut:"Ctrl+Alt+F",needs:["heading"],hint:"The section of the heading the caret is in or under"},
+{id:"view.unfold",label:"Open all sections",icon:"caret-down",group:"view",tier:"advanced",hint:"Opens every folded heading of this note"},
 {id:"view.pairs",label:"Auto-close brackets",icon:"pairs",group:"view",tier:"advanced",hint:"Typing ( [ { or a quote adds the closing one"},
 {id:"view.bubble",label:"Selection toolbar",icon:"dots",group:"view",tier:"advanced",hint:"Show the small toolbar next to selected text"},
 {id:"view.remoteImages",label:"Block remote images",icon:"image",group:"view",tier:"advanced",hint:"Web images in notes load only when clicked (privacy: no tracking pixels, no IP leak)"},
@@ -204,7 +206,7 @@ out.push({label:"Format",icon:"color",items:[
 {label:"Size",icon:"font-bigger",items:["fmt.sizeUp","fmt.sizeDown","-",{sizes:[10,11,12,13,14,16,18,20,24,32]}]},
 "-","fmt.bold","fmt.italic","fmt.underline","fmt.strike","fmt.code","-","fmt.clear"
 ]})
-out.push({label:"Paragraph",icon:"pilcrow",items:["style.p","style.h1","style.h2","style.h3","style.quote","ins.code","-","list.bullet","list.number","list.check","-","align.left","align.center","align.right"]})
+out.push({label:"Paragraph",icon:"pilcrow",items:["style.p","style.h1","style.h2","style.h3","style.quote","ins.code","-","list.bullet","list.number","list.check","-","align.left","align.center","align.right","-","view.fold","view.unfold"]})
 out.push({label:"Insert",icon:"add",items:[
 "ins.cmd","ins.pickcmd","ins.image","ins.table","ins.divider","ins.code","list.check","ins.time","ins.drawing","ins.link","ins.index","-",
 {label:"Callout",icon:"info",items:["callout.finding","callout.vuln","callout.info","callout.warning","callout.credential","callout.evidence"]},

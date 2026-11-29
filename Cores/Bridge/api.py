@@ -510,6 +510,8 @@ class NotesAPI(BridgeModule):
         return bool(webbrowser.open(u))
     def set_editor_pref(self,key,value):
         return _notes_svc.set_editor_pref(key,value)
+    def set_folds(self,note_id,folds):
+        return _notes_svc.set_note_folds(_notes_svc._db_path(),_note_id(note_id),folds)
     def set_pinned(self,note_id,note_name,pinned):
         return _notes_svc.set_pinned(note_id,note_name,bool(pinned))
     def tags(self):

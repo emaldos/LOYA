@@ -489,7 +489,7 @@ notesState.selectedId=id
 notesRenderGroups()
 notesRenderTabStrip()
 bridgeCall("notes.touch_recent",[id]).catch(()=>{})
-bridgeCall("notes.get",[id]).then(notesRenderViewer).catch((err)=>console.error("note load failed",err))
+notesProFoldFlush().then(()=>bridgeCall("notes.get",[id])).then(notesRenderViewer).catch((err)=>console.error("note load failed",err))
 }
 function notesCardKey(cmd){
 return [cmd.cmd_note_title||"",cmd.category||"",cmd.sub_category||"",cmd.description||"",cmd.tags||"",cmd.command||""].join("|")
@@ -927,6 +927,7 @@ if(hasFiles)notesAttachmentAccept(e.dataTransfer.files,range)
 })
 }
 function notesMarkDirty(){
+notesProFoldSync()
 notesHostTouch()
 notesUndoScheduleSnapshot()
 }
@@ -974,7 +975,7 @@ sel.addRange(range)
 }
 function notesUndoPushSnapshot(){
 if(notesUndoState.applying)return
-const html=notesEditorBody().innerHTML
+const html=notesProFoldFree(notesEditorBody().innerHTML)
 if(notesUndoState.stack[notesUndoState.pointer]&&notesUndoState.stack[notesUndoState.pointer].html===html)return
 notesUndoState.stack=notesUndoState.stack.slice(0,notesUndoState.pointer+1)
 notesUndoState.stack.push({html,offset:notesUndoCaretOffset()})
@@ -990,14 +991,16 @@ notesUndoPushSnapshot()
 }
 function notesUndoReset(initialHtml){
 if(notesUndoState.debounceTimer){clearTimeout(notesUndoState.debounceTimer);notesUndoState.debounceTimer=null}
-notesUndoState.stack=[{html:initialHtml||"",offset:0}]
+notesUndoState.stack=[{html:notesProFoldFree(initialHtml||""),offset:0}]
 notesUndoState.pointer=0
 }
 function notesUndoApply(index){
 const entry=notesUndoState.stack[index]
 if(!entry)return
 notesUndoState.applying=true
+const folds=notesProFoldKeys(notesEditorBody())
 notesEditorBody().innerHTML=entry.html
+notesProFoldRestore(notesEditorBody(),folds)
 notesProSetHover(null,null)
 notesProAfterStructureChange()
 notesUndoState.pointer=index
@@ -1652,7 +1655,7 @@ item.addEventListener("click",()=>{
 bridgeCall("notes.new_from_template",[t.id]).then((data)=>{
 const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
-notesResetEditor(null,"","","","",data.content_html,cmdCards)
+notesResetEditor(null,"","","","",notesProFoldFree(data.content_html),cmdCards)
 notesClosePopover()
 }).catch((err)=>showToast(err&&err.message?err.message:"Failed to load template","error"))
 })
@@ -1684,7 +1687,7 @@ pop.querySelector("#notesTplCancel").addEventListener("click",notesClosePopover)
 function confirm(){
 const name=input.value.trim()
 if(!name){err.textContent="Template name is required.";err.classList.remove("hidden");return}
-const content=notesSerializeContent()
+const content=notesProFoldFree(notesSerializeContent())
 const cmds=notesCollectCmds()
 bridgeCall("notes.save_template",[name,content,cmds]).then(()=>{
 notesClosePopover()
@@ -2133,7 +2136,7 @@ else notesResetEditor(null,"","","","","",{})
 function notesOpenEditNote(id){
 // No selection (the note was closed or deleted): nothing to edit, and the backend must not be asked for a null id.
 if(id===null||id===undefined)return
-bridgeCall("notes.edit_content",[id]).then((data)=>{
+notesProFoldFlush().then(()=>bridgeCall("notes.edit_content",[id])).then((data)=>{
 const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
 notesResetEditor(data.id,data.note_name,data.note_name,data.group_name,data.tags,data.content_html,cmdCards)
