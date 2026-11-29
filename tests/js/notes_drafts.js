@@ -8,7 +8,7 @@ function eq(name,a,b){check(name,JSON.stringify(a)===JSON.stringify(b),[a,b])}
 function grab(name){const start=notes.indexOf("\nfunction "+name+"(");if(start<0)return "";const ends=["\nfunction ","\nconst NOTES_"].map((mark)=>notes.indexOf(mark,start+1)).filter((at)=>at>0);return notes.slice(start,ends.length?Math.min(...ends):undefined)}
 const turn=async()=>{for(let i=0;i<60;i++)await Promise.resolve()}
 const own=Array.from(new Set((notes.match(/^function notes\w*Draft\w*/gm)||[]).map((line)=>line.slice(9)))).filter((name)=>!["notesScheduleDraftSave"].includes(name))
-const names=own.concat(["notesSameEdit","notesOpenAsk","notesFreeEditor","notesRunToken","notesExtractAttachmentIds","notesDiscardAttachments","notesDiscardPendingAttachments","notesSaveNote","notesMoveAttachmentLinks","notesConfirmLeaveEditor","notesCancelEdit","notesOpenNewNote","notesOpenEditNote"])
+const names=own.concat(["notesFormOpen","notesSameEdit","notesOpenAsk","notesFreeEditor","notesRunToken","notesExtractAttachmentIds","notesDiscardAttachments","notesDiscardPendingAttachments","notesSaveNote","notesMoveAttachmentLinks","notesConfirmLeaveEditor","notesCancelEdit","notesOpenNewNote","notesOpenEditNote"])
 function world(stored){
 const w={disk:stored||null,toasts:[],asked:[],answers:[],shown:[],log:[],open:true,html:"",saveAnswer:null,state_answer:null,fail:"",writes:0,held:null}
 const fields={notesEditorName:"",notesEditorGroup:"",notesEditorTags:""}

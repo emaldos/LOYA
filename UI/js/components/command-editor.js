@@ -378,6 +378,7 @@ clip.text=text.slice(start,end)
 clip.marks=T.valid(text,marks).filter((item)=>item.at>=start&&item.at<end).map((item)=>({at:item.at-start,mark:item.mark}))
 }
 function paste(event){
+if(input.readOnly)return
 const data=event.clipboardData
 const raw=data?data.getData("text/plain").replace(/\r\n?/g,"\n"):""
 if(!raw)return
@@ -462,7 +463,7 @@ input.addEventListener("paste",paste)
 input.addEventListener("keydown",(event)=>{
 const mod=event.ctrlKey||event.metaKey
 const key=(event.key||"").toLowerCase()
-if(!mod||event.altKey)return
+if(!mod||event.altKey||input.readOnly)return
 if(key==="z"&&!event.shiftKey&&undo())event.preventDefault()
 else if((key==="y"||key==="z"&&event.shiftKey)&&redo())event.preventDefault()
 },true)
