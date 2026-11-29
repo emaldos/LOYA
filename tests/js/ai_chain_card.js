@@ -1,5 +1,6 @@
 // AI panel chain cards (UI/js/components/ai-chain-card.js): block detection, the outline, escaping of hostile model output,
 // tool-call detection, and - in a small fake DOM - what the card's buttons do. Run: node tests/js/ai_chain_card.js
+global.LoyaElements=require("../../UI/js/components/elements.js")
 const fs=require("fs")
 const path=require("path")
 const vm=require("vm")
@@ -154,6 +155,7 @@ aiState:{sessionId:"s1",selectedKind:"ollama",currentModel:"llama3",chatHistory:
 aiSendPrompt:(prompt,shown,att)=>{sent.push({prompt:prompt,shown:shown,att:att});return Promise.resolve("")},
 bridgeCall:(p,a)=>{calls.push([p,a]);const fn=(extra&&extra.bridge&&extra.bridge[p]);return fn?Promise.resolve().then(()=>fn.apply(null,a||[])):Promise.reject(new Error("no "+p))}
 },(extra&&extra.globals)||{})
+ctx.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(ctx)
 vm.runInContext(fs.readFileSync(FILE,"utf8")+"\n;globalThis.__api={aiChainTurnCards,aiChainRequest,aiChainWatchStart,aiChainCache}",ctx)
 return {ctx:ctx,api:ctx.__api,calls:calls,toasts:toasts,events:events,sent:sent,copied:copied}
