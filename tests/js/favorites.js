@@ -11,7 +11,7 @@ let passed=0,failed=0
 function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail===undefined?"":" -> "+detail))}}
 const turn=async()=>{for(let count=0;count<12;count++)await new Promise((resolve)=>setImmediate(resolve))}
 function backend(mode){
-const server={favorites:[],favorites_only:false,fill_live:true,page_size:20,run:{command_click_action:"copy",snippet_click_action:"copy",command_run_confirm:"risky",snippet_run_confirm:"risky",run_destination:"active",confirm_multiline_paste:true,use_conpty:false,full_terminal_default:false},rows:[],waiting:[],calls:[],fail:new Map(),toasts:[]}
+const server={favorites:[],favorites_only:false,fill_live:true,page_size:20,run:{command_click_action:"copy",snippet_click_action:"copy",command_run_confirm:"risky",snippet_run_confirm:"risky",run_destination:"active",confirm_multiline_paste:true,use_conpty:false,full_terminal_default:false},rows:[],waiting:[],calls:[],fail:new Map(),toasts:[],hang:new Map(),held:[],timers:[]}
 const stars=()=>({favorites:server.favorites.slice(),favorites_only:server.favorites_only})
 const methods={
 "search.favorites":stars,
@@ -38,8 +38,20 @@ const copied=JSON.parse(JSON.stringify(args||[]))
 return new Promise((resolve,reject)=>{
 const work=()=>{try{return {answer:perform(name,copied)}}catch(error){return {error}}}
 const early=mode==="at call"?work():null
+if(server.hang.get(name)>0){
+server.hang.set(name,server.hang.get(name)-1)
+server.held.push(()=>{const outcome=early||work();if(outcome.error)reject(outcome.error);else resolve(outcome.answer)})
+return
+}
 server.waiting.push(()=>{const outcome=early||work();if(outcome.error)reject(outcome.error);else resolve(outcome.answer)})
 })
+}
+server.setTimeout=(run,delay)=>{server.timers.push({run,delay,live:true});return server.timers.length}
+server.clearTimeout=(id)=>{if(server.timers[id-1])server.timers[id-1].live=false}
+server.passTime=async()=>{
+await turn()
+server.timers.filter((timer)=>timer.live).forEach((timer)=>{timer.live=false;timer.run()})
+await server.settle()
 }
 server.settle=async()=>{
 await turn()
@@ -49,7 +61,7 @@ return server
 }
 function commandsPage(mode){
 const server=backend(mode)
-const sandbox={console,document:{getElementById:()=>null,addEventListener(){}},window:{},setTimeout,clearTimeout,showToast:(text,kind)=>server.toasts.push(kind),bridgeCall:server.bridgeCall,archSyncToggle:()=>false}
+const sandbox={console,document:{getElementById:()=>null,addEventListener(){}},window:{},setTimeout:server.setTimeout,clearTimeout:server.clearTimeout,showToast:(text,kind)=>server.toasts.push(kind),bridgeCall:server.bridgeCall,archSyncToggle:()=>false}
 sandbox.LoyaPager=require("../../UI/js/components/pager.js")
 sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
@@ -61,9 +73,9 @@ return {server,run,star:(id)=>{run('cmdsToggleFavorite({src:"Commands",id:'+id+'
 }
 function miniPage(){
 const server=backend("at release")
-const from=MINI.indexOf("let miniFavoriteQueue")
+const from=MINI.includes("const MINI_SAVE_WAIT_MS")?MINI.indexOf("const MINI_SAVE_WAIT_MS"):MINI.indexOf("let miniFavoriteQueue")
 const start=from>=0?from:MINI.indexOf("function miniToggleFavorite(")
-const sandbox={miniState:{favorites:[],favoritesOnly:false},miniFavKey:(n)=>n.src+":"+n.id,miniRenderCmds(){},bridgeCall:server.bridgeCall,showToast:(text,kind)=>server.toasts.push(kind),console:{error(){}}}
+const sandbox={miniState:{favorites:[],favoritesOnly:false},miniFavKey:(n)=>n.src+":"+n.id,miniRenderCmds(){},bridgeCall:server.bridgeCall,showToast:(text,kind)=>server.toasts.push(kind),console:{error(){}},setTimeout:server.setTimeout,clearTimeout:server.clearTimeout}
 sandbox.miniIsFav=(n)=>sandbox.miniState.favorites.includes(sandbox.miniFavKey(n))
 sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
@@ -74,11 +86,12 @@ function settingsPage(){
 const server=backend("at release")
 const ids={}
 ;["setCmdClickAction","setCmdRunConfirm","setRunDestination","setTermPasteConfirm","setTermConpty","setTermFullDefault"].forEach((id)=>{ids[id]={id,value:"",checked:false}})
-const sandbox={document:{getElementById:(id)=>ids[id]||null},bridgeCall:server.bridgeCall,termApplied:[],setStatus(){}}
+const sandbox={document:{getElementById:(id)=>ids[id]||null},setTimeout:server.setTimeout,clearTimeout:server.clearTimeout,CMDS_SAVE_WAIT_MS:8000,bridgeCall:server.bridgeCall,termApplied:[],setStatus(){}}
 sandbox.termApplyRunBehaviour=(stored)=>sandbox.termApplied.push(stored)
 sandbox.cmdsStricterConfirm=(first,second)=>["always","risky","never"].find((mode)=>mode===first||mode===second)||"risky"
 sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
+if(COMMANDS.includes("function cmdsSettled("))vm.runInContext(COMMANDS.slice(COMMANDS.indexOf("function cmdsSettled("),COMMANDS.indexOf("function cmdsQueued(")),sandbox)
 vm.runInContext(SETTINGS.slice(SETTINGS.indexOf("const SET_RUN_BEHAVIOUR_FIELDS"),SETTINGS.indexOf("function setApplyTerminalSuggest(")),sandbox)
 sandbox.setApplyRunBehaviour(server.run)
 return {server,sandbox,ids,pick:(id,value)=>{if(typeof value==="boolean")ids[id].checked=value;else ids[id].value=value;sandbox.setDoSaveRunBehaviour({target:ids[id]})}}
@@ -163,7 +176,73 @@ page.run("cmdsSetFillLive(true)")
 await page.server.settle()
 }
 check("commands: the saved fill state read at start never undoes a click",page.run("cmdsState.fillLive")===true&&page.server.calls.includes("commands.set_fill_live")&&page.server.fill_live===true)
-check("commands: the saved states are known before the first list, so the Quick Run entry is not undone",/return Promise\.all\(\[fillRead,sizeRead\]\)\.then\(cmdsRefresh\)/.test(COMMANDS))
+page=commandsPage("at release")
+page.server.fill_live=false;page.server.favorites_only=true
+page.run('cmdsReadSetting("fill_live",(on)=>{cmdsState.fillLive=on});cmdsOpenQuickRun()')
+await page.server.settle()
+check("commands: the saved fill state read at start never undoes the Quick Run entry",page.run("cmdsState.fillLive===true&&cmdsState.favoritesOnly===true"),page.run("cmdsState.fillLive+' '+cmdsState.favoritesOnly"))
+for(const name of ["search.set_favorite","search.favorites","commands.history","search.live_target","commands.set_fill_live","commands.set_page_size","commands.stamp"]){
+page=commandsPage("at release")
+page.server.rows=[{id:1,src:"Commands"}]
+page.server.hang.set(name,1)
+page.star(1);page.run("cmdsSetFillLive(false);cmdsSetPageSize(50)")
+await page.server.settle()
+page.run("cmdsRefresh()")
+await page.server.settle()
+if(name==="commands.stamp")await page.server.passTime()
+check("commands: the rows show while "+name+" never answers",page.run("cmdsState.rows.length")===1,String(page.run("cmdsState.rows.length")))
+}
+page=commandsPage("at release")
+page.server.hang.set("search.set_favorite",1)
+page.star(1)
+await page.server.settle()
+page.star(2)
+await page.server.settle()
+check("commands: a later save waits for the one before it",page.stored()==="",page.stored())
+await page.server.passTime()
+check("commands: but not forever",page.stored()==="Commands:2"&&page.shown()==="Commands:2",page.stored()+" | "+page.shown())
+page.server.held.forEach((release)=>release())
+await page.server.settle()
+check("commands: a late answer changes nothing back and what it wrote is shown",page.stored()==="Commands:1,Commands:2"&&page.shown()===page.stored(),page.stored()+" | "+page.shown())
+page=commandsPage("at release")
+page.server.hang.set("search.set_favorite",1)
+page.star(1)
+await page.server.settle()
+page.star(1)
+await page.server.passTime()
+page.server.held.forEach((release)=>release())
+await page.server.settle()
+check("commands: a late star never wins over a newer click on the same star",page.stored()===""&&page.shown()==="",page.stored()+" | "+page.shown())
+page=commandsPage("at call")
+page.server.hang.set("search.favorites",1)
+page.run("cmdsRefresh()")
+await page.server.settle()
+page.star(3)
+await page.server.passTime()
+page.server.held.forEach((release)=>release())
+await page.server.settle()
+check("commands: a late read never hides a newer star",page.shown()==="Commands:3",page.shown())
+page=commandsPage("at release")
+page.server.hang.set("search.set_favorites_only",1)
+page.filter()
+await page.server.settle()
+page.filter()
+await page.server.passTime()
+page.server.held.forEach((release)=>release())
+await page.server.settle()
+check("commands: a late filter never wins over a newer click",page.server.favorites_only===false&&page.run("cmdsState.favoritesOnly")===false,page.server.favorites_only+" "+page.run("cmdsState.favoritesOnly"))
+for(const [name,first,second,read] of [["fill_live","cmdsSetFillLive(false)","cmdsSetFillLive(true)","fillLive"],["page_size","cmdsSetPageSize(50)","cmdsSetPageSize(100)","pageSize"]]){
+page=commandsPage("at release")
+page.server.hang.set("commands.set_"+name,1)
+page.run(first)
+await page.server.settle()
+page.run(second)
+await page.server.passTime()
+check("commands: "+name+" is saved although an earlier save hangs",page.server[name]===page.run("cmdsState."+read),page.server[name]+" "+page.run("cmdsState."+read))
+page.server.held.forEach((release)=>release())
+await page.server.settle()
+check("commands: a late save of "+name+" never wins",page.server[name]===page.run("cmdsState."+read)&&[true,100].includes(page.server[name]),page.server[name]+" "+page.run("cmdsState."+read))
+}
 let mini=miniPage()
 mini.star(1);mini.star(2)
 await mini.server.settle()
@@ -189,7 +268,45 @@ const hasFilter=typeof mini.sandbox.miniToggleFavoritesOnly==="function"
 if(hasFilter){mini.sandbox.miniToggleFavoritesOnly();mini.star(1);mini.sandbox.miniToggleFavoritesOnly();mini.sandbox.miniToggleFavoritesOnly();await mini.server.settle()}
 check("mini: the filter and a star clicked quickly are both stored and shown",hasFilter&&mini.server.favorites_only===true&&mini.sandbox.miniState.favoritesOnly===true&&mini.stored()==="Commands:1")
 check("mini: the filter button uses the same call",MINI.includes('document.getElementById("miniCmdFavBtn").addEventListener("click",miniToggleFavoritesOnly)')&&!/save_settings",\[\{favorites/.test(MINI))
+mini=miniPage()
+mini.server.hang.set("search.set_favorite",1)
+mini.star(1)
+await mini.server.settle()
+mini.star(2)
+await mini.server.passTime()
+check("mini: a hanging save does not block later ones forever",mini.stored()==="Commands:2"&&mini.shown()==="Commands:2",mini.stored()+" | "+mini.shown())
+mini.server.held.forEach((release)=>release())
+await mini.server.settle()
+check("mini: what a late answer wrote is shown",mini.stored()==="Commands:1,Commands:2"&&mini.shown()===mini.stored(),mini.stored()+" | "+mini.shown())
+mini=miniPage()
+mini.server.hang.set("search.set_favorite",1)
+mini.star(1)
+await mini.server.settle()
+mini.star(1)
+await mini.server.passTime()
+mini.server.held.forEach((release)=>release())
+await mini.server.settle()
+check("mini: a late star never wins over a newer click on the same star",mini.stored()===""&&mini.shown()==="",mini.stored()+" | "+mini.shown())
 let settings=settingsPage()
+settings.server.hang.set("terminal.set_run_behaviour",1)
+settings.pick("setCmdRunConfirm","always")
+await settings.server.settle()
+settings.pick("setRunDestination","new");settings.pick("setCmdRunConfirm","never")
+await settings.server.passTime();await settings.server.passTime()
+check("settings: a hanging save does not block later ones forever",settings.server.run.run_destination==="new"&&settings.server.run.command_run_confirm==="never",JSON.stringify(settings.server.run))
+settings.server.held.forEach((release)=>release())
+await settings.server.settle();await settings.server.passTime()
+check("settings: a late save never wins over a newer change of the same setting",settings.server.run.command_run_confirm==="never"&&settings.ids.setCmdRunConfirm.value==="never"&&settings.sandbox.termApplied.slice(-1)[0].command_run_confirm==="never",settings.server.run.command_run_confirm+" "+settings.ids.setCmdRunConfirm.value)
+settings=settingsPage()
+settings.server.hang.set("terminal.set_run_behaviour",1)
+settings.pick("setTermPasteConfirm",false)
+await settings.server.settle()
+settings.pick("setRunDestination","new")
+await settings.server.passTime()
+settings.server.held.forEach((release)=>release())
+await settings.server.settle()
+check("settings: a late save of another setting is kept and shown",settings.server.run.confirm_multiline_paste===false&&settings.ids.setTermPasteConfirm.checked===false&&settings.server.run.run_destination==="new"&&settings.ids.setRunDestination.value==="new",JSON.stringify(settings.server.run))
+settings=settingsPage()
 settings.pick("setCmdRunConfirm","always")
 settings.pick("setCmdRunConfirm","never")
 settings.pick("setCmdRunConfirm","always")
