@@ -211,12 +211,12 @@ class WholeEntityTests(Base):
     def test_what_the_ai_and_the_chains_run_is_the_stored_text(self):
         self.target({"IPv4":"10.0.0.5"})
         command_id=self.made(URL)
-        _note_id,block_id=self.note_block(URL)
         ai_service.set_permission_levels({"quickrun_run":"allow","quickrun_read":"allow","chains_run":"allow"})
         listed=next(row for row in self.call("quickrun_list",query="curl") if row["id"]==command_id)
         self.assertEqual((URL,self.filled()),(listed["command"],listed["resolved"]))
         self.call("quickrun_run",command_id=command_id,reason="r")
         self.assertEqual([self.filled()],self.queued())
+        _note_id,block_id=self.note_block(URL)
         chain=playbooks_service.create_playbook("Chain")
         playbooks_service.add_step(chain,command_id,"CommandsNotes");playbooks_service.add_step(chain,block_id,"Commands")
         with mock.patch.object(terminal_service,"start_chain",side_effect=lambda shell,items,*rest:{"chain_id":"c"}) as started:self.call("chains_run",chain_id=chain)
