@@ -3,12 +3,11 @@ const fs=require("fs")
 const path=require("path")
 const vm=require("vm")
 const ROOT=path.resolve(__dirname,"..","..")
-const snippets=fs.readFileSync(path.join(ROOT,"UI","js","pages","snippets.js"),"utf8")
 const chains=fs.readFileSync(path.join(ROOT,"UI","js","components","action-chains.js"),"utf8")
 const terminal=fs.readFileSync(path.join(ROOT,"UI","js","components","terminal.js"),"utf8")
 const sandbox={module:{exports:{}},document:{addEventListener(){}},setTimeout(){},console}
 vm.createContext(sandbox)
-vm.runInContext(snippets.slice(snippets.indexOf("function snipIterPlaceholders"),snippets.indexOf("function snipResolveCommand")),sandbox)
+vm.runInContext(fs.readFileSync(path.join(ROOT,"UI","js","components","elements.js"),"utf8")+";this.LoyaElements=LoyaElements",sandbox)
 vm.runInContext(chains,sandbox)
 const ac=sandbox.module.exports
 let passed=0,failed=0

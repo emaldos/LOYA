@@ -28,6 +28,13 @@ class PageSizeTests(unittest.TestCase):
         self.assertEqual({"targets":100,"elements":20,"loot":50},self.targets.get_page_sizes())
         self.assertEqual(10,self.cves.get_page_size())
         self.assertEqual("dark",self.stored()["theme"])
+    def test_a_failed_write_is_reported(self):
+        from unittest import mock
+        from Cores import settings_lock
+        with mock.patch.object(settings_lock,"write_json",lambda *_arguments:False):
+            for tab in ("targets","elements","loot"):
+                with self.assertRaises(ValueError):self.targets.set_page_size(tab,50)
+        self.assertEqual({"theme":"dark"},self.stored())
     def test_bad_values_are_refused(self):
         for tab,size in (("loot",7),("loot","x"),("loot",None),("other",20),(None,20),([],20)):
             with self.assertRaises(ValueError):self.targets.set_page_size(tab,size)

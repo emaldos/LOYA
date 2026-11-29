@@ -106,29 +106,14 @@ return text
 function flowEscape(value){
 return String(value===undefined||value===null?"":value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
 }
-// {IPv4} style target placeholders, same reading as snipIterPlaceholders: one line, a plain key, and never ${VAR}.
 function flowPlaceholders(text){
-const t=String(text===undefined||text===null?"":text)
-const keyRe=/^[A-Za-z_][A-Za-z0-9_ ]*$/
-const out=[],seen={}
-let i=0
-while(i<t.length){
-if(t[i]!=="{"){i++;continue}
-const start=i
-let j=i+1,bad=false
-while(j<t.length&&t[j]!=="}"){
-if(t[j]==="{"||t[j]==="\r"||t[j]==="\n")bad=true
-j++
-}
-if(j>=t.length)break
-if(!bad&&!(start>0&&t[start-1]==="$")){
-const raw=t.slice(start+1,j).trim()
-const lower=raw.toLowerCase()
-if(raw&&keyRe.test(raw)&&!seen[lower]){seen[lower]=true;out.push(raw)}
-}
-i=j+1
-}
-return out
+const seen={}
+return LoyaElements.keys(text).filter((key)=>{
+const lower=key.toLowerCase()
+if(seen[lower])return false
+seen[lower]=true
+return true
+})
 }
 // ${name}, ${last.stdout}, ${raw:name} flow values (flow_rules._TEMPLATE_RE; $${name} is an escape). -> [{name,raw}], no duplicates.
 function flowVarRefs(text){

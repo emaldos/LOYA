@@ -1,6 +1,7 @@
 // Chain diagrams: the generic typed-field form and the output preview (UI/js/components/flow-fields.js): rendering of every
 // FIELD type, show_if, validation, the row helpers, variable discovery from a graph, the insert menu, output formatting,
 // truncation, and that no config or run text reaches the page unescaped. The panel wiring is in tests/js/flow_panels.js.
+global.LoyaElements=require("../../UI/js/components/elements.js")
 const fs=require("fs")
 const path=require("path")
 const ROOT=path.resolve(__dirname,"..","..")
