@@ -47,7 +47,7 @@ def command_plan(command_id,source,note_name,category,sub_category,command,tags,
     return {"named":named(row),"final":(stored,fields,final),"shown":shown,"save":final,"row":row,"placement":placement,"kept":kept,"changed":changed}
 def save_command(commands_api,plan):
     key=_review.standalone_key(plan["row"]["id"])
-    if plan["changed"] or key in _review.flagged_keys():_review.remember([(key,plan["save"]["command"])])
+    if plan["changed"] or _review.flagged_among({key:_store._raw("CommandsNotes",plan["row"]["id"])}):_review.remember([(key,plan["save"]["command"])])
     return commands_api.update(plan["row"]["id"],**plan["save"])
 def _stored_content(note):
     return _notes.ensure_db_cards(_notes.upgrade_legacy_content(note["content"],note["note_name"]),_notes._load_note_commands(_notes._db_path(),note_id=note["id"],note_name=note["note_name"]))
@@ -73,11 +73,11 @@ def append_plan(note_id,content,resolver):
     return {"named":{"note":_store.label({"title":stored["note_name"]})},"final":(stored["content"],addition,final),"shown":_approval.before_after(_approval.note_text(stored["note_name"],stored["group_name"],stored["tags"],before),_approval.note_text(stored["note_name"],stored["group_name"],stored["tags"],final)),"addition":addition,"content":final,"stored":stored,"resolver":resolver,"kept":[],"changed":changed,"touched":touched,"before":before}
 def remember_blocks(note_id,plan):
     units=_ai_elements.stored_blocks(plan["content"])
-    flagged={key for key in _review.flagged_keys() if key.startswith(f"n:{int(note_id)}:")}
     here={_review.block_key(note_id,_ai_elements.cid_of(unit)):_ai_elements.command_of(unit) for unit in units}
-    known={_review.block_key(note_id,_ai_elements.cid_of(unit)) for unit in _ai_elements.stored_blocks(plan["before"])}
+    known={_review.block_key(note_id,_ai_elements.cid_of(unit)):_ai_elements.command_of(unit) for unit in _ai_elements.stored_blocks(plan["before"])}
+    flagged=_review.flagged_among(known)
     keys={_review.block_key(note_id,cid) for cid in plan["touched"]}|{key for key in flagged if key in here}
-    if any(key in known and key not in here for key in flagged):keys|={key for key in here if key not in known}
+    if any(key not in here for key in flagged):keys|={key for key in here if key not in known}
     _review.remember([(key,here[key]) for key in keys if key in here])
 def _graph_text(graph):return json.dumps(graph,ensure_ascii=False,indent=1)
 def _stored_graph(chain_id):

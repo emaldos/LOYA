@@ -273,6 +273,7 @@ WRITERS={
     "terminal.shell":lambda:terminal_service.set_default_shell(terminal_service.DEFAULT_SHELL_AUTO),
     "terminal.run":lambda:terminal_service.set_run_behaviour({"suggest_enabled":False}),
     "terminal.layout":lambda:terminal_service.set_panel_layout({"mode":"left"}),
+    "terminal.enabled":lambda:terminal_service.set_enabled(True),
     "terminal.shortcuts":lambda:terminal_service.set_shortcuts({}),
     "security.save":lambda:sec.save_security_settings({"app_lock_enabled":False}),
     "security.autolock":lambda:sec.set_auto_lock_minutes(5),
@@ -288,7 +289,6 @@ QUIET={
     "ai.adopt":lambda:ai_service._adopt_plain_api_key("key"),
     "elements.old_list":lambda:ai_element_review._forget_old_key(),
     "settings.clear_notice":lambda:settings_service.clear_backup_notice(),
-    "terminal.enabled":lambda:terminal_service.set_enabled(True),
     "update.sync":lambda:update_service.sync_update_settings_from_state({"last_checked":"2026-01-01T00:00:00Z"}),
     "reports.library":lambda:reports_service.library_list(),
 }
@@ -296,7 +296,8 @@ class EveryWriterTests(Case):
     def setUp(self):
         super().setUp()
         with common_db.connection() as con:common_db.ensure_schema(con)
-        self.patches.append(mock.patch.object(api,"_IS_LINUX",True));self.patches[-1].start()
+        for patch in (mock.patch.object(api,"_IS_LINUX",True),mock.patch.object(ai_service,"_api_key_vault",return_value=mock.Mock())):
+            patch.start();self.patches.append(patch)
     def run_all(self,name,around):
         for label,work in {**WRITERS,**QUIET}.items():
             with self.subTest(name+" "+label):
@@ -306,7 +307,8 @@ class EveryWriterTests(Case):
                     except Exception as failure:error=failure
                 self.assertEqual(before,self.raw(),label+" changed the file")
                 self.assertEqual([],self.leftovers())
-                if label in WRITERS:
+                if label in QUIET:self.assertIsNone(error,f"{label} must not fail: {error!r}")
+                else:
                     self.assertIsInstance(error,REFUSED,f"{label} did not refuse: {error!r}")
                     self.assertIn("settings.json",str(error))
     def test_no_writer_replaces_a_damaged_file(self):
@@ -338,7 +340,7 @@ class EveryWriterTests(Case):
                     self.assertEqual(2,stored["security"]["failed_attempts"])
     def test_a_failed_write_is_reported(self):
         self.put(LOCKED);before=self.raw()
-        quiet={"api.write_settings","tokens.set_mode","tokens.set_accent","settings.notify","settings.onboarding","settings.focus","notes.pref","notes.sidebar","security.autolock"}
+        quiet={"api.write_settings","tokens.set_mode","tokens.set_accent","settings.notify","settings.onboarding","settings.focus","notes.pref","notes.sidebar","security.autolock","terminal.enabled"}
         with mock.patch.object(settings_lock.os,"replace",side_effect=OSError("disk")):
             for label,work in WRITERS.items():
                 if label in quiet:continue
@@ -347,6 +349,24 @@ class EveryWriterTests(Case):
                     except Exception:result=None
                     self.assertFalse(result)
         self.assertEqual(before,self.raw())
+class CachedReadTests(Case):
+    CACHES=((notes_service,"note_text_color","#111111","#222222",lambda value:{"note_text_color":value},lambda:notes_service._read_settings().get("note_text_color"),lambda value:notes_service._set_note_text_color_setting(value)),(targets_service,"targets",True,False,lambda value:{"targets":{"allow_dots_colons":value}},lambda:targets_service._allow_dots_colons(),lambda value:targets_service._set_allow_dots_colons(value)))
+    def test_a_read_that_failed_is_not_kept_for_the_file(self):
+        for module,_key,old,new,made,read,_write in self.CACHES:
+            with self.subTest(module.__name__):
+                self.forget();self.put(made(old));settings_lock.read_json(self.path,{})
+                module._SETTINGS_CACHE=None
+                self.put(made(new))
+                patch,state=self.denied()
+                with patch:self.assertEqual(old,read())
+                self.assertEqual(new,read())
+    def test_a_write_is_seen_even_when_the_time_of_the_file_stays_the_same(self):
+        for module,_key,old,new,made,read,write in self.CACHES:
+            with self.subTest(module.__name__),mock.patch.object(module.os.path,"getmtime",return_value=1.0):
+                self.forget();self.put(made(old))
+                self.assertEqual(old,read())
+                write(new)
+                self.assertEqual(new,read())
 class OneWayInTests(unittest.TestCase):
     OPENERS={"Cores/settings_lock.py"}
     def sources(self):
