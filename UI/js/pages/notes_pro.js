@@ -535,7 +535,6 @@ run.appendChild(n)
 })
 notesProFoldButtonState(root)
 }
-// Text that is being written is never hidden: a folded heading whose section gained something visible, or holds the caret, opens, and nothing stays hidden without its heading.
 function notesProFoldSync(root){
 const body=root||notesEditorBody()
 if(!body||!body.querySelector||!body.querySelector("[data-collapsed],.note-sec-hidden"))return
@@ -546,7 +545,6 @@ heads.forEach((h)=>{if(caret&&body.contains(caret)&&notesProFoldNodes(body,h).so
 heads.forEach((h)=>{if(!h.closest(".note-sec-hidden")&&notesProFoldNodes(body,h).some((n)=>!notesProFoldHidden(n)))h.removeAttribute("data-collapsed")})
 notesProApplyCollapse(body)
 }
-// Which headings are folded, as [level, text, how many equal headings come before it]: the same list notes.set_folds takes.
 function notesProFoldKeys(root){
 const seen={}
 const out=[]
@@ -568,7 +566,6 @@ if(want.has(id+":"+nth))h.setAttribute("data-collapsed","1");else h.removeAttrib
 })
 notesProApplyCollapse(root)
 }
-// The same HTML with every section open: undo steps, templates and pasted text carry no fold state.
 function notesProFoldFree(html){
 const text=html||""
 if(!/data-collapsed|note-sec-hidden|note-fold-run/.test(text))return text
@@ -578,7 +575,6 @@ notesProFoldUnhide(tpl.content)
 tpl.content.querySelectorAll("[data-collapsed]").forEach((h)=>h.removeAttribute("data-collapsed"))
 return tpl.innerHTML
 }
-// The fold state is stored with the note the moment it changes, on its own: it is not an edit, it does not wait for Save and Cancel does not undo it.
 function notesProFoldSave(root){
 if(!root)return
 const viewer=root.id==="notesViewerBody"
@@ -609,7 +605,6 @@ if(at&&root.contains(at)&&at.closest(".note-sec-hidden"))notesProCaretInto(h,tru
 notesProLayoutHover()
 }
 }
-// Opens every folded section of root, or only the ones that hide target.
 function notesProFoldOpen(root,target){
 const heads=notesProFoldHeads(root).filter((h)=>h.hasAttribute("data-collapsed")&&(!target||notesProFoldNodes(root,h).some((n)=>n.contains(target))))
 if(!heads.length)return 0
@@ -619,7 +614,6 @@ notesProFoldSave(root)
 notesProLayoutHover()
 return heads.length
 }
-// The heading a fold command works on: the one the caret is in, else the one whose section holds the caret.
 function notesProFoldHeadFor(root,node){
 const el=notesProEl(node)
 if(!el||!root.contains(el))return null
@@ -628,7 +622,6 @@ const own=heads.find((h)=>h.contains(el))
 if(own)return own
 return heads.reverse().find((h)=>(h.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING)&&notesProFoldNodes(root,h).some((n)=>n.contains(node)))||null
 }
-// The fold marker in front of a heading is drawn by CSS next to the first line of its text (centred and right aligned headings too), so it is found from the text, not from the heading's box.
 function notesProFoldMarkerHit(e){
 const t=notesProEl(e.target)
 const h=t?t.closest("h1,h2,h3,h4"):null
@@ -643,7 +636,6 @@ if(e.clientY<line.top-2||e.clientY>line.bottom+2)return null
 const gap=getComputedStyle(h).direction==="rtl"?e.clientX-line.right:line.left-e.clientX
 return gap>0&&gap<=mark?h:null
 }
-// A press and its release must both be on the same marker, so selecting text up to the start of a heading never folds it.
 function notesProFoldMouseDown(e){
 notesProState.foldPress=e.button===0?notesProFoldMarkerHit(e):null
 if(notesProState.foldPress)e.preventDefault()
@@ -656,7 +648,6 @@ e.preventDefault()
 notesProToggleCollapse(pressed)
 return true
 }
-// The viewer has a real button in front of every heading; it holds no text, so find and copy do not see it.
 function notesProFoldButtons(root){
 notesProFoldHeads(root).forEach((h)=>{
 if(h.querySelector(":scope > .note-fold-btn")||!notesProFoldLabel(h))return
@@ -1910,8 +1901,6 @@ const next=!(notesState.prefs&&notesState.prefs.editor_maximized)
 notesProSetPref("editor_maximized",next)
 notesProApplyMax()
 }
-// ---------------------------------------------------------------- focus mode
-// The editor fills the window below the title bar. The panels it covers keep their size and their state; they only stop taking focus until focus mode ends.
 const notesFocusState={on:false,observer:null,overlayAtKey:false}
 const NOTES_FOCUS_COVERED=["aiPanel","terminalPanel"]
 const NOTES_FOCUS_POPUPS="#notesPopover,#appModalBackdrop,#appContextMenu,#notesBacklinkChip,#notesPhSuggest,.confirm-overlay,.notes-ed-menu,#notesSlashMenu,.palette-overlay:not(.hidden),#toastHistoryPopover,#notesFindBar"
@@ -1933,7 +1922,6 @@ const btn=document.getElementById("notesFocusBtn")
 if(btn)btn.classList.toggle("active",on)
 if(notesFocusState.observer){notesFocusState.observer.disconnect();notesFocusState.observer=null}
 if(!on)return
-// Anything that shows the lock screen, the AI panel or the Terminal panel ends focus mode: they would open underneath it.
 const hiddenNow=()=>NOTES_FOCUS_COVERED.concat(["lockOverlay"]).map((id)=>{const el=document.getElementById(id);return !el||el.classList.contains("hidden")})
 const before=hiddenNow()
 notesFocusState.observer=new MutationObserver(()=>{const now=hiddenNow();if(now.some((hidden,i)=>before[i]&&!hidden))notesFocusLeave(false);else now.forEach((hidden,i)=>{before[i]=hidden})})
@@ -1944,14 +1932,12 @@ if(notesFocusState.on||!notesEditorOpen())return
 notesHostActivate(notesHostNotes)
 notesFocusKeepCaret(()=>notesFocusApply(true))
 }
-// keepFocus false: something else (the lock screen, a panel, another page) takes the keyboard.
 function notesFocusLeave(keepFocus){
 if(!notesFocusState.on)return false
 if(keepFocus===false||!notesEditorOpen())notesFocusApply(false)
 else notesFocusKeepCaret(()=>notesFocusApply(false))
 return true
 }
-// Whether something was open above the editor when Escape went down: its own handler may already have closed it by the time the editor sees the key.
 function notesFocusSeeKey(e){
 if(e.key==="Escape")notesFocusState.overlayAtKey=!!document.querySelector(NOTES_FOCUS_POPUPS)
 }

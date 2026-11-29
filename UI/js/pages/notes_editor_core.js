@@ -119,7 +119,6 @@ if(!c)return false
 const x=ctx||{}
 return (c.needs||[]).every((n)=>n==="sel"?!!x.hasSel:!!x[n])
 }
-// ---- command block tags
 const CMD_TAGS_MAX=5
 function cmdTagList(text){
 const out=[],seen=new Set()
