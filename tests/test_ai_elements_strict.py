@@ -480,6 +480,26 @@ class ReviewTests(shared.ElementCase):
         self.assertTrue(command_id)
     def test_the_list_is_one_of_the_stores_that_move_into_the_encrypted_database(self):
         self.assertTrue(doc_store.is_doc_path(os.path.join(common_db.data_dir(),"ai_command_review.json")))
+    def test_encryption_at_rest_takes_the_list_along_both_ways(self):
+        from Cores import crypto_store
+        from Cores.Services import security_service as security
+        real=security._KDF;security._KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
+        path=os.path.join(common_db.data_dir(),"ai_command_review.json")
+        try:
+            first=self.changed()
+            self.assertEqual((True,True),(security.set_encryption(True,new_pin="482193")[0],doc_store.active(path)))
+            self.assertFalse(os.path.isfile(path))
+            self.assertEqual("pending",self.run_state(first))
+            second=self.command("jq '{name}' {IPv4} second")
+            call("command_elements_save",command_id=second,source="CommandsNotes",make="not_element",words=["name"])
+            note_id=self.note("Page",self.block("jq '{name}' {IPv4} third"))
+            call("command_elements_save",command_id=self.block_id(note_id),source="Commands",make="not_element",words=["name"])
+            self.assertFalse(os.path.isfile(path))
+            self.assertEqual(["pending"]*2,[self.run_state(second),self.run_state(self.block_id(note_id),"Commands")])
+            self.assertTrue(security.set_encryption(False,pin="482193")[0])
+            self.assertEqual(["pending"]*3,[self.run_state(first),self.run_state(second),self.run_state(self.block_id(note_id),"Commands")])
+        finally:
+            security.clear_session_pin();security._KDF=real
 class IndexTests(shared.ElementCase):
     def broken(self):
         command_id=self.command("nmap special {IPv4}","Right")
