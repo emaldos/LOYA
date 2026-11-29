@@ -1,4 +1,4 @@
-import os,shutil,signal,time,unittest
+import os,pickle,shutil,signal,sys,time,unittest
 from unittest import mock
 from _isolate import IsolatedData
 from Cores.Services import terminal_service as svc
@@ -64,6 +64,15 @@ class LineEditorTests(PosixSettleCase):
         for command in ("sleep 60","cat","printf 'loya> '; cat","sh -c 'printf \"loya> \"; sleep 60'"):
             self.assertIsNone(self.settled(command),command+repr(self.text[-300:]))
             self.assertTrue(self.interrupt(),command)
+    def test_a_program_that_looks_like_the_waiting_shell_is_never_ended(self):
+        sess=svc._sessions[self.session]
+        state,line=svc._tty_prompt(sess)
+        saved=os.path.join(self.iso.dir,"state.bin")
+        with open(saved,"wb") as handle:pickle.dump(state,handle)
+        with open(os.path.join(self.iso.dir,"look.py"),"w") as handle:handle.write("import os,pickle,sys,termios,time\ntermios.tcsetattr(0,termios.TCSANOW,pickle.load(open('state.bin','rb')))\nopen('pid','w').write(str(os.getpid()))\nsys.stdout.write('loya> ')\nsys.stdout.flush()\ntime.sleep(60)\n")
+        self.assertIsNone(self.settled(sys.executable+" look.py"))
+        self.assertEqual(line,svc._plain_line(sess.peek().rsplit("\n",1)[-1],100).rstrip())
+        with open(os.path.join(self.iso.dir,"pid")) as handle:os.kill(int(handle.read()),signal.SIGKILL)
     def test_the_shell_itself_at_work_is_never_ended(self):
         for command in ("while :; do :; done","while :; do sleep 0.3; done","f() { printf 'loya> '; while :; do :; done; }; f"):
             self.assertIsNone(self.settled(command),command+repr(self.text[-300:]))

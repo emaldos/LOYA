@@ -353,8 +353,8 @@ class SettleTests(RealCmdCase):
         sess=svc._sessions[self.session]
         svc._note_job_folder(self.session)
         with mock.patch.object(sess,"_last_output",0):self.assertTrue(svc._shell_at_prompt(sess,"echo hi"))
-        for name,value in (("_last_output",time.monotonic()+100),):
-            with mock.patch.object(sess,name,value):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
+        for name,value in (("_last_output",time.monotonic()+100),("_input_total",sess._total_bytes)):
+            with mock.patch.object(sess,"_last_output",0),mock.patch.object(sess,name,value):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
         for name,value in (("elevated",True),("raw",True),("task","pwsh_install"),("shell_id","wsl:kali-linux")):
             with mock.patch.object(sess,name,value,create=True),mock.patch.object(sess,"_last_output",0):self.assertFalse(svc._shell_at_prompt(sess,"echo hi"),name)
 class SettleConptyTests(SettleTests):
