@@ -811,7 +811,7 @@ class TargetsAPI:
         except (TypeError,ValueError):raise ValueError("Invalid page size")
         if not key or size not in self.PAGE_SIZES:raise ValueError("Invalid page size")
         from Cores import settings_lock as _sl
-        _sl.update_json(_settings_path(),lambda d:d.__setitem__(key,size))
+        if not _sl.update_json(_settings_path(),lambda d:d.__setitem__(key,size)):raise ValueError("Save failed.")
         return size
     def targets(self,include_archived=False):
         return _targets_svc.visible_targets(self._get_store().targets,bool(include_archived))

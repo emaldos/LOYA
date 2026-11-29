@@ -258,7 +258,7 @@ function flowNodeSummary(node){
 const c=flowIsObj(node&&node.config)?node.config:{},plural=(n,w)=>n+" "+w+(n===1?"":"s")
 switch(node&&node.type){
 case "start":return c.trigger==="caller"?"Runs from /caller":c.trigger==="live"?"Runs on the live target":"Manual run"
-case "command":{const cmds=(Array.isArray(c.commands)?c.commands:[]).map((x)=>String((flowIsObj(x)?x.text:x)||"").trim()).filter(Boolean);if(!cmds.length)return "No command yet";return cmds[0].split("\n")[0]+(cmds.length>1?"  (+"+(cmds.length-1)+" more)":"")}
+case "command":{const cmds=(Array.isArray(c.commands)?c.commands:[]).map((x)=>String((flowIsObj(x)?x.text:x)||"").trim()).filter(Boolean);if(!cmds.length)return "No command yet";return LoyaElements.plain(cmds[0]).split("\n")[0]+(cmds.length>1?"  (+"+(cmds.length-1)+" more)":"")}
 case "script":{const code=String(c.code||"");const lines=code.trim()?code.replace(/\s+$/,"").split("\n").length:0;return (c.language||"python")+" script"+(lines?", "+plural(lines,"line"):" (empty)")}
 case "decision":{const bs=Array.isArray(c.branches)?c.branches:[];const rules=bs.reduce((n,b)=>n+((flowIsObj(b)&&Array.isArray(b.conditions))?b.conditions.length:0),0);return plural(rules,"rule")+(bs.length>1?" in "+bs.length+" branches":"")}
 case "parse":return c.mode==="tool"?(c.tool||"tool")+" output":c.mode==="jsonpath"?"path: "+(c.path||"(none)"):"regex: "+(c.pattern||"(none)")

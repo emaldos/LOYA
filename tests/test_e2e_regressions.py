@@ -4,6 +4,7 @@ from contextlib import closing
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
 from Cores import common_db,recycle_bin
+from Cores import elements
 from Cores.Services import notes_service as ns,commands_service as cs,targets_service as ts,search_service as ss
 from Cores.Bridge import api
 def _card(d):
@@ -113,7 +114,7 @@ class PlaceholderTests(unittest.TestCase):
     def test_brace_edge_cases_are_not_keys(self):
         text="echo ${HOME} {} '{\"a\":1}' {{x}} awk '{print $1}' { $_.Name } {IPv4} {Target IP}"
         self.assertEqual(["IPv4","Target IP"],ts._extract_keys_from_text(text))
-        self.assertEqual(["IPv4","Target IP"],[k for _,_,k in ss._iter_placeholders(text)])
+        self.assertEqual(["IPv4","Target IP"],elements.keys(text))
     def test_rename_leaves_shell_variables_alone(self):
         self.assertEqual("echo ${HOME} {Home2}",ts._replace_placeholders("echo ${HOME} {HOME}",["HOME"],"Home2"))
 class TargetKeyRenameTests(unittest.TestCase):

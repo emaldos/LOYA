@@ -210,7 +210,8 @@ if(vals.length===1&&vals[0]===name)return name
 return name?name+": "+vals.join(", "):vals.join(", ")
 }
 function rpgHtmlToText(html){
-return String(html||"").replace(/<(br|\/p|\/li|\/h\d|\/tr|\/pre|\/blockquote)\s*\/?>/gi," ").replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&").replace(/\s+/g," ").trim()
+const shown=String(html||"").indexOf("rpt-cmd")<0||typeof ReportCore==="undefined"?String(html||""):ReportCore.shownHtml(html)
+return shown.replace(/<(br|\/p|\/li|\/h\d|\/tr|\/pre|\/blockquote)\s*\/?>/gi," ").replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&").replace(/\s+/g," ").trim()
 }
 function rpgExcerpt(html,max){
 const t=rpgHtmlToText(html)
