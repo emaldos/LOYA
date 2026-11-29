@@ -162,6 +162,11 @@ class SilentTests(shared.ElementCase):
                     result=call("commands_update",cmd_id=command_id,note_name="cmd",category="Recon",sub_category="Ports",command=shown if shown_again else elements.plain(shown),tags="a,b",description="d",source="CommandsNotes")
                     self.assertEqual(text,self.raw(command_id))
                     self.assertNotIn("marks_changed",result)
+                    ai.set_permission_levels({"commands_edit":"ask"})
+                    with Operator("once") as operator:call("commands_update",cmd_id=command_id,note_name="other",category="Recon",sub_category="Ports",command=shown if shown_again else elements.plain(shown),tags="a,b",description="d",source="CommandsNotes")
+                    ai.set_permission_levels({"commands_edit":"allow"})
+                    self.assertEqual([ai.visible(text)]*2,operator.seen[0]["commands"][:2])
+                    self.assertEqual(text,self.raw(command_id))
 class BlockTests(shared.ElementCase):
     def legacy(self,name,command,content=None,row_command=None):
         self.note("Init "+name)
@@ -180,6 +185,10 @@ class BlockTests(shared.ElementCase):
                 self.assertEqual(["echo {!x} "+name],self.note_commands(note_id))
                 self.notes.save(note_id,name,"G",ns.note_by_id(note_id)["content"],[],"")
                 self.assertEqual(["echo {!x} "+name],self.note_commands(note_id))
+    def test_marks_of_a_block_that_only_the_list_holds_are_reported_when_it_goes(self):
+        note_id=self.legacy("Rows","echo {!x}","<p>no card here</p>")
+        result=call("notes_update",note_id=note_id,name="Rows",content="<p>new</p>",group="G")
+        self.assertEqual([("x","ignored","not in the new text")],[(item["name"],item["from"],item["to"]) for item in result["marks_changed"]])
     def test_a_note_that_does_not_hold_the_block_rolls_everything_back(self):
         first=self.note("First",self.block("echo {x}","Old"))
         lost=self.legacy("Lost","echo {x}",ns._cmd_card_token_html({"cmd_note_title":"Other","category":"C","command":"ls"}))
@@ -375,12 +384,12 @@ class ReviewTests(shared.ElementCase):
         command_id=self.changed()
         copy=self.command(self.raw(command_id),"copy")
         self.assertEqual("pending",self.run_state(copy))
-        note_id=self.note("Page",self.block("awk '{name}' {IPv4}"))
-        call("command_elements_save",command_id=self.block_id(note_id),source="Commands",make="not_element",words=["name"])
+        note_id=self.note("Page",self.block("awk '{!name}' {IPv4}"))
+        call("command_elements_save",command_id=self.block_id(note_id),source="Commands",make="element",words=["name"])
         second=self.notes.save(None,"Second","G",ns.note_by_id(note_id)["content"],[],"")["id"]
         self.assertEqual("pending",self.run_state(self.block_id(second),"Commands"))
         data=ai_elements.stored_blocks(ns.note_by_id(second)["content"])[0]["data"]
-        call("notes_update",note_id=second,name="Second",content=ns._cmd_card_token_html(dict(data,command="echo {IPv4}")))
+        self.assertNotIn("marks_changed",call("notes_update",note_id=second,name="Second",content=ns._cmd_card_token_html(dict(data,command="echo {IPv4}"))))
         self.assertEqual("pending",self.run_state(self.block_id(second),"Commands"))
     def test_a_block_that_the_ai_writes_anew_carries_it(self):
         self.run_levels();self.target(IPv4="10.0.0.7",name="n")
