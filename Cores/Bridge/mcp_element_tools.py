@@ -31,7 +31,7 @@ def keep_for_command(command_id,command):
     fields=_store.raw_fields(command_id)
     return text,kept,changed,{"command_type":fields["command_type"] or "other","noise_level":fields["noise_level"] or "normal"}
 def keep_for_note(content,note):
-    return _ai_elements.keep_marks_in_cards(content,note["content"],note["note_name"],_store.remember_changed)
+    return _ai_elements.keep_marks_in_cards(content,note["content"],note["note_name"])[:3]
 def keep_for_graph(chain_id,graph):
     from Cores.Services import flow_service as _flows
     try:stored=_flows.get(chain_id).get("graph")
