@@ -358,8 +358,9 @@ out.scrollIntoView({block:"nearest"})
 function notesEdCopy(text,msg){notesProCopy(text,msg)}
 function notesEdPaste(plain){
 if(!navigator.clipboard||!navigator.clipboard.readText){showToast("Use Ctrl+V to paste here","error");return}
+const host=notesHost,run=notesState.editRun
 navigator.clipboard.readText().then((t)=>{
-if(!t)return
+if(!t||notesHost!==host||((!host||host.native)&&!notesSameEdit(run)))return
 notesEdFocus()
 const range=notesProSel()
 if(range&&notesProInside(range,"pre.note-code")){notesProInsertPlain(t.replace(/\r\n?/g,"\n"));notesProScheduleTint();return}

@@ -207,7 +207,7 @@ class NotesFoldRaceTest(unittest.TestCase):
             count[0]+=1
             ns.save_note(self.dbp,self.note_id,"N","G",BASE+f"<p>{count[0]}</p>",None,"")
             return original(*args,**named)
-        with mock.patch.object(ns,"prepare_note_html",prepare):
+        with mock.patch.object(ns,"prepare_note_html",prepare),mock.patch.object(ns,"_retry_pause",lambda attempt:None):
             with self.assertRaises(ns.NoteChanged):self.api.append(self.note_id,"<p>appended</p>")
         self.assertEqual(count[0],ns._NOTE_RETRIES)
         self.assertNotIn("appended",self._content())
@@ -239,6 +239,45 @@ class NotesFoldRaceTest(unittest.TestCase):
         with mock.patch.object(ns,"_sync_commands",sync):ns.save_note(self.dbp,self.note_id,"N","G",NEWER+token,None,"")
         self.assertEqual(set(seen),{False})
         self.assertEqual(len(ns._load_note_commands(self.dbp,note_id=self.note_id)),1)
+    def test_parallel_appends_all_arrive(self):
+        barrier=threading.Barrier(12);errors=[]
+        def append(number):
+            barrier.wait()
+            try:self.api.append(self.note_id,f"<p>append {number} end</p>")
+            except Exception as error:errors.append(str(error))
+        threads=[threading.Thread(target=append,args=(number,)) for number in range(12)]
+        for thread in threads:thread.start()
+        for thread in threads:thread.join()
+        self.assertEqual(errors,[])
+        self.assertEqual([number for number in range(12) if f"append {number} end" not in self._content()],[])
+    def test_an_append_waits_out_a_long_row_of_other_saves(self):
+        original=ns.prepare_note_html;count=[0];pauses=[]
+        def prepare(*args,**named):
+            if count[0]<40:
+                count[0]+=1
+                ns.save_note(self.dbp,self.note_id,"N","G",BASE+f"<p>{count[0]}</p>",None,"")
+            return original(*args,**named)
+        with mock.patch.object(ns,"prepare_note_html",prepare),mock.patch.object(ns.time,"sleep",pauses.append):self.api.append(self.note_id,"<p>appended</p>")
+        self.assertEqual(self._content(),BASE+"<p>40</p><p>appended</p>")
+        self.assertEqual(len(pauses),40)
+        self.assertTrue(all(0<pause<=0.06 for pause in pauses),pauses)
+    def test_an_append_on_a_locked_app_says_locked(self):
+        common_db.set_locked(True)
+        try:
+            with self.assertRaises(Exception) as caught:self.api.append(self.note_id,"<p>x</p>")
+        finally:common_db.set_locked(False)
+        self.assertIn("locked",str(caught.exception).lower())
+        self.assertNotIn("not found",str(caught.exception).lower())
+    def test_a_draft_that_was_kept_behind_another_one_is_never_lost(self):
+        kept={"note_id":7,"name":"A","html":"<p>a</p>","cmd_cards":[]}
+        ns.save_draft({"note_id":None,"name":"B","html":"<p>b</p>","cmd_cards":[],"kept":[kept]})
+        self.assertEqual(ns.load_draft()["kept"],[kept])
+        ns.save_draft({"note_id":None,"name":"","html":"","cmd_cards":[],"kept":[kept,kept]})
+        found=ns.load_draft()
+        self.assertEqual((found["name"],found["note_id"],found["kept"]),("A",7,[kept]))
+        for junk in ("x",5,{},["x"]):
+            ns.save_draft({"name":"","html":"","kept":junk})
+            self.assertIsNone(ns.load_draft())
     def test_two_preferences_written_together_are_both_kept(self):
         barrier=threading.Barrier(2)
         def write(key):
