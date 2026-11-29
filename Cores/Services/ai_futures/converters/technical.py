@@ -1,9 +1,8 @@
 import html,html.parser,ipaddress,json,re
+from Cores import elements as _elements
 from Cores.Services.ai_futures import contracts as _contracts
 from Cores.Services.ai_futures import models as _models
 from Cores.Services.ai_futures import profiles as _profiles
-PLACEHOLDER_PATTERN=re.compile(r"(?<!\$)\{([^{}\r\n\"'$`,;=|<>()*\\]{1,64})\}")
-NUMERIC_PATTERN=re.compile(r"^[\d\s.]+$")
 IPV4_PATTERN=re.compile(r"(?<![\w.{])((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})(?![\w.])")
 EMAIL_PATTERN=re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)\b")
 DOCUMENTATION_NETWORKS=tuple(ipaddress.ip_network(network) for network in ("192.0.2.0/24","198.51.100.0/24","203.0.113.0/24"))
@@ -18,9 +17,7 @@ def file_pattern_path(profile_id,position,stem):return primary_file(profile_id,p
 def record_stem(record):return record.record_type.replace("_","-")+"-"+record.id.split(":",1)[1]
 def placeholders(text):
     found=[]
-    for match in PLACEHOLDER_PATTERN.finditer(html.unescape(str(text or ""))):
-        name=match.group(1).strip()
-        if not name or NUMERIC_PATTERN.match(name):continue
+    for name in _elements.names(html.unescape(str(text or ""))):
         token="{"+name+"}"
         if token not in found:found.append(token)
     return found

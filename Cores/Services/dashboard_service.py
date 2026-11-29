@@ -3,6 +3,7 @@ from datetime import datetime,timezone
 from Cores import common_db,recycle_bin,target_profiles
 from Cores.Update import get_app_version as _get_app_version
 from Cores import doc_store as _doc_store
+from Cores import elements as _elements
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
 def _root(*p):return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p))
 def _backups_dir():return common_db.backups_dir()
@@ -362,7 +363,7 @@ def _most_used_commands(limit=8):
         r=rows.get((src,int(cid)))
         if not r:continue
         ts=_parse_iso_ts(last)
-        out.append(dict(r,id=int(cid),src=src,runs=int(count),relative=_relative_time(ts) if ts else "",resolved=rep.apply(r["command"])))
+        out.append(dict(r,id=int(cid),src=src,runs=int(count),relative=_relative_time(ts) if ts else "",resolved=rep.apply(r["command"]),missing=rep.missing(r["command"])))
         if len(out)>=limit:break
     return out
 def _favorite_snippets(limit=8):
@@ -380,7 +381,7 @@ def _favorite_snippets(limit=8):
     for src,cid in keys:
         r=rows.get((src,cid))
         if not r:continue
-        out.append(dict(r,id=cid,src=src,resolved=rep.apply(r["command"])))
+        out.append(dict(r,id=cid,src=src,resolved=rep.apply(r["command"]),missing=rep.missing(r["command"])))
     out.sort(key=lambda x:x["title"].lower())
     return out[:limit]
 def _notes_lists(limit=8):
@@ -400,12 +401,6 @@ def _notes_lists(limit=8):
         ts=_parse_iso_ts(r[3])
         return {"id":int(r[0]),"name":(r[1] or "").strip() or "Untitled","group":(r[2] or "").strip() or "Ungrouped","relative":_relative_time(ts) if ts else "","pinned":int(r[0]) in pinned}
     return [row(r) for r in recent],[row(r) for r in pinned_rows][:limit]
-def _placeholder_spans(text):
-    from Cores.Services import search_service as _search
-    t=str(text or "")
-    for start,_end,key in _search._iter_placeholders(t):
-        if start>0 and t[start-1]=="$":continue
-        yield key
 def _live_target_record(targets):
     return next((t for t in targets if str(t.get("status") or "").lower()=="live"),None)
 def _missing_placeholders(limit=12):
@@ -420,7 +415,7 @@ def _missing_placeholders(limit=12):
         cur.execute("SELECT id,note_id,command FROM Commands WHERE command LIKE '%{%}%' AND "+_ACTIVE_LINKED)
         rows+=[("l",cid,nid,cmd) for cid,nid,cmd in cur.fetchall()]
     for kind,cid,nid,cmd in rows:
-        for key in set(_placeholder_spans(_clean_cmd(cmd))):
+        for key in set(_elements.keys(_clean_cmd(cmd))):
             lk=key.lower()
             u=usage.setdefault(lk,{"key":key,"commands":set(),"notes":set()})
             u["commands"].add((kind,cid))
