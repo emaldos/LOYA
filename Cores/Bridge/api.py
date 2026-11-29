@@ -1142,6 +1142,7 @@ class MiniApi:
         self.search=SearchAPI()
         self.security=SecurityAPI()
         self.miniTerminal=MiniTerminalAPI(self.window)
+        _watch_operator(self)
         _guard_while_locked(self)
     def settings(self):
         return _quick_svc._get_mini_settings()
@@ -2166,6 +2167,9 @@ def _guard_methods(obj,open_names):
         if name.startswith("_") or name=="bind" or name in open_names:continue
         fn=getattr(obj,name,None)
         if callable(fn) and not isinstance(fn,type) and hasattr(fn,"__self__"):setattr(obj,name,_locked_guard(fn))
+def _watch_operator(bridge):
+    from Cores.Services import ai_element_review as _review
+    _review.watch_operator(bridge)
 def _hide_from_js(obj,name="bind"):
     # bind() takes the pywebview window object and is called from Python only. pywebview skips attributes marked
     # _serializable=False, so the page cannot call e.g. reports.bind("x") and swap the module's window for a string.
@@ -2230,6 +2234,7 @@ class Api:
         self.loot=LootAPI()
         self.archive=ArchiveAPI()
         self.aiFutures=AiFuturesAPI()
+        _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
         threading.Thread(target=_notes_svc.sweep_stale_attachment_copies,daemon=True,name="loya-att-sweep").start()
