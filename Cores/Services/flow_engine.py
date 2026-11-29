@@ -5,6 +5,7 @@ through flow_scripts.run_script. Nothing here evaluates user text as Python."""
 import atexit,copy,html,os,re,signal,subprocess,threading,time,uuid
 from datetime import datetime,timezone
 from Cores import common_db
+from Cores import elements as _elements
 MAX_NODE_VISITS=50
 MAX_DEPTH=3
 OUTPUT_CAP=64*1024
@@ -18,7 +19,6 @@ FINAL_STATES=("done","failed","cancelled","timeout")
 JOB_SOURCES={"manual":"flow","live":"flow","caller":"flow-caller","ai":"flow-ai"}
 _IS_WINDOWS=os.name=="nt"
 _TOKEN_RE=re.compile(r"\$\{[^{}\r\n]*\}")
-_MISSING_RE=re.compile(r"(?<!\$)\{([A-Za-z_][A-Za-z0-9_ ]*)\}")
 _FAIL_PORTS={"command":"fail","script":"error","subchain":"fail"}
 _BARE_NAME=re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 _SCOPE_ROOTS=("vars","last","nodes","target","item","index")
@@ -99,8 +99,8 @@ def resolve_command(text,replacer,scope=None,quoter=None,keep_tokens=False,raw_o
         tokens.append(match.group(0))
         return mark+str(len(tokens)-1)+"\x00"
     masked=template_re.sub(stash,str(text or "").replace("\x00",""))
-    resolved=replacer.apply(masked) if replacer is not None else masked.strip()
-    missing=sorted(set(_MISSING_RE.findall(resolved)))
+    resolved=replacer.apply(masked) if replacer is not None else _elements.plain(masked.strip())
+    missing=replacer.missing(masked) if replacer is not None else sorted(set(_elements.keys(masked)))
     if not keep_tokens:resolved=template_re.sub(lambda match:"$"+match.group(0),resolved)
     resolved=re.sub(re.escape(mark)+r"(\d+)\x00",lambda match:tokens[int(match.group(1))],resolved)
     if keep_tokens:return resolved,missing,[]

@@ -314,4 +314,17 @@
 {"text":"echo {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}","start":5,"end":72,"forced":"echo {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}","count":0,"refused":[{"name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reason":"Not a name: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..."}]},
 {"text":"echo { a","start":5,"end":8,"forced":"echo { a","count":0,"refused":[]},
 {"text":"echo {a\n}","start":5,"end":9,"forced":"echo {a\n}","count":0,"refused":[{"name":"a\n","reason":"Not a name: a\n"}]}
+],"explain":[
+{"text":"a {IPv4} {!IPv4} { IPv4 } {=IPv4} ${IPv4}","items":[["IPv4",1,"element",""],["IPv4",2,"ignored",""],["IPv4",3,"plain","space"],["IPv4",4,"forced",""],["IPv4",5,"plain","dollar"]]},
+{"text":"${a:-{b}} {b}","items":[["",0,"plain","dollar"],["b",1,"plain","shell"],["b",2,"element",""]]},
+{"text":"{{IPv4}} {{ {Port} }}","items":[["",0,"plain","holds"],["IPv4",1,"plain","double"],["",0,"plain","holds"],["",0,"plain","holds"],["Port",1,"plain","double"]]},
+{"text":"git log @{u} {u}","items":[["u",1,"plain","git"],["u",2,"element",""]]},
+{"text":"curl -w %{url} {url}","items":[["url",1,"plain","curl"],["url",2,"element",""]]},
+{"text":"{a,b} {} {1..5}","items":[["a,b",1,"plain","not_name"],["",1,"plain","not_name"],["1..5",1,"plain","not_name"]]},
+{"text":"awk '{ if(x) {print} }'","items":[["",0,"plain","holds"],["print",1,"plain","inside"]]},
+{"text":"{users{name}}","items":[["",0,"plain","holds"],["name",1,"plain","graphql"]]},
+{"text":"{ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa }","items":[["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",1,"plain","not_name"]]},
+{"text":"{\"ip\":\"{IPv4}\",\"again\":\"{IPv4}\"}","items":[["",0,"plain","holds"],["IPv4",1,"element",""],["IPv4",2,"element",""]]},
+{"text":"no braces","items":[]},
+{"text":"{ open {IPv4}","items":[["IPv4",1,"element",""]]}
 ]}

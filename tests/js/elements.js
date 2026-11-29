@@ -33,6 +33,18 @@ const got=E.force(item.text,item.start,item.end)
 eq("force "+item.text+" "+item.start,got,{text:item.forced,count:item.count,refused:item.refused})
 eq("force again changes nothing "+item.text,E.force(got.text,0,got.text.length).text,E.force(E.force(got.text,0,got.text.length).text,0,1e9).text)
 })
+CASES.explain.forEach((item)=>eq("explain "+item.text,E.explain(item.text).map((brace)=>[brace.key,brace.number,brace.kind,brace.code]),item.items))
+CASES.parse.forEach((item)=>{
+const braces=E.explain(item.text)
+eq("explain agrees with parse "+item.text,braces.filter((brace)=>brace.kind!=="plain").map((brace)=>MARKS[brace.kind]+brace.key),item.spans)
+check("explain gives a reason for every plain one, and only for those "+item.text,braces.every((brace)=>(brace.kind==="plain")===(brace.reason!=="")&&item.text[brace.start]==="{"&&item.text[brace.end-1]==="}"))
+E.parse(item.text).forEach((span)=>{
+const before=braces.find((brace)=>brace.start===span.start)
+const after=E.explain(E.toggle(item.text,span.start)).find((brace)=>brace.start===span.start)
+check("the number of an occurrence survives a toggle "+item.text,before.number===after.number&&before.key===after.key)
+})
+})
+eq("resolve: text, what is missing and where it stands",E.resolve("{a} {!b} {B} {=c} {a}",{A:"1",c:""}),{text:"1 {b} {B} {c} 1",missing:["B","c"],open:[{start:6,end:9,key:"B"},{start:10,end:13,key:"c"}]})
 const HOSTILE_VALUES=["{x}","{!x}","{=x}","}","{","{{","}}","\"","$","{IPv4}"]
 CASES.parse.forEach((item)=>HOSTILE_VALUES.forEach((value)=>{
 let calls=0
@@ -48,7 +60,7 @@ check("zero is a value",E.fill("{Port}",()=>0)==="0")
 eq("missing: each key once, in order",E.missing("{b} {a} {b} {!c} {=d} {e}",(key)=>key==="e"?"":undefined),["b","a","d"])
 eq("no text",[E.parse(undefined),E.parse(null),E.fill(null,()=>"x"),E.plain(undefined),E.toggle(null,0),E.keys(""),E.force(null,0,5)],[[],[],"","","",[],{text:"",count:0,refused:[]}])
 eq("a number is text",E.plain(12),"12")
-const HOSTILE='const E=require(process.argv[1]);const n=1000000;["{","}","${","{{","}}","{!a","{=a","{a ","{\\"","{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{"+"a".repeat(64)].forEach((unit)=>{const text=unit.repeat(Math.floor(n/unit.length));E.parse(text);E.fill(text,()=>"x");E.plain(text);E.toggle(text,0);E.force(text,0,text.length)});console.log("done")'
+const HOSTILE='const E=require(process.argv[1]);const n=1000000;["{","}","${","{{","}}","{!a","{=a","{a ","{\\"","{a}","{{a}}","{=a}","${a","{{a}","{ {a} }","{a:{b}","{"+"a".repeat(64)].forEach((unit)=>{const text=unit.repeat(Math.floor(n/unit.length));E.parse(text);E.fill(text,()=>"x");E.plain(text);E.toggle(text,0);E.force(text,0,text.length);E.explain(text)});console.log("done")'
 const child=childProcess.spawnSync(process.execPath,["-e",HOSTILE,FILE],{encoding:"utf8",timeout:300000})
 check("hostile input of 1 MB finishes",child.stdout.trim()==="done",(child.stderr||String(child.error||"")).slice(0,200))
 ;[["main.html",read("UI","windows","main.html")],["mini.html",read("UI","windows","mini.html")]].forEach(([name,html])=>{
