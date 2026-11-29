@@ -1092,14 +1092,22 @@ body="<pre>"+escapeHtml(text)+"</pre>"
 }
 return sanitizeHtml("<figure class=\"rpt-ev\""+(uid?" data-evidence=\""+uid+"\"":"")+"><figcaption>"+escapeHtml(evidenceCaption(ev))+"</figcaption>"+body+"</figure>")
 }
+function shownHtml(html){
+return String(html===undefined||html===null?"":html).split(/(?=<figure class="rpt-cmd")/).map((part)=>{
+if(part.indexOf("<figure class=\"rpt-cmd\"")!==0)return part
+const end=part.indexOf("</figure>"),open=part.indexOf("<pre"),start=open<0?-1:part.indexOf(">",open)+1,stop=start>0?part.indexOf("</pre>",start):-1
+if(stop<0||stop>end)return part
+return part.slice(0,start)+part.slice(start,stop).split(/(<[^<>]*>)/).map((piece)=>piece[0]==="<"?piece:escapeHtml(LoyaElements.plain(sanDecode(piece)))).join("")+part.slice(stop)
+}).join("")
+}
 function htmlToText(html){
-return sanDecode(sanitizeHtml(html).replace(/<(?:br|hr)>|<\/(?:p|h3|h4|li|tr|pre|blockquote|figcaption)>/g,"\n").replace(/<[^>]*>/g,"")).replace(/\n{3,}/g,"\n\n").trim()
+return sanDecode(shownHtml(sanitizeHtml(html)).replace(/<(?:br|hr)>|<\/(?:p|h3|h4|li|tr|pre|blockquote|figcaption)>/g,"\n").replace(/<[^>]*>/g,"")).replace(/\n{3,}/g,"\n\n").trim()
 }
 return {
 SEVERITIES:SEVERITIES,STATUSES:STATUSES,LIKELIHOODS:LIKELIHOODS,OWASP_TOP10:OWASP_TOP10,COMMON_CWES:COMMON_CWES,CVSS_METRICS:CVSS_METRICS,CVSS_ORDER:CVSS_ORDER,
 sevLabel:sevLabel,sevRank:sevRank,statusLabel:statusLabel,sevFromScore:sevFromScore,
 cvssParse:cvssParse,cvssScore:cvssScore,cvssBuild:cvssBuild,cvssVersion:cvssVersion,CVSS4_VALUES:CVSS4_VALUES,CVSS4_METRICS:CVSS4_METRICS,CVSS4_GROUPS:CVSS4_GROUPS,CVSS4_BASE:CVSS4_BASE,CVSS4_ORDER:CVSS4_ORDER,cvss4Parse:cvss4Parse,cvss4Score:cvss4Score,cvss4Build:cvss4Build,cvss4MacroVector:cvss4MacroVector,cvss4Nomenclature:cvss4Nomenclature,
-sanitizeHtml:sanitizeHtml,escapeHtml:escapeHtml,htmlToText:htmlToText,
+sanitizeHtml:sanitizeHtml,escapeHtml:escapeHtml,shownHtml:shownHtml,htmlToText:htmlToText,
 mdShortcut:mdShortcut,markdownToHtml:markdownToHtml,htmlToMarkdown:htmlToMarkdown,
 riskSummary:riskSummary,evidenceFigureHtml:evidenceFigureHtml,evidenceCaption:evidenceCaption,findingNumber:findingNumber,fmtDate:fmtDate,fmtUtc:fmtUtc
 }
