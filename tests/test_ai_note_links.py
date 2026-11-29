@@ -377,7 +377,7 @@ class StoredAndNewTests(LinkCase):
         note_id=self.put("<p>hello</p>");self.update(note_id,"<p>hello</p><p>more</p>")
         self.assertEqual("<p>hello</p><p>more</p>",self.stored(note_id))
     def test_a_stored_line_inside_new_markdown_is_not_taken_for_the_stored_note(self):
-        for stored,new in (("hello","# T\n\n```\nhello\n```"),("two","- one\n- two"),("one","- one\n- two")):
+        for stored,new in (("hello","# T\n\n```\nhello\n```"),("hello","# T\n\n```\ncode\n\nhello"),("two","- one\n- two"),("one","- one\n- two")):
             with self.subTest(stored=stored,new=new):
                 note_id=self.put(stored)
                 self.update(note_id,new)
@@ -482,6 +482,13 @@ class CopiedLinkTests(LinkCase):
         content="<p>"+link({"note_id":9999,"note_name":"Twin gone"})+" "+link({"note_id":twin,"note_name":"Twin"})+" "+link({"note_id":8888,"note_name":"Twin lost"})+"</p>"
         note_id=ns.save_note(ns._db_path(),None,"Twins","",content,None,"")[0]
         call("notes_update",note_id=note_id,name="Twins",content=call("notes_get",note_id=note_id)["content_html"])
+        self.assertEqual(content,self.stored(note_id))
+        def labelled(data):return f'<a href="{ns._NOTE_LINK_ANCHOR}{ns._encode_note_link_data(data)}">Gone</a>'
+        content="<p>"+labelled({"note_id":9999,"note_name":"Gone"})+" "+labelled({"note_id":twin,"note_name":"Twin"})+"</p>"
+        note_id=ns.save_note(ns._db_path(),None,"Same look","",content,None,"")[0]
+        shown=call("notes_get",note_id=note_id)["content_html"]
+        self.assertEqual(1,len(set(re.findall(r"<span.*?</span>",shown))))
+        call("notes_update",note_id=note_id,name="Same look",content=shown)
         self.assertEqual(content,self.stored(note_id))
 class ReportTests(LinkCase):
     def test_a_missing_note_is_reported_and_starts_to_work_when_it_is_made(self):
