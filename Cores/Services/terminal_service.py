@@ -413,6 +413,8 @@ class TerminalSession:
     def write(self,data):
         if self._closed:return False
         self._last_output=time.monotonic()
+        self._input_total=getattr(self,"_total_bytes",0)
+        self._prompt_state=_tty_prompt(self)
         b=data.encode("utf-8",errors="ignore") if isinstance(data,str) else data
         try:
             if self._pty is not None:return self._pty.write(b)
@@ -750,19 +752,35 @@ def set_session_raw(session_id,on):
 _SETTLE_QUIET_SECONDS=1.0
 _SETTLE_TAIL_CHARS=8192
 _CONSOLE_HOSTS=("conhost.exe","openconsole.exe")
-_PROMPT_RX={"cmd":re.compile(r"(?:[A-Za-z]:\\|\\\\)[^\r\n<>|\"*?]*>\Z"),"powershell":re.compile(r"PS [^\r\n]*[^>\r\n]> ?\Z")}
+_CMD_PROMPT_RX=re.compile(r"(?:[A-Za-z]:\\|\\\\)[^\r\n<>|\"*?]*>\Z")
 _CUP_TEXT_RX=re.compile(r"\x1b\[\d*;?\d*[Hf]")
 def _prompt_line(text):
     tail=_CUP_TEXT_RX.sub("\n",str(text or "")[-_SETTLE_TAIL_CHARS:])
     line=_ANSI_STRIP_RE.sub("",tail).replace("\r\n","\n")
     line=line[line.rfind("\n")+1:]
     return line[line.rfind("\r")+1:]
-_ASKS_RX={"cmd":re.compile(r"\bset\s*/p|%\w[^%\s]*%",re.I),"powershell":re.compile(r"read-?host|readline|readkey|nonewline|prompt|\bPS ",re.I)}
+_CMD_ASKS_RX=re.compile(r"\bset\s*/p|%\w[^%\s]*%",re.I)
+_POSIX_ASKS_RX=re.compile(r"\b(?:read|readarray|mapfile|vared|select|source|eval|exec|fc|bind|bindkey|zle|trap|emulate|autoload)\b|(?:^|[\s;&|({])\.\s")
+def _tty_prompt(sess):
+    fd=getattr(sess,"_master_fd",None)
+    if _IS_WINDOWS or fd is None:return None
+    try:
+        if os.tcgetpgrp(fd)!=sess.proc.pid:return None
+        state=termios.tcgetattr(fd)
+    except (OSError,termios.error):return None
+    if state[3]&termios.ICANON:return None
+    tail=sess.peek()[-_SETTLE_TAIL_CHARS:]
+    line=_plain_line(tail[tail.rfind("\n")+1:],getattr(sess,"cols",0)).rstrip()
+    return (state,line) if line else None
+def _line_editor_waits(sess,command):
+    before=getattr(sess,"_prompt_state",None)
+    return before is not None and not _POSIX_ASKS_RX.search(str(command or "")) and _tty_prompt(sess)==before
 _CMD_BUILTINS=frozenset("assoc break cls color copy date del dir echo endlocal erase ftype md mkdir mklink move path pause prompt rd rem ren rename rmdir set setlocal start time title type ver verify vol".split())
 _CMD_MOVES=frozenset("cd chdir pushd popd".split())
 _CMD_HEAD_RX=re.compile(r"(?i)\bfor\s+(?:/[ldr]\s+)?%\w\s+in\s*\([^()]{0,2000}\)\s*do\b|\bif\s+(?:/i\s+)?(?:not\s+)?(?:(?:exist|defined|errorlevel)\s+[^\s()]{1,400}|[^\s()=]{1,400}\s{0,8}==\s{0,8}[^\s()=]{1,400}|[^\s()]{1,400}\s+(?:equ|neq|lss|leq|gtr|geq)\s+[^\s()]{1,400})|\belse\b")
 _CMD_WORD_RX=re.compile(r"[\s@,;=]*([^\s@,;=<>]+)")
 _CMD_TEXT_MAX=8192
+_CMD_PROGRAMS_MAX=16
 def _cmd_words(command):
     quoted=[]
     def keep(found):
@@ -787,7 +805,8 @@ def _cmd_cannot_wait(command,folder):
         name=base.group(0) if base and word[base.end():base.end()+1] in ("",".",":","\\","/","+") and not word.endswith((".exe",".com")) else word
         if name in _CMD_MOVES or re.fullmatch(r"[a-z]:",word):moved=True
         elif name not in _CMD_BUILTINS:outside.append(word)
-    if outside and (moved or not folder):return False
+    outside=set(outside)
+    if outside and (moved or not folder) or len(outside)>_CMD_PROGRAMS_MAX:return False
     search=os.pathsep.join((folder,os.environ.get("PATH","")))
     for word in outside:
         found=shutil.which(os.path.join(folder,word),path=search) if os.sep in word or "/" in word else shutil.which(word,path=search)
@@ -815,14 +834,15 @@ def _child_names(pid):
     finally:kernel.CloseHandle(snapshot)
     return names
 def _shell_at_prompt(sess,command):
-    if not _IS_WINDOWS or not isinstance(sess,TerminalSession) or sess.elevated or sess.raw or getattr(sess,"task",""):return False
-    family="cmd" if sess.shell_id=="cmd" else "powershell" if sess.shell_id in ("powershell","pwsh") else ""
-    if not family or time.monotonic()-sess._last_output<_SETTLE_QUIET_SECONDS:return False
+    if not isinstance(sess,TerminalSession) or sess.elevated or sess.raw or getattr(sess,"task",""):return False
+    if time.monotonic()-sess._last_output<_SETTLE_QUIET_SECONDS or getattr(sess,"_total_bytes",0)<=getattr(sess,"_input_total",0):return False
+    if not _IS_WINDOWS:return _line_editor_waits(sess,command)
+    if sess.shell_id!="cmd":return False
     line=_prompt_line(sess.peek())
-    if not _PROMPT_RX[family].match(line):return False
+    if not _CMD_PROMPT_RX.match(line):return False
     asked=str(command or "")
-    if _ASKS_RX[family].search(asked.replace("^","")):return False
-    if family=="cmd" and not _cmd_cannot_wait(asked,getattr(sess,"_job_folder","")):return False
+    if _CMD_ASKS_RX.search(asked.replace("^","")):return False
+    if not _cmd_cannot_wait(asked,getattr(sess,"_job_folder","")):return False
     pid=sess._pty.pid if sess._pty is not None else sess.proc.pid
     names=_child_names(pid)
     return names is not None and not [name for name in names if name not in _CONSOLE_HOSTS]
@@ -830,7 +850,7 @@ def _note_job_folder(session_id):
     sess=_sessions.get(str(session_id or ""))
     if not _IS_WINDOWS or not isinstance(sess,TerminalSession) or sess.shell_id!="cmd":return
     line=_prompt_line(sess.peek())
-    folder=line[:-1] if _PROMPT_RX["cmd"].match(line) else ""
+    folder=line[:-1] if _CMD_PROMPT_RX.match(line) else ""
     sess._job_folder=folder if os.path.isdir(folder) else ""
 def settle_job(session_id,job_key):
     key=str(job_key or "")
