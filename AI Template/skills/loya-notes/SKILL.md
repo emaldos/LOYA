@@ -2,7 +2,7 @@
 name: loya-notes
 description: Write and organise penetration-test notes in LOYA - one category with sub categories, index notes with link buttons, command blocks, callouts, attachments and history. Use when creating notes.
 ---
-<!-- loya-skill-version: 3 -->
+<!-- loya-skill-version: 4 -->
 # Pentest notes in LOYA
 
 ## Before writing
@@ -37,6 +37,8 @@ Never hand-write command block markup. For each command, call `notes_command_blo
 - Other kinds: `data-callout="info"`, `"warning"`, `"evidence"`.
 
 ## Tidy up
-- Categories: `notes_groups`, `notes_group_create` (with `parent` for an empty sub category), `notes_group_rename`, `notes_move`. A note nobody needs any more goes to the archive with `notes_archive`. Deleting or reordering categories is left to the operator. Pin the main note of an engagement with `notes_pin`.
+- Categories: `notes_groups`, `notes_group_create` (with `parent` for an empty sub category), `notes_group_rename`, `notes_move`. A note nobody needs any more goes to the archive with `notes_archive`. Delete a category (`notes_group_delete`) only when the operator asked for exactly that: it takes every note in it to the Recycle Bin, and the operator has to approve it. Pin the main note of an engagement with `notes_pin`.
+- Order: `notes_groups_reorder` (categories of one level) and `notes_reorder` (notes of one category) save an order. It shows when the sidebar is in Manual order: read `manual_order` in the result and tell the operator to choose Manual order in the sort menu when it is off. New notes go last.
+- A command block takes at most 5 tags.
 - Attach a screenshot or file with `notes_attachment_add` (base64 content, up to 5 MB). Paths on disk are never read.
 - Every save keeps a version. `notes_versions` and `notes_version_diff` show the history; `notes_restore_version` undoes a bad edit.

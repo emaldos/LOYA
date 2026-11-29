@@ -1,4 +1,6 @@
-import html
+import html,unicodedata
+from Cores import common_db as _common_db
+from Cores import note_order as _note_order
 from Cores.Services import ai_service as _ai
 from Cores.Services import ai_note_links as _links
 from Cores.Services import ai_placement as _placement
@@ -13,10 +15,6 @@ def place_note(group="",category="",sub_category=""):
 def place_command(category,sub_category):
     return _placement.place_command(category,sub_category,can_read("commands_list"),can_read("notes_list"))
 def new_resolver():return _links.LinkResolver(_ai.tool_decision("notes_list")=="allow")
-def block_tags(tags):
-    names=[name.strip() for name in str(tags or "").replace(";",",").split(",") if name.strip()]
-    if len(names)>_rules.BLOCK_TAGS_MAX:raise ValueError(f"A command block takes at most {_rules.BLOCK_TAGS_MAX} tags, this one has {len(names)}. Keep the most useful ones.")
-    return tags
 def with_links(result,resolver,note_id=None,name=""):
     report=resolver.report()
     if note_id is not None and name:
@@ -131,6 +129,88 @@ class IndexRequest:
         elif rule["kind"]=="target":value=rule["target_id"]
         else:value=rule["value"]
         return _notes.index_note_draft(rule["kind"],value)["note_name"]
+PROMPT_NAME_MAX=40
+PROMPT_NAMES_MAX=3
+MANUAL_HELP="The order is saved. It shows when the Notes sidebar is in Manual order (sort menu of the sidebar), which only the operator switches on."
+MANUAL_ON="The order is saved and the Notes sidebar is in Manual order, so it shows at once."
+def prompt_name(name):
+    plain="".join(" " if unicodedata.category(char) in ("Cc","Cf","Zl","Zp","Co","Cs") else char for char in str(name or ""))
+    plain=" ".join(plain.split()).replace('"',"'")
+    return '"'+(plain if len(plain)<=PROMPT_NAME_MAX else plain[:PROMPT_NAME_MAX-3]+"...")+'"'
+def _counted(count,word):return f"{count} {word}{'' if count==1 else 's'}"
+def _requested(category,sub_category):
+    parts=_placement.split_path(category)
+    subs=_placement.split_path(sub_category)
+    if subs and not parts:raise ValueError("sub_category needs a category above it.")
+    return parts+subs
+def _no_category(category,sub_category):return ValueError("There is no note category named "+repr("/".join(_requested(category,sub_category))[:200])+". notes_groups lists them.")
+def exact_category(category,sub_category=""):
+    groups=_placement.note_groups()
+    raw=_placement.clean(category)
+    if raw and not _placement.split_path(sub_category):
+        same=next((name for name in groups if name.casefold()==raw.casefold()),None)
+        if same:return same
+    parts=_requested(category,sub_category)
+    folded=[part.casefold() for part in parts]
+    if folded:
+        for group in groups:
+            if [part.casefold() for part in _placement.split_path(group)]==folded:return group
+        if _placement._nested():
+            for group in groups:
+                path=_placement.split_path(group)
+                if len(path)>len(folded) and [part.casefold() for part in path[:len(folded)]]==folded:return "/".join(path[:len(folded)])
+    raise _no_category(category,sub_category)
+def _manual_result(out):
+    manual=bool(_notes.sidebar_prefs().get("manual"))
+    return dict(out,manual_order=manual,note=MANUAL_ON if manual else MANUAL_HELP)
+def reorder_groups(notes_api,parent,names):
+    nested=_placement._nested()
+    above=exact_category(parent) if _placement.clean(parent) else ""
+    if above and not nested:raise ValueError("Sub categories are switched off in the Notes sidebar, so leave parent empty.")
+    groups=_placement.note_groups()
+    siblings=_note_order.siblings_of(_note_order.tree_nodes(groups,nested),_note_order.path_key(above) if nested else "")
+    by_key={node["key"]:node for node in siblings}
+    chosen=[]
+    for name in names if isinstance(names,(list,tuple)) else []:
+        try:key=_note_order.resolve_group(siblings,name)
+        except ValueError:raise ValueError("There is no category named "+repr(str(name)[:200])+(" under "+repr(above) if above else " at the top level")+". notes_groups lists them.")
+        if key not in chosen:chosen.append(key)
+    if not chosen:raise ValueError("Pass the category names in the order you want.")
+    positions=notes_api.reorder_groups(above,[by_key[key]["name"] for key in chosen],nested)
+    return _manual_result({"ok":True,"parent":above,"order":[by_key[key]["label"] for key in _note_order.order_group_keys(siblings,positions)]})
+def reorder_notes(notes_api,note_ids,category,sub_category):
+    group=exact_category(category,sub_category) if _requested(category,sub_category) or _placement.clean(category) else ""
+    key=_note_order.name_key(group)
+    live={int(note["id"]):note["note_name"] for note in _notes._load_notes(_notes._db_path()) if _note_order.name_key(note["group_name"])==key}
+    wanted=[]
+    for value in note_ids if isinstance(note_ids,(list,tuple)) else []:
+        text=str(value).strip()
+        note_id=int(text) if text.isdigit() and len(text)<13 and not isinstance(value,bool) else None
+        if note_id not in live:raise ValueError(f"Note {str(value)[:40]} is not in the category {group or 'Ungrouped'}. notes_groups lists the notes of each category.")
+        if note_id not in wanted:wanted.append(note_id)
+    if not wanted:raise ValueError("Pass the note ids in the order you want.")
+    notes_api.reorder_notes(group,wanted)
+    with _common_db.connection(_notes._db_path(),timeout=5) as con:
+        rows=_note_order.order_note_rows(_note_order.note_rows(con.cursor(),group))
+    return _manual_result({"ok":True,"category":group,"order":[{"id":row[0],"name":live[row[0]]} for row in rows if row[0] in live][:NAMES_MAX]})
+def _delete_summary(plan,reason):
+    live=[note["note_name"] for note in (_notes.note_by_id(note_id) for note_id in plan["note_ids"][:200]) if note and not note.get("archived")]
+    out={"deletes":"nothing but the empty category" if plan["empty"] else f"{_counted(plan['notes'],'note')} ({plan['archived']} archived, {plan['pinned']} pinned) and {_counted(len(plan['subgroups']),'sub category').replace('categorys','categories')}, to the Recycle Bin","category":prompt_name(plan["group"])}
+    for number,name in enumerate(live[:PROMPT_NAMES_MAX],1):out[f"note_{number}"]=prompt_name(name)
+    if reason:out["reason"]=prompt_name(reason)
+    return out
+def delete_group(check,notes_api,category,sub_category,reason):
+    if _ai.tool_decision("notes_group_delete")=="deny":check("notes_group_delete",{"category":prompt_name(category)})
+    if _common_db.db_locked():raise ValueError("LOYA NG is locked. Unlock the app before using its tools.")
+    group=exact_category(category,sub_category)
+    try:plan=notes_api.delete_group_plan(group)
+    except ValueError:raise _no_category(category,sub_category)
+    visible=sum(1 for note_id in plan["note_ids"] for note in [_notes.note_by_id(note_id)] if note and not note.get("archived"))
+    check("notes_group_delete",_delete_summary(plan,reason),force_ask=not plan["empty"])
+    if _common_db.db_locked():raise ValueError("LOYA NG was locked while it waited, so nothing was deleted.")
+    if _ai.tool_decision("notes_group_delete")=="deny":check("notes_group_delete",{"category":prompt_name(group)})
+    notes_api.delete_group(group,"" if plan["empty"] else _notes.DELETE_GROUP_WORD,plan["token"])
+    return {"ok":True,"category":group,"notes_in_recycle_bin":visible,"note":"The category was empty and is gone." if plan["empty"] else "The notes are in the Recycle Bin, where the operator can restore them with their category."}
 def _text_html(text,resolver):
     lines=[line.strip() for line in str(text or "")[:20000].splitlines() if line.strip()]
     return "".join("<p>"+resolver.wiki_text(html.escape(line,quote=False))+"</p>" for line in lines)
@@ -161,4 +241,17 @@ def register(server,check):
         title=" ".join(str(heading or "").split())[:200]
         saved=notes_api.append(note_id,("<h2>"+html.escape(title,quote=False)+"</h2>" if title else "")+request.blocks())
         return with_links({"id":saved["id"],"action":saved["action"],"index":request.listed(note["id"],note["note_name"])},resolver)
+    @server.tool(description="Put note categories in an order. names lists categories of one level in the order you want, the ones you leave out follow after them. parent is the category above them (empty for the top level). Returns the new order. It is saved at once and shows when the Notes sidebar is in Manual order: manual_order and note in the result say whether it is, only the operator switches it on. Needs Notes > Edit and Notes > Read.")
+    def notes_groups_reorder(names: list,parent: str="") -> dict:
+        check("notes_groups_reorder",{"parent":parent,"names":names})
+        check("notes_list",{"order_of":parent})
+        return reorder_groups(notes_api,parent,names)
+    @server.tool(description="Put the notes of one category in an order. note_ids lists notes of that category (category and sub_category, all empty for notes without a category) in the order you want, the ones you leave out follow after them. Returns the new order. It is saved at once and shows when the Notes sidebar is in Manual order: manual_order and note in the result say whether it is, only the operator switches it on. Needs Notes > Edit and Notes > Read.")
+    def notes_reorder(note_ids: list,category: str="",sub_category: str="") -> dict:
+        check("notes_reorder",{"category":category,"sub_category":sub_category,"note_ids":note_ids})
+        check("notes_list",{"order_of":category})
+        return reorder_notes(notes_api,note_ids,category,sub_category)
+    @server.tool(description="Delete a whole note category (group) with every note and sub category in it. Only when the operator asked for exactly that, never to tidy up. category must be the exact name (any upper or lower case), sub_category narrows it to one sub category. An empty category is removed. A category that is not empty always waits for the approval of the operator, who sees the number of notes and the first names, even when Notes > Delete is set to Allow or was granted for the session; if the category changes while it waits, nothing is deleted. The notes go to the Recycle Bin. With sub categories switched off in the sidebar only the exact group goes. Explain in reason why. Needs Notes > Delete.")
+    def notes_group_delete(category: str,sub_category: str="",reason: str="") -> dict:
+        return delete_group(check,notes_api,category,sub_category,reason)
     return server

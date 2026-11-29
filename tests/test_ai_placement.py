@@ -134,9 +134,30 @@ class CommandPlacementTests(PlacementCase):
         self.assertEqual(("Active Directory","Kerberos"),(data["category"],data["sub_category"]))
         self.assertTrue(first)
     def test_a_command_block_takes_at_most_five_tags(self):
-        call("notes_command_block_html",command="x",tags="a, b, c, d, e")
-        self.assertIn("at most 5 tags",error_of("notes_command_block_html",command="x",tags="a, b, c, d, e, f"))
-        self.assertIn("at most 5 tags",error_of("notes_command_block_html",command="x",tags=["a","b","c","d","e","f"]))
+        five=call("notes_command_block_html",command="x",tags="a, b, c, d, e")
+        self.assertIn("at most 5",error_of("notes_command_block_html",command="x",tags="a, b, c, d, e, f"))
+        self.assertIn("at most 5",error_of("notes_command_block_html",command="x",tags=["a","b","c","d","e","f"]))
+        self.assertEqual(1,call("notes_create",name="Five",content="<p>x</p>"+five)["command_count"])
+        old=api.NotesAPI()
+        block=ns._cmd_card_token_html({"cmd_note_title":"t","category":"c","sub_category":"s","tags":"a,b,c,d,e,f","command":"x"})
+        self.assertIn("at most 5",error_of("notes_create",name="Six",content=block))
+        self.assertIn("at most 5",error_of("notes_append",note_id=call("notes_create",name="Page",content="<p>x</p>")["id"],content=block))
+        self.assertEqual([],[note for note in old.list() if note["note_name"]=="Six"])
+    def test_an_old_block_with_more_tags_survives_get_and_update(self):
+        block=ns._cmd_card_token_html({"cmd_note_title":"t","category":"c","sub_category":"s","tags":"a,b,c,d,e,f","command":"x"})
+        note_id=ns.save_note(ns._db_path(),None,"Old","",block,None,"")[0]
+        shown=call("notes_get",note_id=note_id)["content_html"]
+        self.assertEqual(1,call("notes_update",note_id=note_id,name="Old",content="<h2>New</h2>"+shown)["command_count"])
+        self.assertIn(block,ns.note_by_id(note_id)["content"])
+    def test_one_tag_limit_for_the_editor_the_tools_and_the_rules(self):
+        self.assertIs(ns.CMD_BLOCK_TAGS_MAX,rules.CMD_BLOCK_TAGS_MAX)
+        limit=f"at most {ns.CMD_BLOCK_TAGS_MAX} tags"
+        self.assertIn(limit,rules.workspace_text())
+        self.assertIn(limit,{tool.name:tool.description for tool in chat._list_tools()}["notes_command_block_html"])
+        self.assertIn(limit,templates.ai_notes_template())
+        self.assertIn(limit,next(source["data"].decode("utf-8") for source in ext.bundled_skill_sources() if source["name"]=="loya-notes"))
+        for path in ("Cores/Services/ai_workspace_rules.py","Cores/Bridge/mcp_note_tools.py"):
+            with open(os.path.join(ROOT,*path.split("/")),encoding="utf-8") as handle:self.assertNotRegex(handle.read(),r"TAGS_MAX\s*=")
 class BatchTests(PlacementCase):
     def note(self,name,category="",sub_category=""):return call("notes_create",name=name,content="<p>x</p>",category=category,sub_category=sub_category)
     def test_one_category_with_sub_categories_is_not_scattered(self):
@@ -233,7 +254,7 @@ class RuleTextTests(PlacementCase):
         texts=[rules.all_rules_text(),rules.ORGANIZE_SHORT,rules.LINK_SHORT,rules.ORGANIZE_TEMPLATE,rules.LINK_TEMPLATE]
         for text in texts:self.assertNotRegex(text,"[–—]")
         prefixes=("notes","commands","targets","reports","report","findings","evidence","parameter","quickrun","chains","chain","loot","cve","terminal","tags","recycle","app","audit","settings","dashboard","target")
-        known=names|{"report_id","chain_id","chain_ids","command_id","run_id","chains_on_conflict","report_create","target_update","cve_id"}
+        known=names|{"report_id","chain_id","chain_ids","command_id","run_id","chains_on_conflict","report_create","target_update","cve_id","notes_in_recycle_bin"}
         for text in texts+skills:
             for word in re.findall(r"`?\b([a-z]+(?:_[a-z0-9]+)+)\b",text):
                 if word.split("_")[0] in prefixes:self.assertTrue(word in known,word)
@@ -251,9 +272,9 @@ class RuleTextTests(PlacementCase):
         self.assertIn("archived",error_of("notes_get",note_id=made))
         self.assertIn("refuses an archived note",{tool.name:tool.description for tool in chat._list_tools()}["notes_archived_list"])
     def test_permissions_did_not_widen(self):
-        fresh={"notes_add":"allow","notes_edit":"allow","notes_delete":"deny","commands_delete":"deny","targets_secrets":"deny","audit_read":"deny","terminal_run":"deny","chains_run":"deny","quickrun_edit":"ask"}
+        fresh={"notes_add":"allow","notes_read":"allow","notes_edit":"allow","notes_delete":"deny","commands_delete":"deny","targets_secrets":"deny","audit_read":"deny","terminal_run":"deny","chains_run":"deny","quickrun_edit":"ask"}
         self.assertEqual(fresh,{key:ai._DEFAULT_LEVELS[key] for key in fresh})
-        self.assertEqual(144+2,len({tool for tools in ai.PERMISSION_TOOL_MAP.values() for tool in tools}))
+        self.assertEqual(144+2+3,len({tool for tools in ai.PERMISSION_TOOL_MAP.values() for tool in tools}))
 class ToolRoundTests(PlacementCase):
     def test_the_in_app_ai_has_enough_rounds_for_a_set_of_notes_and_an_index(self):
         replies=[("notes_groups",{})]+[("notes_create",{"name":f"Part {number}","content":"<p>x</p>","category":"Topic","sub_category":f"Sub {number}"}) for number in range(1,9)]+[("notes_index_create",{"name":"Topic index","list_category":"Topic"})]
@@ -273,4 +294,48 @@ class ToolRoundTests(PlacementCase):
             self.assertEqual("Topic",index["group_name"])
             self.assertEqual(8,len(re.findall("notelink:",index["content"])))
         finally:chat._http_post_json=original
+class KnowledgeTests(PlacementCase):
+    def test_the_texts_describe_the_2_0_1_app(self):
+        text=rules.workspace_text()
+        for part in ("Commands: one tab","Fill for live target","favorite","Manual order","Commands, Targets, Quick Space and Terminal","notes_group_delete","notes_groups_reorder","notes_reorder"):self.assertIn(part,text)
+        for path,parts in (("UI/js/pages/commands.js",("Fill for live target",)),("UI/js/pages/notes_sidebar.js",("Manual order",)),("UI/windows/mini.html",("Commands","Targets","Quick Space","Terminal"))):
+            with open(os.path.join(ROOT,*path.split("/")),encoding="utf-8") as handle:source=handle.read()
+            for part in parts:self.assertIn(part,source,path)
+    def test_an_ai_change_to_the_favorites_refreshes_the_commands_page(self):
+        from Cores.Bridge import mcp_app_tools
+        self.assertEqual("commands",mcp_app_tools._PAGE_FOR_KIND["quickrun"])
+        with open(os.path.join(ROOT,"UI","windows","main.html"),encoding="utf-8") as handle:pages=set(re.findall(r'class="page(?: active)?" data-page="([a-z]+)"',handle.read()))
+        for kind,page_name in mcp_app_tools._PAGE_FOR_KIND.items():self.assertIn(page_name,pages,kind)
+class MergeTests(PlacementCase):
+    def ids(self,group):
+        rows=ns._with_order(lambda cur:ns._note_order.order_note_rows(ns._note_order.note_rows(cur,group)))
+        return [row[0] for row in rows]
+    def test_new_moved_and_indexed_notes_go_last_in_manual_order(self):
+        first=call("notes_create",name="B",content="<p>x</p>",category="AD")["id"]
+        second=call("notes_create",name="C",content="<p>x</p>",category="AD")["id"]
+        other=call("notes_create",name="A0",content="<p>x</p>",category="Web")["id"]
+        ns.start_manual_order([second,first],["AD","Web"])
+        api.NotesAPI().reorder_notes("AD",[second,first])
+        third=call("notes_create",name="A",content="<p>x</p>",category="ad")["id"]
+        self.assertEqual([second,first,third],self.ids("AD"))
+        api.NotesAPI().sidebar()
+        call("notes_move",note_id=other,category="AD")
+        index=call("notes_index_create",list_category="AD")["id"]
+        self.assertEqual([second,first,third,other,index],self.ids("AD"))
+        call("notes_update",note_id=second,name="C2",content="<p>y</p>",group="AD")
+        self.assertEqual([second,first,third,other,index],self.ids("AD"))
+    def test_folds_links_and_a_pending_link_work_together(self):
+        page=call("notes_create",name="Page",content="<h2>[[Later]]</h2><p>text [[Later|go]]</p>",category="AD")["id"]
+        bridge=api.NotesAPI()
+        self.assertTrue(bridge.set_folds(page,[[2,"Later",0]]))
+        self.assertIn('<h2 data-collapsed="1">',ns.note_by_id(page)["content"])
+        later=call("notes_create",name="Later",content="<p>x</p>",category="AD")
+        self.assertEqual([page],[row["id"] for row in later["links"]["now_working_in"]])
+        content=ns.note_by_id(page)["content"]
+        self.assertIn('<h2 data-collapsed="1"><a class="note-link-button"',content)
+        self.assertEqual([later["id"]]*2,[ns._decode_note_link_data(token)["note_id"] for token in re.findall(r"notelink:([A-Za-z0-9_-]+)",content)])
+        shown=call("notes_get",note_id=page)
+        self.assertEqual("unchanged",call("notes_update",note_id=page,name="Page",content=shown["content_html"],group="AD")["action"])
+        self.assertTrue(bridge.set_folds(page,[]))
+        self.assertEqual(2,ns.note_by_id(page)["content"].count("note-link-button"))
 if __name__=="__main__":unittest.main()
