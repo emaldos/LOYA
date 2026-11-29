@@ -66,6 +66,12 @@ page.termApplyRedraw(text.slice(0,464000))
 page.termLastClearEnd(text)
 page.termEmuStripMarkers(text)
 page.termCtxStripAnsi(text)
+for(const check of ["termCheckPromptReturn","miniTermCheckPrompt"]){
+const tab=newTab("bash",true)
+Object.assign(tab.activeJob,{promptPlain:"$",echoLines:1})
+Object.assign(tab,{visible:text.slice(0,464000),pendingRaw:"$"})
+page[check](tab)
+}
 page.termElevationFailureText({buffer:text.slice(0,464000)})
 for(const kind of ["powershell","dir","ls","nmap","process","connection"])page.termParseListing(kind,true,text.slice(0,464000))
 page.termCollectIocs&&page.termCollectIocs({buffer:text.slice(0,464000)})
