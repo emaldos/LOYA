@@ -18,7 +18,7 @@ if(t[j]==="{"||t[j]==="\r"||t[j]==="\n")bad=true
 j++
 }
 if(j>=n)break
-if(!bad){
+if(!bad&&!(start>0&&t[start-1]==="$")){
 const raw=t.slice(start+1,j).trim()
 if(raw&&keyRe.test(raw))out.push([start,j+1,raw])
 }
@@ -37,7 +37,7 @@ let out="",last=0
 spans.forEach(([start,end,key])=>{
 out+=s.slice(last,start)
 const lk=key.toLowerCase()
-out+=Object.prototype.hasOwnProperty.call(map,lk)?map[lk]:"{"+key+"}"
+out+=Object.prototype.hasOwnProperty.call(map,lk)?map[lk]:s.slice(start,end)
 last=end
 })
 out+=s.slice(last)
@@ -101,14 +101,13 @@ if(!note||note.note_id===null||note.note_id===undefined){showToast("Related note
 miniQuickSaveNow().then(()=>bridgeCall("window.restore_and_open_note",[note.note_id])).then((ok)=>{if(!ok)showToast("Could not open the note.","error")}).catch(()=>showToast("Could not open the note.","error"))
 }
 function miniOpenCmdMenu(n,x,y,viaKeyboard){
-const copy={label:"Copy Command",icon:"copy",fn:()=>miniCopy(miniResolveCommand(n.command))}
 const lookup=n.src==="Commands"?bridgeCall("search.related_notes",[n.raw||n]).catch(()=>[]):Promise.resolve([])
 lookup.then((notes)=>{
 notes=(notes||[]).filter((r)=>r&&r.note_id!==null&&r.note_id!==undefined)
 let items
 if(notes.length>1)items=notes.slice(0,6).map((r)=>({label:"Open: "+(r.note_name||"Untitled"),icon:"file",fn:()=>miniOpenRelatedNote(r)}))
 else items=[{label:"Open Related Note",icon:"file",disabled:!notes.length,fn:()=>miniOpenRelatedNote(notes[0])}]
-items.push(copy)
+items=miniRunItems(n).concat([{sep:true}],items)
 openContextMenu(items,x,y)
 if(viaKeyboard){const first=document.querySelector("#appContextMenu .app-context-menu-item:not(:disabled)");if(first)first.focus()}
 })
@@ -126,7 +125,7 @@ function miniRenderCmds(){
 const tbody=document.getElementById("miniCmdTableBody")
 tbody.innerHTML=""
 const rows=miniFilteredCmds()
-if(!rows.length&&!miniState.locked)miniEmptyRow(tbody,3,miniState.cmds.length?(miniState.favoritesOnly&&!miniState.cmdSearch.trim()?"No favorite commands yet.":"No commands match your search."):"No commands yet. Add them in the main window.")
+if(!rows.length&&!miniState.locked)miniEmptyRow(tbody,4,miniState.cmds.length?(miniState.favoritesOnly&&!miniState.cmdSearch.trim()?"No favorite commands yet.":"No commands match your search."):"No commands yet. Add them in the main window.")
 rows.forEach((n)=>{
 const tr=document.createElement("tr")
 tr.className="mini-cmd-row"
@@ -134,13 +133,15 @@ tr.tabIndex=0
 const isFav=miniIsFav(n)
 const resolved=miniResolveCommand(n.command)
 const meta=miniCmdMeta(n)
-tr.innerHTML=`<td class="mini-cmd-fav"><button type="button" class="mini-fav-toggle${isFav?" active":""}" title="Toggle favorite"><i class="icon ${isFav?"icon-star-filled":"icon-star"}"></i></button></td><td class="mini-cmd-title"${meta?` title="${miniEscapeHtml(meta)}"`:""}>${miniEscapeHtml(n.title||"Untitled")}</td><td class="mini-cmd-cmd" title="${miniEscapeHtml(resolved)}">${miniEscapeHtml(miniCompactCmd(resolved))}</td>`
+tr.innerHTML=`<td class="mini-cmd-fav"><button type="button" class="mini-fav-toggle${isFav?" active":""}" title="Toggle favorite"><i class="icon ${isFav?"icon-star-filled":"icon-star"}"></i></button></td><td class="mini-cmd-title"${meta?` title="${miniEscapeHtml(meta)}"`:""}>${miniEscapeHtml(n.title||"Untitled")}</td><td class="mini-cmd-cmd" title="${miniEscapeHtml(resolved)}">${miniEscapeHtml(miniCompactCmd(resolved))}</td><td class="mini-cmd-run"><button type="button" class="mini-run-btn" title="Run in the Terminal tab" aria-label="Run in the Terminal tab"><i class="icon icon-play"></i></button></td>`
 tr.querySelector(".mini-fav-toggle").addEventListener("click",(e)=>{e.stopPropagation();miniToggleFavorite(n)})
-tr.addEventListener("click",()=>miniCopy(miniResolveCommand(n.command)))
+tr.querySelector(".mini-run-btn").addEventListener("click",(e)=>{e.stopPropagation();miniRunCommand(n,"run")})
+tr.addEventListener("click",(e)=>miniRunCommand(n,miniRowAction(),e))
+tr.addEventListener("auxclick",(e)=>{if(e.button===1){e.preventDefault();miniRunCommand(n,"run",{destination:"new"})}})
 tr.addEventListener("contextmenu",(e)=>{e.preventDefault();miniOpenCmdMenu(n,e.clientX,e.clientY)})
 tr.addEventListener("keydown",(e)=>{
 if(e.target!==tr)return
-if(e.key==="Enter"||e.key===" "){e.preventDefault();miniCopy(miniResolveCommand(n.command))}
+if(e.key==="Enter"||e.key===" "){e.preventDefault();miniRunCommand(n,miniRowAction(),e)}
 else if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){e.preventDefault();const r=tr.getBoundingClientRect();miniOpenCmdMenu(n,r.left+40,r.bottom,true)}
 else miniRowArrowNav(e,tr)
 })
@@ -203,6 +204,7 @@ if(locked){miniLock();return}
 if(miniState.locked){miniUnlock();return}
 miniRefreshLiveTarget()
 miniRefreshIfChanged()
+miniTermLiveTick()
 }).catch(()=>{})
 }
 // The app locked (usually the main window's idle timer) while Mini was open: hide every command, target and note, and keep
@@ -215,6 +217,7 @@ const body=miniQuickBody()
 if(miniState.quickDirty)miniState.quickStash={html:miniQuickCleanHtml(body),wrap:miniState.quickWrap}
 if(miniQuickSearchOpen())miniQuickCloseSearch()
 if(typeof closeContextMenu==="function")closeContextMenu()
+if(typeof miniTermLock==="function")miniTermLock()
 body.innerHTML=""
 document.getElementById("miniCmdTableBody").innerHTML=""
 document.getElementById("miniTgtTableBody").innerHTML=""
@@ -239,6 +242,38 @@ miniRefreshCmds().catch(()=>{})
 miniRefreshTargets().catch(()=>{})
 miniRefreshLiveTarget()
 miniRefreshIfChanged()
+miniTermShown()
+}
+function miniRunCommand(n,action,event){
+if(miniState.locked)return Promise.resolve(null)
+const raw=n.command||""
+const text=miniResolveCommand(raw)
+if(!text.trim()){showToast("Nothing to run","error");return Promise.resolve(null)}
+if(event&&event.altKey){miniCopy(raw);return Promise.resolve(null)}
+const chosen=termResolveClickAction(action,event)
+if(chosen==="ask"){miniAskAction(n,event);return Promise.resolve(null)}
+if(chosen==="insert")return miniTermStage(text)
+if(chosen!=="run"){miniCopy(text);return Promise.resolve(null)}
+const snapshot=miniState.liveMap
+return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,source:"command",destination:event&&event.destination}).then((id)=>{
+if(id)bridgeCall("commands.record_run",[n.id,n.src,text,snapshot]).catch(()=>{})
+return id
+})
+}
+function miniAskAction(n,event){
+const row=event&&event.type==="keydown"&&event.target?event.target.getBoundingClientRect():null
+openContextMenu(miniRunItems(n),row?row.left+40:event.clientX,row?row.bottom:event.clientY)
+}
+function miniRunItems(n){
+return [
+{label:"Run in Terminal",icon:"command-line",fn:()=>miniRunCommand(n,"run")},
+{label:"Type without running",icon:"edit",fn:()=>miniRunCommand(n,"insert")},
+{label:"Copy Command",icon:"copy",fn:()=>miniCopy(miniResolveCommand(n.command))},
+{label:"Copy Raw Command",icon:"copy",fn:()=>miniCopy(n.command||"")}
+]
+}
+function miniRowAction(){
+return termState.commandClickAction||"copy"
 }
 // Mini input counts as activity for the main window's auto-lock (Python throttles the hand-off).
 function miniNoteActivity(){
@@ -572,6 +607,7 @@ function miniSwitchTab(tab){
 miniState.tab=tab
 document.querySelectorAll(".mini-tab").forEach((t)=>t.classList.toggle("active",t.dataset.tab===tab))
 document.querySelectorAll(".mini-page").forEach((p)=>p.classList.toggle("active",p.dataset.page===tab))
+miniTermShown()
 }
 function miniWireChrome(){
 const topbar=document.getElementById("miniTopbar")
@@ -605,7 +641,7 @@ if(resizing){resizing=false;bridgeCall("window.save_geometry").catch(()=>{})}
 })
 document.querySelectorAll(".mini-tab").forEach((t)=>t.addEventListener("click",()=>miniSwitchTab(t.dataset.tab)))
 document.getElementById("miniCloseBtn").addEventListener("click",miniCloseApp)
-document.getElementById("miniRestoreBtn").addEventListener("click",()=>{miniQuickSaveNow().then(()=>bridgeCall("window.restore")).catch(()=>{})})
+document.getElementById("miniRestoreBtn").addEventListener("click",()=>{miniQuickSaveNow().then(()=>bridgeCall("window.restore")).then(()=>miniTermAway()).catch(()=>{})})
 document.getElementById("miniCollapseBtn").addEventListener("click",()=>miniSetCollapsed(!miniState.collapsed))
 document.getElementById("miniPinBtn").addEventListener("click",()=>{
 miniState.onTop=!miniState.onTop
@@ -627,6 +663,7 @@ const btn=document.getElementById("miniCollapseBtn")
 document.body.classList.toggle("mini-collapsed",miniState.collapsed)
 btn.title=miniState.collapsed?"Open preview":"Close preview"
 btn.querySelector(".icon").className="icon "+(miniState.collapsed?"icon-arrow-down":"icon-arrow-up")
+miniTermShown()
 }
 function miniSetCollapsed(on){
 miniState.collapsed=!!on
@@ -664,6 +701,8 @@ document.getElementById("miniTgtSearch").addEventListener("keydown",miniSearchKe
 document.getElementById("miniLockUnlockBtn").addEventListener("click",()=>bridgeCall("window.restore").catch(()=>{}))
 ;["mousedown","keydown","wheel"].forEach((ev)=>document.addEventListener(ev,miniNoteActivity,{passive:true,capture:true}))
 miniWireQuickSpace()
+miniTermWire()
+miniTermLoad()
 bridgeCall("settings").then((cfg)=>{
 miniState.favorites=cfg.favorites||[]
 miniState.favoritesOnly=!!cfg.favorites_only
