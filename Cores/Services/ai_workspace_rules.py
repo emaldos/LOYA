@@ -1,7 +1,7 @@
+from Cores.Services.notes_service import CMD_BLOCK_TAGS_MAX
 ORGANIZE_MARKER="<!-- loya-organize-rule -->"
 LINK_MARKER="<!-- loya-link-rule -->"
 WORKSPACE_MARKER="<!-- loya-workspace-rule -->"
-BLOCK_TAGS_MAX=5
 ORGANIZE_TITLE="Rules for where new content goes"
 ORGANIZE_LINES=(
     "When the operator asks for several notes or commands on one subject, everything goes under ONE category, with sub categories below it. Never spread one request over several top level categories and never leave part of it without a category, unless the operator names separate categories.",
@@ -25,12 +25,14 @@ LINK_TEMPLATE="Link to another note with [[Note name]] or [[Note name|text to sh
 WORKSPACE_TITLE="What LOYA NG holds"
 WORKSPACE_LINES=(
     "Notes: rich text in categories (groups, Parent/Child for a sub category), with command blocks, callouts, attachments, links, index notes, versions (notes_versions, notes_restore_version) and pins. The operator ties a note to targets in the note header; notes_index_create can list the notes of a target.",
-    "Commands: standalone commands plus the command blocks of notes, with category and sub category. Quick Run (the quickrun tools) is the same saved commands with the values of the live target filled in. A command block takes at most 5 tags.",
+    f"Commands: one tab with the standalone commands and the command blocks of notes, by category and sub category. Quick Run is part of it: Fill for live target shows every command with the values of the live target, the star marks a favorite, and the quickrun tools work on the same list. A command block in a note takes at most {CMD_BLOCK_TAGS_MAX} tags; an old block with more keeps them but gets no new one.",
+    "Order and folding: the operator can put categories, sub categories and notes in Manual order (drag, or the sort menu of the Notes sidebar) and fold headings in a note. New and moved notes go last in Manual order. notes_groups_reorder and notes_reorder save an order that shows once the operator is in Manual order.",
+    "Mini window: a small window with the tabs Commands, Targets, Quick Space and Terminal. No tool opens or changes it.",
     "Targets: one set per target profile, with elements, engagement status and one live target that fills the placeholders. targets_import_scan reads nmap, masscan, nuclei and ffuf output, loot_add and loot_list keep collected credentials. Secret values stay hidden unless Targets > Secrets is allowed.",
     "Reports: sections, findings with a CVSS 3.1 or CVSS 4.0 vector, ATT&CK technique ids (attack), CVEs, scope targets, evidence, versions and a schedule. cve_lookup gives CVSS, EPSS, KEV and remediation, cve_search reads the offline index.",
-    "Archive: archiving hides an item without deleting it (the *_archive, *_unarchive and *_archived_list tools). Archived items are left out of lists, search, links and indexes. Deletes go to the Recycle Bin and need their own permission.",
+    "Archive: archiving hides an item without deleting it (the *_archive, *_unarchive and *_archived_list tools). Archived items are left out of lists, search, links and indexes. Deletes go to the Recycle Bin and need their own permission. notes_group_delete deletes a whole category: use it only when the operator asks for exactly that, never to tidy up. When the category is not empty the operator is always asked, and only an approved call runs.",
     "Action Chains, chain diagrams and their Run History, and the terminal: every run needs its own permission, which is off until the operator turns it on. With encryption at rest off, batch jobs and chain steps run in a detached job runner and can go on after LOYA is closed; terminal_jobs_list shows them.",
-    "Only the operator, no tool: deleting or reordering categories, AI Futures dataset exports, report files (PDF, DOCX, XLSX), backups, settings, the PIN and AI Roles.",
+    "Only the operator, no tool: tying notes to targets, the note editor (toolbar, Focus mode, folds, drawing), terminal sessions and split layouts, AI Futures dataset exports, report files (PDF, DOCX, XLSX), backups, settings, the PIN and AI Roles.",
 )
 def _text(title,lines):return title+":\n"+"\n".join("- "+line for line in lines)
 def _markdown(title,lines):return "## "+title+"\n"+"\n".join("- "+line for line in lines)

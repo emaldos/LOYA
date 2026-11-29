@@ -242,18 +242,22 @@ def put_back(text,kept):
 def settle_pending(note_id,note_name):
     wanted=_clean(note_name).lower()
     notes=_notes._load_notes(_notes._db_path())
-    if sum(1 for note in notes if _clean(note["note_name"]).lower()==wanted)!=1:return []
-    known={int(note["id"]) for note in notes}
+    if [int(note["id"]) for note in notes if _clean(note["note_name"]).lower()==wanted]!=[int(note_id)]:return []
+    def repl(match):
+        data=_notes._decode_note_link_data(match.group(1))
+        if data.get("note_id") is not None or _clean(data.get("note_name")).lower()!=wanted:return match.group(0)
+        return _notes._NOTE_LINK_ANCHOR+_notes._encode_note_link_data({"note_id":int(note_id),"note_name":note_name})
+    waiting=[note for note in notes if int(note["id"])!=int(note_id) and _notes._NOTE_LINK_ANCHOR in (note.get("content") or "") and _notes._NOTE_LINK_TOKEN_RX.sub(repl,note["content"])!=note["content"]]
+    return _notes._with_order(lambda cur:_settle_rows(cur,waiting,repl)) if waiting else []
+def _settle_rows(cur,waiting,repl):
     settled=[]
-    for note in notes:
-        content=note.get("content") or ""
-        if int(note["id"])==int(note_id) or _notes._NOTE_LINK_ANCHOR not in content:continue
-        def repl(match):
-            data=_notes._decode_note_link_data(match.group(1))
-            if data.get("note_id") is not None or _clean(data.get("note_name")).lower()!=wanted:return match.group(0)
-            return _notes._NOTE_LINK_ANCHOR+_notes._encode_note_link_data({"note_id":int(note_id),"note_name":note_name})
+    for note in waiting:
+        cur.execute("SELECT content FROM Notes WHERE id=?",(int(note["id"]),))
+        row=cur.fetchone()
+        content=(row[0] or "") if row else ""
         changed=_notes._NOTE_LINK_TOKEN_RX.sub(repl,content)
-        if changed!=content and int(note_id) in known:
-            _notes.replace_saved_content(_notes._db_path(),note["id"],changed)
-            settled.append({"id":int(note["id"]),"name":note["note_name"]})
+        if changed==content:continue
+        cur.execute("UPDATE Notes SET content=? WHERE id=?",(changed,int(note["id"])))
+        cur.execute("UPDATE NotesHistory SET content=? WHERE content=? AND id=(SELECT MAX(id) FROM NotesHistory WHERE note_id=?)",(changed,content,int(note["id"])))
+        settled.append({"id":int(note["id"]),"name":note["note_name"]})
     return settled
