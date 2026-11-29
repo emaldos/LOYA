@@ -17,7 +17,7 @@ def place_command(category,sub_category):
 def new_resolver():return _links.LinkResolver(_ai.tool_decision("notes_list")=="allow")
 def with_links(result,resolver,note_id=None,name=""):
     report=resolver.report()
-    if note_id is not None and name:
+    if note_id is not None and name and _ai.get_permission_levels().get("notes_edit")=="allow":
         settled=_links.settle_pending(note_id,name)
         if settled:report["now_working_in"]=settled
     return dict(result,links=report) if report else result

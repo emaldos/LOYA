@@ -1,11 +1,26 @@
-import bisect,html,re
+import bisect,html,re,secrets
 from urllib.parse import unquote
+from Cores import common_db as _common_db
 from Cores.Services import notes_service as _notes
 BUTTON_CLASS="note-link-button"
 NAME_MAX=300
 MATCHES_MAX=20
 LISTED_MAX=100
-_WIKI_RX=re.compile(r"\[\[(?!\s)((?:(?!\[\[)[^\n\r]){1,600}?)\]\](?!\])")
+PENDING_NAME_MAX=120
+CONTEXT_MAX=200
+_WIKI_RX=re.compile(r"\[\[((?:(?!\[\[)[^\n\r]){1,600}?)\]\](?!\])")
+_SPAN_RX=re.compile(r"\[\[(?:(?!\[\[)[^\n\r`]){1,600}?\]\](?!\])")
+_PENDING_NAME_RX=re.compile("[^\\W_][\\w .\\-'&()/+#:’]*")
+_PLACEHOLDER_NAMES=frozenset(("note","note name","name of the note","name of note","another note","other note","my note","your note","page","page name","title","note title","link","wikilink","wiki link","target note","example","example note"))
+_CALL_RX=re.compile(r"[\w\])}]\($")
+_FLAG_RX=re.compile(r"--?[A-Za-z]")
+_CODE_WORDS=frozenset(("grep","egrep","fgrep","zgrep","rg","sed","awk","echo","printf","print","puts","eval","expr","require","loadstring","dofile","local","elif"))
+_STRICT_WORDS=frozenset(("if","while","until","unless","return","test","assert","select-string","findstr","case","const","let","var"))
+_SHELL_FOLLOW_RX=re.compile(r"(?:=|&&|\|\||!=|;\s*(?:then|do)\b)")
+_CODE_SIGN_RX=re.compile(r"&&|\|\||==|!=|=~|=>|->|:=|\+=|\$[\w({?]|`|;\s*(?:then|do|fi|done|esac)\b|\w\(\)|\bfunction\s*\(|\\[dwsbDWSB]|</|/>|^\s*(?:#!|//|\$ |> |PS )|\s=\s|\w=\S|[{;]\s*(?:\n|$)",re.M)
+_PREVIOUS_OK="(–—•“‘«"
+_NEXT_OK=",.;:!?)–—”’»"
+_CLOSERS=")\"”’»"
 _ID_RX=re.compile(r"id:\s*(\d{1,12})$",re.I)
 _SCHEME_RX=re.compile(r"(?:notelink:|note:|loya://notes?/)(.*)$",re.I|re.S)
 _NUMBER_PATH_RX=re.compile(r"(?:[#/.]*)notes?[-/=:]?(?:id[-/=:]?)?(\d{1,12})$",re.I)
@@ -26,13 +41,79 @@ def note_html(content,content_format="auto"):
     if chosen not in FORMATS:raise ValueError("content_format is auto, html or markdown.")
     bare=_BLOCK_HTML_RX.sub("",text)
     if chosen=="html" or (chosen=="auto" and (_ANY_TAG_RX.search(bare) or not _MARKDOWN_RX.search(bare))):return text
-    kept=[]
-    def keep(match):
-        kept.append(match.group(0))
-        return f"\x02{len(kept)-1}\x02"
-    text=_BLOCK_HTML_RX.sub(keep,re.sub(r"[\x00-\x03]","",text)).replace("[[","\x03")
-    made=_notes._markdown_to_html(text).replace("\x03","[[")
-    return re.sub(r"\x02(\d+)\x02",lambda match:kept[int(match.group(1))],made)
+    kept=Kept()
+    text=_fenced(text)
+    text=_BLOCK_HTML_RX.sub(lambda match:kept.hide(match.group(0)),text.replace("\x01",""))
+    text=_SPAN_RX.sub(lambda match:kept.hide(html.escape(match.group(0))),text)
+    text=text.replace("[[",kept.hide("[["))
+    return kept.show(_notes._markdown_to_html(text))
+def _fenced(text):
+    out=[];block=[];fence=False;previous="";listed=False
+    def close():
+        if not block:return
+        tail=len(block)
+        while tail and not block[tail-1].strip():tail-=1
+        out.extend(["```"]+[line[4:] if line.startswith("    ") else line[1:] if line.startswith("\t") else line for line in block[:tail]]+["```"]+block[tail:])
+        block.clear()
+    for line in text.replace("\r\n","\n").split("\n"):
+        indented=line.startswith(("    ","\t")) and bool(line.strip())
+        if not fence and (indented and (block or (not previous.strip() and not listed)) or (block and not line.strip())):block.append(line)
+        else:
+            close()
+            if line.lstrip().startswith("```"):fence=not fence
+            if line.strip() and not indented:listed=bool(re.match(r"\s*(?:[-*]|\d{1,3}\.)\s",line))
+            out.append(line)
+        previous=line
+    close()
+    return "\n".join(out)
+class Kept:
+    def __init__(self):
+        self.mark=secrets.token_hex(8)
+        self.items=[]
+    def hide(self,text):
+        self.items.append(text)
+        return f"\x02{self.mark}.{len(self.items)-1}\x02"
+    def show(self,text):
+        if not self.items:return text
+        return re.sub("\x02"+self.mark+r"\.(\d+)"+"\x02",lambda match:self.items[int(match.group(1))],text)
+def looks_like_name(name):
+    text=str(name or "")
+    if not 2<=len(text)<=PENDING_NAME_MAX or text!=_clean(text) or text.lower() in _PLACEHOLDER_NAMES:return False
+    if not _PENDING_NAME_RX.fullmatch(text) or text.count("(")!=text.count(")"):return False
+    if not any(char.isalpha() and (char.isupper() or not char.islower()) for char in text):return False
+    if re.search(r":(?! )|//",text):return False
+    return " " in text or not re.search(r"[A-Za-z]\.[A-Za-z]|[_()&:']",text)
+def reads_as_link(before,after,strict):
+    previous=before[-1:];following=after[:1]
+    if previous and not previous.isspace() and previous not in _PREVIOUS_OK:return False
+    if _CALL_RX.search(before[-2:]):return False
+    if following and not following.isspace() and following not in _NEXT_OK and not after.startswith(("'s ","'s.","'s,")):return False
+    if following and following in ",.;:" and after[1:2] and not after[1].isspace() and after[1] not in _CLOSERS:return False
+    if before.rfind("[[")>before.rfind("]]"):return False
+    line=before.rsplit("\n",1)[-1]
+    tail=line.rstrip();head=after.split("\n",1)[0].lstrip()
+    if not tail and before.rstrip().endswith(("=","(","[","{","\\")):return False
+    if tail.endswith(("=","&&","||","$","\\","--")) or _SHELL_FOLLOW_RX.match(head):return False
+    last=tail.split()[-1] if tail else ""
+    word=re.sub(r"^\W+","",last).lower()
+    if last=="!" or _FLAG_RX.match(last) or word in _CODE_WORDS:return False
+    if strict and (word in _STRICT_WORDS or _CODE_SIGN_RX.search(before[-CONTEXT_MAX:]+"."+after[:CONTEXT_MAX])):return False
+    return True
+class Protected:
+    def __init__(self,note=None):
+        self.spans=set();self.elements=set()
+        if not note:return
+        stored=_notes.upgrade_legacy_content(note["content"],note["note_name"])
+        shown=_notes.sanitize_note_html(_notes.render_note_content(note["content"],_notes._load_notes(_notes._db_path(),True),note["note_name"],_notes._load_note_commands(_notes._db_path(),note_id=note["id"],note_name=note["note_name"])))
+        for text in (note["content"],stored,shown):
+            for joint in (""," "):
+                plain=_clean(html.unescape(re.sub(r"<[^<>]*>",joint,text)))
+                self.spans.update(_clean(match.group(1)) for match in _WIKI_RX.finditer(plain))
+            pieces=_segments(text)
+            closers=_closers(pieces)
+            for index,(kind,piece) in enumerate(pieces):
+                if kind=="tag" and index in closers:self.elements.add("".join(part for _kind,part in pieces[index:closers[index]+1]))
+    def span(self,body):return _clean(html.unescape(body)) in self.spans
 def _attributes(tag):
     out={}
     for name,value in _ATTRIBUTES_RX.findall(tag):
@@ -62,6 +143,32 @@ def _segments(text):
         position=cursor=end+1
     if position<len(text):out.append(("text",text[position:]))
     return out
+def _closers(pieces):
+    closers={}
+    pending={"a":[],"button":[]}
+    for index,(kind,piece) in enumerate(pieces):
+        if kind!="tag":continue
+        name=_tag_name(piece)
+        if name not in pending:continue
+        if piece.startswith("</"):
+            if pending[name]:closers[pending[name].pop()]=index
+        else:pending[name].append(index)
+    return closers
+def _runs(pieces):
+    runs=[[]];place={};lengths=[0];plain=0
+    for index,(kind,piece) in enumerate(pieces):
+        if kind=="tag":
+            name=_tag_name(piece)
+            if name in _PLAIN_TAGS:plain=max(0,plain+(-1 if piece.startswith("</") else 1))
+            if name=="br":
+                runs[-1].append("\n");lengths[-1]+=1
+            elif name in _BREAK_TAGS:
+                runs.append([]);lengths.append(0)
+            continue
+        shown=" " if plain else piece
+        place[index]=(len(runs)-1,lengths[-1])
+        runs[-1].append(shown);lengths[-1]+=len(shown)
+    return ["".join(parts) for parts in runs],place
 def _tag_name(tag):
     match=_TAG_NAME_RX.match(tag)
     return match.group(1).lower() if match else ""
@@ -70,7 +177,8 @@ class LinkResolver:
         self.notes=_notes._load_notes(_notes._db_path()) if notes is None else notes
         self.by_id={int(note["id"]):note for note in self.notes}
         self.show_matches=show_matches
-        self.linked={};self.unresolved=[];self.ambiguous={};self.dead=[]
+        self.linked={};self.unresolved=[];self.ambiguous={};self.dead=[];self.kept=[]
+        self.protected=Protected()
     def find(self,note_id=None,name=""):
         if note_id is not None:
             hit=self.by_id.get(int(note_id))
@@ -92,8 +200,12 @@ class LinkResolver:
     def anchor(self,note_id,name,inner,button=True):
         shape=f' class="{BUTTON_CLASS}"' if button else ""
         return f'<a{shape} href="{_notes._NOTE_LINK_ANCHOR}{_notes._encode_note_link_data({"note_id":note_id,"note_name":name})}">{inner}</a>'
-    def wiki(self,body,original):
+    def wiki(self,body,original,before="",after=""):
         text=html.unescape(body)
+        if self.protected.span(body):
+            name=_clean(text.partition("|")[0])
+            if self.find(None,name)[0]=="linked" and name not in self.kept:self.kept.append(name)
+            return original
         target,bar,label=text.partition("|")
         number=_ID_RX.match(target.strip())
         if number:
@@ -102,19 +214,29 @@ class LinkResolver:
             return self.anchor(int(hit["id"]),hit["note_name"],html.escape(_clean(label) or hit["note_name"],quote=False))
         if bar and self.find(None,text)[0]=="linked":target,label=text,""
         name=_clean(target)
-        if not name or len(name)>NAME_MAX:
+        state=self.find(None,target.strip())[0] if len(name)<=NAME_MAX else "unresolved"
+        known=state!="unresolved" and any(char.isalpha() for char in name)
+        if not (known or looks_like_name(name)) or not reads_as_link(before,after,not known):
             self._dead(text)
             return original
         state,hit=self.take(None,target.strip())
         if state=="ambiguous":return original
         shown=html.escape(_clean(label) or name,quote=False)
         return self.anchor(int(hit["id"]),hit["note_name"],shown) if state=="linked" else self.anchor(None,name,shown)
-    def wiki_text(self,text):return _WIKI_RX.sub(lambda match:self.wiki(match.group(1),match.group(0)),text)
+    def wiki_text(self,text,run=None,offset=0):
+        whole=text if run is None else run
+        def made(match):
+            start=offset+match.start();end=offset+match.end()
+            return self.wiki(match.group(1),match.group(0),html.unescape(whole[max(0,start-CONTEXT_MAX):start]),html.unescape(whole[end:end+CONTEXT_MAX]))
+        return _WIKI_RX.sub(made,text)
     def element(self,tag,inner):
         attributes=_attributes(tag)
         label=_plain(inner)
         whole=_WIKI_RX.fullmatch(label)
-        if whole:return self.wiki(html.escape(whole.group(1),quote=False),html.escape(label,quote=False))
+        if whole:
+            original=html.escape(label,quote=False)
+            made=self.wiki(html.escape(whole.group(1),quote=False),original)
+            return made if made!=original else None
         classes=attributes.get("class","").split()
         button=BUTTON_CLASS in classes or "note-link" not in classes
         number=attributes.get("data-note-id","").strip()
@@ -135,7 +257,6 @@ class LinkResolver:
                 self.take(None,label)
                 return self.anchor(int(hit["id"]),hit["note_name"],inner,button)
             self._dead(label)
-            return inner
         return None
     def by_reference(self,note_id,name,inner,button):
         state,hit=self.find(note_id,"") if note_id is not None else ("unresolved",None)
@@ -148,20 +269,14 @@ class LinkResolver:
             return self.anchor(None,_clean(name)[:NAME_MAX],inner or html.escape(name,quote=False),button) if state=="unresolved" else inner
         self.take(note_id)
         return inner
-    def resolve(self,content):
+    def resolve(self,content,protected=None):
+        self.protected=protected or Protected()
         text=str(content or "")
         if "[[" not in text and "<a" not in text.lower() and "<button" not in text.lower():return text
         text=_notes.sanitize_note_html(text)
         pieces=_segments(text)
-        closers={}
-        pending={"a":[],"button":[]}
-        for index,(kind,piece) in enumerate(pieces):
-            if kind!="tag":continue
-            name=_tag_name(piece)
-            if name not in pending:continue
-            if piece.startswith("</"):
-                if pending[name]:closers[pending[name].pop()]=index
-            else:pending[name].append(index)
+        closers=_closers(pieces)
+        runs,place=_runs(pieces)
         out=[];index=0;plain=0
         while index<len(pieces):
             kind,piece=pieces[index]
@@ -170,32 +285,39 @@ class LinkResolver:
                 if name in _PLAIN_TAGS:plain=max(0,plain+(-1 if piece.startswith("</") else 1))
                 if name in ("a","button") and not piece.startswith("</") and not plain and index in closers:
                     inner="".join(part for _kind,part in pieces[index+1:closers[index]])
-                    made=self.element(piece,inner)
+                    made=None if piece+inner+pieces[closers[index]][1] in self.protected.elements else self.element(piece,inner)
                     if made is not None:
                         out.append(made)
                         index=closers[index]+1
                         continue
-                    for match in _WIKI_RX.finditer(_plain(inner)):self._dead(match.group(1))
+                    self._report_text(_plain(inner))
                     out.append("".join(part for _kind,part in pieces[index:closers[index]+1]))
                     index=closers[index]+1
                     continue
                 out.append(piece)
-            elif kind=="text" and not plain:out.append(self.wiki_text(piece))
+            elif kind=="text" and not plain:out.append(self.wiki_text(piece,runs[place[index][0]],place[index][1]))
             else:out.append(piece)
             index+=1
         result="".join(out)
-        self._leftovers(pieces)
+        self._leftovers(pieces,closers)
         return result
-    def _leftovers(self,pieces):
-        plain=0;parts=[]
-        for kind,piece in pieces:
+    def _leftovers(self,pieces,closers):
+        plain=0;parts=[];index=0
+        while index<len(pieces):
+            kind,piece=pieces[index]
             if kind=="tag":
                 name=_tag_name(piece)
                 if name in _PLAIN_TAGS:plain=max(0,plain+(-1 if piece.startswith("</") else 1))
                 elif name in _BREAK_TAGS:parts.append("\n")
-            elif not plain:parts.append(piece if kind=="raw" else _WIKI_RX.sub("",piece))
-        for match in _WIKI_RX.finditer(html.unescape("".join(parts))):
-            self._dead(re.sub(r"<[^<>]*>","",match.group(1)))
+                elif not plain and index in closers:
+                    parts.append(" ");index=closers[index]
+            elif not plain:parts.append(piece if kind=="raw" else _WIKI_RX.sub(" ",piece))
+            index+=1
+        self._report_text("".join(parts))
+    def _report_text(self,raw):
+        for match in _WIKI_RX.finditer(html.unescape(raw)):
+            body=re.sub(r"<[^<>]*>","",match.group(1))
+            if not self.protected.span(html.escape(body,quote=False)):self._dead(body)
     def _dead(self,text):
         name=_clean(text)[:NAME_MAX]
         if name and name not in self.dead:self.dead.append(name)
@@ -210,7 +332,10 @@ class LinkResolver:
             out["ambiguous_help"]="Several notes match these names, so they stayed plain text. Write [[id:12]] with the id of the note you mean."
         if self.dead:
             out["not_links"]=self.dead[:LISTED_MAX]
-            out["not_links_help"]="These could not be turned into note links and stayed plain text. Write [[Note name]] as plain text, without tags inside the brackets."
+            out["not_links_help"]="These could not be turned into note links and stayed plain text. A pending link needs text that reads like a note name in a sentence (see the link rule). Write [[id:12]] to link a note for sure, or [[Note name]] without tags inside the brackets."
+        if self.kept:
+            out["kept_as_text"]=self.kept[:LISTED_MAX]
+            out["kept_as_text_help"]="The note already held these in brackets as plain text, so they were not changed. Only when the operator wants a link there, write [[id:12]] with the id of the note."
         return out
 def mask_archived(content,live_ids):
     def shown(match):
@@ -227,18 +352,17 @@ def _stored_pairs(note,notes,live_ids):
     for match in _notes._NOTE_LINK_A_RX.finditer(text):yield mask_archived(_notes._note_link_repl(match,lookup),live_ids),match.group(0)
     for match in _notes._NOTE_REF_HTML_RX.finditer(text):yield mask_archived(_notes._note_ref_text_repl(match,lookup),live_ids),match.group(0)
 def restore_rendered(content,note):
-    text=re.sub(r"[\x00-\x03]","",str(content or ""))
-    kept=[]
+    text=str(content or "")
+    kept=Kept()
     if "cmd-card" not in text and "note-link" not in text and "note-ref" not in text:return text,kept
     notes=_notes._load_notes(_notes._db_path(),True)
     live_ids={int(entry["id"]) for entry in notes if not entry.get("archived")}
     for shown,stored in _stored_pairs(note,notes,live_ids):
-        if shown not in text:continue
-        kept.append(stored)
-        text=text.replace(shown,f"\x02{len(kept)-1}\x02")
+        if shown in text:text=text.replace(shown,kept.hide(stored))
     return text,kept
-def put_back(text,kept):
-    return re.sub(r"\x02(\d+)\x02",lambda match:kept[int(match.group(1))] if int(match.group(1))<len(kept) else "",text) if kept else text
+def update_html(content,content_format,note):
+    if _clean(content_format).lower() in ("","auto") and not _ANY_TAG_RX.search(_BLOCK_HTML_RX.sub("",note["content"] or "")):return note_html(content,"html")
+    return note_html(content,content_format)
 def settle_pending(note_id,note_name):
     wanted=_clean(note_name).lower()
     notes=_notes._load_notes(_notes._db_path())
@@ -248,16 +372,22 @@ def settle_pending(note_id,note_name):
         if data.get("note_id") is not None or _clean(data.get("note_name")).lower()!=wanted:return match.group(0)
         return _notes._NOTE_LINK_ANCHOR+_notes._encode_note_link_data({"note_id":int(note_id),"note_name":note_name})
     waiting=[note for note in notes if int(note["id"])!=int(note_id) and _notes._NOTE_LINK_ANCHOR in (note.get("content") or "") and _notes._NOTE_LINK_TOKEN_RX.sub(repl,note["content"])!=note["content"]]
-    return _notes._with_order(lambda cur:_settle_rows(cur,waiting,repl)) if waiting else []
-def _settle_rows(cur,waiting,repl):
+    if not waiting or _common_db.db_locked():return []
+    try:return _notes._with_order(lambda cur:_settle_rows(cur,waiting,repl,int(note_id)))
+    except Exception as error:
+        _notes._log("[!]",f"Pending links were not settled ({error})")
+        return []
+_LIVE_SQL="(archived_at IS NULL OR archived_at='')"
+def _settle_rows(cur,waiting,repl,note_id):
     settled=[]
+    cur.execute("SELECT 1 FROM Notes WHERE id=? AND "+_LIVE_SQL,(note_id,))
+    if not cur.fetchone():return []
     for note in waiting:
-        cur.execute("SELECT content FROM Notes WHERE id=?",(int(note["id"]),))
+        cur.execute("SELECT content FROM Notes WHERE id=? AND "+_LIVE_SQL,(int(note["id"]),))
         row=cur.fetchone()
         content=(row[0] or "") if row else ""
         changed=_notes._NOTE_LINK_TOKEN_RX.sub(repl,content)
         if changed==content:continue
         cur.execute("UPDATE Notes SET content=? WHERE id=?",(changed,int(note["id"])))
-        cur.execute("UPDATE NotesHistory SET content=? WHERE content=? AND id=(SELECT MAX(id) FROM NotesHistory WHERE note_id=?)",(changed,content,int(note["id"])))
         settled.append({"id":int(note["id"]),"name":note["note_name"]})
     return settled
