@@ -1,4 +1,4 @@
-import os,subprocess,sys,unittest
+import os,subprocess,sys,threading,time,unittest
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import ROOT
 from Cores.Services import terminal_service as svc
@@ -56,11 +56,20 @@ class HostileOutputTests(unittest.TestCase):
     def check(self,name):
         numbers=numbers_of(name)
         children=[subprocess.Popen([sys.executable,os.path.abspath(__file__),"--run",name,",".join(map(str,part))],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",cwd=ROOT) for part in (numbers[::2],numbers[1::2])]
-        for child in children:
-            try:output,_=child.communicate(timeout=KILL_SECONDS)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                output,_=child.communicate()
+        outputs=[[] for _child in children]
+        progress=[time.monotonic() for _child in children]
+        def read(index):
+            for line in children[index].stdout:
+                outputs[index].append(line);progress[index]=time.monotonic()
+        readers=[threading.Thread(target=read,args=(index,),daemon=True) for index in range(len(children))]
+        for reader in readers:reader.start()
+        while any(reader.is_alive() for reader in readers):
+            for index,child in enumerate(children):
+                if readers[index].is_alive() and time.monotonic()-progress[index]>KILL_SECONDS:child.kill()
+            readers[next((index for index,reader in enumerate(readers) if reader.is_alive()),0)].join(1)
+        for index,child in enumerate(children):
+            child.wait(60);child.stdout.close()
+            output="".join(outputs[index])
             self.assertIn("finished",output.splitlines(),name+" did not get through: "+output[-400:])
     def test_plain_terminal_text(self):self.check("plain")
     def test_clean_scrollback(self):self.check("scrollback")

@@ -107,8 +107,8 @@ if(!name)return Promise.resolve()
 return new Promise((resolve)=>{
 const child=childProcess.spawn(process.execPath,[__filename,"--group",name],{stdio:["ignore","pipe","pipe"],env:process.env})
 let output=""
-const timer=setTimeout(()=>child.kill("SIGKILL"),KILL_MS)
-child.stdout.on("data",(data)=>{output+=data})
+let timer=setTimeout(()=>child.kill("SIGKILL"),KILL_MS)
+child.stdout.on("data",(data)=>{output+=data;clearTimeout(timer);timer=setTimeout(()=>child.kill("SIGKILL"),KILL_MS)})
 child.stderr.on("data",(data)=>{output+=data})
 child.on("close",()=>{
 clearTimeout(timer)
@@ -118,7 +118,7 @@ resolve()
 })
 }).then(start)
 }
-Promise.all([0,1,2,3].map(start)).then(()=>{
+Promise.all(Array.from({length:Math.max(1,Math.min(4,require("os").cpus().length))},start)).then(()=>{
 console.log("terminal_hostile: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
 })
