@@ -1,6 +1,7 @@
 // Chain diagrams: the pure rule model of decision nodes (UI/js/components/flow-rules.js).
 // describe / validate / evaluate for every source and operator, the regex guard, the envelope heuristics, and parity
 // with Cores/Services/flow_rules.py (the GOLDEN block at the end was produced by the Python evaluator).
+global.LoyaElements=require("../../UI/js/components/elements.js")
 const path=require("path")
 const ROOT=path.resolve(__dirname,"..","..")
 const R=require(path.join(ROOT,"UI","js","components","flow-rules.js"))

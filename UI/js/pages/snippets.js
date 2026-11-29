@@ -3,33 +3,6 @@
 function snipEscapeHtml(s){
 return String(s===undefined||s===null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
 }
-function snipIterPlaceholders(text){
-const t=String(text||"")
-const out=[]
-const keyRe=/^[A-Za-z_][A-Za-z0-9_ ]*$/
-let i=0
-const n=t.length
-while(i<n){
-if(t[i]!=="{"){i++;continue}
-const start=i
-let j=i+1,bad=false
-while(j<n&&t[j]!=="}"){
-if(t[j]==="{"||t[j]==="\r"||t[j]==="\n")bad=true
-j++
-}
-if(j>=n)break
-// ${VAR} is a shell variable, not a target placeholder.
-if(!bad&&!(start>0&&t[start-1]==="$")){
-const raw=t.slice(start+1,j).trim()
-if(raw&&keyRe.test(raw))out.push([start,j+1,raw])
-}
-i=j+1
-}
-return out
-}
-function snipResolveCommand(cmd,liveMap){
-return cmdsApplyLiveMap(String(cmd||"").trim(),liveMap)
-}
 function snipFavKey(n){
 if(!n)return ""
 const src=n.src||""

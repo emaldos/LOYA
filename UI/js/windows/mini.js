@@ -3,46 +3,8 @@ let miniState={tab:"commands",cmds:[],favorites:[],favoritesOnly:false,cmdSearch
 function miniEscapeHtml(s){
 return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
 }
-function miniIterPlaceholders(text){
-const t=String(text||"")
-const out=[]
-const keyRe=/^[A-Za-z_][A-Za-z0-9_ ]*$/
-let i=0
-const n=t.length
-while(i<n){
-if(t[i]!=="{"){i++;continue}
-const start=i
-let j=i+1,bad=false
-while(j<n&&t[j]!=="}"){
-if(t[j]==="{"||t[j]==="\r"||t[j]==="\n")bad=true
-j++
-}
-if(j>=n)break
-if(!bad&&!(start>0&&t[start-1]==="$")){
-const raw=t.slice(start+1,j).trim()
-if(raw&&keyRe.test(raw))out.push([start,j+1,raw])
-}
-i=j+1
-}
-return out
-}
-function miniResolveCommand(cmd){
-const s=(cmd||"").toString().trim()
-if(!s)return ""
-const map=miniState.liveMap
-if(!map||Object.keys(map).length===0)return s
-const spans=miniIterPlaceholders(s)
-if(!spans.length)return s
-let out="",last=0
-spans.forEach(([start,end,key])=>{
-out+=s.slice(last,start)
-const lk=key.toLowerCase()
-out+=Object.prototype.hasOwnProperty.call(map,lk)?map[lk]:s.slice(start,end)
-last=end
-})
-out+=s.slice(last)
-return out
-}
+function miniFill(cmd){return LoyaElements.resolve((cmd||"").toString().trim(),miniState.liveMap)}
+function miniResolveCommand(cmd){return miniFill(cmd).text}
 function miniCompactCmd(cmd){
 const raw=(cmd||"").toString().trim()
 if(!raw)return ""
@@ -268,7 +230,8 @@ miniTermShown()
 function miniRunCommand(n,action,event){
 if(miniState.locked)return Promise.resolve(null)
 const raw=n.command||""
-const text=miniResolveCommand(raw)
+const filled=miniFill(raw)
+const text=filled.text
 if(!text.trim()){showToast("Nothing to run","error");return Promise.resolve(null)}
 if(event&&event.altKey){miniCopy(raw);return Promise.resolve(null)}
 const chosen=termResolveClickAction(action,event)
@@ -276,7 +239,7 @@ if(chosen==="ask"){miniAskAction(n,event);return Promise.resolve(null)}
 if(chosen==="insert")return miniTermStage(text)
 if(chosen!=="run"){miniCopy(text);return Promise.resolve(null)}
 const snapshot=miniState.liveMap
-return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,source:"command",destination:event&&event.destination}).then((id)=>{
+return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,unresolved:filled.missing,source:"command",destination:event&&event.destination}).then((id)=>{
 if(id)bridgeCall("commands.record_run",[n.id,n.src,text,snapshot]).catch(()=>{})
 return id
 })

@@ -53,6 +53,7 @@ const document={body:new FakeEl("body"),activeElement:null,createElement:(t)=>ne
 const sandbox={module:{exports:{}},console:console,document:document,Promise:Promise,Date:Date,JSON:JSON,Math:Math,
 setTimeout:(fn,ms)=>{timers.push({id:++timerId,fn:fn,ms:ms});return timerId},
 clearTimeout:(id)=>{const i=timers.findIndex((t)=>t.id===id);if(i>=0)timers.splice(i,1)}}
+sandbox.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(sandbox)
 const api={}
 const load=(src,name)=>{sandbox.module.exports={};vm.runInContext(src,sandbox,{filename:name});Object.assign(api,sandbox.module.exports)}

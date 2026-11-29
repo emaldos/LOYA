@@ -6,9 +6,6 @@ const MINI_TERM_BUFFER_KEEP=45000
 const MINI_TERM_STOP_WAIT_MS=1500
 const MINI_TERM_SCREEN_RE=/\x1b\[\?(?:1049|1047|47)([hl])/g
 let miniTerm={wired:false,options:null,ready:null,timer:null,ticket:0,busy:false,delay:MINI_TERM_POLL_MIN_MS,away:false,jobs:{},stopTimer:null}
-function snipIterPlaceholders(text){
-return miniIterPlaceholders(text)
-}
 function miniTermEl(id){
 return document.getElementById(id)
 }

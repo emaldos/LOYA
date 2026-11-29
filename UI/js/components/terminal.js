@@ -2042,16 +2042,12 @@ const TERM_DESTRUCTIVE_RULES=[
 {re:/>\s*\/dev\/[sh]d[a-z]/i,label:"writes to a raw device"}
 ]
 const TERM_ELEVATION_RULE=/\b(sudo|doas|runas|pkexec)\b|Start-Process\b[^|]*-Verb\s+RunAs/i
-function termUnresolvedPlaceholders(text){
-if(typeof snipIterPlaceholders!=="function")return []
-const source=String(text||"")
-return snipIterPlaceholders(source).filter((span)=>span[0]===0||source[span[0]-1]!=="$").map((span)=>span[2])
-}
+function termUnresolvedPlaceholders(text){return LoyaElements.keys(text)}
 function termCommandRisks(text,meta){
 meta=meta||{}
 const risks=[]
 if(String(meta.noise_level||"").toLowerCase()==="destructive")risks.push("This command is marked destructive.")
-const unresolved=termUnresolvedPlaceholders(text)
+const unresolved=Array.isArray(meta.unresolved)?meta.unresolved:termUnresolvedPlaceholders(text)
 if(unresolved.length)risks.push("Unresolved placeholder"+(unresolved.length>1?"s":"")+": "+unresolved.map((k)=>"{"+k+"}").join(", "))
 TERM_DESTRUCTIVE_RULES.forEach((rule)=>{if(rule.re.test(text))risks.push("Matches a destructive pattern - "+rule.label+".")})
 if(TERM_ELEVATION_RULE.test(text))risks.push("Requests elevated privileges.")
@@ -2202,11 +2198,7 @@ scored.push({entry,score})
 scored.sort((a,b)=>b.score-a.score||a.entry.command.length-b.entry.command.length||String(a.entry.title||"").localeCompare(String(b.entry.title||"")))
 return scored.slice(0,limit||TERM_SUGGEST_LIMIT).map((x)=>x.entry)
 }
-function termPlaceholderSpans(text){
-if(typeof snipIterPlaceholders!=="function")return []
-const source=String(text||"")
-return snipIterPlaceholders(source).filter((span)=>span[0]===0||source[span[0]-1]!=="$")
-}
+function termPlaceholderSpans(text){return LoyaElements.parse(text).filter((span)=>span.kind!=="ignored").map((span)=>[span.start,span.end,span.key])}
 function termNextPlaceholder(text,selStart,selEnd,dir){
 const spans=termPlaceholderSpans(text)
 if(!spans.length)return null
@@ -2323,7 +2315,7 @@ function termSuggestRender(query){
 const el=termSuggestEl()
 const family=termSuggestFamily()
 el.innerHTML=termSuggest.items.map((entry,i)=>{
-const summary=termCommandSummary(entry.command)
+const summary=termCommandSummary(LoyaElements.plain(entry.command))
 const more=summary.extra?'<span class="term-cmd-more">+'+summary.extra+(summary.extra===1?" line":" lines")+"</span>":""
 const meta=[entry.title,entry.category].filter(Boolean).join(" - ")
 const other=entry.chainCaller?'<span class="term-suggest-type">chain</span>':family&&entry.family&&entry.family!=="any"&&entry.family!==family?'<span class="term-suggest-type">'+termEscapeHtml(entry.type)+"</span>":""
@@ -2370,12 +2362,12 @@ termSuggest.timer=setTimeout(()=>termSuggestShow(keepManual),TERM_SUGGEST_DEBOUN
 function termSuggestLiveMap(){
 return bridgeCall("search.live_target").then((res)=>(res&&res.map)||{}).catch(()=>({}))
 }
-function termApplyStagedCommand(text){
+function termApplyStagedCommand(text,open){
 const input=document.getElementById("terminalInput")
 input.value=text
 const tab=termFindTab(termState.activeId)
 if(tab)tab.historyIdx=null
-const spans=termPlaceholderSpans(text)
+const spans=open?open.map((span)=>[span.start,span.end,span.key]):termPlaceholderSpans(text)
 input.focus()
 if(spans.length){
 input.setSelectionRange(spans[0][0],spans[0][1])
@@ -2387,7 +2379,7 @@ function termSuggestAccept(entry){
 if(entry&&entry.chainCaller&&typeof loyaRunChainByCaller==="function"){termClearStagedInput();loyaRunChainByCaller(entry.chainCaller,{source:"terminal"});return}
 termSuggestHide()
 termSuggest.pendingValue=null
-termSuggestLiveMap().then((map)=>termApplyStagedCommand(termResolveForTarget(entry.command,{values:map})))
+termSuggestLiveMap().then((map)=>{const filled=LoyaElements.resolve(entry.command,map);termApplyStagedCommand(filled.text,filled.open)})
 }
 function termJumpPlaceholder(dir){
 const input=document.getElementById("terminalInput")
@@ -2446,7 +2438,7 @@ const render=()=>{
 items=termSuggestRank(termSuggest.entries,input.value,termSuggestFamily(),40)
 selected=0
 if(!items.length){list.innerHTML='<div class="terminal-popover-empty">'+(termSuggest.entries.length?"No matching commands":"No saved commands yet")+"</div>";return}
-list.innerHTML=items.map((entry,i)=>'<div class="term-suggest-item'+(i===0?" active":"")+'" data-i="'+i+'"><span class="term-suggest-cmd">'+termCommandSummaryHtml(entry.command)+'</span><span class="term-suggest-meta">'+termEscapeHtml([entry.title,entry.category,entry.type].filter(Boolean).join(" - "))+"</span></div>").join("")
+list.innerHTML=items.map((entry,i)=>'<div class="term-suggest-item'+(i===0?" active":"")+'" data-i="'+i+'"><span class="term-suggest-cmd">'+termCommandSummaryHtml(LoyaElements.plain(entry.command))+'</span><span class="term-suggest-meta">'+termEscapeHtml([entry.title,entry.category,entry.type].filter(Boolean).join(" - "))+"</span></div>").join("")
 }
 const accept=(i)=>{const entry=items[i];if(!entry)return;termClosePopover();termSuggestAccept(entry)}
 input.addEventListener("input",render)
@@ -2764,25 +2756,12 @@ record.exitCode=exitCode===undefined?null:exitCode
 if(typeof ReportEvidence!=="undefined")ReportEvidence.onJobFinish(tab.sessionId,record)
 termInvalidateRender(tab)
 }
-function termResolveForTarget(template,target){
-if(typeof snipIterPlaceholders!=="function")return template
-const spans=snipIterPlaceholders(template)
-if(!spans.length)return template
-const values={}
-Object.keys(target.values||{}).forEach((key)=>{values[key.toLowerCase()]=target.values[key]})
-let out="",last=0
-spans.forEach(([start,end,key])=>{
-out+=template.slice(last,start)
-const lookup=key.toLowerCase()
-out+=Object.prototype.hasOwnProperty.call(values,lookup)&&values[lookup]!==""?values[lookup]:"{"+key+"}"
-last=end
-})
-return out+template.slice(last)
-}
+function termResolveForTarget(template,target){return LoyaElements.resolve(template,target.values).text}
+function termMissingForTarget(template,target){return LoyaElements.resolve(template,target.values).missing}
 function termFanoutRowsHtml(template,targets,selected){
 return targets.map((target)=>{
 const resolved=termResolveForTarget(template,target)
-const unresolved=termUnresolvedPlaceholders(resolved).length>0
+const unresolved=termMissingForTarget(template,target).length>0
 const checked=selected[target.id]?" checked":""
 return '<label class="term-fanout-row'+(unresolved?" unresolved":"")+'"><input type="checkbox" data-target="'+termEscapeHtml(target.id)+'"'+checked+'><span class="term-fanout-name">'+termEscapeHtml(target.name)+'</span><span class="term-fanout-cmd">'+termEscapeHtml(resolved)+'</span></label>'
 }).join("")
@@ -2795,13 +2774,13 @@ const selected={}
 targets.forEach((t)=>{selected[t.id]=t.status==="live"})
 const el=document.createElement("div")
 el.className="term-fanout-modal glass-panel"
-el.innerHTML='<div class="term-fanout-title">Run against targets</div><pre class="term-run-preview">'+termEscapeHtml(template)+'</pre><div class="term-fanout-controls"><label class="term-fanout-all"><input type="checkbox" id="termFanoutAll"><span>Select all</span></label><span class="term-fanout-spacer"></span><label class="term-fanout-limit">Run at once<input type="number" id="termFanoutLimit" min="1" max="16" value="4"></label></div><div class="term-fanout-list" id="termFanoutList">'+termFanoutRowsHtml(template,targets,selected)+'</div><div class="term-fanout-note" id="termFanoutNote"></div><div class="term-fanout-actions"><button type="button" id="termFanoutCancel">Cancel</button><button type="button" class="term-fanout-run" id="termFanoutRun">Run</button></div>'
+el.innerHTML='<div class="term-fanout-title">Run against targets</div><pre class="term-run-preview">'+termEscapeHtml(LoyaElements.plain(template))+'</pre><div class="term-fanout-controls"><label class="term-fanout-all"><input type="checkbox" id="termFanoutAll"><span>Select all</span></label><span class="term-fanout-spacer"></span><label class="term-fanout-limit">Run at once<input type="number" id="termFanoutLimit" min="1" max="16" value="4"></label></div><div class="term-fanout-list" id="termFanoutList">'+termFanoutRowsHtml(template,targets,selected)+'</div><div class="term-fanout-note" id="termFanoutNote"></div><div class="term-fanout-actions"><button type="button" id="termFanoutCancel">Cancel</button><button type="button" class="term-fanout-run" id="termFanoutRun">Run</button></div>'
 openModal(el)
 const list=el.querySelector("#termFanoutList")
 const note=el.querySelector("#termFanoutNote")
 function refreshNote(){
 const count=Object.keys(selected).filter((id)=>selected[id]).length
-const unresolved=targets.filter((t)=>selected[t.id]&&termUnresolvedPlaceholders(termResolveForTarget(template,t)).length).length
+const unresolved=targets.filter((t)=>selected[t.id]&&termMissingForTarget(template,t).length).length
 note.textContent=count?count+" target"+(count===1?"":"s")+" selected"+(unresolved?" - "+unresolved+" still have unresolved placeholders":""):"Select at least one target."
 note.classList.toggle("warn",unresolved>0)
 }
@@ -2822,7 +2801,7 @@ const chosen=targets.filter((t)=>selected[t.id])
 if(!chosen.length){showToast("Select at least one target","error");return}
 const limit=parseInt(el.querySelector("#termFanoutLimit").value,10)||4
 const items=chosen.map((t)=>({label:t.name,command:termResolveForTarget(template,t)}))
-const risky=items.filter((item)=>termCommandRisks(item.command,meta||{}).length).length
+const risky=items.filter((item,index)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:termMissingForTarget(template,chosen[index])})).length).length
 closeModal()
 const proceed=()=>termStartFanout(items,limit)
 if(!risky||termState.snippetRunConfirm==="never"){proceed();return}
@@ -2860,8 +2839,10 @@ return null
 function termRunPlaybook(playbookId,name){
 return bridgeCall("playbooks.commands",[playbookId]).then((items)=>{
 if(!items||!items.length){showToast("This action chain has no runnable steps","error");return null}
-const unresolved=items.filter((item)=>termUnresolvedPlaceholders(item.command).length).length
-const risky=items.filter((item)=>termCommandRisks(item.command,{noise_level:item.noise_level}).length).length
+const missing=items.map((item)=>LoyaElements.keys(item.command))
+items=items.map((item)=>Object.assign({},item,{command:LoyaElements.plain(item.command)}))
+const unresolved=missing.filter((keys)=>keys.length).length
+const risky=items.filter((item,index)=>termCommandRisks(item.command,{noise_level:item.noise_level,unresolved:missing[index]}).length).length
 const notes=[]
 if(risky)notes.push("<li>"+risky+" of "+items.length+" steps were flagged risky.</li>")
 if(unresolved)notes.push("<li>"+unresolved+" step"+(unresolved===1?"":"s")+" still contain unresolved placeholders.</li>")

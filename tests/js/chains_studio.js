@@ -1,6 +1,7 @@
 // The redesigned Chains diagram studio: the canvas (UI/js/components/flow-editor.js) as HTML node cards in a transformed world with
 // SVG wires, its hot bar and node picker, the run status pills, the stylesheets (flow-editor.css, chains-studio.css, chains-icons.css)
 // and how the files are wired into main.html. The model side (catalog, search, ports, validation) is in tests/js/flow_model.js.
+global.LoyaElements=require("../../UI/js/components/elements.js")
 const fs=require("fs")
 const path=require("path")
 const vm=require("vm")
@@ -67,6 +68,7 @@ const win={q:[],console:{log(){},warn(){},error(){}},requestAnimationFrame:(fn)=
 if(clock){win.setTimeout=(fn,ms)=>clock.set(fn,ms);win.clearTimeout=(id)=>clock.clear(id)}
 const doc={createElement:(t)=>new El(t),createElementNS:(ns,t)=>Object.assign(new El(t),{ns:ns}),addEventListener(){},removeEventListener(){},activeElement:null,defaultView:win,body:new El("body")}
 const box={module:{exports:{}},console:win.console,document:doc,window:win,setTimeout:win.setTimeout,clearTimeout:clock?win.clearTimeout:()=>{}}
+box.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(box)
 vm.runInContext(CATALOG+"\n"+MODEL+"\n"+EDITOR,box)
 const get=(expr)=>vm.runInContext(expr,box)

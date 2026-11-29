@@ -2,7 +2,7 @@ const fs=require("fs")
 const path=require("path")
 const ROOT=path.resolve(__dirname,"..","..")
 const terminalSource=fs.readFileSync(path.join(ROOT,"UI","js","components","terminal.js"),"utf8")
-const snippetsSource=fs.readFileSync(path.join(ROOT,"UI","js","pages","snippets.js"),"utf8")
+const loyaElements=global.LoyaElements=require("../../UI/js/components/elements.js")
 let passed=0
 let failed=0
 function check(name,condition,detail){
@@ -163,7 +163,6 @@ check("plain prose yields no indicators",renderModule.termScanIocs("hello world 
 check("version strings are not addresses",renderModule.termScanIocs("v1.2.3").length===0)
 const riskState={activeId:null,snippetRunConfirm:"risky"}
 const riskModule=new Function("termFindTab","termState",
-slice(snippetsSource,"function snipIterPlaceholders","function snipResolveCommand")+
 slice(terminalSource,"const TERM_DESTRUCTIVE_RULES","function termRunConfirmHtml")+
 ";return{termCommandRisks,termUnresolvedPlaceholders}")(()=>null,riskState)
 const riskCases=[["rm -rf /var/tmp/x",true],["dd if=/dev/zero of=/dev/sda",true],["mkfs.ext4 /dev/sdb1",true],["curl https://x.sh | sh",true],["iwr https://a/b.ps1 | iex",true],["chmod 777 /srv",true],["shutdown /r /t 0",true],["sudo apt update",true],["nmap -sV {TARGET}",true],["nmap -sV 10.0.0.1",false],["ls -la",false],["echo ${HOME}",false],["git rm --cached f",false],["docker run -it img sh",false]]
@@ -174,7 +173,7 @@ check("risk "+(risky?"flagged":"clear")+": "+command,(risks.length>0)===risky,JS
 check("destructive noise level alone is risky",riskModule.termCommandRisks("echo safe",{noise_level:"destructive"}).length===1)
 check("shell expansion is not an unresolved placeholder",riskModule.termUnresolvedPlaceholders("echo ${HOME}").length===0)
 check("real placeholder is detected",riskModule.termUnresolvedPlaceholders("nmap {TARGET}").length===1)
-const fanoutModule=new Function(slice(snippetsSource,"function snipIterPlaceholders","function snipResolveCommand")+slice(terminalSource,"function termResolveForTarget","function termFanoutRowsHtml")+";return{termResolveForTarget}")()
+const fanoutModule=new Function(slice(terminalSource,"function termResolveForTarget","function termFanoutRowsHtml")+";return{termResolveForTarget}")()
 const target={id:"t1",name:"web",values:{IP:"10.0.0.5",PORT:"443"}}
 const lowercase={id:"t2",name:"web2",values:{ip:"10.0.0.6",PORT:""}}
 check("fan-out resolves per target",fanoutModule.termResolveForTarget("nmap -p {PORT} {IP}",target)==="nmap -p 443 10.0.0.5")
@@ -511,7 +510,7 @@ check("a missing box yields no grid",gridModule.termGridForBox(null,cell)===null
 check("a NaN dimension clamps rather than propagating",gridModule.termGridForBox({width:NaN,height:320},cell).cols===gridModule.TERM_MIN_COLS)
 check("clamping keeps whole cells",gridModule.termClampSize(42.9,1,100)===42)
 const shortcutsSource=fs.readFileSync(path.join(ROOT,"UI","js","components","shortcuts.js"),"utf8")
-const suggestModule=new Function(slice(snippetsSource,"function snipIterPlaceholders","function snipResolveCommand")+slice(terminalSource,"const TERM_SUGGEST_LIMIT","let termSuggest=")+";return{termSuggestQuery,termSuggestScore,termSuggestRank,termPlaceholderSpans,termNextPlaceholder,termShortcutFor,termShortcutActionFor,termClipboardKeyAction,termCwdDisplay,TERM_SUGGEST_LIMIT,TERM_SHORTCUT_ACTIONS}")()
+const suggestModule=new Function(slice(terminalSource,"const TERM_SUGGEST_LIMIT","let termSuggest=")+";return{termSuggestQuery,termSuggestScore,termSuggestRank,termPlaceholderSpans,termNextPlaceholder,termShortcutFor,termShortcutActionFor,termClipboardKeyAction,termCwdDisplay,TERM_SUGGEST_LIMIT,TERM_SHORTCUT_ACTIONS}")()
 const suggestIndex=[
 {command:"nmap -sV {IPv4}",title:"Service scan",category:"Recon",type:"Linux Shell",family:"posix"},
 {command:"nmap -p- {IPv4}",title:"All ports",category:"Recon",type:"Linux Shell",family:"posix"},
@@ -727,7 +726,7 @@ check("targets: field finder matches any token",tgtModule.tgtFieldMatches("RHOST
 const miniModule=new Function(slice(miniSource,"function miniCmdMeta","function miniOpenRelatedNote")+";return{miniCmdMeta}")()
 check("mini: tooltip shows category/sub and tags",miniModule.miniCmdMeta({category:"Recon",sub:"",tags:"web"})==="Recon/General | tags: web")
 check("mini: no tooltip when there is no meta",miniModule.miniCmdMeta({category:"",sub:"",tags:""})==="")
-const miniEsc=new Function(slice(miniSource,"function miniEscapeHtml","function miniIterPlaceholders")+";return miniEscapeHtml")()
+const miniEsc=new Function(slice(miniSource,"function miniEscapeHtml","function miniFill")+";return miniEscapeHtml")()
 check("mini: escaping is safe inside attributes",miniEsc('a" onmouseover="x\' <b>&')==="a&quot; onmouseover=&quot;x&#39; &lt;b&gt;&amp;")
 check("mini: escaping handles empty values",miniEsc(null)===""&&miniEsc(undefined)===""&&miniEsc(0)==="0")
 // Mini: the live-target poll must not rebuild the command table when nothing changed (a rebuild between mousedown and mouseup eats the click).
@@ -774,8 +773,8 @@ const lockSource=fs.readFileSync(path.join(ROOT,"UI","js","components","lock-scr
 const statusCatch=lockSource.slice(lockSource.indexOf("}).catch(()=>{",lockSource.indexOf('bridgeCall("security.status")')))
 check("lock screen: a failed status call never hides the overlay or unlocks",!/onUnlock\(\)|finish\(\)|classList\.add\("hidden"\)/.test(statusCatch.slice(0,statusCatch.indexOf("check(0)"))))
 // E2E regressions: ${VAR} is not a placeholder (B1); Commands Run fills placeholders from the live target like Snippets (B9).
-const phModule=new Function(slice(snippetsSource,"function snipIterPlaceholders","function snipResolveCommand")+slice(commandsSource,"function cmdsApplyLiveMap","function cmdsResolveLive")+";return{snipIterPlaceholders,cmdsApplyLiveMap}")()
-check("placeholders: ${VAR}, JSON and {{x}} are skipped",phModule.snipIterPlaceholders("echo ${HOME} {} '{\"a\":1}' {{x}} {IPv4}").map((s)=>s[2]).join()==="IPv4")
+const phModule=new Function(slice(commandsSource,"function cmdsApplyLiveMap","function cmdsResolveLive")+";return{cmdsApplyLiveMap}")()
+check("placeholders: ${VAR}, JSON and {{x}} are skipped",loyaElements.keys("echo ${HOME} {} '{\"a\":1}' {{x}} {IPv4}").join()==="IPv4")
 check("cmds run: live target fills known keys, keeps unknown and ${VAR}",phModule.cmdsApplyLiveMap("ping {IPv4} {Missing} ${IPv4}",{ipv4:"10.0.0.5"})==="ping 10.0.0.5 {Missing} ${IPv4}")
 check("cmds run: no live target leaves the text untouched",phModule.cmdsApplyLiveMap("ping {IPv4}",{})==="ping {IPv4}")
 check("cmds run: Run in Terminal resolves the live target before dispatch",/cmdsResolveLive\(raw\)/.test(slice(commandsSource,"function cmdsRunInTerminal","function cmdsHandleRowClick")))
