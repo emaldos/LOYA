@@ -49,10 +49,16 @@
 </div>
 <button type="button" class="notes-tag-suggest-btn" id="notesOutlineBtn" title="Outline (headings)"><i class="icon icon-list"></i></button>
 <button type="button" class="notes-tag-suggest-btn" id="notesMaxBtn" title="Maximize editor"><i class="icon icon-maximize"></i></button>
+<button type="button" class="notes-tag-suggest-btn" id="notesFocusBtn" title="Focus mode: only the text and the editor tools" aria-label="Focus mode"><i class="icon icon-focus"></i></button>
 <div class="notes-tag-suggestions hidden" id="notesTagSuggestions"></div>
 </div>
 <div class="notes-suggest-row hidden" id="notesSuggestRow"></div>
+<div class="notes-ed-topbar" id="notesTopbar">
+<div class="notes-ed-topline">
 <div class="notes-toolbar" id="notesToolbar"></div>
+<button type="button" class="notes-focus-close" id="notesFocusClose" title="Close focus mode (Esc)"><i class="icon icon-close"></i><span>Close focus mode</span></button>
+</div>
+</div>
 <input type="file" id="notesAttachmentFileInput" class="hidden" multiple>
 <datalist id="notesFontSizePresets"><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="14"></option><option value="16"></option><option value="18"></option><option value="20"></option><option value="24"></option><option value="28"></option><option value="32"></option><option value="36"></option><option value="48"></option><option value="72"></option></datalist>
 <div class="notes-editor-main">

@@ -465,6 +465,13 @@ mark.notes-find-hit.current{background:rgba(255,146,43,0.75)}
 .note-body :is(h1,h2,h3,h4)[data-collapsed]::before,.notes-editor-body :is(h1,h2,h3,h4)[data-collapsed]::before{content:"\25b8";color:var(--accent-a)}
 .note-body :is(h1,h2,h3,h4)[data-collapsed]::after,.notes-editor-body :is(h1,h2,h3,h4)[data-collapsed]::after{content:"  \2026";color:var(--text-dim);font-weight:400}
 :is(.note-callout,table,.cmd-card) :is(h1,h2,h3,h4)::before,:is(.note-callout,table,.cmd-card) :is(h1,h2,h3,h4)::after{content:none!important}
+.note-body .note-fold-own::before{content:none!important}
+.note-fold-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:-4px 2px -4px -6px;padding:0;border:none;border-radius:6px;background:transparent;color:var(--text-dim);font-family:inherit;font-size:11px;font-weight:400;line-height:1;vertical-align:middle;cursor:pointer;-webkit-user-select:none;user-select:none}
+.note-fold-btn::before{content:"\25be"}
+[data-collapsed]>.note-fold-btn{color:var(--accent-a)}
+[data-collapsed]>.note-fold-btn::before{content:"\25b8"}
+.note-fold-btn:hover{background:var(--accent-a-soft);color:var(--text)}
+.note-fold-btn:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
 .note-sec-hidden{display:none!important}
 .note-body blockquote,.notes-editor-body blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--accent-a);background:var(--glass-bg);border-radius:0 8px 8px 0;color:var(--text-dim)}
 .note-body blockquote+blockquote,.notes-editor-body blockquote+blockquote{margin-top:-8px}

@@ -510,6 +510,8 @@ class NotesAPI(BridgeModule):
         return bool(webbrowser.open(u))
     def set_editor_pref(self,key,value):
         return _notes_svc.set_editor_pref(key,value)
+    def set_folds(self,note_id,folds):
+        return _notes_svc.set_note_folds(_notes_svc._db_path(),_note_id(note_id),folds)
     def set_pinned(self,note_id,note_name,pinned):
         return _notes_svc.set_pinned(note_id,note_name,bool(pinned))
     def tags(self):
@@ -547,6 +549,7 @@ class NotesAPI(BridgeModule):
         # The cmds list only fills the editor's card markers; the Commands rows are rebuilt from the cards in the saved HTML (save_note with cmds=None).
         final_html=_notes_svc.prepare_note_html(_notes_svc.finalize_editor_content(_notes_svc.sanitize_note_html(content_html),_notes_clean_cmds(cmds)),name,dbp)
         if _notes_svc.note_html_is_empty(final_html):raise ValueError("Note area is empty.")
+        _notes_svc.check_note_block_tags(final_html,note_id,name,dbp)
         if note_id:
             final_html=_notes_svc.finalize_attachments(final_html,note_id)
             nid,ncmd,action=_notes_svc.save_note(dbp,note_id,name,group_name,final_html,None,tags)
@@ -571,6 +574,7 @@ class NotesAPI(BridgeModule):
         # Same write-side sanitising as save(): notes_append is reachable from MCP agents. The whole result is cleaned so a tag left
         # open at the end of the addition cannot pick up attributes from what follows.
         combined=_notes_svc.prepare_note_html(_notes_svc.sanitize_note_html(existing+addition),note["note_name"],dbp)
+        _notes_svc.check_note_block_tags(combined,note_id,note["note_name"],dbp)
         nid,ncmd,action=_notes_svc.save_note(dbp,note_id,note["note_name"],note["group_name"],combined,None,note.get("tags",""))
         if not note.get("archived"):_semantic_svc.index_note(nid,note["note_name"],_notes_svc._strip_html(combined))
         _archive_svc.touch("notes",nid)
@@ -579,6 +583,7 @@ class NotesAPI(BridgeModule):
     def command_block_html(self,cmd_note_title,category,sub_category,command,tags="",description=""):
         command=(command or "").strip()
         if not command:raise ValueError("command is required.")
+        _notes_svc.check_block_tags(tags,"",cmd_note_title)
         data={"cmd_note_title":_notes_svc._norm(cmd_note_title),"category":_notes_svc._norm(category),"sub_category":_notes_svc._norm(sub_category),"description":_notes_svc._norm(description),"tags":_notes_svc._norm(tags),"command":command}
         token=_notes_svc._encode_cmd_data(data)
         return f'<a href="cmd:edit:{token}"><img src="cmdcard:{token}" width="320" height="90" /></a>'
@@ -722,6 +727,7 @@ class CommandsAPI:
         norm=_commands_svc._cmd_norm_data(new_item)
         ok,err=_commands_svc.validate_command_fields(norm["cmd_note_title"],norm["category"],norm["sub_category"],norm["command"])
         if not ok:raise ValueError(err)
+        _notes_svc.check_block_tags(g,old_item.get("tags","") if isinstance(old_item,dict) else "",t)
         dbp=_commands_svc._db_path()
         ok2=_commands_svc._update_linked_command(dbp,old_item,new_item)
         if not ok2:raise ValueError("Update failed.")

@@ -3,7 +3,7 @@
 const NotesEd=(function(){
 // ---- command registry
 // tier: "main" is on the toolbar by default, "advanced" lives in the More panel (and can be pinned), "context" only appears in menus and the bubble.
-// needs: what must be true for the command to be enabled - sel (text selected), fmt (caret where inline formatting applies), block (a movable block), table (inside a table), finding (inside a finding / vulnerability callout).
+// needs: what must be true for the command to be enabled - sel (text selected), fmt (caret where inline formatting applies), block (a movable block), table (inside a table), heading (a heading or the text under one), finding (inside a finding / vulnerability callout).
 const GROUPS=[
 {id:"style",label:"Text style"},
 {id:"format",label:"Format"},
@@ -93,6 +93,8 @@ const COMMANDS=[
 {id:"view.redo",label:"Redo",icon:"redo",group:"view",tier:"advanced",shortcut:"Ctrl+Y"},
 {id:"view.find",label:"Find in note",icon:"search",group:"view",tier:"advanced",shortcut:"Ctrl+F"},
 {id:"view.outline",label:"Outline",icon:"list",group:"view",tier:"advanced",hint:"Show / hide the heading outline",slash:{hint:"Show / hide the heading outline",keys:"outline toc contents"}},
+{id:"view.fold",label:"Fold or open section",icon:"caret-right",group:"view",tier:"advanced",shortcut:"Ctrl+Alt+F",needs:["heading"],hint:"The section of the heading the caret is in or under"},
+{id:"view.unfold",label:"Open all sections",icon:"caret-down",group:"view",tier:"advanced",hint:"Opens every folded heading of this note"},
 {id:"view.pairs",label:"Auto-close brackets",icon:"pairs",group:"view",tier:"advanced",hint:"Typing ( [ { or a quote adds the closing one"},
 {id:"view.bubble",label:"Selection toolbar",icon:"dots",group:"view",tier:"advanced",hint:"Show the small toolbar next to selected text"},
 {id:"view.remoteImages",label:"Block remote images",icon:"image",group:"view",tier:"advanced",hint:"Web images in notes load only when clicked (privacy: no tracking pixels, no IP leak)"},
@@ -117,6 +119,41 @@ if(!c)return false
 const x=ctx||{}
 return (c.needs||[]).every((n)=>n==="sel"?!!x.hasSel:!!x[n])
 }
+const CMD_TAGS_MAX=5
+function cmdTagList(text){
+const out=[],seen=new Set()
+String(text||"").split(/[,;]/).forEach((part)=>{
+const tag=part.trim().replace(/\s+/g," ")
+if(!tag||seen.has(tag.toLowerCase()))return
+seen.add(tag.toLowerCase())
+out.push(tag)
+})
+return out
+}
+function cmdTagState(text,existing){
+const tags=cmdTagList(text),old=cmdTagList(existing)
+const had=new Set(old.map((tag)=>tag.toLowerCase()))
+const ok=tags.length<=CMD_TAGS_MAX||tags.every((tag)=>had.has(tag.toLowerCase()))
+let message=`${tags.length} of ${CMD_TAGS_MAX} tags`
+if(!ok)message=`A command block can have at most ${CMD_TAGS_MAX} tags. Remove ${tags.length-CMD_TAGS_MAX} to add another one.`
+else if(tags.length>CMD_TAGS_MAX)message=`This block has ${tags.length} tags and keeps them. The limit is ${CMD_TAGS_MAX}, so no tag can be added.`
+else if(tags.length===CMD_TAGS_MAX)message=`${tags.length} of ${CMD_TAGS_MAX} tags: that is the most a command block can have.`
+return {tags,ok,message,atLimit:tags.length>=CMD_TAGS_MAX}
+}
+function cmdTagClamp(text,existing){
+const limit=Math.max(CMD_TAGS_MAX,cmdTagList(existing).length)
+const total=cmdTagList(text).length
+if(total<=limit)return {text,cut:0}
+const parts=String(text).split(/([,;])/)
+let kept=""
+for(let i=0;i<parts.length;i+=2){
+const next=i?kept+parts[i-1]+parts[i]:parts[i]
+if(cmdTagList(next).length>limit)break
+kept=next
+}
+return {text:kept,cut:total-limit}
+}
+function cmdTagsFirst(text){const all=cmdTagList(text);return {tags:all.slice(0,CMD_TAGS_MAX).join(", "),cut:Math.max(0,all.length-CMD_TAGS_MAX)}}
 // ---- toolbar layout
 function defaultMain(){return COMMANDS.filter((c)=>c.tier==="main").map((c)=>c.id)}
 function pinnable(id){const c=get(id);return !!c&&(c.tier==="main"||c.tier==="advanced")}
@@ -204,7 +241,7 @@ out.push({label:"Format",icon:"color",items:[
 {label:"Size",icon:"font-bigger",items:["fmt.sizeUp","fmt.sizeDown","-",{sizes:[10,11,12,13,14,16,18,20,24,32]}]},
 "-","fmt.bold","fmt.italic","fmt.underline","fmt.strike","fmt.code","-","fmt.clear"
 ]})
-out.push({label:"Paragraph",icon:"pilcrow",items:["style.p","style.h1","style.h2","style.h3","style.quote","ins.code","-","list.bullet","list.number","list.check","-","align.left","align.center","align.right"]})
+out.push({label:"Paragraph",icon:"pilcrow",items:["style.p","style.h1","style.h2","style.h3","style.quote","ins.code","-","list.bullet","list.number","list.check","-","align.left","align.center","align.right","-","view.fold","view.unfold"]})
 out.push({label:"Insert",icon:"add",items:[
 "ins.cmd","ins.pickcmd","ins.image","ins.table","ins.divider","ins.code","list.check","ins.time","ins.drawing","ins.link","ins.index","-",
 {label:"Callout",icon:"info",items:["callout.finding","callout.vuln","callout.info","callout.warning","callout.credential","callout.evidence"]},
@@ -868,6 +905,6 @@ const s=String(v===undefined||v===null?"":v).trim()
 if(!/^-?\d{1,5}$/.test(s))return ""
 return String(parseInt(s,10))
 }
-return {GROUPS,COMMANDS,MENU_LOCAL,TRANSFORMS,MITRE,CVSS_METRICS,get,group,title,enabledFor,defaultMain,pinnable,normPins,togglePin,barItems,fitCount,moreSections,bubbleItems,bubbleMenuItems,slashItems,menuModel,menuIds,shortcutParse,shortcutMatch,utf8Bytes,utf8Text,b64FromBytes,b64ToBytes,htmlEncode,htmlDecode,urlDecode,hexToBytes,transform,transformGuess,jwtDecode,md5,sha1,sha256,ntlm,hashes,mitreNorm,mitreLookup,mitreUrl,mitreSearch,mitreSuggest,nmapHosts,nmapTable,cvssParse,cvssVector,cvssScore,parseCredential,normExit}
+return {CMD_TAGS_MAX,cmdTagList,cmdTagState,cmdTagClamp,cmdTagsFirst,GROUPS,COMMANDS,MENU_LOCAL,TRANSFORMS,MITRE,CVSS_METRICS,get,group,title,enabledFor,defaultMain,pinnable,normPins,togglePin,barItems,fitCount,moreSections,bubbleItems,bubbleMenuItems,slashItems,menuModel,menuIds,shortcutParse,shortcutMatch,utf8Bytes,utf8Text,b64FromBytes,b64ToBytes,htmlEncode,htmlDecode,urlDecode,hexToBytes,transform,transformGuess,jwtDecode,md5,sha1,sha256,ntlm,hashes,mitreNorm,mitreLookup,mitreUrl,mitreSearch,mitreSuggest,nmapHosts,nmapTable,cvssParse,cvssVector,cvssScore,parseCredential,normExit}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=NotesEd

@@ -423,7 +423,7 @@ const SAN_GLOBAL_ATTRS=new Set(["class","title","style","dir","lang","align","va
 const SAN_TAG_ATTRS={A:["href"],IMG:["src","alt","width","height"],TD:["colspan","rowspan","width","bgcolor"],TH:["colspan","rowspan","width","bgcolor","scope"],TABLE:["border","cellpadding","cellspacing","width"],COL:["span","width"],COLGROUP:["span"],FONT:["color","face","size"],OL:["start","type","reversed"],LI:["value"],BUTTON:["type"],I:[]}
 // The only classes and data-* attributes pasted HTML may bring in: the note's own block markup (so copy/paste inside the editor keeps callouts, code blocks and checklists).
 const SAN_PASTE_CLASSES=new Set(["note-callout","note-code","note-checklist","note-secret","note-table","note-finding","note-quote","note-ts","note-align-left","note-align-center","note-align-right","note-table-head","note-mitre","note-exit","note-cmdout","note-evidence-meta","note-index","note-index-title","note-index-list","note-index-empty"])
-const SAN_PASTE_DATA=new Set(["data-callout","data-sev","data-cvss","data-lang","data-checked","data-collapsed","data-tid","data-exit","data-vector","data-rule"])
+const SAN_PASTE_DATA=new Set(["data-callout","data-sev","data-cvss","data-lang","data-checked","data-tid","data-exit","data-vector","data-rule"])
 function sanTagAction(tag,mode){
 const t=String(tag||"").toUpperCase()
 if(SAN_DROP.has(t))return "drop"

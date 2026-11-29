@@ -489,7 +489,7 @@ notesState.selectedId=id
 notesRenderGroups()
 notesRenderTabStrip()
 bridgeCall("notes.touch_recent",[id]).catch(()=>{})
-bridgeCall("notes.get",[id]).then(notesRenderViewer).catch((err)=>console.error("note load failed",err))
+notesProFoldFlush().then(()=>bridgeCall("notes.get",[id])).then(notesRenderViewer).catch((err)=>console.error("note load failed",err))
 }
 function notesCardKey(cmd){
 return [cmd.cmd_note_title||"",cmd.category||"",cmd.sub_category||"",cmd.description||"",cmd.tags||"",cmd.command||""].join("|")
@@ -927,6 +927,7 @@ if(hasFiles)notesAttachmentAccept(e.dataTransfer.files,range)
 })
 }
 function notesMarkDirty(){
+notesProFoldSync()
 notesHostTouch()
 notesUndoScheduleSnapshot()
 }
@@ -974,7 +975,7 @@ sel.addRange(range)
 }
 function notesUndoPushSnapshot(){
 if(notesUndoState.applying)return
-const html=notesEditorBody().innerHTML
+const html=notesProFoldFree(notesEditorBody().innerHTML)
 if(notesUndoState.stack[notesUndoState.pointer]&&notesUndoState.stack[notesUndoState.pointer].html===html)return
 notesUndoState.stack=notesUndoState.stack.slice(0,notesUndoState.pointer+1)
 notesUndoState.stack.push({html,offset:notesUndoCaretOffset()})
@@ -990,14 +991,16 @@ notesUndoPushSnapshot()
 }
 function notesUndoReset(initialHtml){
 if(notesUndoState.debounceTimer){clearTimeout(notesUndoState.debounceTimer);notesUndoState.debounceTimer=null}
-notesUndoState.stack=[{html:initialHtml||"",offset:0}]
+notesUndoState.stack=[{html:notesProFoldFree(initialHtml||""),offset:0}]
 notesUndoState.pointer=0
 }
 function notesUndoApply(index){
 const entry=notesUndoState.stack[index]
 if(!entry)return
 notesUndoState.applying=true
+const folds=notesProFoldKeys(notesEditorBody())
 notesEditorBody().innerHTML=entry.html
+notesProFoldRestore(notesEditorBody(),folds)
 notesProSetHover(null,null)
 notesProAfterStructureChange()
 notesUndoState.pointer=index
@@ -1405,6 +1408,31 @@ if(catList)catList.innerHTML=(h.categories||[]).map((n)=>`<option value="${notes
 if(subList)subList.innerHTML=(h.subcategories||[]).map((n)=>`<option value="${notesEscapeHtml(n)}">`).join("")
 }).catch(()=>{})
 }
+function notesWireCmdTags(input,hint,existingTags){
+const show=(message,bad,atLimit)=>{hint.textContent=message;hint.classList.toggle("error",!!bad);hint.classList.toggle("limit",!!atLimit&&!bad);input.setAttribute("aria-invalid",bad?"true":"false")}
+const refresh=()=>{const state=NotesEd.cmdTagState(input.value,existingTags);show(state.message,!state.ok,state.atLimit);return state.ok}
+const limit=(e)=>{
+if(e&&e.isComposing)return
+const clamped=NotesEd.cmdTagClamp(input.value,existingTags)
+if(clamped.cut)input.value=clamped.text
+if(refresh()&&clamped.cut)show(`A command block can have at most ${NotesEd.CMD_TAGS_MAX} tags: ${clamped.cut} left out.`,true)
+}
+input.addEventListener("input",limit)
+input.addEventListener("compositionend",()=>limit())
+refresh()
+return ()=>{
+limit()
+const ok=NotesEd.cmdTagState(input.value,existingTags).ok
+if(!ok){refresh();input.focus()}
+return ok
+}
+}
+function notesCmdWithinTagLimit(data){
+const first=NotesEd.cmdTagsFirst(data.tags)
+if(!first.cut)return data
+showToast(`A command block can have at most ${NotesEd.CMD_TAGS_MAX} tags: ${first.cut} of "${data.cmd_note_title||"Command"}" left out`,"error")
+return Object.assign({},data,{tags:first.tags})
+}
 function notesOpenCmdPopover(anchorEl,editCid){
 const pop=notesOpenPopover(anchorEl,320)
 const existing=editCid?notesState.cmdCards[editCid]:null
@@ -1416,7 +1444,7 @@ pop.innerHTML=`<div class="notes-popover-title">${existing?"Edit Command Block":
 <div class="notes-popover-field"><label>Category</label><input type="text" id="notesCmdCategory" list="notesCmdCategoryHistory"></div>
 <div class="notes-popover-field"><label>Sub Category</label><input type="text" id="notesCmdSub" list="notesCmdSubHistory"></div>
 <div class="notes-popover-field"><label>Description</label><input type="text" id="notesCmdDesc"></div>
-<div class="notes-popover-field"><label>Tags (comma separated)</label><input type="text" id="notesCmdTags"></div>
+<div class="notes-popover-field"><label for="notesCmdTags">Tags (comma separated, at most ${NotesEd.CMD_TAGS_MAX})</label><input type="text" id="notesCmdTags" autocomplete="off" aria-describedby="notesCmdTagsHint"><p class="notes-cmd-tags-hint" id="notesCmdTagsHint" aria-live="polite"></p></div>
 <div class="notes-popover-field"><label>Command</label><textarea id="notesCmdCommand"></textarea></div>
 <div class="notes-popover-actions"><button type="button" id="notesCmdCancel">Cancel</button><button type="button" class="notes-popover-confirm" id="notesCmdInsert">${existing?"Save":"Insert"}</button></div>`
 notesPopulateCmdHistory()
@@ -1445,6 +1473,7 @@ pop.querySelector("#notesCmdCommand").value=existing.command||""
 }
 else pop.querySelector("#notesCmdTitle").value=notesHost&&notesHost.title?notesHost.title():document.getElementById("notesEditorName").value.trim()
 syncTypeOtherVisibility()
+const tagsCheck=notesWireCmdTags(pop.querySelector("#notesCmdTags"),pop.querySelector("#notesCmdTagsHint"),existing?existing.tags:"")
 const cmdTa=pop.querySelector("#notesCmdCommand")
 const prefs=notesState.prefs||{}
 cmdTa.style.height=(prefs.cmd_box_command_height||86)+"px"
@@ -1459,6 +1488,7 @@ pop.querySelector("#notesCmdInsert").addEventListener("click",()=>{
 const commandType=typeSelect.value==="Other"?(typeOtherInput.value.trim()||"Other"):typeSelect.value
 const data={cmd_note_title:pop.querySelector("#notesCmdTitle").value.trim(),category:pop.querySelector("#notesCmdCategory").value.trim(),sub_category:pop.querySelector("#notesCmdSub").value.trim(),description:pop.querySelector("#notesCmdDesc").value.trim(),tags:pop.querySelector("#notesCmdTags").value.trim(),command:pop.querySelector("#notesCmdCommand").value,command_type:commandType}
 if(!data.command.trim()){notesClosePopover();return}
+if(!tagsCheck())return
 if(existing){
 notesState.cmdCards[editCid]=data
 const card=notesEditorBody().querySelector(`.cmd-card-embed[data-cid="${editCid}"]`)
@@ -1652,7 +1682,8 @@ item.addEventListener("click",()=>{
 bridgeCall("notes.new_from_template",[t.id]).then((data)=>{
 const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
-notesResetEditor(null,"","","","",data.content_html,cmdCards)
+notesResetEditor(null,"","","","",notesProFoldFree(data.content_html),cmdCards)
+notesLimitTemplateTags()
 notesClosePopover()
 }).catch((err)=>showToast(err&&err.message?err.message:"Failed to load template","error"))
 })
@@ -1673,6 +1704,17 @@ list.appendChild(row)
 }
 render()
 }
+function notesLimitTemplateTags(){
+let cut=false
+Object.keys(notesState.cmdCards).forEach((cid)=>{
+const data=notesState.cmdCards[cid],card=notesCmdWithinTagLimit(data)
+if(card===data)return
+cut=true
+notesState.cmdCards[cid]=card
+notesEditorBody().querySelectorAll(".cmd-card-embed").forEach((el)=>{if(el.dataset.cid===cid)el.replaceWith(notesRenderCmdCardEmbed(cid,card))})
+})
+if(cut)notesUndoReset(notesEditorBody().innerHTML)
+}
 function notesOpenSaveTemplatePopover(anchorEl){
 const pop=notesOpenPopover(anchorEl,280)
 pop.innerHTML=`<div class="notes-popover-title">Save as Template</div><div class="notes-popover-field"><label>Template name</label><input type="text" id="notesTplNameInput"></div><div class="notes-popover-error hidden" id="notesTplErr"></div><div class="notes-popover-actions"><button type="button" id="notesTplCancel">Cancel</button><button type="button" class="notes-popover-confirm" id="notesTplOk">Save</button></div>`
@@ -1684,7 +1726,7 @@ pop.querySelector("#notesTplCancel").addEventListener("click",notesClosePopover)
 function confirm(){
 const name=input.value.trim()
 if(!name){err.textContent="Template name is required.";err.classList.remove("hidden");return}
-const content=notesSerializeContent()
+const content=notesProFoldFree(notesSerializeContent())
 const cmds=notesCollectCmds()
 bridgeCall("notes.save_template",[name,content,cmds]).then(()=>{
 notesClosePopover()
@@ -2133,7 +2175,7 @@ else notesResetEditor(null,"","","","","",{})
 function notesOpenEditNote(id){
 // No selection (the note was closed or deleted): nothing to edit, and the backend must not be asked for a null id.
 if(id===null||id===undefined)return
-bridgeCall("notes.edit_content",[id]).then((data)=>{
+notesProFoldFlush().then(()=>bridgeCall("notes.edit_content",[id])).then((data)=>{
 const cmdCards={}
 data.commands.forEach((c)=>{cmdCards[c.cid]=c})
 notesResetEditor(data.id,data.note_name,data.note_name,data.group_name,data.tags,data.content_html,cmdCards)
@@ -2165,7 +2207,11 @@ el.classList.remove("hidden")
 }
 function notesSaveNote(){
 const name=document.getElementById("notesEditorName").value.trim()
-if(!name){notesShowError("Note name is required.");return Promise.resolve(false)}
+if(!name){
+if(notesFocusLeave(false))document.getElementById("notesEditorName").focus()
+notesShowError("Note name is required.")
+return Promise.resolve(false)
+}
 // One save at a time: a double or triple click must not send the note twice.
 if(notesState.saving)return Promise.resolve(false)
 notesState.saving=true
@@ -2437,8 +2483,9 @@ function insert(r){
 const data={cmd_note_title:r.title||r.cmd_note_title||"",category:r.category||"",sub_category:r.sub||r.sub_category||"",description:r.description||"",tags:r.tags||"",command:r.command||"",command_type:r.command_type||"other"}
 closeModal()
 const cid=notesGenCid()
-notesState.cmdCards[cid]=data
-notesInsertNodeAtCursor(notesRenderCmdCardEmbed(cid,data))
+const card=notesCmdWithinTagLimit(data)
+notesState.cmdCards[cid]=card
+notesInsertNodeAtCursor(notesRenderCmdCardEmbed(cid,card))
 }
 function render(){
 const q=search.value.trim().toLowerCase()
@@ -2635,7 +2682,9 @@ return
 }
 if(e.key==="Escape"){
 if(notesFindState.open){e.preventDefault();notesFindClose();return}
-if(notesEditorOpen()&&!document.getElementById("notesPopover")&&!document.getElementById("appModalBackdrop")&&!document.getElementById("appContextMenu")&&!document.getElementById("notesBacklinkChip")&&!document.getElementById("notesPhSuggest")&&!notesProOverlayOpen()){e.preventDefault();notesRequestCloseEditor()}
+if(document.getElementById("notesPopover")&&!document.querySelector(".ui-select-popover,#appModalBackdrop")){e.preventDefault();notesClosePopover();if(notesEditorOpen()){notesEditorBody().focus({preventScroll:true});notesRestoreRange()}return}
+if(notesFocusState.overlayAtKey)return
+if(notesEditorOpen()&&!document.getElementById("notesPopover")&&!document.getElementById("appModalBackdrop")&&!document.getElementById("appContextMenu")&&!document.getElementById("notesBacklinkChip")&&!document.getElementById("notesPhSuggest")&&!notesProOverlayOpen()){e.preventDefault();if(!notesFocusLeave())notesRequestCloseEditor()}
 }
 }
 function initNotes(){
