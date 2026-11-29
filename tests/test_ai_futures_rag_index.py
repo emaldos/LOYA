@@ -1,5 +1,6 @@
 import os,sys,unittest
 sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import _isolate
 from Cores.Services.ai_futures import contracts,profiles,service
 from Cores.Services.ai_futures.converters import rag
 def index_row(documents):

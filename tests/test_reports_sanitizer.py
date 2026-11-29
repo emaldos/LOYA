@@ -1,3 +1,4 @@
+import _isolate
 import re,unittest
 from Cores.Services import reports_service as reports
 san=reports.sanitize_html
