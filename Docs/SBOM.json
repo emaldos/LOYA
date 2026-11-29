@@ -3,13 +3,13 @@
  "specVersion": "1.6",
  "version": 1,
  "metadata": {
-  "timestamp": "2026-11-28T09:05:14Z",
+  "timestamp": "2026-11-29T15:50:16Z",
   "tools": {
    "components": [
     {
      "type": "application",
      "name": "tools/sbom.py",
-     "version": "2.0.0"
+     "version": "2.0.1"
     }
    ]
   },
@@ -17,7 +17,7 @@
    "type": "application",
    "bom-ref": "loya-ng",
    "name": "LOYA NG",
-   "version": "2.0.0",
+   "version": "2.0.1",
    "licenses": [
     {
      "license": {
@@ -1209,7 +1209,11 @@
    "properties": [
     {
      "name": "loya:direct",
-     "value": "false"
+     "value": "true"
+    },
+    {
+     "name": "loya:pin",
+     "value": ">=2.15.1"
     },
     {
      "name": "loya:platforms",
@@ -2699,6 +2703,7 @@
     "pypi:mcp",
     "pypi:opentelemetry-api",
     "pypi:pillow",
+    "pypi:pyjwt",
     "pypi:python-docx",
     "pypi:python-multipart",
     "pypi:pywebview",
@@ -2970,5 +2975,5 @@
    ]
   }
  ],
- "serialNumber": "urn:uuid:0e684050-063d-56ff-8ee6-ee8bc8c949b7"
+ "serialNumber": "urn:uuid:8df6f2ff-ffa4-5044-8d58-a5e3d1933d91"
 }
