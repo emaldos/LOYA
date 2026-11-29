@@ -303,7 +303,8 @@ document.getElementById("setEncToggle").checked=true
 }
 }
 const SET_RUN_BEHAVIOUR_FIELDS={setCmdClickAction:"command_click_action",setCmdRunConfirm:"command_run_confirm",setRunDestination:"run_destination"}
-let setRunBehaviourQueue=Promise.resolve(),setRunBehaviourWaiting=0,setRunBehaviourStored=null
+let setRunBehaviourQueue=Promise.resolve(),setRunBehaviourTurn=0,setRunBehaviourApplied=0,setRunBehaviourStored=null
+const setRunBehaviourSent=[]
 function setApplyRunBehaviour(s){
 setRunBehaviourStored=s
 Object.keys(SET_RUN_BEHAVIOUR_FIELDS).forEach((id)=>{
@@ -325,23 +326,32 @@ if(field==="command_click_action")values.snippet_click_action=el.value
 if(field==="command_run_confirm")values.snippet_run_confirm=el.value
 return values
 }
-function setDoSaveRunBehaviour(event){
-const values=setRunBehaviourChange(event.target)
-setRunBehaviourWaiting++
+function setDoSaveRunBehaviour(event){return setSaveRunBehaviour(setRunBehaviourChange(event.target))}
+function setSaveRunBehaviour(values){
+const turn=++setRunBehaviourTurn
+setRunBehaviourSent.push({turn,values})
 const finish=(s,message,bad)=>{
-setRunBehaviourWaiting--
+if(turn<setRunBehaviourApplied){
+const newer=Object.assign({},...setRunBehaviourSent.filter((sent)=>sent.turn>turn).map((sent)=>sent.values))
+const again={}
+Object.keys(values).forEach((key)=>{if(key in newer)again[key]=newer[key]})
+setSaveRunBehaviour(again)
+return
+}
+setRunBehaviourApplied=turn
 if(s){setRunBehaviourStored=s;termApplyRunBehaviour(s)}
-if(setRunBehaviourStored&&!setRunBehaviourWaiting){
+if(setRunBehaviourStored&&turn===setRunBehaviourTurn){
 document.getElementById("setTermConpty").checked=!!setRunBehaviourStored.use_conpty
 setApplyRunBehaviour(setRunBehaviourStored)
 }
 setStatus("setRunBehaviourStatus",message,bad)
 }
-setRunBehaviourQueue=setRunBehaviourQueue.then(()=>bridgeCall("terminal.set_run_behaviour",[values]).then((s)=>finish(s,"Saved.",false),(err)=>{
+const run=setRunBehaviourQueue.then(()=>bridgeCall("terminal.set_run_behaviour",[values]).then((s)=>finish(s,"Saved.",false),(err)=>{
 const message=err&&err.message?err.message:"Failed"
 return bridgeCall("terminal.get_settings").then((s)=>finish(s,message,true),()=>finish(null,message,true))
 }))
-return setRunBehaviourQueue
+setRunBehaviourQueue=setRunBehaviourQueue.then(()=>cmdsSettled(run,CMDS_SAVE_WAIT_MS))
+return run
 }
 function setApplyTerminalSuggest(s){
 if(!s)return

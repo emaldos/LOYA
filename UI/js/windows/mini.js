@@ -42,8 +42,10 @@ if(miniState.locked||!text)return
 if(!navigator.clipboard){showToast("Could not copy.","error");return}
 navigator.clipboard.writeText(text).then(()=>showToast("Copied","success",1200)).catch(()=>showToast("Could not copy.","error"))
 }
-let miniFavoriteQueue=Promise.resolve()
+const MINI_SAVE_WAIT_MS=8000
+let miniFavoriteQueue=Promise.resolve(),miniFavoriteTurn=0,miniFavoriteApplied=0
 const miniFavoriteRequests=new Map()
+const miniFavoriteNewest=new Map()
 function miniToggleFavorite(n){
 const key=miniFavKey(n)
 if(!key)return
@@ -56,21 +58,43 @@ const request=miniFavoriteRequests.get("filter")
 const on=!(request?request.wanted:miniState.favoritesOnly)
 return miniChangeFavorites("filter",on,"search.set_favorites_only",[on])
 }
-function miniChangeFavorites(name,wanted,method,args){
-const request={wanted}
-miniFavoriteRequests.set(name,request)
-const done=(stored)=>{
+function miniSettled(promise){
+return new Promise((resolve)=>{
+const timer=setTimeout(resolve,MINI_SAVE_WAIT_MS)
+const end=()=>{clearTimeout(timer);resolve()}
+promise.then(end,end)
+})
+}
+function miniQueued(task){
+const run=miniFavoriteQueue.then(task)
+miniFavoriteQueue=miniFavoriteQueue.then(()=>miniSettled(run))
+return run
+}
+function miniApplyFavorites(stored,turn,name){
+if(turn<miniFavoriteApplied)return false
+miniFavoriteApplied=turn
 miniState.favorites=stored.favorites
 if(name==="filter")miniState.favoritesOnly=stored.favorites_only
+return true
 }
-miniFavoriteQueue=miniFavoriteQueue.then(()=>bridgeCall(method,args).then(done).catch((err)=>{
+function miniChangeFavorites(name,wanted,method,args){
+const request={wanted,again:()=>miniChangeFavorites(name,wanted,method,args)}
+const turn=++miniFavoriteTurn
+miniFavoriteRequests.set(name,request)
+miniFavoriteNewest.set(name,request)
+const done=(stored)=>{
+if(miniApplyFavorites(stored,turn,name))return
+if(miniFavoriteNewest.get(name)!==request){miniFavoriteNewest.get(name).again();return}
+const next=++miniFavoriteTurn
+miniQueued(()=>bridgeCall("search.favorites").then((now)=>{if(miniApplyFavorites(now,next,name))miniRenderCmds()})).catch(()=>{})
+}
+return miniQueued(()=>bridgeCall(method,args).then(done).catch((err)=>{
 showToast(err&&err.message?err.message:"Could not save the favorites.","error")
 return bridgeCall("search.favorites").then(done).catch(()=>{})
 })).then(()=>{
 if(miniFavoriteRequests.get(name)===request)miniFavoriteRequests.delete(name)
 miniRenderCmds()
 })
-return miniFavoriteQueue
 }
 function miniCmdMeta(n){
 const parts=[]
