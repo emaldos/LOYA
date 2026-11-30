@@ -1351,13 +1351,14 @@ at.setStart(spot.node,start)
 at.collapse(true)
 const run=notesState.editRun
 const named=item.id==="create"?bridgeCall("notes.save",[null,item.noteName,document.getElementById("notesEditorGroup").value||"","<h1>"+NotesPro.escapeHtml(item.noteName)+"</h1>",[],""]).then((res)=>{notesRefreshLists();return res.id}):Promise.resolve(item.noteId)
-named.then((noteId)=>bridgeCall("notes.link_token",[noteId,item.noteName])).then((token)=>{
+let made=null
+named.then((noteId)=>{made=noteId;return bridgeCall("notes.link_token",[noteId,item.noteName])}).then((token)=>{
 if(!notesSameEdit(run))return
 const link=document.createElement("a")
 link.href="notelink:"+token
 link.textContent=item.noteName
 notesInsertNodeAtRange(link,at)
-if(item.id==="create")showToast("Created note \""+item.noteName+"\"")
+if(item.id==="create")showToast("Created note \""+item.noteName+"\"",undefined,{kind:"note",id:made,name:item.noteName})
 }).catch((err)=>{if(!notesSameEdit(run))return;notesInsertNodeAtRange(document.createTextNode("[["+item.noteName+"]]"),at);showToast(err&&err.message?err.message:"Could not link the note","error")})
 }
 function notesProSlashCheck(){

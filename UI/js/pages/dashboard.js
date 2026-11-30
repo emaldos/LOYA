@@ -381,7 +381,7 @@ else if(live)call=bridgeCall("targets.set_live_target",[live.id])
 else return
 call.then(()=>{
 document.dispatchEvent(new CustomEvent("loya:live-target-changed",{detail:{id:tid||""}}))
-showToast(tid?"Live target switched":"No target in use now")
+showToast(tid?"Live target switched":"No target in use now",undefined,tid?{kind:"target",id:tid}:undefined)
 return dashRefresh(true)
 }).catch((err)=>{showToast(dashErr(err,"Could not change the live target"),"error");dashRefresh(true)})
 }

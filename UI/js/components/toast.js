@@ -1,5 +1,13 @@
 let toastHistory=[]
-function showToast(message,type){
+const TOAST_HISTORY_MAX=50
+const TOAST_REPEAT_MS=10000
+let toastLastId=0
+function toastHoldTimer(el,close){
+let timer=setTimeout(close,3200)
+el.addEventListener("mouseenter",()=>clearTimeout(timer))
+el.addEventListener("mouseleave",()=>{clearTimeout(timer);timer=setTimeout(close,1600)})
+}
+function showToast(message,type,place){
 let host=document.getElementById("toastHost")
 if(!host){
 host=document.createElement("div")
@@ -7,23 +15,61 @@ host.id="toastHost"
 host.className="toast-host"
 document.body.appendChild(host)
 }
+const entry=toastRecord(message,type,{place})
 const el=document.createElement("div")
-el.className="toast"+(type==="error"?" toast-error":"")
+el.className="toast"+(type==="error"?" toast-error":"")+(typeof LoyaNotify==="undefined"?"":" toast-click")
 el.textContent=message
+el.title=toastCanGo(entry)?toastGoLabel(entry):typeof LoyaNotify==="undefined"?"":"Show details"
 host.appendChild(el)
-requestAnimationFrame(()=>el.classList.add("show"))
-setTimeout(()=>{
+const close=()=>{
 el.classList.remove("show")
 setTimeout(()=>el.remove(),200)
-},3200)
-toastHistory.unshift({message:message||"",type:type||"info",ts:Date.now(),seen:false})
-if(toastHistory.length>20)toastHistory.length=20
-toastUpdateBadge()
+}
+el.addEventListener("click",()=>{close();toastActivate(entry)})
+requestAnimationFrame(()=>el.classList.add("show"))
+toastHoldTimer(el,close)
 }
 // A bell entry without a toast; onClick (optional) runs when the entry is clicked in the history popover.
-function toastAddHistory(message,type,onClick){
-toastHistory.unshift({message:message||"",type:type||"info",ts:Date.now(),seen:false,onClick:typeof onClick==="function"?onClick:null})
-if(toastHistory.length>20)toastHistory.length=20
+function toastAddHistory(message,type,onClick,place){
+return toastRecord(message,type,{place,onClick:typeof onClick==="function"?onClick:null})
+}
+function toastActivePage(){
+const page=typeof document.querySelector==="function"?document.querySelector(".page.active"):null
+return page&&page.dataset?page.dataset.page||"":""
+}
+function toastPlaceKey(place){
+return place?[place.kind,place.id,place.name,place.page].join("|"):""
+}
+function toastRecord(message,type,extra){
+const text=String(message===undefined||message===null?"":message),kind=type||"info",now=Date.now(),last=toastHistory[0]
+const place=extra.place&&typeof extra.place==="object"?extra.place:null,onClick=extra.onClick||null,page=toastActivePage()
+if(last&&!onClick&&!last.onClick&&last.message===text&&last.type===kind&&last.page===page&&now-last.ts<TOAST_REPEAT_MS&&toastPlaceKey(last.place)===toastPlaceKey(place)){
+last.count+=1
+last.ts=now
+last.seen=false
+toastUpdateBadge()
+return last
+}
+toastLastId+=1
+const entry={id:toastLastId,message:text,type:kind,ts:now,seen:false,count:1,page,place,onClick}
+toastHistory.unshift(entry)
+if(toastHistory.length>TOAST_HISTORY_MAX)toastHistory.length=TOAST_HISTORY_MAX
+toastUpdateBadge()
+return entry
+}
+function toastCanGo(entry){
+return !!entry&&(!!entry.onClick||typeof LoyaNotify!=="undefined"&&LoyaNotify.known(entry.place))
+}
+function toastGoLabel(entry){
+return entry.onClick?"Open":LoyaNotify.label(entry.place)
+}
+function toastActivate(entry){
+if(typeof LoyaNotify==="undefined"){if(entry.onClick)entry.onClick();return}
+if(toastCanGo(entry))LoyaNotify.go(entry)
+else LoyaNotify.card(entry)
+}
+function toastRemove(entry){
+toastHistory=toastHistory.filter((item)=>item!==entry)
 toastUpdateBadge()
 }
 function toastUpdateBadge(){
@@ -57,30 +103,51 @@ const pop=document.getElementById("toastHistoryPopover"),bell=document.getElemen
 if(pop&&!pop.contains(e.target)&&!(bell&&bell.contains(e.target)))closeToastHistory()
 }
 function toastHistoryKey(e){if(e.key==="Escape"){e.stopPropagation();closeToastHistory();const b=document.getElementById("btnToastHistory");if(b)b.focus()}}
+function toastRowHtml(entry){
+const go=toastCanGo(entry),label=go?toastGoLabel(entry):"Show details"
+const icon=entry.type==="error"?"icon-warning":entry.type==="success"?"icon-check":"icon-info"
+const meta=`<span class="toast-history-time">${toastRelativeTime(entry.ts)}</span>${entry.count>1?`<span class="toast-history-count">${entry.count} times</span>`:""}${go?`<span class="toast-history-go">${toastEscapeHtml(label)}</span>`:""}`
+const main=`<button type="button" class="toast-history-main" title="${toastEscapeHtml(label)}"><i class="icon ${icon}" aria-hidden="true"></i><span class="toast-history-text"><span class="toast-history-msg">${toastEscapeHtml(entry.message)}</span><span class="toast-history-meta">${meta}</span></span></button>`
+const info=go?'<button type="button" class="toast-history-info" data-info title="Show details" aria-label="Show details"><i class="icon icon-dots" aria-hidden="true"></i></button>':""
+return `<div class="toast-history-row${entry.type==="error"?" error":""}${entry.fresh?" unread":""}" data-id="${entry.id}">${main}${info}</div>`
+}
+function toastRenderHistory(pop){
+if(!toastHistory.length){
+pop.innerHTML='<div class="toast-history-head"><div class="toast-history-title">Notifications</div></div><div class="toast-history-empty">No notifications yet.</div>'
+return
+}
+pop.innerHTML=`<div class="toast-history-head"><div class="toast-history-title">Notifications</div><button type="button" class="toast-history-clear" data-clear>Clear all</button></div><div class="toast-history-list">${toastHistory.map(toastRowHtml).join("")}</div>`
+}
+function toastHistoryClick(e,pop,anchorEl){
+if(e.target.closest("[data-clear]")){
+toastHistory=[]
+toastUpdateBadge()
+toastRenderHistory(pop)
+anchorEl.focus()
+return
+}
+const row=e.target.closest(".toast-history-row")
+const entry=row?toastHistory.find((item)=>item.id===Number(row.dataset.id)):null
+if(!entry)return
+closeToastHistory()
+if(e.target.closest("[data-info]")&&typeof LoyaNotify!=="undefined")LoyaNotify.card(entry)
+else toastActivate(entry)
+}
 function openToastHistory(anchorEl){
 if(document.getElementById("toastHistoryPopover")){closeToastHistory();return}
 closeToastHistory()
-toastHistory.forEach((t)=>{t.seen=true})
+toastHistory.forEach((t)=>{t.fresh=!t.seen;t.seen=true})
 toastUpdateBadge()
 const pop=document.createElement("div")
 pop.id="toastHistoryPopover"
 pop.className="toast-history-popover glass-panel"
-if(!toastHistory.length){
-pop.innerHTML='<div class="toast-history-title">Notifications</div><div class="toast-history-empty">No notifications yet.</div>'
-}else{
-const rows=toastHistory.map((t,i)=>`<div class="toast-history-row${t.type==="error"?" error":""}${t.onClick?" actionable":""}" data-idx="${i}"><span class="toast-history-msg">${toastEscapeHtml(t.message)}</span><span class="toast-history-time">${toastRelativeTime(t.ts)}</span></div>`).join("")
-pop.innerHTML=`<div class="toast-history-title">Notifications</div><div class="toast-history-list">${rows}</div>`
-pop.addEventListener("click",(e)=>{
-const row=e.target.closest(".toast-history-row.actionable")
-const entry=row?toastHistory[parseInt(row.dataset.idx,10)]:null
-if(entry&&entry.onClick){closeToastHistory();entry.onClick()}
-})
-}
+toastRenderHistory(pop)
+pop.addEventListener("click",(e)=>toastHistoryClick(e,pop,anchorEl))
 document.body.appendChild(pop)
 // GTK keeps the native tooltip on screen after the click, over the popover header: no title while it is open.
 if(anchorEl.title){anchorEl.dataset.heldTitle=anchorEl.title;anchorEl.removeAttribute("title")}
 const rect=anchorEl.getBoundingClientRect()
-pop.style.left=Math.round(Math.min(rect.left,window.innerWidth-296))+"px"
+pop.style.left=Math.round(Math.max(8,Math.min(rect.left,window.innerWidth-356)))+"px"
 pop.style.top=Math.round(rect.bottom+6)+"px"
 setTimeout(()=>{if(!document.getElementById("toastHistoryPopover"))return;document.addEventListener("mousedown",toastHistoryOutsideClick,true);document.addEventListener("keydown",toastHistoryKey,true)},0)
 }

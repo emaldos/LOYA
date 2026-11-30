@@ -158,7 +158,7 @@ const call=isEdit?bridgeCall("loot.update",[item.id,payload]):bridgeCall("loot.a
 call.then((res)=>{
 closeModal(true)
 tgtLootState.revealed.delete(isEdit?item.id:-1)
-showToast(isEdit?"Loot saved":(res&&res.duplicate?"Already in the loot list":"Loot added"))
+showToast(isEdit?"Loot saved":(res&&res.duplicate?"Already in the loot list":"Loot added"),undefined,{kind:"loot",id:isEdit?item.id:res&&res.item&&res.item.id})
 if(onSaved)onSaved()
 const saved=isEdit?item.id:res&&res.item&&res.item.id
 return tgtLootRefresh().then(()=>tgtLootShowItem(saved))
