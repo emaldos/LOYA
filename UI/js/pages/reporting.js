@@ -619,7 +619,7 @@ function rpgHas(path){
 const t=typeof bridgeResolve==="function"?bridgeResolve(path):null
 return !!(t&&typeof t.fn==="function")
 }
-function rpgToast(msg,isError){if(typeof showToast==="function")showToast(msg,isError?"error":undefined)}
+function rpgToast(msg,isError,place){if(typeof showToast==="function")showToast(msg,isError?"error":undefined,place)}
 function rpgPageActive(){
 const page=document.querySelector('.page[data-page="reporting"]')
 return !!page&&page.classList.contains("active")
@@ -2228,7 +2228,7 @@ function rpgPollReminders(){
 if(!rpgHas("reports.reminders_due"))return Promise.resolve([])
 return bridgeCall("reports.reminders_due",[]).then((rows)=>{
 rows=Array.isArray(rows)?rows:[]
-rows.forEach((r)=>{if(r&&r.message)rpgToast(String(r.message))})
+rows.forEach((r)=>{if(r&&r.message)rpgToast(String(r.message),false,{kind:"report",id:r.report_id})})
 if(rows.length&&rpgS.ready&&rpgS.view==="list")rpgLoadList()
 return rows
 }).catch(()=>[])

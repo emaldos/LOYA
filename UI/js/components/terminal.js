@@ -1103,7 +1103,7 @@ const added=(res&&res.added)||0
 const duplicates=(res&&res.duplicates)||0
 const current=termJobBlockAt(tab,jobId)
 if(current){current.lootSaved=added+duplicates;termInvalidateRender(tab);termRenderSession(tab.sessionId)}
-showToast("Saved "+added+" to loot"+(duplicates?", "+duplicates+" already there":""))
+showToast("Saved "+added+" to loot"+(duplicates?", "+duplicates+" already there":""),undefined,{kind:"loot"})
 return res
 })
 }
@@ -1217,7 +1217,7 @@ const values={}
 values[key]=row.value
 return bridgeCall("targets.add_key",[key,0]).catch(()=>{}).then(()=>bridgeCall("targets.upsert_target",[null,row.value,"not_used",values])).catch(()=>{})
 }),Promise.resolve())
-chain.then(()=>{closeModal();showToast("Saved "+rows.length+" targets")})
+chain.then(()=>{closeModal();showToast("Saved "+rows.length+" targets",undefined,{kind:"target",name:rows[0].value})})
 })
 }
 function termOpenSaveTargetPopover(anchorEl,kind,value){
@@ -1233,7 +1233,7 @@ bridgeCall("targets.add_key",[keyLabel,0]).catch(()=>{}).then(()=>{
 return bridgeCall("targets.upsert_target",[null,name,"not_used",values])
 }).then(()=>{
 termClosePopover()
-showToast("Saved as target")
+showToast("Saved as target",undefined,{kind:"target",name})
 }).catch((err)=>showToast(err&&err.message?err.message:"Save failed","error"))
 })
 }
@@ -2568,7 +2568,7 @@ function termShowKeptReport(report){
 const text=termKeptReportText(report)
 if(!text)return ""
 const bad=(report.finished||[]).some((entry)=>entry.state!=="done")
-showToast(text,bad?"error":undefined)
+showToast(text,bad?"error":undefined,{kind:"jobs"})
 termRefreshJobs()
 if((report.running||[]).length)termStartJobsWatch()
 return text
@@ -2916,7 +2916,7 @@ function termStartJobsWatch(){
 if(termState.jobsWatch)return
 termState.jobsWatch=setInterval(()=>{
 termRefreshJobs().then(()=>{
-if(!termRunningJobCount()){clearInterval(termState.jobsWatch);termState.jobsWatch=null;showStatusIsland("All jobs finished")}
+if(!termRunningJobCount()){clearInterval(termState.jobsWatch);termState.jobsWatch=null;showStatusIsland("All jobs finished");if(typeof toastAddHistory==="function")toastAddHistory("All jobs finished","success",null,{kind:"jobs"})}
 })
 },1200)
 }

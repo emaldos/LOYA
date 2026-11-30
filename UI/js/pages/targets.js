@@ -251,7 +251,7 @@ bridgeCall("targets.set_live_target",[t.id]).then((targets)=>{
 if(archIncluded("targets"))tgtRefreshTargets()
 else tgtState.targets=targets
 tgtRenderTargets()
-showToast(wasLive?"No target in use now":`Using target: ${t.name}`)
+showToast(wasLive?"No target in use now":`Using target: ${t.name}`,undefined,{kind:"target",id:t.id,name:t.name})
 }).catch((err)=>showToast(tgtErr(err,"Could not change the live target"),"error"))
 }
 function tgtDeleteTarget(t,skipConfirm){
@@ -535,7 +535,7 @@ pop._tgtSaving=true
 saveBtn.disabled=true
 bridgeCall("targets.upsert_target",[isEdit?target.id:null,data.name,isEdit?target.status:"not_used",data.values,data.engagement]).then(()=>{
 closeModal(true)
-showToast(isEdit?`Saved ${data.name}`:`Added target ${data.name}`)
+showToast(isEdit?`Saved ${data.name}`:`Added target ${data.name}`,undefined,{kind:"target",id:isEdit?target.id:"",name:data.name})
 return tgtRefreshTargets().then(()=>isEdit?tgtShowInTable("targets",tgtFilterTargets(),(t)=>t.id===target.id,target.id):tgtShowTargetNamed(data.name))
 }).catch((err)=>{
 errEl.textContent=err&&err.message?err.message:"Save failed"

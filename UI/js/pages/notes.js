@@ -2282,10 +2282,10 @@ notesState.saveHeld=[]
 if(!notesSameEdit(editRun)){
 notesDraftClearRun(editRun,editId,sent.seq)
 notesDiscardAttachments(held.filter((id)=>!used.includes(id)&&!notesState.pendingAttachments.includes(id)))
-showToast("Saved "+sent.name)
+showToast("Saved "+sent.name,undefined,{kind:"note",id:res.id,name:sent.name})
 return notesRefreshLists().then(()=>false)
 }
-if(res.action==="unchanged")showToast("Already saved")
+if(res.action==="unchanged")showToast("Already saved",undefined,{kind:"note",id:res.id,name:sent.name})
 if(text(take())!==text(sent)){
 notesState.editId=res.id
 notesState.editOrigName=sent.name

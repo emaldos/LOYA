@@ -122,7 +122,7 @@ return ask.then((choice)=>{
 if(!choice.go)return null
 return bridgeCall("archive.archive",archArchiveArgs(area,list,Object.assign({},opts,{cascade:choice.cascade}))).then((res)=>{
 const extra=res&&res.cascade&&(res.cascade.notes||res.cascade.reports)?" with "+[res.cascade.notes?archPlural(res.cascade.notes,"note"):"",res.cascade.reports?archPlural(res.cascade.reports,"report"):""].filter(Boolean).join(" and "):""
-showToast(list.length===1?"Archived "+(list[0].title||list[0].name||list[0].note_name||ARCH_AREAS[area].toLowerCase())+extra:"Archived "+archPlural(res?res.count:list.length,ARCH_AREAS[area].toLowerCase())+extra)
+showToast(list.length===1?"Archived "+(list[0].title||list[0].name||list[0].note_name||ARCH_AREAS[area].toLowerCase())+extra:"Archived "+archPlural(res?res.count:list.length,ARCH_AREAS[area].toLowerCase())+extra,undefined,{kind:"page",page:"archive"})
 archNotifyChanged(area)
 return res
 })

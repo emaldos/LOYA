@@ -38,7 +38,5 @@
 .upd-btn:hover{border-color:var(--accent-a)}
 .upd-btn.primary{border-color:var(--accent-a);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));font-weight:700}
 .upd-btn:disabled{opacity:0.5;cursor:default}
-.toast-history-row.actionable{cursor:pointer}
-.toast-history-row.actionable:hover{outline:1px solid var(--accent-a)}
 @media (max-width:520px){.upd-card{padding:16px}.upd-actions .upd-link{flex-basis:100%}}
 #setUpReleaseLink{color:var(--accent-a);text-decoration:underline;cursor:pointer}

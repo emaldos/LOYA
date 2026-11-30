@@ -323,6 +323,7 @@ aiState.chatHistory=res.history
 }
 aiRenderChat()
 showStatusIsland(res.cancelled?"Stopped":"AI replied","success")
+if(!res.cancelled)aiNotifyReply()
 const last=[...aiState.chatHistory].reverse().find((m)=>m.role==="assistant"&&m.content)
 return last?last.content:""
 }).catch((err)=>{
@@ -461,6 +462,7 @@ if(aiState.genToken===genToken){
 aiState.chatHistory=history
 aiRenderChat()
 showStatusIsland("AI replied","success")
+aiNotifyReply()
 }
 const last=[...history].reverse().find((m)=>m.role==="assistant"&&m.content)
 return last?last.content:""
@@ -628,6 +630,9 @@ document.getElementById("aiPanel").classList.add("hidden")
 document.getElementById("aiToggleBtn").classList.remove("active")
 document.getElementById("bottomNavRow").classList.remove("ai-open")
 aiStopStatusPolling()
+}
+function aiNotifyReply(){
+if(!aiState.open&&typeof toastAddHistory==="function")toastAddHistory("AI replied","success",null,{kind:"ai"})
 }
 function aiTogglePanel(){
 if(aiState.open)aiClosePanel()

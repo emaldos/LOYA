@@ -455,7 +455,9 @@ run.timer=null
 function acRunFinished(run){
 const s=acRunSummary(run.status)
 if(typeof termRefreshJobs==="function")termRefreshJobs()
-if(typeof showStatusIsland==="function")showStatusIsland(acChainTitle(run)+(s.failed?" - "+s.failed+" failed":s.skipped?" - stopped, "+s.skipped+" skipped":" - all "+s.total+" steps done"),s.failed?"error":"")
+const text=acChainTitle(run)+(s.failed?" - "+s.failed+" failed":s.skipped?" - stopped, "+s.skipped+" skipped":" - all "+s.total+" steps done")
+if(typeof showStatusIsland==="function")showStatusIsland(text,s.failed?"error":"")
+if(typeof toastAddHistory==="function")toastAddHistory(text,s.failed?"error":"success",null,{kind:"jobs"})
 }
 function acRunElapsed(run){
 const steps=(run.status&&run.status.steps)||[]

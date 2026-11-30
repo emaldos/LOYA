@@ -182,7 +182,7 @@ tgtImpSetBusy(pop,true,"Importing...")
 bridgeCall("targets.scan_apply",[tgtImpState.plan.plan_id,choices]).then((summary)=>{
 closeModal(true)
 tgtImpState.plan=null
-showToast(tgtImpToastText(summary))
+showToast(tgtImpToastText(summary),undefined,{kind:"target",name:(summary.targets||[])[0]||""})
 return tgtKeysChanged("import").then(()=>{
 tgtSwitchTab("targets")
 tgtShowTargetNamed((summary.targets||[])[0])
