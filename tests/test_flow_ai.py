@@ -346,5 +346,6 @@ class RunToolsTest(Base):
         self.assertIn("chain_id",out);self.assertNotIn("run_id",out)
         self.assertTrue(wait_until(lambda:not terminal.chain_status(out["chain_id"])["active"]))
         self.assertEqual(["ai"],[s["source"] for s in terminal.chain_status(out["chain_id"])["steps"]])
-        self.assertEqual([],flows.runs())
+        self.assertTrue(wait_until(lambda:len(flows.runs())==1))
+        self.assertEqual([("Linear","ai","done")],[(row["chain_name"],row["source"],row["state"]) for row in flows.runs()])
 if __name__=="__main__":unittest.main()
