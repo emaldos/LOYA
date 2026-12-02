@@ -657,7 +657,7 @@ check("shortcut: reopen and pane focus defaults exist",["reopen_closed","pane_le
 check("shortcut: terminal shortcut labels fit the sheet",suggestModule.TERM_SHORTCUT_ACTIONS.every((a)=>a.label.length<=45))
 check("shortcut: Alt+Arrow combos round-trip",shortcutModule.shortcutFromEvent(keyEvent("ArrowLeft",{altKey:true,code:"ArrowLeft"}))==="Alt+ArrowLeft"&&shortcutModule.shortcutNormalize("alt+left")==="Alt+ArrowLeft")
 check("shortcut: Ctrl+Shift+T comes from the physical key",shortcutModule.shortcutFromEvent(keyEvent("T",{ctrlKey:true,shiftKey:true,code:"KeyT"}))==="Ctrl+Shift+T")
-check("terminal css: a maximized panel hides the pages but not the modal backdrop",/\.work-area\.maximized \.content>:not\(#appModalBackdrop\)\{display:none\}/.test(fs.readFileSync(path.join(ROOT,"UI","css","terminal.css"),"utf8"))&&!/\.work-area\.maximized \.content\{display:none\}/.test(fs.readFileSync(path.join(ROOT,"UI","css","terminal.css"),"utf8")))
+check("terminal css: a maximized panel hides the pages but not the modal backdrop or the card layer",/\.work-area\.maximized \.content>:not\(#appModalBackdrop\):not\(\.pf-card-layer\)\{display:none\}/.test(fs.readFileSync(path.join(ROOT,"UI","css","terminal.css"),"utf8"))&&!/\.work-area\.maximized \.content\{display:none\}/.test(fs.readFileSync(path.join(ROOT,"UI","css","terminal.css"),"utf8")))
 const labelModule=new Function(slice(terminalSource,"const TERM_NAME_PREFIXES","function termAddSessionTab")+";return{termDefaultLabel,termNamePrefix}")()
 check("names: other names do not raise the number",labelModule.termDefaultLabel("ZSH",[{label:"a"},{label:"b"}])==="ZSH1")
 check("names: the lowest free number is used",labelModule.termDefaultLabel("ZSH",[{label:"zsh1"},{label:"ZSH3"}])==="ZSH2")
