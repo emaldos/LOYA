@@ -141,6 +141,10 @@ return out
 }
 function eachLimit(options,stepCount){return isChain(options)?Math.max(1,Math.floor(CHAIN_ITEM_LIMIT/Math.max(1,stepCount||1))):EACH_LIMIT}
 function keysOf(text){return elementsApi().keys(asText(text)).map((key)=>key.toLowerCase())}
+function writtenName(texts,lower,fallback){
+for(const text of texts||[]){const found=elementsApi().keys(asText(text)).find((key)=>key.toLowerCase()===lower);if(found)return found}
+return asText(fallback)||lower
+}
 function stepsUsing(texts,lower){
 const out=[]
 ;(texts||[]).forEach((text,index)=>{if(keysOf(text).includes(lower))out.push(index+1)})
@@ -157,6 +161,30 @@ const shown=maskedResolution(resolution)
 return (texts||[]).map((text,index)=>{const filled=elementsApi().resolve(asText(text),shown.map,shown.names||[]);return {number:index+1,text:filled.text,missing:filled.missing}})
 }
 function previewRuns(text,resolution){return expand(text,maskedResolution(resolution))}
+function secretsOf(resolution){
+const found=resolution||{},map=found.map||{},api=elementsApi()
+const named=Object.keys(map).filter((key)=>api.isSecret(key)).map((key)=>map[key])
+const eachValues=found.each&&api.isSecret(found.each.element)?found.each.values||[]:[]
+return Array.from(new Set((found.secretValues||[]).concat(named,eachValues).map((value)=>asText(value).trim()).filter(Boolean))).sort((a,b)=>b.length-a.length)
+}
+function secretSegments(text,secrets){
+const source=asText(text),list=(secrets||[]).map((value)=>asText(value).trim()).filter(Boolean).sort((a,b)=>b.length-a.length)
+const out=[]
+let at=0
+while(at<source.length){
+let nextIndex=-1,nextSecret=""
+list.forEach((secret)=>{const index=source.indexOf(secret,at);if(index!==-1&&(nextIndex===-1||index<nextIndex)){nextIndex=index;nextSecret=secret}})
+if(nextIndex===-1){out.push({text:source.slice(at),secret:false});break}
+if(nextIndex>at)out.push({text:source.slice(at,nextIndex),secret:false})
+out.push({text:nextSecret,secret:true})
+at=nextIndex+nextSecret.length
+}
+return out
+}
+function filledLines(texts,resolution){
+const found=resolution||{}
+return (texts||[]).map((text,index)=>{const filled=elementsApi().resolve(asText(text),found.map||{},found.names||[]);return {number:index+1,text:filled.text,missing:filled.missing}})
+}
 function stopStep(texts,resolution){
 const lines=previewLines(texts,resolution)
 const first=lines.find((line)=>line.missing.length)
@@ -326,6 +354,6 @@ function typeLabel(valueType){
 const labels={ipv4:"IPv4",ipv6:"IPv6",ip:"IP",cidr:"CIDR",hostname:"Host",domain:"Domain",url:"URL",email:"Email",port:"Port",interface:"Interface",path:"Path",text:"Text",secret:"Secret"}
 return labels[valueType]||"Text"
 }
-return {MASK,STATES,UNSAFE_VALUE,isUnsafeValue,listMode,lastUsedIds,unsafeOf,unsafeSignature,unsafeNames,EACH_LIMIT,CHAIN_ITEM_LIMIT,SEARCH_FROM,PAGE_SIZE,lowerOf,ownOf,choicesOf,pinnedIds,computeState,elementState,hasProfile,stateOf,modeOf,saveDefault,initialIds,initialSelections,separatorOf,valuesOf,buildResolution,defaultResolution,legacyResolution,hideSecrets,expand,runItems,expandSteps,eachLimit,stepsUsing,maskedResolution,previewLines,previewRuns,stopStep,problems,statusText,summaryText,chosenRecordIds,orderCandidates,displayOf,contextOf,sourceOf,filterCandidates,pageOf,validateValue,typeLabel,isSecret}
+return {MASK,STATES,UNSAFE_VALUE,isUnsafeValue,listMode,lastUsedIds,unsafeOf,unsafeSignature,unsafeNames,EACH_LIMIT,CHAIN_ITEM_LIMIT,SEARCH_FROM,PAGE_SIZE,lowerOf,ownOf,choicesOf,pinnedIds,computeState,elementState,hasProfile,stateOf,modeOf,saveDefault,initialIds,initialSelections,separatorOf,valuesOf,buildResolution,defaultResolution,legacyResolution,hideSecrets,expand,runItems,expandSteps,eachLimit,stepsUsing,maskedResolution,previewLines,previewRuns,secretsOf,secretSegments,filledLines,writtenName,stopStep,problems,statusText,summaryText,chosenRecordIds,orderCandidates,displayOf,contextOf,sourceOf,filterCandidates,pageOf,validateValue,typeLabel,isSecret}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=LoyaValuePickerModel

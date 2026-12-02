@@ -4,11 +4,15 @@ const esc=(value)=>String(value===undefined||value===null?"":value).replace(/&/g
 const isChain=(opts)=>opts.mode==="action_chain"||opts.mode==="flow"
 const TEXT_ROLES=["search","new"]
 const rememberedSave={}
+const secretStore=new Map()
+const SECRET_STORE_LIMIT=500
+let secretSerial=0
+let secretListening=false
 function call(name,args){return bridgeCall(name,args||[])}
 function toast(message,kind){if(typeof showToast==="function")showToast(message,kind)}
 function legacy(){return call("search.live_target").catch(()=>null).then(Model.legacyResolution)}
 function load(texts,targetId){return call("profiles.run_candidates",[texts,targetId||""])}
-function optionsOf(options){return Object.assign({title:"",subtitle:"",mode:"command",force:false,targetId:"",allowEach:true,purpose:"run",runLabel:""},options||{})}
+function optionsOf(options){return Object.assign({title:"",subtitle:"",mode:"command",force:false,targetId:"",allowEach:true,purpose:"run",runLabel:"",lockTarget:false},options||{})}
 function resolveForRun(texts,options){
 const opts=optionsOf(options)
 const list=(Array.isArray(texts)?texts:[texts]).map((text)=>text===undefined||text===null?"":String(text))
@@ -38,6 +42,35 @@ function chooseDefaults(targetId,names){
 const list=(names||[]).map((name)=>"{"+name+"}")
 return resolveForRun([list.join(" ")],{title:"Choose values",mode:"command",force:true,targetId:targetId||"",allowEach:false,purpose:"defaults"})
 }
+function secretKey(value){
+secretSerial++
+const key="s"+secretSerial
+secretStore.set(key,value)
+if(secretStore.size>SECRET_STORE_LIMIT)secretStore.delete(secretStore.keys().next().value)
+return key
+}
+function onSecretReveal(event){
+const button=event.target&&typeof event.target.closest==="function"?event.target.closest("[data-secret-reveal]"):null
+if(!button)return
+event.preventDefault()
+event.stopPropagation()
+const holder=button.closest(".pf-val-secret"),value=holder?secretStore.get(holder.dataset.secret):undefined
+if(value===undefined)return
+const revealed=button.getAttribute("aria-pressed")!=="true"
+holder.querySelector(".pf-val-secret-text").textContent=revealed?value:Model.MASK
+holder.classList.toggle("is-revealed",revealed)
+button.setAttribute("aria-pressed",revealed?"true":"false")
+button.textContent=revealed?"Hide":"Show"
+}
+function listenSecrets(){
+if(secretListening||typeof document==="undefined"||typeof document.addEventListener!=="function")return
+secretListening=true
+document.addEventListener("click",onSecretReveal,true)
+}
+function secretHtml(text,secrets){
+listenSecrets()
+return Model.secretSegments(text,secrets).map((segment)=>segment.secret?`<span class="pf-val-secret" data-secret="${secretKey(segment.text)}"><span class="pf-val-secret-text">${esc(Model.MASK)}</span><button type="button" class="pf-val-secret-reveal" data-secret-reveal aria-pressed="false" aria-label="Show or hide this secret value">Show</button></span>`:esc(segment.text)).join("")
+}
 function mask(value){return value===undefined||value===null||String(value)===""?"":Model.MASK}
 function stateOf(runCandidates,options){return Model.stateOf(runCandidates,options)}
 function elementAt(view,lower){return (view.data.elements||[]).find((element)=>Model.lowerOf(element)===lower)}
@@ -57,6 +90,7 @@ out.push({id:"run",label:opts.runLabel||(opts.purpose==="defaults"?"Save choices
 return out
 }
 function profileHtml(view){
+if(view.opts.lockTarget&&Model.hasProfile(view.data))return ""
 const profiles=(view.data.profiles||[]).slice().sort((a,b)=>(b.live?1:0)-(a.live?1:0))
 const current=(view.data.profile&&view.data.profile.target_id)||""
 const live=!!(view.data.profile&&view.data.profile.live)
@@ -132,14 +166,15 @@ if(typeof uiSelectEnhanceIn==="function")uiSelectEnhanceIn(view.root)
 refresh(view)
 }
 function previewHtml(view,resolution){
+const secrets=Model.secretsOf(resolution)
 if(isChain(view.opts)){
-const lines=Model.previewLines(view.texts,resolution)
-const loop=resolution.each?`<p class="pf-val-preview-head">Runs ${resolution.each.values.length} times per step, once for each {${esc(resolution.each.element)}}</p>`:'<p class="pf-val-preview-head">Steps</p>'
-return loop+'<ol class="pf-val-step-list">'+lines.map((line)=>`<li class="pf-val-step-line ${line.missing.length?"is-missing":"is-ready"}" data-step-line="${line.number}"><span class="pf-val-step-number">${line.number}</span><span class="pf-val-step-mark">${line.missing.length?"!":"ok"}</span><code>${esc(line.text)}</code>${line.missing.length?`<span class="pf-val-step-missing">missing ${esc(line.missing.map((name)=>"{"+name+"}").join(" "))}</span>`:""}</li>`).join("")+"</ol>"
+const lines=Model.filledLines(view.texts,resolution)
+const loop=resolution.each?`<p class="pf-val-preview-head">Runs ${resolution.each.values.length} times per step, once for each {${esc(Model.writtenName(view.texts,resolution.each.element,(elementAt(view,resolution.each.element)||{}).name))}}</p>`:'<p class="pf-val-preview-head">Steps</p>'
+return loop+'<ol class="pf-val-step-list">'+lines.map((line)=>`<li class="pf-val-step-line ${line.missing.length?"is-missing":"is-ready"}" data-step-line="${line.number}"><span class="pf-val-step-number">${line.number}</span><span class="pf-val-step-mark">${line.missing.length?"!":"ok"}</span><code>${secretHtml(line.text,secrets)}</code>${line.missing.length?`<span class="pf-val-step-missing">missing ${esc(line.missing.map((name)=>"{"+name+"}").join(" "))}</span>`:""}</li>`).join("")+"</ol>"
 }
-const runs=Model.previewRuns(view.texts[0]||"",resolution)
+const runs=Model.expand(view.texts[0]||"",resolution)
 const head=runs.length>1?`<p class="pf-val-preview-head">Runs ${runs.length} times</p>`:""
-return head+`<pre class="pf-val-preview-code">${esc(runs.slice(0,3).map((run)=>run.text).join("\n"))}</pre>`+(runs.length>3?`<p class="pf-val-preview-more">and ${runs.length-3} more</p>`:"")
+return head+`<pre class="pf-val-preview-code">${runs.slice(0,3).map((run)=>secretHtml(run.text,secrets)).join("\n")}</pre>`+(runs.length>3?`<p class="pf-val-preview-more">and ${runs.length-3} more</p>`:"")
 }
 function unsafeHtml(view,found){
 const names=found.map((item)=>"{"+item.name+"}").join(", ")
@@ -227,7 +262,7 @@ selection.newIds=[]
 const typed=Model.valuesOf(element,{typed:selection.typed,mode:selection.mode})
 const saved=selection.save?typed.reduce((step,value)=>step.then(()=>call("profiles.add_element_value",[targetId,element.name,value,!!(selection.remember&&element.collect_choices)]).then((result)=>{if(result&&result.candidate_id)selection.newIds.push(result.candidate_id)})),Promise.resolve()):Promise.resolve()
 return saved.then(()=>{
-if(!selection.pin)return null
+if(!selection.pin||selection.mode==="each")return null
 const ids=(element.multi||!typed.length?selection.ids:[]).concat(selection.newIds)
 const pins=element.multi?ids:ids.slice(0,1)
 return pins.length?call("profiles.set_default",[targetId,element.name,pins]):null
@@ -407,7 +442,7 @@ return ".pf-val-start"
 }
 function openCard(texts,data,opts){
 return new Promise((resolve)=>{
-const view={texts,data,opts,search:{},page:{},reveal:{},expanded:false,makeLive:false,pinAll:opts.purpose==="defaults"||isChain(opts),askAgain:false,unsafeConfirmed:"",unsafeShown:null,allowEach:opts.allowEach!==false&&opts.mode!=="flow"&&opts.purpose!=="defaults",settled:false,card:null,status:null}
+const view={texts,data,opts,search:{},page:{},reveal:{},expanded:false,makeLive:false,pinAll:opts.purpose==="defaults",askAgain:false,unsafeConfirmed:"",unsafeShown:null,allowEach:opts.allowEach!==false&&opts.mode!=="flow"&&opts.purpose!=="defaults",settled:false,card:null,status:null}
 view.selections=Model.initialSelections(data,{mode:opts.mode,allowEach:view.allowEach,pin:view.pinAll,saved:rememberedSave})
 view.settle=(result)=>{if(view.settled)return;view.settled=true;resolve(result)}
 view.root=document.createElement("div")
@@ -437,6 +472,6 @@ refresh(view)
 if(!Model.hasProfile(view.data))setTimeout(()=>focusProfile(view),0)
 })
 }
-return {resolveForRun,chooseDefaults,copyWithValues,isUnsafeValue:Model.isUnsafeValue,unsafeNames:Model.unsafeNames,expand:Model.expand,expandSteps:Model.expandSteps,runItems:Model.runItems,hideSecrets:Model.hideSecrets,mask,stateOf,buildResolution:Model.buildResolution,defaultResolution:Model.defaultResolution,initialSelections:Model.initialSelections,validateValue:Model.validateValue,MASK:Model.MASK,EACH_LIMIT:Model.EACH_LIMIT,Model}
+return {resolveForRun,chooseDefaults,copyWithValues,secretHtml,secretsOf:Model.secretsOf,isUnsafeValue:Model.isUnsafeValue,unsafeNames:Model.unsafeNames,expand:Model.expand,expandSteps:Model.expandSteps,runItems:Model.runItems,hideSecrets:Model.hideSecrets,mask,stateOf,buildResolution:Model.buildResolution,defaultResolution:Model.defaultResolution,initialSelections:Model.initialSelections,validateValue:Model.validateValue,MASK:Model.MASK,EACH_LIMIT:Model.EACH_LIMIT,Model}
 })(typeof LoyaValuePickerModel!=="undefined"?LoyaValuePickerModel:typeof require==="function"?require("./value-picker-model.js"):null)
 if(typeof module!=="undefined"&&module.exports)module.exports=LoyaValuePicker

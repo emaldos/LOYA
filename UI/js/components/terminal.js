@@ -372,12 +372,50 @@ if(family==="posix")return "\n"
 if(family==="powershell"&&typeof termState!=="undefined"&&termState.platform==="linux")return "\r"
 return "\r\n"
 }
-// The line sent for a job: the command plus its hidden end marker (POSIX: see termPosixJobLine; an open line goes without
-// it and the next submitted line continues the same job).
+function termPowerShellHereStringOpener(line){
+let quote=null
+for(let index=0;index<line.length;index++){
+const character=line[index]
+if(quote){
+if(quote==="\""&&character==="`"){index++;continue}
+if(character!==quote)continue
+if(line[index+1]===quote){index++;continue}
+quote=null
+continue
+}
+if(character==="`"){index++;continue}
+if(character==="#")return null
+if(character==="@"&&(line[index+1]==="'"||line[index+1]==="\"")&&/^[ \t]*$/.test(line.slice(index+2)))return line[index+1]
+if(character==="'"||character==="\"")quote=character
+}
+return null
+}
+function termPowerShellLineState(text){
+let closer=null
+String(text||"").replace(/\r\n?/g,"\n").split("\n").forEach((line)=>{
+if(closer){
+if(!line.startsWith(closer))return
+closer=null
+}
+const opener=termPowerShellHereStringOpener(line)
+if(opener)closer=opener+"@"
+})
+return {open:closer!==null}
+}
+function termLineIsOpen(shellId,text){
+const family=termShellFamily(shellId)
+if(family==="posix")return termPosixLineState(text).open
+if(family==="powershell")return termPowerShellLineState(text).open
+return false
+}
 function termJobPayload(tab,text,jobId){
 if(termShellFamily(tab.shellId)==="cmd")return termCmdJobLine(tab,text,jobId)
 const epilogue=termJobEpilogue(tab.shellId,jobId)
-if(termShellFamily(tab.shellId)!=="posix")return text+epilogue
+if(termShellFamily(tab.shellId)==="powershell"){
+const open=termPowerShellLineState(text).open
+tab.continuation=open?{jobId,text}:null
+return open?text:text+epilogue
+}
 const job=termPosixJobLine(text,epilogue)
 tab.continuation=job.open?{jobId,text}:null
 return job.line
@@ -2059,6 +2097,16 @@ const TERM_ELEVATION_RULE=/\b(sudo|doas|runas|pkexec)\b|Start-Process\b[^|]*-Ver
 const TERM_UNSAFE_RISK="Value with shell characters"
 function termUnresolvedPlaceholders(text){return LoyaElements.keys(text)}
 function termPickerModel(){return typeof LoyaValuePickerModel!=="undefined"?LoyaValuePickerModel:null}
+function termSecretsOf(resolution){
+const model=termPickerModel()
+return resolution&&model&&typeof model.secretsOf==="function"?model.secretsOf(resolution):[]
+}
+function termSecretHtml(text,secrets,shown){
+if(typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker.secretHtml==="function")return LoyaValuePicker.secretHtml(text,secrets||[])
+const base=shown!==undefined&&shown!==null?shown:text
+const list=(secrets||[]).map((value)=>String(value===undefined||value===null?"":value).trim()).filter(Boolean).sort((a,b)=>b.length-a.length)
+return termEscapeHtml(list.reduce((out,secret)=>out.split(secret).join(LoyaElements.MASK),String(base===undefined||base===null?"":base)))
+}
 function termIsUnsafeValue(value){const model=termPickerModel();return !!model&&model.isUnsafeValue(value)}
 function termUnsafeShown(value,secret){
 if(value===undefined||value===null)return ""
@@ -2106,9 +2154,9 @@ const tab=termFindTab(termState.activeId)
 if(tab&&tab.elevated)risks.push("The active session is elevated.")
 return risks
 }
-function termRunConfirmHtml(text,risks,destinationLabel){
+function termRunConfirmHtml(text,risks,destinationLabel,secrets){
 const list=risks.length?`<ul class="term-risk-list">${risks.map((r)=>`<li>${termEscapeHtml(r)}</li>`).join("")}</ul>`:""
-return `${list}<pre class="term-run-preview">${termEscapeHtml(text)}</pre><div class="term-run-destination">Destination: ${termEscapeHtml(destinationLabel)}</div>`
+return `${list}<pre class="term-run-preview">${termSecretHtml(text,secrets)}</pre><div class="term-run-destination">Destination: ${termEscapeHtml(destinationLabel)}</div>`
 }
 function termRunDestinationLabel(){
 if(termState.runDestination==="new")return "a new terminal session"
@@ -2128,7 +2176,7 @@ const risks=termCommandRisks(text,meta)
 const mode=meta.confirmMode||"risky"
 if(!termShouldConfirmRun(mode,risks))return termRunCommandText(text,meta)
 const title=risks.length?"Run this command?":"Run this command in the terminal?"
-return appConfirm(title,{okLabel:"Run",cancelLabel:"Cancel",wide:true,danger:risks.length>0,bodyHtml:termRunConfirmHtml(text,risks,termRunDestinationLabel())}).then((ok)=>{
+return appConfirm(title,{okLabel:"Run",cancelLabel:"Cancel",wide:true,danger:risks.length>0,bodyHtml:termRunConfirmHtml(text,risks,termRunDestinationLabel(),termSecretsOf(meta.resolution))}).then((ok)=>{
 if(!ok)return null
 return termRunCommandText(text,meta)
 })
@@ -2846,11 +2894,13 @@ return out
 }
 function termFanoutFilled(template,row){
 if(!row.resolution){
-const filled=LoyaElements.resolve(template,row.target.values)
-return Object.assign({},filled,{shown:LoyaElements.shown(template,row.target.values),map:termUsedValues(template,row.target.values)})
+const values=row.target.values||{}
+const filled=LoyaElements.resolve(template,values)
+const secrets=Object.keys(values).filter((key)=>LoyaElements.isSecret(key)).map((key)=>String(values[key]===undefined||values[key]===null?"":values[key]).trim()).filter(Boolean)
+return Object.assign({},filled,{shown:LoyaElements.shown(template,values),map:termUsedValues(template,values),secrets})
 }
 const filled=LoyaElements.resolve(template,row.resolution.map,row.resolution.names)
-return Object.assign({},filled,{shown:termPickerModel().hideSecrets(filled.text,row.resolution),map:termUsedValues(template,row.resolution.map)})
+return Object.assign({},filled,{shown:termPickerModel().hideSecrets(filled.text,row.resolution),map:termUsedValues(template,row.resolution.map),secrets:termSecretsOf(row.resolution)})
 }
 function termFanoutMissing(row,filled){
 if(!termFanoutNeedsChoice(row))return filled.missing
@@ -2866,13 +2916,13 @@ const unresolved=termFanoutMissing(row,filled).length>0
 const choice=termFanoutNeedsChoice(row)
 const checked=selected[target.id]?" checked":""
 const button=choice?'<button type="button" class="term-fanout-choose" data-choose="'+termEscapeHtml(target.id)+'" title="'+termEscapeHtml("Choose a value for "+row.choose.map((element)=>"{"+element.name+"}").join(", "))+'">'+termEscapeHtml(termFanoutChooseLabel(row))+"</button>":""
-return '<label class="term-fanout-row'+(unresolved?" unresolved":"")+(choice?" needs-choice":"")+'"><input type="checkbox" data-target="'+termEscapeHtml(target.id)+'"'+checked+'><span class="term-fanout-name">'+termEscapeHtml(target.name)+'</span><span class="term-fanout-cmd">'+termEscapeHtml(filled.shown)+"</span>"+button+"</label>"
+return '<label class="term-fanout-row'+(unresolved?" unresolved":"")+(choice?" needs-choice":"")+'"><input type="checkbox" data-target="'+termEscapeHtml(target.id)+'"'+checked+'><span class="term-fanout-name">'+termEscapeHtml(target.name)+'</span><span class="term-fanout-cmd">'+termSecretHtml(filled.text,filled.secrets,filled.shown)+"</span>"+button+"</label>"
 }).join("")
 }
 function termElementNames(){return bridgeCall("search.live_target").then((live)=>(live&&live.names)||[]).catch(()=>[])}
 function termFanoutPick(template,row,meta){
 if(typeof LoyaValuePicker==="undefined"){row.picked=true;return Promise.resolve(true)}
-return LoyaValuePicker.resolveForRun([template],{mode:"command",title:(meta&&meta.title)||"Run against targets",subtitle:row.target.name,targetId:row.target.id,allowEach:false,runLabel:"Use these values"}).then((resolution)=>{
+return LoyaValuePicker.resolveForRun([template],{mode:"command",title:(meta&&meta.title)||"Run against targets",subtitle:row.target.name,targetId:row.target.id,lockTarget:true,allowEach:false,runLabel:"Use these values"}).then((resolution)=>{
 if(!resolution)return false
 row.resolution=resolution
 row.picked=true
@@ -2889,7 +2939,7 @@ function termConfirmFanout(template,rows,limit,meta,lookalikes,warning){
 meta=meta||{}
 const items=rows.map((row)=>{
 const filled=termFanoutFilled(template,row)
-return {label:row.target.name,command:filled.text,targetId:row.target.id,map:filled.map,missing:filled.missing,resolution:row.resolution}
+return {label:row.target.name,command:filled.text,targetId:row.target.id,map:filled.map,missing:filled.missing,resolution:row.resolution,secrets:filled.secrets||[]}
 })
 const risks=items.map((item)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:item.missing,lookalikes:lookalikes||[],resolution:item.resolution||undefined,values:item.resolution?undefined:item.map})))
 const risky=risks.filter((list)=>list.length).length
@@ -2901,7 +2951,7 @@ return started
 })
 if(!unsafe.length&&(!risky||termState.snippetRunConfirm==="never"))return proceed()
 const unsafeHtml=unsafe.length?'<ul class="term-risk-list">'+unsafe.map((line)=>"<li>"+termEscapeHtml(line)+"</li>").join("")+"</ul>":""
-return appConfirm("Run this command against "+items.length+" targets?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:true,bodyHtml:'<div class="term-risk-list-wrap">'+risky+" of "+items.length+" resolved commands were flagged risky."+(warning?" "+termEscapeHtml(warning):"")+"</div>"+unsafeHtml+'<pre class="term-run-preview">'+termEscapeHtml(items.map((item)=>item.command).join("\n"))+"</pre>"}).then((ok)=>ok?proceed():null)
+return appConfirm("Run this command against "+items.length+" targets?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:true,bodyHtml:'<div class="term-risk-list-wrap">'+risky+" of "+items.length+" resolved commands were flagged risky."+(warning?" "+termEscapeHtml(warning):"")+"</div>"+unsafeHtml+'<pre class="term-run-preview">'+items.map((item)=>termSecretHtml(item.command,item.secrets)).join("\n")+"</pre>"}).then((ok)=>ok?proceed():null)
 }
 function termOpenFanoutModal(template,meta){
 meta=meta||{}
@@ -3013,7 +3063,7 @@ return res
 })
 }
 if(!termShouldConfirmRun(meta.confirmMode||"risky",[].concat(...risks)))return start()
-return appConfirm("Run this command "+items.length+" times?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:risky>0,bodyHtml:'<div class="term-run-destination">One run per value, one at a time in the background, not in a terminal session.</div>'+(risky?'<ul class="term-risk-list"><li>'+risky+" of "+items.length+" runs were flagged risky.</li>"+unsafe.map((risk)=>"<li>"+termEscapeHtml(risk)+"</li>").join("")+"</ul>":"")+'<pre class="term-run-preview">'+termEscapeHtml(items.map((item)=>item.shown||item.command).join("\n"))+"</pre>"}).then((ok)=>ok?start():null)
+return appConfirm("Run this command "+items.length+" times?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:risky>0,bodyHtml:'<div class="term-run-destination">One run per value, one at a time in the background, not in a terminal session.</div>'+(risky?'<ul class="term-risk-list"><li>'+risky+" of "+items.length+" runs were flagged risky.</li>"+unsafe.map((risk)=>"<li>"+termEscapeHtml(risk)+"</li>").join("")+"</ul>":"")+'<pre class="term-run-preview">'+items.map((item)=>termSecretHtml(item.command,termSecretsOf(resolution))).join("\n")+"</pre>"}).then((ok)=>ok?start():null)
 }
 function termRunPlaybook(playbookId,name){
 return Promise.all([bridgeCall("playbooks.commands",[playbookId]),termElementNames()]).then(([items,names])=>{
