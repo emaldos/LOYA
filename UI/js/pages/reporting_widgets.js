@@ -1365,7 +1365,7 @@ if(destroyed)return
 if(!list.length){RW.toast("No placeholders are defined.",true);return}
 openContextMenu(list.map((p)=>({label:p.token+"  "+(p.label||""),fn:()=>{
 const token=String(p.token||"").replace(/[{}\s]/g,"")
-if(!/^[a-z_]{1,40}$/.test(token))return
+if(!/^[a-z_][a-z0-9_]{0,39}(?:\.[a-z_][a-z0-9_]{0,39}){0,2}$/.test(token))return
 activate()
 if(saved)notesState.savedRange=saved
 const s=document.createElement("span")

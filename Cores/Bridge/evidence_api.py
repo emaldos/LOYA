@@ -11,8 +11,8 @@ class EvidenceAPI:
         return _evidence.save_job(info)
     def save_text(self,info):
         return _evidence.save_text(info)
-    def save_image(self,name,data_b64,title=""):
-        return _evidence.save_image(name,data_b64,title)
+    def save_image(self,name,data_b64,title="",project_uid=""):
+        return _evidence.save_image(name,data_b64,title,str(project_uid or ""))
     def image_data(self,evidence_id):
         return _evidence.asset_data_url(evidence_id)
     def update(self,evidence_id,patch):
@@ -33,7 +33,11 @@ class EvidenceAPI:
         return _evidence.redact_enabled()
     def autogen_preview(self,params):
         from Cores.Services import report_autogen as _autogen
-        return _autogen.preview(params)
+        return _autogen.preview(_autogen_params(params))
     def autogen_create(self,params):
         from Cores.Services import report_autogen as _autogen
-        return _autogen.create(params)
+        return _autogen.create(_autogen_params(params))
+def _autogen_params(params):
+    params=dict(params) if isinstance(params,dict) else {}
+    if params.get("project_id") in (None,"",0,"0"):params.pop("project_id",None)
+    return params

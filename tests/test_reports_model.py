@@ -30,7 +30,7 @@ class ReportCrudTests(Base):
         self.assertEqual("ACME web test",rep["title"])
         self.assertEqual({"id","uid","title","status","template_id","profile_id","created_at","updated_at","meta","branding","options","sections","targets","findings","versions","stats","archived","archived_at","archived_reason"},set(rep))
         self.assertEqual("draft",rep["status"]);self.assertEqual("web_app",rep["template_id"]);self.assertEqual("",rep["profile_id"])
-        self.assertEqual({"client","client_contact","engagement","project_code","report_type","start_date","end_date","report_date","testers","scope_in","scope_out","rules_of_engagement","methodology","classification","version","authors","reviewers","distribution"},set(rep["meta"]))
+        self.assertEqual({"client","client_contact","engagement","project_code","report_type","start_date","end_date","report_date","testers","scope_in","scope_out","rules_of_engagement","methodology","classification","version","authors","reviewers","distribution","authorization_reference","emergency_contact","approved_scope"},set(rep["meta"]))
         self.assertEqual({"company","logo_asset","accent","secondary","banner","footer","cover_subtitle","show_cover","theme","font","cover_style"},set(rep["branding"]))
         self.assertEqual({"page_size","include_toc","include_appendices","number_sections","finding_id_prefix"},set(rep["options"]))
         self.assertEqual({"counts":{"critical":0,"high":0,"medium":0,"low":0,"info":0},"total":0,"open":0,"by_status":{"open":0,"retest":0,"fixed":0,"accepted":0}},rep["stats"])
@@ -65,7 +65,7 @@ class ReportCrudTests(Base):
         self.assertEqual(["DC01: 10.0.0.5, dc01.globex.local","Printer"],rep["meta"]["scope_in"])
         self.assertEqual("Globex",rep["meta"]["client"])
         row=self.api.list()[0]
-        self.assertEqual({"id","uid","title","status","client","profile_id","profile_name","template_id","updated_at","created_at","counts","total","archived"},set(row))
+        self.assertEqual({"id","uid","title","status","client","profile_id","profile_name","template_id","updated_at","created_at","counts","total","archived","project"},set(row))
         self.assertEqual("Globex internal",row["profile_name"]);self.assertEqual("Globex",row["client"])
         src=self.api.sources(pid)
         self.assertEqual(pid,src["profile_id"])
@@ -316,7 +316,7 @@ class TemplateTests(Base):
             self.assertTrue(rep["meta"]["report_type"]);self.assertTrue(rep["meta"]["methodology"])
         self.assertFalse(self.api.create({"title":"x","template_id":"retest_short"})["options"]["include_appendices"])
     def test_placeholders(self):
-        self.assertEqual(["{{client}}","{{engagement}}","{{start_date}}","{{end_date}}","{{company}}","{{report_date}}"],[p["token"] for p in self.api.placeholders()])
+        self.assertEqual(["{{client}}","{{engagement}}","{{start_date}}","{{end_date}}","{{company}}","{{report_date}}"],[p["token"] for p in self.api.placeholders()][:6])
         rep=self.api.create({"title":"R","meta":{"client":"A & B <Ltd>","start_date":"2026-11-01"},"branding":{"company":"Red"}})
         self.assertEqual("<p>A &amp; B &lt;Ltd&gt; / Red / 2026-11-01 / {{end_date}} / {{unknown}}</p>",reports.apply_placeholders("<p>{{client}} / {{ company }} / {{start_date}} / {{end_date}} / {{unknown}}</p>",rep))
         self.assertEqual("A & B <Ltd> - [end date]",reports.apply_placeholders("{{client}} - {{end_date}}",rep,escape=False,missing="[end date]"))

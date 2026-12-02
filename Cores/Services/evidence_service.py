@@ -20,7 +20,9 @@ PREVIEW_CHARS=300
 _LIST_LIMIT=2000
 _CARRY_MAX=64*1024
 _KEY_HOLD_MAX=64*1024
-_COLS="id,uid,kind,title,source,session_id,profile_id,target,command,exit_code,cwd,started_at,ended_at,content,meta,created_at"
+_COLS="id,uid,kind,title,source,session_id,profile_id,target,command,exit_code,cwd,started_at,ended_at,content,meta,created_at,project_uid"
+_PROJECT_UID_MAX=40
+_columns_ok=set()
 # A recording belongs to the process that started it: after an app restart the token differs and the row is closed on the next list.
 _BOOT=uuid.uuid4().hex
 _rec_lock=threading.RLock()
@@ -50,6 +52,14 @@ def _iso(value,default=""):
 def _con():
     con=common_db.connect(common_db.db_path(),timeout=10)
     common_db.ensure_schema(con)
+    path=common_db.db_path()
+    if path not in _columns_ok:
+        try:
+            have={row[1] for row in con.execute("PRAGMA table_info(ReportEvidence)").fetchall()}
+            if "project_uid" not in have:con.execute("ALTER TABLE ReportEvidence ADD COLUMN project_uid TEXT")
+            con.commit()
+            _columns_ok.add(path)
+        except Exception:pass
     return con
 def _meta(text):
     try:
@@ -138,10 +148,33 @@ def _stamp():
     try:profile_id=_norm(_target_profiles.active_profile_id())
     except Exception:profile_id=""
     return profile_id,live_target_name(profile_id)
+def _known_project(project_uid):
+    uid=_norm(project_uid)[:_PROJECT_UID_MAX]
+    if not uid:return ""
+    try:
+        from Cores.Services.projects import store as _project_store
+        return uid if _project_store.by_uid(uid) else ""
+    except Exception:return ""
+def _binding_target(binding):
+    for key in ("target_name","project_target_name","target"):
+        value=binding.get(key)
+        if isinstance(value,dict):value=value.get("name")
+        if _norm(value):return _norm(value)[:200]
+    return ""
+def project_stamp(session_id="",job_key="",project_uid=""):
+    if _norm(session_id):
+        try:binding=_terminal().session_binding(_norm(session_id))
+        except Exception:binding=None
+        if isinstance(binding,dict) and _norm(binding.get("project_uid")):return _norm(binding.get("project_uid"))[:_PROJECT_UID_MAX],_binding_target(binding)
+    if _norm(job_key):
+        try:uid=_norm(_terminal().job_project(_norm(job_key)))
+        except Exception:uid=""
+        if uid:return uid[:_PROJECT_UID_MAX],""
+    return _known_project(project_uid),""
 def _row(row,full=True):
     data=dict(zip(_COLS.split(","),row))
     data["meta"]=_meta(data.get("meta"))
-    for key in ("title","source","session_id","profile_id","target","command","cwd","started_at","ended_at"):data[key]=data.get(key) or ""
+    for key in ("title","source","session_id","profile_id","target","command","cwd","started_at","ended_at","project_uid"):data[key]=data.get(key) or ""
     data["content"]=data.get("content") or ""
     if not full:
         data["preview"]=data.pop("content")
@@ -158,10 +191,12 @@ def _find(cur,ident):
 def _events(cur,evidence_id):
     cur.execute("SELECT seq,ts,kind,data FROM ReportEvidenceEvents WHERE evidence_id=? ORDER BY seq",(int(evidence_id),))
     return [{"seq":int(r[0]),"ts":r[1] or "","kind":r[2] or "","data":r[3] or ""} for r in cur.fetchall()]
-def _insert(cur,kind,title,source,session_id,command,exit_code,cwd,started_at,ended_at,content,meta):
+def _insert(cur,kind,title,source,session_id,command,exit_code,cwd,started_at,ended_at,content,meta,project=None):
     profile_id,target=_stamp()
+    project_uid,bound_target=project if project else ("","")
+    if bound_target:target=bound_target
     uid=uuid.uuid4().hex
-    cur.execute("INSERT INTO ReportEvidence(uid,kind,title,source,session_id,profile_id,target,command,exit_code,cwd,started_at,ended_at,content,meta,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(uid,kind,_norm(title)[:300],_norm(source)[:40],_norm(session_id)[:80],profile_id,target,command or "",exit_code,_norm(cwd)[:1000],started_at or "",ended_at or "",content or "",json.dumps(meta or {},ensure_ascii=False),_now()))
+    cur.execute("INSERT INTO ReportEvidence(uid,kind,title,source,session_id,profile_id,target,command,exit_code,cwd,started_at,ended_at,content,meta,created_at,project_uid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(uid,kind,_norm(title)[:300],_norm(source)[:40],_norm(session_id)[:80],profile_id,target,command or "",exit_code,_norm(cwd)[:1000],started_at or "",ended_at or "",content or "",json.dumps(meta or {},ensure_ascii=False),_now(),project_uid))
     return int(cur.lastrowid)
 def _exit_code(value):
     if value is None or value=="" or isinstance(value,bool):return None
@@ -221,7 +256,7 @@ def save_job(info):
             cur.execute("UPDATE ReportEvidence SET command=?,exit_code=?,cwd=?,started_at=?,ended_at=?,content=?,meta=? WHERE id=?",(command,_exit_code(info.get("exit_code")),_norm(info.get("cwd"))[:1000],started,ended,content,json.dumps(meta,ensure_ascii=False),int(existing[0])))
             evidence_id=int(existing[0])
         else:
-            evidence_id=_insert(cur,"command",title,_norm(info.get("source")) or "terminal",session_id,command,_exit_code(info.get("exit_code")),info.get("cwd"),started,ended,content,meta)
+            evidence_id=_insert(cur,"command",title,_norm(info.get("source")) or "terminal",session_id,command,_exit_code(info.get("exit_code")),info.get("cwd"),started,ended,content,meta,project_stamp(session_id,job_key,info.get("project_uid")))
         con.commit()
         return get(evidence_id,con)
     finally:
@@ -242,7 +277,7 @@ def save_text(info):
     con=_con()
     try:
         cur=con.cursor()
-        evidence_id=_insert(cur,"command" if command else "text",title,_norm(info.get("source")) or "manual","",command,_exit_code(info.get("exit_code")),"",_iso(info.get("started_at")),"",content,meta)
+        evidence_id=_insert(cur,"command" if command else "text",title,_norm(info.get("source")) or "manual","",command,_exit_code(info.get("exit_code")),"",_iso(info.get("started_at")),"",content,meta,project_stamp("","",info.get("project_uid")))
         con.commit()
         return get(evidence_id,con)
     finally:
@@ -293,7 +328,7 @@ def _store_asset(name,raw):
         return {"uid":uid,"mime":mime,"name":_norm(name)[:200],"width":width,"height":height}
     finally:
         con.close()
-def save_image(name,data_b64,title=""):
+def save_image(name,data_b64,title="",project_uid=""):
     raw=_decode_image(data_b64)
     clean_name=os.path.basename(_norm(name).replace("\\","/"))[:200] or "screenshot"
     asset=_store_asset(clean_name,raw)
@@ -301,7 +336,7 @@ def save_image(name,data_b64,title=""):
     con=_con()
     try:
         cur=con.cursor()
-        evidence_id=_insert(cur,"image",_norm(title) or clean_name,"manual","","",None,"","","","",meta)
+        evidence_id=_insert(cur,"image",_norm(title) or clean_name,"manual","","",None,"","","","",meta,project_stamp("","",project_uid))
         con.commit()
         return get(evidence_id,con)
     finally:
@@ -326,7 +361,7 @@ def list_evidence(flt=None):
     kinds=[k for k in (_norm(k) for k in kinds) if k in KINDS]
     if kinds:
         where.append("kind IN ("+",".join("?"*len(kinds))+")");args+=kinds
-    for key in ("profile_id","session_id"):
+    for key in ("profile_id","session_id","project_uid"):
         value=_norm(flt.get(key))
         if value:
             where.append(key+"=?");args.append(value)
@@ -407,7 +442,7 @@ def restore_entry(payload,cur=None):
         if cur.fetchone():raise ValueError("This evidence item already exists.")
         meta=data.get("meta") if isinstance(data.get("meta"),dict) else {}
         if meta.get("state")=="recording":meta["state"]="stopped"
-        cur.execute("INSERT INTO ReportEvidence(uid,kind,title,source,session_id,profile_id,target,command,exit_code,cwd,started_at,ended_at,content,meta,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(uid,_norm(data.get("kind")),_norm(data.get("title")),_norm(data.get("source")),_norm(data.get("session_id")),_norm(data.get("profile_id")),_norm(data.get("target")),str(data.get("command") or ""),_exit_code(data.get("exit_code")),_norm(data.get("cwd")),_norm(data.get("started_at")),_norm(data.get("ended_at")),str(data.get("content") or ""),json.dumps(meta,ensure_ascii=False),_norm(data.get("created_at")) or _now()))
+        cur.execute("INSERT INTO ReportEvidence(uid,kind,title,source,session_id,profile_id,target,command,exit_code,cwd,started_at,ended_at,content,meta,created_at,project_uid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(uid,_norm(data.get("kind")),_norm(data.get("title")),_norm(data.get("source")),_norm(data.get("session_id")),_norm(data.get("profile_id")),_norm(data.get("target")),str(data.get("command") or ""),_exit_code(data.get("exit_code")),_norm(data.get("cwd")),_norm(data.get("started_at")),_norm(data.get("ended_at")),str(data.get("content") or ""),json.dumps(meta,ensure_ascii=False),_norm(data.get("created_at")) or _now(),_norm(data.get("project_uid"))[:_PROJECT_UID_MAX]))
         evidence_id=int(cur.lastrowid)
         seq=0
         for event in events:
@@ -494,7 +529,7 @@ def recording_start(info):
             started=_now()
             title=_norm(info.get("title")) or ("Session recording - "+(label or "terminal")+" - "+started[:16].replace("T"," ")+" UTC")
             meta={"redacted":0,"state":"recording","shell":_norm(info.get("shell"))[:40],"session_label":label,"bytes":0,"boot":_BOOT,"live_session":_session_alive(session_id),"redact":redact_enabled(),"notes":"","tags":[]}
-            evidence_id=_insert(cur,"recording",title,"terminal",session_id,"",None,info.get("cwd"),started,"","",meta)
+            evidence_id=_insert(cur,"recording",title,"terminal",session_id,"",None,info.get("cwd"),started,"","",meta,project_stamp(session_id,"",info.get("project_uid")))
             con.commit()
             _streams[evidence_id]=_RedactStream(meta["redact"])
             return get(evidence_id,con)

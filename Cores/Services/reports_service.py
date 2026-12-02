@@ -109,7 +109,7 @@ _ASSET_RX=re.compile(r"[A-Za-z0-9_-]{6,64}")
 _SHAPES_RX=re.compile(r"[A-Za-z0-9_-]{1,400000}")
 _LABEL_RX=re.compile(r"[A-Za-z0-9 ._+#/()-]{1,80}")
 _TAGS_RX=re.compile(r"[A-Za-z0-9 ._+#/(),-]{1,200}")
-_TOKEN_RX=re.compile(r"[a-z_]{1,40}")
+_TOKEN_RX=re.compile(r"[a-z_][a-z0-9_]{0,39}(?:\.[a-z_][a-z0-9_]{0,39}){0,2}")
 _CVSS_ATTR_RX=re.compile(r"[0-9]{1,2}(?:\.[0-9])?")
 _ALIGNS=("center","right","justify")
 _ALIGN_TAGS=frozenset(("p","h3","h4","li","blockquote","td","th"))
@@ -549,7 +549,11 @@ def defaults_set(patch):
     if not _settings_lock.update_json(_settings_path(),mutate):raise ValueError("Could not save the report defaults.")
     return result
 # ---- report meta / options
-_META_STR={"client":200,"client_contact":300,"engagement":200,"project_code":80,"report_type":120,"rules_of_engagement":20000,"methodology":300,"classification":80,"version":20,"authors":500,"reviewers":500}
+_META_STR={"client":200,"client_contact":300,"engagement":200,"project_code":80,"report_type":120,"rules_of_engagement":20000,"methodology":300,"classification":80,"version":20,"authors":500,"reviewers":500,"authorization_reference":200,"emergency_contact":300,"approved_scope":20000}
+_PROJECT_SNAPSHOT_KEYS=("uid","name","client","code","start_date","end_date")
+_PROFILE_SOURCE_KEYS=("target_id","workspace_id","name","filled_at")
+_PROFILE_FIELD_KEY_RX=re.compile(r"^[a-z_]{1,40}\.[a-z0-9_]{1,60}$")
+_PROFILE_FIELDS_MAX=200
 _META_DATES=("start_date","end_date","report_date")
 _META_LISTS=("scope_in","scope_out","distribution")
 _META_EXTRA_MAX=200000
@@ -560,6 +564,15 @@ def _date(v):
         datetime.strptime(t[:10],"%Y-%m-%d")
         return t[:10]
     except ValueError:return ""
+def _norm_snapshot_dict(v,keys,limit=300):
+    if not isinstance(v,dict):return {}
+    return {k:_s(v.get(k),limit) for k in keys if _s(v.get(k))}
+def _norm_profile_fields(v):
+    out={}
+    for k,text in (v.items() if isinstance(v,dict) else ()):
+        if len(out)>=_PROFILE_FIELDS_MAX:break
+        if isinstance(k,str) and _PROFILE_FIELD_KEY_RX.match(k) and not _secret_keys.IDENTITY_KEY_RX.search(k) and isinstance(text,(str,int,float)) and not isinstance(text,bool) and _s(text):out[k]=_s(text,20000)
+    return out
 def _norm_meta(src,base=None):
     out={k:"" for k in _META_STR}
     for k in _META_DATES:out[k]=""
@@ -573,6 +586,10 @@ def _norm_meta(src,base=None):
         elif k in _META_LISTS:out[k]=_str_list(v,500,1000)
         elif k=="testers":out[k]=_norm_testers(v)
         elif k=="schedule":out[k]=_schedule.normalize(v)
+        elif k in ("project","profile_fields","profile_source"):
+            clean=_norm_snapshot_dict(v,_PROJECT_SNAPSHOT_KEYS) if k=="project" else _norm_profile_fields(v) if k=="profile_fields" else _norm_snapshot_dict(v,_PROFILE_SOURCE_KEYS)
+            if clean:out[k]=clean
+            else:out.pop(k,None)
         elif isinstance(k,str) and re.match(r"^[A-Za-z0-9_]{1,40}$",k):
             # Extra keys (other modules keep generated data here) are stored as given when they are plain JSON of a sane size.
             try:
@@ -633,8 +650,12 @@ def placeholder_values(report):
     """Token -> plain-text value for a report dict (escape before putting it into HTML)."""
     meta=report.get("meta",{}) if isinstance(report,dict) else {}
     branding=report.get("branding",{}) if isinstance(report,dict) else {}
-    return {"{{client}}":_s(meta.get("client")),"{{engagement}}":_s(meta.get("engagement")),"{{start_date}}":_s(meta.get("start_date")),"{{end_date}}":_s(meta.get("end_date")),"{{company}}":_s(branding.get("company")),"{{report_date}}":_s(meta.get("report_date"))}
-_PLACEHOLDER_RX=re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
+    out={"{{client}}":_s(meta.get("client")),"{{engagement}}":_s(meta.get("engagement")),"{{start_date}}":_s(meta.get("start_date")),"{{end_date}}":_s(meta.get("end_date")),"{{company}}":_s(branding.get("company")),"{{report_date}}":_s(meta.get("report_date")),"{{authorization_reference}}":_s(meta.get("authorization_reference")),"{{emergency_contact}}":_s(meta.get("emergency_contact"))}
+    project=meta.get("project") if isinstance(meta.get("project"),dict) else {}
+    for k in ("name","client","code","start_date","end_date"):out["{{project."+k+"}}"]=_s(project.get(k))
+    for k,v in (meta.get("profile_fields").items() if isinstance(meta.get("profile_fields"),dict) else ()):out["{{profile."+_s(k)+"}}"]=_s(v)
+    return out
+_PLACEHOLDER_RX=re.compile(r"\{\{\s*([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*){0,2})\s*\}\}")
 def apply_placeholders(text,report,escape=True,missing=None):
     """Substitute the {{tokens}} in rich HTML (escape=True) or plain text. Empty values stay as the token unless `missing` is given."""
     vals=placeholder_values(report)
@@ -1494,8 +1515,23 @@ def get_report(report_id):
     with _db() as con:
         cur=con.cursor()
         return _load_report(cur,_require_report(cur,report_id))
+def _project_store():
+    from Cores.Services.projects import store
+    return store
+def _project_chip(summary):
+    if not isinstance(summary,dict) or not _s(summary.get("uid")):return None
+    return {"id":summary.get("id"),"uid":_s(summary.get("uid")),"name":_s(summary.get("name")),"color":_s(summary.get("color")) or "blue","archived":bool(summary.get("archived"))}
+def _report_projects():
+    try:found=_project_store().report_projects_map()
+    except Exception:return {}
+    return found if isinstance(found,dict) else {}
+def report_project_summary(report_uid):
+    try:found=_project_store().projects_of("report",_s(report_uid))
+    except Exception:return None
+    return found[0] if isinstance(found,list) and found and isinstance(found[0],dict) else None
 def list_reports(include_archived=False):
     names={p["id"]:p["name"] for p in _profile_list()}
+    projects=_report_projects()
     out=[]
     with _db() as con:
         cur=con.cursor()
@@ -1504,8 +1540,39 @@ def list_reports(include_archived=False):
             counts.setdefault(int(rid),{k:0 for k in SEVERITIES})[_sev(sev,strict=False)]+=int(n)
         for r in cur.execute("SELECT id,uid,title,status,template_id,profile_id,meta,created_at,updated_at,archived_at FROM Reports"+("" if include_archived else " WHERE archived_at IS NULL OR archived_at=''")+" ORDER BY updated_at DESC,id DESC"):
             c=counts.get(int(r[0]),{k:0 for k in SEVERITIES})
-            out.append({"archived":bool(r[9]),"id":int(r[0]),"uid":r[1],"title":r[2] or "","status":r[3] if r[3] in REPORT_STATUSES else "draft","client":_s(_json_obj(r[6]).get("client")),"profile_id":r[5] or "","profile_name":names.get(r[5] or "",""),"template_id":r[4] or "","updated_at":r[8] or "","created_at":r[7] or "","counts":c,"total":sum(c.values())})
+            out.append({"archived":bool(r[9]),"id":int(r[0]),"uid":r[1],"title":r[2] or "","status":r[3] if r[3] in REPORT_STATUSES else "draft","client":_s(_json_obj(r[6]).get("client")),"profile_id":r[5] or "","profile_name":names.get(r[5] or "",""),"template_id":r[4] or "","updated_at":r[8] or "","created_at":r[7] or "","counts":c,"total":sum(c.values()),"project":_project_chip(projects.get(r[1]))})
     return out
+def _create_project(p):
+    if p.get("project_id") in (None,"",0):return None
+    try:project_id=int(p.get("project_id"))
+    except (TypeError,ValueError):raise ValueError("Project not found.")
+    try:store=_project_store()
+    except ImportError:raise ValueError("Projects are not available in this build.")
+    project=store.get(project_id)
+    if not isinstance(project,dict):raise ValueError("Project not found.")
+    return project
+def _create_links(pid,target_ids):
+    live=_Live();out=[];seen=set()
+    for tid in target_ids if isinstance(target_ids,(list,tuple)) else []:
+        tid=_s(tid,64)
+        if not tid or tid in seen:continue
+        seen.add(tid)
+        t=live.get(pid,tid)
+        if t is None or t["archived"]:continue
+        out.append({"target_id":tid,"profile_id":pid,"name":t["name"],"snapshot":_norm_snapshot(t),"allowed_secret_keys":[]})
+        if len(out)>=_LINK_MAX:break
+    return out
+def _link_new_report(project,rep):
+    try:
+        store=_project_store()
+        store.link(project["id"],[{"kind":"report","ref":rep["uid"],"label":rep["title"]}],linked_by="auto")
+        if not _s(project.get("default_report_uid")):store.set_default_report(project["id"],rep["uid"])
+    except Exception:pass
+def _status_event(report_uid,title,status):
+    summary=report_project_summary(report_uid)
+    if not summary:return
+    try:_project_store().add_event(summary["id"],"report_status",f"Report {title or 'Untitled report'} is now {status.capitalize()}",ref_kind="report",ref=_s(report_uid),source="system")
+    except Exception:pass
 def create_report(payload=None):
     """payload {title, template_id?, profile_id?, meta?, branding?, options?}; also accepted: status, sections (replaces the template's),
     findings, uid (kept when free) - used by import and auto-generation."""
@@ -1517,13 +1584,22 @@ def create_report(payload=None):
     for k,v in (tpl.get("meta") or {}).items():
         if v not in ("",None,[]):meta[k]=v
     pid=_s(p.get("profile_id"),64)
+    project=_create_project(p)
+    if project:
+        workspace=_s(project.get("workspace_id"),64)
+        if not pid:pid=workspace
+        elif pid!=workspace:raise ValueError("That project is in another workspace.")
+    links=_create_links(pid,p.get("target_ids")) if pid and isinstance(p.get("target_ids"),(list,tuple)) else []
     if pid:
         prof=next((x for x in _profile_list() if x["id"]==pid),None)
-        if not prof:pid=""
+        if not prof:pid="";links=[]
         else:
-            meta["engagement"]=prof["name"]
-            meta["scope_in"]=[_target_scope_line(t) for t in _profile_targets(pid) if not t["archived"]]
+            meta["engagement"]=project["name"] if project else prof["name"]
+            meta["scope_in"]=[_target_scope_line(dict(t,values=t["snapshot"]["values"])) for t in links] if links else [_target_scope_line(t) for t in _profile_targets(pid) if not t["archived"]]
     if isinstance(p.get("meta"),dict):meta.update(p["meta"])
+    if project or (pid and _s(p.get("fill_from"))):
+        from Cores.Services import report_profile_fill as _fill
+        meta=_fill.fill_on_create({"meta":meta,"profile_id":pid,"targets":[{"name":l["name"],"values":l["snapshot"]["values"]} for l in links]},_s(p.get("fill_from"),64),project)
     meta=_norm_meta(meta)
     branding=_norm_branding(p.get("branding"),_norm_branding(defaults["branding"]))
     options=_norm_options({"page_size":defaults["page_size"],"include_toc":defaults["include_toc"],"include_appendices":defaults["include_appendices"]})
@@ -1540,8 +1616,11 @@ def create_report(payload=None):
         rid=int(cur.lastrowid)
         _insert_sections(cur,rid,p["sections"] if isinstance(p.get("sections"),list) else tpl["sections"],now)
         if isinstance(p.get("targets"),list):_insert_targets(cur,rid,p["targets"],now)
+        if links:_insert_targets(cur,rid,links,now)
         if isinstance(p.get("findings"),list):_insert_findings(cur,rid,p["findings"],now)
-        return _load_report(cur,rid)
+        rep=_load_report(cur,rid)
+    if project:_link_new_report(project,rep)
+    return rep
 def update_report(report_id,patch):
     if not isinstance(patch,dict):raise ValueError("Invalid report data.")
     now=_now()
@@ -1566,6 +1645,7 @@ def update_report(report_id,patch):
         if isinstance(patch.get("branding"),dict):sets.append("branding=?");vals.append(_dump(_norm_branding(patch["branding"],head["branding"])))
         if isinstance(patch.get("options"),dict):sets.append("options=?");vals.append(_dump(_norm_options(patch["options"],head["options"])))
         cur.execute("UPDATE Reports SET "+",".join(sets)+" WHERE id=?",vals+[rid])
+    if "status" in patch and _s(patch["status"]).lower()!=head["status"]:_status_event(head["uid"],_s(patch.get("title"),TITLE_MAX) or head["title"],_s(patch["status"]).lower())
     return {"id":rid,"updated_at":now}
 def duplicate_report(report_id):
     now=_now()
@@ -1676,7 +1756,7 @@ def version_delete(version_id):
         if not cur.rowcount:raise ValueError("Version not found.")
     purge_orphan_assets()
     return True
-_COMPARE_META_LABELS={"title":"Title","status":"Status","client":"Client","client_contact":"Client contact","engagement":"Engagement","project_code":"Project code","report_type":"Report type","start_date":"Start date","end_date":"End date","report_date":"Report date","testers":"Testers","scope_in":"In scope","scope_out":"Out of scope","rules_of_engagement":"Rules of engagement","methodology":"Methodology","classification":"Classification","version":"Version","authors":"Authors","reviewers":"Reviewers","distribution":"Distribution"}
+_COMPARE_META_LABELS={"title":"Title","status":"Status","client":"Client","client_contact":"Client contact","engagement":"Engagement","project_code":"Project code","report_type":"Report type","start_date":"Start date","end_date":"End date","report_date":"Report date","testers":"Testers","scope_in":"In scope","scope_out":"Out of scope","rules_of_engagement":"Rules of engagement","methodology":"Methodology","classification":"Classification","version":"Version","authors":"Authors","reviewers":"Reviewers","distribution":"Distribution","authorization_reference":"Authorization reference","emergency_contact":"Emergency contact","approved_scope":"Approved scope"}
 _COMPARE_FINDING_FIELDS=(("title","Title","text"),("severity","Severity","value"),("status","Status","value"),("cvss_vector","CVSS vector","value"),("cvss_score","CVSS score","value"),("cwe","CWE","value"),("owasp","OWASP","value"),("likelihood","Likelihood","value"),
     ("description","Description","rich"),("impact","Impact","rich"),("steps","Steps to reproduce","rich"),("remediation","Remediation","rich"),("retest_notes","Retest notes","text"),("references","References","list"),("tags","Tags","list"),("affected","Affected assets","list"),
     ("cves","CVEs","list"),("attack","ATT&CK techniques","list"),("targets","Linked targets","list"),("evidence","Evidence","list"))
