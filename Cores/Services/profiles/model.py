@@ -1,14 +1,20 @@
-import copy,json,re,secrets
+import copy,json,re,secrets,threading
 from datetime import datetime,timezone
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import values as _values
 SCHEMA_VERSION=2
-SOURCES=("manual","migrated","import","nmap","masscan","nuclei","ffuf","osint","list_import","ai","chain","api")
+TOOL_SOURCES=("nmap","masscan","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe")
+SOURCES=("manual","migrated","import")+TOOL_SOURCES+("osint","list_import","ai","chain","api")
 IMPORT_BY=("operator","ai","chain")
 LEGACY_CLEAR_SOURCES=("api","migrated")
 PORT_PROTOCOLS=("tcp","udp","sctp")
 BUILTIN_PORT_STATUSES=("open","filtered","closed","unknown","open|filtered","closed|filtered")
 PORT_TEXT_FIELDS=(("service",120),("product",120),("version",300),("host_address",100),("note",500))
+PORT_STALE_FIELDS=("stale","stale_since")
+STALE_SINCE_MAX=40
+IMPORT_COUNT_KEYS=("values","records","ports","skipped")
+IMPORT_OPTIONAL_COUNT_KEYS=("stale",)
+POSITION_CACHE_MAX=32
 PORTS_MAX=50000
 EXTRA_MAX=200
 IMPORTS_MAX=200
@@ -19,6 +25,8 @@ SERVICES_MAX=500
 PROFILE_BYTES_MAX=8*1024*1024
 PROFILE_KEYS=("fields","records","ports","element_values","defaults","extra","imports")
 MASK="•"*6
+_position_cache={}
+_position_lock=threading.Lock()
 _ID_RX={"v":re.compile(r"^v_[0-9a-f]{12}$"),"r":re.compile(r"^r_[0-9a-f]{12}$"),"p":re.compile(r"^p_[0-9a-f]{12}$"),"x":re.compile(r"^x_[0-9a-f]{12}$"),"i":re.compile(r"^i_[0-9a-f]{12}$")}
 def _now():return datetime.now(timezone.utc).isoformat()
 def _norm(value):return (str(value) if value is not None else "").strip()
@@ -60,10 +68,31 @@ def _element_definition(name,config=None):
 def _element_key(profile,name):
     lower=_norm(name).lower()
     return next((key for key in profile["element_values"] if key.lower()==lower),_norm(name))
+def _index_positions(records,cached):
+    for position in range(cached["count"],len(records)):
+        record_id=_id_of(records[position])
+        if record_id:cached["positions"].setdefault(record_id,position)
+    cached["count"]=len(records)
+def _record_position(records,record_id):
+    if not isinstance(record_id,str) or not record_id or not isinstance(records,list) or not records:return -1
+    with _position_lock:
+        cached=_position_cache.get(id(records))
+        if cached is None or cached["count"]>len(records):
+            if cached is None and len(_position_cache)>=POSITION_CACHE_MAX:_position_cache.pop(next(iter(_position_cache)))
+            cached=_position_cache[id(records)]={"count":0,"positions":{}}
+        _index_positions(records,cached)
+        position=cached["positions"].get(record_id,-1)
+        if 0<=position<len(records) and _id_of(records[position])==record_id:return position
+        cached["count"]=0;cached["positions"]={}
+        _index_positions(records,cached)
+        return cached["positions"].get(record_id,-1)
 def _find_record(profile,section_id,record_id):
-    for record in profile["records"].get(section_id) or []:
-        if isinstance(record,dict) and record.get("id")==record_id:return record
-    return None
+    records=profile["records"].get(section_id) or []
+    position=_record_position(records,record_id)
+    return records[position] if position>=0 else None
+def _record_exists(profile,section_id,value):
+    if not isinstance(value,str):return value in _record_ids(profile,section_id)
+    return _record_position(profile["records"].get(section_id) or [],value)>=0
 def _record_ids(profile,section_id):return {_id_of(record) for record in profile["records"].get(section_id) or [] if _id_of(record)}
 def _locate(profile,path,record_id=""):
     text=_norm(path)
@@ -89,7 +118,7 @@ def _normalize_for(spec,raw,profile,config=None):
         value,error=_values.normalize_element(value_type,raw)
         return value,error,"",value_type
     value,error,warning=_values.normalize(spec["type"],raw,spec)
-    if not error and spec["type"] in ("record_ref","record_ref_list") and value not in _record_ids(profile,spec.get("ref","")):return None,"That record does not exist",warning,spec["type"]
+    if not error and spec["type"] in ("record_ref","record_ref_list") and not _record_exists(profile,spec.get("ref",""),value):return None,"That record does not exist",warning,spec["type"]
     return value,error,warning,spec["type"]
 def _raw_items(raw_values):
     if raw_values is None:return []
@@ -255,10 +284,11 @@ def upsert_record(row,section_id,fields,source,record_id="",match=None,import_id
     section=_catalog.section(section_id)
     if not section or not section.get("repeatable"):return None,False,[_error(_norm(section_id),"Unknown record section")]
     records=profile["records"].setdefault(section["id"],[])
-    record=None
+    record=None;position=-1
     if _norm(record_id):
-        record=_find_record(profile,section["id"],_norm(record_id))
-        if record is None:return None,False,[_error(section["id"],"Record not found",_norm(record_id))]
+        position=_record_position(records,_norm(record_id))
+        if position<0:return None,False,[_error(section["id"],"Record not found",_norm(record_id))]
+        record=records[position]
     elif match:record=_match_record(profile,section,match)
     merge=bool(match) or bool(_norm(import_id))
     created=record is None
@@ -270,7 +300,10 @@ def upsert_record(row,section_id,fields,source,record_id="",match=None,import_id
     work=_build_record(profile,section,record,fields,source,import_id,merge,errors,record["id"])
     if errors:return None,False,errors
     if created:records.append(work)
-    else:records[records.index(record)]=work
+    else:
+        if position<0 or records[position] is not record:position=_record_position(records,_id_of(record))
+        if position<0 or records[position] is not record:position=records.index(record)
+        records[position]=work
     return work,created,[]
 def _clear_refs(profile,section_id,record_ids):
     gone=set(record_ids)
@@ -358,6 +391,7 @@ def merge_ports(row,ports,source,import_id="",manual=False):
                     if name!="host_address":manual_fields.add(name)
                 elif clean[name] and name not in manual_fields and name!="note":existing[name]=clean[name]
             existing["manual_fields"]=sorted(manual_fields)
+            for name in PORT_STALE_FIELDS:existing.pop(name,None)
             existing["seen_by"]=sorted(set(existing.get("seen_by") or [])|{origin})
             existing["last_seen_at"]=now
             out["updated"].append(existing["id"])
@@ -486,13 +520,14 @@ def legacy_set_value(row,element_name,value,source,config):
 def add_import(row,source,fmt,label,by):
     profile=ensure_profile(row)
     import_id=new_id("i")
-    profile["imports"].append({"id":import_id,"source":_source(source),"format":_norm(fmt)[:40],"label":_norm(label)[:200],"imported_at":_now(),"by":by if by in IMPORT_BY else "operator","counts":{"values":0,"records":0,"ports":0,"skipped":0}})
+    profile["imports"].append({"id":import_id,"source":_source(source),"format":_norm(fmt)[:40],"label":_norm(label)[:200],"imported_at":_now(),"by":by if by in IMPORT_BY else "operator","counts":{key:0 for key in IMPORT_COUNT_KEYS}})
     if len(profile["imports"])>IMPORTS_MAX:profile["imports"]=profile["imports"][-IMPORTS_MAX:]
     return import_id
 def set_import_counts(row,import_id,counts):
     for item in ensure_profile(row)["imports"]:
         if isinstance(item,dict) and item.get("id")==import_id:
-            item["counts"]={key:int((counts or {}).get(key,0) or 0) for key in ("values","records","ports","skipped")}
+            item["counts"]={key:int((counts or {}).get(key,0) or 0) for key in IMPORT_COUNT_KEYS}
+            item["counts"].update({key:int(counts[key] or 0) for key in IMPORT_OPTIONAL_COUNT_KEYS if key in (counts or {})})
             return True
     return False
 def _apply_fields(work,document_fields,source,errors,config):
@@ -512,6 +547,7 @@ def _apply_records(work,document_records,source,errors,config):
         errors.append(_error("records","Records must be an object"));return
     removed={}
     planned={}
+    known_ids={section_id:_record_ids(work,section_id) for section_id in work["records"]}
     for section_id,items in document_records.items():
         section=_catalog.section(section_id)
         if not section or not section.get("repeatable"):
@@ -523,7 +559,7 @@ def _apply_records(work,document_records,source,errors,config):
         ids=[]
         for item in items:
             record_id=_norm(item.get("id")) if isinstance(item,dict) else ""
-            if record_id in taken or not (record_id in existing or (_valid_id("r",record_id) and not any(record_id in _record_ids(work,other) for other in work["records"] if other!=section["id"]))):record_id=new_id("r")
+            if record_id in taken or not (record_id in existing or (_valid_id("r",record_id) and not any(record_id in ids for other,ids in known_ids.items() if other!=section["id"]))):record_id=new_id("r")
             taken.add(record_id);ids.append(record_id)
         planned[section["id"]]=(section,items,ids,existing)
         if len(items)>int(section.get("max_records",2000)):errors.append(_error(section["id"],f"This section holds at most {section.get('max_records',2000)} records"))
@@ -574,12 +610,21 @@ def _apply_ports(work,document_ports,source,errors):
                 entry[name]=clean[name]
                 if base is not None and name not in ("host_address","note"):manual_fields.add(name)
         entry["manual_fields"]=sorted(manual_fields)
+        _apply_stale(entry,item)
         key=(entry.get("host_id",""),entry["port"],entry["protocol"])
         if key in keys:
             errors.append(_error("ports","That port is listed twice for the same host","",index));continue
         keys.add(key);built.append(entry)
     if len(built)>PORTS_MAX:errors.append(_error("ports",f"A profile holds at most {PORTS_MAX} ports"))
     work["ports"]=built
+def _apply_stale(entry,item):
+    if "stale" in item and not item.get("stale"):
+        for name in PORT_STALE_FIELDS:entry.pop(name,None)
+        return
+    if not (item.get("stale") or entry.get("stale")):return
+    since=_norm(entry.get("stale_since")) if entry.get("stale") else ""
+    entry["stale"]=True
+    entry["stale_since"]=since or _norm(item.get("stale_since"))[:STALE_SINCE_MAX] or _now()
 def _apply_element_values(work,document_values,source,errors,config):
     if not isinstance(document_values,dict):
         errors.append(_error("element_values","Element values must be an object"));return

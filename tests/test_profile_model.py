@@ -86,6 +86,45 @@ class PortTests(_Isolated):
         model.merge_ports(self.row,[{"port":22},{"port":22,"host_id":record["id"]}],"nmap")
         self.assertEqual(2,len(self.row["profile"]["ports"]))
         self.assertTrue(model.merge_ports(self.row,[{"port":22,"host_id":"r_ffffffffffff"}],"nmap")["invalid"])
+    def test_a_port_seen_again_is_no_longer_stale(self):
+        model.merge_ports(self.row,[{"port":22},{"port":80}],"nmap")
+        for entry in self.row["profile"]["ports"]:entry.update(stale=True,stale_since="2026-01-01T00:00:00+00:00")
+        model.merge_ports(self.row,[{"port":22}],"naabu")
+        first,second=self.row["profile"]["ports"]
+        self.assertEqual((False,False),("stale" in first,"stale_since" in first))
+        self.assertEqual((True,"2026-01-01T00:00:00+00:00"),(second["stale"],second["stale_since"]))
+        self.assertEqual(["naabu","nmap"],first["seen_by"])
+class SourceAndSpeedTests(_Isolated):
+    def test_every_importer_source_is_kept(self):
+        for source in ("httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe"):
+            self.assertIn(source,model.SOURCES)
+            self.assertEqual(source,model.new_entry("x",source)["source"])
+        self.assertEqual("api",model.new_entry("x","nessus")["source"])
+    def test_import_counts_hold_stale_ports(self):
+        import_id=model.add_import(self.row,"nmap","nmap_xml","scan","operator")
+        self.assertEqual({"values":0,"records":0,"ports":0,"skipped":0},self.row["profile"]["imports"][0]["counts"])
+        self.assertTrue(model.set_import_counts(self.row,import_id,{"ports":4,"skipped":1}))
+        self.assertEqual({"values":0,"records":0,"ports":4,"skipped":1},self.row["profile"]["imports"][0]["counts"])
+        self.assertTrue(model.set_import_counts(self.row,import_id,{"ports":4,"stale":2}))
+        self.assertEqual({"values":0,"records":0,"ports":4,"skipped":0,"stale":2},self.row["profile"]["imports"][0]["counts"])
+    def test_record_lookups_follow_list_changes(self):
+        hosts=[self.host("web%02d"%number) for number in range(30)]
+        model.upsert_record(self.row,"hosts",{"hostnames":["a.example"]},"manual",record_id=hosts[10]["id"])
+        self.assertEqual(["a.example"],[entry["value"] for entry in self.row["profile"]["records"]["hosts"][10]["fields"]["hostnames"]])
+        self.assertTrue(model.remove_record(self.row,"hosts",hosts[3]["id"]))
+        records=self.row["profile"]["records"]["hosts"]
+        del records[0]
+        record,created,errors=model.upsert_record(self.row,"hosts",{"hostnames":["b.example"]},"manual",record_id=hosts[20]["id"])
+        self.assertEqual([],errors);self.assertFalse(created);self.assertIs(record,records[18])
+        self.assertEqual("Record not found",model.upsert_record(self.row,"hosts",{"hostnames":["c.example"]},"manual",record_id=hosts[0]["id"])[2][0]["message"])
+        _record,_created,errors=model.upsert_record(self.row,"certificates",{"common_name":"one","linked_host":hosts[3]["id"]},"manual")
+        self.assertEqual("That record does not exist",errors[0]["message"])
+        _record,_created,errors=model.upsert_record(self.row,"certificates",{"common_name":"two","linked_host":hosts[29]["id"]},"manual")
+        self.assertEqual([],errors)
+        records.append({"id":"r_00000000abcd","fields":{"host_name":{"id":"v_000000000001","value":"late"}}})
+        _record,_created,errors=model.upsert_record(self.row,"certificates",{"common_name":"three","linked_host":"r_00000000abcd"},"manual")
+        self.assertEqual([],errors)
+        self.assertEqual(29,len(records))
 class ElementWriteTests(_Isolated):
     def test_add_element_value_goes_to_the_first_single_feed(self):
         found=model.add_element_value(self.row,"IPv4","10.0.0.5","manual",self.config)
@@ -158,6 +197,15 @@ class DocumentTests(_Isolated):
         self.assertRegex(self.row["profile"]["extra"][0]["id"],r"^x_")
         model.project(self.row,self.config)
         self.assertNotIn("ports",self.row["profile"]["defaults"])
+    def test_saved_documents_keep_or_clear_the_stale_mark(self):
+        model.merge_ports(self.row,[{"port":22},{"port":80},{"port":443}],"nmap")
+        for entry in self.row["profile"]["ports"]:entry.update(stale=True,stale_since="2026-01-01T00:00:00+00:00")
+        ports=[dict(entry) for entry in self.row["profile"]["ports"]]
+        ports[0].pop("stale");ports[0].pop("stale_since");ports[1]["stale"]=False
+        self.assertEqual([],model.apply_document(self.row,{"ports":ports+[{"port":8080,"stale":True,"stale_since":"2026-02-02T00:00:00+00:00"}]}))
+        saved=self.row["profile"]["ports"]
+        self.assertEqual([(True,"2026-01-01T00:00:00+00:00"),(False,""),(True,"2026-01-01T00:00:00+00:00"),(True,"2026-02-02T00:00:00+00:00")],[(bool(entry.get("stale")),entry.get("stale_since","")) for entry in saved])
+        self.assertNotIn("stale_since",saved[1])
 class ProjectionTests(_Isolated):
     def test_values_and_services(self):
         model.add_values(self.row,"network.ipv4_addresses",["10.0.0.5","10.0.0.6"],"manual")

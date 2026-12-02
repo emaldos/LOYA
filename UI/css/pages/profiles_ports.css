@@ -105,3 +105,7 @@
 :is(.pf-th-sort,.pf-cell-button,.pf-pp-row):focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
 .pf-cell-button.is-empty{color:var(--text-dim);opacity:0}
 .pf-port-row:hover .pf-cell-button.is-empty,.pf-cell-button.is-empty:focus-visible{opacity:1}
+.pf-port-stale{margin-left:6px;border-color:var(--pf-warn);color:var(--pf-warn);vertical-align:middle;cursor:help}
+.pf-port-row.is-stale .pf-port-label,.pf-port-row.is-stale .pf-port-seen{color:var(--text-dim)}
+.pf-chip-stale{padding-left:10px}
+.pf-chip-stale .pf-status-dot{background:var(--pf-warn)}

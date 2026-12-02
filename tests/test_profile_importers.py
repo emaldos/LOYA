@@ -53,6 +53,10 @@ class DetectTests(unittest.TestCase):
     def test_sources_fall_back_to_an_allowed_value(self):
         self.assertEqual("nmap",scan_import.source_of("nmap_xml"))
         for fmt in ("httpx","subfinder","crtsh","holehe"):self.assertIn(scan_import.source_of(fmt),(fmt,"osint"))
+    def test_every_tool_is_its_own_source_in_the_model(self):
+        from Cores.Services.profiles import model
+        for fmt,family in scan_import.FAMILIES.items():self.assertEqual(family,scan_import.source_of(fmt))
+        self.assertTrue(set(scan_import.FAMILIES.values())<=set(model.TOOL_SOURCES))
 class NmapIntoProfileTests(_Isolated):
     def test_nmap_xml_keeps_os_mac_names_versions_cpe_certificates_and_smb(self):
         plan,summary=self.scan("nmap_rich.xml")
