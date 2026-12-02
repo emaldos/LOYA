@@ -96,6 +96,24 @@ def secret_direct_values(target,config=None):
     if not isinstance(stored,dict):return {}
     names=secret_element_names(config)
     return {key:[str(entry.get("value")) for entry in (entries if isinstance(entries,list) else [entries]) if isinstance(entry,dict) and str(entry.get("value") or "").strip()] for key,entries in stored.items() if is_secret_name(key,names)}
+def mask_command_runs(rows):
+    from Cores.Bridge import mcp_profile_tools as _profile_tools
+    try:config=_element_config()
+    except Exception:config={"elements":{}}
+    names=secret_element_names(config)
+    masks={MASK,_secret_keys.MASK}
+    hide=_profile_tools.secret_hider()
+    out=[]
+    for row in rows or []:
+        if not isinstance(row,dict):continue
+        snapshot=row.get("target_snapshot") if isinstance(row.get("target_snapshot"),dict) else {}
+        secret_keys={key for key,value in snapshot.items() if is_secret_name(str(key).strip("{}"),names) and str(value if value is not None else "").strip()}
+        hidden=sorted({str(snapshot[key]).strip() for key in secret_keys if not isinstance(snapshot[key],(dict,list)) and str(snapshot[key]).strip() not in masks and len(str(snapshot[key]).strip())>=_profile_tools.SECRET_MIN_LENGTH},key=len,reverse=True)
+        text=str(row.get("text") or "")
+        for value in hidden:text=text.replace(value,MASK)
+        masked={key:(MASK if key in secret_keys else value) for key,value in snapshot.items()}
+        out.append(hide(dict(row,text=text,target_snapshot=masked)))
+    return out
 class _MaskedCtx:
     def __init__(self,ctx):
         self.name=getattr(ctx,"name","");self.names=list(getattr(ctx,"names",()) or ())
@@ -322,7 +340,7 @@ def register(server,check):
             from Cores.Services import ai_element_store as _store
             rows=[row for row in commands_api.list() if str(row["id"])==str(command_id).strip()]
             source=_store.pick(rows,command_id)["src"] if rows else "CommandsNotes"
-        return dict(page(commands_api.runs(command_id,source),0,limit),source=source)
+        return dict(page(mask_command_runs(commands_api.runs(command_id,source)),0,limit),source=source)
     @server.tool(description="List terminal jobs (commands run in the operator's terminal sessions) with state, exit code and timing. Needs AI Roles > Terminal > Read.")
     def terminal_jobs_list(limit: int=50,session_id: str="") -> dict:
         check("terminal_jobs_list",{"limit":limit,"session_id":session_id})
