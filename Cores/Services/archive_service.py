@@ -4,9 +4,9 @@ from Cores import common_db as _common_db
 from Cores import doc_store as _doc_store
 from Cores import settings_lock as _settings_lock
 from Cores import target_profiles as _profiles
-AREAS=("notes","commands","reports","chains","targets","profiles")
-AREA_LABELS={"notes":"Note","commands":"Command","reports":"Report","chains":"Chain","targets":"Target","profiles":"Profile"}
-SQL_AREAS={"notes":("Notes",),"reports":("Reports",),"chains":("Playbooks","ChainGraphs")}
+AREAS=("notes","commands","reports","chains","targets","profiles","projects")
+AREA_LABELS={"notes":"Note","commands":"Command","reports":"Report","chains":"Chain","targets":"Target","profiles":"Profile","projects":"Project"}
+SQL_AREAS={"notes":("Notes",),"reports":("Reports",),"chains":("Playbooks","ChainGraphs"),"projects":("Projects",)}
 COMMAND_TABLES=("Commands","CommandsNotes")
 REASONS=("manual","suggested")
 SUGGEST_DAYS_DEFAULT=90
@@ -21,7 +21,7 @@ def _now():return datetime.now(timezone.utc).isoformat()
 def _norm(value):return str(value if value is not None else "").strip()
 def _area(area):
     value=_norm(area).lower()
-    if value not in AREAS:raise ValueError("Unknown archive area. Use notes, commands, reports, chains, targets or profiles.")
+    if value not in AREAS:raise ValueError("Unknown archive area. Use notes, commands, reports, chains, targets, profiles or projects.")
     return value
 def _reason(reason):
     value=_norm(reason).lower()
@@ -218,6 +218,8 @@ def _sql_rows(con,area,archived):
         return [_row(area,int(r[0]),r[1],r[2],r[3],r[4],r[5],r[6] or r[7]) for r in con.execute(f"SELECT id,title,status,archived_at,archived_reason,last_used_at,updated_at,created_at FROM Reports WHERE {where}").fetchall()]
     if area=="chains":
         return [_row(area,int(r[0]),r[1],("/"+r[2]) if r[2] else "",r[3],r[4],r[5],r[6] or r[7]) for r in con.execute(f"SELECT id,name,caller,archived_at,archived_reason,last_used_at,updated_at,created_at FROM Playbooks WHERE {where}").fetchall()]
+    if area=="projects":
+        return [_row(area,int(r[0]),r[1],r[2],r[3],r[4],r[5],r[6] or r[7]) for r in con.execute(f"SELECT id,name,client,archived_at,archived_reason,last_used_at,updated_at,created_at FROM Projects WHERE {where}").fetchall()]
     rows=[]
     for table in COMMAND_TABLES:
         title_column="COALESCE(NULLIF(cmd_note_title,''),note_name)" if table=="Commands" else "note_name"
@@ -235,7 +237,7 @@ def _profile_rows(archived):
     return [_row("profiles",profile["id"],profile.get("name"),"",profile.get("archived_at"),profile.get("archived_reason"),"",profile.get("created_at")) for profile in _profiles.list_profiles() if is_archived_row(profile)==archived]
 def _rows(areas,archived):
     rows=[]
-    sql=[area for area in areas if area in ("notes","commands","reports","chains")]
+    sql=[area for area in areas if area in ("notes","commands","reports","chains","projects")]
     if sql:
         with _connection() as con:
             _ensure(con)

@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
 from Cores import settings_lock
-DB_SCHEMA_VERSION=33
+DB_SCHEMA_VERSION=34
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -341,6 +341,27 @@ def _add_archive_columns(cur):
         except Exception:pass
         try:cur.execute(f"CREATE INDEX IF NOT EXISTS idx_{table.lower()}_archived ON {table}(archived_at)")
         except Exception:pass
+_PROJECT_TABLES=(
+    "CREATE TABLE IF NOT EXISTS Projects(id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL UNIQUE,workspace_id TEXT NOT NULL,name TEXT NOT NULL,client TEXT NOT NULL DEFAULT '',code TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'active',color TEXT NOT NULL DEFAULT 'blue',start_date TEXT NOT NULL DEFAULT '',end_date TEXT NOT NULL DEFAULT '',default_target_id TEXT NOT NULL DEFAULT '',default_report_uid TEXT NOT NULL DEFAULT '',scope_note TEXT NOT NULL DEFAULT '',description TEXT NOT NULL DEFAULT '',contacts TEXT NOT NULL DEFAULT '[]',revision INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,archived_at TEXT,archived_reason TEXT,last_used_at TEXT)",
+    "CREATE INDEX IF NOT EXISTS idx_projects_workspace ON Projects(workspace_id)",
+    "CREATE TABLE IF NOT EXISTS ProjectLinks(project_id INTEGER NOT NULL,kind TEXT NOT NULL,ref TEXT NOT NULL,label TEXT NOT NULL DEFAULT '',position INTEGER NOT NULL DEFAULT 0,linked_at TEXT NOT NULL,linked_by TEXT NOT NULL DEFAULT 'user',PRIMARY KEY(project_id,kind,ref))",
+    "CREATE INDEX IF NOT EXISTS idx_project_links_ref ON ProjectLinks(kind,ref)",
+    "CREATE TABLE IF NOT EXISTS ProjectTasks(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL,title TEXT NOT NULL,done INTEGER NOT NULL DEFAULT 0,due TEXT NOT NULL DEFAULT '',position INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,done_at TEXT NOT NULL DEFAULT '')",
+    "CREATE INDEX IF NOT EXISTS idx_project_tasks_project ON ProjectTasks(project_id,position)",
+    "CREATE TABLE IF NOT EXISTS ProjectEvents(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL,ts TEXT NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL DEFAULT '',ref_kind TEXT NOT NULL DEFAULT '',ref TEXT NOT NULL DEFAULT '',source TEXT NOT NULL DEFAULT 'user')",
+    "CREATE INDEX IF NOT EXISTS idx_project_events_project ON ProjectEvents(project_id,ts)",
+)
+PROJECT_UID_COLUMNS=(("TerminalJobs","project_uid"),("CommandRuns","project_uid"),("ReportEvidence","project_uid"))
+def _create_project_tables(cur):
+    for sql in _PROJECT_TABLES:
+        try:cur.execute(sql)
+        except Exception:pass
+def _add_project_uid_columns(cur):
+    for table,column in PROJECT_UID_COLUMNS:
+        try:_ensure_columns(cur,table,((column,"TEXT"),))
+        except Exception:pass
+        try:cur.execute(f"CREATE INDEX IF NOT EXISTS idx_{table.lower()}_project ON {table}({column})")
+        except Exception:pass
 def apply_migrations(con):
     try:
         cur=con.cursor()
@@ -616,6 +637,11 @@ def apply_migrations(con):
         _add_run_profile_columns(cur)
         _record_migration(cur,33,now)
         ver=33
+    if ver<34:
+        _create_project_tables(cur)
+        _add_project_uid_columns(cur)
+        _record_migration(cur,34,now)
+        ver=34
     try:_ensure_columns(cur,"AppDocs",(("mtime","REAL NOT NULL DEFAULT 0"),("size","INTEGER NOT NULL DEFAULT 0")))
     except Exception:pass
     recorded=_recorded_migrations(cur)
@@ -654,6 +680,7 @@ def ensure_schema(con):
     _create_targets_backup_table(cur)
     _create_ai_review_tables(cur)
     _create_ai_export_tables(cur)
+    _create_project_tables(cur)
     apply_migrations(con)
     try:
         con.commit()

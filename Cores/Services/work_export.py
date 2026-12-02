@@ -62,6 +62,10 @@ CLASSIFICATION = {
     "db:ReportEvidenceEvents": {"class": CONTENT, "kind": "evidence"},
     "db:ReportTemplates": {"class": CONTENT, "kind": "report_templates"},
     "db:FindingLibrary": {"class": CONTENT, "kind": "findings_library"},
+    "db:Projects": {"class": CONTENT, "kind": "projects"},
+    "db:ProjectLinks": {"class": CONTENT, "kind": "projects"},
+    "db:ProjectTasks": {"class": CONTENT, "kind": "projects"},
+    "db:ProjectEvents": {"class": CONTENT, "kind": "projects"},
     # ---- content JSON stores
     "doc:profiles.json": {"class": CONTENT, "kind": "target_profiles"},
     "doc:Targets.json": {"class": CONTENT, "kind": "targets"},
@@ -413,10 +417,10 @@ def build_zip(zip_path, include_settings=False, include_run_history=True, includ
         counts = {k: 0 for k in ("notes", "note_versions", "attachments", "commands", "command_notes", "command_versions",
                                  "quick_space", "quick_run", "target_profiles", "targets", "target_values", "reports",
                                  "report_templates", "findings_library", "evidence", "chains", "chain_runs", "chain_files",
-                                 "tag_colors", "notes_meta", "note_templates", "saved_searches", "settings", "ai_chats")}
+                                 "tag_colors", "notes_meta", "note_templates", "saved_searches", "settings", "ai_chats", "projects")}
         for t, k in (("Notes", "notes"), ("NotesHistory", "note_versions"), ("Commands", "commands"), ("CommandsNotes", "command_notes"),
                      ("Reports", "reports"), ("ReportTemplates", "report_templates"), ("FindingLibrary", "findings_library"),
-                     ("ReportEvidence", "evidence"), ("Playbooks", "chains"), ("ChainRuns", "chain_runs")):
+                     ("ReportEvidence", "evidence"), ("Playbooks", "chains"), ("ChainRuns", "chain_runs"), ("Projects", "projects")):
             counts[k] += tc.get(t, 0)
         counts["command_versions"] = tc.get("CommandsHistory", 0) + tc.get("CommandsNotesHistory", 0)
         entries = []

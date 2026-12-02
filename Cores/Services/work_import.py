@@ -53,7 +53,8 @@ class WrongPassword(ValueError):
 _CONTENT_TABLES = ("Notes", "NotesHistory", "CommandsNotes", "Commands", "CommandsHistory", "CommandsNotesHistory", "Playbooks",
                    "PlaybookSteps", "ChainGraphs", "ChainRuns", "ChainRunLogs", "Reports", "ReportSections", "ReportFindings",
                    "ReportVersions", "ReportEvidence", "ReportEvidenceEvents", "ReportAssets", "ReportTargets",
-                   "ReportFindingTargets", "ReportTemplates", "FindingLibrary", "NoteOrder", "NoteGroupOrder")
+                   "ReportFindingTargets", "ReportTemplates", "FindingLibrary", "NoteOrder", "NoteGroupOrder", "Projects", "ProjectLinks",
+                   "ProjectTasks", "ProjectEvents")
 _CONTENT_DOCS = ("profiles.json", "Targets.json", "Targes.json", "target_values.json", "notes_meta.json", "notes_templates.json",
                  "QuicSpace.json", "tag_colors.json", "saved_searches.json")
 _PROFILE_DOC_RX = re.compile(r"^Profiles/([A-Za-z0-9_-]{1,64})/(Targets\.json|target_values\.json)$")
@@ -554,6 +555,7 @@ def _counts_and_clashes(src):
             counts["report_templates"] = _count(con, "ReportTemplates", have)
             counts["findings_library"] = _count(con, "FindingLibrary", have)
             counts["evidence"] = _count(con, "ReportEvidence", have)
+            counts["projects"] = _count(con, "Projects", have)
 
             def hits(sql, live, table):
                 if table not in have:
@@ -793,7 +795,8 @@ def _import_db(src, lc, res, clash, note_map):
             _insert(cur, "PlaybookSteps", row, live["PlaybookSteps"])
         src.cmd_map = dict(cmd_map)
         src.cn_map = {k: v[0] for k, v in cn_map.items()}
-        _import_reports(con, have, lc, cur, live, res, clash)
+        src.chain_map = dict(pb_map)
+        src.report_uid_map = _import_reports(con, have, lc, cur, live, res, clash)
     finally:
         con.close()
 
@@ -839,8 +842,10 @@ def _import_reports(con, have, lc, cur, live, res, clash):
             res.add(kind)
     taken = {_kci(r[0]) for r in lc.execute("SELECT title FROM Reports").fetchall()}
     rmap = {}
+    uid_map = {}
     for row in _rows(con, "Reports", have):
         old = int(row["id"])
+        old_uid = _s(row.get("uid"))
         title = _s(row.get("title"))
         if _kci(title) in taken:
             if clash == "skip":
@@ -850,6 +855,7 @@ def _import_reports(con, have, lc, cur, live, res, clash):
             res.ren("reports")
         if _uid_taken(lc, "Reports", row.get("uid")):
             row["uid"] = uuid.uuid4().hex
+        uid_map[old_uid] = _s(row["uid"])
         taken.add(_kci(row["title"]))
         rmap[old] = int(_insert(cur, "Reports", row, live["Reports"]))
         res.add("reports")
@@ -870,6 +876,7 @@ def _import_reports(con, have, lc, cur, live, res, clash):
             continue
         row["finding_id"] = f
         _insert(cur, "ReportFindingTargets", row, live["ReportFindingTargets"])
+    return uid_map
 
 
 def _import_chains(src, res, clash):
@@ -882,6 +889,7 @@ def _import_chains(src, res, clash):
         return
     out = _hist.import_bundle(bundle, {"chains": "skip" if clash == "skip" else "rename", "runs": "skip"}, origin="work import")
     created = out["chains"]["created"]
+    src.chain_created = [(_s(c.get("name")), c.get("playbook_id")) for c in created if isinstance(c, dict)]
     res.add("chains", len(created))
     res.skip("chains", len(out["chains"]["skipped"]))
     names = {_kci(c.get("name")) for c in bundle["chains"] if isinstance(c, dict)}
@@ -893,6 +901,87 @@ def _import_chains(src, res, clash):
         res.skip("chain_runs", int(out["runs"]["skipped"]))
 
 
+def _project_chain_ref(src, live_chains, source_names, old_ref):
+    try:
+        old = int(old_ref)
+    except (TypeError, ValueError):
+        return ""
+    mapped = (getattr(src, "chain_map", None) or {}).get(old)
+    if mapped is not None:
+        return str(mapped)
+    name = _kci(source_names.get(old))
+    if not name:
+        return ""
+    for created_name, playbook_id in getattr(src, "chain_created", None) or []:
+        if playbook_id is not None and (_kci(created_name) == name or _kci(created_name).startswith(name + " (imported")):
+            return str(playbook_id)
+    return live_chains.get(name, "")
+def _import_projects(src, res, clash, note_map):
+    if not src.db:
+        return
+    con = _drv.connect(src.db, key=src.db_key)
+    try:
+        have = _tables(con)
+        if "Projects" not in have:
+            return
+        projects = _rows(con, "Projects", have)
+        links = _rows(con, "ProjectLinks", have)
+        tasks = _rows(con, "ProjectTasks", have)
+        events = _rows(con, "ProjectEvents", have)
+        source_names = {int(r[0]): _s(r[1]) for r in con.execute("SELECT id,name FROM Playbooks").fetchall()} if "Playbooks" in have else {}
+    finally:
+        con.close()
+    report_map = getattr(src, "report_uid_map", None) or {}
+    with _common_db.connection(timeout=10) as lc:
+        _common_db.ensure_schema(lc)
+        cur = lc.cursor()
+        live = {t: set(_cols(lc, t)) for t in ("Projects", "ProjectLinks", "ProjectTasks", "ProjectEvents")}
+        live_chains = {}
+        for pid, name in lc.execute("SELECT id,name FROM Playbooks ORDER BY id").fetchall():
+            live_chains.setdefault(_kci(name), str(pid))
+        for row in projects:
+            old = int(row.get("id") or -1)
+            if not _s(row.get("uid")) or _uid_taken(lc, "Projects", row.get("uid")):
+                res.skip("projects")
+                continue
+            workspace_id, _new = _resolve_profile(_s(row.get("workspace_id")) or "default", src)
+            row["workspace_id"] = workspace_id
+            taken = {_kci(r[0]) for r in lc.execute("SELECT name FROM Projects WHERE workspace_id=?", (workspace_id,)).fetchall()}
+            if _kci(row.get("name")) in taken:
+                if clash == "skip":
+                    res.skip("projects")
+                    continue
+                row["name"] = _free(row.get("name"), taken, 100)
+                res.ren("projects")
+            row["default_report_uid"] = report_map.get(_s(row.get("default_report_uid")), _s(row.get("default_report_uid")))
+            new = int(_insert(cur, "Projects", row, live["Projects"]))
+            res.add("projects")
+            for link in links:
+                if int(link.get("project_id") or -1) != old:
+                    continue
+                kind, ref = _s(link.get("kind")), _s(link.get("ref"))
+                if kind == "note":
+                    m = note_map.get(int(ref)) if ref.isdigit() else None
+                    ref = str(m[0]) if m else ""
+                elif kind == "chain":
+                    ref = _project_chain_ref(src, live_chains, source_names, ref)
+                elif kind == "report":
+                    ref = report_map.get(ref, ref)
+                    if lc.execute("SELECT 1 FROM ProjectLinks WHERE kind='report' AND ref=?", (ref,)).fetchone():
+                        ref = ""
+                if not ref:
+                    continue
+                link["project_id"], link["ref"] = new, ref
+                keys = [k for k in link if k in live["ProjectLinks"]]
+                cur.execute(f'INSERT OR IGNORE INTO ProjectLinks({",".join(keys)}) VALUES({",".join("?" * len(keys))})', tuple(link[k] for k in keys))
+            if not lc.execute("SELECT 1 FROM ProjectLinks WHERE project_id=? AND kind='report' AND ref=?", (new, row["default_report_uid"])).fetchone():
+                cur.execute("UPDATE Projects SET default_report_uid='' WHERE id=?", (new,))
+            for table, items in (("ProjectTasks", tasks), ("ProjectEvents", events)):
+                for item in items:
+                    if int(item.get("project_id") or -1) != old:
+                        continue
+                    item["project_id"] = new
+                    _insert(cur, table, item, live[table])
 def _import_attachments(src, res, note_map):
     if not note_map:
         return
@@ -1208,6 +1297,7 @@ def apply(path, mode="merge", clash="rename", password=None, apply_settings=Fals
         _import_chains(src, res, clash)
         _import_attachments(src, res, note_map)
         _import_targets(src, res, clash)
+        _import_projects(src, res, clash, note_map)
         _import_docs(src, res, clash, note_map)
         _import_files(src, res, clash)
         if apply_settings:

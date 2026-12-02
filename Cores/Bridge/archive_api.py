@@ -23,6 +23,9 @@ class ArchiveAPI:
             if source=="Commands":raise ValueError("A command inside a note is removed from the note itself.")
             return _api.CommandsAPI().delete(identifier,source)
         if area=="reports":return _reports.delete_report(item.get("id"))
+        if area=="projects":
+            from Cores.Services.projects import store as _project_store
+            return _project_store.delete(item.get("id"))
         ok,message=_targets.Store(item.get("profile_id") or None).delete_target(str(item.get("id") or ""))
         if not ok:raise ValueError(message)
         return True
