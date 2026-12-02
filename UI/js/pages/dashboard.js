@@ -247,9 +247,39 @@ function dashQuickAction(q){
 if(q==="note")return dashQuickGoto("notes",notesOpenNewNote)
 if(q==="command")return dashQuickGoto("commands",()=>cmdsOpenForm(null))
 if(q==="target")return dashQuickGoto("targets",()=>tgtOpenTargetForm(null))
+if(q==="project")return dashNewProject()
+if(q==="import")return dashImportScan()
 if(q==="terminal")return dashOpenTerminal()
 if(q==="playbooks")return dashQuickGoto("chains")
+if(q==="tools")return dashQuickGoto("tools")
 if(q==="search"&&typeof paletteToggle==="function")return paletteToggle()
+}
+function dashNewProject(){return dashQuickGoto("projects",()=>{if(typeof projectsDetailsOpenCard==="function")projectsDetailsOpenCard(null)})}
+function dashOpenProject(id){
+if(typeof LoyaProjects!=="undefined"&&LoyaProjects)return Promise.resolve(LoyaProjects.open(id)).catch((err)=>showToast(dashErr(err,"Could not open the project"),"error"))
+return dashQuickGoto("projects")
+}
+function dashImportScan(){return dashQuickGoto("targets",()=>{if(typeof tgtImpOpen==="function")tgtImpOpen(null)})}
+function dashOpenChainRun(runId){
+return dashQuickGoto("chains",()=>{
+if(typeof chainsSetTab==="function")chainsSetTab("history")
+if(typeof chhOpenRun==="function")return chhOpenRun(runId)
+})
+}
+function dashOpenProfile(id){
+return dashQuickGoto("targets",()=>{
+if(typeof tgtRevealTarget==="function")return Promise.resolve(tgtRevealTarget(id)).then((found)=>{if(found===false)showToast("That profile is no longer here","error")})
+const t=(tgtState.profiles||tgtState.targets||[]).find((x)=>x.id===id)
+if(t)tgtOpenTargetForm(t)
+})
+}
+function dashLaunchTool(id){
+if(typeof LoyaTools==="undefined"||!LoyaTools)return dashQuickGoto("tools")
+return Promise.resolve(LoyaTools.load()).then(()=>{
+const tool=LoyaTools.byId(id)
+if(!tool){showToast("That tool is no longer in the library","error");return null}
+return LoyaTools.launch(tool,{via:"dashboard"})
+}).then((result)=>{if(result)setTimeout(()=>dashRefresh(true),1500);return result}).catch((err)=>showToast(dashErr(err,"Could not launch the tool"),"error"))
 }
 function wireDashQuickActions(){
 document.getElementById("dashQuickNote").addEventListener("click",()=>dashQuickAction("note"))
@@ -331,7 +361,14 @@ function dashFeedOpen(el){
 const kind=el.dataset.kind,id=el.dataset.id,src=el.dataset.src
 if(kind==="note")return dashQuickGoto("notes",()=>notesOpen(parseInt(id,10)))
 if(kind==="command")return dashOpenCommand(parseInt(id,10),src)
-if(kind==="target")return dashQuickGoto("targets",()=>{const t=(tgtState.targets||[]).find((x)=>x.id===id);if(t)tgtOpenTargetForm(t)})
+if(kind==="target")return dashOpenProfile(id)
+if(kind==="import")return dashOpenProfile(src)
+if(kind==="project")return dashOpenProject(parseInt(id,10))
+if(kind==="chain")return dashOpenChainRun(id)
+if(kind==="report"){
+if(typeof Reporting==="undefined")return showToast("Reporting is not available","error")
+return Promise.resolve(Reporting.open(parseInt(id,10))).catch((err)=>showToast(dashErr(err,"Could not open the report"),"error"))
+}
 if(kind==="job"){
 const jobs=((dashState.stats||{}).recent_jobs||{}).items||[]
 const job=jobs.find((j)=>j.job_key===id)
@@ -420,6 +457,9 @@ if(typeof Reporting==="undefined")return showToast("Reporting is not available",
 const p=act==="report-new"?Reporting.newReport():Reporting.open(parseInt(el.dataset.id,10))
 return Promise.resolve(p).catch((err)=>showToast(dashErr(err,"Could not open the report"),"error"))
 }
+if(act==="project-open")return dashOpenProject(parseInt(el.dataset.id,10))
+if(act==="project-new")return dashNewProject()
+if(act==="tool-launch")return dashLaunchTool(el.dataset.id)
 if(act==="retry")return dashRefresh(true)
 if(act==="edit-layout"){if(!dashState.editMode)toggleDashEditMode();return addDashCard()}
 if(act==="reset-default")return dashApplyPreset("default")

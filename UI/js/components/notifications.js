@@ -1,5 +1,7 @@
 const LoyaNotify=(function(){
-const PAGES={dashboard:"Dashboard",notes:"Notes",reporting:"Reporting",commands:"Commands",chains:"Chains",cve:"CVE Intel",targets:"Targets",settings:"Settings",archive:"Archive"}
+const PAGES={dashboard:"Dashboard",notes:"Notes",reporting:"Reporting",commands:"Commands",chains:"Chains",cve:"CVE Intel",targets:"Targets",tools:"Tools",projects:"Projects",settings:"Settings",archive:"Archive"}
+const ALERT_POLL_MS=30000
+const ALERT_FIRST_MS=8000
 const TYPES={error:{title:"Problem",icon:"icon-warning"},success:{title:"Done",icon:"icon-check"},info:{title:"Information",icon:"icon-info"}}
 const missing=(what)=>new Error("This "+what+" is not there any more.")
 const named=(what,place)=>place.name?`Open ${what} "${place.name}"`:"Open the "+what
@@ -19,9 +21,15 @@ return tgtLootRefresh()
 jobs:{has:()=>true,label:()=>"Open the jobs",go:()=>{termPaletteAction(()=>{if(!termState.jobsOpen)termToggleJobsDrawer()})}},
 ai:{has:()=>true,label:()=>"Open the AI chat",go:()=>{if(!aiState.open)aiOpenPanel()}},
 report:{has:(place)=>!!place.id,label:()=>"Open the report",go:(place)=>window.Reporting.open(place.id)},
+project:{has:(place)=>!!place.id,label:(place)=>named("project",place),go:(place)=>typeof LoyaProjects!=="undefined"&&LoyaProjects?LoyaProjects.open(place.id,place.tab):goToPage("projects")},
+chain_run:{has:(place)=>!!place.id,label:()=>"Open the chain run",go:(place)=>Promise.resolve(goToPage("chains")).then(()=>{
+if(typeof chainsSetTab==="function")chainsSetTab("history")
+return typeof chhOpenRun==="function"?chhOpenRun(place.id):null
+})},
 page:{has:(place)=>Object.prototype.hasOwnProperty.call(PAGES,place.page),label:(place)=>"Go to "+PAGES[place.page],go:(place)=>goToPage(place.page)}
 }
 let open=null
+let alertTimer=null
 function handler(place){
 return place&&Object.prototype.hasOwnProperty.call(PLACES,place.kind)?PLACES[place.kind]:null
 }
@@ -121,5 +129,25 @@ document.addEventListener("keydown",onKey,true)
 const start=[goButton,pageButton,box.querySelector(".ntf-go"),part("x")].find((el)=>el&&!el.disabled)
 start.focus()
 }
-return {PAGES,known,label,go,card,close}
+function focused(){
+if(typeof document.hasFocus!=="function")return !document.hidden
+return document.hasFocus()&&!document.hidden
+}
+function alertType(notice){return notice.level==="error"?"error":notice.level==="success"?"success":undefined}
+function pollAlerts(){
+if(typeof bridgeResolve!=="function"||!bridgeResolve("alerts.poll")||locked())return Promise.resolve([])
+return bridgeCall("alerts.poll",[focused()]).then((result)=>{
+const notices=result&&Array.isArray(result.notices)?result.notices.filter((notice)=>notice&&notice.message):[]
+notices.forEach((notice)=>showToast(String(notice.message),alertType(notice),notice.place&&typeof notice.place==="object"?notice.place:undefined))
+return notices
+}).catch(()=>[])
+}
+function startAlerts(){
+if(alertTimer||typeof setInterval!=="function")return false
+alertTimer=setInterval(pollAlerts,ALERT_POLL_MS)
+setTimeout(pollAlerts,ALERT_FIRST_MS)
+return true
+}
+return {PAGES,known,label,go,card,close,pollAlerts,startAlerts}
 })()
+if(typeof window!=="undefined"&&window&&typeof window.addEventListener==="function")window.addEventListener("load",()=>LoyaNotify.startAlerts())

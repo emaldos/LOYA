@@ -37,6 +37,22 @@ vm.runInContext(read("UI","js","pages","snippets.js"),sandbox)
 vm.runInContext(read("UI","js","components","terminal.js").split("\n").find((line)=>line.startsWith("function termStricterConfirm(")),sandbox)
 vm.runInContext(JS,sandbox)
 const EVIL='"><img src=x onerror=alert(1)>'
+{
+const opened=[]
+sandbox.LoyaCommandForm={open:(options)=>{opened.push(options);return Promise.resolve(null)}}
+vm.runInContext('cmdsState.history={last_note:"Previous title",last_category:"Recon",last_subcategory:"DNS"}',sandbox)
+vm.runInContext("cmdsOpenForm(null)",sandbox)
+const fresh=opened[0]||{values:{}}
+check("new command: the title of the last command is not filled in",fresh.title==="New command"&&fresh.values.cmd_note_title==="",JSON.stringify(fresh.values))
+check("new command: only the category defaults are kept",fresh.values.category==="Recon"&&fresh.values.sub_category==="DNS"&&!fresh.values.command&&!fresh.values.description&&!fresh.values.tags,JSON.stringify(fresh.values))
+vm.runInContext("cmdsOpenForm({id:3,src:'CommandsNotes',title:'Kept',command:'id'})",sandbox)
+check("edit command: the title of the command is kept",(opened[1]||{values:{}}).values.cmd_note_title==="Kept")
+}
+check("recently run: the profile of a run is shown",JSON.stringify(sandbox.cmdsRunWhere({profile:"web01",project:""}))===JSON.stringify({text:"web01",title:"Profile: web01"}))
+check("recently run: the project is named beside the profile",sandbox.cmdsRunWhere({profile:"web01",project:"ACME"}).text==="web01 in ACME"&&sandbox.cmdsRunWhere({profile:"web01",project:"ACME"}).title==="Profile: web01, project: ACME")
+check("recently run: a run without a profile says so",sandbox.cmdsRunWhere({}).text==="No profile"&&sandbox.cmdsRunWhere(null).title==="Run without a profile")
+check("recently run: a long name is cut, the title keeps it whole",sandbox.cmdsRunWhere({profile:"x".repeat(40)}).text.length===28&&sandbox.cmdsRunWhere({profile:"x".repeat(40)}).title==="Profile: "+"x".repeat(40))
+check("recently run: the profile column is escaped",/cmds-card-run-profile" title="\$\{cmdsEscapeHtml\(where\.title\)\}">\$\{cmdsEscapeHtml\(where\.text\)\}/.test(JS))
 const EVIL_ROW={id:7,src:"Commands",title:EVIL,command_type:EVIL,noise_level:"noisy",category:EVIL,sub:EVIL,note_name:EVIL,group_name:EVIL,description:EVIL,tags:EVIL+",web",command:EVIL+" {IP}",archived:false}
 const SAFE_ROW={id:8,src:"CommandsNotes",title:"Scan",command_type:"bash",noise_level:"normal",category:"Recon",sub:"Web",note_name:"Scan",group_name:"",description:"Finds ports",tags:"web,tcp",command:"nmap {IP}"}
 const card=sandbox.cmdsCardHtml?sandbox.cmdsCardHtml(EVIL_ROW):""

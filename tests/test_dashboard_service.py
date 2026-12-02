@@ -30,6 +30,68 @@ class DashboardStatsTests(unittest.TestCase):
         cur=self.con.execute("INSERT INTO CommandsNotes(note_name,category,sub_category,command,tags,description,noise_level,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",(title,"Cat","Sub",command,"","",noise,created or _iso(),_iso()))
         self.con.commit()
         return cur.lastrowid
+    def _project(self,name,status="active",start="",end="",workspace=None,updated=None):
+        from Cores import target_profiles
+        cur=self.con.execute("INSERT INTO Projects(uid,workspace_id,name,client,status,color,start_date,end_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",("pj_"+format(abs(hash(name))%(16**16),"016x"),workspace or target_profiles.active_profile_id(),name,"Client "+name,status,"red",start,end,_iso(1),updated or _iso(0)))
+        self.con.commit()
+        return cur.lastrowid
+    def test_active_projects_show_status_dates_and_open_tasks(self):
+        today=datetime.now().date()
+        acme=self._project("ACME",end=(today+timedelta(days=2)).isoformat(),start=(today-timedelta(days=5)).isoformat())
+        self._project("Globex",status="planned",start=(today+timedelta(days=3)).isoformat())
+        self._project("Hold",status="on_hold")
+        self._project("Closed",status="done")
+        self._project("Elsewhere",workspace="other-workspace")
+        rows=[(acme,"Scope call",1,(today-timedelta(days=1)).isoformat()),(acme,"Kick-off",0,(today-timedelta(days=1)).isoformat()),(acme,"Report",0,(today+timedelta(days=4)).isoformat()),(acme,"Notes",0,"")]
+        self.con.executemany("INSERT INTO ProjectTasks(project_id,title,done,due,position,created_at) VALUES(?,?,?,?,0,'2026-01-01')",rows)
+        self.con.commit()
+        data=dash.get_stats()["active_projects"]
+        self.assertEqual((4,3,1),(data["total"],data["open"],data["overdue_tasks"]))
+        self.assertEqual(["ACME","Hold","Globex"],[item["name"] for item in data["items"]])
+        first=data["items"][0]
+        self.assertEqual(("Active",2,3,1,1,"Client ACME","red"),(first["status_label"],first["days_left"],first["open_tasks"],first["done_tasks"],first["overdue_tasks"],first["client"],first["color"]))
+        self.assertEqual(("Kick-off",-1),(first["next_task"]["title"],first["next_task"]["days_left"]))
+        self.assertEqual(3,data["items"][2]["starts_in"])
+        self.assertEqual({"planned":1,"active":1,"on_hold":1,"done":1},data["counts"])
+    def test_tools_card_lists_favourites_and_last_launched(self):
+        from Cores.Services.tools import store as tool_store
+        tool_store.set_favorite("b_nmap",True)
+        self.con.executemany("INSERT INTO TerminalJobs(job_key,session_id,label,command,source,state,started_at) VALUES(?,?,?,?,?,?,?)",[("t1","s","sudo ffuf -u x","sudo ffuf -u x","tool","done",_iso(0,2)),("t2","s","cd '/tmp' && nmap -sV x","cd '/tmp' && nmap -sV x","tool","done",_iso(0,1)),("t3","s","whoami","whoami","terminal","done",_iso(0,0)),("t4","s","nmap again","nmap again","tool","done",_iso(0,3))])
+        self.con.commit()
+        data=dash.get_stats()["tools_launch"]
+        self.assertEqual(["b_nmap"],[tool["id"] for tool in data["favorites"]])
+        self.assertEqual(["b_nmap","b_ffuf"],[tool["id"] for tool in data["recent"]])
+        self.assertGreater(data["total"],10)
+        self.assertEqual("crosshair",data["favorites"][0]["icon"])
+    def test_tool_binary_is_found_behind_prefixes(self):
+        self.assertEqual("nmap",dash._tool_binary_of("sudo nmap -sV"))
+        self.assertEqual("nmap",dash._tool_binary_of("cd \"/a b\" && nmap -sV"))
+        self.assertEqual("nmap",dash._tool_binary_of("& 'C:\\Program Files\\Nmap\\nmap.exe' -sV"))
+        self.assertEqual("",dash._tool_binary_of(""))
+    def test_activity_feed_shows_reports_projects_chain_runs_and_imports(self):
+        from Cores import target_profiles
+        self.con.execute("INSERT INTO Reports(uid,title,status,created_at,updated_at) VALUES('r1','Web report','draft',?,?)",(_iso(0,9),_iso(0,1)))
+        pid=self._project("ACME")
+        self.con.execute("INSERT INTO ProjectEvents(project_id,ts,kind,title) VALUES(?,?,?,?)",(pid,_iso(0,2),"status","Status changed to Active"))
+        self.con.execute("INSERT INTO ChainRuns(run_id,chain_name,mode,state,started_at,ended_at) VALUES('run1','Recon','run','failed',?,?)",(_iso(0,4),_iso(0,3)))
+        self.con.commit()
+        self._targets([{"id":"t1","name":"web","created":_iso(5),"updated":_iso(5),"values":{},"profile":{"imports":[{"id":"i1","source":"nmap","format":"nmap_xml","label":"scan.xml","imported_at":_iso(0,5)}]}}])
+        feed=dash.get_stats()["activity_feed"]
+        kinds={e["kind"]:e for e in feed}
+        self.assertEqual(("Web report","edited"),(kinds["report"]["title"],kinds["report"]["action"]))
+        self.assertEqual(("ACME","status changed to Active"),(kinds["project"]["title"],kinds["project"]["action"]))
+        self.assertEqual(("Recon","failed","run1"),(kinds["chain"]["title"],kinds["chain"]["action"],kinds["chain"]["ref_id"]))
+        self.assertEqual(("scan.xml into web","imported","t1"),(kinds["import"]["title"],kinds["import"]["action"],kinds["import"]["ref_src"]))
+        self.assertEqual(["report","project","chain","import"],[e["kind"] for e in feed if e["kind"] in ("report","project","chain","import")])
+    def test_wording_names_workspaces_and_profiles(self):
+        widgets={w["id"]:w for w in dash.WIDGET_CATALOG}
+        self.assertEqual("Active Workspace",widgets["active_engagement"]["label"])
+        self.assertEqual("Profiles",widgets["targets_count"]["label"])
+        self.assertEqual(("Projects","Tools"),(widgets["active_projects"]["group"],widgets["tools_launch"]["group"]))
+        text=json.dumps(dash.WIDGET_CATALOG)
+        self.assertNotIn("target profile",text);self.assertNotIn("active profile",text.lower())
+        self.assertIn("profiles",dash._stat_display("active_engagement",{"active_engagement":{"name":"W","targets_count":2}})[1])
+        self.assertIn("active_projects",[c["widget"] for c in dash.DEFAULT_LAYOUT])
     def test_day_series_and_week_count(self):
         now=time.time()
         ts=[now,now-3600,now-2*86400,now-20*86400,None]

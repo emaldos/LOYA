@@ -5,7 +5,8 @@ const read=(name)=>fs.readFileSync(path.join(ROOT,"UI",name),"utf8")
 let passed=0,failed=0
 function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail===undefined?"":" - "+JSON.stringify(detail)))}}
 const calls=[],present={}
-let page="commands",locked=false,confirmOpen=false,notes={7:{id:7}},shown=true,loot=true
+let page="commands",locked=false,confirmOpen=false,notes={7:{id:7}},shown=true,loot=true,bridgeReady=true,pollAnswer={notices:[]}
+const polls=[]
 function element(tag){
 const el={tag,children:[],listeners:{},dataset:{},attributes:{},className:"",title:"",disabled:false,textContent:"",
 classList:{add(){},remove(){},toggle(){},contains(){return false}},
@@ -28,7 +29,10 @@ return null
 }
 }
 const world={document,window:{innerWidth:1200,Reporting:{open:(id)=>calls.push("report "+id)}},navigator:{},setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},
-bridgeCall:(name,args)=>notes[args[0]]?Promise.resolve(notes[args[0]]):Promise.reject(new Error("no such note")),
+bridgeCall:(name,args)=>{if(name==="alerts.poll"){polls.push(args);return pollAnswer instanceof Error?Promise.reject(pollAnswer):Promise.resolve(pollAnswer)}return notes[args[0]]?Promise.resolve(notes[args[0]]):Promise.reject(new Error("no such note"))},
+bridgeResolve:(name)=>bridgeReady&&name==="alerts.poll"?{fn:()=>null}:null,
+LoyaProjects:{open:(id,tab)=>{calls.push("project "+id+(tab?" "+tab:""));return Promise.resolve()}},
+chainsSetTab:(tab)=>calls.push("chains tab "+tab),chhOpenRun:(id)=>{calls.push("run "+id);return Promise.resolve()},
 goToPage:(name)=>{calls.push("page "+name);return Promise.resolve()},notesOpen:(id)=>calls.push("note "+id),
 tgtSwitchTab:(tab)=>calls.push("tab "+tab),tgtRefreshTargets:()=>Promise.resolve(),tgtShowTarget:(id)=>{calls.push("target "+id);return shown},tgtShowTargetNamed:(name)=>{calls.push("named "+name);return shown},
 tgtLootRefresh:()=>Promise.resolve(),tgtLootShowItem:(id)=>{calls.push("loot "+id);return loot},
@@ -98,6 +102,26 @@ check("an entry can be removed",!T.list().includes(hostile))
 T.clear()
 for(let index=0;index<70;index++)T.toastAddHistory("n"+index,"")
 check("the list keeps the newest 50",T.list().length===50&&T.list()[0].message==="n69")
+for(const [place,went,label] of [[{kind:"project",id:4,name:"ACME"},"project 4",'Open project "ACME"'],[{kind:"project",id:5,name:"Globex",tab:"overview"},"project 5 overview",'Open project "Globex"'],[{kind:"chain_run",id:"r1",name:"Recon"},"page chains, chains tab history, run r1","Open the chain run"]]){
+const entry=T.toastAddHistory("event "+went,"",null,place)
+check("a reminder click goes to "+went,await activate(entry)===went)
+check("reminder label: "+label,T.LoyaNotify.label(place)===label,T.LoyaNotify.label(place))
+}
+check("not a place: a project without an id",!T.LoyaNotify.known({kind:"project"})&&!T.LoyaNotify.known({kind:"chain_run"}))
+T.clear()
+pollAnswer={notices:[{kind:"project",message:"Project 'ACME' ends tomorrow (2026-12-03)",place:{kind:"project",id:4,name:"ACME"}},{kind:"job",message:"Job failed (exit 1) after 5m 0s: nmap",place:{kind:"jobs"},level:"error"},{kind:"chain",message:"",place:{kind:"jobs"}}]}
+const shownNotices=await T.LoyaNotify.pollAlerts()
+check("alerts: the poll says whether the window has focus",polls.length===1&&polls[0][0]===true,JSON.stringify(polls))
+check("alerts: each notice with text becomes a notification",shownNotices.length===2&&T.list().length===2,JSON.stringify(T.list().map((entry)=>entry.message)))
+check("alerts: a reminder opens its project",T.list().some((entry)=>entry.message.startsWith("Project 'ACME'")&&entry.place&&entry.place.kind==="project"&&entry.place.id===4))
+check("alerts: a failed job is shown as a problem",T.list().some((entry)=>entry.message.startsWith("Job failed")&&entry.type==="error"))
+locked=true
+check("alerts: nothing is asked while locked",(await T.LoyaNotify.pollAlerts()).length===0&&polls.length===1)
+locked=false;bridgeReady=false
+check("alerts: nothing is asked without the bridge method",(await T.LoyaNotify.pollAlerts()).length===0&&polls.length===1)
+bridgeReady=true;pollAnswer=new Error("locked")
+check("alerts: a refused poll is quiet",(await T.LoyaNotify.pollAlerts()).length===0)
+T.clear()
 const main=read("windows/main.html")
 check("main window loads the files in order",main.indexOf("components/toast.js")>0&&main.indexOf("components/notifications.js")>main.indexOf("components/toast.js")&&main.includes("css/notifications.css"))
 const used=["pages/notes.js","pages/notes_pro.js","pages/profiles_list.js","pages/dashboard.js","pages/targets_import.js","pages/targets_loot.js","components/archive-ui.js","components/terminal.js","components/action-chains.js","components/ai.js"].filter((name)=>!/\{kind:"(note|target|loot|jobs|page|ai)"/.test(read("js/"+name)))

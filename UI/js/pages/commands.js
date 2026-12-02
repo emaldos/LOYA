@@ -215,6 +215,13 @@ function cmdsRunShown(row,run){
 const values=(run&&run.target_snapshot)||{},text=String(run&&run.text||"")
 return LoyaElements.resolve(String(row.command||"").trim(),values).text===text.trim()?LoyaElements.shown(String(row.command||"").trim(),values):LoyaElements.hide(text,values)
 }
+const CMDS_RUN_WHERE_MAX=28
+function cmdsRunWhere(run){
+const profile=String(run&&run.profile||"").trim(),project=String(run&&run.project||"").trim()
+const full=(profile||"No profile")+(project?" in "+project:"")
+const title=(profile?"Profile: "+profile:"Run without a profile")+(project?", project: "+project:"")
+return {text:full.length>CMDS_RUN_WHERE_MAX?full.slice(0,CMDS_RUN_WHERE_MAX-1).trimEnd()+"\u2026":full,title}
+}
 function cmdsCopyCommand(row){
 cmdsCopyText(cmdsShownCommand(row))
 }
@@ -531,7 +538,7 @@ part("cmdsCardLastRun").textContent=runs.length?cmdsFormatTime(runs[0].ran_at):"
 if(!runs.length)return
 const wrap=part("cmdsCardRuns")
 wrap.classList.remove("hidden")
-wrap.innerHTML="<h4>Recently run</h4>"+runs.map((run)=>{const text=cmdsEscapeHtml(cmdsRunShown(row,run));return `<div class="cmds-card-run" title="${text}"><span>${cmdsEscapeHtml(cmdsFormatTime(run.ran_at))}</span><code>${text}</code></div>`}).join("")
+wrap.innerHTML="<h4>Recently run</h4>"+runs.map((run)=>{const text=cmdsEscapeHtml(cmdsRunShown(row,run)),where=cmdsRunWhere(run);return `<div class="cmds-card-run" title="${text}"><span>${cmdsEscapeHtml(cmdsFormatTime(run.ran_at))}</span><span class="cmds-card-run-profile" title="${cmdsEscapeHtml(where.title)}">${cmdsEscapeHtml(where.text)}</span><code>${text}</code></div>`}).join("")
 })).catch((err)=>console.error("command runs failed",err))
 if(!linked)return
 const related=part("cmdsCardRelated")
@@ -685,7 +692,7 @@ function cmdsOpenForm(row){
 const isEdit=!!row
 const isLinked=isEdit&&row.src==="Commands"
 const h=cmdsState.history||{}
-let values={cmd_note_title:h.last_note||"",category:h.last_category||"",sub_category:h.last_subcategory||"",noise_level:"normal"}
+let values={cmd_note_title:"",category:h.last_category||"",sub_category:h.last_subcategory||"",noise_level:"normal"}
 if(isEdit)values={cmd_note_title:row.cmd_note_title||row.title||"",command_type:row.command_type||"other",noise_level:row.noise_level,category:row.category||"",sub_category:row.sub||"",description:row.description||"",tags:row.tags||"",command:row.command||""}
 const write=(data)=>{
 if(!isEdit)return bridgeCall("commands.create",[data.cmd_note_title,data.category,data.sub_category,data.command,data.tags,data.description,data.command_type,data.noise_level])
