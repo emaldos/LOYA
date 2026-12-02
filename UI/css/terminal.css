@@ -265,6 +265,9 @@
 .term-fanout-name{flex:0 0 130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--text)}
 .term-fanout-cmd{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);color:var(--text-dim)}
 .term-fanout-row.unresolved .term-fanout-cmd{color:var(--danger)}
+.term-fanout-choose{flex:0 0 auto;padding:3px 9px;border-radius:7px;border:1px solid var(--accent-a);background:var(--accent-a-soft);color:var(--text);font-family:inherit;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
+.term-fanout-choose:hover{background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft))}
+.term-fanout-choose:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
 .term-fanout-note{font-size:11.5px;color:var(--text-dim)}
 .term-fanout-note.warn{color:var(--danger)}
 .term-fanout-actions{display:flex;justify-content:flex-end;gap:8px}
