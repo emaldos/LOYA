@@ -1121,17 +1121,28 @@ def findings_bulk_revert(report_id,changes):
 def _profile_list():
     try:return [{"id":_s(p.get("id")),"name":_s(p.get("name")) or "Profile","active":bool(p.get("active")),"archived":bool(p.get("archived_at"))} for p in _profiles.list_profiles() if isinstance(p,dict) and _s(p.get("id"))]
     except Exception:return []
-def _profile_targets(pid):
+def _secret_target_values(row,config):
+    from Cores.Services.profiles import model as _profile_model
+    try:return {k:v for k,v in _profile_model.secret_projection(json.loads(json.dumps(row)),config).items() if is_secret_key(k)}
+    except Exception:return {}
+def _profile_targets(pid,with_secrets=False):
     """Targets of a profile, read straight from its JSON (the Targets Store prunes and saves as a side effect, so it is not used here)."""
     try:
         d=_settings_lock.read_json(_profiles.profile_targets_json_path(pid),[])
     except Exception:d=[]
+    config=None
+    if with_secrets:
+        try:
+            from Cores.Services.profiles import element_config as _element_config
+            config=_element_config.load()
+        except Exception:with_secrets=False
     out=[]
     for t in (d if isinstance(d,list) else []):
         if not isinstance(t,dict):continue
         name=_s(t.get("name"))
         if not name:continue
         vals=t.get("values") if isinstance(t.get("values"),dict) else {}
+        if with_secrets and isinstance(t.get("profile"),dict):vals=dict(vals,**_secret_target_values(t,config))
         eng=_s(t.get("engagement_status")).lower()
         out.append({"id":_s(t.get("id")) or hashlib.sha256(name.lower().encode("utf-8")).hexdigest()[:16],"name":name,"values":{str(k):("" if v is None else str(v)) for k,v in vals.items()},"status":"live" if _s(t.get("status")).lower()=="live" else "not_used","engagement_status":eng if eng in ("not_started","in_progress","compromised","reported") else "not_started","archived":bool(t.get("archived_at"))})
     return out
@@ -1156,7 +1167,7 @@ def sources(profile_id=None):
     if not any(p["id"]==pid for p in profiles):pid=next((p["id"] for p in profiles if p["active"]),profiles[0]["id"] if profiles else "")
     # Secret-named values (passwords, hashes, tokens, user names...) never leave the Targets store through the pickers: the page
     # gets their key names only, like targets_available().
-    targets=[dict({k:v for k,v in t.items() if k!="archived"},values=_public_values(t["values"]),secret_keys=_secret_names(t["values"])) for t in (_profile_targets(pid) if pid else []) if not t["archived"]]
+    targets=[dict({k:v for k,v in t.items() if k!="archived"},values=_public_values(t["values"]),secret_keys=_secret_names(t["values"])) for t in (_profile_targets(pid,True) if pid else []) if not t["archived"]]
     notes=[]
     with _db() as con:
         for r in con.execute("SELECT id,note_name,group_name,tags,updated_at,content FROM Notes WHERE archived_at IS NULL OR archived_at='' ORDER BY updated_at DESC,id DESC"):
@@ -1200,7 +1211,7 @@ class _Live:
     def __init__(self):
         self.profiles=_profile_list();self.names={p["id"]:p["name"] for p in self.profiles};self._targets={}
     def targets(self,pid):
-        if pid not in self._targets:self._targets[pid]=_profile_targets(pid) if pid in self.names else []
+        if pid not in self._targets:self._targets[pid]=_profile_targets(pid,True) if pid in self.names else []
         return self._targets[pid]
     def get(self,pid,tid):return next((t for t in self.targets(pid) if t["id"]==tid),None)
 def link_state(link,target):
