@@ -105,7 +105,7 @@ class AttackExportTests(unittest.TestCase):
         self.assertIn("T1110.003 Brute Force: Password Spraying",markdown)
         rows=self.rx.finding_rows(self.doc)
         self.assertEqual("T1110.003 Brute Force: Password Spraying",rows[0][list(self.rx.FINDING_COLUMNS).index("ATT&CK")])
-        self.assertEqual("CVE",self.rx.FINDING_COLUMNS[-1])
+        self.assertEqual("CVE",self.rx.FINDING_COLUMNS[17])
         sarif=self.rx.build_sarif(self.doc)["runs"][0]
         self.assertEqual("T1110.003",sarif["results"][0]["properties"]["attack"][0]["id"])
         self.assertIn("attack/T1110.003",sarif["tool"]["driver"]["rules"][0]["properties"]["tags"])

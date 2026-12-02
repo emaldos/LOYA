@@ -29,6 +29,18 @@ class EvidenceAPI:
         return _evidence.recording_stop(evidence_id)
     def recordings_active(self):
         return _evidence.recordings_active()
+    def verify(self,evidence_id):
+        return _evidence.verify(evidence_id)
+    def findings(self,evidence_id):
+        return _evidence.findings_for(evidence_id)
+    def link_finding(self,evidence_id,finding_id,caption="",retest=False):
+        return _evidence.link_finding(evidence_id,finding_id,str(caption or ""),bool(retest))
+    def unlink_finding(self,evidence_id,finding_id,retest=False):
+        return _evidence.unlink_finding(evidence_id,finding_id,bool(retest))
+    def new_finding(self,evidence_id,report_id=None,fields=None):
+        return _evidence.finding_from_evidence(evidence_id,report_id,fields if isinstance(fields,dict) else None)
+    def default_report(self,evidence_id):
+        return _evidence.default_report_for(_evidence.get(evidence_id))
     def redaction_enabled(self):
         return _evidence.redact_enabled()
     def autogen_preview(self,params):

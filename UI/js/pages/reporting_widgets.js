@@ -539,7 +539,7 @@ if(!T||!links)return
 const key=n.getAttribute("data-key")||""
 const link=links.find((l)=>l.uid===n.getAttribute("data-target"))
 const v=T.valueOf(link,key)
-const text=v===null?(T.isSecretKey(key)?T.WITHHELD:n.textContent):v
+const text=v===null?((T.isProtected?T.isProtected(key,T.namesOf(link)):T.isSecretKey(key))?T.WITHHELD:n.textContent):v
 if(n.textContent!==text){n.textContent=text;hit=true}
 n.classList.toggle("unlinked",v===null)
 n.title=v===null?"This value is no longer available from the report’s linked targets":(link.name+" · "+T.keyLabel(key)+" (follows the linked target)")

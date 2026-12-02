@@ -2,9 +2,9 @@
 (the same professional text the built-in templates use, see report_templates.py)."""
 from Cores.Services import report_templates as _tpl
 _p=_tpl._p;_ul=_tpl._ul;_table=_tpl._table
-EXTRA_KINDS=("risk_matrix","attack_narrative","project_timeline")
-EXTRA_TITLES={"risk_matrix":"Risk Matrix","attack_narrative":"Attack Narrative","project_timeline":"Project Timeline"}
-AUTO_KINDS=("findings_summary","findings","remediation_roadmap","risk_matrix","project_timeline","document_control","appendix_commands","appendix_evidence","appendix_timeline")
+EXTRA_KINDS=("risk_matrix","attack_narrative","project_timeline","retest_results")
+EXTRA_TITLES={"risk_matrix":"Risk Matrix","attack_narrative":"Attack Narrative","project_timeline":"Project Timeline","retest_results":"Retest Results"}
+AUTO_KINDS=("findings_summary","findings","remediation_roadmap","risk_matrix","project_timeline","retest_results","document_control","appendix_commands","appendix_evidence","appendix_timeline")
 _RISK_MATRIX=_p("The matrix below places every finding by its likelihood of exploitation and its impact on {{client}}, so that the issues that are both easy to exploit and damaging stand out. Likelihood reflects the skill, access and conditions an attacker needs; impact reflects the effect on the confidentiality, integrity and availability of the affected asset.",
     "Findings in the upper right of the matrix should be remediated first. The severity rating of each finding (see the Findings Summary) takes both dimensions into account.")
 def _step(title,guide,*points):
@@ -27,7 +27,7 @@ def _map():
     web=("a penetration test of the systems in scope","The objective was to identify vulnerabilities that could be used to compromise the systems, their users or the data they process, and to provide prioritised recommendations to address them.")
     return {"executive_summary":_tpl._exec_summary(*web),"scope":_tpl._scope(),"methodology":_tpl.METHODOLOGY.get("web_app",""),"findings_summary":_tpl._FINDINGS_SUMMARY,"findings":_tpl._FINDINGS,
         "remediation_roadmap":_tpl._ROADMAP,"conclusion":_tpl._CONCLUSION,"document_control":_tpl._DOC_CONTROL,"appendix_tools":_tpl._APP_TOOLS,"appendix_commands":_tpl._APP_COMMANDS,"appendix_evidence":_tpl._APP_EVIDENCE,
-        "appendix_timeline":_tpl._APP_TIMELINE,"risk_matrix":_RISK_MATRIX,"attack_narrative":_ATTACK_NARRATIVE,"project_timeline":_PROJECT_TIMELINE,"custom":""}
+        "appendix_timeline":_tpl._APP_TIMELINE,"risk_matrix":_RISK_MATRIX,"attack_narrative":_ATTACK_NARRATIVE,"project_timeline":_PROJECT_TIMELINE,"retest_results":_tpl.RETEST_RESULTS_TEXT,"custom":""}
 def boilerplate(kind,template_id=""):
     """Starting text for a section of this kind. The methodology follows the report's template when it is a built-in one."""
     kind=str(kind or "").strip().lower()

@@ -18,6 +18,7 @@ class ReportsAPI:
         if isinstance(report,dict) and report.get("id"):_archive.touch("reports",report["id"])
         return report
     def duplicate(self,report_id):return _svc.duplicate_report(report_id)
+    def start_retest(self,report_id,options=None):return _svc.start_retest(report_id,options)
     def delete(self,report_id):return _svc.delete_report(report_id)
     def section_add(self,report_id,fields=None):return _svc.add_section(report_id,fields)
     def section_update(self,section_id,patch):return _svc.update_section(section_id,patch)

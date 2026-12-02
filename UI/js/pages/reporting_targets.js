@@ -16,31 +16,34 @@ function str(v){return v===undefined||v===null?"":String(v)}
 function esc(s){return str(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function isSecretKey(k){return SECRET_KEY_RX.test(str(k))}
 function lower(list){return arr(list).map((k)=>str(k).toLowerCase())}
+function namesOf(link){return lower(link&&link.snapshot&&typeof link.snapshot==="object"?link.snapshot.secret_names:[])}
+function allNames(links){return arr(links).reduce((out,l)=>out.concat(namesOf(l)),[])}
+function isProtected(k,names){return isSecretKey(k)||lower(names).indexOf(str(k).toLowerCase())>=0}
 // What a link may hold of a target's values: everything that is not protected, plus the protected keys allowed on this link.
-function publicValues(values,allowed){
+function publicValues(values,allowed,names){
 const allow=lower(allowed),out={}
 Object.keys(values&&typeof values==="object"?values:{}).forEach((k)=>{
 const v=str(values[k]).trim()
 if(!k||!v)return
-if(isSecretKey(k)&&allow.indexOf(k.toLowerCase())<0)return
+if(isProtected(k,names)&&allow.indexOf(k.toLowerCase())<0)return
 out[k]=v
 })
 return out
 }
-function secretNames(values,allowed){
+function secretNames(values,allowed,names){
 const allow=lower(allowed)
-return Object.keys(values&&typeof values==="object"?values:{}).filter((k)=>str(values[k]).trim()&&isSecretKey(k)&&allow.indexOf(k.toLowerCase())<0)
+return Object.keys(values&&typeof values==="object"?values:{}).filter((k)=>str(values[k]).trim()&&isProtected(k,names)&&allow.indexOf(k.toLowerCase())<0)
 }
 function statusOf(v){return Object.prototype.hasOwnProperty.call(STATUS_LABELS,str(v))?str(v):"not_started"}
 function statusLabel(v){return STATUS_LABELS[statusOf(v)]}
 function snapshotOf(link){
 const s=link&&link.snapshot&&typeof link.snapshot==="object"?link.snapshot:{}
-return {values:publicValues(s.values,link&&link.allowed_secret_keys),engagement_status:statusOf(s.engagement_status)}
+return {values:publicValues(s.values,link&&link.allowed_secret_keys,s.secret_names),engagement_status:statusOf(s.engagement_status)}
 }
 // {state:"ok"|"changed"|"removed",changed:[keys]} of a link against the live target ({name,values,engagement_status} or null).
 function linkState(link,target){
 if(!target)return {state:"removed",changed:[]}
-const a=snapshotOf(link).values,b=publicValues(target.values,link.allowed_secret_keys)
+const a=snapshotOf(link).values,b=publicValues(target.values,link.allowed_secret_keys,namesOf(link).concat(arr(target.secret_names)))
 const changed=[]
 if(str(target.name)!==str(link.name))changed.push("@name")
 if(statusOf(target.engagement_status)!==snapshotOf(link).engagement_status)changed.push("@status")
@@ -73,7 +76,7 @@ const by=byUid(links)
 return html.replace(/(<span class="rpt-tv" data-target="([A-Za-z0-9_\-]{1,64})" data-key="([^"<>]{1,480})">)([^<]*)<\/span>/g,(all,open,uid,rawKey,text)=>{
 const key=rawKey.replace(/&quot;/g,"\"").replace(/&#39;|&#x27;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&")
 const v=valueOf(by[uid],key)
-return open+(v===null?(isSecretKey(key)?esc(WITHHELD):text):esc(v).replace(/&quot;/g,"\"").replace(/&#39;/g,"'"))+"</span>"
+return open+(v===null?(isProtected(key,namesOf(by[uid]))?esc(WITHHELD):text):esc(v).replace(/&quot;/g,"\"").replace(/&#39;/g,"'"))+"</span>"
 })
 }
 function chipHtml(uid,key,value){
@@ -93,7 +96,8 @@ const cols=[]
 chosen.forEach((k)=>{k=str(k).trim();if(k&&k!=="@name"&&cols.indexOf(k)<0)cols.push(k)})
 return cols.slice(0,MAX_COLUMNS)
 }
-const keys=allKeys(links).filter((k)=>!isSecretKey(k))
+const names=allNames(links)
+const keys=allKeys(links).filter((k)=>!isProtected(k,names))
 const addr=keys.filter((k)=>ADDRESS_KEY_RX.test(k))
 return (addr.length?addr:keys).slice(0,3).concat(["@status"])
 }
@@ -125,7 +129,7 @@ if(link.state==="changed")lines.push("Changed on the Targets page: "+arr(link.ch
 if(link.state==="removed")lines.push("The target was removed from the Targets page; the report keeps this snapshot.")
 return lines.join("\n")
 }
-const core={SECRET_KEY_RX:SECRET_KEY_RX,KEY_RX:KEY_RX,STATUS_LABELS:STATUS_LABELS,WITHHELD:WITHHELD,isSecretKey:isSecretKey,publicValues:publicValues,secretNames:secretNames,statusLabel:statusLabel,linkState:linkState,valueOf:valueOf,keyLabel:keyLabel,
+const core={SECRET_KEY_RX:SECRET_KEY_RX,KEY_RX:KEY_RX,STATUS_LABELS:STATUS_LABELS,WITHHELD:WITHHELD,isSecretKey:isSecretKey,isProtected:isProtected,namesOf:namesOf,publicValues:publicValues,secretNames:secretNames,statusLabel:statusLabel,linkState:linkState,valueOf:valueOf,keyLabel:keyLabel,
 resolveHtml:resolveHtml,chipHtml:chipHtml,scopeColumns:scopeColumns,allKeys:allKeys,affectedLabel:affectedLabel,normFindingTargets:normFindingTargets,stateLabel:stateLabel,linkSummary:linkSummary}
 if(typeof document==="undefined"||typeof ReportWidgets==="undefined")return core
 
@@ -311,7 +315,7 @@ keys.forEach((k)=>{
 const row=el("div","rtg-value")
 row.appendChild(el("span","rtg-value-key",k))
 row.appendChild(el("span","rtg-value-val rpt-mono",snap.values[k]))
-if(isSecretKey(k)){
+if(isProtected(k,namesOf(l))){
 row.classList.add("protected")
 const b=el("button","rpt-link","Withdraw")
 b.type="button"
@@ -471,10 +475,10 @@ colRow.appendChild(el("span","rtg-cols-label","Columns"))
 colRow.appendChild(el("span","rtg-col fixed","Target"))
 avail.forEach((k)=>{
 const on=cols.indexOf(k)>=0
-const b=el("button","rtg-col"+(on?" on":"")+(isSecretKey(k)?" secret":""),k==="@status"?"Status":k)
+const b=el("button","rtg-col"+(on?" on":"")+(isProtected(k,allNames(links))?" secret":""),k==="@status"?"Status":k)
 b.type="button"
 b.setAttribute("aria-pressed",on?"true":"false")
-b.title=(on?"Shown":"Hidden")+" in the scope table"+(isSecretKey(k)?" (protected value you allowed)":"")
+b.title=(on?"Shown":"Hidden")+" in the scope table"+(isProtected(k,allNames(links))?" (protected value you allowed)":"")
 b.addEventListener("click",()=>{
 const next=on?cols.filter((c)=>c!==k):avail.filter((c)=>c===k||cols.indexOf(c)>=0)
 if(next.length>MAX_COLUMNS){RW.toast("The scope table shows at most "+MAX_COLUMNS+" columns.",true);return}
@@ -560,7 +564,7 @@ group.appendChild(row)
 if(sel[l.uid]&&keys.length){
 const vals=el("div","rtg-ft-values")
 keys.forEach((k)=>{
-const vr=el("label","rtg-ft-value"+(isSecretKey(k)?" protected":""))
+const vr=el("label","rtg-ft-value"+(isProtected(k,namesOf(l))?" protected":""))
 const vc=el("input")
 vc.type="checkbox"
 vc.checked=sel[l.uid].indexOf(k)>=0
@@ -572,7 +576,7 @@ render()
 vr.appendChild(vc)
 vr.appendChild(el("span","rtg-value-key",k))
 vr.appendChild(el("span","rtg-value-val rpt-mono",snap.values[k]))
-if(isSecretKey(k))vr.appendChild(badge("protected","secret"))
+if(isProtected(k,namesOf(l)))vr.appendChild(badge("protected","secret"))
 vals.appendChild(vr)
 })
 group.appendChild(vals)
@@ -633,11 +637,11 @@ title.appendChild(el("span",null,l.name+(l.profile_name?" · "+l.profile_name:""
 if(l.state!=="ok")title.appendChild(badge(stateLabel(l),l.state))
 listEl.appendChild(title)
 match.forEach((r)=>{
-const b=el("button","rpt-pick-item rtg-value-item"+(isSecretKey(r[0])?" protected":""))
+const b=el("button","rpt-pick-item rtg-value-item"+(isProtected(r[0],namesOf(l))?" protected":""))
 b.type="button"
 b.appendChild(el("span","rtg-value-key",keyLabel(r[0])))
 b.appendChild(el("span","rtg-value-val rpt-mono",r[1]))
-if(isSecretKey(r[0]))b.appendChild(badge("protected, allowed","secret"))
+if(isProtected(r[0],namesOf(l)))b.appendChild(badge("protected, allowed","secret"))
 b.addEventListener("click",()=>choose(l,r[0]))
 listEl.appendChild(b)
 })

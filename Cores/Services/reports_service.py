@@ -22,6 +22,11 @@ from Cores import html_guard as _html_guard
 SEVERITIES=("critical","high","medium","low","info")
 SEVERITY_LABELS={"critical":"Critical","high":"High","medium":"Medium","low":"Low","info":"Informational"}
 FINDING_STATUSES=("open","retest","fixed","accepted")
+RETEST_RESULTS=("not_tested","fixed","partially_fixed","not_fixed")
+RETEST_LABELS={"":"Not retested","not_tested":"Not tested","fixed":"Fixed","partially_fixed":"Partially fixed","not_fixed":"Not fixed"}
+RETEST_STATUS_OF={"not_tested":"retest","fixed":"fixed","partially_fixed":"open","not_fixed":"open"}
+_RETEST_ALIASES={"open":"not_fixed","still open":"not_fixed","not fixed":"not_fixed","notfixed":"not_fixed","partial":"partially_fixed","partially fixed":"partially_fixed","resolved":"fixed","closed":"fixed","remediated":"fixed","not tested":"not_tested","untested":"not_tested","pending":"not_tested"}
+_NUMBER_RX=re.compile(r"^[A-Za-z0-9_.-]{1,20}$")
 REPORT_STATUSES=("draft","review","final")
 SECTION_KINDS=("executive_summary","scope","methodology","findings_summary","findings","remediation_roadmap","conclusion","document_control","appendix_tools","appendix_commands","appendix_evidence","appendix_timeline","custom")+_sections.EXTRA_KINDS
 TYPE_REPORT="report"
@@ -604,6 +609,9 @@ def _norm_options(src,base=None):
     for k in ("include_toc","include_appendices","number_sections"):
         if k in src:out[k]=_bool(src[k],out.get(k,True))
     if "finding_id_prefix" in src:out["finding_id_prefix"]=_s(src["finding_id_prefix"],12)
+    if "retest_of" in src:
+        if _UID_RX.match(_s(src["retest_of"],64)):out["retest_of"]=_s(src["retest_of"],64)
+        else:out.pop("retest_of",None)
     # Scope table (linked targets): both keys exist only once the user chose something; absent means the defaults.
     if "scope_table" in src:
         if src["scope_table"] is None:out.pop("scope_table",None)
@@ -779,8 +787,8 @@ _FINDING_COLS="id,report_id,uid,position,title,severity,cvss_vector,cvss_score,s
 _RICH_FIELDS=("description","impact","steps","remediation")
 _SOURCE_KINDS=("note","library","autogen","import","")
 def _finding_blank():
-    return {"title":"","severity":"info","cvss_vector":"","cvss_score":None,"status":"open","cwe":"","owasp":"","references":[],"affected":[],"description":"","impact":"","likelihood":"","steps":"","remediation":"","evidence":[],"tags":[],"retest_notes":"","source":{"kind":"","ref":""},"cves":[],"attack":[]}
-_DATA_KEYS=("cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack")
+    return {"title":"","severity":"info","cvss_vector":"","cvss_score":None,"status":"open","cwe":"","owasp":"","references":[],"affected":[],"description":"","impact":"","likelihood":"","steps":"","remediation":"","evidence":[],"tags":[],"retest_notes":"","source":{"kind":"","ref":""},"cves":[],"attack":[],"retest_status":"","retest_date":"","retest_evidence":[],"original_status":"","original_number":"","retest_of":""}
+_DATA_KEYS=("cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack","retest_status","retest_date","retest_evidence","original_status","original_number","retest_of")
 def _finding_dict(r):
     f=_finding_blank()
     data=_json_obj(r[9])
@@ -864,8 +872,41 @@ def _norm_cves(v):
             "epss":epss,"source":source if source in ("manual","cache","live","index") else "manual","fetched_at":_s(e.get("fetched_at"),40)})
         if len(out)>=_CVE_MAX:break
     return out
+def _retest_result(v,strict=True):
+    k=_s(v).lower().replace("-"," ").strip()
+    k=_RETEST_ALIASES.get(k,k.replace(" ","_"))
+    if k in RETEST_RESULTS or k=="":return k
+    if strict:raise ValueError("Invalid retest result.")
+    return ""
+def _retest_date(v,strict=True):
+    text=_s(v,40)
+    if not text:return ""
+    if _DATE_RX.match(text):
+        try:return datetime.strptime(text[:10],"%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:pass
+    if strict:raise ValueError("The retest date must look like 2026-12-31.")
+    return ""
+def _apply_retest_patch(f,patch,before,strict=True):
+    if "original_status" in patch:
+        v=_s(patch["original_status"]).lower()
+        f["original_status"]=v if v in FINDING_STATUSES else ""
+    if "original_number" in patch:
+        v=_s(patch["original_number"],20)
+        f["original_number"]=v if _NUMBER_RX.match(v) else ""
+    if "retest_of" in patch:
+        v=_s(patch["retest_of"],64)
+        f["retest_of"]=v if _UID_RX.match(v) else ""
+    if "retest_evidence" in patch:f["retest_evidence"]=_norm_evidence(patch["retest_evidence"])
+    if "retest_date" in patch:f["retest_date"]=_retest_date(patch["retest_date"],strict)
+    if "retest_status" in patch:
+        result=_retest_result(patch["retest_status"],strict)
+        if result and not f["original_status"]:f["original_status"]=before
+        f["retest_status"]=result
+        if result and "status" not in patch:f["status"]=RETEST_STATUS_OF[result]
+        if result and not f["retest_date"] and "retest_date" not in patch:f["retest_date"]=datetime.now().strftime("%Y-%m-%d")
 def _apply_finding_patch(f,patch,creating=False,strict=True):
     """Merge patch into the flat finding dict f, validating as it goes. Unknown keys are ignored."""
+    before=_status(patch["status"],strict=False) if creating and "status" in patch else (f.get("status") or "open")
     if "title" in patch:f["title"]=_s(patch["title"],TITLE_MAX)
     if "cvss_vector" in patch:
         v=_s(patch["cvss_vector"],200)
@@ -898,6 +939,7 @@ def _apply_finding_patch(f,patch,creating=False,strict=True):
     if "source" in patch:
         s=patch["source"] if isinstance(patch["source"],dict) else {}
         f["source"]={"kind":_s(s.get("kind"),20).lower(),"ref":_s(s.get("ref"),300)}
+    _apply_retest_patch(f,patch,before,strict)
     return f
 def _finding_data(f):return _dump({k:f[k] for k in _DATA_KEYS})
 def _insert_finding(cur,rid,f,pos,now,uid="",created_at=""):
@@ -1144,7 +1186,7 @@ def _profile_list():
     except Exception:return []
 def _secret_target_values(row,config):
     from Cores.Services.profiles import model as _profile_model
-    try:return {k:v for k,v in _profile_model.secret_projection(json.loads(json.dumps(row)),config).items() if is_secret_key(k)}
+    try:return dict(_profile_model.secret_projection(json.loads(json.dumps(row)),config))
     except Exception:return {}
 def _profile_targets(pid,with_secrets=False):
     """Targets of a profile, read straight from its JSON (the Targets Store prunes and saves as a side effect, so it is not used here)."""
@@ -1163,9 +1205,10 @@ def _profile_targets(pid,with_secrets=False):
         name=_s(t.get("name"))
         if not name:continue
         vals=t.get("values") if isinstance(t.get("values"),dict) else {}
-        if with_secrets and isinstance(t.get("profile"),dict):vals=dict(vals,**_secret_target_values(t,config))
+        typed=_secret_target_values(t,config) if with_secrets and isinstance(t.get("profile"),dict) else {}
+        vals=dict(vals,**typed)
         eng=_s(t.get("engagement_status")).lower()
-        out.append({"id":_s(t.get("id")) or hashlib.sha256(name.lower().encode("utf-8")).hexdigest()[:16],"name":name,"values":{str(k):("" if v is None else str(v)) for k,v in vals.items()},"status":"live" if _s(t.get("status")).lower()=="live" else "not_used","engagement_status":eng if eng in ("not_started","in_progress","compromised","reported") else "not_started","archived":bool(t.get("archived_at"))})
+        out.append({"id":_s(t.get("id")) or hashlib.sha256(name.lower().encode("utf-8")).hexdigest()[:16],"name":name,"values":{str(k):("" if v is None else str(v)) for k,v in vals.items()},"secret_names":_secret_name_list(typed),"status":"live" if _s(t.get("status")).lower()=="live" else "not_used","engagement_status":eng if eng in ("not_started","in_progress","compromised","reported") else "not_started","archived":bool(t.get("archived_at"))})
     return out
 # Target values also hold passwords, user names, ports and wordlist paths; only addresses belong in a client-facing scope list (same rule as rpgIsScopeValue in reporting.js).
 _SCOPE_VALUE_RES=(re.compile(r"^https?://[^/\s]+\S*$",re.I),re.compile(r"^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?(-\d{1,3})?$"),re.compile(r"^[0-9a-f]*:[0-9a-f:]*:[0-9a-f:.]*(/\d{1,3})?$",re.I),re.compile(r"^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$",re.I))
@@ -1188,7 +1231,7 @@ def sources(profile_id=None):
     if not any(p["id"]==pid for p in profiles):pid=next((p["id"] for p in profiles if p["active"]),profiles[0]["id"] if profiles else "")
     # Secret-named values (passwords, hashes, tokens, user names...) never leave the Targets store through the pickers: the page
     # gets their key names only, like targets_available().
-    targets=[dict({k:v for k,v in t.items() if k!="archived"},values=_public_values(t["values"]),secret_keys=_secret_names(t["values"])) for t in (_profile_targets(pid,True) if pid else []) if not t["archived"]]
+    targets=[dict({k:v for k,v in t.items() if k not in ("archived","secret_names")},values=_public_values(t["values"],(),t["secret_names"]),secret_keys=_secret_names(t["values"],(),t["secret_names"])) for t in (_profile_targets(pid,True) if pid else []) if not t["archived"]]
     notes=[]
     with _db() as con:
         for r in con.execute("SELECT id,note_name,group_name,tags,updated_at,content FROM Notes WHERE archived_at IS NULL OR archived_at='' ORDER BY updated_at DESC,id DESC"):
@@ -1206,27 +1249,38 @@ def _json_list(text):
         d=json.loads(text or "[]")
         return d if isinstance(d,list) else []
     except Exception:return []
-def _allowed_keys(v):
+def _secret_name_list(v):
+    out=[];seen=set()
+    for k in (v.keys() if isinstance(v,dict) else v if isinstance(v,(list,tuple)) else ()):
+        k=_s(k,80)
+        if k and not is_secret_key(k) and _TV_KEY_RX.fullmatch(k) and k.lower() not in seen and len(out)<200:seen.add(k.lower());out.append(k)
+    return out
+def is_protected_key(key,secret_names=()):return is_secret_key(key) or _s(key).lower() in {_s(k).lower() for k in secret_names or ()}
+def _allowed_keys(v,secret_names=()):
     out=[]
     for k in _str_list(v,40,80):
-        if is_secret_key(k) and _TV_KEY_RX.fullmatch(k) and k not in out:out.append(k)
+        if is_protected_key(k,secret_names) and _TV_KEY_RX.fullmatch(k) and k not in out:out.append(k)
     return out
-def _public_values(values,allowed=()):
+def _public_values(values,allowed=(),secret_names=()):
     allow={_s(k).lower() for k in allowed or ()}
     out={}
     for k,v in (values.items() if isinstance(values,dict) else ()):
         k=_s(k,80);v=_s(v,2000)
         if not k or not v or len(out)>=200:continue
-        if is_secret_key(k) and k.lower() not in allow:continue
+        if is_protected_key(k,secret_names) and k.lower() not in allow:continue
         out[k]=v
     return out
-def _secret_names(values,allowed=()):
+def _secret_names(values,allowed=(),secret_names=()):
     allow={_s(k).lower() for k in allowed or ()}
-    return [k for k,v in (values.items() if isinstance(values,dict) else ()) if _s(v) and is_secret_key(k) and _s(k).lower() not in allow]
-def _norm_snapshot(v,allowed=()):
+    return [k for k,v in (values.items() if isinstance(values,dict) else ()) if _s(v) and is_protected_key(k,secret_names) and _s(k).lower() not in allow]
+def _snapshot_names(v):return _secret_name_list(_str_list(v.get("secret_names"),200,80)) if isinstance(v,dict) else []
+def _norm_snapshot(v,allowed=(),secret_names=()):
     v=v if isinstance(v,dict) else {}
     eng=_s(v.get("engagement_status")).lower()
-    return {"values":_public_values(v.get("values"),allowed),"engagement_status":eng if eng in _ENGAGEMENT_STATUSES else "not_started"}
+    names=_secret_name_list(_snapshot_names(v)+_secret_name_list(list(secret_names or ())))
+    out={"values":_public_values(v.get("values"),allowed,names),"engagement_status":eng if eng in _ENGAGEMENT_STATUSES else "not_started"}
+    if names:out["secret_names"]=names
+    return out
 class _Live:
     """The targets as they are right now, read once per profile."""
     def __init__(self):
@@ -1238,7 +1292,7 @@ class _Live:
 def link_state(link,target):
     """("ok"|"changed"|"removed", [what differs]) of a link against the live target; only what the link may hold is compared."""
     if target is None:return "removed",[]
-    cur=_norm_snapshot(target,link["allowed_secret_keys"]);a=link["snapshot"]["values"];b=cur["values"]
+    cur=_norm_snapshot(target,link["allowed_secret_keys"],link["snapshot"].get("secret_names") or ());a=link["snapshot"]["values"];b=cur["values"]
     changed=(["@name"] if target["name"]!=link["name"] else [])+(["@status"] if cur["engagement_status"]!=link["snapshot"]["engagement_status"] else [])+sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
     return ("changed" if changed else "ok"),changed
 def _load_targets(cur,rid,live=None):
@@ -1247,13 +1301,13 @@ def _load_targets(cur,rid,live=None):
     live=live or _Live()
     out=[]
     for i,r in enumerate(rows):
-        allowed=_allowed_keys(_json_list(r[5]))
-        link={"uid":r[0],"target_id":r[1] or "","profile_id":r[2] or "","profile_name":live.names.get(r[2] or "",""),"name":r[3] or "","snapshot":_norm_snapshot(_json_obj(r[4]),allowed),"allowed_secret_keys":allowed,"position":i,"linked_at":r[7] or "","updated_at":r[8] or ""}
-        t=live.get(link["profile_id"],link["target_id"])
+        t=live.get(r[2] or "",r[1] or "")
+        raw=_json_obj(r[4]);names=_snapshot_names(raw)+list(t.get("secret_names") or () if t else ())
+        allowed=_allowed_keys(_json_list(r[5]),names)
+        link={"uid":r[0],"target_id":r[1] or "","profile_id":r[2] or "","profile_name":live.names.get(r[2] or "",""),"name":r[3] or "","snapshot":_norm_snapshot(raw,allowed,names),"allowed_secret_keys":allowed,"position":i,"linked_at":r[7] or "","updated_at":r[8] or ""}
         link["state"],link["changed_keys"]=link_state(link,t)
         link["live"]=bool(t and t["status"]=="live")
-        # Names only: the values of these keys stay on the Targets page until the user allows one.
-        link["secret_keys"]=_secret_names(t["values"],allowed) if t else []
+        link["secret_keys"]=_secret_names(t["values"],allowed,names) if t else []
         out.append(link)
     return out
 def _link_payload(l):return {k:l[k] for k in ("uid","target_id","profile_id","name","snapshot","allowed_secret_keys","linked_at","updated_at") if k in l}
@@ -1268,7 +1322,7 @@ def _insert_targets(cur,rid,links,now):
         uid=_s(l.get("uid"))
         if not _UID_RX.match(uid) or uid in have:uid=_uid()
         have.add(uid)
-        allowed=_allowed_keys(l.get("allowed_secret_keys"))
+        allowed=_allowed_keys(l.get("allowed_secret_keys"),_snapshot_names(l.get("snapshot")))
         cur.execute("INSERT INTO ReportTargets(report_id,uid,target_id,profile_id,name,snapshot,allowed_secret_keys,position,linked_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(rid,uid,_s(l.get("target_id"),64),_s(l.get("profile_id"),64),name,_dump(_norm_snapshot(l.get("snapshot"),allowed)),_dump(allowed),pos,_s(l.get("linked_at"),40) or now,_s(l.get("updated_at"),40) or now))
         pos+=1
 def _delete_report_targets(cur,rid,links=True):
@@ -1317,10 +1371,11 @@ def target_value(links,uid,key):
     if key=="@status":return ENGAGEMENT_LABELS.get(_s(snap.get("engagement_status")),"Not started")
     vals=snap.get("values") if isinstance(snap.get("values"),dict) else {}
     allow={_s(k).lower() for k in l.get("allowed_secret_keys") or []}
+    names=_snapshot_names(snap)
     for k,v in vals.items():
-        if k==key or k.lower()==key.lower():return None if is_secret_key(k) and k.lower() not in allow else _s(v)
+        if k==key or k.lower()==key.lower():return None if is_protected_key(k,names) and k.lower() not in allow else _s(v)
     return None
-def resolve_target_values(markup,links,plain=False):
+def resolve_target_values(markup,links,plain=False,withheld=None):
     """Rewrite the text of every reference from the link snapshots (plain=True drops the wrapper). A reference that no longer resolves
     keeps its last text, unless its key is a protected one: then the text is withheld."""
     markup=markup or ""
@@ -1329,7 +1384,8 @@ def resolve_target_values(markup,links,plain=False):
     def one(m):
         key=html.unescape(m.group(3))
         v=target_value(by,m.group(2),key)
-        text=html.escape(v,quote=False) if v is not None else (html.escape(TV_WITHHELD) if is_secret_key(key) else m.group(4))
+        names=_snapshot_names((by.get(m.group(2)) or {}).get("snapshot"))+list((withheld or {}).get(m.group(2)) or ())
+        text=html.escape(v,quote=False) if v is not None else (html.escape(TV_WITHHELD) if is_protected_key(key,names) else m.group(4))
         return text if plain else m.group(1)+text+"</span>"
     return _TV_RX.sub(one,markup)
 def _tv_refresh(cur,rid,markup):
@@ -1338,19 +1394,19 @@ def _tv_refresh_finding(cur,rid,f):
     if not any("rpt-tv" in (f.get(k) or "") for k in _RICH_FIELDS):return
     links=links_by_uid(_load_targets(cur,rid))
     for k in _RICH_FIELDS:f[k]=resolve_target_values(f.get(k),links)
-def _tv_refresh_report(cur,rid):
+def _tv_refresh_report(cur,rid,withheld=None):
     """After the links changed: bring every stored reference of the report in line with them."""
     links=None
     for sid,content in cur.execute("SELECT id,content FROM ReportSections WHERE report_id=? AND content LIKE '%rpt-tv%'",(rid,)).fetchall():
         links=links_by_uid(_load_targets(cur,rid)) if links is None else links
-        new=resolve_target_values(content,links)
+        new=resolve_target_values(content,links,False,withheld)
         if new!=content:cur.execute("UPDATE ReportSections SET content=? WHERE id=?",(new,sid))
     for fid,data in cur.execute("SELECT id,data FROM ReportFindings WHERE report_id=? AND data LIKE '%rpt-tv%'",(rid,)).fetchall():
         links=links_by_uid(_load_targets(cur,rid)) if links is None else links
         d=_json_obj(data);hit=False
         for k in _RICH_FIELDS:
             if isinstance(d.get(k),str):
-                new=resolve_target_values(d[k],links)
+                new=resolve_target_values(d[k],links,False,withheld)
                 if new!=d[k]:d[k]=new;hit=True
         if hit:cur.execute("UPDATE ReportFindings SET data=? WHERE id=?",(_dump(d),fid))
 def targets_available(query=None):
@@ -1360,9 +1416,9 @@ def targets_available(query=None):
         if p["archived"] and not p["active"]:continue
         for t in live.targets(p["id"]):
             if t["archived"]:continue
-            vals=_public_values(t["values"])
+            vals=_public_values(t["values"],(),t["secret_names"])
             if q and q not in (t["name"]+" "+p["name"]+" "+" ".join(k+" "+v for k,v in vals.items())).lower():continue
-            out.append({"target_id":t["id"],"profile_id":p["id"],"profile_name":p["name"],"profile_active":p["active"],"name":t["name"],"live":p["active"] and t["status"]=="live","values":vals,"secret_keys":_secret_names(t["values"]),"engagement_status":t["engagement_status"]})
+            out.append({"target_id":t["id"],"profile_id":p["id"],"profile_name":p["name"],"profile_active":p["active"],"name":t["name"],"live":p["active"] and t["status"]=="live","values":vals,"secret_keys":_secret_names(t["values"],(),t["secret_names"]),"engagement_status":t["engagement_status"]})
     return out
 def targets_list(report_id):
     with _db() as con:
@@ -1400,11 +1456,11 @@ def target_unlink(report_id,uid):
     with _db() as con:
         cur=con.cursor()
         rid=_require_report(cur,report_id)
-        _link_row(cur,rid,uid)
+        gone=_link_row(cur,rid,uid)
         cur.execute("DELETE FROM ReportFindingTargets WHERE report_target_uid=? AND finding_id IN (SELECT id FROM ReportFindings WHERE report_id=?)",(_s(uid),rid))
         cur.execute("DELETE FROM ReportTargets WHERE report_id=? AND uid=?",(rid,_s(uid)))
         for i,r in enumerate(cur.execute("SELECT id FROM ReportTargets WHERE report_id=? ORDER BY position,id",(rid,)).fetchall()):cur.execute("UPDATE ReportTargets SET position=? WHERE id=?",(i,r[0]))
-        _tv_refresh_report(cur,rid)
+        _tv_refresh_report(cur,rid,{_s(uid):_snapshot_names(_json_obj(gone[4]))})
         _touch(cur,rid,now)
         return _load_targets(cur,rid)
 def target_update(report_id,uid=None):
@@ -1420,7 +1476,8 @@ def target_update(report_id,uid=None):
             if t is None:
                 if uid not in (None,""):raise ValueError("This target was removed from the Targets page; the report keeps its last snapshot.")
                 continue
-            cur.execute("UPDATE ReportTargets SET name=?,snapshot=?,updated_at=? WHERE report_id=? AND uid=?",(t["name"],_dump(_norm_snapshot(t,_allowed_keys(_json_list(r[5])))),now,rid,r[0]))
+            names=_snapshot_names(_json_obj(r[4]))+list(t.get("secret_names") or ())
+            cur.execute("UPDATE ReportTargets SET name=?,snapshot=?,updated_at=? WHERE report_id=? AND uid=?",(t["name"],_dump(_norm_snapshot(t,_allowed_keys(_json_list(r[5]),names),names)),now,rid,r[0]))
             n+=1
         if n:
             _tv_refresh_report(cur,rid)
@@ -1433,10 +1490,11 @@ def target_allow_secret(report_id,uid,key,allow=True):
         cur=con.cursor()
         rid=_require_report(cur,report_id)
         r=_link_row(cur,rid,uid)
-        allowed=_allowed_keys(_json_list(r[5]));snap=_norm_snapshot(_json_obj(r[4]),allowed)
+        t=live.get(r[2] or "",r[1] or "")
+        names=_snapshot_names(_json_obj(r[4]))+list((t or {}).get("secret_names") or ())
+        allowed=_allowed_keys(_json_list(r[5]),names);snap=_norm_snapshot(_json_obj(r[4]),allowed,names)
         if _bool(allow,True):
-            if not is_secret_key(key) or not _TV_KEY_RX.fullmatch(key):raise ValueError("That value is not a protected one; it is already available.")
-            t=live.get(r[2] or "",r[1] or "")
+            if not is_protected_key(key,names) or not _TV_KEY_RX.fullmatch(key):raise ValueError("That value is not a protected one; it is already available.")
             if t is None:raise ValueError("This target was removed from the Targets page; its protected values are no longer available.")
             name=next((k for k in t["values"] if k.lower()==key.lower() and _s(t["values"][k])),"")
             if not name:raise ValueError("The target has no value for that key.")
@@ -1446,7 +1504,7 @@ def target_allow_secret(report_id,uid,key,allow=True):
             allowed=[k for k in allowed if k.lower()!=key.lower()]
             snap["values"]={k:v for k,v in snap["values"].items() if k.lower()!=key.lower()}
         cur.execute("UPDATE ReportTargets SET snapshot=?,allowed_secret_keys=?,updated_at=? WHERE report_id=? AND uid=?",(_dump(snap),_dump(allowed),now,rid,r[0]))
-        _tv_refresh_report(cur,rid)
+        _tv_refresh_report(cur,rid,{r[0]:names})
         _touch(cur,rid,now)
         return _load_targets(cur,rid,live)
 def targets_reorder(report_id,uids):
@@ -1660,6 +1718,44 @@ def duplicate_report(report_id):
         _insert_targets(cur,rid,src["targets"],now)
         _insert_findings(cur,rid,src["findings"],now)
         return _load_report(cur,rid)
+RETEST_SKIP=("fixed","accepted")
+def start_retest(report_id,options=None):
+    opts=options if isinstance(options,dict) else {}
+    include_all=_bool(opts.get("include_closed"),False)
+    now=_now();today=datetime.now().strftime("%Y-%m-%d")
+    with _db() as con:
+        cur=con.cursor()
+        src=_load_report(cur,_require_report(cur,report_id))
+        prefix=_s((src.get("options") or {}).get("finding_id_prefix"),10) or "F-"
+        picked=[]
+        for i,f in enumerate(src["findings"]):
+            if not include_all and f["status"] in RETEST_SKIP:continue
+            number=f["original_number"] or f"{prefix}{i+1:02d}"
+            copy={k:v for k,v in _finding_payload(f).items() if k not in ("uid","created_at","updated_at","epss","position")}
+            copy.update({"status":"retest","original_status":f["original_status"] or f["status"],"original_number":number if _NUMBER_RX.match(number) else "","retest_of":f["uid"],"retest_status":"","retest_date":"","retest_notes":"","retest_evidence":[]})
+            picked.append(copy)
+        if not picked:raise ValueError("Every finding of this report is fixed or accepted; there is nothing to retest.")
+        tpl=template_get("retest")
+        meta={k:v for k,v in src["meta"].items() if k!="schedule_fired"}
+        meta.update({"report_type":"Remediation Retest","report_date":today,"version":"1.0"})
+        options_copy=dict(src["options"]);options_copy["retest_of"]=src["uid"]
+        title=_s(opts.get("title"),TITLE_MAX) or (src["title"][:TITLE_MAX-9]+" - Retest")
+        cur.execute("INSERT INTO Reports(uid,title,status,template_id,profile_id,meta,branding,options,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(_uid(),title,"draft","retest",src["profile_id"],_dump(meta),_dump(src["branding"]),_dump(options_copy),now,now))
+        rid=int(cur.lastrowid)
+        _insert_sections(cur,rid,[dict(s) for s in tpl.get("sections") or []],now)
+        _insert_targets(cur,rid,src["targets"],now)
+        _insert_findings(cur,rid,picked,now)
+        rep=_load_report(cur,rid)
+    summary=report_project_summary(src["uid"])
+    if summary:
+        try:_link_new_report(_project_store().get(summary["id"]),rep)
+        except Exception:pass
+    return rep
+def retest_summary(findings):
+    out={k:0 for k in ("",)+RETEST_RESULTS}
+    for f in findings or []:
+        if isinstance(f,dict):out[f.get("retest_status") if f.get("retest_status") in RETEST_RESULTS else ""]+=1
+    return {"counts":out,"labels":dict(RETEST_LABELS),"total":sum(out.values())}
 def _report_snapshot(rep):
     return {"v":1,"title":rep["title"],"status":rep["status"],"template_id":rep["template_id"],"profile_id":rep["profile_id"],"meta":rep["meta"],"branding":rep["branding"],"options":rep["options"],
         "sections":[{k:v for k,v in s.items() if k!="id"} for s in rep["sections"]],"findings":[_finding_payload(f) for f in rep["findings"]],"targets":[_link_payload(l) for l in rep.get("targets") or []]}
@@ -1758,8 +1854,8 @@ def version_delete(version_id):
     return True
 _COMPARE_META_LABELS={"title":"Title","status":"Status","client":"Client","client_contact":"Client contact","engagement":"Engagement","project_code":"Project code","report_type":"Report type","start_date":"Start date","end_date":"End date","report_date":"Report date","testers":"Testers","scope_in":"In scope","scope_out":"Out of scope","rules_of_engagement":"Rules of engagement","methodology":"Methodology","classification":"Classification","version":"Version","authors":"Authors","reviewers":"Reviewers","distribution":"Distribution","authorization_reference":"Authorization reference","emergency_contact":"Emergency contact","approved_scope":"Approved scope"}
 _COMPARE_FINDING_FIELDS=(("title","Title","text"),("severity","Severity","value"),("status","Status","value"),("cvss_vector","CVSS vector","value"),("cvss_score","CVSS score","value"),("cwe","CWE","value"),("owasp","OWASP","value"),("likelihood","Likelihood","value"),
-    ("description","Description","rich"),("impact","Impact","rich"),("steps","Steps to reproduce","rich"),("remediation","Remediation","rich"),("retest_notes","Retest notes","text"),("references","References","list"),("tags","Tags","list"),("affected","Affected assets","list"),
-    ("cves","CVEs","list"),("attack","ATT&CK techniques","list"),("targets","Linked targets","list"),("evidence","Evidence","list"))
+    ("description","Description","rich"),("impact","Impact","rich"),("steps","Steps to reproduce","rich"),("remediation","Remediation","rich"),("retest_notes","Retest notes","text"),("retest_status","Retest result","value"),("retest_date","Retest date","value"),("original_status","Original status","value"),("references","References","list"),("tags","Tags","list"),("affected","Affected assets","list"),
+    ("cves","CVEs","list"),("attack","ATT&CK techniques","list"),("targets","Linked targets","list"),("evidence","Evidence","list"),("retest_evidence","Retest evidence","list"))
 def word_diff(before,after):
     old_words=_s(before).split();new_words=_s(after).split()
     segments=[]
@@ -1790,7 +1886,7 @@ def _compare_value(field,kind,item,target_names):
         if field=="affected" and isinstance(x,dict):rows.append(" ".join(p for p in (_s(x.get("name")),_s(x.get("value"))) if p))
         elif field in ("cves","attack") and isinstance(x,dict):rows.append(" ".join(p for p in (_s(x.get("id")),_s(x.get("name"))) if p))
         elif field=="targets" and isinstance(x,dict):rows.append(target_names.get(_s(x.get("uid"))) or _s(x.get("uid")))
-        elif field=="evidence" and isinstance(x,dict):rows.append(_s(x.get("caption")) or _s(x.get("evidence_uid")) or _s(x.get("asset_uid")))
+        elif field in ("evidence","retest_evidence") and isinstance(x,dict):rows.append(_s(x.get("caption")) or _s(x.get("evidence_uid")) or _s(x.get("asset_uid")))
         else:rows.append(_compare_text(x))
     return "\n".join(r for r in rows if r)
 def _compare_match(left,right):

@@ -129,6 +129,8 @@ _DOC_CONTROL=_p("This section records the version history, authors, reviewers an
 _APP_TOOLS=_p("The following tools were used during the engagement. Tools were kept up to date and results were verified manually.")+_table(("Tool","Purpose"),(("[Tool name and version]","[What it was used for]"),))
 _APP_COMMANDS=_p("The commands below were run during the engagement and are provided for transparency and to help reproduce the results. Sensitive values have been redacted.")
 _APP_EVIDENCE=_p("This appendix contains the evidence collected during the engagement that is referenced by the findings in this report.")
+RETEST_RESULTS_TEXT=_p("The table below compares the status of every retested finding in the original assessment with the result of this retest. Finding IDs are the ones used in the original report, so each row can be traced back to it.")
+RETEST_EVIDENCE_TEXT=_p("This appendix lists the evidence collected during the original assessment and the retest. Each item carries the SHA-256 value recorded when it was captured, so its integrity can be checked against the stored copy.")
 _APP_TIMELINE=_p("The timeline below records the main testing activities in chronological order. All times are in UTC unless stated otherwise.")
 def _s(kind,title,content="",hidden=False):return {"kind":kind,"title":title,"content":content,"hidden":bool(hidden)}
 def _standard(exec_kind,exec_goal,methodology,extra_rules=(),extra=(),timeline_hidden=True):
@@ -190,6 +192,19 @@ BUILTIN=[
     _s("findings","Detailed Findings",_p("Each finding below includes the original description and the result of the retest. Evidence gathered during the retest is included with each finding.")),
     _s("conclusion","Conclusion",_p("[Summarise the remediation progress and the remaining risk.]")+"<h4>Limitations and disclaimer</h4>"+DISCLAIMER),
     _s("document_control","Document Control",_DOC_CONTROL),
+ ]},
+{"id":"retest","name":"Retest Report","description":"Retest of an earlier report: original and retest status side by side, retest dates, notes and evidence for every finding.",
+ "meta":{"report_type":"Remediation Retest","methodology":"Targeted retest of previously reported findings"},"options":{},
+ "sections":[
+    _s("executive_summary","Summary",_p("{{company}} was engaged by {{client}} to retest the findings reported in the original assessment ({{engagement}}). The retest took place between {{start_date}} and {{end_date}}.","[State how many findings were retested and how many are now fixed, partially fixed, not fixed or could not be tested. Highlight any critical or high-severity finding that remains open.]")),
+    _s("scope","Scope",_p("The retest was limited to the findings from the original report and the assets affected by them, as listed below. No new testing was performed outside those findings.")),
+    _s("methodology","Approach",METHODOLOGY["retest"]),
+    _s("findings_summary","Findings Summary",_p("The table below shows the current status of every retested finding by severity.")+"<h4>Severity ratings</h4>"+SEVERITY_TEXT),
+    _s("retest_results","Retest Results",RETEST_RESULTS_TEXT),
+    _s("findings","Detailed Findings",_p("Each finding below includes the original description, the original status and the result of the retest, with the date, the notes and the evidence gathered during the retest.")),
+    _s("conclusion","Conclusion",_p("[Summarise the remediation progress and the remaining risk.]")+"<h4>Limitations and disclaimer</h4>"+DISCLAIMER),
+    _s("document_control","Document Control",_DOC_CONTROL),
+    _s("appendix_evidence","Appendix A - Evidence",RETEST_EVIDENCE_TEXT),
  ]},
 {"id":"blank","name":"Blank Report","description":"An empty report with no sections. Add the sections you need.",
  "meta":{"report_type":"","methodology":""},"options":{},"sections":[]},

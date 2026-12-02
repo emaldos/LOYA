@@ -668,7 +668,7 @@ host.appendChild(root)
 function report(){return typeof ctx.getReport==="function"?(ctx.getReport()||{}):{}}
 function byId(id){return st.findings.find((f)=>f.id===id)||null}
 function indexOf(id){return st.findings.findIndex((f)=>f.id===id)}
-function number(id){return RC.findingNumber(prefixOf(ctx),Math.max(0,indexOf(id)))}
+function number(id){return RC.findingRef?RC.findingRef(byId(id),prefixOf(ctx),Math.max(0,indexOf(id))):RC.findingNumber(prefixOf(ctx),Math.max(0,indexOf(id)))}
 function notify(){
 if(typeof ctx.onChanged!=="function")return
 try{ctx.onChanged(st.findings.slice())}catch(e){console.error(e)}
@@ -1333,6 +1333,94 @@ return
 }
 buildEditor(byId(id))
 }
+function mountRetest(host,f,id){
+const grid=el("div","rpt-retest-grid")
+const resultLabel=el("label","rpt-field")
+resultLabel.appendChild(el("span","rpt-field-label","Retest result"))
+const result=el("select","rpt-input rpt-select")
+RC.RETEST_RESULTS.forEach((r)=>{const op=el("option",null,r.label);op.value=r.id;result.appendChild(op)})
+result.value=f.retest_status||""
+resultLabel.appendChild(result)
+const dateLabel=el("label","rpt-field")
+dateLabel.appendChild(el("span","rpt-field-label","Retest date"))
+const date=el("input","rpt-input rpt-retest-date")
+date.type="date"
+date.value=f.retest_date||""
+dateLabel.appendChild(date)
+grid.appendChild(resultLabel)
+grid.appendChild(dateLabel)
+host.appendChild(grid)
+const original=el("div","rpt-retest-original")
+function paintOriginal(){
+const cur=byId(id)||f
+original.textContent=cur.original_status||cur.retest_status?"Original status: "+RC.statusLabel(cur.original_status||cur.status)+(cur.retest_of?" (from the original report)":""):"The original status is kept here once a retest result is recorded."
+}
+paintOriginal()
+host.appendChild(original)
+result.addEventListener("change",()=>{
+const cur=byId(id)||f
+const next={retest_status:result.value}
+if(result.value&&!cur.original_status)next.original_status=cur.status||"open"
+if(result.value&&!date.value){date.value=new Date().toISOString().slice(0,10);next.retest_date=date.value}
+const status=RC.retestStatusOf(result.value)
+if(status)next.status=status
+patch(id,next)
+if(status&&ed.els.status)ed.els.status.value=status
+setTimeout(paintOriginal,0)
+})
+date.addEventListener("change",()=>patch(id,{retest_date:date.value}))
+ed.els.retest=el("textarea","rpt-input rpt-textarea")
+ed.els.retest.rows=4
+ed.els.retest.placeholder="What was retested, how, and what was seen."
+ed.els.retest.value=f.retest_notes||""
+ed.els.retest.addEventListener("input",()=>patch(id,{retest_notes:ed.els.retest.value}))
+host.appendChild(el("span","rpt-field-label","Retest notes"))
+host.appendChild(ed.els.retest)
+host.appendChild(el("span","rpt-field-label","Retest evidence"))
+const list=el("div","rpt-ev-list rpt-retest-ev")
+host.appendChild(list)
+function render(){
+list.innerHTML=""
+const items=arr((byId(id)||f).retest_evidence)
+items.forEach((it,i)=>{
+const row=el("div","rpt-ev-row")
+const info=el("div","rpt-ev-info")
+const name=el("div","rpt-ev-name",it.caption||"Evidence")
+info.appendChild(name)
+const hash=el("div","rpt-ev-hash")
+info.appendChild(hash)
+if(it.evidence_uid)evidenceTitle(it.evidence_uid).then((meta)=>{if(meta){if(!it.caption)name.textContent=meta.title;hash.textContent=meta.hash?"SHA-256 "+meta.hash:""}})
+const x=iconBtn("close","Remove from the retest evidence","rpt-icon-small")
+x.addEventListener("click",()=>{
+const next=clone(items)
+next.splice(i,1)
+patch(id,{retest_evidence:next})
+render()
+})
+row.appendChild(info)
+row.appendChild(x)
+list.appendChild(row)
+})
+if(!items.length)list.appendChild(el("div","rpt-empty rpt-empty-small","No retest evidence. Attach what the retest showed: it is printed under the retest result."))
+}
+render()
+const pick=textBtn("Attach retest evidence\u2026","rpt-btn-small","Attach captured output, recordings or screenshots from the retest","command-line")
+pick.classList.toggle("hidden",!(window.ReportEvidence&&typeof window.ReportEvidence.pick==="function"))
+pick.addEventListener("click",()=>{
+Promise.resolve(window.ReportEvidence.pick({multiple:true})).then((chosen)=>{
+if(ed.id!==id||!chosen||!chosen.length)return
+const items=arr((byId(id)||f).retest_evidence)
+const have=new Set(items.map((e)=>e.evidence_uid).filter(Boolean))
+const add=chosen.filter((ev)=>ev&&ev.uid&&!have.has(ev.uid)).map((ev)=>({evidence_uid:ev.uid,asset_uid:"",caption:ev.title||RC.evidenceCaption(ev)}))
+if(!add.length)return
+patch(id,{retest_evidence:items.concat(add)})
+render()
+}).catch(oops("Evidence could not be attached."))
+})
+const row=el("div","rpt-inline-row")
+row.appendChild(pick)
+host.appendChild(row)
+}
 function section(title,cls){
 const s=el("section","rpt-sec"+(cls?" "+cls:""))
 const head=el("div","rpt-sec-head")
@@ -1460,7 +1548,7 @@ setTimeout(()=>search.focus(),30)
 }
 const evTitleCache={}
 function evidenceTitle(uid){
-if(!evTitleCache[uid])evTitleCache[uid]=bridgeCall("evidence.get",[uid]).then((ev)=>ev?{title:RC.evidenceCaption(ev),kind:ev.kind||"",asset:(ev.meta&&ev.meta.asset_uid)||""}:null).catch(()=>{delete evTitleCache[uid];return null})
+if(!evTitleCache[uid])evTitleCache[uid]=bridgeCall("evidence.get",[uid]).then((ev)=>ev?{title:RC.evidenceCaption(ev),kind:ev.kind||"",asset:(ev.meta&&ev.meta.asset_uid)||"",hash:RC.evidenceHash?RC.evidenceHash(ev):"",integrity:ev.integrity&&ev.integrity.state||""}:null).catch(()=>{delete evTitleCache[uid];return null})
 return evTitleCache[uid]
 }
 function attackLabel(t){return t.id+(t.name?" "+(t.parent&&t.name.indexOf(t.parent)!==0?t.parent+": ":"")+t.name:"")}
@@ -1873,6 +1961,7 @@ thumb.innerHTML='<i class="icon icon-command-line"></i>'
 evidenceTitle(it.evidence_uid).then((info2)=>{
 if(!info2){name.textContent="Evidence "+it.evidence_uid;return}
 name.textContent=info2.title
+if(info2.hash){const hash=el("div","rpt-ev-hash"+(info2.integrity==="changed"?" changed":""),"SHA-256 "+info2.hash);hash.title=RC.integrityLabel(info2.integrity);info.appendChild(hash)}
 if(info2.kind==="image"&&info2.asset){thumb.innerHTML='<i class="icon icon-image"></i>';showImg(info2.asset)}
 })
 }
@@ -1940,14 +2029,8 @@ tagInput.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===","){e.pre
 tagInput.addEventListener("blur",addTags)
 scroll.appendChild(ts)
 
-// Retest notes (only relevant once the finding went back for a retest or was fixed)
-E.retestSec=section("Retest notes")
-E.retest=el("textarea","rpt-input rpt-textarea")
-E.retest.rows=4
-E.retest.placeholder="What was retested, when, and the result."
-E.retest.value=f.retest_notes||""
-E.retest.addEventListener("input",()=>patch(id,{retest_notes:E.retest.value}))
-E.retestSec.appendChild(E.retest)
+E.retestSec=section("Retest")
+mountRetest(E.retestSec,f,id)
 scroll.appendChild(E.retestSec)
 
 E.meta=el("div","rpt-fe-meta")
@@ -1976,7 +2059,7 @@ E.cvssSummary.innerHTML=`<span class="rpt-cvss-pill" data-sev="${sev}">${sc.toFi
 E.useCvss.textContent="Use CVSS severity ("+RC.sevLabel(sev)+")"
 E.useCvss.classList.toggle("hidden",sev===f.severity)
 }
-E.retestSec.classList.toggle("hidden",!(f.status==="retest"||f.status==="fixed"))
+E.retestSec.classList.toggle("hidden",!(f.status==="retest"||f.status==="fixed"||f.retest_status||f.original_status||f.retest_of||arr(f.retest_evidence).length))
 const src=f.source&&f.source.kind?"Source: "+f.source.kind+(f.source.ref?" ("+f.source.ref+")":""):""
 E.meta.textContent=[src,f.created_at?"Created "+RC.fmtDate(f.created_at):"",f.updated_at?"Updated "+RC.fmtDate(f.updated_at):""].filter(Boolean).join(" \u00b7 ")
 }

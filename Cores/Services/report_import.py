@@ -142,18 +142,19 @@ def _rewrite(markup,amap,emap):
     if amap:markup=rx._ASSET_RX.sub(lambda m:"rptasset:"+amap.get(m.group(1),m.group(1)),markup)
     if emap:markup=rx._EVID_RX.sub(lambda m:'data-evidence="'+emap.get(m.group(1),m.group(1))+'"',markup)
     return markup
-_FINDING_KEYS=("title","severity","cvss_vector","cvss_score","status","cwe","owasp","references","affected","likelihood","tags","retest_notes","source","cves","targets")
+_FINDING_KEYS=("title","severity","cvss_vector","cvss_score","status","cwe","owasp","references","affected","likelihood","tags","retest_notes","source","cves","targets","retest_status","retest_date","original_status","original_number","retest_of")
 def _finding_payload(svc,f,amap,emap):
     out={k:f[k] for k in _FINDING_KEYS if k in f}
     out["title"]=_s(f.get("title"))[:300]
     for k in ("description","impact","steps","remediation"):out[k]=_san(svc,_rewrite(f.get(k),amap,emap))
-    ev=[]
-    for e in f.get("evidence") if isinstance(f.get("evidence"),list) else []:
-        if not isinstance(e,dict):continue
-        a,u=_s(e.get("asset_uid")),_s(e.get("evidence_uid"))
-        if a:ev.append({"asset_uid":amap.get(a,a),"evidence_uid":"","caption":_s(e.get("caption"))})
-        elif u:ev.append({"asset_uid":"","evidence_uid":emap.get(u,u),"caption":_s(e.get("caption"))})
-    out["evidence"]=ev
+    for key in ("evidence","retest_evidence"):
+        ev=[]
+        for e in f.get(key) if isinstance(f.get(key),list) else []:
+            if not isinstance(e,dict):continue
+            a,u=_s(e.get("asset_uid")),_s(e.get("evidence_uid"))
+            if a:ev.append({"asset_uid":amap.get(a,a),"evidence_uid":"","caption":_s(e.get("caption"))})
+            elif u:ev.append({"asset_uid":"","evidence_uid":emap.get(u,u),"caption":_s(e.get("caption"))})
+        out[key]=ev
     if _UID_RX.match(_s(f.get("uid"))):out["uid"]=_s(f.get("uid"))
     return out
 def _report_payload(svc,r,amap,emap,builtin_ids):

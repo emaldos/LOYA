@@ -146,7 +146,7 @@ class FindingTests(Base):
         self.rid=self.rep["id"]
     def test_add_shape_and_defaults(self):
         f=self.api.finding_add(self.rid,{})
-        self.assertEqual({"id","uid","report_id","position","title","severity","cvss_vector","cvss_score","status","cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack","epss","targets","created_at","updated_at"},set(f))
+        self.assertEqual({"id","uid","report_id","position","title","severity","cvss_vector","cvss_score","status","cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack","epss","targets","created_at","updated_at","retest_status","retest_date","retest_evidence","original_status","original_number","retest_of"},set(f))
         self.assertEqual(("Untitled finding","info","",None,"open",0),(f["title"],f["severity"],f["cvss_vector"],f["cvss_score"],f["status"],f["position"]))
         self.assertEqual({"kind":"","ref":""},f["source"])
         self.assertEqual(1,self.api.finding_add(self.rid,{"title":"b"})["position"])
@@ -289,8 +289,8 @@ class VersionTests(Base):
 class TemplateTests(Base):
     def test_all_builtins_seed_sections(self):
         listed=self.api.templates()
-        self.assertEqual(["web_app","internal_network","external_network","cloud","mobile","red_team","retest_short","blank"],[t["id"] for t in listed])
-        needles={"web_app":"OWASP Web Security Testing Guide","internal_network":"NIST SP 800-115","external_network":"Penetration Testing Execution Standard","cloud":"CIS Benchmark","mobile":"MASVS","red_team":"MITRE ATT&amp;CK","retest_short":"retest"}
+        self.assertEqual(["web_app","internal_network","external_network","cloud","mobile","red_team","retest_short","retest","blank"],[t["id"] for t in listed])
+        needles={"web_app":"OWASP Web Security Testing Guide","internal_network":"NIST SP 800-115","external_network":"Penetration Testing Execution Standard","cloud":"CIS Benchmark","mobile":"MASVS","red_team":"MITRE ATT&amp;CK","retest_short":"retest","retest":"original status"}
         for t in listed:
             self.assertEqual({"id","name","description","builtin","sections"},set(t));self.assertTrue(t["builtin"]);self.assertTrue(t["name"]);self.assertTrue(t["description"])
             full=self.api.template_get(t["id"])
@@ -306,7 +306,7 @@ class TemplateTests(Base):
                 self.assertEqual([],rep["sections"]);continue
             kinds=[s["kind"] for s in rep["sections"]]
             for k in ("executive_summary","scope","methodology","findings_summary","findings","conclusion","document_control"):self.assertIn(k,kinds,t["id"])
-            if t["id"]!="retest_short":
+            if t["id"] not in ("retest_short","retest"):
                 for k in ("remediation_roadmap","appendix_tools","appendix_commands","appendix_evidence","appendix_timeline"):self.assertIn(k,kinds,t["id"])
                 self.assertGreater(len([s for s in rep["sections"] if s["kind"]=="methodology"][0]["content"]),800)
             body="".join(s["content"] for s in rep["sections"])
