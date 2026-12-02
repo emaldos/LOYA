@@ -57,10 +57,11 @@ def _view(row,names=None):
 def _link_counts(cur):
     counts={}
     for project_id,kind,count in cur.execute("SELECT project_id,kind,COUNT(*) FROM ProjectLinks GROUP BY project_id,kind").fetchall():counts.setdefault(int(project_id),{})[kind]=int(count)
+    for project_id,ref in cur.execute("SELECT project_id,ref FROM ProjectLinks WHERE kind='target' ORDER BY position").fetchall():counts.setdefault(int(project_id),{}).setdefault("_target_ids",[]).append(str(ref))
     return counts
 def _summary(row,counts,names):
     own=counts.get(int(row["id"]),{})
-    return {"id":int(row["id"]),"uid":row["uid"],"name":row["name"],"client":row["client"] or "","code":row["code"] or "","status":row["status"] if row["status"] in _model.STATUSES else "active","color":row["color"] if row["color"] in _model.COLORS else "blue","workspace_id":row["workspace_id"],"workspace_name":names.get(row["workspace_id"],""),"start_date":row["start_date"] or "","end_date":row["end_date"] or "","archived":bool(_text(row["archived_at"])),"updated_at":row["updated_at"] or "","counts":{"targets":own.get("target",0),"reports":own.get("report",0),"notes":own.get("note",0)}}
+    return {"id":int(row["id"]),"uid":row["uid"],"name":row["name"],"client":row["client"] or "","code":row["code"] or "","status":row["status"] if row["status"] in _model.STATUSES else "active","color":row["color"] if row["color"] in _model.COLORS else "blue","workspace_id":row["workspace_id"],"workspace_name":names.get(row["workspace_id"],""),"start_date":row["start_date"] or "","end_date":row["end_date"] or "","archived":bool(_text(row["archived_at"])),"updated_at":row["updated_at"] or "","counts":{"targets":own.get("target",0),"reports":own.get("report",0),"notes":own.get("note",0)},"target_ids":list(own.get("_target_ids",[]))}
 def _event(cur,project_id,kind,title,detail="",ref_kind="",ref="",source="system",ts=""):
     clean=_model.normalize_event(kind,title,detail,ref_kind,ref,source)
     stamp=_event_ts(ts)

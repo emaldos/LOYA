@@ -51,7 +51,8 @@
 .pj-list{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:6px;box-sizing:border-box;border:1px solid var(--glass-border);border-radius:var(--radius);background:var(--glass-bg)}
 .pj-list-row{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:48px;box-sizing:border-box;padding:7px 10px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
 .pj-list-row:hover{background:var(--accent-a-soft)}
-.pj-list-row.is-on{border-color:var(--pj-color,var(--accent-a));background:var(--accent-a-soft);box-shadow:inset 3px 0 0 var(--pj-color,var(--accent-a))}
+.pj-list-row.is-on{border-color:var(--accent-a);background:var(--accent-a-soft)}
+.pj-list-row.is-live{border-color:var(--pal-success);box-shadow:0 0 10px -3px var(--pal-success),inset 0 0 8px -4px var(--pal-success)}
 .pj-list-row.is-other{cursor:default;opacity:0.6}
 .pj-list-row.is-other:hover{background:transparent}
 .pj-list-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}

@@ -27,8 +27,9 @@ projectsState.workspaceName=active?String(active.name||active.id):""
 }).catch(()=>{})
 }
 function projectsRefresh(){
-const run=Promise.all([projectsLoadWorkspaces(),projectsCall("list",[projectsState.showArchived,true])]).then((results)=>{
+const run=Promise.all([projectsLoadWorkspaces(),projectsCall("list",[projectsState.showArchived,true]),bridgeCall("search.live_target").catch(()=>null)]).then((results)=>{
 projectsState.list=Array.isArray(results[1])?results[1]:[]
+projectsState.liveTargetId=results[2]&&results[2].target_id?String(results[2].target_id):""
 projectsState.loading=false
 projectsState.error=""
 projectsRenderHead()
@@ -57,7 +58,8 @@ document.querySelectorAll("#projectsStatusFilter [data-status]").forEach((button
 }
 function projectsListRowHtml(project,selected){
 const archived=project.archived?'<span class="pj-chip pj-state-archived">Archived</span>':""
-return '<button type="button" class="pj-list-row '+projectsColorClass(project.color)+(selected?" is-on":"")+'" data-project-id="'+projectsEscape(project.id)+'" aria-current="'+(selected?"true":"false")+'"><span class="pj-dot" aria-hidden="true"></span><span class="pj-list-text"><span class="pj-list-name">'+projectsEscape(project.name)+'</span><span class="pj-list-sub">'+projectsEscape(projectsListLine(project))+'</span></span><span class="pj-list-status pj-status-'+projectsEscape(project.status)+'">'+projectsEscape(projectsStatusLabel(project.status))+'</span>'+archived+'</button>'
+const live=!!projectsState.liveTargetId&&String(project.workspace_id||"")===String(projectsState.activeWorkspaceId||project.workspace_id||"")&&(project.target_ids||[]).map(String).indexOf(projectsState.liveTargetId)>=0
+return '<button type="button" class="pj-list-row '+projectsColorClass(project.color)+(selected?" is-on":"")+(live?" is-live":"")+'" data-project-id="'+projectsEscape(project.id)+'" aria-current="'+(selected?"true":"false")+'"><span class="pj-dot" aria-hidden="true"></span><span class="pj-list-text"><span class="pj-list-name">'+projectsEscape(project.name)+'</span><span class="pj-list-sub">'+projectsEscape(projectsListLine(project))+'</span></span><span class="pj-list-status pj-status-'+projectsEscape(project.status)+'">'+projectsEscape(projectsStatusLabel(project.status))+'</span>'+archived+'</button>'
 }
 function projectsOtherRowHtml(project,workspaceName){
 const tip="In workspace "+workspaceName+". Switch workspace on the Targets page to open it."
@@ -331,6 +333,7 @@ const detail=event.detail||{}
 if(detail.page!=="projects"||detail.first||!projectsState.ready)return
 projectsRefresh()
 })
+document.addEventListener("loya:live-target-changed",()=>{if(projectsState.ready)bridgeCall("search.live_target").then((live)=>{projectsState.liveTargetId=live&&live.target_id?String(live.target_id):"";projectsRenderList()}).catch(()=>{})})
 document.addEventListener("loya:ai-data-changed",(event)=>{if(event.detail&&event.detail.kind==="projects"&&projectsState.ready&&projectsPageVisible())projectsRefresh()})
 document.addEventListener("loya:projects-changed",(event)=>{
 const detail=event.detail||{}
