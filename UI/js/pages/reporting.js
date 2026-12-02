@@ -1150,6 +1150,7 @@ return `<button type="button" class="rpg-tpl${selected?" active":""}" data-id="$
 function rpgCreateReport(payload){
 return bridgeCall("reports.create",[payload]).then((rep)=>{
 rpgLoadList()
+if(payload&&payload.project_id)document.dispatchEvent(new CustomEvent("loya:projects-changed",{detail:{source:"reporting",action:"report_created",projectId:payload.project_id}}))
 return rpgShowReport(rep).then(()=>rep)
 })
 }
