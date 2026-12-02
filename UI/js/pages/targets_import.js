@@ -215,7 +215,7 @@ let depth=0
 drop.addEventListener("dragenter",(e)=>{e.preventDefault();depth++;drop.classList.add("drag-over")})
 drop.addEventListener("dragover",(e)=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect="copy"})
 drop.addEventListener("dragleave",()=>{depth=Math.max(0,depth-1);if(!depth)drop.classList.remove("drag-over")})
-drop.addEventListener("drop",(e)=>{e.preventDefault();depth=0;drop.classList.remove("drag-over");const files=e.dataTransfer&&e.dataTransfer.files;if(files&&files[0])tgtImpPreviewFile(pop,files[0])})
+drop.addEventListener("drop",(e)=>{e.preventDefault();depth=0;drop.classList.remove("drag-over");loyaDroppedFiles(e).then((files)=>{if(files[0])tgtImpPreviewFile(pop,files[0])}).catch((err)=>tgtImpError(pop,tgtErr(err,"Could not read the scan file.")))})
 }
 function tgtImpFormat(pop){const el=pop.querySelector("#tgtImpFormat");return el?el.value:"auto"}
 function tgtImpSyncFormat(pop){
@@ -324,6 +324,7 @@ tgtImpSetBusy(pop,false,count?`Import ${count} profile${count===1?"":"s"}`:"Noth
 const go=pop.querySelector("#tgtImpGo")
 if(go)go.disabled=!count
 }
+function tgtImpReloadOpenForm(targetId){if(typeof profilesFormIsOpen==="function"&&profilesFormIsOpen()&&pfEd.targetId===String(targetId))profilesOpenForm(targetId)}
 function tgtImpApply(pop){
 if(tgtImpState.busy||!tgtImpState.plan)return
 const intoProfile=tgtImpState.options.destination==="profile"
@@ -337,7 +338,7 @@ summary=summary||{}
 if(intoProfile){
 const targetId=choices.target_id
 showToast("Scan imported into "+(tgtImpProfileName(targetId)||"the profile")+": "+tgtImpIngestSummary(summary.counts||summary),undefined,{kind:"target",id:targetId,name:tgtImpProfileName(targetId)})
-return tgtKeysChanged("import").then(()=>{tgtSwitchTab("targets");profilesShowTarget(targetId)})
+return tgtKeysChanged("import").then(()=>{tgtSwitchTab("targets");profilesShowTarget(targetId);tgtImpReloadOpenForm(targetId)})
 }
 showToast(tgtImpToastText(summary),undefined,{kind:"target",name:(summary.targets||[])[0]||""})
 return tgtKeysChanged("import").then(()=>{
@@ -417,7 +418,7 @@ card.setBusy(true)
 bridgeCall("profiles.ingest_apply",[tgtImpListState.plan.plan_id,null]).then((summary)=>{
 card.close("action")
 showToast("List imported into "+(tgtImpProfileName(targetId)||"the profile")+": "+tgtImpIngestSummary((summary&&summary.counts)||summary),undefined,{kind:"target",id:targetId,name:tgtImpProfileName(targetId)})
-return tgtKeysChanged("import").then(()=>{tgtSwitchTab("profiles");profilesShowTarget(targetId)})
+return tgtKeysChanged("import").then(()=>{tgtSwitchTab("profiles");profilesShowTarget(targetId);tgtImpReloadOpenForm(targetId)})
 }).catch((err)=>{card.setBusy(false);tgtImpListError(tgtErr(err,"Import failed"))})
 }
 function tgtImpListMapping(){const out={};Object.keys(tgtImpListState.mapping).forEach((column)=>{if(tgtImpListState.mapping[column])out[column]=tgtImpListState.mapping[column]});return out}
@@ -509,7 +510,7 @@ drop.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.prevent
 input.addEventListener("change",()=>tgtImpListStageFile(input.files&&input.files[0]))
 drop.addEventListener("dragover",(e)=>{e.preventDefault();drop.classList.add("drag-over")})
 drop.addEventListener("dragleave",()=>drop.classList.remove("drag-over"))
-drop.addEventListener("drop",(e)=>{e.preventDefault();e.stopPropagation();drop.classList.remove("drag-over");const files=e.dataTransfer&&e.dataTransfer.files;tgtImpListStageFile(files&&files[0])})
+drop.addEventListener("drop",(e)=>{e.preventDefault();e.stopPropagation();drop.classList.remove("drag-over");loyaDroppedFiles(e).then((files)=>tgtImpListStageFile(files[0])).catch((err)=>tgtImpListError(tgtErr(err,"Could not read the file.")))})
 if(file)tgtImpListStageFile(file)
 return card
 }
@@ -523,7 +524,7 @@ if(lower.endsWith(".csv"))return tgtImpOpenList("",file)
 return tgtImpOpen(file)
 })
 }
-function tgtImpHasFiles(e){return !!(e.dataTransfer&&Array.prototype.indexOf.call(e.dataTransfer.types||[],"Files")>=0)}
+function tgtImpHasFiles(e){return loyaDropHasFiles(e)}
 function tgtImpBindPageDrop(page){
 if(!page||page.dataset.scanDrop)return
 page.dataset.scanDrop="1"
@@ -536,10 +537,11 @@ page.addEventListener("drop",(e)=>{
 depth=0;page.classList.remove("tgt-drop-active")
 if(!tgtImpHasFiles(e)||!active())return
 e.preventDefault()
-const files=e.dataTransfer.files
-if(!files||!files.length)return
+loyaDroppedFiles(e).then((files)=>{
+if(!files.length)return
 if(files.length>1)showToast("Importing the first file only. Drop one file at a time.","info")
 tgtImpRouteFile(files[0])
+}).catch((err)=>showToast(tgtErr(err,"Could not read the dropped file."),"error"))
 })
 }
 if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_PROFILE_ONLY}
