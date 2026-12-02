@@ -247,42 +247,47 @@ BACKUP_MAX_ENTRIES=200000
 BACKUP_MAX_FILE_BYTES=4*1024**3
 BACKUP_MAX_TOTAL_BYTES=16*1024**3
 BACKUP_MAX_RATIO=200
-def _safe_extract_backup(zip_path,dst):
+def _backup_extract_plan(zf,out):
     import stat as _stat
+    infos=zf.infolist()
+    if len(infos)>BACKUP_MAX_ENTRIES:raise ValueError("The backup has too many entries.")
+    plan=[];total=0;seen=set()
+    for info in infos:
+        parts=_helpers.safe_zip_member_parts(info.filename)
+        if not parts:continue
+        ftype=_stat.S_IFMT((info.external_attr>>16)&0xFFFF)
+        if ftype and ftype not in (_stat.S_IFREG,_stat.S_IFDIR):raise ValueError(f"The backup contains a link or special file: {info.filename[:120]}")
+        if info.flag_bits&0x1:raise ValueError("The backup contains encrypted entries.")
+        target=os.path.abspath(os.path.join(out,*parts))
+        if os.path.commonpath([target,out])!=out:raise ValueError("A backup entry escapes the restore folder.")
+        key="/".join(parts).lower()
+        if key in seen:raise ValueError(f"The backup lists the same path twice: {info.filename[:120]}")
+        seen.add(key)
+        if not info.is_dir():
+            if info.file_size>BACKUP_MAX_FILE_BYTES:raise ValueError(f"A backup entry is too large: {info.filename[:120]}")
+            if info.file_size>1024*1024 and info.compress_size>0 and info.file_size/info.compress_size>BACKUP_MAX_RATIO:raise ValueError(f"A backup entry has a suspicious compression ratio: {info.filename[:120]}")
+            total+=info.file_size
+            if total>BACKUP_MAX_TOTAL_BYTES:raise ValueError("The backup expands beyond the size limit.")
+        plan.append((info,target,"/".join(parts)))
+    return plan,total
+def _extract_member(zf,info,target):
+    os.makedirs(os.path.dirname(target),exist_ok=True)
+    written=0
+    with zf.open(info,"r") as src,open(target,"wb") as fh:
+        for chunk in iter(lambda:src.read(1024*1024),b""):
+            written+=len(chunk)
+            if written>info.file_size:raise ValueError(f"A backup entry is larger than declared: {info.filename[:120]}")
+            fh.write(chunk)
+def _safe_extract_backup(zip_path,dst):
     out=os.path.abspath(dst)
     with zipfile.ZipFile(zip_path,"r") as zf:
-        infos=zf.infolist()
-        if len(infos)>BACKUP_MAX_ENTRIES:raise ValueError("The backup has too many entries.")
-        plan=[];total=0;seen=set()
-        for info in infos:
-            parts=_helpers.safe_zip_member_parts(info.filename)
-            if not parts:continue
-            ftype=_stat.S_IFMT((info.external_attr>>16)&0xFFFF)
-            if ftype and ftype not in (_stat.S_IFREG,_stat.S_IFDIR):raise ValueError(f"The backup contains a link or special file: {info.filename[:120]}")
-            if info.flag_bits&0x1:raise ValueError("The backup contains encrypted entries.")
-            target=os.path.abspath(os.path.join(out,*parts))
-            if os.path.commonpath([target,out])!=out:raise ValueError("A backup entry escapes the restore folder.")
-            key="/".join(parts).lower()
-            if key in seen:raise ValueError(f"The backup lists the same path twice: {info.filename[:120]}")
-            seen.add(key)
-            if not info.is_dir():
-                if info.file_size>BACKUP_MAX_FILE_BYTES:raise ValueError(f"A backup entry is too large: {info.filename[:120]}")
-                if info.file_size>1024*1024 and info.compress_size>0 and info.file_size/info.compress_size>BACKUP_MAX_RATIO:raise ValueError(f"A backup entry has a suspicious compression ratio: {info.filename[:120]}")
-                total+=info.file_size
-                if total>BACKUP_MAX_TOTAL_BYTES:raise ValueError("The backup expands beyond the size limit.")
-            plan.append((info,target))
+        plan,total=_backup_extract_plan(zf,out)
         try:free=shutil.disk_usage(out).free
         except OSError:free=None
         if free is not None and total>free:raise ValueError("Not enough free disk space to restore this backup.")
-        for info,target in plan:
+        for info,target,_name in plan:
             if info.is_dir():os.makedirs(target,exist_ok=True);continue
-            os.makedirs(os.path.dirname(target),exist_ok=True)
-            written=0
-            with zf.open(info,"r") as src,open(target,"wb") as fh:
-                for chunk in iter(lambda:src.read(1024*1024),b""):
-                    written+=len(chunk)
-                    if written>info.file_size:raise ValueError(f"A backup entry is larger than declared: {info.filename[:120]}")
-                    fh.write(chunk)
+            _extract_member(zf,info,target)
 def _open_loyabak(path,tmp,pin=None,password=None,trusted=False):
     """Decrypt a .loyabak into tmp/backup.zip. Returns (zip_path, data_key of the DB inside or None).
     protect "password": the backup password opens it (wrong -> "Wrong password."); the container key is not the DB's key.
@@ -399,6 +404,187 @@ def _read_live_audit_rows(dbp):
         try:return _sec.read_audit_rows(con)
         finally:con.close()
     except Exception:return []
+RESTORE_JOURNAL_DIR=".loya_backup_restore"
+RESTORE_JOURNAL_NAME="journal.jsonl"
+RESTORE_DONE_NAME="done"
+class _RestoreJournal:
+    def __init__(self,data_dir):
+        self.data_dir=os.path.abspath(str(data_dir))
+        self.folder=os.path.join(self.data_dir,RESTORE_JOURNAL_DIR)
+        os.makedirs(self.folder,exist_ok=True)
+        if os.name!="nt":
+            try:os.chmod(self.folder,0o700)
+            except OSError:pass
+        self.path=os.path.join(self.folder,RESTORE_JOURNAL_NAME)
+        self.seen=set();self.count=0
+    def _record(self,entry):
+        with open(self.path,"a",encoding="utf-8") as journal:
+            journal.write(json.dumps(entry,ensure_ascii=False)+"\n")
+            journal.flush()
+            os.fsync(journal.fileno())
+    def make_dirs(self,folder):
+        missing=[];current=os.path.abspath(folder)
+        while not os.path.isdir(current) and _within_root(current,self.data_dir):
+            missing.append(current);current=os.path.dirname(current)
+        for path in reversed(missing):
+            self._record({"path":os.path.relpath(path,self.data_dir),"dir":True})
+            os.makedirs(path,exist_ok=True)
+    def protect(self,target):
+        target=os.path.abspath(target);key=os.path.normcase(target)
+        if key in self.seen:return
+        self.seen.add(key)
+        copy=None
+        if os.path.isfile(target):
+            self.count+=1;copy=f"{self.count}.bak"
+            shutil.copy2(target,os.path.join(self.folder,copy))
+        self._record({"path":os.path.relpath(target,self.data_dir),"copy":copy})
+    def finish(self):
+        with open(os.path.join(self.folder,RESTORE_DONE_NAME),"w",encoding="utf-8") as marker:marker.write(_utc_now())
+        shutil.rmtree(self.folder,ignore_errors=True)
+def _put_back(source,target):
+    try:os.replace(source,target)
+    except PermissionError:
+        shutil.copyfile(source,target)
+        os.remove(source)
+def _copy_into_place(source,target):
+    temporary_path=target+".restore.tmp"
+    shutil.copy2(source,temporary_path)
+    try:_put_back(temporary_path,target)
+    except Exception:
+        try:os.remove(temporary_path)
+        except OSError:pass
+        raise
+def _roll_back_restore(data_dir):
+    import re as _re
+    data_dir=os.path.abspath(str(data_dir))
+    folder=os.path.join(data_dir,RESTORE_JOURNAL_DIR)
+    if not os.path.isdir(folder):return None
+    if os.path.isfile(os.path.join(folder,RESTORE_DONE_NAME)):
+        shutil.rmtree(folder,ignore_errors=True)
+        return {"restored":0,"removed":0,"failed":0}
+    entries=[]
+    try:
+        with open(os.path.join(folder,RESTORE_JOURNAL_NAME),"r",encoding="utf-8") as journal:
+            for line in journal:
+                try:entry=json.loads(line)
+                except Exception:continue
+                if isinstance(entry,dict):entries.append(entry)
+    except OSError:pass
+    counts={"restored":0,"removed":0,"failed":0}
+    for entry in reversed(entries):
+        target=os.path.abspath(os.path.join(data_dir,str(entry.get("path") or "")))
+        if os.path.normcase(target)==os.path.normcase(data_dir) or not _within_root(target,data_dir) or _within_root(target,folder):continue
+        try:
+            if entry.get("dir"):
+                if os.path.isdir(target) and not os.listdir(target):os.rmdir(target)
+                continue
+            copy=entry.get("copy")
+            if copy and _re.fullmatch(r"\d+\.bak",str(copy)) and os.path.isfile(os.path.join(folder,copy)):
+                _put_back(os.path.join(folder,copy),target);counts["restored"]+=1
+            elif not copy and os.path.isfile(target):
+                os.remove(target);counts["removed"]+=1
+        except Exception:counts["failed"]+=1
+    if not counts["failed"]:shutil.rmtree(folder,ignore_errors=True)
+    return counts
+def recover_interrupted_restore(root_dir=None):
+    data_dir=_data_dir(root_dir)
+    counts=_roll_back_restore(data_dir)
+    if counts and (counts["restored"] or counts["removed"] or counts["failed"]):
+        _log_downgrade("[!]",f"An interrupted data restore was rolled back: {counts}",root_dir)
+        try:
+            from Cores.Services import security_service as _sec
+            _sec.log_audit_event("backup_restored",f"an interrupted restore was rolled back ({counts['restored']} file(s) put back, {counts['removed']} removed, {counts['failed']} failed)",not counts["failed"])
+        except Exception:pass
+    return counts
+def _settings_with_live_security(backup_path,live_path):
+    from Cores import settings_lock as _settings_lock
+    try:live=_settings_lock.load_json(live_path,{})
+    except _settings_lock.SettingsUnreadable:live=None
+    try:
+        with open(backup_path,"r",encoding="utf-8-sig") as handle:restored=json.load(handle)
+    except (OSError,ValueError):restored=None
+    if not isinstance(live,dict) or not isinstance(restored,dict):
+        _copy_into_place(backup_path,live_path)
+        return False
+    if isinstance(live.get("security"),dict):restored["security"]=live["security"]
+    else:restored.pop("security",None)
+    if not _settings_lock.write_json(live_path,restored):raise ValueError("settings.json could not be written.")
+    return True
+def _check_backup_database(path,dek):
+    from Cores import db_driver as _drv
+    kind=_drv.file_kind(path)
+    if kind not in ("plain","encrypted"):return "damaged","The database in the backup is empty."
+    if kind=="encrypted" and dek is None:return "not_opened",""
+    try:
+        con=_drv.connect(path,key=dek if kind=="encrypted" else None)
+        try:rows=con.execute("PRAGMA quick_check").fetchall()
+        finally:con.close()
+    except Exception:return "damaged","The database in the backup does not open."
+    if rows and str(rows[0][0]).lower()=="ok":return "ok",""
+    return "damaged","The database in the backup failed its integrity check."
+def verify_data_backup(path,pin=None,password=None,trusted=False):
+    from Cores import loyabak as _lb,crypto_store as _cs
+    name=os.path.basename(str(path or ""))
+    result={"ok":False,"name":name,"encrypted":False,"protect":"none","created_at":"","entries":0,"files":0,"bytes":0,"database":"missing","key_file":"missing","settings":"missing","problems":[],"notes":[]}
+    if not path or not os.path.isfile(path):
+        result["problems"].append("Backup not found.")
+        return result
+    tmp=tempfile.mkdtemp(prefix="loya_verify_")
+    dek=None
+    try:
+        try:os.chmod(tmp,0o700)
+        except OSError:pass
+        zip_path=str(path)
+        if _lb.is_loyabak(zip_path):
+            header=_lb.read_header(zip_path)
+            if str(header.get("kind") or "data")!="data":raise ValueError("This file is a work export, not a backup.")
+            result.update(encrypted=True,protect=str(header.get("protect") or "pin"),created_at=str(header.get("created_at","")))
+            zip_path,dek=_open_loyabak(zip_path,tmp,pin,password,trusted)
+        else:result["notes"].append(LEGACY_PLAIN_WARNING)
+        with zipfile.ZipFile(zip_path,"r") as archive:
+            damaged=archive.testzip()
+            if damaged:raise ValueError(f"A file in the backup is damaged: {damaged[:120]}")
+            plan,total=_backup_extract_plan(archive,os.path.abspath(os.path.join(tmp,"x")))
+            members={member.lower():(info,target) for info,target,member in plan if not info.is_dir()}
+            result.update(entries=len(plan),files=len(members),bytes=total)
+            if any(member.startswith("data/") for member in members):prefix="data/"
+            elif "loyabak-manifest.json" in members:prefix=""
+            else:raise ValueError("The backup has no Data/ folder.")
+            database=members.get(prefix+_DB_NAME.lower())
+            if database is not None:
+                _extract_member(archive,*database)
+                state,problem=_check_backup_database(database[1],dek)
+                result["database"]=state
+                if problem:result["problems"].append(problem)
+                if state=="not_opened":result["notes"].append("The database is encrypted with the PIN that was set when the backup was made, so it was not opened.")
+            else:result["notes"].append("The backup holds no database.")
+            key_file=members.get(prefix+"note_loya_v1.key")
+            if key_file is not None:
+                try:
+                    _cs.validate_keyfile(json.loads(archive.read(key_file[0]).decode("utf-8")))
+                    result["key_file"]="ok"
+                except Exception:
+                    result["key_file"]="damaged";result["problems"].append("The key file in the backup is damaged.")
+            settings=members.get(prefix+"settings.json")
+            if settings is not None:
+                try:
+                    if not isinstance(json.loads(archive.read(settings[0]).decode("utf-8-sig")),dict):raise ValueError()
+                    result["settings"]="ok"
+                except Exception:
+                    result["settings"]="damaged";result["problems"].append("settings.json in the backup is damaged.")
+    except Exception as error:
+        result["problems"].append(str(error) or type(error).__name__)
+    finally:
+        if dek is not None:
+            try:dek.wipe()
+            except Exception:pass
+        shutil.rmtree(tmp,ignore_errors=True)
+    result["ok"]=not result["problems"]
+    try:
+        from Cores.Services import security_service as _sec
+        _sec.log_audit_event("backup_verified",f"checked backup {name}: "+("no problems" if result["ok"] else f"{len(result['problems'])} problem(s)"),result["ok"])
+    except Exception:pass
+    return result
 def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=None,current_pin=None,password=None,trusted=False):
     """Restore Data/ from a backup. Never rolls back the security audit log (security_audit.jsonl and the AuditEvents table keep
     every live entry; the backup's copy only adds what is missing) and never silently brings back an old PIN: when the backup's
@@ -413,7 +599,13 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
     prev_lock=None
     dek=None
     src_name=os.path.basename(str(zip_path))
+    audit_secrets=[]
     try:
+        from Cores.Services import security_service as _sec
+        audit_secrets=_sec.known_audit_secrets()
+    except Exception:pass
+    try:
+        recover_interrupted_restore(root_dir)
         if progress:
             try:progress.setValue(10);progress._label.setText("Extracting ...")
             except Exception:pass
@@ -478,44 +670,61 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
         db_main=os.path.normcase(os.path.abspath(os.path.join(dst,"Note_LOYA_V1.db")))
         key_main=os.path.normcase(os.path.abspath(dst_key))
         audit_main=os.path.normcase(os.path.abspath(os.path.join(dst,"security_audit.jsonl")))
-        db_kept=False
-        for base,dirs,files in os.walk(src):
-            rel=os.path.relpath(base,src)
-            if rel==".":dirs[:]=[d for d in dirs if d not in _SKIP_BACKUP_TOP]
-            td=os.path.join(dst,rel) if rel!="." else dst
-            os.makedirs(td,exist_ok=True)
-            # The main DB first: copying it removes the live DB's sidecars, which must not take the backup's own with them.
-            for fn in (sorted(files,key=lambda n:(n!=_DB_NAME,n)) if rel=="." else files):
-                if rel=="." and fn=="loyabak-manifest.json":continue
-                dp=os.path.join(td,fn)
-                if mode=="merge" and os.path.exists(dp):
-                    if rel=="." and fn==_DB_NAME:db_kept=True
-                    continue
-                ndp=os.path.normcase(os.path.abspath(dp))
-                if ndp==key_main and (keep_key or new_kf is not None):continue
-                if ndp==audit_main and os.path.isfile(dp):
-                    # The audit log is append-only across restores: keep the live log, add only what the backup has and it lacks.
-                    from Cores.Services import security_service as _sec
-                    _sec.merge_audit_file(dp,os.path.join(base,fn))
-                    continue
-                if os.path.normcase(os.path.abspath(dp))==db_main:
-                    for sfx in ("-wal","-shm","-journal"):
-                        try:os.remove(dp+sfx)  # the live DB's sidecars must never be replayed onto the restored file
+        settings_main=os.path.normcase(os.path.abspath(os.path.join(dst,"settings.json")))
+        db_kept=False;db_replaced=False
+        journal=_RestoreJournal(dst)
+        try:
+            for base,dirs,files in os.walk(src):
+                rel=os.path.relpath(base,src)
+                if rel==".":dirs[:]=[d for d in dirs if d not in _SKIP_BACKUP_TOP and not d.startswith(".loya_backup_")]
+                td=os.path.join(dst,rel) if rel!="." else dst
+                journal.make_dirs(td)
+                for fn in (sorted(files,key=lambda n:(n!=_DB_NAME,n)) if rel=="." else files):
+                    if rel=="." and fn=="loyabak-manifest.json":continue
+                    dp=os.path.join(td,fn)
+                    if mode=="merge" and os.path.exists(dp):
+                        if rel=="." and fn==_DB_NAME:db_kept=True
+                        continue
+                    ndp=os.path.normcase(os.path.abspath(dp))
+                    if ndp==key_main and (keep_key or new_kf is not None):continue
+                    if ndp==audit_main:
+                        from Cores.Services import security_service as _sec
+                        journal.protect(dp)
+                        _sec.merge_audit_file(dp,os.path.join(base,fn),audit_secrets)
+                        continue
+                    if ndp==settings_main and os.path.isfile(dp):
+                        journal.protect(dp)
+                        _settings_with_live_security(os.path.join(base,fn),dp)
+                        continue
+                    if ndp==db_main:
+                        db_replaced=True
+                        for sfx in _DB_SIDECARS:
+                            if os.path.exists(dp+sfx):
+                                journal.protect(dp+sfx)
+                                os.remove(dp+sfx)
+                    journal.protect(dp)
+                    _copy_into_place(os.path.join(base,fn),dp)
+                    if os.name!="nt":
+                        try:os.chmod(dp,0o600)
                         except OSError:pass
-                shutil.copy2(os.path.join(base,fn),dp)
-                # copy2 carries the temp extract's umask mode (0664 on Linux): keep restored Data/ files owner-only, like the originals.
-                if os.name!="nt":
-                    try:os.chmod(dp,0o600)
-                    except OSError:pass
-        if new_kf is not None:_cs.save_keyfile(dst_key,new_kf)
+            if new_kf is not None:
+                journal.protect(dst_key)
+                _cs.save_keyfile(dst_key,new_kf)
+        except Exception as error:
+            counts=_roll_back_restore(dst)
+            if counts and counts["failed"]:raise ValueError(f"{error}. {counts['failed']} file(s) could not be put back; LOYA NG retries the rollback at the next start or restore.")
+            raise ValueError(f"{error}. Data/ was put back as it was before the restore.")
+        journal.finish()
         if live:
-            if audit_rows:
-                # Events written to the encrypted AuditEvents table since the backup survive the restored DB.
+            if db_replaced and os.path.isfile(os.path.join(dst,_DB_NAME)):
                 from Cores.Services import security_service as _sec
                 rkey=(dek if dek is not None else _cdb.session_key()) if bkind=="encrypted" else None
                 try:
-                    con=_drv.connect(os.path.join(dst,"Note_LOYA_V1.db"),key=rkey)
-                    try:_sec.merge_audit_rows(con,audit_rows);con.commit()
+                    con=_drv.connect(os.path.join(dst,_DB_NAME),key=rkey)
+                    try:
+                        if audit_rows:_sec.merge_audit_rows(con,audit_rows,audit_secrets)
+                        _sec.scrub_audit_rows(con,audit_secrets)
+                        con.commit()
                     finally:con.close()
                 except Exception as e:_log_downgrade("[!]",f"Audit events could not be merged into the restored DB: {e}",root_dir)
             if dek is not None and bkind=="encrypted" and mode=="replace":
@@ -525,6 +734,12 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
             _mark_chains_unreviewed()
             if not db_kept:_orphan_restored_jobs()
             _audit_restore(src_name,mode,True,"current PIN kept" if (keep_key or new_kf is not None) else ("backup's PIN restored" if bkind=="encrypted" and mode=="replace" else ""))
+            if not prev_lock:
+                _cdb.set_locked(False)
+                try:
+                    from Cores.Services import security_service as _sec
+                    _sec.scrub_audit_after_restore()
+                except Exception as e:_log_downgrade("[!]",f"Restored audit entries could not be scrubbed again: {e}",root_dir)
         if progress:
             try:progress.setValue(100);progress._label.setText("Done.")
             except Exception:pass

@@ -68,7 +68,88 @@ def _redact_detail(detail,secrets=None):
 # names targets and commands, so with encryption at rest on it is written to the AuditEvents table of the encrypted DB instead.
 AUDIT_PLAINTEXT_EVENTS=frozenset(("unlock","lock","pin_change","pin_reset","pin_kdf_upgraded","encryption_toggle","app_lock_toggle","keyfile_invalid",
     "storage_migrated","storage_migration_failed","storage_migration_rolled_back","storage_migration_finished","storage_migration_recover",
-    "audit_log_pruned","audit_expiry","mcp_paused","ext_agents_suspended","api_key_migrate","mcp_token_copied","ext_agent_key","cve_key","plain_export","backup_restored","audit_scrubbed"))
+    "audit_log_pruned","audit_expiry","mcp_paused","ext_agents_suspended","api_key_migrate","mcp_token_copied","ext_agent_key","cve_key","plain_export","backup_restored","audit_scrubbed","audit_chain_verified","backup_verified"))
+AUDIT_CHAIN_TABLE="CREATE TABLE IF NOT EXISTS AuditEventChain(event_id INTEGER PRIMARY KEY,prev TEXT NOT NULL,hash TEXT NOT NULL)"
+AUDIT_CHAIN_TAIL_BYTES=(64*1024,1024*1024)
+AUDIT_CHAIN_PROBLEM_LIMIT=200
+AUDIT_CHAIN_PROBLEM_TEXT={"edited":"This entry was changed after it was written.","broken":"An entry before this one was removed, added or moved.","unchained":"This entry has no chain link although the chain had already started.","unreadable":"This line is not a readable audit entry."}
+def _chain_body(entry,previous):
+    body={key:value for key,value in entry.items() if key not in ("prev","hash")}
+    body["prev"]=str(previous or "")
+    return body
+def _chain_digest(entry,previous):
+    return hashlib.sha256(json.dumps(_chain_body(entry,previous),ensure_ascii=False,sort_keys=True,separators=(",",":")).encode("utf-8")).hexdigest()
+def _chained_entry(entry,previous):
+    body=_chain_body(entry,previous)
+    body["hash"]=_chain_digest(body,previous)
+    return body
+def _is_chained(entry):return isinstance(entry,dict) and isinstance(entry.get("hash"),str) and bool(entry.get("hash"))
+def _parse_audit_line(line):
+    try:entry=json.loads(line)
+    except Exception:return None
+    return entry if isinstance(entry,dict) else None
+def _rechain_lines(lines):
+    parsed=[_parse_audit_line(line) for line in lines]
+    start=next((index for index,entry in enumerate(parsed) if _is_chained(entry)),None)
+    if start is None:return list(lines)
+    previous=str(parsed[start].get("prev") or "")
+    out=list(lines[:start])
+    for line,entry in zip(lines[start:],parsed[start:]):
+        if entry is None:
+            out.append(line);continue
+        chained=_chained_entry(entry,previous)
+        previous=chained["hash"]
+        out.append(json.dumps(chained,ensure_ascii=False))
+    return out
+def _last_file_hash(path):
+    try:size=os.path.getsize(path)
+    except OSError:return ""
+    for window in AUDIT_CHAIN_TAIL_BYTES:
+        start=max(0,size-window)
+        try:
+            with open(path,"rb") as audit_file:
+                audit_file.seek(start)
+                tail=audit_file.read(size-start)
+        except OSError:return ""
+        lines=tail.split(b"\n")
+        if start>0:lines=lines[1:]
+        for raw in reversed(lines):
+            entry=_parse_audit_line(raw.decode("utf-8","replace")) if raw.strip() else None
+            if _is_chained(entry):return entry["hash"]
+        if start==0:break
+    return ""
+def _write_audit_lines(path,lines):
+    temporary_path=path+".chain.tmp"
+    try:
+        with open(temporary_path,"w",encoding="utf-8",newline="") as audit_file:audit_file.write("".join(line+"\n" for line in lines))
+        if os.name!="nt":os.chmod(temporary_path,0o600)
+        os.replace(temporary_path,path)
+    except Exception:
+        try:os.remove(temporary_path)
+        except OSError:pass
+        raise
+def _row_entry(ts,event,detail,success):return {"ts":str(ts or ""),"event":str(event or ""),"detail":str(detail or ""),"success":bool(success)}
+def _insert_chained_row(con,entry):
+    con.execute(AUDIT_CHAIN_TABLE)
+    row=_row_entry(entry.get("ts"),entry.get("event"),entry.get("detail"),entry.get("success",True))
+    cursor=con.execute("INSERT INTO AuditEvents(ts,event,detail,success) VALUES(?,?,?,?)",(row["ts"],row["event"],row["detail"],1 if row["success"] else 0))
+    head=con.execute("SELECT hash FROM AuditEventChain ORDER BY event_id DESC LIMIT 1").fetchone()
+    previous=head[0] if head else ""
+    con.execute("INSERT OR REPLACE INTO AuditEventChain(event_id,prev,hash) VALUES(?,?,?)",(cursor.lastrowid,previous,_chain_digest(row,previous)))
+def _drop_orphan_chain_rows(con):
+    con.execute(AUDIT_CHAIN_TABLE)
+    con.execute("DELETE FROM AuditEventChain WHERE event_id NOT IN (SELECT id FROM AuditEvents)")
+def _rechain_table(con):
+    _drop_orphan_chain_rows(con)
+    rows=con.execute("SELECT e.id,e.ts,e.event,e.detail,e.success,c.prev FROM AuditEvents e LEFT JOIN AuditEventChain c ON c.event_id=e.id ORDER BY e.id").fetchall()
+    start=next((index for index,row in enumerate(rows) if row[5] is not None),None)
+    if start is None:return 0
+    previous=rows[start][5] or ""
+    for row in rows[start:]:
+        digest=_chain_digest(_row_entry(*row[1:5]),previous)
+        con.execute("INSERT OR REPLACE INTO AuditEventChain(event_id,prev,hash) VALUES(?,?,?)",(row[0],previous,digest))
+        previous=digest
+    return len(rows)-start
 def _audit_to_db(entry):
     """True when the entry was stored in the encrypted DB (encryption at rest on and unlocked)."""
     if entry["event"] in AUDIT_PLAINTEXT_EVENTS or not _common_db.encryption_configured():return False
@@ -78,7 +159,7 @@ def _audit_to_db(entry):
     try:
         with _common_db.connection(timeout=5) as con:
             _common_db._create_storage_tables(con.cursor())
-            con.execute("INSERT INTO AuditEvents(ts,event,detail,success) VALUES(?,?,?,?)",(entry["ts"],entry["event"],entry["detail"],1 if entry["success"] else 0))
+            with _AUDIT_LOCK:_insert_chained_row(con,entry)
         return True
     except Exception:
         entry["detail"]="(detail withheld: the encrypted audit table could not be written)"
@@ -100,6 +181,7 @@ def split_audit_lines(lines):
         except Exception:keep.append(line if line.endswith("\n") else line+"\n");continue
         if isinstance(e,dict) and e.get("event") not in AUDIT_PLAINTEXT_EVENTS:move.append(e)
         else:keep.append(line if line.endswith("\n") else line+"\n")
+    keep=[line+"\n" for line in _rechain_lines([line.rstrip("\r\n") for line in keep])]
     return keep,move
 def log_audit_event(event,detail="",success=True):
     entry={"ts":datetime.now(timezone.utc).isoformat(),"event":event,"detail":_redact_detail(detail),"success":bool(success)}
@@ -107,8 +189,9 @@ def log_audit_event(event,detail="",success=True):
     try:
         p=_audit_path()
         os.makedirs(os.path.dirname(p),exist_ok=True)
-        with _AUDIT_LOCK,open(p,"a",encoding="utf-8") as f:
-            f.write(json.dumps(entry,ensure_ascii=False)+"\n")
+        with _AUDIT_LOCK:
+            line=json.dumps(_chained_entry(entry,_last_file_hash(p)),ensure_ascii=False)+"\n"
+            with open(p,"a",encoding="utf-8") as f:f.write(line)
     except Exception:pass
     return entry
 def list_audit_events(limit=200):
@@ -120,8 +203,8 @@ def list_audit_events(limit=200):
             for line in f:
                 line=line.strip()
                 if not line:continue
-                try:out.append(json.loads(line))
-                except Exception:continue
+                entry=_parse_audit_line(line)
+                if entry is not None:out.append({key:value for key,value in entry.items() if key not in ("prev","hash")})
     except Exception:pass
     try:limit=max(1,min(1000,int(limit)))
     except Exception:limit=200
@@ -133,43 +216,63 @@ def list_audit_events(limit=200):
 # (same ts/event/detail/success = the same entry). Used by backup_restore for security_audit.jsonl and the AuditEvents table.
 def _audit_key(e):
     return (str(e.get("ts","")),str(e.get("event","")),str(e.get("detail","") or ""),bool(e.get("success",True)))
-def merge_audit_file(live_path,backup_path):
+def known_audit_secrets():
+    try:
+        from Cores.Services import terminal_service as _term
+        return list(_term.known_secret_values() or [])
+    except Exception:return []
+def _scrub_audit_line(line,secrets):
+    entry=_parse_audit_line(line)
+    if entry is None:return _redact_detail(line,secrets)
+    if not isinstance(entry.get("detail"),str):return line
+    detail=_redact_detail(entry["detail"],secrets)
+    return line if detail==entry["detail"] else json.dumps(dict(entry,detail=detail),ensure_ascii=False)
+def merge_audit_file(live_path,backup_path,secrets=None):
     """Merge the backup's security_audit.jsonl into the live one (atomic write); the live entries are never dropped."""
+    secrets=known_audit_secrets() if secrets is None else secrets
     def _lines(p):
         try:
             with open(p,"r",encoding="utf-8") as f:return [x for x in f.read().splitlines() if x.strip()]
         except (OSError,UnicodeDecodeError):return []
     with _AUDIT_LOCK:
         live=_lines(live_path);seen=set();rows=[]
-        for i,line in enumerate(live+_lines(backup_path)):
-            try:e=json.loads(line)
-            except Exception:e=None
-            k=_audit_key(e) if isinstance(e,dict) else ("raw",line.strip())
+        backup=[_scrub_audit_line(line,secrets) for line in _lines(backup_path)]
+        for i,line in enumerate(live+backup):
+            e=_parse_audit_line(line)
+            k=_audit_key(e) if e is not None else ("raw",line.strip())
             if k in seen:continue
-            seen.add(k);rows.append((str(e.get("ts","")) if isinstance(e,dict) else "",i,line.rstrip("\r\n")))
+            seen.add(k);rows.append((str(e.get("ts","")) if e is not None else "",i,line.rstrip("\r\n")))
         rows.sort(key=lambda r:(r[0],r[1]))
-        data=("".join(r[2]+"\n" for r in rows)).encode("utf-8")
-        tmp=live_path+".merge.tmp"
-        with open(tmp,"wb") as f:f.write(data)
-        if os.name!="nt":
-            try:os.chmod(tmp,0o600)
-            except OSError:pass
-        os.replace(tmp,live_path)
+        _write_audit_lines(live_path,_rechain_lines([r[2] for r in rows]))
 def read_audit_rows(con):
     """All AuditEvents rows of an open DB connection ([] when the table does not exist)."""
     if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='AuditEvents'").fetchone():return []
     return [{"ts":r[0],"event":r[1],"detail":r[2] or "","success":bool(r[3])} for r in con.execute("SELECT ts,event,detail,success FROM AuditEvents ORDER BY ts,id").fetchall()]
-def merge_audit_rows(con,rows):
+def merge_audit_rows(con,rows,secrets=None):
     """Insert the given AuditEvents rows the DB does not hold yet. Returns how many were added."""
     if not rows:return 0
+    secrets=known_audit_secrets() if secrets is None else secrets
     _common_db._create_storage_tables(con.cursor())
     have={_audit_key(e) for e in read_audit_rows(con)};n=0
-    for e in rows:
-        k=_audit_key(e)
-        if k in have:continue
-        have.add(k);n+=1
-        con.execute("INSERT INTO AuditEvents(ts,event,detail,success) VALUES(?,?,?,?)",(k[0],k[1],k[2],1 if k[3] else 0))
+    with _AUDIT_LOCK:
+        for e in rows:
+            k=_audit_key(dict(e,detail=_redact_detail(e.get("detail",""),secrets)))
+            if k in have:continue
+            have.add(k);n+=1
+            _insert_chained_row(con,{"ts":k[0],"event":k[1],"detail":k[2],"success":k[3]})
     return n
+def scrub_audit_rows(con,secrets=None):
+    secrets=known_audit_secrets() if secrets is None else secrets
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='AuditEvents'").fetchone():return 0
+    changed=0
+    with _AUDIT_LOCK:
+        for row_id,detail in con.execute("SELECT id,detail FROM AuditEvents WHERE detail IS NOT NULL AND detail<>''").fetchall():
+            scrubbed=_redact_detail(detail,secrets)
+            if scrubbed==detail:continue
+            con.execute("UPDATE AuditEvents SET detail=? WHERE id=?",(scrubbed,row_id))
+            changed+=1
+        if changed:_rechain_table(con)
+    return changed
 AUDIT_SCRUB_VERSION=1
 def audit_scrub_done():
     try:security=_settings_lock.known_settings(_settings_path()).get("security",{})
@@ -178,45 +281,92 @@ def audit_scrub_done():
 def _scrub_audit_file(secrets):
     path=_audit_path()
     if not os.path.isfile(path):return 0
-    with open(path,"r",encoding="utf-8",newline="") as audit_file:lines=audit_file.readlines()
-    rewritten=[];changed=0
-    for line in lines:
-        try:entry=json.loads(line)
-        except Exception:entry=None
-        if not isinstance(entry,dict) or not isinstance(entry.get("detail"),str):
-            rewritten.append(line);continue
-        detail=_redact_detail(entry["detail"],secrets)
-        if detail==entry["detail"]:
-            rewritten.append(line);continue
-        entry["detail"]=detail;changed+=1
-        rewritten.append(json.dumps(entry,ensure_ascii=False)+"\n")
-    if not changed:return 0
-    temporary_path=path+".scrub.tmp"
-    try:
-        with open(temporary_path,"w",encoding="utf-8",newline="") as audit_file:audit_file.writelines(rewritten)
-        if os.name!="nt":os.chmod(temporary_path,0o600)
-        os.replace(temporary_path,path)
-    except Exception:
-        try:os.remove(temporary_path)
-        except OSError:pass
-        raise
+    with _AUDIT_LOCK:
+        with open(path,"r",encoding="utf-8",newline="") as audit_file:lines=[line.rstrip("\r\n") for line in audit_file.readlines()]
+        rewritten=[];changed=0
+        for line in lines:
+            entry=_parse_audit_line(line)
+            if entry is None or not isinstance(entry.get("detail"),str):
+                rewritten.append(line);continue
+            detail=_redact_detail(entry["detail"],secrets)
+            if detail==entry["detail"]:
+                rewritten.append(line);continue
+            entry["detail"]=detail;changed+=1
+            rewritten.append(json.dumps(entry,ensure_ascii=False))
+        if not changed:return 0
+        _write_audit_lines(path,_rechain_lines(rewritten))
     return changed
 def _scrub_audit_table(secrets):
     if not _common_db.encryption_configured():return 0
-    changed=0
+    with _common_db.connection(timeout=5) as connection:return scrub_audit_rows(connection,secrets)
+def scrub_audit_after_restore():
+    if _common_db.db_locked():return None
+    secrets=known_audit_secrets()
+    with _AUDIT_LOCK:
+        file_count=_scrub_audit_file(secrets)
+        table_count=_scrub_audit_table(secrets)
+    return {"file":file_count,"table":table_count}
+def rechain_audit_file():
+    path=_audit_path()
+    with _AUDIT_LOCK:
+        if not os.path.isfile(path):return 0
+        with open(path,"r",encoding="utf-8",errors="replace") as audit_file:lines=[line.rstrip("\r\n") for line in audit_file if line.strip()]
+        rechained=_rechain_lines(lines)
+        if rechained==lines:return 0
+        _write_audit_lines(path,rechained)
+    return sum(1 for before,after in zip(lines,rechained) if before!=after)
+def _chain_problem(store,position,kind,entry):
+    entry=entry if isinstance(entry,dict) else {}
+    return {"store":store,"position":position,"kind":kind,"text":AUDIT_CHAIN_PROBLEM_TEXT[kind],"ts":str(entry.get("ts","")),"event":str(entry.get("event",""))}
+def _verify_chain(store,items):
+    result={"available":True,"reason":"","entries":0,"chained":0,"legacy":0,"problems":[],"problem_count":0,"head":""}
+    problems=[];previous=None
+    for position,entry in items:
+        result["entries"]+=1
+        if not _is_chained(entry):
+            if previous is None:result["legacy"]+=1
+            else:problems.append(_chain_problem(store,position,"unchained" if entry is not None else "unreadable",entry))
+            continue
+        result["chained"]+=1
+        if _chain_digest(entry,entry.get("prev",""))!=entry["hash"]:problems.append(_chain_problem(store,position,"edited",entry))
+        if previous is not None and str(entry.get("prev") or "")!=previous:problems.append(_chain_problem(store,position,"broken",entry))
+        previous=entry["hash"]
+    result["head"]=previous or ""
+    result["problem_count"]=len(problems)
+    result["problems"]=problems[:AUDIT_CHAIN_PROBLEM_LIMIT]
+    result["ok"]=not problems
+    return result
+def _unchecked_chain(reason,ok=True):
+    return {"available":False,"reason":reason,"entries":0,"chained":0,"legacy":0,"problems":[],"problem_count":0,"head":"","ok":ok}
+def _verify_audit_file():
+    path=_audit_path()
+    if not os.path.isfile(path):return _verify_chain("file",[])
+    with open(path,"r",encoding="utf-8",errors="replace") as audit_file:
+        items=[(number,_parse_audit_line(line)) for number,line in enumerate(audit_file,1) if line.strip()]
+    return _verify_chain("file",items)
+def _verify_audit_table():
+    if not _common_db.encryption_configured():return _unchecked_chain("Encryption at rest is off, so there is no encrypted audit table.")
+    if _common_db.session_key() is None or _common_db.is_locked():return _unchecked_chain("Unlock LOYA NG to check the encrypted audit table.")
     with _common_db.connection(timeout=5) as connection:
         _common_db._create_storage_tables(connection.cursor())
-        for row_id,detail in connection.execute("SELECT id,detail FROM AuditEvents WHERE detail IS NOT NULL AND detail<>''").fetchall():
-            scrubbed=_redact_detail(detail,secrets)
-            if scrubbed==detail:continue
-            connection.execute("UPDATE AuditEvents SET detail=? WHERE id=?",(scrubbed,row_id))
-            changed+=1
-    return changed
+        connection.execute(AUDIT_CHAIN_TABLE)
+        rows=connection.execute("SELECT e.id,e.ts,e.event,e.detail,e.success,c.prev,c.hash FROM AuditEvents e LEFT JOIN AuditEventChain c ON c.event_id=e.id ORDER BY e.id").fetchall()
+    items=[(row[0],dict(_row_entry(*row[1:5]),prev=row[5],hash=row[6]) if row[6] is not None else _row_entry(*row[1:5])) for row in rows]
+    return _verify_chain("table",items)
+def verify_audit_chain():
+    with _AUDIT_LOCK:
+        try:file_result=_verify_audit_file()
+        except Exception as error:file_result=_unchecked_chain(f"The audit file could not be read ({type(error).__name__}).",False)
+        try:table_result=_verify_audit_table()
+        except Exception as error:table_result=_unchecked_chain(f"The encrypted audit table could not be read ({type(error).__name__}).",False)
+    ok=bool(file_result["ok"] and table_result["ok"])
+    summary=f"file: {file_result['chained']} chained, {file_result['legacy']} older, {file_result['problem_count']} problem(s); table: "+(f"{table_result['chained']} chained, {table_result['legacy']} older, {table_result['problem_count']} problem(s)" if table_result["available"] else "not checked")
+    log_audit_event("audit_chain_verified",summary,ok)
+    return {"ok":ok,"file":file_result,"table":table_result,"summary":summary,"checked_at":datetime.now(timezone.utc).isoformat()}
 def scrub_old_audit_entries():
     if audit_scrub_done() or _common_db.db_locked():return None
     if _common_db.encryption_configured() and (_common_db.session_key() is None or _common_db.is_locked()):return None
-    from Cores.Services import terminal_service as _term
-    secrets=_term.known_secret_values()
+    secrets=known_audit_secrets()
     with _AUDIT_LOCK:
         file_count=_scrub_audit_file(secrets)
         table_count=_scrub_audit_table(secrets)
@@ -288,8 +438,10 @@ def prune_audit_log(now=None):
                 with _common_db.connection(timeout=5) as con:
                     _common_db._create_storage_tables(con.cursor())
                     removed+=con.execute("DELETE FROM AuditEvents WHERE ts<?",(cutoff.isoformat(),)).rowcount or 0
+                    _drop_orphan_chain_rows(con)
         except Exception:pass
         if not removed:return 0
+        keep=[line+"\n" for line in _rechain_lines([line.rstrip("\r\n") for line in keep])]
         t=p+".tmp"
         try:
             with open(t,"w",encoding="utf-8") as f:f.writelines(keep)

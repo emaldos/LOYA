@@ -521,7 +521,7 @@ class AuditLogRedactionTests(unittest.TestCase):
         with open(sec._audit_path(),encoding="utf-8") as f:raw=f.read()
         for secret in ("Winter2024","Hunter2","abc.def"):self.assertNotIn(secret,raw)
         self.assertIn("[redacted]",raw)
-        self.assertEqual({"ts","event","detail","success"},set(json.loads(raw.splitlines()[0])))
+        self.assertEqual({"ts","event","detail","success","prev","hash"},set(json.loads(raw.splitlines()[0])))
 class ReportSourcesTests(NoteAppendTests):
     """SA-27: reports.sources() sent raw target secret values to the page and relied on client-side filtering."""
     def test_secret_values_stay_server_side(self):
