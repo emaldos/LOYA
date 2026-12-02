@@ -81,10 +81,12 @@ class FlowsAPI:
     def create_from_demo(self,demo_id,name=None,caller=None):
         res=_flows.create_from_demo(demo_id,name,caller)
         return {"playbook_id":res["playbook_id"],"demo_id":res["demo_id"]}
-    def plan(self,playbook_id,graph=None,from_node=None):
-        return _flows.plan(playbook_id,graph,from_node)
+    def plan(self,playbook_id,graph=None,from_node=None,selections=None,target_id=None):
+        return _flows.plan(playbook_id,graph,from_node,selections if isinstance(selections,dict) else None,str(target_id or "").strip() or None)
     def run(self,playbook_id,opts=None):
         opts=dict(opts) if isinstance(opts,dict) else {}
+        if not isinstance(opts.get("selections"),dict):opts.pop("selections",None)
+        opts["target_id"]=str(opts.get("target_id") or "").strip()
         # The page can never claim to be the AI: that source belongs to the MCP path and its approval gate.
         if opts.get("source") not in ("manual","caller","live"):opts["source"]="manual"
         from Cores.Services import archive_service as _archive

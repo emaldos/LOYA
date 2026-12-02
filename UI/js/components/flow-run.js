@@ -164,6 +164,20 @@ missing:missing,errors:errors,warnings:warnings,blocked:!!blockText,blockText:bl
 lookalikes:Array.from(new Set(commands.flatMap((c)=>c.lookalikes))),sandbox:box,policy:policy,fingerprint:text(p.fingerprint),
 summary:bits.join(", "),runLabel:o.from_node?"Run from this node":"Run chain"}
 }
+function flowRunCommandTexts(plan){return (plan&&Array.isArray(plan.commands)?plan.commands:[]).map((command)=>String((command&&command.text)||""))}
+function flowRunWantsValues(plan,force){
+const p=plan&&typeof plan==="object"?plan:{}
+if(Array.isArray(p.errors)&&p.errors.length)return false
+if(force)return flowRunCommandTexts(p).length>0
+return (Array.isArray(p.choose)&&p.choose.length>0)||(Array.isArray(p.missing)&&p.missing.length>0)
+}
+function flowRunChosen(resolution){
+const found=resolution||{}
+const selections={}
+Object.keys(found.selections||{}).forEach((name)=>{const item=found.selections[name]||{};selections[name]={ids:(item.ids||[]).slice(),values:(item.values||[]).slice(),mode:"join"}})
+const targetId=String(found.targetId||"")
+return Object.keys(selections).length||targetId?{selections:Object.keys(selections).length?selections:null,target_id:targetId}:{}
+}
 // Why the script policy stops a run, and where to change it.
 function flowRunPolicyBlockText(policy){
 const p=policy||{}
@@ -658,21 +672,34 @@ const first=overlay.querySelector(".confirm-cancel")
 if(first&&typeof first.focus==="function")setTimeout(()=>{if(st.dialog===d)first.focus()},0)
 })
 }
+function chooseValues(plan,o){
+const picker=typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker.resolveForRun==="function"?LoyaValuePicker:null
+if(!picker||!flowRunWantsValues(plan,!!o.chooseValues))return Promise.resolve({})
+return picker.resolveForRun(flowRunCommandTexts(plan),{title:o.name||(plan&&plan.name)||"",mode:"flow",force:!!o.chooseValues}).then((found)=>found?flowRunChosen(found):null)
+}
 function confirmAndRun(playbookId,opts){
 const o=opts||{}
 const fromNode=o.from_node||null
 st.playbookId=playbookId
-return bridge("flows.plan",[playbookId,null,fromNode]).then((plan)=>{
+return bridge("flows.plan",[playbookId,null,fromNode]).then((first)=>{
+if(st.destroyed)return null
+return chooseValues(first,o).then((chosen)=>{
+if(chosen===null||st.destroyed)return null
+const picked=!!(chosen.selections||chosen.target_id)
+const values=picked?{selections:chosen.selections||undefined,target_id:chosen.target_id||undefined}:{}
+return (picked?bridge("flows.plan",[playbookId,null,fromNode,chosen.selections,chosen.target_id||null]):Promise.resolve(first)).then((plan)=>{
 if(st.destroyed)return null
 const model=flowRunPlanModel(plan,{from_node:fromNode,name:o.name||(plan&&plan.name)||""})
 return openConfirm(model,flowRunScriptCode((plan&&plan.graph)||graph())).then((choice)=>{
-if(choice==="dry")return dryRun(playbookId,null,{from_node:fromNode})
+if(choice==="dry")return dryRun(playbookId,null,Object.assign({from_node:fromNode},values))
 if(choice!=="run")return null
-return bridge("flows.run",[playbookId,{mode:"run",from_node:fromNode,source:o.source||"manual",confirmed:true,review_ack:model.needsReview,fingerprint:model.fingerprint||undefined}]).then((res)=>{
+return bridge("flows.run",[playbookId,Object.assign({mode:"run",from_node:fromNode,source:o.source||"manual",confirmed:true,review_ack:model.needsReview,fingerprint:model.fingerprint||undefined},values)]).then((res)=>{
 if(!res||!res.run_id)throw new Error("The run did not start")
 if(model.needsReview&&typeof deps.onReviewed==="function")deps.onReviewed(playbookId)
 attach(res.run_id,{playbookId:playbookId})
 return res.run_id
+})
+})
 })
 })
 }).catch((err)=>{toast(flowRunErrorText(err,"Could not start the run"),"error");return null})
@@ -680,7 +707,7 @@ return res.run_id
 function dryRun(playbookId,unsaved,opts){
 const o=opts||{}
 st.playbookId=playbookId
-return bridge("flows.run",[playbookId,{mode:"dry",graph:unsaved||null,from_node:o.from_node||null,source:"manual"}]).then((res)=>{
+return bridge("flows.run",[playbookId,{mode:"dry",graph:unsaved||null,from_node:o.from_node||null,source:"manual",selections:o.selections||undefined,target_id:o.target_id||undefined}]).then((res)=>{
 if(!res||!res.run_id)throw new Error("The dry run did not start")
 attach(res.run_id,{playbookId:playbookId})
 return res.run_id
@@ -767,4 +794,4 @@ if(root.parentNode)root.parentNode.removeChild(root)
 return {confirmAndRun:confirmAndRun,dryRun:dryRun,attach:attach,stopWatching:stopWatching,showHistory:showHistory,showStored:showStored,selectNode:selectNode,clear:clear,destroy:destroy,
 isWatching:()=>st.watching,runId:()=>st.runId,status:()=>st.status,el:root}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_RUN_POLL_MS,FLOW_RUN_BACKOFF_MAX_MS,FLOW_RUN_MAX_EVENTS,FLOW_RUN_FINAL_STATES,FLOW_RUN_STATE_LABELS,FLOW_RUN_NODE_LABELS,flowRunIsFinal,flowRunBackoff,flowRunErrorText,flowRunDuration,flowRunClock,flowRunElapsedMs,flowRunLastSeq,flowRunMergeStatus,flowRunTitles,flowRunStatusView,flowRunPlanModel,flowRunCanStart,flowRunPolicyBlockText,flowRunScriptCode,flowRunConfirmHtml,flowRunNodeView,flowRunTraceHtml,flowRunNodeHtml,flowRunDryReport,flowRunDryText,flowRunDryHtml,flowRunEventHtml,flowRunHistoryHtml,flowRunCreate}
+if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_RUN_POLL_MS,FLOW_RUN_BACKOFF_MAX_MS,FLOW_RUN_MAX_EVENTS,FLOW_RUN_FINAL_STATES,FLOW_RUN_STATE_LABELS,FLOW_RUN_NODE_LABELS,flowRunIsFinal,flowRunBackoff,flowRunErrorText,flowRunDuration,flowRunClock,flowRunElapsedMs,flowRunLastSeq,flowRunMergeStatus,flowRunTitles,flowRunStatusView,flowRunPlanModel,flowRunCanStart,flowRunCommandTexts,flowRunWantsValues,flowRunChosen,flowRunPolicyBlockText,flowRunScriptCode,flowRunConfirmHtml,flowRunNodeView,flowRunTraceHtml,flowRunNodeHtml,flowRunDryReport,flowRunDryText,flowRunDryHtml,flowRunEventHtml,flowRunHistoryHtml,flowRunCreate}

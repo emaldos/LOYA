@@ -915,11 +915,15 @@ def _find_target(api,name):
     wanted=str(name or "").strip().lower()
     if not wanted:return None
     return next((t for t in api.targets() if isinstance(t,dict) and str(t.get("name") or "").strip().lower()==wanted),None)
-def _refresh_live(run):
-    name,values,replacer=_engine().live_target()
+def _refresh_live(run,keep_choices=False):
+    root=run.root
+    selections=root.selections if keep_choices else {}
+    name,values,replacer=_engine().live_target(selections or None,root.target_id if keep_choices else None)
+    target_id=str(getattr(getattr(replacer,"ctx",None),"target_id","") or "")
     current=run
     while current is not None:
         current.target_name,current.target_values,current.replacer=name,values,replacer
+        current.selections,current.target_id=selections,target_id
         current=current.parent
 def _h_input_target(run,node,last,env,output):
     cfg=_cfg(node)
@@ -1497,6 +1501,9 @@ def _h_report_create(run,node,last,env,output):
     _emit(run,node,env,output,report.get("id"))
     _done(run,node,output,{"action":"report_create","report_id":report.get("id"),"text":"Report '"+name[:80]+"' created (id "+str(report.get("id"))+")"})
     return {"branch":"out"}
+def _upsert_target(api,target_id,name,status,values):
+    ok,message=api._get_store().upsert_target(target_id,name,status,values,source="chain")
+    if not ok:raise ValueError(message)
 def _is_live(target):
     return str(target.get("status") or "").strip().lower()=="live"
 def _h_target_update(run,node,last,env,output):
@@ -1508,11 +1515,12 @@ def _h_target_update(run,node,last,env,output):
         wanted=_expand(run,node,last,cfg.get("name")).strip()
         target=_find_target(api,wanted)
         if target is None and cfg.get("create_missing") is True and wanted:
-            api.upsert_target(None,wanted,"not_used",{})
+            _upsert_target(api,None,wanted,"not_used",{})
             target=_find_target(api,wanted)
     else:
         wanted="the live target"
-        target=next((t for t in api.targets() if isinstance(t,dict) and _is_live(t)),None)
+        run_target=str(run.root.target_id or "")
+        target=next((t for t in api.targets() if isinstance(t,dict) and (str(t.get("id") or "")==run_target if run_target else _is_live(t))),None)
     if target is None:
         _say(run,node,"Target not found: "+wanted[:80])
         return {"branch":"missing"}
@@ -1520,10 +1528,8 @@ def _h_target_update(run,node,last,env,output):
     if known is None:
         api.add_key(key,0)
         known=next((k for k in api._get_store().ordered_keys() if str(k).strip().lower()==key.lower()),key)
-    values=dict(target.get("values") or {})
-    values[known]=value
-    api.upsert_target(target["id"],target["name"],target.get("status") or "not_used",values)
-    if _is_live(target):_refresh_live(run)
+    _upsert_target(api,target["id"],target["name"],target.get("status") or "not_used",{known:value})
+    if str(target.get("id") or "")==str(run.root.target_id or "") or (not run.root.target_id and _is_live(target)):_refresh_live(run,True)
     _done(run,node,output,{"action":"target_update","target":target["name"],"key":known,"text":"Set "+str(known)+" on target '"+str(target["name"])[:80]+"'"})
     return {"branch":"out"}
 def _h_live_target(run,node,last,env,output):

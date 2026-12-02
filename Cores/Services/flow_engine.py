@@ -73,11 +73,14 @@ def _num(value,default,low,high):
     except (TypeError,ValueError):value=default
     return max(low,min(high,value))
 # ---- live target and command-line resolution -------------------------------------------------------------------------
-def live_target():
-    """(name, {lower-cased key: value}, CommandReplacer) of the live target, read once per run."""
+def live_target(selections=None,target_id=None):
     from Cores.Services import search_service
-    ctx=search_service.LiveTargetContext()
+    ctx=search_service.LiveTargetContext(selections=selections if isinstance(selections,dict) else None,target_id=str(target_id or "").strip() or None)
     return ctx.name or "",dict(ctx.map or {}),search_service.CommandReplacer(ctx)
+def masked_selections(selections,replacer):
+    from Cores.Services import chain_history
+    ctx=getattr(replacer,"ctx",None)
+    return chain_history.mask_selections(selections,getattr(ctx,"secret_values",()) or ())
 def raw_names(text):
     """Names used as ${raw:name} (inserted unquoted) in a text."""
     template_re=getattr(_rules(),"_TEMPLATE_RE",None)
@@ -191,7 +194,7 @@ def seed_from_status(graph,status,from_node):
     return {"vars":copy.deepcopy(saved) if isinstance(saved,dict) else {},"envs":envs,"last":last}
 # ---- the run -------------------------------------------------------------------------------------------------------
 class FlowRun:
-    def __init__(self,graph,playbook_id=None,name="",mode="run",source="manual",from_node=None,seed=None,loader=None,parent=None,variables=None,on_finish=None,script_mode="allow"):
+    def __init__(self,graph,playbook_id=None,name="",mode="run",source="manual",from_node=None,seed=None,loader=None,parent=None,variables=None,on_finish=None,script_mode="allow",selections=None,target_id=None):
         self.graph=graph if isinstance(graph,dict) else {}
         self.playbook_id=playbook_id
         self.name=str(name or "")
@@ -241,8 +244,11 @@ class FlowRun:
         self._counts={"nodes":0,"commands":0,"scripts":0,"warnings":0,"errors":0}
         if parent is not None:
             self.target_name,self.target_values,self.replacer=parent.target_name,parent.target_values,parent.replacer
+            self.selections,self.target_id=parent.selections,parent.target_id
         else:
-            self.target_name,self.target_values,self.replacer=live_target()
+            self.selections=dict(selections) if isinstance(selections,dict) else {}
+            self.target_name,self.target_values,self.replacer=live_target(self.selections or None,target_id)
+            self.target_id=str(getattr(getattr(self.replacer,"ctx",None),"target_id","") or "")
         self._lock=threading.RLock()
         self._halt_evt=threading.Event()
         self._resume_evt=threading.Event()
@@ -258,7 +264,7 @@ class FlowRun:
         self._deadline=None
         self._failed_nodes=0
         self.finished=threading.Event()
-        self.data={"run_id":self.run_id,"playbook_id":playbook_id,"name":self.name,"mode":self.mode,"state":"running","reason":"","source":self.source,"target":self.target_name,"started_at":_now(),"ended_at":"","current":None,"nodes":{node_id:self._blank_node() for node_id,node in self.nodes.items() if node.get("type")!="comment"},"edges_taken":[],"events":[],"approval":None,"vars":{},"notices":[],"results":[],"pausing":False,"seq":0}
+        self.data={"run_id":self.run_id,"playbook_id":playbook_id,"name":self.name,"mode":self.mode,"state":"running","reason":"","source":self.source,"target":self.target_name,"target_id":self.target_id,"selections":masked_selections(self.selections,self.replacer) if self.selections else {},"started_at":_now(),"ended_at":"","current":None,"nodes":{node_id:self._blank_node() for node_id,node in self.nodes.items() if node.get("type")!="comment"},"edges_taken":[],"events":[],"approval":None,"vars":{},"notices":[],"results":[],"pausing":False,"seq":0}
     @staticmethod
     def _blank_node():
         return {"state":"pending","visits":0,"branch":"","started_at":"","ended_at":"","duration_ms":0,"error":"","job_keys":[],"output":{},"seq":0}
