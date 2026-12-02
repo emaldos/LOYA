@@ -618,10 +618,10 @@ else if(event.key==="ArrowRight"){event.preventDefault();(all[index+1]||input).f
 else if(event.key==="F2"){event.preventDefault();editAt(index)}
 else if(event.key==="Enter"){event.preventDefault();chipPopover(chip)}
 })
-const hasFiles=(event)=>!!(event.dataTransfer&&Array.prototype.indexOf.call(event.dataTransfer.types||[],"Files")>=0)
+const hasFiles=(event)=>typeof loyaDropHasFiles==="function"?loyaDropHasFiles(event):!!(event.dataTransfer&&Array.prototype.indexOf.call(event.dataTransfer.types||[],"Files")>=0)
 root.addEventListener("dragover",(event)=>{if(settings.disabled||!hasFiles(event))return;event.preventDefault();root.classList.add("is-drop")})
 root.addEventListener("dragleave",(event)=>{if(!root.contains(event.relatedTarget))root.classList.remove("is-drop")})
-root.addEventListener("drop",(event)=>{if(settings.disabled||!hasFiles(event))return;event.preventDefault();root.classList.remove("is-drop");const file=event.dataTransfer.files[0];if(file)openBulk({file})})
+root.addEventListener("drop",(event)=>{if(settings.disabled||!hasFiles(event))return;event.preventDefault();root.classList.remove("is-drop");const files=typeof loyaDroppedFiles==="function"?loyaDroppedFiles(event):Promise.resolve(Array.from(event.dataTransfer.files||[]));files.then((list)=>{if(list&&list[0])openBulk({file:list[0]})}).catch(()=>{})})
 render()
 return {element:root,update:(next)=>{list=(next||[]).slice();render()},entries:()=>list.slice(),focus:()=>input.focus(),setMessage,setDisabled:(flag)=>{settings.disabled=!!flag;render()},flash:(value)=>{const index=keyIndex().get(dedupeKey(type,value));if(index!==undefined)flash(index)}}
 }
