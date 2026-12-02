@@ -34,15 +34,15 @@ check("filter: does not reorder or mutate the input",C.chainsFilterItems(items,"
 eq("filter: null-safe",[C.chainsFilterItems(null,"x"),C.chainsFilterItems([{id:9}],"")].map((r)=>r.length),[0,1])
 const group=(id)=>{const m=new RegExp('<div class="bottom-nav-(?:group|center)" id="'+id+'">([\\s\\S]*?)</div>').exec(MAIN);return m?m[1]:""}
 const slots=(html)=>(html.match(/<button[^>]*>/g)||[]).map((b)=>{const p=/data-page="([^"]+)"/.exec(b);return p?p[1]:(/id="dockTerminalBtn"/.test(b)?"terminal":/id="aiToggleBtn"/.test(b)?"ai":/id="teamChatToggleBtn"/.test(b)?"teamchat":"?")})
-eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","commands","targets"])
-eq("dock: centre is Tools, AI Assistant, Terminal, Team chat, then Projects",slots(group("bottomNavCenter")),["tools","ai","terminal","teamchat","projects"])
-eq("dock: right group order",slots(group("bottomNavRight")),["chains","reporting","cve","settings"])
+eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","commands","targets","tools"])
+eq("dock: centre is AI Assistant, Terminal, then Team chat",slots(group("bottomNavCenter")),["ai","terminal","teamchat"])
+eq("dock: right group order",slots(group("bottomNavRight")),["projects","chains","reporting","cve","settings"])
 check("dock: the centre sits between the groups",MAIN.indexOf('id="bottomNavLeft"')<MAIN.indexOf('id="bottomNavCenter"')&&MAIN.indexOf('id="bottomNavCenter"')<MAIN.indexOf('id="bottomNavRight"'))
 check("dock: Terminal is a round toggle like AI Assistant, not a page button",/<button type="button" class="ai-toggle-btn dock-terminal-btn" id="dockTerminalBtn"/.test(MAIN))
 check("dock: Chains button has its icon, label and a tooltip",/<button class="nav-btn" data-page="chains" title="[^"]+"><i class="icon icon-chain"><\/i><span>Chains<\/span><\/button>/.test(MAIN))
 check("icon: chain.svg exists, 24x24 stroke-2 round caps",(()=>{const s=read("Assets","icons","chain.svg");return /viewBox="0 0 24 24"/.test(s)&&/stroke-width="2"/.test(s)&&/stroke-linecap="round"/.test(s)})())
 check("icon: .icon-chain rule with the -webkit- mask twin",/\.icon-chain\{-webkit-mask-image:url\(\.\.\/\.\.\/Assets\/icons\/chain\.svg\);mask-image:url\(\.\.\/\.\.\/Assets\/icons\/chain\.svg\)\}/.test(COMPONENTS))
-const dockNeeded=(nav,toggle,groupGap,centreGap,centreMargin,rowGap)=>10*nav+2*3*groupGap+2*toggle+3*centreGap+2*centreMargin+2*rowGap+12+2
+const dockNeeded=(nav,toggle,groupGap,centreGap,centreMargin,rowGap)=>10*nav+2*4*groupGap+2*toggle+centreGap+2*centreMargin+2*rowGap+12+2
 const tier=(width)=>LAYOUT.split(/\r?\n/).find((text)=>text.startsWith("@media (max-width:"+width+"px){"))||""
 const px=(text,pattern)=>{const m=pattern.exec(text);return m?Number(m[1]):NaN}
 const maxW=/\.bottom-nav\.expanded\{[^}]*max-width:min\((\d+)px/.exec(LAYOUT)
