@@ -12,7 +12,7 @@ from Cores.Services.profiles import values as _values
 CONFLICT_MESSAGE="conflict: This profile changed in another window. Reload it."
 NOT_FOUND_MESSAGE="That profile is not in the active workspace."
 PARSE_TEXT_MAX=5*1024*1024
-LOOT_FEED_LABELS={"username":"Usernames","password":"Passwords","hash":"Hashes"}
+LOOT_FEED_LABELS={"username":"Usernames","password":"Passwords","hash":"Hashes","nt_hash":"NT hashes","token":"Tokens"}
 RUN_TARGETS_MAX=200
 LAST_USED_IDS_MAX=64
 LAST_USED_ELEMENTS_MAX=200

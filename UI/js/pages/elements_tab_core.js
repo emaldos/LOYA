@@ -7,7 +7,7 @@ const ORIGINS=[{id:"builtin",label:"Built-in"},{id:"mine",label:"Mine"},{id:"fou
 const SEPARATORS=[{id:"comma",label:"Comma",value:","},{id:"space",label:"Space",value:" "},{id:"newline",label:"New line",value:"\n"},{id:"custom",label:"Custom text",value:null}]
 const PORT_STATUSES=[{id:"open",label:"Open"},{id:"filtered",label:"Filtered"},{id:"closed",label:"Closed"},{id:"unknown",label:"Unknown"},{id:"open|filtered",label:"Open or filtered"},{id:"closed|filtered",label:"Closed or filtered"}]
 const LIST_FIELD_TYPES={ipv4:"ipv4_list",ipv6:"ipv6_list",ip:"ip_list",cidr:"cidr_list",hostname:"hostname_list",domain:"domain_list",url:"url_list",email:"email_list"}
-const LOOT_LABELS={username:"Usernames",password:"Passwords",hash:"Hashes"}
+const LOOT_LABELS={username:"Usernames",password:"Passwords",hash:"Hashes",nt_hash:"NT hashes",token:"Tokens"}
 const URL_SCHEMES=["http","https","ftp","ftps","ws","wss","ssh","smb","ldap","ldaps","rdp"]
 const SAMPLES={text:["sample"],ipv4:["10.0.0.5","10.0.0.6","10.0.0.7"],ipv6:["fe80::1","fe80::2"],ip:["10.0.0.5","fe80::1"],cidr:["10.0.0.0/24","10.0.1.0/24"],hostname:["web01","dc01"],domain:["acme.example","corp.example"],url:["https://acme.example/","https://portal.acme.example/"],email:["it@acme.example","hr@acme.example"],port:["443","80","8080"],interface:["eth0","tun0"],path:["/usr/share/wordlists/rockyou.txt","/usr/share/seclists/common.txt"],secret:["secret-one","secret-two"]}
 const TEMPLATES={text:"echo {X}",ipv4:"nmap -sV {X}",ipv6:"nmap -6 -sV {X}",ip:"nmap -sV {X}",cidr:"nmap -sn {X}",hostname:"nmap -sV {X}",domain:"dig any {X}",url:"curl -sk {X}",email:"swaks --to {X}",port:"nc -nv 10.0.0.5 {X}",interface:"tcpdump -i {X}",path:"gobuster dir -u https://acme.example -w {X}",secret:"login --password {X}"}
@@ -166,7 +166,7 @@ const FEED_TEXT_FORMATS=["","domain"]
 function feedFits(path,valueType,catalog){
 const text=String(path||""),type=String(valueType||"text")
 if(text==="ports")return type==="port"
-if(text.indexOf("loot:")===0)return type==="text"?text==="loot:username":type==="secret"&&(text==="loot:password"||text==="loot:hash")
+if(text.indexOf("loot:")===0)return type==="text"?text==="loot:username":type==="secret"&&["loot:password","loot:hash","loot:nt_hash","loot:token"].indexOf(text)>=0
 const base=text.indexOf("?")<0?text:text.slice(0,text.indexOf("?"))
 const dot=base.indexOf(".")
 const field=findField(findSection(catalog,dot<0?base:base.slice(0,dot)),dot<0?"":base.slice(dot+1))
