@@ -30,3 +30,13 @@ if(window.pywebview&&window.pywebview.api)run()
 else window.addEventListener("pywebviewready",run,{once:true})
 })
 }
+function loyaDropHasFiles(e){
+const types=Array.from((e&&e.dataTransfer&&e.dataTransfer.types)||[])
+return types.indexOf("Files")>=0||(types.indexOf("text/uri-list")>=0&&document.documentElement.classList.contains("engine-webkit"))
+}
+function loyaDroppedFiles(e){
+const transfer=e&&e.dataTransfer
+const files=transfer&&transfer.files?Array.from(transfer.files):[]
+if(files.length||!loyaDropHasFiles(e))return Promise.resolve(files)
+return bridgeCall("importExport.take_dropped").then((list)=>(list||[]).map((item)=>{const raw=atob(item.b64||"");const bytes=new Uint8Array(raw.length);for(let index=0;index<raw.length;index++)bytes[index]=raw.charCodeAt(index);return new File([bytes],item.name)}))
+}

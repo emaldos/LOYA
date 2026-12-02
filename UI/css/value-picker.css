@@ -26,7 +26,7 @@
 .pf-val-search:focus,.pf-val-input:focus{border-color:var(--accent-a)}
 .pf-val-block.is-invalid .pf-val-input{border-color:var(--danger)}
 .pf-val-options{display:flex;flex-direction:column;gap:2px;min-width:0;max-height:calc(36vh*var(--ui-vu));overflow:auto}
-.pf-val-option{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px;padding:2px 8px;border-radius:8px;cursor:pointer}
+.pf-val-option{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-width:0;min-height:28px;padding:2px 8px;border-radius:8px;cursor:pointer}
 .pf-val-option:hover,.pf-val-option.is-selected{background:var(--accent-a-soft)}
 .pf-val-option input,.pf-val-check input{-webkit-appearance:none;appearance:none;display:inline-grid;place-content:center;flex:0 0 auto;width:16px;height:16px;margin:0;border:1.5px solid var(--text-dim);border-radius:4px;background:transparent;cursor:pointer}
 .pf-val-option input[type="radio"]{border-radius:50%}
@@ -35,10 +35,12 @@
 .pf-val-option input[type="radio"]:checked::after{border-radius:50%}
 .pf-val-option input:focus-visible,.pf-val-check input:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
 .pf-val-key{flex:0 0 12px;font-size:10px;color:var(--text-dim);text-align:center}
-.pf-val-value{flex:0 1 auto;min-width:0;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:12px;-webkit-user-select:text;user-select:text}
+.pf-val-value{flex:0 1 auto;min-width:min(16ch,100%);max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:12px;-webkit-user-select:text;user-select:text}
 .pf-val-value.is-masked{letter-spacing:0.1em;color:var(--text-dim)}
 .pf-val-context{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--text-dim)}
 .pf-val-source{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;font-size:11px;color:var(--text-dim)}
+.pf-val-option :is(.pf-val-tag,.pf-val-source){flex-shrink:1;min-width:0;overflow:hidden}
+.pf-val-option .pf-val-context{flex-shrink:1000}
 .pf-val-dot{width:7px;height:7px;box-sizing:border-box;border-radius:50%;background:var(--pal-ph-known)}
 .pf-val-pager{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--text-dim)}
 .pf-val-tools,.pf-val-flags,.pf-val-new{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}

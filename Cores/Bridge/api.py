@@ -166,6 +166,27 @@ def _stage_upload(name,b64):
     p=os.path.join(sub,base)
     with open(p,"wb") as f:f.write(data)
     return p
+DROP_KEEP_SECONDS=60
+_dropped_state={"paths":[],"at":0.0}
+def _dropped_paths_from_uris(uris):
+    from urllib.parse import urlsplit,unquote
+    paths=[]
+    for uri in uris or []:
+        try:parts=urlsplit(str(uri or "").strip())
+        except Exception:continue
+        if parts.scheme.lower()!="file" or parts.netloc not in ("","localhost"):continue
+        path=unquote(parts.path)
+        if os.path.isfile(path) and path not in paths:paths.append(path)
+    return paths
+def _take_dropped_files():
+    fresh=time.monotonic()-_dropped_state["at"]<=DROP_KEEP_SECONDS
+    paths=list(_dropped_state["paths"]) if fresh else []
+    _dropped_state["paths"]=[]
+    files=[]
+    for path in paths:
+        if os.path.getsize(path)>UPLOAD_MAX_BYTES:raise ValueError(f"The file is larger than {UPLOAD_MAX_BYTES//(1024*1024)} MB.")
+        with open(path,"rb") as handle:files.append({"name":os.path.basename(path),"b64":base64.b64encode(handle.read()).decode("ascii")})
+    return files
 def _staged_path(p):
     """Only files this process staged may skip the dialog - the page must not be able to point the importer at an arbitrary path."""
     d=_upload_state["dir"]
@@ -1660,6 +1681,7 @@ class ImportExportAPI(BridgeModule):
         return _wi.preview(path,password=str(password or "") or None,pin=str(pin or "") or None)
     def stage_upload(self,name,b64):
         return {"path":_stage_upload(name,b64),"name":os.path.basename(str(name or ""))}
+    def take_dropped(self):return _take_dropped_files()
     def sniff_upload(self,staged):
         """Best guess of what a staged file is, so the import dialog can preselect it."""
         p=_staged_path(staged);low=p.lower()
@@ -2409,6 +2431,20 @@ def _nav_allowed(uri,ui_root=None):
     except Exception:return False
     try:return os.path.commonpath([target,root])==root
     except ValueError:return False
+def _install_drop_capture(window):
+    if not _IS_LINUX:return False
+    view=_gtk_view(window)
+    if view is None or getattr(view,"_loya_drop_capture",False):return False
+    def on_received(widget,context,x,y,data,info,stamp):
+        try:paths=_dropped_paths_from_uris(data.get_uris())
+        except Exception:paths=[]
+        if paths:_dropped_state["paths"]=paths;_dropped_state["at"]=time.monotonic()
+        return False
+    def connect():
+        view.webview.connect("drag-data-received",on_received);view._loya_drop_capture=True
+        return False
+    _run_on_gtk_main(connect)
+    return True
 def _install_nav_guard(window):
     """Cancel every top-level navigation away from UI/. GTK: our decide-policy handler runs after pywebview's and ignores the
     decision. WebView2: NavigationStarting with Cancel. Failures are logged; the JS guard still applies."""
@@ -2507,6 +2543,7 @@ def create_main_window():
     if sys.platform.startswith("win"):window.events.shown+=lambda:_win_round_corners(window)
     _harden_webview_settings()
     window.events.shown+=lambda:_install_nav_guard(window)
+    window.events.shown+=lambda:_install_drop_capture(window)
     window.events.shown+=lambda:_install_tooltip_click_hide(window)
     _windows["main"]=window
     return window,api
