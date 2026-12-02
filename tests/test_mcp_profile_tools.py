@@ -55,7 +55,7 @@ class RegistryTest(Base):
             self.assertEqual(key,ai.permission_key(name),name)
             self.assertEqual(1,sum(name in listed for listed in ai.PERMISSION_TOOL_MAP.values()),name)
         self.assertEqual("deny",ai.get_permission_levels()["targets_delete"])
-        self.assertEqual(167,len(names))
+        self.assertEqual(185,len(names))
     def test_every_tool_is_exercised_here(self):
         with open(__file__,encoding="utf-8") as handle:source=handle.read().split("class ToolsTest",1)[1]
         for name in tools.all_tool_names():self.assertIn('"'+name+'"',source,name)

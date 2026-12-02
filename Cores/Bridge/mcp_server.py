@@ -503,6 +503,8 @@ def build_server():
     from Cores.Bridge import mcp_archive_tools as _archive_tools
     _archive_tools.register(server,_check)
     _profile_tools.register(server,_check)
+    from Cores.Bridge import mcp_project_tools as _project_tools
+    _project_tools.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.
     from Cores.Services import mcp_local_service as _mcp_local
     return _mcp_local.passthrough_expected_errors(server)

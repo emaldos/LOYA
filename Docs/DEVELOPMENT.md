@@ -70,9 +70,9 @@ Run `.claude/skills/ng-quality-gate/scripts/gate.sh`. It runs both suites, lists
 4. Prefix your globals (`x*`) so they cannot collide with `term*`, `notes*`, `rpg*`, `set*` and the rest.
 ### Add an MCP tool
 1. Register it in `Cores/Bridge/mcp_server.py` or one of the `mcp_*_tools.py` files, guarded by the same `_check` permission call the neighbouring tools use.
-2. Map it to a permission key in `Cores/Services/ai_service.py`.
-3. Add it to [MCP-COVERAGE.md](MCP-COVERAGE.md) and update the tool total there and in the root README.
-4. If AI agents should use it, mention it in the bundled skills under `AI Template/skills/`. A test checks that every tool a skill names exists.
+2. Map it to a permission key in `Cores/Services/ai_service.py`. A new AI Roles entity registers its keys from its own module with `ai_service.register_permission(key,entity,action,tools)` in `register_permissions()`, called at import (see `mcp_project_tools.py`); presets and defaults follow from the action (Delete is Deny by default). The AI Roles page lists every entity without a change in the UI.
+3. Add it to [MCP-COVERAGE.md](MCP-COVERAGE.md) and update the tool total there, in the root README, in [SUBSYSTEMS.md](SUBSYSTEMS.md#ai), in `tests/test_mcp_profile_tools.py` and in `test_permissions_did_not_widen` of `tests/test_ai_placement.py`. `tests/test_security_v15.py` compares the table and the total with the server.
+4. If AI agents should use it, mention it in the bundled skills under `AI Template/skills/`. A test checks that every tool a skill names exists. A changed skill needs a higher `loya-skill-version` and its new hash in `BUNDLED_SKILLS` of `tests/test_mcp_runtime.py`.
 ### Read or change braces in a command
 Never write a regular expression for `{name}`. Use `Cores/elements.py` or `LoyaElements`: `fill` for text that is sent or copied, `plain` for text that is shown or exported, `LoyaElements.shown` for a filled command on screen, `literal` for text that must never become a mark, `parse` or `keys` to look. Change the rule in both files together and add the case to `tests/fixtures/element_cases.json`; `tests/test_elements.py` and `tests/js/elements.js` run it on both, and `tests/test_elements_users.py` and `tests/js/elements_users.js` fail when another file reads braces on its own.
 ### Add a table with pages
@@ -110,6 +110,12 @@ Scan and tool output goes through `Cores/Services/scan_import.py`; the parsers t
 - Launch rules, availability and argv are in `Cores/Services/tools/launch.py`; every `subprocess` call must pass `hidden_process_flags` and never `DETACHED_PROCESS` or `shell=True` (`tests/test_hidden_windows.py`, `tests/test_tools_launch.py`).
 - The pure UI rules (`@` parsing, terminal plan, hot key conflicts) are in `UI/js/components/tools-model.js` and tested by `tests/js/tools_model.js` without a browser. `terminal.js` only gets guarded hooks; keep it that way.
 - Tools stay out of AI and MCP until the owner designs an approval flow for them.
+### Change Projects
+- Fields, limits, statuses, colours and link kinds live once in `Cores/Services/projects/model.py`; the bridge, the MCP tools and the page read them from there. Every reference from another table or store uses the project `uid`, never the integer id.
+- A project is a hub of links: never delete, move or archive a linked item from project code, and keep links soft (a missing item keeps its row).
+- Terminal binding logic stays in `UI/js/components/terminal-project.js`; `terminal.js` only gets guarded hooks and field plumbing, and an unbound tab must behave exactly as before (`tests/js/terminal_project.js`).
+- A new MCP tool for projects goes into `Cores/Bridge/mcp_project_tools.py` under one of the four `projects_*` keys. Linked items come back as `{kind, ref, label, state}` only, run commands only with Terminal > Read, and every result passes the workspace secret scrubber. AI tools never bind tabs, export or import.
+- Run `python -m unittest discover -s tests -p "test_projects_*.py"`, the same with `-p "test_mcp_project_tools.py"`, `-p "test_terminal_project_binding.py"`, `-p "test_report_project.py"` and `-p "test_evidence_project.py"`, and `node tests/js/run_all.js projects_model.js projects_page.js terminal_project.js reporting_project.js`.
 ## Testing on a real desktop
 - Use the `linux-ui-audit` skill on Linux: it launches the app under a harness, drives it with real input, screenshots it and queries the live DOM. `seed_demo.py` fills a throwaway data folder with fake demo data.
 - Before a release, run the app on a real Windows machine and on a real Linux desktop (Kali XFCE on X11 is the tested one). WSL is not enough for window, notification or elevation behaviour.
