@@ -17,7 +17,7 @@
    "advisories": ["GHSA-jwv3-5hgf-82ww", "CVE-2026-69249", "PYSEC-2026-3553"],
    "severity": "high",
    "decision": "not reachable",
-   "reason": "Exponential path building in cryptography's X.509 verifier. Nothing in LOYA or its dependencies builds certificate chains with cryptography.x509.verification; TLS goes through the ssl module and truststore. Fixed in 49.0.0.",
+   "reason": "Exponential path building in cryptography's X.509 verifier. Nothing in LOYA or its dependencies builds certificate chains with cryptography.x509.verification; TLS goes through the ssl module and truststore. Team chat (Cores/Services/teamchat/identity.py) only builds and loads its own self signed Ed25519 certificates and checks the self signature with the public key; peers are trusted by pinned fingerprint, never by path building. Fixed in 49.0.0.",
    "finding": "SA-17",
    "test": "tests/test_dependency_audit.py AcceptedRiskGuardTests.test_cryptography_pkcs7_and_x509_verification_are_not_used",
    "reviewed": "2026-11-28",

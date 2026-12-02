@@ -2,13 +2,14 @@
 Start here if you cloned this repository to work on it. The root [README](../README.md) explains what the app does and how to install it; these pages explain how it is built, how to change it safely and how it got here.
 ## Reading order
 1. [ARCHITECTURE.md](ARCHITECTURE.md): the launcher, the app process, the windows, the JS to Python bridge, the UI shell, the services layer, and where the target profile, importer and Tools code lives.
-2. [SUBSYSTEMS.md](SUBSYSTEMS.md): storage and encryption (schema 33), security, the updater, the terminal, the Tools page (library, launch, detection, hot keys, `@alias`), target profiles and elements (catalog, built-in elements, the value picker, run records, ingest and the importers, the 3.0.0 upgrade and its backup), chains, AI and MCP, reporting and CVE Intel.
+2. [SUBSYSTEMS.md](SUBSYSTEMS.md): storage and encryption (schema 33), security, the updater, the terminal, the Tools page (library, launch, detection, hot keys, `@alias`), target profiles and elements (catalog, built-in elements, the value picker, run records, ingest and the importers, the 3.0.0 upgrade and its backup), chains, AI and MCP, reporting, CVE Intel, team sync and LAN team chat.
 3. [DEVELOPMENT.md](DEVELOPMENT.md): setup, tests, the pre commit gate, house rules, recipes for common changes (a catalog field, an importer, a built-in tool, elements), and releasing.
 4. [HISTORY.md](HISTORY.md): versions, how the work was organized, decisions and lessons, ideas not built yet and known gaps.
 ## Reference
 | File | What it holds |
 |---|---|
 | [SECURITY-AUDIT.md](SECURITY-AUDIT.md) | The security audit: every finding, its fix and its regression test |
+| [Team chat security](SECURITY-AUDIT.md#team-chat) | Team chat: ports, TLS 1.3 and pins, the end to end layer, pairing, discovery, network policy, files, shares, panic, firewall help and what it does not cover |
 | [MCP-COVERAGE.md](MCP-COVERAGE.md) | Every MCP tool, resource and prompt with its permission key and default |
 | [IMPORT-FORMATS.md](IMPORT-FORMATS.md) | Every scan, web and OSINT tool LOYA imports, which tool field lands in which profile field, and what is left out on purpose |
 | [AI-FUTURES.md](AI-FUTURES.md) | User guide for Settings > Import & Export > AI Futures: purposes, sources, review, drafting, output modes, validation and limits |
