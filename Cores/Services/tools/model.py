@@ -17,6 +17,8 @@ RESERVED_ALIASES=frozenset(("echo","rem","set","call","if","for","goto","cls","e
 ALIAS_RX=re.compile(r"^[a-z0-9][a-z0-9_.-]{0,31}$")
 BINARY_NAME_RX=re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}$")
 PACKAGE_RX=re.compile(r"^[a-z0-9][a-z0-9+.-]{0,63}$")
+DISTRO_RX=re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+DEFAULT_DISTRO="kali-linux"
 HOTKEY_RX=re.compile(r"^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|F(?:[1-9]|1[0-2])|Space|Enter|Tab|Escape|Backspace|Delete|Insert|Home|End|PageUp|PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$")
 FUNCTION_KEY_RX=re.compile(r"^F(?:[1-9]|1[0-2])$")
 CONFIRM_MODES=("always","risky","never")
@@ -197,6 +199,10 @@ def normalize_record(raw,existing=None,platform=None):
     problem=working_dir_error(working_dir,target)
     if problem:errors.append(_error("working_dir",problem))
     record["working_dir"]=working_dir
+    distro=_text(record.get("distro")).strip()
+    if distro==DEFAULT_DISTRO or target!="kali":distro=""
+    if distro and not DISTRO_RX.match(distro):errors.append(_error("distro","Use a WSL distro name such as kali-linux or Ubuntu-24.04."))
+    record["distro"]=distro
     try:record["hotkey"]=normalize_hotkey(record.get("hotkey"))
     except ValueError as error:
         errors.append(_error("hotkey",str(error)));record["hotkey"]=_text(record.get("hotkey"))

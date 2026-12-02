@@ -1,21 +1,71 @@
-import json,re,threading
+import importlib,json,logging,re,threading
 from Cores.Services.tools import model as _model
+CONTRACT_VERSION=1
+PACKAGE="Cores.Services.tools.integrations"
+SHIPPED_MODULES=("nmap",)
 KEY_RX=re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+MODULE_RX=re.compile(r"^[a-z][a-z0-9_]{0,40}$")
+HOOKS=("before_launch","parse_output")
+LABEL_MAX=60
+DESCRIPTION_MAX=300
 _INTEGRATIONS={}
-_LOCK=threading.Lock()
-def register(key,spec):
+_SHIPPED={"loaded":False,"errors":[]}
+_LOCK=threading.RLock()
+_LOG=logging.getLogger("loya.tools.integrations")
+def _import_formats():
+    from Cores.Services import scan_import as _scan_import
+    return _scan_import.FORMATS
+def _whole(value,default):return value if isinstance(value,int) and not isinstance(value,bool) else default
+def validate_spec(key,spec):
     key=str(key or "")
     if not KEY_RX.match(key):raise ValueError("An integration key has 1 to 64 characters: a to z, 0 to 9, _, . and -.")
     if not isinstance(spec,dict):raise ValueError("An integration spec must be a dict.")
-    with _LOCK:_INTEGRATIONS[key]=dict(spec)
-    return key
+    contract=_whole(spec.get("contract",CONTRACT_VERSION),0)
+    if contract!=CONTRACT_VERSION:raise ValueError("The integration %s was written for contract %r, this LOYA NG reads contract %d."%(key,spec.get("contract"),CONTRACT_VERSION))
+    version=_whole(spec.get("version",1),0)
+    if version<1:raise ValueError("The integration %s needs a version of 1 or more."%key)
+    for hook in HOOKS:
+        if hook in spec and not callable(spec[hook]):raise ValueError("The %s hook of %s is not a function."%(hook,key))
+    formats=spec.get("formats",())
+    if not isinstance(formats,(list,tuple)) or not all(isinstance(item,str) for item in formats):raise ValueError("The formats of %s must be a list of import format ids."%key)
+    if formats:
+        known=_import_formats()
+        unknown=[item for item in formats if item not in known]
+        if unknown:raise ValueError("The integration %s lists formats the importer does not read: %s."%(key,", ".join(unknown)))
+    if callable(spec.get("parse_output")) and not formats:raise ValueError("The integration %s parses output, so it must list its formats."%key)
+    clean=dict(spec)
+    clean.update(key=key,contract=CONTRACT_VERSION,version=version,label=str(spec.get("label") or key)[:LABEL_MAX],description=str(spec.get("description") or "")[:DESCRIPTION_MAX],formats=tuple(formats))
+    return clean
+def register(key,spec):
+    clean=validate_spec(key,spec)
+    with _LOCK:_INTEGRATIONS[clean["key"]]=clean
+    return clean["key"]
 def unregister(key):
     with _LOCK:return _INTEGRATIONS.pop(str(key or ""),None) is not None
+def load_shipped(refresh=False):
+    with _LOCK:
+        if _SHIPPED["loaded"] and not refresh:return list(_SHIPPED["errors"])
+        _SHIPPED["loaded"]=True
+        _SHIPPED["errors"]=[]
+        for name in SHIPPED_MODULES:
+            try:
+                if not MODULE_RX.match(name):raise ValueError("The module name is not valid.")
+                module=importlib.import_module(PACKAGE+"."+name)
+                spec=getattr(module,"INTEGRATION",None)
+                if not isinstance(spec,dict):raise ValueError("The module has no INTEGRATION dict.")
+                register(spec.get("key"),spec)
+            except Exception as error:
+                _SHIPPED["errors"].append({"module":name,"error":str(error)[:300]})
+                _LOG.warning("tool integration %s was not loaded: %s",name,error)
+        return list(_SHIPPED["errors"])
 def get(key):
+    load_shipped()
     with _LOCK:return _INTEGRATIONS.get(str(key or ""))
+def _summary(spec):return {"key":spec["key"],"label":spec["label"],"version":spec["version"],"contract":spec["contract"],"description":spec["description"],"formats":list(spec["formats"]),"parses_output":callable(spec.get("parse_output")),"changes_launch":callable(spec.get("before_launch"))}
 def list_integrations():
+    load_shipped()
     with _LOCK:items=sorted(_INTEGRATIONS.items())
-    return [{"key":key,"label":str(spec.get("label") or key),"version":spec.get("version") if isinstance(spec.get("version"),int) else 1} for key,spec in items]
+    return [_summary(spec) for _key,spec in items]
 def validate_slot(value):
     if value is None:return None
     if not isinstance(value,dict):raise ValueError("The integration must be empty or an object.")
@@ -28,11 +78,33 @@ def validate_slot(value):
     if not isinstance(version,int) or isinstance(version,bool) or version<1:raise ValueError("The integration needs a version of 1 or more.")
     if not isinstance(value.get("config",{}),dict):raise ValueError("The integration config must be an object.")
     return json.loads(json.dumps(value,ensure_ascii=False))
-def before_launch(view,plan):
+def spec_for(view):
     slot=view.get("integration") if isinstance(view,dict) else None
-    if not isinstance(slot,dict):return plan
+    if not isinstance(slot,dict):return None
     spec=get(slot.get("key"))
-    hook=spec.get("before_launch") if isinstance(spec,dict) else None
+    if not isinstance(spec,dict):return None
+    if _whole(slot.get("version"),1)>spec["version"]:return None
+    return spec
+def slot_config(view):
+    slot=view.get("integration") if isinstance(view,dict) else None
+    config=slot.get("config") if isinstance(slot,dict) else None
+    return json.loads(json.dumps(config,ensure_ascii=False)) if isinstance(config,dict) else {}
+def before_launch(view,plan):
+    spec=spec_for(view)
+    hook=spec.get("before_launch") if spec else None
     if not callable(hook):return plan
     result=hook(view,dict(plan))
     return result if isinstance(result,dict) else plan
+def parse_output(view,text):
+    spec=spec_for(view)
+    hook=spec.get("parse_output") if spec else None
+    name=(view or {}).get("name") or "This tool"
+    if not callable(hook):raise ValueError("%s has no output parser."%name)
+    text=str(text or "")
+    if not text.strip():raise ValueError("Paste the output of %s or choose its output file."%name)
+    from Cores.Services import scan_import as _scan_import
+    if len(text)>_scan_import.SCAN_MAX:raise ValueError("The output is larger than %d MB."%(_scan_import.SCAN_MAX//(1024*1024)))
+    parsed=hook(text,slot_config(view))
+    if not isinstance(parsed,dict) or not isinstance(parsed.get("hosts"),list):raise ValueError("The %s parser returned no hosts list."%spec["key"])
+    if parsed.get("format") not in spec["formats"]:raise ValueError("The %s parser returned the format %r, which it does not list."%(spec["key"],parsed.get("format")))
+    return parsed

@@ -1173,6 +1173,7 @@ class MiniApi:
         self.profiles=MiniProfilesAPI()
         self.security=SecurityAPI()
         self.projects=MiniProjectsAPI()
+        self.tools=MiniToolsAPI()
         self.miniTerminal=MiniTerminalAPI(self.window)
         _watch_operator(self)
         _guard_while_locked(self)
@@ -2245,7 +2246,7 @@ from Cores.Bridge.ai_futures_api import AiFuturesAPI
 from Cores.Bridge.mini_terminal_api import MiniTerminalAPI
 from Cores.Bridge import profiles_api as _profiles_api
 from Cores.Bridge.profiles_api import ProfilesAPI,MiniProfilesAPI
-from Cores.Bridge.tools_api import ToolsAPI
+from Cores.Bridge.tools_api import ToolsAPI,MiniToolsAPI
 from Cores.Bridge.projects_api import ProjectsAPI,MiniProjectsAPI
 from Cores.Bridge.alerts_api import AlertsAPI
 from Cores.Services.profiles import element_config as _profile_element_config

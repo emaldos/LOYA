@@ -636,6 +636,7 @@ function miniSwitchTab(tab){
 miniState.tab=tab
 document.querySelectorAll(".mini-tab").forEach((t)=>t.classList.toggle("active",t.dataset.tab===tab))
 document.querySelectorAll(".mini-page").forEach((p)=>p.classList.toggle("active",p.dataset.page===tab))
+if(tab==="tools"&&typeof miniToolsShown==="function")miniToolsShown()
 miniTermShown()
 }
 function miniWireChrome(){
@@ -728,6 +729,7 @@ document.getElementById("miniLockUnlockBtn").addEventListener("click",()=>bridge
 miniWireQuickSpace()
 miniTermWire()
 miniTermLoad()
+if(typeof miniToolsWire==="function")miniToolsWire()
 bridgeCall("settings").then((cfg)=>{
 miniState.favorites=cfg.favorites||[]
 miniState.favoritesOnly=!!cfg.favorites_only

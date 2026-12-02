@@ -69,3 +69,12 @@ html[data-motion="reduce"] .tl-spinner{animation:none}
 .tl-err-body{display:flex;flex-direction:column;gap:10px}
 .tl-err-msg{margin:0;font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
 .tl-err-cmd{margin:0;max-height:140px;overflow:auto;padding:9px 11px;border:1px solid var(--glass-border);border-radius:9px;background:var(--glass-bg);color:var(--text);font-family:var(--font-mono);font-size:11.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.tl-out{display:flex;flex-direction:column;gap:12px}
+.tl-ed .tl-out-text{min-height:150px;font-family:var(--font-mono);font-size:11.5px;white-space:pre;overflow:auto}
+.tl-out-preview:empty{display:none}
+.tl-out-summary{margin:0 0 8px;font-size:12.5px;font-weight:600;line-height:1.5}
+.tl-out-table{width:100%;border-collapse:collapse;font-size:12px}
+.tl-out-caption{text-align:left;padding:0 0 6px;color:var(--text-dim);font-size:11px;font-weight:700}
+.tl-out-table th{padding:5px 8px;border-bottom:1px solid var(--glass-border);color:var(--text-dim);font-size:11px;font-weight:700;text-align:left}
+.tl-out-table td{padding:5px 8px;border-bottom:1px solid var(--glass-border);vertical-align:top;overflow-wrap:anywhere}
+.tl-out-value{font-family:var(--font-mono);font-size:11px}

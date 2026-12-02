@@ -33,7 +33,7 @@ class ToolErrorTests(unittest.TestCase):
         error=launch.ToolError("not_installed","Nmap is not installed in Kali.","sudo apt install nmap","sudo apt install nmap")
         text=str(error)
         self.assertTrue(text.startswith("tool_error: "))
-        self.assertEqual({"code":"not_installed","message":"Nmap is not installed in Kali.","install_command":"sudo apt install nmap","staged":"sudo apt install nmap"},json.loads(text[len("tool_error: "):]))
+        self.assertEqual({"code":"not_installed","message":"Nmap is not installed in Kali.","install_command":"sudo apt install nmap","staged":"sudo apt install nmap","confirm":""},json.loads(text[len("tool_error: "):]))
         self.assertIsInstance(error,ValueError)
 class EnvironmentTests(unittest.TestCase):
     def test_windows_environment_without_running_wsl(self):
@@ -186,7 +186,7 @@ class LaunchGuiTests(unittest.TestCase):
             except launch.ToolError as error:return error,recorder,audit
     def test_started_and_audited(self):
         result,recorder,audit=self.launch(view(arguments="--config {File}"),values={"file":"/tmp/my config.json"})
-        self.assertEqual({"started":True,"pid":4321,"preview":subprocess.list2cmdline(recorder.calls[0][0])},result)
+        self.assertEqual({"started":True,"pid":4321,"preview":subprocess.list2cmdline(recorder.calls[0][0]),"as_root":False},result)
         self.assertEqual(["wsl.exe","-d","kali-linux","--cd","~","--exec","burpsuite","--config","/tmp/my config.json"],recorder.calls[0][0])
         self.assertEqual(("tool_launch_gui",True),(audit[0][0],audit[0][2]))
         self.assertTrue(audit[0][1].startswith("burp: wsl.exe"))
