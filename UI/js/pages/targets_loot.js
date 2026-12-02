@@ -11,6 +11,7 @@ return (items||[]).filter((it)=>{
 if(filters.kind&&it.kind!==filters.kind)return false
 if(filters.target!==undefined&&filters.target!=="*"&&String(it.target_id||"")!==String(filters.target))return false
 if(filters.verifiedOnly&&!it.verified)return false
+if(filters.tagRefs&&!filters.tagRefs.has(String(it.id)))return false
 if(!q)return true
 return [it.username,it.hash_type,it.source,it.note,it.target_name,tgtLootKindLabel(it.kind)].join(" ").toLowerCase().includes(q)
 })
@@ -28,7 +29,7 @@ function tgtLootRowHtml(item,revealed,selected){
 const shown=revealed&&revealed.has(item.id)
 const secret=item.has_secret?`<div class="tgt-loot-secret${shown?" is-shown":""}"><code>${tgtLootEsc(tgtLootSecretText(item,revealed))}</code><button type="button" class="tgt-vbtn" data-loot-act="reveal" title="${shown?"Hide":"Show"} secret" aria-label="${shown?"Hide":"Show"} secret"><i class="icon ${shown?"icon-shrink":"icon-expand"}"></i></button><button type="button" class="tgt-vbtn" data-loot-act="copy" title="Copy secret" aria-label="Copy secret"><i class="icon icon-copy"></i></button></div>`:'<span class="tgt-loot-none">-</span>'
 const hash=tgtLootHashLabel(item)
-return `<tr class="tgt-row tgt-loot-row" data-loot-id="${tgtLootEsc(item.id)}" data-row-id="${tgtLootEsc(item.id)}"><td><input type="checkbox" class="tgt-loot-pick" aria-label="Select"${selected&&selected.has(item.id)?" checked":""}></td><td>${item.target_id?tgtLootEsc(item.target_name||"(deleted profile)"):'<span class="tgt-loot-none">Workspace</span>'}</td><td><span class="tgt-loot-kind tgt-loot-kind-${tgtLootEsc(item.kind)}">${tgtLootEsc(tgtLootKindLabel(item.kind))}</span></td><td class="tgt-loot-user">${tgtLootEsc(item.username)||'<span class="tgt-loot-none">-</span>'}</td><td>${secret}${hash?`<div class="tgt-loot-hash">${tgtLootEsc(hash)}</div>`:""}</td><td class="tgt-loot-source">${tgtLootEsc(item.source)}${item.note?`<div class="tgt-loot-note">${tgtLootEsc(item.note)}</div>`:""}</td><td><button type="button" class="tgt-loot-verified${item.verified?" on":""}" data-loot-act="verify" aria-pressed="${item.verified?"true":"false"}" title="${item.verified?"Verified - click to unmark":"Mark as verified"}">${item.verified?"Verified":"Not verified"}</button></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-loot-act="edit" title="Edit"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn danger" data-loot-act="delete" title="Delete (Shift+click skips the confirm)"><i class="icon icon-trash"></i></button></div></td></tr>`
+return `<tr class="tgt-row tgt-loot-row" data-loot-id="${tgtLootEsc(item.id)}" data-row-id="${tgtLootEsc(item.id)}"><td><input type="checkbox" class="tgt-loot-pick" aria-label="Select"${selected&&selected.has(item.id)?" checked":""}></td><td>${item.target_id?tgtLootEsc(item.target_name||"(deleted profile)"):'<span class="tgt-loot-none">Workspace</span>'}</td><td><span class="tgt-loot-kind tgt-loot-kind-${tgtLootEsc(item.kind)}">${tgtLootEsc(tgtLootKindLabel(item.kind))}</span></td><td class="tgt-loot-user">${tgtLootEsc(item.username)||'<span class="tgt-loot-none">-</span>'}<div class="tgt-loot-tags" data-loot-tags="${tgtLootEsc(item.id)}"></div></td><td>${secret}${hash?`<div class="tgt-loot-hash">${tgtLootEsc(hash)}</div>`:""}</td><td class="tgt-loot-source">${tgtLootEsc(item.source)}${item.note?`<div class="tgt-loot-note">${tgtLootEsc(item.note)}</div>`:""}</td><td><button type="button" class="tgt-loot-verified${item.verified?" on":""}" data-loot-act="verify" aria-pressed="${item.verified?"true":"false"}" title="${item.verified?"Verified - click to unmark":"Mark as verified"}">${item.verified?"Verified":"Not verified"}</button></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-loot-act="checks" title="Where it was tried (hosts and results)" aria-label="Checks of this credential"><i class="icon icon-table"></i></button><button type="button" class="tgt-icon-btn" data-loot-act="edit" title="Edit"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn danger" data-loot-act="delete" title="Delete (Shift+click skips the confirm)"><i class="icon icon-trash"></i></button></div></td></tr>`
 }
 function tgtLootFormPayload(values){
 values=values||{}
@@ -81,6 +82,61 @@ tbody.closest("table").classList.toggle("hidden",list.length===0)
 if(!list.length)empty.innerHTML=total?tgtEmptyHtml("icon-search","No loot matches these filters","Clear the search or pick another kind or profile.","",""):tgtEmptyHtml("icon-key","No loot in this workspace yet","Usernames, passwords, hashes, tokens and keys you collect show up here, one place for every profile.","Add Loot","add")
 const report=document.getElementById("lootReportBtn")
 if(report){report.disabled=!tgtLootState.selected.size;report.querySelector("span").textContent=tgtLootState.selected.size?`Add ${tgtLootState.selected.size} to report`:"Add to report"}
+tgtLootRenderTags(tbody)
+}
+function tgtLootTagsReady(){return typeof LoyaTags!=="undefined"&&LoyaTags&&typeof bridgeCall==="function"}
+function tgtLootTagRefs(result){
+const refs=new Set()
+const add=(entry)=>{if(entry&&typeof entry==="object"){if(entry.kind===undefined||entry.kind==="loot")refs.add(String(entry.ref!==undefined?entry.ref:entry.id))}else if(entry!==undefined&&entry!==null)refs.add(String(entry))}
+if(Array.isArray(result))result.forEach(add)
+else if(result&&typeof result==="object"){
+if(Array.isArray(result.items))result.items.forEach(add)
+else if(Array.isArray(result.loot))result.loot.forEach(add)
+else if(result.groups&&Array.isArray(result.groups.loot))result.groups.loot.forEach(add)
+}
+return refs
+}
+function tgtLootRenderTags(tbody){
+if(!tgtLootTagsReady()||!tbody)return
+const boxes=Array.from(tbody.querySelectorAll("[data-loot-tags]"))
+if(!boxes.length)return
+const refs=boxes.map((box)=>box.dataset.lootTags)
+bridgeCall("tags.of",["loot",refs]).then((map)=>{
+boxes.forEach((box)=>{
+try{
+const chips=LoyaTags.chips("loot",box.dataset.lootTags,(map&&map[box.dataset.lootTags])||[])
+if(typeof chips==="string")box.innerHTML=chips
+else if(chips&&typeof chips==="object"&&chips.nodeType)box.replaceChildren(chips)
+}catch(_){}
+})
+}).catch(()=>{})
+}
+function tgtLootMountTagFilter(toolbar){
+if(!tgtLootTagsReady()||typeof LoyaTags.filterBar!=="function"||!toolbar||toolbar.querySelector(".tgt-loot-tagbar"))return
+const bar=document.createElement("div")
+bar.className="tgt-loot-tagbar"
+const actions=toolbar.querySelector(".tgt-actions")
+toolbar.insertBefore(bar,actions)
+try{
+LoyaTags.filterBar(bar,"loot",(selection)=>{
+const tags=Array.isArray(selection)?selection:(selection&&selection.tags)||[]
+const match=(selection&&selection.match)||"any"
+if(!tags.length){tgtLootState.filters.tagRefs=null;tgtLootFiltersChanged();return}
+bridgeCall("tags.items",[tags,["loot"],match]).then((result)=>{tgtLootState.filters.tagRefs=tgtLootTagRefs(result);tgtLootFiltersChanged()}).catch((err)=>showToast(tgtErr(err,"Could not filter by tag"),"error"))
+})
+}catch(_){bar.remove()}
+}
+function tgtLootMountReuseButton(toolbar){
+if(!toolbar||toolbar.querySelector("[data-loot-reuse]")||typeof tgtDataShow!=="function")return
+const button=document.createElement("button")
+button.type="button"
+button.className="tgt-merge-btn"
+button.dataset.lootReuse="1"
+button.title="Which credential works on which host"
+button.innerHTML='<i class="icon icon-table"></i><span>Reuse matrix</span>'
+button.addEventListener("click",()=>tgtDataShow("reuse"))
+const actions=toolbar.querySelector(".tgt-actions")
+if(actions)actions.insertBefore(button,actions.firstChild)
 }
 function tgtLootFiltersChanged(){tgtGoToTablePage("loot",0)}
 function tgtLootShowItem(id){return tgtShowInTable("loot",tgtLootFilter(tgtLootState.items,tgtLootState.filters),(it)=>it.id===id,id)}
@@ -111,6 +167,8 @@ tgtLootReveal(item).then(()=>tgtLootRender()).catch((err)=>showToast(tgtErr(err,
 (tgtLootState.revealed.has(item.id)?Promise.resolve(tgtLootState.revealed.get(item.id)):bridgeCall("loot.reveal",[item.id])).then((secret)=>navigator.clipboard.writeText(secret)).then(()=>showToast("Secret copied")).catch((err)=>showToast(tgtErr(err,"Copy failed"),"error"))
 }else if(act==="verify"){
 bridgeCall("loot.set_verified",[item.id,!item.verified]).then(()=>tgtLootRefresh()).catch((err)=>showToast(tgtErr(err,"Update failed"),"error"))
+}else if(act==="checks"){
+if(typeof lmOpenChecksDialog==="function")lmOpenChecksDialog(item)
 }else if(act==="edit")tgtLootOpenForm(item,null)
 else if(act==="delete"){
 const ask=e.shiftKey?Promise.resolve(true):appConfirm("Delete this loot entry? It moves to the Recycle Bin.",{okLabel:"Delete",danger:true})
@@ -130,6 +188,13 @@ const kinds=['<option value="">Guess from the secret</option>'].concat(TGT_LOOT_
 pop.innerHTML=`<div class="tgt-popover-title" id="tgtLootFormTitle">${isEdit?"Edit loot":"Add loot"}</div><div class="tgt-loot-grid"><div class="tgt-popover-field"><label for="lootFTarget">Profile</label><select id="lootFTarget">${tgtLootTargetOptions(target,false)}</select></div><div class="tgt-popover-field"><label for="lootFKind">Kind</label><select id="lootFKind">${kinds}</select></div><div class="tgt-popover-field"><label for="lootFUser">Username</label><input type="text" id="lootFUser" autocomplete="off" spellcheck="false"></div><div class="tgt-popover-field"><label for="lootFSecret">Secret (password, hash, token or key)</label><div class="tgt-vinput"><input type="password" id="lootFSecret" autocomplete="new-password" spellcheck="false" placeholder="${isEdit&&item.has_secret?"Unchanged":""}"><button type="button" class="tgt-vbtn" id="lootFReveal" tabindex="-1" title="Show" aria-label="Show secret">${typeof TGT_EYE_SVG!=="undefined"?TGT_EYE_SVG:""}</button></div></div><div class="tgt-popover-field tgt-loot-hashrow"><label for="lootFHashType">Hash type</label><input type="text" id="lootFHashType" autocomplete="off" spellcheck="false" placeholder="Identified when saved"><div class="tgt-loot-guess" id="lootFGuess" aria-live="polite"></div></div><div class="tgt-popover-field tgt-loot-hashrow"><label for="lootFMode">Hashcat mode</label><input type="text" id="lootFMode" inputmode="numeric" autocomplete="off"></div><div class="tgt-popover-field"><label for="lootFSource">Source</label><input type="text" id="lootFSource" autocomplete="off" spellcheck="false" placeholder="secretsdump, hydra, config file..."></div><div class="tgt-popover-field"><label for="lootFNote">Note</label><input type="text" id="lootFNote" autocomplete="off" spellcheck="false"></div></div><label class="tgt-check"><input type="checkbox" id="lootFVerified"><span>Verified (it works)</span></label><div class="tgt-popover-error hidden" id="lootFError" role="alert"></div><div class="tgt-popover-actions"><button type="button" id="lootFCancel">Cancel</button><button type="button" class="tgt-popover-confirm" id="lootFSave">${isEdit?"Save":"Add"}</button></div>`
 openModal(pop)
 const $=(id)=>pop.querySelector(id)
+if(isEdit&&tgtLootTagsReady()&&typeof LoyaTags.editor==="function"){
+const tags=document.createElement("div")
+tags.className="tgt-popover-field tgt-loot-tag-editor"
+tags.innerHTML='<label>Tags</label><div class="tgt-loot-tag-host"></div>'
+pop.insertBefore(tags,$("#lootFError"))
+try{LoyaTags.editor(tags.querySelector(".tgt-loot-tag-host"),"loot",String(item.id),()=>tgtLootRender())}catch(_){tags.remove()}
+}
 if(isEdit){$("#lootFUser").value=item.username||"";$("#lootFHashType").value=item.hash_type||"";$("#lootFMode").value=item.hashcat_mode===null||item.hashcat_mode===undefined?"":String(item.hashcat_mode);$("#lootFSource").value=item.source||"";$("#lootFNote").value=item.note||"";$("#lootFVerified").checked=!!item.verified}
 const syncKind=()=>pop.querySelectorAll(".tgt-loot-hashrow").forEach((el)=>el.classList.toggle("hidden",$("#lootFKind").value!=="hash"&&$("#lootFKind").value!==""))
 $("#lootFKind").addEventListener("change",syncKind)
@@ -248,6 +313,9 @@ document.getElementById("lootExportBtn").addEventListener("click",tgtLootOpenExp
 document.getElementById("lootReportBtn").addEventListener("click",tgtLootOpenReportPicker)
 document.getElementById("lootTableBody").addEventListener("click",tgtLootOnTableClick)
 document.getElementById("lootEmptyMsg").addEventListener("click",(e)=>{if(e.target.closest('[data-empty-act="add"]'))tgtLootOpenForm(null,"")})
+const toolbar=area.querySelector("[data-loot-toolbar]")
+tgtLootMountReuseButton(toolbar)
+tgtLootMountTagFilter(toolbar)
 }
 function lootMount(host){tgtLootInit(host)}
 function lootRefresh(){

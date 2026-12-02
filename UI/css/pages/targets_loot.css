@@ -3,6 +3,7 @@
 .tgt-table-loot .tgt-w-pick{width:34px}
 .tgt-table-loot .tgt-w-kind{width:96px}
 .tgt-table-loot .tgt-w-verified{width:112px}
+.tgt-table-loot .tgt-w-actions{width:122px}
 .tgt-loot-filter{height:34px;box-sizing:border-box;padding:0 10px;border-radius:10px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--text);font-size:12px;max-width:200px}
 .tgt-loot-none{color:var(--text-dim)}
 .tgt-loot-user{font-family:var(--font-mono);font-size:12px;word-break:break-all}
@@ -31,4 +32,8 @@ button.tgt-merge-btn:disabled{opacity:0.5;cursor:default}
 .tgt-loot-mini-row code{font-family:var(--font-mono);color:var(--text-dim)}
 .tgt-loot-mini-row .tgt-loot-hash{margin:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tgt-loot-sec .tgt-form-sec-head{display:flex;align-items:center;gap:12px}
+.tgt-loot-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.tgt-loot-tags:empty{display:none}
+.tgt-loot-tagbar{display:flex;align-items:center;min-width:0}
+.tgt-loot-tag-editor{margin-top:10px}
 @media (max-width:640px){.tgt-loot-grid{grid-template-columns:1fr}}

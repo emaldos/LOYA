@@ -14,6 +14,8 @@ NOTE_MAX=4000
 HASH_TYPE_MAX=120
 LIST_MAX=5000
 ADD_MANY_MAX=200
+ADD_BULK_MAX=20000
+BULK_ERRORS_MAX=50
 _COLUMNS=("id","profile_id","target_id","kind","username","secret","hash_type","hashcat_mode","source","note","verified","created_at","updated_at")
 _SELECT="SELECT "+",".join(_COLUMNS)+" FROM TargetLoot"
 _EDITABLE=("target_id","kind","username","secret","hash_type","hashcat_mode","source","note","verified")
@@ -45,7 +47,7 @@ def _infer_kind(secret,username):
     if guess:return "token" if guess["hashcat_mode"]==16500 else "hash"
     if secret:return "password"
     return "username" if username else ""
-def _clean(fields,profile_id,current=None):
+def _clean(fields,profile_id,current=None,names=None):
     fields=fields if isinstance(fields,dict) else {}
     out=dict(current or {})
     for name in _EDITABLE:
@@ -68,7 +70,7 @@ def _clean(fields,profile_id,current=None):
             if mode is None:mode=guess["hashcat_mode"]
         if _HEX_RX.match(secret):secret=secret.lower()
     target_id=_text(out.get("target_id"),64)
-    if target_id and target_id not in target_names(profile_id):raise ValueError("That target is not in this profile.")
+    if target_id and target_id not in (names if names is not None else target_names(profile_id)):raise ValueError("That target is not in this profile.")
     return {"target_id":target_id,"kind":kind,"username":username,"secret":secret,"hash_type":hash_type if kind=="hash" else "","hashcat_mode":mode if kind=="hash" else None,"source":_text(out.get("source"),SOURCE_MAX),"note":_text(out.get("note"),NOTE_MAX),"verified":1 if out.get("verified") in (True,1,"1","true","yes") else 0}
 def _row_dict(row,names=None,reveal=False):
     item=dict(zip(_COLUMNS,row))
@@ -88,26 +90,87 @@ def _get_row(cur,loot_id):
     row=cur.execute(_SELECT+" WHERE id=?",(loot_id,)).fetchone()
     if not row:raise ValueError("Loot entry not found.")
     return row
+def _ascii_lower(text):return "".join(char.lower() if char.isascii() else char for char in str(text or ""))
+def _dedupe_key(target_id,kind,username,secret):return (target_id,kind,_ascii_lower(username),secret)
+def _known_keys(cur,pid):
+    known={}
+    for loot_id,target_id,kind,username,secret in cur.execute("SELECT id,target_id,kind,username,secret FROM TargetLoot WHERE profile_id=? ORDER BY id",(pid,)).fetchall():
+        known.setdefault(_dedupe_key(target_id,kind,username,secret),int(loot_id))
+    return known
+def _store(cur,pid,clean,now,known=None):
+    key=_dedupe_key(clean["target_id"],clean["kind"],clean["username"],clean["secret"])
+    duplicate=known.get(key) if known is not None else _find_duplicate(cur,pid,clean)
+    if duplicate:
+        current=dict(zip(_COLUMNS,_get_row(cur,duplicate)))
+        patch={}
+        for name in ("source","note","hash_type"):
+            if clean[name] and not current[name]:patch[name]=clean[name]
+        if clean["hashcat_mode"] is not None and current["hashcat_mode"] is None:patch["hashcat_mode"]=clean["hashcat_mode"]
+        if clean["verified"] and not current["verified"]:patch["verified"]=1
+        if patch:
+            cur.execute("UPDATE TargetLoot SET "+",".join(name+"=?" for name in patch)+",updated_at=? WHERE id=?",tuple(patch.values())+(now,duplicate))
+        return duplicate,True
+    cur.execute("INSERT INTO TargetLoot(profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(pid,clean["target_id"],clean["kind"],clean["username"],clean["secret"],clean["hash_type"],clean["hashcat_mode"],clean["source"],clean["note"],clean["verified"],now,now))
+    if known is not None:known[key]=int(cur.lastrowid)
+    return int(cur.lastrowid),False
 def add(fields,profile_id=None):
     pid=_profile_id(profile_id if profile_id is not None else (fields or {}).get("profile_id") if isinstance(fields,dict) else None)
     clean=_clean(fields,pid)
+    with _db() as con:
+        cur=con.cursor()
+        loot_id,duplicate=_store(cur,pid,clean,_now())
+        return {"item":_row_dict(_get_row(cur,loot_id),target_names(pid)),"duplicate":duplicate}
+def add_bulk(items,target_id="",source="",profile_id=None,import_id=""):
+    if not isinstance(items,list) or not items:raise ValueError("There are no credentials to save.")
+    if len(items)>ADD_BULK_MAX:raise ValueError("Save at most %d credentials at a time."%ADD_BULK_MAX)
+    pid=_profile_id(profile_id)
+    names=target_names(pid)
+    target_id=_text(target_id,64)
+    source=_text(source,SOURCE_MAX)
+    cleaned=[];errors=[]
+    for position,item in enumerate(items):
+        item=item if isinstance(item,dict) else {}
+        row={name:item.get(name) for name in ("kind","username","secret","hash_type","hashcat_mode","note","verified")}
+        row["target_id"]=item.get("target_id") if item.get("target_id") not in (None,"") else target_id
+        row["source"]=item.get("source") if item.get("source") not in (None,"") else source
+        try:cleaned.append(_clean(row,pid,names=names))
+        except ValueError as error:
+            cleaned.append(None)
+            if len(errors)<BULK_ERRORS_MAX:errors.append({"index":position,"message":str(error)})
+    ids=[];added=0;duplicates=0
     now=_now()
     with _db() as con:
         cur=con.cursor()
-        duplicate=_find_duplicate(cur,pid,clean)
-        if duplicate:
-            row=_get_row(cur,duplicate)
-            current=dict(zip(_COLUMNS,row))
-            patch={}
-            for name in ("source","note","hash_type"):
-                if clean[name] and not current[name]:patch[name]=clean[name]
-            if clean["hashcat_mode"] is not None and current["hashcat_mode"] is None:patch["hashcat_mode"]=clean["hashcat_mode"]
-            if clean["verified"] and not current["verified"]:patch["verified"]=1
-            if patch:
-                cur.execute("UPDATE TargetLoot SET "+",".join(name+"=?" for name in patch)+",updated_at=? WHERE id=?",tuple(patch.values())+(now,duplicate))
-            return {"item":_row_dict(_get_row(cur,duplicate),target_names(pid)),"duplicate":True}
-        cur.execute("INSERT INTO TargetLoot(profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(pid,clean["target_id"],clean["kind"],clean["username"],clean["secret"],clean["hash_type"],clean["hashcat_mode"],clean["source"],clean["note"],clean["verified"],now,now))
-        return {"item":_row_dict(_get_row(cur,cur.lastrowid),target_names(pid)),"duplicate":False}
+        known=_known_keys(cur,pid)
+        for clean in cleaned:
+            if clean is None:ids.append(None);continue
+            loot_id,duplicate=_store(cur,pid,clean,now,known)
+            ids.append(loot_id)
+            if duplicate:duplicates+=1
+            else:added+=1
+    return {"added":added,"duplicates":duplicates,"ids":ids,"invalid":sum(1 for clean in cleaned if clean is None),"errors":errors,"import_id":_text(import_id,80)}
+def _secret_variants(secret):
+    variants={secret}
+    if _HEX_RX.match(secret):variants.add(secret.lower())
+    return variants
+def find_by_secret(profile_id,secrets):
+    pid=_profile_id(profile_id)
+    wanted={}
+    for secret in secrets if isinstance(secrets,(list,tuple,set)) else []:
+        text=str(secret if secret is not None else "").strip()
+        if not text or len(text)>SECRET_MAX:continue
+        for variant in _secret_variants(text):wanted.setdefault(variant,set()).add(text)
+        if len(wanted)>ADD_BULK_MAX*2:break
+    found={}
+    keys=list(wanted)
+    with _db() as con:
+        for start in range(0,len(keys),500):
+            part=keys[start:start+500]
+            for loot_id,stored in con.execute("SELECT id,secret FROM TargetLoot WHERE profile_id=? AND secret IN ("+",".join("?"*len(part))+") ORDER BY id",[pid]+part).fetchall():
+                for original in wanted.get(stored,()):
+                    bucket=found.setdefault(original,[])
+                    if int(loot_id) not in bucket:bucket.append(int(loot_id))
+    return found
 def add_many(items,target_id="",source="",profile_id=None):
     if not isinstance(items,list) or not items:raise ValueError("Select at least one credential to save.")
     if len(items)>ADD_MANY_MAX:raise ValueError("Save at most %d credentials at a time."%ADD_MANY_MAX)
@@ -166,7 +229,9 @@ def delete(loot_id):
         row=_get_row(cur,loot_id)
         item=dict(zip(_COLUMNS,row))
         label=" ".join(part for part in (KIND_LABELS.get(item["kind"],item["kind"]),item["username"] or item["hash_type"]) if part)
-        _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_LOOT,label,{"loot":item},source="Targets > Loot",entity_key=str(item["id"]))
+        from Cores.Services import loot_checks as _checks
+        checks=_checks.take_for_bin(cur,item["id"])
+        _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_LOOT,label,{"loot":item,"checks":checks},source="Targets > Loot",entity_key=str(item["id"]))
         cur.execute("DELETE FROM TargetLoot WHERE id=?",(item["id"],))
     return True
 def restore_from_bin(cur,payload):
@@ -179,8 +244,16 @@ def restore_from_bin(cur,payload):
     taken=cur.execute("SELECT 1 FROM TargetLoot WHERE id=?",(int(item.get("id") or 0),)).fetchone()
     now=_now()
     values=(pid,target_id,clean["kind"],clean["username"],clean["secret"],str(item.get("hash_type") or ""),item.get("hashcat_mode"),str(item.get("source") or ""),str(item.get("note") or ""),1 if item.get("verified") else 0,str(item.get("created_at") or now),now)
-    if item.get("id") and not taken:cur.execute("INSERT INTO TargetLoot(id,profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(int(item["id"]),)+values)
-    else:cur.execute("INSERT INTO TargetLoot(profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",values)
+    if item.get("id") and not taken:
+        cur.execute("INSERT INTO TargetLoot(id,profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(int(item["id"]),)+values)
+        loot_id=int(item["id"])
+    else:
+        cur.execute("INSERT INTO TargetLoot(profile_id,target_id,kind,username,secret,hash_type,hashcat_mode,source,note,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",values)
+        loot_id=int(cur.lastrowid)
+    if payload.get("checks"):
+        from Cores.Services import loot_checks as _checks
+        _checks.restore_from_bin(cur,loot_id,payload["checks"])
+    return loot_id
 def identify(text,hint=""):return _hash_identify.identify(text,hint)
 CSV_COLUMNS=("Target","Kind","Username","Secret","Hash type","Hashcat mode","Source","Note","Verified","Created","Updated")
 _FORMULA_START=("=","+","-","@","\t","\r","|","%")
