@@ -517,7 +517,7 @@ print(json.dumps({"branch": "out", "vars": {"reached": reached, "interfaces": so
         home=tempfile.mkdtemp(prefix="loya-home-")
         saved=os.environ.get("HOME")
         try:
-            for folder in(".ssh",".aws",".gnupg",".config/gh",".claude",".codex",".kube",".docker","Documents"):
+            for folder in(".ssh",".aws",".gnupg",".config/gh",".claude",".codex",".hermes",".kube",".docker","Documents"):
                 os.makedirs(os.path.join(home,folder))
                 with open(os.path.join(home,folder,"secret"),"w") as handle:handle.write("TOPSECRET")
             for name in(".netrc",".git-credentials",".claude.json","notes.txt"):
@@ -525,7 +525,7 @@ print(json.dumps({"branch": "out", "vars": {"reached": reached, "interfaces": so
             os.environ["HOME"]=home
             dirs,files=scripts._hidden_paths("/tmp/loya-flow-zz",["/usr/bin/python3"])
             real_home=os.path.realpath(home)
-            for folder in(".ssh",".aws",".gnupg",".config",".claude",".codex",".kube",".docker"):self.assertIn(os.path.join(real_home,folder),dirs)
+            for folder in(".ssh",".aws",".gnupg",".config",".claude",".codex",".hermes",".kube",".docker"):self.assertIn(os.path.join(real_home,folder),dirs)
             self.assertEqual({os.path.join(real_home,name) for name in(".netrc",".git-credentials",".claude.json")},set(files))
             self.assertNotIn(os.path.join(real_home,"Documents"),dirs);self.assertNotIn(os.path.join(real_home,".azure"),dirs)
             code='''import json, os

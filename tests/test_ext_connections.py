@@ -1,7 +1,7 @@
-"""Settings > AI > Agents > Connections: the operator's own Claude Code / Codex CLI connected to LOYA's MCP server.
+"""Settings > AI > Agents > Connections: the operator's own Claude Code / Codex / Hermes Agent CLI connected to LOYA's MCP server.
 
-No real CLI is run and no real config is touched: HOME, CLAUDE_CONFIG_DIR and CODEX_HOME point into a temp folder and
-`claude` / `codex` are fake scripts on PATH that log their argv and answer like the real commands. The MCP traffic is real:
+No real CLI is run and no real config is touched: HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and HERMES_HOME point into a temp folder and
+`claude` / `codex` / `hermes` are fake scripts on PATH that log their argv and answer like the real commands. The MCP traffic is real:
 the stdio bridge is run as a child process against the in-app HTTP server on a free port."""
 import contextlib,json,os,signal,socket,stat,subprocess,sys,tempfile,textwrap,time,unittest
 from unittest import mock
@@ -40,7 +40,44 @@ if args in (["auth","status"],["login","status"]):
     if need and os.environ.get(need[0])!=need[1]:state["signed"]=False
     if "raw" in state:  # test hook: answer with exactly this output
         r=state["raw"];sys.stdout.write(r.get("out",""));sys.stderr.write(r.get("err",""));sys.exit(r.get("rc",0))
-if args==["--version"]:print("2.1.400 (Claude Code)" if name=="claude" else "codex-cli 0.120.0");sys.exit(0)
+if args==["--version"]:print({"claude":"2.1.400 (Claude Code)","codex":"codex-cli 0.120.0","hermes":"Hermes Agent v0.9.0 (2026.11.20)"}[name]);sys.exit(0)
+def probe(entry):
+    import subprocess
+    if state.get("probe_fail"):return None
+    msgs=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"hermes-agent","version":"0.9.0"}}},
+          {"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}]
+    try:out=subprocess.run([entry["command"]]+entry["args"],input="".join(json.dumps(m)+"\n" for m in msgs),capture_output=True,text=True,timeout=60).stdout
+    except Exception:return None
+    for line in out.splitlines():
+        try:m=json.loads(line)
+        except Exception:continue
+        if m.get("id")==2 and "result" in m:return len(m["result"].get("tools") or [])
+    return None
+if name=="hermes":
+    servers=state.setdefault("mcp",{})
+    if args[:2]==["mcp","add"]:
+        server=args[2];rest=args[3:]
+        if "--args" in rest:i=rest.index("--args");extra=rest[i+1:];rest=rest[:i]
+        else:extra=[]
+        command=rest[rest.index("--command")+1]
+        if server in servers:
+            if input("Server '%s' already exists. Overwrite? [y/N] "%server).strip().lower()!="y":sys.exit(0)
+        entry={"command":command,"args":extra,"opts":rest}
+        count=probe(entry)
+        if count is None:
+            print("Failed to connect: server closed the connection")
+            if input("Save config anyway (you can test later)? [y/N] ").strip().lower()=="y":entry["enabled"]=False;servers[server]=entry;save()
+            sys.exit(0)
+        choice=input("Enable all %d tools? [Y/n/select] "%count).strip().lower()
+        if choice in ("","y","yes"):entry["tools"]=count;servers[server]=entry;save();print("Saved '%s' with %d tools"%(server,count))
+        sys.exit(0)
+    if args[:2]==["mcp","remove"]:
+        if args[2] not in servers:print("Server '%s' not found"%args[2]);sys.exit(0)
+        if input("Remove server '%s'? [Y/n] "%args[2]).strip().lower() in ("","y","yes"):servers.pop(args[2]);save()
+        sys.exit(0)
+    if args[:2]==["mcp","test"]:
+        if args[2] not in servers:sys.exit(3)
+        sys.exit(0 if probe(servers[args[2]]) else 1)
 if name=="claude":
     if args==["auth","--help"]:
         print("Usage: claude auth [options] [command]\n\nCommands:\n"+("" if old else "  login [options]   Sign in\n  logout   Log out\n  status [options]  Show authentication status\n"));sys.exit(0)
@@ -54,7 +91,7 @@ if name=="claude":
         print('No MCP server found with name: "%s"'%args[-1],file=sys.stderr);sys.exit(1)
     if args[:2]==["mcp","get"]:
         sys.exit(0 if args[2] in state.get("mcp",{}) else 1)
-else:
+elif name=="codex":
     if args==["login","--help"]:
         print("Manage login\n\nUsage: codex login [OPTIONS] [COMMAND]\n\nCommands:\n"+("" if old else "  status  Show login status\n")+"  help    Print this message");sys.exit(0)
     if args==["login","status"]:
@@ -73,18 +110,18 @@ def free_port():
     s=socket.socket();s.bind(("127.0.0.1",0));p=s.getsockname()[1];s.close();return p
 class Env:
     """Temp HOME / CLAUDE_CONFIG_DIR / CODEX_HOME and fake CLIs first on PATH."""
-    KEYS=("HOME","USERPROFILE","CLAUDE_CONFIG_DIR","CODEX_HOME","PATH")
+    KEYS=("HOME","USERPROFILE","CLAUDE_CONFIG_DIR","CODEX_HOME","HERMES_HOME","PATH")
     def start(self):
         self.tmp=tempfile.mkdtemp(prefix="loya_conn_")
         self.home=os.path.join(self.tmp,"home");self.bin=os.path.join(self.tmp,"bin")
         os.makedirs(self.home);os.makedirs(self.bin)
         self.saved={k:os.environ.get(k) for k in self.KEYS}
         with open(os.path.join(self.bin,"fake_cli.py"),"w") as f:f.write(FAKE)
-        for name in ("claude","codex"):
+        for name in ("claude","codex","hermes"):
             p=os.path.join(self.bin,name)
             with open(p,"w") as f:f.write(f"#!/bin/sh\nexec '{sys.executable}' '{os.path.join(self.bin,'fake_cli.py')}' {name} \"$@\"\n")
             os.chmod(p,0o755)
-        os.environ.update({"HOME":self.home,"USERPROFILE":self.home,"CLAUDE_CONFIG_DIR":os.path.join(self.home,"claude-config"),"CODEX_HOME":os.path.join(self.home,"codex-home"),"PATH":self.bin+os.pathsep+"/usr/bin"+os.pathsep+"/bin"})
+        os.environ.update({"HOME":self.home,"USERPROFILE":self.home,"CLAUDE_CONFIG_DIR":os.path.join(self.home,"claude-config"),"CODEX_HOME":os.path.join(self.home,"codex-home"),"HERMES_HOME":os.path.join(self.home,"hermes-home"),"PATH":self.bin+os.pathsep+"/usr/bin"+os.pathsep+"/bin"})
         conn._help_cache.clear()
         return self
     def stop(self):
@@ -250,7 +287,7 @@ class ConnectionsTest(unittest.TestCase):
         for _ in range(3):
             conn._help_cache.clear()  # an app restart
             ov=conn.overview()
-            self.assertEqual(["signed_in","signed_in"],[ov["tools"][t]["signin"]["state"] for t in conn.TOOLS])
+            self.assertEqual(["signed_in","signed_in","self_managed"],[ov["tools"][t]["signin"]["state"] for t in conn.TOOLS])
             self.assertEqual("signed_in",conn.job_poll(self._job("status","claude_code"))["result"]["signin"]["state"])
     def _job(self,kind,tool):
         j=conn.job_start(kind,tool)["job"]
@@ -297,6 +334,38 @@ class ConnectionsTest(unittest.TestCase):
         self.assertEqual(["codex","mcp","add","loya-note","--"],add[:5])
         self.assertTrue(os.path.isfile(os.path.join(self.env.home,".agents","skills","loya-basics","SKILL.md")))
         self.assertTrue(any(e["event"]=="ext_connection" and "Claude Code connected" in e["detail"] for e in security.list_audit_events(50)))
+    def test_hermes_agent_connects_through_its_own_mcp_add(self):
+        st=conn.status("hermes_agent")
+        self.assertTrue(st["installed"]);self.assertEqual("Hermes Agent v0.9.0 (2026.11.20)",st["version"])
+        self.assertEqual("self_managed",st["signin"]["state"]);self.assertEqual("hermes setup",st["login_command"])
+        r=conn.connect("hermes_agent")
+        self.assertTrue(r["connected"]);self.assertIn("/reload mcp",r["message"])
+        add=[c for c in self.env.calls() if c[:3]==["hermes","mcp","add"]][-1]
+        self.assertEqual(["hermes","mcp","add","loya-note","--connect-timeout","60","--command",conn.bridge_python(),"--args"],add[:9])
+        self.assertEqual(["-I",conn.bridge_script(),"--client","hermes_agent","--token-file",conn.connection_file("hermes_agent")],add[9:])
+        entry=self.env.state("hermes")["mcp"]["loya-note"]
+        self.assertGreater(entry["tools"],50)
+        self.assertIn(["hermes","mcp","test","loya-note"],self.env.calls())
+        tok=json.load(open(conn.connection_file("hermes_agent")))["token"]
+        self.assertNotIn(tok,json.dumps(self.env.state("hermes")))
+        self.assertEqual("Hermes Agent (your CLI)",mcp.resolve_token(tok)["label"])
+        self.assertTrue(os.path.isfile(os.path.join(os.environ["HERMES_HOME"],"skills","loya-basics","SKILL.md")))
+        self.assertTrue(conn.test_connection("hermes_agent")["ok"])
+        r=conn.disconnect("hermes_agent")
+        self.assertFalse(r["connected"]);self.assertIsNone(mcp.resolve_token(tok))
+        self.assertNotIn("loya-note",self.env.state("hermes").get("mcp",{}))
+        self.assertFalse(os.path.exists(os.path.join(os.environ["HERMES_HOME"],"skills","loya-basics")))
+    def test_hermes_agent_that_cannot_reach_loya_is_not_left_registered(self):
+        self.env.set_state("hermes",probe_fail=True)
+        with self.assertRaises(conn.ConnectionError_) as cx:conn.connect("hermes_agent")
+        self.assertIn("server closed the connection",str(cx.exception))
+        self.assertFalse(os.path.exists(conn.connection_file("hermes_agent")))
+        self.assertNotIn("loya-note",self.env.state("hermes").get("mcp",{}))
+    def test_hermes_agent_install_route_skips_its_setup_wizard(self):
+        methods=conn.INSTALL_METHODS["hermes_agent"]["linux"]
+        self.assertEqual("curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --skip-setup",methods[0]["lines"]["posix"])
+        self.assertTrue(all("sudo" not in line for m in methods for line in m["lines"].values()))
+        self.assertTrue(conn.sign_in_command("hermes_agent","shell").endswith("hermes setup"))
     def test_reconnect_rotates_the_token(self):
         conn.connect("claude_code");t1=json.load(open(conn.connection_file("claude_code")))["token"]
         conn.connect("claude_code");t2=json.load(open(conn.connection_file("claude_code")))["token"]

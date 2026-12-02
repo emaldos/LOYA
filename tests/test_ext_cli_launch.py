@@ -20,6 +20,8 @@ class StateMappingTest(unittest.TestCase):
         self.assertEqual(cli.cli_state({"installed":True,"signin":{"state":"signed_out"},"connected":True}),"not_signed_in")
         self.assertEqual(cli.cli_state({"installed":True,"signin":{"state":"signed_in"},"connected":False}),"not_connected")
         self.assertEqual(cli.cli_state({"installed":True,"signin":{"state":"signed_in"},"connected":True}),"ready")
+        self.assertEqual(cli.cli_state({"installed":True,"signin":{"state":"self_managed"},"connected":True}),"ready")
+        self.assertEqual(cli.cli_state({"installed":True,"signin":{"state":"self_managed"},"connected":False}),"not_connected")
         # A sign-in LOYA NG could not read is its own state (never "not signed in"); it still allows Open in terminal.
         self.assertEqual(cli.cli_state({"installed":True,"signin":{"state":"unknown","last":"signed_out"},"connected":True}),"signin_unknown")
         self.assertEqual(cli.cli_state({"installed":True,"connected":True}),"signin_unknown")
@@ -117,7 +119,7 @@ class PolicyGuardTest(unittest.TestCase):
     """Anthropic Agent SDK policy: LOYA may not offer claude.ai login or rate limits. The operator's own CLI is only ever
     started bare and interactive, in a terminal they use themselves; no chat-panel path reaches it."""
     def test_cli_started_bare(self):
-        self.assertEqual(cli.LAUNCH_ARGS,{"claude_code":[],"codex_cli":[]})
+        self.assertEqual(cli.LAUNCH_ARGS,{"claude_code":[],"codex_cli":[],"hermes_agent":[]})
         self.assertEqual(set(cli.LAUNCH_ARGS),set(conn.TOOLS))
     def test_no_non_interactive_invocation_in_source(self):
         with open(cli.__file__,encoding="utf-8") as f:src=f.read()
