@@ -4,6 +4,7 @@ from _isolate import IsolatedData,ROOT
 from Cores import command_text,common_db,elements
 from Cores.Bridge import api
 from Cores.Services.ai_futures.converters import technical
+from Cores.Services.profiles import element_config
 from Cores.Services import ai_chat_service,ai_service,commands_service,dashboard_service,flow_engine,flow_schema,flow_service,notes_service,playbooks_service,report_export,report_service,reports_service,search_service,targets_service,terminal_service
 STORED="curl 'q={!!lucene}x' {!=it} {!ig} {IPv4}"
 SENT="curl 'q={!lucene}x' {=it} {ig} {IPv4}"
@@ -60,7 +61,7 @@ class LiteralTests(Base):
         figure='<figure class="rpt-cmd"><figcaption>T</figcaption><pre>'+html.escape(STORED,quote=False)+"</pre></figure>"
         self.assertIn(html.escape(SENT,quote=False),reports_service.shown_rich(figure))
         self.assertNotIn("{!lucene} (",reports_service._described(figure))
-        self.assertEqual({"IPv4"},set(targets_service.Store().ordered_keys())-{"it","lucene"})
+        self.assertEqual(set(element_config.visible_builtin_names()),set(targets_service.Store().ordered_keys())-{"it","lucene"})
         command_id=self.made(STORED)
         self.assertEqual(STORED,self.row(command_id)["command"])
         api.SearchAPI().set_favorites([f"CommandsNotes:{command_id}"],False)
@@ -119,9 +120,10 @@ class LookalikeTests(Base):
         search=api.SearchAPI()
         self.assertEqual([],search.live_target()["names"])
         self.target({"IPv4":"1"})
-        self.assertEqual(["IPv4"],search.live_target()["names"])
-        targets_service.Store().add_key("Port",0)
-        self.assertEqual({"IPv4","Port"},set(search.live_target()["names"]))
+        builtins=set(element_config.visible_builtin_names())
+        self.assertEqual(builtins,set(search.live_target()["names"]))
+        targets_service.Store().add_key("RHOST",0)
+        self.assertEqual(builtins|{"RHOST"},set(search.live_target()["names"]))
     def test_the_dashboard_row_lists_them(self):
         self.target({"IPv4":"1"})
         command_id=self.made("nmap { IPv4 }")
