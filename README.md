@@ -582,17 +582,17 @@ Backups:
 ```bash
 git clone https://github.com/emaldos/LOYA.git
 cd LOYA
-python3 RunLOYA.py
+python3 RunNote.py
 ```
 
 **Windows** (PowerShell)
 ```powershell
 git clone https://github.com/emaldos/LOYA.git
 cd LOYA
-python RunLOYA.py
+python RunNote.py
 ```
 
-[`RunLOYA.py`](RunLOYA.py) is the launcher. On the first run it creates a local virtual environment (`.venv_linux` or `.venv_windows`), installs the packages, validates the runtime and opens the app in its own native window. If venv creation fails on Linux, it prints the exact package to install (usually `python3-venv`).
+[`RunNote.py`](RunNote.py) is the launcher. On the first run it creates a local virtual environment (`.venv_linux` or `.venv_windows`), installs the packages, validates the runtime and opens the app in its own native window. If venv creation fails on Linux, it prints the exact package to install (usually `python3-venv`).
 
 | Option | What it does |
 |---|---|
@@ -604,25 +604,20 @@ python RunLOYA.py
 
 `python resetPIN.py` resets a forgotten app-lock PIN.
 
-> **Renamed in 2.0.2:** the launcher is now `RunLOYA.py` and the app is `LOYA_NG.py`. The old names `RunNote.py` and `LOYA_Note.py` still work: they are two line files that start the same code, so shortcuts keep working and LOYA 2.0.0 and 2.0.1 can still update themselves.
-
 > **The offline CVE index ships with releases, not with git.** The index (`Assets/cve/cve-index.sqlite.xz`, about 20 MB) is built by [`tools/build_cve_index.py`](tools/build_cve_index.py), is git-ignored, and is included in the release zip and uploaded as a release asset. Download a release to get it out of the box. On a git clone, either build it yourself with `python tools/build_cve_index.py --install-seed` (downloads about 670 MB and needs about 2.2 GB of free disk), or turn on online lookups in Settings > CVE Intel and use **Update index now**, which downloads the whole index from the latest release when it is missing.
 
 ## Project structure
 
 ```text
 LOYA/
-├── RunLOYA.py               Start LOYA here: the launcher (venv, dependencies, health check, recovery, then the app)
-├── LOYA_NG.py               The app itself, started by the launcher: the pywebview windows and the JS bridge
-├── RunNote.py, LOYA_Note.py Old names kept for older updaters and shortcuts, same code as the two above
+├── RunNote.py               Launcher: venv, dependencies, health check, recovery, then starts the app
+├── LOYA_Note.py             App entry point: creates the pywebview windows and the JS bridge
 ├── resetPIN.py              Resets the app-lock PIN
 ├── Requirements.json        Pinned Python dependencies (plus optional, consent-only extras)
 ├── Cores/
 │   ├── Bridge/              Python API exposed to the UI, and the MCP server and its tools
 │   ├── Services/            Feature logic: notes, targets, terminal, chains, reports, CVE, AI, agents...
 │   ├── Update/              Updater, backup / restore, recovery, health check, CurrentVersion.info
-│   ├── launcher.py          The launcher code behind RunLOYA.py
-│   ├── app_main.py          The app code behind LOYA_NG.py
 │   ├── Theme/               Theme definitions
 │   └── *.py                 Storage core: common_db, db_driver (SQLCipher), crypto_store, loyabak, doc_store...
 ├── UI/
@@ -705,7 +700,7 @@ The repository ships [Claude Code](https://claude.com/claude-code) skills in [`.
 - **Update now**: download -> verify -> back up -> close -> apply -> restart, with progress. The package is only accepted if its SHA-256 matches the value published in the release (GitHub's asset digest, a `SHA256SUMS` asset, and/or a `SHA256:` line in the notes - all must agree), it is a release asset of that exact tag, it unpacks safely (no `..`/absolute paths, links, duplicate or oversized entries) and its own `CurrentVersion.info` equals the release version
 - Before applying, an encrypted data backup is written to `Backups/` (with the PIN-wrapped key when encryption at rest is on, or the remembered backup password; with neither, the data copy is skipped and the reason logged, never written unencrypted) and a code snapshot to `Cores/Update/OldVersions/` (the last 2 are kept). The update is applied by a helper process after the app has closed (so no file is in use on Windows) and replaces only `Assets/`, `Cores/`, `UI/`, `AI Template/` and the top-level app files - never `Data/`, `Logs/`, `Backups/`, the venvs or `.git`
 - The new version must start and load its UI (plus a startup health check) within 3 minutes. If it does not, the helper restores the code snapshot, restarts the previous version and shows "Update to X failed ... and was rolled back". Your data is never changed by a rollback
-- Manual recovery: `python RunLOYA.py --recovery` (restore a data backup, downgrade to one of the last 2 code snapshots, open logs, diagnostics). Logs: `Logs/Update_log.log`, `Logs/Downgrade_log.log`
+- Manual recovery: `python RunNote.py --recovery` (restore a data backup, downgrade to one of the last 2 code snapshots, open logs, diagnostics). Logs: `Logs/Update_log.log`, `Logs/Downgrade_log.log`
 
 </details>
 
@@ -717,7 +712,7 @@ How to publish a LOYA NG release the in-app updater accepts:
 2. Tag the commit `vX.Y.Z` (plain `MAJOR.MINOR.PATCH`; `-beta`/`-rc` tags are never installed) and push the tag
 3. Build the package from the tag. Asset name must be exactly `<PREFIX>vX.Y.Z.zip`, where `<PREFIX>` is `PACKAGE_ASSET_PREFIX` in [`update_helpers.py`](Cores/Update/update_helpers.py):
    `git -c core.autocrlf=false archive --format=zip --prefix=<PREFIX>vX.Y.Z/ -o <PREFIX>vX.Y.Z.zip vX.Y.Z`
-   (one top folder is fine; it must contain `Assets/`, `Cores/`, `UI/`, `RunLOYA.py`, `LOYA_NG.py`, `RunNote.py`, `LOYA_Note.py` (2.0.0 and 2.0.1 refuse a package without the old names), `Requirements.json`, `Cores/Update/CurrentVersion.info`, `Cores/Update/apply_update.py`, `UI/windows/main.html`; no `Data/`, `Logs/`, `Backups/` or venvs; at most 200 MB)
+   (one top folder is fine; it must contain `Assets/`, `Cores/`, `UI/`, `LOYA_Note.py`, `RunNote.py`, `Requirements.json`, `Cores/Update/CurrentVersion.info`, `Cores/Update/apply_update.py`, `UI/windows/main.html`; no `Data/`, `Logs/`, `Backups/` or venvs; at most 200 MB)
    Then build the offline CVE index and put it into that zip (it is not in git: about 20 MB that changes with every build):
    `python tools/build_cve_index.py --add-to-package <PREFIX>vX.Y.Z.zip`
    This downloads the CVE Program's newest baseline (about 670 MB, SHA-256 checked; needs about 2.2 GB of free disk and takes a few minutes), builds `dist/cve-index/cve-index-YYYYMMDD.sqlite.xz` and adds it to the package as `Assets/cve/cve-index.sqlite.xz` + `Assets/cve/cve-index.json`. Add `--install-seed` to also copy it into your own checkout, and `--nvd-severity` to fill missing severities from the NVD API (slow: about 25 minutes without `NVD_API_KEY`)
@@ -727,7 +722,7 @@ How to publish a LOYA NG release the in-app updater accepts:
 
 What the SHA-256 check protects against, and what it does not: the expected hash comes from the same GitHub release as the package, so it catches corrupted, truncated or swapped downloads and a tampered CDN/redirect target, but not someone who can publish releases in the repository (a stolen GitHub account or token) - they could upload a matching package and hash. Signing would close that gap: keep an Ed25519 private key offline, sign `SHA256SUMS` for each release (`SHA256SUMS.sig`), and have the updater verify it with the public key built into the app (the `cryptography` package is already a dependency).
 
-Release asset contents: `Assets/`, `UI/`, `Cores/`, `AI Template/` (hand-authored `.md` templates that "AI Prompt Templates" in Settings reads at runtime, with a built-in fallback if this folder is missing - see `templates_service.py`), `RunLOYA.py`, `LOYA_NG.py`, `RunNote.py`, `LOYA_Note.py`, `Requirements.json`, `README.md`, `LICENSE`.
+Release asset contents: `Assets/`, `UI/`, `Cores/`, `AI Template/` (hand-authored `.md` templates that "AI Prompt Templates" in Settings reads at runtime, with a built-in fallback if this folder is missing - see `templates_service.py`), `LOYA_Note.py`, `RunNote.py`, `Requirements.json`, `README.md`, `LICENSE`.
 Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `Cores/Update/OldVersions/`, `Cores/Update/state.json`, `Cores/LOYA_Chat/`.
 
 </details>

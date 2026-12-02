@@ -7,7 +7,7 @@ PUBLISHED_MCP_ADVISORIES=("GHSA-jpw9-pfvf-9f58","GHSA-84m7-p3x7-pcfv","CVE-2025-
 def read_text(*parts):
     with open(os.path.join(ROOT,*parts),"r",encoding="utf-8") as handle:return handle.read()
 def application_sources():
-    paths=[os.path.join(ROOT,name) for name in ("RunLOYA.py","LOYA_NG.py","RunNote.py","LOYA_Note.py","resetPIN.py")]
+    paths=[os.path.join(ROOT,name) for name in ("RunNote.py","LOYA_Note.py","resetPIN.py")]
     for folder,_,file_names in os.walk(os.path.join(ROOT,"Cores")):
         if "__pycache__" in folder:continue
         paths.extend(os.path.join(folder,file_name) for file_name in file_names if file_name.endswith(".py"))

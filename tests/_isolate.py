@@ -78,7 +78,7 @@ def isolate_process():
     backup_restore._logs_dir=logs_outside_the_app
     class LauncherLogs:
         def find_spec(self,name,path=None,target=None):
-            if name!="Cores.app_main":return None
+            if name!="LOYA_Note":return None
             sys.meta_path.remove(self)
             try:found=importlib.util.find_spec(name)
             finally:sys.meta_path.insert(0,self)

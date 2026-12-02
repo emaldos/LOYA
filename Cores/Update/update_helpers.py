@@ -34,12 +34,6 @@ _SHA_LINE_RX=re.compile(r"^\s*([a-f0-9]{64})\s+[ *]?(.+?)\s*$",re.I)
 _BODY_SHA_RX=re.compile(r"sha-?256\s*(?:\(\s*`?([^)`]+?)`?\s*\))?\s*[:=]\s*`?([a-f0-9]{64})`?",re.I)
 def root_dir():
     return Path(__file__).resolve().parents[2]
-ENTRY_SCRIPTS={"launcher":("RunLOYA.py","RunNote.py"),"app":("LOYA_NG.py","LOYA_Note.py")}
-def entry_script(kind,root=None):
-    base=Path(root) if root else root_dir()
-    names=ENTRY_SCRIPTS[kind]
-    found=[base.joinpath(name) for name in names if base.joinpath(name).is_file()]
-    return str(found[0] if found else base.joinpath(names[0]))
 def update_dir():
     return root_dir().joinpath("Cores","Update")
 def version_info_path():

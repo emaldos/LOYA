@@ -59,7 +59,7 @@ class FakeGitHub:
 def build_package(version,files=None,prefix=None,extra=None):
     """A minimal valid release zip (or the given file map). prefix wraps everything in one top folder like GitHub-built zips."""
     files=dict(files or {
-        "LOYA_NG.py":"print('app')\n","RunLOYA.py":"print('launcher')\n","LOYA_Note.py":"print('app')\n","RunNote.py":"print('launcher')\n","Requirements.json":"{}\n",
+        "LOYA_Note.py":"print('app')\n","RunNote.py":"print('launcher')\n","Requirements.json":"{}\n",
         "Assets/logox.png":"png","Cores/__init__.py":"","Cores/Update/__init__.py":"","Cores/Update/apply_update.py":"#\n",
         "Cores/Update/CurrentVersion.info":version+"\n","UI/windows/main.html":"<html></html>\n",
     })

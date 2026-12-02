@@ -311,7 +311,7 @@ class WindowAPI(BridgeModule):
     def restart(self):
         if _running_tasks_safe():raise ValueError("Tasks are still running in the terminal. Stop them or let them finish, then restart.")
         python_path,launcher_path=_update_svc.default_launcher()
-        if not os.path.isfile(launcher_path):raise ValueError("RunLOYA.py was not found, so LOYA NG cannot start itself again.")
+        if not os.path.isfile(launcher_path):raise ValueError("RunNote.py was not found, so LOYA NG cannot start itself again.")
         _spawn_restart_launcher(python_path,launcher_path)
         try:_diag_log.info("[*] Restart requested: launcher started, closing the main window")
         except Exception:pass
