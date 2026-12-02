@@ -852,7 +852,9 @@ class FlowRun:
         job_key="f"+uuid.uuid4().hex[:11]
         result={"text":command,"exit_code":None,"stdout":"","stderr":"","job_key":job_key,"timed_out":False,"error":""}
         try:
-            term._chain_insert(root.run_id,self._next_pos(),{"job_key":job_key,"label":line.get("label") or "","command":command},shell,self.job_source,root.name)
+            ctx=getattr(self.replacer,"ctx",None)
+            stored=term.placeholder_text(command,term.secret_value_placeholders(getattr(ctx,"map",None) or {},getattr(ctx,"secret_values",()) or ()))
+            term._chain_insert(root.run_id,self._next_pos(),{"job_key":job_key,"label":line.get("label") or "","command":command,"stored_command":stored},shell,self.job_source,root.name,term.run_profile_of({"target_id":self.target_id,"name":self.target_name}))
             term.audit_command(command,self.job_source,"chain:"+shell)
             term._chain_begin_step(job_key)
         except Exception as exc:
@@ -1065,12 +1067,15 @@ _unsaved=[]
 _unsaved_logs=[]   # [(run_id,[entries])] batches that could not be written (app locked / DB busy)
 def _persist(run):
     """Final snapshot -> ChainRuns. A locked or busy DB keeps it in memory; flush_pending() retries later."""
-    snapshot=run.status()
+    save_snapshot(run.status())
+def save_snapshot(snapshot,log_entries=None):
     try:
         secrets=_terminal().known_secret_values()
-        if secrets:snapshot=_scrub_known(snapshot,secrets)
+        if secrets:snapshot,log_entries=_scrub_known(snapshot,secrets),_scrub_known(log_entries,secrets)
     except Exception:pass
-    with _runs_lock:_unsaved.append(snapshot)
+    with _runs_lock:
+        _unsaved.append(snapshot)
+        if log_entries:_unsaved_logs.append((str(snapshot.get("run_id")),list(log_entries)))
     flush_pending()
 def flush_pending():
     """Write the run snapshots that could not be stored yet. Returns how many are still waiting."""

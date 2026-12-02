@@ -1082,21 +1082,102 @@ def known_secret_values():
 def scrub_known_secrets(text,secrets=None):
     for secret in known_secret_values() if secrets is None else secrets:text=text.replace(secret,_REDACTION)
     return text
-def stored_job_command(command):
-    return scrub_known_secrets(redact_secrets(str(command or ""))[0])
+_secret_placeholder_cache={"signature":None,"pairs":()}
+_secret_placeholder_lock=threading.Lock()
+def _collect_secret_placeholders():
+    from Cores.Bridge import mcp_app_tools as _app_tools
+    from Cores.Services import mcp_local_service as _mcp_local
+    from Cores.Services.profiles import element_config as _element_config
+    from Cores.Services.profiles import resolve as _resolve
+    config=_element_config.load()
+    elements=config.get("elements") or {}
+    names=_app_tools.secret_element_names(config)
+    masks=_mcp_local._secret_masks()
+    found={}
+    def keep(key,value):
+        text="" if isinstance(value,(dict,list)) else str(value or "").strip()
+        lower=str(key or "").strip().strip("{}").strip().lower()
+        if len(text)>=_mcp_local.SECRET_MIN_LENGTH and text not in masks and lower:found.setdefault(text,"{"+str((elements.get(lower) or {}).get("name") or lower)+"}")
+    for lower,definition in elements.items():
+        if definition.get("secret"):
+            for choice in definition.get("choices") or []:
+                if isinstance(choice,dict):keep(lower,choice.get("value"))
+    for workspace_id in _mcp_local._workspace_ids():
+        for row in _resolve.workspace_rows(workspace_id,config):
+            for key,values in _app_tools.secret_direct_values(row,config).items():
+                for value in values:keep(key,value)
+            for key,value in (row.get("values") or {}).items():
+                if _app_tools.is_secret_name(key,names):keep(key,value)
+    return found
+def secret_placeholders():
+    try:
+        from Cores.Services import mcp_local_service as _mcp_local
+        signature=_mcp_local._workspace_signature()
+    except Exception:return ()
+    with _secret_placeholder_lock:
+        if _secret_placeholder_cache["signature"]==signature:return _secret_placeholder_cache["pairs"]
+    try:found=_collect_secret_placeholders()
+    except Exception:found={}
+    pairs=tuple(sorted(found.items(),key=lambda pair:(-len(pair[0]),pair[0])))
+    with _secret_placeholder_lock:_secret_placeholder_cache.update(signature=signature,pairs=pairs)
+    return pairs
+def placeholder_text(command,pairs):
+    text=str(command or "")
+    for value,placeholder in pairs or ():
+        if value and value in text:text=text.replace(value,placeholder)
+    return text
+def _is_secret_element_key(name):
+    try:
+        from Cores import secret_keys as _secret_keys
+        return _secret_keys.is_secret_key(name)
+    except Exception:return False
+def secret_value_placeholders(values,secret_values=()):
+    secrets={str(value) for value in secret_values or () if str(value or "").strip()}
+    pairs={}
+    for key,value in values.items() if isinstance(values,dict) else ():
+        text="" if isinstance(value,(dict,list)) else str(value or "").strip()
+        name=str(key or "").strip().strip("{}").strip()
+        if len(text)>=3 and name and (text in secrets or _is_secret_element_key(name)):pairs.setdefault(text,"{"+name+"}")
+    return tuple(sorted(pairs.items(),key=lambda pair:(-len(pair[0]),pair[0])))
+def stored_job_command(command,placeholders=None):
+    text=placeholder_text(command,secret_placeholders() if placeholders is None else placeholders)
+    return scrub_known_secrets(redact_secrets(text,keep_placeholders=True)[0])
+_jobs_scrubbed=set()
+def scrub_stored_jobs():
+    con=_job_con()
+    try:
+        rows=con.execute("SELECT job_key,label,command FROM TerminalJobs").fetchall()
+        changes=[]
+        for job_key,label,command in rows:
+            new_label=stored_job_command(label)[:80] if label else label
+            new_command=stored_job_command(command) if command else command
+            if new_label!=label or new_command!=command:changes.append((new_label,new_command,job_key))
+        if changes:
+            con.executemany("UPDATE TerminalJobs SET label=?,command=? WHERE job_key=?",changes)
+            con.commit()
+    finally:
+        con.close()
+    return len(changes)
+def _scrub_jobs_once():
+    path=common_db.db_path()
+    if path in _jobs_scrubbed or common_db.db_locked():return
+    _jobs_scrubbed.add(path)
+    try:scrub_stored_jobs()
+    except Exception:_jobs_scrubbed.discard(path)
 def _job_label(command):
     text=str(command or "").strip()
     if not text:return "command"
     return text.splitlines()[0].strip()[:80]
-def start_job(job_key,session_id,command,source="terminal"):
+def start_job(job_key,session_id,command,source="terminal",stored_command=""):
     key=str(job_key or "").strip()
     if not key:raise ValueError("A job key is required.")
     audit_command(command,source,session_id)
     _note_job_folder(session_id)
+    stored=stored_job_command(stored_command or command)
     con=_job_con()
     try:
         if _is_tab_session(session_id):con.execute("UPDATE TerminalJobs SET state='superseded',ended_at=? WHERE session_id=? AND job_key<>? AND state IN ('running','pending')",(_job_now(),str(session_id),key))
-        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos) VALUES(?,?,?,?,?,'running',NULL,?,NULL,NULL,0,NULL,NULL)",(key,str(session_id or ""),_job_label(stored_job_command(command)),stored_job_command(command),str(source or "terminal"),_job_now()))
+        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos) VALUES(?,?,?,?,?,'running',NULL,?,NULL,NULL,0,NULL,NULL)",(key,str(session_id or ""),_job_label(stored),stored,str(source or "terminal"),_job_now()))
         con.commit()
     finally:
         con.close()
@@ -1142,6 +1223,7 @@ def list_jobs(session_id=None,limit=200):
         params.append(str(session_id))
     query+=" ORDER BY id DESC LIMIT ?"
     params.append(limit)
+    _scrub_jobs_once()
     con=_job_con()
     try:
         rows=con.execute(query,params).fetchall()
@@ -1299,13 +1381,21 @@ def runner_paths(job_key):
     if not safe:raise ValueError("A job key is required.")
     base=os.path.join(_spill_dir(),safe)
     return base+".log",base+".json"
-def _runner_argv(log_path,result_path,command_argv):
-    return [sys.executable,"-I",_RUNNER_SCRIPT,"--log",log_path,"--result",result_path,"--"]+list(command_argv)
+def runner_command_path(result_path):
+    return os.path.splitext(str(result_path))[0]+".command.json"
+def _write_runner_command(command_path,command_argv):
+    descriptor=os.open(command_path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|getattr(os,"O_BINARY",0),0o600)
+    with os.fdopen(descriptor,"wb") as handle:handle.write(json.dumps([str(part) for part in command_argv]).encode("utf-8"))
+def _runner_argv(log_path,result_path,command_path):
+    return [sys.executable,"-I",_RUNNER_SCRIPT,"--log",log_path,"--result",result_path,"--command-file",command_path]
 def spawn_runner(log_path,result_path,command_argv):
-    for path in (log_path,result_path):
+    command_path=runner_command_path(result_path)
+    for path in (log_path,result_path,command_path):
         try:os.remove(path)
         except FileNotFoundError:pass
-    argv=_runner_argv(log_path,result_path,command_argv)
+    try:_write_runner_command(command_path,command_argv)
+    except OSError:pass
+    argv=_runner_argv(log_path,result_path,command_path)
     quiet={"stdin":subprocess.DEVNULL,"stdout":subprocess.DEVNULL,"stderr":subprocess.DEVNULL,"close_fds":True}
     if not _IS_WINDOWS:return subprocess.Popen(argv,start_new_session=True,**quiet)
     flags=subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.CREATE_NO_WINDOW
@@ -1419,7 +1509,7 @@ def read_runner_log(log_path,limit=None):
     except OSError:return ""
     return raw.decode("utf-8",errors="replace")
 def _drop_runner_files(log_path,result_path):
-    for path in (log_path,result_path,result_path+".tmp",runner_stamp_path(result_path)):
+    for path in (log_path,result_path,result_path+".tmp",runner_stamp_path(result_path),runner_command_path(result_path)):
         try:os.remove(path)
         except OSError:pass
 def _record_runner(job_key,pid,result_path):
@@ -1502,14 +1592,14 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch"):
         command=str(item.get("command","") or "").strip()
         if not command:continue
         job_key=str(item.get("job_key") or "").strip() or ("b"+uuid.uuid4().hex[:11])
-        prepared.append({"job_key":job_key,"command":command,"label":str(item.get("label","") or ""),"profile":run_profile_of(item.get("profile"))})
+        prepared.append({"job_key":job_key,"command":command,"stored_command":str(item.get("stored_command","") or ""),"label":str(item.get("label","") or ""),"profile":run_profile_of(item.get("profile"))})
     if not prepared:raise ValueError("No commands to run.")
     try:limit=_BATCH_DEFAULT_CONCURRENCY if max_concurrent is None or max_concurrent=="" else int(max_concurrent)
     except (TypeError,ValueError):limit=_BATCH_DEFAULT_CONCURRENCY
     limit=max(1,min(limit,_BATCH_MAX_CONCURRENCY))
     for item in prepared:
         with _batch_lock:_owned_jobs.add(item["job_key"])
-        start_job(item["job_key"],"batch:"+shell_id,item["command"],source)
+        start_job(item["job_key"],"batch:"+shell_id,item["command"],source,item["stored_command"])
         if item["label"]:_set_job_label(item["job_key"],item["label"])
         if item["profile"]:_set_job_profile(item["job_key"],item["profile"])
     semaphore=threading.Semaphore(limit)
@@ -1579,10 +1669,11 @@ def _chain_insert(chain_id,position,item,shell_id,source,chain_name="",profile=N
     with _batch_lock:_owned_jobs.add(item["job_key"])
     reason=item.get("skip_reason") or None
     state="skipped" if reason else "pending"
+    stored=stored_job_command(item.get("stored_command") or item["command"])
     now=_job_now()
     con=_job_con()
     try:
-        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,target_id,profile) VALUES(?,?,?,?,?,?,NULL,?,?,NULL,0,?,?,?,?,?,?)",(item["job_key"],"chain:"+shell_id,stored_job_command(item["label"]) or _job_label(stored_job_command(item["command"])),stored_job_command(item["command"]),source,state,now,now if reason else None,chain_id,position,reason,str(chain_name or "")[:120] or None,(profile or {}).get("target_id") or None,(profile or {}).get("name") or None))
+        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,target_id,profile) VALUES(?,?,?,?,?,?,NULL,?,?,NULL,0,?,?,?,?,?,?)",(item["job_key"],"chain:"+shell_id,stored_job_command(item["label"])[:80] or _job_label(stored),stored,source,state,now,now if reason else None,chain_id,position,reason,str(chain_name or "")[:120] or None,(profile or {}).get("target_id") or None,(profile or {}).get("name") or None))
         con.commit()
     finally:
         con.close()
@@ -1609,21 +1700,98 @@ def _run_chain_step(shell_id,item):
     _chain_begin_step(job_key)
     started,code,text=_execute_job(shell_id,job_key,item["command"])
     return _finish_executed(job_key,started,code,text)
-def _run_chain(chain_id,shell_id,items,policy):
+def _run_chain(chain_id,shell_id,items,policy,record=None):
+    cancelled=False
     try:
+        failed_groups=set()
         for index,item in enumerate(items):
             with _batch_lock:cancelled=chain_id in _cancelled_chains
             if cancelled:
                 _chain_skip([i["job_key"] for i in items[index:]],"Cancelled")
                 return
+            group=item.get("group")
+            if group is not None and group in failed_groups:continue
             outcome=_run_chain_step(shell_id,item)
             if outcome=="done":continue
+            if outcome!="killed" and policy=="stop" and group is not None:
+                failed_groups.add(group)
+                _chain_skip([i["job_key"] for i in items[index+1:] if i.get("group")==group],"Step "+str(index+1)+" failed")
+                continue
             if outcome=="killed" or policy=="stop":
                 _chain_skip([i["job_key"] for i in items[index+1:]],("Step "+str(index+1)+" was stopped") if outcome=="killed" else ("Step "+str(index+1)+" failed"))
                 return
     finally:
-        with _batch_lock:_cancelled_chains.discard(chain_id)
-def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",profile=None):
+        with _batch_lock:
+            cancelled=cancelled or chain_id in _cancelled_chains
+            _cancelled_chains.discard(chain_id)
+        if record is not None:_record_chain_run(chain_id,record,cancelled)
+_HISTORY_SOURCES={"playbook":"manual","ai":"ai"}
+_HISTORY_OUTPUT_TAIL=4000
+def _chain_group(value):
+    if isinstance(value,bool) or not isinstance(value,(int,str)):return None
+    return str(value)[:80] or None
+def _playbook_id_by_name(name):
+    if not name:return None
+    try:
+        from Cores.Services import playbooks_service as _playbooks
+        found=[book.get("id") for book in _playbooks.list_playbooks(True) if str(book.get("name") or "").strip().lower()==str(name).strip().lower()]
+    except Exception:return None
+    return int(found[0]) if len(found)==1 and str(found[0]).isdigit() else None
+def _history_playbook_id(value,chain_name):
+    if value is None or isinstance(value,bool) or not str(value).strip().isdigit():return _playbook_id_by_name(chain_name)
+    return int(str(value).strip())
+def _chain_record(chain_id,source,chain_name,profile,raw_profile,playbook_id,values,selections):
+    if source not in _HISTORY_SOURCES:return None
+    extra=raw_profile if isinstance(raw_profile,dict) else {}
+    secrets=known_secret_values()
+    try:
+        from Cores.Services import chain_history as _history
+        shown_values=_history.mask_map(values if isinstance(values,dict) else extra.get("values"),secrets)
+        shown_selections=_history.mask_selections(selections if isinstance(selections,dict) else extra.get("selections"),secrets)
+    except Exception:shown_values,shown_selections={},{}
+    return {"run_id":chain_id,"playbook_id":_history_playbook_id(playbook_id if playbook_id is not None else extra.get("playbook_id"),chain_name),"name":str(chain_name or "")[:200] or "Action chain","mode":"run","kind":"linear","source":_HISTORY_SOURCES[source],"target":(profile or {}).get("name") or "","target_id":(profile or {}).get("target_id") or "","values":shown_values,"selections":shown_selections,"started_at":_job_now()}
+_STEP_NODE_STATES={"done":"success","failed":"fail","killed":"fail","orphaned":"fail","skipped":"skipped","superseded":"skipped","running":"running","pending":"pending"}
+def _step_error(step):
+    state=step.get("state")
+    if state=="killed":return "Stopped"
+    if state=="skipped":return str(step.get("skip_reason") or "")
+    if state=="failed" and step.get("exit_code") is not None:return "exit code "+str(step.get("exit_code"))
+    return ""
+def _step_duration_ms(step):
+    try:return max(0,int((datetime.fromisoformat(str(step.get("ended_at")))-datetime.fromisoformat(str(step.get("started_at")))).total_seconds()*1000))
+    except (TypeError,ValueError):return 0
+def _step_log(node_id,title,step,error,log):
+    state=step.get("state") or "pending"
+    if state not in ("skipped","pending"):log.append({"seq":len(log)+1,"ts":str(step.get("started_at") or ""),"node":node_id,"title":title,"level":"info","kind":"command","text":"$ "+str(step.get("command") or "")[:500]})
+    text="Exit code "+str(step.get("exit_code")) if state in ("done","failed") and step.get("exit_code") is not None else (state.capitalize()+(": "+error if error else ""))
+    log.append({"seq":len(log)+1,"ts":str(step.get("ended_at") or step.get("started_at") or ""),"node":node_id,"title":title,"level":"error" if state in ("failed","killed","orphaned") else "info","kind":"exit","text":text})
+def _chain_run_snapshot(chain_id,record,cancelled=False,log=None):
+    status=chain_status(chain_id) or {"steps":[]}
+    nodes,titles,types,reasons=({},{},{},[])
+    log=[] if log is None else log
+    for step in status["steps"]:
+        node_id="step"+str(int(step.get("chain_pos") or 0)+1)
+        state=step.get("state") or "pending"
+        ran=state not in ("skipped","pending")
+        error=_step_error(step)
+        titles[node_id]=str(step.get("label") or node_id)[:120]
+        types[node_id]="command"
+        output={"exit_code":step.get("exit_code"),"resolved":[str(step.get("command") or "")],"stdout":batch_output(step.get("job_key"))[-_HISTORY_OUTPUT_TAIL:] if ran else "","stderr":""}
+        nodes[node_id]={"state":_STEP_NODE_STATES.get(state,"other"),"visits":1 if ran else 0,"started_at":str(step.get("started_at") or "") if ran else "","ended_at":str(step.get("ended_at") or ""),"duration_ms":_step_duration_ms(step) if ran else 0,"error":error,"output":output}
+        _step_log(node_id,titles[node_id],step,error,log)
+        if state in ("failed","killed","orphaned"):reasons.append(titles[node_id]+": "+(error or "failed"))
+        elif state=="skipped" and step.get("skip_reason") and not cancelled and not reasons:reasons.append(str(step["skip_reason"]))
+    final="cancelled" if cancelled else "failed" if reasons else "done"
+    return dict(record,state=final,reason="Cancelled" if cancelled else (reasons[0] if reasons else ""),ended_at=_job_now(),nodes=nodes,node_titles=titles,node_types=types,events=[],edges_taken=[],results=[],vars={},notices=[])
+def _record_chain_run(chain_id,record,cancelled=False):
+    try:
+        log=[]
+        snapshot=_chain_run_snapshot(chain_id,record,cancelled,log)
+        from Cores.Services import flow_engine as _flow_engine
+        _flow_engine.save_snapshot(snapshot,log)
+    except Exception:
+        pass
+def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",profile=None,playbook_id=None,values=None,selections=None):
     shells={s["id"] for s in list_shells()}
     if shell_id not in shells:shell_id=list_shells()[0]["id"]
     prepared=[]
@@ -1631,7 +1799,7 @@ def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",pro
         if not isinstance(item,dict):continue
         command=str(item.get("command","") or "").strip()
         if not command:continue
-        prepared.append({"job_key":str(item.get("job_key") or "").strip() or ("c"+uuid.uuid4().hex[:11]),"command":command,"label":str(item.get("label","") or ""),"skip_reason":str(item.get("skip_reason","") or "").strip()[:200]})
+        prepared.append({"job_key":str(item.get("job_key") or "").strip() or ("c"+uuid.uuid4().hex[:11]),"command":command,"stored_command":str(item.get("stored_command","") or ""),"label":str(item.get("label","") or ""),"skip_reason":str(item.get("skip_reason","") or "").strip()[:200],"group":_chain_group(item.get("group"))})
     if not prepared:raise ValueError("No commands to run.")
     if policy not in _CHAIN_POLICIES:policy="stop"
     # The chain stops before the first step that carries a skip_reason; every later step is skipped too.
@@ -1645,7 +1813,8 @@ def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",pro
     for position,item in enumerate(prepared):
         _chain_insert(chain_id,position,item,shell_id,source,chain_name,run_profile)
         if not item["skip_reason"]:audit_command(item["command"],source,"chain:"+shell_id)
-    threading.Thread(target=_run_chain,args=(chain_id,shell_id,runnable,policy),daemon=True).start()
+    record=_chain_record(chain_id,source,chain_name,run_profile,profile,playbook_id,values,selections)
+    threading.Thread(target=_run_chain,args=(chain_id,shell_id,runnable,policy,record),daemon=True).start()
     return {"chain_id":chain_id,"policy":policy,"job_keys":[i["job_key"] for i in prepared],"stop_at":stop_at,"profile":run_profile}
 def chain_status(chain_id):
     key=str(chain_id or "")
@@ -1933,12 +2102,14 @@ _SECRET_PATTERNS=[
     (re.compile(r"(:\s*)(\$[0-9a-z]\$[^\s:]{10,})",re.I),"password hash"),
 ]
 _REDACTION="[redacted]"
-def redact_secrets(text,captured=None):
+_PLACEHOLDER_RX=re.compile(r"""['"]?\{[^{}\s'"]{1,80}\}['"]?""")
+def redact_secrets(text,captured=None,keep_placeholders=False):
     if not text:return "",[]
     out=str(text)
     found=[]
     for pattern,label in _SECRET_PATTERNS:
         def replace(match,label=label):
+            if keep_placeholders and label!="private key" and _PLACEHOLDER_RX.fullmatch(match.group(2)):return match.group(0)
             if captured is not None:captured.append((label,match))
             if label=="private key":return match.group(1)+_REDACTION+match.group(2)
             if label=="connection string":return match.group(1)+_REDACTION+match.group(3)
