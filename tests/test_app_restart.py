@@ -20,7 +20,7 @@ class AppRestartTests(unittest.TestCase):
     def test_restart_starts_the_launcher_then_closes(self):
         self.assertTrue(self.window_api.restart())
         self.assertEqual(1,len(self.spawned))
-        self.assertTrue(self.spawned[0][1].endswith("RunLOYA.py"))
+        self.assertTrue(self.spawned[0][1].endswith("RunNote.py"))
         self.assertEqual([True],self.quits)
     def test_restart_is_refused_while_tasks_run(self):
         self.tasks=[{"id":"job:1","name":"scan"}]

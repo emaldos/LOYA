@@ -216,22 +216,22 @@ class ReminderTests(Base):
         self.assertEqual(1,len(rows));self.assertIn("is due tomorrow",rows[0]["message"])
         self.assertEqual([],self.api.reminders_due())
     def test_scheduler_hook(self):
-        from Cores import app_main
+        import LOYA_Note
         today=datetime.now().date()
         self.report(milestones=[{"key":"handover","date":(today+timedelta(days=1)).strftime("%Y-%m-%d"),"remind":[{"days_before":1}]}])
-        sent=[];orig_send=app_main._os_toast.send;orig_get=app_main._get_notification_settings
+        sent=[];orig_send=LOYA_Note._os_toast.send;orig_get=LOYA_Note._get_notification_settings
         try:
-            app_main._os_toast.send=lambda t,m,*a:sent.append(m) or True
-            app_main._get_notification_settings=lambda:{"os_enabled":False}
-            self.assertEqual(0,app_main._scheduled_report_reminders())
-            app_main._get_notification_settings=lambda:{"os_enabled":True}
+            LOYA_Note._os_toast.send=lambda t,m,*a:sent.append(m) or True
+            LOYA_Note._get_notification_settings=lambda:{"os_enabled":False}
+            self.assertEqual(0,LOYA_Note._scheduled_report_reminders())
+            LOYA_Note._get_notification_settings=lambda:{"os_enabled":True}
             common_db.set_locked(True)
-            self.assertEqual(0,app_main._scheduled_report_reminders())
+            self.assertEqual(0,LOYA_Note._scheduled_report_reminders())
             common_db.set_locked(False)
-            self.assertEqual(1,app_main._scheduled_report_reminders())
-            self.assertEqual(0,app_main._scheduled_report_reminders())
+            self.assertEqual(1,LOYA_Note._scheduled_report_reminders())
+            self.assertEqual(0,LOYA_Note._scheduled_report_reminders())
         finally:
-            app_main._os_toast.send=orig_send;app_main._get_notification_settings=orig_get
+            LOYA_Note._os_toast.send=orig_send;LOYA_Note._get_notification_settings=orig_get
         self.assertEqual(1,len(sent));self.assertIn("Hand-over for 'ACME External Pentest' is due tomorrow",sent[0])
 class SectionKindTests(Base):
     def test_new_kinds_are_registered(self):

@@ -152,7 +152,7 @@ class BridgeTest(unittest.TestCase):
                 self.assertNotIn("--transport http",(" ".join(argv)))
     def test_no_setup_path_skill_or_document_suggests_an_unpinned_mcp_bridge(self):
         hits=[]
-        targets=[os.path.join(ROOT,name) for name in ("Cores","AI Template","UI","tools","Docs","README.md","RunLOYA.py","LOYA_NG.py","RunNote.py","LOYA_Note.py")]
+        targets=[os.path.join(ROOT,name) for name in ("Cores","AI Template","UI","tools","Docs","README.md","RunNote.py","LOYA_Note.py")]
         for target in targets:
             paths=[target] if os.path.isfile(target) else [os.path.join(directory,name) for directory,_folders,files in os.walk(target) if "vendor" not in directory and "Internal Documents" not in directory for name in files]
             for path in paths:

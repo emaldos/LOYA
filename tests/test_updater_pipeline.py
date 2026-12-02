@@ -313,7 +313,7 @@ class SettingsTests(_TempRoot):
 class ApplyHelperTests(_TempRoot):
     """Runs apply_update.main() for real against a temp install, with a fake launcher script."""
     def make_install(self):
-        files={"LOYA_NG.py":"old\n","RunLOYA.py":"old\n","LOYA_Note.py":"old\n","RunNote.py":"old\n","Requirements.json":"{}\n","Assets/a.txt":"old","Cores/x.py":"old","Cores/Update/apply_update.py":"#","UI/windows/main.html":"old","UI/js/appearance-boot.js":"user-theme","UI/old_only.js":"stale","Data/notes.db":"precious","Cores/Update/state.json":json.dumps({"current_version":"1.0.0"})}
+        files={"LOYA_Note.py":"old\n","RunNote.py":"old\n","Requirements.json":"{}\n","Assets/a.txt":"old","Cores/x.py":"old","Cores/Update/apply_update.py":"#","UI/windows/main.html":"old","UI/js/appearance-boot.js":"user-theme","UI/old_only.js":"stale","Data/notes.db":"precious","Cores/Update/state.json":json.dumps({"current_version":"1.0.0"})}
         for rel,data in files.items():self.write(rel,data)
         snap=br.create_code_snapshot(version="1.0.0",reason="test",root_dir=self.root)["path"]
         return snap
@@ -333,7 +333,7 @@ class ApplyHelperTests(_TempRoot):
     def read(self,rel):
         with open(os.path.join(self.root,*rel.split("/"))) as f:return f.read()
     def new_pkg(self,**extra):
-        files={"LOYA_NG.py":"new\n","RunLOYA.py":"new\n","LOYA_Note.py":"new\n","RunNote.py":"new\n","Requirements.json":"{}\n","Assets/a.txt":"new","Cores/x.py":"new","Cores/Update/apply_update.py":"#new","Cores/Update/CurrentVersion.info":"1.0.1\n","UI/windows/main.html":"new","UI/js/appearance-boot.js":"package-default"}
+        files={"LOYA_Note.py":"new\n","RunNote.py":"new\n","Requirements.json":"{}\n","Assets/a.txt":"new","Cores/x.py":"new","Cores/Update/apply_update.py":"#new","Cores/Update/CurrentVersion.info":"1.0.1\n","UI/windows/main.html":"new","UI/js/appearance-boot.js":"package-default"}
         files.update(extra);return build_package("1.0.1",files=files,prefix="LOYA-NG-v1.0.1")
     def test_apply_replaces_code_and_never_touches_data(self):
         snap=self.make_install()
@@ -383,7 +383,7 @@ class ApplyHelperTests(_TempRoot):
 class SchedulerUpdateTests(_TempRoot):
     def setUp(self):
         super().setUp()
-        from Cores import app_main;self.app=app_main
+        import LOYA_Note;self.app=LOYA_Note
     def test_os_toast_once_per_version(self):
         sent=[]
         with mock.patch.object(self.app._os_toast,"send",lambda *a:sent.append(a)),mock.patch.object(self.app,"_get_notification_settings",lambda:{"os_enabled":True}):
