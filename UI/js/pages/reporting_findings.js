@@ -19,6 +19,21 @@ function call(method,args){return bridgeCall("reports."+method,args||[])}
 function oops(fallback){return (err)=>{RW.toast(RW.errText(err,fallback),true)}}
 function clone(o){return JSON.parse(JSON.stringify(o===undefined?null:o))}
 function arr(v){return Array.isArray(v)?v:[]}
+function pickEntries(target,assetList){
+const t=target||{}
+const base={target_id:String(t.id),name:t.name||""}
+const values=t.values&&typeof t.values==="object"?t.values:{}
+const vals=t.values&&typeof t.values==="object"?Object.keys(t.values).filter((k)=>!SECRET_KEY_RX.test(k)&&String(values[k]===null||values[k]===undefined?"":values[k]).trim()):[]
+const rank=(k)=>/ip|url|domain|host|fqdn|address|cidr/i.test(k)?0:1
+vals.sort((a,b)=>rank(a)-rank(b))
+const out=[Object.assign({},base,{value:"",key:"Target name only"})]
+const seen=new Set()
+const push=(key,value)=>{const text=String(value===null||value===undefined?"":value).trim();if(!text||seen.has(text.toLowerCase()))return;seen.add(text.toLowerCase());out.push(Object.assign({},base,{value:text,key:key}))}
+const list=arr(assetList).filter((item)=>item&&!SECRET_KEY_RX.test(String(item.key||"")))
+list.forEach((item)=>push(String(item.key||"")+(item.record_title&&item.record_title!==item.value?" ("+item.record_title+")":""),item.value))
+vals.forEach((k)=>push(k,values[k]))
+return out
+}
 function iconBtn(icon,title,cls){
 const b=el("button","rpt-icon-btn"+(cls?" "+cls:""))
 b.type="button"
@@ -1374,7 +1389,7 @@ tools.appendChild(profile)
 wrap.appendChild(tools)
 const listEl=el("div","rpt-pick-list")
 wrap.appendChild(listEl)
-let rows=[],targets=[],profilesLoaded=false
+let rows=[],targets=[],assets={},profilesLoaded=false
 const picked={}
 function render(){
 const q=search.value.trim().toLowerCase()
@@ -1383,12 +1398,7 @@ rows=[]
 const have=new Set(arr(f.affected).map((a)=>(a.target_id||"")+"|"+(a.value||"")))
 let shown=0
 targets.forEach((t)=>{
-// Passwords, hashes, tokens and account names of a target are never offered as an "affected asset".
-const vals=t.values&&typeof t.values==="object"?Object.keys(t.values).filter((k)=>!SECRET_KEY_RX.test(k)&&String(t.values[k]===null||t.values[k]===undefined?"":t.values[k]).trim()):[]
-// Addresses first (they are what a report lists); the bare target name is always offered.
-const rank=(k)=>/ip|url|domain|host|fqdn|address/i.test(k)?0:1
-vals.sort((a,b)=>rank(a)-rank(b))
-const entries=[{target_id:String(t.id),name:t.name||"",value:"",key:"Target name only"}].concat(vals.map((k)=>({target_id:String(t.id),name:t.name||"",value:String(t.values[k]),key:k})))
+const entries=pickEntries(t,assets[String(t.id)])
 const match=entries.filter((en)=>!q||(en.name+" "+en.key+" "+en.value).toLowerCase().indexOf(q)>=0)
 if(!match.length)return
 shown++
@@ -1419,6 +1429,11 @@ listEl.innerHTML=""
 listEl.appendChild(el("div","rpt-empty","Loading targets\u2026"))
 call("sources",[profileId||""]).then((src)=>{
 targets=arr(src&&src.targets)
+assets={}
+const workspace=String((src&&src.profile_id)||profileId||"")
+const ids=targets.slice(0,200).map((t)=>String(t.id))
+return (ids.length?bridgeCall("profiles.asset_candidates",[workspace,ids]).catch(()=>({})):Promise.resolve({})).then((found)=>{assets=found&&typeof found==="object"?found:{};return src})
+}).then((src)=>{
 if(!profilesLoaded){
 profilesLoaded=true
 profile.innerHTML=""
@@ -2040,6 +2055,6 @@ selectFinding(null)
 current=api
 return api
 }
-return {mount:mount,openLibrary:openLibrary}
+return {mount:mount,openLibrary:openLibrary,pickEntries:pickEntries}
 })()
 if(typeof window!=="undefined")window.ReportFindings=ReportFindings

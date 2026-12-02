@@ -232,4 +232,48 @@ class TargetsApiTests(_Isolated):
         self.assertIn("Old box (imported)",[summary["name"] for summary in self.api.list()])
         picked=bridge.pick_targets_import("json",self.stage("third.json",json.dumps([{"name":"ACME","values":{}}])))
         self.assertEqual(1,bridge.apply_targets_import(picked["path"],"json",{"0":"Overwrite"})["replaced"])
+class RunValueTests(_Isolated):
+    def second(self,name="Other"):
+        return self.api.create({"name":name,"kind":"host","engagement_status":"in_progress","document":None})["id"]
+    def test_run_candidates_many_returns_one_result_per_profile(self):
+        other=self.second()
+        self.api.add_values(self.target_id,"network.ipv4_addresses",["10.0.0.5","10.0.0.6"])
+        self.api.add_values(other,"network.ipv4_addresses",["10.9.0.1"])
+        many=self.api.run_candidates_many(["nmap {IPv4}","curl {URL}"],[self.target_id,other,"nope",other])
+        self.assertEqual({self.target_id,other},set(many))
+        one=self.api.run_candidates(["nmap {IPv4}","curl {URL}"],self.target_id)
+        self.assertEqual([(element["name"],element["state"],element["steps"],[candidate["value"] for candidate in element["candidates"]]) for element in one["elements"]],[(element["name"],element["state"],element["steps"],[candidate["value"] for candidate in element["candidates"]]) for element in many[self.target_id]["elements"]])
+        self.assertEqual(({"IPv4":"choose","URL":"missing"},True),({element["name"]:element["state"] for element in many[self.target_id]["elements"]},many[self.target_id]["needs_card"]))
+        self.assertEqual(("Other",{"IPv4":"single","URL":"missing"},False),(many[other]["profile"]["name"],{element["name"]:element["state"] for element in many[other]["elements"]},many[other]["needs_card"]))
+        with self.assertRaises(ValueError):self.api.run_candidates_many(["{IPv4}"],["t%d"%index for index in range(profiles_api.RUN_TARGETS_MAX+1)])
+    def test_last_used_is_stored_per_element_and_offered_with_the_candidates(self):
+        self.api.add_values(self.target_id,"network.ipv4_addresses",["10.0.0.5","10.0.0.6"])
+        first=self.api.run_candidates(["nmap {IPv4}"],self.target_id)["elements"][0]
+        self.assertEqual([],first["last_ids"])
+        second_id=first["candidates"][1]["id"]
+        saved=self.api.set_last_used(self.target_id,"ipv4",[second_id,"bad id!",second_id])
+        self.assertEqual(("IPv4","ipv4",[second_id]),(saved["element"],saved["lower"],saved["ids"]))
+        row=self.api._get_store().get_target(self.target_id)
+        self.assertEqual([second_id],row["profile"]["last_used"]["ipv4"]["ids"])
+        self.assertEqual([],model.validate_row(row))
+        self.assertEqual([second_id],self.api.run_candidates(["nmap {IPv4}"],self.target_id)["elements"][0]["last_ids"])
+        self.assertEqual([second_id],self.api.run_candidates_many(["nmap {IPv4}"],[self.target_id])[self.target_id]["elements"][0]["last_ids"])
+        self.api.remove_values(self.target_id,"network.ipv4_addresses",[entry["id"] for entry in self.api.get(self.target_id)["document"]["fields"]["network.ipv4_addresses"] if entry["value"]=="10.0.0.6"])
+        self.assertEqual([],self.api.run_candidates(["nmap {IPv4}"],self.target_id)["elements"][0]["last_ids"])
+        document=self.api.get(self.target_id)["document"]
+        document["fields"]["network.hostnames"]=[{"value":"web01"}]
+        self.api.save(self.target_id,{"document":document},self.api.get(self.target_id)["revision"])
+        self.assertIn("ipv4",self.api._get_store().get_target(self.target_id)["profile"]["last_used"])
+        self.api.set_last_used(self.target_id,"IPv4",[])
+        self.assertNotIn("ipv4",self.api._get_store().get_target(self.target_id)["profile"]["last_used"])
+        with self.assertRaises(ValueError):self.api.set_last_used("nope","IPv4",["c_1"])
+    def test_asset_candidates_list_every_address_but_no_secret(self):
+        self.api.add_values(self.target_id,"network.ipv4_addresses",["10.0.0.5","10.0.0.6"])
+        self.api.add_values(self.target_id,"online.domains",["acme.example","shop.acme.example"])
+        self.api.add_values(self.target_id,"element:Password",["Winter2024!"])
+        found=self.api.asset_candidates("",[self.target_id])
+        values=[item["value"] for item in found[self.target_id]]
+        self.assertEqual(["10.0.0.5","10.0.0.6","acme.example","shop.acme.example"],[value for value in values if value in ("10.0.0.5","10.0.0.6","acme.example","shop.acme.example")])
+        self.assertNotIn("Winter2024!",json.dumps(found))
+        with self.assertRaises(ValueError):self.api.asset_candidates("../../evil",[self.target_id])
 if __name__=="__main__":unittest.main()

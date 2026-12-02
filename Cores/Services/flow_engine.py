@@ -81,6 +81,10 @@ def masked_selections(selections,replacer):
     from Cores.Services import chain_history
     ctx=getattr(replacer,"ctx",None)
     return chain_history.mask_selections(selections,getattr(ctx,"secret_values",()) or ())
+def masked_values(replacer):
+    from Cores.Services import chain_history
+    ctx=getattr(replacer,"ctx",None)
+    return chain_history.mask_map(getattr(ctx,"map",None) or {},getattr(ctx,"secret_values",()) or ())
 def raw_names(text):
     """Names used as ${raw:name} (inserted unquoted) in a text."""
     template_re=getattr(_rules(),"_TEMPLATE_RE",None)
@@ -264,7 +268,7 @@ class FlowRun:
         self._deadline=None
         self._failed_nodes=0
         self.finished=threading.Event()
-        self.data={"run_id":self.run_id,"playbook_id":playbook_id,"name":self.name,"mode":self.mode,"state":"running","reason":"","source":self.source,"target":self.target_name,"target_id":self.target_id,"selections":masked_selections(self.selections,self.replacer) if self.selections else {},"started_at":_now(),"ended_at":"","current":None,"nodes":{node_id:self._blank_node() for node_id,node in self.nodes.items() if node.get("type")!="comment"},"edges_taken":[],"events":[],"approval":None,"vars":{},"notices":[],"results":[],"pausing":False,"seq":0}
+        self.data={"run_id":self.run_id,"playbook_id":playbook_id,"name":self.name,"mode":self.mode,"state":"running","reason":"","source":self.source,"target":self.target_name,"target_id":self.target_id,"selections":masked_selections(self.selections,self.replacer) if self.selections else {},"values":masked_values(self.replacer),"started_at":_now(),"ended_at":"","current":None,"nodes":{node_id:self._blank_node() for node_id,node in self.nodes.items() if node.get("type")!="comment"},"edges_taken":[],"events":[],"approval":None,"vars":{},"notices":[],"results":[],"pausing":False,"seq":0}
     @staticmethod
     def _blank_node():
         return {"state":"pending","visits":0,"branch":"","started_at":"","ended_at":"","duration_ms":0,"error":"","job_keys":[],"output":{},"seq":0}

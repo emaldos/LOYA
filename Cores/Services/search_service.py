@@ -309,6 +309,48 @@ def _fuzzy_score(query,text):
     for tok in t.split():
         if tok.startswith(q):return 60
     return _subsequence_score(q,t)
+PROFILE_SEARCH_TYPES=("url","email","ipv4_list","ipv6_list","ip_list","cidr_list","hostname_list","domain_list","url_list","email_list","phone_list","mac_list")
+PROFILE_SEARCH_VALUES_MAX=500
+PROFILE_SEARCH_CHARS_MAX=20000
+def _search_entries(stored):
+    if isinstance(stored,list):return [item for item in stored if isinstance(item,dict)]
+    if isinstance(stored,dict):return [stored]
+    return []
+def profile_search_values(row,config=None):
+    from Cores.Services.profiles import catalog as _catalog
+    from Cores.Services.profiles import element_config as _element_config
+    profile=(row or {}).get("profile") if isinstance((row or {}).get("profile"),dict) else {}
+    out=[];size=0
+    def push(label,value):
+        nonlocal size
+        text=_norm(value)
+        if not text or len(out)>=PROFILE_SEARCH_VALUES_MAX or size+len(text)>PROFILE_SEARCH_CHARS_MAX:return
+        out.append((label,text));size+=len(text)
+    def wanted(spec,path):return bool(spec) and spec.get("type") in PROFILE_SEARCH_TYPES and not _secret_keys.is_secret_key(path)
+    for path,stored in (profile.get("fields") or {}).items():
+        spec=_catalog.field(path)
+        if wanted(spec,path):
+            for entry in _search_entries(stored):push(spec.get("label") or path,entry.get("value"))
+    for section_id,records in (profile.get("records") or {}).items():
+        for record in records if isinstance(records,list) else []:
+            for field_id,stored in ((record or {}).get("fields") or {}).items() if isinstance(record,dict) else ():
+                spec=_catalog.field(section_id+"."+field_id)
+                if wanted(spec,section_id+"."+field_id):
+                    for entry in _search_entries(stored):push(spec.get("label") or field_id,entry.get("value"))
+    for name,stored in (profile.get("element_values") or {}).items():
+        definition=_element_config.element_from(config,name) if config is not None else None
+        if (definition and definition.get("secret")) or _secret_keys.is_secret_key(name):continue
+        for entry in _search_entries(stored):push(name,entry.get("value"))
+    return out
+def _profile_value_match(query,values):
+    best=None
+    q=_l(query)
+    for label,value in values:
+        lowered=_l(value)
+        if q not in lowered:continue
+        score=100 if lowered.startswith(q) else max(50,90-lowered.find(q))
+        if best is None or score>best[0]:best=(score,label,value)
+    return best
 def global_search(query,limit=30,hide_secret_values=False,include_archived=False):
     """hide_secret_values (AI callers): secret-named target values are neither matched nor shown, so a search is not an oracle for them."""
     from Cores.Services import notes_service as _notes_svc
@@ -338,6 +380,8 @@ def global_search(query,limit=30,hide_secret_values=False,include_archived=False
         _log("[!]",f"global_search commands failed ({e})")
     try:
         store=_targets_svc.Store()
+        from Cores.Services.profiles import element_config as _element_config
+        config=_element_config.load()
         for t in store.targets:
             if t.get("archived_at") and not include_archived:continue
             name=_norm(t.get("name",""))
@@ -346,8 +390,13 @@ def global_search(query,limit=30,hide_secret_values=False,include_archived=False
                 from Cores.Bridge import mcp_app_tools as _app_tools
                 values={k:v for k,v in values.items() if not _app_tools.is_secret_key(k)}
             text=" ".join([name]+[f"{k} {v}" for k,v in values.items()])
+            preview=", ".join(f"{k}: {v}" for k,v in _secret_keys.mask_values(values).items())
             score=_fuzzy_score(q,text)
-            if score>0:results.append({"kind":"target","id":t.get("id"),"title":name or "Untitled","preview":", ".join(f"{k}: {v}" for k,v in _secret_keys.mask_values(values).items()),"score":score,"archived":bool(t.get("archived_at"))})
+            found=_profile_value_match(q,profile_search_values(t,config)) if score<100 else None
+            if found and found[0]>score:
+                score=found[0]
+                if found[2] not in preview:preview=_ell(f"{found[1]}: {found[2]}"+(f" | {preview}" if preview else ""),160)
+            if score>0:results.append({"kind":"target","id":t.get("id"),"title":name or "Untitled","preview":preview,"score":score,"archived":bool(t.get("archived_at"))})
     except Exception as e:
         _log("[!]",f"global_search targets failed ({e})")
     results.sort(key=lambda r:r["score"],reverse=True)

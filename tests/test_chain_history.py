@@ -281,5 +281,11 @@ class BridgeTest(Base):
         api._guard_while_locked(guarded)
         common_db.set_locked(True)
         with self.assertRaises(Exception):guarded.chainHistory.list({})
+class ValuesMaskTest(unittest.TestCase):
+    def test_the_values_of_a_run_are_masked(self):
+        from Cores import secret_keys
+        masked=hist.mask_map({"IPv4":"10.0.0.5","Password":"x","Note":"has Winter2024! inside","{Domain}":"a.example","Empty":" ","List":["a"]},["Winter2024!"])
+        self.assertEqual({"ipv4":"10.0.0.5","password":secret_keys.MASK,"note":secret_keys.MASK,"domain":"a.example"},masked)
+        self.assertEqual({},hist.mask_map(None))
 if __name__=="__main__":
     unittest.main()

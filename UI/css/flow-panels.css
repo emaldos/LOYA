@@ -253,6 +253,7 @@
 .fr-plan-warnings{font-size:11.5px;color:var(--text-dim)}
 .fr-plan-warnings>summary{cursor:pointer;color:var(--pal-warn-text)}
 .fr-plan-warnings ul{margin:4px 0 0;padding-left:18px;line-height:1.5}
+.fr-inputs{color:var(--pal-warn-text,var(--danger))}
 
 /* Dry run */
 .fr-dry{-webkit-user-select:text;user-select:text}

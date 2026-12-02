@@ -451,6 +451,24 @@ def _target_search_fields(t,order):
     ident=[v for k,v in vals if _IDENT_KEY_RX.search(k)]
     rest=[v for k,v in vals if not _IDENT_KEY_RX.search(k)]
     return {"hint":" · ".join((ident+rest)[:2])[:120],"search":" ".join(v for _k,v in vals)[:600]}
+def _live_profile_details(live,keys):
+    import copy
+    from Cores.Services.profiles import catalog as _catalog
+    from Cores.Services.profiles import element_config as _element_config
+    from Cores.Services.profiles import migrate as _migrate
+    from Cores.Services.profiles import model as _model
+    from Cores.Services.profiles import resolve as _resolve
+    config=_element_config.load()
+    row=copy.deepcopy(live)
+    if not _migrate.is_current(row):row,_changed=_migrate.upgrade_row(row,_resolve.registry_names(),config)
+    states=_resolve.candidates(row,keys,config)
+    counts={}
+    for state in states.values():
+        own=[candidate for candidate in state["candidates"] if candidate["origin"] not in ("choice","loot")]
+        counts[state["lower"]]={"count":len(own),"multi":bool(state.get("multi")),"state":state["state"]}
+    summary=_model.summary(row,config)
+    labels={kind["id"]:kind.get("label") or kind["id"] for kind in _catalog.kinds()}
+    return {"kind":summary["kind"],"kind_label":labels.get(summary["kind"],summary["kind"]),"counts":summary["counts"],"elements":counts}
 def _live_target(max_values=12):
     targets=_read_targets()
     live=_live_target_record(targets)
@@ -462,7 +480,13 @@ def _live_target(max_values=12):
     vals.sort(key=lambda kv:(order.get(kv[0].lower(),65535),kv[0].lower()))
     st=str(live.get("engagement_status") or "not_started").lower()
     labels=dict(ENGAGEMENT_STATUSES)
-    return {"profile":profile,"targets":listing,"target":{"id":live.get("id") or "","name":str(live.get("name")),"engagement_status":st if st in labels else "not_started","engagement_label":labels.get(st,"Not Started"),"values":[{"key":k,"value":v} for k,v in vals[:max_values]],"value_count":len(vals)}}
+    try:details=_live_profile_details(live,[k for k,_v in vals])
+    except Exception:details={"kind":str(live.get("kind") or ""),"kind_label":"","counts":{},"elements":{}}
+    def entry(key,value):
+        found=details["elements"].get(key.lower()) or {}
+        count=int(found.get("count") or 0)
+        return {"key":key,"value":value,"count":count if count>1 else 1,"state":found.get("state") or "single"}
+    return {"profile":profile,"targets":listing,"target":{"id":live.get("id") or "","name":str(live.get("name")),"kind":details["kind"],"kind_label":details["kind_label"],"counts":details["counts"],"engagement_status":st if st in labels else "not_started","engagement_label":labels.get(st,"Not Started"),"values":[entry(k,v) for k,v in vals[:max_values]],"value_count":len(vals)}}
 def _activity_heat(days=30,now=None):
     notes=[];cmds=[];jobs=[]
     now=now if now is not None else time.time()

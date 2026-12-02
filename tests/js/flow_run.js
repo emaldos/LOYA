@@ -46,6 +46,10 @@ eq("texts: the command lines of the plan",P.flowRunCommandTexts(PLAN),["ping {IP
 eq("wants values: a choice, a missing value or Run with values, never on a broken diagram",[P.flowRunWantsValues(PLAN,false),P.flowRunWantsValues(Object.assign({},PLAIN,{missing:["URL"]}),false),P.flowRunWantsValues(PLAIN,false),P.flowRunWantsValues(PLAIN,true),P.flowRunWantsValues(Object.assign({},PLAN,{errors:[{message:"x"}]}),true),P.flowRunWantsValues(Object.assign({},PLAIN,{commands:[]}),true)],[true,true,false,true,false,false])
 eq("chosen: the picker result as flow selections, always joined",P.flowRunChosen({targetId:"t2",selections:{Employee:{ids:["e_1","e_2"],values:["Ann","Bo"],mode:"each"}}}),{selections:{Employee:{ids:["e_1","e_2"],values:["Ann","Bo"],mode:"join"}},target_id:"t2"})
 eq("chosen: nothing chosen sends nothing",[P.flowRunChosen({targetId:"",selections:{}}),P.flowRunChosen({targetId:"t3",selections:{}})],[{},{selections:null,target_id:"t3"}])
+eq("texts: node and sub-chain texts from the plan come first when present",P.flowRunCommandTexts(Object.assign({},PLAN,{value_texts:["ping {IPv4}","https://{URL}/x",""]})),["ping {IPv4}","https://{URL}/x"])
+const needs=P.flowRunPlanModel(Object.assign({},PLAIN,{missing:["URL"],inputs:[{node:"s",title:"Call <child>",kind:"subchain",missing:["URL"]},{node:"h",title:"Fetch",kind:"node",missing:[]}]}),{})
+eq("plan: inputs that still need values are kept",needs.inputs,[{node:"s",title:"Call <child>",kind:"subchain",missing:["URL"]}])
+check("confirm: inputs are listed and escaped",/Sub-chain node 'Call &lt;child&gt;' needs \{URL\}/.test(P.flowRunConfirmHtml(needs,{})))
 check("load: the picker is optional",/typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker\.resolveForRun==="function"/.test(RUN))
 const calls=[],handlers={}
 const bridge=(name,args)=>{calls.push([name,JSON.parse(JSON.stringify(args))]);return handlers[name]?Promise.resolve(handlers[name](args)):Promise.reject(new Error("bridge method missing: "+name))}

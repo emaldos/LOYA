@@ -354,6 +354,58 @@ def _run_values(texts,replacer,target_id):
         try:elements=_resolve.run_candidates(texts,getattr(ctx,"target_id","") or "")["elements"]
         except Exception:elements=[]
     return {"choose":choose,"choose_errors":choose_errors,"selection_errors":selection_errors,"elements":elements,"new_values":list(getattr(ctx,"new_values",None) or []),"target_id":str(getattr(ctx,"target_id","") or "")}
+NODE_TEXT_KEYS={"input_target":("name",),"input_text":("text",),"input_file":("path",),"http":("url","headers","body"),"template":("template",),"fields":("ops",),"json":("path",),"note":("note_name","title","content"),"finding":("report","title","description"),"report_create":("name",),"target_update":("name","value"),"live_target":("name",),"cve_lookup":("query",),"file_write":("path","content"),"result":("value","label"),"log":("message",),"output":("note_name","title","content")}
+VALUE_TEXTS_MAX=2000
+SUBCHAINS_SCANNED_MAX=50
+def _config_texts(value,depth=0):
+    if isinstance(value,str):return [value] if value.strip() else []
+    if depth>3:return []
+    if isinstance(value,dict):return [text for item in value.values() for text in _config_texts(item,depth+1)]
+    if isinstance(value,list):return [text for item in value[:200] for text in _config_texts(item,depth+1)]
+    return []
+def node_texts(node):
+    node_type=node.get("type")
+    config=node.get("config") if isinstance(node.get("config"),dict) else {}
+    texts=[]
+    for key in NODE_TEXT_KEYS.get(node_type) or ():
+        if key=="name" and node_type=="input_target" and config.get("source")!="name":continue
+        if key=="name" and node_type=="target_update" and config.get("target")!="name":continue
+        if node_type=="fields":
+            texts.extend(str(row.get("value") or "") for row in config.get(key) or [] if isinstance(row,dict) and row.get("op")=="rename");continue
+        texts.extend(_config_texts(config.get(key)))
+    return [text for text in texts if text.strip()]
+def _scope_texts(graph,scope,owner_node="",owner_title=""):
+    out=[]
+    for line in _schema.graph_commands(graph):
+        if line["node"] in scope and owner_node:out.append({"node":owner_node,"title":owner_title,"text":line["text"],"kind":"subchain"})
+    for item in graph.get("nodes") or []:
+        if not isinstance(item,dict) or item.get("id") not in scope:continue
+        for text in node_texts(item):out.append({"node":owner_node or item["id"],"title":owner_title or str(item.get("title") or ""),"text":text,"kind":"subchain" if owner_node else "node"})
+    return out
+def subchain_texts(graph,scope,seen=None,owner_node="",owner_title="",depth=0):
+    seen=seen if seen is not None else set()
+    out=[]
+    if depth>=_engine.MAX_DEPTH:return out
+    for item in graph.get("nodes") or []:
+        if not isinstance(item,dict) or item.get("type")!="subchain" or item.get("id") not in scope:continue
+        try:child_id=int((item.get("config") or {}).get("playbook_id"))
+        except (TypeError,ValueError):continue
+        if child_id in seen or len(seen)>=SUBCHAINS_SCANNED_MAX:continue
+        seen.add(child_id)
+        try:
+            loaded=_load(child_id)
+            child=_checked(loaded["graph"],loaded["book"]["id"])["graph"]
+        except Exception:continue
+        start=next((node["id"] for node in child.get("nodes") or [] if node.get("type")=="start"),None)
+        child_scope=_reachable(child,start) if start else set()
+        node_id=owner_node or item["id"];title=owner_title or str(item.get("title") or "")
+        out.extend(_scope_texts(child,child_scope,node_id,title))
+        out.extend(subchain_texts(child,child_scope,seen,node_id,title,depth+1))
+    return out
+def _value_lines(graph,scope,playbook_id=None):
+    seen={int(playbook_id)} if str(playbook_id or "").lstrip("-").isdigit() else set()
+    lines=_scope_texts(graph,scope)+subchain_texts(graph,scope,seen)
+    return lines[:VALUE_TEXTS_MAX]
 def _choose_text(names):
     return "Choose a value for "+", ".join("{"+name+"}" for name in names)+" first: use Run with values."
 def _plan(loaded,graph=None,from_node=None,selections=None,target_id=None):
@@ -375,10 +427,18 @@ def _plan(loaded,graph=None,from_node=None,selections=None,target_id=None):
         for m in missing:
             if m not in missing_all:missing_all.append(m)
         commands.append({"node":line["node"],"title":line["title"],"text":line["text"],"resolved":resolved,"shown":_engine.resolve_command(line["text"],_shown_replacer(replacer),keep_tokens=True)[0],"missing":missing,"destructive":bool(term.command_is_destructive(resolved)),"unsafe":replacer.unsafe_values(line["text"]) if hasattr(replacer,"unsafe_values") else [],"lookalikes":replacer.lookalikes(line["text"]) if hasattr(replacer,"lookalikes") else []})
-    chosen=_run_values([command["text"] for command in commands],replacer,target_id)
+    inputs=[]
+    for line in _value_lines(normal,scope,loaded["book"]["id"]):
+        _resolved,missing,_warn=_engine.resolve_command(line["text"],replacer,keep_tokens=True)
+        for item in missing:
+            if item not in missing_all:missing_all.append(item)
+        inputs.append(dict(line,missing=missing))
+    value_texts=list(dict.fromkeys([command["text"] for command in commands]+[line["text"] for line in inputs]))
+    chosen=_run_values(value_texts,replacer,target_id)
     open_choices={item.lower() for item in chosen["choose"]}
     missing_all=[item for item in missing_all if item.lower() not in open_choices]
     for command in commands:command["missing"]=[item for item in command["missing"] if item.lower() not in open_choices]
+    for line in inputs:line["missing"]=[item for item in line["missing"] if item.lower() not in open_choices]
     network={n["id"]:(n.get("config") or {}).get("network") is True for n in normal["nodes"] if n["type"]=="script"}
     scripts=[{"node":s["node"],"title":s["title"],"language":s["language"],"lines":len(str(s["code"]).splitlines()),"network":bool(network.get(s["node"]))} for s in _schema.graph_scripts(normal) if s["node"] in scope]
     sandbox=_sandbox_info()
@@ -405,7 +465,7 @@ def _plan(loaded,graph=None,from_node=None,selections=None,target_id=None):
         elif broken:blocked="Sub-chain node '"+broken["title"]+"': "+broken["error"]
         elif unreviewed:blocked="Sub-chain '"+unreviewed["name"]+"' was made by an AI or imported and has not been reviewed. Open it and review it first."
         elif not commands and not scripts and len(scope)<=1:blocked="The diagram has nothing to run yet."
-    return {"target":{"name":name,"values":values,"target_id":chosen["target_id"]},"elements":chosen["elements"],"choose":chosen["choose"],"choose_errors":chosen["choose_errors"],"selection_errors":chosen["selection_errors"],"new_values":chosen["new_values"],"commands":commands,"scripts":scripts,"actions":actions,"approvals":approvals,"subchains":subchains,"ai_made":bool(row and row["ai_made"]),"needs_review":_needs_review(row) or review_each_run,"review_each_run":review_each_run,"sandbox":sandbox,"script_policy":script_policy,"raw":raw,"raw_refused":raw_refused,"errors":check["errors"],"warnings":warnings,"blocked":blocked,"missing":missing_all,"fingerprint":_fingerprint(normal),"graph":normal}
+    return {"target":{"name":name,"values":values,"target_id":chosen["target_id"]},"elements":chosen["elements"],"choose":chosen["choose"],"choose_errors":chosen["choose_errors"],"selection_errors":chosen["selection_errors"],"new_values":chosen["new_values"],"commands":commands,"inputs":[{"node":line["node"],"title":line["title"],"kind":line["kind"],"missing":line["missing"]} for line in inputs if line["missing"]],"value_texts":value_texts,"scripts":scripts,"actions":actions,"approvals":approvals,"subchains":subchains,"ai_made":bool(row and row["ai_made"]),"needs_review":_needs_review(row) or review_each_run,"review_each_run":review_each_run,"sandbox":sandbox,"script_policy":script_policy,"raw":raw,"raw_refused":raw_refused,"errors":check["errors"],"warnings":warnings,"blocked":blocked,"missing":missing_all,"fingerprint":_fingerprint(normal),"graph":normal}
 def plan(playbook_id,graph=None,from_node=None,selections=None,target_id=None):
     """What a run would do, for the confirmation dialog: the target, every resolved command, scripts, approvals."""
     out=_plan(_load(playbook_id),graph,from_node,selections,target_id)

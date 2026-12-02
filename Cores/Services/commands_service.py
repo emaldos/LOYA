@@ -449,16 +449,61 @@ def _history_from_db(dbp):
             out["suggest_tags"]=sug
     except Exception:pass
     return out
-def log_command_run(command_id,src,text,target_snapshot):
+RUN_COLUMNS=(("target_id","TEXT"),("profile","TEXT"))
+RUN_VALUES_MAX=200
+_run_columns_ok=set()
+def _ensure_run_columns(con,dbp):
+    if dbp in _run_columns_ok:return
+    try:
+        have={row[1] for row in con.execute("PRAGMA table_info(CommandRuns)").fetchall()}
+        for name,kind in RUN_COLUMNS:
+            if name not in have:con.execute(f"ALTER TABLE CommandRuns ADD COLUMN {name} {kind}")
+        con.commit()
+        _run_columns_ok.add(dbp)
+    except Exception as e:
+        _log("[!]",f"CommandRuns columns failed ({e})")
+def mask_values_map(values,secret_values=()):
+    from Cores import secret_keys as _secret_keys
+    if not isinstance(values,dict):return {}
+    secrets=[str(value) for value in secret_values or () if str(value or "").strip()]
+    out={}
+    for name,value in list(values.items())[:RUN_VALUES_MAX]:
+        key=_norm(name)[:80].strip("{}").strip()
+        if not key or isinstance(value,(dict,list)):continue
+        text="" if value is None else str(value)
+        if not text.strip():continue
+        out[key.lower()]=_secret_keys.MASK if text==_secret_keys.MASK or _secret_keys.is_secret_key(key) or any(secret in text for secret in secrets) else text[:500]
+    return out
+def mask_run_text(text,values,masked):
+    from Cores import secret_keys as _secret_keys
+    out=str(text or "")
+    hidden=sorted({str(values[key]) for key in values if isinstance(values.get(key),(str,int,float)) and masked.get(_norm(key).strip("{}").strip().lower())==_secret_keys.MASK and str(values[key]).strip() and str(values[key])!=_secret_keys.MASK},key=len,reverse=True)
+    for value in hidden:out=out.replace(value,_secret_keys.MASK)
+    return out
+def run_profile(target_snapshot,target_id=""):
+    envelope=isinstance(target_snapshot,dict) and isinstance(target_snapshot.get("map"),dict)
+    values=target_snapshot.get("map") if envelope else (target_snapshot if isinstance(target_snapshot,dict) else {})
+    wanted=_norm(target_id) or (_norm(target_snapshot.get("target_id")) if envelope else "")
+    try:
+        from Cores.Services.profiles import resolve as _resolve
+        ctx=_resolve.RunContext(target_id=wanted or None,strict=True)
+        found_id,name,secrets=ctx.target_id,ctx.name,list(ctx.secret_values)
+    except Exception:found_id,name,secrets="","",[]
+    masked=mask_values_map(values,secrets)
+    return {"target_id":found_id or wanted,"profile":name,"values":masked,"raw":values}
+def log_command_run(command_id,src,text,target_snapshot,target_id=""):
     dbp=_db_path()
     now=datetime.now(timezone.utc).isoformat()
-    snap_json=json.dumps(target_snapshot,ensure_ascii=False) if target_snapshot else ""
+    run=run_profile(target_snapshot,target_id)
+    snap_json=json.dumps(run["values"],ensure_ascii=False) if run["values"] else ""
+    shown=mask_run_text(text,run["raw"],run["values"])
     try:
         with _common_db.connection(dbp,timeout=5) as con:
             _ensure_schema(con)
+            _ensure_run_columns(con,dbp)
             cur=con.cursor()
             cid=int(command_id) if command_id is not None and str(command_id).lstrip("-").isdigit() else None
-            cur.execute("INSERT INTO CommandRuns(command_id,src,text,target_snapshot,ran_at) VALUES(?,?,?,?,?)",(cid,_norm(src),text or "",snap_json,now))
+            cur.execute("INSERT INTO CommandRuns(command_id,src,text,target_snapshot,ran_at,target_id,profile) VALUES(?,?,?,?,?,?,?)",(cid,_norm(src),shown,snap_json,now,run["target_id"][:80],run["profile"][:200]))
             con.commit()
         return True
     except Exception as e:
@@ -471,13 +516,16 @@ def list_command_runs(command_id,src,limit=20):
     try:
         with _common_db.connection(dbp,timeout=5) as con:
             _ensure_schema(con)
+            _ensure_run_columns(con,dbp)
             cur=con.cursor()
-            cur.execute("SELECT text,target_snapshot,ran_at FROM CommandRuns WHERE command_id=? AND src=? ORDER BY ran_at DESC LIMIT ?",(int(command_id),_norm(src),int(limit)))
+            cur.execute("SELECT text,target_snapshot,ran_at,target_id,profile FROM CommandRuns WHERE command_id=? AND src=? ORDER BY ran_at DESC LIMIT ?",(int(command_id),_norm(src),int(limit)))
             rows=cur.fetchall()
         for r in rows:
             try:snap=json.loads(r[1]) if r[1] else {}
             except Exception:snap={}
-            out.append({"text":r[0] or "","target_snapshot":snap,"ran_at":r[2] or ""})
+            snap=snap if isinstance(snap,dict) else {}
+            masked=mask_values_map(snap)
+            out.append({"text":mask_run_text(r[0] or "",snap,masked),"target_snapshot":masked,"ran_at":r[2] or "","target_id":r[3] or "","profile":r[4] or ""})
     except Exception as e:
         _log("[!]",f"List command runs failed ({e})")
     return out

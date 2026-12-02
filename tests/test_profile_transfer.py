@@ -105,6 +105,26 @@ class ImportTests(_Isolated):
         self.assertEqual(["web01.acme.example"],values_of(profile["records"]["hosts"][0]["fields"]["hostnames"]))
         self.assertEqual({("r_000000000001",22),("r_000000000001",443)},{(entry["host_id"],entry["port"]) for entry in profile["ports"]})
         self.assertEqual(["hunter2"],values_of(profile["element_values"]["Password"]))
+    def test_merge_keeps_pins_on_records_whose_ids_change(self):
+        from Cores.Services.profiles import resolve,values
+        document=self.exported()
+        incoming=document["profiles"][0]["profile"]
+        incoming["records"]["hosts"][0]["id"]="r_0000000000ff"
+        incoming["records"]["hosts"][0]["fields"]["hostnames"]=[{"id":"v_00000000000b","value":"web01.acme.example"},{"id":"v_00000000000d","value":"www.acme.example"}]
+        incoming["ports"]=[{"id":"p_00000000000c","port":443,"protocol":"tcp","status":"open","host_id":"r_0000000000ff","service":"https"}]
+        pinned=resolve.candidate_id("record","hosts.hostnames","r_0000000000ff",values.dedupe_key("hostname","www.acme.example"))
+        incoming["defaults"]={"host":{"ids":[pinned],"by":"user","at":"2026-01-01T00:00:00+00:00"},"port":{"ids":["p_00000000000c"],"by":"user","at":"2026-01-01T00:00:00+00:00"},"ghost":{"ids":["c_000000000000"],"by":"user","at":"2026-01-01T00:00:00+00:00"}}
+        plan=self.preview(document)
+        transfer.apply(plan["plan_id"],{plan["dups"][0]["index"]:"Merge"},self.store())
+        row=self.row()
+        expected=resolve.candidate_id("record","hosts.hostnames","r_000000000001",values.dedupe_key("hostname","www.acme.example"))
+        self.assertEqual([expected],row["profile"]["defaults"]["host"]["ids"])
+        self.assertEqual("user",row["profile"]["defaults"]["host"]["by"])
+        port_id=next(entry["id"] for entry in row["profile"]["ports"] if entry["port"]==443)
+        self.assertEqual([port_id],row["profile"]["defaults"]["port"]["ids"])
+        self.assertNotIn("ghost",row["profile"]["defaults"])
+        state=resolve.candidates(row,["Host"])["host"]
+        self.assertEqual(("default",[expected]),(state["state"],state["default_ids"]))
     def test_replace_sends_the_old_profile_to_the_recycle_bin(self):
         document=self.exported()
         document["profiles"][0]["profile"]["fields"]={"online.domains":[{"id":"v_00000000000d","value":"acme.example"}]}
