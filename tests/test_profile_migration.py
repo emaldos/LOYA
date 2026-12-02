@@ -96,7 +96,7 @@ class StoreUpgradeTests(_Isolated):
         self.assertEqual("plain",ctx.name)
         old=OLD_ROWS[0]["values"]
         self.assertEqual(" ".join(old.values()),search_service.CommandReplacer(ctx).apply(command_for(old)))
-        self.assertEqual([],element_config.element("Wordlist")["choices"])
+        self.assertEqual([choice["value"] for choice in next(item for item in element_config.builtin_definitions() if item["id"]=="wordlist")["choices"]],[choice["value"] for choice in element_config.element("Wordlist")["choices"]])
         self.assertNotIn("9001",[choice["value"] for choice in element_config.element("LPORT")["choices"]])
         self.assertEqual("9001",resolve.RunContext(target_id="a3",strict=True).map["lport"])
         self.assertTrue(set(element_config.visible_builtin_names())<=set(store.values))

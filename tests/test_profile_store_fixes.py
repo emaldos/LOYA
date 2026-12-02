@@ -95,7 +95,7 @@ class ChoiceLeakTests(_Isolated):
         ts.Store(workspace).upsert_target(None,"elsewhere","not_used",{})
         ts.Store()
         self.assertEqual([],element_config.element("LHOST")["choices"])
-        self.assertEqual([],element_config.element("Wordlist")["choices"])
+        self.assertEqual([choice["value"] for choice in next(item for item in element_config.builtin_definitions() if item["id"]=="wordlist")["choices"]],[choice["value"] for choice in element_config.element("Wordlist")["choices"]])
         own=resolve.RunContext(target_id="a1",strict=True)
         self.assertEqual(("10.9.9.9","/w.txt","10.0.0.5"),(own.map.get("lhost"),own.map.get("wordlist"),own.map.get("ipv4")))
         other=resolve.RunContext(target_id="a2",strict=True)
