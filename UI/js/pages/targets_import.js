@@ -1,10 +1,14 @@
-let tgtImpState={plan:null,excluded:new Set(),live:"",options:{mode:"merge",elements:["IPv4","IPv6","Host","Ports","Domain","URL"],scope:"",destination:"per_host",target_id:""},busy:false,timer:null}
-const tgtImpListState={card:null,plan:null,staged:"",targetId:""}
-const TGT_IMP_FORMATS=[["auto","Detect automatically"],["nmap","nmap (normal)"],["nmap_xml","nmap XML (-oX)"],["nmap_grep","nmap grepable (-oG)"],["masscan_list","masscan list (-oL)"],["masscan_json","masscan JSON (-oJ)"],["masscan_xml","masscan XML (-oX)"],["nuclei","nuclei JSONL"],["ffuf","ffuf JSON"]]
+let tgtImpState={plan:null,excluded:new Set(),live:"",format:"auto",needEmail:false,options:{mode:"merge",elements:["IPv4","IPv6","Host","Ports","Domain","URL"],scope:"",destination:"per_host",target_id:""},busy:false,timer:null}
+const tgtImpListState={card:null,plan:null,staged:"",targetId:"",columns:null,sections:[],section:"",sectionTouched:false,kindTouched:false,fields:[],mapping:{},columnsTimer:null,columnsToken:0}
+const TGT_IMP_FORMATS=[["auto","Detect automatically","LOYA reads the output and picks the tool"],["nmap","nmap (normal)","Hosts, open ports, services and versions"],["nmap_xml","nmap XML (-oX)","Hosts, ports, versions, OS, MAC, certificates and the SMB domain"],["nmap_grep","nmap grepable (-oG)","Hosts and ports with their services"],["masscan_list","masscan list (-oL)","Hosts and open ports"],["masscan_json","masscan JSON (-oJ)","Hosts and open ports"],["masscan_xml","masscan XML (-oX)","Hosts and open ports"],["nuclei","nuclei JSONL","Hosts and findings with their severity"],["ffuf","ffuf JSON","Hosts and the paths found, as applications"],["httpx","httpx JSONL (-json)","Hosts, web ports and applications with title, server and tech"],["subfinder","subfinder (list or -oJ)","Subdomains and domain records"],["amass","amass (list, JSON or graph)","Subdomains, domain records and the addresses amass resolved"],["assetfinder","assetfinder list","Subdomains and domain records"],["dnsx","dnsx JSONL (-json)","Hosts with the addresses and names dnsx resolved"],["naabu","naabu JSONL (-json)","Hosts and open ports"],["theharvester","theHarvester JSON (-f)","Employees from work emails, and host names. Into one profile only"],["crtsh","crt.sh JSON","Certificates, subdomains and domain records. Into one profile only"],["holehe","holehe CSV","Social accounts of the employee with the email you enter. Into one profile only"]]
+const TGT_IMP_PROFILE_ONLY=["theharvester","crtsh","holehe"]
+const TGT_IMP_COUNT_PARTS=[["values_new","new value","new values"],["values_dup","value already there","values already there"],["records_new","new record","new records"],["records_updated","updated record","updated records"],["ports_new","new port","new ports"],["ports_updated","updated port","updated ports"],["ports_stale","stale port","stale ports"],["invalid","invalid line","invalid lines"],["warnings","warning","warnings"]]
+const TGT_IMP_CHANGE_KEYS=["values_new","records_new","records_updated","ports_new","ports_updated","ports_stale"]
+const TGT_IMP_ROW_ACTIONS={add:"Add",new:"Add",update:"Update",stale:"Stale"}
 const TGT_IMP_ELEMENTS=["IPv4","IPv6","Host","Ports","Domain","URL"]
 const TGT_IMP_TEXT_MAX=8*1024*1024
 const TGT_IMP_LIST_MAX=5*1024*1024
-const TGT_IMP_LIST_KINDS=[["ipv4","IPv4 addresses"],["ipv6","IPv6 addresses"],["cidr","CIDR ranges"],["hostnames","Host names"],["subdomains","Subdomains"],["domains","Domains"],["urls","URLs"],["emails","Email addresses"],["employees_csv","Employees (CSV)"]]
+const TGT_IMP_LIST_KINDS=[["ipv4","IPv4 addresses"],["ipv6","IPv6 addresses"],["cidr","CIDR ranges"],["hostnames","Host names"],["subdomains","Subdomains"],["domains","Domains"],["urls","URLs"],["emails","Email addresses"],["employees_csv","Employees (CSV)"],["csv_records","Records (CSV with a header row)"]]
 function tgtImpEsc(s){return String(s===undefined||s===null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function tgtImpActionLabel(row){return {create:"Create",update:"Update",skip:"Skip"}[row&&row.action]||"Skip"}
 function tgtImpIncluded(plan,excluded){
@@ -58,17 +62,80 @@ return `<div class="tgt-form-sec-title">Open services <span class="tgt-form-fill
 }
 function tgtImpIngestSummary(counts){
 counts=counts||{}
-const parts=[["values_new","new value","new values"],["values_dup","value already there","values already there"],["records_new","new record","new records"],["records_updated","updated record","updated records"],["ports_new","new port","new ports"],["ports_updated","updated port","updated ports"],["invalid","invalid line","invalid lines"]].filter(([key])=>(counts[key]|0)>0).map(([key,one,many])=>counts[key]+" "+(counts[key]===1?one:many))
+const parts=TGT_IMP_COUNT_PARTS.filter(([key])=>(counts[key]|0)>0).map(([key,one,many])=>counts[key]+" "+(counts[key]===1?one:many))
 return parts.length?parts.join(", "):"Nothing new to add"
 }
 function tgtImpIngestHasChanges(counts){
 counts=counts||{}
-return ["values_new","records_new","records_updated","ports_new","ports_updated"].some((key)=>(counts[key]|0)>0)
+return TGT_IMP_CHANGE_KEYS.some((key)=>(counts[key]|0)>0)
 }
+function tgtImpIngestActionLabel(action){const key=String(action||"");return TGT_IMP_ROW_ACTIONS[key]||key}
 function tgtImpIngestRowsHtml(plan){
-const rows=((plan&&plan.rows)||[]).slice(0,200).map((row)=>`<tr class="tgt-imp-row"><td>${tgtImpEsc(row.action||row.change||row.kind||"")}</td><td>${tgtImpEsc(row.label||row.path||row.section||row.field||"")}</td><td class="tgt-imp-svc">${tgtImpEsc(row.value!==undefined?row.value:row.display||row.title||"")}</td></tr>`).join("")
+const rows=((plan&&plan.rows)||[]).slice(0,200).map((row)=>{const action=String(row.action||row.change||row.kind||""),key=action.toLowerCase().replace(/[^a-z_]/g,"");return `<tr class="tgt-imp-row${key?" is-"+key:""}"><td><span class="tgt-imp-change${key?" is-"+key:""}"${key==="stale"?' title="Missing from this rescan. The port stays in the profile, marked stale."':""}>${tgtImpEsc(tgtImpIngestActionLabel(action))}</span></td><td>${tgtImpEsc(row.label||row.path||row.section||row.field||"")}</td><td class="tgt-imp-svc">${tgtImpEsc(row.value!==undefined?row.value:row.display||row.title||"")}</td></tr>`}).join("")
+const warnings=((plan&&plan.warnings)||[]).slice(0,50).map((row)=>`<tr class="tgt-imp-row is-warn"><td><span class="tgt-imp-change is-warn">Warning</span></td><td>${tgtImpEsc(row.reason||row.message||"")}</td><td class="tgt-imp-svc">${tgtImpEsc(row.value!==undefined?row.value:"")}</td></tr>`).join("")
 const invalid=((plan&&plan.invalid)||[]).slice(0,50).map((row)=>`<tr class="tgt-imp-row is-skip"><td>Invalid</td><td>${tgtImpEsc(row.reason||row.message||row.error||"")}</td><td class="tgt-imp-svc">${tgtImpEsc(row.value!==undefined?row.value:row.line||row.text||"")}</td></tr>`).join("")
-return rows+invalid
+return rows+warnings+invalid
+}
+function tgtImpIngestNotesHtml(counts){
+counts=counts||{}
+const notes=[]
+if((counts.ports_stale|0)>0)notes.push(`${counts.ports_stale} port${counts.ports_stale===1?" was":"s were"} not seen in this rescan. They stay in the profile, marked stale.`)
+if((counts.warnings|0)>0)notes.push(`${counts.warnings} value${counts.warnings===1?" was":"s were"} left out on purpose. The warnings below say why.`)
+return notes.map((note)=>`<div class="tgt-imp-note">${tgtImpEsc(note)}</div>`).join("")
+}
+function tgtImpFormatEntry(format){return TGT_IMP_FORMATS.find((item)=>item[0]===format)||null}
+function tgtImpFormatHint(format){const entry=tgtImpFormatEntry(format);return entry?entry[2]:""}
+function tgtImpProfileOnly(format){return TGT_IMP_PROFILE_ONLY.indexOf(format)>=0}
+function tgtImpNameKey(text){return String(text||"").toLowerCase().replace(/[^a-z0-9]+/g,"")}
+function tgtImpSingular(key){return String(key||"").replace(/ies$/,"y").replace(/(ss|x|ch|sh)es$/,"$1").replace(/([^s])s$/,"$1")}
+function tgtImpMatchScore(column,field){
+const key=tgtImpNameKey(column)
+if(!key||!field)return 0
+const names=[tgtImpNameKey(field.id),tgtImpNameKey(field.label)].filter(Boolean)
+if(names.indexOf(key)>=0)return 4
+const single=tgtImpSingular(key)
+if(names.some((name)=>tgtImpSingular(name)===single))return 3
+if(key.length>=3&&names.some((name)=>name.indexOf(key)===0||(name.length>=3&&key.indexOf(name)===0)))return 2
+if(key.length>=4&&names.some((name)=>name.indexOf(key)>=0||(name.length>=4&&key.indexOf(name)>=0)))return 1
+return 0
+}
+function tgtImpAutoMap(columns,fields){
+const pairs=[]
+;(columns||[]).forEach((column,index)=>(fields||[]).forEach((field,order)=>{const score=tgtImpMatchScore(column,field);if(score)pairs.push({column,field:field.id,score,index,order})}))
+pairs.sort((first,second)=>second.score-first.score||first.index-second.index||first.order-second.order)
+const mapping={},used=new Set()
+pairs.forEach((pair)=>{if(Object.prototype.hasOwnProperty.call(mapping,pair.column)||used.has(pair.field))return;mapping[pair.column]=pair.field;used.add(pair.field)})
+return mapping
+}
+function tgtImpRepeatableSections(catalog){return ((catalog&&catalog.sections)||[]).filter((section)=>section&&section.repeatable)}
+function tgtImpRecordKeys(section){return [section&&section.title_field].concat((section&&section.match_fields)||[]).filter(Boolean)}
+function tgtImpMappingNamesRecord(mapping,section){const keys=tgtImpRecordKeys(section);return Object.keys(mapping||{}).some((column)=>keys.indexOf(mapping[column])>=0)}
+function tgtImpGuessSection(columns,sections){
+let best="",bestScore=0
+;(sections||[]).forEach((section)=>{
+const fields=section.fields||[]
+const mapping=tgtImpAutoMap(columns,fields)
+let score=Object.keys(mapping).reduce((total,column)=>total+tgtImpMatchScore(column,fields.find((field)=>field.id===mapping[column])),0)
+if(score&&tgtImpMappingNamesRecord(mapping,section))score+=2
+if(score>bestScore){best=section.id;bestScore=score}
+})
+return best
+}
+function tgtImpMapNoteText(info,section,fields,mapping){
+if(!info)return "Paste the CSV or choose a file to see its columns."
+const labelOf=(id)=>{const field=(fields||[]).find((item)=>item.id===id);return field?field.label:id}
+const count=info.rows|0
+const rows=count+" row"+(count===1?"":"s")
+const mapped=Object.keys(mapping||{}).filter((column)=>mapping[column]).length
+const keys=tgtImpRecordKeys(section).map(labelOf).join(", ")
+if(!mapped)return rows+". Map at least one column to a field."
+if(section&&!tgtImpMappingNamesRecord(mapping,section))return rows+". Map a column to one of these fields so each row names its record: "+keys+"."
+return rows+", "+mapped+" column"+(mapped===1?"":"s")+" mapped. A row that matches a record by "+keys+" updates it, the others become new records."
+}
+function tgtImpSectionOptions(sections,selected){return (sections||[]).map((section)=>`<option value="${tgtImpEsc(section.id)}"${section.id===selected?" selected":""}>${tgtImpEsc(section.label||section.id)}</option>`).join("")}
+function tgtImpMapRowsHtml(columns,sample,fields,mapping){
+if(!(columns||[]).length)return '<tr><td colspan="3" class="tgt-imp-none">Paste the CSV or choose a file to see its columns.</td></tr>'
+return columns.map((column,index)=>{const first=((sample||[])[0]||[])[index]||"";const chosen=(mapping||{})[column]||"";return `<tr class="tgt-imp-row${chosen?"":" is-off"}" data-column="${tgtImpEsc(column)}"><td class="tgt-imp-map-col">${tgtImpEsc(column||"(no name)")}</td><td class="tgt-imp-svc">${tgtImpEsc(first)}</td><td><select class="tgt-imp-map-field" aria-label="Field for the column ${tgtImpEsc(column)}"><option value="">Skip this column</option>${(fields||[]).map((field)=>`<option value="${tgtImpEsc(field.id)}"${field.id===chosen?" selected":""}>${tgtImpEsc(field.label||field.id)}</option>`).join("")}</select></td></tr>`}).join("")
 }
 function tgtImpProfileOptions(profiles,selected,emptyLabel){
 const sorted=(profiles||[]).filter((profile)=>!profile.archived).slice().sort((first,second)=>String(first.name).localeCompare(String(second.name)))
@@ -94,7 +161,8 @@ function tgtImpReadB64(file){return new Promise((resolve,reject)=>{const reader=
 function tgtImpProfileName(targetId){const hit=(tgtState.profiles||[]).find((profile)=>String(profile.id)===String(targetId));return hit?hit.name:""}
 function tgtImpOpen(file,options){
 options=options||{}
-tgtImpState.plan=null;tgtImpState.excluded=new Set();tgtImpState.live="";tgtImpState.busy=false
+tgtImpState.plan=null;tgtImpState.excluded=new Set();tgtImpState.live="";tgtImpState.busy=false;tgtImpState.format="auto";tgtImpState.needEmail=false
+delete tgtImpState.options.email;delete tgtImpState.options.file_name
 tgtImpState.options.destination=options.destination==="profile"?"profile":"per_host"
 tgtImpState.options.target_id=String(options.targetId||"")
 const pop=document.createElement("div")
@@ -128,14 +196,17 @@ return `<div class="tgt-popover-field tgt-imp-dest"><span class="tgt-imp-dest-la
 function tgtImpRenderInput(pop){
 tgtImpState.plan=null
 const body=pop.querySelector("#tgtImpBody")
-const options=TGT_IMP_FORMATS.map(([value,label])=>`<option value="${value}">${tgtImpEsc(label)}</option>`).join("")
-body.innerHTML=`${tgtImpDestinationHtml(tgtImpState.options)}<div class="tgt-imp-drop" id="tgtImpDrop" tabindex="0" role="button" aria-label="Choose or drop a scan file"><i class="icon icon-flow-scan"></i><span><b>Drop a scan file here</b> or click to choose one</span><small>nmap (normal, XML, grepable), masscan (list, JSON, XML), nuclei JSONL, ffuf JSON</small><input type="file" id="tgtImpFile" class="hidden"></div><div class="tgt-popover-field"><label for="tgtImpText">Or paste the output</label><textarea id="tgtImpText" class="tgt-imp-text" spellcheck="false" placeholder="Nmap scan report for 192.0.2.10..."></textarea></div><div class="tgt-popover-field"><label for="tgtImpFormat">Format</label><select id="tgtImpFormat">${options}</select></div>`
+const options=TGT_IMP_FORMATS.map(([value,label])=>`<option value="${value}"${value===tgtImpState.format?" selected":""}>${tgtImpEsc(label)}</option>`).join("")
+body.innerHTML=`${tgtImpDestinationHtml(tgtImpState.options)}<div class="tgt-imp-drop" id="tgtImpDrop" tabindex="0" role="button" aria-label="Choose or drop a scan file"><i class="icon icon-flow-scan"></i><span><b>Drop a scan file here</b> or click to choose one</span><small>nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe</small><input type="file" id="tgtImpFile" class="hidden"></div><div class="tgt-popover-field"><label for="tgtImpText">Or paste the output</label><textarea id="tgtImpText" class="tgt-imp-text" spellcheck="false" placeholder="Nmap scan report for 192.0.2.10..."></textarea></div><div class="tgt-imp-format-row"><div class="tgt-popover-field"><label for="tgtImpFormat">Format</label><select id="tgtImpFormat">${options}</select><small class="tgt-imp-hint" id="tgtImpFormatHint"></small></div><div class="tgt-popover-field hidden" id="tgtImpEmailField"><label for="tgtImpEmail">Email holehe checked</label><input type="email" id="tgtImpEmail" value="${tgtImpEsc(tgtImpState.options.email||"")}" placeholder="name@example.com" autocomplete="off" spellcheck="false"></div></div>`
 pop.querySelector("#tgtImpBack").classList.add("hidden")
 tgtImpSetBusy(pop,false,"Preview")
 pop.classList.remove("tgt-imp-wide")
 const profileSelect=body.querySelector("#tgtImpProfile")
 body.querySelectorAll('input[name="tgtImpDest"]').forEach((radio)=>radio.addEventListener("change",()=>{tgtImpState.options.destination=radio.value;profileSelect.disabled=radio.value!=="profile"}))
 profileSelect.addEventListener("change",()=>{tgtImpState.options.target_id=profileSelect.value})
+body.querySelector("#tgtImpFormat").addEventListener("change",()=>tgtImpSyncFormat(pop))
+body.querySelector("#tgtImpEmail").addEventListener("input",(e)=>{tgtImpState.options.email=e.target.value.trim()})
+tgtImpSyncFormat(pop)
 const drop=body.querySelector("#tgtImpDrop"),input=body.querySelector("#tgtImpFile")
 drop.addEventListener("click",()=>{input.value="";input.click()})
 drop.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();input.value="";input.click()}})
@@ -147,7 +218,26 @@ drop.addEventListener("dragleave",()=>{depth=Math.max(0,depth-1);if(!depth)drop.
 drop.addEventListener("drop",(e)=>{e.preventDefault();depth=0;drop.classList.remove("drag-over");const files=e.dataTransfer&&e.dataTransfer.files;if(files&&files[0])tgtImpPreviewFile(pop,files[0])})
 }
 function tgtImpFormat(pop){const el=pop.querySelector("#tgtImpFormat");return el?el.value:"auto"}
+function tgtImpSyncFormat(pop){
+const format=tgtImpFormat(pop)
+tgtImpState.format=format
+const hint=pop.querySelector("#tgtImpFormatHint")
+if(hint)hint.textContent=tgtImpFormatHint(format)
+const email=pop.querySelector("#tgtImpEmailField")
+if(email)email.classList.toggle("hidden",format!=="holehe"&&!tgtImpState.needEmail)
+}
+function tgtImpAskEmail(pop){
+const select=pop.querySelector("#tgtImpFormat")
+if(!select)return
+tgtImpState.needEmail=true
+select.value="holehe"
+tgtImpSyncFormat(pop)
+const input=pop.querySelector("#tgtImpEmail")
+if(input)input.focus()
+}
 function tgtImpDestinationReady(pop){
+const format=tgtImpFormat(pop)
+if(tgtImpProfileOnly(format)&&tgtImpState.options.destination!=="profile"){const entry=tgtImpFormatEntry(format);tgtImpError(pop,(entry?entry[1]:format)+" output goes into one profile. Choose Into one profile and the profile.");return false}
 if(tgtImpState.options.destination!=="profile"||tgtImpState.options.target_id)return true
 tgtImpError(pop,"Choose the profile the scan goes into.")
 return false
@@ -157,6 +247,7 @@ const text=(pop.querySelector("#tgtImpText")||{}).value||""
 if(!tgtImpDestinationReady(pop))return
 if(!text.trim()){tgtImpError(pop,"Paste scan output or choose a file first.");return}
 if(text.length>TGT_IMP_TEXT_MAX){tgtImpError(pop,"The scan output is larger than 8 MB.");return}
+delete tgtImpState.options.file_name
 tgtImpRequest(pop,[text,tgtImpFormat(pop),tgtImpState.options,"",""])
 }
 function tgtImpPreviewFile(pop,file){
@@ -165,6 +256,7 @@ if(!tgtImpDestinationReady(pop))return
 tgtImpError(pop,"")
 tgtImpSetBusy(pop,true,"Reading...")
 const fmt=tgtImpFormat(pop)
+tgtImpState.options.file_name=String(file.name||"")
 tgtImpReadB64(file).then((b64)=>bridgeCall("importExport.stage_upload",[file.name,b64])).then((up)=>tgtImpRequest(pop,["",fmt,tgtImpState.options,"",up.path])).catch((err)=>{tgtImpSetBusy(pop,false,"Preview");tgtImpError(pop,tgtErr(err,"Could not read the scan file."))})
 }
 function tgtImpRequest(pop,args){
@@ -175,7 +267,9 @@ tgtImpState.plan=plan
 tgtImpRenderPreview(pop)
 }).catch((err)=>{
 tgtImpSetBusy(pop,false,tgtImpState.plan?"Import":"Preview")
-tgtImpError(pop,tgtErr(err,"Could not read the scan output."))
+const message=tgtErr(err,"Could not read the scan output.")
+tgtImpError(pop,message)
+if(!tgtImpState.plan&&/enter that email/i.test(message))tgtImpAskEmail(pop)
 })
 }
 function tgtImpReplan(pop){
@@ -185,7 +279,7 @@ tgtImpState.timer=setTimeout(()=>{if(tgtImpState.plan)tgtImpRequest(pop,["","aut
 function tgtImpRenderIngest(pop){
 const plan=tgtImpState.plan
 const name=tgtImpProfileName(tgtImpState.options.target_id)
-pop.querySelector("#tgtImpBody").innerHTML=`<div class="tgt-imp-summary"><span class="tgt-imp-format">${tgtImpEsc(plan.format_label||plan.format||plan.source||"scan")}</span><span>Into ${tgtImpEsc(name||"the profile")}: ${tgtImpEsc(tgtImpIngestSummary(plan.counts))}</span></div><div class="tgt-imp-table-wrap"><table class="tgt-imp-table"><thead><tr><th>Change</th><th>Where</th><th>Value</th></tr></thead><tbody>${tgtImpIngestRowsHtml(plan)}</tbody></table></div>`
+pop.querySelector("#tgtImpBody").innerHTML=`<div class="tgt-imp-summary"><span class="tgt-imp-format">${tgtImpEsc(plan.format_label||plan.format||plan.source||"scan")}</span><span>Into ${tgtImpEsc(name||"the profile")}: ${tgtImpEsc(tgtImpIngestSummary(plan.counts))}</span></div>${tgtImpIngestNotesHtml(plan.counts)}<div class="tgt-imp-table-wrap"><table class="tgt-imp-table"><thead><tr><th>Change</th><th>Where</th><th>Value</th></tr></thead><tbody>${tgtImpIngestRowsHtml(plan)}</tbody></table></div>`
 const ready=tgtImpIngestHasChanges(plan.counts)
 tgtImpSetBusy(pop,false,ready?"Import into "+(name||"profile"):"Nothing to import")
 pop.querySelector("#tgtImpGo").disabled=!ready
@@ -257,7 +351,7 @@ tgtImpError(pop,tgtErr(err,"Import failed"))
 }
 function tgtImpListBodyHtml(targetId){
 const kinds=TGT_IMP_LIST_KINDS.map(([value,label])=>`<option value="${value}">${tgtImpEsc(label)}</option>`).join("")
-return `<div class="tgt-imp-list"><div class="tgt-imp-list-grid"><div class="tgt-popover-field"><label for="tgtImpListProfile">Profile</label><select id="tgtImpListProfile">${tgtImpProfileOptions(tgtState.profiles,targetId,"Choose a profile")}</select></div><div class="tgt-popover-field"><label for="tgtImpListKind">What the list holds</label><select id="tgtImpListKind">${kinds}</select></div></div><div class="tgt-imp-drop" id="tgtImpListDrop" tabindex="0" role="button" aria-label="Choose or drop a text or CSV file"><i class="icon icon-file"></i><span><b>Drop a .txt, .lst or .csv file</b> or click to choose one</span><small id="tgtImpListFileName">Up to 5 MB. A CSV file uses its first column.</small><input type="file" id="tgtImpListFile" class="hidden" accept=".txt,.lst,.csv"></div><div class="tgt-popover-field"><label for="tgtImpListText">Or paste the values, one per line</label><textarea id="tgtImpListText" class="tgt-imp-text" spellcheck="false"></textarea></div><div class="tgt-hint hidden" id="tgtImpListCsvHint">Header row: full_name, work_email, job_title, department, phone. Departments are matched by name or created.</div><div class="tgt-imp-list-preview hidden" id="tgtImpListPreview"></div><div class="tgt-popover-error hidden" id="tgtImpListError" role="alert"></div></div>`
+return `<div class="tgt-imp-list"><div class="tgt-imp-list-grid"><div class="tgt-popover-field"><label for="tgtImpListProfile">Profile</label><select id="tgtImpListProfile">${tgtImpProfileOptions(tgtState.profiles,targetId,"Choose a profile")}</select></div><div class="tgt-popover-field"><label for="tgtImpListKind">What the list holds</label><select id="tgtImpListKind">${kinds}</select></div></div><div class="tgt-imp-drop" id="tgtImpListDrop" tabindex="0" role="button" aria-label="Choose or drop a text or CSV file"><i class="icon icon-file"></i><span><b>Drop a .txt, .lst or .csv file</b> or click to choose one</span><small id="tgtImpListFileName">Up to 5 MB. A CSV file uses its first column.</small><input type="file" id="tgtImpListFile" class="hidden" accept=".txt,.lst,.csv"></div><div class="tgt-popover-field"><label for="tgtImpListText">Or paste the values, one per line</label><textarea id="tgtImpListText" class="tgt-imp-text" spellcheck="false"></textarea></div><div class="tgt-hint hidden" id="tgtImpListCsvHint">Header row: full_name, work_email, job_title, department, phone. Departments are matched by name or created.</div><div class="tgt-imp-map hidden" id="tgtImpListMap"><div class="tgt-imp-map-head"><div class="tgt-popover-field"><label for="tgtImpListSection">Records go into</label><select id="tgtImpListSection"></select></div><div class="tgt-imp-map-note" id="tgtImpListMapNote" aria-live="polite"></div></div><div class="tgt-imp-table-wrap tgt-imp-map-wrap"><table class="tgt-imp-table"><thead><tr><th>Column</th><th>First row</th><th>Field</th></tr></thead><tbody id="tgtImpListMapRows"></tbody></table></div></div><div class="tgt-imp-list-preview hidden" id="tgtImpListPreview"></div><div class="tgt-popover-error hidden" id="tgtImpListError" role="alert"></div></div>`
 }
 function tgtImpListError(message){
 const line=tgtImpListState.card&&tgtImpListState.card.body.querySelector("#tgtImpListError")
@@ -280,8 +374,12 @@ tgtImpReadB64(file).then((encoded)=>bridgeCall("importExport.stage_upload",[file
 card.setBusy(false)
 tgtImpListState.staged=upload.path
 card.body.querySelector("#tgtImpListFileName").textContent=file.name
-if(/\.csv$/i.test(file.name)&&/employee|staff|people/i.test(file.name))card.body.querySelector("#tgtImpListKind").value="employees_csv"
-tgtImpListReset()
+const kind=card.body.querySelector("#tgtImpListKind")
+const isCsv=/\.csv$/i.test(file.name)
+if(isCsv&&/employee|staff|people/i.test(file.name)&&!tgtImpListState.kindTouched)kind.value="employees_csv"
+if(kind.value==="csv_records"){tgtImpListSyncKind();return}
+tgtImpListSyncKind()
+if(isCsv&&!tgtImpListState.kindTouched&&kind.value!=="employees_csv")bridgeCall("profiles.csv_columns",["",upload.path]).then((info)=>{if(tgtImpListState.card===card&&!tgtImpListState.kindTouched&&info&&(info.columns||[]).length>1){kind.value="csv_records";tgtImpListSyncKind(info)}}).catch(()=>{})
 }).catch((err)=>{card.setBusy(false);tgtImpListError(tgtErr(err,"Could not read the file."))})
 }
 function tgtImpListPreview(){
@@ -291,14 +389,22 @@ const targetId=body.querySelector("#tgtImpListProfile").value
 const text=body.querySelector("#tgtImpListText").value
 if(!targetId){tgtImpListError("Choose the profile the list goes into.");return}
 if(!tgtImpListState.staged&&!text.trim()){tgtImpListError("Paste the values or choose a file first.");return}
+const kind=body.querySelector("#tgtImpListKind").value
+const args=[targetId,kind,tgtImpListState.staged?"":text,tgtImpListState.staged]
+if(kind==="csv_records"){
+const section=tgtImpListState.sections.find((item)=>item.id===tgtImpListState.section)
+const mapping=tgtImpListMapping()
+if(!Object.keys(mapping).length||(section&&!tgtImpMappingNamesRecord(mapping,section))){tgtImpListError(tgtImpMapNoteText(tgtImpListState.columns||{rows:0},section,tgtImpListState.fields,mapping));return}
+args.push(mapping,tgtImpListState.section)
+}
 tgtImpListError("")
 card.setBusy(true)
-bridgeCall("profiles.list_import_preview",[targetId,body.querySelector("#tgtImpListKind").value,tgtImpListState.staged?"":text,tgtImpListState.staged]).then((plan)=>{
+bridgeCall("profiles.list_import_preview",args).then((plan)=>{
 card.setBusy(false)
 tgtImpListState.plan=plan
 tgtImpListState.targetId=targetId
 const preview=body.querySelector("#tgtImpListPreview")
-preview.innerHTML=`<div class="tgt-imp-summary">${tgtImpEsc(tgtImpIngestSummary(plan&&plan.counts))}</div><div class="tgt-imp-table-wrap"><table class="tgt-imp-table"><thead><tr><th>Change</th><th>Where</th><th>Value</th></tr></thead><tbody>${tgtImpIngestRowsHtml(plan)}</tbody></table></div>`
+preview.innerHTML=`<div class="tgt-imp-summary">${tgtImpEsc(tgtImpIngestSummary(plan&&plan.counts))}</div>${tgtImpIngestNotesHtml(plan&&plan.counts)}<div class="tgt-imp-table-wrap"><table class="tgt-imp-table"><thead><tr><th>Change</th><th>Where</th><th>Value</th></tr></thead><tbody>${tgtImpIngestRowsHtml(plan)}</tbody></table></div>`
 preview.classList.remove("hidden")
 const ready=tgtImpIngestHasChanges(plan&&plan.counts)
 card.setAction("go",{label:ready?"Add to profile":"Nothing to add",disabled:!ready})
@@ -314,16 +420,89 @@ showToast("List imported into "+(tgtImpProfileName(targetId)||"the profile")+": 
 return tgtKeysChanged("import").then(()=>{tgtSwitchTab("profiles");profilesShowTarget(targetId)})
 }).catch((err)=>{card.setBusy(false);tgtImpListError(tgtErr(err,"Import failed"))})
 }
+function tgtImpListMapping(){const out={};Object.keys(tgtImpListState.mapping).forEach((column)=>{if(tgtImpListState.mapping[column])out[column]=tgtImpListState.mapping[column]});return out}
+function tgtImpListRenderMap(){
+const card=tgtImpListState.card
+if(!card)return
+const body=card.body
+const info=tgtImpListState.columns
+const section=tgtImpListState.sections.find((item)=>item.id===tgtImpListState.section)
+body.querySelector("#tgtImpListSection").innerHTML=tgtImpSectionOptions(tgtImpListState.sections,tgtImpListState.section)
+body.querySelector("#tgtImpListMapRows").innerHTML=tgtImpMapRowsHtml(info?info.columns:[],info?info.sample:[],tgtImpListState.fields,tgtImpListState.mapping)
+body.querySelector("#tgtImpListMapNote").textContent=tgtImpMapNoteText(info,section,tgtImpListState.fields,tgtImpListMapping())
+}
+function tgtImpListLoadSections(){
+if(tgtImpListState.sections.length)return Promise.resolve(tgtImpListState.sections)
+const load=typeof profilesLoadCatalog==="function"?profilesLoadCatalog():bridgeCall("profiles.catalog")
+return Promise.resolve(load).then((catalog)=>{
+tgtImpListState.sections=tgtImpRepeatableSections(catalog)
+if(!tgtImpListState.section&&tgtImpListState.sections.length)tgtImpListState.section=(tgtImpListState.sections.find((section)=>section.id==="hosts")||tgtImpListState.sections[0]).id
+return tgtImpListState.sections
+})
+}
+function tgtImpListLoadFields(remap){
+const section=tgtImpListState.section
+if(!section){tgtImpListRenderMap();return Promise.resolve()}
+return bridgeCall("profiles.mapping_fields",[section]).then((fields)=>{
+if(!tgtImpListState.card||section!==tgtImpListState.section)return
+tgtImpListState.fields=Array.isArray(fields)?fields:[]
+if(remap)tgtImpListState.mapping=tgtImpAutoMap((tgtImpListState.columns&&tgtImpListState.columns.columns)||[],tgtImpListState.fields)
+tgtImpListRenderMap()
+}).catch((err)=>tgtImpListError(tgtErr(err,"Could not load the fields of this section.")))
+}
+function tgtImpListLoadColumns(preloaded){
+const card=tgtImpListState.card
+if(!card)return Promise.resolve()
+const text=card.body.querySelector("#tgtImpListText").value
+const token=++tgtImpListState.columnsToken
+if(!tgtImpListState.staged&&!text.trim()){tgtImpListState.columns=null;return tgtImpListLoadSections().then(()=>tgtImpListRenderMap()).catch(()=>tgtImpListRenderMap())}
+const columns=preloaded?Promise.resolve(preloaded):bridgeCall("profiles.csv_columns",[tgtImpListState.staged?"":text,tgtImpListState.staged])
+return Promise.all([columns,tgtImpListLoadSections()]).then(([info])=>{
+if(token!==tgtImpListState.columnsToken||tgtImpListState.card!==card)return
+tgtImpListState.columns={columns:(info&&info.columns)||[],sample:(info&&info.sample)||[],rows:(info&&info.rows)|0}
+if(!tgtImpListState.sectionTouched){const guess=tgtImpGuessSection(tgtImpListState.columns.columns,tgtImpListState.sections);if(guess)tgtImpListState.section=guess}
+tgtImpListError("")
+return tgtImpListLoadFields(true)
+}).catch((err)=>{if(token===tgtImpListState.columnsToken)tgtImpListError(tgtErr(err,"Could not read the CSV header."))})
+}
+function tgtImpListSyncKind(preloaded){
+const card=tgtImpListState.card
+if(!card)return
+const body=card.body
+const kind=body.querySelector("#tgtImpListKind").value
+body.querySelector("#tgtImpListCsvHint").classList.toggle("hidden",kind!=="employees_csv")
+body.querySelector("#tgtImpListMap").classList.toggle("hidden",kind!=="csv_records")
+if(!tgtImpListState.staged)body.querySelector("#tgtImpListFileName").textContent=kind==="csv_records"?"Up to 5 MB. The first row names the columns.":"Up to 5 MB. A CSV file uses its first column."
+tgtImpListReset()
+if(kind==="csv_records")tgtImpListLoadColumns(preloaded)
+}
+function tgtImpListMapChanged(select){
+const row=select.closest("[data-column]")
+if(!row)return
+const column=row.dataset.column,field=select.value
+if(field)Object.keys(tgtImpListState.mapping).forEach((other)=>{if(other!==column&&tgtImpListState.mapping[other]===field)delete tgtImpListState.mapping[other]})
+if(field)tgtImpListState.mapping[column]=field
+else delete tgtImpListState.mapping[column]
+tgtImpListReset()
+tgtImpListRenderMap()
+}
 function tgtImpOpenList(targetId,file){
 tgtImpListState.plan=null
 tgtImpListState.staged=""
-const card=tgtImpListState.card=LoyaProfileCard.open({title:"Import a list",icon:"list",subtitle:"Addresses, domains, URLs, emails or employees",size:"md",className:"tgt-imp-list-card",body:tgtImpListBodyHtml(targetId),actions:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"go",label:"Preview",kind:"primary"}],initialFocus:targetId?"#tgtImpListKind":"#tgtImpListProfile",onAction:(id,openCard)=>{if(id==="cancel")openCard.close("action");else if(tgtImpListState.plan)tgtImpListApply();else tgtImpListPreview()},onClose:()=>{tgtImpListState.card=null;tgtImpListState.plan=null}})
+tgtImpListState.columns=null;tgtImpListState.mapping={};tgtImpListState.fields=[];tgtImpListState.sectionTouched=false;tgtImpListState.kindTouched=false
+const card=tgtImpListState.card=LoyaProfileCard.open({title:"Import a list",icon:"list",subtitle:"Addresses, domains, URLs, emails, employees or records from a CSV",size:"md",className:"tgt-imp-list-card",body:tgtImpListBodyHtml(targetId),actions:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"go",label:"Preview",kind:"primary"}],initialFocus:targetId?"#tgtImpListKind":"#tgtImpListProfile",onAction:(id,openCard)=>{if(id==="cancel")openCard.close("action");else if(tgtImpListState.plan)tgtImpListApply();else tgtImpListPreview()},onClose:()=>{clearTimeout(tgtImpListState.columnsTimer);tgtImpListState.card=null;tgtImpListState.plan=null}})
 const body=card.body
 const kind=body.querySelector("#tgtImpListKind")
-const syncKind=()=>{body.querySelector("#tgtImpListCsvHint").classList.toggle("hidden",kind.value!=="employees_csv");tgtImpListReset()}
-kind.addEventListener("change",syncKind)
+kind.addEventListener("change",()=>{tgtImpListState.kindTouched=true;tgtImpListSyncKind()})
 body.querySelector("#tgtImpListProfile").addEventListener("change",tgtImpListReset)
-body.querySelector("#tgtImpListText").addEventListener("input",tgtImpListReset)
+body.querySelector("#tgtImpListText").addEventListener("input",()=>{
+tgtImpListReset()
+if(kind.value!=="csv_records")return
+clearTimeout(tgtImpListState.columnsTimer)
+tgtImpListState.columnsTimer=setTimeout(()=>tgtImpListLoadColumns(),400)
+})
+body.querySelector("#tgtImpListSection").addEventListener("change",(e)=>{tgtImpListState.section=e.target.value;tgtImpListState.sectionTouched=true;tgtImpListState.fields=[];tgtImpListReset();tgtImpListLoadFields(true)})
+body.querySelector("#tgtImpListMapRows").addEventListener("change",(e)=>{if(e.target.classList.contains("tgt-imp-map-field"))tgtImpListMapChanged(e.target)})
 const drop=body.querySelector("#tgtImpListDrop"),input=body.querySelector("#tgtImpListFile")
 drop.addEventListener("click",()=>{input.value="";input.click()})
 drop.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();input.value="";input.click()}})
@@ -363,4 +542,4 @@ if(files.length>1)showToast("Importing the first file only. Drop one file at a t
 tgtImpRouteFile(files[0])
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestRowsHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS}
+if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_PROFILE_ONLY}

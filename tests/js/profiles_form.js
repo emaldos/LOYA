@@ -119,6 +119,12 @@ eq("known: filter by protocol and query",P.ppFilterKnown(known,{protocol:"udp"})
 eq("known: search by service",P.ppFilterKnown(known,{query:"adm"}).map(P.ppLabel),["8081/tcp"])
 eq("ports: filter and sort",P.ppSortPorts(P.ppFilterPorts(applied.ports,{status:"open"}),"port","desc").map((port)=>port.port),[80,22])
 eq("ports: count by status",P.ppCountByStatus(applied.ports),{open:2,filtered:1})
+const PortsView=require(path.join(ROOT,"UI","js","pages","profiles_ports.js"))
+const stalePort={id:"p_000000000001",port:8080,protocol:"tcp",status:"open",stale:true,stale_since:"2026-11-30T10:11:12+00:00"}
+eq("ports: stale badge carries the date",PortsView.pfPortsStaleHtml(stalePort),'<span class="pf-tag pf-port-stale" title="Not seen in a rescan since 2026-11-30 10:11" aria-label="Stale. Not seen in a rescan since 2026-11-30 10:11">Stale</span>')
+eq("ports: stale badge without a date and none for seen ports",[PortsView.pfPortsStaleTitle({stale:true}),PortsView.pfPortsStaleHtml({stale:false}),PortsView.pfPortsStaleHtml(null)],["Not seen in the last rescan","",""])
+eq("ports: stale filter",[PortsView.pfPortsStaleOnly([stalePort,{id:"p_2",stale:false},{id:"p_3"}],true).map((port)=>port.id),PortsView.pfPortsStaleOnly([stalePort,{id:"p_3"}],false).length],[["p_000000000001"],2])
+check("ports: stale chip shows only with stale ports or when on",PortsView.pfPortsStaleChipHtml(0,false)===""&&/data-stale aria-pressed="true"[^>]*>.*Stale 0</.test(PortsView.pfPortsStaleChipHtml(0,true))&&/pf-chip pf-chip-stale" data-stale aria-pressed="false"/.test(PortsView.pfPortsStaleChipHtml(3,false)))
 const big=[]
 for(let port=1;port<=500;port++)big.push({port,protocol:"tcp",status:"open"})
 const bigApplied=P.ppApplySelection([],big,{hostId:"r_h"})
