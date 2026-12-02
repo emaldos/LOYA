@@ -218,6 +218,9 @@ return LoyaElements.resolve(String(row.command||"").trim(),values).text===text.t
 function cmdsCopyCommand(row){
 cmdsCopyText(cmdsShownCommand(row))
 }
+function cmdsCopyWithValues(row){
+return LoyaValuePicker.copyWithValues(row.command||"",{title:row.title}).catch((err)=>showToast(err&&err.message?err.message:"Copy failed","error"))
+}
 function cmdsTotalLabel(count,state){
 const total=count===state.rows.length?"Total: "+count:"Total: "+count+" of "+state.rows.length
 if(!state.fillLive)return total
@@ -415,8 +418,9 @@ if(row.archived&&row.src==="Commands"&&!row.own_archived)return {label:"Archived
 return archMenuItem("commands",{id:row.id,src:row.src,title:row.title,archived:!!row.archived},()=>cmdsRefresh())
 }
 function cmdsOpenContextMenu(row,x,y){
-const items=[{label:"Command Info",icon:"info",fn:()=>cmdsOpenCard(row)},{label:"Copy Command",icon:"copy",fn:()=>cmdsCopyCommand(row)},{label:"Copy Raw Command",icon:"copy",fn:()=>cmdsCopyRaw(row)},{label:"Copy Title",icon:"copy",fn:()=>cmdsCopyText(row.title)},{label:"Run in Terminal",icon:"command-line",fn:()=>cmdsRunRow(row)}]
-if(typeof LoyaValuePicker!=="undefined")items.push({label:"Run with values...",icon:"sliders",fn:()=>cmdsRunRow(row,undefined,true)})
+const picker=typeof LoyaValuePicker!=="undefined"
+const items=[{label:"Command Info",icon:"info",fn:()=>cmdsOpenCard(row)},{label:"Copy Command",icon:"copy",fn:()=>cmdsCopyCommand(row)}].concat(picker?[{label:"Copy with values...",icon:"copy",fn:()=>cmdsCopyWithValues(row)}]:[],[{label:"Copy Raw Command",icon:"copy",fn:()=>cmdsCopyRaw(row)},{label:"Copy Title",icon:"copy",fn:()=>cmdsCopyText(row.title)},{label:"Run in Terminal",icon:"command-line",fn:()=>cmdsRunRow(row)}])
+if(picker)items.push({label:"Run with values...",icon:"sliders",fn:()=>cmdsRunRow(row,undefined,true)})
 items.push({label:"Run against targets...",icon:"target",fn:()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level})})
 items.push({label:cmdsIsFavorite(row)?"Remove Favorite":"Add Favorite",icon:"star",fn:()=>cmdsToggleFavorite(row)})
 if(row.src==="Commands")items.push({label:"Open Related Note",icon:"edit",fn:()=>cmdsOpenRelatedNote(row,x,y)})
@@ -445,7 +449,7 @@ const linked=row.src==="Commands"
 const tags=cmdsSplitTags(row.tags)
 const archive=cmdsArchiveItem(row)
 const head=`<div class="cmds-card-head"><h3 id="cmdsCardTitle">${cmdsEscapeHtml(row.title)}</h3>${notesCmdTypeBadgeHtml(row.command_type)}${cmdsNoiseBadgeHtml(row.noise_level)}${archChipHtml(row)}<button type="button" class="cmds-card-close cmds-fav-toggle" id="cmdsCardFav"><i class="icon"></i></button><button type="button" class="cmds-card-close" id="cmdsCardClose" title="Close" aria-label="Close"><i class="icon icon-close"></i></button></div>`
-const command=`<section class="cmds-card-section"><div class="cmds-card-section-head"><h4>Command</h4><label class="cmds-card-fill"><input type="checkbox" id="cmdsCardFill"><span>Fill for live target</span></label></div><pre class="cmds-card-code" id="cmdsCardCode" tabindex="0"></pre><p class="cmds-card-missing hidden" id="cmdsCardMissing"></p><div class="cmds-card-buttons">${cmdsCardButtonHtml("cmdsCardCopy","Copy","copy","Copy the command as shown")}${cmdsCardButtonHtml("cmdsCardCopyRaw","Copy raw","copy","Copy the command with its placeholders")}${cmdsCardButtonHtml("cmdsCardRun","Run","command-line","Run in the terminal, filled for the live target")}${cmdsCardButtonHtml("cmdsCardInsert","Type without running","edit","Put the filled command in the terminal input")}${cmdsCardButtonHtml("cmdsCardFanout","Run against targets...","target")}</div></section>`
+const command=`<section class="cmds-card-section"><div class="cmds-card-section-head"><h4>Command</h4><label class="cmds-card-fill"><input type="checkbox" id="cmdsCardFill"><span>Fill for live target</span></label></div><pre class="cmds-card-code" id="cmdsCardCode" tabindex="0"></pre><p class="cmds-card-missing hidden" id="cmdsCardMissing"></p><div class="cmds-card-buttons">${cmdsCardButtonHtml("cmdsCardCopy","Copy","copy","Copy the command as shown")}${typeof LoyaValuePicker!=="undefined"?cmdsCardButtonHtml("cmdsCardCopyValues","Copy with values...","copy","Choose the values, then copy the filled command"):""}${cmdsCardButtonHtml("cmdsCardCopyRaw","Copy raw","copy","Copy the command with its placeholders")}${cmdsCardButtonHtml("cmdsCardRun","Run","command-line","Run in the terminal, filled for the live target")}${cmdsCardButtonHtml("cmdsCardInsert","Type without running","edit","Put the filled command in the terminal input")}${cmdsCardButtonHtml("cmdsCardFanout","Run against targets...","target")}</div></section>`
 const description=`<section class="cmds-card-section"><h4>Description</h4><p class="cmds-card-text">${cmdsEscapeHtml(row.description||"-")}</p></section>`
 const tagList=`<section class="cmds-card-section"><h4>Tags</h4><div class="cmds-card-tags">${tags.length?tags.map((tag)=>`<span class="cmds-tag">${cmdsEscapeHtml(tag)}</span>`).join(""):"-"}</div></section>`
 const extra='<section class="cmds-card-section hidden" id="cmdsCardLinks"></section><section class="cmds-card-section hidden" id="cmdsCardRuns"></section>'
@@ -499,6 +503,7 @@ part("cmdsCardFav").addEventListener("click",()=>cmdsToggleFavorite(row).then(sh
 part("cmdsCardCopyRaw").addEventListener("click",()=>{cmdsCopyRaw(row);showToast("Copied raw command")})
 fill.addEventListener("change",showCommand)
 part("cmdsCardCopy").addEventListener("click",()=>{cmdsCopyText(shownText());showToast("Copied command")})
+if(part("cmdsCardCopyValues"))part("cmdsCardCopyValues").addEventListener("click",closeThen(()=>cmdsCopyWithValues(row)))
 part("cmdsCardRun").addEventListener("click",()=>cmdsRunRow(row))
 part("cmdsCardInsert").addEventListener("click",()=>cmdsResolveLive(row.command||"",{title:row.title,allowEach:false}).then((filled)=>{if(filled)termPerformClickAction("insert",filled.text,{ignored:filled.ignored})}))
 part("cmdsCardFanout").addEventListener("click",()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level}))

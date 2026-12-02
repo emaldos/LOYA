@@ -263,13 +263,21 @@ if(event&&event.altKey){miniCopy(raw);return Promise.resolve(null)}
 const chosen=termResolveClickAction(action,event)
 if(chosen==="ask"){miniAskAction(n,event);return Promise.resolve(null)}
 const force=!!(event&&event.force)
-if(typeof LoyaValuePicker!=="undefined"&&(force||miniNeedsChoice(filled.missing))){
+if(typeof LoyaValuePicker!=="undefined"&&(force||miniNeedsChoice(filled.missing)||miniHasUnsafe(raw))){
 const command=raw.toString().trim()
 return LoyaValuePicker.resolveForRun([command],{title:n.title,mode:"command",force,allowEach:false}).then((resolution)=>resolution&&!miniState.locked?miniAct(n,chosen,LoyaElements.resolve(command,resolution.map,resolution.names),resolution.map,event):null)
 }
 return miniAct(n,chosen,filled,miniState.liveMap,event)
 }
 function miniNeedsChoice(missing){return (missing||[]).some((name)=>(Number(miniState.liveChoices[String(name).toLowerCase()])||0)>1)}
+function miniHasUnsafe(command){
+if(typeof LoyaValuePicker==="undefined"||!LoyaValuePicker.isUnsafeValue)return false
+return LoyaElements.keys((command||"").toString()).some((key)=>LoyaValuePicker.isUnsafeValue(miniState.liveMap[String(key).toLowerCase()]))
+}
+function miniCopyWithValues(n){
+if(miniState.locked)return Promise.resolve(null)
+return LoyaValuePicker.copyWithValues(n.command||"",{title:n.title}).catch((err)=>showToast(err&&err.message?err.message:"Could not copy.","error"))
+}
 function miniAct(n,chosen,filled,snapshot,event){
 const text=filled.text
 if(chosen==="insert")return miniTermStage(text)
@@ -288,9 +296,10 @@ const items=[{label:"Run in Terminal",icon:"command-line",fn:()=>miniRunCommand(
 if(typeof LoyaValuePicker!=="undefined")items.push({label:"Run with values...",icon:"target",fn:()=>miniRunCommand(n,"run",{force:true})})
 return items.concat([
 {label:"Type without running",icon:"edit",fn:()=>miniRunCommand(n,"insert")},
-{label:"Copy Command",icon:"copy",fn:()=>miniCopy(miniResolveCommand(n.command))},
+{label:"Copy Command",icon:"copy",fn:()=>miniCopy(miniResolveCommand(n.command))}
+].concat(typeof LoyaValuePicker!=="undefined"?[{label:"Copy with values...",icon:"copy",fn:()=>miniCopyWithValues(n)}]:[],[
 {label:"Copy Raw Command",icon:"copy",fn:()=>miniCopy(n.command||"")}
-])
+]))
 }
 function miniRowAction(){
 return termState.commandClickAction||"copy"

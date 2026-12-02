@@ -98,3 +98,17 @@
 .pf-val-dot:is([data-source="nmap"],[data-source="masscan"],[data-source="nuclei"],[data-source="ffuf"],[data-source="scan"]){background:var(--accent-a)}
 .pf-val-dot:is([data-source="osint"],[data-source="ai"]){background:var(--accent-b)}
 .pf-val-dot[data-source="chain"]{background:var(--pal-success)}
+.icon-warning{-webkit-mask-image:url(../../Assets/icons/warning.svg);mask-image:url(../../Assets/icons/warning.svg)}
+.pf-val-tag-last{border-color:var(--pal-ph-unknown);color:var(--pal-ph-unknown)}
+.pf-val-tag-unsafe{border-color:var(--danger);color:var(--danger)}
+.pf-val-option.is-unsafe .pf-val-value{color:var(--danger)}
+.pf-val-block.is-unsafe{border-left-color:var(--danger)}
+.pf-val-warning{margin:0;font-size:11px;font-weight:600;color:var(--danger)}
+.pf-val-warning:empty{display:none}
+.pf-val-each{margin-left:auto}
+.pf-val-each input:disabled,.pf-val-each input:disabled+span{opacity:0.45;cursor:default}
+.pf-val-preview.is-unsafe .pf-val-preview-code{border-color:var(--danger)}
+.pf-val-unsafe{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--danger);background:var(--pal-danger-bg)}
+.pf-val-unsafe.hidden{display:none}
+.pf-val-unsafe-text{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:11.5px;color:var(--text);overflow-wrap:anywhere}
+.pf-val-unsafe-text .icon{flex:0 0 auto;width:14px;height:14px;margin-top:1px;background:var(--danger)}
