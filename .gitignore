@@ -71,3 +71,5 @@ cve-index-*.sqlite.xz.sha256
 *.loyabak
 .git-credentials
 .netrc
+Docs/Internal Documents/
+RunLOYA.vbs
