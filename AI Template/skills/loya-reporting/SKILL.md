@@ -1,15 +1,18 @@
 ---
 name: loya-reporting
-description: Build or extend a penetration-test report in LOYA - sections, findings with CVSS/CWE/CVE, evidence, remediation, versions and schedule - using the CVE and Findings Library tools. Use when asked to write, fill or review a report.
+description: Build or extend a penetration-test report in LOYA - project reports, sections, findings with CVSS/CWE/CVE, evidence, remediation, versions and schedule - using the CVE, Findings Library, profile and project tools. Use when asked to write, fill or review a report.
 ---
-<!-- loya-skill-version: 3 -->
+<!-- loya-skill-version: 4 -->
 # Reports in LOYA
 
 ## Find or create the report
-- `app_context` shows the open report. Otherwise use `reports_list`.
+- `app_context` shows the open report, the open project and the project of the active terminal tab. Otherwise use `reports_list`.
 - New report: `report_templates_list`, then `reports_create(title, template_id, client)`.
+- New report for a project: `reports_create(title, template_id, project_id)` links it to the project and uses the project's workspace. Pass the target ids of the profiles in scope (from `project_overview` or `targets_list`) to link them as the report's scope, and `fill_from` with one of those ids to fill the report details (client, scope, dates) from that profile and the project, like Fill from profile in the app. One call does all of it.
 - Before large edits, call `report_version_create(report_id, "before AI edit")`. A bad edit can then be undone with `report_version_restore`.
 
+## Placeholders
+Template and section text can hold placeholders that LOYA fills when the report is shown or exported: `{{client}}` and the other report details, `{{project.name}}`, `{{project.client}}`, `{{project.code}}`, `{{project.start_date}}`, `{{project.end_date}}` from the report's project, and `{{profile.<section>.<field>}}` such as `{{profile.company.company_name}}` or `{{profile.scope.authorization_reference}}` from the profile the report was filled from. Write them as they are; do not replace them with values yourself.
 ## Findings
 Fill each finding with:
 - `title`
@@ -25,6 +28,7 @@ Ways to start a finding, best first:
 3. **From scratch:** `findings_add`.
 
 To reuse a good write-up later, save it with `findings_library_add`.
+- Findings already recorded on a profile (the profile's findings section, read with `profile_get`) can be brought in by the operator with Import findings from profiles on the Reporting page. Over MCP, add each one with `findings_add` and say which profile it came from; do not add the same finding twice.
 
 Rules:
 - `cve_lookup` also returns the EPSS score and whether the CVE is in CISA KEV: use them to order the findings, not to change the CVSS vector.
@@ -34,8 +38,9 @@ Rules:
 - Status: `open`, `retest`, `fixed` or `accepted`.
 
 ## Evidence
-- Command output: `report_evidence_add_text(content, title, command)`. Write the command as it was sent: no `{!word}` or `{=Name}` marks in evidence, findings or sections. `sent` of `command_elements` is that text.
-- Screenshots: `report_evidence_add_image(name, data_base64, title)`.
+- Command output: `report_evidence_add_text(content, title, command, project_id)`. Write the command as it was sent: no `{!word}` or `{=Name}` marks in evidence, findings or sections. `sent` of `command_elements` is that text.
+- Screenshots: `report_evidence_add_image(name, data_base64, title, project_id)`.
+- Pass `project_id` when the work belongs to a project, so the evidence shows on the project's timeline. Output captured by the operator in a bound terminal tab carries the project already.
 - `evidence_list` / `evidence_get` find what is already captured from the terminal. Reference an evidence item from the finding's steps rather than pasting long output. Secrets are redacted by the evidence store.
 
 ## Narrative sections

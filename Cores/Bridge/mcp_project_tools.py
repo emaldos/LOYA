@@ -157,13 +157,14 @@ def link_items(items):
 def link_line(item):
     label=_norm(item.get("label"))
     return f"{item['kind']}: {label} ({item['ref']})" if label else f"{item['kind']}: {item['ref']}"
+def active_project(project_id):
+    view=_store().get(_number(project_id,"project_id"))
+    if _norm(view.get("workspace_id"))!=_active_workspace():raise ValueError(OTHER_WORKSPACE)
+    return view
 def register(server,check):
     _app_tools._ENTITY_KIND.setdefault("Projects","projects")
     _app_tools._NOTIFY_SCRIPTS.setdefault("projects",_app_tools._notify_js("projects","projects"))
-    def project(project_id):
-        view=_store().get(_number(project_id,"project_id"))
-        if _norm(view.get("workspace_id"))!=_active_workspace():raise ValueError(OTHER_WORKSPACE)
-        return view
+    project=active_project
     def task_owner(task_id):
         wanted=_number(task_id,"task_id")
         store=_store()

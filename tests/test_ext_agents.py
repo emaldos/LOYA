@@ -529,6 +529,6 @@ class BundledSkillsTest(Base):
     def test_listed_and_dispatched_for_both(self):
         for p in ("claude","codex"):
             rows=[r for r in ext.list_skills(p) if r["source"]=="LOYA skill"]
-            self.assertEqual({"loya-basics","loya-notes","loya-reporting","loya-recon","loya-chains"},{r["name"] for r in rows}-set())
+            self.assertEqual({"loya-basics","loya-notes","loya-reporting","loya-recon","loya-chains","loya-projects"},{r["name"] for r in rows}-set())
         self.assertEqual("/loya-recon 10.0.0.5",ext.skill_prompt("claude","loya-recon","10.0.0.5"))
         self.assertEqual("$loya-recon 10.0.0.5",ext.skill_prompt("codex","loya-recon","10.0.0.5"))

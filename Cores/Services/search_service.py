@@ -1,4 +1,4 @@
-import os,json,re,logging
+import os,json,re,logging,threading,time
 from Cores import secret_keys as _secret_keys
 from Cores import settings_lock as _settings_lock
 from logging.handlers import RotatingFileHandler
@@ -299,16 +299,13 @@ def _subsequence_score(q,t):
         ti=idx+1
     density=len(q)/max(1,ti)
     return int(25*density)
-def _fuzzy_score(query,text):
-    q=_l(query)
-    t=_l(text)
-    if not q or not t:return 0
-    if t.startswith(q):return 100
-    idx=t.find(q)
-    if idx>=0:return max(50,90-idx)
-    for tok in t.split():
-        if tok.startswith(q):return 60
-    return _subsequence_score(q,t)
+def _lowered_score(query,text):
+    if not query or not text:return 0
+    if text.startswith(query):return 100
+    index=text.find(query)
+    if index>=0:return max(50,90-index)
+    return _subsequence_score(query,text)
+def _fuzzy_score(query,text):return _lowered_score(_l(query),_l(text))
 PROFILE_SEARCH_TYPES=("url","email","ipv4_list","ipv6_list","ip_list","cidr_list","hostname_list","domain_list","url_list","email_list","phone_list","mac_list")
 PROFILE_SEARCH_VALUES_MAX=500
 PROFILE_SEARCH_CHARS_MAX=20000
@@ -342,64 +339,203 @@ def profile_search_values(row,config=None):
         if (definition and definition.get("secret")) or _secret_keys.is_secret_key(name):continue
         for entry in _search_entries(stored):push(name,entry.get("value"))
     return out
-def _profile_value_match(query,values):
+SEARCH_KINDS=("note","command","target","record","project","report","finding","chain","tool","loot")
+SEARCH_PREVIEW_MAX=160
+SEARCH_INDEX_MAX_AGE=300
+PROFILE_RECORDS_SEARCH_MAX=5000
+_search_index_lock=threading.Lock()
+_search_index={}
+def _lowered_value_match(query,values):
     best=None
-    q=_l(query)
-    for label,value in values:
-        lowered=_l(value)
-        if q not in lowered:continue
-        score=100 if lowered.startswith(q) else max(50,90-lowered.find(q))
+    for label,value,lowered in values:
+        index=lowered.find(query)
+        if index<0:continue
+        score=100 if index==0 else max(50,90-index)
         if best is None or score>best[0]:best=(score,label,value)
     return best
-def global_search(query,limit=30,hide_secret_values=False,include_archived=False):
-    """hide_secret_values (AI callers): secret-named target values are neither matched nor shown, so a search is not an oracle for them."""
+def _profile_value_match(query,values):return _lowered_value_match(_l(query),[(label,value,_l(value)) for label,value in values])
+class _HiddenText:
+    __slots__=("lowered",)
+    def __init__(self,parts):self.lowered=" ".join(text for text in (_norm(part) for part in parts) if text).lower()
+    def __repr__(self):return "[hidden]"
+    __str__=__repr__
+def _entry(row,parts,archived=False,values=(),secret=None):
+    archived=bool(archived)
+    return {"row":dict(row,archived=archived),"text":" ".join(text for text in (_norm(part) for part in parts) if text).lower(),"archived":archived,"values":values,"secret":secret}
+def _detail(*parts):return " · ".join(text for text in (_norm(part) for part in parts) if text)
+def _file_signature(path):
+    try:
+        status=os.stat(path)
+        return (path,status.st_mtime_ns,status.st_size)
+    except (OSError,TypeError,ValueError):return (path,None,None)
+def _database_signature():
+    path=_db_path() or ""
+    return (_file_signature(path),_file_signature(path+"-wal"))
+def _workspace_id():
+    try:return str(_target_profiles.active_profile_id() or "")
+    except Exception:return ""
+def _secret_element_names(config):return {lower for lower,definition in ((config or {}).get("elements") or {}).items() if isinstance(definition,dict) and definition.get("secret")}
+def _is_secret_name(key,secret_names):return _secret_keys.is_secret_key(key) or _l(key) in secret_names
+def _note_signature():
     from Cores.Services import notes_service as _notes_svc
+    return (_database_signature(),id(_notes_svc._load_notes))
+def _note_entries():
+    from Cores.Services import notes_service as _notes_svc
+    out=[]
+    for note in _notes_svc._load_notes(_notes_svc._db_path(),True):
+        title=_norm(note.get("note_name",""))
+        preview=_ell(_notes_svc._strip_html(note.get("content","")),SEARCH_PREVIEW_MAX)
+        out.append(_entry({"kind":"note","id":note.get("id"),"title":title or "Untitled","preview":preview},[title,preview,note.get("tags",""),note.get("group_name","")],note.get("archived")))
+    return out
+def _command_signature():return (_database_signature(),id(_load_cmds))
+def _command_entries():
+    _path,commands=_load_cmds(None,True)
+    out=[]
+    for command in commands:
+        title=_title_text(command)
+        text=_clean_cmd(command.get("command",""))
+        out.append(_entry({"kind":"command","id":command.get("id"),"src":command.get("src"),"title":title,"preview":_ell(_elements.plain(text),SEARCH_PREVIEW_MAX)},[title,text,command.get("tags",""),command.get("description","")],command.get("archived")))
+    return out
+def _profile_signature():
     from Cores.Services import targets_service as _targets_svc
+    from Cores.Services.profiles import element_config as _element_config
+    workspace_id=_workspace_id()
+    paths=(_target_profiles.profile_targets_json_path(workspace_id),_target_profiles.profile_target_values_path(workspace_id),_element_config._path())
+    return (_database_signature(),workspace_id,tuple(_file_signature(path) for path in paths),id(_targets_svc.Store))
+def _record_entries(target,profile_name,archived):
+    from Cores.Services.profiles import catalog as _catalog
+    profile=target.get("profile") if isinstance(target.get("profile"),dict) else {}
+    out=[]
+    for section_id,records in (profile.get("records") or {}).items():
+        section=_catalog.section(section_id) or {}
+        title_field=section.get("title_field")
+        if not title_field or not isinstance(records,list) or _secret_keys.is_secret_key(section_id+"."+title_field):continue
+        label=_norm(section.get("label")) or section_id
+        for record in records[:PROFILE_RECORDS_SEARCH_MAX]:
+            if not isinstance(record,dict):continue
+            entries=_search_entries((record.get("fields") or {}).get(title_field))
+            title=_norm(entries[0].get("value")) if entries else ""
+            if not title:continue
+            out.append(_entry({"kind":"record","id":target.get("id"),"section":section_id,"record_id":_norm(record.get("id")),"title":title,"preview":_ell(f"{label} in {profile_name or 'Untitled'}",SEARCH_PREVIEW_MAX)},[title,label],archived))
+    return out
+def _profile_entries():
+    from Cores.Services import targets_service as _targets_svc
+    from Cores.Services.profiles import element_config as _element_config
+    config=_element_config.load()
+    secret_names=_secret_element_names(config)
+    out=[]
+    for target in _targets_svc.Store().targets:
+        if not isinstance(target,dict):continue
+        name=_norm(target.get("name",""))
+        archived=bool(target.get("archived_at"))
+        values=target.get("values") if isinstance(target.get("values"),dict) else {}
+        public={key:value for key,value in values.items() if not _is_secret_name(key,secret_names)}
+        shown={key:(_secret_keys.MASK if key not in public and _norm(value) else value) for key,value in values.items()}
+        preview=", ".join(f"{key}: {value}" for key,value in shown.items())
+        found=tuple((label,value,value.lower()) for label,value in profile_search_values(target,config))
+        hidden=[f"{key} {value}" for key,value in values.items() if key not in public and _norm(value)]
+        out.append(_entry({"kind":"target","id":target.get("id"),"title":name or "Untitled","preview":preview},[name]+[f"{key} {value}" for key,value in public.items()],archived,found,_HiddenText(hidden) if hidden else None))
+        out.extend(_record_entries(target,name,archived))
+    return out
+def _project_signature():return (_database_signature(),_workspace_id())
+def _project_entries():
+    from Cores.Services.projects import store as _project_store
+    out=[]
+    for project in _project_store.list_projects(include_archived=True):
+        status=_norm(project.get("status")).replace("_"," ").capitalize()
+        out.append(_entry({"kind":"project","id":project.get("id"),"uid":project.get("uid"),"title":_norm(project.get("name")) or "Untitled project","preview":_detail(project.get("client"),project.get("code"),status)},[project.get("name"),project.get("client"),project.get("code")],project.get("archived")))
+    return out
+def _report_signature():return (_database_signature(),)
+def _report_entries():
+    from Cores.Services import reports_service as _reports_svc
+    out=[];reports={}
+    for report in _reports_svc.list_reports(include_archived=True):
+        title=_norm(report.get("title")) or "Untitled report"
+        reports[int(report["id"])]=(title,bool(report.get("archived")))
+        total=int(report.get("total") or 0)
+        out.append(_entry({"kind":"report","id":report["id"],"title":title,"preview":_detail(_norm(report.get("status")).capitalize(),report.get("client"),f"{total} finding"+("" if total==1 else "s"))},[title,report.get("client")],report.get("archived")))
+    with _common_db.connection(_db_path(),timeout=5) as con:
+        _ensure_schema(con)
+        rows=con.execute("SELECT id,report_id,title,severity,status FROM ReportFindings ORDER BY report_id,position,id").fetchall()
+    for finding_id,report_id,title,severity,status in rows:
+        owner=reports.get(int(report_id))
+        if owner is None:continue
+        title=_norm(title) or "Untitled finding"
+        out.append(_entry({"kind":"finding","id":int(finding_id),"report_id":int(report_id),"title":title,"preview":_ell(_detail(_norm(severity).capitalize(),_norm(status).capitalize(),owner[0]),SEARCH_PREVIEW_MAX)},[title,severity],owner[1]))
+    return out
+def _chain_signature():return (_database_signature(),)
+def _chain_entries():
+    from Cores.Services import playbooks_service as _playbooks_svc
+    out=[]
+    for chain in _playbooks_svc.list_playbooks(include_archived=True):
+        caller=_norm(chain.get("caller"))
+        steps=int(chain.get("step_count") or 0)
+        out.append(_entry({"kind":"chain","id":chain.get("id"),"title":_norm(chain.get("name")) or "Untitled chain","preview":_detail("/"+caller if caller else "",f"{steps} step"+("" if steps==1 else "s") if steps else "")},[chain.get("name"),caller],chain.get("archived")))
+    return out
+def _tool_signature():
+    from Cores.Services.tools import store as _tool_store
+    return (_database_signature(),_file_signature(_tool_store.path()))
+def _tool_entries():
+    from Cores.Services.tools import store as _tool_store
+    library=_tool_store.load()
+    hidden=set(library.get("hidden") or [])
+    out=[]
+    for item in _tool_store._entries(library):
+        record=item["record"]
+        if item["default"] is not None and record.get("id") in hidden:continue
+        alias=_norm(record.get("alias"))
+        out.append(_entry({"kind":"tool","id":record.get("id"),"title":_norm(record.get("name")) or alias or "Tool","preview":_ell(_detail("@"+alias if alias else "",record.get("description")),SEARCH_PREVIEW_MAX)},[record.get("name"),alias,record.get("binary"),record.get("category")]))
+    return out
+def _loot_signature():return (_database_signature(),_workspace_id())
+def _loot_entries():
+    from Cores.Services import loot_service as _loot_svc
+    out=[]
+    for item in _loot_svc.list_loot(None,None,None,"",False):
+        kind=_norm(item.get("kind_label")) or _norm(item.get("kind"))
+        username=_norm(item.get("username"))
+        hash_type=_norm(item.get("hash_type"))
+        target_name=_norm(item.get("target_name"))
+        out.append(_entry({"kind":"loot","id":item.get("id"),"target_id":_norm(item.get("target_id")),"title":username or _detail(kind,hash_type),"preview":_ell(_detail(kind,hash_type if username else "","on "+target_name if target_name else "",item.get("source")),SEARCH_PREVIEW_MAX)},[username,kind,hash_type,target_name,item.get("source")]))
+    return out
+SEARCH_SOURCES=(("note",_note_signature,_note_entries),("command",_command_signature,_command_entries),("profile",_profile_signature,_profile_entries),("project",_project_signature,_project_entries),("report",_report_signature,_report_entries),("chain",_chain_signature,_chain_entries),("tool",_tool_signature,_tool_entries),("loot",_loot_signature,_loot_entries))
+def invalidate_search_index():
+    with _search_index_lock:_search_index.clear()
+def _source_entries(name,signature,build):
+    try:wanted=signature()
+    except Exception:wanted=None
+    with _search_index_lock:
+        cached=_search_index.get(name)
+        if wanted is not None and cached and cached["signature"]==wanted and time.monotonic()-cached["built"]<SEARCH_INDEX_MAX_AGE:return cached["entries"]
+    try:entries=build()
+    except Exception as error:
+        _log("[!]",f"global_search {name} failed ({error})")
+        return []
+    try:after=signature()
+    except Exception:after=None
+    if after is not None:
+        with _search_index_lock:_search_index[name]={"signature":after,"entries":entries,"built":time.monotonic()}
+    return entries
+def global_search(query,limit=30,hide_secret_values=False,include_archived=False,kinds=None):
     q=_norm(query)
     if not q:return []
+    lowered=q.lower()
+    wanted=None if kinds is None else {str(kind) for kind in kinds}
     results=[]
-    try:
-        dbp=_notes_svc._db_path()
-        for n in _notes_svc._load_notes(dbp,include_archived):
-            title=_norm(n.get("note_name",""))
-            preview=_ell(_notes_svc._strip_html(n.get("content","")),160)
-            text=" ".join([title,preview,_norm(n.get("tags","")),_norm(n.get("group_name",""))])
-            score=_fuzzy_score(q,text)
-            if score>0:results.append({"kind":"note","id":n.get("id"),"title":title or "Untitled","preview":preview,"score":score,"archived":bool(n.get("archived"))})
-    except Exception as e:
-        _log("[!]",f"global_search notes failed ({e})")
-    try:
-        _dbp2,cmds=_load_cmds(None,include_archived)
-        for c in cmds:
-            title=_title_text(c)
-            cmd=_clean_cmd(c.get("command",""))
-            text=" ".join([title,cmd,_norm(c.get("tags","")),_norm(c.get("description",""))])
-            score=_fuzzy_score(q,text)
-            if score>0:results.append({"kind":"command","id":c.get("id"),"src":c.get("src"),"title":title,"preview":_ell(_elements.plain(cmd),160),"score":score,"archived":bool(c.get("archived"))})
-    except Exception as e:
-        _log("[!]",f"global_search commands failed ({e})")
-    try:
-        store=_targets_svc.Store()
-        from Cores.Services.profiles import element_config as _element_config
-        config=_element_config.load()
-        for t in store.targets:
-            if t.get("archived_at") and not include_archived:continue
-            name=_norm(t.get("name",""))
-            values=t.get("values",{}) if isinstance(t.get("values",{}),dict) else {}
-            if hide_secret_values:
-                from Cores.Bridge import mcp_app_tools as _app_tools
-                values={k:v for k,v in values.items() if not _app_tools.is_secret_key(k)}
-            text=" ".join([name]+[f"{k} {v}" for k,v in values.items()])
-            preview=", ".join(f"{k}: {v}" for k,v in _secret_keys.mask_values(values).items())
-            score=_fuzzy_score(q,text)
-            found=_profile_value_match(q,profile_search_values(t,config)) if score<100 else None
-            if found and found[0]>score:
-                score=found[0]
-                if found[2] not in preview:preview=_ell(f"{found[1]}: {found[2]}"+(f" | {preview}" if preview else ""),160)
-            if score>0:results.append({"kind":"target","id":t.get("id"),"title":name or "Untitled","preview":preview,"score":score,"archived":bool(t.get("archived_at"))})
-    except Exception as e:
-        _log("[!]",f"global_search targets failed ({e})")
-    results.sort(key=lambda r:r["score"],reverse=True)
+    for name,signature,build in SEARCH_SOURCES:
+        for entry in _source_entries(name,signature,build):
+            row=entry["row"]
+            if entry["archived"] and not include_archived:continue
+            if wanted is not None and row["kind"] not in wanted:continue
+            score=_lowered_score(lowered,entry["text"])
+            if entry["secret"] is not None and not hide_secret_values and score<100:score=max(score,_lowered_score(lowered,entry["text"]+" "+entry["secret"].lowered))
+            preview=row.get("preview","")
+            if entry["values"] and score<100:
+                found=_lowered_value_match(lowered,entry["values"])
+                if found and found[0]>score:
+                    score=found[0]
+                    if found[2] not in preview:preview=_ell(f"{found[1]}: {found[2]}"+(f" | {preview}" if preview else ""),SEARCH_PREVIEW_MAX)
+            if score>0:results.append(dict(row,preview=preview,score=score))
+    results.sort(key=lambda result:result["score"],reverse=True)
     return results[:limit]
 def _palette_recent_path():
     d=_common_db.data_dir()

@@ -27,6 +27,24 @@ def _with_elements(result,commands,keys_before):
     if not isinstance(result,dict):return result
     try:return dict(result,elements=_element_rules.elements_report(commands,keys_before,_element_keys()))
     except Exception:return result
+REPORT_TARGETS_MAX=200
+def report_create_payload(title,template_id="blank",profile_id="",client="",meta=None,project_id=0,target_ids=None,fill_from=""):
+    m=dict(meta) if isinstance(meta,dict) else {}
+    if client:m["client"]=client
+    payload={"title":title,"template_id":template_id or "blank","profile_id":profile_id or "","meta":m}
+    if project_id not in (None,"",0,"0"):
+        from Cores.Bridge import mcp_project_tools as _project_tools
+        payload["project_id"]=int(_project_tools.active_project(project_id)["id"])
+    ids=[str(item).strip() for item in (target_ids if isinstance(target_ids,(list,tuple)) else [target_ids] if target_ids else []) if str(item if item is not None else "").strip()][:REPORT_TARGETS_MAX]
+    if ids:
+        from Cores import target_profiles as _workspaces
+        payload["target_ids"]=ids
+        if not payload["profile_id"] and "project_id" not in payload:payload["profile_id"]=str(_workspaces.active_profile_id() or "")
+    chosen=str(fill_from or "").strip()
+    if chosen:
+        if chosen not in ids:raise ValueError("fill_from must be one of target_ids.")
+        payload["fill_from"]=chosen
+    return payload
 def _norm_tags(v):
     if isinstance(v,list):return ", ".join(str(t).strip() for t in v if str(t).strip())
     return v or ""
@@ -38,7 +56,7 @@ def _restore_root_logging(handlers,level):
     root.setLevel(level)
 def build_server():
     root_handlers=list(logging.getLogger().handlers);root_level=logging.getLogger().level
-    server=MCPServer("LOYA NG",log_level=SDK_LOG_LEVEL,instructions="Tools for LOYA NG, a penetration tester's workspace: notes and index notes, commands, targets, scan import, loot, reports with findings and evidence, CVE data, Action Chains and the archive. Call app_context first when a request says this note, this report or the target. Terminal tools may also be available; they are off unless the operator has granted them, and terminal_run only queues a command for human approval rather than executing it. An AI Roles denial is final: do not look for another tool that does the same, name the permission to the operator.\n\n"+_framing.DATA_RULE+"\n\n"+_element_rules.element_rule_text()+"\n\n"+_workspace_rules.all_rules_text())
+    server=MCPServer("LOYA NG",log_level=SDK_LOG_LEVEL,instructions="Tools for LOYA NG, a penetration tester's workspace: notes and index notes, commands, profiles (targets) with their records and ports, workspaces, projects (one per client engagement), scan import, loot, reports with findings and evidence, CVE data, Action Chains and the archive. Call app_context first when a request says this note, this report, this project, this profile, this tab or the target. Terminal tools may also be available; they are off unless the operator has granted them, and terminal_run only queues a command for human approval rather than executing it. An AI Roles denial is final: do not look for another tool that does the same, name the permission to the operator.\n\n"+_framing.DATA_RULE+"\n\n"+_element_rules.element_rule_text()+"\n\n"+_workspace_rules.all_rules_text())
     _restore_root_logging(root_handlers,root_level)
     notes_api=_api.NotesAPI()
     commands_api=_api.CommandsAPI()
@@ -417,12 +435,11 @@ def build_server():
         _check("reports_get",locals())
         from Cores.Bridge import mcp_app_tools as _app_tools
         return _app_tools.mask_report(_reports_svc.get_report(report_id))  # scope-link secrets the operator allowed stay hidden from the AI
-    @server.tool(description="Create a new draft report and return it in full. template_id picks the section layout and boilerplate (see report_templates_list; default blank). profile_id optionally links a Targets profile as the engagement, which also fills the in-scope list from its targets. client is the client's name. meta optionally sets more report details, e.g. {\"engagement\":\"Q4 external test\",\"start_date\":\"2026-11-02\",\"end_date\":\"2026-11-13\",\"report_type\":\"External penetration test\",\"scope_in\":[\"shop.example.com\"],\"scope_out\":[],\"methodology\":\"OWASP WSTG\",\"classification\":\"Confidential\"} (dates are YYYY-MM-DD).")
-    def reports_create(title: str,template_id: str="blank",profile_id: str="",client: str="",meta: dict|None=None) -> dict:
+    @server.tool(description="Create a new draft report and return it in full. template_id picks the section layout and boilerplate (see report_templates_list; default blank). project_id (from projects_list or app_context) makes it a project report: it is linked to that project of the active workspace and its workspace becomes the engagement. profile_id optionally names the workspace (from target_profiles_list) when there is no project; it fills the in-scope list from its profiles. target_ids picks the profiles (target ids from targets_list) that are linked to the report as its scope. fill_from is one of those target ids: the report details (client, scope, dates) are filled from that profile and the project, like Fill from profile in the app. client is the client's name. meta optionally sets more report details, e.g. {\"engagement\":\"Q4 external test\",\"start_date\":\"2026-11-02\",\"end_date\":\"2026-11-13\",\"report_type\":\"External penetration test\",\"scope_in\":[\"shop.example.com\"],\"scope_out\":[],\"methodology\":\"OWASP WSTG\",\"classification\":\"Confidential\"} (dates are YYYY-MM-DD).")
+    def reports_create(title: str,template_id: str="blank",profile_id: str="",client: str="",meta: dict|None=None,project_id: int=0,target_ids: list|None=None,fill_from: str="") -> dict:
         _check("reports_create",locals())
-        m=dict(meta) if isinstance(meta,dict) else {}
-        if client:m["client"]=client
-        return _reports_svc.create_report({"title":title,"template_id":template_id or "blank","profile_id":profile_id or "","meta":m})
+        from Cores.Bridge import mcp_app_tools as _app_tools
+        return _app_tools.mask_report(_reports_svc.create_report(report_create_payload(title,template_id,profile_id,client,meta,project_id,target_ids,fill_from)))
     @server.tool(description="Change a report's title, status and/or meta. Only what you pass changes: leave title or status empty to keep them, and meta is merged key by key into the stored meta (keys you do not send stay as they are). status is draft, review or final. Sections and findings have their own tools.")
     def reports_update(report_id: int,title: str="",status: str="",meta: dict|None=None) -> dict:
         _check("reports_update",locals())
