@@ -29,7 +29,7 @@ button.tg-chip:focus-visible{outline:2px solid var(--accent-a);outline-offset:1p
 .tg-filter-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tg-filter-btn:hover,.tg-filter-btn:focus-visible{border-color:var(--accent-a);color:var(--text)}
 .tg-filter-on .tg-filter-btn{border-color:var(--accent-a);color:var(--accent-a);background:var(--accent-a-soft)}
-.tg-filter-panel{position:absolute;top:100%;left:0;z-index:60;display:flex;flex-direction:column;gap:6px;width:260px;max-width:calc(100vw - 32px);margin-top:4px;padding:8px;box-sizing:border-box;border:1px solid var(--glass-border);border-radius:10px;background:var(--bg);box-shadow:0 10px 28px rgba(0,0,0,0.3)}
+.tg-filter-panel{position:absolute;top:100%;left:0;z-index:60;display:flex;flex-direction:column;gap:6px;width:260px;max-width:calc(100vw*var(--ui-vu) - 32px);margin-top:4px;padding:8px;box-sizing:border-box;border:1px solid var(--glass-border);border-radius:10px;background:var(--bg);box-shadow:0 10px 28px rgba(0,0,0,0.3)}
 .tg-filter-head{display:flex;align-items:center;gap:6px}
 .tg-filter-search{flex:1 1 auto;min-width:0;height:26px;padding:0 8px;box-sizing:border-box;border:1px solid var(--glass-border);border-radius:6px;background:var(--glass-bg);color:var(--text);font:inherit;font-size:12px}
 .tg-filter-match{display:inline-flex;flex:0 0 auto;border:1px solid var(--glass-border);border-radius:6px;overflow:hidden}
@@ -43,7 +43,7 @@ button.tg-chip:focus-visible{outline:2px solid var(--accent-a);outline-offset:1p
 .tg-filter-foot{display:flex;justify-content:space-between;gap:6px}
 .tg-filter-foot button{height:26px;padding:0 10px;border:1px solid var(--glass-border);border-radius:6px;background:var(--glass-bg);color:var(--text);font:inherit;font-size:12px;cursor:pointer}
 .tg-filter-foot button:hover,.tg-filter-foot button:focus-visible{border-color:var(--accent-a)}
-.tg-tagged{display:flex;flex-direction:column;gap:10px;width:min(640px,calc(100vw - 32px));max-height:min(78vh,720px);padding:14px;box-sizing:border-box}
+.tg-tagged{display:flex;flex-direction:column;gap:10px;width:min(640px,calc(100vw*var(--ui-vu) - 32px));max-height:min(calc(78vh*var(--ui-vu)),720px);padding:14px;box-sizing:border-box}
 .tg-tagged-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .tg-tagged-heading{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;margin:0;font-size:15px}
 .tg-tagged-archived{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-dim);cursor:pointer}

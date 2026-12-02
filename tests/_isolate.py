@@ -63,6 +63,12 @@ def isolate_process():
     health_check.data_dir=lambda:common_db.data_dir()
     health_check.settings_path=lambda:os.path.join(common_db.data_dir(),"settings.json")
     tokens.SETTINGS_PATH=os.path.join(_session_folder("Data"),"settings.json")
+    theme_folder=_session_folder("Theme")
+    for attribute in ("CSS_PATH","JSON_PATH","BOOT_JS_PATH"):
+        source=getattr(tokens,attribute)
+        target=os.path.join(theme_folder,os.path.basename(source))
+        if os.path.exists(source) and not os.path.exists(target):shutil.copyfile(source,target)
+        setattr(tokens,attribute,target)
     common_db.logs_dir=lambda:_session_folder("Logs")
     health_check.logs_dir=lambda:_session_folder("Logs")
     from Cores.Update import update_helpers

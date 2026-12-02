@@ -1,9 +1,9 @@
 .rs-overlay { align-items: stretch; justify-content: flex-end; }
-.rs-drawer { width: 560px; max-width: 96vw; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 0; font-family: var(--font-ui); color: var(--text); overflow: hidden; }
+.rs-drawer { width: 560px; max-width: calc(96vw*var(--ui-vu)); height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 0; font-family: var(--font-ui); color: var(--text); overflow: hidden; }
 .rs-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 auto; }
 .rs-drawer-title, .rs-editor-title { margin: 0; font-size: 16px; font-weight: 700; }
 .rs-drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.rs-editor { width: 640px; max-width: 94vw; max-height: 90vh; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 18px; align-self: center; margin: auto; font-family: var(--font-ui); color: var(--text); }
+.rs-editor { width: 640px; max-width: calc(94vw*var(--ui-vu)); max-height: calc(90vh*var(--ui-vu)); box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 18px; align-self: center; margin: auto; font-family: var(--font-ui); color: var(--text); }
 .rs-editor-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
 .rs-editor-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; flex: 0 0 auto; }
 .rs-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
