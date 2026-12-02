@@ -1,0 +1,4 @@
+{"timestamp":"2026-11-28T10:00:00Z","port":"443","url":"https://app.example.com","input":"app.example.com","title":"Example Portal","scheme":"https","webserver":"nginx/1.24.0","host":"198.51.100.20","a":["198.51.100.20"],"tech":["Nginx:1.24.0","HSTS"],"status_code":200,"failed":false}
+{"timestamp":"2026-11-28T10:00:01Z","port":"443","url":"https://app.example.com/login","input":"app.example.com/login","title":"Sign in","scheme":"https","webserver":"nginx/1.24.0","host":"198.51.100.20","tech":["Nginx:1.24.0","React"],"status_code":302,"failed":false}
+{"timestamp":"2026-11-28T10:00:02Z","port":"80","url":"http://www.example.com","input":"www.example.com","scheme":"http","host":"198.51.100.21","status-code":301,"failed":false}
+{"url":"https://down.example.com","input":"down.example.com","failed":true}

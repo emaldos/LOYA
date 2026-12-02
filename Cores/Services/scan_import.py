@@ -3,17 +3,22 @@ from datetime import datetime,timezone
 from urllib.parse import urlsplit
 from Cores.Services import flow_nodes as _flow_nodes
 from Cores.Services import ai_element_rules as _element_rules
+from Cores.Services.profiles.importers import nmap_xml as _nmap_xml
+from Cores.Services.profiles.importers import recon as _recon
 SCAN_MAX=_flow_nodes.SCAN_MAX
 HOSTS_MAX=_flow_nodes.ITEMS_MAX
 PORTS_MAX=50000
 FINDINGS_MAX=20000
 HOST_FINDINGS_MAX=500
+HOST_NAMES_MAX=50
 PLAN_TTL_SECONDS=1800
 PLANS_MAX=8
-FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf")
-FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON"}
+FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe")
+FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV"}
 ELEMENT_MEANINGS=("IPv4","IPv6","Host","Ports","Domain","URL")
-FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf"}
+FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe"}
+RESCAN_FAMILIES=("nmap","masscan")
+FALLBACK_SOURCE="osint"
 HOST_STATUS={"up":"Up","down":"Down"}
 SEVERITY_LABELS={"info":"Informational","low":"Low","medium":"Medium","high":"High","critical":"Critical"}
 _plans={}
@@ -24,6 +29,11 @@ _MASSCAN_STDOUT_RE=re.compile(r"^Discovered\s+open\s+port\s+(\d{1,5})/(tcp|udp|s
 _SEVERITIES=("info","low","medium","high","critical","unknown")
 _HOSTNAME_RE=re.compile(r"[a-z0-9_](?:[a-z0-9_.-]{0,251}[a-z0-9_])?")
 _NMAP_GREP_RE=re.compile(r"^Host:[ \t]+\S+[ \t]+\([^)\n]*\)[ \t]*(?:Status|Ports):",re.M)
+_AMASS_GRAPH_RE=re.compile(r"^\S+ \(FQDN\) --> \w+ --> ",re.M)
+_NAME_TOKEN_RE=re.compile(r"(?:\*\.)?(?:[a-z0-9_-]{1,63}\.)+[a-z0-9-]*[a-z][a-z0-9-]*\.?",re.I)
+_DNS_KEYS=("a","aaaa","cname","resolver","mx","ns","txt","ptr","soa")
+_HARVESTER_KEYS=("emails","hosts","ips","interesting_urls","asns","vhosts","linkedin_people","twitter_people","trello_urls","shodan")
+_HTTPX_KEYS=("status_code","status-code","webserver","tech","content_length","content-length","title","input")
 def _now():return datetime.now(timezone.utc).isoformat()
 def _text(value,limit=300):return " ".join(str(value if value is not None else "").split())[:limit]
 def _ip_or_empty(value):
@@ -55,6 +65,24 @@ def _json_objects(text):
     return out
 def _looks_nuclei(item):
     return isinstance(item,dict) and any(key in item for key in ("template-id","templateID","template_id","matched-at","matched"))
+def _json_format(first):
+    if isinstance(first.get("results"),list) and ("commandline" in first or "config" in first):return "ffuf"
+    if _looks_nuclei(first):return "nuclei"
+    if "ip" in first and isinstance(first.get("ports"),list):return "masscan_json"
+    if "name_value" in first and ("issuer_name" in first or "not_after" in first or "common_name" in first):return "crtsh"
+    if "url" not in first and any(isinstance(first.get(key),list) for key in _HARVESTER_KEYS) and not any(key in first for key in ("host","name","port")):return "theharvester"
+    if "url" in first and any(key in first for key in _HTTPX_KEYS):return "httpx"
+    if "port" in first and ("ip" in first or "host" in first) and not isinstance(first.get("port"),list):return "naabu"
+    if "host" in first and any(key in first for key in _DNS_KEYS):return "dnsx"
+    if "host" in first and ("source" in first or "input" in first):return "subfinder"
+    if "name" in first and ("domain" in first or "addresses" in first or "sources" in first or "tag" in first):return "amass"
+    return ""
+def _looks_name_list(head):
+    lines=[line.strip() for line in head.splitlines()[:200] if line.strip() and not line.strip().startswith("#")]
+    for line in lines:
+        parts=[part for part in re.split(r"[\s,]+",line) if part]
+        if len(line)>600 or not _NAME_TOKEN_RE.fullmatch(parts[0]) or not all(_ip_or_empty(part) for part in parts[1:]):return False
+    return bool(lines)
 def detect(text):
     text=str(text or "")
     _check_size(text)
@@ -64,19 +92,29 @@ def detect(text):
     if head[0] in "[{":
         items=_json_objects(text)
         first=next((item for item in items if isinstance(item,dict)),None)
-        if isinstance(first,dict):
-            if isinstance(first.get("results"),list) and ("commandline" in first or "config" in first):return "ffuf"
-            if _looks_nuclei(first):return "nuclei"
-            if "ip" in first and isinstance(first.get("ports"),list):return "masscan_json"
-        raise ValueError("This JSON is not masscan, nuclei or ffuf output.")
+        found=_json_format(first) if isinstance(first,dict) else ""
+        if found:return found
+        raise ValueError("This JSON is not output of a tool LOYA reads (masscan, nuclei, ffuf, httpx, subfinder, amass, dnsx, naabu, theHarvester, crt.sh).")
+    first_line=head.splitlines()[0].strip().lower()
+    columns={cell.strip() for cell in first_line.split(",")}
+    if {"name","domain","exists"}<=columns:return "holehe"
     for line in head.splitlines()[:200]:
         line=line.strip()
         if _MASSCAN_LIST_RE.match(line) or _MASSCAN_STDOUT_RE.match(line):return "masscan_list"
     if _NMAP_GREP_RE.search(text):return "nmap_grep"
     if re.search(r"Nmap scan report for|^PORT\s+STATE\s+SERVICE",text,re.M|re.I):return "nmap"
+    if _AMASS_GRAPH_RE.search(head):return "amass"
+    if _looks_name_list(head):return "subfinder"
     raise ValueError("LOYA could not tell which tool wrote this output. Pick the format by hand.")
-def _port(port,proto,state,service="",version=""):return _flow_nodes._scan_port(port,proto,state,service,version)
-def _host(ip="",hostname=""):return {"ip":ip,"hostname":hostname,"state":"up","ports":[],"findings":[],"urls":[]}
+def _port(port,proto,state,service="",version="",product=""):
+    row=_flow_nodes._scan_port(port,proto,state,service,version)
+    if row is not None:row["product"]=" ".join(str(product or "").split())[:120]
+    return row
+def _host(ip="",hostname=""):return {"ip":ip,"hostname":hostname,"hostnames":[hostname] if hostname else [],"state":"up","ports":[],"findings":[],"urls":[]}
+def _clean_hostname(hostname):
+    hostname=_text(hostname,255).lower().rstrip(".") if hostname else ""
+    if not hostname or _ip_or_empty(hostname) or not _HOSTNAME_RE.fullmatch(hostname):return ""
+    return hostname
 class _Collector:
     def __init__(self):
         self.hosts={}
@@ -98,15 +136,21 @@ class _Collector:
             if len(self.hosts)>=HOSTS_MAX:return None
             found=self.hosts[key]=_host(ip,hostname)
         if hostname and not found["hostname"]:found["hostname"]=hostname
+        self.add_name(found,hostname)
         return found
+    def add_name(self,host,hostname):
+        hostname=_clean_hostname(hostname)
+        if host is None or not hostname:return
+        if not host["hostname"]:host["hostname"]=hostname
+        if hostname not in host["hostnames"] and len(host["hostnames"])<HOST_NAMES_MAX:host["hostnames"].append(hostname)
     def add_port(self,host,row):
         if host is None or row is None or self.port_total>=PORTS_MAX:return
         rows=self.port_rows.setdefault(id(host),{})
         existing=rows.get((row["port"],row["proto"]))
         if existing is not None:
             if row["state"]=="open":existing["state"]="open"
-            if row["service"] and not existing["service"]:existing["service"]=row["service"]
-            if row["version"] and not existing["version"]:existing["version"]=row["version"]
+            for key in ("service","product","version"):
+                if row.get(key) and not existing.get(key):existing[key]=row[key]
             return
         rows[(row["port"],row["proto"])]=row
         host["ports"].append(row);self.port_total+=1
@@ -121,14 +165,37 @@ class _Collector:
         for host in hosts:host["ports"].sort(key=lambda row:(row["port"],row["proto"]))
         return {"format":fmt,"hosts":hosts,"host_count":len(hosts),"port_count":self.port_total,"finding_count":self.finding_total}
 def _from_nmap(text,fmt):
-    parsed=_flow_nodes.parse_scan(text,"nmap_xml" if fmt=="masscan_xml" else fmt)
+    parsed=_flow_nodes.parse_scan(text,fmt)
     collector=_Collector()
     for raw in parsed["hosts"]:
         host=collector.host(raw.get("ip"),raw.get("hostname"))
         if host is None:continue
         if str(raw.get("state") or "up")!="up" and not host["ports"]:host["state"]=str(raw.get("state"))[:24]
-        for row in raw.get("ports") or []:collector.add_port(host,dict(row))
+        for row in raw.get("ports") or []:collector.add_port(host,dict(row,product=""))
     return collector.result(fmt)
+def _from_nmap_xml(text,fmt):
+    parsed=_nmap_xml.parse(text)
+    collector=_Collector()
+    for raw in parsed["hosts"]:
+        names=[name for name in raw["hostnames"] if _clean_hostname(name)]
+        host=collector.host(raw["ip"],names[0] if names else "")
+        if host is None:continue
+        for name in names[1:]:collector.add_name(host,name)
+        smb=raw["smb"]
+        for name in (smb.get("fqdn"),smb.get("netbios_name")):collector.add_name(host,name)
+        if raw["state"]!="up" and not host["ports"]:host["state"]=raw["state"]
+        for row in raw["ports"]:collector.add_port(host,_port(row["port"],row["proto"],row["state"],row["service"],row["version"],row["product"]))
+        host["details"]={"mac":raw["mac"],"mac_vendor":raw["mac_vendor"],"os":raw["os"],"os_version":raw["os_version"],"cpes":raw["cpes"],"certificates":raw["certificates"],"smb":smb}
+    result=collector.result(fmt)
+    result["scanned"]=parsed["scanned"]
+    return result
+def _from_recon(text,fmt,options):
+    collector=_Collector()
+    extras=_recon.parse(fmt,text,collector,options)
+    result=collector.result(fmt)
+    result.update(records=extras["records"],fields=extras["fields"],warnings=extras["warnings"])
+    result["record_count"]=sum(len(items) for items in extras["records"].values())
+    return result
 def _from_masscan_list(text):
     collector=_Collector()
     for line in text.splitlines():
@@ -203,11 +270,13 @@ def _from_ffuf(text):
         path=urlsplit(str(row.get("url") or "")).path or "/"
         collector.add_finding(host,{"name":_text("%s (%s)"%(path,row.get("status","")),200),"severity":"info","template":"","matched":_text(row.get("url"),500),"tool":"ffuf","status":row.get("status"),"length":row.get("length")})
     return collector.result("ffuf")
-def parse(text,fmt="auto"):
+def parse(text,fmt="auto",options=None):
     text=str(text or "").replace("\r\n","\n")
     _check_size(text)
     if fmt not in FORMATS:fmt=detect(text)
-    if fmt in ("nmap","nmap_xml","nmap_grep","masscan_xml"):return _from_nmap(text,fmt)
+    if fmt in ("nmap_xml","masscan_xml"):return _from_nmap_xml(text,fmt)
+    if fmt in ("nmap","nmap_grep"):return _from_nmap(text,fmt)
+    if fmt in _recon.PARSERS:return _from_recon(text,fmt,options)
     return {"masscan_list":_from_masscan_list,"masscan_json":_from_masscan_json,"nuclei":_from_nuclei,"ffuf":_from_ffuf}[fmt](text)
 def _norm_options(options):
     options=options if isinstance(options,dict) else {}
@@ -249,7 +318,7 @@ def services_of(host):
     out=[]
     for row in host["ports"]:
         if row["state"]!="open":continue
-        out.append({"port":row["port"],"proto":row["proto"] or "tcp","service":row["service"],"version":row["version"]})
+        out.append({"port":row["port"],"proto":row["proto"] or "tcp","service":row["service"],"version":" ".join(part for part in (row.get("product",""),row["version"]) if part)})
     return out
 def service_line(service):
     text="%s/%s"%(service.get("port"),service.get("proto") or "tcp")
@@ -318,19 +387,23 @@ def read_file(path):
 def preview(text,fmt,store,options=None,plan_id=""):
     if plan_id and not str(text or "").strip():parsed=_recall(plan_id)
     else:
-        parsed=parse(text,fmt)
+        parsed=parse(text,fmt,options)
         plan_id=_remember(parsed)
     if isinstance(options,dict) and str(options.get("destination") or "")=="profile":return _profile_preview(parsed,store,options,plan_id)
     result=plan(parsed,store,options)
     result["plan_id"]=plan_id
     return result
-def source_of(fmt):return FAMILIES.get(str(fmt or ""),"api")
+def source_of(fmt):
+    from Cores.Services.profiles import model as _model
+    tool=FAMILIES.get(str(fmt or ""))
+    if tool is None:return "api"
+    return tool if tool in _model.SOURCES else FALLBACK_SOURCE
 def _host_match(host):
     ip=host["ip"];match={}
     if ip:match["ipv6_addresses" if ":" in ip else "ipv4_addresses"]=ip
     if host["hostname"]:match["hostnames"]=host["hostname"]
     return match
-def _host_ports(host,address):return [{"port":row["port"],"protocol":row["proto"] or "tcp","status":row["state"] or "unknown","service":row["service"],"version":row["version"],"host_address":address} for row in host["ports"]]
+def _host_ports(host,address):return [{"port":row["port"],"protocol":row["proto"] or "tcp","status":row["state"] or "unknown","service":row["service"],"product":row.get("product",""),"version":row["version"],"host_address":address} for row in host["ports"]]
 def _in_scope(host,opts):
     if not opts["scope"]:return True
     if not host["ip"]:return False
@@ -346,34 +419,64 @@ def _nuclei_finding(findings,finding,match):
     severity=SEVERITY_LABELS.get(finding.get("severity"))
     if severity and "severity" not in record["fields"]:record["fields"]["severity"]=severity
     record["fields"]["affected_hosts"].append({"match":match})
+def _host_fields(host):
+    ip=host["ip"]
+    fields={"host_name":host["hostname"] or ip,"host_status":HOST_STATUS.get(host.get("state","up"),"Unknown")}
+    if ip:fields["ipv6_addresses" if ":" in ip else "ipv4_addresses"]=[ip]
+    names=host.get("hostnames") or ([host["hostname"]] if host["hostname"] else [])
+    if names:fields["hostnames"]=list(names)
+    details=host.get("details") or {}
+    smb=details.get("smb") or {}
+    if details.get("mac"):fields["mac_addresses"]=[details["mac"]]
+    if details.get("mac_vendor"):fields["manufacturer"]=details["mac_vendor"]
+    if smb.get("os") or details.get("os"):fields["operating_system"]=smb.get("os") or details["os"]
+    if details.get("os_version") and not smb.get("os"):fields["os_version"]=details["os_version"]
+    if details.get("cpes"):fields["installed_software"]=list(details["cpes"])
+    return fields
+def _certificate_record(found,match):
+    fields={"common_name":found["common_name"],"linked_host":{"match":match}}
+    for key,field in (("names","subject_alt_names"),("issuer","issuer"),("valid_from","valid_from"),("valid_until","valid_until"),("sha256","sha256_fingerprint")):
+        if found.get(key):fields[field]=found[key]
+    record_match={"sha256_fingerprint":found["sha256"]} if found.get("sha256") else {}
+    record_match["common_name"]=found["common_name"]
+    return {"match":record_match,"fields":fields}
+def _add_records(batch,section,items):
+    if items:batch["records"].setdefault(section,[]).extend(items)
+def _add_extras(batch,parsed):
+    for section,items in (parsed.get("records") or {}).items():_add_records(batch,section,list(items))
+    for path,items in (parsed.get("fields") or {}).items():batch["fields"].setdefault(path,[]).extend(items)
+    batch["warnings"].extend(parsed.get("warnings") or [])
 def profile_batch(parsed,options=None,label=""):
     opts=_norm_options(options)
     fmt=parsed.get("format")
-    batch={"source":source_of(fmt),"format":fmt,"label":label or FORMAT_LABELS.get(fmt,fmt),"fields":{},"records":{},"ports":[]}
-    hosts=[];findings={};applications={}
+    batch={"source":source_of(fmt),"format":fmt,"label":label or FORMAT_LABELS.get(fmt,fmt),"fields":{},"records":{},"ports":[],"warnings":[]}
+    hosts=[];findings={};applications={};certificates=[];domains={};scanned_hosts=[]
     for host in parsed.get("hosts") or []:
         if not _in_scope(host,opts):continue
         if host.get("state","up")!="up" and not any(row["state"]=="open" for row in host["ports"]):continue
         match=_host_match(host)
         if not match:continue
         ip=host["ip"]
-        fields={"host_name":host["hostname"] or ip,"host_status":HOST_STATUS.get(host.get("state","up"),"Unknown")}
-        if ip:fields["ipv6_addresses" if ":" in ip else "ipv4_addresses"]=[ip]
-        if host["hostname"]:fields["hostnames"]=[host["hostname"]]
-        hosts.append({"match":match,"fields":fields})
+        hosts.append({"match":match,"fields":_host_fields(host)})
+        scanned_hosts.append(match)
         batch["ports"].extend(dict(port,host_match=match) for port in _host_ports(host,ip or host["hostname"]))
+        details=host.get("details") or {}
+        certificates.extend(_certificate_record(found,match) for found in details.get("certificates") or [])
+        domain=((details.get("smb") or {}).get("domain") or "").lower()
+        if domain:domains.setdefault(domain,{"match":{"domain_name":domain},"fields":{"domain_name":domain}})
         for finding in host.get("findings") or []:
             if finding.get("tool")=="ffuf":_ffuf_application(applications,host,finding,match)
             else:_nuclei_finding(findings,finding,match)
-    for section,items in (("hosts",hosts),("findings",list(findings.values())),("applications",list(applications.values()))):
-        if items:batch["records"][section]=items
+    for section,items in (("hosts",hosts),("domains",list(domains.values())),("certificates",certificates),("findings",list(findings.values())),("applications",list(applications.values()))):_add_records(batch,section,items)
+    _add_extras(batch,parsed)
+    if FAMILIES.get(fmt) in RESCAN_FAMILIES and scanned_hosts:batch["rescan"]={"hosts":scanned_hosts,"scanned":parsed.get("scanned") or {}}
     return batch
 def _profile_preview(parsed,store,options,plan_id):
     from Cores.Services.profiles import ingest as _ingest
     target_id=str(options.get("target_id") or "").strip()
     if not target_id:raise ValueError("Choose the profile the scan goes into.")
     result=_ingest.preview(target_id,profile_batch(parsed,options),"operator",store,plan_id)
-    result.update({"destination":"profile","format":parsed.get("format"),"format_label":FORMAT_LABELS.get(parsed.get("format"),parsed.get("format")),"host_count":parsed.get("host_count",0),"port_count":parsed.get("port_count",0),"finding_count":parsed.get("finding_count",0)})
+    result.update({"destination":"profile","format":parsed.get("format"),"format_label":FORMAT_LABELS.get(parsed.get("format"),parsed.get("format")),"host_count":parsed.get("host_count",0),"port_count":parsed.get("port_count",0),"finding_count":parsed.get("finding_count",0),"record_count":parsed.get("record_count",0)})
     return result
 def _profile_apply(plan_id,choices,store):
     from Cores.Services.profiles import ingest as _ingest

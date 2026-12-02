@@ -1,4 +1,5 @@
-import copy,threading,time,uuid
+import bisect,copy,threading,time,uuid
+from datetime import datetime,timezone
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import element_config as _element_config
 from Cores.Services.profiles import model as _model
@@ -7,14 +8,18 @@ PLAN_TTL_SECONDS=1800
 PLANS_MAX=8
 ROWS_MAX=500
 INVALID_MAX=500
+WARNINGS_MAX=500
 FIELD_VALUES_MAX=20000
 RECORDS_MAX=20000
 PORTS_MAX=_model.PORTS_MAX
+RESCAN_HOSTS_MAX=5000
+RESCAN_RANGES_MAX=2000
 SECTION_ORDER=("locations","departments","employees","vendors","segments","hosts","domains","applications","repositories","cloud","identity")
-COUNT_KEYS=("values_new","values_dup","records_new","records_updated","ports_new","ports_updated","invalid")
+COUNT_KEYS=("values_new","values_dup","records_new","records_updated","ports_new","ports_updated","ports_stale","invalid","warnings")
 _plans={}
 _plans_lock=threading.Lock()
 def _norm(value):return (str(value) if value is not None else "").strip()
+def _now():return datetime.now(timezone.utc).isoformat()
 def _source(value):
     text=_norm(value).lower()
     return text if text in _model.SOURCES else "api"
@@ -28,6 +33,32 @@ def _entries(stored):
 def _store(workspace_id=None):
     from Cores.Services import targets_service as _targets_service
     return _targets_service.Store(workspace_id)
+def _clean_ranges(raw):
+    out=[]
+    for item in raw if isinstance(raw,list) else []:
+        try:low,high=int(item[0]),int(item[1])
+        except (TypeError,ValueError,IndexError,KeyError):continue
+        if 0<=low<=high<=65535:out.append((low,high))
+        if len(out)>=RESCAN_RANGES_MAX:break
+    merged=[]
+    for low,high in sorted(out):
+        if merged and low<=merged[-1][1]+1:merged[-1]=(merged[-1][0],max(merged[-1][1],high))
+        else:merged.append((low,high))
+    return merged
+def _clean_rescan(raw):
+    if not isinstance(raw,dict):return None
+    hosts=[item for item in (raw.get("hosts") if isinstance(raw.get("hosts"),list) else []) if isinstance(item,dict) and item][:RESCAN_HOSTS_MAX]
+    scanned={}
+    for protocol,ranges in (raw.get("scanned") if isinstance(raw.get("scanned"),dict) else {}).items():
+        protocol=_norm(protocol).lower()
+        if protocol in _model.PORT_PROTOCOLS:scanned[protocol]=_clean_ranges(ranges)
+    return {"hosts":hosts,"scanned":scanned}
+def _clean_warnings(raw):
+    out=[]
+    for item in raw if isinstance(raw,list) else []:
+        if isinstance(item,dict):out.append({"path":_norm(item.get("path"))[:200],"value":_norm(item.get("value"))[:300],"reason":_norm(item.get("reason"))[:300]})
+        if len(out)>=WARNINGS_MAX:break
+    return out
 def normalize_batch(batch):
     if not isinstance(batch,dict):raise ValueError("The import batch must be an object.")
     fields=batch.get("fields") if isinstance(batch.get("fields"),dict) else {}
@@ -36,18 +67,62 @@ def normalize_batch(batch):
     if sum(len(_items(raw)) for raw in fields.values())>FIELD_VALUES_MAX:raise ValueError(f"An import takes at most {FIELD_VALUES_MAX} field values.")
     if sum(len(_items(raw)) for raw in records.values())>RECORDS_MAX:raise ValueError(f"An import takes at most {RECORDS_MAX} records.")
     if len(ports)>PORTS_MAX:raise ValueError(f"An import takes at most {PORTS_MAX} ports.")
-    return {"source":_source(batch.get("source")),"format":_norm(batch.get("format"))[:40],"label":_norm(batch.get("label"))[:200],"collected_at":_norm(batch.get("collected_at"))[:40],"fields":fields,"records":records,"ports":ports}
+    out={"source":_source(batch.get("source")),"format":_norm(batch.get("format"))[:40],"label":_norm(batch.get("label"))[:200],"collected_at":_norm(batch.get("collected_at"))[:40],"fields":fields,"records":records,"ports":ports,"warnings":_clean_warnings(batch.get("warnings"))}
+    rescan=_clean_rescan(batch.get("rescan"))
+    if rescan is not None:out["rescan"]=rescan
+    return out
 class _Report:
     def __init__(self):
         self.counts={key:0 for key in COUNT_KEYS}
         self.rows=[]
         self.invalid=[]
+        self.warnings=[]
     def row(self,action,label,value,path=""):
         if len(self.rows)<ROWS_MAX:self.rows.append({"action":action,"label":label,"path":path,"value":_norm(value)[:500]})
     def bad(self,where,value,reason):
         self.counts["invalid"]+=1
         if len(self.invalid)<INVALID_MAX:self.invalid.append({"path":_norm(where),"value":_norm(value)[:300],"reason":_norm(reason)})
-    def result(self):return {"counts":dict(self.counts),"rows":list(self.rows),"invalid":list(self.invalid)}
+    def warn(self,where,value,reason):
+        self.counts["warnings"]+=1
+        if len(self.warnings)<WARNINGS_MAX:self.warnings.append({"path":_norm(where),"value":_norm(value)[:300],"reason":_norm(reason)})
+    def result(self):return {"counts":dict(self.counts),"rows":list(self.rows),"invalid":list(self.invalid),"warnings":list(self.warnings)}
+class _RecordIndex:
+    def __init__(self,profile):
+        self.profile=profile
+        self.keys={}
+        self.records={}
+    def _build(self,section_id):
+        if section_id in self.keys:return
+        self.keys[section_id]={};self.records[section_id]={}
+        for record in self.profile["records"].get(section_id) or []:
+            if isinstance(record,dict):self._add(section_id,record)
+    def _add(self,section_id,record):
+        record_id=record.get("id")
+        if not isinstance(record_id,str) or not record_id:return
+        self.records[section_id][record_id]=record
+        keys=self.keys[section_id]
+        for field_id,stored in (record.get("fields") or {}).items():
+            spec=_catalog.field(section_id+"."+str(field_id))
+            if not spec:continue
+            for entry in _entries(stored):keys.setdefault((spec["id"],_values.dedupe_key(spec["type"],entry.get("value"))),record_id)
+    def remember(self,section_id,record):
+        self._build(section_id)
+        self._add(section_id,record)
+    def by_id(self,section_id,record_id):
+        self._build(section_id)
+        return self.records[section_id].get(record_id)
+    def find(self,section,match):
+        self._build(section["id"])
+        keys=self.keys[section["id"]]
+        for field_id,raw in (match or {}).items():
+            spec=_catalog.field(section["id"]+"."+str(field_id))
+            if not spec:continue
+            for item in _items(raw):
+                value,error,_warning=_values.normalize(spec["type"],item.get("value") if isinstance(item,dict) else item,spec)
+                if error:continue
+                record_id=keys.get((spec["id"],_values.dedupe_key(spec["type"],value)))
+                if record_id:return self.records[section["id"]].get(record_id)
+        return None
 def _section_label(section_id):
     section=_catalog.section(section_id)
     return section.get("label",section_id) if section else section_id
@@ -93,8 +168,7 @@ def _ref_section(section_id,field_id):
     spec=_catalog.field(section_id+"."+str(field_id))
     if spec and spec.get("type") in ("record_ref","record_ref_list"):return spec
     return None
-def _resolve_refs(row,section_id,fields,report):
-    profile=_model.ensure_profile(row)
+def _resolve_refs(section_id,fields,report,index):
     out={}
     for field_id,raw in fields.items():
         spec=_ref_section(section_id,field_id)
@@ -104,7 +178,7 @@ def _resolve_refs(row,section_id,fields,report):
         for item in _items(raw):
             if isinstance(item,dict) and isinstance(item.get("match"),dict):
                 ref=_catalog.section(spec.get("ref",""))
-                record=_model._match_record(profile,ref,item["match"]) if ref else None
+                record=index.find(ref,item["match"]) if ref else None
                 if record is None:report.bad(spec["path"],str(item["match"]),"No matching record to link")
                 else:resolved.append(record["id"])
             elif _norm(item):resolved.append(_norm(item))
@@ -127,16 +201,23 @@ def _fill_new_record(section,fields,match):
         guess=next((_first_value(raw) for raw in (match or {}).values() if _first_value(raw)),"") or next((_first_value(raw) for raw in fields.values() if _first_value(raw)),"")
         if guess:fields[title]=guess
     return fields
-def _upsert(row,section,fields,match,record_id,source,import_id,report):
-    profile=_model.ensure_profile(row)
+def _new_extra(existing,fields):
+    if not isinstance(fields.get("extra"),list):return fields
+    known={(_norm(item.get("label")).lower(),_norm(item.get("value"))) for item in existing.get("extra") or [] if isinstance(item,dict)}
+    fields["extra"]=[item for item in fields["extra"] if not (isinstance(item,dict) and (_norm(item.get("label")).lower(),_norm(item.get("value"))) in known)]
+    return fields
+def _upsert(row,section,fields,match,record_id,source,import_id,report,index):
     existing=None
-    if record_id:existing=next((record for record in profile["records"].get(section["id"]) or [] if isinstance(record,dict) and record.get("id")==record_id),None)
-    elif match:existing=_model._match_record(profile,section,match)
+    if record_id:existing=index.by_id(section["id"],record_id)
+    elif match:existing=index.find(section,match)
     if existing is None:fields=_fill_new_record(section,dict(fields),match)
+    else:fields=_new_extra(existing,dict(fields))
     before=_record_ids(existing)
     work=dict(fields)
+    target_id=existing["id"] if existing is not None else record_id
+    target_match=(match or None) if existing is not None else None
     for _attempt in range(3):
-        record,created,errors=_model.upsert_record(row,section["id"],work,source,record_id,match or None,import_id)
+        record,created,errors=_model.upsert_record(row,section["id"],work,source,target_id,target_match,import_id)
         if not errors:break
         dropped=False
         for error in errors:
@@ -148,6 +229,7 @@ def _upsert(row,section,fields,match,record_id,source,import_id,report):
             return None,False
     else:return None,False
     if record is None:return None,False
+    index.remember(section["id"],record)
     added=[key for key in _record_ids(record) if key not in before]
     title=_record_title(section,record)
     if created:
@@ -159,7 +241,7 @@ def _upsert(row,section,fields,match,record_id,source,import_id,report):
     if not created:report.counts["values_new"]+=len(added)
     return record,created
 def _section_rank(section_id):return SECTION_ORDER.index(section_id) if section_id in SECTION_ORDER else len(SECTION_ORDER)
-def _apply_records(row,batch,source,import_id,report):
+def _apply_records(row,batch,source,import_id,report,index):
     for section_id in sorted(batch["records"],key=_section_rank):
         section=_catalog.section(section_id)
         items=_items(batch["records"][section_id])
@@ -171,14 +253,14 @@ def _apply_records(row,batch,source,import_id,report):
                 report.bad(section_id,item,"Each record must be an object");continue
             fields=item.get("fields") if isinstance(item.get("fields"),dict) else {}
             match=item.get("match") if isinstance(item.get("match"),dict) else {}
-            fields=_resolve_refs(row,section_id,fields,report)
-            _upsert(row,section,fields,match,_norm(item.get("record_id")),source,import_id,report)
-def _host_for(row,match,source,import_id,report,cache):
-    key=repr(sorted((str(k),str(v)) for k,v in match.items()))
+            fields=_resolve_refs(section_id,fields,report,index)
+            _upsert(row,section,fields,match,_norm(item.get("record_id")),source,import_id,report,index)
+def _host_for(row,match,source,import_id,report,cache,index):
+    key=repr(sorted((str(name),str(value)) for name,value in match.items()))
     if key in cache:return cache[key]
     section=_catalog.section("hosts")
-    record=_model._match_record(_model.ensure_profile(row),section,match)
-    if record is None:record,_created=_upsert(row,section,{},match,"",source,import_id,report)
+    record=index.find(section,match)
+    if record is None:record,_created=_upsert(row,section,{},match,"",source,import_id,report,index)
     cache[key]=record["id"] if record else ""
     return cache[key]
 def _port_text(item,address):
@@ -186,37 +268,68 @@ def _port_text(item,address):
     if _norm(item.get("service")):text+=" "+_norm(item.get("service"))
     if address:text+=" on "+address
     return text
-def _apply_ports(row,batch,source,import_id,report):
+def _in_ranges(port,ranges,lows):
+    if not ranges:return True
+    position=bisect.bisect_right(lows,port)-1
+    return position>=0 and ranges[position][0]<=port<=ranges[position][1]
+def _mark_stale(row,rescan,prepared,seen,context,report):
+    protocols={}
+    for item in prepared:
+        if item.get("host_id"):protocols.setdefault(item["host_id"],set()).add(_norm(item.get("protocol") or item.get("proto") or "tcp").lower())
+    for match in rescan["hosts"]:
+        host_id=_host_for(row,match,*context)
+        if host_id:protocols.setdefault(host_id,set())
+    scanned=rescan["scanned"]
+    lows={protocol:[low for low,_high in ranges] for protocol,ranges in scanned.items()}
+    now=_now()
+    for entry in _model.ensure_profile(row)["ports"]:
+        if not isinstance(entry,dict) or entry.get("host_id") not in protocols:continue
+        if entry.get("id") in seen:
+            entry.pop("stale",None);entry.pop("stale_since",None);continue
+        protocol=entry.get("protocol")
+        if scanned:
+            if protocol not in scanned or not _in_ranges(entry.get("port",-1),scanned[protocol],lows[protocol]):continue
+        elif protocol not in protocols[entry["host_id"]]:continue
+        if not entry.get("stale"):entry["stale"]=True;entry["stale_since"]=now
+        report.counts["ports_stale"]+=1
+        report.row("stale","Ports",_port_text(entry,_norm(entry.get("host_address"))),"ports")
+def _apply_ports(row,batch,source,import_id,report,index):
     prepared=[];cache={}
+    context=(source,import_id,report,cache,index)
     for item in batch["ports"]:
         if not isinstance(item,dict):
             report.bad("ports",item,"Each port must be an object");continue
         clean={key:item[key] for key in ("port","protocol","proto","status","service","product","version","note","host_address") if key in item}
         match=item.get("host_match") if isinstance(item.get("host_match"),dict) else {}
-        host_id=_host_for(row,match,source,import_id,report,cache) if match else _norm(item.get("host_id"))
+        host_id=_host_for(row,match,*context) if match else _norm(item.get("host_id"))
         if match and not host_id:
             report.bad("ports",_port_text(item,""),"The host of this port could not be added");continue
         clean["host_id"]=host_id
         if not _norm(clean.get("host_address")) and match:clean["host_address"]=_first_value(next(iter(match.values()),""))
         prepared.append(clean)
-    if not prepared:return
-    result=_model.merge_ports(row,prepared,source,import_id)
-    by_id={entry.get("id"):entry for entry in _model.ensure_profile(row)["ports"] if isinstance(entry,dict)}
-    for port_id in result["added"]:
-        report.counts["ports_new"]+=1
-        entry=by_id.get(port_id) or {}
-        report.row("add","Ports",_port_text(entry,_norm(entry.get("host_address"))),"ports")
-    report.counts["ports_updated"]+=len(result["updated"])
-    for item in result["invalid"]:
-        index=item.get("index",-1)
-        report.bad("ports",_port_text(prepared[index],"") if 0<=index<len(prepared) else "",item.get("error"))
+    seen=set()
+    if prepared:
+        result=_model.merge_ports(row,prepared,source,import_id)
+        seen=set(result["added"])|set(result["updated"])
+        by_id={entry.get("id"):entry for entry in _model.ensure_profile(row)["ports"] if isinstance(entry,dict)}
+        for port_id in result["added"]:
+            report.counts["ports_new"]+=1
+            entry=by_id.get(port_id) or {}
+            report.row("add","Ports",_port_text(entry,_norm(entry.get("host_address"))),"ports")
+        report.counts["ports_updated"]+=len(result["updated"])
+        for item in result["invalid"]:
+            position=item.get("index",-1)
+            report.bad("ports",_port_text(prepared[position],"") if 0<=position<len(prepared) else "",item.get("error"))
+    if batch.get("rescan"):_mark_stale(row,batch["rescan"],prepared,seen,context,report)
 def run(row,batch,import_id="",config=None):
     clean=normalize_batch(batch)
     config=config if config is not None else _element_config.load()
     report=_Report()
-    _apply_records(row,clean,clean["source"],import_id,report)
+    for item in clean["warnings"]:report.warn(item["path"],item["value"],item["reason"])
+    index=_RecordIndex(_model.ensure_profile(row))
+    _apply_records(row,clean,clean["source"],import_id,report,index)
     _apply_fields(row,clean,clean["source"],import_id,config,report)
-    _apply_ports(row,clean,clean["source"],import_id,report)
+    _apply_ports(row,clean,clean["source"],import_id,report,index)
     return report.result()
 def _remember(item,plan_id=None):
     now=time.time()
@@ -249,7 +362,7 @@ def preview(target_id,batch,by="operator",store=None,plan_id=None):
     size=_model.check_size(work)
     if size:raise ValueError(size)
     plan_id=_remember({"target_id":row["id"],"workspace_id":store.profile_id,"batch":clean,"by":by if by in _model.IMPORT_BY else "operator"},plan_id)
-    return {"plan_id":plan_id,"target_id":row["id"],"target_name":row.get("name",""),"source":clean["source"],"format":clean["format"],"label":clean["label"],"counts":result["counts"],"rows":result["rows"],"invalid":result["invalid"]}
+    return {"plan_id":plan_id,"target_id":row["id"],"target_name":row.get("name",""),"source":clean["source"],"format":clean["format"],"label":clean["label"],"counts":result["counts"],"rows":result["rows"],"invalid":result["invalid"],"warnings":result["warnings"]}
 def _import_counts(counts):return {"values":counts["values_new"],"records":counts["records_new"]+counts["records_updated"],"ports":counts["ports_new"]+counts["ports_updated"],"skipped":counts["invalid"]}
 def commit(store,target_id,batch,by="operator"):
     clean=normalize_batch(batch)
@@ -263,7 +376,7 @@ def commit(store,target_id,batch,by="operator"):
         return result
     ok,message,result=store.mutate(target_id,change,clean["source"])
     if not ok:raise ValueError(message)
-    return {"target_id":target_id,"import_id":result["import_id"],"source":clean["source"],"format":clean["format"],"counts":result["counts"],"invalid":result["invalid"][:50]}
+    return {"target_id":target_id,"import_id":result["import_id"],"source":clean["source"],"format":clean["format"],"counts":result["counts"],"invalid":result["invalid"][:50],"warnings":result["warnings"][:50]}
 def apply(plan_id,choices=None,store=None):
     item=_recall(plan_id)
     if store is None or store.profile_id!=item["workspace_id"]:store=_store(item["workspace_id"])
