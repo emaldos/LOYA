@@ -831,3 +831,63 @@ Run on `wave9/s42-release` (the 2.0.0 tree: `dev/v2.0.0` after the PostgreSQL re
 - **SBOM:** rebuilt at 2.0.0, 111 components, only the version changed; `--check` 0 problems. The psycopg packages left in `.venv_windows` by the removed PostgreSQL work were uninstalled first.
 - **Accepted risks:** the three cryptography entries in `Docs/ACCEPTED-RISKS.json` expire on 2027-05-28; none expire before the release.
 - **Not run here:** `tools/vuln_scan.py` (OSV and NVD) waits for the owner's go ahead because it sends public package names and versions to an outside service. Linux (the POSIX branches of the security suite, the Linux SBOM and scan) is tested by the owner after moving the build.
+## 23. 3.0.0 security review (2026-12-03)
+Branch `dev/v2.0.2`, from `94cd4a2` (2.0.1) to the 3.0.0 tree. This section records the protections the 3.0.0 work added or changed, as built, and the limits that are left. Older sections and their rows are unchanged. The release gate rows (full suites on Windows and Linux, the dependency scan against a rebuilt SBOM, the secret scan) are added here when the owner gives the go for GitHub.
+### Audit log hash chain
+- Every audit entry carries `prev` and `hash`: SHA-256 over the canonical JSON of the entry (sorted keys) with the hash of the entry before it. Lines of `Data/security_audit.jsonl` keep both fields; rows of the encrypted `AuditEvents` table keep them in `AuditEventChain`.
+- `security_service.verify_audit_chain` (Settings > Security > **Verify audit log**) walks both and reports entries that were edited, removed, added or moved, and entries without a link after the chain began. Entries from before 3.0.0 count as older, not as problems. The check itself is logged as `audit_chain_verified`.
+- A storage migration (encryption on or off) rebuilds the chain of the file (`rechain_audit_file`). Lines brought in by a restore are scrubbed of secrets first.
+- Limit: the chain shows tampering, it does not prevent it. Someone who can write `Data/` can rewrite the whole chain from the first changed entry on. Copy the log off the machine when that matters.
+### Signed updates
+- `Cores/Update/release_signature.py`: the updater downloads `<asset>.sig` (4 KB at most) from the same official release and verifies an Ed25519 signature over `LOYA-NG release signature v1`, the asset name and its SHA-256, against `RELEASE_PUBLIC_KEYS`. A missing, malformed or wrong signature refuses the update and deletes the download; a package staged in the background is checked again before it is applied.
+- With an empty `RELEASE_PUBLIC_KEYS` every update is refused, so a build without the key fails closed.
+- `tools/sign_release.py keygen` writes the private key only outside the repository, encrypted with a passphrase (PKCS8, best available encryption), with mode 0600 and never over an existing file.
+- This closes the gap of SA-16 (integrity relative to the GitHub account): a stolen GitHub account or token can publish a release, but not a valid signature. SA-16 keeps its row; this section is its follow up.
+- Limit: 2.0.0 and 2.0.1 cannot check signatures and cannot install 3.0.0 at all (renamed entry files), so the first move to 3.0.0 is a manual download. Check it on the release page.
+### Atomic restore
+- `backup_restore` writes a journal in `Data/.loya_backup_restore/` and replaces files in a fixed order. `recover_interrupted_restore` runs at start before the database opens and finishes or rolls back a restore that was cut off.
+- The live security settings (PIN, encryption, lock) are kept, so a restore never brings back an old PIN or turns encryption off. The audit log is merged, never rolled back.
+- `verify_data_backup` (Settings > Backup > **Verify a Backup**) decrypts and checks every chunk of a `.loyabak` with its password or PIN without writing anything.
+- The two known gaps of [HISTORY.md](HISTORY.md#known-gaps) about a replace restore (security block, not atomic) are closed.
+### Secrets out of shell history and process arguments
+- A command that holds a secret value is sent with a leading space. Shells LOYA starts ignore such lines: bash through an rc file that sources the user's `.bashrc` and adds `ignorespace`, zsh with `-o histignorespace`, WSL shells through `HISTCONTROL` in `WSLENV`, PowerShell through a PSReadLine `AddToHistoryHandler`. The user's rc files are not changed.
+- The detached job runner and diagram command nodes read the command from stdin, so the filled command is not in any process argument list (`ps` shows no secret).
+- The AI run request card masks secrets.
+- Limit: a shell the operator starts inside a session (`sudo -i`, `su`, `ssh` to another host) does not know the rule and may write those lines to its own history.
+### Scope guard
+- Every run path asks the gate (`Cores/Services/scope/gate.py`) before it starts: the value picker, `termDispatchRun`, typed lines in bound tabs, Action Chains, batches and Run against targets (again in Python through `gate.require`), diagram command nodes at run time, GUI tool launches, the Mini Window, the MCP run tools and schedules.
+- Evaluations and logs hold hosts, rule ids and a SHA-256 fingerprint of the commands and context, never command text. Known secret values are masked before hosts are extracted, so a secret that looks like a host name is never logged. Override reasons pass `scrub_known_secrets`.
+- Overrides are operator only: logged in `ScopeOverrides`, the audit log (`scope_override`) and the project events, and valid once for 120 seconds for one fingerprint. Under block enforcement there is no override.
+- AI: an out of scope or outside window run always asks, also in auto approval mode; under block it fails; the AI cannot send an override. `scope_get` and `scope_check` are read only and return no secrets. Schedules skip out of scope targets and never override.
+- Limits: full terminal mode tabs are not checked, and host names are matched offline (no DNS), so a name that resolves into scope but is not listed is out of scope.
+### MCP secret scrubbing
+- Every tool result passes the workspace scrubber (`mcp_local_service.workspace_secret_values`: Loot, secret typed element values of every profile and workspace, secret choices, escaped and cut forms, recycled profiles and the audit log), cached by the store signatures. Per project secret element values join it.
+- New tools follow it: `loot_reuse_matrix`, `graph_paths`, `tags_items`, `scope_check`, `schedules_list` and the project activity and element tools return labels, ids and masked values only. `project_element_set` refuses secret elements; `profile_import_undo` lists what it removes with secrets masked.
+- `app_search` searches only the kinds the AI may read and never returns a secret field or element.
+### Untrusted files: the new parsers
+- Nessus, OpenVAS, Burp, ZAP, nikto, sslscan and the nmap NSE scripts are XML read with defusedxml `iterparse` (DTDs, entities and external references refused) after a root element check, and elements are cleared as they stream. JSON and text formats have line and entry caps.
+- Texts that reach findings are cut at 4000 characters, stripped of markup and passed through `parsers/common.redact` (private key blocks, `Authorization`, `Cookie` and `Set-Cookie` headers, password, token and key pairs). Requests, responses, plugin output, ZAP evidence and attack strings are never read.
+- Parsers never execute, follow or fetch anything. Fixtures use documentation addresses and `example.com`; `tests/test_parsers_xml_safety.py` covers billion laughs and external entities.
+### Scheduled runs
+- Unattended runs need an operator approval tied to a fingerprint of the steps with placeholders, the profile ids and the element names; a change sets `needs_approval`. Approvals expire after 30 days, and destructive schedules or block enforcement need the schedule name typed.
+- No filled command is stored in a schedule or its log; values are resolved fresh at run time and checked with `gate.unattended`. Secrets never reach notifications. Runs only while LOYA is unlocked; the master switch is off by default. AI can only list schedules.
+### Team sync (L-02)
+- Keys: the team passphrase (12 characters or more) goes through Argon2id with the crypto_store parameters and bounds; the passphrase is never stored or logged, only the derived key, kept with the device's Ed25519 signing key in the Secrets table of the SQLCipher database. Sync refuses to start while encryption at rest is off or the app is locked.
+- Bundles: AES-256-GCM with a fresh 96 bit nonce and an HKDF purpose key; the header (format, version, space, epoch, device, sequence, time) is the AAD; every bundle is signed with Ed25519 over magic, header, nonce and ciphertext. Reading verifies the signature with the roster key of the device named by the file path, then the AEAD, and only then parses JSON. Header space, device and sequence must match the path. Caps: 50 MB per file, 200 MB unpacked, 20000 changes, 4 KB header, 1 MB roster, 64 devices.
+- Folder: space.json holds only format, space id, epoch, KDF parameters and an HMAC key check; the device list (labels, public keys, project id) is encrypted. Ids are checked against fixed patterns, so nothing can point outside the space folder; the folder cannot be inside Data/.
+- Trust: anyone with the passphrase is a member. Unknown and removed devices are ignored; a device id that shows up with another public key is marked removed. Removal is real only after a passphrase change (new epoch); older epoch keys are kept to read bundles written before the change.
+- Order and replay: per device sequence numbers; lower or equal numbers are ignored, a gap waits for the missing bundle, a bundle copied to another sequence is refused.
+- Data from peers is untrusted: notes and report HTML go through html_guard and the existing sanitizers, profiles through the profile import validator and the 8 MB cap, project fields, tasks, events, loot and element values through their normal limits. Secret values in conflict previews are masked. Loot and secret element values travel only after a typed opt in on both sides. No MCP tool, so AI cannot start sync.
+- Audit: sync_space_create (with the folder path), sync_join, sync_import (every bundle, also refused ones), sync_export, sync_git (every pull and push), sync_resolve, sync_revoke, sync_rotate, sync_leave, sync_settings. Details carry counts, labels and paths, never values.
+- Git mode: only on Sync now, list arguments, no shell, GIT_TERMINAL_PROMPT=0, batch mode ssh, output scrubbed of credentials in URLs, commits only the space folder by pathspec, keeps the operator's hooks.
+- Known limits: two devices resolving the same conflict with Keep mine at the same moment converge on the version of the lower device id; a bundle applies profiles before its database transaction, so a crash between them replays the bundle (applying is idempotent).
+### Diagnostics
+- The start record and exit traces use a fixed list of keys: no environment dump, no command lines, no terminal output. Copy diagnostics and `RunLOYA.py --diagnostics` replace the home folder with `~` and pass `scrub_known_secrets`; GTK messages are scrubbed the same way (they can hold URIs). Kernel logs are read only when readable without sudo, with a 2 second limit.
+### Other 3.0.0 changes with a security side
+- Tools: GUI tools start from argv lists, never a shell string; root only after an operator confirm (`pkexec` or `wsl.exe -u root`); integrations load only from modules shipped in the repository and are checked against the contract.
+- Profiles: editor drafts in the encrypted `ProfileDrafts` table instead of memory; CSV exports leave secrets out unless asked and write formula cells as text; secret typed elements stay withheld in report links until the operator allows them.
+- Big workspaces: profile shards inherit the protection of `Targets.json` (AppDocs rows in SQLCipher, or files beside it); the copy from before the split is in the encrypted database; no plaintext copy outside `Data/`.
+- Evidence: every capture has a SHA-256 and a verify check.
+### Not covered by this section
+- Credential tool parsers (secretsdump, NetExec, hashcat potfile, Responder, kerbrute) were not built, so their secret routing into Loot is not reviewed.
+- Linux runs of the new paths (scope on typed lines, sync between two machines, schedules over a night, diagnostics on Wayland) are tested by the owner.

@@ -13,6 +13,7 @@ This page is for anyone picking the project up later: where the code came from, 
 | LOYA NG 1.0.3 (2026-11-26) | The launcher rebuilds the virtual environment when the system Python changes or its Python no longer starts, ties the dependency cache to the Python version, and reports an app that dies right after starting with its real error | A Kali upgrade from Python 3.13 to 3.14 left the venv unable to import pywebview while the launcher still said "running" |
 | LOYA NG 2.0.0 | Terminal jobs survive a closed window or a crash through a detached job runner, scan import into Targets, a Loot store with hash identification, `[[` note links and notes tied to targets, CVSS 4.0, ATT&CK and EPSS on findings, report version compare, UI zoom, AI Futures dataset export, the Archive, no console windows on Windows and a full security audit (SA-85 to SA-313) | The v2.0.0 plan: 51 sessions in waves of parallel agents on git worktrees, merged and tested on `dev/v2.0.0` |
 | LOYA NG 2.0.1 | Quick Run merged into Commands, page bars, one rule for elements with Ignore and Element, a new command form, the heading fold fix, Focus mode, manual order of categories and notes, Delete Group with a typed confirmation, saves that cannot overwrite each other, secrets shown as dots, short terminal names and side choice, a terminal in the Mini Window, CVE News cards, AI index notes, category and element tools, CMD end marker, test isolation, new logo | The owner's list after using 2.0.0, and the findings of the reviews of that work |
+| LOYA NG 3.0.0 | Entry files renamed (`RunLOYA.py`, `LOYA_NG.py`), targets become profiles with Profiles, Elements and Data tabs, the value picker, 26 import formats, the Tools page, Projects, scope guard, tags across items, host graph, credential reuse matrix, scheduled runs, diagnostics, team sync, big workspaces, signed updates, an audit hash chain and atomic restore | The owner named the update 3.0.0. Built on `dev/v2.0.2` in parallel packages (Profiles, Tools, Projects, then wave A and wave B of the 3.0.0 review), with a Linux pass by the owner after each wave |
 ## Since the 1.0.0 public release
 - Settings > AI reorganized: Agents first, Connections on top, AI Assistant moved in.
 - Crash diagnostics: `Logs/crash.log` through faulthandler, uncaught errors to the Note log, app output to `Logs/app_output.log`.
@@ -28,6 +29,28 @@ This page is for anyone picking the project up later: where the code came from, 
 - Planning and report files were removed from the root and this `Docs/` folder was added.
 - Export and backup: "Export my work" (allowlist in `Cores/Services/work_export.py`, import in `work_import.py`) replaces the full Data/ export, and every full backup is a password-protected `.loyabak` (`Cores/backup_password.py` keeps a remembered password in the OS keyring only).
 - Launcher: a system Python upgrade (3.13 to 3.14 on Kali) no longer breaks an existing install. The venv is rebuilt when its Python changed or does not start, the dependency cache records the venv Python, `import webview` is checked, and an app that exits within 2.5 s of launch is reported with its output.
+## 3.0.0
+Built on `dev/v2.0.2` from `94cd4a2` (2.0.1), in parallel packages with fixed file ownership: Profiles, Tools and Projects first, then wave A (fixes and the parts of the app that did not know the new concepts) and wave B (new features) from the owner approved 3.0.0 review. A Linux pass followed each wave on a Kali VM with a copy of the owner's data.
+- **Entry files.** `RunNote.py` is now `RunLOYA.py` and `LOYA_Note.py` is now `LOYA_NG.py`. The updater of 2.0.0 and 2.0.1 requires the old names, so those installs update to 3.0.0 by hand once (git pull, or unpack the zip and delete the two old files). Old `RunNote_` launcher logs are still pruned.
+- **Profiles, Elements and Data.** The Targets page has three tabs. A target is a profile with 32 sections and 453 catalog fields, typed checks, the source of every value, records that link to each other and a ports table with stale marks. The old target profiles are called Workspaces in the UI. The first load in 3.0.0 upgrades each workspace after a copy of the old `Targets.json` and `target_values.json` goes into `TargetsV1Backup` (schema step 32); every command fills as before. Restore targets from before 3.0.0 shows a preview and restores one profile or all. Editor drafts are kept encrypted (`ProfileDrafts`, step 37), and each import has a detail card and Undo.
+- **Elements and the value picker.** 38 built-in elements read profile fields or Loot. When an element has several values a card asks before a command, chain, diagram, Mini Window or AI run. Each runs once per value, the last used value is preselected, a value with shell characters must be confirmed, and Copy with values copies the filled text. Every run records its profile and values (step 33).
+- **Importers and parsers.** nmap XML (OS, MAC, every host name, CPE, `ssl-cert`, `smb-os-discovery`, and now `vulners` and `ssl-enum-ciphers`), masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe, CSV records with a column mapping, and the new scanner parsers in `Cores/Services/parsers/`: Nessus, OpenVAS or Greenbone, Burp Suite, OWASP ZAP, nikto, testssl.sh, sslscan, gobuster and feroxbuster. XML goes through defusedxml with DTDs refused; request and response bodies, credentials and attack strings are never imported. See [IMPORT-FORMATS.md](IMPORT-FORMATS.md).
+- **Tools.** A page for 40 built-in Kali tools and the user's own, with detection, hot keys, `@alias` in the terminal and in Action Chain steps, a Tools tab in the Mini Window, a WSL distro per tool, root GUI launch after a confirm, and the integration contract (`Cores/Services/tools/integrations/CONTRACT.md`, first module `nmap.py`) that turns tool output into a profile import.
+- **Projects.** One page per client engagement: links to profiles, reports, notes, chains, sessions and evidence, an overview, tasks and a timeline (step 34). Terminal tabs bind to a project. Wave B added checklist templates with phases, a timer and time entries, an activity log, per project element values, Move to workspace, a finalize card for done projects, and extension points (`UI/js/components/extension-points.js`) through which other packages add tabs to the project page. An archived project is read only.
+- **Dashboard and notifications.** Active Projects and Tools cards, project date and task reminders, a notification when a long job ends (`AlertMarks`, step 35), profiles and projects in Recently run.
+- **Search.** Global search covers notes, commands, profiles, profile records, projects, reports, findings, chains, tools and Loot names (never secrets) from a cached index. MCP `app_search` follows the read permissions and `app_context` knows the open project, profile and bound tab.
+- **Security work.** The audit log is a hash chain (`AuditEventChain`, step 36) with Verify audit log in Settings. Backup restore is atomic with a journal and keeps the live security settings, and Verify a Backup checks a `.loyabak` without writing. Update packages need an Ed25519 signature (`tools/sign_release.py`). Commands with secrets stay out of shell history and process arguments, every workspace secret is scrubbed from MCP output, and the AI run card masks secrets.
+- **Reporting.** Evidence gets a SHA-256 hash and a verify check, evidence and findings link both ways, a finding can start from evidence, and Start retest copies the open findings into a Retest Report with original and retest status. Reports can be created for a project with Fill from profile and `{{project.*}}` and `{{profile.*}}` placeholders, plus `{{project.testing_window}}` and `{{project.hours}}`.
+- **Tags.** One tag store (`Tags`, `TagLinks`) for notes, commands, findings, profiles, projects, reports, chains and Loot, with filters, chips, a Tagged view, `#tag` in the palette and rename, merge and delete across every kind. Colours moved from `tag_colors.json` into the store.
+- **Host graph.** A local SVG graph of hosts, services, credentials, findings, segments and domains with shortest attack paths, in the Data tab and on the project page. No online library.
+- **Credential reuse matrix.** `LootChecks` records where a credential was tried and what happened. The Reuse view of the Data tab shows credentials against hosts and services, and Add to report writes a table without any secret.
+- **Scope guard.** Rules and test windows per project, plus the scope section of the linked profiles. Every run path (picker, terminal, typed lines in bound tabs, chains, batches, diagrams, Tools, the Mini Window, MCP and schedules) is checked before it starts. Warn asks for an override that is logged; block refuses. The AI can never override.
+- **Scheduled runs.** Action Chains, diagrams and rescans on a schedule with an approval tied to a fingerprint of the steps. Off until switched on, runs only while LOYA is open and unlocked, never overrides scope.
+- **Diagnostics.** A start record, a session marker with a heartbeat, GTK message capture, web process exits, signal logging and kernel OOM hints explain the silent Linux exits; `RunLOYA.py --diagnostics` prints the report and a Settings card shows it.
+- **Team sync.** One project shared through encrypted bundles in a folder or a git working copy the operator owns: Argon2id, AES-256-GCM, Ed25519 per device, sequence numbers against replay, three way conflicts. No server.
+- **Big workspaces.** Above 200 profiles or 2 MB a workspace is stored as one document per profile behind a manifest, after a parity check and a backup in `ProfileStoreBackups`. Readers still see one list. `tools/bench_profiles.py` measures both shapes.
+- **Schema.** Steps 35 to 37 are wave A. The wave B tables come after them in this order: scope, tags, LootChecks, the three Projects steps, ProfileStoreBackups, the schedule tables and the sync tables. See `Cores/common_db.py` for the final numbers.
+- **Not in 3.0.0.** Credential tool parsers (secretsdump, NetExec, hashcat potfile, Responder, kerbrute) and their Loot routing were not built. AI and MCP still cannot list or start tools.
 ## 2.0.1
 Built in parallel worktrees from `47c1eb4`, one agent per area.
 - **Commands.** Quick Run had no items of its own, only stars, so the two pages became one list with a Fill for live target toggle. The right side panel became a centred card and the Tags column went away. A slow or failed bridge call cannot lose a star, the filter, the page size or a run setting: each is changed on the server and sent in order.
@@ -96,7 +119,6 @@ Built in parallel worktrees from `47c1eb4`, one agent per area.
 - **AI tooling never gets literal target values in saved commands.** Values that change per target are elements, so one command works on every target.
 ## Ideas that were planned but not built
 ### Decisions waiting for the owner
-- Ed25519 signed releases (closes SA-16).
 - A passphrase instead of a 6 digit PIN.
 - Saving a note under an existing name overwrites it silently.
 - Bring back single note export.
@@ -107,11 +129,12 @@ Built in parallel worktrees from `47c1eb4`, one agent per area.
 - "Add hosts to Targets" from an nmap table in a note.
 ### Reporting and workflow
 - Clickable links in Linux PDFs.
-- Engagement workspaces, a scope guard in the terminal, an operator activity log.
 - A migration wizard from the original LOYA Note.
+- Parsers for credential tools (secretsdump, NetExec, hashcat potfile, Responder, kerbrute) that route into Loot and the reuse matrix.
+- An MCP tool that lists Tools, once the owner designs an approval flow for them.
 ### Engineering
 - A release check in CI, a headless Xvfb smoke test of the window.
-- A hash chain for the audit log, target credentials in their own table, a PIN prompt on the remaining plaintext exports, a Windows sandbox for chain scripts.
+- Target credentials in their own table, a PIN prompt on the remaining plaintext exports, a Windows sandbox for chain scripts.
 - SQLite FTS5 search for notes.
 ## Known gaps
 - HiDPI and multi monitor setups were never tested on real hardware.
@@ -119,9 +142,8 @@ Built in parallel worktrees from `47c1eb4`, one agent per area.
 - No real AI provider call is covered by tests; they use a fake provider.
 - The floating terminal window (S16b) is not done, and the AI terminal tools over MCP (S24) are off by default.
 - Open terminal issue: Ctrl+C with a nested identical prompt ends the outer job.
-- A replace restore brings back `settings.json` including its security block, and restore is not atomic.
-- Releases are not signed.
 - Some tests still assert elapsed time.
-- In full terminal mode, with ConPTY and on Linux, the shells LOYA starts write the commands they run, filled values included, to the history file of the shell (PSReadLine, bash, zsh).
+- Shell history: a command with a secret is sent with a leading space, and the shells LOYA starts ignore such lines (bash through `HISTCONTROL=ignorespace`, zsh with `histignorespace`, PowerShell with a history handler). A shell started inside a session, for example `sudo -i`, `su` or `ssh`, does not know that rule and still writes those lines to its history.
+- Linux rows of the 3.0.0 checklists (Wayland, HiDPI, two monitors, real tool output for every parser, team sync between two machines, scheduled runs over a night) are checked by the owner, not by the agents.
 - Commands saved before 2.0.1 that really contain `{!name}` are sent without the `!` until they are written again in the form.
 - Secret values are still readable in the question before a run, the terminal, job output and the output viewer of a diagram.

@@ -35,10 +35,12 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | Area | What you get |
 |---|---|
 | [Notes](#notes) | Rich-text editor with Markdown-as-you-type, command blocks, findings, callouts, drawings, IOC and encoding tools |
-| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 13 recon tools, and profile export and import; one live profile drives the whole app |
+| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 26 scanner, web, TLS and recon formats, a host graph, a credential reuse matrix, and profile export and import; one live profile drives the whole app |
 | [Commands and Terminal](#commands-and-terminal) | Command library filled in for the live target, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
-| [Tools](#tools) | Your Kali tools in one place: 40 built in, detection of what is installed, your own tools, hot keys and `@alias` in the terminal |
-| [Projects](#projects) | One page per client engagement: its target profiles, reports, notes, chains, terminal sessions and evidence linked in one place, with runs, findings, tasks and a timeline, and terminal tabs bound to a project |
+| [Tools](#tools) | Your Kali tools in one place: 40 built in, detection of what is installed, your own tools, hot keys, `@alias` in the terminal and chains, and tool output into a profile |
+| [Projects](#projects) | One page per client engagement: its target profiles, reports, notes, chains, terminal sessions and evidence linked in one place, with checklists, time, activity, per project values, a scope guard, schedules and team sync |
+| [Scope guard](#scope-guard) | Every run checked against the project's scope and test windows before it starts |
+| [Tags](#tags) | One set of tags for notes, commands, findings, profiles, projects, reports, chains and Loot |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
 | [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
 | [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
@@ -75,17 +77,28 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </table>
 
 ### New in 3.0.0
-- **Profiles**: the Targets page has the tabs Profiles, Elements and Data. A target is now a profile with company, locations, employees, network, hosts, ports, domains, certificates, applications, cloud, vendors, research, scope, findings and more (32 sections, 449 fields, with help and an example where the format is not obvious), checked field by field and with the source of every value. Records link to each other, and an open record lists what points at it (**Linked from**).
+- **Renamed entry files**: start LOYA with `RunLOYA.py` (it was `RunNote.py`). Updating from 2.0.0 or 2.0.1 needs one manual step; see [Install and run](#install-and-run).
+- **Profiles**: the Targets page has the tabs Profiles, Elements and Data. A target is now a profile with company, locations, employees, network, hosts, ports, domains, certificates, applications, cloud, vendors, research, scope, findings and more (32 sections, 453 fields, with help and an example where the format is not obvious), checked field by field and with the source of every value. Records link to each other, and an open record lists what points at it (**Linked from**).
 - **Built-in elements**: `{IPv4}`, `{Port}`, `{Ports}`, `{Wordlist}`, `{Domain_FQDN}`, `{NT_Hash}` and 32 more read their values from profile fields or Loot. The Elements tab (the former Set Elements) sets single or multiple values, choices and the fields each element reads. 112 known ports to pick from.
 - **Value picker**: when an element has several values, a card asks which one before a command, a chain, a diagram or an AI run. **Each** runs it once per value, also for a single element. The value you used last is preselected, a value with shell characters must be checked before it runs, and **Copy with values** copies the filled command.
 - **Run against targets** asks per profile, and every run (Commands, Dashboard, Mini Window, terminal chain jobs) records the profile and the values it used.
-- **Imports**: nmap XML keeps OS, MAC, every host name, versions, CPE, certificates and the SMB domain; httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh and holehe import into one profile; any CSV maps to records of any section; ports missing from a rescan are marked stale. See [Docs/IMPORT-FORMATS.md](Docs/IMPORT-FORMATS.md).
-- **Tools**: a new page for your Kali tools with detection, hot keys and `@alias` in the terminal. See [Tools](#tools).
-- **Projects**: a new page for each client engagement. A project links target profiles, reports, notes, chains, saved terminal sessions and evidence, shows runs, findings, tasks and a timeline, and a terminal tab bound to it fills commands from the project's target. See [Projects](#projects).
+- **Imports**: nmap XML keeps OS, MAC, every host name, versions, CPE, certificates and the SMB domain, and turns `vulners` and `ssl-enum-ciphers` results into findings. New: Nessus, OpenVAS or Greenbone, Burp Suite, OWASP ZAP, nikto, testssl.sh, sslscan, gobuster, feroxbuster, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh and holehe. Any CSV maps to records of any section, ports missing from a rescan are marked stale, and each import has a detail card with **Undo**. See [Docs/IMPORT-FORMATS.md](Docs/IMPORT-FORMATS.md).
+- **Tools**: a new page for your Kali tools with detection, hot keys, `@alias` in the terminal and in Action Chain steps, a Tools tab in the Mini Window, and tool output into a profile. See [Tools](#tools).
+- **Projects**: a new page for each client engagement. A project links target profiles, reports, notes, chains, saved terminal sessions and evidence, shows runs, findings, tasks and a timeline, and a terminal tab bound to it fills commands from the project's target. Checklist templates, a timer, an activity log, per project element values and **Move to workspace** come with it. See [Projects](#projects).
+- **Scope guard**: every run is checked against the scope and test windows of its project or profile before it starts. See [Scope guard](#scope-guard).
+- **Tags** across notes, commands, findings, profiles, projects, reports, chains and Loot. See [Tags](#tags).
+- **Host graph** and **credential reuse matrix** in the Data tab. See [Host graph](#host-graph) and [Credential reuse matrix](#credential-reuse-matrix).
+- **Scheduled runs** of chains, diagrams and rescans. See [Scheduled runs](#scheduled-runs).
+- **Team sync** of one project through an encrypted folder or a git working copy you own. See [Team sync](#team-sync).
+- **Reporting**: reports for a project, evidence hashes, findings linked to evidence both ways, and **Start retest**. See [Reporting](#reporting).
+- **Dashboard and notifications**: Active Projects and Tools cards, project reminders, and a notification when a long job ends. See [Search and notifications](#search-and-notifications).
 - **Profile export and import**, list and CSV import, and scan import into one profile. A CSV export leaves secrets out unless you ask, Replace keeps the secrets the file left out, and the Recycle Bin restores a profile under a new name when the old one is taken.
-- **AI and MCP**: 15 profile tools, 18 project tools under the new AI Roles entity **Projects** (delete is Deny by default), `values=` for AI runs, and every secret the workspace holds is scrubbed from MCP output.
+- **AI and MCP**: profile, project, scope, tag, graph, Loot reuse and schedule tools, the new AI Roles entity **Projects** (delete is Deny by default), `values=` for AI runs, and every secret the workspace holds is scrubbed from MCP output.
 - **Hermes Agent**: Nous Research's Hermes Agent gets its own card under Connections, next to Claude Code and Codex: install, model setup (`hermes setup`), Connect, Test and Disconnect, and an entry in the AI panel that opens it in a terminal. Hermes models also work in the in-app chat through Ollama or LM Studio.
-- **Search and Dashboard** read every profile value (never secrets), and the report asset picker offers the values of a profile.
+- **Search** covers projects, reports, findings, profile records, chains, tools and Loot names (never secrets), and the report asset picker offers the values of a profile.
+- **Security**: signed updates, an audit log hash chain, atomic restore with Verify a Backup, and commands with secrets kept out of shell history and process arguments. See [Security and encryption at rest](#security-and-encryption-at-rest).
+- **Diagnostics** for unexplained exits, and `RunLOYA.py --diagnostics`. See [Diagnostics](#diagnostics).
+- **Big workspaces**: a workspace with more than 200 profiles is stored one profile per document, so a save writes only what changed.
 - **Workspaces**: the old target profiles are now called Workspaces. Old targets are upgraded on the first load after a backup; see [Upgrading to 3.0.0](#install-and-run).
 
 ### New in 2.0.1
@@ -184,7 +197,7 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 <summary><b>Profiles: what a profile holds</b></summary>
 
 - Five kinds: **Organization**, **Host** (the default), **Web application**, **Network** and **Custom**. The kind decides which sections the form shows first; **Show all sections** shows the others. Changing the kind never deletes data.
-- 32 sections and 449 fields in six groups, all from one field catalog (`Cores/Services/profiles/profile_catalog.json`). Fields whose format is not obvious show help and an example:
+- 32 sections and 453 fields in six groups, all from one field catalog (`Cores/Services/profiles/profile_catalog.json`). Fields whose format is not obvious show help and an example:
   - **Overview**
   - **Organization**: Company, Online presence, Social accounts, Locations, Departments, Employees, Vendors and partners
   - **Network and infrastructure**: Network, Ports and services, Segments, Hosts, Domains, Certificates, Wireless, Industrial systems
@@ -233,6 +246,7 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 - Action Chains list every element of every step in one card, with at most one **Each** element (the loop, up to 500 steps). Chain diagrams take **Join** only; use a Loop node to run per value. Run History keeps the profile and the chosen values, secrets masked.
 - An AI run never guesses: when an element has several values, the AI must name one (`values=`) or the call fails with the list of candidates. A value that is not on the profile makes the approval ask.
 - Every run records its profile and the values it used, secrets masked: Commands, the Dashboard, the Mini Window, terminal chain jobs and Run History.
+- In a run with a project (a bound tab, a project chain, a schedule or an AI run with a project) a value set on the project's **Elements** tab is offered first as **Project value (name)**, still changeable.
 
 </details>
 
@@ -240,13 +254,19 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 <summary><b>Importing and exporting profiles</b></summary>
 
 - The **Import** menu of the Profiles tab: **Scan output**, **List or CSV** (IPv4 and IPv6 addresses, CIDR ranges, host names, subdomains, domains, URLs, email addresses, an employees CSV, or **Records** from any CSV with a column mapping) and **Profiles file**.
-- Scan output formats, detected automatically or picked by hand:
-  - nmap normal, XML and grepable. XML also gives OS, MAC and vendor, every host name, product and version, CPE, certificates from `ssl-cert` and the domain from `smb-os-discovery`.
+- Scan output formats, detected automatically or picked by hand (the Format list groups them Recon, Vulnerability scanners, Web and TLS):
+  - nmap normal, XML and grepable. XML also gives OS, MAC and vendor, every host name, product and version, CPE, certificates from `ssl-cert`, the domain from `smb-os-discovery`, CVE findings from `vulners` and weak protocol and cipher findings from `ssl-enum-ciphers`.
   - masscan list, JSON and XML; nuclei JSONL; ffuf JSON.
+  - Vulnerability scanners: Nessus `.nessus` (v2) and OpenVAS or Greenbone XML reports. Hosts, open ports and findings with severity, CVE ids and the fix.
+  - Web: Burp Suite issues XML, OWASP ZAP (XML or JSON), nikto (XML or JSON), gobuster (dir or dns text) and feroxbuster (text or JSON). Issues become findings, paths become application URLs.
+  - TLS: testssl.sh JSON and sslscan XML. Old protocols, weak ciphers and certificate problems become findings, and certificates are marked Good, Weak, Expired or Self-signed.
   - httpx JSONL (hosts, web ports and applications with title, server and tech), subfinder, amass and assetfinder (subdomains and domain records), dnsx and naabu JSONL.
   - theHarvester JSON (work emails become employees, personal mailboxes are left out), crt.sh JSON (certificates and subdomains) and holehe CSV (social accounts of one email). These three go into one profile only.
+  - Request and response bodies, credentials, cookies and attack strings in scanner output are never imported.
 - Scan output goes **into this profile** (from a profile's menu: hosts become host records with their ports, nuclei results become findings, ffuf and httpx URLs go to applications) or makes **one profile per host** (from the toolbar, the 2.0.1 behaviour). Ports that a rescan of their host no longer reports are marked stale. Field by field: [Docs/IMPORT-FORMATS.md](Docs/IMPORT-FORMATS.md).
 - **Export** writes the chosen profiles as a versioned JSON file (`loya-profiles`), optionally with the settings of the elements they use. Loot, live status and archive state stay on this install, and secret element values only go in when you tick it. With encryption at rest on, exporting asks for your PIN. A CSV summary is also available.
+- Each applied scan, list or CSV import is in the profile's import log. Open one to see what it added and still holds, and **Undo this import** takes it out again.
+- A finished terminal job of nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu or theHarvester offers **Import output to profile** on its block.
 - Import shows a preview. For each profile that already exists choose **Merge** (default, adds what is missing and keeps your pins), **Replace** (the old one goes to the Recycle Bin, and secret values the file left out are kept), **Skip** or **Copy**. Old target exports and CSV files still import. When any step fails, the whole import is rolled back.
 - A CSV export leaves secret element columns out unless you ask for them, and writes cells that start like a formula as text.
 - Settings > Import & Export has the same export and import under **Profiles**.
@@ -333,7 +353,10 @@ The **Tools** page (bottom nav, after Targets) keeps your Kali tools in one plac
 - **Add tool**, edit, duplicate, favourite, hide a built-in (bring it back with **Show hidden built-in tools**) or delete your own (Recycle Bin). **Reset to default** undoes your changes to a built-in and keeps its favourite and hot key. Search covers name, alias, binary, description and category; filters for kind, installed and favourites.
 - **Arguments** are a template with elements, for example `-sV -Pn {IPv4}` for Nmap or `dir -u {URL} -w {Wordlist}` for Gobuster. They are filled from the live profile through the value picker, like any command.
 - **CLI tools** open in a new terminal tab in the right shell and run through the usual run confirmation (Settings: **Ask before running** Always, Only risky commands or never). Interactive ones (msfconsole, Recon-ng, airodump-ng, bettercap) open in full terminal mode. A tool that needs root gets `sudo` in front of its line, and you type the password in the terminal.
-- **GUI tools** (Burp Suite, ZAP, Wireshark, Ghidra, Maltego, CherryTree) start as their own window from an argument list, never through a shell string. They keep running when LOYA closes. LOYA never starts a GUI tool as root: it offers to type `sudo <tool>` into a Kali terminal for you instead.
+- **GUI tools** (Burp Suite, ZAP, Wireshark, Ghidra, Maltego, CherryTree) start as their own window from an argument list, never through a shell string. They keep running when LOYA closes. A GUI tool that needs root starts as root only after you confirm (through `pkexec` on Linux, `wsl.exe -u root` on Windows); without that LOYA offers to type `sudo <tool>` into a Kali terminal for you.
+- **WSL distro** (Windows): a Kali tool runs in `kali-linux` unless you pick another installed distro in the tool.
+- **Tool output into a profile**: a tool with an integration (nmap today) has **Import output into a profile** on its card. Paste the output or pick the file, choose the profile, and the usual import preview shows what lands where. Integrations ship with LOYA only; nothing is loaded from your data folder or the network. The contract for new ones is [`Cores/Services/tools/integrations/CONTRACT.md`](Cores/Services/tools/integrations/CONTRACT.md).
+- **Mini Window**: a Tools tab with your favourites and search, and `@alias` in its terminal.
 - The library (your tools, changes to built-ins, hot keys and the last detection) is `Data/tools.json`, encrypted at rest with the other stores. **Export tools...** and **Import tools...** move it between machines as a `.loyatools` file. Export my work leaves it out because it holds paths of this machine.
 - AI and MCP cannot list or start tools.
 
@@ -344,7 +367,7 @@ The **Tools** page (bottom nav, after Targets) keeps your Kali tools in one plac
 - **On a card**: Enter launches, F2 edits, Space toggles the favourite, a double click edits.
 - **Command palette**: "Go to Tools", "Tools: Detect installed tools", "Tools: Add a tool", and "Launch <name>" for every tool.
 - **`@alias` in the terminal**: type `@nmap` and press Enter to run Nmap with its stored arguments, or `@nmap -sV -p- {IPv4}` to replace them for this run. `@` alone, or `@` and the first letters, lists the tools (favourites first); Tab or Right takes one and selects its placeholders. A CLI tool runs in the current tab when the shell fits (any Bash or Zsh tab on Linux, the Kali tab on Windows) and nothing else runs there, else in a new tab. A GUI tool starts its window and prints a line in the tab. The typed `@...` line goes into the history, so Up brings it back.
-- `@` only expands when you type the line and press Enter yourself. Text pasted and run, AI, MCP, chains and Commands never expand it. Lines that are shell syntax stay untouched: PowerShell `@(...)`, `@{...}`, `@'...'@`, CMD `@echo off`. Start a line with `@@` to send a literal `@` (`@@name` is sent as `@name`), for example for PowerShell splatting when a tool alias has the same name.
+- `@` expands when you type the line and press Enter yourself, and in the steps of an Action Chain you wrote (a step `@nmap -sV {IPv4}` runs Nmap with those arguments). Text pasted and run, steps an AI wrote, AI, MCP and Commands never expand it. Lines that are shell syntax stay untouched: PowerShell `@(...)`, `@{...}`, `@'...'@`, CMD `@echo off`. Start a line with `@@` to send a literal `@` (`@@name` is sent as `@name`), for example for PowerShell splatting when a tool alias has the same name.
 - Aliases are lowercase letters, digits, `.`, `_` and `-`, up to 32 characters, unique, and not one of `echo`, `rem`, `set`, `call`, `if`, `for`, `goto`, `cls`, `exit`, `cd`, `start`, `help`, `loya`, `tools`, `all`.
 
 </details>
@@ -365,9 +388,91 @@ The **Projects** page (bottom nav, right after the Terminal button) gathers one 
 - A project has a name, client, code (a PO or SOW reference), status (Planned, Active, On hold, Done), colour, start and end date, a **scope reminder**, description, contacts, tasks and a timeline. It lives in the workspace that was active when you made it; projects of other workspaces are listed in a folded group.
 - **Overview** shows the targets with their engagement status, the default report with its findings by severity, recent runs, open tasks, notes (linked directly or through a target), open bound terminal tabs, and Loot and evidence counts. **Items** lists every link (a deleted or archived item stays greyed with Not found or Archived), **Timeline** merges milestones, status changes, runs and evidence, and **Details** edits the fields.
 - **Terminal binding**: bind a tab from its menu (**Bind to project...**) or open one from the project page. In a bound tab `{Element}` values fill from the project's target instead of the live one, the scope reminder shows before a run, runs and recordings carry the project, and **Save for report** goes to the project's report. Unbound tabs work as before.
-- **Reports**: the New report dialog picks a project and its targets, **Fill from profile** copies client, dates and scope from the profile, `{{project.name}}` and `{{profile.company.legal_name}}` style placeholders fill at export, and a project report lists the project's runs and evidence.
-- **Export and import** a project as a `.loyaproject` file, links only or with its reports, profiles (no secrets) and notes. Projects are stored in the encrypted database, in the Archive and the Recycle Bin like other items.
-- AI and MCP can read and edit projects (Settings > AI > Roles > Projects); deleting is off by default. Binding terminal tabs and project export and import stay with you.
+- **Reports**: the New report dialog picks a project and its targets, **Fill from profile** copies client, dates and scope from the profile, `{{project.name}}`, `{{project.testing_window}}` (first and last activity), `{{project.hours}}` and `{{profile.company.legal_name}}` style placeholders fill at export, and a project report lists the project's runs and evidence.
+- **Export and import** a project as a `.loyaproject` file, links only or with its reports, profiles (no secrets) and notes. Projects are stored in the encrypted database, in the Archive and the Recycle Bin like other items. An archived project is read only.
+- AI and MCP can read and edit projects (Settings > AI > Roles > Projects); deleting is off by default. Binding terminal tabs, moving a project and project export and import stay with you.
+- Notes and the Profiles list show small project chips; a click opens the project.
+
+<details>
+<summary><b>Checklists, time, activity, per project values and moving a project</b></summary>
+
+- **Checklists**: built-in templates for External network, Internal network, Web application, Active Directory, Wireless and Retest work, 25 to 32 tasks each in phases (Pre engagement, Recon, Scanning, Exploitation, Post exploitation, Reporting, Clean up), with methodology references (PTES, NIST SP 800-115, OWASP WSTG, OSSTMM, MITRE ATT&CK) and due dates counted from the project start or end. Apply one from the Tasks area: a preview lets you untick tasks, and tasks already added from the same template are skipped. A project made with a report template gets the matching checklist offered. **Save these tasks as a template** makes your own. Tasks are grouped by phase with progress per phase.
+- **Time**: a timer in the project header (starting one stops any other), manual entries, and **Suggest from activity**, which groups the runs and events of each day into sessions (gaps under 30 minutes) for you to confirm. Totals per day and week, CSV export. Entries carry an operator name (Operator by default).
+- **Activity**: one time ordered log of the project's events, terminal jobs, command runs, chain runs, evidence, scope overrides, time entries, scheduled runs and sync imports, with filters by day and kind, and CSV or Markdown export. Commands show as stored, with `{Element}` placeholders, never with filled secrets.
+- **Elements**: a value per element for this project, for example a `{User_Agent}` per client. In a run with the project it is the preselected candidate. Secret elements are masked with a reveal per row. AI can set values, but never for a secret element.
+- **Move to workspace...** (project menu): a preview lists what does not come along (target links, the default target, saved session bindings, notes linked only through those targets, Loot that stays with its profiles, schedules that pause). **Copy the linked profiles into the new workspace** keeps the links. When anything is dropped you type the project name to confirm. Scope, tasks, time, element values and tags move with the project.
+- **Done**: setting a project to Done offers to mark its reports Final, stop the timer and pause its schedules. Nothing is locked.
+- Other tabs of a project: **Scope**, **Graph**, **Schedules** and **Team sync** (see the sections below).
+
+</details>
+
+### Scope guard
+
+Every run is checked against the scope of its project before it starts, or against the **Scope and authorization** section of its profile when there is no project. A project's scope is its own rules and test windows, plus the scope section of every linked profile, plus the project start and end dates.
+- **Projects > Scope**: include and exclude rules (IP, CIDR, range, domain, URL, host), test windows (days, start and end time, time zone, valid from and to), enforcement **Off**, **Warn** (the default) or **Block**, and a **Test a command** box. Settings > Extensions > **Scope checks** sets the default enforcement and whether typed lines are checked in every tab.
+- Hosts are read from the filled command: IPv4 and IPv6, CIDRs, ranges such as `10.0.0.1-50`, host names, URLs and `host:port`. File paths, wordlists, output files and your secret values are skipped. Exclusions win; a CIDR in a command must lie fully inside an included range. No DNS lookup is ever made.
+- Checked: Commands, the value picker, typed lines in a tab bound to a project (and in every tab when you turn it on), Action Chains, Run against targets, batches, diagrams (each command node again at run time), Tools, the Mini Window, AI runs and scheduled runs. Full terminal mode tabs are not checked.
+- **Warn**: the confirm lists the hosts out of scope or the closed window, and **Run anyway** takes an optional reason. Every override is logged in the project activity and the audit log, with hosts and a fingerprint, never the command text. **Block**: the run is refused and the dialog offers **Open scope**.
+- The AI can never override. An AI run with an out of scope host always asks, also in auto approval mode, and a blocked one fails. Scheduled runs skip out of scope targets.
+- No rules and no windows means no check.
+
+### Tags
+
+One set of tags for notes, commands, findings, profiles, projects, reports, chains and Loot.
+- Chips and a tag filter in the Notes list, Commands, the Profiles list, Projects, Reporting, Chains and Loot. A click on a chip opens **Tagged: name** with every item of every kind, grouped by kind. `#tag` in the command palette does the same.
+- Settings > Tags renames, merges and deletes a tag across every kind in one step, with a preview of the counts per kind, and sets its colour and description.
+- Tags are labels, never secrets. Loot tags show without revealing the Loot.
+
+### Host graph
+
+**Graph** in the Data tab (the workspace) and on the project page (the project's profiles). Hosts, their services, credentials (user and kind, never the secret), findings, segments and domains as a graph drawn locally in SVG.
+- Edges: host has service, finding affects host, credential found on host, credential works on host (from the reuse matrix), host in segment, host in domain. Hosts from host records and port addresses are merged by IP and name.
+- **Attack paths**: pick a start (a credential, a host or "anything we own", the hosts with an admin check or a Compromised status) and an end, and the shortest paths are listed as steps.
+- Pan, zoom, drag, pin, focus a node, filter by kind and severity, search, and the arrow keys move between neighbours. Above 600 nodes hosts cluster by /24; the cap is 2000 nodes.
+- Export as SVG or PNG, or **Add to report** as a figure. Pinned positions last while LOYA runs.
+
+### Credential reuse matrix
+
+**Reuse** in the Data tab: rows are credentials (user, kind, hash type, masked secret), columns are hosts grouped by profile (optionally per service), and each cell shows the latest result you recorded: Works, Works as admin, Failed, Locked out, Expired, Disabled, Error or Unknown.
+- Add or edit a check from a cell, or **Mark tested** for a selection. A credential's detail lists its checks.
+- Filters: project, profile, service, only successes, only credentials that work on 2 or more hosts. Large matrices load 60 rows at a time with a sticky header and keyboard moves between cells.
+- **Add to report** writes a table of user, hosts where it worked, service and admin flag. No secret ever goes into the matrix, the report or MCP output.
+- Deleting a Loot item sends its checks to the Recycle Bin with it.
+
+### Scheduled runs
+
+Run an Action Chain, a diagram or a rescan (a saved command that writes a scan file, for example nmap with `-oX {Output_File}`) for one or more profiles, optionally in a project.
+- **Chains > Schedules**, **Schedule...** on a chain row, or the project's **Schedules** tab. Once, every N hours (at least 15 minutes), daily, or weekly on chosen days.
+- Saving shows what the schedule will run and its risks (destructive commands, unsafe values, out of scope hosts, secrets used, noise) and stores your approval. A chain changed later needs a new approval; approvals expire after 30 days. A risky schedule needs its name typed.
+- Runs only while LOYA is open and unlocked, one run per schedule and at most 2 at once. Test windows are respected, out of scope targets are skipped, never overridden. A run missed while LOYA was closed is logged, and runs once at the next start when **Catch up** is on and it is less than 2 hours late.
+- A rescan imports its scan file into the profile and reports new, closed and changed ports.
+- Settings > Extensions > **Scheduled runs** is the master switch (off by default), with Catch up and the number of runs at once. Scheduled runs show in the Jobs drawer and the audit log like any run. AI can list schedules, never create, approve or start one.
+
+### Team sync
+
+Share one project with your team, local first and opt in. LOYA NG runs no service and contacts no server: each install writes encrypted bundles into a folder you choose (a network share, a Syncthing or Nextcloud folder, a USB stick) or into a git working copy you own, where **Sync now** runs your own git (pull --ff-only, commit, push) and never stores git credentials.
+- Needs encryption at rest. Start from a project's **Team sync** tab; the others join from Settings > Import & Export > **Team sync**, with the team passphrase (12 characters or more) you share out of band.
+- Shared: project fields, tasks, timeline, links, linked profiles, notes and reports, scope, tags, time entries and non secret element values. Loot and secret element values only when both sides opt in (type SHARE SECRETS). Never: Secrets, audit, settings, AI keys, schedules, evidence images, terminal sessions.
+- Conflicts: when both sides changed the same item, the Conflicts list offers Keep mine, Take theirs, Merge (profiles section by section, other items field by field) and, for notes, Keep both.
+- Devices can be removed; change the passphrase afterwards so a removed device cannot read new bundles. Leaving keeps the project.
+- Turning Loot or secret values on later applies to new changes; to get older ones, leave and join again with the opt in.
+- How the bundles are protected: [Docs/SECURITY-AUDIT.md](Docs/SECURITY-AUDIT.md#23-300-security-review-2026-12-03).
+
+### Search and notifications
+
+- **Search** (the search box in the title bar) finds notes, commands, profiles and their records, projects, reports, findings, chains, tools and Loot names, never a secret, from an index that is rebuilt when a store changes.
+- **Reminders**: project start and end dates and task due dates remind in the app and as an OS notification, once per date.
+- **Long jobs**: Settings > Backup > **Job Notifications** tells you when a terminal job or chain that ran longer than a threshold (120 seconds by default) ends, fails or is stopped. The OS notification only shows while LOYA is not focused. Secrets never reach a notification.
+- Scheduled runs and their rescans notify the same way.
+
+### Diagnostics
+
+For exits without an error message, mostly on Linux.
+- Each start writes one line with the app, Python, OS, pywebview, GTK and WebKitGTK (or WebView2) versions, the session type, desktop, monitors and scale, and memory, to `Logs/app_output.log`. Only these fields: no environment dump, no command lines, no terminal output.
+- A marker in `Logs/exit_trace.json` is updated every 60 seconds. When LOYA ended without a clean exit, the next start writes an entry to `Logs/exit_trace.log` with the last heartbeat, the tail of `crash.log`, the last GTK messages and, when readable without sudo, kernel out of memory lines.
+- GTK and WebKit warnings go to `Logs/gtk_messages.log` (at most 200 lines per run). A crash of the page process is logged with its reason.
+- Settings > Update > **Diagnostics** shows the last start record and the last unexplained exit, with **Copy diagnostics** (home folder replaced by `~`, known secrets removed) and **Open logs folder**.
+- `python RunLOYA.py --diagnostics` prints the same report for a bug report.
 
 ### Chains: automation studio and Run History
 
@@ -465,6 +570,9 @@ An Action Chain can also be a **diagram**: boxes joined by arrows on a canvas, s
 - **Reports** from templates (Web App, Internal Network, External Network, Cloud, Mobile, Red Team, Retest/Short, Blank), tied to a workspace, with draft / review / final status and saved versions.
 - **Findings** with severity, CVSS v3.1 calculator, CWE / OWASP, CVEs from CVE Intel, evidence and status; a reusable **Findings Library**; import from finding callouts in notes.
 - **Evidence** from terminal jobs and recorded sessions; **Auto-generate from sessions** drafts a timeline, commands, hosts and candidate findings.
+- **Evidence and findings (3.0.0)**: every capture gets a SHA-256 hash with a **Verify** check, evidence and findings link both ways, and **New finding from this** starts a finding from evidence (also in the toast after Save for report).
+- **Retest (3.0.0)**: **Start retest** on a report copies its open findings into a new Retest Report. Each finding carries a retest status, date and evidence, and the **Retest results** section and the exports show the original and the retest status side by side.
+- **Projects (3.0.0)**: create a report for a project and its profiles, **Fill from profile**, and project placeholders.
 - **Export** to PDF, Word, HTML, Markdown zip, JSON, CSV/XLSX and SARIF in three themes with per-report branding; credentials and secrets are masked by default.
 
 <details>
@@ -526,7 +634,7 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 ### AI: Claude Code, Codex, Hermes Agent and MCP
 
 - **Bring your own CLI**: Settings > AI > Agents > **Connections** detects your installed official **Claude Code** (`claude`), **Codex** (`codex`) or **Hermes Agent** (`hermes`, Nous Research) CLI. You sign in inside the official CLI yourself, or for Hermes Agent pick its model with `hermes setup` (LOYA never touches the CLI's credentials or keys); **Connect to LOYA** registers LOYA's MCP server with the CLI's own command (`claude mcp add --scope user ... loya-note` / `codex mcp add loya-note ...` / `hermes mcp add loya-note --command ... --args ...`) through a small stdio bridge (`Cores/Bridge/mcp_cli_bridge.py`), and installs the bundled LOYA skills.
-- **Local MCP server**: 185 tools plus resources and prompts covering Notes, Reports, Commands, Targets and their profiles, Projects, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
+- **Local MCP server**: tools plus resources and prompts covering Notes, Reports, Commands, Targets and their profiles, Projects, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
 - **AI Roles** (Settings > AI > Roles): gates every tool for every client, connected CLIs included. Allow / Ask / Deny per entity and action, with Read-only, Assistant, Full and Custom presets. Deletes, shell access and secret reads are denied by default; **Ask** shows an approval prompt in the app; every call is audit-logged.
 - **Notes, links and categories**: an AI writes `[[Note name]]` and LOYA makes it a button that opens the note, index notes list a category, a tag, a target or chosen notes, and everything made in one request goes under one category with sub categories.
 - **Elements**: the AI can see which `{ }` in a command is an element and why, and can mark one. Your marks stay where they stand between unchanged text, and every other mark that goes or comes is reported. After it changed a mark, the next run it asks for with that command, or with a copy of it, waits for you until you approved one or saved the command yourself.
@@ -626,7 +734,9 @@ Settings > AI > Agents lets the AI panel host two external coding agents (consen
 - Optional **app lock** on startup with a PIN; locking stops chain runs and agent runs and pauses the MCP server.
 - Optional **encryption at rest**: the database is a **SQLCipher** database (encrypted WAL included). Its key is wrapped in `Data/Note_LOYA_V1.key` under a key derived from your PIN with **Argon2id** (64 MiB, 3 passes, 4 lanes) and checked with AES-GCM, so no PIN verifier sits in `settings.json`. A PIN of at least 6 characters is required when encryption is on.
 - Note stores, API keys and terminal / tool audit events stay inside the encrypted database; data files are created owner-only (0700 / 0600) on Linux.
-- A **security audit log** records lock, PIN, encryption, AI tool calls, chain runs and setting changes, with secrets redacted.
+- A **security audit log** records lock, PIN, encryption, AI tool calls, chain runs, scope overrides, sync actions and setting changes, with secrets redacted. Since 3.0.0 every entry carries the hash of the one before it, and **Verify audit log** (Settings > Security) finds an entry that was changed, removed or moved.
+- **Signed updates** (3.0.0): the updater installs only a package with a valid Ed25519 signature over its name and SHA-256, checked against the public key built into the app.
+- **Secrets out of shell history** (3.0.0): a command with a secret value is sent with a leading space, and the shells LOYA starts leave such lines out of their history (bash, zsh, PowerShell). Background runs read their command from stdin, so the secret is not in the process arguments. A shell you start inside a session (`sudo -i`, `su`, `ssh`) does not know this rule.
 - See [Security](#security) below for the audit report.
 
 ### Backups, import and export
@@ -642,7 +752,9 @@ Backups:
 - `Backup Now` asks for the backup password (with confirmation, a minimum length and a strength hint) and offers **Remember for automatic backups**, which keeps it in the OS keyring only, never in `Data/` or `settings.json`. `Forget Backup Password` removes it.
 - Automatic backups run only when encryption at rest is on or a password is remembered. Otherwise they are skipped and the Backup tab says so.
 - Restore always asks for the backup's password or PIN before anything is touched; a wrong one restores nothing. Old plain `.zip` backups still restore, after a warning that they were not encrypted (make an encrypted backup, then delete them).
-- Restores are checked for unsafe paths, zip bombs and free space before anything is replaced; an update writes an encrypted backup first when it can (see the updater reference below).
+- Restores are checked for unsafe paths, zip bombs and free space before anything is replaced. A restore is atomic: a journal in `Data/.loya_backup_restore/` lets the next start finish or roll back a restore that was cut off, and your current security settings (PIN, encryption, lock) are kept. Audit lines inside a restored backup are scrubbed of secrets.
+- **Verify a Backup** (Settings > Backup) opens a `.loyabak` with its password or PIN and checks every chunk without writing anything.
+- An update writes an encrypted backup first when it can (see the updater reference below).
 - Per-type import and export for Notes (JSON, CSV, Markdown, SQLite, Obsidian / Joplin folders, CherryTree), Commands, Targets and reports.
 
 <details>
@@ -673,11 +785,11 @@ Backups:
 - Docs: [user guide](Docs/AI-FUTURES.md), [package formats](Docs/AI-DATASET-SCHEMAS.md), [security](Docs/AI-DATASET-SECURITY.md) and an [example package](Docs/examples/ai-futures-example/example-lab-v1.0.0/README.md) built from fake data.
 ### Also included
 
-- **Dashboard**: the default tab, a customizable grid of cards (statistics, gauges, live target, quick actions, activity, recent jobs) with an Edit Layout mode and saved layouts.
-- **Settings**: Security, Backup, Import & Export, Tags (rename / merge / delete across notes and commands), Update, Recycle Bin, AI, Extensions, CVE Intel and Appearance (theme, style, accent, zoom from 80% to 150% with Ctrl+=, Ctrl+- and Ctrl+0, and Motion: Follow system, Reduce or Full).
+- **Dashboard**: the default tab, a customizable grid of cards (statistics, gauges, live target, quick actions, activity, recent jobs, Active Projects with dates and open tasks, and a Tools quick launch card) with an Edit Layout mode and saved layouts.
+- **Settings**: Security, Backup, Import & Export, Tags (rename / merge / delete across every kind), Update, Recycle Bin, AI, Extensions, CVE Intel and Appearance (theme, style, accent, zoom from 80% to 150% with Ctrl+=, Ctrl+- and Ctrl+0, and Motion: Follow system, Reduce or Full).
 - **Recycle Bin**: deleted notes, note groups, commands, profiles, loot, tools and report items are soft-deleted first, with a retention period (default 30 days).
 - **Archive**: notes, commands, reports, chains, profiles and workspaces can be archived instead of deleted (item menus, the profile row, the workspace list). Archived items leave lists, search, pickers, the dashboard, autocomplete and AI context, but are never deleted. Each list has an **Include archived** switch, an archived item opened directly shows an **Archived** banner with **Unarchive**, and archiving a target can take its tied notes and reports along. The Archive page (command palette > Go to Archive, or Settings > Recycle Bin > Open Archive) filters by type, archived date and last use, and unarchives or deletes (to the Recycle Bin) in bulk. Settings > Recycle Bin can suggest archiving items not used for a number of days; this is off by default and never archives without your confirmation.
-- **In-app updater** that only accepts a verified release from the official repository, with automatic rollback.
+- **In-app updater** that only accepts a signed and verified release from the official repository, with automatic rollback.
 
 <details>
 <summary><b>Dashboard, Settings and Recycle Bin</b></summary>
@@ -692,7 +804,7 @@ Backups:
 
 **Settings**
 - Security, Backup, Import & Export, Tags, Update, and Recycle Bin pages
-- Tags page (Tag Manager) counts each tag across standalone commands, note-linked commands and note tags; Rename (one tag), Merge (two or more) and Delete ask for confirmation before changing anything, and can also rewrite the command cards inside notes
+- Tags page (Tag Manager) counts each tag across every kind (notes, commands, findings, profiles, projects, reports, chains, Loot); Rename (one tag), Merge (two or more) and Delete ask for confirmation before changing anything, and can also rewrite the command cards inside notes
 - Settings pages reload their data when you switch to them
 
 **Recycle Bin**
@@ -740,6 +852,7 @@ python RunLOYA.py
 | `--skip-update` | Skip the pip / dependency update step (slow or offline machines) |
 | `--verbose` | Echo launcher log lines to the console |
 | `--recovery` | Open recovery: restore a data backup, downgrade to a code snapshot, open logs, diagnostics |
+| `--diagnostics` | Print the last start record and exit trace for a bug report, and exit |
 | `--version`, `-V` | Print the version and exit |
 | `--help`, `-h` | Print the options and exit |
 
@@ -749,7 +862,7 @@ python RunLOYA.py
 >
 > **Upgrading to 3.0.0: targets become profiles.** The first time a workspace loads in 3.0.0, its targets are upgraded to profiles. Nothing to do by hand. Before the upgrade LOYA stores the old `Targets.json` and `target_values.json` of that workspace once in the database (encrypted with the rest when encryption at rest is on); when that copy cannot be written, the upgrade is not saved and is tried again at the next load. Every old value lands in the matching profile field or stays as a value of its element, pinned, so every command fills exactly as before. If something looks wrong, **Targets > Elements > Tools > Restore targets from before 3.0.0** brings back the targets of the active workspace as they were before the upgrade and upgrades them again. The current profiles go to the Recycle Bin, so edits made since the upgrade are dropped.
 >
-> **Updating from 2.0.1 or older needs one manual step.** The updater in those versions looks for the old file names, so it refuses 3.0.0 ("missing required file"). Update by hand once: with git, close LOYA and run `git pull`. With the release zip, close LOYA, unpack the zip over your LOYA folder, delete `RunNote.py` and `LOYA_Note.py`, and start `RunLOYA.py`. Your `Data/`, `Logs/` and `Backups/` folders are not in the zip and stay as they are. From 3.0.0 on, the in-app updater works again.
+> **Updating from 2.0.1 or older needs one manual step.** The updater in those versions looks for the old file names, so it refuses 3.0.0 ("missing required file"). Update by hand once: with git, close LOYA and run `git pull`. With the release zip, close LOYA, unpack the zip over your LOYA folder, delete `RunNote.py` and `LOYA_Note.py`, and start `RunLOYA.py`. Your `Data/`, `Logs/` and `Backups/` folders are not in the zip and stay as they are. From 3.0.0 on, the in-app updater works again and installs only signed packages.
 
 > **The offline CVE index ships with releases, not with git.** The index (`Assets/cve/cve-index.sqlite.xz`, about 20 MB) is built by [`tools/build_cve_index.py`](tools/build_cve_index.py), is git-ignored, and is included in the release zip and uploaded as a release asset. Download a release to get it out of the box. On a git clone, either build it yourself with `python tools/build_cve_index.py --install-seed` (downloads about 670 MB and needs about 2.2 GB of free disk), or turn on online lookups in Settings > CVE Intel and use **Update index now**, which downloads the whole index from the latest release when it is missing.
 
@@ -767,7 +880,10 @@ LOYA/
 │   │   ├── profiles/        Target profiles: field catalog, built-in elements, known ports, values, resolve, upgrade, ingest, export and import
 │   │   │   └── importers/   nmap XML, the web and OSINT tool importers and CSV records
 │   │   ├── projects/        Projects: model, store, overview, terminal binding state, export and import
-│   │   └── tools/           Tools page: built-in tool catalog, library store, detection and launch
+│   │   ├── tools/           Tools page: built-in tool catalog, library store, detection, launch, integrations/
+│   │   ├── parsers/         Scanner parsers: Nessus, OpenVAS, Burp, ZAP, nikto, testssl, sslscan, gobuster, feroxbuster, nmap NSE
+│   │   ├── scope/           Scope guard: host extraction, checks, test windows, store, run gate
+│   │   └── sync/            Team sync: crypto, bundles, folder and git transport, merge
 │   ├── Update/              Updater, backup / restore, recovery, health check, CurrentVersion.info
 │   ├── Theme/               Theme definitions
 │   └── *.py                 Storage core: common_db, db_driver (SQLCipher), crypto_store, loyabak, doc_store...
@@ -869,9 +985,10 @@ How to publish a LOYA NG release the in-app updater accepts:
    This downloads the CVE Program's newest baseline (about 670 MB, SHA-256 checked; needs about 2.2 GB of free disk and takes a few minutes), builds `dist/cve-index/cve-index-YYYYMMDD.sqlite.xz` and adds it to the package as `Assets/cve/cve-index.sqlite.xz` + `Assets/cve/cve-index.json`. Add `--install-seed` to also copy it into your own checkout, and `--nvd-severity` to fill missing severities from the NVD API (slow: about 25 minutes without `NVD_API_KEY`)
 4. Create a GitHub Release from the tag (not a draft, not a pre-release), write the "what's new" notes in Markdown in the release body - this is what users see in the update window - and upload the zip. Also upload `dist/cve-index/cve-index-YYYYMMDD.sqlite.xz` as a second asset: installs whose index is missing or too old for daily updates download it from the latest release (checked against GitHub's SHA-256 digest for the asset)
 5. SHA-256: GitHub records a `sha256` digest for every uploaded asset automatically, and the updater uses it. Optionally also upload a `SHA256SUMS` asset (`sha256sum <PREFIX>vX.Y.Z.zip > SHA256SUMS`) and/or add a line `SHA256: <hex>` to the notes; if you do, every value must match or the update is refused
+   Sign the zip and upload `<PREFIX>vX.Y.Z.zip.sig` next to it: `python tools/sign_release.py sign <PREFIX>vX.Y.Z.zip --private-key <path>` (check it with `python tools/sign_release.py verify <PREFIX>vX.Y.Z.zip`). From 3.0.0 on the updater refuses a package without a valid signature. The key pair is made once with `python tools/sign_release.py keygen --private-key <path outside the repository>`; the passphrase protected private key stays offline, and the printed public key goes into `RELEASE_PUBLIC_KEYS` in [`release_signature.py`](Cores/Update/release_signature.py) before the release is built. While that tuple is empty the updater refuses every update
 6. Every release must keep `update.launch_ready` being called when the UI loads (`UI/js/components/update-notice.js`); without that confirmation the updater treats the new version as failed and rolls it back
 
-What the SHA-256 check protects against, and what it does not: the expected hash comes from the same GitHub release as the package, so it catches corrupted, truncated or swapped downloads and a tampered CDN/redirect target, but not someone who can publish releases in the repository (a stolen GitHub account or token) - they could upload a matching package and hash. Signing would close that gap: keep an Ed25519 private key offline, sign `SHA256SUMS` for each release (`SHA256SUMS.sig`), and have the updater verify it with the public key built into the app (the `cryptography` package is already a dependency).
+What the checks protect against: the SHA-256 comes from the same GitHub release as the package, so it catches corrupted, truncated or swapped downloads and a tampered CDN or redirect target. The Ed25519 signature (signed text `LOYA-NG release signature v1`, the asset name and its SHA-256) also stops someone who can publish releases in the repository (a stolen GitHub account or token), because they do not hold the offline private key.
 
 Release asset contents: `Assets/`, `UI/`, `Cores/`, `AI Template/` (hand-authored `.md` templates that "AI Prompt Templates" in Settings reads at runtime, with a built-in fallback if this folder is missing - see `templates_service.py`), `LOYA_NG.py`, `RunLOYA.py`, `Requirements.json`, `README.md`, `LICENSE`.
 Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `Cores/Update/OldVersions/`, `Cores/Update/state.json`, `Cores/LOYA_Chat/`.
@@ -885,7 +1002,7 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 - Notes metadata: `Data/notes_meta.json`
 - Settings: `Data/settings.json`. A file that cannot be read is never overwritten: the launcher keeps a copy beside it (`settings.json.broken-<date>`) and opens the recovery console, so you can restore a backup or repair the file
 - External Agents (workspaces, isolated agent config, usage, CLI connection tokens): `Data/external_agents/`
-- Profiles (targets): `Data/Targets.json`, other workspaces under `Data/Profiles/<id>/`
+- Profiles (targets): `Data/Targets.json`, other workspaces under `Data/Profiles/<id>/`. A workspace above 200 profiles or 2 MB is stored as a manifest in `Targets.json` and one document per profile in `targets/<id>.<generation>.json` beside it (`AppDocs` rows with encryption at rest); the copy from before the split is in the `ProfileStoreBackups` table
 - Elements of a workspace: `Data/target_values.json`
 - Element and port settings: `Data/profile_config.json`
 - Tool library (your tools, built-in changes, hot keys, last detection): `Data/tools.json`
@@ -894,7 +1011,9 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 - Terminal sessions and layout: `Data/terminal_sessions.json`
 - Offline CVE index: `Data/cve_index/cve_index.sqlite` (public data, rebuilt from `Assets/cve/cve-index.sqlite.xz`; left out of data backups)
 - Backups: `Backups/`
-- Logs: `Logs/`
+- Logs: `Logs/`. Diagnostics: `Logs/exit_trace.json` (session marker), `Logs/exit_trace.log` (unexplained exits), `Logs/gtk_messages.log`
+- Restore journal: `Data/.loya_backup_restore/` (only while a restore runs or after one was cut off)
+- Scope, tags, credential checks, project checklists, time and element values, schedules and team sync state: tables of the main database
 - Update runtime: `Cores/Update/`
 - Code snapshots: `Cores/Update/OldVersions/`
 
@@ -903,6 +1022,7 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 <details>
 <summary><b>Version history</b></summary>
 
+- **3.0.0**: the entry files are `RunLOYA.py` and `LOYA_NG.py` (2.0.0 and 2.0.1 update by hand once), targets become profiles with the Profiles, Elements and Data tabs, the value picker, 26 import formats with Nessus, OpenVAS, Burp, ZAP, nikto, testssl.sh, sslscan, gobuster and feroxbuster, the Tools page, Projects with checklists, time and per project values, a scope guard, tags across every kind, a host graph, a credential reuse matrix, scheduled runs, diagnostics, team sync, big workspaces, signed updates, an audit log hash chain and atomic restore. See [Docs/HISTORY.md](Docs/HISTORY.md#300).
 - **2.0.1**: Quick Run merged into Commands with a centred card, page bars on Commands, Targets and CVE News, one rule for elements with Ignore and Element, a new command form, the heading fold fix, Focus mode, drag to order categories and notes, Delete Group with a typed confirmation, saves that cannot overwrite each other, secrets shown as dots, short terminal session names and side choice, a terminal in the Mini Window, CVE News cards, AI index notes with link buttons, category and element tools, CMD jobs that end with their exit code, tests that keep to a temporary folder, and a new logo. See [Docs/HISTORY.md](Docs/HISTORY.md#201).
 - **2.0.0**: terminal jobs keep running after LOYA closes or crashes and are attached again on the next start, scan import into Targets (nmap, masscan, nuclei, ffuf), a Loot store with hash identification, `[[` note links and notes tied to targets, CVSS 4.0, ATT&CK and EPSS on findings, report version compare, UI zoom and reduce motion, AI Futures dataset export, the Archive, no console windows on Windows, and a full security audit. See [Docs/HISTORY.md](Docs/HISTORY.md#200).
 - **1.0.4**: "Export my work" replaces the full Data/ export: it carries only your notes, commands, Quick Run items, targets and elements, reports, chains and diagrams (run history optional, settings opt-in), never API keys, connection tokens, the audit log or machine state, and can be protected with a password; Import previews the file and merges or replaces. Every full backup is now encrypted with a password (or the encryption-at-rest PIN) and restore always asks for it. Backups and exports no longer include the Claude Code / Codex connection tokens.

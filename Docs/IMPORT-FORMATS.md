@@ -1,11 +1,12 @@
 # Import formats
-Which output of which tool LOYA NG reads, and where each value lands in a profile. Field names are the labels of the profile form, with the catalog path in brackets. The code is `Cores/Services/scan_import.py` (detection, nmap text, masscan, nuclei, ffuf and the batch), `Cores/Services/profiles/importers/nmap_xml.py`, `importers/recon.py` (the web and OSINT tools), `importers/csv_records.py` and `profiles/list_import.py`. `profiles/ingest.py` applies every batch to one profile; its rules are in [SUBSYSTEMS.md](SUBSYSTEMS.md#target-profiles).
+Which output of which tool LOYA NG reads, and where each value lands in a profile. Field names are the labels of the profile form, with the catalog path in brackets. The code is `Cores/Services/scan_import.py` (detection, nmap text, masscan, nuclei, ffuf and the batch), `Cores/Services/profiles/importers/nmap_xml.py`, `importers/recon.py` (the web and OSINT tools), `importers/csv_records.py`, `profiles/list_import.py` and the scanner parsers in `Cores/Services/parsers/` (Nessus, OpenVAS, Burp Suite, ZAP, nikto, testssl.sh, sslscan, gobuster, feroxbuster and the nmap NSE scripts `vulners` and `ssl-enum-ciphers`). `profiles/ingest.py` applies every batch to one profile; its rules are in [SUBSYSTEMS.md](SUBSYSTEMS.md#target-profiles).
 ## Where you import
-- Targets > Profiles > **Import** > **Scan output** (or a profile's menu > **Import scan into this profile**): every tool on this page except the lists. **Detect automatically** reads the output and picks the tool; the Format list picks it by hand.
+- Targets > Profiles > **Import** > **Scan output** (or a profile's menu > **Import scan into this profile**): every tool on this page except the lists. **Detect automatically** reads the output and picks the tool; the Format list picks it by hand and groups the formats Recon, Vulnerability scanners, Web and TLS.
+- A finished terminal job offers **Import output to profile** for nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu and theHarvester. A tool with an integration (nmap today) has **Import output into a profile** on its Tools card. Both go through the same preview.
 - Two destinations. **One profile per host** (from the toolbar, the 2.0.1 behaviour) matches existing profiles by IP, then host name, and fills elements only. **Into this profile** puts the whole file into one profile as records, fields and ports. theHarvester, crt.sh and holehe go into one profile only.
 - Targets > Profiles > **Import** > **List or CSV**: plain lists, the employees CSV and records from any CSV.
-- Every import shows a preview first (new, updated, duplicate, stale, invalid and warning rows) and writes nothing until you apply it. Each applied import is logged in the profile (`imports`, newest 200).
-- Values keep their source: the tool name (`nmap`, `masscan`, `nuclei`, `ffuf`, `httpx`, `subfinder`, `amass`, `assetfinder`, `dnsx`, `naabu`, `theharvester`, `crtsh`, `holehe`) or `list_import`.
+- Every import shows a preview first (new, updated, duplicate, stale, invalid and warning rows) and writes nothing until you apply it. Each applied import is logged in the profile (`imports`, newest 200); its detail card shows what it added and still holds, and **Undo this import** takes that out again.
+- Values keep their source: the tool name (`nmap`, `masscan`, `nuclei`, `ffuf`, `httpx`, `subfinder`, `amass`, `assetfinder`, `dnsx`, `naabu`, `theharvester`, `crtsh`, `holehe`, `nessus`, `openvas`, `burp`, `zap`, `nikto`, `testssl`, `sslscan`, `gobuster`, `feroxbuster`) or `list_import`.
 ## Limits
 | What | Limit |
 |---|---|
@@ -14,6 +15,12 @@ Which output of which tool LOYA NG reads, and where each value lands in a profil
 | Ports per file | 50000 |
 | Names per host | 50 (nmap XML reads at most 500 per host before that) |
 | Findings | 20000 per file, 500 per host |
+| CVE ids per finding | 50 |
+| Finding text | 4000 characters per field |
+| Applications per file | 2000, with 1000 URLs and 200 HTTP status rows each |
+| Certificates per file | 2000 |
+| gobuster and feroxbuster lines | 200000 |
+| testssl.sh | 5000 host and port groups, 5000 entries each |
 | List or CSV file | 5 MB, `.txt`, `.lst` or `.csv` |
 | CSV records | 20000 rows, 200 columns |
 | Subdomains per file | 10000 |
@@ -51,7 +58,20 @@ Parsed with defusedxml: a file that declares an entity is refused.
 | smb-os-discovery FQDN and NetBIOS computer name | Hosts > Hostnames |
 | smb-os-discovery domain (DNS) | Domains record: Domain name |
 | `scaninfo` services | The port ranges of the scan, used for stale ports |
+| script `vulners` on a port | One Findings record per product (CPE), see below |
+| script `ssl-enum-ciphers` on a port | Findings for old protocols and weak ciphers, and the port's certificate marked Weak, see below |
 Not imported on purpose: the output of every other NSE script (it can hold credentials, tokens or page bodies), the NetBIOS domain and forest names of smb-os-discovery, traceroute, timing and the OS fingerprint text.
+## nmap NSE: vulners and ssl-enum-ciphers
+Read from the same nmap XML, only when one of the two scripts ran (`-sV --script vulners`, `--script ssl-enum-ciphers`). Findings follow [Findings from scanners](#findings-from-scanners).
+| Script | Profile |
+|---|---|
+| `vulners`, each CPE of a port | Findings record "Known vulnerabilities in <product>", severity from the highest CVSS of its list (9 Critical, 7 High, 4 Medium, above 0 Low) |
+| `vulners` ids | CVE ids of the finding (at most 50); the description lists the first 25 ids with CVSS and a public exploit mark, and counts the exploits |
+| `vulners` fix | Corrective action: update the product to a release that fixes the listed ids |
+| `ssl-enum-ciphers` protocols | SSLv2 and SSLv3 offered: High (CVE-2016-0800, CVE-2014-3566); TLS 1.0 and 1.1 offered: Medium |
+| `ssl-enum-ciphers` ciphers | "Weak TLS cipher suites offered": every cipher graded C to F, or NULL, export, anonymous, RC4, DES, 3DES, IDEA or MD5, with the least strength and nmap's warnings; High when the grade is F, else Medium |
+| a port with any of those | Its Certificates record gets Configuration status Weak |
+Not imported: a product whose highest CVSS is 0, the vulners links, and cipher lists that are all grade A. Ids that are not CVE ids stay in the description only.
 ## nmap normal and grepable (`-oN`, `-oG`)
 | nmap | Profile |
 |---|---|
@@ -84,6 +104,129 @@ Not imported: the request, response, extracted results and curl command of a mat
 | base URL | Applications and APIs: Application name, URLs, Hosting host |
 | every result URL | Applications and APIs > URLs |
 Not imported: the response bodies, words and lengths.
+## Findings from scanners
+Nessus, OpenVAS, Burp Suite, ZAP, nikto, testssl.sh, sslscan and the nmap NSE scripts write profile findings the same way.
+| Scanner field | Profile |
+|---|---|
+| finding name | Findings > Finding title; one record per title, so the same issue on several hosts is one finding |
+| severity | Findings > Severity (Critical, High, Medium, Low, Informational) |
+| host | Findings > Affected hosts (linked to the host record) |
+| description | Findings > Business impact, followed by `CVE ids: ...` and `Source: <tool and check id>` |
+| solution | Findings > Corrective action |
+| new record | Status New, Verification Observed |
+- Text is cleaned before it lands: markup is removed, private key blocks, `Authorization`, `Cookie` and `Set-Cookie` headers and `password=`, `token=`, `api_key=` style pairs become `[removed]`, and each text is cut at 4000 characters.
+- XML formats are parsed with defusedxml after a check of the root element: a file that declares a DTD, an entity or an external reference is refused.
+## Nessus (`.nessus`, v2)
+Export from Nessus or Tenable as `.nessus`. The root element must be `NessusClientData_v2`.
+| Nessus | Profile |
+|---|---|
+| `ReportHost` `host-ip` (else its name when that is an address) | Hosts > IPv4 or IPv6 addresses |
+| `host-fqdn`, else `hostname`, else the host name | Hosts > Hostnames and Host name |
+| `netbios-name` | Hosts > Hostnames |
+| `operating-system` (first line) | Hosts > Operating system |
+| `mac-address` (first one) | Hosts > MAC addresses |
+| every `ReportItem` with a port | Ports and services: port, protocol, open, service (`svc_name`) |
+| `ReportItem` severity 1 to 4 | Findings: Low, Medium, High, Critical |
+| `pluginName` | Finding title |
+| `description` (else `synopsis`) | Business impact |
+| `cve` elements | CVE ids |
+| `solution` | Corrective action |
+| `pluginID` | Source: `Nessus plugin <id>` |
+Not imported: severity 0 items as findings (they only add their port), `plugin_output` (it can hold banners, paths and credentials), CVSS vectors, `see_also`, the risk factor and the scan policy.
+## OpenVAS or Greenbone XML report
+The XML report of a task (`get_reports_response`, or a `report` with `format_id`).
+| OpenVAS | Profile |
+|---|---|
+| `result/host` address | Hosts > IPv4 or IPv6 addresses |
+| `result/host/hostname`, report `host` detail `hostname` | Hosts > Hostnames |
+| report `host` detail `best_os_txt` | Hosts > Operating system |
+| `result/port` (`443/tcp`) | Ports and services: port, protocol, open |
+| `severity` score (else the NVT `cvss_base`, else `threat`) | Findings > Severity |
+| NVT `name` | Finding title |
+| NVT tags `summary`, `insight`, `impact`, `affected` | Business impact |
+| NVT `refs/ref type="cve"` and `cve` | CVE ids |
+| NVT `solution` (else the `solution` tag) | Corrective action |
+| NVT `oid` | Source: `OpenVAS NVT <oid>` |
+Not imported: results with threat Log, Debug, False Positive or Error, results with a score of 0, the result `description` (detection output) and the scan configuration.
+## Burp Suite issues XML
+Burp Suite > Issues > Report issues as XML. The root element is `issues` with `burpVersion`.
+| Burp | Profile |
+|---|---|
+| issue `host` and its `ip` | Hosts record; the port and scheme of the base URL in Ports and services (open) |
+| `host` and `path` | Applications and APIs: Application name and URLs (the base URL and each path), Application type Website, Hosting host |
+| `severity` High, Medium, Low | Findings > Severity |
+| `name` | Finding title |
+| `issueBackground`, `issueDetail`, `location`, `confidence` | Business impact |
+| CVE ids in the name, detail, `references` and `vulnerabilityClassifications` | CVE ids |
+| `remediationBackground`, `remediationDetail` | Corrective action |
+| `type` | Source: `Burp issue type <id>` |
+Not imported: Information issues as findings (their paths still go to the application) and every `requestresponse` (requests and responses with their cookies and tokens).
+## OWASP ZAP (XML or JSON report)
+The Traditional XML report (root `OWASPZAPReport`) or the Traditional JSON report.
+| ZAP | Profile |
+|---|---|
+| `site` name, host, port, ssl | Hosts record; port and scheme in Ports and services (open) |
+| alert `instances/uri` (at most 200 per alert) | Applications and APIs > URLs of the site |
+| `riskcode` 1, 2, 3 | Findings > Severity Low, Medium, High |
+| `alert` (or `name`) | Finding title |
+| `desc` | Business impact, with "Seen at N URLs" |
+| CVE ids in the name and `reference` | CVE ids |
+| `solution` | Corrective action |
+| `pluginid`, `cweid` | Source: `ZAP plugin <id>, CWE-<id>` |
+Not imported: riskcode 0 alerts as findings, `evidence`, `param`, `attack`, `otherinfo`, requests and responses.
+## nikto (XML or JSON)
+`-Format xml` (root `niktoscan`) or `-Format json`.
+| nikto | Profile |
+|---|---|
+| `targetip`, `targethostname` | Hosts record |
+| `targetport` and the site | Ports and services: port, open, `https` on 443, 8443 and 9443, else `http` |
+| `targetbanner` | Ports and services: product |
+| item `uri` | Applications and APIs > URLs |
+| item `description` (JSON `msg`) | Finding title (without the path and the OSVDB prefix), Severity Informational |
+| the message, method and path, `references` | Business impact |
+| CVE ids in the message and references | CVE ids |
+| item `id` | Source: `nikto test <id>` |
+nikto has no severity, so every item is Informational. Raise the ones that matter in the finding.
+## testssl.sh JSON (`--json` or `--json-pretty`)
+| testssl.sh | Profile |
+|---|---|
+| `ip` (`name/address`), `port`, `rDNS` | Hosts record with Hostnames; the port in Ports and services (open, the `service` entry or `ssl`) |
+| entries with severity LOW, MEDIUM, HIGH or CRITICAL | Findings with that severity |
+| `SSLv2`, `SSLv3`, `TLS1`, `TLS1_1` offered | Finding title "<protocol> protocol offered" |
+| any other entry | Finding title `TLS <id>: <finding>` |
+| `cve`, `cwe` | CVE ids; Source `testssl.sh check <id>, <cwe>` |
+| `cert_commonName`, `cert_subjectAltName`, `cert_caIssuers`, `cert_serialNumber`, `cert_notBefore`, `cert_notAfter`, `cert_fingerprintSHA256` (per `<cert#N>`) | Certificates record: Subject common name, Subject alternative names, Issuer, Serial number, Valid from, Valid until, SHA-256 fingerprint, Host (linked) |
+| expired, self signed, or any finding that is not about the certificate | Certificates > Configuration status Expired, Self-signed or Weak (else Good) |
+Not imported: entries with severity OK, INFO, WARN, DEBUG or FATAL as findings, the cipher lists and the client simulations.
+## sslscan XML (`--xml`)
+| sslscan | Profile |
+|---|---|
+| `ssltest` `host` or `sniname`, `port` | Hosts record; the port in Ports and services (open, `ssl`) |
+| SSLv2 and SSLv3 enabled | Finding High (CVE-2016-0800, CVE-2014-3566) |
+| TLS 1.0 and 1.1 enabled | Finding Medium |
+| ciphers that are NULL, export, anonymous, RC4, DES, 3DES, IDEA or MD5, or under 128 bits | "Weak TLS cipher suites offered", Medium, listing up to 50 |
+| `heartbleed` vulnerable | "Heartbleed", Critical, CVE-2014-0160 |
+| renegotiation supported but not secure | "Insecure TLS renegotiation", Medium, CVE-2009-3555 |
+| compression supported | "TLS compression enabled (CRIME)", Medium, CVE-2012-4929 |
+| certificate self signed, expired, RSA key under 2048 bits, MD5 or SHA-1 signature | Findings Medium, Medium, Medium and Low |
+| certificate `subject` CN, `altnames`, `issuer`, `not-valid-before`, `not-valid-after` | Certificates record with Configuration status Good, Weak, Expired or Self-signed, Host (linked) |
+## gobuster (dir or dns text)
+The text gobuster prints, or the `-o` file. Colour codes and the banner are ignored.
+| gobuster | Profile |
+|---|---|
+| `dir` lines `/path (Status: 200)` | Applications and APIs > URLs under the base URL, and Additional fields "HTTP status" (`200 <url>`) |
+| the base URL | `[+] Url:` of the banner, else the **URL gobuster scanned** box of the import screen; its host becomes a Hosts record with the port |
+| `dir` lines with a full URL | The same, under that URL's own site |
+| `dns` lines `Found: name [addresses]` | Network > Subdomains, a Domains record of the root, and a Hosts record per address (like subfinder) |
+Without a base URL the paths cannot be placed: the preview asks for the URL gobuster scanned (the `-u` value), and you load it again.
+## feroxbuster (text or JSON)
+The text lines (`200 GET 10l 20w 300c https://...`) or `--json` lines.
+| feroxbuster | Profile |
+|---|---|
+| each result URL | Hosts record of its site; port and scheme in Ports and services (open) |
+| the site | Applications and APIs: Application name, URLs, Hosting host |
+| each URL with its status | Applications and APIs > URLs and Additional fields "HTTP status" |
+Not imported: JSON `configuration` and `statistics` lines, word, line and byte counts, and response bodies.
 ## httpx JSONL (`-json`)
 | httpx | Profile |
 |---|---|
@@ -174,7 +317,8 @@ List or CSV > **Records (CSV with a header row)**.
 - Rows without a value in the title or match fields are skipped. Formulas are read as text, never evaluated.
 ## Secrets are never imported
 - No importer writes a password, hash, token, key or cookie into a profile. Credentials belong in Loot (Targets > Data), which feeds `{Username}`, `{Password}`, `{Hash}`, `{NT_Hash}` and `{Token}` at run time.
-- That is why the script output of nmap (other than `ssl-cert` and `smb-os-discovery`), nuclei extracted results, httpx bodies and headers, ffuf responses and holehe recovery hints are dropped.
+- That is why the script output of nmap (other than `ssl-cert`, `smb-os-discovery`, `vulners` and `ssl-enum-ciphers`), nuclei extracted results, httpx bodies and headers, ffuf responses, holehe recovery hints, Nessus `plugin_output`, Burp requests and responses, and ZAP evidence and attack strings are dropped, and finding texts from scanners are scrubbed of keys, auth headers and secret pairs.
+- Credential tools (secretsdump, NetExec, hashcat potfile, Responder, kerbrute) have no parser yet. Add their results to Loot by hand.
 - Work contact data only: theHarvester and holehe keep work addresses and leave personal mailboxes out.
 ## Adding a format
 See [DEVELOPMENT.md](DEVELOPMENT.md#add-an-importer). Keep this page in step with the code: one table per tool and a "Not imported" line.
