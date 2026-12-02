@@ -33,6 +33,7 @@ class ProjectsAPI:
     def unlink(self,project_id,kind,ref):return _store.unlink(project_id,_text(kind),_text(ref))
     def set_default_target(self,project_id,target_id):return _store.set_default_target(project_id,_text(target_id))
     def set_default_report(self,project_id,report_uid):return _store.set_default_report(project_id,_text(report_uid))
+    def links(self,project_id,kind=None):return _store.links(project_id,_text(kind) or None)
     def overview(self,project_id):return _overview.overview(project_id)
     def timeline(self,project_id,before="",limit=100,kinds=None):return _overview.timeline(project_id,_text(before),limit,_kinds(kinds))
     def runs(self,project_id,limit=50,before=""):return _overview.runs(project_id,limit,_text(before))
