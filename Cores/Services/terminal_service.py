@@ -2027,12 +2027,21 @@ def detect_credentials(text,command=""):
             found=_hash_identify.identify(token,hint)
             if found and found[0]["score"]>=_hash_identify.HIGH:keep("hash",found[0].get("username") or _hash_username(token),token,"hash")
     return {"items":items,"count":len(items)}
+def _mask_known_secrets(text):
+    try:
+        from Cores.Services import mcp_local_service as _mcp_local
+        for value in _mcp_local.live_secret_values():
+            if value in text:text=text.replace(value,_REDACTION)
+    except Exception:pass
+    return text
 def audit_command(command,source="terminal",session_id="",exit_code=None):
     try:
         from Cores.Services import security_service as _security
     except Exception:
         return False
     safe,found=redact_secrets(command)
+    known=_mask_known_secrets(safe)
+    if known!=safe:safe,found=known,found+[{"kind":"workspace secret","count":1}]
     detail=safe if not found else safe+"  [redacted: "+", ".join(f["kind"] for f in found)+"]"
     try:
         _security.log_audit_event("terminal_command",f"{source}:{session_id or '-'} {detail}"[:1000],exit_code in (None,0))

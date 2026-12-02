@@ -113,6 +113,49 @@ class GlobalMaskingTest(Base):
         local.forget_workspace_secrets()
         with mock.patch.object(local,"SECRET_VALUES_MAX",2):self.assertEqual(2,len(local.workspace_secret_values()))
         local.forget_workspace_secrets()
+class OtherWorkspaceAndEscapingTest(Base):
+    def test_secrets_of_every_workspace_are_masked_after_a_switch(self):
+        from Cores import target_profiles
+        self.seed()
+        note=call("notes_create",name="creds",content="loot LootSecret-test-1 wifi WifiPass-test")
+        created,_message,second=target_profiles.create_profile("Second workspace test")
+        self.assertTrue(created)
+        self.assertTrue(target_profiles.switch_profile(second)[0])
+        self.assertEqual(second,target_profiles.active_profile_id())
+        local.forget_workspace_secrets()
+        long_values,_short=local.secret_value_sets()
+        for secret in ("LootSecret-test-1","WifiPass-test","Winter2024!"):self.assertIn(secret,long_values)
+        self.assert_no_secret(call("notes_get",note_id=note["id"]))
+        self.assert_no_secret(call("notes_search",query="creds"))
+    def test_json_and_html_escaped_secrets_are_masked(self):
+        self.seed()
+        secret='Fake"Pass\\test-42&<x>'
+        call("loot_add",secret=secret,username="erin",kind="password")
+        local.forget_workspace_secrets()
+        values,short=local.secret_value_sets()
+        text=local._masked_text(json.dumps({"preview":"before "+secret+" after","html":"<p>"+__import__("html").escape(secret)+"</p>"}),values,short)
+        self.assertNotIn("Fake",text)
+    def test_a_secret_cut_at_a_snippet_edge_is_masked(self):
+        values=["LootSecret-test-1"]
+        self.assertEqual("..."+app.MASK+" marker here",local.mask_live_secrets("...cret-test-1 marker here",values))
+        self.assertEqual("text before "+app.MASK+"\u2026",local.mask_live_secrets("text before LootSec\u2026",values))
+        self.assertEqual("...abc marker",local.mask_live_secrets("...abc marker",values))
+    def test_the_audit_log_never_keeps_a_known_secret(self):
+        from Cores.Services import security_service
+        self.seed()
+        local.forget_workspace_secrets()
+        terminal.audit_command("echo check WifiPass-test LootSecret-test-1","ai:batch","shell",0)
+        rows=json.dumps(security_service.list_audit_events(20))
+        self.assertIn("echo check",rows)
+        for secret in ("WifiPass-test","LootSecret-test-1"):self.assertNotIn(secret,rows)
+    def test_recycled_profiles_hide_their_secrets_and_tool_entries_are_left_out(self):
+        self.seed()
+        entries=[{"id":1,"entity_type":"target","payload":{"target":{"id":"t-test","name":"gone","values":{"Password":"Recycled-test-5150","IPv4":"10.0.0.9"}}}},
+                 {"id":2,"entity_type":"tool","payload":{"tool":{"name":"Nmap (copy)","binary":"nmap"}}}]
+        masked=app.mask_recycle_entries(entries)
+        self.assertEqual([1],[entry["id"] for entry in masked])
+        self.assertNotIn("Recycled-test-5150",json.dumps(masked))
+        self.assertIn("10.0.0.9",json.dumps(masked))
 class ElementTypeTest(Base):
     def test_a_secret_element_cannot_leave_secret_over_mcp(self):
         self.seed()
