@@ -9,7 +9,7 @@ const APP_SHORTCUTS=[
 {scope:"Dashboard",items:[
 {keys:"Alt+N",desc:"Add Note"},
 {keys:"Alt+C",desc:"Add Command"},
-{keys:"Alt+T",desc:"Add Target"}
+{keys:"Alt+T",desc:"New profile"}
 ]},
 {scope:"Commands",items:[
 {keys:"Click  or  Enter",desc:"Open the command (Settings can make it run, type or ask)"},

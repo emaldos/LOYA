@@ -7,6 +7,7 @@ from Cores.Bridge import api,mcp_app_tools
 from Cores.Services import ai_chat_service,ai_element_rules,ai_service,commands_service,dashboard_service,flow_engine,notes_service,playbooks_service,report_service,reports_service,search_service,targets_service,terminal_service
 from Cores.Services.ai_futures.adapters import commands as futures_commands
 from Cores.Services.ai_futures.converters import technical
+from Cores.Services.profiles import element_config
 MARKED="awk '{!print}' {File} ; echo {=u} ${!arr} {{=IPv4}}"
 SENT="awk '{print}' {File} ; echo {u} ${!arr} {{IPv4}}"
 def replacer(values):return search_service.CommandReplacer(SimpleNamespace(map={key.lower():value for key,value in values.items()}))
@@ -64,7 +65,8 @@ class StoredTests(unittest.TestCase):
         ai_service.revoke_session_grant()
         terminal_service.clear_ai_requests()
         self.iso.stop()
-    def keys(self):return set(targets_service.Store().ordered_keys())
+    def builtins(self):return set(element_config.visible_builtin_names())
+    def keys(self):return set(targets_service.Store().ordered_keys())-self.builtins()
     def command_of(self,command_id):return next(row["command"] for row in self.commands.list() if row["id"]==command_id and row["src"]=="CommandsNotes")
     def target(self,values):
         store=targets_service.Store()
@@ -93,14 +95,14 @@ class StoredTests(unittest.TestCase):
         with open(targets_path,"w",encoding="utf-8") as handle:json.dump([{"id":"t","name":"box","status":"live","values":{name:"v" for name in existing}}],handle)
         self.commands.create("T","C","S","awk '{ if(x) {print} }' {!word} {Host.Name} {DC-IP}","","")
         store=targets_service.Store()
-        self.assertEqual(set(existing),set(store.ordered_keys()))
+        self.assertEqual(set(existing)|self.builtins(),set(store.ordered_keys()))
         self.assertEqual({name:"v" for name in existing},store.targets[0]["values"])
         links=targets_service._command_links_map(common_db.db_path(),include_unlinked=True)
         self.assertEqual(1,links.get("host.name"));self.assertEqual(1,links.get("dc-ip"))
         self.assertNotIn("word",links);self.assertNotIn("print",links)
         self.assertFalse(store.remove_key("Host.Name")[0])
         audit=targets_service.audit_keys()
-        self.assertEqual({"IPv4","print","word","!old"},{item["key"] for item in audit["unused"]})
+        self.assertEqual({"IPv4","print","word","!old"},{item["key"] for item in audit["unused"]}-(self.builtins()-{"IPv4"}))
         self.assertEqual([],audit["undefined"])
     def test_rename_renames_forced_ones_and_leaves_ignored_ones(self):
         command_id=self.commands.create("T","C","S","a {IPv4} {!IPv4} {{=IPv4}} {\"ip\":\"{IPv4}\"} {{IPv4}} ${IPv4}","","")["id"]
@@ -136,7 +138,7 @@ class StoredTests(unittest.TestCase):
         self.assertTrue(store.remove_key("B")[0])
     def test_the_elements_menu_does_not_offer_plain_names(self):
         self.commands.create("T","C","S","echo {A} {!B} {C.D} {{E}}","","")
-        self.assertEqual(["A"],[row["key"] for row in commands_service.target_element_rows()])
+        self.assertEqual(["A"],[row["key"] for row in commands_service.target_element_rows() if row["key"] not in self.builtins()])
     def test_dashboard(self):
         command_id=self.commands.create("T","C","S","echo {A} {!B} {{=C}}","","")["id"]
         self.target({"A":"1"})
@@ -206,8 +208,7 @@ ALLOWED={
     "UI/js/components/flow-rules.js":"${name} values of a chain and the regular expression guard",
     "UI/js/components/terminal.js":"the fork bomb rule",
     "UI/js/pages/commands.js":"suggests a name while the user types after {",
-    "UI/js/pages/reporting_core.js":"{{company}} fields of report templates",
-    "UI/js/pages/targets.js":"takes the braces off a name typed into the Set Elements form"}
+    "UI/js/pages/reporting_core.js":"{{company}} fields of report templates"}
 GONE=("snipIterPlaceholders","miniIterPlaceholders","snipResolveCommand","notesPhIsCandidate","_iter_placeholders","_iter_brace_keys","_missing_placeholders(text","_placeholder_spans","PLACEHOLDER_PATTERN","_MISSING_RE")
 class OneReaderTests(unittest.TestCase):
     def sources(self):

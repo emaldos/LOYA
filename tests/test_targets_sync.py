@@ -2,6 +2,7 @@ import json,os,sqlite3,sys,time,unittest
 from _isolate import ROOT,IsolatedData
 from Cores import common_db,recycle_bin,target_profiles
 from Cores.Services import targets_service as ts
+from Cores.Services.profiles import element_config
 try:
     from Cores.Bridge import api
 except Exception:
@@ -11,6 +12,7 @@ def _add_command(table,command):
         common_db.ensure_schema(con)
         con.execute(f"INSERT INTO {table}(note_name,category,sub_category,command,tags) VALUES(?,?,?,?,?)",("n","c","s",command,""))
         con.commit()
+def _user_keys(keys):return set(keys)-set(element_config.visible_builtin_names())
 def _bump(path):
     st=os.stat(path);os.utime(path,ns=(st.st_atime_ns,st.st_mtime_ns+1_000_000))
 class _Isolated(unittest.TestCase):
@@ -22,7 +24,7 @@ class AddKeyTests(_Isolated):
     def test_keys_are_kept_exactly_as_typed(self):
         s=ts.Store()
         for k in ("ip","user","target"):self.assertEqual((True,"Added"),s.add_key(k,0))
-        self.assertEqual({"ip","user","target"},set(ts.Store().values))
+        self.assertEqual({"ip","user","target"},_user_keys(ts.Store().values))
     def test_braces_are_stripped_and_case_insensitive_duplicates_rejected(self):
         s=ts.Store()
         self.assertTrue(s.add_key("{URL}",0)[0])
@@ -40,7 +42,8 @@ class AutoAddTests(_Isolated):
         self.assertEqual(2,ts.Store().auto_added)
         s=ts.Store()
         self.assertEqual(0,s.auto_added)
-        self.assertEqual({"RHOST","URL"},set(s.values))
+        self.assertEqual({"RHOST"},_user_keys(s.values))
+        self.assertEqual({"priority":0,"manual":False},s.values["URL"])
     def test_helper_reports_what_it_added_and_never_raises(self):
         ts.Store()
         _add_command("CommandsNotes","ssh {User}@{IP}")
@@ -74,9 +77,10 @@ class RecycleRestoreTests(_Isolated):
 class TargetsApiCacheTests(_Isolated):
     def test_new_keys_from_commands_appear_without_a_restart(self):
         t=api.TargetsAPI()
-        self.assertEqual([],t.keys())
+        self.assertEqual(set(),_user_keys(k["key"] for k in t.keys()))
         _add_command("Commands","nmap -p {PORT} {IP}")
-        self.assertEqual({"PORT","IP"},{k["key"] for k in t.keys()})
+        self.assertEqual({"IP"},_user_keys(k["key"] for k in t.keys()))
+        self.assertIn("Port",{k["key"] for k in t.keys()})
     def test_a_live_change_made_elsewhere_is_not_reverted_by_the_next_save(self):
         t=api.TargetsAPI()
         t.add_key("IP",0)

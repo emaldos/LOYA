@@ -1,32 +1,48 @@
 <div class="tgt-page">
 <div class="tgt-head">
 <div class="tgt-tabs" role="tablist" aria-label="Targets page views">
-<button type="button" class="tgt-tab active" data-tab="targets" role="tab"><i class="icon icon-target"></i><span>Targets</span></button>
-<button type="button" class="tgt-tab" data-tab="elements" role="tab"><i class="icon icon-list"></i><span>Set Elements</span></button>
-<button type="button" class="tgt-tab" data-tab="loot" role="tab"><i class="icon icon-key"></i><span>Loot</span></button>
+<button type="button" class="tgt-tab active" data-tab="profiles" role="tab" aria-selected="true"><i class="icon icon-target"></i><span>Profiles</span></button>
+<button type="button" class="tgt-tab" data-tab="elements" role="tab" aria-selected="false"><i class="icon icon-list"></i><span>Elements</span></button>
+<button type="button" class="tgt-tab" data-tab="data" role="tab" aria-selected="false"><i class="icon icon-database"></i><span>Data</span></button>
 </div>
-<div class="tgt-toolbar tgt-panel active" data-tab-panel="targets">
-<button type="button" class="tgt-profile-btn" id="tgtProfileBtn" title="Switch, create or delete target profiles"><i class="icon icon-folder"></i><span class="tgt-profile-lbl">Profile</span><span class="tgt-profile-name" id="tgtProfileBtnLabel">Default</span><i class="icon icon-arrow-down tgt-caret"></i></button>
-<div class="tgt-search"><i class="icon icon-search"></i><input type="text" id="tgtSearchInput" placeholder="Search names and values..." autocomplete="off" spellcheck="false" aria-label="Search targets"><button type="button" class="tgt-search-clear hidden" data-clear="tgtSearchInput" title="Clear search"><i class="icon icon-close"></i></button></div>
-<span class="tgt-arch-slot" id="tgtArchToggle"></span>
-<button type="button" class="tgt-merge-btn" id="tgtImportBtn" title="Import nmap, masscan, nuclei or ffuf output (or drop the file on this page)"><i class="icon icon-flow-scan"></i><span>Import scan</span></button>
-<button type="button" class="tgt-new-btn" id="tgtNewBtn"><i class="icon icon-add"></i><span>Add Target</span></button>
-</div>
-<div class="tgt-toolbar tgt-panel" data-tab-panel="elements">
-<div class="tgt-search"><i class="icon icon-search"></i><input type="text" id="keyFilterInput" placeholder="Search elements..." autocomplete="off" spellcheck="false" aria-label="Search elements"><button type="button" class="tgt-search-clear hidden" data-clear="keyFilterInput" title="Clear search"><i class="icon icon-close"></i></button></div>
+<div class="tgt-toolbar tgt-panel active" data-tab-panel="profiles">
+<button type="button" class="tgt-profile-btn" id="tgtWorkspaceBtn" aria-haspopup="dialog"><i class="icon icon-folder"></i><span class="tgt-profile-lbl">Workspace</span><span class="tgt-profile-name" id="tgtWorkspaceBtnLabel">Default</span><i class="icon icon-arrow-down tgt-caret"></i></button>
+<div class="tgt-search"><i class="icon icon-search"></i><input type="text" id="pfListSearch" placeholder="Search profiles..." autocomplete="off" spellcheck="false" aria-label="Search profiles"><button type="button" class="tgt-search-clear hidden" data-clear="pfListSearch" aria-label="Clear search"><i class="icon icon-close"></i></button></div>
 <div class="tgt-chips" role="group" aria-label="Filters">
-<button type="button" class="tgt-chip" id="keyManualFilter" aria-pressed="false" title="Only elements added by hand">Manual only</button>
-<button type="button" class="tgt-chip" id="keyUnusedFilter" aria-pressed="false" title="Only elements no command uses (links = 0)">Unused</button>
+<button type="button" class="tgt-chip" id="pfLiveFilter" aria-pressed="false">Live</button>
+<select id="pfEngagementFilter" class="pf-list-filter" aria-label="Filter by engagement"></select>
 </div>
+<span class="tgt-arch-slot" id="tgtArchToggle"></span>
 <div class="tgt-actions">
-<button type="button" class="tgt-merge-btn tgt-tools-btn" id="keyToolsBtn" aria-haspopup="menu"><i class="icon icon-settings"></i><span>Tools</span><i class="icon icon-arrow-down tgt-caret"></i></button>
-<button type="button" class="tgt-new-btn" id="keyAddBtn"><i class="icon icon-add"></i><span>Add Element</span></button>
+<button type="button" class="tgt-merge-btn" id="pfImportBtn" aria-haspopup="menu" aria-expanded="false"><i class="icon icon-download"></i><span>Import</span><i class="icon icon-arrow-down tgt-caret"></i></button>
+<button type="button" class="tgt-merge-btn" id="pfExportBtn"><i class="icon icon-upload"></i><span>Export</span></button>
+<button type="button" class="tgt-new-btn" id="pfNewBtn"><i class="icon icon-add"></i><span>New profile</span></button>
 </div>
 </div>
-<div class="tgt-toolbar tgt-panel" data-tab-panel="loot">
-<div class="tgt-search"><i class="icon icon-search"></i><input type="text" id="lootSearchInput" placeholder="Search users, sources, notes..." autocomplete="off" spellcheck="false" aria-label="Search loot"><button type="button" class="tgt-search-clear hidden" data-clear="lootSearchInput" title="Clear search"><i class="icon icon-close"></i></button></div>
+<div class="tgt-toolbar tgt-panel" data-tab-panel="elements" id="elementsTabToolbar"></div>
+<div class="tgt-toolbar tgt-panel pf-data-head" data-tab-panel="data">
+<nav class="pf-data-nav" id="pfDataNav" aria-label="Data areas"></nav>
+</div>
+</div>
+<div class="tgt-table-wrap data-card glass-panel tgt-panel active" data-tab-panel="profiles">
+<div class="data-scroll">
+<table class="tgt-table tgt-table-targets pf-list-table">
+<colgroup><col class="tgt-w-pick"><col><col class="tgt-w-status"><col class="tgt-w-engagement"><col class="pf-w-holds"><col class="pf-w-updated"><col class="tgt-w-actions"></colgroup>
+<thead><tr><th><input type="checkbox" id="pfListPickAll" aria-label="Select every profile on this page"></th><th>Profile</th><th>Status</th><th>Engagement</th><th class="pf-col-holds">Holds</th><th class="pf-col-updated">Updated</th><th class="tgt-th-actions">Actions</th></tr></thead>
+<tbody id="tgtTableBody"></tbody>
+</table>
+<div class="tgt-empty hidden" id="tgtEmptyMsg"></div>
+</div>
+<div class="data-bar" id="tgtPager"></div>
+</div>
+<div class="tgt-table-wrap data-card glass-panel tgt-panel" data-tab-panel="elements" id="elementsTabPanel"></div>
+<div class="pf-data tgt-panel" data-tab-panel="data">
+<div class="pf-data-body" id="pfDataBody">
+<section class="pf-data-area hidden" data-data-area="loot" aria-label="Loot">
+<div class="tgt-toolbar pf-data-toolbar" data-loot-toolbar>
+<div class="tgt-search"><i class="icon icon-search"></i><input type="text" id="lootSearchInput" placeholder="Search users, sources, notes..." autocomplete="off" spellcheck="false" aria-label="Search loot"><button type="button" class="tgt-search-clear hidden" data-clear="lootSearchInput" aria-label="Clear search"><i class="icon icon-close"></i></button></div>
 <select id="lootKindFilter" class="tgt-loot-filter" aria-label="Filter by kind"></select>
-<select id="lootTargetFilter" class="tgt-loot-filter" aria-label="Filter by target"></select>
+<select id="lootTargetFilter" class="tgt-loot-filter" aria-label="Filter by profile"></select>
 <button type="button" class="tgt-chip" id="lootVerifiedFilter" aria-pressed="false" title="Only credentials marked as verified">Verified</button>
 <div class="tgt-actions">
 <button type="button" class="tgt-merge-btn" id="lootReportBtn" disabled title="Add the selected credentials to a report as credential callouts"><i class="icon icon-report"></i><span>Add to report</span></button>
@@ -34,38 +50,18 @@
 <button type="button" class="tgt-new-btn" id="lootAddBtn"><i class="icon icon-add"></i><span>Add Loot</span></button>
 </div>
 </div>
-</div>
-<div class="tgt-table-wrap data-card glass-panel tgt-panel active" data-tab-panel="targets">
-<div class="data-scroll">
-<table class="tgt-table tgt-table-targets">
-<colgroup><col><col class="tgt-w-status"><col class="tgt-w-engagement"><col class="tgt-w-actions"></colgroup>
-<thead><tr><th>Target</th><th>Status</th><th>Engagement</th><th class="tgt-th-actions">Actions</th></tr></thead>
-<tbody id="tgtTableBody"></tbody>
-</table>
-<div class="tgt-empty hidden" id="tgtEmptyMsg"></div>
-</div>
-<div class="data-bar" id="tgtPager"></div>
-</div>
-<div class="tgt-table-wrap data-card glass-panel tgt-panel" data-tab-panel="elements">
-<div class="data-scroll">
-<table class="tgt-table tgt-table-keys">
-<colgroup><col><col class="tgt-w-priority"><col class="tgt-w-links"><col class="tgt-w-manual"><col class="tgt-w-actions"></colgroup>
-<thead><tr><th>Element</th><th title="Lower numbers are listed first in forms and pickers">Priority</th><th title="Commands that use this element">Links</th><th>Source</th><th class="tgt-th-actions">Actions</th></tr></thead>
-<tbody id="keysTableBody"></tbody>
-</table>
-<div class="tgt-empty hidden" id="keysEmptyMsg"></div>
-</div>
-<div class="data-bar" id="keysPager"></div>
-</div>
-<div class="tgt-table-wrap data-card glass-panel tgt-panel" data-tab-panel="loot">
+<div class="tgt-table-wrap data-card glass-panel pf-data-card">
 <div class="data-scroll">
 <table class="tgt-table tgt-table-loot">
 <colgroup><col class="tgt-w-pick"><col><col class="tgt-w-kind"><col><col><col><col class="tgt-w-verified"><col class="tgt-w-actions"></colgroup>
-<thead><tr><th></th><th>Target</th><th>Kind</th><th>Username</th><th>Secret</th><th>Source</th><th>Status</th><th class="tgt-th-actions">Actions</th></tr></thead>
+<thead><tr><th></th><th>Profile</th><th>Kind</th><th>Username</th><th>Secret</th><th>Source</th><th>Status</th><th class="tgt-th-actions">Actions</th></tr></thead>
 <tbody id="lootTableBody"></tbody>
 </table>
 <div class="tgt-empty hidden" id="lootEmptyMsg"></div>
 </div>
 <div class="data-bar" id="lootPager"></div>
+</div>
+</section>
+</div>
 </div>
 </div>

@@ -1,4 +1,4 @@
-let miniState={tab:"commands",cmds:[],favorites:[],favoritesOnly:false,cmdSearch:"",liveMap:{},liveNames:[],liveName:"",targets:[],tgtSearch:"",liveTimer:null,dataSig:null,quickLoading:false,quickSaveTimer:null,quickWrap:true,quickMatches:[],quickMatchIndex:-1,onTop:false,collapsed:false,liveKey:"",locked:false,quickDirty:0,quickStash:null,activityAt:0}
+let miniState={tab:"commands",cmds:[],favorites:[],favoritesOnly:false,cmdSearch:"",liveMap:{},liveNames:[],liveName:"",liveChoices:{},targets:[],tgtSearch:"",liveTimer:null,dataSig:null,quickLoading:false,quickSaveTimer:null,quickWrap:true,quickMatches:[],quickMatchIndex:-1,onTop:false,collapsed:false,liveKey:"",locked:false,quickDirty:0,quickStash:null,activityAt:0}
 // Also used inside attribute values (title="..."), so quotes must be escaped too: textContent->innerHTML leaves " as is.
 function miniEscapeHtml(s){
 return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
@@ -174,17 +174,18 @@ document.getElementById("miniStatusDot").classList.toggle("active",!!miniState.l
 document.getElementById("miniStatusTarget").textContent=miniState.liveName||"None"
 document.getElementById("miniCollapsedLabel").textContent=miniState.liveName?"Live: "+miniState.liveName:"LOYA NG Mini"
 }
-function miniLiveKey(name,map){
-return JSON.stringify([name||"",map||{}])
+function miniLiveKey(name,map,choices){
+return JSON.stringify([name||"",map||{},choices||{}])
 }
 function miniRefreshLiveTarget(){
 return bridgeCall("search.live_target").then((res)=>{
 if(miniState.locked)return
 miniState.liveNames=res.names||[]
-const key=miniLiveKey(res.name,res.map)
+const key=miniLiveKey(res.name,res.map,res.choices)
 if(key===miniState.liveKey)return
 miniState.liveKey=key
 miniState.liveMap=res.map||{}
+miniState.liveChoices=res.choices||{}
 miniState.liveName=res.name||""
 miniUpdateStatus()
 miniRenderCmds()
@@ -229,7 +230,7 @@ if(typeof miniTermLock==="function")miniTermLock()
 body.innerHTML=""
 document.getElementById("miniCmdTableBody").innerHTML=""
 document.getElementById("miniTgtTableBody").innerHTML=""
-miniState.cmds=[];miniState.targets=[];miniState.liveMap={};miniState.liveNames=[];miniState.liveName="";miniState.liveKey="";miniState.dataSig=null
+miniState.cmds=[];miniState.targets=[];miniState.liveMap={};miniState.liveNames=[];miniState.liveName="";miniState.liveChoices={};miniState.liveKey="";miniState.dataSig=null
 miniUpdateStatus()
 document.body.classList.add("mini-locked")
 document.getElementById("miniLockOverlay").classList.remove("hidden")
@@ -261,9 +262,18 @@ if(!text.trim()){showToast("Nothing to run","error");return Promise.resolve(null
 if(event&&event.altKey){miniCopy(raw);return Promise.resolve(null)}
 const chosen=termResolveClickAction(action,event)
 if(chosen==="ask"){miniAskAction(n,event);return Promise.resolve(null)}
+const force=!!(event&&event.force)
+if(typeof LoyaValuePicker!=="undefined"&&(force||miniNeedsChoice(filled.missing))){
+const command=raw.toString().trim()
+return LoyaValuePicker.resolveForRun([command],{title:n.title,mode:"command",force,allowEach:false}).then((resolution)=>resolution&&!miniState.locked?miniAct(n,chosen,LoyaElements.resolve(command,resolution.map,resolution.names),resolution.map,event):null)
+}
+return miniAct(n,chosen,filled,miniState.liveMap,event)
+}
+function miniNeedsChoice(missing){return (missing||[]).some((name)=>(Number(miniState.liveChoices[String(name).toLowerCase()])||0)>1)}
+function miniAct(n,chosen,filled,snapshot,event){
+const text=filled.text
 if(chosen==="insert")return miniTermStage(text)
 if(chosen!=="run"){miniCopy(text);return Promise.resolve(null)}
-const snapshot=miniState.liveMap
 return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,unresolved:filled.missing,lookalikes:filled.lookalikes,source:"command",destination:event&&event.destination}).then((id)=>{
 if(id)bridgeCall("commands.record_run",[n.id,n.src,text,snapshot]).catch(()=>{})
 return id
@@ -274,12 +284,13 @@ const row=event&&event.type==="keydown"&&event.target?event.target.getBoundingCl
 openContextMenu(miniRunItems(n),row?row.left+40:event.clientX,row?row.bottom:event.clientY)
 }
 function miniRunItems(n){
-return [
-{label:"Run in Terminal",icon:"command-line",fn:()=>miniRunCommand(n,"run")},
+const items=[{label:"Run in Terminal",icon:"command-line",fn:()=>miniRunCommand(n,"run")}]
+if(typeof LoyaValuePicker!=="undefined")items.push({label:"Run with values...",icon:"target",fn:()=>miniRunCommand(n,"run",{force:true})})
+return items.concat([
 {label:"Type without running",icon:"edit",fn:()=>miniRunCommand(n,"insert")},
 {label:"Copy Command",icon:"copy",fn:()=>miniCopy(miniResolveCommand(n.command))},
 {label:"Copy Raw Command",icon:"copy",fn:()=>miniCopy(n.command||"")}
-]
+])
 }
 function miniRowAction(){
 return termState.commandClickAction||"copy"

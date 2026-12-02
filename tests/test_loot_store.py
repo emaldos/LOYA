@@ -218,7 +218,7 @@ class SharedSecretKeysTests(unittest.TestCase):
     def test_javascript_copies_match_the_shared_list(self):
         def read(*parts):
             with open(os.path.join(ROOT,*parts),encoding="utf-8") as handle:return handle.read()
-        self.assertIn("const TGT_SECRET_RX=/"+secret_keys.SECRET_KEY_PATTERN+"/i",read("UI","js","pages","targets.js"))
+        self.assertNotIn("TGT_SECRET_RX",read("UI","js","pages","targets.js"))
         self.assertIn("const LIVE_BADGE_SECRET_RX=/"+secret_keys.SECRET_KEY_PATTERN+"/i",read("UI","js","components","live-target-badge.js"))
         for parts in (("UI","js","pages","reporting_targets.js"),("UI","js","pages","reporting_findings.js")):
             self.assertIn("const SECRET_KEY_RX=/"+secret_keys.IDENTITY_KEY_PATTERN+"/i",read(*parts),parts[-1])

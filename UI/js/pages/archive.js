@@ -9,7 +9,7 @@ function archPgRowHtml(row,selected,now){
 const used=row.last_used_at?archFormatDate(row.last_used_at):"Never"
 const idle=archIdleDays(row,now)
 const reason=row.archived_reason==="suggested"?"Suggested":"By you"
-const where=row.profile_name?`<span class="arch-row-profile" title="Target profile">${archEscape(row.profile_name)}</span>`:""
+const where=row.profile_name?`<span class="arch-row-profile" title="Workspace">${archEscape(row.profile_name)}</span>`:""
 const open=row.area==="profiles"?"":`<button type="button" class="arch-icon-btn" data-arch-act="open" title="Open it read only"><i class="icon icon-file"></i></button>`
 return `<label class="arch-row-pick"><input type="checkbox" data-arch-key="${archEscape(archPgKey(row))}"${selected?" checked":""}></label><span class="arch-row-type arch-type-${archEscape(row.area)}">${archEscape(ARCH_AREAS[row.area]||row.area)}</span><span class="arch-row-main"><span class="arch-row-title" title="${archEscape(row.title)}">${archEscape(row.title)}</span><span class="arch-row-detail">${archEscape(row.detail)}${where}</span></span><span class="arch-row-when" title="${archEscape(reason)}">${archEscape(archFormatDate(row.archived_at))}<span class="arch-row-reason">${archEscape(reason)}</span></span><span class="arch-row-used" title="${idle===null?"":archEscape(archPlural(idle,"day")+" since it was last used or changed")}">${archEscape(used)}</span><span class="arch-row-actions">${open}<button type="button" class="arch-icon-btn" data-arch-act="restore" title="Unarchive"><i class="icon icon-restore"></i></button></span>`
 }
@@ -89,7 +89,7 @@ return archPgRefresh()
 }).catch((err)=>{showToast(archErr(err,"Could not unarchive"),"error");return archPgRefresh()})
 }
 function archPgDelete(rows){
-return appConfirm("Delete "+archPlural(rows.length,"archived item")+"? Notes, commands, reports and targets move to the Recycle Bin. Chains and profiles are skipped.",{okLabel:"Delete",danger:true}).then((yes)=>{
+return appConfirm("Delete "+archPlural(rows.length,"archived item")+"? Notes, commands, reports and profiles move to the Recycle Bin. Chains and workspaces are skipped.",{okLabel:"Delete",danger:true}).then((yes)=>{
 if(!yes)return null
 return bridgeCall("archive.delete",[archPgDeletePayload(rows)]).then((res)=>{
 const skipped=(res&&res.skipped)||[]

@@ -1,9 +1,9 @@
 const ONBOARDING_STEPS=[
-{page:"dashboard",selector:"#dashGrid",title:"Welcome to your Dashboard",body:"Customizable widgets show your notes, commands, targets, and recent activity at a glance. Click \"Edit Layout\" to rearrange or add more, or \"Layouts\" to save different setups."},
+{page:"dashboard",selector:"#dashGrid",title:"Welcome to your Dashboard",body:"Customizable widgets show your notes, commands, profiles, and recent activity at a glance. Click \"Edit Layout\" to rearrange or add more, or \"Layouts\" to save different setups."},
 {page:"notes",selector:"#notesNewBtn",title:"Notes",body:"Add New Note to start writing. Notes support rich text, embedded command blocks, tags, attachments, and links between notes."},
 {page:"reporting",selector:"#bottomNav [data-page=reporting]",title:"Reporting",body:"Write penetration-test reports from templates: findings with CVSS and CVEs, evidence saved from terminal sessions, a timeline with deadline reminders, and export to PDF, Word, HTML and more."},
 {page:null,selector:"#dockTerminalBtn",title:"Terminal",body:"The built-in terminal: shell tabs with saved profiles and command history, right inside the app. It is always here, next to the AI Assistant."},
-{page:null,selector:"#aiToggleBtn",title:"AI Assistant",body:"Enable an AI provider in Settings → Extensions to get an assistant with direct access to your notes, commands, and targets."}
+{page:null,selector:"#aiToggleBtn",title:"AI Assistant",body:"Enable an AI provider in Settings → Extensions to get an assistant with direct access to your notes, commands, and profiles."}
 ]
 let onboardingIndex=0
 function onboardingElVisible(el){

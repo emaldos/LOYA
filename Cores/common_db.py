@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
 from Cores import settings_lock
-DB_SCHEMA_VERSION=31
+DB_SCHEMA_VERSION=32
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -297,6 +297,10 @@ _AI_REVIEW_TABLES=(
     "CREATE TABLE IF NOT EXISTS AiReviewApprovals(id INTEGER PRIMARY KEY AUTOINCREMENT,dataset_key TEXT NOT NULL,record_id TEXT NOT NULL,source_key TEXT NOT NULL DEFAULT '',source_hash TEXT NOT NULL,content_hash TEXT NOT NULL DEFAULT '',decision TEXT NOT NULL,decided_at TEXT NOT NULL,UNIQUE(dataset_key,record_id))",
     "CREATE INDEX IF NOT EXISTS idx_ai_review_approvals_source ON AiReviewApprovals(dataset_key,source_key)",
 )
+TARGETS_BACKUP_TABLE_SQL="CREATE TABLE IF NOT EXISTS TargetsV1Backup(workspace_id TEXT NOT NULL,doc_name TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(workspace_id,doc_name))"
+def _create_targets_backup_table(cur):
+    try:cur.execute(TARGETS_BACKUP_TABLE_SQL)
+    except Exception:pass
 def _create_ai_review_tables(cur):
     for sql in _AI_REVIEW_TABLES:
         try:cur.execute(sql)
@@ -598,6 +602,10 @@ def apply_migrations(con):
         _create_note_order_tables(cur)
         _record_migration(cur,31,now)
         ver=31
+    if ver<32:
+        _create_targets_backup_table(cur)
+        _record_migration(cur,32,now)
+        ver=32
     try:_ensure_columns(cur,"AppDocs",(("mtime","REAL NOT NULL DEFAULT 0"),("size","INTEGER NOT NULL DEFAULT 0")))
     except Exception:pass
     recorded=_recorded_migrations(cur)
@@ -633,6 +641,7 @@ def ensure_schema(con):
     _create_loot_tables(cur)
     _create_note_target_tables(cur)
     _create_note_order_tables(cur)
+    _create_targets_backup_table(cur)
     _create_ai_review_tables(cur)
     _create_ai_export_tables(cur)
     apply_migrations(con)

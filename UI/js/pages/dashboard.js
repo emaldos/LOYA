@@ -275,15 +275,9 @@ function dashLiveTarget(){return ((dashState.stats||{}).live_target||{}).target|
 function dashOpenLiveTargetForm(findKey){
 const live=dashLiveTarget()
 return dashQuickGoto("targets",()=>{
-const t=live&&(tgtState.targets||[]).find((x)=>x.id===live.id)
-if(!t){tgtSwitchTab("targets");return}
-tgtOpenTargetForm(t)
-if(findKey){
-const f=document.getElementById("tgtFieldFind")
-if(f){f.value=findKey;f.dispatchEvent(new Event("input"))}
-const inp=document.querySelector(`.tgt-value-input[data-key="${CSS.escape(findKey)}"]`)
-if(inp)inp.focus()
-}
+if(!live){tgtSwitchTab("targets");return}
+const t=(tgtState.profiles||tgtState.targets||[]).find((x)=>x.id===live.id)||live
+tgtOpenTargetForm(t,findKey?{focusElements:[findKey]}:undefined)
 })
 }
 function dashCmdItem(el){
@@ -292,11 +286,24 @@ return list[parseInt(el.dataset.idx,10)]||null
 }
 function dashCmdRow(c){return {id:c.id,src:c.src,noise_level:c.noise_level,title:c.title,command:c.command}}
 function dashRunCommand(c,stage){
+if(typeof LoyaValuePicker!=="undefined"&&(c.missing||[]).length)return dashRunPicked(c,stage)
 const text=c.resolved||LoyaElements.plain(c.command)
 if(stage){termStageCommand(text,LoyaElements.resolve(c.command,{}).ignored).catch((err)=>showToast(dashErr(err,"Terminal unavailable"),"error"));return}
-termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard",unresolved:c.missing,lookalikes:c.lookalikes}).then((id)=>{
+dashDispatchRun(c,text,c.missing,c.lookalikes)
+}
+function dashDispatchRun(c,text,unresolved,lookalikes,map){
+return termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard",unresolved,lookalikes}).then((id)=>{
 if(!id)return
-bridgeCall("search.live_target").then((res)=>bridgeCall("commands.record_run",[c.id,c.src,text,(res&&res.map)||{}])).catch(()=>{}).then(()=>dashRefresh(true))
+;(map?Promise.resolve(map):bridgeCall("search.live_target").then((res)=>(res&&res.map)||{})).then((snapshot)=>bridgeCall("commands.record_run",[c.id,c.src,text,snapshot])).catch(()=>{}).then(()=>dashRefresh(true))
+}).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
+}
+function dashRunPicked(c,stage){
+return LoyaValuePicker.resolveForRun([c.command],{title:c.title,mode:"command",allowEach:!stage}).then((resolution)=>{
+if(!resolution)return null
+const filled=LoyaElements.resolve(c.command,resolution.map,resolution.names)
+if(stage)return termStageCommand(filled.text,filled.ignored)
+if(resolution.each&&resolution.each.values.length>1)return termRunEach(LoyaValuePicker.runItems(c.command,resolution,c.title),c.title||"Command",{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm}).then((started)=>{if(started)dashRefresh(true)})
+return dashDispatchRun(c,filled.text,filled.missing,filled.lookalikes,resolution.map)
 }).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
 }
 function dashOpenCommand(id,src){

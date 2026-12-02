@@ -9,6 +9,7 @@ from Cores import target_profiles as _target_profiles
 from Cores import doc_store as _doc_store
 from Cores import elements as _elements
 from Cores import command_text as _command_text
+from Cores.Services.profiles import resolve as _profile_resolve
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_common_db.logs_dir()
@@ -371,42 +372,10 @@ def element_names():
     data=_read_json(_target_values_path(),{})
     rows=list(data) if isinstance(data,dict) else [(row.get("key") or row.get("name")) if isinstance(row,dict) else row for row in data] if isinstance(data,list) else []
     return [name for name in (_norm(row) for row in rows) if name]
-class LiveTargetContext:
-    def __init__(self):
-        self.path=_targets_path()
-        self.mtime=_safe_mtime(self.path)
-        self.name=""
-        self.map={}
-        self.names=[]
-        self.names_mark=None
-        self.reload()
-    def reload(self):
-        self.path=_targets_path()
-        self.mtime=_safe_mtime(self.path)
-        data=_read_json(self.path,[])
-        live=None
-        if isinstance(data,list):
-            for t in data:
-                if not isinstance(t,dict):continue
-                if _l(t.get("status",""))=="live":
-                    live=t;break
-        self.name=_norm(live.get("name","")) if live else ""
-        vals=live.get("values",{}) if live else {}
-        m={}
-        if isinstance(vals,dict):
-            for k,v in vals.items():
-                kk=_l(k);vv=_norm(v)
-                if kk and vv:m[kk]=vv
-        self.map=m
-        self.names_mark=self._names_mark()
-        self.names=element_names()
-    def _names_mark(self):
-        path=_target_values_path()
-        return path,_safe_mtime(path)
-    def changed(self):
-        p=_targets_path()
-        mt=_safe_mtime(p)
-        return p!=self.path or mt!=self.mtime or self._names_mark()!=self.names_mark
+class LiveTargetContext(_profile_resolve.RunContext):
+    def __init__(self,selections=None,target_id=None,workspace_id=None):
+        super().__init__(target_id=target_id,selections=selections,strict=True,workspace_id=workspace_id)
+def live_target_data(ctx=None):return (ctx or LiveTargetContext()).live_target_data()
 class CommandReplacer:
     def __init__(self,ctx):
         self.ctx=ctx

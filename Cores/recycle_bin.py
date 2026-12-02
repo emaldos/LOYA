@@ -220,6 +220,8 @@ def _restore_target(payload):
     if engagement not in ("not_started","in_progress","compromised","reported"):engagement="not_started"
     restored={"id":tid,"name":name,"status":status,"engagement_status":engagement,"values":values,"created":created_at,"updated":updated_at}
     if isinstance(row.get("services"),list) and row["services"]:restored["services"]=row["services"]
+    if row.get("schema")==2 and isinstance(row.get("profile"),dict):
+        restored.update({"schema":2,"kind":_norm(row.get("kind","")) or "host","revision":row.get("revision") if isinstance(row.get("revision"),int) and row.get("revision")>0 else 1,"profile":row["profile"]})
     targets.append(restored)
     _write_json(path,targets)
     return pid or _target_profiles.active_profile_id(),tid

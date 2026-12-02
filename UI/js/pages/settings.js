@@ -976,7 +976,7 @@ if(days===0)return "Today"
 return days+"d"
 }catch(e){return "-"}
 }
-const RB_TYPE_LABELS={note:"Note",command:"Command",target:"Target",report:"Report",report_finding:"Report finding",report_evidence:"Report evidence",loot:"Loot",note_group:"Note group"}
+const RB_TYPE_LABELS={note:"Note",command:"Command",target:"Profile",report:"Report",report_finding:"Report finding",report_evidence:"Report evidence",loot:"Loot",note_group:"Note group"}
 function setFilteredRb(){
 const q=setState.rbSearch.trim().toLowerCase()
 if(!q)return setState.rb
@@ -1077,9 +1077,9 @@ return bridgeCall("recycleBin.purge_all").then((n)=>{setState.rbSelected.clear()
 }).catch((err)=>setStatus("setRbStatus",err&&err.message?err.message:"Failed",true))
 }
 const SET_IE_ENTITIES={
-all:{label:"Export my work (notes, targets, reports, diagrams...)",formats:null},
-target_values:{label:"Target Values",formats:["json","csv"],exportFn:"export_target_values",pickFn:"pick_target_values_import",applyFn:"apply_target_values_import"},
-targets:{label:"Targets",formats:["json","csv"],exportFn:"export_targets",pickFn:"pick_targets_import",applyFn:"apply_targets_import"},
+all:{label:"Export my work (notes, profiles, reports, diagrams...)",formats:null},
+target_values:{label:"Elements",formats:["json","csv"],exportFn:"export_target_values",pickFn:"pick_target_values_import",applyFn:"apply_target_values_import"},
+targets:{label:"Profiles",formats:["json","csv"],exportFn:"export_targets",pickFn:"pick_targets_import",applyFn:"apply_targets_import"},
 notes:{label:"Notes",formats:["json","csv","markdown","json_all","csv_zip","db"],importFormats:["json","csv","json_all","csv_zip","db","markdown_folder","cherrytree"],exportFn:"export_notes",pickFn:"pick_notes_import",applyFn:"apply_notes_import"},
 commands:{label:"Commands",formats:["json","csv"],exportFn:"export_commands",pickFn:"pick_commands_import",applyFn:"apply_commands_import"},
 }
@@ -1107,7 +1107,7 @@ return Object.keys(SET_IE_ENTITIES).filter((k)=>!drop||setIeDropFormats(k,drop).
 }
 // Export my work: content only (notes, commands, Quick Space, targets and profiles, reports, diagrams), never secrets or
 // machine state. Run history is on by default (its run variables are stripped); settings and AI chats are opt-in.
-const SET_IE_KIND_LABELS={notes:"Notes",note_versions:"Note versions",attachments:"Attachments",commands:"Commands",command_notes:"Command notes",quick_space:"Quick Space items",target_profiles:"Target profiles",targets:"Targets",target_values:"Target values",reports:"Reports",report_templates:"Report templates",findings_library:"Findings library",evidence:"Evidence",chains:"Chains / diagrams",chain_runs:"Chain runs",chain_files:"Chain files",tag_colors:"Tag colours",notes_meta:"Notes layout",settings:"Settings",ai_chats:"AI chats"}
+const SET_IE_KIND_LABELS={notes:"Notes",note_versions:"Note versions",attachments:"Attachments",commands:"Commands",command_notes:"Command notes",quick_space:"Quick Space items",target_profiles:"Workspaces",targets:"Profiles",target_values:"Element values",reports:"Reports",report_templates:"Report templates",findings_library:"Findings library",evidence:"Evidence",chains:"Chains / diagrams",chain_runs:"Chain runs",chain_files:"Chain files",tag_colors:"Tag colours",notes_meta:"Notes layout",settings:"Settings",ai_chats:"AI chats"}
 function setIeAllOptsHtml(){
 return `<div class="set-ie-field set-ie-all-opts hidden" id="setIeExpAllOpts"><p class="set-info">Only your work goes in the file. API keys, PIN data, CLI connection tokens, the audit log, logs and other machine state never do.</p><label class="set-check"><input type="checkbox" id="setIeExpRunHistory" checked><span>Include chain run history (run variables are removed)</span></label><label class="set-check"><input type="checkbox" id="setIeExpSettings"><span>Include settings (theme, appearance, AI Roles, CVE options; no keys)</span></label><label class="set-check"><input type="checkbox" id="setIeExpAiChats"><span>Include AI chats (they can hold pasted secrets)</span></label><label class="set-check"><input type="checkbox" id="setIeExpProtect"><span>Protect the export with a password</span></label><div class="set-ie-pw hidden" id="setIeExpPwWrap"><div class="set-popover-field"><label>Password</label><input type="password" id="setIeExpPw1" autocomplete="new-password"></div><div class="set-popover-field"><label>Confirm password</label><input type="password" id="setIeExpPw2" autocomplete="new-password"></div><div class="set-info" id="setIeExpPwHint"></div></div></div>`
 }
@@ -1323,7 +1323,7 @@ const backupVal=backup.latest_days_ago==null?"Never":(backup.latest_days_ago===0
 const cards=[
 ["Notes",String(stats.notes_count||0),"total notes"],
 ["Commands",String(stats.commands_count||0),(stats.commands_standalone||0)+" standalone / "+(stats.commands_linked||0)+" linked"],
-["Targets",String(stats.targets_count||0),"saved targets"],
+["Profiles",String(stats.targets_count||0),"saved profiles"],
 ["Recycle Bin",String(stats.recycle_bin_count||0),"items"],
 ["Storage Usage",setFmtBytes(stats.storage_usage_bytes||0),"database size"],
 ["App Version","v"+(stats.app_version||"?"),"installed version"],
@@ -1560,8 +1560,8 @@ applyBtn.disabled=false
 const SET_TPL_ENTITIES={
 notes:{label:"Notes",formats:["json"]},
 commands:{label:"Commands",formats:["json"]},
-target_values:{label:"Target Values",formats:["json","csv"]},
-targets:{label:"Targets",formats:["json","csv"]},
+target_values:{label:"Elements",formats:["json","csv"]},
+targets:{label:"Profiles",formats:["json","csv"]},
 all:{label:"All (ZIP bundle)",formats:null},
 }
 const SET_TPL_FORMAT_LABELS={md:"Markdown",json:"JSON",csv:"CSV"}
