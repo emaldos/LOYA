@@ -783,6 +783,28 @@ class AppNodeTests(Base):
         self.assertIsNone(self.by_name(api,"ghost"));self.assertEqual("missing",status["vars"]["took"])
         self.assertEqual("8080",status["nodes"]["e"]["output"]["stdout"].strip(),"a later command sees the live target's new value")
         self.assertEqual("live",self.by_name(api,"web01")["status"])
+    def test_target_update_writes_as_the_chain_and_keeps_the_chosen_values(self):
+        from Cores.Services import targets_service as ts
+        from Cores.Services.profiles import model
+        api=self.targets()
+        web=self.by_name(api,"web01")
+        self.assertTrue(ts.Store().mutate(web["id"],lambda row:model.add_values(row,"online.domains",["a.example","b.example"],"manual"))[0])
+        g=graph([cmd("before","echo {Domain}"),node("tu","target_update",key="Port",value="8080"),cmd("after","echo {Domain} {Port}")],["start.out>before","before.success>tu","tu.out>after"])
+        status=self.run_graph(g,selections={"Domain":"b.example"})
+        self.assertEqual("done",status["state"],status["reason"])
+        self.assertEqual((["b.example"],["b.example","8080"]),(status["nodes"]["before"]["output"]["stdout"].split(),status["nodes"]["after"]["output"]["stdout"].split()))
+        row=next(item for item in ts.Store().targets if item["id"]==web["id"])
+        self.assertEqual(["chain"],[entry["source"] for entry in row["profile"]["element_values"]["Port"]])
+        self.assertEqual((web["id"],{"Domain":{"ids":[],"values":["b.example"],"mode":"join"}}),(status["target_id"],status["selections"]))
+    def test_a_run_for_another_profile_updates_that_profile(self):
+        api=self.targets()
+        dc=self.by_name(api,"dc01")
+        status=self.run_graph(graph([cmd("a","echo {IPv4}"),node("tu","target_update",key="Port",value="445"),cmd("b","echo {Port}")],["start.out>a","a.success>tu","tu.out>b"]),target_id=dc["id"])
+        self.assertEqual("done",status["state"],status["reason"])
+        self.assertEqual(("10.0.0.10","445","dc01"),(status["nodes"]["a"]["output"]["stdout"].strip(),status["nodes"]["b"]["output"]["stdout"].strip(),status["target"]))
+        self.assertEqual("445",self.by_name(api,"dc01")["values"].get("Port"))
+        self.assertNotIn("Port",self.by_name(api,"web01")["values"])
+        self.assertEqual(("live","not_used"),(self.by_name(api,"web01")["status"],self.by_name(api,"dc01")["status"]))
     def test_live_target_switches_for_the_rest_of_the_run(self):
         api=self.targets()
         g=graph([cmd("before","echo {IPv4}"),node("sw","live_target",name="dc01"),cmd("after","echo {IPv4}"),node("again","live_target",name="DC01"),node("t","input_target",var="tgt"),

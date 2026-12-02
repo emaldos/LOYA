@@ -115,6 +115,31 @@ class DeleteTest(Base):
             self.assertTrue(page["items"][0]["live"])
         finally:
             engine.active_runs,engine.get_run=real
+class SelectionsTest(Base):
+    def test_mask_selections_hides_secret_values_and_keeps_the_shape(self):
+        from Cores import secret_keys
+        masked=hist.mask_selections({"{IPv4}":"10.0.0.5","Ports":["22","80"],"Password":{"ref":"loot:3","values":["Winter2024!"]},"Token":{"values":["abc"]},"Wordlist":{"ids":["c_1"],"values":["/x/Winter2024!.txt"],"mode":"each"},"":"skip","Bad":{"values":[{"x":1}],"mode":"loop"}},["Winter2024!"])
+        self.assertEqual({"IPv4":{"ids":[],"values":["10.0.0.5"],"mode":"join"},"Ports":{"ids":[],"values":["22","80"],"mode":"join"},"Password":{"ids":["loot:3"],"values":[secret_keys.MASK],"mode":"join"},
+                          "Token":{"ids":[],"values":[secret_keys.MASK],"mode":"join"},"Wordlist":{"ids":["c_1"],"values":[secret_keys.MASK],"mode":"each"},"Bad":{"ids":[],"values":[""],"mode":"join"}},masked)
+        self.assertEqual({},hist.mask_selections(None))
+        self.assertEqual(hist.SELECTIONS_MAX,len(hist.mask_selections({"E%d"%index:"v" for index in range(hist.SELECTIONS_MAX+20)})))
+    def test_target_id_and_selections_are_listed_shown_exported_and_imported(self):
+        row=status("runS1",self.a,started="2026-11-23T10:00:00+00:00",ended="2026-11-23T10:00:05+00:00")
+        row["target_id"]="t7";row["selections"]={"IPv4":{"ids":["c_a"],"values":["10.0.0.5"],"mode":"join"}}
+        store.save_run(row)
+        listed=next(r for r in hist.list_runs({})["items"] if r["run_id"]=="runS1")
+        self.assertEqual(("t7",row["selections"]),(listed["target_id"],listed["selections"]))
+        detail=hist.run_detail("runS1")
+        self.assertEqual(("t7",row["selections"]),(detail["target_id"],detail["selections"]))
+        self.assertEqual(("",{}),(hist.run_detail("runA1")["target_id"],hist.run_detail("runA1")["selections"]))
+        bundle=hist.export_bundle(None,["runS1"],include_chains=False,include_runs=True)
+        self.assertEqual(("t7",row["selections"]),(bundle["runs"][0]["target_id"],bundle["runs"][0]["selections"]))
+        bundle["runs"][0]["selections"]={"Password":{"values":["Winter2024!"]}}
+        self.iso.stop();self.iso=IsolatedData();self.iso.start()
+        hist.import_bundle(hist.bundle_text(bundle))
+        imported=store.get_run("runS1")
+        self.assertEqual("t7",imported["target_id"])
+        self.assertNotIn("Winter2024!",json.dumps(imported["selections"]))
 class ExportImportTest(Base):
     def test_bundle_is_versioned_and_round_trips_chains_and_runs(self):
         bundle=hist.export_bundle("all",None,include_chains=True,include_runs=True)

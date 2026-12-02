@@ -76,6 +76,50 @@ check("terminal: accepting a chain suggestion runs it",/entry\.chainCaller&&type
 const html=fs.readFileSync(path.join(ROOT,"UI","windows","main.html"),"utf8")
 check("main.html loads action-chains.js after terminal.js and before ai.js",html.indexOf("components/terminal.js")<html.indexOf("components/action-chains.js")&&html.indexOf("components/action-chains.js")<html.indexOf("components/ai.js"))
 check("public API exists",/function loyaChainCallers\(\)/.test(chains)&&/function loyaRunChainByCaller\(caller,opts\)/.test(chains))
+const Model=require(path.join(ROOT,"UI","js","components","value-picker-model.js"))
+const loopSteps=[{label:"Scan",command:"nmap {IPv4}"},{label:"Web",command:"curl {URL}"},{label:"Last",command:"echo {Tenant}"}]
+const plain=ac.acRunPlan(steps,{map:ac.acValueMap(values)},Model.expandSteps)
+eq("plan: one value per element gives the same items as before",[plain.items,plain.stopAt,plain.loop],[ac.acBuildChainItems(steps,values,2),2,false])
+const looped=ac.acRunPlan(loopSteps,{map:{ipv4:"1.1.1.1",url:"http://a"},each:{element:"ipv4",values:["1.1.1.1","2.2.2.2"]},selections:{IPv4:{ids:[],values:["1.1.1.1","2.2.2.2"],mode:"each"}}},Model.expandSteps)
+eq("plan: a loop runs the steps value by value",looped.items.map((item)=>item.label+"="+item.command),["Scan [1.1.1.1]=nmap 1.1.1.1","Web [1.1.1.1]=curl http://a","Last [1.1.1.1]=echo {Tenant}","Scan [2.2.2.2]=nmap 2.2.2.2","Web [2.2.2.2]=curl http://a","Last [2.2.2.2]=echo {Tenant}"])
+eq("plan: a loop stops at the first item with an open element",[looped.stopAt,looped.items.map((item)=>item.skip_reason||""),looped.steps],[2,["","","Missing {Tenant}","Stopped before step 3","Stopped before step 3","Stopped before step 3 - also missing {Tenant}"],[0,1,2,0,1,2]])
+eq("plan: the loop element keeps its name",ac.acLoopName({each:{element:"ipv4"},selections:{IPv4:{}}}),"IPv4")
+eq("legacy: the old live map when the picker is not loaded",ac.acLegacyResolution({name:"box",target_id:"t1",map:{ipv4:"1"},names:["IPv4"]}),{targetId:"t1",targetName:"box",map:{ipv4:"1"},each:null,selections:{},names:["IPv4"],secretValues:[]})
+check("the old target and missing dialogs are gone",!/acAskForTarget|acAskMissing|acOpenFillForm|acMissingBodyHtml|tgtOpenTargetForm/.test(chains))
+check("the run card offers Run with values...",/data-ac="again-values" title="Run with values\.\.\."/.test(chains)&&/what==="again-values"\)acRunChainWithValues\(/.test(chains))
+const run=(answer,options)=>{
+const log={picker:[],bridge:[],asked:[],toasts:[]}
+const box={module:{exports:{}},console,setTimeout(){},Promise,
+document:{addEventListener(){},getElementById:()=>null},
+bridgeCall:(name,args)=>{log.bridge.push([name,args||[]]);if(name==="playbooks.get")return Promise.resolve({name:"Recon",caller:"recon"});if(name==="playbooks.commands")return Promise.resolve(loopSteps.map((step)=>Object.assign({noise_level:"normal"},step)));if(name==="search.live_target")return Promise.resolve({name:"old",target_id:"t0",map:{ipv4:"9.9.9.9"},names:["IPv4"]});if(name==="terminal.chain_start")return Promise.resolve({chain_id:"chain1"});return Promise.resolve(null)},
+showToast:(text,kind)=>log.toasts.push([text,kind]),
+termAskChainPolicy:(title,count,body)=>{log.asked.push([title,count,body]);return Promise.resolve("stop")}}
+if(answer!==undefined)box.LoyaValuePicker={resolveForRun:(texts,opts)=>{log.picker.push([texts,opts]);return Promise.resolve(typeof answer==="function"?answer():answer)},expandSteps:Model.expandSteps,Model:Model}
+vm.createContext(box)
+vm.runInContext(fs.readFileSync(path.join(ROOT,"UI","js","components","elements.js"),"utf8")+";this.LoyaElements=LoyaElements",box)
+vm.runInContext(chains,box)
+box.acTrackRun=()=>null
+return box.acRunChain(7,Object.assign({linear:true},options||{})).then((result)=>({result,log}))
+}
+const asyncTests=(async()=>{
+let got=await run(null)
+eq("run: the picker gets every step text in chain mode",[got.log.picker[0][0],got.log.picker[0][1].mode,got.log.picker[0][1].title,got.log.picker[0][1].subtitle,got.log.picker[0][1].force],[["nmap {IPv4}","curl {URL}","echo {Tenant}"],"action_chain","Recon","/recon",false])
+eq("run: cancelling the card runs nothing",[got.result,got.log.bridge.some((call)=>call[0]==="terminal.chain_start"),got.log.asked.length],[{started:false,reason:"cancelled"},false,0])
+got=await run(null,{chooseValues:true})
+eq("run with values: the card is forced",got.log.picker[0][1].force,true)
+got=await run({targetId:"t1",targetName:"ACME",map:{ipv4:"1.1.1.1",url:"http://a",tenant:"contoso"},each:null,selections:{},names:["IPv4","URL","Tenant"],secretValues:[]})
+const sent=got.log.bridge.find((call)=>call[0]==="terminal.chain_start")
+eq("run: one value per element runs every step once, as before",[sent[1][1].map((item)=>item.command),got.result.target,got.result.target_id,got.log.bridge.some((call)=>call[0]==="search.live_target")],[["nmap 1.1.1.1","curl http://a","echo contoso"],"ACME","t1",false])
+check("run: the confirmation names the profile",got.log.asked[0][2].includes("Target <b>ACME</b>"),got.log.asked[0][2])
+got=await run({targetId:"t1",targetName:"ACME",map:{ipv4:"1.1.1.1",url:"http://a",password:"Hunter2!"},each:{element:"ipv4",values:["1.1.1.1","2.2.2.2"]},selections:{IPv4:{ids:[],values:["1.1.1.1","2.2.2.2"],mode:"each"}},names:["IPv4"],secretValues:["Hunter2!"]})
+const loopSent=got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1]
+eq("run: a loop element sends one item per value and step, stopping at the open element",[loopSent.length,loopSent[3].label,loopSent[3].command,loopSent.map((item)=>!!item.skip_reason),got.log.asked[0][1]],[6,"Scan [2.2.2.2]","nmap 2.2.2.2",[false,false,true,true,true,true],2])
+check("run: the confirmation explains the loop",got.log.asked[0][2].includes("once for each of 2 values of {IPv4}: 6 items"),got.log.asked[0][2])
+got=await run(undefined)
+eq("run: without the picker the old live map is used",[got.log.bridge.filter((call)=>call[0]==="search.live_target").length>0,got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1][0].command],[true,"nmap 9.9.9.9"])
+})()
+asyncTests.then(()=>{
 console.log("")
 console.log(passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
+},(error)=>{console.log("FAIL: "+(error&&error.stack||error));process.exit(1)})

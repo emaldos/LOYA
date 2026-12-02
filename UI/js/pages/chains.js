@@ -305,12 +305,18 @@ wrap.appendChild(row)
 })
 chainsNotifyRendered()
 }
-function chainsRunAll(){
+function chainsRunAll(event){
 const book=chainsState.currentPlaybook
 if(!book){showToast("Open an action chain first","error");return}
+if(event&&event.shiftKey)return chainsRunWithValues()
 // Live-target checks, the run policy and the progress card all live in action-chains.js.
 if(typeof acRunChain==="function"){acRunChain(book.id,{name:book.name,caller:book.caller,source:"chains"});return}
 termRunPlaybook(book.id,book.name)
+}
+function chainsRunWithValues(){
+const book=chainsState.currentPlaybook
+if(!book){showToast("Open an action chain first","error");return}
+if(typeof acRunChainWithValues==="function")acRunChainWithValues(book.id,{name:book.name,caller:book.caller,source:"chains"})
 }
 // The step picker loads the command list itself: the Commands page may never have been opened.
 function chainsOpenAddStepPopover(){
@@ -401,6 +407,7 @@ if(detailHistory)detailHistory.addEventListener("click",()=>{const id=chainsStat
 const flowHost=document.getElementById("chainsFlowHost")
 if(flowHost&&typeof MutationObserver==="function")new MutationObserver(()=>{if(!flowHost.classList.contains("hidden")&&chainsState.tab!=="chains")chainsSetTab("chains")}).observe(flowHost,{attributes:true,attributeFilter:["class"]})
 document.getElementById("cmdsPlaybookRunAllBtn").addEventListener("click",chainsRunAll)
+document.getElementById("cmdsPlaybookRunValuesBtn").addEventListener("click",chainsRunWithValues)
 document.getElementById("cmdsPlaybookBackBtn").addEventListener("click",()=>chainsRefreshList())
 document.getElementById("cmdsPlaybookAddStepBtn").addEventListener("click",chainsOpenAddStepPopover)
 const chainCaller=document.getElementById("cmdsChainCallerInput")

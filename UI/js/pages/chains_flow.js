@@ -217,7 +217,8 @@ return '<div class="cf-view glass-panel"><div class="cf-head">'+
 '<div class="cf-status-wrap"><button type="button" class="cf-status is-ok" data-cf="issues" title="Validation: click to list the problems"></button><div class="cf-issues-pop hidden"></div></div>'+
 '<div class="cf-actions">'+
 btn("save","Save","save","Save this diagram (Ctrl+S)","cf-primary")+
-btn("run","Run","play","Run this chain on the live target (asks first)","cf-run-btn")+
+btn("run","Run","play","Run this chain on the live target (asks first). Shift+click to choose the values","cf-run-btn")+
+btn("runvalues","Run with values...","sliders","Run with values...: choose the profile and the element values first")+
 btn("dry","Dry run","eye-off","Walk the diagram without executing anything")+
 btn("history","History","clock","Earlier runs of this chain")+
 btn("settings","Settings","sliders","What happens when a node fails, time limits, the shell")+
@@ -834,7 +835,8 @@ const what=btn.dataset.cf
 if(what!=="issues"&&what!=="issue")chainsFlowToggleIssues(false)
 if(what==="back")chainsFlowLeave().then((ok)=>{if(ok&&typeof chainsRefreshList==="function")chainsRefreshList()})
 else if(what==="save")chainsFlowSave()
-else if(what==="run")chainsFlowRun()
+else if(what==="run")chainsFlowRun(e.shiftKey?{chooseValues:true}:undefined)
+else if(what==="runvalues")chainsFlowRun({chooseValues:true})
 else if(what==="dry")chainsFlowDryRun()
 else if(what==="history"){
 // The Run History tab of the Chains page (pages/chains.js) when it is there, else the run panel's own list.
@@ -956,9 +958,10 @@ const open=st.open
 // Typed as /caller in the terminal: the result is printed in that session when the run ends (a linear chain shows its card there).
 const session=ctx&&ctx.source==="terminal"&&typeof termState!=="undefined"?termState.activeId:null
 const report=(runId)=>{if(runId&&session)chainsFlowReportToTerminal(runId,playbookId,session,{name:m.name,caller:m.caller})}
+const values=ctx&&ctx.chooseValues?{chooseValues:true}:{}
 // The diagram is on screen: run it there, so the node states light up.
-if(open&&!open.draft&&String(open.playbookId)===String(playbookId)&&chainsFlowPageActive())return chainsFlowRun({source:source}).then((runId)=>{report(runId);return {started:!!runId,flow:true,run_id:runId||null}})
-return chainsFlowHeadless().confirmAndRun(playbookId,{name:m.name,source:source}).then((runId)=>{
+if(open&&!open.draft&&String(open.playbookId)===String(playbookId)&&chainsFlowPageActive())return chainsFlowRun(Object.assign({source:source},values)).then((runId)=>{report(runId);return {started:!!runId,flow:true,run_id:runId||null}})
+return chainsFlowHeadless().confirmAndRun(playbookId,Object.assign({name:m.name,source:source},values)).then((runId)=>{
 if(runId&&typeof showStatusIsland==="function")showStatusIsland("Running "+m.name+" - open it on the Chains page to watch")
 report(runId)
 return {started:!!runId,flow:true,run_id:runId||null}

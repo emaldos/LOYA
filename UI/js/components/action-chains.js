@@ -87,18 +87,23 @@ const missing=acMissingByStep(steps,values)
 return missing.length?missing[0].index:-1
 }
 function acResolveCommand(command,values){return LoyaElements.resolve(command,acValueMap(values)).text}
-// The items sent to terminal.chain_start. stopAt>=0 marks that step and every later one skipped (the backend runs only the ones before).
-function acBuildChainItems(steps,values,stopAt){
+function acMissingIndex(steps,values){
 const missing={}
 acMissingByStep(steps,values).forEach((row)=>{missing[row.index]=row.missing})
-return (steps||[]).map((step,index)=>{
-const item={label:step.label||"",command:acResolveCommand(step.command,values)}
+return missing
+}
+function acStopItems(rows,stopAt,missing){
+return rows.map((row,index)=>{
+const item={label:row.label||"",command:row.command}
 if(stopAt>=0&&index>=stopAt){
-const own=missing[index]?"Missing "+missing[index].map((k)=>"{"+k+"}").join(", "):""
+const own=missing[row.step]?"Missing "+missing[row.step].map((k)=>"{"+k+"}").join(", "):""
 item.skip_reason=index===stopAt?own||"Stopped here":"Stopped before step "+(stopAt+1)+(own?" - also "+own.charAt(0).toLowerCase()+own.slice(1):"")
 }
 return item
 })
+}
+function acBuildChainItems(steps,values,stopAt){
+return acStopItems((steps||[]).map((step,index)=>({label:step.label,command:acResolveCommand(step.command,values),step:index})),stopAt,acMissingIndex(steps,values))
 }
 function acParseTime(value){
 if(!value)return NaN
@@ -169,132 +174,50 @@ if(!hit){
 if(typeof showToast==="function")showToast("No action chain is called /"+wanted,"error")
 return {started:false,reason:"unknown-caller"}
 }
-return acRunChain(hit.id,{name:hit.name,caller:hit.caller,source:opts.source||"terminal"})
-})
-}
-// ---- Dialogs ----
-function acDialog(message,bodyHtml,buttons,onMount){
-return new Promise((resolve)=>{
-const overlay=document.createElement("div")
-overlay.className="confirm-overlay"
-const box=document.createElement("div")
-box.className="confirm-box confirm-box-wide glass-panel ac-dialog"
-box.innerHTML='<div class="confirm-message"></div><div class="confirm-body">'+(bodyHtml||"")+'</div><div class="confirm-actions">'+buttons.map((b,i)=>'<button type="button" class="'+acEscape(b.cls||"")+'" data-ac-choice="'+i+'">'+acEscape(b.label)+"</button>").join("")+"</div>"
-box.querySelector(".confirm-message").textContent=message
-overlay.appendChild(box)
-document.body.appendChild(overlay)
-let done=false
-function close(value){
-if(done)return
-done=true
-document.removeEventListener("keydown",onKey,true)
-overlay.remove()
-resolve(value===undefined?null:value)
-}
-function onKey(e){if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close(null)}}
-document.addEventListener("keydown",onKey,true)
-box.querySelectorAll("[data-ac-choice]").forEach((btn)=>btn.addEventListener("click",()=>close(buttons[parseInt(btn.dataset.acChoice,10)].value)))
-overlay.addEventListener("click",(e)=>{if(e.target===overlay)close(null)})
-if(typeof onMount==="function")onMount(box,close)
-const primary=box.querySelector(".confirm-ok")
-if(primary)setTimeout(()=>primary.focus(),0)
-})
-}
-function acChainTitle(ctx){
-return (ctx.name||"Action chain")+(ctx.caller?" (/"+ctx.caller+")":"")
-}
-function acAskForTarget(ctx){
-return bridgeCall("targets.targets").catch(()=>[]).then((targets)=>{
-targets=Array.isArray(targets)?targets:[]
-const list=targets.length?'<div class="ac-target-picks">'+targets.slice().sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""))).map((t)=>'<button type="button" class="ac-target-pick" data-target="'+acEscape(t.id)+'"><i class="icon icon-target"></i><span>'+acEscape(t.name)+'</span><span class="ac-target-count">'+Object.keys(t.values||{}).length+" values</span></button>").join("")+"</div>":'<div class="ac-note">You have no targets yet.</div>'
-const body='<div class="ac-note">'+acEscape(acChainTitle(ctx))+" fills its {elements} from the live target, and no target is live. "+(targets.length?"Pick one to use now, or set it up on the Targets page.":"Add one on the Targets page first.")+"</div>"+list
-let picked=null
-return acDialog("Select a target first",body,[{label:"Cancel",value:null,cls:"confirm-cancel"},{label:"Go to Targets",value:"goto",cls:"confirm-ok"}],(box,close)=>{
-box.querySelectorAll(".ac-target-pick").forEach((btn)=>btn.addEventListener("click",()=>{picked=btn.dataset.target;close("pick")}))
-}).then((choice)=>{
-if(choice==="goto"){if(typeof goToPage==="function")goToPage("targets").then(()=>{if(typeof tgtSwitchTab==="function")tgtSwitchTab("targets")}).catch(()=>{});return false}
-if(choice!=="pick"||!picked)return false
-return bridgeCall("targets.set_live_target",[picked]).then(()=>{
-const t=targets.find((x)=>x.id===picked)
-if(typeof showStatusIsland==="function")showStatusIsland("Live target: "+(t?t.name:"set"))
-document.dispatchEvent(new CustomEvent("loya:live-target-changed",{detail:{id:picked}}))
-return true
-}).catch((err)=>{showToast(err&&err.message?err.message:"Could not set the live target","error");return false})
-})
-})
-}
-function acMissingBodyHtml(ctx,target,missing,steps){
-const rows=missing.map((row)=>'<div class="ac-missing-step"><div class="ac-missing-head"><span class="ac-missing-num">Step '+(row.index+1)+'</span><span class="ac-missing-label">'+acEscape(row.label)+'</span></div><div class="ac-missing-keys">'+row.missing.map((k)=>'<span class="ac-key">{'+acEscape(k)+"}</span>").join("")+"</div></div>").join("")
-const first=missing[0].index
-const runs=first>0?"Run anyway runs step"+(first===1?" 1":"s 1-"+first)+" and stops before step "+(first+1)+".":"Step 1 already needs a missing element, so nothing can run until they are filled."
-return '<div class="ac-note">Live target <b>'+acEscape(target.name)+"</b> has no value for "+(missing.length===1?"an element":"elements")+" used by "+missing.length+" of "+steps.length+' steps.</div><div class="ac-missing-list">'+rows+'</div><div class="ac-note ac-note-dim">'+acEscape(runs)+"</div>"
-}
-function acAskMissing(ctx,target,missing,steps){
-const first=missing[0].index
-const buttons=[{label:"Cancel",value:null,cls:"confirm-cancel"},{label:"Fill them first",value:"fill",cls:first>0?"confirm-extra":"confirm-ok"}]
-if(first>0)buttons.push({label:"Run anyway - stop at step "+(first+1),value:"run",cls:"confirm-ok"})
-return acDialog(acChainTitle(ctx)+" needs target values",acMissingBodyHtml(ctx,target,missing,steps),buttons)
-}
-function acUniqueKeys(missing){
-const seen={}
-const out=[]
-missing.forEach((row)=>row.missing.forEach((k)=>{const l=k.toLowerCase();if(!seen[l]){seen[l]=true;out.push(k)}}))
-return out
-}
-// Opens the live target's edit form on the Targets page, showing only the missing elements.
-function acOpenFillForm(target,keys,ctx){
-if(typeof goToPage!=="function"||typeof tgtOpenTargetForm!=="function"){showToast("Open the Targets page to fill the missing values","error");return Promise.resolve(false)}
-return goToPage("targets").then(()=>typeof tgtRefreshAll==="function"?tgtRefreshAll():null).then(()=>{
-if(typeof tgtSwitchTab==="function")tgtSwitchTab("targets")
-const fresh=(typeof tgtState!=="undefined"&&tgtState.targets||[]).find((t)=>t.id===target.id)||target
-tgtOpenTargetForm(fresh)
-const pop=document.getElementById("tgtPopover")
-if(!pop)return false
-const wanted={}
-keys.forEach((k)=>{wanted[k.toLowerCase()]=k})
-const found={}
-let first=null
-pop.querySelectorAll(".tgt-value-input").forEach((input)=>{
-const lower=String(input.dataset.key||"").toLowerCase()
-const field=input.closest(".tgt-popover-field")
-const hit=Object.prototype.hasOwnProperty.call(wanted,lower)
-if(field){field.classList.toggle("hidden",!hit);field.classList.toggle("ac-fill-field",hit)}
-if(hit){found[lower]=true;if(!first)first=input}
-})
-const finder=pop.querySelector(".tgt-field-finder")
-if(finder)finder.classList.add("hidden")
-const absent=keys.filter((k)=>!found[k.toLowerCase()])
-const note=document.createElement("div")
-note.className="ac-fill-note"
-note.innerHTML='<div><b>'+acEscape(acChainTitle(ctx))+"</b> needs "+(keys.length===1?"this element":"these elements")+"."+(absent.length?' Not a target element yet: '+absent.map((k)=>'<span class="ac-key">{'+acEscape(k)+"}</span>").join(" ")+" - add it on the Elements tab.":"")+'</div><button type="button" class="ac-fill-all">Show all fields</button>'
-const anchor=pop.querySelector(".tgt-popover-values")||pop.querySelector(".tgt-popover-actions")
-if(anchor)anchor.parentNode.insertBefore(note,anchor)
-note.querySelector(".ac-fill-all").addEventListener("click",()=>{
-pop.querySelectorAll(".tgt-popover-field.hidden").forEach((f)=>f.classList.remove("hidden"))
-note.querySelector(".ac-fill-all").remove()
-})
-if(first)setTimeout(()=>{first.focus()},0)
-// Once the form saves (it closes itself), offer to run the chain straight away.
-const save=pop.querySelector("#tgtFormSave")
-if(save&&ctx&&ctx.id)save.addEventListener("click",()=>{
-const started=Date.now()
-const watch=setInterval(()=>{
-if(document.getElementById("tgtPopover")===pop&&Date.now()-started<6000)return
-clearInterval(watch)
-if(document.getElementById("tgtPopover")===pop)return
-appConfirm("Run "+acChainTitle(ctx)+" now?",{okLabel:"Run",cancelLabel:"Not now"}).then((yes)=>{if(yes)acRunChain(ctx.id,ctx)})
-},150)
-})
-return true
+return acRunChain(hit.id,{name:hit.name,caller:hit.caller,source:opts.source||"terminal",chooseValues:!!opts.chooseValues})
 })
 }
 // ---- Running ----
-function acLiveTarget(){
-return bridgeCall("targets.targets").then((targets)=>(Array.isArray(targets)?targets:[]).find((t)=>t&&t.status==="live")||null)
+function acChainTitle(ctx){
+return (ctx.name||"Action chain")+(ctx.caller?" (/"+ctx.caller+")":"")
+}
+function acStepTexts(steps){return (steps||[]).map((step)=>String((step&&step.command)||""))}
+function acPicker(){return typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker.resolveForRun==="function"?LoyaValuePicker:null}
+function acLegacyResolution(live){
+const found=live||{}
+return {targetId:String(found.target_id||""),targetName:String(found.name||""),map:Object.assign({},found.map||{}),each:null,selections:{},names:(found.names||[]).slice(),secretValues:[]}
+}
+function acResolveValues(ctx,steps){
+const picker=acPicker()
+if(!picker)return bridgeCall("search.live_target").catch(()=>null).then(acLegacyResolution)
+return picker.resolveForRun(acStepTexts(steps),{title:ctx.name||"Action chain",subtitle:ctx.caller?"/"+ctx.caller:"",mode:"action_chain",force:!!ctx.chooseValues})
+}
+function acLoopRows(steps,resolution,expandSteps){
+return expandSteps(steps,resolution).map((item)=>({label:item.label,command:item.command,step:item.step-1}))
+}
+function acRunPlan(steps,resolution,expandSteps){
+const found=resolution||{}
+const values=found.map||{}
+const loop=!!(found.each&&found.each.values&&found.each.values.length>1&&typeof expandSteps==="function")
+if(!loop){const stopAt=acFirstBlockedStep(steps,values);return {items:acBuildChainItems(steps,values,stopAt),steps:(steps||[]).map((step,index)=>index),stopAt:stopAt,loop:false}}
+const missing=acMissingIndex(steps,values)
+const rows=acLoopRows(steps,found,expandSteps)
+const stopAt=rows.findIndex((row)=>missing[row.step])
+return {items:acStopItems(rows,stopAt,missing),steps:rows.map((row)=>row.step),stopAt:stopAt,loop:true}
+}
+function acShownPlan(steps,resolution,plan,expandSteps,model){
+const found=resolution||{}
+const hide=(text)=>model&&typeof model.hideSecrets==="function"?model.hideSecrets(text,found):text
+if(plan.loop&&model&&typeof model.maskedResolution==="function")return acRunPlan(steps,model.maskedResolution(found),expandSteps).items.map((item)=>Object.assign({},item,{command:hide(item.command),label:hide(item.label)}))
+return acBuildChainItems(steps,LoyaElements.maskValues(found.map||{}),plan.stopAt).map((item)=>Object.assign({},item,{command:hide(item.command)}))
+}
+function acLoopName(resolution){
+const each=resolution&&resolution.each
+if(!each)return ""
+return Object.keys(resolution.selections||{}).find((name)=>name.toLowerCase()===each.element)||each.element
 }
 function acRunChain(playbookId,opts){
 const ctx=Object.assign({source:"chains"},opts||{},{id:playbookId})
-// A chain that has a diagram runs through the flow engine with its own confirmation (pages/chains_flow.js); null = linear chain.
 if(!ctx.linear&&typeof chainsFlowRunChain==="function")return chainsFlowRunChain(playbookId,ctx).then((handled)=>handled||acRunChain(playbookId,Object.assign({},ctx,{linear:true})))
 return Promise.all([bridgeCall("playbooks.get",[playbookId]),bridgeCall("playbooks.commands",[playbookId])]).then((res)=>{
 const book=res[0]||{}
@@ -302,47 +225,51 @@ const steps=Array.isArray(res[1])?res[1]:[]
 ctx.name=book.name||ctx.name||"Action chain"
 ctx.caller=book.caller||ctx.caller||""
 if(!steps.length){showToast("This action chain has no runnable steps","error");return {started:false,reason:"empty"}}
-return acLiveTarget().then((target)=>{
-if(!target)return acAskForTarget(ctx).then((picked)=>picked?acRunChain(playbookId,ctx):{started:false,reason:"no-target"})
-const missing=acMissingByStep(steps,target.values)
-if(!missing.length)return acConfirmAndStart(ctx,steps,target,-1)
-return acAskMissing(ctx,target,missing,steps).then((choice)=>{
-if(choice==="fill"){acOpenFillForm(target,acUniqueKeys(missing),ctx);return {started:false,reason:"fill"}}
-if(choice!=="run")return {started:false,reason:"cancelled"}
-return acConfirmAndStart(ctx,steps,target,missing[0].index)
-})
+return acResolveValues(ctx,steps).then((resolution)=>{
+if(!resolution)return {started:false,reason:"cancelled"}
+const target={id:resolution.targetId||"",name:resolution.targetName||"",values:resolution.map||{}}
+return acConfirmAndStart(ctx,steps,target,acFirstBlockedStep(steps,target.values),resolution)
 })
 }).catch((err)=>{
 showToast(err&&err.message?err.message:"Could not load the action chain","error")
 return {started:false,reason:"error"}
 })
 }
-function acConfirmAndStart(ctx,steps,target,stopAt){
-return bridgeCall("search.live_target").then((live)=>(live&&live.names)||[]).catch(()=>[]).then((names)=>acConfirmWithNames(ctx,steps,target,stopAt,names))
+function acRunChainWithValues(playbookId,opts){return acRunChain(playbookId,Object.assign({},opts||{},{chooseValues:true}))}
+function acConfirmAndStart(ctx,steps,target,stopAt,resolution){
+const known=resolution&&Array.isArray(resolution.names)&&resolution.names.length?Promise.resolve(resolution.names):bridgeCall("search.live_target").then((live)=>(live&&live.names)||[]).catch(()=>[])
+return known.then((names)=>acConfirmWithNames(ctx,steps,target,stopAt,names,resolution))
 }
-function acConfirmWithNames(ctx,steps,target,stopAt,names){
-const items=acBuildChainItems(steps,target.values,stopAt)
-const runnable=stopAt>=0?items.slice(0,stopAt):items
-const lookalikes=runnable.map((item,i)=>LoyaElements.lookalikes(steps[i].command,names))
-const risky=runnable.filter((item,i)=>typeof termCommandRisks==="function"&&termCommandRisks(item.command,{noise_level:steps[i].noise_level,unresolved:LoyaElements.resolve(steps[i].command,acValueMap(target.values)).missing,lookalikes:lookalikes[i]}).length).length
+function acConfirmWithNames(ctx,steps,target,stopAt,names,resolution){
+const picker=acPicker()
+const expandSteps=picker&&typeof picker.expandSteps==="function"?picker.expandSteps:null
+const found=resolution||{map:target.values}
+const plan=acRunPlan(steps,Object.assign({},found,{map:found.map||target.values}),expandSteps)
+if(!plan.loop&&stopAt>=0&&plan.stopAt<0){plan.stopAt=stopAt;plan.items=acBuildChainItems(steps,target.values,stopAt)}
+const items=plan.items
+const runnable=plan.stopAt>=0?items.slice(0,plan.stopAt):items
+const lookalikes=runnable.map((item,i)=>LoyaElements.lookalikes(steps[plan.steps[i]].command,names))
+const risky=runnable.filter((item,i)=>typeof termCommandRisks==="function"&&termCommandRisks(item.command,{noise_level:steps[plan.steps[i]].noise_level,unresolved:LoyaElements.resolve(steps[plan.steps[i]].command,acValueMap(target.values)).missing,lookalikes:lookalikes[i]}).length).length
 const notes=[]
+if(plan.loop)notes.push("<li>Runs the "+steps.length+" step"+(steps.length===1?"":"s")+" once for each of "+found.each.values.length+" values of {"+acEscape(acLoopName(found))+"}: "+items.length+" items.</li>")
 if(risky)notes.push("<li>"+risky+" of "+runnable.length+" steps were flagged risky.</li>")
 const warning=LoyaElements.lookalikeText(Array.from(new Set(lookalikes.flat())))
 if(warning)notes.push("<li>"+acEscape(warning)+"</li>")
-if(stopAt>=0)notes.push("<li>Stops before step "+(stopAt+1)+" - steps "+(stopAt+1)+"-"+items.length+" will be skipped (missing target values).</li>")
-const preview=acBuildChainItems(steps,LoyaElements.maskValues(target.values),stopAt).map((item,i)=>(stopAt>=0&&i>=stopAt?"-- ":"")+(i+1)+". "+item.command).join("\n")
-const body='<div class="term-run-destination">Target <b>'+acEscape(target.name)+"</b>. Steps run one at a time in the background, not in a terminal session.</div>"+(notes.length?'<ul class="term-risk-list">'+notes.join("")+"</ul>":"")+'<pre class="term-run-preview">'+acEscape(preview)+"</pre>"
+if(plan.stopAt>=0)notes.push("<li>Stops before step "+(plan.stopAt+1)+" - steps "+(plan.stopAt+1)+"-"+items.length+" will be skipped (missing target values).</li>")
+const shown=acShownPlan(steps,Object.assign({},found,{map:found.map||target.values}),plan,expandSteps,picker&&picker.Model)
+const preview=shown.map((item,i)=>(plan.stopAt>=0&&i>=plan.stopAt?"-- ":"")+(i+1)+". "+item.command).join("\n")
+const body='<div class="term-run-destination">'+(target.name?"Target <b>"+acEscape(target.name)+"</b>. ":"No live target. ")+"Steps run one at a time in the background, not in a terminal session.</div>"+(notes.length?'<ul class="term-risk-list">'+notes.join("")+"</ul>":"")+'<pre class="term-run-preview">'+acEscape(preview)+"</pre>"
 const ask=typeof termAskChainPolicy==="function"?termAskChainPolicy(acChainTitle(ctx),runnable.length,body,risky>0):Promise.resolve("stop")
 return ask.then((policy)=>{
 if(!policy)return {started:false,reason:"cancelled"}
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
 return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook",ctx.name]).then((res)=>{
-if(typeof showStatusIsland==="function")showStatusIsland("Running "+acChainTitle(ctx)+" on "+target.name)
+if(typeof showStatusIsland==="function")showStatusIsland("Running "+acChainTitle(ctx)+(target.name?" on "+target.name:""))
 const run=acTrackRun(res.chain_id,ctx,target,policy)
 if(typeof termRefreshJobs==="function")termRefreshJobs()
 if(typeof termStartJobsWatch==="function")termStartJobsWatch()
-return {started:true,chain_id:res.chain_id,stop_at:stopAt,policy:policy,target:target.name,run:run?run.chainId:null}
+return {started:true,chain_id:res.chain_id,stop_at:plan.stopAt,policy:policy,target:target.name,target_id:target.id||"",items:items.length,run:run?run.chainId:null}
 })
 }).catch((err)=>{
 showToast(err&&err.message?err.message:"Could not start the chain","error")
@@ -486,7 +413,7 @@ const steps=(status&&status.steps)||[]
 const s=acRunSummary(status)
 const current=s.running>=0?"Step "+(s.running+1)+" of "+s.total:s.active?"Starting...":s.state==="done"?"All "+s.total+" steps done":s.state==="failed"?s.failed+" failed":"Stopped"
 const sub=[current,acRunElapsed(run),run.target?"on "+run.target:""].filter(Boolean).join(" - ")
-const actions=(s.active?'<button type="button" class="ac-run-btn ac-run-cancel" data-ac="cancel" title="Cancel the rest of this chain"><i class="icon icon-stop"></i><span>Cancel</span></button>':'<button type="button" class="ac-run-btn" data-ac="again" title="Run this chain again"><i class="icon icon-refresh"></i></button>')+'<button type="button" class="ac-run-btn" data-ac="collapse" title="'+(run.collapsed?"Show steps":"Hide steps")+'"><i class="icon icon-arrow-'+(run.collapsed?"down":"up")+'"></i></button>'+(s.active?"":'<button type="button" class="ac-run-btn" data-ac="close" title="Close"><i class="icon icon-close"></i></button>')
+const actions=(s.active?'<button type="button" class="ac-run-btn ac-run-cancel" data-ac="cancel" title="Cancel the rest of this chain"><i class="icon icon-stop"></i><span>Cancel</span></button>':'<button type="button" class="ac-run-btn" data-ac="again" title="Run this chain again"><i class="icon icon-refresh"></i></button><button type="button" class="ac-run-btn" data-ac="again-values" title="Run with values..."><i class="icon icon-sliders"></i></button>')+'<button type="button" class="ac-run-btn" data-ac="collapse" title="'+(run.collapsed?"Show steps":"Hide steps")+'"><i class="icon icon-arrow-'+(run.collapsed?"down":"up")+'"></i></button>'+(s.active?"":'<button type="button" class="ac-run-btn" data-ac="close" title="Close"><i class="icon icon-close"></i></button>')
 const bar='<div class="ac-run-bar" title="'+s.percent+'%">'+steps.map((step)=>'<span class="ac-seg ac-'+acEscape(step.state)+'"></span>').join("")+"</div>"
 const rows=steps.map((step,i)=>{
 const open=!!run.open[step.job_key]
@@ -524,6 +451,7 @@ bridgeCall("terminal.chain_cancel",[run.chainId]).then(()=>{showStatusIsland("Ch
 }else if(what==="close")acUnmountView(run,el)
 else if(what==="collapse"){run.collapsed=!run.collapsed;acRenderRun(run)}
 else if(what==="again")acRunChain(run.playbookId,{name:run.name,caller:run.caller,source:run.source})
+else if(what==="again-values")acRunChainWithValues(run.playbookId,{name:run.name,caller:run.caller,source:run.source})
 else if(what==="open"&&typeof loyaOpenChain==="function")loyaOpenChain(run.playbookId).catch(()=>{})
 else if(what==="jobs"&&typeof termToggleJobsDrawer==="function"){
 if(typeof termOpenPanel==="function"&&typeof termState!=="undefined"&&!termState.open)termOpenPanel()
@@ -540,4 +468,4 @@ acRenderRun(run)
 if(run.open[key])bridgeCall("terminal.batch_output",[key,false]).then((text)=>{run.outputs[key]=text||"";acRenderRun(run)}).catch(()=>{})
 }
 document.addEventListener("DOMContentLoaded",()=>{setTimeout(()=>acRefreshCallers(true),1500)})
-if(typeof module!=="undefined"&&module.exports)module.exports={acNormalizeCaller,acCallerError,acSlugifyCaller,acIsSlashTrigger,acMatchCallers,acExactCaller,acPlaceholderKeys,acValueMap,acMissingByStep,acFirstBlockedStep,acResolveCommand,acBuildChainItems,acParseTime,acFormatDuration,acRunSummary,AC_RESERVED_CALLERS}
+if(typeof module!=="undefined"&&module.exports)module.exports={acNormalizeCaller,acCallerError,acSlugifyCaller,acIsSlashTrigger,acMatchCallers,acExactCaller,acPlaceholderKeys,acValueMap,acMissingByStep,acFirstBlockedStep,acResolveCommand,acMissingIndex,acStopItems,acBuildChainItems,acStepTexts,acLegacyResolution,acRunPlan,acLoopName,acParseTime,acFormatDuration,acRunSummary,AC_RESERVED_CALLERS}

@@ -335,12 +335,35 @@ def _subchains(graph,scope):
 def _shown_replacer(replacer):
     from Cores.Services import search_service as _search
     return _search.ShownReplacer(replacer.ctx) if getattr(replacer,"ctx",None) is not None else replacer
-def _plan(loaded,graph=None,from_node=None):
+SELECTIONS_MAX=200
+def _clean_selections(selections):
+    if not isinstance(selections,dict) or not selections:return None
+    if len(selections)>SELECTIONS_MAX:raise ValueError("Too many chosen values.")
+    return {str(key):value for key,value in selections.items() if str(key or "").strip()}
+def _run_values(texts,replacer,target_id):
+    from Cores.Services.profiles import resolve as _resolve
+    ctx=getattr(replacer,"ctx",None)
+    if target_id and ctx is not None and not getattr(ctx,"target_id",""):raise ValueError("That profile is not in the active workspace.")
+    used={name.lower() for name in _resolve.elements_in_texts(texts)}
+    choose=[name for name in (getattr(ctx,"choose",None) or []) if name.lower() in used]
+    errors=list(getattr(ctx,"errors",None) or [])
+    choose_errors=[text for text in errors if any(text.startswith("Choose a value for {"+name+"}") for name in choose)]
+    selection_errors=[text for text in errors if not text.startswith("Choose a value for {")]
+    elements=[]
+    if used:
+        try:elements=_resolve.run_candidates(texts,getattr(ctx,"target_id","") or "")["elements"]
+        except Exception:elements=[]
+    return {"choose":choose,"choose_errors":choose_errors,"selection_errors":selection_errors,"elements":elements,"new_values":list(getattr(ctx,"new_values",None) or []),"target_id":str(getattr(ctx,"target_id","") or "")}
+def _choose_text(names):
+    return "Choose a value for "+", ".join("{"+name+"}" for name in names)+" first: use Run with values."
+def _plan(loaded,graph=None,from_node=None,selections=None,target_id=None):
     term=_terminal()
     check=_checked(graph if graph is not None else loaded["graph"],loaded["book"]["id"])
     normal=check["graph"]
     row=loaded["row"]
-    name,values,replacer=_engine.live_target()
+    selections=_clean_selections(selections)
+    target_id=str(target_id or "").strip() or None
+    name,values,replacer=_engine.live_target(selections,target_id)
     start=from_node or next((n["id"] for n in normal["nodes"] if n["type"]=="start"),None)
     blocked=""
     if from_node and from_node not in {n["id"] for n in normal["nodes"]}:blocked="That node is not in the diagram."
@@ -352,6 +375,10 @@ def _plan(loaded,graph=None,from_node=None):
         for m in missing:
             if m not in missing_all:missing_all.append(m)
         commands.append({"node":line["node"],"title":line["title"],"text":line["text"],"resolved":resolved,"shown":_engine.resolve_command(line["text"],_shown_replacer(replacer),keep_tokens=True)[0],"missing":missing,"destructive":bool(term.command_is_destructive(resolved)),"unsafe":replacer.unsafe_values(line["text"]) if hasattr(replacer,"unsafe_values") else [],"lookalikes":replacer.lookalikes(line["text"]) if hasattr(replacer,"lookalikes") else []})
+    chosen=_run_values([command["text"] for command in commands],replacer,target_id)
+    open_choices={item.lower() for item in chosen["choose"]}
+    missing_all=[item for item in missing_all if item.lower() not in open_choices]
+    for command in commands:command["missing"]=[item for item in command["missing"] if item.lower() not in open_choices]
     network={n["id"]:(n.get("config") or {}).get("network") is True for n in normal["nodes"] if n["type"]=="script"}
     scripts=[{"node":s["node"],"title":s["title"],"language":s["language"],"lines":len(str(s["code"]).splitlines()),"network":bool(network.get(s["node"]))} for s in _schema.graph_scripts(normal) if s["node"] in scope]
     sandbox=_sandbox_info()
@@ -372,14 +399,16 @@ def _plan(loaded,graph=None,from_node=None):
         if check["errors"]:blocked="The diagram has errors: "+_issue_text(check["errors"],3)
         elif raw_refused:blocked=_RAW_REFUSED
         elif script_policy["blocked"]:blocked=SCRIPTS_BLOCKED
+        elif chosen["selection_errors"]:blocked="Check the chosen values: "+" ".join(chosen["selection_errors"][:3])
+        elif chosen["choose"]:blocked=_choose_text(chosen["choose"])
         elif missing_all:blocked="Fill these in on the live target first: "+", ".join("{"+m+"}" for m in missing_all)
         elif broken:blocked="Sub-chain node '"+broken["title"]+"': "+broken["error"]
         elif unreviewed:blocked="Sub-chain '"+unreviewed["name"]+"' was made by an AI or imported and has not been reviewed. Open it and review it first."
         elif not commands and not scripts and len(scope)<=1:blocked="The diagram has nothing to run yet."
-    return {"target":{"name":name,"values":values},"commands":commands,"scripts":scripts,"actions":actions,"approvals":approvals,"subchains":subchains,"ai_made":bool(row and row["ai_made"]),"needs_review":_needs_review(row) or review_each_run,"review_each_run":review_each_run,"sandbox":sandbox,"script_policy":script_policy,"raw":raw,"raw_refused":raw_refused,"errors":check["errors"],"warnings":warnings,"blocked":blocked,"missing":missing_all,"fingerprint":_fingerprint(normal),"graph":normal}
-def plan(playbook_id,graph=None,from_node=None):
+    return {"target":{"name":name,"values":values,"target_id":chosen["target_id"]},"elements":chosen["elements"],"choose":chosen["choose"],"choose_errors":chosen["choose_errors"],"selection_errors":chosen["selection_errors"],"new_values":chosen["new_values"],"commands":commands,"scripts":scripts,"actions":actions,"approvals":approvals,"subchains":subchains,"ai_made":bool(row and row["ai_made"]),"needs_review":_needs_review(row) or review_each_run,"review_each_run":review_each_run,"sandbox":sandbox,"script_policy":script_policy,"raw":raw,"raw_refused":raw_refused,"errors":check["errors"],"warnings":warnings,"blocked":blocked,"missing":missing_all,"fingerprint":_fingerprint(normal),"graph":normal}
+def plan(playbook_id,graph=None,from_node=None,selections=None,target_id=None):
     """What a run would do, for the confirmation dialog: the target, every resolved command, scripts, approvals."""
-    out=_plan(_load(playbook_id),graph,from_node)
+    out=_plan(_load(playbook_id),graph,from_node,selections,target_id)
     out.pop("graph",None)
     return out
 def _subchain_loader(playbook_id):
@@ -418,7 +447,9 @@ def _start(loaded,opts):
     book,row=loaded["book"],loaded["row"]
     unsaved=opts.get("graph") if isinstance(opts.get("graph"),dict) else None
     if unsaved is not None and mode!="dry":raise ValueError("Save the diagram before running it. Only a dry run can use unsaved changes.")
-    info=_plan(loaded,unsaved,from_node)
+    selections=_clean_selections(opts.get("selections"))
+    target_id=str(opts.get("target_id") or "").strip()[:80] or None
+    info=_plan(loaded,unsaved,from_node,selections,target_id)
     graph=info["graph"]
     if info["errors"]:raise ValueError("The diagram has errors: "+_issue_text(info["errors"]))
     if from_node and from_node not in {n["id"] for n in graph["nodes"]}:raise ValueError("That node is not in the diagram.")
@@ -426,6 +457,8 @@ def _start(loaded,opts):
     seed=None
     if mode=="run":
         if not opts.get("confirmed"):raise ValueError("Confirm the run first.")
+        if info["selection_errors"]:raise ValueError("Check the chosen values: "+" ".join(info["selection_errors"][:3]))
+        if info["choose"]:raise ValueError(info["choose_errors"][0] if source=="ai" and info["choose_errors"] else _choose_text(info["choose"]))
         if info["missing"]:raise ValueError("Fill these in on the live target first: "+", ".join("{"+m+"}" for m in info["missing"]))
         stuck=next((c for c in info["subchains"] if c["error"] or c["needs_review"]),None)
         if stuck:raise ValueError(info["blocked"] or "A sub-chain cannot run.")
@@ -439,7 +472,7 @@ def _start(loaded,opts):
         if any(r["playbook_id"]==book["id"] and r["mode"]=="run" for r in _engine.active_runs()):raise ValueError("This chain is already running.")
         if from_node:seed=_engine.seed_from_status(graph,_last_status(book["id"]),from_node)
     _engine.flush_pending()
-    started=_engine.start_run(graph,playbook_id=book["id"],name=book["name"],mode=mode,source=source,from_node=from_node,seed=seed,loader=_subchain_loader,script_mode=info["script_policy"]["mode"])
+    started=_engine.start_run(graph,playbook_id=book["id"],name=book["name"],mode=mode,source=source,from_node=from_node,seed=seed,loader=_subchain_loader,script_mode=info["script_policy"]["mode"],selections=selections,target_id=target_id)
     return {"run_id":started.run_id}
 def run_status(run_id,since=0):
     live=_engine.get_run(run_id)
@@ -703,12 +736,14 @@ def ai_connect(playbook_id,from_node,port,to_node,remove=False,client=""):
     edge_id=_free_id(graph,"e")
     graph["edges"].append({"id":edge_id,"from":source["id"],"port":port,"to":target["id"]})
     return _ai_stored(playbook_id,graph,client,edge_id=edge_id)
-def ai_run_info(playbook_id):
+def ai_run_info(playbook_id,selections=None,target_id=""):
     """What the approval prompt needs before an AI may run a chain. Raises ValueError when the chain cannot run at all.
     force_ask: the operator must approve this run whatever the permission level or session grants say."""
     if common_db.db_locked():raise ValueError(_LOCKED_MESSAGE)
     loaded=_load(playbook_id)
-    info=_plan(loaded)
+    info=_plan(loaded,None,None,selections,target_id)
+    if info["selection_errors"]:raise ValueError(" ".join(info["selection_errors"][:3]))
+    if info["choose_errors"]:raise ValueError(info["choose_errors"][0])
     if info["errors"]:raise ValueError("The diagram has errors: "+_issue_text(info["errors"]))
     if info["raw_refused"]:raise ValueError(_RAW_REFUSED)
     if info["script_policy"]["blocked"]:raise ValueError(SCRIPTS_BLOCKED)
@@ -724,8 +759,8 @@ def ai_run_info(playbook_id):
     unsafe=sorted({key for c in info["commands"] for key in c.get("unsafe") or []})
     target_fingerprint=hashlib.sha256(json.dumps([info["target"]["name"],info["target"]["values"]],sort_keys=True,default=str).encode("utf-8")).hexdigest()
     # A sub-chain's commands are not listed in the prompt, so a chain that runs one always goes to the operator.
-    return {"playbook_id":loaded["book"]["id"],"name":loaded["book"]["name"],"derived":loaded["derived"],"unreviewed":unreviewed,"destructive":destructive,"scripts":len(info["scripts"]),"subchains":subchains,"commands":[c["resolved"] for c in info["commands"]],"actions":actions,"target":info["target"]["name"],"target_fingerprint":target_fingerprint,"unsafe_values":unsafe,"lookalikes":list(dict.fromkeys(found for c in info["commands"] for found in c.get("lookalikes") or [])),"fingerprint":info["fingerprint"],"force_ask":bool(unreviewed or destructive or info["scripts"] or subchains or outside or unsafe)}
-def ai_run(playbook_id,fingerprint="",approved_first_run=False,operator_approved=False):
+    return {"playbook_id":loaded["book"]["id"],"name":loaded["book"]["name"],"derived":loaded["derived"],"unreviewed":unreviewed,"destructive":destructive,"scripts":len(info["scripts"]),"subchains":subchains,"commands":[c["resolved"] for c in info["commands"]],"actions":actions,"target":info["target"]["name"],"target_id":info["target"]["target_id"],"new_values":info["new_values"],"target_fingerprint":target_fingerprint,"unsafe_values":unsafe,"lookalikes":list(dict.fromkeys(found for c in info["commands"] for found in c.get("lookalikes") or [])),"fingerprint":info["fingerprint"],"force_ask":bool(unreviewed or destructive or info["scripts"] or subchains or outside or unsafe or info["new_values"])}
+def ai_run(playbook_id,fingerprint="",approved_first_run=False,operator_approved=False,selections=None,target_id=""):
     """Start a real run for an AI caller AFTER mcp_server authorized it. fingerprint (from ai_run_info) pins the run to
     the diagram the operator was shown: a chain edited while the approval was pending is refused.
     approved_first_run: the operator approved an unreviewed chain, which counts as the review.
@@ -733,7 +768,7 @@ def ai_run(playbook_id,fingerprint="",approved_first_run=False,operator_approved
     confirmation an unsandboxed AI-made script chain needs."""
     loaded=_load(playbook_id)
     if _needs_review(loaded["row"]) and not approved_first_run:raise ValueError("This chain has not been reviewed by the operator yet.")
-    return _start(loaded,{"mode":"run","source":"ai","confirmed":True,"review_ack":bool(approved_first_run or operator_approved),"fingerprint":str(fingerprint or "") or _fingerprint(_schema.validate_graph(loaded["graph"])["graph"])})
+    return _start(loaded,{"mode":"run","source":"ai","confirmed":True,"review_ack":bool(approved_first_run or operator_approved),"fingerprint":str(fingerprint or "") or _fingerprint(_schema.validate_graph(loaded["graph"])["graph"]),"selections":selections,"target_id":target_id})
 def ai_dry_run(playbook_id,timeout=20):
     started=run(playbook_id,{"mode":"dry","source":"ai"})
     return ai_status(started["run_id"],wait_seconds=timeout)

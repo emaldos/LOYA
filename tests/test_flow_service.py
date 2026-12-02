@@ -238,7 +238,8 @@ class PlanTests(Base):
         set_live_target({"IPv4":"10.1.2.3"},"dc01")
         g=graph([cmd("a","nmap {IPv4}","rm -rf /tmp/x-{Missing}"),node("s","script",language="python",code="print(1)\nprint(2)\n",branches=["out"]),node("ask","approval",message="go?"),cmd("island","echo {AlsoMissing}")],["start.out>a","a.success>s","s.out>ask"])
         plan=flows.plan(self.diagram("Plan",g))
-        self.assertEqual({"name":"dc01","values":{"ipv4":"10.1.2.3"}},plan["target"])
+        self.assertEqual({"name":"dc01","values":{"ipv4":"10.1.2.3"},"target_id":"t1"},plan["target"])
+        self.assertEqual(([],["IPv4"]),(plan["choose"],[element["name"] for element in plan["elements"] if element["state"]=="single"]))
         self.assertEqual([("a","nmap {IPv4}","nmap 10.1.2.3",[],False),("a","rm -rf /tmp/x-{Missing}","rm -rf /tmp/x-{Missing}",["Missing"],True)],[(c["node"],c["text"],c["resolved"],c["missing"],c["destructive"]) for c in plan["commands"]])
         self.assertEqual([{"node":"s","title":"s","language":"python","lines":2,"network":False}],plan["scripts"])
         self.assertEqual((1,False,False),(plan["approvals"],plan["ai_made"],plan["needs_review"]))
@@ -251,6 +252,77 @@ class PlanTests(Base):
         self.assertEqual(["echo second"],[c["text"] for c in flows.plan(pid,unsaved,"b")["commands"]])
         self.assertTrue(flows.plan(pid,unsaved,"ghost")["blocked"])
         self.assertEqual("",flows.plan(pid)["blocked"])
+class ChoiceTests(Base):
+    def live(self):
+        from Cores.Services import targets_service as ts
+        from Cores.Services.profiles import model
+        self.assertTrue(ts.Store().upsert_target(None,"web01","not_used",{"IPv4":"10.0.0.5"})[0])
+        store=ts.Store();target_id=store.targets[0]["id"];store.set_live_target(target_id)
+        self.assertTrue(ts.Store().mutate(target_id,lambda row:model.add_values(row,"online.domains",["a.example","b.example"],"manual"))[0])
+        return target_id
+    def test_an_element_with_several_values_waits_for_a_choice(self):
+        target_id=self.live()
+        pid=self.diagram("Pick",graph([cmd("a","echo {IPv4} {Domain}")],["start.out>a"]))
+        plan=flows.plan(pid)
+        self.assertEqual((["Domain"],[],[]),(plan["choose"],plan["missing"],plan["commands"][0]["missing"]))
+        self.assertIn("{Domain}",plan["blocked"])
+        self.assertEqual([("IPv4","single"),("Domain","choose")],[(element["name"],element["state"]) for element in plan["elements"]])
+        self.assertEqual(target_id,plan["target"]["target_id"])
+        with self.assertRaises(ValueError) as caught:flows.run(pid,{"confirmed":True})
+        self.assertIn("{Domain}",str(caught.exception))
+        self.assertEqual([],terminal.list_jobs())
+        chosen=flows.plan(pid,None,None,{"Domain":"b.example"})
+        self.assertEqual(("",[],"echo 10.0.0.5 b.example"),(chosen["blocked"],chosen["choose"],chosen["commands"][0]["resolved"]))
+        status=self.finish(flows.run(pid,{"confirmed":True,"selections":{"Domain":{"ids":[],"values":["b.example"],"mode":"join"}},"target_id":target_id}))
+        self.assertEqual("done",status["state"],status["reason"])
+        self.assertIn("b.example",status["nodes"]["a"]["output"]["stdout"])
+        self.assertEqual((target_id,{"Domain":{"ids":[],"values":["b.example"],"mode":"join"}}),(status["target_id"],status["selections"]))
+        stored=store.get_run(status["run_id"])
+        self.assertEqual((target_id,{"Domain":{"ids":[],"values":["b.example"],"mode":"join"}}),(stored["target_id"],stored["selections"]))
+    def test_one_value_per_element_runs_as_before(self):
+        set_live_target({"IPv4":"127.0.0.1"})
+        pid=self.diagram("Plain",graph([cmd("a","echo {IPv4}")],["start.out>a"]))
+        plan=flows.plan(pid)
+        self.assertEqual(("",[],[]),(plan["blocked"],plan["choose"],plan["missing"]))
+        status=self.finish(flows.run(pid,{"confirmed":True}))
+        self.assertEqual(("done","t1",{}),(status["state"],status["target_id"],status["selections"]))
+    def test_a_bad_choice_or_an_unknown_profile_is_refused(self):
+        self.live()
+        pid=self.diagram("Pick",graph([cmd("a","echo {Domain}")],["start.out>a"]))
+        self.assertIn("Check the chosen values",flows.plan(pid,None,None,{"Domain":{"ref":"c_nope"}})["blocked"])
+        with self.assertRaises(ValueError):flows.run(pid,{"confirmed":True,"selections":{"Domain":"not a domain"}})
+        with self.assertRaises(ValueError):flows.plan(pid,None,None,None,"nope")
+        with self.assertRaises(ValueError):flows.run(pid,{"confirmed":True,"selections":{"Domain":"a.example"},"target_id":"nope"})
+        self.assertEqual([],terminal.list_jobs())
+    def test_another_profile_without_making_it_live(self):
+        from Cores.Services import targets_service as ts
+        self.live()
+        ts.Store().upsert_target(None,"db01","not_used",{"IPv4":"10.0.0.9"})
+        other=next(row for row in ts.Store().targets if row["name"]=="db01")
+        pid=self.diagram("Other",graph([cmd("a","echo {IPv4}")],["start.out>a"]))
+        plan=flows.plan(pid,None,None,None,other["id"])
+        self.assertEqual(("db01","echo 10.0.0.9"),(plan["target"]["name"],plan["commands"][0]["resolved"]))
+        status=self.finish(flows.run(pid,{"confirmed":True,"target_id":other["id"]}))
+        self.assertEqual(("db01",other["id"]),(status["target"],status["target_id"]))
+        self.assertEqual("not_used",next(row for row in ts.Store().targets if row["name"]=="db01")["status"])
+    def test_secret_choices_never_reach_the_history(self):
+        from Cores import secret_keys
+        from Cores.Services import chain_history,loot_service
+        target_id=self.live()
+        loot_service.add({"target_id":target_id,"kind":"password","username":"alice","secret":"Winter2024!"})
+        loot_service.add({"target_id":target_id,"kind":"password","username":"bob","secret":"Summer2025!"})
+        pid=self.diagram("Secret",graph([cmd("a","echo ok {Password}")],["start.out>a"]))
+        self.assertEqual(["Password"],flows.plan(pid)["choose"])
+        status=self.finish(flows.run(pid,{"confirmed":True,"selections":{"Password":{"values":["Summer2025!"]},"Domain":"a.example"}}))
+        self.assertEqual("done",status["state"],status["reason"])
+        self.assertEqual({"Password":{"ids":[],"values":[secret_keys.MASK],"mode":"join"},"Domain":{"ids":[],"values":["a.example"],"mode":"join"}},status["selections"])
+        listed=chain_history.list_runs({"playbook_id":pid})["items"][0]
+        detail=chain_history.run_detail(status["run_id"])
+        bundle=chain_history.export_bundle(include_chains=False,include_runs=True)
+        exported=bundle["runs"][0]
+        for shown in (listed["selections"],detail["selections"],exported["selections"],exported["status"]["selections"],store.get_run(status["run_id"])["selections"]):
+            self.assertNotIn("Summer2025!",json.dumps(shown))
+        self.assertEqual(target_id,listed["target_id"]);self.assertEqual(listed["selections"],detail["selections"])
 class RunGateTests(Base):
     def setUp(self):
         super().setUp()
@@ -805,7 +877,7 @@ class BridgeTests(Base):
         self.assertEqual({"playbook_id","name","caller","graph","derived","ai_made","ai_reviewed","ai_client","origin","errors","warnings","archived"},set(bridge.get(pid)))
         self.assertEqual({"ok","errors","warnings"},set(bridge.save(pid,bridge.get(pid)["graph"])))
         self.assertEqual({"ok","errors","warnings","graph"},set(bridge.validate(bridge.get(pid)["graph"])))
-        self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint"},set(bridge.plan(pid)))
+        self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint","elements","choose","choose_errors","selection_errors","new_values"},set(bridge.plan(pid)))
         started=bridge.run(pid,{"confirmed":True,"source":"ai"})
         self.assertEqual({"run_id"},set(started))
         status=self.finish(started)
