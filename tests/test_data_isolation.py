@@ -7,7 +7,7 @@ from Cores import target_profiles
 from Cores.Services import ai_sessions_service,notes_service,quick_space_service,search_service,security_service,targets_service,terminal_service
 from Cores.Theme import tokens
 from Cores.Update import backup_restore,health_check,update_helpers
-ALLOWED={"Cores/common_db.py","Cores/Theme/tokens.py","Cores/Update/apply_update.py"}
+ALLOWED={"Cores/common_db.py","Cores/Theme/tokens.py","Cores/Update/apply_update.py","Cores/launcher.py","Cores/app_main.py"}
 HARD_CODED=re.compile(r"_(?:abs|root)\(\s*[\"']Data[\"']")
 class DataIsolationTests(unittest.TestCase):
     def setUp(self):
@@ -53,9 +53,9 @@ class LogAndUpdateTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree,other,ignore_errors=True)
         self.assertEqual(os.path.realpath(os.path.join(other,"Logs")),os.path.realpath(backup_restore._logs_dir(other)))
     def test_the_launcher_module_logs_in_the_session_folder(self):
-        import LOYA_Note
-        self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(LOYA_Note._abs("Logs"))))
-        self.assertEqual(os.path.realpath(os.path.join(ROOT,"Assets")),os.path.realpath(LOYA_Note._abs("Assets")))
+        from Cores import app_main
+        self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(app_main._abs("Logs"))))
+        self.assertEqual(os.path.realpath(os.path.join(ROOT,"Assets")),os.path.realpath(app_main._abs("Assets")))
     def test_no_service_names_the_logs_folder_itself(self):
         found=[]
         for name in os.listdir(os.path.join(ROOT,"Cores","Services")):

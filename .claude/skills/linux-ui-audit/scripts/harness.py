@@ -91,7 +91,7 @@ def _start(func=None, *a, **kw):
     return _orig_start(wrapped, *a, **kw)
 webview.start = _start
 
-import LOYA_Note
+from Cores import app_main
 if os.environ.get('LOYA_KEEP_DAMAGE')=='1':
-    LOYA_Note._disable_webkit_damage_tracking=lambda:'kept on (harness)'
-raise SystemExit(LOYA_Note.main())
+    app_main._disable_webkit_damage_tracking=lambda:'kept on (harness)'
+raise SystemExit(app_main.main())

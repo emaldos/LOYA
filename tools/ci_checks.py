@@ -2,7 +2,7 @@
 import os,re,subprocess,sys
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION_FILES=("Cores/Update/CurrentVersion.info","Cores/Update/CurentVersion.info")
-VERSION_ASSIGNMENTS=(("Cores/Update/update_helpers.py",r'^DEFAULT_APP_VERSION\s*=\s*"([^"]+)"'),("RunNote.py",r'^\s*_DEFAULT_APP_VERSION\s*=\s*"([^"]+)"'))
+VERSION_ASSIGNMENTS=(("Cores/Update/update_helpers.py",r'^DEFAULT_APP_VERSION\s*=\s*"([^"]+)"'),("Cores/launcher.py",r'^\s*_DEFAULT_APP_VERSION\s*=\s*"([^"]+)"'))
 def read_text(relative_path):
     with open(os.path.join(ROOT,relative_path),"r",encoding="utf-8",newline="") as handle:return handle.read()
 def crlf_files():

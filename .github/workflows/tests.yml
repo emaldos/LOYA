@@ -104,7 +104,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-venv python3-pip python3-gi gir1.2-webkit2-4.1 gobject-introspection poppler-utils bubblewrap xvfb
-      - name: Venv with system site packages, like RunNote.py builds on Linux
+      - name: Venv with system site packages, like the launcher builds on Linux
         run: |
           /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install --upgrade pip

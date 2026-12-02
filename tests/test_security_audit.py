@@ -153,7 +153,7 @@ class UpdateHelperTests(_tup._TempRoot):
         plan_path=self.plan(self.new_pkg(),snap,relaunch=False)
         import json
         with open(plan_path) as f:pkg=json.load(f)["package_path"]
-        evil=_tup.build_package("1.0.1",files={"LOYA_Note.py":"EVIL\n","RunNote.py":"EVIL\n","Requirements.json":"{}\n","Assets/a.txt":"EVIL","Cores/x.py":"EVIL","Cores/Update/CurrentVersion.info":"1.0.1\n","UI/windows/main.html":"EVIL"},prefix="LOYA-Note-NG-v1.0.1")
+        evil=_tup.build_package("1.0.1",files={"LOYA_NG.py":"EVIL\n","RunLOYA.py":"EVIL\n","LOYA_Note.py":"EVIL\n","RunNote.py":"EVIL\n","Requirements.json":"{}\n","Assets/a.txt":"EVIL","Cores/x.py":"EVIL","Cores/Update/CurrentVersion.info":"1.0.1\n","UI/windows/main.html":"EVIL"},prefix="LOYA-Note-NG-v1.0.1")
         real=ap._copy_hashed
         def copy_then_swap(src,dst):
             out=real(src,dst)
