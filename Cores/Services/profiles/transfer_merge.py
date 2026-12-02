@@ -196,3 +196,24 @@ def merge_profile(target_row,incoming_profile,config):
     known={item.get("id") for item in target["imports"]}
     target["imports"]=(target["imports"]+[item for item in incoming.get("imports") or [] if item.get("id") not in known])[-_model.IMPORTS_MAX:]
     return target_row
+def keep_secret_values(profile,old_profile,config):
+    incoming={_lower(key) for key in profile["element_values"]}
+    taken=_value_ids(profile)
+    kept=[]
+    for key,stored in (old_profile.get("element_values") or {}).items():
+        lower=_lower(key)
+        if lower in incoming or not (_element_config.element_from(config,key) or {}).get("secret"):continue
+        entries=copy.deepcopy(_entries(stored))
+        if not entries:continue
+        id_map={}
+        for entry in entries:
+            if entry.get("id") in taken:
+                new_id=_model.new_id("v");id_map[entry.get("id")]=new_id;entry["id"]=new_id
+            taken.add(entry.get("id"))
+        profile["element_values"][key]=entries if isinstance(stored,list) else entries[0]
+        pin=(old_profile.get("defaults") or {}).get(lower)
+        current=profile["defaults"].get(lower)
+        ids={entry.get("id") for entry in entries}
+        if isinstance(pin,dict) and not (isinstance(current,dict) and ids&set(current.get("ids") or [])):profile["defaults"][lower]=dict(copy.deepcopy(pin),ids=[id_map.get(item,item) for item in pin.get("ids") or []])
+        kept.append(key)
+    return kept

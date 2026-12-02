@@ -41,6 +41,24 @@ class ExportTests(_Isolated):
         self.assertEqual(["name","kind","engagement_status"],rows[0][:3])
         self.assertIn("IPv4",rows[0])
         self.assertEqual("10.0.0.5",rows[1][rows[0].index("IPv4")])
+    def test_csv_leaves_out_secret_columns_unless_asked(self):
+        hidden=list(csv.reader(transfer.csv_text(transfer.export_rows(self.store())).splitlines()))
+        self.assertNotIn("Password",hidden[0])
+        self.assertNotIn("hunter2",sum(hidden,[]))
+        shown=list(csv.reader(transfer.csv_text(transfer.export_rows(self.store()),True).splitlines()))
+        self.assertEqual("hunter2",shown[1][shown[0].index("Password")])
+        path=os.path.join(self.dir,"out.csv")
+        transfer.export_file(path,transfer.export_rows(self.store()),{"format":"csv"})
+        with open(path,encoding="utf-8-sig") as handle:self.assertNotIn("hunter2",handle.read())
+        transfer.export_file(path,transfer.export_rows(self.store()),{"format":"csv","include_secret_values":True})
+        with open(path,encoding="utf-8-sig") as handle:self.assertIn("hunter2",handle.read())
+    def test_csv_cells_that_look_like_formulas_are_quoted_and_read_back(self):
+        text=transfer.csv_text([{"name":"=cmd|' /C calc'!A0","kind":"host","values":{"Note_X":"@SUM(1)","Flag_X":"-p 22","Tab_X":"	x","Plain_X":"a-b"}}])
+        rows=list(csv.reader(text.splitlines()))
+        cells=dict(zip(rows[0],rows[1]))
+        self.assertEqual(("'=cmd|' /C calc'!A0","'@SUM(1)","'-p 22","a-b"),(cells["name"],cells["Note_X"],cells["Flag_X"],cells["Plain_X"]))
+        parsed=transfer.parse_text(text,True)["rows"][0]
+        self.assertEqual(("=cmd|' /C calc'!A0","@SUM(1)","-p 22","a-b"),(parsed["name"],parsed["values"]["Note_X"],parsed["values"]["Flag_X"],parsed["values"]["Plain_X"]))
     def test_the_pin_gate(self):
         from unittest import mock
         from Cores.Services import security_service
@@ -101,6 +119,68 @@ class ImportTests(_Isolated):
         self.assertEqual(1,len(entries))
         self.assertEqual(("Profiles import",self.target_id),(entries[0]["source"],entries[0]["entity_key"]))
         self.assertIn("network.ipv4_addresses",entries[0]["payload"]["target"]["profile"]["fields"])
+    def test_replace_keeps_secret_values_the_file_leaves_out_and_the_old_row_can_be_restored(self):
+        document=self.exported()
+        self.assertNotIn("Password",document["profiles"][0]["profile"]["element_values"])
+        document["profiles"][0]["profile"]["fields"]={"online.domains":[{"id":"v_00000000000d","value":"acme.example"}]}
+        plan=self.preview(document)
+        result=transfer.apply(plan["plan_id"],{plan["dups"][0]["index"]:"Replace"},self.store())
+        self.assertEqual(1,result["replaced"])
+        row=self.row()
+        self.assertEqual(["hunter2"],values_of(row["profile"]["element_values"]["Password"]))
+        self.assertEqual(["ACME"],result["secrets_kept"])
+        self.assertTrue(any("Password" in warning for warning in result["warnings"]))
+        entries=recycle_bin.list_entries(entity_type="target")
+        self.assertEqual(1,len(entries))
+        self.assertEqual("ACME (before import)",entries[0]["payload"]["target"]["name"])
+        ok,message=recycle_bin.restore_entry(entries[0]["id"])
+        self.assertTrue(ok,message)
+        restored=next(item for item in self.store().targets if item["name"]=="ACME (before import)")
+        self.assertNotEqual(self.target_id,restored["id"])
+        self.assertIn("network.ipv4_addresses",restored["profile"]["fields"])
+        self.assertEqual("ACME",self.row()["name"])
+    def test_replace_with_secret_values_in_the_file_uses_the_file(self):
+        document=self.exported(include_secret_values=True)
+        document["profiles"][0]["profile"]["element_values"]["Password"]=[{"id":"v_000000000010","value":"swordfish"}]
+        plan=self.preview(document)
+        result=transfer.apply(plan["plan_id"],{0:"Replace"},self.store())
+        self.assertEqual([],result["secrets_kept"])
+        self.assertEqual(["swordfish"],values_of(self.row()["profile"]["element_values"]["Password"]))
+    def test_a_failed_import_leaves_the_store_as_it_was(self):
+        from unittest import mock
+        store=self.store()
+        ok,message,beta=store.create_profile_target("Beta","host",{"fields":{"network.ipv4_addresses":["10.0.0.9"]}})
+        self.assertTrue(ok,message)
+        document=self.exported()
+        document["profiles"].insert(0,{"name":"Fresh","kind":"host","profile":{"fields":{"network.ipv4_addresses":[{"id":"v_000000000011","value":"10.0.0.20"}]}}})
+        for item in document["profiles"][1:]:item["profile"]["fields"]={"online.domains":[{"id":"v_000000000012","value":"replaced.example"}]}
+        store=self.store()
+        plan=transfer.preview_file(self.write("profiles.json",document),store)
+        before_rows=json.loads(json.dumps(store.targets))
+        before_snapshots=json.loads(json.dumps(store._snapshots))
+        real_put=recycle_bin.put_entry
+        calls=[]
+        def failing_put(*args,**kwargs):
+            calls.append(args)
+            return real_put(*args,**kwargs) if len(calls)==1 else (False,"disk full")
+        with mock.patch.object(recycle_bin,"put_entry",side_effect=failing_put):
+            with self.assertRaises(ValueError):transfer.apply(plan["plan_id"],{dup["index"]:"Replace" for dup in plan["dups"]},store)
+        self.assertEqual(2,len(calls))
+        self.assertEqual(before_rows,json.loads(json.dumps(store.targets)))
+        self.assertEqual(before_snapshots,json.loads(json.dumps(store._snapshots)))
+        self.assertEqual([],recycle_bin.list_entries(entity_type="target"))
+        self.assertEqual(sorted(["ACME","Beta"]),sorted(row["name"] for row in self.store().targets))
+    def test_a_failed_save_leaves_the_store_as_it_was(self):
+        from unittest import mock
+        document=self.exported()
+        document["profiles"][0]["profile"]["fields"]={"online.domains":[{"id":"v_000000000013","value":"replaced.example"}]}
+        store=self.store()
+        plan=transfer.preview_file(self.write("profiles.json",document),store)
+        before_rows=json.loads(json.dumps(store.targets))
+        with mock.patch.object(store,"save_targets",return_value=False):
+            with self.assertRaises(ValueError):transfer.apply(plan["plan_id"],{0:"Replace"},store)
+        self.assertEqual(before_rows,json.loads(json.dumps(store.targets)))
+        self.assertEqual([],recycle_bin.list_entries(entity_type="target"))
     def test_copy_skip_and_overwrite_alias(self):
         document=self.exported()
         plan=self.preview(document)
