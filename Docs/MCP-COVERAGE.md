@@ -152,7 +152,7 @@ Coverage, before and after S31:
 | Recycle Bin | List / restore / purge | `recycle_*` | `recycle_*` | yes |
 | Settings | Read the non-secret settings | `settings_get` | `settings_read` | yes |
 | Settings | Any write | - | - | operator only (no safe write is scoped yet) |
-| Team chat | Overview only: on or off, listening, paired device count, rooms with member, unread and last activity counts, pending share counts. No message text, share labels, file names, addresses or fingerprints | `teamchat_summary` | `teamchat_read` (Deny, sensitive; the Full preset gives Ask at most) | summary only, by design (3.0.0) |
+| Team chat | Overview only: on or off, listening, paired device count, each room's name, kind, project uid, member count, unread count and last activity time, pending share counts per kind. No message text, share labels, file names, addresses or fingerprints | `teamchat_summary` | `teamchat_read` (Deny, sensitive; the Full preset gives Ask at most) | summary only, by design (3.0.0) |
 | Team chat | Read or send messages, shares, files, pairing, settings, panic | - | - | operator only (teammate text is untrusted input; secrets typed in chat never reach a model) |
 | Security | Audit log (redacted) | `audit_log_read` | `audit_read` (Deny, sensitive) | new |
 | Security | PIN, lock, encryption, AI Roles, keys, backups, updates, import/export | - | - | operator only (security boundary) |

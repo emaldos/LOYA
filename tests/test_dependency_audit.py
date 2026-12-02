@@ -24,9 +24,12 @@ def finding_row(identifier):
     return ""
 class AcceptedRiskGuardTests(unittest.TestCase):
     def test_cryptography_pkcs7_and_x509_verification_are_not_used(self):
-        pattern=re.compile(r"cryptography\.x509|cryptography import x509|serialization\.pkcs7|serialization import pkcs7|x509\.verification|PolicyBuilder|pkcs7_decrypt")
+        reachable=re.compile(r"serialization\.pkcs7|serialization import pkcs7|x509\.verification|x509 import verification|PolicyBuilder|pkcs7_decrypt|verify_directly_issued_by")
+        plain_x509=re.compile(r"cryptography\.x509|cryptography import x509")
+        certificate_builder=os.path.join("Cores","Services","teamchat","identity.py")
         for path,text in application_sources():
-            self.assertIsNone(pattern.search(text),path)
+            self.assertIsNone(reachable.search(text),path)
+            if path!=certificate_builder:self.assertIsNone(plain_x509.search(text),path)
             self.assertNotRegex(text,r"webview\.start\([^)]*ssl\s*=\s*True",path)
     def test_html_parser_documents_are_fed_in_one_call(self):
         for path,text in application_sources():

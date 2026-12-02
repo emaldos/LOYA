@@ -45,7 +45,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - Navigation is locked to the app's own files twice: `UI/js/components/nav-guard.js` blocks link clicks, form submits and drops in the page, and `_install_nav_guard` cancels any navigation outside `UI/` at the engine level.
 - Platform specific code is gated with `_IS_LINUX` and friends: rounded corners (DWM on Windows, a transparent window only when a Linux compositor runs), GTK main thread dispatch, the Linux work area, and file dialog behaviour.
 ## The bridge
-- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`, `projects`, `alerts`, and the namespaces of the 3.0.0 wave B features: `scope`, `graph`, `schedules`, `diagnostics` and `sync`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles_api.py`, `tools_api.py`, `projects_api.py`, `tags_api.py`, `scope_api.py`, `graph_api.py`, `schedules_api.py`, `diagnostics_api.py`, `sync_api.py`). The Mini Window gets `scope.check` and `scope.override` only.
+- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`, `projects`, `alerts`, and the namespaces of the 3.0.0 wave B features: `scope`, `graph`, `schedules`, `diagnostics`, `sync` and `teamchat`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles_api.py`, `tools_api.py`, `projects_api.py`, `tags_api.py`, `scope_api.py`, `graph_api.py`, `schedules_api.py`, `diagnostics_api.py`, `sync_api.py`, `teamchat_api.py`). The Mini Window gets `scope.check` and `scope.override` only.
 - Namespaces are camelCase, methods snake_case. JS calls `bridgeCall("terminal.get_settings")` or `bridgeCall("notes.save",[payload])`.
 - Bridge methods are thin. They validate input and call a service function.
 - Errors are raised as `ValueError("text for the user")`. The JS promise rejects and the caller shows `err.message` in a toast.
@@ -77,6 +77,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 | Scope guard | `scope/` (extract, check, windows, store, gate); see [Scope guard](#scope-guard) |
 | Scheduled runs | `run_schedules.py` (store, specs, approvals), `run_scheduler.py` (the thread) |
 | Team sync | `sync/` (crypto, bundle, folder, git_transport, payload, merge, store, service); see [Team sync](#team-sync) |
+| Team chat | `teamchat/` (tls, identity, handshake, session, frames, pairing, discovery, netif, netpolicy, server, service, store, rooms, messages, outbox, presence, shares, files, panic, audit, limits); see [Team chat](#team-chat) |
 | Diagnostics | `Cores/diagnostics.py`, `Cores/gtk_messages.py` (outside `Services/`, they start before the app) |
 | Security | `security_service.py` |
 | Terminal | `terminal_service.py`, `conpty.py`, `wsl_kali_service.py` |
@@ -226,7 +227,7 @@ Cores/Services/terminal_service.py                       bind_session, unbind_se
 | `settings.cards` | Settings, per section (`settings.js`) | `{id,section,title,order,mount(container)}` |
 | `chains.toolbar`, `chains.row_actions` | the Chains page | `{id,label,icon,order,run(context)}` |
 - `register(point,spec)`, `list(point)` (sorted by `order`), `mount(point,container,context)` and `run`. A mount may return a cleanup function. Hosts call `mount` inside a try block, so one broken extension never breaks the page.
-- Users: Scope (project tab, Settings > Extensions card), Reuse and Graph (Data views), Graph, Time, Activity, Elements, Schedules and Team sync (project tabs), Schedules (Chains toolbar and row action), Tags, Scheduled runs, Diagnostics and Team sync (Settings cards).
+- Users: Scope (project tab, Settings > Extensions card), Reuse and Graph (Data views), Graph, Time, Activity, Elements, Schedules, Team sync and Team chat (project tabs), Schedules (Chains toolbar and row action), Tags, Scheduled runs, Diagnostics, Team sync and Team chat (Settings cards).
 ## Scope guard
 ```text
 UI/js/components/scope-guard.js (ScopeGuard)     check before every run, the confirm lines, the override flow, typed line checks
@@ -258,5 +259,33 @@ Cores/Services/sync/
    store.py          SyncSpaces, SyncPeers, SyncRecords, SyncConflicts
    service.py        create, join, sync now, conflicts, devices, rotate, leave
 ```
+## Team chat
+```text
+UI/js/components/team-chat-core.js        LoyaTeamChat: state, polling, the panic key Ctrl+Shift+F12
+UI/js/components/team-chat-drawer.js      the dock toggle after Terminal (hidden while off, unread badge) and the right side drawer
+team-chat-rooms.js, team-chat-messages.js rooms list, messages (textContent only), search, replies
+team-chat-share.js, team-chat-pairing.js  share and file dialogs, Pair a device
+team-chat-settings.js                     settings.cards "Team chat" (Extensions), firewall help, panic
+team-chat-project-tab.js                  projects.tabs "Team chat", the project room
+   |  bridgeCall("teamchat.<method>")      main window only; teamchat.poll(cursor) for events
+Cores/Bridge/teamchat_api.py               file dialogs stay in Python, the page never hands a path
+Cores/Bridge/mcp_teamchat_tools.py         teamchat_summary only (counts and times)
+Cores/Services/teamchat/
+   service.py     the TeamChat facade: settings, enable, peers, rooms, messages, shares, files, events
+   server.py      Runtime: the loya-teamchat thread and asyncio loop, listeners, dialers, timers
+   tls.py         TLS 1.3 contexts and the check after every handshake
+   identity.py    Ed25519 device key and end entity certificate, fingerprints
+   handshake.py   signed HELLO inside TLS, session keys
+   session.py     AES-256-GCM frames, counters, rekey, close and wipe
+   frames.py      length prefix, header, frame types, JSON caps
+   pairing.py     commitment, 8 digit code, proofs, PairingWindow
+   discovery.py   paired beacon, pairing announce, AddressCandidates
+   netif.py       adapter list per OS
+   netpolicy.py   allowed ranges, bind check, Limiter
+   store.py       TeamChat* tables in SQLCipher, StorageWorker
+   rooms.py, messages.py, outbox.py, presence.py, shares.py, files.py, panic.py, audit.py, limits.py
+```
+- Ports: TCP chat port (default 47820), TCP chat port + 1 for pairing (only while pairing), UDP chat port for discovery (only when on). One bound address, never all interfaces.
+- `LOYA_NG.py` starts it while the app starts (`_start_team_chat`) when it is on and the app is unlocked; `security_service` stops it on lock and starts it again after unlock; exit closes the sessions. Details in [SUBSYSTEMS.md](SUBSYSTEMS.md#team-chat), security in [SECURITY-AUDIT.md](SECURITY-AUDIT.md#team-chat).
 ## Diagnostics
 `Cores/diagnostics.py` writes the start record, keeps the session marker and heartbeat, reads kernel OOM lines with a 2 second limit and builds the report for `RunLOYA.py --diagnostics` and the Settings > Update card (`diagnostics-card.js`, bridge `diagnostics_api.py`). `Cores/gtk_messages.py` chains a GLib log writer that copies critical and warning messages of Gtk, Gdk, GLib, GLib-GObject and WebKit to `Logs/gtk_messages.log`, scrubbed and rate limited.
