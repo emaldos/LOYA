@@ -644,7 +644,7 @@ eq("commands: a cancelled card runs nothing",[world.log.runs.length,world.log.re
 world=wiring({map:{ipv4:"10.0.0.5"},names:[],each:{element:"ipv4",values:["10.0.0.5","10.0.0.6"]},secretValues:[]})
 world.run("cmdsRunInTerminal("+ROW+")")
 await turn()
-eq("commands: each runs in the background runner, one item per value",[world.log.runs.length,world.log.chain.map((args)=>[args[1],args[2],args[3],args[4]])],[0,[[[{label:"Scan [10.0.0.5]",command:"nmap 10.0.0.5 {Port}"},{label:"Scan [10.0.0.6]",command:"nmap 10.0.0.6 {Port}"}],"continue","command","Scan"]]])
+eq("commands: each runs in the background runner, one item per value",[world.log.runs.length,world.log.chain.map((args)=>[args[1],args[2],args[3],args[4]])],[0,[[[{label:"Scan [10.0.0.5]",command:"nmap 10.0.0.5 {Port}",stored_command:"nmap 10.0.0.5 {Port}"},{label:"Scan [10.0.0.6]",command:"nmap 10.0.0.6 {Port}",stored_command:"nmap 10.0.0.6 {Port}"}],"continue","command","Scan"]]])
 eq("commands: each value is recorded with its own map",world.log.records.map((record)=>record[1].ipv4),["10.0.0.5","10.0.0.6"])
 world=wiring({map:{ipv4:"10.0.0.6"},names:[],each:null})
 world.run("cmdsOpenContextMenu("+ROW+",10,10)")

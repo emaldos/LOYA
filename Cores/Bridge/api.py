@@ -1989,8 +1989,8 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.set_shortcuts(values)
     def command_index(self,known_sig=None):
         return _terminal_svc.command_index(known_sig)
-    def job_start(self,job_key,session_id,command,source="terminal"):
-        return _terminal_svc.start_job(job_key,session_id,command,source)
+    def job_start(self,job_key,session_id,command,source="terminal",stored_command=""):
+        return _terminal_svc.start_job(job_key,session_id,command,source,str(stored_command or ""))
     def job_finish(self,job_key,exit_code=None,cwd="",bytes_out=0,state=""):
         return _terminal_svc.finish_job(job_key,exit_code,cwd,bytes_out,state)
     def job_mark(self,job_key,state):

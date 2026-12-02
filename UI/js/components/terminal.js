@@ -846,7 +846,7 @@ termRenderSession(tab.sessionId)
 }
 function termRecordJobStart(tab,job,source){
 if(!tab||!job)return
-const recording=bridgeCall("terminal.job_start",[job.jobId,tab.sessionId,job.command,source||"terminal"]).catch(()=>{}).then(()=>{if(job.recording===recording)job.recording=null})
+const recording=bridgeCall("terminal.job_start",[job.jobId,tab.sessionId,job.command,source||"terminal"].concat(job.storedCommand?[job.storedCommand]:[])).catch(()=>{}).then(()=>{if(job.recording===recording)job.recording=null})
 job.recording=recording
 }
 function termRecordJobFinish(tab,job,result){
@@ -2073,6 +2073,7 @@ if(runTab&&runTab.emulator)return bridgeCall("terminal.write",[id,text+"\r"]).th
 const runJobId=termNewJobId()
 if(runTab)termSupersedeActiveJob(runTab)
 if(runTab)runTab.activeJob={jobId:runJobId,command:text,startIdx:runTab.buffer.length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
+if(runTab&&meta&&meta.resolution)runTab.activeJob.storedCommand=termStoredCommand(text,meta.resolution)
 if(runTab)termRecordJobStart(runTab,runTab.activeJob,(meta&&meta.source)||"snippet")
 if(runTab)termRecordJobOffset(runTab,runTab.activeJob)
 return bridgeCall("terminal.write",[id,(runTab?termJobPayload(runTab,text,runJobId):text)+termSubmitNewline(runTab?runTab.shellId:(termFindTab(id)||{}).shellId)]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
@@ -2106,6 +2107,31 @@ if(typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker
 const base=shown!==undefined&&shown!==null?shown:text
 const list=(secrets||[]).map((value)=>String(value===undefined||value===null?"":value).trim()).filter(Boolean).sort((a,b)=>b.length-a.length)
 return termEscapeHtml(list.reduce((out,secret)=>out.split(secret).join(LoyaElements.MASK),String(base===undefined||base===null?"":base)))
+}
+function termSecretList(resolution){
+const found=resolution||{},map=found.map||{}
+const listed=termSecretsOf(found)
+const named=Object.keys(map).filter((key)=>LoyaElements.isSecret(key)).map((key)=>map[key])
+const looped=found.each&&LoyaElements.isSecret(found.each.element)?found.each.values||[]:[]
+return Array.from(new Set(listed.concat(found.secretValues||[],named,looped).map((value)=>String(value===undefined||value===null?"":value).trim()).filter(Boolean))).sort((first,second)=>second.length-first.length)
+}
+function termWrittenName(key,resolution){
+const lower=String(key).toLowerCase(),found=resolution||{}
+return Object.keys(found.selections||{}).find((name)=>name.toLowerCase()===lower)||(found.names||[]).find((name)=>String(name).toLowerCase()===lower)||String(key)
+}
+function termStoredCommand(text,resolution,value){
+const found=resolution||{},map=found.map||{},secrets=termSecretList(found),pairs=[]
+const holds=(candidate)=>{const shown=String(candidate===undefined||candidate===null?"":candidate).trim();return !!shown&&secrets.some((secret)=>shown.indexOf(secret)!==-1)}
+const add=(candidate,name)=>{const shown=String(candidate===undefined||candidate===null?"":candidate).trim();if(shown)pairs.push([shown,"{"+termWrittenName(name,found)+"}"])}
+if(found.each&&value!==undefined&&value!==null&&value!==""&&(LoyaElements.isSecret(found.each.element)||holds(value)))add(value,found.each.element)
+Object.keys(map).forEach((key)=>{if(LoyaElements.isSecret(key)||holds(map[key]))add(map[key],key)})
+Object.keys(found.selections||{}).forEach((name)=>((found.selections[name]&&found.selections[name].values)||[]).forEach((candidate)=>{if(LoyaElements.isSecret(name)||holds(candidate))add(candidate,name)}))
+secrets.forEach((secret)=>{
+const owner=Object.keys(map).find((key)=>String(map[key]).indexOf(secret)!==-1)||(found.each&&(found.each.values||[]).some((candidate)=>String(candidate).indexOf(secret)!==-1)?found.each.element:"secret")
+add(secret,owner)
+})
+const seen=new Set()
+return pairs.filter((pair)=>!seen.has(pair[0])&&seen.add(pair[0])).sort((first,second)=>second[0].length-first[0].length).reduce((out,pair)=>out.split(pair[0]).join(pair[1]),String(text===undefined||text===null?"":text))
 }
 function termIsUnsafeValue(value){const model=termPickerModel();return !!model&&model.isUnsafeValue(value)}
 function termUnsafeShown(value,secret){
@@ -2939,13 +2965,13 @@ function termConfirmFanout(template,rows,limit,meta,lookalikes,warning){
 meta=meta||{}
 const items=rows.map((row)=>{
 const filled=termFanoutFilled(template,row)
-return {label:row.target.name,command:filled.text,targetId:row.target.id,map:filled.map,missing:filled.missing,resolution:row.resolution,secrets:filled.secrets||[]}
+return {label:row.target.name,command:filled.text,storedCommand:termStoredCommand(filled.text,row.resolution||{map:row.target.values||{}}),targetId:row.target.id,map:filled.map,missing:filled.missing,resolution:row.resolution,secrets:filled.secrets||[]}
 })
 const risks=items.map((item)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:item.missing,lookalikes:lookalikes||[],resolution:item.resolution||undefined,values:item.resolution?undefined:item.map})))
 const risky=risks.filter((list)=>list.length).length
 const unsafe=[]
 risks.forEach((list,index)=>list.filter((risk)=>termHasUnsafeRisk([risk])).forEach((risk)=>unsafe.push(items[index].label+": "+risk)))
-const proceed=()=>termStartFanout(items.map((item)=>({label:item.label,command:item.command,profile:{target_id:item.targetId,name:item.label}})),limit).then((started)=>{
+const proceed=()=>termStartFanout(items.map((item)=>({label:item.label,command:item.command,stored_command:item.storedCommand,profile:{target_id:item.targetId,name:item.label}})),limit).then((started)=>{
 if(started)termFanoutRecord(items,meta)
 return started
 })
@@ -3053,7 +3079,7 @@ const start=()=>{
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
 const profile=meta&&meta.resolution&&meta.resolution.targetId?{target_id:meta.resolution.targetId,name:meta.resolution.targetName||""}:null
-return bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command})),"continue","command",title||"",profile]).then((res)=>{
+return bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command,stored_command:termStoredCommand(item.command,resolution,item.value)})),"continue","command",title||"",profile]).then((res)=>{
 showStatusIsland("Running "+items.length+" times, once per value, in the background")
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"

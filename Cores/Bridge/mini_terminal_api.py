@@ -109,7 +109,7 @@ class MiniTerminalAPI:
         if not alive:_terminal_svc.reap_running_jobs(session_id)
         result.update({"alive":alive,"gone":False,"raw":bool(sess.raw),"cols":int(sess.cols or 0)})
         return result
-    def run(self,session_id,job_key,command,line,source="terminal"):
+    def run(self,session_id,job_key,command,line,source="terminal",stored_command=""):
         key=str(job_key or "")
         command=str(command or "")
         line=str(line or "")
@@ -119,7 +119,7 @@ class MiniTerminalAPI:
         if not line_matches_command(command,line,key,info["shell_id"]):raise ValueError("The line does not match the command.")
         if info["raw"]:raise ValueError(_FULL_SCREEN_MESSAGE)
         if not _terminal_svc.session_alive(session_id):raise ValueError("This session has ended.")
-        _terminal_svc.start_job(key,session_id,command,source if source in _SOURCES else "terminal")
+        _terminal_svc.start_job(key,session_id,command,source if source in _SOURCES else "terminal",str(stored_command or "")[:_COMMAND_MAX])
         while len(self._jobs)>=_JOB_MEMORY:self._jobs.pop(next(iter(self._jobs)))
         self._jobs[key]=session_id
         self._tell_main("termMiniJobStarted",info,{"job_key":key,"command":command})

@@ -20,7 +20,7 @@ const profile=(id,name,elements)=>({profile:{target_id:id,name,live:true},profil
 const TARGETS=[{id:"t1",name:"web",status:"live",values:{IPv4:"10.0.0.9"}},{id:"t2",name:"db",status:"live",values:{IPv4:"10.0.0.7"}}]
 function world(options){
 const opts=options||{}
-const log={calls:[],batch:[],records:[],confirms:[],toasts:[],picks:[],pickConfigs:[],runs:[],modal:null}
+const log={calls:[],batch:[],records:[],confirms:[],toasts:[],picks:[],pickConfigs:[],runs:[],chains:[],jobs:[],writes:[],modal:null}
 const context={console,Promise,JSON,Math,Date,Set,Map,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},requestAnimationFrame:()=>0,
 window:{addEventListener(){}},navigator:{},
 document:{hidden:true,readyState:"loading",getElementById:()=>element(),createElement:element,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},body:element()},
@@ -33,6 +33,9 @@ if(name==="search.live_target")return Promise.resolve({names:[]})
 if(name==="profiles.run_candidates_many"){if(opts.noMany)return Promise.reject(new Error("bridge method missing: profiles.run_candidates_many"));const out={};args[1].forEach((id)=>{if(opts.data[id])out[id]=opts.data[id]});return Promise.resolve(out)}
 if(name==="profiles.run_candidates")return Promise.resolve(opts.data[args[1]]||null)
 if(name==="terminal.batch_start"){log.batch.push(args[1]);return Promise.resolve({concurrency:2})}
+if(name==="terminal.chain_start"){log.chains.push(args);return Promise.resolve({chain_id:"c1"})}
+if(name==="terminal.job_start"){log.jobs.push(args);return Promise.resolve(true)}
+if(name==="terminal.write"){log.writes.push(args);return Promise.resolve(true)}
 if(name==="commands.record_run"){log.records.push(args);return Promise.resolve(true)}
 return Promise.resolve(null)
 },
@@ -43,6 +46,7 @@ context.termToggleJobsDrawer=()=>{}
 context.termRefreshJobs=()=>{}
 context.termStartJobsWatch=()=>{}
 context.termFindTab=()=>null
+context.realRunCommandText=context.termRunCommandText
 context.termRunCommandText=(text)=>{log.runs.push(text);return Promise.resolve("s")}
 context.T.snippetRunConfirm=opts.snippetRunConfirm||"risky"
 return {context,log}
@@ -67,7 +71,7 @@ modal.parts["#termFanoutRun"].handlers.click()
 await turn()
 eq("the picker opens for the profile that needs a choice, with its id",many.log.picks,["t2"])
 check("the picker for a row has no Target dropdown, the row already names the target",many.log.pickConfigs.length===1&&many.log.pickConfigs[0].lockTarget===true,JSON.stringify(many.log.pickConfigs))
-eq("each profile runs with its resolved value",many.log.batch,[[{label:"web",command:"nmap 10.0.0.5",profile:{target_id:"t1",name:"web"}},{label:"db",command:"nmap 10.0.0.8",profile:{target_id:"t2",name:"db"}}]])
+eq("each profile runs with its resolved value",many.log.batch,[[{label:"web",command:"nmap 10.0.0.5",stored_command:"nmap 10.0.0.5",profile:{target_id:"t1",name:"web"}},{label:"db",command:"nmap 10.0.0.8",stored_command:"nmap 10.0.0.8",profile:{target_id:"t2",name:"db"}}]])
 eq("each run is recorded with its profile",many.log.records.map((args)=>[args[0],args[1],args[2],args[3].target_id,args[3].map]),[[7,"CommandsNotes","nmap 10.0.0.5","t1",{ipv4:"10.0.0.5"}],[7,"CommandsNotes","nmap 10.0.0.8","t2",{ipv4:"10.0.0.8"}]])
 eq("no question when nothing is risky",many.log.confirms.length,0)
 const fallback=world({data,noMany:true})
@@ -94,7 +98,7 @@ const legacy=world({data:{}})
 const legacyModal=await fanout(legacy,"nmap {IPv4}")
 legacyModal.parts["#termFanoutRun"].handlers.click()
 await turn()
-eq("without profile data the old projection still fills",legacy.log.batch,[[{label:"web",command:"nmap 10.0.0.9",profile:{target_id:"t1",name:"web"}},{label:"db",command:"nmap 10.0.0.7",profile:{target_id:"t2",name:"db"}}]])
+eq("without profile data the old projection still fills",legacy.log.batch,[[{label:"web",command:"nmap 10.0.0.9",stored_command:"nmap 10.0.0.9",profile:{target_id:"t1",name:"web"}},{label:"db",command:"nmap 10.0.0.7",stored_command:"nmap 10.0.0.7",profile:{target_id:"t2",name:"db"}}]])
 const hostile={t1:profile("t1","web",[single("SSID","home;reboot")]),t2:profile("t2","db",[single("SSID","office")])}
 const unsafe=world({data:hostile,snippetRunConfirm:"never"})
 const unsafeModal=await fanout(unsafe,"connect {SSID}")
@@ -147,6 +151,36 @@ check("a single run confirm shows its secrets through the reveal renderer",singl
 const eachSecret=world({data:{},confirm:false})
 await eachSecret.context.termRunEach([{label:"T",command:"login aa1",value:"aa1"},{label:"T",command:"login bb2",value:"bb2"}],"T",{confirmMode:"always",resolution:{map:{password:"aa1"},each:{element:"password",values:["aa1","bb2"]},selections:{},secretValues:["aa1","bb2"]}})
 check("a run per value confirm hides every secret value",eachSecret.log.confirms.length===1&&!eachSecret.log.confirms[0].body.includes("aa1")&&!eachSecret.log.confirms[0].body.includes("bb2"),eachSecret.log.confirms[0]&&eachSecret.log.confirms[0].body)
+const storedFanout=world({data:secretData,snippetRunConfirm:"always",confirm:true})
+const storedModal=await fanout(storedFanout,"sudo login {Password}")
+storedModal.parts["#termFanoutRun"].handlers.click()
+await turn()
+eq("fan out items store the command with the secret element left open",storedFanout.log.batch.map((items)=>items.map((item)=>[item.command,item.stored_command])),[[["sudo login S3cret!","sudo login {Password}"],["sudo login Hunter2!","sudo login {Password}"]]])
+const legacySecret=world({data:{},confirm:true,snippetRunConfirm:"always"})
+legacySecret.context.termConfirmFanout("login {Password} {IPv4}",[{target:{id:"t9",name:"box",values:{Password:"Pa55word",IPv4:"10.0.0.1"}},resolution:null}],2,{},[],"")
+await turn()
+eq("fan out without profile data still leaves a secret named element open",legacySecret.log.batch.map((items)=>items.map((item)=>item.stored_command)),[["login {Password} 10.0.0.1"]])
+const eachStored=world({data:{},confirm:true})
+await eachStored.context.termRunEach([{label:"T",command:"login aa1 10.0.0.1",value:"aa1"},{label:"T",command:"login bb2 10.0.0.1",value:"bb2"}],"T",{confirmMode:"never",resolution:{map:{password:"aa1",ipv4:"10.0.0.1"},each:{element:"password",values:["aa1","bb2"]},selections:{Password:{values:["aa1","bb2"]}},secretValues:["aa1","bb2"],names:["Password","IPv4"]}})
+eq("a run per value stores each item with the secret element left open",eachStored.log.chains.map((args)=>args[1].map((item)=>[item.command,item.stored_command])),[[["login aa1 10.0.0.1","login {Password} 10.0.0.1"],["login bb2 10.0.0.1","login {Password} 10.0.0.1"]]])
+await eachStored.context.termRunEach([{label:"T [a]",command:"ping a",value:"a"},{label:"T [b]",command:"ping b",value:"b"}],"T",{confirmMode:"never",resolution:{map:{host:"a",token:"tk-999"},each:{element:"host",values:["a","b"]},selections:{},secretValues:[]}})
+eq("a plain loop value stays filled in the stored text",eachStored.log.chains[1][1].map((item)=>item.stored_command),["ping a","ping b"])
+const typedSecret=eachStored.context.termStoredCommand("curl -H 'X: tk-999' {URL}",{map:{token:"tk-999"},selections:{},secretValues:[],names:["Token"]})
+eq("a secret named value typed in the text is replaced with its element",typedSecret,"curl -H 'X: {Token}' {URL}")
+eq("no resolution keeps the text",eachStored.context.termStoredCommand("id",null),"id")
+const singleWorld=world({data:{}})
+const runTab={sessionId:"s1",shellId:"bash",buffer:"",history:[]}
+for(const name of ["termActivateTab","termFocusInput","termRecordCommandHistory","termSupersedeActiveJob","termRecordJobOffset","termWakePolling"])singleWorld.context[name]=()=>{}
+singleWorld.context.termRunTargetSession=()=>Promise.resolve("s1")
+singleWorld.context.termFindTab=()=>runTab
+singleWorld.context.termJobPayload=(tab,text)=>text
+singleWorld.context.termSubmitNewline=()=>"\n"
+await singleWorld.context.realRunCommandText("login bob pw9 10.0.0.1",{resolution:{map:{user:"bob",password:"pw9",ipv4:"10.0.0.1"},selections:{},secretValues:["pw9"],names:["User","Password","IPv4"]}})
+await turn()
+eq("a single run through the picker sends the stored text to job_start",singleWorld.log.jobs.map((args)=>[args[2],args[4]]),[["login bob pw9 10.0.0.1","login bob {Password} 10.0.0.1"]])
+await singleWorld.context.realRunCommandText("whoami",{source:"terminal"})
+await turn()
+eq("a run without the picker sends only four arguments",singleWorld.log.jobs[1].length,4)
 console.log("terminal_fanout: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
 }
