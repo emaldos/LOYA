@@ -5,6 +5,7 @@ from Cores.Services import flow_nodes as _flow_nodes
 from Cores.Services import ai_element_rules as _element_rules
 from Cores.Services.profiles.importers import nmap_xml as _nmap_xml
 from Cores.Services.profiles.importers import recon as _recon
+from Cores.Services import parsers as _parsers
 SCAN_MAX=_flow_nodes.SCAN_MAX
 HOSTS_MAX=_flow_nodes.ITEMS_MAX
 PORTS_MAX=50000
@@ -13,10 +14,10 @@ HOST_FINDINGS_MAX=500
 HOST_NAMES_MAX=50
 PLAN_TTL_SECONDS=1800
 PLANS_MAX=8
-FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe")
-FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV"}
+FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus")
+FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV","nessus":"Nessus (.nessus v2)"}
 ELEMENT_MEANINGS=("IPv4","IPv6","Host","Ports","Domain","URL")
-FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe"}
+FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe","nessus":"nessus"}
 RESCAN_FAMILIES=("nmap","masscan")
 FALLBACK_SOURCE="osint"
 HOST_STATUS={"up":"Up","down":"Down"}
@@ -88,6 +89,8 @@ def detect(text):
     _check_size(text)
     head=text.lstrip()[:20000]
     if not head:raise ValueError("The scan output is empty.")
+    found=_parsers.detect(head)
+    if found:return found
     if head.startswith("<?xml") or "<nmaprun" in head:return "masscan_xml" if re.search(r"<nmaprun[^>]*scanner=\"masscan\"",head) else "nmap_xml"
     if head[0] in "[{":
         items=_json_objects(text)
@@ -196,6 +199,12 @@ def _from_recon(text,fmt,options):
     result.update(records=extras["records"],fields=extras["fields"],warnings=extras["warnings"])
     result["record_count"]=sum(len(items) for items in extras["records"].values())
     return result
+def _from_parser(text,fmt,options):
+    collector=_Collector()
+    extras=_parsers.run(fmt,text,collector,options)
+    result=collector.result(fmt)
+    result.update(records=extras["records"],fields=extras["fields"],warnings=extras["warnings"])
+    return result
 def _from_masscan_list(text):
     collector=_Collector()
     for line in text.splitlines():
@@ -277,6 +286,7 @@ def parse(text,fmt="auto",options=None):
     if fmt in ("nmap_xml","masscan_xml"):return _from_nmap_xml(text,fmt)
     if fmt in ("nmap","nmap_grep"):return _from_nmap(text,fmt)
     if fmt in _recon.PARSERS:return _from_recon(text,fmt,options)
+    if fmt in _parsers.MODULES:return _from_parser(text,fmt,options)
     return {"masscan_list":_from_masscan_list,"masscan_json":_from_masscan_json,"nuclei":_from_nuclei,"ffuf":_from_ffuf}[fmt](text)
 def _norm_options(options):
     options=options if isinstance(options,dict) else {}
@@ -419,6 +429,16 @@ def _nuclei_finding(findings,finding,match):
     severity=SEVERITY_LABELS.get(finding.get("severity"))
     if severity and "severity" not in record["fields"]:record["fields"]["severity"]=severity
     record["fields"]["affected_hosts"].append({"match":match})
+    if "business_impact" not in record["fields"]:
+        description=_finding_description(finding)
+        if description:record["fields"]["business_impact"]=description
+    if finding.get("solution") and "corrective_action" not in record["fields"]:record["fields"]["corrective_action"]=str(finding["solution"])[:4000]
+def _finding_description(finding):
+    parts=[str(finding.get("description") or "").strip()]
+    cves=[str(cve) for cve in finding.get("cves") or []]
+    if cves:parts.append("CVE ids: "+", ".join(cves))
+    if finding.get("reference"):parts.append("Source: "+str(finding["reference"]))
+    return "\n\n".join(part for part in parts if part)[:4000]
 def _host_fields(host):
     ip=host["ip"]
     fields={"host_status":HOST_STATUS.get(host.get("state","up"),"Unknown")}
