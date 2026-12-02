@@ -869,13 +869,15 @@ class FlowRun:
         began=time.monotonic()
         self._note("command",node_id,command,{"job_key":job_key,"shell":shell,"label":line.get("label") or ""})
         try:
-            proc=subprocess.Popen(term._one_shot_command(shell,command),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0) if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
+            spec_argv,spec_data=term.one_shot_spec(shell,command)
+            proc=subprocess.Popen(spec_argv,stdin=subprocess.DEVNULL if spec_data is None else subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0) if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
         except Exception as exc:
             result["error"]=str(exc)[:300]
             result["stderr"]=str(exc)
             self._note_exit(node_id,"fail","Could not start: "+str(exc)[:300],False,{"job_key":job_key,"exit_code":None})
             self._job_done(term,job_key,str(exc),None,"failed")
             return result
+        if spec_data is not None:threading.Thread(target=_feed_stdin,args=(proc,spec_data),daemon=True).start()
         with term._batch_lock:term._batch_procs[job_key]=proc
         out_chunks=[];err_chunks=[]
         readers=[threading.Thread(target=_drain,args=(proc.stdout,out_chunks),daemon=True),threading.Thread(target=_drain,args=(proc.stderr,err_chunks),daemon=True)]
@@ -1068,6 +1070,11 @@ _unsaved_logs=[]   # [(run_id,[entries])] batches that could not be written (app
 def _persist(run):
     """Final snapshot -> ChainRuns. A locked or busy DB keeps it in memory; flush_pending() retries later."""
     save_snapshot(run.status())
+def _feed_stdin(proc,data):
+    try:
+        proc.stdin.write(data)
+        proc.stdin.close()
+    except Exception:pass
 def save_snapshot(snapshot,log_entries=None):
     try:
         secrets=_terminal().known_secret_values()
