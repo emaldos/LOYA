@@ -127,6 +127,7 @@ host.innerHTML=view.selections[lower].typed.map((value,index)=>`<span class="pf-
 }
 function render(view){
 view.root.innerHTML=bodyHtml(view)
+if(typeof uiSelectEnhanceIn==="function")uiSelectEnhanceIn(view.root)
 ;(view.data.elements||[]).forEach((element)=>{const lower=Model.lowerOf(element);drawOptions(view,lower);drawChips(view,lower)})
 refresh(view)
 }

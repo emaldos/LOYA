@@ -120,7 +120,7 @@ def kill_tree(proc,grace=0.5):
 # ---------------------------------------------------------------- bubblewrap (Linux, best effort)
 _bwrap_lock=threading.Lock()
 _bwrap_state={"checked":False,"path":None,"net":False}
-_HOME_SECRET_DIRS=(".ssh",".aws",".gnupg",".config",".claude",".codex",".kube",".docker",".azure",".gcloud",".password-store",".mozilla",".local/share/keyrings")
+_HOME_SECRET_DIRS=(".ssh",".aws",".gnupg",".config",".claude",".codex",".hermes",".kube",".docker",".azure",".gcloud",".password-store",".mozilla",".local/share/keyrings")
 _HOME_SECRET_FILES=(".netrc",".git-credentials",".pgpass",".my.cnf",".npmrc",".pypirc",".claude.json",".boto",".s3cfg",".vault-token",
                     ".bash_history",".zsh_history",".python_history",".psql_history",".mysql_history",".lesshst",".Xauthority")
 def _hidden_dirs():

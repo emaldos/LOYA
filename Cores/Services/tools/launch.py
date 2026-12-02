@@ -157,6 +157,7 @@ def cli_plan(tool_id,arguments=None,shell_id=""):
     if working_dir:
         if environment_state["platform"]=="windows" and view.get("target")=="kali":line=_cd_prefix(working_dir)+line
         else:cwd=os.path.expanduser(working_dir)
+    elif environment_state["platform"]=="linux" and view.get("target")=="kali":cwd=os.path.expanduser("~")
     plan={"tool_id":view["id"],"shell_id":shell,"shell_label":shell_label(shell),"line":line,"cwd":cwd,"name":view["name"],"terminal_mode":view.get("terminal_mode") or "line","unresolved":_unresolved([line])}
     return _registry.before_launch(view,plan)
 def _value_text(key,value):

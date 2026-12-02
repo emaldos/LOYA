@@ -10,7 +10,7 @@ try:
 except Exception:
     api=None
 EXPECTED_METHODS={"options","sessions","create","session_name","output","run","press","finish","settle","end","open_in_main"}
-EXPECTED_MODULES={"window","theme","notes","commands","search","security","miniTerminal","profiles"}
+EXPECTED_MODULES={"window","theme","notes","commands","search","profiles","security","miniTerminal"}
 class FakeProcess:
     pid=0
     returncode=None
@@ -105,11 +105,11 @@ class AllowListTests(MiniTerminalCase):
     def test_the_mini_window_gets_no_other_module(self):
         modules={name for name,module in vars(self.mini).items() if not name.startswith("_") and not callable(module)}
         self.assertEqual(EXPECTED_MODULES,modules)
-    def test_the_mini_window_gets_only_the_picker_part_of_profiles(self):
+    def test_the_mini_window_gets_only_the_value_picker_profile_calls(self):
         from Cores.Bridge import profiles_api
-        names={name for name in dir(self.mini.profiles) if not name.startswith("_") and name!="bind" and callable(getattr(self.mini.profiles,name))}
+        names={name.split(".")[1] for name in published(self.mini) if name.startswith("profiles.")}
         self.assertEqual(set(profiles_api.MINI_PROFILE_METHODS),names)
-        self.assertNotIn("export",names);self.assertNotIn("delete",names)
+        for name in ("delete","create","import_apply","export_file","secret_values","save"):self.assertNotIn(name,names)
     def test_no_method_of_the_mini_terminal_stays_open_while_locked(self):
         self.assertNotIn("miniTerminal",api._LOCK_OPEN)
     def test_every_method_is_refused_while_locked_and_reaches_no_backend(self):

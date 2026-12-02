@@ -94,7 +94,7 @@ SOURCES=(
     Source("db:CveMeta",EXCLUDED,"CVE Intel sync state and cursors of this install."),
     Source("db:TargetLoot",EXCLUDED,"Collected credentials and hashes. Never part of any dataset, preview or log."),
     Source("db:TargetKeyStats",EXCLUDED,"When each element was last used on this machine."),
-    Source("db:TargetsV1Backup",EXCLUDED,"Copy of the targets and elements from before the 2.0.2 profile upgrade: real targets and their values."),
+    Source("db:TargetsV1Backup",EXCLUDED,"Copy of the targets and elements from before the 3.0.0 profile upgrade: real targets and their values."),
     Source("db:AppDocs",EXCLUDED,"Raw encrypted store of JSON documents. Each document has its own doc: entry and is read through doc_store."),
     Source("db:Secrets",EXCLUDED,"Stored API keys and agent credentials."),
     Source("db:AuditEvents",EXCLUDED,"Security audit log."),

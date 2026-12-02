@@ -5,6 +5,8 @@ from Cores.Services.tools import model as _model
 DETECT_SCRIPT=r"""for b do p=$(command -v -- "$b" 2>/dev/null) && printf 'BIN\t%s\t%s\n' "$b" "$p"; done
 for f in /usr/share/applications/kali-*.desktop; do [ -f "$f" ] || continue; n=${f##*/kali-}; n=${n%.desktop}; p=$(command -v -- "$n" 2>/dev/null); printf 'DESK\t%s\t%s\n' "$n" "$p"; grep -E '^(Name|Terminal|Categories)=' "$f" | head -n 3 | sed 's/^/KEY\t/'; done"""
 KALI_MENU_CATEGORIES={"01-info-gathering":"recon","03-webapp-analysis":"web","05-password-attacks":"passwords","06-wireless-attacks":"wireless","08-exploitation-tools":"exploitation","09-sniffing-spoofing":"sniffing","11-forensics":"forensics","12-reporting-tools":"reporting"}
+KALI_MENU_GROUPS={"recon":("reconnaissance","discovery","network-information","network-information-dns","network-service-discovery","network-share-discovery","remote-system-discovery","system-network-configuration-discovery","account-discovery","host-information","identify","smtp","snmp","ssl-tls"),"web":("web-scanning","web-vulnerability-scanning"),"passwords":("credential-access","brute-force","password-cracking","password-profiling-wordlists","os-credential-dumping","hash-identification","pass-the-hash"),"wireless":("wifi","wifi-credential-access","bluetooth"),"exploitation":("initial-access","execution","privilege-escalation","lateral-movement","persistence","command-and-control","defense-evasion","exfiltration","impact"),"sniffing":("network-sniffing",),"forensics":("forensics","forensic-carving-tools","sleuth-kit-suite","pdf-forensics-tools","respond","recover"),"reporting":("reporting-tools",)}
+KALI_MENU_CURRENT={"kali-"+name:category for category,names in KALI_MENU_GROUPS.items() for name in names}
 DETECT_TIMEOUT=60
 OUTPUT_MAX=512*1024
 MENU_MAX=500
@@ -21,6 +23,7 @@ def detect_argv(binaries,platform):
 def _category(categories):
     for value in categories:
         if value in KALI_MENU_CATEGORIES:return KALI_MENU_CATEGORIES[value]
+        if value in KALI_MENU_CURRENT:return KALI_MENU_CURRENT[value]
     return "other"
 def _clean(text,limit):return _model.CONTROL_RX.sub("",str(text or "")).strip()[:limit]
 def parse_output(text):

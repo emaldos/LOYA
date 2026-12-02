@@ -312,8 +312,17 @@ def _install_terminate_handler():
         _log("[*]","Terminate signal received, closing")
         threading.Thread(target=_close_on_terminate,name="loya-terminate",daemon=True).start()
         return False
-    GLib.unix_signal_add(GLib.PRIORITY_HIGH,signal.SIGTERM,on_terminate)
+    _unix_signal_add()(GLib.PRIORITY_HIGH,signal.SIGTERM,on_terminate)
     return "installed"
+def _unix_signal_add():
+    import gi
+    try:
+        gi.require_version("GLibUnix","2.0")
+        from gi.repository import GLibUnix
+        return GLibUnix.signal_add
+    except (ImportError,ValueError,AttributeError):
+        from gi.repository import GLib
+        return GLib.unix_signal_add
 def _after_window_shown():
     _reattach_kept_jobs()
     try:_log("[+]","Terminate handler: "+_install_terminate_handler())

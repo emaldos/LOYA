@@ -1,4 +1,4 @@
-import os,base64,tempfile,shutil,unittest
+import os,base64,pathlib,tempfile,shutil,unittest
 from _isolate import ROOT,IsolatedData
 from Cores.Bridge import api
 def b64(data):return base64.b64encode(data).decode("ascii")
@@ -46,4 +46,24 @@ class StagedUploadTests(unittest.TestCase):
         res=ie.pick_commands_import("json",p)
         self.assertEqual(os.path.realpath(p),res["path"])
         with self.assertRaises(ValueError):ie.pick_notes_import("markdown_folder",p)
+class DroppedFileTests(unittest.TestCase):
+    def setUp(self):
+        self.folder=tempfile.mkdtemp()
+        self.path=os.path.join(self.folder,"scan one.xml")
+        with open(self.path,"wb") as handle:handle.write(b"<nmaprun/>")
+        api._dropped_state["paths"]=[];api._dropped_state["at"]=0.0
+    def tearDown(self):
+        shutil.rmtree(self.folder,ignore_errors=True)
+        api._dropped_state["paths"]=[];api._dropped_state["at"]=0.0
+    def test_only_existing_local_files_are_kept(self):
+        uris=[pathlib.Path(self.path).as_uri(),pathlib.Path(self.folder).as_uri(),"file://remote.example.com/x.xml","https://example.com/x.xml","file:///no/such/file.xml"]
+        self.assertEqual([os.path.normpath(self.path)],[os.path.normpath(path) for path in api._dropped_paths_from_uris(uris)])
+    def test_take_returns_the_drop_once(self):
+        api._dropped_state["paths"]=[self.path];api._dropped_state["at"]=api.time.monotonic()
+        files=api._take_dropped_files()
+        self.assertEqual([{"name":"scan one.xml","b64":b64(b"<nmaprun/>")}],files)
+        self.assertEqual([],api._take_dropped_files())
+    def test_an_old_drop_is_ignored(self):
+        api._dropped_state["paths"]=[self.path];api._dropped_state["at"]=api.time.monotonic()-api.DROP_KEEP_SECONDS-1
+        self.assertEqual([],api._take_dropped_files())
 if __name__=="__main__":unittest.main()

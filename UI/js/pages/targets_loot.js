@@ -105,9 +105,10 @@ if(!btn)return
 const act=btn.dataset.lootAct
 if(act==="reveal"){
 if(tgtLootState.revealed.has(item.id)){tgtLootState.revealed.delete(item.id);tgtLootRender();return}
+tgtLootState.revealed.clear()
 tgtLootReveal(item).then(()=>tgtLootRender()).catch((err)=>showToast(tgtErr(err,"Could not show the secret"),"error"))
 }else if(act==="copy"){
-tgtLootReveal(item).then((secret)=>navigator.clipboard.writeText(secret)).then(()=>showToast("Secret copied")).catch((err)=>showToast(tgtErr(err,"Copy failed"),"error"))
+(tgtLootState.revealed.has(item.id)?Promise.resolve(tgtLootState.revealed.get(item.id)):bridgeCall("loot.reveal",[item.id])).then((secret)=>navigator.clipboard.writeText(secret)).then(()=>showToast("Secret copied")).catch((err)=>showToast(tgtErr(err,"Copy failed"),"error"))
 }else if(act==="verify"){
 bridgeCall("loot.set_verified",[item.id,!item.verified]).then(()=>tgtLootRefresh()).catch((err)=>showToast(tgtErr(err,"Update failed"),"error"))
 }else if(act==="edit")tgtLootOpenForm(item,null)

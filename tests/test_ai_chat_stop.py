@@ -20,7 +20,11 @@ class StopCase(unittest.TestCase):
         common_db.set_locked(False)
         ai.revoke_session_grant()
         for approval in ai.pending_approvals():ai.resolve_approval(approval["id"],"deny")
+        end=time.monotonic()+10
+        while ai._cancelled_calls and time.monotonic()<end:time.sleep(0.02)
+        left=set(ai._cancelled_calls)
         self.isolated.stop()
+        self.assertEqual(set(),left,"a stopped stream kept its id after it ended")
     def sse(self,reply):
         def lines(url,body,headers=None,timeout=120):
             self.rounds+=1

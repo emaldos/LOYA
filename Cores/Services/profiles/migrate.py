@@ -85,16 +85,22 @@ def _place(row,definition,name,value,now,forced):
         if not any(_values.dedupe_key(spec["type"],item.get("value"))==_values.dedupe_key(spec["type"],normalized) for item in stored):stored.append(entry)
     else:profile["fields"][spec["path"]]=entry
     _pin(profile,definition,[_resolve.candidate_id("field",spec["path"],"",_values.dedupe_key(definition["value_type"],str(normalized)))],now)
+def _service_protocol(item):
+    protocol=_norm(item.get("proto") or item.get("protocol") or "tcp").lower()
+    return protocol if protocol in _model.PORT_PROTOCOLS else "tcp"
 def _merge_services(row,services,now):
     profile=row["profile"]
-    for item in services if isinstance(services,list) else []:
-        if not isinstance(item,dict):continue
+    services=[item for item in services if isinstance(item,dict)] if isinstance(services,list) else []
+    tcp_listed={_norm(item.get("port")) for item in services if _service_protocol(item)=="tcp"}
+    for item in services:
         try:port=int(item.get("port"))
         except (TypeError,ValueError):continue
         if not 0<=port<=65535:continue
-        protocol=_norm(item.get("proto") or item.get("protocol") or "tcp").lower()
-        if protocol not in _model.PORT_PROTOCOLS:protocol="tcp"
+        protocol=_service_protocol(item)
         found=next((entry for entry in profile["ports"] if entry["host_id"]=="" and entry["port"]==port and entry["protocol"]==protocol),None)
+        if found is None and protocol!="tcp" and str(port) not in tcp_listed:
+            found=next((entry for entry in profile["ports"] if entry["host_id"]=="" and entry["port"]==port and entry["protocol"]=="tcp" and entry["source"]=="migrated" and not entry["service"]),None)
+            if found is not None:found["protocol"]=protocol
         if found is None:
             found=_port_entry(port,now);found["protocol"]=protocol;profile["ports"].append(found)
         if not found["service"]:found["service"]=_norm(item.get("service"))[:120]
@@ -165,7 +171,7 @@ def ensure_backup(workspace_id,documents=None):
             stored=con.execute(f"SELECT doc_name FROM {BACKUP_TABLE} WHERE workspace_id=?",(workspace,)).fetchall()
         return any(row[0]=="Targets.json" for row in stored) or all(text is None for name,text in documents if name=="Targets.json")
     except Exception as error:
-        _LOG.info(f"[!] Targets backup before the 2.0.2 upgrade failed for {workspace} ({error})")
+        _LOG.info(f"[!] Targets backup before the 3.0.0 upgrade failed for {workspace} ({error})")
         return False
 def drop_backup(workspace_id):
     workspace=_norm(workspace_id)
@@ -192,10 +198,10 @@ def restore_backup(workspace_id):
     with _common_db.connection(_common_db.db_path(),timeout=5) as con:
         _common_db.ensure_schema(con)
         stored={row[0]:row[1] for row in con.execute(f"SELECT doc_name,data FROM {BACKUP_TABLE} WHERE workspace_id=?",(workspace,)).fetchall()}
-    if "Targets.json" not in stored:raise ValueError("There is no copy of this workspace from before 2.0.2.")
+    if "Targets.json" not in stored:raise ValueError("There is no copy of this workspace from before 3.0.0.")
     try:old_rows=json.loads(stored["Targets.json"])
-    except ValueError:raise ValueError("The copy from before 2.0.2 cannot be read.") from None
-    if not isinstance(old_rows,list):raise ValueError("The copy from before 2.0.2 cannot be read.")
+    except ValueError:raise ValueError("The copy from before 3.0.0 cannot be read.") from None
+    if not isinstance(old_rows,list):raise ValueError("The copy from before 3.0.0 cannot be read.")
     old_values=None
     if "target_values.json" in stored:
         try:old_values=json.loads(stored["target_values.json"])

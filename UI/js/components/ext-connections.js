@@ -1,11 +1,11 @@
-// Settings > AI > Agents > Connections: connect the operator's OWN official Claude Code / Codex CLI to LOYA NG (like the VS Code
+// Settings > AI > Agents > Connections: connect the operator's OWN official Claude Code / Codex / Hermes Agent CLI to LOYA NG (like the VS Code
 // extensions do). The operator signs in to the CLI with the vendor's own flow; LOYA NG never sees or stores those credentials.
 // LOYA NG registers its MCP server in the CLI (the CLI's own `mcp add`) and installs the LOYA skills. Backend: ext_connections_service.py.
 // A missing CLI can be installed by hand (official commands with Copy) or by the setup assistant: a step-by-step dialog where every
 // step (prerequisites, install, verify, sign in, connect, test) shows what it will do and waits for Approve or Cancel.
 // The pure helpers between the two markers are loaded by tests/js/ext_connections.js - keep them free of DOM and bridge calls.
 // ---- conn pure start
-const CONN_TOOLS=["claude_code","codex_cli"]
+const CONN_TOOLS=["claude_code","codex_cli","hermes_agent"]
 const CONN_STEPS=[
 {id:"prereq",title:"Check prerequisites"},
 {id:"install",title:"Install"},
@@ -18,18 +18,26 @@ if(!st||!st.installed)return {text:"Not installed",cls:"not_installed"}
 const s=st.signin&&st.signin.state
 if(s==="signed_in")return {text:"Signed in",cls:"online"}
 if(s==="signed_out")return {text:"Not signed in",cls:"offline"}
+if(s==="self_managed")return {text:"Model set in its own setup",cls:"",title:(st.signin&&st.signin.detail)||""}
 return {text:"Could not check sign-in",cls:"",title:(st.signin&&st.signin.detail)||"LOYA NG could not check the sign-in"}
 }
-// The sign-in state as one word: signed_in | signed_out | unknown ("could not check" is never shown as signed out).
+// The sign-in state as one word: signed_in | signed_out | self_managed | unknown ("could not check" is never shown as signed out).
+// self_managed: the CLI has no vendor sign-in to check (Hermes Agent picks its model provider in its own setup).
 function connSigninState(st){
 const s=st&&st.signin&&st.signin.state
-return s==="signed_in"||s==="signed_out"?s:"unknown"
+return s==="signed_in"||s==="signed_out"||s==="self_managed"?s:"unknown"
+}
+function connSigninButtonText(st){
+const s=connSigninState(st)
+if(s==="self_managed")return "Model setup"
+return s==="signed_in"?"Sign in again":"Sign in"
 }
 // The "what next" line under an installed CLI, from the state the backend just reported.
 function connNextText(st){
 if(!st||!st.installed)return "Not found. Install it, then press Check again."
 const s=connSigninState(st)
 const last=st.signin&&st.signin.last
+if(s==="self_managed")return st.connected?"Connected to LOYA NG. It uses the model you set up in "+(st.login_command||"its own setup")+".":"Next: Connect to LOYA NG. Set up a model with Model setup first if you have not yet."
 if(st.connected){
 if(s==="signed_in")return "Signed in and connected to LOYA NG."
 if(s==="signed_out")return "Connected to LOYA NG, but not signed in: Sign in to use it."
@@ -66,7 +74,7 @@ return m?m.id:""
 function connStepDone(id,st){
 st=st||{}
 if(id==="prereq"||id==="install"||id==="verify")return !!st.installed
-if(id==="signin")return !!(st.signin&&st.signin.state==="signed_in")
+if(id==="signin")return !!(st.signin&&(st.signin.state==="signed_in"||st.signin.state==="self_managed"))
 if(id==="connect")return !!st.connected
 return false
 }
@@ -246,14 +254,14 @@ ${(st.install_methods||[]).map((m)=>connMethodHtml(m,platform)).join("")}
 <div class="conn-actions"><button type="button" class="set-btn conn-docs" data-tool="${st.tool}">Official install docs</button></div>
 </details></div>`
 }else{
-const next=!st.connected||connSigninState(st)!=="signed_in"?connNextText(st):""
+const next=!st.connected||(connSigninState(st)!=="signed_in"&&connSigninState(st)!=="self_managed")?connNextText(st):""
 body=`<dl class="conn-facts"><dt>Path</dt><dd><code>${connEsc(st.path)}</code></dd><dt>Version</dt><dd>${connEsc(st.version||"unknown")}</dd>
-<dt>Sign-in</dt><dd>${connEsc(st.signin&&st.signin.detail||"")}</dd>
+<dt>${connSigninState(st)==="self_managed"?"Model":"Sign-in"}</dt><dd>${connEsc(st.signin&&st.signin.detail||"")}</dd>
 <dt>LOYA tools</dt><dd>${st.connected?`MCP server <code>${connEsc(st.server_name)}</code> in your ${connEsc(st.label)} config${st.skills&&st.skills.length?"; skills "+connEsc(st.skills.join(", "))+" in <code>"+connEsc(st.skills_dir)+"</code>":""}`:"not connected"}</dd></dl>
 ${next?`<div class="conn-next">${connEsc(next)}</div>`:""}
 <div class="conn-actions">
 ${!st.connected?`<button type="button" class="set-btn conn-wizard" data-tool="${st.tool}" title="Continue step by step from where you are">Set up</button>`:""}
-<button type="button" class="set-btn conn-signin" data-tool="${st.tool}" title="Opens a terminal running: ${connEsc(st.login_command||"")}">${connSigninState(st)==="signed_in"?"Sign in again":"Sign in"}</button>
+<button type="button" class="set-btn conn-signin" data-tool="${st.tool}" title="Opens a terminal running: ${connEsc(st.login_command||"")}">${connSigninButtonText(st)}</button>
 ${st.connected?`<button type="button" class="set-btn conn-connect" data-tool="${st.tool}" title="Register LOYA NG's MCP server again and update the LOYA skills">Update connection</button><button type="button" class="set-btn conn-test" data-tool="${st.tool}">Test connection</button><button type="button" class="set-btn danger conn-disconnect" data-tool="${st.tool}">Disconnect</button>`:`<button type="button" class="set-btn conn-connect" data-tool="${st.tool}">Connect to LOYA NG</button>`}
 <button type="button" class="set-btn conn-refresh" data-tool="${st.tool}">Refresh</button>
 </div>`
@@ -265,9 +273,9 @@ ${body}
 </div>`
 }
 function connRender(root,ov){
-root.innerHTML=`<p class="set-info">Use your own Claude Code or Codex account, the way the VS Code extensions do: you sign in to the official CLI yourself, and <b>Connect to LOYA NG</b> adds LOYA NG's tools and skills to it. Claude Code / Codex then run on your own subscription or key, and LOYA NG's AI Roles still decide every tool call they make here.</p>
+root.innerHTML=`<p class="set-info">Use your own Claude Code, Codex or Hermes Agent, the way the VS Code extensions do: you sign in to the official CLI (or set up Hermes Agent's model) yourself, and <b>Connect to LOYA NG</b> adds LOYA NG's tools and skills to it. The CLI then runs on your own subscription, key or local model, and LOYA NG's AI Roles still decide every tool call it makes here.</p>
 ${CONN_TOOLS.filter((t)=>ov.tools[t]).map((t)=>connBox(ov.tools[t],ov.platform)).join("")}
-<p class="set-info">LOYA NG never reads or stores the CLI's sign-in. Connect runs the CLI's own <code>mcp add</code> (user scope, server name <code>loya-note</code>); Disconnect removes it and revokes the connection's token. The CLI reaches LOYA NG only while LOYA NG is open and unlocked.</p>`
+<p class="set-info">LOYA NG never reads or stores the CLI's sign-in or keys. Connect runs the CLI's own <code>mcp add</code> (user scope, server name <code>loya-note</code>); Disconnect removes it and revokes the connection's token. The CLI reaches LOYA NG only while LOYA NG is open and unlocked.</p>`
 connWire(root)
 }
 function connBusy(tool,on){
@@ -529,6 +537,7 @@ if(v.done)return Promise.resolve({body:`<p class="conn-wiz-done">Found ${connEsc
 return Promise.resolve({body:`<p>LOYA NG looks for ${connEsc(st.label)} in PATH and the folders the installer uses${w.watchId?", and goes on by itself as soon as it is found":""}. It does not wait for the installer in ${connEsc(w.installedVia||"the terminal")} to close.${w.watchId&&w.installedVia==="the LOYA NG terminal"?" Questions the installer asks show up here.":""}</p>${os}${live}`,ok:"Check again"})
 }
 if(v.step.id==="signin"){
+if(connSigninState(st)==="self_managed")return Promise.resolve({body:`<p>${connEsc(st.label)} has no account to sign in to: it runs on the model provider you pick in its own setup.</p>${connCmdRow("Command",st.login_command||"")}<p class="set-info">If you have not set up a model yet, run that in a terminal (Model setup on the card opens it). Continue to connect it to LOYA NG.</p>`})
 if(v.done)return already(st.signin.detail||"signed in")
 if(connSigninState(st)==="unknown")return Promise.resolve({body:`<div class="set-status error">${connEsc(st.signin&&st.signin.detail||"LOYA NG could not check the sign-in.")}</div><p>This does not mean you are signed out${st.signin&&st.signin.last==="signed_in"?" (the last check said you were signed in)":""}. If you already signed in, press Cancel and then Refresh on the card. Approve opens ${connEsc(st.label)}'s own sign-in anyway:</p>${connCmdRow("Command",st.login_command||"")}`,ok:"Open the sign-in"})
 return Promise.resolve({body:`<p>Approve opens a terminal running ${connEsc(st.label)}'s own sign-in:</p>${connCmdRow("Command",st.login_command||"")}<p class="set-info">You complete the vendor's browser sign-in yourself; LOYA NG never sees or stores it. Come back here when it says you are signed in.</p>`})

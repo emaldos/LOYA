@@ -1,4 +1,5 @@
 const TOOLS_EXTRA_RESERVED=["F1","F5","F11","F12","Ctrl+K","Ctrl+P","Ctrl+Shift+P","Alt+F4"]
+const TOOLS_DESKTOP_KEYS=["Alt+F1","Alt+F2","Alt+F3","Alt+F6","Alt+F7","Alt+F8","Alt+F11","Alt+F12","Alt+Space","Alt+Insert","Alt+Delete","Alt+Shift+Tab","Alt+Shift+PageUp","Alt+Shift+PageDown","Ctrl+Escape","Ctrl+Shift+Escape","Ctrl+Alt+Escape","Ctrl+Alt+D","Ctrl+Alt+F","Ctrl+Alt+Home","Ctrl+Alt+End","Ctrl+Alt+Shift+T","Ctrl+Alt+Shift+ArrowLeft","Ctrl+Alt+Shift+ArrowRight","Ctrl+Alt+Shift+ArrowUp","Ctrl+Alt+Shift+ArrowDown"].concat("1234567890".split("").map((digit)=>"Ctrl+Alt+"+digit))
 const TOOLS_CATEGORIES=[{id:"recon",label:"Recon",icon:"crosshair"},{id:"web",label:"Web",icon:"globe"},{id:"passwords",label:"Passwords",icon:"key"},{id:"wireless",label:"Wireless",icon:"wifi"},{id:"exploitation",label:"Exploitation",icon:"bug"},{id:"sniffing",label:"Sniffing",icon:"network"},{id:"forensics",label:"Forensics",icon:"search"},{id:"reporting",label:"Reporting",icon:"report"},{id:"custom",label:"My tools",icon:"wrench"},{id:"other",label:"Other",icon:"app-window"}]
 const TOOLS_FAVOURITES_GROUP={id:"favourites",label:"Favourites",icon:"star"}
 const TOOLS_ALIAS_WORD=/^\s*@([A-Za-z0-9][A-Za-z0-9_.-]{0,31})(?=\s|$)/
@@ -163,6 +164,7 @@ if(app)return error(canonical+" is already used by the app ("+app.scope+": "+too
 const other=toolsModelText(toolId)
 const owner=(options.tools||[]).find((tool)=>tool&&tool.id!==other&&tool.hotkey&&options.normalize(tool.hotkey)===canonical)
 if(owner)return error("Already used by "+toolsModelText(owner.name||owner.alias)+".")
+if(TOOLS_DESKTOP_KEYS.includes(canonical))return {level:"warn",message:"The Kali desktop (XFCE) uses "+canonical+" itself, so LOYA may never see it.",combo:canonical}
 if(/^Ctrl\+Alt\+[A-Z0-9]$/.test(canonical))return {level:"warn",message:"On AltGr keyboard layouts this combo types a character.",combo:canonical}
 if(/^Alt\+[A-Z]$/.test(canonical))return {level:"warn",message:"Pages may use Alt+letter for their own keys; Alt+Shift+letter is safer.",combo:canonical}
 return {level:"",message:"",combo:canonical}
@@ -210,4 +212,4 @@ if(!data||typeof data!=="object")return null
 return {code:toolsModelText(data.code),message:toolsModelText(data.message),install_command:toolsModelText(data.install_command),staged:toolsModelText(data.staged)}
 }catch(_){return null}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={TOOLS_EXTRA_RESERVED,TOOLS_CATEGORIES,TOOLS_KALI_SHELL,toolsParseAtLine,toolsAtActive,toolsSuggestMatches,toolsShellFamily,toolsTabCompatible,toolsTerminalPlan,toolsKeysCombos,toolsAppCombos,toolsHotkeyContext,toolsHotkeyConflict,toolsFilterAndGroup,toolsCardBadges,toolsErrorOf,toolsCategoryInfo,toolsCategoryList,toolsCompareByName}
+if(typeof module!=="undefined"&&module.exports)module.exports={TOOLS_EXTRA_RESERVED,TOOLS_DESKTOP_KEYS,TOOLS_CATEGORIES,TOOLS_KALI_SHELL,toolsParseAtLine,toolsAtActive,toolsSuggestMatches,toolsShellFamily,toolsTabCompatible,toolsTerminalPlan,toolsKeysCombos,toolsAppCombos,toolsHotkeyContext,toolsHotkeyConflict,toolsFilterAndGroup,toolsCardBadges,toolsErrorOf,toolsCategoryInfo,toolsCategoryList,toolsCompareByName}

@@ -28,7 +28,7 @@
 .pf-create-error { font-size: 11px; color: var(--danger); }
 .pf-create select { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; background: var(--glass-bg); border: 1px solid var(--glass-border); color: var(--text); font-size: 12px; }
 .pf-list-pick:focus-visible, #pfListPickAll:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 2px; }
-.pf-card.pf-create-card { width: min(540px, calc(92vw*var(--ui-vu) * var(--ui-vu))); }
+.pf-card.pf-create-card { width: min(540px, calc(92vw*var(--ui-vu))); }
 .tgt-page.pf-tight .tgt-toolbar.tgt-panel.active[data-tab-panel="profiles"] { display: contents; }
 .tgt-page.pf-tight .tgt-toolbar.tgt-panel.active[data-tab-panel="profiles"] > * { order: 3; }
 .tgt-page.pf-tight .tgt-toolbar.tgt-panel.active[data-tab-panel="profiles"] > .tgt-actions { order: 1; margin-left: auto; }

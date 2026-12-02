@@ -8,7 +8,8 @@
 // ---- cli pure start
 const CLI_ENTRY_KINDS={
 "cli:claude_code":{tool:"claude_code",label:"Claude Code (your CLI)",name:"Claude Code"},
-"cli:codex_cli":{tool:"codex_cli",label:"Codex CLI (your CLI)",name:"Codex CLI"}}
+"cli:codex_cli":{tool:"codex_cli",label:"Codex CLI (your CLI)",name:"Codex CLI"},
+"cli:hermes_agent":{tool:"hermes_agent",label:"Hermes Agent (your CLI)",name:"Hermes Agent"}}
 const CLI_STARTERS=[
 {label:"Use the loya-basics skill",text:"Use the loya-basics skill"},
 {label:"Use the loya-notes skill",text:"Use the loya-notes skill"},
@@ -22,7 +23,7 @@ function cliEntryState(st){
 if(!st||!st.installed)return "not_installed"
 if(st.signin&&st.signin.state==="signed_out")return "not_signed_in"
 if(!st.connected)return "not_connected"
-if(!st.signin||st.signin.state!=="signed_in")return "signin_unknown"
+if(!st.signin||(st.signin.state!=="signed_in"&&st.signin.state!=="self_managed"))return "signin_unknown"
 return "ready"
 }
 const CLI_STATE_VIEW={

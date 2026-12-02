@@ -21,7 +21,11 @@ eq("unknown",api.connSigninPill({installed:true,signin:{state:"unknown"}}).text,
 // "could not check" is its own state, never shown as "not signed in"
 check("unknown pill differs from signed out",api.connSigninPill({installed:true,signin:{state:"unknown"}}).cls!=="offline")
 eq("unknown pill explains why",api.connSigninPill({installed:true,signin:{state:"unknown",detail:"Could not check the sign-in: timed out"}}).title,"Could not check the sign-in: timed out")
-eq("state words",["signed_in","signed_out","unknown",undefined,"weird"].map((x)=>api.connSigninState({signin:x===undefined?undefined:{state:x}})),["signed_in","signed_out","unknown","unknown","unknown"])
+eq("state words",["signed_in","signed_out","unknown",undefined,"weird","self_managed"].map((x)=>api.connSigninState({signin:x===undefined?undefined:{state:x}})),["signed_in","signed_out","unknown","unknown","unknown","self_managed"])
+eq("hermes agent has a card",api.CONN_TOOLS.includes("hermes_agent"),true)
+eq("self managed pill",api.connSigninPill({installed:true,signin:{state:"self_managed",detail:"d"}}).text,"Model set in its own setup")
+eq("self managed needs no sign-in step",api.connStepDone("signin",{installed:true,signin:{state:"self_managed"}}),true)
+eq("self managed next step",api.connNextText({installed:true,connected:false,signin:{state:"self_managed"}}),"Next: Connect to LOYA NG. Set up a model with Model setup first if you have not yet.")
 // what the card / Refresh says next comes from the reported state (Refresh used to ask to sign in even when signed in)
 eq("next: signed in + connected",api.connNextText({installed:true,connected:true,signin:{state:"signed_in"}}),"Signed in and connected to LOYA NG.")
 eq("next: signed in, not connected",api.connNextText({installed:true,signin:{state:"signed_in"}}),"Signed in. Next: Connect to LOYA NG.")
@@ -40,7 +44,7 @@ eq("windows falls back to cmd",api.connPickShell([{id:"wsl:kali-linux"},{id:"cmd
 eq("only WSL: none (OS terminal is used)",api.connPickShell([{id:"wsl:kali-linux"}],"windows"),"")
 eq("nothing",api.connPickShell([],"linux"),"")
 eq("steps text",api.connStepsText([{name:"CLI found",ok:true,detail:"/x"},{name:"Bridge",ok:false}]),"OK  CLI found - /x\nNO  Bridge")
-eq("tools",api.CONN_TOOLS,["claude_code","codex_cli"])
+eq("tools",api.CONN_TOOLS,["claude_code","codex_cli","hermes_agent"])
 // Settings layout: "AI" tab with Roles / Agents; agents config moved out of Extensions
 check("tab renamed to AI",/data-tab="ai">AI<\/button>/.test(html)&&!/data-tab="airoles"/.test(html))
 const panel=html.slice(html.indexOf('data-tab-panel="ai"'),html.indexOf('data-tab-panel="cve"'))

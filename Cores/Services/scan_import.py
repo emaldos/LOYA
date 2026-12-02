@@ -421,7 +421,8 @@ def _nuclei_finding(findings,finding,match):
     record["fields"]["affected_hosts"].append({"match":match})
 def _host_fields(host):
     ip=host["ip"]
-    fields={"host_name":host["hostname"] or ip,"host_status":HOST_STATUS.get(host.get("state","up"),"Unknown")}
+    fields={"host_status":HOST_STATUS.get(host.get("state","up"),"Unknown")}
+    if host["hostname"]:fields["host_name"]=host["hostname"]
     if ip:fields["ipv6_addresses" if ":" in ip else "ipv4_addresses"]=[ip]
     names=host.get("hostnames") or ([host["hostname"]] if host["hostname"] else [])
     if names:fields["hostnames"]=list(names)
@@ -490,9 +491,18 @@ def _merge_host_ports(store,target_id,ports,source,fmt,keep_pinned):
     from Cores.Services.profiles import element_config as _element_config
     from Cores.Services.profiles import model as _model
     from Cores.Services.profiles import resolve as _resolve
+    from Cores.Services.profiles import catalog as _catalog
+    from Cores.Services.profiles import ingest as _ingest
     def change(work):
         import_id=_model.add_import(work,source,fmt,FORMAT_LABELS.get(fmt,fmt),"operator")
-        result=_model.merge_ports(work,ports,source,import_id)
+        index=_ingest._RecordIndex(_model.ensure_profile(work))
+        hosts=_catalog.section("hosts")
+        linked=[]
+        for port in ports:
+            address=str(port.get("host_address") or "")
+            record=index.find(hosts,{"ipv6_addresses" if ":" in address else "ipv4_addresses":address,"hostnames":address}) if address else None
+            linked.append(dict(port,host_id=record["id"]) if record else port)
+        result=_model.merge_ports(work,linked,source,import_id)
         _model.set_import_counts(work,import_id,{"values":0,"records":0,"ports":len(result["added"])+len(result["updated"]),"skipped":len(result["invalid"])})
         config=_element_config.load()
         name=_ports_element(config)
