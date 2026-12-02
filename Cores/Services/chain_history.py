@@ -152,7 +152,7 @@ def _row(run_id,playbook_id,chain_name,mode,state,source,target,started,ended,da
             "current_name":names.get(pid,""),"mode":(str(status.get("mode") or "run") if imported else (mode or "run")),"imported":imported,
             "state":state or "","reason":_text(status.get("reason"),300),"source":source or "","target":target or "","target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"values":mask_map(status.get("values")),"started_at":started or "",
             "ended_at":ended or "","duration_ms":duration_ms(started,ended) if ended else None,"nodes":node_counts(status),"live":live,
-            "truncated":bool(status.get("truncated"))}
+            "truncated":bool(status.get("truncated")),"linear":status.get("kind")=="linear"}
 def list_runs(filters=None):
     """One page of the run history, newest first. -> {"items","total","offset","limit","live"}. Runs still going (in memory)
     come first on the first page when they match the filters."""
@@ -255,7 +255,7 @@ def run_detail(run_id):
             "source":str(status.get("source") or ""),"target":str(status.get("target") or ""),"target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"values":mask_map(status.get("values")),"started_at":str(status.get("started_at") or ""),"ended_at":str(status.get("ended_at") or ""),
             "duration_ms":duration_ms(status.get("started_at"),status.get("ended_at")) if status.get("ended_at") else None,"live":bool(live is not None and live.active()),
             "nodes":node_counts(status),"timeline":_timeline(status,titles,types),"titles":titles,"edges_taken":list(status.get("edges_taken") or [])[:2000],
-            "truncated":bool(status.get("truncated")),"notices":[n for n in (status.get("notices") or []) if isinstance(n,dict)][:50]}
+            "truncated":bool(status.get("truncated")),"linear":status.get("kind")=="linear","notices":[n for n in (status.get("notices") or []) if isinstance(n,dict)][:50]}
 # ---------------------------------------------------------------- deleting
 def _active_ids():
     return {r.get("run_id") for r in _engine.active_runs()}

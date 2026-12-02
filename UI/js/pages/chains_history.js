@@ -309,7 +309,7 @@ const name=r.current_name&&r.current_name!==r.chain_name?r.current_name:(r.chain
 const profile=chhProfileName(r,chhState.profiles)
 return '<div class="chh-row chh-run-row'+(checked?" selected":"")+'" role="row" tabindex="0" data-run="'+chhEscape(r.run_id)+'" title="Open this run">'+
 '<span class="chh-c-check" role="cell"><input type="checkbox" class="chh-check" data-chh="pick"'+(checked?" checked":"")+(r.live?' disabled title="Still running"':"")+' aria-label="Select this run"></span>'+
-'<span class="chh-c-chain" role="cell"><span class="chh-chain-name">'+chhEscape(name)+"</span>"+(r.mode==="dry"?'<span class="chh-tag">dry run</span>':"")+(r.imported?'<span class="chh-tag">imported</span>':"")+(!r.chain_exists?'<span class="chh-tag chh-tag-muted" title="The chain was deleted or is not in this install">no chain</span>':"")+"</span>"+
+'<span class="chh-c-chain" role="cell"><span class="chh-chain-name">'+chhEscape(name)+"</span>"+(r.mode==="dry"?'<span class="chh-tag">dry run</span>':"")+(r.linear?'<span class="chh-tag" title="An Action Chain run, one step after another">steps</span>':"")+(r.imported?'<span class="chh-tag">imported</span>':"")+(!r.chain_exists?'<span class="chh-tag chh-tag-muted" title="The chain was deleted or is not in this install">no chain</span>':"")+"</span>"+
 '<span role="cell" class="chh-c-time" title="'+chhEscape(r.started_at)+'">'+chhEscape(chhTime(r.started_at))+"</span>"+
 '<span role="cell" class="chh-c-dur">'+chhEscape(r.live?"running":chhDuration(r.duration_ms)||"-")+"</span>"+
 '<span role="cell"><span class="chh-pill chh-'+kind+'"'+(r.reason?' title="'+chhEscape(r.reason)+'"':"")+">"+chhEscape(chhStateLabel(r.state))+"</span></span>"+
@@ -440,7 +440,7 @@ chhFact("Ended",chhEscape(d.live?"still running":chhTime(d.ended_at)||"-"))+
 chhFact("Duration",chhEscape(d.live?"running":chhDuration(d.duration_ms)||"-"))+
 chhFact("Trigger",chhEscape(chhTriggerLabel(d.source,!!d.imported)))+
 chhFact("Profile",chhEscape(chhProfileName(d,chhState.profiles)||"-"))+
-chhFact("Mode",chhEscape(d.mode==="dry"?"Dry run":"Real run"))+
+chhFact("Mode",chhEscape(d.mode==="dry"?"Dry run":d.linear?"Real run, steps in order":"Real run"))+
 chhFact("Nodes",chhEscape(chhNodesText(c)))+
 chhFact("Run id",'<code>'+chhEscape(d.run_id)+"</code>")+
 (d.reason?chhFact("Reason",chhEscape(d.reason),"chh-fact-wide"+(kind==="bad"?" chh-bad-text":"")):"")+
