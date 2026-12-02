@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-120 registered sources: 18 eligible, 20 review, 82 excluded.
+139 registered sources: 18 eligible, 20 review, 101 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -88,6 +88,23 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:AlertMarks` | excluded | Which reminders and notices already fired on this install. |  |  |  |
 | `db:AuditEventChain` | excluded | Hash chain of the security audit log. |  |  |  |
 | `db:ProfileDrafts` | excluded | Unsaved profile drafts. |  |  |  |
+| `db:ScopeRules` | excluded | Client scope and override log: the include and exclude rules of a project. |  |  |  |
+| `db:ScopeWindows` | excluded | Client scope and override log: the test windows of a project. |  |  |  |
+| `db:ScopeSettings` | excluded | Client scope and override log: scope enforcement settings. |  |  |  |
+| `db:ScopeOverrides` | excluded | Client scope and override log: runs started against out of scope hosts. |  |  |  |
+| `db:Tags` | excluded | Labels of client items. |  |  |  |
+| `db:TagLinks` | excluded | Labels of client items: which project, report, chain or Loot item carries a tag. |  |  |  |
+| `db:LootChecks` | excluded | Credential test results: where a collected credential worked. |  |  |  |
+| `db:ProjectTaskTemplates` | excluded | Client engagement records, contacts and links: task templates saved from projects. |  |  |  |
+| `db:ProjectTime` | excluded | Client engagement records, contacts and links: time entries of a project. |  |  |  |
+| `db:ProjectElementValues` | excluded | Element values set per project. May hold secrets. |  |  |  |
+| `db:ProfileStoreBackups` | excluded | Copy of a workspace from before it was split into one document per profile: real targets. |  |  |  |
+| `db:RunSchedules` | excluded | Scheduled runs of this install: chains, profiles and approvals. |  |  |  |
+| `db:RunScheduleLog` | excluded | Log of scheduled runs of this install. |  |  |  |
+| `db:SyncSpaces` | excluded | Team sync state, conflict copies may hold secrets: the sync spaces of this install. |  |  |  |
+| `db:SyncPeers` | excluded | Team sync state, conflict copies may hold secrets: the devices of a space. |  |  |  |
+| `db:SyncRecords` | excluded | Team sync state, conflict copies may hold secrets: what was exchanged. |  |  |  |
+| `db:SyncConflicts` | excluded | Team sync state, conflict copies may hold secrets: both versions of a conflict. |  |  |  |
 ## Inventory: offline CVE index
 | Source key | Decision | Why | Record types | Licenses | Notes |
 |---|---|---|---|---|---|
@@ -102,6 +119,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `doc:Targets.json` | excluded | Real targets: names and element values of the default profile. |  |  |  |
 | `doc:Targes.json` | excluded | Old misspelt name of Targets.json: real targets. |  |  |  |
 | `doc:Profiles/*/Targets.json` | excluded | Real targets of a profile: names and element values. |  |  |  |
+| `doc:Profiles/*/targets/*.json` | excluded | One profile of a workspace stored as its own document: real targets and element values. |  |  |  |
 | `doc:target_values.json` | eligible | Generic element definitions ({IPv4}, {Ports}): names and order only, no values. | target_element | user-content |  |
 | `doc:Profiles/*/target_values.json` | eligible | Generic element definitions of a profile: names and order only. | target_element | user-content |  |
 | `doc:notes_meta.json` | excluded | Pinned, recent and collapsed notes: interface state. Groups come from Notes.group_name. |  |  |  |
@@ -115,6 +133,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `doc:recent_searches.json` | excluded | Recent searches of this machine. |  |  |  |
 | `doc:palette_recent.json` | excluded | Command palette history. |  |  |  |
 | `doc:tag_colors.json` | excluded | Tag colours: interface state. |  |  |  |
+| `doc:graph_layouts.json` | excluded | Pinned node positions of the host graph per project: interface state tied to client hosts. |  |  |  |
 | `doc:profile_config.json` | excluded | Element and port settings: element choices can hold real paths, addresses and names. |  |  |  |
 | `doc:ai_command_review.json` | excluded | Which commands the operator has to review: row ids and keyed hashes. |  |  |  |
 | `doc:tools.json` | excluded | Tool library: local binary paths, working folders and hot keys. |  |  |  |

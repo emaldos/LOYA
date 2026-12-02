@@ -1,4 +1,4 @@
-let setState={tab:"security",ieTab:"work",backups:[],backupSelected:new Set(),tags:[],tagSelected:new Set(),tagSearch:"",rb:[],rbSelected:new Set(),rbType:"",rbSearch:""}
+let setState={tab:"security",ieTab:"work",backups:[],backupSelected:new Set(),rb:[],rbSelected:new Set(),rbType:"",rbSearch:"",extensionCleanup:null}
 // Escapes quotes too: the result is also placed inside HTML attributes (title, data-*, value). The old textContent/innerHTML
 // trick left " unescaped, so a saved name like  " onmouseover="...  injected a handler with full bridge access.
 function setEscapeHtml(s){
@@ -14,9 +14,8 @@ if(tab==="importexport")setSwitchIeTab(sub||setState.ieTab||"work")
 setRefreshTabData(tab)
 }
 function setRefreshTabData(tab){
-if(!document.getElementById("setTagTableBody"))return
-if(tab==="tags")setRefreshTags().catch(()=>{})
-else if(tab==="recycle"){setRefreshRb().catch(()=>{});setRefreshRbRetention();setRefreshArchive()}
+if(!document.getElementById("setRbTableBody"))return
+if(tab==="recycle"){setRefreshRb().catch(()=>{});setRefreshRbRetention();setRefreshArchive()}
 else if(tab==="backup"){setRefreshBackups().catch(()=>{});setRefreshBackupPassword().catch(()=>{})}
 else if(tab==="update")setLoadUpdate()
 else if(tab==="cve"&&typeof cveMountSettings==="function")cveMountSettings(document.getElementById("setCveRoot"))
@@ -981,59 +980,49 @@ if(!yes)return
 bridgeCall("backup.delete",[sel]).then((res)=>{setStatus("setBkStatus",`Deleted: ${res.ok} | Failed: ${res.bad}`,false);setState.backupSelected.clear();setRefreshBackups()}).catch((err)=>setStatus("setBkStatus",err&&err.message?err.message:"Failed",true))
 })
 }
-function setFilteredTags(){
-const q=setState.tagSearch.trim().toLowerCase()
-if(!q)return setState.tags
-return setState.tags.filter((t)=>t.tag.toLowerCase().includes(q))
+function setExtensionApi(){return typeof LoyaExtensions!=="undefined"&&LoyaExtensions&&typeof LoyaExtensions.list==="function"?LoyaExtensions:null}
+function setMountExtensionCard(host,spec,section){
+const box=document.createElement("div")
+box.className="set-box glass-panel set-ext-card"
+box.dataset.extension=String(spec.id)
+const title=document.createElement("div")
+title.className="set-box-title"
+title.textContent=String(spec.title||"")
+if(spec.title)box.appendChild(title)
+const body=document.createElement("div")
+body.className="set-ext-body"
+box.appendChild(body)
+host.appendChild(box)
+try{
+const cleanup=spec.mount(body,{section})
+if(spec.title&&body.querySelector("h1,h2,h3,h4"))title.remove()
+if(!body.childNodes.length)box.remove()
+return typeof cleanup==="function"?cleanup:null
+}catch(error){
+body.innerHTML='<p class="set-info">'+setEscapeHtml((spec.title||spec.id)+" could not be loaded.")+"</p>"
+if(typeof console!=="undefined")console.warn("Settings card "+spec.id+" failed",error)
+return null
 }
-function setRenderTags(){
-const tbody=document.getElementById("setTagTableBody")
-tbody.innerHTML=""
-setFilteredTags().forEach((t)=>{
-const tr=document.createElement("tr")
-tr.className=setState.tagSelected.has(t.tag)?"selected":""
-tr.innerHTML=`<td><input type="checkbox" ${setState.tagSelected.has(t.tag)?"checked":""}></td><td>${setEscapeHtml(t.tag)}</td><td>${t.commands_notes|0}</td><td>${t.linked|0}</td><td>${t.notes_tagged|0}</td><td>${t.total|0}</td>`
-tr.querySelector('input[type="checkbox"]').addEventListener("change",(e)=>{
-if(e.target.checked)setState.tagSelected.add(t.tag)
-else setState.tagSelected.delete(t.tag)
-setRenderTags()
-})
-tbody.appendChild(tr)
-})
 }
-function setRefreshTags(){
-return bridgeCall("tags.list").then((rows)=>{
-setState.tags=rows||[]
-const live=new Set(setState.tags.map((t)=>t.tag))
-Array.from(setState.tagSelected).forEach((t)=>{if(!live.has(t))setState.tagSelected.delete(t)})
-setRenderTags()
+function setMountExtensionCards(){
+const api=setExtensionApi()
+if(!api)return
+if(typeof setState.extensionCleanup==="function")try{setState.extensionCleanup()}catch(_){}
+const cleanups=[]
+let specs=[]
+try{specs=api.list("settings.cards")||[]}catch(_){specs=[]}
+document.querySelectorAll(".set-panel[data-tab-panel]").forEach((panel)=>{
+const section=panel.dataset.tabPanel
+Array.from(panel.children).filter((child)=>child.classList.contains("set-ext-cards")).forEach((child)=>child.remove())
+const chosen=specs.filter((spec)=>spec&&spec.id&&spec.section===section&&typeof spec.mount==="function")
+if(!chosen.length)return
+const host=document.createElement("div")
+host.className="set-ext-cards"
+host.dataset.section=section
+panel.appendChild(host)
+chosen.forEach((spec)=>{const cleanup=setMountExtensionCard(host,spec,section);if(cleanup)cleanups.push(cleanup)})
 })
-}
-function setTagCheck(mode,tags,newTag){
-if(!tags.length)return "Select at least one tag."
-if(mode==="rename"&&tags.length!==1)return "Select exactly one tag to rename."
-if(mode==="merge"&&tags.length<2)return "Select two or more tags to merge."
-if(mode!=="delete"&&!newTag)return "Enter the new tag name."
-if(mode==="rename"&&tags[0].toLowerCase()===newTag.toLowerCase())return "The new name matches the old tag."
-return ""
-}
-function setTagApply(mode){
-const tags=Array.from(setState.tagSelected)
-const newTag=document.getElementById("setTagNew").value.trim()
-const includeLinked=document.getElementById("setTagLinked").checked
-const problem=setTagCheck(mode,tags,newTag)
-if(problem){setStatus("setTagStatus",problem,true);return}
-const msg=`${mode[0].toUpperCase()+mode.slice(1)} tag(s): ${tags.join(", ")}`+(mode!=="delete"?` -> ${newTag}`:"")
-appConfirm(msg+"\n\nThis updates Commands Notes and note tags"+(includeLinked?", plus linked commands and command cards inside notes.":"."),{okLabel:"Apply",danger:mode==="delete"}).then((yes)=>{
-if(!yes){setStatus("setTagStatus","Cancelled. Nothing was changed.",false);return}
-const call=mode==="rename"?bridgeCall("tags.rename",[tags,newTag,includeLinked]):mode==="merge"?bridgeCall("tags.merge",[tags,newTag,includeLinked]):bridgeCall("tags.delete",[tags,includeLinked])
-call.then((res)=>{
-setStatus("setTagStatus",`Updated Commands Notes:${res.commands_notes} Note tags:${res.note_tags||0} Linked:${res.linked} Note cards:${res.notes}`,false)
-setState.tagSelected.clear()
-document.getElementById("setTagNew").value=""
-setRefreshTags()
-}).catch((err)=>setStatus("setTagStatus",err&&err.message?err.message:"Failed",true))
-})
+setState.extensionCleanup=()=>cleanups.forEach((cleanup)=>{try{cleanup()}catch(_){}})
 }
 function setFmtWhenIso(s){
 if(!s)return "-"
@@ -1181,7 +1170,7 @@ return Object.keys(SET_IE_ENTITIES).filter((k)=>!drop||setIeDropFormats(k,drop).
 }
 // Export my work: content only (notes, commands, Quick Space, targets and profiles, reports, diagrams), never secrets or
 // machine state. Run history is on by default (its run variables are stripped); settings and AI chats are opt-in.
-const SET_IE_KIND_LABELS={notes:"Notes",note_versions:"Note versions",attachments:"Attachments",commands:"Commands",command_notes:"Command notes",quick_space:"Quick Space items",target_profiles:"Workspaces",targets:"Profiles",target_values:"Element values",reports:"Reports",report_templates:"Report templates",findings_library:"Findings library",evidence:"Evidence",chains:"Chains / diagrams",chain_runs:"Chain runs",chain_files:"Chain files",tag_colors:"Tag colours",notes_meta:"Notes layout",note_templates:"Note templates",command_versions:"Command versions",projects:"Projects",quick_run:"Quick Run favourites",saved_searches:"Saved searches",settings:"Settings",ai_chats:"AI chats"}
+const SET_IE_KIND_LABELS={notes:"Notes",note_versions:"Note versions",attachments:"Attachments",commands:"Commands",command_notes:"Command notes",quick_space:"Quick Space items",target_profiles:"Workspaces",targets:"Profiles",target_values:"Element values",reports:"Reports",report_templates:"Report templates",findings_library:"Findings library",evidence:"Evidence",chains:"Chains / diagrams",chain_runs:"Chain runs",chain_files:"Chain files",tag_colors:"Tag colours",tags:"Tags",notes_meta:"Notes layout",note_templates:"Note templates",command_versions:"Command versions",projects:"Projects",quick_run:"Quick Run favourites",saved_searches:"Saved searches",settings:"Settings",ai_chats:"AI chats"}
 function setIeAllOptsHtml(){
 return `<div class="set-ie-field set-ie-all-opts hidden" id="setIeExpAllOpts"><p class="set-info">Only your work goes in the file. API keys, PIN data, CLI connection tokens, the audit log, logs and other machine state never do.</p><label class="set-check"><input type="checkbox" id="setIeExpRunHistory" checked><span>Include chain run history (run variables are removed)</span></label><label class="set-check"><input type="checkbox" id="setIeExpSettings"><span>Include settings (theme, appearance, AI Roles, CVE options; no keys)</span></label><label class="set-check"><input type="checkbox" id="setIeExpAiChats"><span>Include AI chats (they can hold pasted secrets)</span></label><label class="set-check"><input type="checkbox" id="setIeExpProtect"><span>Protect the export with a password</span></label><div class="set-ie-pw hidden" id="setIeExpPwWrap"><div class="set-popover-field"><label>Password</label><input type="password" id="setIeExpPw1" autocomplete="new-password"></div><div class="set-popover-field"><label>Confirm password</label><input type="password" id="setIeExpPw2" autocomplete="new-password"></div><div class="set-info" id="setIeExpPwHint"></div></div></div>`
 }
@@ -1791,11 +1780,6 @@ document.getElementById("setBkVerifyBtn").addEventListener("click",setDoVerifyBa
 document.getElementById("setBkCreateBtn").addEventListener("click",setDoBackupNow)
 document.getElementById("setBkRestoreBtn").addEventListener("click",setDoRestoreSelected)
 document.getElementById("setBkDeleteBtn").addEventListener("click",setDoDeleteSelectedBackups)
-document.getElementById("setTagSearch").addEventListener("input",(e)=>{setState.tagSearch=e.target.value;setRenderTags()})
-document.getElementById("setTagRenameBtn").addEventListener("click",()=>setTagApply("rename"))
-document.getElementById("setTagMergeBtn").addEventListener("click",()=>setTagApply("merge"))
-document.getElementById("setTagDeleteBtn").addEventListener("click",()=>setTagApply("delete"))
-document.getElementById("setTagRefreshBtn").addEventListener("click",()=>setRefreshTags().then(()=>setStatus("setTagStatus",setState.tags.length+" tag(s).",false)).catch((err)=>setStatus("setTagStatus",err&&err.message?err.message:"Failed",true)))
 document.addEventListener("loya:page-shown",(e)=>{if(e.detail&&e.detail.page==="settings"&&!e.detail.first)setRefreshTabData(setState.tab)})
 document.getElementById("setRbSearch").addEventListener("input",(e)=>{setState.rbSearch=e.target.value;setRenderRb()})
 document.getElementById("setRbType").addEventListener("change",(e)=>{setState.rbType=e.target.value;setRefreshRb()})
@@ -1917,6 +1901,7 @@ setRefreshBackupPassword().catch(()=>{})
 setLoadNotifySettings()
 setLoadJobNotifySettings()
 setLoadUpdate()
-return Promise.all([setRefreshBackups(),setRefreshTags(),setRefreshRb(),setRefreshRbRetention(),setRefreshArchive()])
+setMountExtensionCards()
+return Promise.all([setRefreshBackups(),setRefreshRb(),setRefreshRbRetention(),setRefreshArchive()])
 }).catch((err)=>console.error("settings init failed",err))
 }

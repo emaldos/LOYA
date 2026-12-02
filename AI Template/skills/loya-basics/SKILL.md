@@ -2,7 +2,7 @@
 name: loya-basics
 description: How LOYA NG is organised and how to work in it safely through the loya MCP tools - what to call first, how permissions and approvals work, and how secrets are handled. Use at the start of any task inside LOYA.
 ---
-<!-- loya-skill-version: 11 -->
+<!-- loya-skill-version: 12 -->
 # Working inside LOYA NG
 
 LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **commands** (one Commands tab, Quick Run is part of it: the same commands filled from the live target, with favorites), **targets** (profiles) with scan import and **loot**, **Action Chains**, **reports** with findings and evidence, **projects** (one per client engagement, linking its targets, reports, notes and terminal work), **tools** (launchers for Kali and Windows tools), a **CVE** feed, an **archive** and a **terminal**. You reach all of it only through the tools of the `loya` MCP server.
@@ -56,10 +56,11 @@ LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **
 | Targets | `targets_list`, `targets_live_get`, `loot_list`, `parameter_list`, `parameter_match`, `target_profiles_list` | `targets_add`, `targets_update`, `targets_import_scan`, `loot_add`, `targets_set_live`, `targets_set_engagement_status`, `parameter_add`, `target_profile_create`, `target_profile_switch` |
 | Profiles | `profile_catalog`, `profile_get`, `profile_run_candidates`, `element_config_get` | `profile_create`, `profile_values_add`, `profile_record_upsert`, `profile_ports_set`, `profile_set_default`, `profile_ingest`, `element_config_set`, `element_config_reset`; removing (Targets > Delete, off by default): `profile_values_remove`, `profile_record_remove`, `profile_ports_remove` |
 | Reports | `reports_list`, `reports_get`, `findings_list`, `report_templates_list`, `report_template_get`, `report_versions_list`, `report_schedule_get`, `report_targets_available`, `report_targets_list`, `reports_deadlines`, `reports_stats`, `findings_library_search`, `evidence_list`, `evidence_get`, `report_export` | `reports_create`, `reports_update`, `report_section_add`, `report_section_update`, `findings_add`, `findings_update`, `findings_add_from_cve`, `findings_add_from_library`, `findings_library_add`, `report_evidence_add_text`, `report_evidence_add_image`, `report_version_create`, `report_version_restore`, `report_schedule_set`, `report_target_link`, `report_target_unlink`, `report_target_update`, `report_targets_reorder`, `finding_targets_set` |
-| Projects | `app_context`, `projects_list`, `projects_get`, `project_overview`, `project_timeline`, `project_runs`, `projects_of_item`, `projects_archived_list` | `projects_create`, `projects_update`, `project_link`, `project_unlink`, `project_task_add`, `project_task_update`, `project_event_add`, `projects_archive`, `projects_unarchive`; deleting (Projects > Delete, off by default): `projects_delete`, `project_task_delete` |
+| Projects | `app_context`, `projects_list`, `projects_get`, `project_overview`, `project_timeline`, `project_runs`, `projects_of_item`, `projects_archived_list`, `project_activity`, `project_time_summary`, `project_elements_list`, `project_task_templates_list` | `projects_create`, `projects_update`, `project_link`, `project_unlink`, `project_task_add`, `project_task_update`, `project_event_add`, `project_element_set`, `project_task_template_apply`, `projects_archive`, `projects_unarchive`; deleting (Projects > Delete, off by default): `projects_delete`, `project_task_delete` |
 | CVE | `cve_lookup`, `cve_search`, `cve_feed` | - |
 | Archive | `notes_archived_list`, `commands_archived_list`, `reports_archived_list`, `targets_archived_list`, `chains_archived_list` | `notes_archive`, `notes_unarchive`, and the same for commands, reports, targets and chains |
-| Tags, Recycle Bin | `tags_list`, `recycle_list` | `tags_rename`, `tags_merge`, `recycle_restore` |
+| Tags, Recycle Bin | `tags_list`, `tags_items`, `recycle_list` | `tags_set`, `recycle_restore` |
+| Scope, Loot reuse, graph, schedules | `scope_get`, `scope_check`, `loot_reuse_matrix`, `graph_paths`, `schedules_list` | `loot_check_add` |
 | Quick Run / Chains | `quickrun_list`, `quickrun_favorites`, `chains_list`, `chains_status` | `quickrun_favorite_set`, `quickrun_run`, `chains_run` |
 | Terminal | `terminal_list_sessions`, `terminal_read`, `terminal_jobs_list`, `terminal_job_get`, `terminal_run_status` | `terminal_run`, `terminal_kill` |
 

@@ -118,15 +118,16 @@ const override=options.arguments===undefined?null:options.arguments
 const template=override===null?text(tool.arguments):text(override)
 const keys=typeof LoyaElements!=="undefined"&&LoyaElements?LoyaElements.keys(template):[]
 const guard=typeof ScopeGuard!=="undefined"?ScopeGuard:null
-const send=(values)=>call("launch_gui",[tool.id,values||{},override,!!options.asRoot])
-const start=(values)=>(guard?guard.guardCall("tools",()=>send(values)).catch((error)=>{throw guard.parseError(error)?new Error(guard.cleanMessage(error)):error}):send(values)).then((result)=>{
+const scopeContext=(resolution)=>{if(!guard||typeof guard.context!=="function")return null;const found=guard.context({resolution:resolution||{}},"tools");return {project_uid:found.project_uid,target_id:found.target_id}}
+const send=(values,resolution)=>{const context=scopeContext(resolution);return call("launch_gui",[tool.id,values||{},override,!!options.asRoot].concat(context?[context]:[]))}
+const start=(values,resolution)=>(guard?guard.guardCall("tools",()=>send(values,resolution)).catch((error)=>{throw guard.parseError(error)?new Error(guard.cleanMessage(error)):error}):send(values)).then((result)=>{
 if(result===null)return null
 const line="Started "+text(tool.name)+(result&&result.as_root?" as root":"")+" (GUI)"
 if(options.via==="at"&&options.tab)printNotice(options.tab,line,"info")
 else toast(line)
 return Object.assign({started:true},result||{})
 })
-const pick=()=>fill(template,tool,keys).then((filled)=>filled?start(filled.resolution.map||{}):null)
+const pick=()=>fill(template,tool,keys).then((filled)=>filled?start(filled.resolution.map||{},filled.resolution):null)
 if(!keys.length||tool.available===false)return start({}).catch((error)=>{const parsed=toolsErrorOf(error);if(parsed&&parsed.code==="unresolved"&&keys.length)return pick();throw error})
 return pick()
 }

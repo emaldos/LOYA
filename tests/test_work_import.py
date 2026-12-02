@@ -202,7 +202,7 @@ class WorkImportTest(unittest.TestCase):
         self.assertIn(("LIVE-AUDIT",),self.rows("SELECT detail FROM AuditEvents"))
         self.assertNotIn((AUDIT,),self.rows("SELECT detail FROM AuditEvents"))
         with open(os.path.join(self.dst.dir,"Note_LOYA_V1.key")) as f:self.assertEqual("LIVE-KEY",f.read())
-        with open(os.path.join(self.dst.dir,"settings.json")) as f:self.assertEqual({"theme":"dark","mine":"keep"},json.load(f))
+        with open(os.path.join(self.dst.dir,"settings.json")) as f:self.assertEqual({"theme":"dark","mine":"keep"},{key:value for key,value in json.load(f).items() if key!="tags"})
     def test_old_full_data_zip_imports_content_without_secrets(self):
         p=wi.preview(self.legacy)
         self.assertEqual("legacy",p["format"]);self.assertFalse(p["has_settings"])
@@ -214,7 +214,7 @@ class WorkImportTest(unittest.TestCase):
         self.assertEqual({"Recon","Linear one"},{r[0] for r in self.rows("SELECT name FROM Playbooks")})
         self.assertEqual([("cve:nvd","LIVE-SECRET")],self.rows("SELECT name,value FROM Secrets"))
         self.assertNotIn((AUDIT,),self.rows("SELECT detail FROM AuditEvents"))
-        with open(os.path.join(self.dst.dir,"settings.json")) as f:self.assertEqual({"theme":"dark","mine":"keep"},json.load(f))
+        with open(os.path.join(self.dst.dir,"settings.json")) as f:self.assertEqual({"theme":"dark","mine":"keep"},{key:value for key,value in json.load(f).items() if key!="tags"})
         with open(os.path.join(self.dst.dir,"Note_LOYA_V1.key")) as f:self.assertEqual("LIVE-KEY",f.read())
         for rel in ("external_agents","deps_state.json","loya.pid","search_index","terminal_sessions.json"):
             self.assertFalse(os.path.exists(os.path.join(self.dst.dir,rel)),rel)

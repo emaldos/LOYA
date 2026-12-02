@@ -283,22 +283,24 @@ def _payload(cur,row):
             item.pop("project_id",None)
             if group is time_rows:item.pop("id",None)
     return {"project":dict(row),"links":links,"tasks":tasks,"events":events,"time":time_rows,"elements":elements}
-def external_export(uid):
+def external_export(uid,cur=None):
     out={}
     try:
         from Cores.Services.scope import store as _scope_store
-        out["scope"]=_scope_store.export_owner(uid)
+        out["scope"]=_scope_store.export_owner(uid,cur)
     except Exception:pass
     try:
         from Cores.Services import tags_service as _tags
         out["tags"]=_tags.export_links("project",[uid])
     except Exception:pass
     return out
-def external_delete(uid):
+def _scope_delete(uid,cur=None):
     try:
         from Cores.Services.scope import store as _scope_store
-        _scope_store.delete_owner(uid)
+        _scope_store.delete_owner(uid,cur)
     except Exception:pass
+def external_delete(uid,scope_done=False):
+    if not scope_done:_scope_delete(uid)
     try:
         from Cores.Services import tags_service as _tags
         _tags.set_tags("project",uid,[])
@@ -351,7 +353,8 @@ def delete(project_id):
     with _LOCK,connection() as con:
         cur=con.cursor()
         _recycle(cur,_row(cur,project_id),external)
-    external_delete(uid)
+        _scope_delete(uid,cur)
+    external_delete(uid,True)
     return {"recycled":True}
 def restore_from_bin(cur,payload):
     payload=payload if isinstance(payload,dict) else {}
@@ -399,12 +402,13 @@ def on_workspace_deleted(workspace_id):
     with _LOCK,connection() as con:
         cur=con.cursor()
         rows=[dict(zip(PROJECT_COLUMNS,row)) for row in cur.execute("SELECT "+",".join(PROJECT_COLUMNS)+" FROM Projects WHERE workspace_id=?",(workspace_id,)).fetchall()]
-    externals={row["uid"]:external_export(row["uid"]) for row in rows}
+        externals={row["uid"]:external_export(row["uid"],cur) for row in rows}
     with _LOCK,connection() as con:
         cur=con.cursor()
         for row in rows:
             if _row_by_uid(cur,row["uid"]) is not None:_recycle(cur,row,externals.get(row["uid"]))
-    for row in rows:external_delete(row["uid"])
+            _scope_delete(row["uid"],cur)
+    for row in rows:external_delete(row["uid"],True)
     return len(rows)
 def _writable(project):
     if _text(project.get("archived_at")):raise ValueError(ARCHIVED)

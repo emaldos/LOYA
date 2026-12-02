@@ -61,6 +61,18 @@ class AlertsTests(unittest.TestCase):
         later=NOW+timedelta(days=2)
         self.assertEqual(["Project 'ACME' ended 2 days ago (2026-12-02) and is not marked done"],[row["message"] for row in alerts.due("app",later,jobs=False)])
         self.assertEqual([],alerts.due("app",later,jobs=False))
+    def test_many_due_tasks_of_one_project_show_as_one_notice(self):
+        acme=self._project("ACME")
+        for title,due in (("One","2026-12-01"),("Two","2026-11-30"),("Three","2026-12-02"),("Four","2026-12-03")):self._task(acme,title,due=due)
+        globex=self._project("Globex")
+        self._task(globex,"Solo","2026-12-02")
+        rows=alerts.due("app",NOW,jobs=False)
+        messages=[row["message"] for row in rows]
+        self.assertIn("Project 'ACME': 2 tasks overdue and 2 tasks due soon",messages)
+        self.assertIn("Task 'Solo' in 'Globex' is due today (2026-12-02)",messages)
+        self.assertEqual(2,len(rows),messages)
+        self.assertEqual({"kind":"project","id":acme,"name":"ACME","tab":"overview"},next(row for row in rows if row["message"].startswith("Project 'ACME'"))["place"])
+        self.assertEqual([],alerts.due("app",NOW,jobs=False))
     def test_old_overdue_items_do_not_flood(self):
         self._project("Ancient",end="2025-01-01")
         self.assertEqual([],alerts.due("app",NOW,jobs=False))

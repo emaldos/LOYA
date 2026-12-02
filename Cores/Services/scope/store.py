@@ -147,7 +147,7 @@ def _write_rules(cur,kind,ref,items,stamp):
 def _write_windows(cur,kind,ref,items):
     cur.execute("DELETE FROM ScopeWindows WHERE owner_kind=? AND owner_ref=?",(kind,ref))
     cur.executemany("INSERT INTO ScopeWindows(owner_kind,owner_ref,days,start_time,end_time,tz,valid_from,valid_to,note) VALUES(?,?,?,?,?,?,?,?,?)",[(kind,ref,json.dumps(item["days"]),item["start_time"],item["end_time"],item["tz"],item["valid_from"],item["valid_to"],item["note"]) for item in items])
-def _write_settings(cur,kind,ref,enforcement,check_typed,stamp):
+def _write_scope_settings(cur,kind,ref,enforcement,check_typed,stamp):
     if kind=="project" and not enforcement:
         cur.execute("DELETE FROM ScopeSettings WHERE owner_kind=? AND owner_ref=?",(kind,ref))
         return
@@ -184,7 +184,7 @@ def save(owner_kind,owner_ref,payload,revision=None):
             current=_settings_of(cur,kind,ref)
             enforcement=_clean_enforcement(patch.get("enforcement",current["enforcement"]),kind)
             check_typed=bool(patch.get("check_typed",current["check_typed"]))
-            _write_settings(cur,kind,ref,enforcement,check_typed,stamp)
+            _write_scope_settings(cur,kind,ref,enforcement,check_typed,stamp)
     out=get(kind,ref)
     out["warnings"]=list(dict.fromkeys(out["warnings"]+warnings))
     return out
@@ -222,7 +222,7 @@ def import_owner(project_uid,data,cur=None):
         stamp=now()
         _write_rules(found,"project",ref,rules_list[:RULES_MAX],stamp)
         _write_windows(found,"project",ref,windows_list[:_windows.WINDOWS_MAX])
-        _write_settings(found,"project",ref,enforcement if enforcement in ENFORCEMENTS else "",bool(settings_data.get("check_typed")),stamp)
+        _write_scope_settings(found,"project",ref,enforcement if enforcement in ENFORCEMENTS else "",bool(settings_data.get("check_typed")),stamp)
     return {"rules":len(rules_list),"windows":len(windows_list)}
 def delete_owner(project_uid,cur=None):
     ref=_text(project_uid)

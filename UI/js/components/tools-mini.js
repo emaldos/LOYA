@@ -106,7 +106,11 @@ const template=override===null?miniToolsText(tool.arguments):miniToolsText(overr
 const keys=typeof LoyaElements!=="undefined"&&LoyaElements?LoyaElements.keys(template):[]
 return miniToolsFill(template,tool,keys).then((filled)=>{
 if(!filled)return null
-return miniToolsCall("launch_gui",[tool.id,filled.resolution.map||{},override,!!options.asRoot]).then((result)=>{
+const guard=typeof ScopeGuard!=="undefined"?ScopeGuard:null
+const found=guard&&typeof guard.context==="function"?guard.context({resolution:filled.resolution||{}},"tools"):null
+const send=()=>miniToolsCall("launch_gui",[tool.id,filled.resolution.map||{},override,!!options.asRoot].concat(found?[{project_uid:found.project_uid,target_id:found.target_id}]:[]))
+return (guard?guard.guardCall("tools",send).catch((error)=>{throw guard.parseError(error)?new Error(guard.cleanMessage(error)):error}):send()).then((result)=>{
+if(result===null)return null
 miniToolsToast("Started "+tool.name+(result&&result.as_root?" as root":"")+" (GUI)")
 return Object.assign({started:true},result||{})
 })

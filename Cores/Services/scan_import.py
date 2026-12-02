@@ -509,7 +509,7 @@ def _profile_apply(plan_id,choices,store):
 def _ports_element(config):
     lower=config["builtin_names"].get("ports","")
     return config["elements"][lower]["name"] if lower in config["elements"] else ""
-def _merge_host_ports(store,target_id,ports,source,fmt,keep_pinned):
+def _ports_change(ports,source,fmt,keep_pinned):
     from Cores.Services.profiles import element_config as _element_config
     from Cores.Services.profiles import model as _model
     from Cores.Services.profiles import resolve as _resolve
@@ -534,7 +534,7 @@ def _merge_host_ports(store,target_id,ports,source,fmt,keep_pinned):
             own=[candidate["id"] for candidate in state.get("candidates") or [] if candidate["origin"] not in ("choice","loot")]
             _model.set_default(work,name,own,pin.get("by") or "legacy_api")
         return result
-    return store.mutate(target_id,change,source)
+    return change
 def apply(plan_id,choices,store):
     choices=choices if isinstance(choices,dict) else {}
     if str(choices.get("destination") or "")=="profile":return _profile_apply(plan_id,choices,store)
@@ -555,21 +555,19 @@ def apply(plan_id,choices,store):
     for row in rows:
         target=next((t for t in store.targets if t.get("id")==row["target_id"]),None) if row["target_id"] else None
         values={change["element"]:change["after"] for change in row["changes"] if change["meaning"]!="Ports"}
+        host=hosts.get(row["key"])
+        ports_change=_ports_change(_host_ports(host,row["ip"] or row["hostname"]),source,result["format"],any(change["meaning"]=="Ports" for change in row["changes"])) if host and host["ports"] else None
         if target is not None:
-            ok,message=store.upsert_target(target["id"],target["name"],target.get("status") or "not_used",values,None,None,source)
+            ok,message=store.upsert_target(target["id"],target["name"],target.get("status") or "not_used",values,None,None,source,ports_change)
             if not ok:raise ValueError("Could not update %s: %s"%(target["name"],message))
             updated+=1
         else:
-            ok,message=store.upsert_target(None,row["target_name"],"not_used",values,None,"host",source)
+            ok,message=store.upsert_target(None,row["target_name"],"not_used",values,None,"host",source,ports_change)
             if not ok:raise ValueError("Could not create %s: %s"%(row["target_name"],message))
             created+=1
             target=next((t for t in store.targets if str(t.get("name") or "").lower()==row["target_name"].lower()),None)
         if target is None:continue
         names.append(target["name"])
-        host=hosts.get(row["key"])
-        if host and host["ports"]:
-            ok,message,_merged=_merge_host_ports(store,target["id"],_host_ports(host,row["ip"] or row["hostname"]),source,result["format"],any(change["meaning"]=="Ports" for change in row["changes"]))
-            if not ok:raise ValueError("Could not save the ports of %s: %s"%(target["name"],message))
         if live_key and row["key"]==live_key and target.get("status")!="live":
             store.set_live_target(target["id"]);live_name=target["name"]
     return {"created":created,"updated":updated,"skipped":len(result["rows"])-len(rows),"elements_added":added,"targets":names,"live":live_name,"format":result["format"]}

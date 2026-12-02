@@ -74,8 +74,7 @@ class MovePreviewTests(Base):
         self.assertEqual(2,len([row for row in targets_service.Store(self.old).targets]))
     def test_schedules_are_paused_when_the_service_exists(self):
         with common_db.connection() as con:
-            con.execute("CREATE TABLE IF NOT EXISTS RunSchedules(id INTEGER PRIMARY KEY AUTOINCREMENT,project_uid TEXT,enabled INTEGER)")
-            con.execute("INSERT INTO RunSchedules(project_uid,enabled) VALUES(?,1)",(self.project["uid"],));con.commit()
+            con.execute("INSERT INTO RunSchedules(uid,name,kind,project_uid,workspace_id,spec,enabled,created_at,updated_at) VALUES('rs_1','Nightly','chain',?,?,'{}',1,'2026-12-01','2026-12-01')",(self.project["uid"],self.old));con.commit()
         preview=move.move_preview(self.project["id"],self.new,{"copy_profiles":True})
         self.assertEqual(1,preview["schedules_paused"])
         fake=mock.Mock(pause_project=mock.Mock(return_value=1))
@@ -104,7 +103,7 @@ class ChipsAndFinalizeTests(Base):
         offer=overview.finalize_offer(self.project["id"])
         self.assertTrue(offer["offer"]);self.assertEqual(self.project["id"],offer["timer"]["project_id"])
         self.assertEqual([(first["uid"],True),(second["uid"],False)],[(report["uid"],report["default"]) for report in offer["reports"]])
-        self.assertFalse(offer["schedules_available"])
+        self.assertTrue(offer["schedules_available"]);self.assertEqual(0,offer["schedules"])
         result=overview.finalize_apply(self.project["id"],{"reports":[first["uid"],"r_unknown"],"stop_timer":True})
         self.assertEqual([first["uid"]],result["finalized"]);self.assertEqual(1,len(result["failed"]));self.assertTrue(result["timer_stopped"])
         self.assertEqual("final",reports_service.get_report(first["uid"])["status"])

@@ -502,7 +502,7 @@ def _start(loaded,opts):
     opts=opts if isinstance(opts,dict) else {}
     mode="dry" if opts.get("mode")=="dry" else "run"
     source=str(opts.get("source") or "manual")
-    if source not in ("manual","caller","live","ai"):source="manual"
+    if source not in ("manual","caller","live","ai","schedule"):source="manual"
     from_node=str(opts.get("from_node") or "") or None
     book,row=loaded["book"],loaded["row"]
     unsaved=opts.get("graph") if isinstance(opts.get("graph"),dict) else None

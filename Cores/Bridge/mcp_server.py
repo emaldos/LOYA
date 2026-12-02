@@ -41,10 +41,7 @@ def _project_target(project,target_id):
     target=str(target_id or "").strip()
     if target or not project:return target
     return project.get("default_target_id") if project.get("default_target_id") in project.get("target_ids",[]) else ""
-def _run_context(texts,values,target_id,project):
-    import inspect
-    if project and "project_uid" in inspect.signature(_profile_tools_module().run_context).parameters:return _profile_tools_module().run_context(texts,values,target_id,project_uid=project["uid"])
-    return _profile_tools_module().run_context(texts,values,target_id)
+def _run_context(texts,values,target_id,project):return _profile_tools_module().run_context(texts,values,target_id,project_uid=project["uid"] if project else "")
 def _profile_tools_module():
     from Cores.Bridge import mcp_profile_tools as _profile_tools
     return _profile_tools
@@ -442,22 +439,6 @@ def build_server():
         _check("chain_run_stop",locals())
         from Cores.Services import flow_service as _flow_svc
         return _flow_svc.ai_stop(run_id)
-    @server.tool(description="List every tag used on notes and commands, with how often each is used.")
-    def tags_list() -> list:
-        _check("tags_list",locals())
-        return _api.TagsAPI().list()
-    @server.tool(description="Rename one tag everywhere it is used.")
-    def tags_rename(tag: str,new_tag: str) -> dict:
-        _check("tags_rename",locals())
-        return _api.TagsAPI().rename([tag],new_tag)
-    @server.tool(description="Merge two or more tags into one new tag everywhere they are used.")
-    def tags_merge(tags: list,new_tag: str) -> dict:
-        _check("tags_merge",locals())
-        return _api.TagsAPI().merge(tags,new_tag)
-    @server.tool(description="Remove tags from every note and command that uses them.")
-    def tags_delete(tags: list) -> dict:
-        _check("tags_delete",locals())
-        return _api.TagsAPI().delete(tags)
     @server.tool(description="List what is in the Recycle Bin. entity_type optionally narrows it, e.g. note, command or target.")
     def recycle_list(entity_type: str="") -> list:
         _check("recycle_list",locals())
@@ -590,6 +571,14 @@ def build_server():
     from Cores.Bridge import mcp_project_tools as _project_tools
     _project_tools.register(server,_check)
     _scope_tools.register(server,_check)
+    from Cores.Bridge import mcp_graph_tools as _graph_tools
+    _graph_tools.register(server,_check)
+    from Cores.Bridge import mcp_tag_tools as _tag_tools
+    _tag_tools.register(server,_check)
+    from Cores.Bridge import mcp_loot_reuse_tools as _loot_reuse_tools
+    _loot_reuse_tools.register(server,_check)
+    from Cores.Bridge import mcp_schedule_tools as _schedule_tools
+    _schedule_tools.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.
     from Cores.Services import mcp_local_service as _mcp_local
     return _mcp_local.passthrough_expected_errors(server)

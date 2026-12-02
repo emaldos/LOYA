@@ -660,7 +660,10 @@ def placeholder_values(report):
     branding=report.get("branding",{}) if isinstance(report,dict) else {}
     out={"{{client}}":_s(meta.get("client")),"{{engagement}}":_s(meta.get("engagement")),"{{start_date}}":_s(meta.get("start_date")),"{{end_date}}":_s(meta.get("end_date")),"{{company}}":_s(branding.get("company")),"{{report_date}}":_s(meta.get("report_date")),"{{authorization_reference}}":_s(meta.get("authorization_reference")),"{{emergency_contact}}":_s(meta.get("emergency_contact"))}
     project=meta.get("project") if isinstance(meta.get("project"),dict) else {}
-    for k in ("name","client","code","start_date","end_date"):out["{{project."+k+"}}"]=_s(project.get(k))
+    for k in ("name","client","code","start_date","end_date","testing_window","hours"):out["{{project."+k+"}}"]=_s(project.get(k))
+    if _s(project.get("uid")).strip():
+        from Cores.Services import report_export as _report_export
+        out.update({"{{"+key+"}}":value for key,value in _report_export._project_live_values(_s(project.get("uid")).strip()).items() if value})
     for k,v in (meta.get("profile_fields").items() if isinstance(meta.get("profile_fields"),dict) else ()):out["{{profile."+_s(k)+"}}"]=_s(v)
     return out
 _PLACEHOLDER_RX=re.compile(r"\{\{\s*([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*){0,2})\s*\}\}")

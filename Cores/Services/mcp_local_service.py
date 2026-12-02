@@ -273,13 +273,22 @@ def _loot_fingerprint():
     from Cores.Services import loot_service as _loot_service
     with _loot_service._db() as connection:
         return tuple(connection.execute("SELECT COUNT(*),COALESCE(MAX(id),0),COALESCE(MAX(updated_at),'') FROM TargetLoot").fetchone())
+def _project_fingerprint():
+    try:
+        from Cores.Services.projects import store as _project_store
+        with _project_store.connection() as connection:
+            return tuple(connection.execute("SELECT COUNT(*),COALESCE(MAX(updated_at),''),COALESCE(SUM(LENGTH(value)),0) FROM ProjectElementValues WHERE secret=1").fetchone())
+    except Exception:return None
+def _project_secrets():
+    from Cores.Services.projects import elements as _project_elements
+    return set(_project_elements.secret_values())
 def _workspace_signature():
     from Cores import doc_store as _doc_store
     from Cores import target_profiles as _target_profiles
     from Cores.Services.profiles import element_config as _element_config
     workspace_ids=_workspace_ids()
     paths=tuple(path for workspace_id in workspace_ids for path in (_target_profiles.profile_target_values_path(workspace_id),_target_profiles.profile_targets_json_path(workspace_id)))
-    return (workspace_ids,paths,tuple(_doc_store.signature(path) for path in paths),_element_config.signature(),_loot_fingerprint())
+    return (workspace_ids,paths,tuple(_doc_store.signature(path) for path in paths),_element_config.signature(),_loot_fingerprint(),_project_fingerprint())
 def _loot_secrets():
     from Cores.Services import loot_service as _loot_service
     return {str(item.get("secret")) for workspace_id in _workspace_ids() for item in _loot_service.list_loot(workspace_id,None,None,"",True) if str(item.get("secret") or "").strip()}
@@ -302,7 +311,7 @@ def workspace_secret_values():
     with _workspace_secret_lock:
         if signature is not None and _workspace_secret_cache["signature"]==signature:return _workspace_secret_cache["values"]
     found=set()
-    for collect in (_loot_secrets,_profile_secrets):
+    for collect in (_loot_secrets,_profile_secrets,_project_secrets):
         try:found|=collect()
         except Exception:pass
     masks=_secret_masks()

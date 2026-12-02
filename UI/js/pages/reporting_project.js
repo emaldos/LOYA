@@ -90,7 +90,7 @@ if(source&&ids.indexOf(String(source.target_id))>=0)return String(source.target_
 if(project&&ids.indexOf(String(project.default_target_id||""))>=0)return String(project.default_target_id)
 return ids.length?ids[0]:""
 }
-const pure={escape:reportingProjectEscape,color:reportingProjectColor,chipHtml:reportingProjectChipHtml,projectOptions:reportingProjectOptions,fillChoices:reportingProjectFillChoices,createPayload:reportingProjectCreatePayload,valueText:reportingProjectValueText,fillRows:reportingProjectFillRows,fillValues:reportingProjectFillValues,usedEvidence:reportingProjectUsedEvidence,evidenceOrder:reportingProjectEvidenceOrder,runRow:reportingProjectRunRow,fillTargets:reportingProjectFillTargets,fillDefault:reportingProjectFillDefault,when:reportingProjectWhen}
+const pure={escape:reportingProjectEscape,color:reportingProjectColor,chipHtml:reportingProjectChipHtml,projectOptions:reportingProjectOptions,fillChoices:reportingProjectFillChoices,createPayload:reportingProjectCreatePayload,valueText:reportingProjectValueText,fillRows:reportingProjectFillRows,fillValues:reportingProjectFillValues,usedEvidence:reportingProjectUsedEvidence,evidenceOrder:reportingProjectEvidenceOrder,runRow:reportingProjectRunRow,fillTargets:reportingProjectFillTargets,fillDefault:reportingProjectFillDefault,when:reportingProjectWhen,activityTableHtml:reportingProjectActivityTableHtml}
 if(typeof module!=="undefined"&&module.exports)module.exports=pure
 if(typeof document==="undefined")return
 function reportingProjectHas(path){
@@ -133,7 +133,7 @@ const state={report,project:null,view:null}
 const fillLabel=report.meta&&report.meta.profile_source&&report.meta.profile_source.target_id?"Update from profile":"Fill from profile"
 const paintHead=()=>{
 const chip=state.project?reportingProjectChipHtml(state.project,{act:"pj-open"}):'<span class="pj-rpt-dim">No project</span>'
-block.innerHTML='<div class="pj-rpt-head"><span class="pj-rpt-title">Project</span>'+chip+'<span class="pj-rpt-spacer"></span><button type="button" class="rpg-btn rpg-btn-sm" data-pj-act="fill" title="Fill client, dates and scope from a target profile"><i class="icon icon-target"></i><span>'+fillLabel+'</span></button><button type="button" class="rpg-btn rpg-btn-sm" data-pj-act="findings" title="Turn findings recorded on the linked target profiles into draft findings"><i class="icon icon-add"></i><span>Import findings from profiles</span></button></div>'+(state.project?'<div class="pj-rpt-section"><div class="pj-rpt-section-head"><span>Evidence from this project</span><button type="button" class="rpg-btn rpg-btn-sm" data-pj-act="reload" title="Reload"><i class="icon icon-refresh"></i></button></div><div class="pj-rpt-list" data-pj-list="evidence"><div class="pj-rpt-dim">Loading...</div></div></div><div class="pj-rpt-section"><div class="pj-rpt-section-head"><span>Runs in this project</span></div><div class="pj-rpt-list" data-pj-list="runs"><div class="pj-rpt-dim">Loading...</div></div></div>':'<div class="pj-rpt-hint">Link this report to a project on the Projects page to see its evidence and runs here.</div>')
+block.innerHTML='<div class="pj-rpt-head"><span class="pj-rpt-title">Project</span>'+chip+'<span class="pj-rpt-spacer"></span><button type="button" class="rpg-btn rpg-btn-sm" data-pj-act="fill" title="Fill client, dates and scope from a target profile"><i class="icon icon-target"></i><span>'+fillLabel+'</span></button><button type="button" class="rpg-btn rpg-btn-sm" data-pj-act="findings" title="Turn findings recorded on the linked target profiles into draft findings"><i class="icon icon-add"></i><span>Import findings from profiles</span></button>'+(state.project?'<button type="button" class="rpg-btn rpg-btn-sm" data-pj-act="activity" title="Insert a table of the runs, chains, evidence and scope overrides of this project"><i class="icon icon-add"></i><span>Testing activity</span></button>':"")+'</div>'+(state.project?'<div class="pj-rpt-section"><div class="pj-rpt-section-head"><span>Evidence from this project</span><button type="button" class="rpg-btn rpg-btn-sm" data-pj-act="reload" title="Reload"><i class="icon icon-refresh"></i></button></div><div class="pj-rpt-list" data-pj-list="evidence"><div class="pj-rpt-dim">Loading...</div></div></div><div class="pj-rpt-section"><div class="pj-rpt-section-head"><span>Runs in this project</span></div><div class="pj-rpt-list" data-pj-list="runs"><div class="pj-rpt-dim">Loading...</div></div></div>':'<div class="pj-rpt-hint">Link this report to a project on the Projects page to see its evidence and runs here.</div>')
 }
 const evidenceHost=()=>block.querySelector('[data-pj-list="evidence"]')
 const runsHost=()=>block.querySelector('[data-pj-list="runs"]')
@@ -175,6 +175,7 @@ if(action==="open")return reportingProjectOpenProject(button.dataset.projectId)
 if(action==="fill")return reportingProjectFillFromProfile(current,{project:state.view||state.project})
 if(action==="findings")return reportingProjectImportFindings(current)
 if(action==="reload"){loadEvidence();loadRuns();return}
+if(action==="activity"&&state.project)return reportingProjectInsertActivity(current,state.project,button.getBoundingClientRect())
 const row=button.closest(".pj-rpt-row")
 if(action==="insert"||action==="attach"){
 const item=(state.evidence||[]).find((entry)=>String(entry.id)===String(row&&row.dataset.id))
@@ -187,6 +188,23 @@ const run=(state.runs||[]).find((entry)=>String(entry.job_key)===String(row&&row
 if(!run)return
 return reportingProjectSaveRun(run,row,button).then((saved)=>{if(saved)loadEvidence()})
 }
+})
+}
+function reportingProjectActivityTableHtml(rows){
+const body=(rows||[]).map((row)=>"<tr><td>"+reportingProjectEscape(reportingProjectWhen(row.when)||row.when||"")+"</td><td>"+reportingProjectEscape(row.kind||"")+"</td><td>"+reportingProjectEscape(row.what||"")+"</td><td>"+reportingProjectEscape(row.detail||"")+"</td></tr>").join("")
+return "<h3>Testing activity</h3><table><thead><tr><th>When</th><th>Kind</th><th>What</th><th>Detail</th></tr></thead><tbody>"+(body||'<tr><td colspan="4">No recorded activity.</td></tr>')+"</tbody></table>"
+}
+function reportingProjectInsertActivity(report,project,rect){
+const sections=((report&&report.sections)||[]).filter((section)=>section&&section.id)
+if(!sections.length){reportingProjectToast("This report has no section to insert into.",true);return Promise.resolve(false)}
+if(!reportingProjectHas("projects.activity_table")){reportingProjectToast("Testing activity is not available in this build.",true);return Promise.resolve(false)}
+return new Promise((resolve)=>{
+reportingProjectMenu(sections.map((section)=>({label:section.title||"Untitled section",fn:()=>{
+reportingProjectFlush().then(()=>reportingProjectCall("projects.activity_table",[project.id])).then((rows)=>{
+const fresh=(reportingProjectReport()||report).sections.find((entry)=>entry.id===section.id)||section
+return reportingProjectCall("reports.section_update",[section.id,{content:String(fresh.content||"")+reportingProjectActivityTableHtml(rows)}])
+}).then(()=>reportingProjectRefresh()).then(()=>{reportingProjectToast("Testing activity inserted into "+(section.title||"the section"));resolve(true)}).catch((error)=>{reportingProjectToast(reportingProjectError(error,"Could not insert the testing activity"),true);resolve(false)})
+}})),rect)
 })
 }
 function reportingProjectMenu(items,rect){

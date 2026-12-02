@@ -5,7 +5,7 @@ from Cores.Services.profiles import values as _values
 SCHEMA_VERSION=2
 TOOL_SOURCES=("nmap","masscan","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","netexec","enum4linux","bloodhound","gobuster","feroxbuster","wpscan","secretsdump","potfile","responder","kerbrute")
 SOURCES=("manual","migrated","import")+TOOL_SOURCES+("osint","list_import","ai","chain","api")
-IMPORT_BY=("operator","ai","chain")
+IMPORT_BY=("operator","ai","chain","schedule")
 LEGACY_CLEAR_SOURCES=("api","migrated")
 PORT_PROTOCOLS=("tcp","udp","sctp")
 BUILTIN_PORT_STATUSES=("open","filtered","closed","unknown","open|filtered","closed|filtered")

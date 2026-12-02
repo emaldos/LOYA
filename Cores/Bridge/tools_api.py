@@ -44,7 +44,7 @@ class ToolsAPI:
         if not isinstance(patch,dict):raise ValueError("The tool settings are not valid.")
         return _store.set_settings(patch)
     def prepare_cli(self,tool_id,arguments=None,shell_id=""):return _launch.cli_plan(_text(tool_id),_optional_text(arguments),_text(shell_id,120))
-    def launch_gui(self,tool_id,values=None,arguments=None,as_root=False):return _launch.launch_gui(_text(tool_id),_values(values),_optional_text(arguments),_flag(as_root))
+    def launch_gui(self,tool_id,values=None,arguments=None,as_root=False,scope_context=None):return _launch.launch_gui(_text(tool_id),_values(values),_optional_text(arguments),_flag(as_root),scope_context if isinstance(scope_context,dict) else None)
     def detect(self):return _detect.run_detect()
     def add_detected(self,items):
         if not isinstance(items,list):raise ValueError("Choose the tools to add.")
@@ -109,5 +109,5 @@ class MiniToolsAPI:
     def environment(self,refresh=False):return self._full.environment(refresh)
     def get(self,tool_id):return self._full.get(tool_id)
     def prepare_cli(self,tool_id,arguments=None,shell_id=""):return self._full.prepare_cli(tool_id,arguments,shell_id)
-    def launch_gui(self,tool_id,values=None,arguments=None,as_root=False):return self._full.launch_gui(tool_id,values,arguments,as_root)
+    def launch_gui(self,tool_id,values=None,arguments=None,as_root=False,scope_context=None):return self._full.launch_gui(tool_id,values,arguments,as_root,scope_context)
     def set_favorite(self,tool_id,favorite):return self._full.set_favorite(tool_id,favorite)

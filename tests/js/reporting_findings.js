@@ -18,5 +18,7 @@ eq("with profile candidates: every address once, then the rest of the projection
 eq("entries carry the target",F.pickEntries(target,assets).every((entry)=>entry.target_id==="7"&&entry.name==="ACME"),true)
 const src=fs.readFileSync(path.join(ROOT,"UI","js","pages","reporting_findings.js"),"utf8")
 check("the picker asks the profiles bridge for candidates and falls back on error",/bridgeCall\("profiles\.asset_candidates",\[workspace,ids\]\)\.catch\(\(\)=>\(\{\}\)\)/.test(src))
+check("findings list has a tag filter bar of kind finding",src.indexOf('LoyaTags.filterBar(tagSlot,"finding",')>=0&&src.indexOf("if(tagFilterOn()&&!LoyaTags.matches(arr(f.tags),st.tagFilter))return false")>=0)
+check("an active tag filter counts as a filter",/function filtersActive\(\)\{return !!\([^\n]*tagFilterOn\(\)/.test(src))
 console.log("reporting_findings: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
