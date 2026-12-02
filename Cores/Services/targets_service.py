@@ -54,6 +54,10 @@ def delete_profile(pid):
                 _note_targets.remove_profile(con.cursor(),pid)
                 con.commit()
         except Exception as e:_log("[!]",f"Note links of the deleted profile were not removed ({e})")
+        try:
+            from Cores.Services.projects import store as _project_store
+            _project_store.on_workspace_deleted(pid)
+        except Exception as e:_log("[!]",f"Projects of the deleted profile were not moved to the Recycle Bin ({e})")
     return result
 def _target_note_ids(profile_id,target_id):
     with _common_db.connection(_db_path(),timeout=5) as con:

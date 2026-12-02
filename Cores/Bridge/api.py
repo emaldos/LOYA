@@ -750,8 +750,8 @@ class CommandsAPI:
         if not _archive_svc.is_archived("commands",{"src":"CommandsNotes","id":cmd_id}):_semantic_svc.index_command(cmd_id,note_name.strip(),f"{category} / {sub_category}: {command}\n{description}\ntags: {tags}")
         _targets_svc.auto_add_target_values()
         return {"id":cmd_id}
-    def record_run(self,command_id,src,text,target_snapshot,target_id=""):
-        out=_commands_svc.log_command_run(command_id,src,text,target_snapshot,target_id)
+    def record_run(self,command_id,src,text,target_snapshot,target_id="",project_uid=""):
+        out=_commands_svc.log_command_run(command_id,src,text,target_snapshot,target_id,**_project_keyword(project_uid))
         if src in _archive_svc.COMMAND_TABLES and command_id is not None:
             try:_archive_svc.touch("commands",{"src":src,"id":command_id})
             except ValueError:pass
@@ -1172,6 +1172,7 @@ class MiniApi:
         self.search=SearchAPI()
         self.profiles=MiniProfilesAPI()
         self.security=SecurityAPI()
+        self.projects=MiniProjectsAPI()
         self.miniTerminal=MiniTerminalAPI(self.window)
         _watch_operator(self)
         _guard_while_locked(self)
@@ -1906,6 +1907,9 @@ class UpdateAPI:
         p=_update_backup.old_versions_dir()
         os.makedirs(p,exist_ok=True)
         return self._open_path(p)
+def _project_keyword(project_uid):
+    project_uid=str(project_uid or "").strip()
+    return {"project_uid":project_uid} if project_uid else {}
 class TerminalAPI(BridgeModule):
     def shells(self):
         return _terminal_svc.list_shells()
@@ -1977,8 +1981,8 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.resolve_ai_request(request_id,approved)
     def ai_request_status(self,request_id):
         return _terminal_svc.ai_request_status(request_id)
-    def chain_start(self,shell_id,items,policy="stop",source="playbook",chain_name="",profile=None):
-        return _terminal_svc.start_chain(shell_id,items,policy,source,chain_name,profile)
+    def chain_start(self,shell_id,items,policy="stop",source="playbook",chain_name="",profile=None,project_uid=""):
+        return _terminal_svc.start_chain(shell_id,items,policy,source,chain_name,profile,**_project_keyword(project_uid))
     def chain_status(self,chain_id):
         return _terminal_svc.chain_status(chain_id)
     def chain_cancel(self,chain_id):
@@ -1995,8 +1999,8 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.finish_job(job_key,exit_code,cwd,bytes_out,state)
     def job_mark(self,job_key,state):
         return _terminal_svc.mark_job(job_key,state)
-    def jobs_list(self,session_id=None,limit=200):
-        return _terminal_svc.list_jobs(session_id,limit)
+    def jobs_list(self,session_id=None,limit=200,project_uid=""):
+        return _terminal_svc.list_jobs(session_id,limit,**_project_keyword(project_uid))
     def job_settle(self,session_id,job_key):
         return _terminal_svc.settle_job(session_id,job_key)
     def job_get(self,job_key):
@@ -2011,8 +2015,12 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.reap_running_jobs()
     def kept_jobs_report(self):
         return _terminal_svc.kept_jobs_report()
-    def batch_start(self,shell_id,items,max_concurrent=None,source="batch"):
-        return _terminal_svc.start_batch(shell_id,items,max_concurrent,source)
+    def batch_start(self,shell_id,items,max_concurrent=None,source="batch",project_uid=""):
+        return _terminal_svc.start_batch(shell_id,items,max_concurrent,source,**_project_keyword(project_uid))
+    def session_bind(self,session_id,project_uid,target_id=""):
+        return _terminal_svc.bind_session(session_id,str(project_uid or ""),str(target_id or ""))
+    def session_unbind(self,session_id):
+        return _terminal_svc.unbind_session(session_id)
     def batch_output(self,job_key,full=False):
         return _terminal_svc.batch_output(job_key,full)
     def batch_cancel(self,job_key):
@@ -2238,6 +2246,7 @@ from Cores.Bridge.mini_terminal_api import MiniTerminalAPI
 from Cores.Bridge import profiles_api as _profiles_api
 from Cores.Bridge.profiles_api import ProfilesAPI,MiniProfilesAPI
 from Cores.Bridge.tools_api import ToolsAPI
+from Cores.Bridge.projects_api import ProjectsAPI,MiniProjectsAPI
 from Cores.Services.profiles import element_config as _profile_element_config
 class Api:
     def __init__(self):
@@ -2275,6 +2284,7 @@ class Api:
         self.aiFutures=AiFuturesAPI()
         self.profiles=ProfilesAPI()
         self.tools=ToolsAPI()
+        self.projects=ProjectsAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
@@ -2297,6 +2307,7 @@ class Api:
         self.aiFutures.bind(window)
         self.profiles.bind(window)
         self.tools.bind(window)
+        self.projects.bind(window)
     def ping(self):
         return {"pong":True,"ts":time.time()}
 def _default_size(screen_w,screen_h):

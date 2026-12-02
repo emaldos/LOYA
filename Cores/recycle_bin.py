@@ -17,7 +17,8 @@ TYPE_REPORT_EVIDENCE="report_evidence"
 TYPE_LOOT="loot"
 TYPE_NOTE_GROUP="note_group"
 TYPE_TOOL="tool"
-TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot",TYPE_NOTE_GROUP:"Note group",TYPE_TOOL:"Tool"}
+TYPE_PROJECT="project"
+TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot",TYPE_NOTE_GROUP:"Note group",TYPE_TOOL:"Tool",TYPE_PROJECT:"Project"}
 def _norm(v):return str(v or "").strip()
 def _utc_now():return datetime.now(timezone.utc)
 def _iso(dt):return dt.astimezone(timezone.utc).isoformat()
@@ -262,6 +263,9 @@ def restore_entry(entry_id,dbp=None):
             elif entity_type==TYPE_TOOL:
                 from Cores.Services.tools import store as _tools_store
                 _tools_store.restore_from_bin(payload)
+            elif entity_type==TYPE_PROJECT:
+                from Cores.Services.projects import store as _project_store
+                _project_store.restore_from_bin(cur,payload)
             else:return False,"Unsupported Recycle Bin item."
             cur.execute("DELETE FROM RecycleBin WHERE id=?",(int(entry_id),))
             con.commit()

@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-111 registered sources: 18 eligible, 20 review, 73 excluded.
+115 registered sources: 18 eligible, 20 review, 77 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -26,10 +26,10 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | Source | Kept | Never kept |
 |---|---|---|
 | `db:ReportFindings` | title, severity, CVSS vector and score, status, and the `data` keys cwe, owasp, references, description, impact, likelihood, steps, remediation, evidence links, tags, retest notes, source, cves (with EPSS and KEV), attack | `data.affected` (target names and values) |
-| `db:Reports` | title, status, template, `meta.report_type`, `meta.methodology`, `meta.classification` | client, client contact, engagement, project code, rules of engagement, version, authors, reviewers, branding, options; `profile_id` only as pseudonym input |
+| `db:Reports` | title, status, template, `meta.report_type`, `meta.methodology`, `meta.classification` | client, client contact, engagement, project code, rules of engagement, version, authors, reviewers, authorization reference, emergency contact, approved scope, project and profile snapshots, branding, options; `profile_id` only as pseudonym input |
 | `db:ReportVersions` | the same report and finding fields inside `snapshot` | snapshot targets, meta client fields, branding, options, finding `affected` and `targets` |
 | `db:ReportTargets`, `db:ReportFindingTargets`, `db:NoteTargets` | the link itself, as a `target:t-<16 hex>` pseudonym | target names, snapshots, element keys, allowed secret keys |
-| `db:ReportEvidence` | kind command, text or image; title, command, exit code, content (redacted at capture), redaction count, notes, tags | recordings, session id, profile, target, working folder, job key, shell, session label |
+| `db:ReportEvidence` | kind command, text or image; title, command, exit code, content (redacted at capture), redaction count, notes, tags | recordings, session id, profile, target, working folder, project, job key, shell, session label |
 | `db:CveRecords` | CVE id, record data, dates, severity, score, KEV, EPSS, source | search text, watchlist hits, read and notified flags, feed state, fetch time |
 | `derived:...Targets.json#services` | port, protocol, service, version of each scanned service | target name, element values, status, engagement status, timestamps |
 | `doc:ai_sessions/*.json` | title, timestamps, message role and content | provider, anything else in a message |
@@ -69,6 +69,10 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:CveKev` | eligible | Public CISA KEV entries, read with their CVE. |  | cisa-kev | read with db:CveRecords |
 | `db:CveMeta` | excluded | CVE Intel sync state and cursors of this install. |  |  |  |
 | `db:TargetLoot` | excluded | Collected credentials and hashes. Never part of any dataset, preview or log. |  |  |  |
+| `db:Projects` | excluded | Client engagement records, contacts and links. |  |  |  |
+| `db:ProjectLinks` | excluded | Client engagement records, contacts and links: the items linked to a project. |  |  |  |
+| `db:ProjectTasks` | excluded | Client engagement records, contacts and links: the tasks of a project. |  |  |  |
+| `db:ProjectEvents` | excluded | Client engagement records, contacts and links: the timeline of a project. |  |  |  |
 | `db:TargetKeyStats` | excluded | When each element was last used on this machine. |  |  |  |
 | `db:TargetsV1Backup` | excluded | Copy of the targets and elements from before the 2.0.2 profile upgrade: real targets and their values. |  |  |  |
 | `db:AppDocs` | excluded | Raw encrypted store of JSON documents. Each document has its own doc: entry and is read through doc_store. |  |  |  |
