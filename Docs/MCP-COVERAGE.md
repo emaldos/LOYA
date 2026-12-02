@@ -15,7 +15,7 @@ Where the tools live:
 - The archive tools are in `Cores/Bridge/mcp_archive_tools.py`. `tests/test_archive.py` checks them.
 - The profile tools (3.0.0: profiles, their fields, records and ports, element settings) are in `Cores/Bridge/mcp_profile_tools.py`, on top of `Cores/Services/profiles/`. The same module holds the `values=` rules that `quickrun_run`, `chains_run`, `chain_run` and `chain_dry_run` use. `tests/test_mcp_profile_tools.py` checks them.
 - The project tools (3.0.0: projects, their links, tasks and timeline) are in `Cores/Bridge/mcp_project_tools.py`, on top of `Cores/Services/projects/`. `tests/test_mcp_project_tools.py` checks them.
-- The scope, tag, Loot reuse, host graph and schedule tools are in `Cores/Bridge/mcp_scope_tools.py`, `mcp_tag_tools.py`, `mcp_loot_reuse_tools.py`, `mcp_graph_tools.py` and `mcp_schedule_tools.py`. Each registers its own AI Roles permissions when it is imported.
+- The scope, tag, Loot reuse, host graph, schedule and Team chat tools are in `Cores/Bridge/mcp_scope_tools.py`, `mcp_tag_tools.py`, `mcp_loot_reuse_tools.py`, `mcp_graph_tools.py`, `mcp_schedule_tools.py` and `mcp_teamchat_tools.py`. Each registers its own AI Roles permissions when it is imported.
 - The chain Run History and chain/run bundle tools are in `Cores/Bridge/mcp_chain_history_tools.py`. `tests/test_mcp_chain_history.py` checks their gating.
 - The chain diagram building tools (node catalog, validate, node-by-node edits, node output) are in `Cores/Bridge/mcp_flow_tools.py`. `tests/test_flow_nodes.py` checks their gating, redaction and size caps.
 
@@ -45,6 +45,7 @@ Coverage, before and after S31:
 - Loot reuse (3.0.0): 2 tools under the new AI Roles entity Loot: `loot_reuse_matrix` (Loot > Read) and `loot_check_add` (Loot > Add). Neither ever returns or takes a secret; a result is success, admin, fail, locked, expired, disabled, error or unknown. Total: **196** (194 + 2).
 - Host graph (3.0.0): `graph_paths` (Targets > Read, also needs Loot > Read for credential steps) returns the shortest attack paths with labels and loot ids only. Total: **197** (196 + 1).
 - Scheduled runs (3.0.0): `schedules_list` (Action Chains > Read) is read only. An AI can never create, edit, approve, enable or start a schedule, start team sync or move a project. Total: **198** (197 + 1).
+- Team chat (3.0.0): `teamchat_summary` under the new AI Roles entity Team chat (Team chat > Read, sensitive: Deny by default, the Full preset gives Ask at most). Summary only, by design: counts and times, never message text, share labels, file names, addresses or fingerprints. No tool reads or sends chat, pairs a device or changes Team chat settings. Total: **199** (198 + 1).
 - Search, context and reports (3.0.0): `app_search` covers ten kinds (notes, commands, profiles and their records, projects, reports, findings, Action Chains, tools and Loot names) and leaves out every kind whose read permission is not Allow. `app_context` also returns the open project, the profile open in the editor and the active terminal tab with its bound project. `reports_create` takes `project_id`, `target_ids` and `fill_from`; `report_evidence_add_text` and `report_evidence_add_image` take `project_id`. A new skill `loya-projects` sits in `AI Template/skills/`. No tool or permission was added.
 - Evidence and retests (3.0.0): the evidence bridge gained `verify` (hash check), `findings`, `link_finding`, `unlink_finding`, `new_finding` and `default_report`, and the reports bridge `start_retest`. They are operator only for now: an AI reads evidence through `evidence_list` and `evidence_get` and writes findings through `findings_*`.
 - MCP resources: 0 → 3.
@@ -151,6 +152,8 @@ Coverage, before and after S31:
 | Recycle Bin | List / restore / purge | `recycle_*` | `recycle_*` | yes |
 | Settings | Read the non-secret settings | `settings_get` | `settings_read` | yes |
 | Settings | Any write | - | - | operator only (no safe write is scoped yet) |
+| Team chat | Overview only: on or off, listening, paired device count, rooms with member, unread and last activity counts, pending share counts. No message text, share labels, file names, addresses or fingerprints | `teamchat_summary` | `teamchat_read` (Deny, sensitive; the Full preset gives Ask at most) | summary only, by design (3.0.0) |
+| Team chat | Read or send messages, shares, files, pairing, settings, panic | - | - | operator only (teammate text is untrusted input; secrets typed in chat never reach a model) |
 | Security | Audit log (redacted) | `audit_log_read` | `audit_read` (Deny, sensitive) | new |
 | Security | PIN, lock, encryption, AI Roles, keys, backups, updates, import/export | - | - | operator only (security boundary) |
 
@@ -298,6 +301,7 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `targets_set_engagement_status` | `targets_edit` | Targets > Edit | Allow | yes |
 | `targets_set_live` | `targets_edit` | Targets > Edit | Allow | yes |
 | `targets_update` | `targets_edit` | Targets > Edit | Allow |  |
+| `teamchat_summary` | `teamchat_read` | Team chat > Read | Deny |  |
 | `ai_prompt_template` | `templates_read` | Templates > Read | Allow |  |
 | `terminal_job_get` | `terminal_read` | Terminal > Read | Deny | yes |
 | `terminal_jobs_list` | `terminal_read` | Terminal > Read | Deny | yes |

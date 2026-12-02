@@ -13,7 +13,7 @@ const CSS_FILES=[["UI","css","pages","projects.css"],["UI","css","pages","projec
 const CSS=CSS_FILES.map((parts)=>read(...parts))
 const centre=MAIN.slice(MAIN.indexOf('id="bottomNavCenter"'),MAIN.indexOf('id="bottomNavRight"'))
 const button='<button class="nav-btn" data-page="projects" title="Projects: one place for a client\'s targets, reports, notes and terminal work"><i class="icon icon-briefcase"></i><span>Projects</span></button>'
-check("main: Projects button right after the Terminal toggle",centre.includes('id="dockTerminalBtn"')&&/id="dockTerminalBtn"[^\n]*<\/button>\n/.test(centre)&&centre.indexOf(button)===centre.indexOf("\n",centre.indexOf('id="dockTerminalBtn"'))+1)
+check("main: Projects button right after the Team chat toggle, which follows the Terminal toggle",centre.includes('id="dockTerminalBtn"')&&/id="dockTerminalBtn"[^\n]*<\/button>\n<button [^\n]*id="teamChatToggleBtn"[^\n]*<\/button>\n/.test(centre)&&centre.indexOf(button)===centre.indexOf("\n",centre.indexOf('id="teamChatToggleBtn"'))+1)
 check("main: one Projects button and one section",MAIN.split('data-page="projects"').length===3)
 check("main: section right after tools",MAIN.includes('<section class="page" data-page="tools"></section>\n<section class="page" data-page="projects"></section>\n'))
 const links=MAIN.match(/<link rel="stylesheet"[^>]*>/g)||[]

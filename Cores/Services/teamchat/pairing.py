@@ -89,6 +89,7 @@ class _Pairing:
         self._nonces=[]
         self._peer=None
         self._peer_port=0
+        self._peer_beacon=None
     def confirm(self,match,reason=""):
         if self._match is not None:return
         self._match=bool(match)
@@ -104,8 +105,9 @@ class _Pairing:
     def wipe(self):
         for value in self._nonces:crypto_store.wipe(value)
         self._nonces=[]
-    async def _receive(self,reader,expected):
-        try:message=await frames.receive_json(reader,limits.FRAME_LIMIT_PAIRING)
+    async def _receive(self,reader,expected,bounded=True):
+        try:message=await asyncio.wait_for(frames.receive_json(reader,limits.FRAME_LIMIT_PAIRING),limits.HANDSHAKE_SECONDS if bounded else None)
+        except TimeoutError:raise PairingFailed("timeout") from None
         except frames.FrameClosed:raise PairingFailed("closed") from None
         except frames.FrameError:raise PairingFailed("malformed") from None
         kind=message.get("type")
@@ -113,7 +115,8 @@ class _Pairing:
         if kind not in expected:raise PairingFailed("malformed")
         return message
     async def _send(self,writer,message):
-        try:await frames.send_json(writer,message,limits.FRAME_LIMIT_PAIRING)
+        try:await asyncio.wait_for(frames.send_json(writer,message,limits.FRAME_LIMIT_PAIRING),limits.HANDSHAKE_SECONDS)
+        except TimeoutError:raise PairingFailed("timeout") from None
         except frames.FrameClosed:raise PairingFailed("closed") from None
     def _negotiated(self,writer):
         ssl_object=writer.get_extra_info("ssl_object")
@@ -150,35 +153,36 @@ class _Pairing:
         self.state="compare"
         if self._decided is None:self._decided=asyncio.Event()
         if self._match is not None:self._decided.set()
-        read_task=asyncio.ensure_future(self._receive(reader,(CONFIRM,)))
+        read_task=asyncio.ensure_future(self._receive(reader,(CONFIRM,),False))
         decision_task=asyncio.ensure_future(self._decided.wait())
-        peer_beacon=None
-        local_confirmed=False
         try:
-            while not (local_confirmed and peer_beacon is not None):
-                pending={task for task in (read_task,decision_task) if task is not None}
-                done,_=await asyncio.wait(pending,return_when=asyncio.FIRST_COMPLETED)
-                if decision_task in done:
-                    decision_task=None
-                    if not self._match:raise PairingFailed(self._reason or "codes_differ")
-                    await self._send(writer,{"type":CONFIRM,"beacon_key":sync_crypto.b64(self.identity.beacon_key())})
-                    local_confirmed=True
-                if read_task is not None and read_task in done:
-                    message=read_task.result()
-                    read_task=None
-                    try:peer_beacon=sync_crypto.unb64(message.get("beacon_key"),identity_module.BEACON_KEY_LENGTH)
-                    except sync_crypto.SyncCryptoError:raise PairingFailed("malformed") from None
+            async with asyncio.timeout(self.timeout):await self._compare(writer,read_task,decision_task)
         finally:
             for task in (read_task,decision_task):
-                if task is not None and not task.done():task.cancel()
-        self._record={"device_id":self.peer_device,"label":self.peer_label,"public_key":self._peer["public_key"],"spki_sha256":self._peer["spki_sha256"],"cert_pem":self._peer["cert_pem"],"beacon_key":sync_crypto.b64(peer_beacon),"address":self.peer_address,"port":self._peer_port,"paired_method":"sas","state":"active"}
+                if not task.done():task.cancel()
+        self._record=self._finished_record()
         self.state="confirmed"
         return self.result()
+    async def _compare(self,writer,read_task,decision_task):
+        self._peer_beacon=None
+        local_confirmed=False
+        pending={read_task,decision_task}
+        while not (local_confirmed and self._peer_beacon is not None):
+            done,pending=await asyncio.wait(pending,return_when=asyncio.FIRST_COMPLETED)
+            if decision_task in done:
+                if not self._match:raise PairingFailed(self._reason or "codes_differ")
+                await self._send(writer,{"type":CONFIRM,"beacon_key":sync_crypto.b64(self.identity.beacon_key())})
+                local_confirmed=True
+            if read_task in done:
+                message=read_task.result()
+                try:self._peer_beacon=sync_crypto.unb64(message.get("beacon_key"),identity_module.BEACON_KEY_LENGTH)
+                except sync_crypto.SyncCryptoError:raise PairingFailed("malformed") from None
+    def _finished_record(self):return {"device_id":self.peer_device,"label":self.peer_label,"public_key":self._peer["public_key"],"spki_sha256":self._peer["spki_sha256"],"cert_pem":self._peer["cert_pem"],"beacon_key":sync_crypto.b64(self._peer_beacon),"address":self.peer_address,"port":self._peer_port,"paired_method":"sas","state":"active"}
     async def run(self,reader,writer):
         self._decided=asyncio.Event()
         if self._match is not None:self._decided.set()
-        try:return await asyncio.wait_for(self._exchange(reader,writer),self.timeout)
-        except asyncio.TimeoutError:
+        try:return await self._exchange(reader,writer)
+        except TimeoutError:
             self.failure="timeout"
             await self._abort(writer,"timeout")
             raise PairingFailed("timeout") from None

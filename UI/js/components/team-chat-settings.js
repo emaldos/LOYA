@@ -1,0 +1,272 @@
+const LoyaTeamChatSettings=(()=>{
+const DEFAULT_PORT=47820
+const RETENTION=[["30","30 days"],["90","90 days"],["365","365 days"],["0","Keep everything"]]
+const DISCOVERY=[["off","Off"],["paired","Paired devices"],["paired_and_pairing","Paired devices and pairing announce"]]
+const PEER_STATE={active:"Active",revoked:"Revoked",needs_pairing:"Pair again"}
+function core(){return typeof LoyaTeamChat!=="undefined"?LoyaTeamChat:null}
+function checkFileSize(value,limit){
+const max=Number(limit)>0?Number(limit):200
+const text=String(value===undefined||value===null?"":value).trim()
+if(!/^\d+$/.test(text))return {ok:false,message:"The size must be a whole number of MB."}
+const size=Number(text)
+if(size<1||size>max)return {ok:false,message:"Pick a size from 1 to "+max+" MB."}
+return {ok:true,value:size,message:""}
+}
+function interfaceLabel(item){
+if(!item)return ""
+const name=[item.name,item.description].filter(Boolean).join(", ")
+return String(item.address||"")+(item.prefix!==undefined&&item.prefix!==null&&item.prefix!==""?"/"+item.prefix:"")+(name?"  ("+name+")":"")+(item.vpn?"  VPN or tunnel":"")
+}
+function findInterface(interfaces,address){return (interfaces||[]).find((item)=>item&&item.address===address)||null}
+function bindNeedsVpnConfirm(interfaces,address){const item=findInterface(interfaces,address);return !!(item&&item.vpn)}
+function enablePlan(settings,interfaces){
+const port=Number(settings&&settings.port)||DEFAULT_PORT
+const address=String((settings&&settings.bind_address)||"")
+const item=findInterface(interfaces,address)
+const lines=["TCP port "+port+" on "+(address||"(no address picked)")+" for chat with paired devices.","TCP port "+(port+1)+" only while a Pair a device dialog is open."]
+if(settings&&settings.discovery&&settings.discovery!=="off")lines.push("UDP port "+port+" for discovery beacons.")
+if(item)lines.push("Interface: "+interfaceLabel(item)+".")
+if(item&&item.profile==="Public")lines.push("Windows marks this network as Public. Allow LOYA NG on Private networks only.")
+return {ok:!!item,lines,vpn:!!(item&&item.vpn),message:item?"":"Pick the address Team chat listens on first."}
+}
+function statusText(status){
+if(!status||!status.enabled)return "Off. No port is open."
+if(status.listening)return "Listening on "+status.address+":"+status.port+(status.sessions?", "+status.sessions+" connected":"")
+return "Not listening"+(status.last_error?": "+status.last_error:".")
+}
+function select(chat,options,value,label){
+const node=chat.el("select","tchat-input")
+if(label)node.setAttribute("aria-label",label)
+options.forEach(([key,text])=>{const option=chat.el("option","",text);option.value=key;if(String(key)===String(value))option.selected=true;node.append(option)})
+return node
+}
+function section(chat,title){
+const box=chat.el("div","tchat-set-section")
+box.append(chat.el("h4","tchat-subtitle",title))
+return box
+}
+function mount(container){
+const chat=core()
+const host=chat.el("div","tchat-settings")
+container.append(host)
+let alive=true
+const data={info:null,settings:{},status:null,identity:null,interfaces:[],peers:[]}
+const save=(patch,message)=>chat.call("settings_set",[patch]).then((settings)=>{if(settings&&typeof settings==="object")data.settings=Object.assign({},data.settings,settings);if(message)chat.say(message,"success");chat.refreshSettings();return true}).catch((error)=>{chat.say(chat.errorText(error,"The setting was not saved."),"error");reload();return false})
+const reload=()=>{
+if(!alive)return Promise.resolve()
+if(!chat.bridgeReady()){host.textContent="";host.append(chat.el("p","tchat-muted","Team chat is not part of this build."));return Promise.resolve()}
+const safe=(name,args,fallback)=>chat.call(name,args).catch(()=>fallback)
+return Promise.all([safe("available",[],null),safe("settings_get",[],{}),safe("status",[],null),safe("identity",[],null),safe("interfaces",[],[]),safe("peers",[],[])]).then(([info,settings,status,identity,interfaces,peers])=>{
+if(!alive)return
+Object.assign(data,{info,settings:settings||{},status,identity,interfaces:Array.isArray(interfaces)?interfaces:[],peers:Array.isArray(peers)?peers:[]})
+if(identity)chat.state.identity=identity
+chat.state.peers=data.peers
+if(status)chat.applyStatus(status)
+draw()
+})
+}
+const draw=()=>{
+host.textContent=""
+const usable=chat.availability(data.info)
+const enabled=!!(data.status&&data.status.enabled)
+host.append(chat.el("p","tchat-muted","Chat, share and pair with teammates on the same local network. Off by default. TLS 1.3 with pinned device keys, an end to end layer on top, no server and no internet."))
+const top=chat.el("div","tchat-set-top")
+const toggle=chat.check("Team chat",enabled,"switch")
+toggle.input.disabled=!usable.ok
+toggle.input.addEventListener("change",()=>{
+const wanted=toggle.input.checked
+toggle.input.checked=enabled
+if(wanted)openEnable();else chat.call("disable").then(()=>{chat.say("Team chat is off. Its ports are closed.","success");return chat.refresh()}).then(reload).catch((error)=>chat.say(chat.errorText(error,"Team chat could not be switched off."),"error"))
+})
+const panicButton=chat.button("Panic","tchat-danger tchat-panic",()=>chat.panic().then(reload),{icon:"panic",title:"Close every port and session now (Ctrl+Shift+F12)"})
+panicButton.setAttribute("aria-keyshortcuts","Control+Shift+F12")
+top.append(toggle.box,chat.el("span","tchat-set-status",statusText(data.status)),panicButton)
+host.append(top)
+if(!usable.ok){host.append(chat.el("p","tchat-problem",usable.reason));return}
+host.append(identitySection(),networkSection(enabled),messagesSection(),peersSection())
+const actions=chat.el("div","tchat-actions")
+actions.append(chat.button("Pair a device","tchat-primary",()=>{if(!enabled){chat.say("Turn Team chat on first.","info");return}if(typeof LoyaTeamChatPairing!=="undefined")LoyaTeamChatPairing.open({onClose:()=>reload()})},{icon:"shield"}),chat.button("Firewall help","",()=>openFirewall(),{icon:"lock"}))
+host.append(actions)
+}
+const identitySection=()=>{
+const box=section(chat,"This device")
+const identity=data.identity
+if(!identity){box.append(chat.el("p","tchat-muted","The device identity is made when you turn Team chat on for the first time."));return box}
+const label=chat.el("input","tchat-input")
+label.type="text"
+label.maxLength=80
+label.value=identity.label||""
+label.addEventListener("change",()=>chat.call("set_label",[label.value.trim()]).then(()=>chat.say("Device name saved.","success")).catch((error)=>chat.say(chat.errorText(error,"The name was not saved."),"error")))
+box.append(chat.field("Device name",label,"The others see it while pairing and in rooms. Leave out your real name if you like."))
+const print=chat.el("div","tchat-fp-row")
+print.append(chat.el("span","tchat-fp-label","Fingerprint"),chat.el("code","tchat-fp tchat-fp-full",chat.fingerprintGroups(identity.fingerprint)),chat.button("Copy","tchat-small",()=>{if(navigator.clipboard)navigator.clipboard.writeText(chat.fingerprintGroups(identity.fingerprint)).then(()=>chat.say("Fingerprint copied.","success"),()=>null)},{icon:"copy",label:"Copy the fingerprint"}),chat.button("New identity","tchat-small tchat-danger",()=>chat.typedConfirm({title:"New device identity",message:"Makes a new key and certificate. Every paired device must pair with this device again.",word:"NEW IDENTITY",okLabel:"Make a new identity",danger:true}).then((yes)=>{if(!yes)return;chat.call("rotate_identity",["NEW IDENTITY"]).then(()=>{chat.say("New identity made. Pair your devices again.","success");reload()}).catch((error)=>chat.say(chat.errorText(error,"The identity was not changed."),"error"))}),{icon:"key"}))
+box.append(print)
+return box
+}
+const networkSection=(enabled)=>{
+const box=section(chat,"Network")
+const settings=data.settings
+const address=chat.el("select","tchat-input")
+const none=chat.el("option","","Pick an address")
+none.value=""
+address.append(none)
+data.interfaces.forEach((item)=>{const option=chat.el("option","",interfaceLabel(item));option.value=item.address;if(item.address===settings.bind_address)option.selected=true;address.append(option)})
+address.addEventListener("change",()=>{
+const item=findInterface(data.interfaces,address.value)
+if(!item)return
+const ask=item.vpn?chat.typedConfirm({title:"Bind to a VPN or tunnel",message:"This network may be hostile (CTF and lab VPNs are). Others on it can reach the port and try to pair while a pairing dialog is open.",word:"BIND VPN",okLabel:"Use it",danger:true}):Promise.resolve(true)
+ask.then((yes)=>{if(!yes){address.value=settings.bind_address||"";return}save({bind_address:item.address,bind_interface:item.name||"",confirm:item.vpn?"BIND VPN":""},enabled?"Saved. Team chat moves to the new address.":"Saved.")})
+})
+const port=chat.el("input","tchat-input tchat-port")
+port.type="text"
+port.inputMode="numeric"
+port.value=String(settings.port||DEFAULT_PORT)
+const pairPort=chat.el("input","tchat-input tchat-port")
+pairPort.type="text"
+pairPort.readOnly=true
+pairPort.value=String((Number(settings.port)||DEFAULT_PORT)+1)
+const portProblem=chat.el("small","tchat-problem-text")
+portProblem.setAttribute("role","alert")
+port.addEventListener("change",()=>{
+const checked=chat.checkPort(port.value,{avoid:settings.mcp_port?[settings.mcp_port,Number(settings.mcp_port)-1]:[]})
+portProblem.textContent=checked.message
+if(!checked.ok)return
+pairPort.value=String(checked.value+1)
+save({port:checked.value},"Port saved.")
+})
+const row=chat.el("div","tchat-set-row")
+row.append(chat.field("Address",address),chat.field("Chat port",port),chat.field("Pairing port",pairPort))
+box.append(row,portProblem)
+const item=findInterface(data.interfaces,settings.bind_address)
+if(item&&item.profile==="Public")box.append(chat.el("p","tchat-problem","Windows marks this network as Public. Allow LOYA NG on Private networks only."))
+if(item&&item.vpn)box.append(chat.el("p","tchat-problem","VPN or tunnel: this network may be hostile."))
+const subnet=chat.check("Same subnet only",settings.same_subnet!==false)
+subnet.input.addEventListener("change",()=>save({same_subnet:subnet.input.checked}))
+const discovery=select(chat,DISCOVERY,settings.discovery||"off","Discovery")
+discovery.addEventListener("change",()=>save({discovery:discovery.value}))
+const second=chat.el("div","tchat-set-row")
+second.append(chat.field("Discovery",discovery,"Paired beacons carry no name or fingerprint."),subnet.box)
+box.append(second)
+return box
+}
+const messagesSection=()=>{
+const box=section(chat,"Messages and files")
+const settings=data.settings
+const receipts=chat.check("Read receipts",!!settings.read_receipts)
+receipts.input.addEventListener("change",()=>save({read_receipts:receipts.input.checked}))
+const outbox=chat.check("Offline queue (up to 7 days)",settings.outbox!==false)
+outbox.input.addEventListener("change",()=>save({outbox:outbox.input.checked}))
+const notifyText=chat.check("Show message text in notifications",!!settings.notify_text)
+notifyText.input.addEventListener("change",()=>save({notify_text:notifyText.input.checked}))
+const resume=chat.check("Resume interrupted file transfers",settings.resume!==false)
+resume.input.addEventListener("change",()=>save({resume:resume.input.checked}))
+const checks=chat.el("div","tchat-set-checks")
+checks.append(receipts.box,outbox.box,notifyText.box,resume.box)
+const retention=select(chat,RETENTION,String(settings.retention_days===undefined?90:settings.retention_days),"History")
+retention.addEventListener("change",()=>save({retention_days:Number(retention.value)}))
+const size=chat.el("input","tchat-input tchat-port")
+size.type="text"
+size.inputMode="numeric"
+size.value=String(settings.file_max_mb||50)
+const sizeProblem=chat.el("small","tchat-problem-text")
+sizeProblem.setAttribute("role","alert")
+size.addEventListener("change",()=>{const checked=checkFileSize(size.value,settings.file_max_mb_limit);sizeProblem.textContent=checked.message;if(checked.ok)save({file_max_mb:checked.value})})
+const row=chat.el("div","tchat-set-row")
+row.append(chat.field("History",retention),chat.field("Max file size (MB)",size))
+box.append(checks,row,sizeProblem)
+return box
+}
+const peersSection=()=>{
+const box=section(chat,"Paired devices")
+if(!data.peers.length){box.append(chat.el("p","tchat-muted","No paired devices yet."));return box}
+const table=chat.el("table","tchat-peers")
+const head=chat.el("tr")
+;["Device","Fingerprint","State","Last seen","Address","Loot and secrets",""].forEach((text)=>{const cell=chat.el("th","",text);cell.scope="col";head.append(cell)})
+const thead=chat.el("thead")
+thead.append(head)
+const tbody=chat.el("tbody")
+data.peers.forEach((peer)=>{
+const row=chat.el("tr",peer.state==="revoked"?"tchat-peer-revoked":"")
+const online=(chat.state.presence[peer.device_id]||"offline")!=="offline"
+const secrets=chat.check("",!!peer.allow_secrets,"switch")
+secrets.input.setAttribute("aria-label","Allow Loot and secret values with "+(peer.label||peer.device_id))
+secrets.input.disabled=peer.state!=="active"
+secrets.input.addEventListener("change",()=>{
+const wanted=secrets.input.checked
+const ask=wanted?chat.typedConfirm({title:"Allow secrets with "+(peer.label||"this device"),message:"Loot and secret values can then travel to this device when it allows it too.",word:"SHARE SECRETS",okLabel:"Allow",danger:true}):Promise.resolve(true)
+ask.then((yes)=>{if(!yes){secrets.input.checked=!wanted;return}chat.call("peer_update",[peer.device_id,wanted?{allow_secrets:true,confirm:"SHARE SECRETS"}:{allow_secrets:false}]).then(()=>chat.say("Saved.","success")).catch((error)=>{secrets.input.checked=!wanted;chat.say(chat.errorText(error,"Not saved."),"error")})})
+})
+const revoke=chat.button("Revoke","tchat-small tchat-danger",()=>{
+const ask=typeof appConfirm==="function"?appConfirm("Revoke "+(peer.label||peer.device_id)+"? Trust ends at once, live sessions close and its queued messages are dropped.",{okLabel:"Revoke",extraLabel:"Revoke and tell the rooms",danger:true}):Promise.resolve(true)
+ask.then((answer)=>{if(!answer)return;chat.call("revoke",[peer.device_id,answer==="extra"]).then(()=>{chat.say("Device revoked.","success");reload()}).catch((error)=>chat.say(chat.errorText(error,"The device was not revoked."),"error"))})
+},{label:"Revoke "+(peer.label||peer.device_id)})
+revoke.disabled=peer.state==="revoked"
+const cells=[peer.label||peer.device_id,peer.short_fingerprint||chat.shortFingerprint(peer.fingerprint||peer.spki_sha256),PEER_STATE[peer.state]||peer.state||"",online?"online":chat.timeText(peer.last_seen_at)||"never",peer.address?String(peer.address)+(peer.port?":"+peer.port:""):""]
+cells.forEach((text,index)=>{const cell=chat.el("td",index===1?"tchat-fp":"",text);row.append(cell)})
+const secretCell=chat.el("td")
+secretCell.append(secrets.box)
+const revokeCell=chat.el("td")
+revokeCell.append(revoke)
+row.append(secretCell,revokeCell)
+tbody.append(row)
+})
+table.append(thead,tbody)
+const wrap=chat.el("div","tchat-table-wrap")
+wrap.append(table)
+box.append(wrap)
+return box
+}
+const openEnable=()=>{
+if(typeof LoyaProfileCard==="undefined")return
+const plan=enablePlan(data.settings,data.interfaces)
+const body=chat.el("div","tchat-dialog")
+body.append(chat.el("p","tchat-text-block","Turning Team chat on opens:"))
+const list=chat.el("ul","tchat-plain-list")
+plan.lines.forEach((line)=>list.append(chat.el("li","",line)))
+body.append(list,chat.el("p","tchat-muted","Your firewall may ask about LOYA NG. Allow it on Private networks only. Firewall help shows ready rules."))
+let vpnInput=null
+if(plan.vpn){vpnInput=chat.el("input","tchat-input");vpnInput.type="text";vpnInput.autocomplete="off";body.append(chat.field("This is a VPN or tunnel adapter. Type BIND VPN",vpnInput))}
+if(!plan.ok)body.append(chat.el("p","tchat-problem",plan.message))
+LoyaProfileCard.open({title:"Turn on Team chat",icon:"chat",size:"sm",className:"tchat-card-dialog",body,actions:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"on",label:"Turn on",kind:"primary",disabled:!plan.ok}],onAction:(id,card)=>{
+if(id!=="on")return
+if(vpnInput&&vpnInput.value.trim()!=="BIND VPN"){card.setStatus("Type BIND VPN to bind to this adapter.","error");vpnInput.focus();return}
+card.setBusy(true)
+(vpnInput?chat.call("settings_set",[{bind_address:data.settings.bind_address,confirm:"BIND VPN"}]):Promise.resolve(null)).then(()=>chat.call("enable",[{confirm:true}])).then(()=>{card.close("action");chat.say("Team chat is on.","success");return chat.refresh()}).then(reload).catch((error)=>{card.setBusy(false);card.setStatus(chat.errorText(error,"Team chat could not start."),"error")})
+}})
+}
+const openFirewall=()=>{
+if(typeof LoyaProfileCard==="undefined")return
+const body=chat.el("div","tchat-dialog")
+body.append(chat.el("p","tchat-muted","Loading..."))
+LoyaProfileCard.open({title:"Firewall help",icon:"lock",size:"lg",className:"tchat-card-dialog",body,actions:[{id:"cancel",label:"Close",kind:"ghost"}]})
+chat.call("firewall_help").then((help)=>{
+body.textContent=""
+body.append(chat.el("p","tchat-muted","LOYA NG never changes your firewall. Run these yourself if you want a scoped rule, and remove them when Team chat is off."))
+const blocks=Array.isArray(help)?help:help&&Array.isArray(help.blocks)?help.blocks:[{title:"",text:typeof help==="string"?help:help&&help.text?help.text:""}]
+blocks.forEach((block)=>{
+if(block.title)body.append(chat.el("h4","tchat-subtitle",String(block.title)))
+const figure=chat.el("figure","tchat-code")
+const head=chat.el("figcaption","tchat-code-head")
+head.append(chat.el("span","tchat-code-lang",String(block.shell||"text")),chat.button("Copy","tchat-small",()=>{if(navigator.clipboard)navigator.clipboard.writeText(String(block.text||"")).then(()=>chat.say("Copied.","success"),()=>null)},{icon:"copy",label:"Copy "+String(block.title||"the rule")}))
+const pre=chat.el("pre","tchat-code-body")
+pre.tabIndex=0
+pre.append(chat.el("code","",String(block.text||"")))
+figure.append(head,pre)
+body.append(figure)
+})
+}).catch((error)=>{body.textContent="";body.append(chat.el("p","tchat-problem",chat.errorText(error,"No firewall help.")))})
+}
+const offs=[chat.on("status",(status)=>{if(!alive)return;const was=!!(data.status&&data.status.enabled);data.status=status;if(was!==!!(status&&status.enabled))reload();else{const line=host.querySelector(".tchat-set-status");if(line)line.textContent=statusText(status)}}),chat.on("identity",(identity)=>{if(alive&&identity===null)reload()})]
+reload()
+return ()=>{alive=false;offs.forEach((off)=>off());host.remove()}
+}
+function register(registry){
+if(!registry||typeof registry.register!=="function")return false
+registry.register("settings.cards",{id:"teamchat",section:"extensions",title:"Team chat",order:60,mount})
+return true
+}
+if(typeof window!=="undefined")register(window.LoyaExtensions)
+return {DEFAULT_PORT,checkFileSize,interfaceLabel,findInterface,bindNeedsVpnConfirm,enablePlan,statusText,mount,register}
+})()
+if(typeof window!=="undefined")window.LoyaTeamChatSettings=LoyaTeamChatSettings
+if(typeof module!=="undefined"&&module.exports)module.exports={LoyaTeamChatSettings}

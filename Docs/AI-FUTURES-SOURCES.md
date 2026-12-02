@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-139 registered sources: 18 eligible, 20 review, 101 excluded.
+149 registered sources: 18 eligible, 20 review, 111 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -76,7 +76,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:TargetKeyStats` | excluded | When each element was last used on this machine. |  |  |  |
 | `db:TargetsV1Backup` | excluded | Copy of the targets and elements from before the 2.0.2 profile upgrade: real targets and their values. |  |  |  |
 | `db:AppDocs` | excluded | Raw encrypted store of JSON documents. Each document has its own doc: entry and is read through doc_store. |  |  |  |
-| `db:Secrets` | excluded | Stored API keys and agent credentials. |  |  |  |
+| `db:Secrets` | excluded | Stored API keys, agent credentials and device keys (teamchat:device_key, teamchat:beacon_key). |  |  |  |
 | `db:AuditEvents` | excluded | Security audit log. |  |  |  |
 | `db:SchemaMigrations` | excluded | Database bookkeeping. |  |  |  |
 | `db:sqlite_sequence` | excluded | Database bookkeeping. |  |  |  |
@@ -105,6 +105,16 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:SyncPeers` | excluded | Team sync state, conflict copies may hold secrets: the devices of a space. |  |  |  |
 | `db:SyncRecords` | excluded | Team sync state, conflict copies may hold secrets: what was exchanged. |  |  |  |
 | `db:SyncConflicts` | excluded | Team sync state, conflict copies may hold secrets: both versions of a conflict. |  |  |  |
+| `db:TeamChatSettings` | excluded | Team chat messages, shares and files: the Team chat settings of this install. |  |  |  |
+| `db:TeamChatPeers` | excluded | Team chat messages, shares and files: the paired devices and their pinned certificates. |  |  |  |
+| `db:TeamChatRooms` | excluded | Team chat messages, shares and files: the rooms of this install. |  |  |  |
+| `db:TeamChatMembers` | excluded | Team chat messages, shares and files: who is in each room. |  |  |  |
+| `db:TeamChatMessages` | excluded | Team chat messages, shares and files: the messages. |  |  |  |
+| `db:TeamChatReceipts` | excluded | Team chat messages, shares and files: delivery and read receipts. |  |  |  |
+| `db:TeamChatShares` | excluded | Team chat messages, shares and files: offered and received shares, may hold secrets. |  |  |  |
+| `db:TeamChatFiles` | excluded | Team chat messages, shares and files: offered and received files. |  |  |  |
+| `db:TeamChatFileChunks` | excluded | Team chat messages, shares and files: the content of received files. |  |  |  |
+| `db:TeamChatOutbox` | excluded | Team chat messages, shares and files: messages queued for offline devices. |  |  |  |
 ## Inventory: offline CVE index
 | Source key | Decision | Why | Record types | Licenses | Notes |
 |---|---|---|---|---|---|
@@ -149,7 +159,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `file:Note_LOYA_V1.db-wal` | excluded | Raw database journal. |  |  |  |
 | `file:Note_LOYA_V1.db-shm` | excluded | Raw database journal. |  |  |  |
 | `file:Note_LOYA_V1.key` | excluded | PIN wrapped data key. |  |  |  |
-| `file:settings.json` | excluded | Full settings: PIN data, API key hints, provider configs, paths, shells, window geometry. |  |  |  |
+| `file:settings.json` | excluded | Full settings: PIN data, API key hints, provider configs, paths, shells, window geometry, the teamchat_install_marker key. |  |  |  |
 | `file:security_audit.jsonl` | excluded | Security audit log. |  |  |  |
 | `file:deps_state.json` | excluded | Dependency state of this machine. |  |  |  |
 | `file:loya.pid` | excluded | Process id file. |  |  |  |

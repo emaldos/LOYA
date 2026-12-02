@@ -579,6 +579,8 @@ def build_server():
     _loot_reuse_tools.register(server,_check)
     from Cores.Bridge import mcp_schedule_tools as _schedule_tools
     _schedule_tools.register(server,_check)
+    from Cores.Bridge import mcp_teamchat_tools as _teamchat_tools
+    _teamchat_tools.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.
     from Cores.Services import mcp_local_service as _mcp_local
     return _mcp_local.passthrough_expected_errors(server)

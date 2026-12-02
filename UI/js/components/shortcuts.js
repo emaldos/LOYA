@@ -4,7 +4,8 @@ const APP_SHORTCUTS=[
 {keys:"Ctrl+/  or  ?",desc:"Show this shortcuts list"},
 {keys:"Escape",desc:"Close the open popover, modal, or palette"},
 {keys:"Ctrl+=  /  Ctrl+-",desc:"Zoom the whole app in or out (80% to 150%); in full terminal mode the keys go to the program"},
-{keys:"Ctrl+0",desc:"Reset the zoom to 100%"}
+{keys:"Ctrl+0",desc:"Reset the zoom to 100%"},
+{keys:"Ctrl+Shift+F12",desc:"Team chat panic: close every chat port and session now"}
 ]},
 {scope:"Dashboard",items:[
 {keys:"Alt+N",desc:"Add Note"},

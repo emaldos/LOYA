@@ -2232,6 +2232,7 @@ from Cores.Bridge.graph_api import GraphAPI
 from Cores.Bridge.schedules_api import SchedulesAPI
 from Cores.Bridge.diagnostics_api import DiagnosticsAPI
 from Cores.Bridge.sync_api import SyncAPI
+from Cores.Bridge.teamchat_api import TeamChatAPI
 from Cores.Services.profiles import element_config as _profile_element_config
 class Api:
     def __init__(self):
@@ -2276,6 +2277,7 @@ class Api:
         self.schedules=SchedulesAPI()
         self.diagnostics=DiagnosticsAPI()
         self.sync=SyncAPI()
+        self.teamchat=TeamChatAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
@@ -2304,6 +2306,7 @@ class Api:
         self.schedules.bind(window)
         self.diagnostics.bind(window)
         self.sync.bind(window)
+        self.teamchat.bind(window)
     def ping(self):
         return {"pong":True,"ts":time.time()}
 def _default_size(screen_w,screen_h):

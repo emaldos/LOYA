@@ -68,6 +68,7 @@
 <link rel="stylesheet" href="../css/run-schedules.css">
 <link rel="stylesheet" href="../css/diagnostics.css">
 <link rel="stylesheet" href="../css/sync.css">
+<link rel="stylesheet" href="../css/team-chat.css">
 <link rel="stylesheet" href="../css/flow-editor.css">
 <link rel="stylesheet" href="../css/flow-panels.css">
 <link rel="stylesheet" href="../css/chains-fields.css">
@@ -205,6 +206,7 @@
 <button class="nav-btn" data-page="tools" title="Start your Kali tools: click, a hot key, or @alias in the terminal"><i class="icon icon-wrench"></i><span>Tools</span></button>
 <button type="button" class="ai-toggle-btn hidden" id="aiToggleBtn" title="AI Assistant"><i class="icon icon-brain"></i></button>
 <button type="button" class="ai-toggle-btn dock-terminal-btn" id="dockTerminalBtn" title="Terminal: open or close the terminal panel"><i class="icon icon-command-line"></i></button>
+<button type="button" class="ai-toggle-btn tchat-dock-btn hidden" id="teamChatToggleBtn" title="Team chat"><i class="icon icon-chat"></i><span class="tchat-dock-badge hidden" id="teamChatBadge"></span></button>
 <button class="nav-btn" data-page="projects" title="Projects: one place for a client's targets, reports, notes and terminal work"><i class="icon icon-briefcase"></i><span>Projects</span></button>
 </div>
 <div class="bottom-nav-group" id="bottomNavRight">
@@ -215,6 +217,7 @@
 </div>
 </div>
 </nav>
+<aside class="tchat-drawer hidden" id="teamChatRoot" aria-label="Team chat"></aside>
 <div id="resizeN" class="resize-edge resize-edge-n"></div>
 <div id="resizeS" class="resize-edge resize-edge-s"></div>
 <div id="resizeW" class="resize-edge resize-edge-w"></div>
@@ -242,6 +245,14 @@
 </div>
 <script src="../js/bridge.js"></script>
 <script src="../js/components/extension-points.js"></script>
+<script src="../js/components/team-chat-core.js"></script>
+<script src="../js/components/team-chat-drawer.js"></script>
+<script src="../js/components/team-chat-rooms.js"></script>
+<script src="../js/components/team-chat-messages.js"></script>
+<script src="../js/components/team-chat-share.js"></script>
+<script src="../js/components/team-chat-pairing.js"></script>
+<script src="../js/components/team-chat-settings.js"></script>
+<script src="../js/components/team-chat-project-tab.js"></script>
 <script src="../js/components/elements.js"></script>
 <script src="../js/components/tag-chips.js"></script>
 <script src="../js/components/tag-picker.js"></script>
