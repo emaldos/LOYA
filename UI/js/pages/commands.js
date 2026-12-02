@@ -349,7 +349,8 @@ return bridgeCall("search.live_target").then((res)=>(res&&res.map)||{}).catch(()
 function cmdsRunSnapshot(map,resolution){return resolution&&resolution.targetId?{target_id:resolution.targetId,map:Object.assign({},map)}:map}
 function cmdsFanoutMeta(row){return {noise_level:row.noise_level,title:row.title,record:{id:row.id,src:row.src}}}
 function cmdsRecordRun(row,text,map,resolution){
-return (map?Promise.resolve(cmdsRunSnapshot(map,resolution)):cmdsTargetSnapshot()).then((snap)=>bridgeCall("commands.record_run",[row.id,row.src,text,snap]).catch(()=>{}))
+const projectUid=(resolution&&resolution.projectUid)||""
+return (map?Promise.resolve(cmdsRunSnapshot(map,resolution)):cmdsTargetSnapshot()).then((snap)=>bridgeCall("commands.record_run",[row.id,row.src,text,snap].concat(projectUid?["",projectUid]:[])).catch(()=>{}))
 }
 // Fill {KEY} placeholders from the live target; keys without a live value stay as {KEY} for the run prompt.
 function cmdsApplyLiveMap(text,map){return LoyaElements.resolve(text,map).text}

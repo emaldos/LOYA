@@ -96,7 +96,7 @@ el.dataset.id=t.sessionId
 const paneAt=termPaneIndexOf(t.sessionId)
 el.className="terminal-tab"+(t.sessionId===termState.activeId?" active":"")+(paneAt>=0&&t.sessionId!==termState.activeId?" in-pane":"")+(t.dead?" dead":"")+(t.activeJob?" busy":"")
 el.title=t.label+(t.cwd?" - "+t.cwd:"")+(t.activeJob?" - running "+(t.activeJob.command||""):"")+(paneAt>=0&&termState.panes.length>1?" (pane "+(paneAt+1)+")":"")
-el.innerHTML=`<span class="terminal-tab-dot"></span><span class="terminal-tab-label">${termEscapeHtml(t.label)}</span>${typeof ReportEvidence!=="undefined"?ReportEvidence.recordingBadgeHtml(t.sessionId):""}<span class="terminal-tab-close" data-id="${t.sessionId}"><i class="icon icon-close"></i></span>`
+el.innerHTML=`<span class="terminal-tab-dot"></span><span class="terminal-tab-label">${termEscapeHtml(t.label)}</span>${typeof ReportEvidence!=="undefined"?ReportEvidence.recordingBadgeHtml(t.sessionId):""}${typeof termProjectChipHtml==="function"?termProjectChipHtml(t):""}<span class="terminal-tab-close" data-id="${t.sessionId}"><i class="icon icon-close"></i></span>`
 el.addEventListener("click",(e)=>{if(e.target.closest(".terminal-tab-close"))return;if(termTabDoubleClicked(t.sessionId)){const live=document.querySelector('.terminal-tab[data-id="'+t.sessionId+'"]');if(live)termStartTabRename(live,t);return}termActivateTab(t.sessionId)})
 el.addEventListener("auxclick",(e)=>{if(e.button===1){e.preventDefault();termCloseTab(t.sessionId)}})
 el.addEventListener("contextmenu",(e)=>{e.preventDefault();termOpenTabMenu(t,e.clientX,e.clientY)})
@@ -122,9 +122,10 @@ function termOpenTabMenu(tab,x,y){
 const items=[
 {label:"Rename",icon:"edit",fn:()=>{const el=document.querySelector('.terminal-tab[data-id="'+tab.sessionId+'"]');if(el)termStartTabRename(el,tab)}},
 {label:"Save session...",icon:"save",disabled:!!tab.elevated,fn:()=>termOpenSaveSessionDialog(tab)},
-{label:"Duplicate session",icon:"copy",fn:()=>termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,{cwd:tab.cwd,emulator:tab.emulator}).catch(termNewTabFailed)},
+{label:"Duplicate session",icon:"copy",fn:()=>termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,Object.assign({cwd:tab.cwd,emulator:tab.emulator},typeof termProjectOpenOptions==="function"?termProjectOpenOptions(tab):{})).catch(termNewTabFailed)},
 ...(typeof termEmuSetMode==="function"?[{label:"Full terminal mode"+(tab.emulator?" (on)":""),icon:tab.emulator?"check":"command-line",disabled:typeof termEmuLocked==="function"&&termEmuLocked(tab),fn:()=>termEmuSetMode(tab,!tab.emulator).then(()=>{if(tab.sessionId===termState.activeId)termFocusInput()})}]:[]),
 ...(typeof ReportEvidence!=="undefined"?ReportEvidence.tabMenuItems(tab):[]),
+...(typeof termProjectMenuItems==="function"?termProjectMenuItems(tab):[]),
 {sep:true},
 {label:"Clear output",icon:"trash",fn:()=>{termActivateTab(tab.sessionId);termClearOutput()}},
 {label:"Close session",icon:"close",fn:()=>termCloseTab(tab.sessionId)},
@@ -357,7 +358,8 @@ lists.forEach((list)=>groups.set(list[0],(groups.get(list[0])||[]).concat([list.
 const parts=[...groups].map(([ch,rest])=>ch===undefined?"":render(ch)+(rest.length===1?rest[0].map(render).join(""):termCmdShared(rest,render)))
 return parts.length===1?parts[0]:"(?:"+parts.join("|")+")"
 }
-const TERM_JOB_ECHO_RE={cmd:termCmdEchoPattern(),powershell:/;\$LoyaOk=\$\?;Write-Output "__LOYA_JOB__[^\r\n]*/g,posix:/;?printf '__LOYA_JOB__[^\r\n]*/g}
+const TERM_JOB_ECHO_RE={cmd:termCmdEchoPattern(),powershell:/;\$LoyaOk=\$\?;Write-Output "__LOYA_JOB__[^\r\n]*|;__lj j[a-z0-9]{1,24} \$\?/g,posix:/;?printf '__LOYA_JOB__[^\r\n]*/g}
+const TERM_PWSH_SHORT_START=" ;__lj "
 const TERM_JOB_ECHO_START={cmd:"&set ",powershell:' ;$LoyaOk=$?;Write-Output "',posix:" ;printf '"}
 const TERM_SETTLE_TICKS=6
 function termShellFamily(shellId){
@@ -407,6 +409,13 @@ const family=termShellFamily(shellId)
 if(family==="posix")return termPosixLineState(text).open
 if(family==="powershell")return termPowerShellLineState(text).open
 return false
+}
+function termPendingPrompt(tab){
+const plain=String((tab&&tab.pendingRaw)||"").replace(TERM_ANSI_SGR_RE,"").replace(TERM_ANSI_OTHER_RE,"")
+return plain.slice(Math.max(plain.lastIndexOf("\r"),plain.lastIndexOf("\n"))+1).trim()
+}
+function termShellWaitsForMore(tab){
+return !!tab&&termShellFamily(tab.shellId)==="powershell"&&termPendingPrompt(tab)===">>"
 }
 function termJobPayload(tab,text,jobId){
 if(termShellFamily(tab.shellId)==="cmd")return termCmdJobLine(tab,text,jobId)
@@ -539,9 +548,15 @@ if(!plan)return text
 const marker=termCmdMarker(jobId,plan)
 return termCmdFits(text,marker)?text+marker:text
 }
+function termPowerShellShortMarker(shellId){return shellId==="pwsh"&&typeof termState!=="undefined"&&termState.platform==="linux"}
+function termPowerShellBlockEnd(tab,text){
+if(!tab||termShellFamily(tab.shellId)!=="powershell"||String(text||"").indexOf("\n")<0||termPowerShellLineState(text).open)return ""
+return termSubmitNewline(tab.shellId)
+}
 function termJobEpilogue(shellId,jobId){
 const family=termShellFamily(shellId)
 if(family==="cmd")return termCmdMarker(jobId,{kind:"code",place:"suffix"})
+if(family==="powershell"&&termPowerShellShortMarker(shellId))return TERM_PWSH_SHORT_START+jobId+" $?"
 if(family==="powershell")return ' ;$LoyaOk=$?;Write-Output "'+TERM_JOB_TOKEN+jobId+'|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)'+TERM_JOB_END+'"'
 return " ;printf '"+TERM_JOB_TOKEN+"%s|%s|%s"+TERM_JOB_END+"\\n' '"+jobId+"' \"$?\" \"$PWD\""
 }
@@ -578,7 +593,7 @@ const stripped=termStripJobMarkers(text,shellId)
 const cleaned=termShellFamily(shellId)==="cmd"?termCmdCutPartial(stripped):stripped
 const tokenAt=cleaned.indexOf(TERM_JOB_TOKEN)
 if(tokenAt>=0)return cleaned.slice(0,tokenAt)
-const start=TERM_JOB_ECHO_START[termShellFamily(shellId)]
+const start=termPowerShellShortMarker(shellId)?TERM_PWSH_SHORT_START:TERM_JOB_ECHO_START[termShellFamily(shellId)]
 const startAt=cleaned.lastIndexOf(start)
 if(startAt>=0&&cleaned.length-startAt<=start.length+TERM_JOB_TOKEN.length)return cleaned.slice(0,startAt)
 return termTrimTrailingPrefixOf(termTrimTrailingPrefixOf(cleaned,TERM_JOB_TOKEN),start)
@@ -1125,7 +1140,9 @@ return item.hash_type+(item.hashcat_mode!==null&&item.hashcat_mode!==undefined?"
 function termLootRowsHtml(items){
 return items.map((item,index)=>'<label class="term-loot-row"><input type="checkbox" data-loot-index="'+index+'" checked><span class="term-loot-kind">'+termEscapeHtml(TERM_LOOT_KIND_LABELS[item.kind]||item.kind||"")+'</span><span class="term-loot-user" title="'+termEscapeHtml(item.username||"")+'">'+termEscapeHtml(item.username||"no username")+'</span><span class="term-loot-secret">'+termEscapeHtml(item.masked||"")+'</span><span class="term-loot-type" title="'+termEscapeHtml(item.confidence?"Hash type guess, "+item.confidence+" confidence":"")+'">'+termEscapeHtml(termLootTypeLabel(item))+'</span></label>').join("")
 }
-function termLootLiveTargetId(targets){
+function termLootLiveTargetId(targets,tab){
+const bound=tab&&typeof termProjectLootTargetId==="function"?termProjectLootTargetId(tab,targets):""
+if(bound)return bound
 const live=(targets||[]).find((target)=>target&&target.status==="live")
 return live?String(live.id):""
 }
@@ -1156,7 +1173,7 @@ return bridgeCall("targets.targets").catch(()=>[]).then((targets)=>{
 targets=Array.isArray(targets)?targets:[]
 const el=document.createElement("div")
 el.className="term-fanout-modal term-loot-modal glass-panel"
-el.innerHTML='<div class="term-fanout-title">Save credentials to loot</div><div class="term-fanout-note">'+items.length+' found in the output of this job. Values stay hidden here, and nothing is saved until you click Save to loot.</div><label class="term-loot-target"><span>Target</span><select id="termLootTarget">'+termLootTargetOptionsHtml(targets,termLootLiveTargetId(targets))+'</select></label><div class="term-fanout-list term-loot-list" id="termLootList">'+termLootRowsHtml(items)+'</div><div class="term-fanout-actions"><button type="button" id="termLootCancel">Cancel</button><button type="button" class="term-fanout-run" id="termLootSave">Save to loot</button></div>'
+el.innerHTML='<div class="term-fanout-title">Save credentials to loot</div><div class="term-fanout-note">'+items.length+' found in the output of this job. Values stay hidden here, and nothing is saved until you click Save to loot.</div><label class="term-loot-target"><span>Target</span><select id="termLootTarget">'+termLootTargetOptionsHtml(targets,termLootLiveTargetId(targets,tab))+'</select></label><div class="term-fanout-list term-loot-list" id="termLootList">'+termLootRowsHtml(items)+'</div><div class="term-fanout-actions"><button type="button" id="termLootCancel">Cancel</button><button type="button" class="term-fanout-run" id="termLootSave">Save to loot</button></div>'
 openModal(el)
 el.querySelector("#termLootCancel").addEventListener("click",()=>closeModal())
 const save=el.querySelector("#termLootSave")
@@ -1752,6 +1769,7 @@ showStatusIsland((tab.label||"Terminal session")+" ended","error")
 function termQuietJob(tab){
 const job=tab.activeJob
 if(!job||job.settling)return null
+if(tab.continuation&&tab.continuation.jobId===job.jobId)return null
 if(job.quietLength!==tab.buffer.length){
 job.quietLength=tab.buffer.length
 job.quietTicks=0
@@ -1891,6 +1909,7 @@ const label=opts.name||opts.autoLabel||termDefaultLabel(labelPrefix==="Elevated"
 const elevated=labelPrefix==="Elevated"
 termState.tabs.push({sessionId,shellId,label,autoName:!opts.name,buffer:"",dead:false,history:[],historyIdx:null,listings:[],pendingCapture:null,elevated,visible:"",pendingRaw:"",activeJob:null,jobHistory:[],lastExitCode:null,cwd:opts.cwd||"",renderVersion:0,renderedVersion:-1,renderedLen:0,ansiClasses:[],profileId:opts.profileId||"",prior:opts.prior||null,staged:"",cols:opts.cols||0,rows:opts.rows||0,rawInput:!!opts.rawInput,emulator:!!opts.emulator})
 if(opts.name)bridgeCall("terminal.rename",[sessionId,label]).catch(()=>{})
+if(opts.project&&typeof termProjectAttach==="function")termProjectAttach(sessionId,opts.project)
 termState.workspaceRestored=true
 const target=typeof opts.paneIndex==="number"?opts.paneIndex:-1
 const focused=termFocusedPane()
@@ -2076,7 +2095,7 @@ if(runTab)runTab.activeJob={jobId:runJobId,command:text,startIdx:runTab.buffer.l
 if(runTab&&meta&&meta.resolution)runTab.activeJob.storedCommand=termStoredCommand(text,meta.resolution)
 if(runTab)termRecordJobStart(runTab,runTab.activeJob,(meta&&meta.source)||"snippet")
 if(runTab)termRecordJobOffset(runTab,runTab.activeJob)
-return bridgeCall("terminal.write",[id,(runTab?termJobPayload(runTab,text,runJobId):text)+termSubmitNewline(runTab?runTab.shellId:(termFindTab(id)||{}).shellId)]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
+return bridgeCall("terminal.write",[id,(runTab?termJobPayload(runTab,text,runJobId):text)+termSubmitNewline(runTab?runTab.shellId:(termFindTab(id)||{}).shellId)+termPowerShellBlockEnd(runTab,text)]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
 }).catch(termNullWhenCancelled)
 }
 const TERM_DESTRUCTIVE_RULES=[
@@ -2182,7 +2201,7 @@ return risks
 }
 function termRunConfirmHtml(text,risks,destinationLabel,secrets){
 const list=risks.length?`<ul class="term-risk-list">${risks.map((r)=>`<li>${termEscapeHtml(r)}</li>`).join("")}</ul>`:""
-return `${list}<pre class="term-run-preview">${termSecretHtml(text,secrets)}</pre><div class="term-run-destination">Destination: ${termEscapeHtml(destinationLabel)}</div>`
+return `${list}<pre class="term-run-preview">${termSecretHtml(text,secrets)}</pre><div class="term-run-destination">Destination: ${termEscapeHtml(destinationLabel)}</div>${typeof termProjectScopeHtml==="function"?termProjectScopeHtml():""}`
 }
 function termRunDestinationLabel(){
 if(termState.runDestination==="new")return "a new terminal session"
@@ -2489,7 +2508,9 @@ const keepManual=termSuggest.open&&termSuggest.manual
 if(!slash&&!at&&termSuggestQuery(input.value,input.selectionEnd,keepManual)===null){termSuggestHide();return}
 termSuggest.timer=setTimeout(()=>termSuggestShow(keepManual),TERM_SUGGEST_DEBOUNCE_MS)
 }
-function termSuggestLiveMap(){
+function termSuggestLiveMap(texts){
+const bound=typeof termProjectSuggestMap==="function"?termProjectSuggestMap(texts):null
+if(bound)return bound
 return bridgeCall("search.live_target").then((res)=>(res&&res.map)||{}).catch(()=>({}))
 }
 function termApplyStagedCommand(text,open,words){
@@ -2512,7 +2533,7 @@ if(entry&&entry.chainCaller&&typeof loyaRunChainByCaller==="function"){termClear
 termSuggestHide()
 termSuggest.pendingValue=null
 if(typeof LoyaValuePicker!=="undefined"){LoyaValuePicker.resolveForRun([entry.command],{title:entry.title||"",mode:"command",allowEach:false,runLabel:"Use these values"}).then((resolution)=>{if(!resolution)return;const filled=LoyaElements.resolve(entry.command,resolution.map,resolution.names);termApplyStagedCommand(filled.text,filled.open,filled.ignored)}).catch((err)=>showToast(err&&err.message?err.message:"Could not fill the command","error"));return}
-termSuggestLiveMap().then((map)=>{const filled=LoyaElements.resolve(entry.command,map);termApplyStagedCommand(filled.text,filled.open,filled.ignored)})
+termSuggestLiveMap([entry.command]).then((map)=>{const filled=LoyaElements.resolve(entry.command,map);termApplyStagedCommand(filled.text,filled.open,filled.ignored)})
 }
 function termJumpPlaceholder(dir){
 const input=document.getElementById("terminalInput")
@@ -2650,6 +2671,7 @@ if(filter==="running")return rows.filter((j)=>j.state==="running")
 if(filter==="failed")return rows.filter((j)=>j.state==="failed"||j.state==="killed"||j.state==="orphaned")
 if(filter==="superseded")return rows.filter((j)=>j.state==="superseded")
 if(filter==="session")return rows.filter((j)=>j.session_id===termState.activeId)
+if(filter==="project")return typeof termProjectJobFilter==="function"?rows.filter(termProjectJobFilter):rows
 return rows
 }
 function termRunningJobCount(){
@@ -2701,7 +2723,7 @@ const duration=termJobDuration(job)
 const icon=TERM_JOB_SOURCE_ICON[job.source]||"command-line"
 const meta=[termJobSessionLabel(job.session_id),duration,job.state==="skipped"?job.skip_reason:""].filter(Boolean).join(" - ")
 const action=job.state==="running"?'<span class="terminal-job-action" data-action="kill" title="Interrupt"><i class="icon icon-stop"></i></span>':'<span class="terminal-job-action" data-action="dismiss" title="Dismiss"><i class="icon icon-close"></i></span>'
-return '<button type="button" class="terminal-job-row'+(job.session_id===termState.activeId?" current":"")+'" data-job="'+termEscapeHtml(job.job_key)+'" data-session="'+termEscapeHtml(job.session_id||"")+'"><span class="terminal-job-dot '+termEscapeHtml(job.state)+'"></span><span class="terminal-job-main"><span class="terminal-job-cmd" title="'+termEscapeHtml(job.command||job.label||"")+'">'+termJobCommandHtml(job)+'</span>'+(termCommandSummary(job.command).extra?'<span class="terminal-job-cmd-full">'+termEscapeHtml(job.command||"")+"</span>":"")+'<span class="terminal-job-meta"><i class="icon icon-'+icon+'" title="'+termEscapeHtml(TERM_JOB_SOURCE_LABEL[job.source]||job.source||"")+'"></i>'+termEscapeHtml(meta)+(job.kept?TERM_JOB_KEPT_TAG:"")+'</span></span><span class="terminal-job-exit '+exitClass+'">'+termEscapeHtml(exitLabel)+'</span>'+action+'</button>'
+return '<button type="button" class="terminal-job-row'+(job.session_id===termState.activeId?" current":"")+'" data-job="'+termEscapeHtml(job.job_key)+'" data-session="'+termEscapeHtml(job.session_id||"")+'"><span class="terminal-job-dot '+termEscapeHtml(job.state)+'"></span><span class="terminal-job-main"><span class="terminal-job-cmd" title="'+termEscapeHtml(job.command||job.label||"")+'">'+termJobCommandHtml(job)+'</span>'+(termCommandSummary(job.command).extra?'<span class="terminal-job-cmd-full">'+termEscapeHtml(job.command||"")+"</span>":"")+'<span class="terminal-job-meta"><i class="icon icon-'+icon+'" title="'+termEscapeHtml(TERM_JOB_SOURCE_LABEL[job.source]||job.source||"")+'"></i>'+termEscapeHtml(meta)+(job.kept?TERM_JOB_KEPT_TAG:"")+(typeof termProjectJobChipHtml==="function"?termProjectJobChipHtml(job):"")+'</span></span><span class="terminal-job-exit '+exitClass+'">'+termEscapeHtml(exitLabel)+'</span>'+action+'</button>'
 }
 function termRenderJobs(){
 const list=document.getElementById("terminalJobsList")
@@ -2709,6 +2731,7 @@ if(!list)return
 const rows=termFilteredJobs()
 const grouped=termGroupJobRows(rows).map((entry)=>entry.kind==="chain"?termChainGroupHtml(entry.chainId,entry.steps):termJobRowHtml(entry.job))
 list.innerHTML=grouped.length?grouped.join(""):'<div class="terminal-jobs-empty">No jobs to show.</div>'
+if(typeof termProjectJobsFilterSync==="function")termProjectJobsFilterSync()
 document.querySelectorAll(".terminal-jobs-filter").forEach((btn)=>btn.classList.toggle("active",btn.dataset.state===termState.jobsFilter))
 termUpdateJobsBadge()
 }
@@ -2959,7 +2982,8 @@ function termFanoutPickAll(template,rows,meta){return rows.reduce((step,row)=>st
 function termFanoutRecord(items,meta){
 const record=meta&&meta.record
 if(!record||record.id===undefined||record.id===null)return Promise.resolve([])
-return Promise.all(items.map((item)=>bridgeCall("commands.record_run",[record.id,record.src||"",item.command,{map:Object.assign({},item.map),target_id:item.targetId}]).catch(()=>null)))
+const projectUid=typeof termProjectRunUid==="function"?termProjectRunUid():""
+return Promise.all(items.map((item)=>bridgeCall("commands.record_run",[record.id,record.src||"",item.command,{map:Object.assign({},item.map),target_id:item.targetId}].concat(projectUid?["",projectUid]:[])).catch(()=>null)))
 }
 function termConfirmFanout(template,rows,limit,meta,lookalikes,warning){
 meta=meta||{}
@@ -2991,7 +3015,8 @@ function termShowFanoutModal(template,meta,targets,names,candidates){
 const lookalikes=LoyaElements.lookalikes(template,names)
 const warning=LoyaElements.lookalikeText(lookalikes)
 const rows={},selected={}
-targets.forEach((target)=>{rows[target.id]=termFanoutRow(target,(candidates||{})[target.id]);selected[target.id]=target.status==="live"})
+const preset=typeof termProjectFanoutTargets==="function"?termProjectFanoutTargets():null
+targets.forEach((target)=>{rows[target.id]=termFanoutRow(target,(candidates||{})[target.id]);selected[target.id]=preset?preset.includes(String(target.id)):target.status==="live"})
 const el=document.createElement("div")
 el.className="term-fanout-modal glass-panel"
 el.innerHTML='<div class="term-fanout-title">Run against targets</div><pre class="term-run-preview">'+termEscapeHtml(LoyaElements.plain(template))+'</pre><div class="term-fanout-controls"><label class="term-fanout-all"><input type="checkbox" id="termFanoutAll"><span>Select all</span></label><span class="term-fanout-spacer"></span><label class="term-fanout-limit">Run at once<input type="number" id="termFanoutLimit" min="1" max="16" value="4"></label></div><div class="term-fanout-list" id="termFanoutList">'+termFanoutRowsHtml(template,targets,selected,rows)+'</div><div class="term-fanout-note" id="termFanoutNote"></div><div class="term-fanout-actions"><button type="button" id="termFanoutCancel">Cancel</button><button type="button" class="term-fanout-run" id="termFanoutRun">Run</button></div>'
@@ -3042,7 +3067,8 @@ return el
 function termStartFanout(items,limit){
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
-return bridgeCall("terminal.batch_start",[shellId,items,limit,"batch"]).then((res)=>{
+const projectUid=typeof termProjectRunUid==="function"?termProjectRunUid():""
+return bridgeCall("terminal.batch_start",[shellId,items,limit,"batch"].concat(projectUid?[projectUid]:[])).then((res)=>{
 showStatusIsland("Running "+items.length+" jobs, "+((res&&res.concurrency)||limit)+" at a time")
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"
@@ -3054,7 +3080,8 @@ return res||{}
 function termRunChain(items,policy,description){
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
-return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook"]).then((res)=>{
+const projectUid=typeof termProjectRunUid==="function"?termProjectRunUid():""
+return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook"].concat(projectUid?["",null,projectUid]:[])).then((res)=>{
 showStatusIsland(description+" - "+items.length+" step"+(items.length===1?"":"s")+(policy==="stop"?", stopping on the first failure":", continuing past failures"))
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"
@@ -3079,7 +3106,8 @@ const start=()=>{
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
 const profile=meta&&meta.resolution&&meta.resolution.targetId?{target_id:meta.resolution.targetId,name:meta.resolution.targetName||""}:null
-return bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command,stored_command:termStoredCommand(item.command,resolution,item.value)})),"continue","command",title||"",profile]).then((res)=>{
+const projectUid=typeof termProjectRunUid==="function"?termProjectRunUid(meta):""
+return bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command,stored_command:termStoredCommand(item.command,resolution,item.value)})),"continue","command",title||"",profile].concat(projectUid?[projectUid]:[])).then((res)=>{
 showStatusIsland("Running "+items.length+" times, once per value, in the background")
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"
@@ -3344,7 +3372,13 @@ const record=(tab.jobHistory||[]).find((j)=>j.jobId===cont.jobId)
 if(record)record.command=whole
 termInvalidateRender(tab)
 const sent=termJobPayload(tab,whole,cont.jobId)
-bridgeCall("terminal.write",[termState.activeId,sent.slice(whole.length-val.length)+termSubmitNewline(tab.shellId)]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
+bridgeCall("terminal.write",[termState.activeId,sent.slice(whole.length-val.length)+termSubmitNewline(tab.shellId)+termPowerShellBlockEnd(tab,whole)]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
+if(tab.continuation)showStatusIsland("The shell waits for more lines - Ctrl+C cancels")
+return
+}
+if(termShellWaitsForMore(tab)){
+bridgeCall("terminal.write",[termState.activeId,val+termSubmitNewline(tab.shellId)]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
+showStatusIsland("The shell waits for more lines - Ctrl+C cancels")
 return
 }
 if(val.trim().toLowerCase()==="history"){
@@ -3360,8 +3394,9 @@ tab.pendingCapture={command:val,jobId,kind:listingCmd?listingCmd.kind:null,long:
 termRecordJobStart(tab,tab.activeJob,"terminal")
 termRecordJobOffset(tab,tab.activeJob)
 payload=termJobPayload(tab,val,jobId)
+if(tab.continuation)showStatusIsland("The shell waits for more lines - Ctrl+C cancels")
 }
-bridgeCall("terminal.write",[termState.activeId,(payload===null?val:payload)+termSubmitNewline(tab?tab.shellId:null)]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
+bridgeCall("terminal.write",[termState.activeId,(payload===null?val:payload)+termSubmitNewline(tab?tab.shellId:null)+(payload===null?"":termPowerShellBlockEnd(tab,val))]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
 }
 function termSendLine(){
 termSuggestHide()
@@ -3373,10 +3408,19 @@ termUpdateLiveEcho()
 termSubmitCommand(val)
 }
 const TERM_SHELL_CONTROL_KEYS={c:"\x03",d:"\x04",z:"\x1a"}
+function termCancelContinuation(tab){
+const job=tab&&tab.activeJob
+if(!job||!tab.continuation||tab.continuation.jobId!==job.jobId)return false
+if(termShellFamily(tab.shellId)!=="powershell"){tab.continuation=null;return false}
+bridgeCall("terminal.job_mark",[job.jobId,"killed"]).catch(()=>{})
+termSettleJob(tab,job,{})
+return true
+}
 function termSendControl(seq){
 if(!termState.activeId)return
 const tab=termFindTab(termState.activeId)
 if(seq==="\x03"&&tab&&tab.activeJob)tab.activeJob.interrupted=true
+if(seq==="\x03")termCancelContinuation(tab)
 bridgeCall("terminal.write",[termState.activeId,seq]).then(termWakePolling).catch((err)=>console.error("terminal control write failed",err))
 }
 function termOutputSelectionText(){
@@ -3982,7 +4026,7 @@ function termWorkspaceSnapshot(state){
 return {layout:termNormalizeLayout(state.layout),ratios:{v:termClampRatio(state.ratios&&state.ratios.v,0,0),h:termClampRatio(state.ratios&&state.ratios.h,0,0)},focus:state.focusPane||0,panes:(state.panes||[]).map((pane)=>{
 const tab=(state.tabs||[]).find((t)=>t.sessionId===pane.sessionId)
 if(!tab||tab.elevated)return null
-return {name:tab.label||"",auto:!!tab.autoName,shell_id:tab.shellId||"",profile_id:tab.profileId||"",cwd:tab.cwd||""}
+return Object.assign({name:tab.label||"",auto:!!tab.autoName,shell_id:tab.shellId||"",profile_id:tab.profileId||"",cwd:tab.cwd||""},typeof termProjectEntryFields==="function"?termProjectEntryFields(tab):{})
 })}
 }
 const TERM_CLOSE_PLANS={cols2:[["single",[1]],["single",[0]]],rows2:[["single",[1]],["single",[0]]],top1bottom2:[["cols2",[1,2]],["rows2",[0,2]],["rows2",[0,1]]],left2right1:[["cols2",[1,2]],["cols2",[0,2]],["rows2",[0,1]]],grid4:[["top1bottom2",[1,2,3]],["top1bottom2",[0,2,3]],["left2right1",[0,3,1]],["left2right1",[0,2,1]]]}
@@ -4439,6 +4483,7 @@ cwd.title=tab&&tab.cwd?tab.cwd:""
 pane.head.classList.toggle("busy",!!(tab&&tab.activeJob))
 pane.head.classList.toggle("dead",!!(tab&&tab.dead))
 pane.head.classList.toggle("elevated",!!(tab&&tab.elevated))
+if(typeof termProjectPaneChip==="function")termProjectPaneChip(pane.head,tab)
 })
 if(typeof termRefreshSide==="function")termRefreshSide()
 }
@@ -4512,7 +4557,7 @@ let chain=Promise.resolve()
 termState.panes.forEach((pane,i)=>{
 const d=descs[i]
 const shell=d?(d.profile_id&&(termState.profiles||[]).some((p)=>p.id===d.profile_id)?"profile:"+d.profile_id:(d.shell_id||undefined)):undefined
-chain=chain.then(()=>termNewTab(shell,{paneIndex:i,plain:true,name:d&&d.name&&!d.auto?d.name:"",cwd:d?d.cwd:""}).catch(()=>{}))
+chain=chain.then(()=>termNewTab(shell,Object.assign({paneIndex:i,plain:true,name:d&&d.name&&!d.auto?d.name:"",cwd:d?d.cwd:""},d&&typeof termProjectOpenOptions==="function"?termProjectOpenOptions(d):{})).catch(()=>{}))
 })
 return chain.then(()=>{if(termState.panes[focus])termFocusPane(focus)})
 }
@@ -4539,7 +4584,7 @@ return st
 }
 function termRememberClosed(tab){
 const scrollback=termState.rememberOutput?((tab.prior&&tab.prior.text?tab.prior.text+"\n":"")+tab.buffer).slice(-32768):""
-const entry={name:tab.label,auto:!!tab.autoName,shell_id:tab.shellId,profile_id:tab.profileId||"",cwd:tab.cwd||"",scrollback}
+const entry=Object.assign({name:tab.label,auto:!!tab.autoName,shell_id:tab.shellId,profile_id:tab.profileId||"",cwd:tab.cwd||"",scrollback},typeof termProjectEntryFields==="function"?termProjectEntryFields(tab):{})
 return bridgeCall("terminal.closed_remember",[tab.sessionId,entry]).then(termApplySessionsState).catch(()=>{
 // The store could not be written: keep this run's list in memory so reopening still works until restart.
 termState.closed=termPushClosed(termState.closed,Object.assign({id:"local-"+Math.random().toString(36).slice(2,9),closed_at:new Date().toISOString()},entry))
@@ -4571,7 +4616,7 @@ if(!termState.closed.some((x)=>x.id===entry.id))return null
 termState.closed=termState.closed.filter((x)=>x.id!==entry.id)
 if(termState.sessionsOpen)termRenderSessionsDrawer()
 const take=String(entry.id).indexOf("local-")===0?Promise.resolve(entry):bridgeCall("terminal.closed_pop",[entry.id]).then((st)=>{termApplySessionsState(st);return (st&&st.entry)||entry}).catch(()=>entry)
-return take.then((e)=>termNewTab(termShellChoiceFor(e),Object.assign({ask:false},side,{name:e.auto?"":e.name,cwd:e.cwd,prior:e.scrollback?{text:e.scrollback,note:"Reopened “"+e.name+"” as a new shell in the same folder - the output above is from the closed session"}:null}))).then((id)=>{
+return take.then((e)=>termNewTab(termShellChoiceFor(e),Object.assign({ask:false},side,typeof termProjectOpenOptions==="function"?termProjectOpenOptions(e):{},{name:e.auto?"":e.name,cwd:e.cwd,prior:e.scrollback?{text:e.scrollback,note:"Reopened “"+e.name+"” as a new shell in the same folder - the output above is from the closed session"}:null}))).then((id)=>{
 showStatusIsland("Reopened "+(termFindTab(id)||entry).label+" (new shell)")
 return id
 })
@@ -4579,7 +4624,7 @@ return id
 function termOpenSavedSession(entryId){
 const entry=termState.saved.find((x)=>x.id===entryId)
 if(!entry)return Promise.resolve(null)
-return termOpenForRun().then(()=>termNewTab(termShellChoiceFor(entry),{name:entry.name,cwd:entry.cwd,startup:entry.startup,prior:entry.scrollback?{text:entry.scrollback,note:"Saved output of “"+entry.name+"” ("+termWhen(entry.updated)+") - a new shell starts below"}:null})).then((id)=>{
+return termOpenForRun().then(()=>termNewTab(termShellChoiceFor(entry),Object.assign({name:entry.name,cwd:entry.cwd,startup:entry.startup,prior:entry.scrollback?{text:entry.scrollback,note:"Saved output of “"+entry.name+"” ("+termWhen(entry.updated)+") - a new shell starts below"}:null},typeof termProjectOpenOptions==="function"?termProjectOpenOptions(entry):{}))).then((id)=>{
 showStatusIsland("Opened "+entry.name+" (new shell)")
 return id
 }).catch((err)=>{termNewTabFailed(err);return null})
@@ -4654,7 +4699,7 @@ if(done)return
 done=true
 const value=input.value.trim()
 if(!save||!value||value===entry.name){termRenderSessionsDrawer();return}
-bridgeCall("terminal.saved_save",[{id:entry.id,name:value,shell_id:entry.shell_id,profile_id:entry.profile_id,cwd:entry.cwd,startup:entry.startup}]).then(termApplySessionsState).catch((err)=>{showToast(err&&err.message?err.message:"Rename failed","error");termRenderSessionsDrawer()})
+bridgeCall("terminal.saved_save",[Object.assign({id:entry.id,name:value,shell_id:entry.shell_id,profile_id:entry.profile_id,cwd:entry.cwd,startup:entry.startup},typeof termProjectEntryFields==="function"?termProjectEntryFields(entry):{})]).then(termApplySessionsState).catch((err)=>{showToast(err&&err.message?err.message:"Rename failed","error");termRenderSessionsDrawer()})
 }
 input.addEventListener("keydown",(e)=>{e.stopPropagation();if(e.key==="Enter"){e.preventDefault();commit(true)}else if(e.key==="Escape"){e.preventDefault();commit(false)}})
 input.addEventListener("blur",()=>commit(true))
@@ -4685,6 +4730,7 @@ const isProfile=pick.indexOf("profile:")===0
 const profile=isProfile?(termState.profiles||[]).find((p)=>"profile:"+p.id===pick):null
 const payload={name,shell_id:profile?profile.shell_id:pick,profile_id:profile?profile.id:"",cwd:el.querySelector("#termSessCwd").value.trim(),startup:el.querySelector("#termSessStartup").value}
 const keep=el.querySelector("#termSessKeep")
+if(typeof termProjectEntryFields==="function")Object.assign(payload,termProjectEntryFields(editing?entry:tab))
 if(editing){payload.id=entry.id;if(!(keep&&keep.checked))payload.scrollback=""}
 else if(keep&&keep.checked&&tab)payload.scrollback=tab.buffer.slice(-65536)
 bridgeCall("terminal.saved_save",[payload]).then((st)=>{

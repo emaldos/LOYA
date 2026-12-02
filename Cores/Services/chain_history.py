@@ -34,6 +34,7 @@ CHAIN_CONFLICT_MODES=("rename","skip","replace")
 RUN_CONFLICT_MODES=("skip","replace","rename")
 IMPORTED_MODE="import"
 _RUN_ID_RX=re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
+_PROJECT_UID_RX=re.compile(r"^pj_[0-9a-f]{16}$")
 _LOG_LEVELS=("info","warn","error")
 _LOCKED_MESSAGE=common_db.LOCKED_MESSAGE
 def _now():return datetime.now(timezone.utc).isoformat()
@@ -77,6 +78,8 @@ def _filters(raw):
     out={"playbook_id":_int(f.get("playbook_id")),"chain":_text(f.get("chain"),200).strip(),"state":_text(f.get("state"),40).strip().lower(),
          "source":_text(f.get("source"),40).strip().lower(),"mode":_text(f.get("mode"),20).strip().lower(),"query":_text(f.get("query"),200).strip(),
          "date_from":_text(f.get("date_from"),40).strip(),"date_to":_text(f.get("date_to"),40).strip()}
+    project=_text(f.get("project_uid"),40).strip()
+    out["project_uid"]=project if _PROJECT_UID_RX.match(project) else ("-" if project else "")
     out["offset"]=max(0,_int(f.get("offset"),0) or 0)
     out["limit"]=max(1,min(PAGE_MAX,_int(f.get("limit"),50) or 50))
     return out
@@ -90,6 +93,7 @@ def _where(f):
     if f["mode"]:clauses.append("mode=?");params.append(f["mode"])
     if f["date_from"]:clauses.append("started_at>=?");params.append(f["date_from"])
     if f["date_to"]:clauses.append("started_at<=?");params.append(f["date_to"])
+    if f.get("project_uid"):clauses.append("data LIKE ? ESCAPE '\\'");params.append('%"project\\_uid":"'+f["project_uid"].replace("_","\\_")+'"%')
     for word in f["query"].lower().split()[:8]:
         like="%"+word.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
         clauses.append("(LOWER(chain_name) LIKE ? ESCAPE '\\' OR LOWER(target) LIKE ? ESCAPE '\\' OR LOWER(run_id) LIKE ? ESCAPE '\\' OR LOWER(source) LIKE ? ESCAPE '\\' OR LOWER(state) LIKE ? ESCAPE '\\')")
@@ -104,6 +108,7 @@ def _live_matches(row,f):
     started=str(row.get("started_at") or "")
     if f["date_from"] and started<f["date_from"]:return False
     if f["date_to"] and started>f["date_to"]:return False
+    if f.get("project_uid") and str(row.get("project_uid") or "")!=f["project_uid"]:return False
     hay=" ".join(str(row.get(k) or "") for k in ("name","target","run_id","source","state")).lower()
     return all(w in hay for w in f["query"].lower().split()[:8])
 def _chain_names():
@@ -152,7 +157,7 @@ def _row(run_id,playbook_id,chain_name,mode,state,source,target,started,ended,da
             "current_name":names.get(pid,""),"mode":(str(status.get("mode") or "run") if imported else (mode or "run")),"imported":imported,
             "state":state or "","reason":_text(status.get("reason"),300),"source":source or "","target":target or "","target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"values":mask_map(status.get("values")),"started_at":started or "",
             "ended_at":ended or "","duration_ms":duration_ms(started,ended) if ended else None,"nodes":node_counts(status),"live":live,
-            "truncated":bool(status.get("truncated")),"linear":status.get("kind")=="linear"}
+            "truncated":bool(status.get("truncated")),"linear":status.get("kind")=="linear","project_uid":_text(status.get("project_uid"),40)}
 def list_runs(filters=None):
     """One page of the run history, newest first. -> {"items","total","offset","limit","live"}. Runs still going (in memory)
     come first on the first page when they match the filters."""

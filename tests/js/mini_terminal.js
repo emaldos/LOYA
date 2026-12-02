@@ -7,6 +7,7 @@ const TERMINAL=read("UI","js","components","terminal.js")
 const MINI_TERMINAL=read("UI","js","windows","mini-terminal.js")
 const MINI=read("UI","js","windows","mini.js")
 const HAND_OVER=read("UI","js","components","terminal-mini.js")
+const PROJECT=read("UI","js","components","terminal-project.js")
 const MINI_HTML=read("UI","windows","mini.html")
 const MAIN_HTML=read("UI","windows","main.html")
 const MINI_CSS=read("UI","css","windows","mini-terminal.css")
@@ -20,7 +21,7 @@ return {id,listeners,children:[],dataset:{},value:"",textContent:"",innerHTML:""
 classList:{add:(name)=>classes.add(name),remove:(name)=>classes.delete(name),contains:(name)=>classes.has(name),toggle:(name,on)=>{const wanted=on===undefined?!classes.has(name):!!on;if(wanted)classes.add(name);else classes.delete(name);return wanted}},
 addEventListener(name,handler){(listeners[name]=listeners[name]||[]).push(handler)},appendChild(child){this.children.push(child);return child},setAttribute(){},querySelector:()=>element("child"),querySelectorAll:()=>[],contains:()=>true,focus(){this.focused=true},setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=b},getBoundingClientRect:()=>({left:0,top:0,bottom:0,width:0,height:0})}
 }
-function loadMini(answers){
+function loadMini(answers,extra){
 const els={}
 const get=(id)=>els[id]=els[id]||element(id)
 get("miniTermNotice").classList.add("hidden")
@@ -55,7 +56,7 @@ return true
 }
 context.LoyaElements=require("../../UI/js/components/elements.js")
 vm.createContext(context)
-vm.runInContext(TERMINAL+"\n"+MINI_TERMINAL+"\n"+MINI+"\n;this.T=termState;this.M=miniState;this.W=miniTerm",context,{filename:"mini-page.js"})
+vm.runInContext(TERMINAL+"\n"+(extra||"")+"\n"+MINI_TERMINAL+"\n"+MINI+"\n;this.T=termState;this.M=miniState;this.W=miniTerm",context,{filename:"mini-page.js"})
 context.miniQuickCleanHtml=()=>""
 context.miniTermWire()
 const named=(name)=>calls.filter((call)=>call.name===name)
@@ -137,6 +138,19 @@ const marked=loadMini()
 marked.context.miniRunCommand({id:1,src:"Commands",command:"whoami",raw:{noise_level:"destructive"}},"run")
 await flush()
 check("confirm: a command marked destructive is asked about",marked.confirms.length===1)
+check("html: the mini page loads the project binding after the terminal and its stylesheet",MINI_HTML.indexOf("components/terminal.js")<MINI_HTML.indexOf("components/terminal-project.js")&&MINI_HTML.indexOf("components/terminal-project.js")<MINI_HTML.indexOf("mini-terminal.js")&&MINI_HTML.indexOf("../css/terminal-project.css")>0&&/id="miniTermProject"/.test(MINI_HTML))
+const unboundMini=loadMini({},PROJECT)
+unboundMini.context.miniSwitchTab("terminal")
+await flush()
+check("project: an unbound shared session stays unbound in the mini window",!unboundMini.context.T.tabs[0].project&&unboundMini.get("miniTermSession").children[0].textContent==="PS1"&&unboundMini.get("miniTermProject").className.indexOf("hidden")>=0)
+const boundMini=loadMini({"miniTerminal.sessions":[{session_id:"s1",shell_id:"powershell",label:"PS1",backend:"pipe",raw:false,cols:80,project_uid:"pj_0123456789abcdef",project_name:"Acme <ext>",project_color:"green",project_target_id:"t1",project_target_name:"web01"}]},PROJECT)
+boundMini.context.miniSwitchTab("terminal")
+await flush()
+const boundTab=boundMini.context.T.tabs[0]
+check("project: a bound shared session keeps its binding in the mini window",!!boundTab.project&&boundTab.project.uid==="pj_0123456789abcdef"&&boundTab.project.targetId==="t1")
+check("project: the session list names the project",boundMini.get("miniTermSession").children[0].textContent==="PS1 [Acme <ext>]")
+check("project: the chip shows the project and target as text",boundMini.get("miniTermProject").textContent==="Acme <ext> / web01"&&boundMini.get("miniTermProject").className==="pj-pane-chip mini-term-project pj-color-green")
+check("project: the mini value picker sees the binding of the shown session",!!boundMini.context.termActiveBinding()&&boundMini.context.termActiveBinding().uid==="pj_0123456789abcdef")
 const output=loadMini()
 output.context.miniSwitchTab("terminal")
 await flush()

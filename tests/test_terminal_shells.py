@@ -55,7 +55,7 @@ class LinuxShellTests(ShellCase):
         with self.assertRaises(ValueError):self.run_with(self.linux({"bash"}),lambda:terminal._task_command("rm -rf /",{}))
     def test_shell_commands_use_the_found_binaries(self):
         def check():
-            self.assertEqual(["/usr/bin/pwsh","-NoLogo","-NoExit","-Command","Remove-Module PSReadLine -ErrorAction SilentlyContinue"],terminal._shell_command("pwsh"))
+            self.assertEqual(["/usr/bin/pwsh","-NoLogo","-NoExit","-Command","Remove-Module PSReadLine -ErrorAction SilentlyContinue;"+terminal.PWSH_JOB_FUNCTION],terminal._shell_command("pwsh"))
             self.assertEqual(["/usr/bin/bash","-i"],terminal._shell_command("bash"))
             self.assertEqual(["/bin/zsh","-i"],terminal._shell_command("shell"))
             self.assertEqual(["/usr/bin/pwsh","-NoLogo","-NoProfile","-Command","ls"],terminal._one_shot_command("pwsh","ls"))
