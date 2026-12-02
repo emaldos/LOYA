@@ -104,14 +104,15 @@ def mask_new_values(items,config=None):
         hidden=secret_element(_element_config.element_from(config,name),name)
         out.append({"element":name,"value":_app_tools.MASK if hidden else str(item.get("value"))})
     return out
-def run_context(texts,values=None,target_id=""):
+def run_context(texts,values=None,target_id="",project_uid=""):
     selections=mcp_selections(values)
     target=_norm(target_id)
-    found=_resolve.run_candidates([str(text or "") for text in texts],target)
+    project=_norm(project_uid)
+    found=_resolve.run_candidates([str(text or "") for text in texts],target,None,project)
     chosen={bare_name(name).lower() for name in selections or {}}
     waiting=[state for state in found["elements"] if state["state"]=="choose" and state["lower"] not in chosen]
     if waiting:raise ValueError(hide_secrets(" ".join(choose_message(state) for state in waiting[:5]),target))
-    ctx=_resolve.RunContext(target_id=target or None,selections=selections,strict=True)
+    ctx=_resolve.RunContext(target_id=target or None,selections=selections,strict=True,project_uid=project)
     errors=[text for text in ctx.errors if not text.startswith("Choose a value for {")]
     if errors:raise ValueError(hide_secrets("Check values: "+" ".join(errors[:5]),target))
     if ctx.each:raise ValueError(EACH_MESSAGE)

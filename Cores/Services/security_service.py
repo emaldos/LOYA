@@ -514,6 +514,10 @@ def lock_now(reason="manual"):
         from Cores.Services import notes_service as _notes_svc
         _notes_svc.purge_open_attachment_copies()  # decrypted copies made for "Open attachment"
     except Exception:pass
+    try:
+        from Cores.Services.profiles import shards as _shards
+        _shards.clear_cache()
+    except Exception:pass
     log_audit_event("lock",reason,True)
     return True
 def _stop_ai_futures():

@@ -66,6 +66,15 @@ CLASSIFICATION = {
     "db:ProjectLinks": {"class": CONTENT, "kind": "projects"},
     "db:ProjectTasks": {"class": CONTENT, "kind": "projects"},
     "db:ProjectEvents": {"class": CONTENT, "kind": "projects"},
+    "db:ProjectTaskTemplates": {"class": CONTENT, "kind": "projects", "note": "user task templates"},
+    "db:ProjectTime": {"class": CONTENT, "kind": "projects"},
+    "db:ProjectElementValues": {"class": CONTENT, "kind": "projects", "note": "secret values go out like secret profile values, inside the protected export"},
+    "db:ScopeRules": {"class": CONTENT, "kind": "projects"},
+    "db:ScopeWindows": {"class": CONTENT, "kind": "projects"},
+    "db:ScopeSettings": {"class": CONTENT, "kind": "projects"},
+    "db:ScopeOverrides": {"class": CONTENT, "kind": "projects", "note": "scope override log"},
+    "db:Tags": {"class": CONTENT, "kind": "tags", "note": "tag labels, colours and descriptions; tag_colors.json stays readable for old exports"},
+    "db:TagLinks": {"class": CONTENT, "kind": "tags"},
     # ---- content JSON stores
     "doc:profiles.json": {"class": CONTENT, "kind": "target_profiles"},
     "doc:Targets.json": {"class": CONTENT, "kind": "targets"},
@@ -73,6 +82,7 @@ CLASSIFICATION = {
     "doc:target_values.json": {"class": CONTENT, "kind": "target_values"},
     "doc:Profiles/*/Targets.json": {"class": CONTENT, "kind": "targets"},
     "doc:Profiles/*/target_values.json": {"class": CONTENT, "kind": "target_values"},
+    "doc:graph_layouts.json": {"class": CONTENT, "kind": "projects", "note": "pinned graph node positions per project"},
     "doc:profile_config.json": {"class": CONTENT, "kind": "targets"},
     "doc:notes_meta.json": {"class": CONTENT, "kind": "notes_meta"},
     "doc:notes_templates.json": {"class": CONTENT, "kind": "note_templates"},
@@ -96,6 +106,14 @@ CLASSIFICATION = {
     "db:AlertMarks": {"class": MACHINE, "note": "which reminders already fired on this install"},
     "db:AuditEventChain": {"class": MACHINE, "note": "hash chain of the security audit log"},
     "db:ProfileDrafts": {"class": MACHINE, "note": "unsaved profile editor drafts"},
+    "db:LootChecks": {"class": MACHINE, "note": "credential checks stay on this install like Loot"},
+    "db:ProfileStoreBackups": {"class": MACHINE, "note": "copy of a workspace from before it was split into one document per profile"},
+    "db:RunSchedules": {"class": MACHINE, "note": "schedules run on this install only"},
+    "db:RunScheduleLog": {"class": MACHINE, "note": "schedules run on this install only"},
+    "db:SyncSpaces": {"class": MACHINE, "note": "team sync spaces stay on this install"},
+    "db:SyncPeers": {"class": MACHINE, "note": "team sync devices stay on this install"},
+    "db:SyncRecords": {"class": MACHINE, "note": "team sync state stays on this install"},
+    "db:SyncConflicts": {"class": MACHINE, "note": "team sync conflicts may hold secrets and stay on this install"},
     "file:Note_LOYA_V1.key": {"class": MACHINE, "note": "PIN-wrapped data key"},
     "file:settings.json": {"class": MACHINE, "note": "whole file: PIN data, API key hints, paths, shells, window geometry"},
     "file:security_audit.jsonl": {"class": MACHINE},
@@ -117,6 +135,7 @@ CLASSIFICATION = {
     "db:CveRecords": {"class": REBUILDABLE}, "db:CveKev": {"class": REBUILDABLE}, "db:CveMeta": {"class": REBUILDABLE},
     "db:AppDocs": {"class": REBUILDABLE, "note": "its content docs go out as docs/ JSON"},
     "db:SchemaMigrations": {"class": REBUILDABLE}, "db:sqlite_sequence": {"class": REBUILDABLE},
+    "doc:Profiles/*/targets/*.json": {"class": REBUILDABLE, "note": "profile shards, assembled into Targets.json in exports"},
     "dir:search_index": {"class": REBUILDABLE}, "dir:cve_index": {"class": REBUILDABLE}, "dir:.migrate": {"class": REBUILDABLE},
 }
 
@@ -161,12 +180,20 @@ def _min_len():
         return 8
 
 
+def _segment(part, piece):
+    if part in ("", ".", ".."):
+        return False
+    if "*" not in piece:
+        return part == piece
+    head, tail = piece.split("*", 1)
+    return len(part) > len(head) + len(tail) and part.startswith(head) and part.endswith(tail)
+
+
 def _match(rel, pat):
     if "*" not in pat:
         return rel == pat
-    head, tail = pat.split("*", 1)
-    mid = rel[len(head):len(rel) - len(tail)] if len(rel) >= len(head) + len(tail) else ""
-    return rel.startswith(head) and rel.endswith(tail) and bool(mid) and "/" not in mid and mid not in (".", "..")
+    parts, pieces = rel.split("/"), pat.split("/")
+    return len(parts) == len(pieces) and all(_segment(part, piece) for part, piece in zip(parts, pieces))
 
 
 def classify(rel):
@@ -422,10 +449,10 @@ def build_zip(zip_path, include_settings=False, include_run_history=True, includ
         counts = {k: 0 for k in ("notes", "note_versions", "attachments", "commands", "command_notes", "command_versions",
                                  "quick_space", "quick_run", "target_profiles", "targets", "target_values", "reports",
                                  "report_templates", "findings_library", "evidence", "chains", "chain_runs", "chain_files",
-                                 "tag_colors", "notes_meta", "note_templates", "saved_searches", "settings", "ai_chats", "projects")}
+                                 "tag_colors", "notes_meta", "note_templates", "saved_searches", "settings", "ai_chats", "projects", "tags")}
         for t, k in (("Notes", "notes"), ("NotesHistory", "note_versions"), ("Commands", "commands"), ("CommandsNotes", "command_notes"),
                      ("Reports", "reports"), ("ReportTemplates", "report_templates"), ("FindingLibrary", "findings_library"),
-                     ("ReportEvidence", "evidence"), ("Playbooks", "chains"), ("ChainRuns", "chain_runs"), ("Projects", "projects")):
+                     ("ReportEvidence", "evidence"), ("Playbooks", "chains"), ("ChainRuns", "chain_runs"), ("Projects", "projects"), ("Tags", "tags")):
             counts[k] += tc.get(t, 0)
         counts["command_versions"] = tc.get("CommandsHistory", 0) + tc.get("CommandsNotesHistory", 0)
         entries = []

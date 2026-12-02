@@ -1941,7 +1941,7 @@ def _run_chain(chain_id,shell_id,items,policy,record=None):
             cancelled=cancelled or chain_id in _cancelled_chains
             _cancelled_chains.discard(chain_id)
         if record is not None:_record_chain_run(chain_id,record,cancelled)
-_HISTORY_SOURCES={"playbook":"manual","ai":"ai"}
+_HISTORY_SOURCES={"playbook":"manual","ai":"ai","schedule":"schedule"}
 _HISTORY_OUTPUT_TAIL=4000
 def _chain_group(value):
     if isinstance(value,bool) or not isinstance(value,(int,str)):return None

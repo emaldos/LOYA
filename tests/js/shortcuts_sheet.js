@@ -25,7 +25,7 @@ check("filter drops empty sections",m.shortcutSheetFilter(sheet,"dashboard").len
 check("no match gives nothing",m.shortcutSheetFilter(sheet,"zzz").length===0)
 check("blank query keeps everything",m.shortcutSheetFilter(sheet,"   ")===sheet)
 const pal=fs.readFileSync(path.join(__dirname,"..","..","UI","js","components","palette.js"),"utf8")
-check("palette empty state does not point at actions that are not shown",pal.indexOf("pick an action above")<0&&pal.indexOf("Type to search notes, commands, targets and actions")>=0)
+check("palette empty state does not point at actions that are not shown",pal.indexOf("pick an action above")<0&&pal.indexOf("Type to search notes, commands, profiles, projects, reports, chains, tools and actions")>=0)
 const term=fs.readFileSync(path.join(__dirname,"..","..","UI","js","components","terminal.js"),"utf8")
 check("terminal maximize key is bound and listed",term.indexOf('e.ctrlKey&&e.shiftKey&&!e.altKey&&e.key==="Enter"')>=0&&/\{keys:"Ctrl\+Shift\+Enter",desc:"Maximize or restore the terminal panel"\}/.test(src))
 console.log(passed+" passed, "+failed+" failed")

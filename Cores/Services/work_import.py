@@ -54,7 +54,11 @@ _CONTENT_TABLES = ("Notes", "NotesHistory", "CommandsNotes", "Commands", "Comman
                    "PlaybookSteps", "ChainGraphs", "ChainRuns", "ChainRunLogs", "Reports", "ReportSections", "ReportFindings",
                    "ReportVersions", "ReportEvidence", "ReportEvidenceEvents", "ReportAssets", "ReportTargets",
                    "ReportFindingTargets", "ReportTemplates", "FindingLibrary", "NoteOrder", "NoteGroupOrder", "Projects", "ProjectLinks",
-                   "ProjectTasks", "ProjectEvents")
+                   "ProjectTasks", "ProjectEvents", "ProjectTaskTemplates", "ProjectTime", "ProjectElementValues", "ScopeRules",
+                   "ScopeWindows", "ScopeSettings", "ScopeOverrides", "Tags", "TagLinks")
+_PROJECT_ID_TABLES = ("ProjectTasks", "ProjectEvents", "ProjectTime", "ProjectElementValues")
+_SCOPE_OWNER_TABLES = ("ScopeRules", "ScopeWindows", "ScopeSettings")
+_TAG_LINK_KINDS = ("project", "report", "chain")
 _CONTENT_DOCS = ("profiles.json", "Targets.json", "Targes.json", "target_values.json", "notes_meta.json", "notes_templates.json",
                  "QuicSpace.json", "tag_colors.json", "saved_searches.json")
 _PROFILE_DOC_RX = re.compile(r"^Profiles/([A-Za-z0-9_-]{1,64})/(Targets\.json|target_values\.json)$")
@@ -367,6 +371,21 @@ def _load_work(src, ex):
         _check_content_schema(src.db)
 
 
+def _read_text(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _assemble_manifests(src, read_text):
+    from Cores.Services.profiles import shards as _shards
+    for name, obj in list(src.docs.items()):
+        if _shards.is_manifest(obj):
+            src.docs[name] = _shards.assemble_offline(name, obj, read_text) or []
+
+
 def _load_legacy(src, ex):
     """An old full-Data zip: only the allowlisted content is read; everything else is listed as ignored."""
     src.format = "legacy"
@@ -398,6 +417,7 @@ def _load_legacy(src, ex):
             src.chain_files.append((m.group(1), p))
             continue
         src.ignored.append(rel)   # settings.json, the key file, connections, deps_state, pid, audit log, search index ...
+    _assemble_manifests(src, lambda name: _read_text(os.path.join(root, *name.split("/"))))
     if src.db:
         kind = _drv.file_kind(src.db)
         if kind == "encrypted":
@@ -421,13 +441,15 @@ def _load_legacy(src, ex):
             con = _drv.connect(src.db, key=src.db_key)
             try:
                 if "AppDocs" in _tables(con):
-                    for name, data in con.execute("SELECT name,data FROM AppDocs").fetchall():
+                    app_docs = con.execute("SELECT name,data FROM AppDocs").fetchall()
+                    for name, data in app_docs:
                         n = "Targets.json" if name == "Targes.json" else _s(name)
                         if doc_allowed(n) and n not in src.docs:
                             try:
                                 src.docs[n] = json.loads(data)
                             except ValueError:
                                 pass
+                    _assemble_manifests(src, dict(app_docs).get)
             finally:
                 con.close()
 
@@ -926,8 +948,10 @@ def _import_projects(src, res, clash, note_map):
             return
         projects = _rows(con, "Projects", have)
         links = _rows(con, "ProjectLinks", have)
-        tasks = _rows(con, "ProjectTasks", have)
-        events = _rows(con, "ProjectEvents", have)
+        child_rows = {table: _rows(con, table, have) for table in _PROJECT_ID_TABLES}
+        scope_rows = {table: [row for row in _rows(con, table, have) if _s(row.get("owner_kind")) == "project"] for table in _SCOPE_OWNER_TABLES}
+        overrides = _rows(con, "ScopeOverrides", have)
+        task_templates = _rows(con, "ProjectTaskTemplates", have)
         source_names = {int(r[0]): _s(r[1]) for r in con.execute("SELECT id,name FROM Playbooks").fetchall()} if "Playbooks" in have else {}
     finally:
         con.close()
@@ -935,7 +959,12 @@ def _import_projects(src, res, clash, note_map):
     with _common_db.connection(timeout=10) as lc:
         _common_db.ensure_schema(lc)
         cur = lc.cursor()
-        live = {t: set(_cols(lc, t)) for t in ("Projects", "ProjectLinks", "ProjectTasks", "ProjectEvents")}
+        live = {t: set(_cols(lc, t)) for t in ("Projects", "ProjectLinks", "ScopeOverrides", "ProjectTaskTemplates") + _PROJECT_ID_TABLES + _SCOPE_OWNER_TABLES}
+        imported_uids = src.project_uids = getattr(src, "project_uids", None) or {}
+        for template in task_templates:
+            if not _s(template.get("uid")) or _uid_taken(lc, "ProjectTaskTemplates", template.get("uid")):
+                continue
+            _insert(cur, "ProjectTaskTemplates", template, live["ProjectTaskTemplates"])
         live_chains = {}
         for pid, name in lc.execute("SELECT id,name FROM Playbooks ORDER BY id").fetchall():
             live_chains.setdefault(_kci(name), str(pid))
@@ -976,12 +1005,61 @@ def _import_projects(src, res, clash, note_map):
                 cur.execute(f'INSERT OR IGNORE INTO ProjectLinks({",".join(keys)}) VALUES({",".join("?" * len(keys))})', tuple(link[k] for k in keys))
             if not lc.execute("SELECT 1 FROM ProjectLinks WHERE project_id=? AND kind='report' AND ref=?", (new, row["default_report_uid"])).fetchone():
                 cur.execute("UPDATE Projects SET default_report_uid='' WHERE id=?", (new,))
-            for table, items in (("ProjectTasks", tasks), ("ProjectEvents", events)):
-                for item in items:
+            uid = _s(row.get("uid"))
+            imported_uids[uid] = uid
+            for table in _PROJECT_ID_TABLES:
+                for item in child_rows[table]:
                     if int(item.get("project_id") or -1) != old:
                         continue
                     item["project_id"] = new
                     _insert(cur, table, item, live[table])
+            for table in _SCOPE_OWNER_TABLES:
+                for item in scope_rows[table]:
+                    if _s(item.get("owner_ref")) == uid:
+                        _insert(cur, table, item, live[table])
+            for item in overrides:
+                if _s(item.get("project_uid")) == uid:
+                    _insert(cur, "ScopeOverrides", item, live["ScopeOverrides"])
+
+
+def _import_tags(src, res):
+    if not src.db:
+        return
+    con = _drv.connect(src.db, key=src.db_key)
+    try:
+        have = _tables(con)
+        if "Tags" not in have:
+            return
+        tags = {int(row["id"]): row for row in _rows(con, "Tags", have)}
+        links = _rows(con, "TagLinks", have)
+        source_names = {int(r[0]): _s(r[1]) for r in con.execute("SELECT id,name FROM Playbooks").fetchall()} if "Playbooks" in have else {}
+    finally:
+        con.close()
+    with _common_db.connection(timeout=10) as lc:
+        live_chains = {}
+        for pid, name in lc.execute("SELECT id,name FROM Playbooks ORDER BY id").fetchall():
+            live_chains.setdefault(_kci(name), str(pid))
+    mappings = {"project": getattr(src, "project_uids", None) or {}, "report": getattr(src, "report_uid_map", None) or {}}
+    from Cores.Services import tags_service as _tags
+    vocabulary = [{"tag": _s(row.get("label")), "color": _s(row.get("color")), "description": _s(row.get("description"))} for row in tags.values()]
+    for kind in _TAG_LINK_KINDS:
+        found, mapping = {}, {}
+        for link in links:
+            tag = tags.get(int(link.get("tag_id") or -1))
+            if not tag or _s(link.get("kind")) != kind:
+                continue
+            ref = _s(link.get("ref"))
+            new_ref = _project_chain_ref(src, live_chains, source_names, ref) if kind == "chain" else mappings[kind].get(ref, "")
+            if not new_ref:
+                continue
+            mapping[ref] = new_ref
+            found.setdefault(ref, []).append(_s(tag.get("label")))
+        try:
+            out = _tags.import_links(kind, mapping, {"tags": vocabulary, "links": found})
+        except Exception:
+            continue
+        if out.get("linked"):
+            res.add("tags", int(out["linked"]))
 def _import_attachments(src, res, note_map):
     if not note_map:
         return
@@ -1089,6 +1167,11 @@ def _import_docs(src, res, clash, note_map):
         res.add("notes_meta")
     tc = src.docs.get("tag_colors.json")
     if isinstance(tc, dict):
+        try:
+            from Cores.Services import tags_service as _tags
+            _tags.import_legacy_colors(tc)
+        except Exception:
+            pass
         live = _live_read("tag_colors.json", {})
         live = live if isinstance(live, dict) else {}
         for k, v in tc.items():
@@ -1298,6 +1381,7 @@ def apply(path, mode="merge", clash="rename", password=None, apply_settings=Fals
         _import_attachments(src, res, note_map)
         _import_targets(src, res, clash)
         _import_projects(src, res, clash, note_map)
+        _import_tags(src, res)
         _import_docs(src, res, clash, note_map)
         _import_files(src, res, clash)
         if apply_settings:

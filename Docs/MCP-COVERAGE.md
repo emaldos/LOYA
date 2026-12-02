@@ -15,6 +15,7 @@ Where the tools live:
 - The archive tools are in `Cores/Bridge/mcp_archive_tools.py`. `tests/test_archive.py` checks them.
 - The profile tools (3.0.0: profiles, their fields, records and ports, element settings) are in `Cores/Bridge/mcp_profile_tools.py`, on top of `Cores/Services/profiles/`. The same module holds the `values=` rules that `quickrun_run`, `chains_run`, `chain_run` and `chain_dry_run` use. `tests/test_mcp_profile_tools.py` checks them.
 - The project tools (3.0.0: projects, their links, tasks and timeline) are in `Cores/Bridge/mcp_project_tools.py`, on top of `Cores/Services/projects/`. `tests/test_mcp_project_tools.py` checks them.
+- The scope, tag, Loot reuse, host graph and schedule tools are in `Cores/Bridge/mcp_scope_tools.py`, `mcp_tag_tools.py`, `mcp_loot_reuse_tools.py`, `mcp_graph_tools.py` and `mcp_schedule_tools.py`. Each registers its own AI Roles permissions when it is imported.
 - The chain Run History and chain/run bundle tools are in `Cores/Bridge/mcp_chain_history_tools.py`. `tests/test_mcp_chain_history.py` checks their gating.
 - The chain diagram building tools (node catalog, validate, node-by-node edits, node output) are in `Cores/Bridge/mcp_flow_tools.py`. `tests/test_flow_nodes.py` checks their gating, redaction and size caps.
 
@@ -36,8 +37,14 @@ Coverage, before and after S31:
 - Categories (2.0.1, P16 phase 2): 3 tools, `notes_groups_reorder`, `notes_reorder` (Notes > Edit, also Notes > Read) and `notes_group_delete` (Notes > Delete, Deny by default). Total: **149**. A category that is not empty is deleted only after the operator approved that call, also with Allow or a session grant. No permission was added.
 - Element marks (2.0.1): 3 tools, `command_elements` and `command_elements_mark` (Commands > Read) and `command_elements_save` (Commands > Edit). Total: **152**. A command block in a note also needs Notes > Read to look at and Notes > Edit to change. Whether an element exists and whether the live target has a value are shown only when Parameter > Read and Targets > Read are Allow. No permission was added.
 - Profiles (3.0.0): 15 tools, `profile_catalog`, `profile_get`, `profile_run_candidates` (Targets > Read), `profile_create` (Targets > Add), `profile_values_add`, `profile_record_upsert`, `profile_ports_set`, `profile_set_default`, `profile_ingest` (Targets > Edit), `profile_values_remove`, `profile_record_remove`, `profile_ports_remove` (Targets > Delete, Deny by default), `element_config_get` (Parameter > Read), `element_config_set` and `element_config_reset` (Parameter > Edit). Total: **167** (152 + 15). No permission was added. `quickrun_list`, `quickrun_run`, `chains_run`, `chain_run` and `chain_dry_run` gain `target_id` and `values=`; `targets_add` and `targets_update` write through the profile model (source ai); `targets_import_scan` gains `destination` and `target_id`; `targets_live_get` adds `target_id`, `kind` and `choices`; `targets_secret_values` also returns the direct values of secret elements. Profile export and import to files stay operator only.
-- Projects (3.0.0): 18 tools under the new AI Roles entity Projects. Projects > Read (Allow): `projects_list`, `projects_get`, `project_overview`, `project_timeline`, `project_runs`, `projects_of_item`, `projects_archived_list`. Projects > Add (Allow): `projects_create`. Projects > Edit (Allow): `projects_update`, `project_link`, `project_unlink`, `project_task_add`, `project_task_update`, `project_event_add`, `projects_archive`, `projects_unarchive`. Projects > Delete (Deny): `projects_delete`, `project_task_delete`. Total: **185** (167 + 18). Linked items come back as `{kind, ref, label, state}` only: reading the item itself still needs its own area's permission. Run commands in `project_runs`, `project_overview` and `project_timeline` show only when Terminal > Read is Allow. `projects_update`, `project_link` and `project_unlink` show a Before and After plan (fields changed, links added or removed by label); moving a report from another project always asks. Events written by an AI have source `ai`, links `linked_by` `ai`. Only the active workspace's projects can be read or changed. Binding terminal tabs, project export and import and purging projects from the Recycle Bin stay operator only; `terminal_run` takes no project in 3.0.0.
+- Projects (3.0.0): 18 tools under the new AI Roles entity Projects. Projects > Read (Allow): `projects_list`, `projects_get`, `project_overview`, `project_timeline`, `project_runs`, `projects_of_item`, `projects_archived_list`. Projects > Add (Allow): `projects_create`. Projects > Edit (Allow): `projects_update`, `project_link`, `project_unlink`, `project_task_add`, `project_task_update`, `project_event_add`, `projects_archive`, `projects_unarchive`. Projects > Delete (Deny): `projects_delete`, `project_task_delete`. Total: **185** (167 + 18). Linked items come back as `{kind, ref, label, state}` only: reading the item itself still needs its own area's permission. Run commands in `project_runs`, `project_overview` and `project_timeline` show only when Terminal > Read is Allow. `projects_update`, `project_link` and `project_unlink` show a Before and After plan (fields changed, links added or removed by label); moving a report from another project always asks. Events written by an AI have source `ai`, links `linked_by` `ai`. Only the active workspace's projects can be read or changed. Binding terminal tabs, project export and import and purging projects from the Recycle Bin stay operator only.
 - Profile imports (3.0.0): 2 tools, `profile_import_detail` (Targets > Read) shows what one import added and still holds and whether it can be undone, `profile_import_undo` (Targets > Edit) takes it out again; its approval lists every value, record and port it will remove. Secret values are masked in both. Total: **187** (185 + 2). No permission was added.
+- Scope guard (3.0.0): 2 read tools, `scope_get` and `scope_check` (Targets > Read; with a `project_id` they also need Projects > Read). No MCP tool writes scope or sends an override. `terminal_run`, `quickrun_run`, `chains_run` and `chain_run` take an optional `project_uid` (a project of the active workspace that is not archived): the approval card shows the project, the job is stamped with it and the project's scope and element values apply. Out of scope or outside the test window always asks, also under Allow or a session grant; with block enforcement the tool returns an error. Total: **189** (187 + 2).
+- Projects extras (3.0.0): 6 tools. Projects > Read: `project_activity`, `project_time_summary`, `project_elements_list` (secret element values masked), `project_task_templates_list`. Projects > Edit: `project_element_set` (refused for secret elements) and `project_task_template_apply`. Total: **195** (189 + 6). Moving a project, the timer and finalizing reports stay operator only.
+- Tags across items (3.0.0): `tags_list` now counts every kind (notes, commands, findings, profiles, projects, reports, chains, Loot) and leaves out kinds whose read permission is not Allow; new `tags_items` (Tags > Read) and `tags_set` (Tags > Edit). `tags_rename`, `tags_merge` and `tags_delete` were removed with the Tags > Delete permission: rename, merge and delete are operator only in Settings > Tags. Total: **194** (195 + 2 - 3).
+- Loot reuse (3.0.0): 2 tools under the new AI Roles entity Loot: `loot_reuse_matrix` (Loot > Read) and `loot_check_add` (Loot > Add). Neither ever returns or takes a secret; a result is success, admin, fail, locked, expired, disabled, error or unknown. Total: **196** (194 + 2).
+- Host graph (3.0.0): `graph_paths` (Targets > Read, also needs Loot > Read for credential steps) returns the shortest attack paths with labels and loot ids only. Total: **197** (196 + 1).
+- Scheduled runs (3.0.0): `schedules_list` (Action Chains > Read) is read only. An AI can never create, edit, approve, enable or start a schedule, start team sync or move a project. Total: **198** (197 + 1).
 - Search, context and reports (3.0.0): `app_search` covers ten kinds (notes, commands, profiles and their records, projects, reports, findings, Action Chains, tools and Loot names) and leaves out every kind whose read permission is not Allow. `app_context` also returns the open project, the profile open in the editor and the active terminal tab with its bound project. `reports_create` takes `project_id`, `target_ids` and `fill_from`; `report_evidence_add_text` and `report_evidence_add_image` take `project_id`. A new skill `loya-projects` sits in `AI Template/skills/`. No tool or permission was added.
 - Evidence and retests (3.0.0): the evidence bridge gained `verify` (hash check), `findings`, `link_finding`, `unlink_finding`, `new_finding` and `default_report`, and the reports bridge `start_retest`. They are operator only for now: an AI reads evidence through `evidence_list` and `evidence_get` and writes findings through `findings_*`.
 - MCP resources: 0 → 3.
@@ -158,6 +165,7 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | Tool | Permission key | Entity > Action | Default | Added in S31 |
 |---|---|---|---|---|
 | `chains_list` | `chains_read` | Action Chains > Read | Allow |  |
+| `schedules_list` | `chains_read` | Action Chains > Read | Allow |  |
 | `chains_run` | `chains_run` | Action Chains > Run | Deny |  |
 | `chains_status` | `chains_read` | Action Chains > Read | Allow |  |
 | `app_context` | `app_read` | App > Read | Allow | yes |
@@ -268,16 +276,20 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `reports_stats` | `reports_read` | Reports > Read | Allow | yes |
 | `reports_update` | `reports_edit` | Reports > Edit | Allow |  |
 | `settings_get` | `settings_read` | Settings > Read | Allow |  |
-| `tags_delete` | `tags_delete` | Tags > Delete | Deny |  |
 | `tags_list` | `tags_read` | Tags > Read | Allow |  |
-| `tags_merge` | `tags_edit` | Tags > Edit | Allow |  |
-| `tags_rename` | `tags_edit` | Tags > Edit | Allow |  |
+| `tags_items` | `tags_read` | Tags > Read | Allow |  |
+| `tags_set` | `tags_edit` | Tags > Edit | Allow |  |
 | `target_profile_create` | `targets_add` | Targets > Add | Allow | yes |
 | `target_profile_switch` | `targets_edit` | Targets > Edit | Allow | yes |
 | `target_profiles_list` | `targets_read` | Targets > Read | Allow | yes |
 | `targets_add` | `targets_add` | Targets > Add | Allow |  |
 | `loot_add` | `targets_edit` | Targets > Edit | Allow |  |
 | `loot_list` | `targets_read` | Targets > Read | Allow |  |
+| `loot_reuse_matrix` | `loot_read` | Loot > Read | Allow |  |
+| `loot_check_add` | `loot_add` | Loot > Add | Allow |  |
+| `graph_paths` | `targets_read` | Targets > Read | Allow |  |
+| `scope_get` | `targets_read` | Targets > Read | Allow |  |
+| `scope_check` | `targets_read` | Targets > Read | Allow |  |
 | `targets_import_scan` | `targets_edit` | Targets > Edit | Allow |  |
 | `targets_list` | `targets_read` | Targets > Read | Allow |  |
 | `targets_live_get` | `targets_read` | Targets > Read | Allow | yes |
@@ -344,6 +356,12 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `projects_unarchive` | `projects_edit` | Projects > Edit | Allow |  |
 | `projects_delete` | `projects_delete` | Projects > Delete | Deny |  |
 | `project_task_delete` | `projects_delete` | Projects > Delete | Deny |  |
+| `project_activity` | `projects_read` | Projects > Read | Allow |  |
+| `project_time_summary` | `projects_read` | Projects > Read | Allow |  |
+| `project_elements_list` | `projects_read` | Projects > Read | Allow |  |
+| `project_task_templates_list` | `projects_read` | Projects > Read | Allow |  |
+| `project_element_set` | `projects_edit` | Projects > Edit | Allow |  |
+| `project_task_template_apply` | `projects_edit` | Projects > Edit | Allow |  |
 ## Security behaviour (v2.0.0)
 How the server behaves after the v2.0.0 security sessions (V06 to V15). The findings, fixes and regression tests are indexed in [SECURITY-AUDIT.md](SECURITY-AUDIT.md#v200-findings-index-v15-2026-11-28). `tests/test_security_v15.py` checks that this table lists every tool of `tools/list` with the permission key and default the code uses, and that the last total above matches.
 - **Tokens and sessions** (SA-120 to SA-124): every request needs a bearer token. A session id is bound to the token that opened it, so another client's token gets 404. The `Authorization` header never reaches a tool. Host and Origin must be localhost names with a numeric port. At most 100 headers, 16 KiB of headers and 4 MiB of body.

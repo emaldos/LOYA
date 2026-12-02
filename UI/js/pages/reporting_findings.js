@@ -656,7 +656,7 @@ RW.modal({title:"Fill the finding from "+entry.id,bodyEl:wrap,wide:true,classNam
 function mount(host,ctx){
 ctx=ctx||{}
 const reportId=ctx.reportId
-const st={findings:[],selectedId:null,selected:{},sevFilter:{},statusFilter:"",epssFilter:"",query:"",pending:{},timers:{},chains:{},inflight:0,failed:false,alive:true}
+const st={findings:[],selectedId:null,selected:{},sevFilter:{},statusFilter:"",epssFilter:"",tagFilter:{tags:[],match:"any"},query:"",pending:{},timers:{},chains:{},inflight:0,failed:false,alive:true}
 const ed={id:null,riches:{},cvss:null,els:{},renderCves:null,renderEpss:null}
 const root=el("div","rpt-fw")
 const listPane=el("div","rpt-fw-list rpt-pane")
@@ -685,7 +685,8 @@ if(!T||!arr(f.targets).length)return []
 const links=arr(report().targets)
 return T.normFindingTargets(f.targets,links).map((t)=>T.affectedLabel(links.find((l)=>l.uid===t.uid),t.keys))
 }
-function filtersActive(){return !!(st.query.trim()||st.statusFilter||st.epssFilter||Object.keys(st.sevFilter).some((k)=>st.sevFilter[k]))}
+function tagFilterOn(){return typeof LoyaTags!=="undefined"&&LoyaTags&&typeof LoyaTags.matches==="function"&&arr(st.tagFilter.tags).length>0}
+function filtersActive(){return !!(st.query.trim()||st.statusFilter||st.epssFilter||tagFilterOn()||Object.keys(st.sevFilter).some((k)=>st.sevFilter[k]))}
 function visible(){
 const q=st.query.trim().toLowerCase()
 const sevOn=Object.keys(st.sevFilter).filter((k)=>st.sevFilter[k])
@@ -693,6 +694,7 @@ return st.findings.filter((f)=>{
 if(sevOn.length&&sevOn.indexOf(f.severity)<0)return false
 if(st.statusFilter&&f.status!==st.statusFilter)return false
 if(!epssMatches(f,st.epssFilter))return false
+if(tagFilterOn()&&!LoyaTags.matches(arr(f.tags),st.tagFilter))return false
 if(!q)return true
 return [f.title,f.cwe,f.owasp,arr(f.tags).join(" "),arr(f.cves).map((c)=>c.id).join(" "),arr(f.attack).map((t)=>(t.id||"")+" "+(t.name||"")).join(" "),arr(f.affected).map((a)=>(a.name||"")+" "+(a.value||"")).join(" "),linkedLabels(f).join(" ")].join(" ").toLowerCase().indexOf(q)>=0
 })
@@ -798,6 +800,11 @@ tools.appendChild(status)
 const epss=selectEl([["","Any EPSS"],["0.1","EPSS 10% or more"],["0.5","EPSS 50% or more"],["none","No EPSS score"]],"","rpt-select-small")
 epss.title="Filter by the highest EPSS score of the CVEs"
 tools.appendChild(epss)
+if(typeof LoyaTags!=="undefined"&&LoyaTags&&typeof LoyaTags.filterBar==="function"){
+const tagSlot=el("span","rpt-fw-tag-filter")
+tools.appendChild(tagSlot)
+LoyaTags.filterBar(tagSlot,"finding",(filter)=>{st.tagFilter=filter&&Array.isArray(filter.tags)?filter:{tags:[],match:"any"};renderList()})
+}
 const sort=textBtn("Sort","rpt-btn-small","Reorder the findings in the report")
 tools.appendChild(sort)
 const epssRefresh=textBtn("Refresh EPSS","rpt-btn-small","Look up the current EPSS scores of the CVEs on every finding (uses CVE Intel online lookups)")

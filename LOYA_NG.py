@@ -17,6 +17,7 @@ from Cores.Update import update_service as _update_svc
 from Cores.Services import security_service as _security
 from Cores import common_db as _common_db
 from Cores import settings_lock as _settings_lock
+from Cores import diagnostics as _diagnostics
 APP_NAME=_UPDATE_APP_NAME
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),*p)
 def _app_version():
@@ -102,6 +103,8 @@ def _console_python():
 def _open_recovery_mode(reason=""):
     script=_abs("RunLOYA.py")
     if not os.path.isfile(script):return False
+    try:_diagnostics.mark_clean("recovery")
+    except Exception:pass
     cmd=[_console_python(),script,"--recovery"]
     if reason:cmd+=["--reason",str(reason)]
     try:
@@ -319,6 +322,8 @@ def _install_terminate_handler():
     from gi.repository import GLib
     def on_terminate():
         _log("[*]","Terminate signal received, closing")
+        try:_diagnostics.mark_clean("SIGTERM")
+        except Exception:pass
         threading.Thread(target=_close_on_terminate,name="loya-terminate",daemon=True).start()
         return False
     _unix_signal_add()(GLib.PRIORITY_HIGH,signal.SIGTERM,on_terminate)
@@ -357,8 +362,22 @@ def _after_window_shown():
     except Exception:pass
     try:_start_background_scheduler()
     except Exception as e:_log("[-]",f"Background scheduler not started ({e})")
+    try:_log("[+]","Signal logging: "+_diagnostics.install_signal_logging(_log,_close_on_terminate,_CRASH_FH))
+    except Exception as e:_log("[-]",f"Signal logging not installed ({e})")
+    try:_diagnostics.watch_web_process(_log)
+    except Exception as e:_log("[-]",f"Web process watch not installed ({e})")
+    try:_diagnostics.log_displays_later(_log)
+    except Exception as e:_log("[-]",f"Display report not scheduled ({e})")
+    try:_diagnostics.start_heartbeat(_SCHED_STOP)
+    except Exception as e:_log("[-]",f"Exit trace heartbeat not started ({e})")
+    try:
+        from Cores.Services import run_scheduler as _run_scheduler
+        _run_scheduler.start(_SCHED_STOP)
+    except Exception as e:_log("[-]",f"Run scheduler not started ({e})")
 def main():
     _install_crash_logging()
+    try:_diagnostics.install_gtk_capture(_log)
+    except Exception as e:_log("[-]",f"GTK message capture not installed ({e})")
     try:
         _ensure_update_runtime()
         _sync_installed_version()
@@ -366,6 +385,8 @@ def main():
         _log("[!]",f"Update runtime init failed ({e})")
     app_ver=_app_version()
     _log("[*]",f"Start {APP_NAME} v{app_ver}")
+    try:_diagnostics.begin(app_ver,_log)
+    except Exception as e:_log("[!]",f"Start record failed ({e})")
     _set_windows_app_id()
     _purge_old_logs()
     try:
@@ -407,6 +428,8 @@ def main():
         except Exception as state_exc:_log("[!]",f"Launch state failure record failed ({state_exc})")
         _open_recovery_mode(msg)
         return 9
+    try:_diagnostics.mark_clean("window closed",keep=True)
+    except Exception:pass
     _SCHED_STOP.set()
     _remove_pid_file()
     try:_health_check.mark_launch_completed(True)

@@ -1216,6 +1216,11 @@ class Store:
         tid=_norm(tid)
         return next((t for t in self.targets if _norm(t.get("id"))==tid),None) if tid else None
     def _remember(self,t):self._snapshots[t.get("id")]=(dict(t.get("values") or {}),copy.deepcopy(t.get("services") or []))
+    def _apply_change(self,t,change):
+        if change is None:return None
+        try:change(t)
+        except ValueError as e:return str(e)
+        return _profile_model.check_size(t) or None
     def _commit(self,t,before):
         if self.save_targets():return True
         if before is None:self.targets=[x for x in self.targets if x is not t]
@@ -1223,7 +1228,7 @@ class Store:
             t.clear();t.update(before)
         return False
     @_locked_writer
-    def upsert_target(self,tid,name,status,vals,engagement_status=None,kind=None,source="api"):
+    def upsert_target(self,tid,name,status,vals,engagement_status=None,kind=None,source="api",change=None):
         name=_norm(name)
         if not name:return False,"Target name is required"
         config=_element_config.load()
@@ -1236,12 +1241,18 @@ class Store:
                 if engagement_status is not None:t["engagement_status"]=_norm_engagement_status(engagement_status)
                 if kind:t["kind"]=_profile_catalog.normalize_kind(kind)
                 self._apply_legacy_values(t,vals,source,config)
+                problem=self._apply_change(t,change)
+                if problem:
+                    t.clear();t.update(before)
+                    return False,problem
                 self._remember(t)
                 t["updated"]=now;t["last_used_at"]=now;t["revision"]=int(t.get("revision") or 1)+1
                 return (True,"Updated") if self._commit(t,before) else (False,"Save failed")
         if _kci(name) in {_kci(t["name"]) for t in self.targets}:return False,"Target name already exists (case-insensitive)"
         t={"id":_sid(name+now),"name":name,"status":"not_used","engagement_status":_norm_engagement_status(engagement_status),"values":{},"created":now,"updated":now,"schema":_profile_model.SCHEMA_VERSION,"kind":_profile_catalog.normalize_kind(kind),"revision":1,"profile":_profile_model.empty_profile()}
         self._apply_legacy_values(t,vals,source,config)
+        problem=self._apply_change(t,change)
+        if problem:return False,problem
         self.targets.append(t)
         return (True,"Created") if self._commit(t,None) else (False,"Save failed")
     @_locked_writer

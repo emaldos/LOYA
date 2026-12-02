@@ -112,6 +112,23 @@ SOURCES=(
     Source("db:AlertMarks",EXCLUDED,"Which reminders and notices already fired on this install."),
     Source("db:AuditEventChain",EXCLUDED,"Hash chain of the security audit log."),
     Source("db:ProfileDrafts",EXCLUDED,"Unsaved profile drafts."),
+    Source("db:ScopeRules",EXCLUDED,"Client scope and override log: the include and exclude rules of a project."),
+    Source("db:ScopeWindows",EXCLUDED,"Client scope and override log: the test windows of a project."),
+    Source("db:ScopeSettings",EXCLUDED,"Client scope and override log: scope enforcement settings."),
+    Source("db:ScopeOverrides",EXCLUDED,"Client scope and override log: runs started against out of scope hosts."),
+    Source("db:Tags",EXCLUDED,"Labels of client items."),
+    Source("db:TagLinks",EXCLUDED,"Labels of client items: which project, report, chain or Loot item carries a tag."),
+    Source("db:LootChecks",EXCLUDED,"Credential test results: where a collected credential worked."),
+    Source("db:ProjectTaskTemplates",EXCLUDED,"Client engagement records, contacts and links: task templates saved from projects."),
+    Source("db:ProjectTime",EXCLUDED,"Client engagement records, contacts and links: time entries of a project."),
+    Source("db:ProjectElementValues",EXCLUDED,"Element values set per project. May hold secrets."),
+    Source("db:ProfileStoreBackups",EXCLUDED,"Copy of a workspace from before it was split into one document per profile: real targets."),
+    Source("db:RunSchedules",EXCLUDED,"Scheduled runs of this install: chains, profiles and approvals."),
+    Source("db:RunScheduleLog",EXCLUDED,"Log of scheduled runs of this install."),
+    Source("db:SyncSpaces",EXCLUDED,"Team sync state, conflict copies may hold secrets: the sync spaces of this install."),
+    Source("db:SyncPeers",EXCLUDED,"Team sync state, conflict copies may hold secrets: the devices of a space."),
+    Source("db:SyncRecords",EXCLUDED,"Team sync state, conflict copies may hold secrets: what was exchanged."),
+    Source("db:SyncConflicts",EXCLUDED,"Team sync state, conflict copies may hold secrets: both versions of a conflict."),
     Source("cveindex:cve",ELIGIBLE,"The offline public CVE index (CVE List). Streamed for full corpus exports where the license allows.",("cve",),_adapter("cve","CveIndexAdapter"),origin=ORIGIN_PUBLIC,licenses=("cve-terms",),allowed_fields=("id","pub","mod","state","sev","score","ver","vec","cwe","kev","title","vp")),
     Source("cveindex:meta",EXCLUDED,"Index build state."),
     Source("cveindex:cve_fts",EXCLUDED,"Full text search index, rebuilt from cve."),
@@ -120,6 +137,7 @@ SOURCES=(
     Source("doc:Targets.json",EXCLUDED,"Real targets: names and element values of the default profile."),
     Source("doc:Targes.json",EXCLUDED,"Old misspelt name of Targets.json: real targets."),
     Source("doc:Profiles/*/Targets.json",EXCLUDED,"Real targets of a profile: names and element values."),
+    Source("doc:Profiles/*/targets/*.json",EXCLUDED,"One profile of a workspace stored as its own document: real targets and element values."),
     Source("derived:Targets.json#services",REVIEW,"Scan observations (port, protocol, service, version) of a target, tied to its pseudonym. Names and values stay out.",("target_observation",),_adapter("targets","TargetObservationsAdapter"),licenses=("user-content",),allowed_fields=TARGET_OBSERVATION_FIELDS,pseudonymized_fields=("id",),denied_fields=TARGET_OBSERVATION_DENIED),
     Source("derived:Targes.json#services",REVIEW,"Scan observations kept in the old misspelt Targets file, tied to target pseudonyms.",("target_observation",),_adapter("targets","TargetObservationsAdapter"),licenses=("user-content",),allowed_fields=TARGET_OBSERVATION_FIELDS,pseudonymized_fields=("id",),denied_fields=TARGET_OBSERVATION_DENIED),
     Source("derived:Profiles/*/Targets.json#services",REVIEW,"Scan observations of a profile's targets, tied to their pseudonyms.",("target_observation",),_adapter("targets","TargetObservationsAdapter"),licenses=("user-content",),allowed_fields=TARGET_OBSERVATION_FIELDS,pseudonymized_fields=("id",),denied_fields=TARGET_OBSERVATION_DENIED),
@@ -136,6 +154,7 @@ SOURCES=(
     Source("doc:recent_searches.json",EXCLUDED,"Recent searches of this machine."),
     Source("doc:palette_recent.json",EXCLUDED,"Command palette history."),
     Source("doc:tag_colors.json",EXCLUDED,"Tag colours: interface state."),
+    Source("doc:graph_layouts.json",EXCLUDED,"Pinned node positions of the host graph per project: interface state tied to client hosts."),
     Source("doc:profile_config.json",EXCLUDED,"Element and port settings: element choices can hold real paths, addresses and names."),
     Source("doc:ai_command_review.json",EXCLUDED,"Which commands the operator has to review: row ids and keyed hashes."),
     Source("doc:tools.json",EXCLUDED,"Tool library: local binary paths, working folders and hot keys."),
@@ -186,12 +205,15 @@ BY_KEY={source.key:source for source in SOURCES}
 RESERVED_SCHEMA_STEPS={22:("AiReviewApprovals","S29"),23:("AiExportHistory","S37"),24:("AiExportProfiles","S37"),25:("AiSplitAssignments","S37"),26:("AiExportRecords","S37")}
 SPARE_SCHEMA_STEPS=(27,28,29)
 PATH_KINDS=("doc","derived","file","dir","asset")
+def _segment(part,piece):
+    if part in ("",".",".."):return False
+    if "*" not in piece:return part==piece
+    head,tail=piece.split("*",1)
+    return len(part)>len(head)+len(tail) and part.startswith(head) and part.endswith(tail)
 def _match(name,pattern):
     if "*" not in pattern:return name==pattern
-    head,tail=pattern.split("*",1)
-    if len(name)<len(head)+len(tail) or not name.startswith(head) or not name.endswith(tail):return False
-    middle=name[len(head):len(name)-len(tail)]
-    return bool(middle) and "/" not in middle and middle not in (".","..")
+    parts,pieces=name.split("/"),pattern.split("/")
+    return len(parts)==len(pieces) and all(_segment(part,piece) for part,piece in zip(parts,pieces))
 def _clean_key(key):
     text=str(key or "").replace("\\","/").strip()
     if ":" not in text:return text

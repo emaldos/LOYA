@@ -15,6 +15,7 @@ CACHE_WORKSPACES=4
 SYNC_WRITES_MAX=64
 FETCH_CHUNK=400
 BACKUP_TABLE="ProfileStoreBackups"
+BACKUP_TABLE_SQL="CREATE TABLE IF NOT EXISTS ProfileStoreBackups(workspace_id TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(workspace_id,kind))"
 PRE_SHARD="pre_shard"
 STATE="state"
 SHARD_DIR="targets/"
@@ -454,7 +455,7 @@ def save_changed(workspace_id,rows,changed=None,removed=None,order=None):
         rows=sorted(rows,key=lambda row:place.get(str(row.get("id")) if isinstance(row,dict) else "",len(place)))
     return write(_targets_path(workspace_id),rows,changed)
 def _ensure_table(con):
-    con.execute(f"CREATE TABLE IF NOT EXISTS {BACKUP_TABLE}(workspace_id TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(workspace_id,kind))")
+    con.execute(BACKUP_TABLE_SQL)
 def _backup_put(workspace_id,kind,data):
     with _common_db.connection(_common_db.db_path(),timeout=10) as con:
         _ensure_table(con)

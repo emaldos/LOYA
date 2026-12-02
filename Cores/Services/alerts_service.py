@@ -22,6 +22,7 @@ TASK_DUE_DAYS=(1,0)
 OVERDUE_LIMIT_DAYS=30
 MARKS_KEEP_DAYS=400
 MAX_NOTICES=20
+TASK_GROUP_MIN=3
 LABEL_LIMIT=60
 NAME_LIMIT=80
 MARKS_TABLE_SQL="CREATE TABLE IF NOT EXISTS AlertMarks(item_key TEXT NOT NULL,channel TEXT NOT NULL,fired_at TEXT NOT NULL,PRIMARY KEY(item_key,channel))"
@@ -175,6 +176,24 @@ def _collect(cur,now,projects,jobs):
     notices=_project_notices(cur,_today(now)) if projects else []
     if jobs and settings["enabled"]:notices+=_job_notices(cur,settings["threshold_seconds"],_utc_now(now))
     return notices
+def _plural(count,word):return f"{count} {word}"+("" if count==1 else "s")
+def _group_tasks(notices):
+    groups={}
+    for notice in notices:
+        if notice["kind"]=="task":groups.setdefault(notice["place"]["id"],[]).append(notice)
+    out=[];done=set()
+    for notice in notices:
+        group=groups.get(notice["place"]["id"]) if notice["kind"]=="task" else None
+        if not group or len(group)<TASK_GROUP_MIN:
+            out.append(notice);continue
+        project_id=notice["place"]["id"]
+        if project_id in done:continue
+        done.add(project_id)
+        overdue=sum(1 for item in group if item["days_left"]<0)
+        due_soon=len(group)-overdue
+        parts=([_plural(overdue,"task")+" overdue"] if overdue else [])+([_plural(due_soon,"task")+" due soon"] if due_soon else [])
+        out.append({"keys":[key for item in group for key in item["keys"]],"kind":"task","date":min(item["date"] for item in group),"days_left":min(item["days_left"] for item in group),"message":f"Project '{notice['place']['name']}': "+" and ".join(parts),"place":notice["place"]})
+    return out
 def _public(notice):return {key:notice[key] for key in ("kind","date","days_left","message","place","level") if key in notice}
 def due(channel="app",now=None,projects=True,jobs=True,mark=True):
     if channel not in CHANNELS:channel="app"
@@ -185,7 +204,7 @@ def due(channel="app",now=None,projects=True,jobs=True,mark=True):
             cur=con.cursor()
             notices=_collect(cur,now,projects,jobs)
             fired=_fired(cur,[key for notice in notices for key in notice["keys"]],channel)
-            out=[notice for notice in notices if not set(notice["keys"])<=fired]
+            out=_group_tasks([notice for notice in notices if not set(notice["keys"])<=fired])
             if mark and out:
                 _mark(cur,[key for notice in out for key in notice["keys"]],channel,moment.isoformat())
                 _prune(cur,moment)

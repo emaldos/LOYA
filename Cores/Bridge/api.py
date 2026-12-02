@@ -960,6 +960,13 @@ class TargetsAPI:
     def scan_apply(self,plan_id,choices=None):
         from Cores.Services import scan_import as _scan_import
         return _scan_import.apply(plan_id,choices,self._get_store())
+    def storage_status(self,workspace_id=None):return _targets_svc.storage_status(workspace_id)
+    def store_as_one_document(self,workspace_id=None):
+        self._store=None
+        return _targets_svc.store_as_one_document(workspace_id)
+    def store_split(self,workspace_id=None):
+        self._store=None
+        return _targets_svc.store_split(workspace_id)
 class SearchAPI:
     def __init__(self):
         self._ctx=None
@@ -1174,6 +1181,7 @@ class MiniApi:
         self.security=SecurityAPI()
         self.projects=MiniProjectsAPI()
         self.tools=MiniToolsAPI()
+        self.scope=MiniScopeAPI()
         self.miniTerminal=MiniTerminalAPI(self.window)
         _watch_operator(self)
         _guard_while_locked(self)
@@ -1388,46 +1396,6 @@ class RecycleBinAPI:
         return _recycle_bin.get_retention_days()
     def set_retention_days(self,days):
         return _recycle_bin.set_retention_days(days)
-class TagsAPI:
-    def __init__(self):
-        self._tm=None
-    def _get(self):
-        if self._tm is None:self._tm=_settings_svc.TagManager()
-        return self._tm
-    def list(self):
-        rows=self._get().load_summary()
-        colors=_settings_svc.get_tag_colors()
-        for r in rows:
-            r["color"]=colors.get((r.get("tag") or "").lower(),"")
-        return rows
-    def rename(self,tags,new_tag,include_linked=False):
-        tags=tags or []
-        if len(tags)!=1:raise ValueError("Select exactly one tag to rename.")
-        new_tag=(new_tag or "").strip()
-        if not new_tag:raise ValueError("New tag name is required.")
-        if tags[0].strip().lower()==new_tag.lower():raise ValueError("New tag matches the old tag.")
-        res=self._get().update_tags("rename",tags,new_tag,include_linked=include_linked)
-        _settings_svc.rename_tag_color(tags[0],new_tag)
-        return res
-    def merge(self,tags,new_tag,include_linked=False):
-        tags=tags or []
-        if len(tags)<2:raise ValueError("Select two or more tags to merge.")
-        new_tag=(new_tag or "").strip()
-        if not new_tag:raise ValueError("New tag name is required.")
-        res=self._get().update_tags("merge",tags,new_tag,include_linked=include_linked)
-        for t in tags:
-            _settings_svc.rename_tag_color(t,new_tag)
-        return res
-    def delete(self,tags,include_linked=False):
-        if not tags:raise ValueError("Select at least one tag.")
-        res=self._get().update_tags("delete",tags,"",include_linked=include_linked)
-        for t in tags:
-            _settings_svc.set_tag_color(t,"")
-        return res
-    def colors(self):
-        return _settings_svc.get_tag_colors()
-    def set_color(self,tag,color):
-        return _settings_svc.set_tag_color(tag,color)
 # Files the page may import from: only paths a pick_* call handed out (a dialog choice or a staged drop) in this session, plus
 # backups LOYA itself lists. The page must not be able to point an importer or a restore at an arbitrary file on disk.
 _PICKED_PATHS=set()
@@ -1763,6 +1731,10 @@ class _UpdateJob:
         with self.lock:self.state.update(kw)
 _UPDATE_JOB=_UpdateJob()
 def _quit_for_update():
+    try:
+        from Cores import diagnostics as _diagnostics
+        _diagnostics.mark_clean("update restart")
+    except Exception:pass
     # Closing the main window runs its normal shutdown (geometry, terminals, encrypt-on-exit) and takes the Mini window with it.
     main=_windows.get("main") or (webview.windows[0] if webview.windows else None)
     _approve_close()
@@ -2254,6 +2226,12 @@ from Cores.Bridge.profiles_api import ProfilesAPI,MiniProfilesAPI
 from Cores.Bridge.tools_api import ToolsAPI,MiniToolsAPI
 from Cores.Bridge.projects_api import ProjectsAPI,MiniProjectsAPI
 from Cores.Bridge.alerts_api import AlertsAPI
+from Cores.Bridge.scope_api import ScopeAPI,MiniScopeAPI
+from Cores.Bridge.tags_api import TagsAPI
+from Cores.Bridge.graph_api import GraphAPI
+from Cores.Bridge.schedules_api import SchedulesAPI
+from Cores.Bridge.diagnostics_api import DiagnosticsAPI
+from Cores.Bridge.sync_api import SyncAPI
 from Cores.Services.profiles import element_config as _profile_element_config
 class Api:
     def __init__(self):
@@ -2293,6 +2271,11 @@ class Api:
         self.tools=ToolsAPI()
         self.projects=ProjectsAPI()
         self.alerts=AlertsAPI()
+        self.scope=ScopeAPI()
+        self.graph=GraphAPI()
+        self.schedules=SchedulesAPI()
+        self.diagnostics=DiagnosticsAPI()
+        self.sync=SyncAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
@@ -2316,6 +2299,11 @@ class Api:
         self.profiles.bind(window)
         self.tools.bind(window)
         self.projects.bind(window)
+        self.tags.bind(window)
+        self.graph.bind(window)
+        self.schedules.bind(window)
+        self.diagnostics.bind(window)
+        self.sync.bind(window)
     def ping(self):
         return {"pong":True,"ts":time.time()}
 def _default_size(screen_w,screen_h):

@@ -30,29 +30,39 @@ RB_TYPE_LABELS:{},
 SET_IE_DUP_ACTS:constant("SET_IE_DUP_ACTS"),
 }
 const names=Object.keys(env)
-const mod=new Function(...names,fn("setTagCheck")+fn("setTagApply")+fn("setIeDupActs")+fn("setIeResultText")+fn("setFilteredRb")+fn("setRbReport")+fn("setDoPurgeNow")+";return{setTagCheck,setTagApply,setIeDupActs,setIeResultText,setDoPurgeNow}")(...names.map((n)=>env[n]))
+const mod=new Function(...names,fn("setIeDupActs")+fn("setIeResultText")+fn("setFilteredRb")+fn("setRbReport")+fn("setDoPurgeNow")+";return{setIeDupActs,setIeResultText,setDoPurgeNow}")(...names.map((n)=>env[n]))
 return {mod,calls,statuses,confirms,env}
 }
 const tick=()=>new Promise((r)=>setTimeout(r,0))
 async function main(){
 const h0=harness({})
-check("tag check: none selected",h0.mod.setTagCheck("delete",[],"")!=="")
-check("tag check: rename needs exactly one",h0.mod.setTagCheck("rename",["a","b"],"c").includes("exactly one"))
-check("tag check: merge needs two",h0.mod.setTagCheck("merge",["a"],"c").includes("two or more"))
-check("tag check: rename needs a name",h0.mod.setTagCheck("rename",["a"],"").includes("new tag"))
-check("tag check: same name",h0.mod.setTagCheck("rename",["Web"],"web")!=="")
-check("tag check: ok",h0.mod.setTagCheck("merge",["a","b"],"c")===""&&h0.mod.setTagCheck("delete",["a"],"")==="")
-// S1: cancel must not call the bridge
-const h1=harness({tags:["web"],newTag:"http",confirm:false})
-h1.mod.setTagApply("rename");await tick();await tick()
-check("tag apply: cancel makes no bridge call",h1.calls.length===0,JSON.stringify(h1.calls))
-check("tag apply: confirm shown",h1.confirms.length===1)
-const h2=harness({tags:["web"],newTag:"http",confirm:true,linked:true})
-h2.mod.setTagApply("rename");await tick();await tick()
-check("tag apply: confirm calls rename once",h2.calls.length===1&&h2.calls[0][0]==="tags.rename"&&JSON.stringify(h2.calls[0][1])==='[["web"],"http",true]',JSON.stringify(h2.calls))
-const h3=harness({tags:["a"],newTag:"b",confirm:true})
-h3.mod.setTagApply("merge");await tick()
-check("tag apply: invalid merge stops before confirm",h3.confirms.length===0&&h3.calls.length===0&&h3.statuses[0][2])
+check("old tags table is gone from settings.js",source.indexOf("setTagTableBody")<0&&source.indexOf("function setTagApply(")<0&&source.indexOf("function setRefreshTags(")<0)
+const cardsHost=new Function("setState","setEscapeHtml","LoyaExtensions","document",fn("setExtensionApi")+fn("setMountExtensionCard")+fn("setMountExtensionCards")+";return setMountExtensionCards")
+class FakeNode{constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.className="";this.textContent="";this.innerHTML="";this.parent=null}
+appendChild(child){child.parent=this;this.children.push(child);return child}
+remove(){if(this.parent)this.parent.children=this.parent.children.filter((item)=>item!==this)}
+get childNodes(){return this.children}
+get classList(){const node=this;return {contains:(name)=>String(node.className).split(" ").indexOf(name)>=0}}
+querySelector(selector){const walk=(node)=>{for(const child of node.children){if(selector.split(",").indexOf(child.tagName)>=0)return child;const found=walk(child);if(found)return found}return null};return walk(this)}}
+const panels=["tags","update","extensions"].map((section)=>{const panel=new FakeNode("div");panel.dataset.tabPanel=section;return panel})
+const mounted=[]
+const specs=[{id:"tags.all_kinds",section:"tags",title:"Tags",order:10,mount:(container,context)=>{mounted.push(["tags",context.section]);container.appendChild(new FakeNode("h3"));return ()=>mounted.push(["cleanup"])}},{id:"diagnostics",section:"update",title:"Diagnostics",order:90,mount:(container)=>{container.appendChild(new FakeNode("div"))}},{id:"broken",section:"extensions",title:"Broken",mount:()=>{throw new Error("boom")}},{id:"nowhere",section:"missing",title:"Nowhere",mount:()=>mounted.push(["nowhere"])}]
+const cardState={extensionCleanup:null}
+const fakeDocument={createElement:(tag)=>new FakeNode(tag),querySelectorAll:()=>panels}
+const consoleWarn=console.warn;console.warn=()=>{}
+const mountCards=cardsHost(cardState,(text)=>String(text),{list:()=>specs},fakeDocument)
+mountCards()
+console.warn=consoleWarn
+const hostOf=(panel)=>panel.children.find((child)=>child.className==="set-ext-cards")
+check("settings cards: each card mounts in its own section with {section}",mounted.length===1&&mounted[0][0]==="tags"&&mounted[0][1]==="tags"&&hostOf(panels[0])&&hostOf(panels[1]),JSON.stringify(mounted))
+check("settings cards: a card with its own heading drops the box title",hostOf(panels[0]).children[0].children.every((child)=>child.className!=="set-box-title"))
+check("settings cards: the box title shows for a card without a heading",hostOf(panels[1]).children[0].children[0].className==="set-box-title"&&hostOf(panels[1]).children[0].children[0].textContent==="Diagnostics")
+check("settings cards: a broken card shows a message and the page goes on",String(hostOf(panels[2]).children[0].children[1].innerHTML).indexOf("could not be loaded")>=0)
+console.warn=()=>{}
+mountCards()
+console.warn=consoleWarn
+check("settings cards: mounting again cleans up and does not duplicate",mounted.filter((item)=>item[0]==="cleanup").length===1&&panels[0].children.filter((child)=>child.className==="set-ext-cards").length===1)
+check("settings init mounts the cards",fn("initSettings").indexOf("setMountExtensionCards()")>=0)
 // S10/S4 result text
 const txt=h0.mod.setIeResultText({added:2,replaced:1,overwritten:0,skipped:3,bad:1,invalid:4})
 check("ie result shows failed and invalid",txt.includes("Failed:1")&&txt.includes("ignored:4"),txt)
