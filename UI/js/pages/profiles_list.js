@@ -280,7 +280,7 @@ const menu=document.getElementById("pfImportMenu")
 if(menu&&!menu.contains(event.target)&&!event.target.closest("#pfImportBtn"))profilesCloseImportMenu()
 }
 function profilesImportMenuKeydown(event){if(event.key==="Escape"){event.stopPropagation();profilesCloseImportMenu();const button=document.getElementById("pfImportBtn");if(button)button.focus()}}
-const PROFILES_IMPORT_ITEMS=[{id:"scan",icon:"flow-scan",title:"Scan output",text:"nmap, masscan, nuclei or ffuf, one profile per host or into one profile",run:()=>tgtImpOpen(null)},{id:"list",icon:"list",title:"List or CSV",text:"Addresses, domains, URLs, emails or employees into one profile",run:()=>tgtImpOpenList("")},{id:"file",icon:"file",title:"Profiles file",text:"A LOYA profiles export or an older targets export",run:()=>profilesOpenImport(null)}]
+const PROFILES_IMPORT_ITEMS=[{id:"scan",icon:"flow-scan",title:"Scan output",text:"nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, dnsx, naabu, theHarvester, crt.sh and more, one profile per host or into one profile",run:()=>tgtImpOpen(null)},{id:"list",icon:"list",title:"List or CSV",text:"Addresses, domains, URLs, emails or employees into one profile",run:()=>tgtImpOpenList("")},{id:"file",icon:"file",title:"Profiles file",text:"A LOYA profiles export or an older targets export",run:()=>profilesOpenImport(null)}]
 function profilesToggleImportMenu(){
 if(document.getElementById("pfImportMenu")){profilesCloseImportMenu();return}
 const button=document.getElementById("pfImportBtn")

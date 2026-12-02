@@ -1,15 +1,16 @@
 # LOYA NG developer docs
 Start here if you cloned this repository to work on it. The root [README](../README.md) explains what the app does and how to install it; these pages explain how it is built, how to change it safely and how it got here.
 ## Reading order
-1. [ARCHITECTURE.md](ARCHITECTURE.md): the launcher, the app process, the windows, the JS to Python bridge, the UI shell, the services layer and where the target profile code lives.
-2. [SUBSYSTEMS.md](SUBSYSTEMS.md): storage and encryption, security, the updater, the terminal, target profiles and elements (catalog, built-in elements, the value picker, the 3.0.0 upgrade and its backup), chains, AI and MCP, reporting and CVE Intel.
-3. [DEVELOPMENT.md](DEVELOPMENT.md): setup, tests, the pre commit gate, house rules, recipes for common changes (profile fields and elements too), and releasing.
+1. [ARCHITECTURE.md](ARCHITECTURE.md): the launcher, the app process, the windows, the JS to Python bridge, the UI shell, the services layer, and where the target profile, importer and Tools code lives.
+2. [SUBSYSTEMS.md](SUBSYSTEMS.md): storage and encryption (schema 33), security, the updater, the terminal, the Tools page (library, launch, detection, hot keys, `@alias`), target profiles and elements (catalog, built-in elements, the value picker, run records, ingest and the importers, the 3.0.0 upgrade and its backup), chains, AI and MCP, reporting and CVE Intel.
+3. [DEVELOPMENT.md](DEVELOPMENT.md): setup, tests, the pre commit gate, house rules, recipes for common changes (a catalog field, an importer, a built-in tool, elements), and releasing.
 4. [HISTORY.md](HISTORY.md): versions, how the work was organized, decisions and lessons, ideas not built yet and known gaps.
 ## Reference
 | File | What it holds |
 |---|---|
 | [SECURITY-AUDIT.md](SECURITY-AUDIT.md) | The security audit: every finding, its fix and its regression test |
 | [MCP-COVERAGE.md](MCP-COVERAGE.md) | Every MCP tool, resource and prompt with its permission key and default |
+| [IMPORT-FORMATS.md](IMPORT-FORMATS.md) | Every scan, web and OSINT tool LOYA imports, which tool field lands in which profile field, and what is left out on purpose |
 | [AI-FUTURES.md](AI-FUTURES.md) | User guide for Settings > Import & Export > AI Futures: purposes, sources, review, drafting, output modes, validation and limits |
 | [AI-DATASET-SCHEMAS.md](AI-DATASET-SCHEMAS.md) | The dataset package layout and every file and row format per profile, with the example package in `examples/ai-futures-example/` |
 | [AI-DATASET-SECURITY.md](AI-DATASET-SECURITY.md) | What AI Futures never exports, the processors, pseudonyms, review gates, encryption, the app lock and the residual risks |
@@ -17,6 +18,7 @@ Start here if you cloned this repository to work on it. The root [README](../REA
 | [AI-FUTURES-SOURCES.md](AI-FUTURES-SOURCES.md) | Every data source of the app and whether AI Futures dataset export may read it |
 | [AI-FUTURES-CONTRACTS.md](AI-FUTURES-CONTRACTS.md) | The AI Futures record model, ids and hashes, interfaces, profiles, package layout and reserved schema steps |
 | [Root README: Targets](../README.md#targets-and-the-live-target) | User guide for Profiles, Elements, the value picker and profile import and export; the upgrade note is under [Install and run](../README.md#install-and-run) |
+| [Root README: Tools](../README.md#tools) | User guide for the Tools page, hot keys, `@alias` in the terminal, and where tools run on Linux, Kali on WSL and WSLg |
 | [`Cores/storage_migration_plan.md`](../Cores/storage_migration_plan.md) | The as built storage and encryption design |
 | [`.claude/skills/`](../.claude/skills) | Checklists for the quality gate and the Linux UI audit |
 | `screenshots/` | Images used by the root README |
