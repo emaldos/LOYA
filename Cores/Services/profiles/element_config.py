@@ -99,7 +99,8 @@ def _definition(name,builtin_id,settings,meaning="",description=""):
     default_choice=_norm(settings.get("default_choice"))
     if default_choice and not any(choice["id"]==default_choice for choice in choices):default_choice=""
     mode=settings.get("multi_mode") if settings.get("multi_mode") in MULTI_MODES else ("join" if settings.get("multi") else "each")
-    separator=settings.get("separator") if isinstance(settings.get("separator"),str) and 1<=len(settings.get("separator"))<=8 else " "
+    separator=settings.get("separator").replace("\\n","\n").replace("\\t","\t") if isinstance(settings.get("separator"),str) else " "
+    if not 1<=len(separator)<=8:separator=" "
     return {"name":name,"lower":name.lower(),"builtin_id":builtin_id,"value_type":value_type,"multi":bool(settings.get("multi")),"multi_mode":mode,"separator":separator,"choices":choices,"default_choice":default_choice,"feeds":[str(feed) for feed in settings.get("feeds") or [] if _norm(feed)],"port_statuses":[str(status) for status in settings.get("port_statuses") or [] if _norm(status)],"collect_choices":bool(settings.get("collect_choices")),"hidden":bool(settings.get("hidden")) if builtin_id else False,"secret":value_type=="secret","meaning":meaning,"description":description}
 def default_user_settings():return {"value_type":"text","multi":False,"multi_mode":"each","separator":" ","choices":[],"default_choice":"","feeds":[],"port_statuses":[],"collect_choices":False}
 def _builtin_settings(default,override):

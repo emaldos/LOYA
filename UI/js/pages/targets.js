@@ -32,6 +32,7 @@ return TGT_ENGAGEMENT_STATUSES.map((status)=>`<option value="${status.value}"${s
 }
 function tgtSwitchTab(tab){
 const target=tgtNormalizeTab(tab)
+if(target.tab!=="profiles"&&typeof profilesFormIsOpen==="function"&&profilesFormIsOpen()&&typeof pfFormLeave==="function")return pfFormLeave().then((left)=>{if(left)tgtSwitchTab(tab)})
 tgtState.tab=target.tab
 document.querySelectorAll(".tgt-tab").forEach((button)=>{const on=button.dataset.tab===target.tab;button.classList.toggle("active",on);button.setAttribute("aria-selected",on?"true":"false")})
 document.querySelectorAll(".tgt-panel").forEach((panel)=>panel.classList.toggle("active",panel.dataset.tabPanel===target.tab))
