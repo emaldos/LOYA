@@ -746,8 +746,14 @@ def _placeholders(report,meta,branding,findings):
     vals.update({"company":_s(branding.get("company")),"title":_s(report.get("title")),"report_title":_s(report.get("title")),"total_findings":str(len(findings)),"findings_total":str(len(findings)),
         "testers":", ".join(_s(t.get("name")) for t in meta.get("testers") or [] if isinstance(t,dict) and t.get("name")),"today":today()})
     for s in SEVERITIES:vals[s+"_count"]=str(counts[s])
+    for k in ("authorization_reference","emergency_contact"):vals[k]=_s(meta.get(k)).strip()
+    project=meta.get("project") if isinstance(meta.get("project"),dict) else {}
+    for k in ("name","client","code","start_date","end_date"):vals["project."+k]=_s(project.get(k)).strip()
+    fields=meta.get("profile_fields") if isinstance(meta.get("profile_fields"),dict) else {}
+    for k,v in fields.items():
+        if isinstance(k,str) and isinstance(v,(str,int,float)) and not isinstance(v,bool):vals["profile."+k.lower()]=_s(v).strip()
     return vals
-_PH_RX=re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+_PH_RX=re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,2})\s*\}\}")
 def substitute(text,vals,escape=False):
     """Replace {{token}} from the report's own meta; unknown tokens are left visible so the author notices them."""
     def rep(m):
@@ -931,7 +937,7 @@ def prepare(report,options=None):
     tv=lambda markup:resolve_target_values(markup,by_link)
     meta=dict(report.get("meta") or {}) if isinstance(report.get("meta"),dict) else {}
     branding=dict(report.get("branding") or {}) if isinstance(report.get("branding"),dict) else {}
-    for k in ("client","client_contact","engagement","project_code","report_type","start_date","end_date","report_date","rules_of_engagement","methodology","classification","version","authors","reviewers"):meta[k]=_s(meta.get(k)).strip()
+    for k in ("client","client_contact","engagement","project_code","report_type","start_date","end_date","report_date","rules_of_engagement","methodology","classification","version","authors","reviewers","approved_scope","authorization_reference","emergency_contact"):meta[k]=_s(meta.get(k)).strip()
     for k in ("testers","scope_in","scope_out","distribution"):meta[k]=meta.get(k) if isinstance(meta.get(k),list) else []
     for k in ("company","banner","footer","cover_subtitle","logo_asset"):branding[k]=_s(branding.get(k)).strip()
     dz=design.resolve(branding,opts)
@@ -1043,6 +1049,9 @@ def prepare(report,options=None):
 def _scope_blocks(meta):
     out=[]
     si=[_s(x).strip() for x in meta["scope_in"] if _s(x).strip()];so=[_s(x).strip() for x in meta["scope_out"] if _s(x).strip()]
+    if meta.get("approved_scope"):
+        out.append({"t":"label","text":"Approved scope"})
+        out.extend(_p(p.strip()) for p in meta["approved_scope"].split("\n") if p.strip())
     if si:
         out.append({"t":"label","text":"In scope"})
         out.append(_table([[_hc("#"),_hc("Target")]]+[[_c(i+1,align="C"),_c(x,mono=True)] for i,x in enumerate(si)],[0.08,0.92]))

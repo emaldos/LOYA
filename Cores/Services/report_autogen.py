@@ -784,8 +784,28 @@ def _note_names(note_ids):
     except Exception as error:
         if error.__class__.__name__=="DatabaseLocked":raise
     return out
+def _project(params):
+    if params.get("project_id") in (None,"",0):return None
+    try:project_id=int(params.get("project_id"))
+    except (TypeError,ValueError):raise ValueError("Project not found.")
+    try:
+        from Cores.Services.projects import store as _project_store
+    except ImportError:raise ValueError("Projects are not available in this build.")
+    project=_project_store.get(project_id)
+    if not isinstance(project,dict):raise ValueError("Project not found.")
+    return project
+def _project_target_ids(project):
+    try:
+        from Cores.Services.projects import store as _project_store
+        return [_norm(link.get("ref")) for link in _project_store.links(project["id"],"target") or [] if isinstance(link,dict) and link.get("state","ok")=="ok" and _norm(link.get("ref"))]
+    except Exception:return []
+def _scoped(params):
+    params=dict(params) if isinstance(params,dict) else {}
+    project=_project(params)
+    if project:params["profile_id"]=_norm(project.get("workspace_id"))
+    return params,project
 def preview(params):
-    params=params if isinstance(params,dict) else {}
+    params,_project_view=_scoped(params)
     items=_load_evidence(params.get("evidence_ids"))
     records=[]
     for item in items:records+=records_from_evidence(item)
@@ -837,7 +857,7 @@ def _set_section(reports,report,kind,title,content,after_kind=None):
         if anchor:payload["after_id"]=anchor["id"]
     return _service_call(reports,("add_section","section_add"),report["id"],payload)
 def create(params):
-    params=params if isinstance(params,dict) else {}
+    params,project=_scoped(params)
     try:
         from Cores.Services import reports_service as reports
     except ImportError:
@@ -850,6 +870,10 @@ def create(params):
     payload={"title":title}
     if _norm(params.get("template_id")):payload["template_id"]=_norm(params.get("template_id"))
     if _norm(params.get("profile_id")):payload["profile_id"]=_norm(params.get("profile_id"))
+    if project:
+        payload["project_id"]=project["id"]
+        payload["target_ids"]=_project_target_ids(project)
+        if _norm(project.get("default_target_id")):payload["fill_from"]=_norm(project.get("default_target_id"))
     report=_service_call(reports,("create_report","create"),payload)
     report_id=report["id"]
     sections=0

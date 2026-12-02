@@ -1,0 +1,55 @@
+.pj-rpt-host:empty { display: none; }
+.pj-rpt-block { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--rpt-field-bg); font-family: var(--font-ui); min-width: 0; }
+.pj-rpt-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.pj-rpt-title { font-size: 12px; font-weight: 700; color: var(--text); }
+.pj-rpt-spacer { flex: 1 1 auto; }
+.pj-rpt-dim { font-size: 11.5px; color: var(--text-dim); }
+.pj-rpt-hint { font-size: 11px; line-height: 1.5; color: var(--text-dim); }
+.pj-rpt-section { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--glass-border); min-width: 0; }
+.pj-rpt-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 700; color: var(--text); }
+.pj-rpt-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; min-width: 0; }
+.pj-rpt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--glass-bg); min-width: 0; }
+.pj-rpt-list[data-pj-list="runs"] .pj-rpt-row { grid-template-columns: minmax(0, 1fr) auto; }
+.pj-rpt-kind { font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); }
+.pj-rpt-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pj-rpt-row-title { font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-rpt-row-meta { font-size: 10.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-rpt-cmd { font-family: var(--font-mono); font-size: 11.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-rpt-badge { display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--glass-border); font-size: 9px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); white-space: nowrap; }
+.pj-rpt-badge-new { color: var(--accent-a); border-color: color-mix(in srgb, var(--accent-a) 55%, transparent); }
+.pj-rpt-chip { --pj-rpt-chip-color: var(--ansi-blue); display: inline-flex; align-items: center; gap: 6px; max-width: 220px; height: 22px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--pj-rpt-chip-color) 45%, transparent); border-radius: 11px; background: color-mix(in srgb, var(--pj-rpt-chip-color) 12%, transparent); color: var(--text); font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; min-width: 0; }
+.pj-rpt-chip:hover { background: color-mix(in srgb, var(--pj-rpt-chip-color) 22%, transparent); }
+.pj-rpt-chip:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 1px; }
+.pj-rpt-chip-compact { height: 18px; padding: 0 7px; font-size: 10.5px; max-width: 160px; }
+.pj-rpt-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--pj-rpt-chip-color); }
+.pj-rpt-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pj-rpt-chip-state { font-size: 9px; font-weight: 800; text-transform: uppercase; color: var(--text-dim); }
+.pj-rpt-chip[data-color="green"] { --pj-rpt-chip-color: var(--ansi-green); }
+.pj-rpt-chip[data-color="amber"] { --pj-rpt-chip-color: var(--ansi-yellow); }
+.pj-rpt-chip[data-color="red"] { --pj-rpt-chip-color: var(--ansi-red); }
+.pj-rpt-chip[data-color="violet"] { --pj-rpt-chip-color: var(--ansi-magenta); }
+.pj-rpt-chip[data-color="teal"] { --pj-rpt-chip-color: var(--ansi-cyan); }
+.pj-rpt-chip[data-color="grey"] { --pj-rpt-chip-color: var(--text-dim); }
+.pj-rpt-targets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 30px; }
+.pj-rpt-target { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; }
+.pj-rpt-fill-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.pj-rpt-fill-line .rpg-select { flex: 0 1 260px; min-width: 0; }
+.pj-fill-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.pj-fill-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); }
+.pj-fill-rows { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; min-width: 0; }
+.pj-fill-row { display: grid; grid-template-columns: auto minmax(110px, 160px) minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 8px 10px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--glass-bg); font-size: 12px; color: var(--text); cursor: pointer; min-width: 0; }
+.pj-fill-row-off { opacity: .55; cursor: default; }
+.pj-fill-label { font-weight: 700; overflow-wrap: anywhere; }
+.pj-fill-values { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 8px; min-width: 0; }
+.pj-fill-values .icon { width: 10px; height: 10px; margin-top: 3px; color: var(--text-dim); }
+.pj-fill-current { color: var(--text-dim); white-space: pre-line; overflow-wrap: anywhere; }
+.pj-fill-proposed { color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
+.pj-fill-source { font-size: 10.5px; color: var(--text-dim); white-space: nowrap; }
+.pj-fill-option { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--text); cursor: pointer; }
+.pj-rpt-sev { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); }
+.pj-rpt-sev[data-severity="critical"] { color: var(--rpt-sev-critical); }
+.pj-rpt-sev[data-severity="high"] { color: var(--rpt-sev-high); }
+.pj-rpt-sev[data-severity="medium"] { color: var(--rpt-sev-medium); }
+.pj-rpt-sev[data-severity="low"] { color: var(--rpt-sev-low); }
+.pj-fill-row-finding { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+@media (max-width: 820px) { .pj-fill-row { grid-template-columns: auto minmax(0, 1fr); } .pj-fill-values, .pj-fill-source { grid-column: 2; } .pj-rpt-row { grid-template-columns: minmax(0, 1fr) auto; } }

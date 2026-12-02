@@ -865,7 +865,7 @@ return `<span class="rpg-card-pills lv${lay.level}">${lay.parts.map((p)=>`<span 
 function rpgCardHtml(r,width){
 const title=rpgClampText(r.title,300)||"Untitled report"
 const client=rpgClampText(r.client,200),prof=rpgClampText(r.profile_name,200)
-const sub=[client?`<bdi class="rpg-card-client" title="Client: ${rpgEsc(client)}">${rpgEsc(client)}</bdi>`:"",prof?`<bdi class="rpg-card-prof" title="Engagement: ${rpgEsc(prof)}">${rpgEsc(prof)}</bdi>`:""].filter(Boolean).join('<span class="rpg-card-dot" aria-hidden="true">&middot;</span>')
+const sub=[r.project&&window.ReportingProject?ReportingProject.chipHtml(r.project,{compact:true,tabindex:"-1"}):"",client?`<bdi class="rpg-card-client" title="Client: ${rpgEsc(client)}">${rpgEsc(client)}</bdi>`:"",prof?`<bdi class="rpg-card-prof" title="Engagement: ${rpgEsc(prof)}">${rpgEsc(prof)}</bdi>`:""].filter(Boolean).join('<span class="rpg-card-dot" aria-hidden="true">&middot;</span>')
 const total=Number(r.total)||0,stamp=rpgStampText(r.updated_at),made=rpgStampText(r.created_at)
 return `<div class="rpg-card" data-id="${Number(r.id)}" tabindex="0" role="button" aria-label="Open report ${rpgEsc(rpgClampText(r.title,120)||"Untitled report")}" aria-keyshortcuts="Enter F2 Delete Shift+F10">
 <div class="rpg-card-top"><span class="rpg-status rpg-status-${rpgEsc(r.status||"draft")}">${rpgEsc(rpgStatusLabel(r.status))}</span>${archChipHtml(r)}${r.status==="final"?"":rpgDeadlineChip(rpgS.deadlines[String(r.id)],"rpg-deadline-card")}<span class="rpg-card-time" title="${rpgEsc((stamp?"Updated "+stamp:"")+(made?(stamp?", created ":"Created ")+made:""))}">${rpgEsc(rpgRelTime(r.updated_at))}</span></div>
@@ -1110,6 +1110,7 @@ if(act==="templates")return rpgOpenTemplates()
 if(act==="clear-filters")return rpgClearFilters()
 if(act==="more"){const from=rpgS.shown;rpgShowMore();const first=document.querySelectorAll("#rpgList .rpg-card")[from];if(first)first.focus({preventScroll:true});return}
 if(!row)return
+if(act==="project"){if(row.project&&window.ReportingProject)ReportingProject.openProject(row.project.id);return}
 if(act==="open")return rpgOpen(id)
 if(act==="rename")return rpgRenameReportInline(id)
 if(act==="duplicate")return rpgDuplicate(id)
@@ -1155,9 +1156,10 @@ return rpgShowReport(rep).then(()=>rep)
 function rpgNewReport(opts){
 opts=opts||{}
 if(opts.templateId){
-const payload={title:opts.title||"Untitled report",template_id:opts.templateId}
+let payload={title:opts.title||"Untitled report",template_id:opts.templateId}
 if(opts.profileId)payload.profile_id=opts.profileId
 if(opts.client)payload.meta={client:opts.client}
+if(opts.projectId&&window.ReportingProject)payload=ReportingProject._pure.createPayload(payload,{projectId:opts.projectId,targetIds:opts.targetIds,fillFrom:opts.fillFrom})
 return rpgLeaveGuard().then((ok)=>ok?rpgCreateReport(payload).catch((err)=>{rpgToast(rpgErr(err,"Could not create the report"),true);return null}):null)
 }
 return rpgLeaveGuard().then((ok)=>{
@@ -1170,6 +1172,7 @@ const m=rpgModal("New report",`<div class="rpg-form-label">Template</div><div cl
 <label class="rpg-field rpg-span2"><span class="rpg-field-label">Report title</span><input type="text" class="rpg-input" id="rpgNewTitle" maxlength="200" placeholder="e.g. ACME Web Application Penetration Test" value="${rpgEsc(opts.title||"")}"></label>
 <label class="rpg-field"><span class="rpg-field-label">Client</span><input type="text" class="rpg-input" id="rpgNewClient" maxlength="200" placeholder="Client organisation" value="${rpgEsc(opts.client||"")}"></label>
 <div class="rpg-field"><span class="rpg-field-label">Engagement workspace</span><select class="rpg-select" id="rpgNewProfile"><option value="">None</option></select></div>
+${window.ReportingProject?ReportingProject.newFieldsHtml():""}
 </div><div class="rpg-hint">Linking a workspace fills the scope with its profiles. You can change everything later.</div>`,{cls:"rpg-modal-new",modal:{onBeforeClose:()=>{finish(null);return true}}})
 let tplId="",templates=[]
 const grid=m.body.querySelector("#rpgTplGrid")
@@ -1177,15 +1180,17 @@ const paint=()=>{grid.innerHTML=templates.length?templates.map((t)=>rpgTplCardHt
 grid.addEventListener("click",(e)=>{const b=e.target.closest(".rpg-tpl");if(!b)return;tplId=b.dataset.id;paint()})
 grid.addEventListener("dblclick",(e)=>{if(e.target.closest(".rpg-tpl"))create()})
 bridgeCall("reports.templates").then((rows)=>{templates=rows||[];tplId=(templates.find((t)=>t.id===opts.preselect)||templates.find((t)=>t.id==="web_app")||templates[0]||{}).id||"";paint()}).catch((err)=>{grid.innerHTML=`<div class="rpg-none error">${rpgEsc(rpgErr(err,"Could not load the templates"))}</div>`})
-rpgLoadSources().then((src)=>{const sel=m.body.querySelector("#rpgNewProfile");if(sel)sel.innerHTML=rpgProfileOptions(src.profiles,opts.profileId||"")}).catch(()=>{})
+const project=window.ReportingProject?ReportingProject.wireNew(m.body,opts):null
+Promise.all([rpgLoadSources(),project?project.ready:null]).then(([src])=>{const sel=m.body.querySelector("#rpgNewProfile");if(!sel)return;sel.innerHTML=rpgProfileOptions(src.profiles,opts.profileId||(project&&project.preferredWorkspace())||"");if(project)project.workspaceChanged(((src.profiles||[]).find((p)=>p.active)||{}).id||"")}).catch(()=>{})
 rpgFootBtn(m,"Cancel","",()=>closeModal())
 const ok=rpgFootBtn(m,"Create report","rpg-btn-primary",()=>create())
 function create(){
 if(ok.disabled)return
 const title=m.body.querySelector("#rpgNewTitle").value.trim()||"Untitled report"
 const client=m.body.querySelector("#rpgNewClient").value.trim()
-const payload={title,template_id:tplId||"blank",profile_id:m.body.querySelector("#rpgNewProfile").value||""}
+let payload={title,template_id:tplId||"blank",profile_id:m.body.querySelector("#rpgNewProfile").value||""}
 if(client)payload.meta={client}
+if(project)payload=project.payload(payload)
 ok.disabled=true
 rpgCreateReport(payload).then((rep)=>{finish(rep);closeModal(true)}).catch((err)=>{ok.disabled=false;rpgToast(rpgErr(err,"Could not create the report"),true)})
 }
@@ -1612,6 +1617,7 @@ const r=rpgS.report,m=r.meta,o=r.options
 main.innerHTML=`<div class="rpg-pane">
 <div class="rpg-pane-title">Report details</div>
 <div class="rpg-pane-sub">These fields fill the cover page, the document control table and the placeholders used in section text.</div>
+<div class="rpg-group pj-rpt-host" id="rpgProjectHost"></div>
 <div class="rpg-group"><div class="rpg-group-title">Engagement</div><div class="rpg-grid">
 ${rpgField("Client",rpgText("meta.client",m.client,"Client organisation"))}
 ${rpgField("Client contact",rpgText("meta.client_contact",m.client_contact,"Name, role, email"))}
@@ -1657,6 +1663,7 @@ ${rpgCheck("options.number_sections",o.number_sections!==false,"Number the secti
 </div>`
 rpgFixDateInputs(main)
 rpgMountTargets()
+if(window.ReportingProject&&rpgEl("rpgProjectHost"))ReportingProject.mount(rpgEl("rpgProjectHost"),r)
 rpgLoadSources().then((src)=>{
 rpgS.sources=src
 const sel=rpgEl("rpgProfileSel")
@@ -1694,6 +1701,14 @@ Object.assign(rep[group],after)
 rpgQueueReport({[group]:after})
 if(group==="branding")rpgRenderCover()
 }
+function rpgApplyMeta(values,label){
+const rep=rpgS.report
+if(!rep||!values)return Promise.resolve(false)
+rpgSetGroup("meta",values,label||"fill from profile")
+if(rpgS.entry==="details"){const main=rpgEl("rpgMain");if(main&&rpgS.report===rep)rpgRenderDetails(main)}
+rpgRenderCover()
+return rpgFlush()
+}
 function rpgCollectList(box){
 if(box.dataset.testers){
 const rows=Array.from(box.querySelectorAll(".rpg-le-row")).map((row)=>{const t={};row.querySelectorAll("input").forEach((i)=>{t[i.dataset.k]=i.value});return t})
@@ -1728,6 +1743,7 @@ function rpgProfileChanged(sel){
 const rep=rpgS.report,profiles=(rpgS.sources&&rpgS.sources.profiles)||[]
 const old=profiles.find((p)=>String(p.id)===String(rep.profile_id||"")),now=profiles.find((p)=>String(p.id)===String(sel.value))
 rpgSetPath("profile_id",sel.value)
+if(rep.meta.project&&rep.meta.project.uid)return
 // Keep the engagement name following the profile until the user types their own.
 if(now&&(!rep.meta.engagement||(old&&rep.meta.engagement===old.name))){
 rpgSetPath("meta.engagement",now.name)
@@ -3059,6 +3075,7 @@ undo:()=>rpgUndoRedo("undo"),
 redo:()=>rpgUndoRedo("redo"),
 addSection:()=>rpgOpenSectionPicker(),
 openEntry:(key)=>rpgS.report?rpgSelectEntry(key):Promise.resolve(),
+applyMeta:(values,label)=>rpgApplyMeta(values,label),
 checkReminders:()=>rpgPollReminders()
 }
 // Deadline reminders are checked shortly after start and every five minutes, whichever page is open.

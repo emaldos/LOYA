@@ -1,5 +1,6 @@
 """Bridge module api.reports - report model, sections, findings, templates, library (see the reporting contract)."""
 from Cores.Services import reports_service as _svc
+from Cores.Services import report_profile_fill as _fill
 from Cores.Services import report_schedule as _schedule
 from Cores.Services import attack_index as _attack
 from Cores.Services import archive_service as _archive
@@ -74,6 +75,13 @@ class ReportsAPI:
     def targets_state(self,report_id):return _svc.targets_state(report_id)
     def targets_restore(self,report_id,state):return _svc.targets_restore(report_id,state)
     def finding_targets_set(self,finding_id,targets):return _svc.finding_targets_set(finding_id,targets)
+    def profile_fill_preview(self,report_id,target_id):return _fill.fill_preview(report_id,str(target_id or ""))
+    def profile_fill_apply(self,report_id,target_id,keys):
+        report=_fill.fill_apply(report_id,str(target_id or ""),keys if isinstance(keys,(list,tuple)) else [])
+        if isinstance(report,dict) and report.get("id"):_archive.touch("reports",report["id"])
+        return report
+    def profile_findings(self,report_id):return _fill.profile_findings(report_id)
+    def profile_findings_import(self,report_id,items,write_back=False):return _fill.import_profile_findings(report_id,items if isinstance(items,(list,tuple)) else [],bool(write_back))
     def note_content(self,note_id):return _svc.note_content(note_id)
     def note_findings(self,note_ids):return _svc.note_findings(note_ids)
     def defaults_get(self):return _svc.defaults_get()

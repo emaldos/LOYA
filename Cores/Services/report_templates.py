@@ -201,6 +201,23 @@ PLACEHOLDERS=[
     {"token":"{{end_date}}","label":"Testing end date"},
     {"token":"{{company}}","label":"Your company name"},
     {"token":"{{report_date}}","label":"Report date"},
+    {"token":"{{authorization_reference}}","label":"Authorization reference"},
+    {"token":"{{emergency_contact}}","label":"Emergency contact"},
+    {"token":"{{project.name}}","label":"Project name"},
+    {"token":"{{project.client}}","label":"Project client"},
+    {"token":"{{project.code}}","label":"Project code"},
+    {"token":"{{project.start_date}}","label":"Project start date"},
+    {"token":"{{project.end_date}}","label":"Project end date"},
+    {"token":"{{profile.company.legal_name}}","label":"Profile: legal name"},
+    {"token":"{{profile.company.company_name}}","label":"Profile: company name"},
+    {"token":"{{profile.overview.client}}","label":"Profile: client"},
+    {"token":"{{profile.scope.assessment_name}}","label":"Profile: assessment name"},
+    {"token":"{{profile.scope.authorization_reference}}","label":"Profile: authorization reference"},
+    {"token":"{{profile.scope.start_date}}","label":"Profile: scope start date"},
+    {"token":"{{profile.scope.end_date}}","label":"Profile: scope end date"},
+    {"token":"{{profile.scope.review_window}}","label":"Profile: review window"},
+    {"token":"{{profile.scope.emergency_contact}}","label":"Profile: emergency contact"},
+    {"token":"{{profile.company.security_contact}}","label":"Profile: security contact"},
 ]
 def _lib(uid,title,category,severity,vector,cwe,owasp,description,impact,remediation,steps="",references=(),tags=()):
     return {"uid":"builtin-"+uid,"title":title,"category":category,"severity":severity,"cvss_vector":("CVSS:3.1/"+vector) if vector else "","cwe":cwe,"owasp":owasp,"description":description,"impact":impact,"remediation":remediation,"steps":steps,"references":list(references),"tags":list(tags),"likelihood":"","retest_notes":"","source":{"kind":"library","ref":"builtin"}}

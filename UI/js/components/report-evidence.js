@@ -114,15 +114,44 @@ const out={}
 ;(candidates||[]).forEach((c)=>{out[c.key]=c.confidence!=="low"})
 return out
 }
+function revScopeFilter(filter,scope,projectUid){
+const out=Object.assign({},filter||{})
+if(scope==="project"&&projectUid)out.project_uid=projectUid
+return out
+}
+function revSavedMessage(ev,report){
+const n=ev&&ev.meta&&ev.meta.redacted
+const tail=n?" ("+n+" secret"+(n===1?"":"s")+" redacted)":""
+if(report&&report.title)return "Saved for report: "+report.title+tail
+return "Saved for the report"+tail
+}
 function revDefaultTitle(profileName,date){
 const d=date||new Date()
 return "Penetration test report"+(profileName&&profileName!=="Default"?" - "+profileName:"")+" - "+d.getFullYear()+"-"+revPad(d.getMonth()+1)+"-"+revPad(d.getDate())
 }
-const pure={esc:revEsc,elapsed:revElapsed,size:revSize,when:revWhen,kindLabel:revKindLabel,sevLabel:revSevLabel,sessionsOf:revSessionsOf,filter:revFilter,jobInfo:revJobInfo,Queue:RevQueue,summary:revToolSummary,defaultAccepted:revDefaultAccepted,defaultTitle:revDefaultTitle,QUEUE_MAX:REV_QUEUE_MAX}
+const pure={esc:revEsc,elapsed:revElapsed,size:revSize,when:revWhen,kindLabel:revKindLabel,sevLabel:revSevLabel,sessionsOf:revSessionsOf,filter:revFilter,jobInfo:revJobInfo,Queue:RevQueue,summary:revToolSummary,defaultAccepted:revDefaultAccepted,defaultTitle:revDefaultTitle,scopeFilter:revScopeFilter,savedMessage:revSavedMessage,QUEUE_MAX:REV_QUEUE_MAX}
 if(typeof module!=="undefined"&&module.exports)module.exports=pure
 if(typeof document==="undefined")return
 // ---- shared UI plumbing
 function revCall(method,args){return bridgeCall("evidence."+method,args||[])}
+function revHas(path){
+const target=typeof bridgeResolve==="function"?bridgeResolve(path):null
+return !!(target&&typeof target.fn==="function")
+}
+function revProjectState(projectUid){
+if(!projectUid||!revHas("projects.binding_state"))return Promise.resolve(null)
+return bridgeCall("projects.binding_state",[projectUid,""]).catch(()=>null)
+}
+function revCurrentProjectUid(){
+try{
+const rep=window.Reporting&&typeof window.Reporting.current==="function"?window.Reporting.current():null
+return rep&&rep.meta&&rep.meta.project&&rep.meta.project.uid?String(rep.meta.project.uid):""
+}catch(e){return ""}
+}
+function revScopeHtml(projectUid,scope){
+if(!projectUid)return ""
+return '<label class="rpt-ev-label rpt-ev-scope">Evidence from<select class="rpt-ev-select" data-rev-scope data-drop-down="down"><option value="project"'+(scope==="project"?" selected":"")+'>This project</option><option value="all"'+(scope==="all"?" selected":"")+'>All</option></select></label>'
+}
 function revToast(message,isError){
 if(typeof showToast==="function")showToast(message,isError?"error":undefined)
 }
@@ -189,8 +218,8 @@ return parts.filter(Boolean).join(" · ")
 // ---- evidence browser (shared by the picker and the manager)
 function revBrowser(host,opts){
 opts=opts||{}
-const state={all:[],query:"",kind:"",session:"",selected:{},activeId:null,cache:{},timer:null,loadSeq:0}
-host.innerHTML='<div class="rpt-ev-browser"><div class="rpt-ev-side"><div class="rpt-ev-filters"><input type="text" class="rpt-ev-input rpt-ev-search" placeholder="Search title, command, output..." autocomplete="off" spellcheck="false"><div class="rpt-ev-chips"></div><select class="rpt-ev-select rpt-ev-session" data-drop-down="down"></select></div><div class="rpt-ev-list"></div></div><div class="rpt-ev-preview"></div></div>'
+const state={all:[],query:"",kind:"",session:"",selected:{},activeId:null,cache:{},timer:null,loadSeq:0,scope:opts.projectUid?"project":"all"}
+host.innerHTML='<div class="rpt-ev-browser"><div class="rpt-ev-side"><div class="rpt-ev-filters">'+revScopeHtml(opts.projectUid,state.scope)+'<input type="text" class="rpt-ev-input rpt-ev-search" placeholder="Search title, command, output..." autocomplete="off" spellcheck="false"><div class="rpt-ev-chips"></div><select class="rpt-ev-select rpt-ev-session" data-drop-down="down"></select></div><div class="rpt-ev-list"></div></div><div class="rpt-ev-preview"></div></div>'
 const listEl=host.querySelector(".rpt-ev-list"),previewEl=host.querySelector(".rpt-ev-preview"),chipsEl=host.querySelector(".rpt-ev-chips"),sessionEl=host.querySelector(".rpt-ev-session"),searchEl=host.querySelector(".rpt-ev-search")
 const kinds=REV_KINDS.filter((k)=>!k.id||!opts.kinds||!opts.kinds.length||opts.kinds.indexOf(k.id)>=0)
 chipsEl.innerHTML=kinds.map((k)=>'<button type="button" class="rpt-ev-chip'+(k.id===""?" active":"")+'" data-kind="'+revEsc(k.id)+'">'+revEsc(k.label)+'</button>').join("")
@@ -246,9 +275,10 @@ loadFull(id).then(()=>{if(state.activeId===id)renderPreview()}).catch((err)=>{if
 }
 function reload(keepActive){
 const seq=++state.loadSeq
-const filter={limit:500}
+let filter={limit:500}
 if(opts.kinds&&opts.kinds.length)filter.kinds=opts.kinds
 if(state.query)filter.query=state.query
+filter=revScopeFilter(filter,state.scope,opts.projectUid)
 return revCall("list",[filter]).then((rows)=>{
 if(seq!==state.loadSeq)return
 state.all=rows||[]
@@ -262,6 +292,8 @@ activate(state.activeId)
 emit()
 }).catch((err)=>{listEl.innerHTML='<div class="rpt-ev-empty">'+revEsc(err&&err.message?err.message:"Could not load the evidence list.")+'</div>'})
 }
+const scopeEl=host.querySelector("[data-rev-scope]")
+if(scopeEl)scopeEl.addEventListener("change",()=>{state.scope=scopeEl.value;reload(true)})
 searchEl.addEventListener("input",()=>{
 clearTimeout(state.timer)
 state.timer=setTimeout(()=>{state.query=searchEl.value.trim();reload(true)},220)
@@ -305,6 +337,7 @@ return {reload,selectedIds,activeId:()=>state.activeId,active:()=>state.all.find
 function revPick(opts){
 opts=opts||{}
 const multiple=opts.multiple!==false
+const projectUid=opts.projectUid===undefined?revCurrentProjectUid():String(opts.projectUid||"")
 return new Promise((resolve)=>{
 let done=false
 const ov=revOverlay({title:multiple?"Add evidence":"Choose evidence",size:"wide",onClose(){if(!done){done=true;resolve([])}}})
@@ -312,7 +345,7 @@ const count=document.createElement("span")
 count.className="rpt-ev-foot-note"
 const add=revButton(multiple?"Add evidence":"Use this evidence","rpt-ev-primary",finish)
 add.disabled=true
-const browser=revBrowser(ov.body,{selectable:true,multiple,kinds:opts.kinds,onSelection(ids){count.textContent=ids.length?ids.length+" selected":"Tick the items to add";add.disabled=!ids.length},onOpen(id){if(!multiple)browser.clearSelection();browser.select([id]);if(!multiple)finish()}})
+const browser=revBrowser(ov.body,{selectable:true,multiple,kinds:opts.kinds,projectUid,onSelection(ids){count.textContent=ids.length?ids.length+" selected":"Tick the items to add";add.disabled=!ids.length},onOpen(id){if(!multiple)browser.clearSelection();browser.select([id]);if(!multiple)finish()}})
 function finish(){
 const ids=browser.selectedIds()
 if(!ids.length)return
@@ -461,10 +494,19 @@ return '<table class="rpt-ev-table'+(cls?" "+cls:"")+'"><thead><tr>'+headers.map
 function revOpenAutogen(opts){
 opts=opts||{}
 const ov=revOverlay({title:"Generate a report from evidence",size:"wide"})
-const st={step:1,evidence:[],picked:{},notes:[],notePicked:{},profiles:[],templates:[],profileId:opts.profileId||"",templateId:opts.templateId||"",title:opts.title||"",titleTouched:!!opts.title,noteQuery:"",preview:null,accepted:{},severity:{},reportsOk:true,busy:false}
+const st={step:1,evidence:[],picked:{},notes:[],notePicked:{},profiles:[],templates:[],profileId:opts.profileId||"",templateId:opts.templateId||"",title:opts.title||"",titleTouched:!!opts.title,noteQuery:"",preview:null,accepted:{},severity:{},reportsOk:true,busy:false,projectUid:String(opts.projectUid||""),project:null,scope:opts.projectUid?"project":"all"}
 const preset={}
 ;(opts.evidenceIds||[]).forEach((id)=>{preset[id]=true})
-function profileName(){const p=st.profiles.find((x)=>x.id===st.profileId);return p?p.name:""}
+function profileName(){if(st.scope==="project"&&st.project)return st.project.name||"";const p=st.profiles.find((x)=>x.id===st.profileId);return p?p.name:""}
+function projectScoped(){return st.scope==="project"&&!!st.project}
+function loadEvidence(){
+return revCall("list",[revScopeFilter({kinds:["command","recording","text"],limit:500},st.scope,st.projectUid)]).then((rows)=>{
+st.evidence=rows||[]
+const any=Object.keys(preset).length>0
+st.picked={}
+st.evidence.forEach((ev)=>{st.picked[ev.id]=any?!!preset[ev.id]:true})
+})
+}
 function pickedIds(){return st.evidence.filter((ev)=>st.picked[ev.id]).map((ev)=>ev.id)}
 function noteIds(){return st.notes.filter((n)=>st.notePicked[n.id]).map((n)=>n.id)}
 function steps(){
@@ -484,8 +526,10 @@ const rows=st.evidence.map((ev)=>'<label class="rpt-ev-src-row"><input type="che
 const q=st.noteQuery.toLowerCase()
 const notes=st.notes.filter((n)=>!q||String(n.name||"").toLowerCase().indexOf(q)>=0||String(n.group||"").toLowerCase().indexOf(q)>=0)
 const noteRows=notes.map((n)=>'<label class="rpt-ev-src-row"><input type="checkbox" data-note="'+revEsc(n.id)+'"'+(st.notePicked[n.id]?" checked":"")+'><span class="rpt-ev-src-name">'+revEsc(n.name||"Untitled")+'</span><span class="rpt-ev-src-meta">'+revEsc([n.group,n.findings?n.findings+" finding"+(n.findings===1?"":"s"):""].filter(Boolean).join(" · "))+'</span></label>').join("")
-ov.body.innerHTML=steps()+'<div class="rpt-ev-wiz"><div class="rpt-ev-wiz-main"><div class="rpt-ev-sec-head"><span>Evidence to analyse</span><span class="rpt-ev-sec-tools"><button type="button" class="rpt-ev-link" data-all="1">All</button><button type="button" class="rpt-ev-link" data-all="0">None</button></span></div><div class="rpt-ev-src-list" id="rptEvSrcList">'+(rows||'<div class="rpt-ev-empty">No command output or recordings have been saved yet. In the terminal, use "Save for report" on a command or record a session.</div>')+'</div></div><div class="rpt-ev-wiz-side"><label class="rpt-ev-label">Report title<input type="text" class="rpt-ev-input" id="rptEvGenTitle" maxlength="200" value="'+revEsc(st.title)+'"></label><label class="rpt-ev-label">Template<select class="rpt-ev-select" id="rptEvGenTemplate" data-drop-down="down">'+st.templates.map((t)=>'<option value="'+revEsc(t.id)+'"'+(t.id===st.templateId?" selected":"")+'>'+revEsc(t.name)+'</option>').join("")+'</select></label><label class="rpt-ev-label">Engagement workspace<select class="rpt-ev-select" id="rptEvGenProfile" data-drop-down="down">'+st.profiles.map((p)=>'<option value="'+revEsc(p.id)+'"'+(p.id===st.profileId?" selected":"")+'>'+revEsc(p.name)+'</option>').join("")+'</select></label><div class="rpt-ev-sec-head"><span>Include notes (optional)</span></div><input type="text" class="rpt-ev-input" id="rptEvGenNoteSearch" placeholder="Filter notes..." value="'+revEsc(st.noteQuery)+'" autocomplete="off"><div class="rpt-ev-src-list rpt-ev-note-list" id="rptEvNoteList">'+(noteRows||'<div class="rpt-ev-empty">'+(st.reportsOk?"No notes.":"Notes are not available.")+'</div>')+'</div></div></div>'
+ov.body.innerHTML=steps()+'<div class="rpt-ev-wiz"><div class="rpt-ev-wiz-main">'+(st.project?revScopeHtml(st.projectUid,st.scope):"")+'<div class="rpt-ev-sec-head"><span>Evidence to analyse</span><span class="rpt-ev-sec-tools"><button type="button" class="rpt-ev-link" data-all="1">All</button><button type="button" class="rpt-ev-link" data-all="0">None</button></span></div><div class="rpt-ev-src-list" id="rptEvSrcList">'+(rows||'<div class="rpt-ev-empty">No command output or recordings have been saved yet. In the terminal, use "Save for report" on a command or record a session.</div>')+'</div></div><div class="rpt-ev-wiz-side"><label class="rpt-ev-label">Report title<input type="text" class="rpt-ev-input" id="rptEvGenTitle" maxlength="200" value="'+revEsc(st.title)+'"></label><label class="rpt-ev-label">Template<select class="rpt-ev-select" id="rptEvGenTemplate" data-drop-down="down">'+st.templates.map((t)=>'<option value="'+revEsc(t.id)+'"'+(t.id===st.templateId?" selected":"")+'>'+revEsc(t.name)+'</option>').join("")+'</select></label><label class="rpt-ev-label">Engagement workspace<select class="rpt-ev-select" id="rptEvGenProfile" data-drop-down="down"'+(projectScoped()?' disabled title="The project\'s workspace is used"':"")+'>'+st.profiles.map((p)=>'<option value="'+revEsc(p.id)+'"'+(p.id===st.profileId?" selected":"")+'>'+revEsc(p.name)+'</option>').join("")+'</select></label><div class="rpt-ev-sec-head"><span>Include notes (optional)</span></div><input type="text" class="rpt-ev-input" id="rptEvGenNoteSearch" placeholder="Filter notes..." value="'+revEsc(st.noteQuery)+'" autocomplete="off"><div class="rpt-ev-src-list rpt-ev-note-list" id="rptEvNoteList">'+(noteRows||'<div class="rpt-ev-empty">'+(st.reportsOk?"No notes.":"Notes are not available.")+'</div>')+'</div></div></div>'
 ov.body.querySelector("#rptEvSrcList").addEventListener("change",(e)=>{const id=e.target.dataset.ev;if(id){st.picked[id]=e.target.checked;foot()}})
+const scopeSel=ov.body.querySelector("[data-rev-scope]")
+if(scopeSel)scopeSel.addEventListener("change",()=>{st.scope=scopeSel.value;if(projectScoped())st.profileId=st.project.workspace_id||st.profileId;loadEvidence().then(()=>{if(st.step===1){renderSources();foot()}}).catch(revFail("Could not load the evidence."))})
 ov.body.querySelectorAll("[data-all]").forEach((b)=>b.addEventListener("click",()=>{st.evidence.forEach((ev)=>{st.picked[ev.id]=b.dataset.all==="1"});renderSources();foot()}))
 ov.body.querySelector("#rptEvNoteList").addEventListener("change",(e)=>{const id=e.target.dataset.note;if(id!==undefined)st.notePicked[id]=e.target.checked})
 ov.body.querySelector("#rptEvGenTitle").addEventListener("input",(e)=>{st.title=e.target.value;st.titleTouched=true})
@@ -539,7 +583,7 @@ ov.foot.appendChild(create)
 }
 function analyse(){
 st.busy=true;foot()
-revCall("autogen_preview",[{evidence_ids:pickedIds(),note_ids:noteIds(),profile_id:st.profileId}]).then((preview)=>{
+revCall("autogen_preview",[Object.assign({evidence_ids:pickedIds(),note_ids:noteIds(),profile_id:st.profileId},projectScoped()?{project_id:st.project.id}:{})]).then((preview)=>{
 st.busy=false
 st.preview=preview||{}
 const defaults=revDefaultAccepted(st.preview.candidates)
@@ -553,7 +597,7 @@ function createReport(){
 st.busy=true;st.step=3;foot()
 const overrides={}
 Object.keys(st.severity).forEach((key)=>{overrides[key]={severity:st.severity[key]}})
-revCall("autogen_create",[{title:st.title.trim(),template_id:st.templateId,profile_id:st.profileId,evidence_ids:pickedIds(),note_ids:noteIds(),accepted:acceptedKeys(),overrides}]).then((res)=>{
+revCall("autogen_create",[Object.assign({title:st.title.trim(),template_id:st.templateId,profile_id:st.profileId,evidence_ids:pickedIds(),note_ids:noteIds(),accepted:acceptedKeys(),overrides},projectScoped()?{project_id:st.project.id}:{})]).then((res)=>{
 st.busy=false
 ov.close()
 // The evidence manager the wizard was opened from would cover the report that is about to open.
@@ -567,10 +611,11 @@ else open()
 }
 ov.body.innerHTML='<div class="rpt-ev-empty">Loading...</div>'
 const loads=[
-revFlushAll().then(()=>revCall("list",[{kinds:["command","recording","text"],limit:500}])).then((rows)=>{
-st.evidence=rows||[]
-const any=Object.keys(preset).length>0
-st.evidence.forEach((ev)=>{st.picked[ev.id]=any?!!preset[ev.id]:true})
+revFlushAll().then(()=>revProjectState(st.projectUid)).then((state)=>{
+st.project=state&&state.project&&state.state!=="deleted"?state.project:null
+if(!st.project)st.scope="all"
+else st.profileId=st.project.workspace_id||st.profileId
+return loadEvidence()
 }),
 bridgeCall("reports.templates").then((list)=>{
 st.templates=list||[]
@@ -612,12 +657,18 @@ function revJobButtonHtml(jobId){
 const saved=!!revSavedJobs[jobId]
 return '<span class="rpt-ev-jobbtn'+(saved?" saved":"")+'" data-rpt-job="'+revEsc(jobId)+'" title="'+(saved?"Saved as report evidence - click to save the latest output again":"Save this command and its output as report evidence")+'"><i class="icon icon-report"></i>'+(saved?"Saved":"Save for report")+'</span>'
 }
+function revSavedToast(ev){
+return revProjectState(ev&&ev.project_uid).then((state)=>{
+const report=state&&state.report&&state.report.title?state.report:null
+if(report&&report.id&&typeof showToast==="function")showToast(revSavedMessage(ev,report),undefined,{kind:"report",id:report.id})
+else revToast(revSavedMessage(ev,report))
+})
+}
 function revSaveJob(info){
 if(!info)return Promise.resolve(null)
 return revCall("save_job",[info]).then((ev)=>{
 if(info.job_key)revSavedJobs[info.job_key]=ev.id
-const n=ev.meta&&ev.meta.redacted
-revToast("Saved for the report"+(n?" ("+n+" secret"+(n===1?"":"s")+" redacted)":""))
+revSavedToast(ev)
 document.querySelectorAll(".rpt-ev-jobbtn").forEach((el)=>{if(el.dataset.rptJob===info.job_key){el.classList.add("saved");el.lastChild.textContent="Saved"}})
 return ev
 }).catch((err)=>{revFail("Could not save the evidence")(err);return null})
@@ -781,5 +832,5 @@ window.addEventListener("pagehide",()=>{revFlushAll()})
 window.addEventListener("beforeunload",()=>{revFlushAll()})
 if(window.pywebview&&window.pywebview.api)revAdoptOrphans()
 else window.addEventListener("pywebviewready",revAdoptOrphans,{once:true})
-root.ReportEvidence={pick:revPick,openManager:revOpenManager,openAutogen:revOpenAutogen,addText:revAddText,addScreenshot:revAddImage,saveJob:revSaveJob,saveJobRecord:revSaveJobRecord,saveJobFromList:revSaveJobFromList,jobButtonHtml:revJobButtonHtml,toggleRecording:revToggleRecording,isRecording:revIsRecording,recordAll:revRecordAll,stopAll:revStopAll,recordingBadgeHtml:revRecordingBadgeHtml,tabMenuItems:revTabMenuItems,onSessionOutput:revOnSessionOutput,onJobStart:revOnJobStart,onJobFinish:revOnJobFinish,onSessionClosed:revOnSessionClosed,flush:revFlushAll,activeRecordings:()=>Object.keys(revRecs),_pure:pure}
+root.ReportEvidence={savedToast:revSavedToast,pick:revPick,openManager:revOpenManager,openAutogen:revOpenAutogen,addText:revAddText,addScreenshot:revAddImage,saveJob:revSaveJob,saveJobRecord:revSaveJobRecord,saveJobFromList:revSaveJobFromList,jobButtonHtml:revJobButtonHtml,toggleRecording:revToggleRecording,isRecording:revIsRecording,recordAll:revRecordAll,stopAll:revStopAll,recordingBadgeHtml:revRecordingBadgeHtml,tabMenuItems:revTabMenuItems,onSessionOutput:revOnSessionOutput,onJobStart:revOnJobStart,onJobFinish:revOnJobFinish,onSessionClosed:revOnSessionClosed,flush:revFlushAll,activeRecordings:()=>Object.keys(revRecs),_pure:pure}
 })(typeof window!=="undefined"?window:globalThis)

@@ -590,7 +590,7 @@ const kind=SAN_SPAN_CLS.find((c)=>cls.indexOf(c)>=0)
 if(kind){
 attrs=" class=\""+kind+"\""
 if(kind==="rpt-fref"){const f=sanVal(tag,"data-finding");if(SAN_ID.test(f))attrs+=" data-finding=\""+f+"\""}
-else if(kind==="rpt-ph"){const tk=sanVal(tag,"data-token");if(/^[a-z_]{1,40}$/.test(tk))attrs+=" data-token=\""+tk+"\""}
+else if(kind==="rpt-ph"){const tk=sanVal(tag,"data-token");if(/^[a-z_][a-z0-9_]{0,39}(?:\.[a-z_][a-z0-9_]{0,39}){0,2}$/.test(tk))attrs+=" data-token=\""+tk+"\""}
 else if(kind==="rpt-tv"){
 // A live reference to a linked target's value; without both attributes it is just its text.
 const tu=sanVal(tag,"data-target"),tk=sanVal(tag,"data-key")
@@ -699,7 +699,7 @@ const span=(text)=>text
 .replace(/<span((?: data-(?:color|bg|size)="[#0-9a-fA-F]{1,7}"){1,3})>/g,(m,attrs)=>tok("<span"+attrs+">"))
 .replace(/<tv ([A-Za-z0-9_\-]{1,64}) key="(@?[^\u0000-\u001f\u007f"'<>&{}\\`$,;=|()*]{1,80})">/g,(m,uid,key)=>tok("<span class=\"rpt-tv\" data-target=\""+uid+"\" data-key=\""+key+"\">"))
 .replace(/<\/(?:fref|span|tv)>/g,()=>tok("</span>"))
-.replace(/\{\{([a-z_]{1,40})\}\}/g,(m,t)=>tok("<span class=\"rpt-ph\" data-token=\""+t+"\">{{"+t+"}}</span>"))
+.replace(/\{\{([a-z_][a-z0-9_]{0,39}(?:\.[a-z_][a-z0-9_]{0,39}){0,2})\}\}/g,(m,t)=>tok("<span class=\"rpt-ph\" data-token=\""+t+"\">{{"+t+"}}</span>"))
 const lines=String(md===undefined||md===null?"":md).replace(/\r\n?/g,"\n").replace(/[\u0000\ue000-\ue0ff]/g,"").split("\n")
 const out=[]
 let i=0
