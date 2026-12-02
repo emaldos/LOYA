@@ -130,7 +130,8 @@ class PlainBackupTest(Base):
         try:ok,msg=backup_restore.restore_data_backup(out,mode="replace")
         finally:backup_restore.shutil.copy2=real
         self.assertTrue(ok,msg)
-        self.assertLess(order.index("Note_LOYA_V1.db"),order.index("Note_LOYA_V1.db-journal"))
+        copied=[name[:-len(".restore.tmp")] for name in order if name.endswith(".restore.tmp")]
+        self.assertLess(copied.index("Note_LOYA_V1.db"),copied.index("Note_LOYA_V1.db-journal"))
     def test_export_all_holds_a_consistent_db_with_the_chain_tables(self):
         from Cores.Services import settings_service
         from Cores.Update import health_check

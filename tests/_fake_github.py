@@ -3,7 +3,15 @@ helpers to build release packages and to point the updater at the server *in-pro
 import hashlib,io,json,os,threading,zipfile
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlparse
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from Cores.Update import release_signature
 OWNER="emaldos";NAME="LOYA"
+TEST_SIGNING_KEY=Ed25519PrivateKey.generate()
+OTHER_SIGNING_KEY=Ed25519PrivateKey.generate()
+def test_public_key_text():return release_signature.public_key_text(TEST_SIGNING_KEY.public_key())
+def sign_for_test(asset_name,package_bytes,key=None):
+    message=release_signature.signed_message(asset_name,hashlib.sha256(package_bytes).hexdigest())
+    return release_signature.format_signature((key or TEST_SIGNING_KEY).sign(message)).encode("ascii")
 class FakeGitHub:
     def __init__(self):
         self.routes={}
@@ -45,7 +53,7 @@ class FakeGitHub:
         return f"/repos/{OWNER}/{NAME}/releases/latest"
     def asset_path(self,tag,name):
         return f"/{OWNER}/{NAME}/releases/download/{tag}/{name}"
-    def publish(self,version,package_bytes,body="",digest=True,sha_override="",extra_assets=None,asset_name=None,draft=False,prerelease=False):
+    def publish(self,version,package_bytes,body="",digest=True,sha_override="",extra_assets=None,asset_name=None,draft=False,prerelease=False,signature=True):
         tag=f"v{version}"
         name=asset_name or f"LOYA-NG-{tag}.zip"
         self.set(self.asset_path(tag,name),package_bytes)
@@ -53,6 +61,11 @@ class FakeGitHub:
         asset={"id":1,"name":name,"size":len(package_bytes),"browser_download_url":self.base+self.asset_path(tag,name)}
         if digest:asset["digest"]="sha256:"+sha
         assets=[asset]+list(extra_assets or [])
+        self.routes.pop(self.asset_path(tag,name+release_signature.SIGNATURE_SUFFIX),None)
+        if signature:
+            signature_bytes=signature if isinstance(signature,bytes) else sign_for_test(name,package_bytes,OTHER_SIGNING_KEY if signature=="other" else None)
+            self.set(self.asset_path(tag,name+release_signature.SIGNATURE_SUFFIX),signature_bytes)
+            assets.append({"id":2,"name":name+release_signature.SIGNATURE_SUFFIX,"size":len(signature_bytes),"browser_download_url":self.base+self.asset_path(tag,name+release_signature.SIGNATURE_SUFFIX)})
         payload={"id":123456,"tag_name":tag,"name":f"LOYA NG {version}","draft":draft,"prerelease":prerelease,"target_commitish":"main","html_url":f"https://github.com/{OWNER}/{NAME}/releases/tag/{tag}","published_at":"2026-11-20T10:00:00Z","body":body,"assets":assets}
         self.set(self.api_path(),json.dumps(payload).encode(),content_type="application/json")
         return payload
@@ -103,6 +116,9 @@ def patch_updater_for(fake,helpers):
     helpers.GITHUB_RELEASES_API_URL=fake.base+fake.api_path()
     helpers.is_official_package_url=pkg_ok
     helpers.is_allowed_download_redirect_url=redirect_ok
+    real_keys=release_signature.RELEASE_PUBLIC_KEYS
+    release_signature.RELEASE_PUBLIC_KEYS=(test_public_key_text(),)
     def undo():
         for k,v in orig.items():setattr(helpers,k,v)
+        release_signature.RELEASE_PUBLIC_KEYS=real_keys
     return undo

@@ -2,17 +2,18 @@ import hashlib,json,os,shutil,socket,ssl,subprocess,sys,tempfile,threading,time,
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from . import update_helpers as _helpers
+from . import release_signature as _release_signature
 from Cores import settings_lock as _settings_lock
 _STATE_VERSION_FIELDS=("current_version","last_available_version","pending_version","last_good_version")
 _STATE_TEXT_FIELDS=("last_checked","last_error","last_error_kind","source_repo","source_owner","source_name","source_tag","last_available_tag","package_sha256","release_id","commit_sha","remote_manifest_url","last_launch_started_at","last_launch_completed_at","last_launch_error","recovery_reason","release_name","release_published_at","release_html_url","asset_name","staged_version","staged_package","staged_sha256","staged_at","rollback_snapshot")
 _STATE_BOOL_FIELDS=("update_in_progress","last_launch_ok","recovery_required")
 # What an update may replace. Data/, Logs/, Backups/, the venvs and .git are never listed, so they are never touched.
-_ALLOWED_UPDATE_DIRS=("Assets","Cores","UI","AI Template")
+_ALLOWED_UPDATE_DIRS=("Assets","Cores","UI","AI Template","Docs","tools")
 _ALLOWED_UPDATE_FILES=("LOYA_NG.py","RunLOYA.py","Requirements.json","README.md","LICENSE","DISCLAIMER.md","resetPIN.py")
 _REQUIRED_UPDATE_DIRS=("Assets","Cores","UI")
 _REQUIRED_UPDATE_FILES=("LOYA_NG.py","RunLOYA.py","Requirements.json","Cores/Update/CurrentVersion.info","Cores/Update/apply_update.py","UI/windows/main.html")
 # Runtime files that live inside replaced folders and must survive an update.
-_PRESERVE_UPDATE_PATHS=("Cores/Update/CurrentVersion.info","Cores/Update/state.json","Cores/Update/OldVersions","UI/js/appearance-boot.js")
+_PRESERVE_UPDATE_PATHS=("Cores/Update/CurrentVersion.info","Cores/Update/state.json","Cores/Update/OldVersions","UI/js/appearance-boot.js","Docs/Internal Documents")
 ON_AVAILABLE_MODES=("ask","background","notify")
 REMIND_LATER_HOURS=8
 LAUNCH_CONFIRM_TIMEOUT=180
@@ -559,6 +560,8 @@ def stage_update(timeout=60,progress=None,cancel=None,manifest=None):
         _progress(progress,min(60,pct),f"Downloading {got//1024:,} KB"+(f" of {total//1024:,} KB" if total else "")+" ...")
     _progress(progress,8,"Downloading the package ...")
     package_info=_download_package(manifest,timeout=timeout,stage_dir=str(stage),expected_sha256=expected,on_bytes=on_bytes,cancel=cancel)
+    _progress(progress,61,"Checking the release signature ...")
+    _release_signature.verify_downloaded_package(manifest,package_info["path"],package_info["sha256"],timeout=min(20,timeout))
     _progress(progress,62,"Verifying the package contents ...")
     try:
         package_meta=_validate_package_archive(package_info["path"],manifest["version"])
@@ -668,6 +671,7 @@ def launch_staged_update(parent_pid=0,launcher_python="",launcher_script=""):
         manifest=validate_remote_manifest(_helpers.read_json(os.path.join(info["stage_dir"],"manifest.json"),{}) or {})
         if manifest.get("version")!=info["version"] or _helpers.normalize_sha256(manifest.get("package_sha256",""))!=info["sha256"]:
             raise UpdateError("The staged update's manifest does not match the verified package.","integrity")
+        _release_signature.check_staged_signature(info["package"],manifest.get("asset_name",""),info["sha256"])
         _validate_package_archive(info["package"],info["version"])
         package_info={"path":info["package"],"sha256":info["sha256"],"requested_url":manifest.get("asset_url",""),"final_url":""}
         out=_prepare_and_spawn(manifest,package_info,info["stage_dir"],parent_pid=parent_pid,launcher_python=launcher_python,launcher_script=launcher_script)
