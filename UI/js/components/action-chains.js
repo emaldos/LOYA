@@ -322,7 +322,7 @@ if(!policy)return {started:false,reason:"cancelled"}
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
 const profile=acRunProfile(ctx,target,Object.assign({},found,{map:found.map||target.values}))
-return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook",ctx.name,profile]).then((res)=>{
+return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook",ctx.name,profile,typeof termProjectRunUid==="function"?termProjectRunUid({}):""]).then((res)=>{
 if(typeof showStatusIsland==="function")showStatusIsland("Running "+acChainTitle(ctx)+(target.name?" on "+target.name:""))
 const run=acTrackRun(res.chain_id,ctx,target,policy)
 if(typeof termRefreshJobs==="function")termRefreshJobs()
