@@ -1467,10 +1467,11 @@ zone.addEventListener("dragover",(e)=>{e.preventDefault();if(e.dataTransfer)e.da
 zone.addEventListener("dragleave",()=>{depth=Math.max(0,depth-1);if(!depth)zone.classList.remove("drag-over")})
 zone.addEventListener("drop",(e)=>{
 e.preventDefault();depth=0;zone.classList.remove("drag-over")
-const files=e.dataTransfer&&e.dataTransfer.files
-if(!files||!files.length)return
+loyaDroppedFiles(e).then((files)=>{
+if(!files.length)return
 setIeImportFile(files[0])
-if(files.length>1)showToast("Importing the first file only - drop one file at a time.","info")
+if(files.length>1)showToast("Importing the first file only. Drop one file at a time.","info")
+}).catch((err)=>showToast(err&&err.message?err.message:"Could not read the dropped file.","error"))
 })
 }
 function setRenderImportPickStep(el,drop){

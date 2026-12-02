@@ -27,6 +27,24 @@ const summaries=[
 {id:"t3",name:"lab",kind:"network",status:"not_used",engagement_status:"reported",archived:true,updated:"",headline:{},counts:{}}]
 check("filter: search name, kind and headline values, sorted by name",L.profilesFilter(summaries,"acme",{},catalog).map((s)=>s.id).join()==="t2"&&L.profilesFilter(summaries,"10.0.0",{},catalog).map((s)=>s.id).join()==="t1"&&L.profilesFilter(summaries,"network",{},catalog).map((s)=>s.id).join()==="t3"&&L.profilesFilter(summaries,"",{},catalog).map((s)=>s.id).join()==="t2,t3,t1")
 check("filter: live only and engagement combine",L.profilesFilter(summaries,"",{liveOnly:true},catalog).map((s)=>s.id).join()==="t1"&&L.profilesFilter(summaries,"",{engagement:"reported"},catalog).map((s)=>s.id).join()==="t3"&&L.profilesFilter(summaries,"",{liveOnly:true,engagement:"reported"},catalog).length===0)
+const sortIds=(sort)=>L.profilesFilter(summaries,"",{},catalog,sort).map((s)=>s.id).join()
+check("sort: name both ways",sortIds({key:"name",direction:"asc"})==="t2,t3,t1"&&sortIds({key:"name",direction:"desc"})==="t1,t3,t2")
+check("sort: status puts live first, then name",sortIds({key:"status",direction:"asc"})==="t1,t2,t3"&&sortIds({key:"status",direction:"desc"})==="t2,t3,t1")
+check("sort: engagement follows the work order",sortIds({key:"engagement",direction:"asc"})==="t2,t1,t3"&&sortIds({key:"engagement",direction:"desc"})==="t3,t1,t2")
+check("sort: updated newest first, no date last",sortIds({key:"updated",direction:"desc"})==="t1,t2,t3"&&sortIds({key:"updated",direction:"asc"})==="t3,t2,t1")
+check("sort: a new column starts on its own direction, the same column flips",JSON.stringify([L.profilesNextSort({key:"name",direction:"asc"},"updated"),L.profilesNextSort({key:"updated",direction:"desc"},"updated"),L.profilesNextSort({key:"name",direction:"asc"},"name"),L.profilesNextSort({key:"name",direction:"desc"},"holds")])==='[{"key":"updated","direction":"desc"},{"key":"updated","direction":"asc"},{"key":"name","direction":"desc"},{"key":"name","direction":"desc"}]')
+check("sort: header buttons are real buttons with the active direction",L.profilesSortButtonHtml(L.PROFILES_SORT_COLUMNS[0],{key:"name",direction:"asc"}).startsWith('<button type="button" class="pf-sort is-active is-asc" data-sort="name">Profile')&&L.profilesSortButtonHtml(L.PROFILES_SORT_COLUMNS[3],{key:"name",direction:"asc"}).includes('class="pf-sort" data-sort="updated">Updated'))
+const fakeNode=(className)=>{const node={className,parent:null,after(node){const list=this.parent.kids;list.splice(list.indexOf(this)+1,0,node);node.parent=this.parent},remove(){const list=this.parent.kids;list.splice(list.indexOf(this),1);this.parent=null},contains:()=>false,setAttribute(){}};node.classList={contains:(name)=>node.className.split(" ").includes(name)};return node}
+const toolbarNode={kids:[],get children(){return this.kids},get firstElementChild(){return this.kids[0]},insertBefore(node,before){if(node.parent)node.remove();this.kids.splice(this.kids.indexOf(before),0,node);node.parent=this},appendChild(node){if(node.parent)node.remove();this.kids.push(node);node.parent=this}}
+;["tgt-profile-btn","tgt-search","tgt-chips","tgt-arch-slot","tgt-actions"].forEach((name)=>toolbarNode.appendChild(fakeNode(name)))
+const pageNode={querySelector:()=>toolbarNode}
+global.document={activeElement:null,createElement:()=>fakeNode("")}
+L.profilesArrangeToolbar(pageNode,true)
+const tightOrder=toolbarNode.kids.map((node)=>node.className).join()
+L.profilesArrangeToolbar(pageNode,false)
+check("narrow toolbar: the DOM order matches the rows, so Tab follows what you see",tightOrder==="tgt-actions,pf-tight-break,tgt-profile-btn,tgt-search,tgt-chips,tgt-arch-slot"&&toolbarNode.kids.map((node)=>node.className).join()==="tgt-profile-btn,tgt-search,tgt-chips,tgt-arch-slot,tgt-actions",tightOrder)
+check("narrow toolbar: no CSS order in the profiles toolbar",!/(^|[\s;{])order:/m.test(read("UI","css","pages","profiles.css")))
+delete global.document
 check("errors: field errors from the bridge message",L.profilesErrorText(new Error('Invalid profile errors: [{"path":"name","message":"A profile with this name exists in this workspace."}]'),"x")==="A profile with this name exists in this workspace."&&L.profilesErrorText(new Error("conflict: This profile changed in another window. Reload it."),"x")==="This profile changed in another window. Reload it."&&L.profilesErrorText(null,"fallback")==="fallback")
 check("selection keeps list order",L.profilesSelectedIds(new Set(["t3","t1"]),summaries).join()==="t1,t3")
 check("list label",L.profilesListLabel(3,3,0)==="3 profiles"&&L.profilesListLabel(1,3,0)==="1 of 3"&&L.profilesListLabel(3,3,2)==="2 selected"&&L.profilesListLabel(0,0,0)==="")

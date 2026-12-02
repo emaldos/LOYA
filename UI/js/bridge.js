@@ -38,5 +38,7 @@ function loyaDroppedFiles(e){
 const transfer=e&&e.dataTransfer
 const files=transfer&&transfer.files?Array.from(transfer.files):[]
 if(files.length||!loyaDropHasFiles(e))return Promise.resolve(files)
-return bridgeCall("importExport.take_dropped").then((list)=>(list||[]).map((item)=>{const raw=atob(item.b64||"");const bytes=new Uint8Array(raw.length);for(let index=0;index<raw.length;index++)bytes[index]=raw.charCodeAt(index);return new File([bytes],item.name)}))
+return bridgeCall("importExport.take_dropped").then((list)=>(list||[]).map((item)=>{const raw=atob(item.b64||"");const bytes=new Uint8Array(raw.length);for(let index=0;index<raw.length;index++)bytes[index]=raw.charCodeAt(index);return new File([bytes],item.name,{type:loyaDropMimeType(item.name)})}))
 }
+const LOYA_DROP_MIME_TYPES={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp",svg:"image/svg+xml",bmp:"image/bmp",pdf:"application/pdf",txt:"text/plain",log:"text/plain",md:"text/markdown",csv:"text/csv",tsv:"text/tab-separated-values",json:"application/json",xml:"application/xml",html:"text/html",htm:"text/html",zip:"application/zip"}
+function loyaDropMimeType(name){const match=/\.([a-z0-9]+)$/i.exec(String(name||""));return (match&&LOYA_DROP_MIME_TYPES[match[1].toLowerCase()])||""}

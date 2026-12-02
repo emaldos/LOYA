@@ -370,8 +370,7 @@ zone.addEventListener("dragover",(e)=>{e.preventDefault();if(e.dataTransfer)e.da
 zone.addEventListener("dragleave",()=>{depth=Math.max(0,depth-1);if(!depth)zone.classList.remove("drag-over")})
 zone.addEventListener("drop",(e)=>{
 e.preventDefault();depth=0;zone.classList.remove("drag-over")
-const files=e.dataTransfer&&e.dataTransfer.files
-if(files&&files.length)take(files[0])
+loyaDroppedFiles(e).then((files)=>{if(files.length)take(files[0])}).catch((err)=>status(st,errText(err,"Could not read the dropped file."),"error"))
 })
 m.setButtons([
 {label:"Cancel"},

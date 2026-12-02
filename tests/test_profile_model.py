@@ -94,6 +94,24 @@ class PortTests(_Isolated):
         self.assertEqual((False,False),("stale" in first,"stale_since" in first))
         self.assertEqual((True,"2026-01-01T00:00:00+00:00"),(second["stale"],second["stale_since"]))
         self.assertEqual(["naabu","nmap"],first["seen_by"])
+    def test_a_known_service_or_product_stays_over_unknown_and_weaker_sources(self):
+        model.merge_ports(self.row,[{"port":80,"service":"http","product":"Apache httpd","version":"2.4.41"}],"nmap")
+        model.merge_ports(self.row,[{"port":80,"service":"https","product":"Apache/2.4.41 (Ubuntu)"}],"httpx")
+        entry=self.row["profile"]["ports"][0]
+        self.assertEqual(("http","Apache httpd","2.4.41"),(entry["service"],entry["product"],entry["version"]))
+        model.merge_ports(self.row,[{"port":80,"service":"unknown","product":"unknown"}],"nmap")
+        self.assertEqual(("http","Apache httpd"),(entry["service"],entry["product"]))
+        model.merge_ports(self.row,[{"port":80,"service":"http-proxy","product":"nginx"}],"nmap")
+        self.assertEqual(("http-proxy","nginx"),(entry["service"],entry["product"]))
+        model.merge_ports(self.row,[{"port":8080,"service":"unknown"}],"nmap")
+        model.merge_ports(self.row,[{"port":8080,"service":"http","product":"nginx"}],"httpx")
+        other=self.row["profile"]["ports"][1]
+        self.assertEqual(("http","nginx"),(other["service"],other["product"]))
+        model.merge_ports(self.row,[{"port":8443,"service":"https","product":"Caddy"}],"httpx")
+        model.merge_ports(self.row,[{"port":8443,"service":"https","product":"caddy/2"}],"httpx")
+        self.assertEqual("caddy/2",self.row["profile"]["ports"][2]["product"])
+        model.merge_ports(self.row,[{"port":80,"product":"Corrected"}],"ai")
+        self.assertEqual("Corrected",entry["product"])
 class SourceAndSpeedTests(_Isolated):
     def test_every_importer_source_is_kept(self):
         for source in ("httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe"):

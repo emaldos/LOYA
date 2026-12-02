@@ -1562,7 +1562,17 @@ notesAttachmentAccept(files,null)
 // Dropped files that are not images never reach the shared handler (a report holds images only).
 body.addEventListener("drop",(e)=>{
 const files=e.dataTransfer&&e.dataTransfer.files?Array.prototype.slice.call(e.dataTransfer.files):[]
-if(files.length&&files.some((f)=>IMG_TYPES.indexOf(f.type)<0)){e.preventDefault();e.stopImmediatePropagation();RW.toast("Only PNG, JPEG, GIF and WebP images can be added to a report.",true)}
+if(files.length){if(files.some((f)=>IMG_TYPES.indexOf(f.type)<0)){e.preventDefault();e.stopImmediatePropagation();RW.toast("Only PNG, JPEG, GIF and WebP images can be added to a report.",true)}return}
+if(typeof notesDropCarriesFiles!=="function"||!notesDropCarriesFiles(e)||(e.dataTransfer&&e.dataTransfer.getData("text/x-note-embed-id")))return
+e.preventDefault()
+e.stopImmediatePropagation()
+const range=document.caretRangeFromPoint?document.caretRangeFromPoint(e.clientX,e.clientY):null
+loyaDroppedFiles(e).then((dropped)=>{
+if(!dropped.length||destroyed)return
+if(dropped.some((f)=>IMG_TYPES.indexOf(f.type)<0)){RW.toast("Only PNG, JPEG, GIF and WebP images can be added to a report.",true);return}
+activate()
+notesAttachmentAccept(dropped,range)
+}).catch((err)=>RW.toast(err&&err.message?err.message:"Could not read the dropped file.",true))
 },true)
 // Edits made by the shared editor after a pause (popover choices, drags) also reach onChange.
 if(typeof MutationObserver!=="undefined"){

@@ -1770,9 +1770,9 @@ rpgRenderCover()
 rpgLoadLogo()
 rpgMountThemes()
 const box=rpgEl("rpgLogoBox")
-box.addEventListener("dragover",(e)=>{e.preventDefault();e.dataTransfer.dropEffect="copy";box.classList.add("drop")})
+box.addEventListener("dragover",(e)=>{if(!loyaDropHasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect="copy";box.classList.add("drop")})
 box.addEventListener("dragleave",()=>box.classList.remove("drop"))
-box.addEventListener("drop",(e)=>{e.preventDefault();box.classList.remove("drop");const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)rpgUploadLogo(f)})
+box.addEventListener("drop",(e)=>{if(!loyaDropHasFiles(e))return;e.preventDefault();box.classList.remove("drop");loyaDroppedFiles(e).then((files)=>{if(files[0])rpgUploadLogo(files[0])}).catch((err)=>rpgToast(err&&err.message?err.message:"Could not read the image file.",true))})
 rpgEl("rpgLogoFile").addEventListener("change",(e)=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f)rpgUploadLogo(f)})
 }
 function rpgRenderCover(){
