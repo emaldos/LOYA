@@ -1,0 +1,23 @@
+<?xml version="1.0" ?>
+<NessusClientData_v2>
+<Policy><policyName>Sample policy</policyName></Policy>
+<Report name="Sample scan">
+<ReportHost name="192.0.2.10">
+<HostProperties>
+<tag name="host-ip">192.0.2.10</tag>
+<tag name="host-fqdn">web01.example.com</tag>
+<tag name="netbios-name">WEB01</tag>
+<tag name="operating-system">Linux Kernel 5.15</tag>
+<tag name="mac-address">00:00:5e:00:53:01</tag>
+</HostProperties>
+<ReportItem port="22" svc_name="ssh" protocol="tcp" severity="0" pluginID="10267" pluginName="SSH Server Type and Version Information"><description>An SSH server is listening.</description></ReportItem>
+<ReportItem port="443" svc_name="www" protocol="tcp" severity="2" pluginID="51192" pluginName="SSL Certificate Cannot Be Trusted"><description>The certificate is not signed by a known authority. &lt;b&gt;Check&lt;/b&gt; the chain.</description><solution>Buy or generate a proper certificate.</solution></ReportItem>
+<ReportItem port="80" svc_name="www" protocol="tcp" severity="3" pluginID="90001" pluginName="Example Web Server Outdated"><description>The example web server is older than the supported release.</description><solution>Upgrade to the current release.</solution><cve>CVE-2099-0001</cve><cve>CVE-2099-0002</cve><cve>not-a-cve</cve></ReportItem>
+</ReportHost>
+<ReportHost name="198.51.100.20">
+<HostProperties><tag name="host-ip">198.51.100.20</tag></HostProperties>
+<ReportItem port="80" svc_name="www" protocol="tcp" severity="3" pluginID="90001" pluginName="Example Web Server Outdated"><description>The example web server is older than the supported release.</description><cve>CVE-2099-0001</cve></ReportItem>
+<ReportItem port="0" svc_name="general" protocol="tcp" severity="4" pluginID="90002" pluginName="Example OS Unsupported"><description>The operating system is past its end of life.</description></ReportItem>
+</ReportHost>
+</Report>
+</NessusClientData_v2>
