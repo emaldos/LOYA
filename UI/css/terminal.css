@@ -182,12 +182,13 @@
 .terminal-job-dot.superseded{background:transparent;border:1px dashed var(--text-dim);box-sizing:border-box}
 .terminal-chain-group{border-top:1px solid var(--glass-border)}
 .terminal-chain-group:first-child{border-top:none}
-.terminal-chain-head{display:flex;align-items:center;gap:8px;padding:6px 9px;cursor:pointer;border-left:2px solid var(--text-dim)}
+.terminal-chain-head{display:flex;align-items:center;gap:8px;padding:6px 9px;cursor:pointer}
+.terminal-chain-head::before{content:"";flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--text-dim)}
 .terminal-chain-head:hover{background:var(--glass-bg)}
-.terminal-chain-head.running{border-left-color:var(--accent-a)}
-.terminal-chain-head.failed{border-left-color:var(--danger)}
-.terminal-chain-head.stopped{border-left-color:#f59e0b}
-.terminal-chain-head.done{border-left-color:#4ade80}
+.terminal-chain-head.running::before{background:var(--accent-a);animation:termJobPulse 1.2s ease-in-out infinite}
+.terminal-chain-head.failed::before{background:var(--danger)}
+.terminal-chain-head.stopped::before{background:#f59e0b}
+.terminal-chain-head.done::before{background:#4ade80}
 .terminal-chain-toggle{flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:var(--text-dim);transition:transform 150ms ease}
 .terminal-chain-toggle .icon{width:11px;height:11px}
 .terminal-chain-group.folded .terminal-chain-toggle{transform:rotate(-90deg)}
@@ -306,7 +307,7 @@
 .term-note-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
 .term-note-group{flex:0 0 auto;font-size:10px;color:var(--text-dim)}
 /* Light theme: success colours in a deeper green so they read on white. */
-[data-theme="light"] .terminal-chain-head.done{border-left-color:#15803d}
+[data-theme="light"] .terminal-chain-head.done::before{background:#15803d}
 [data-theme="light"] .terminal-job-exit.good,[data-theme="light"] .term-job-block.done .term-job-block-exit{color:#15803d;border-color:#15803d}
 /* S16b split panes. #terminalPanes fills the space the single output used to; panes are absolutely placed by JS from
    termPaneRects, so the layouts are pure data. Single layout looks exactly like the old one-output panel. */
