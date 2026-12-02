@@ -2,7 +2,7 @@
 name: loya-basics
 description: How LOYA NG is organised and how to work in it safely through the loya MCP tools - what to call first, how permissions and approvals work, and how secrets are handled. Use at the start of any task inside LOYA.
 ---
-<!-- loya-skill-version: 8 -->
+<!-- loya-skill-version: 9 -->
 # Working inside LOYA NG
 
 LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **commands** (one Commands tab, Quick Run is part of it: the same commands filled from the live target, with favorites), **targets** (profiles) with scan import and **loot**, **Action Chains**, **reports** with findings and evidence, a **CVE** feed, an **archive** and a **terminal**. You reach all of it only through the tools of the `loya` MCP server.
@@ -14,7 +14,7 @@ LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **
 4. Several new notes or commands: choose one category first (see "Rules for where new content goes").
 
 ## Words LOYA uses
-- **Profile**: one target (a row of `targets_list`, its id is the target id). It has a kind (host, organization, web application, network, custom), sections of fields and records (hosts, domains, employees, applications, findings and more), ports with a status, and for every value where it came from. `profile_catalog` lists every section and field.
+- **Profile**: one target (a row of `targets_list`, its id is the target id). It has a kind (host, organization, web application, network, custom), sections of fields and records (hosts, domains, employees, applications, findings and more), ports with a status, and for every value where it came from. `profile_catalog` lists the sections with their field counts; `profile_catalog` with `section=<id>` gives the fields of one section.
 - **Workspace**: a set of profiles, one per engagement. Older LOYA versions called it a target profile, so the tools keep that name: `target_profiles_list`, `target_profile_create`, `target_profile_switch`.
 - **Element**: a `{Name}` placeholder in a command. Built-in elements such as `{IPv4}`, `{Ports}` or `{URL}` read their values from the profile fields; a profile may hold several values for one.
 - **Live**: the profile that fills the placeholders when nothing else is named. A run can name another profile of the workspace by its target id without making it live.

@@ -193,7 +193,7 @@ class ApprovalTextTest(Base):
         seen=[]
         worker=self.approve_all(2,seen)
         call("profile_create",name="edge01",fields={"network.ipv4_addresses":["10.9.9.9"]},records={"hosts":[{"host_name":"edge-host","ipv4_addresses":["10.9.9.9"]}]},ports=[{"port":443,"protocol":"tcp","status":"open","service":"https"}])
-        call("profile_ingest",target_id=self.target_id,batch={"label":"osint","fields":{"network.subdomains":["vpn.acme.example"],"element:Password":["Ingest-secret-test"]}})
+        call("profile_ingest",target_id=self.target_id,batch={"label":"osint","fields":{"network.subdomains":["vpn.acme.example"],"element:Password":["Ingest-secret-test"]},"records":{"employees":[{"match":{"work_emails":"c.d@acme.example"},"fields":{"full_name":"C D","job_title":"CFO","work_emails":["c.d@acme.example"],"hr_data_custodian":"Winter2024!","retention_period":"y"*290}}]}})
         worker.join(25)
         self.assertEqual(2,len(seen))
         created=json.dumps(seen[0],ensure_ascii=False)
@@ -201,6 +201,8 @@ class ApprovalTextTest(Base):
         ingested=json.dumps(seen[1],ensure_ascii=False)
         self.assertIn("network.subdomains: vpn.acme.example",ingested);self.assertIn("element:Password: "+app.MASK,ingested)
         self.assertNotIn("Ingest-secret-test",ingested)
+        for text in ("employees: C D","employees.job_title: CFO","employees.work_emails: c.d@acme.example","employees.hr_data_custodian: "+app.MASK,"y"*tools.APPROVAL_VALUE_MAX+"... ["):self.assertIn(text,ingested)
+        self.assertNotIn("y"*(tools.APPROVAL_VALUE_MAX+1),ingested)
         self.assert_no_secret(seen)
     def test_approval_rows_are_cut_and_capped(self):
         self.assertTrue(tools._approval_value("x"*500).startswith("x"*tools.APPROVAL_VALUE_MAX+"..."))
@@ -208,6 +210,18 @@ class ApprovalTextTest(Base):
         self.assertIn("... and 5 more not shown",text)
         self.assertEqual(tools.SHOWN_IN_APPROVAL+1,len(text.split("\n")))
         self.assertIn("element:Password: "+app.MASK,tools.approval_text([("element:Password","Plain-test")]))
+    def test_ingest_approval_lists_new_record_fields_within_the_cap(self):
+        self.seed()
+        ai.set_permission_levels({"targets_edit":"ask"})
+        seen=[]
+        worker=self.approve_all(1,seen)
+        employees=[{"match":{"work_emails":f"e{index}@acme.example"},"fields":{"full_name":f"E {index}","job_title":"Engineer","work_emails":[f"e{index}@acme.example"]}} for index in range(30)]
+        call("profile_ingest",target_id=self.target_id,batch={"label":"osint","records":{"employees":employees}})
+        worker.join(25)
+        self.assertEqual(1,len(seen))
+        text=json.dumps(seen[0],ensure_ascii=False)
+        self.assertIn("... and 40 more not shown",text)
+        self.assertIn("employees.job_title: Engineer",text);self.assertNotIn("E 29",text)
 class ChooseMessageTest(Base):
     def test_choose_messages_pass_through_the_scrubber(self):
         self.seed()
