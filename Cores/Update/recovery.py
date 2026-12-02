@@ -14,6 +14,9 @@ else:
     from . import update_service as _service
 def _norm(v):return str(v or "").strip()
 def _root_dir(root_dir=None):return str((Path(root_dir).resolve() if root_dir else Path(__file__).resolve().parents[2]))
+def _launcher_path(root_dir=None):
+    from Cores.Update import update_helpers
+    return update_helpers.entry_script("launcher",_root_dir(root_dir))
 def _fmt_time(ts):
     try:return time.strftime("%Y-%m-%d %H:%M:%S",time.localtime(float(ts)))
     except Exception:return "-"
@@ -103,8 +106,8 @@ def diagnostics_text(context=None):
     return "\n".join(lines)
 def _restart_launcher(launcher_python,launcher_script,root_dir):
     py=_console_python(launcher_python)
-    script=os.path.abspath(_norm(launcher_script) or os.path.join(_root_dir(root_dir),"RunNote.py"))
-    if not os.path.isfile(script):return False,"RunNote.py not found."
+    script=os.path.abspath(_norm(launcher_script) or _launcher_path(root_dir))
+    if not os.path.isfile(script):return False,"RunLOYA.py not found."
     stdin=subprocess.DEVNULL
     if os.name=="nt":
         try:subprocess.Popen([py,script],cwd=_root_dir(root_dir),stdin=stdin,creationflags=0x00000010);return True,"Launcher restarted."
@@ -210,15 +213,15 @@ def main(argv=None):
     ap=argparse.ArgumentParser(description="LOYA recovery console")
     ap.add_argument("--force",action="store_true",help="Open recovery even if no error is detected")
     ap.add_argument("--reason",default="",help="Extra reason shown in the recovery screen")
-    ap.add_argument("--launcher-python",default="",help="Python executable to relaunch RunNote.py")
-    ap.add_argument("--launcher-script",default="",help="RunNote.py path")
+    ap.add_argument("--launcher-python",default="",help="Python executable to relaunch RunLOYA.py")
+    ap.add_argument("--launcher-script",default="",help="RunLOYA.py path")
     ap.add_argument("--root",default="",help="Project root")
     ns=ap.parse_args(argv)
     ctx=build_recovery_context(extra_reason=ns.reason,root_dir=ns.root)
     res=run_recovery_console(context=ctx,launcher_python=ns.launcher_python,launcher_script=ns.launcher_script,forced=ns.force,extra_reason=ns.reason)
     act=_norm(res.get("action",""))
     if act in ("restart","continue"):
-        ok,msg=_restart_launcher(ns.launcher_python,ns.launcher_script or os.path.join(_root_dir(ns.root),"RunNote.py"),ctx.get("root_dir",""))
+        ok,msg=_restart_launcher(ns.launcher_python,ns.launcher_script or _launcher_path(ns.root),ctx.get("root_dir",""))
         print(msg if ok else "Launcher restart failed: "+msg)
         return 0 if ok else 3
     return 0

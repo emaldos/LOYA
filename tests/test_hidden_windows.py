@@ -9,7 +9,7 @@ from Cores.Update import update_service
 DETACHED_PROCESS=0x00000008
 CREATE_NO_WINDOW=0x08000000
 CREATE_NEW_PROCESS_GROUP=0x00000200
-SCANNED_PATHS=("Cores","tools","LOYA_Note.py","RunNote.py")
+SCANNED_PATHS=("Cores","tools","LOYA_NG.py","RunLOYA.py","LOYA_Note.py","RunNote.py")
 PROCESS_FUNCTIONS={"subprocess":{"Popen","run","call","check_call","check_output","getoutput","getstatusoutput"},"asyncio":{"create_subprocess_exec","create_subprocess_shell"},"os":{"system","popen","startfile","posix_spawn","posix_spawnp","spawnl","spawnle","spawnlp","spawnlpe","spawnv","spawnve","spawnvp","spawnvpe","execl","execle","execlp","execlpe","execv","execve","execvp","execvpe"}}
 VISIBLE_ALLOWED={
     ("Cores/Bridge/api.py","UpdateAPI._open_path"):"shell open of a file or folder, no console program",
@@ -22,22 +22,22 @@ VISIBLE_ALLOWED={
     ("Cores/Update/recovery.py","_open_path"):"shell open of a file or folder, no console program",
     ("Cores/Update/recovery.py","_restart_launcher"):"intentional console: the launcher restarts in a new console (CREATE_NEW_CONSOLE)",
     ("Cores/Update/recovery.py","_run_downgrade_interactive"):"runs inside the recovery console and shares it",
-    ("LOYA_Note.py","_open_recovery_mode"):"intentional console: the recovery menu (CREATE_NEW_CONSOLE)",
-    ("RunNote.py","_restart_self"):"intentional console: the launcher restarts in a new console (CREATE_NEW_CONSOLE)",
-    ("RunNote.py","_run"):"the launcher runs in the user's console and shares it",
-    ("RunNote.py","_make_hidden_windows"):"the launcher runs in the user's console and shares it",
-    ("RunNote.py","_python_mm"):"the launcher runs in the user's console and shares it",
-    ("RunNote.py","_venv_imports_ok"):"the launcher runs in the user's console and shares it",
+    ("Cores/app_main.py","_open_recovery_mode"):"intentional console: the recovery menu (CREATE_NEW_CONSOLE)",
+    ("Cores/launcher.py","_restart_self"):"intentional console: the launcher restarts in a new console (CREATE_NEW_CONSOLE)",
+    ("Cores/launcher.py","_run"):"the launcher runs in the user's console and shares it",
+    ("Cores/launcher.py","_make_hidden_windows"):"the launcher runs in the user's console and shares it",
+    ("Cores/launcher.py","_python_mm"):"the launcher runs in the user's console and shares it",
+    ("Cores/launcher.py","_venv_imports_ok"):"the launcher runs in the user's console and shares it",
     ("tools/ci_checks.py","crlf_files"):"developer tool run from a console",
     ("tools/ci_install.py","main"):"developer tool run from a console",
     ("tools/secret_scan.py","run_git"):"developer tool run from a console",
 }
-DETACHED_ALLOWED={("RunNote.py","_spawn_app"):"DETACHED_PROCESS only for pythonw.exe, which never has a console"}
+DETACHED_ALLOWED={("Cores/launcher.py","_spawn_app"):"DETACHED_PROCESS only for pythonw.exe, which never has a console"}
 PYTHON_CHILD_ALLOWED={
     ("Cores/Services/flow_rules.py","_matcher_argv"):"the regex matcher starts no process",
     ("Cores/Services/terminal_service.py","_runner_argv"):"the job runner starts every command with CREATE_NO_WINDOW",
     ("Cores/Services/report_pdf_native.py","_gtk_print_worker"):"Linux only: WebKitGTK print helper",
-    ("RunNote.py","_ensure_venv"):"the launcher runs in the user's console and shares it",
+    ("Cores/launcher.py","_ensure_venv"):"the launcher runs in the user's console and shares it",
     ("tools/ci_install.py","install_command"):"developer tool run from a console",
 }
 WINDOWS_TESTS={"_IS_WINDOWS","_is_win()","_is_windows()","os.name == 'nt'","sys.platform == 'win32'","sys.platform.startswith('win')"}
@@ -202,12 +202,12 @@ class HiddenWindowTests(unittest.TestCase):
                 self.assertEqual(python,hidden_process.console_python())
             self.assertEqual(python,hidden_process.console_python(python))
     def test_the_launcher_detaches_only_pythonw(self):
-        import RunNote
-        with tempfile.TemporaryDirectory() as folder,mock.patch.object(RunNote.subprocess,"Popen",CapturedPopen),mock.patch.object(RunNote,"_LAST_APP_PROC",None):
-            app_path=os.path.join(folder,"LOYA_Note.py")
-            RunNote._spawn_app(os.path.join(folder,"python.exe"),os.path.join(folder,"no_such_pythonw.exe"),app_path,None,None,None)
+        from Cores import launcher
+        with tempfile.TemporaryDirectory() as folder,mock.patch.object(launcher.subprocess,"Popen",CapturedPopen),mock.patch.object(launcher,"_LAST_APP_PROC",None):
+            app_path=os.path.join(folder,"LOYA_NG.py")
+            launcher._spawn_app(os.path.join(folder,"python.exe"),os.path.join(folder,"no_such_pythonw.exe"),app_path,None,None,None)
             pythonw=self.fake_pythonw(folder)
-            RunNote._spawn_app(os.path.join(folder,"python.exe"),pythonw,app_path,None,None,None)
+            launcher._spawn_app(os.path.join(folder,"python.exe"),pythonw,app_path,None,None,None)
         console_flags=CapturedPopen.calls[0][1]["creationflags"]
         self.assertFalse(console_flags&DETACHED_PROCESS)
         self.assertTrue(console_flags&CREATE_NO_WINDOW)

@@ -237,8 +237,8 @@ class SdkLoggingTest(unittest.TestCase):
         writers=[node for node in ast.walk(tree) if isinstance(node,ast.Call) and isinstance(node.func,ast.Attribute) and node.func.attr=="write" and isinstance(node.func.value,ast.Attribute) and node.func.value.attr=="stderr"]
         owners=[function.name for function in ast.walk(tree) if isinstance(function,ast.FunctionDef) for node in ast.walk(function) if node in writers]
         self.assertEqual(["serve_forever"],owners)
-        self.assertNotIn("serve_forever",read_source("RunNote.py"))
-        self.assertNotIn("serve_forever",read_source("LOYA_Note.py"))
+        self.assertNotIn("serve_forever",read_source("Cores/launcher.py"))
+        self.assertNotIn("serve_forever",read_source("Cores/app_main.py"))
 class AiFuturesReviewTest(unittest.TestCase):
     def setUp(self):
         self.isolated=IsolatedData()

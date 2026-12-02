@@ -537,7 +537,7 @@ class IndexTests(shared.ElementCase):
         finally:semantic._command_text=real
         self.assertIn("masscan newer",semantic._load_index()["docs"][f"command:{command_id}"]["snippet"])
     def test_the_scheduler_does_it_in_the_background(self):
-        with open(os.path.join(shared.ROOT,"LOYA_Note.py"),encoding="utf-8") as handle:source=handle.read()
+        with open(os.path.join(shared.ROOT,"Cores","app_main.py"),encoding="utf-8") as handle:source=handle.read()
         tick=source[source.index("def _scheduler_tick"):source.index("def _scheduler_loop")]
         self.assertIn("_repair_search_index()",tick)
         self.assertNotIn("_repair_search_index",source[source.index("def _after_window_shown"):])

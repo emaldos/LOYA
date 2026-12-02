@@ -2,9 +2,9 @@
 LOYA NG is a Python desktop app. The UI is plain HTML, CSS and JS rendered in a native window by pywebview (WebView2 on Windows, WebKitGTK on Linux). Python owns all data and logic; the page talks to it only through a bridge object. There is no web server for the UI, no bundler and no JS framework. Subsystem internals (storage, security, updater, terminal, chains, AI, reporting, CVE) are in [SUBSYSTEMS.md](SUBSYSTEMS.md).
 ## The big picture
 ```text
-RunNote.py (system Python)            launcher: venv, deps, health check, recovery, pid file
+RunLOYA.py (system Python)            launcher (code in Cores/launcher.py): venv, deps, health check, recovery, pid file
    |
-   +--> LOYA_Note.py (venv Python)    app process: crash logging, health check, lock state, windows
+   +--> LOYA_NG.py (venv Python)      app process (code in Cores/app_main.py): crash logging, health check, lock state, windows
           |
           +--> Cores/Bridge/api.py    Api object bound to the window: one namespace per feature
           |       |
@@ -17,11 +17,12 @@ RunNote.py (system Python)            launcher: venv, deps, health check, recove
           +--> MCP server (127.0.0.1:8765)   same services, exposed to AI clients behind AI Roles
 ```
 ## Startup
-### `RunNote.py`, the launcher
+### `RunLOYA.py`, the launcher
+`RunLOYA.py` only starts `Cores/launcher.py`. The code lives in `Cores/` because the updaters of 2.0.0 and 2.0.1 replace the whole `Cores/` folder but only the top-level files they know, so `RunNote.py` and `LOYA_Note.py` stay as two line files that start the same code. `update_helpers.entry_script` picks the new name when it exists and the old one otherwise.
 It runs with whatever Python the user starts it with, and its job is to get a healthy environment and then step aside. `main()` does, in order:
 1. Parses `--skip-update`, `--verbose`, `--recovery`, `--version` and `--help`.
 2. Makes sure the update runtime files exist and syncs the installed version.
-3. Opens `Logs/RunNote_YYYY-MM-DD.log` and prunes old logs (`log_retention_days`, default 30), then prints the banner.
+3. Opens `Logs/RunLOYA_YYYY-MM-DD.log` and prunes old logs (also the older `RunNote_` ones) (`log_retention_days`, default 30), then prints the banner.
 4. Reads `Requirements.json` (pinned packages, plus `linux_extra` on Linux) and checks the Python version.
 5. Runs `Cores/Update/health_check.run_health_check()`. If it reports errors, the recovery console opens (restore a backup, downgrade, logs, diagnostics, retry). This is the screen you see when a data file cannot be read.
 6. Checks `Data/loya.pid` so a second launch does not start a second app, and removes stale pid files.
@@ -29,10 +30,11 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 8. Creates or repairs `.venv_windows` or `.venv_linux` (Linux uses `--system-site-packages` for PyGObject, Windows hides the folder).
 9. Upgrades pip and installs packages only when the fingerprint of the requirements differs from `Data/deps_state.json`. Optional package groups are never installed here.
 10. Checks the web engine: the WebView2 registry key on Windows, `gi.require_version("WebKit2", ...)` on Linux.
-11. Starts `LOYA_Note.py` with the venv Python (`pythonw.exe` detached on Windows; on Linux with the WebKit rendering variables set), sends its output to `Logs/app_output.log`, writes the pid file and exits.
-### `LOYA_Note.py`, the app
+11. Starts `LOYA_NG.py` with the venv Python (`pythonw.exe` detached on Windows; on Linux with the WebKit rendering variables set), sends its output to `Logs/app_output.log`, writes the pid file and exits.
+### `LOYA_NG.py`, the app
+`LOYA_NG.py` only starts `Cores/app_main.py`.
 1. Installs crash logging: uncaught exceptions to `Logs/Note_log.log`, faulthandler to `Logs/crash.log`.
-2. Runs the health check again; a fatal report reopens `RunNote.py --recovery`.
+2. Runs the health check again; a fatal report reopens `RunLOYA.py --recovery`.
 3. `security_service.sync_lock_state()`: hardens the permissions of `Data/`, `Logs/` and `Backups/`, finishes or rolls back an interrupted storage migration, and locks the bridge if a PIN or encryption is set.
 4. Starts the MCP server if a CLI is connected (`ext_connections_service.autostart()`).
 5. `Cores/Bridge/api.create_main_window()` regenerates the theme files, restores the window geometry and binds the `Api` object, then `webview.start()`.

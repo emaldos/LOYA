@@ -20,7 +20,7 @@ Start here if you cloned this repository to work on it. The root [README](../REA
 | [`.claude/skills/`](../.claude/skills) | Checklists for the quality gate and the Linux UI audit |
 | `screenshots/` | Images used by the root README |
 ## Five things to know before your first change
-- Run the app with `python RunNote.py` and the tests through discovery: `python -m unittest discover -s tests -p "test_*.py"` and `node tests/js/run_all.js` (every `tests/js` runner).
+- Run the app with `python RunLOYA.py` and the tests through discovery: `python -m unittest discover -s tests -p "test_*.py"` and `node tests/js/run_all.js` (every `tests/js` runner).
 - Every change has to work on Windows and Linux.
 - `Data/`, `Logs/` and `Backups/` hold real user data and are never committed. Stage files by name.
 - New bridge methods are refused while the app is locked unless you add them to `_LOCK_OPEN`.
