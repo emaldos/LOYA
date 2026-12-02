@@ -74,7 +74,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:ProjectTasks` | excluded | Client engagement records, contacts and links: the tasks of a project. |  |  |  |
 | `db:ProjectEvents` | excluded | Client engagement records, contacts and links: the timeline of a project. |  |  |  |
 | `db:TargetKeyStats` | excluded | When each element was last used on this machine. |  |  |  |
-| `db:TargetsV1Backup` | excluded | Copy of the targets and elements from before the 2.0.2 profile upgrade: real targets and their values. |  |  |  |
+| `db:TargetsV1Backup` | excluded | Copy of the targets and elements from before the 3.0.0 profile upgrade: real targets and their values. |  |  |  |
 | `db:AppDocs` | excluded | Raw encrypted store of JSON documents. Each document has its own doc: entry and is read through doc_store. |  |  |  |
 | `db:Secrets` | excluded | Stored API keys, agent credentials and device keys (teamchat:device_key, teamchat:beacon_key). |  |  |  |
 | `db:AuditEvents` | excluded | Security audit log. |  |  |  |
