@@ -11,6 +11,9 @@ PORT_PROTOCOLS=("tcp","udp","sctp")
 BUILTIN_PORT_STATUSES=("open","filtered","closed","unknown","open|filtered","closed|filtered")
 PORT_TEXT_FIELDS=(("service",120),("product",120),("version",300),("host_address",100),("note",500))
 PORT_STALE_FIELDS=("stale","stale_since")
+PORT_DETAIL_FIELDS=("service","product","version")
+PORT_FINGERPRINT_SOURCES=("nmap",)
+PORT_UNKNOWN_TEXTS=("","unknown","?")
 STALE_SINCE_MAX=40
 IMPORT_COUNT_KEYS=("values","records","ports","skipped")
 IMPORT_OPTIONAL_COUNT_KEYS=("stale",)
@@ -389,7 +392,7 @@ def merge_ports(row,ports,source,import_id="",manual=False):
                 if manual:
                     existing[name]=clean[name]
                     if name!="host_address":manual_fields.add(name)
-                elif clean[name] and name not in manual_fields and name!="note":existing[name]=clean[name]
+                elif clean[name] and name not in manual_fields and name!="note" and _port_text_wins(existing,name,clean[name],origin):existing[name]=clean[name]
             existing["manual_fields"]=sorted(manual_fields)
             for name in PORT_STALE_FIELDS:existing.pop(name,None)
             existing["seen_by"]=sorted(set(existing.get("seen_by") or [])|{origin})
@@ -402,6 +405,12 @@ def merge_ports(row,ports,source,import_id="",manual=False):
         entries.append(entry);by_key[(host_id,entry["port"],entry["protocol"])]=entry;by_id[entry["id"]]=entry
         out["added"].append(entry["id"])
     return out
+def _port_text_known(value):return _norm(value).lower() not in PORT_UNKNOWN_TEXTS
+def _port_text_wins(existing,name,value,origin):
+    if name not in PORT_DETAIL_FIELDS or not _port_text_known(existing.get(name)):return True
+    if not _port_text_known(value):return False
+    if origin in PORT_FINGERPRINT_SOURCES or origin not in TOOL_SOURCES:return True
+    return not any(source in PORT_FINGERPRINT_SOURCES for source in existing.get("seen_by") or [existing.get("source")])
 def remove_ports(row,port_ids):
     profile=ensure_profile(row)
     wanted={_norm(item) for item in _raw_items(port_ids)}

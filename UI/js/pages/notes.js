@@ -1005,12 +1005,12 @@ e.dataTransfer.setData("text/x-note-embed-id",fig.dataset.attachmentId)
 e.dataTransfer.effectAllowed="move"
 })
 body.addEventListener("dragover",(e)=>{
-if(e.dataTransfer&&(e.dataTransfer.types||[]).includes("Files"))e.preventDefault()
-else if(e.dataTransfer&&(e.dataTransfer.types||[]).includes("text/x-note-embed-id"))e.preventDefault()
+if(notesDropCarriesFiles(e))e.preventDefault()
+else if(e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes("text/x-note-embed-id"))e.preventDefault()
 })
 body.addEventListener("drop",(e)=>{
-const hasFiles=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length
 const embedId=e.dataTransfer?e.dataTransfer.getData("text/x-note-embed-id"):""
+const hasFiles=!embedId&&notesDropCarriesFiles(e)
 if(!hasFiles&&!embedId)return
 e.preventDefault()
 const range=document.caretRangeFromPoint?document.caretRangeFromPoint(e.clientX,e.clientY):null
@@ -1023,8 +1023,12 @@ notesMarkDirty()
 }
 return
 }
-if(hasFiles)notesAttachmentAccept(e.dataTransfer.files,range)
+loyaDroppedFiles(e).then((files)=>{if(files.length)notesAttachmentAccept(files,range)}).catch((err)=>showToast(err&&err.message?err.message:"Could not read the dropped file","error"))
 })
+}
+function notesDropCarriesFiles(e){
+const types=Array.from((e&&e.dataTransfer&&e.dataTransfer.types)||[])
+return loyaDropHasFiles(e)&&(types.indexOf("Files")>=0||types.indexOf("text/html")<0)
 }
 function notesMarkDirty(){
 notesProFoldSync()

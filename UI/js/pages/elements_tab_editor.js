@@ -120,7 +120,7 @@ const empty=draft.choices.length?(rows?"":'<p class="pf-el-muted">No choice matc
 const collect=editor.collect?'<p class="pf-el-note">Values typed in the run picker with Remember ticked are added here too.</p>':""
 const clear=draft.default_choice?'<button type="button" class="pf-el-link" data-ed-act="clear-default">No default choice</button>':""
 const tooMany=errors.tooMany?`<p class="pf-el-error">${core.escapeHtml(errors.tooMany)}</p>`:""
-elementsTabEditorBlock(editor,"choices").innerHTML=`<div class="pf-el-block-head"><h3 class="pf-el-block-title">Choices <span class="pf-el-count">${draft.choices.length}</span></h3><div class="pf-el-choice-actions"><button type="button" class="pf-el-button" data-ed-act="choice-add"><i class="icon icon-add" aria-hidden="true"></i><span>Add choice</span></button><button type="button" class="pf-el-button" data-ed-act="choice-paste"><i class="icon icon-paste" aria-hidden="true"></i><span>Paste many</span></button><button type="button" class="pf-el-button" data-ed-act="choice-sort"${draft.choices.length>1?"":" disabled"}>A to Z</button>${clear}</div></div>${collect}${search}<div class="pf-el-choices" role="list" aria-label="Choices">${rows}</div>${empty}${pager}${tooMany}`
+elementsTabEditorBlock(editor,"choices").innerHTML=`<div class="pf-el-block-head"><h3 class="pf-el-block-title">Choices <span class="pf-el-count">${draft.choices.length}</span></h3><div class="pf-el-choice-actions"><button type="button" class="pf-el-button" data-ed-act="choice-add"><i class="icon icon-add" aria-hidden="true"></i><span>Add choice</span></button><button type="button" class="pf-el-button" data-ed-act="choice-paste"><i class="icon icon-paste" aria-hidden="true"></i><span>Paste many</span></button><button type="button" class="pf-el-button" data-ed-act="choice-file"><i class="icon icon-file" aria-hidden="true"></i><span>Add from file</span></button><input type="file" class="pf-el-file" data-role="choice-file" accept="${ELEMENTS_TAB_CHOICE_FILE_ACCEPT}" tabindex="-1" aria-hidden="true" hidden><button type="button" class="pf-el-button" data-ed-act="choice-sort"${draft.choices.length>1?"":" disabled"}>A to Z</button>${clear}</div></div>${collect}${search}<div class="pf-el-choices" role="list" aria-label="Choices">${rows}</div>${empty}${pager}${tooMany}`
 }
 function elementsTabEditorRenderVisibility(editor){
 const block=elementsTabEditorBlock(editor,"visibility")
@@ -167,6 +167,7 @@ elementsTabEditorShowChoice(editor,draft.choices.length-1)
 elementsTabEditorFocusChoice(editor,draft.choices.length-1)
 }
 else if(act==="choice-paste")elementsTabOpenPasteCard(editor)
+else if(act==="choice-file"){const picker=body.querySelector('[data-role="choice-file"]');if(picker){picker.value="";picker.click()}}
 else if(act==="choice-sort"){draft.choices=core.sortChoices(draft.choices);elementsTabEditorChoiceChanged(editor)}
 else if(act==="clear-default"){draft.default_choice="";elementsTabEditorChoiceChanged(editor)}
 else if(act==="choice-page"){editor.choicePage+=parseInt(button.dataset.value,10);elementsTabEditorRenderChoices(editor)}
@@ -192,6 +193,7 @@ elementsTabEditorRenderPreview(editor)
 })
 body.addEventListener("change",(event)=>{
 const target=event.target
+if(target.dataset&&target.dataset.role==="choice-file"){const file=target.files&&target.files[0];target.value="";elementsTabAddChoicesFromFile(editor,file);return}
 const field=target.dataset?target.dataset.edField:""
 if(field==="value_type")elementsTabEditorSetType(editor,target.value)
 else if(field==="separator_choice"){
@@ -308,10 +310,18 @@ return elementsTabChanged(renamed?"rename":"config").then(()=>{elementsTabShowKe
 }).catch((error)=>fail(elementsTabError(error,"Save failed"))).then((result)=>{editor.saving=false;if(editor.card.setBusy)editor.card.setBusy(false);return result})
 })
 }
-function elementsTabOpenPasteCard(editor){
-const core=LoyaElementsCore
-const textId=elementsTabUid("pfElPaste")
+const ELEMENTS_TAB_CHOICE_FILE_ACCEPT=".txt,.lst,.list,text/plain",ELEMENTS_TAB_CHOICE_FILE_MAX=5*1024*1024
+function elementsTabAddChoicesFromFile(editor,file){
+if(!file||file.size>ELEMENTS_TAB_CHOICE_FILE_MAX){if(file)showToast("The file is larger than 5 MB","error");return Promise.resolve(false)}
+return (typeof file.text==="function"?Promise.resolve(file.text()):new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Could not read the file"));reader.readAsText(file)})).then((text)=>{
+const card=elementsTabOpenPasteCard(editor,String(text||""))
+return card?elementsTabPasteChoices(editor,card,card.body):false
+}).catch((error)=>{showToast(elementsTabError(error,"Could not read the file"),"error");return false})
+}
+function elementsTabOpenPasteCard(editor,text){
+const core=LoyaElementsCore,textId=elementsTabUid("pfElPaste")
 const body=elementsTabNode("pf-el-form",`<label class="pf-el-label" for="${textId}">One value per line</label><textarea class="pf-el-textarea pf-el-mono" id="${textId}" data-role="text" rows="8" spellcheck="false"></textarea><p class="pf-el-note">${core.escapeHtml(core.valueTypeInfo(editor.draft.value_type).rule)}. Duplicates are skipped.</p><p class="pf-el-error" data-role="error" role="alert" hidden></p>`)
+if(text)body.querySelector('[data-role="text"]').value=text
 return elementsTabCard({title:"Paste choices",icon:"paste",size:"sm",className:"pf-el-card",body,initialFocus:'[data-role="text"]',actions:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"add",label:"Add choices",kind:"primary"}],onAction:(id,card)=>{if(id==="cancel")card.close("action");else elementsTabPasteChoices(editor,card,body)}})
 }
 function elementsTabPasteChoices(editor,card,body){

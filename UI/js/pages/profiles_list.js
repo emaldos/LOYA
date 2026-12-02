@@ -3,6 +3,8 @@ const PROFILES_KIND_FALLBACK=[{id:"organization",label:"Organization"},{id:"host
 const PROFILES_COUNT_WORDS=[["hosts","host","hosts"],["ports_open","open port","open ports"],["domains","domain","domains"],["applications","application","applications"],["employees","employee","employees"],["findings","finding","findings"]]
 const PROFILES_HEADLINE_KEYS=["ipv4","domain","url"]
 const PROFILES_ENGAGEMENT_LABELS={not_started:"Not Started",in_progress:"In Progress",compromised:"Compromised",reported:"Reported"}
+const PROFILES_SORT_COLUMNS=[["name","Profile","asc"],["status","Status","asc"],["engagement","Engagement","asc"],["updated","Updated","desc"]]
+const profilesSortState={key:"name",direction:"asc"}
 function profilesEscape(text){return String(text===undefined||text===null?"":text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function profilesKinds(catalog){
 const kinds=catalog&&Array.isArray(catalog.kinds)?catalog.kinds.filter((kind)=>kind&&kind.id):[]
@@ -34,7 +36,58 @@ if(seconds<86400)return Math.floor(seconds/3600)+"h ago"
 if(seconds<86400*30)return Math.floor(seconds/86400)+"d ago"
 return new Date(time).toISOString().slice(0,10)
 }
-function profilesFilter(list,query,filters,catalog){
+function profilesSortValue(summary,key){
+if(key==="status")return summary.status==="live"?0:1
+if(key==="engagement"){const position=Object.keys(PROFILES_ENGAGEMENT_LABELS).indexOf(summary.engagement_status||"not_started");return position<0?99:position}
+if(key==="updated"){const time=Date.parse(String(summary.updated||""));return isNaN(time)?0:time}
+return String(summary.name||"").toLowerCase()
+}
+function profilesCompare(first,second,sort){
+const key=sort&&sort.key||"name"
+const sign=sort&&sort.direction==="desc"?-1:1
+const firstValue=profilesSortValue(first,key),secondValue=profilesSortValue(second,key)
+const primary=typeof firstValue==="string"?firstValue.localeCompare(secondValue):firstValue-secondValue
+if(primary)return primary*sign
+return String(first.name||"").toLowerCase().localeCompare(String(second.name||"").toLowerCase())
+}
+function profilesNextSort(sort,key){
+const column=PROFILES_SORT_COLUMNS.find((entry)=>entry[0]===key)
+if(!column)return {key:sort.key,direction:sort.direction}
+if(sort.key===key)return {key,direction:sort.direction==="asc"?"desc":"asc"}
+return {key,direction:column[2]}
+}
+function profilesSortButtonHtml(column,sort){
+const active=sort.key===column[0]
+return `<button type="button" class="pf-sort${active?" is-active is-"+sort.direction:""}" data-sort="${column[0]}">${column[1]}<i class="icon icon-arrow-down pf-sort-caret" aria-hidden="true"></i></button>`
+}
+function profilesRenderSortHeaders(){
+const table=document.querySelector(".pf-list-table")
+if(!table)return
+table.querySelectorAll("thead th").forEach((cell)=>{
+const column=PROFILES_SORT_COLUMNS.find((entry)=>entry[0]===cell.dataset.sortKey||entry[1]===cell.textContent.trim())
+if(!column)return
+cell.dataset.sortKey=column[0]
+cell.setAttribute("aria-sort",profilesSortState.key===column[0]?(profilesSortState.direction==="asc"?"ascending":"descending"):"none")
+cell.innerHTML=profilesSortButtonHtml(column,profilesSortState)
+})
+}
+function profilesBindSortHeaders(){
+const table=document.querySelector(".pf-list-table")
+if(!table)return
+profilesRenderSortHeaders()
+table.querySelector("thead").addEventListener("click",(event)=>{
+const button=event.target.closest("[data-sort]")
+if(!button)return
+const next=profilesNextSort(profilesSortState,button.dataset.sort)
+profilesSortState.key=next.key
+profilesSortState.direction=next.direction
+profilesRenderSortHeaders()
+const again=table.querySelector('thead [data-sort="'+next.key+'"]')
+if(again)again.focus()
+tgtGoToTablePage("targets",0)
+})
+}
+function profilesFilter(list,query,filters,catalog,sort){
 filters=filters||{}
 const needle=String(query||"").trim().toLowerCase()
 return (list||[]).filter((summary)=>{
@@ -43,7 +96,7 @@ if(filters.engagement&&(summary.engagement_status||"not_started")!==filters.enga
 if(!needle)return true
 const headline=summary.headline||{}
 return [summary.name,profilesKindLabel(summary.kind,catalog)].concat(PROFILES_HEADLINE_KEYS.map((key)=>headline[key]||"")).join(" ").toLowerCase().includes(needle)
-}).sort((first,second)=>String(first.name||"").toLowerCase().localeCompare(String(second.name||"").toLowerCase()))
+}).sort((first,second)=>profilesCompare(first,second,sort))
 }
 function profilesErrorText(err,fallback){
 const message=err&&err.message?String(err.message):""
@@ -75,7 +128,7 @@ const options=Object.keys(PROFILES_ENGAGEMENT_LABELS).map((value)=>`<option valu
 return `<tr class="tgt-row pf-list-row${live?" tgt-row-live":""}${archived?" tgt-row-archived":""}${picked?" is-selected":""}" data-row-id="${profilesEscape(summary.id)}"><td><input type="checkbox" class="pf-list-pick" aria-label="Select ${name}"${picked?" checked":""}></td><td class="tgt-cell-target"><div class="tgt-target"><span class="tgt-dot${live?" live":""}" aria-hidden="true"></span><div class="tgt-target-text"><button type="button" class="tgt-cell-name" data-row-act="open">${name}</button>${chip}<div class="tgt-target-hint"><span class="pf-kind-tag">${profilesEscape(profilesKindLabel(summary.kind,catalog))}</span>${headline.value?`<span class="tgt-hint-val">${profilesEscape(headline.value)}</span>`:""}</div></div></div></td><td class="tgt-col-status">${status}</td><td class="tgt-col-engagement"><select class="tgt-engagement-select tgt-engagement-${profilesEscape(engagement)}" data-row-engagement aria-label="Engagement status">${options}</select></td><td class="pf-col-holds"><span class="pf-holds">${profilesEscape(profilesCountsText(summary.counts))}</span></td><td class="pf-col-updated"><span class="pf-updated">${profilesEscape(profilesRelativeTime(summary.updated,now))}</span></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-row-act="edit" aria-label="Edit ${name}"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn" data-row-act="export" aria-label="Export ${name}"><i class="icon icon-upload"></i></button><button type="button" class="tgt-icon-btn" data-row-act="more" aria-haspopup="menu" aria-label="More actions for ${name}"><i class="icon icon-dots"></i></button></div></td></tr>`
 }
 function profilesSkeletonHtml(rows){return Array.from({length:rows},()=>'<tr class="pf-skeleton-row" aria-hidden="true"><td></td><td><span class="pf-skeleton"></span></td><td><span class="pf-skeleton"></span></td><td><span class="pf-skeleton"></span></td><td class="pf-col-holds"><span class="pf-skeleton"></span></td><td class="pf-col-updated"><span class="pf-skeleton"></span></td><td></td></tr>').join("")}
-function profilesVisible(){return profilesFilter(tgtState.profiles,tgtState.search,tgtState.filters,tgtState.catalog)}
+function profilesVisible(){return profilesFilter(tgtState.profiles,tgtState.search,tgtState.filters,tgtState.catalog,profilesSortState)}
 function profilesFind(targetId){return tgtState.profiles.find((summary)=>String(summary.id)===String(targetId))||null}
 function profilesEmptyHtml(total){
 if(tgtState.loadError)return tgtEmptyHtml("icon-warning","Could not load profiles",profilesEscape(tgtState.loadError),"Try again","retry")
@@ -367,13 +420,34 @@ if(!page||typeof ResizeObserver==="undefined")return
 new ResizeObserver((entries)=>{
 const width=entries[0].contentRect.width
 page.classList.toggle("pf-tight",width<PROFILES_TIGHT_WIDTH)
+profilesArrangeToolbar(page,width<PROFILES_TIGHT_WIDTH)
 page.classList.toggle("pf-hide-holds",width<900)
 page.classList.toggle("pf-hide-updated",width<760)
 }).observe(page)
 }
+function profilesArrangeToolbar(page,tight){
+const toolbar=page&&page.querySelector('.tgt-toolbar[data-tab-panel="profiles"]')
+const children=toolbar?Array.from(toolbar.children):[]
+const actions=children.find((child)=>child.classList.contains("tgt-actions"))
+if(!actions)return
+const atStart=toolbar.firstElementChild===actions
+if(tight===atStart)return
+const focused=actions.contains(document.activeElement)?document.activeElement:null
+let lineBreak=children.find((child)=>child.classList.contains("pf-tight-break"))
+if(tight){
+toolbar.insertBefore(actions,toolbar.firstElementChild)
+if(!lineBreak){lineBreak=document.createElement("span");lineBreak.className="pf-tight-break";lineBreak.setAttribute("aria-hidden","true")}
+actions.after(lineBreak)
+}else{
+if(lineBreak)lineBreak.remove()
+toolbar.appendChild(actions)
+}
+if(focused&&document.activeElement!==focused)focused.focus()
+}
 function profilesInitList(){
 profilesBindToolbar()
 profilesBindTable()
+profilesBindSortHeaders()
 profilesWatchWidth(document.querySelector(".tgt-page"))
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={PROFILES_DEFAULT_KIND,profilesKinds,profilesKindLabel,profilesHeadline,profilesCountsText,profilesRelativeTime,profilesFilter,profilesErrorText,profilesSelectedIds,profilesListLabel,profilesRowHtml}
+if(typeof module!=="undefined"&&module.exports)module.exports={PROFILES_DEFAULT_KIND,PROFILES_SORT_COLUMNS,profilesCompare,profilesNextSort,profilesSortButtonHtml,profilesArrangeToolbar,profilesKinds,profilesKindLabel,profilesHeadline,profilesCountsText,profilesRelativeTime,profilesFilter,profilesErrorText,profilesSelectedIds,profilesListLabel,profilesRowHtml}

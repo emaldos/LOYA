@@ -1,4 +1,4 @@
-let tgtImpState={plan:null,excluded:new Set(),live:"",format:"auto",needEmail:false,options:{mode:"merge",elements:["IPv4","IPv6","Host","Ports","Domain","URL"],scope:"",destination:"per_host",target_id:""},busy:false,timer:null}
+let tgtImpState={plan:null,excluded:new Set(),live:"",format:"auto",needEmail:false,text:"",file:null,options:{mode:"merge",elements:["IPv4","IPv6","Host","Ports","Domain","URL"],scope:"",destination:"per_host",target_id:""},busy:false,timer:null}
 const tgtImpListState={card:null,plan:null,staged:"",targetId:"",columns:null,sections:[],section:"",sectionTouched:false,kindTouched:false,fields:[],mapping:{},columnsTimer:null,columnsToken:0}
 const TGT_IMP_FORMATS=[["auto","Detect automatically","LOYA reads the output and picks the tool"],["nmap","nmap (normal)","Hosts, open ports, services and versions"],["nmap_xml","nmap XML (-oX)","Hosts, ports, versions, OS, MAC, certificates and the SMB domain"],["nmap_grep","nmap grepable (-oG)","Hosts and ports with their services"],["masscan_list","masscan list (-oL)","Hosts and open ports"],["masscan_json","masscan JSON (-oJ)","Hosts and open ports"],["masscan_xml","masscan XML (-oX)","Hosts and open ports"],["nuclei","nuclei JSONL","Hosts and findings with their severity"],["ffuf","ffuf JSON","Hosts and the paths found, as applications"],["httpx","httpx JSONL (-json)","Hosts, web ports and applications with title, server and tech"],["subfinder","subfinder (list or -oJ)","Subdomains and domain records"],["amass","amass (list, JSON or graph)","Subdomains, domain records and the addresses amass resolved"],["assetfinder","assetfinder list","Subdomains and domain records"],["dnsx","dnsx JSONL (-json)","Hosts with the addresses and names dnsx resolved"],["naabu","naabu JSONL (-json)","Hosts and open ports"],["theharvester","theHarvester JSON (-f)","Employees from work emails, and host names. Into one profile only"],["crtsh","crt.sh JSON","Certificates, subdomains and domain records. Into one profile only"],["holehe","holehe CSV","Social accounts of the employee with the email you enter. Into one profile only"]]
 const TGT_IMP_PROFILE_ONLY=["theharvester","crtsh","holehe"]
@@ -161,7 +161,7 @@ function tgtImpReadB64(file){return new Promise((resolve,reject)=>{const reader=
 function tgtImpProfileName(targetId){const hit=(tgtState.profiles||[]).find((profile)=>String(profile.id)===String(targetId));return hit?hit.name:""}
 function tgtImpOpen(file,options){
 options=options||{}
-tgtImpState.plan=null;tgtImpState.excluded=new Set();tgtImpState.live="";tgtImpState.busy=false;tgtImpState.format="auto";tgtImpState.needEmail=false
+tgtImpState.plan=null;tgtImpState.excluded=new Set();tgtImpState.live="";tgtImpState.busy=false;tgtImpState.format="auto";tgtImpState.needEmail=false;tgtImpState.text="";tgtImpState.file=null
 delete tgtImpState.options.email;delete tgtImpState.options.file_name
 tgtImpState.options.destination=options.destination==="profile"?"profile":"per_host"
 tgtImpState.options.target_id=String(options.targetId||"")
@@ -197,7 +197,7 @@ function tgtImpRenderInput(pop){
 tgtImpState.plan=null
 const body=pop.querySelector("#tgtImpBody")
 const options=TGT_IMP_FORMATS.map(([value,label])=>`<option value="${value}"${value===tgtImpState.format?" selected":""}>${tgtImpEsc(label)}</option>`).join("")
-body.innerHTML=`${tgtImpDestinationHtml(tgtImpState.options)}<div class="tgt-imp-drop" id="tgtImpDrop" tabindex="0" role="button" aria-label="Choose or drop a scan file"><i class="icon icon-flow-scan"></i><span><b>Drop a scan file here</b> or click to choose one</span><small>nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe</small><input type="file" id="tgtImpFile" class="hidden"></div><div class="tgt-popover-field"><label for="tgtImpText">Or paste the output</label><textarea id="tgtImpText" class="tgt-imp-text" spellcheck="false" placeholder="Nmap scan report for 192.0.2.10..."></textarea></div><div class="tgt-imp-format-row"><div class="tgt-popover-field"><label for="tgtImpFormat">Format</label><select id="tgtImpFormat">${options}</select><small class="tgt-imp-hint" id="tgtImpFormatHint"></small></div><div class="tgt-popover-field hidden" id="tgtImpEmailField"><label for="tgtImpEmail">Email holehe checked</label><input type="email" id="tgtImpEmail" value="${tgtImpEsc(tgtImpState.options.email||"")}" placeholder="name@example.com" autocomplete="off" spellcheck="false"></div></div>`
+body.innerHTML=`${tgtImpDestinationHtml(tgtImpState.options)}<div class="tgt-imp-drop" id="tgtImpDrop" tabindex="0" role="button" aria-label="Choose or drop a scan file"><i class="icon icon-flow-scan"></i><span><b>Drop a scan file here</b> or click to choose one</span><small>nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe</small><small class="tgt-imp-hint" id="tgtImpFileName">${tgtImpEsc(tgtImpChosenFileText(tgtImpState.file))}</small><input type="file" id="tgtImpFile" class="hidden"></div><div class="tgt-popover-field"><label for="tgtImpText">Or paste the output</label><textarea id="tgtImpText" class="tgt-imp-text" spellcheck="false" placeholder="Nmap scan report for 192.0.2.10..."></textarea></div><div class="tgt-imp-format-row"><div class="tgt-popover-field"><label for="tgtImpFormat">Format</label><select id="tgtImpFormat">${options}</select><small class="tgt-imp-hint" id="tgtImpFormatHint"></small></div><div class="tgt-popover-field hidden" id="tgtImpEmailField"><label for="tgtImpEmail">Email holehe checked</label><input type="email" id="tgtImpEmail" value="${tgtImpEsc(tgtImpState.options.email||"")}" placeholder="name@example.com" autocomplete="off" spellcheck="false"></div></div>`
 pop.querySelector("#tgtImpBack").classList.add("hidden")
 tgtImpSetBusy(pop,false,"Preview")
 pop.classList.remove("tgt-imp-wide")
@@ -207,6 +207,9 @@ profileSelect.addEventListener("change",()=>{tgtImpState.options.target_id=profi
 body.querySelector("#tgtImpFormat").addEventListener("change",()=>tgtImpSyncFormat(pop))
 body.querySelector("#tgtImpEmail").addEventListener("input",(e)=>{tgtImpState.options.email=e.target.value.trim()})
 tgtImpSyncFormat(pop)
+const textArea=body.querySelector("#tgtImpText")
+textArea.value=tgtImpState.text
+textArea.addEventListener("input",()=>{tgtImpState.text=textArea.value;if(tgtImpState.file){tgtImpState.file=null;body.querySelector("#tgtImpFileName").textContent=""}})
 const drop=body.querySelector("#tgtImpDrop"),input=body.querySelector("#tgtImpFile")
 drop.addEventListener("click",()=>{input.value="";input.click()})
 drop.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();input.value="";input.click()}})
@@ -242,7 +245,9 @@ if(tgtImpState.options.destination!=="profile"||tgtImpState.options.target_id)re
 tgtImpError(pop,"Choose the profile the scan goes into.")
 return false
 }
+function tgtImpChosenFileText(file){return file&&file.name?"Chosen file: "+file.name:""}
 function tgtImpPreviewFromInput(pop){
+if(tgtImpState.file){tgtImpPreviewFile(pop,tgtImpState.file);return}
 const text=(pop.querySelector("#tgtImpText")||{}).value||""
 if(!tgtImpDestinationReady(pop))return
 if(!text.trim()){tgtImpError(pop,"Paste scan output or choose a file first.");return}
@@ -251,6 +256,9 @@ delete tgtImpState.options.file_name
 tgtImpRequest(pop,[text,tgtImpFormat(pop),tgtImpState.options,"",""])
 }
 function tgtImpPreviewFile(pop,file){
+tgtImpState.file=file
+const chosen=pop.querySelector("#tgtImpFileName")
+if(chosen)chosen.textContent=tgtImpChosenFileText(file)
 if(file.size>TGT_IMP_TEXT_MAX){tgtImpError(pop,"The scan file is larger than 8 MB.");return}
 if(!tgtImpDestinationReady(pop))return
 tgtImpError(pop,"")
@@ -544,4 +552,4 @@ tgtImpRouteFile(files[0])
 }).catch((err)=>showToast(tgtErr(err,"Could not read the dropped file."),"error"))
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_PROFILE_ONLY}
+if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpChosenFileText,tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_PROFILE_ONLY}

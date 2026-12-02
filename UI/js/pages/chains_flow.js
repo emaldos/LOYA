@@ -593,7 +593,7 @@ else if(choice===true)chainsFlowSave().then((saved)=>{if(saved)show()})
 function chainsFlowImportPrompt(){
 const pop=document.createElement("div")
 pop.className="cmds-popover glass-panel cf-dialog"
-pop.innerHTML='<div class="cmds-popover-title">Import a chain diagram</div><div class="cmds-popover-hint">Paste the JSON of a chain export, or pick the file. It is added as a new chain and marked "review before running".</div>'+
+pop.innerHTML='<div class="cmds-popover-title">Import a chain diagram</div><div class="cmds-popover-hint">Paste the JSON of a chain export, pick the file or drop it here. It is added as a new chain and marked "review before running".</div>'+
 '<div class="cmds-popover-field"><label>Chain JSON</label><textarea class="cf-json" spellcheck="false" placeholder=\'{"loya_chain":1,"name":"...","graph":{...}}\'></textarea></div>'+
 '<div class="cmds-popover-field"><label>Name (optional: the name in the file is used otherwise)</label><input type="text" class="cf-import-name" maxlength="120" autocomplete="off"></div>'+
 '<input type="file" class="cf-file hidden" accept=".json,application/json,text/plain">'+
@@ -613,16 +613,17 @@ pop.querySelector('[data-x="pick"]').addEventListener("click",()=>bridgeCall("fl
 if(res&&res.playbook_id!==undefined&&res.ok!==false)return imported(res)
 if(res&&res.error)fail(String(res.error))
 },(e)=>{if(chainsFlowBridgeMissing(e))file.click();else fail(chainsFlowErrorText(e,"Import failed"))}))
-file.addEventListener("change",()=>{
-const f=file.files&&file.files[0]
+const readChainFile=(f)=>{
 if(!f)return
 if(f.size>2*1024*1024){fail("That file is too large to be a chain export.");return}
 const reader=new FileReader()
 reader.onload=()=>{area.value=String(reader.result||"");err.classList.add("hidden")}
 reader.onerror=()=>fail("Could not read that file.")
 reader.readAsText(f)
-file.value=""
-})
+}
+file.addEventListener("change",()=>{readChainFile(file.files&&file.files[0]);file.value=""})
+pop.addEventListener("dragover",(e)=>{if(!loyaDropHasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect="copy"})
+pop.addEventListener("drop",(e)=>{if(!loyaDropHasFiles(e))return;e.preventDefault();e.stopPropagation();loyaDroppedFiles(e).then((files)=>readChainFile(files[0])).catch((dropError)=>fail(chainsFlowErrorText(dropError,"Could not read that file.")))})
 pop.querySelector('[data-x="ok"]').addEventListener("click",()=>{
 const text=area.value.trim()
 if(!text){fail("Paste the chain JSON or choose a file first.");return}

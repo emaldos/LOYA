@@ -368,9 +368,9 @@ revReadImage(file).then((url)=>{dataUrl=url;name=file.name||"screenshot.png";img
 }
 ov.body.querySelector("#rptEvImgBrowse").addEventListener("click",()=>fileEl.click())
 fileEl.addEventListener("change",()=>{if(fileEl.files&&fileEl.files[0])take(fileEl.files[0])})
-drop.addEventListener("dragover",(e)=>{e.preventDefault();e.dataTransfer.dropEffect="copy";drop.classList.add("over")})
+drop.addEventListener("dragover",(e)=>{if(!loyaDropHasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect="copy";drop.classList.add("over")})
 drop.addEventListener("dragleave",()=>drop.classList.remove("over"))
-drop.addEventListener("drop",(e)=>{e.preventDefault();drop.classList.remove("over");const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)take(f)})
+drop.addEventListener("drop",(e)=>{if(!loyaDropHasFiles(e))return;e.preventDefault();drop.classList.remove("over");loyaDroppedFiles(e).then((files)=>{if(files[0])take(files[0])}).catch(revFail("The image could not be read."))})
 ov.el.addEventListener("paste",(e)=>{
 const items=(e.clipboardData&&e.clipboardData.items)||[]
 for(let i=0;i<items.length;i++){if(items[i].kind==="file"&&/^image\//.test(items[i].type)){e.preventDefault();take(items[i].getAsFile());return}}

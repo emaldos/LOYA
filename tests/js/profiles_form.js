@@ -280,6 +280,10 @@ check("globals: profilesOpenForm and the page guard",/function profilesOpenForm\
 check("globals: profilesShowTarget left to the list package",!/function profilesShowTarget\(/.test(mine.map((file)=>read(...file.split("/"))).join("\n")))
 check("bridge: save sends the revision",/profiles\.save",\[pfEd\.targetId,payload,pfEd\.revision\]/.test(form))
 check("bridge: file import stages then parses",/importExport\.stage_upload/.test(read("UI","js","pages","profiles_form_bulk.js"))&&/profiles\.parse_list/.test(read("UI","js","pages","profiles_form_bulk.js")))
+const Sections=require(path.join(ROOT,"UI","js","pages","profiles_form_sections.js"))
+eq("overview: the Open ports tile skips stale and closed ports",Sections.pfSectionsOpenPorts({ports:[{port:22,status:"open"},{port:80,status:"open",stale:true,stale_since:"2026-01-01"},{port:443,status:"closed"},{port:8080,status:"open",stale:false}]}),2)
+eq("overview: source counts say one record, two ports, nothing for zero",[Sections.pfSectionsCountText(1,"record","records"),Sections.pfSectionsCountText(2,"port","ports"),Sections.pfSectionsCountText(0,"value","values")],["1 record","2 ports",""])
+check("overview: last sources use the count text",/pfSectionsCountText\(counts\.records,"record","records"\)/.test(read("UI","js","pages","profiles_form_sections.js"))&&!/counts\.records\+" records"/.test(read("UI","js","pages","profiles_form_sections.js")))
 console.log((failed?"FAIL":"PASS")+" profiles_form: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
 }
