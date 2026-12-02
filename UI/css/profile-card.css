@@ -59,7 +59,8 @@ body.pf-card-open :is(.ui-select-popover,.app-context-menu){z-index:199}
 .pf-segment>button:hover{color:var(--text)}
 .pf-segment>button.is-on{background:var(--accent-a-soft);color:var(--text);box-shadow:0 0 0 1px var(--accent-a)}
 .pf-switch{position:relative;display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text);cursor:pointer}
-.pf-switch input{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.pf-switch input[type="checkbox"]{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.pf-switch input[type="checkbox"]:disabled{opacity:0}
 .pf-switch-track{position:relative;flex:0 0 auto;width:30px;height:16px;box-sizing:border-box;border:1px solid var(--glass-border);border-radius:999px;background:var(--glass-bg)}
 .pf-switch-track::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--text-dim);transition:transform 120ms ease}
 .pf-switch input:checked+.pf-switch-track{border-color:var(--accent-a);background:var(--accent-a-soft)}

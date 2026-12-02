@@ -3,7 +3,7 @@
 .pf-ed{position:relative;height:100%;min-height:0;display:flex;flex-direction:column;box-sizing:border-box;border:1px solid var(--glass-border);border-radius:14px;background:var(--glass-bg);font-family:var(--font-ui);color:var(--text);overflow:hidden}
 .pf-ed-head{flex:0 0 auto;position:relative;z-index:6;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border-bottom:1px solid var(--glass-border)}
 .pf-ed-loading-title{font-size:14px;font-weight:700;color:var(--text-dim)}
-.pf-ed-title-wrap{position:relative;flex:1 1 220px;min-width:140px}
+.pf-ed-title-wrap{position:relative;flex:4 1 140px;min-width:140px}
 .pf-ed-title{width:100%;height:34px;box-sizing:border-box;padding:0 8px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);font-size:16px;font-weight:700;text-overflow:ellipsis;outline:none;-webkit-user-select:text;user-select:text}
 .pf-ed-title:hover:not(:disabled){border-color:var(--glass-border)}
 .pf-ed-title:focus{border-color:var(--accent-a);background:var(--glass-bg)}
@@ -20,7 +20,7 @@
 .pf-ed-coverage{font-size:11.5px;color:var(--text-dim);white-space:nowrap}
 .pf-ed-section-switch{display:none;max-width:260px}
 .pf-ed-section-name{overflow:hidden;text-overflow:ellipsis}
-.pf-ed-finder{position:relative;flex:0 1 230px;min-width:150px}
+.pf-ed-finder{position:relative;flex:1 1 130px;min-width:120px;max-width:230px}
 .pf-ed-finder-toggle{display:none}
 .pf-ed-results{position:absolute;top:calc(100% + 6px);right:0;z-index:30;width:340px;max-width:calc(100vw - 32px);max-height:360px;overflow:auto;padding:6px;box-sizing:border-box;border:1px solid var(--glass-border);border-radius:12px;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);box-shadow:var(--glass-shadow)}
 .pf-result-group{padding:8px 8px 4px;color:var(--text-dim);font-size:10px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase}
@@ -131,6 +131,7 @@
 .pf-ed.is-narrow .pf-ed-aside{position:absolute;top:0;right:0;bottom:0;z-index:24;width:min(300px,90%)}
 .pf-ed.is-narrow .pf-ed-bar-hint{display:none}
 .pf-ed.is-narrow .pf-ed-discard{margin-left:auto}
+.pf-ed.is-narrow .pf-ed-discard.is-hidden+.pf-ed-save{margin-left:auto}
 .pf-ed.is-compact .pf-ed-coverage,.pf-ed.is-compact .pf-ed-bar-text,.pf-ed.is-compact .pf-ed-bar-link,.pf-ed.is-compact .pf-ed-back span{display:none}
 .pf-ed.is-compact .pf-ed-finder:not(.is-expanded){flex:0 0 auto;min-width:0;padding:0;border:none;background:none;box-shadow:none}
 .pf-ed.is-compact .pf-ed-finder:not(.is-expanded) :is(.pf-ed-finder-icon,input){display:none}

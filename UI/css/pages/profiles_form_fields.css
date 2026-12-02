@@ -124,3 +124,5 @@
 .pf-cv-cand-origin{color:var(--text-dim);font-size:11px;white-space:nowrap}
 .pf-cv-own-box{margin-top:12px}
 :is(.pf-group-head,.pf-vchip-more,.pf-optchip,.pf-ref-trigger,.pf-ref-go,.pf-ref-clear,.pf-ref-option,.pf-cv-head,.pf-vchip-remove):focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
+.pf-multi-entry :is(.pf-multi-text,.pf-multi-file){padding:0 9px;border-color:transparent;color:var(--text-dim)}
+.pf-multi-entry :is(.pf-multi-text,.pf-multi-file):is(:hover,:focus-visible):not(:disabled){border-color:var(--glass-border);color:var(--text)}
