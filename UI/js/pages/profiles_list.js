@@ -87,16 +87,47 @@ if(again)again.focus()
 tgtGoToTablePage("targets",0)
 })
 }
+function profilesTagMatch(tags,tagFilter){
+const wanted=(tagFilter&&Array.isArray(tagFilter.tags)?tagFilter.tags:[]).map((tag)=>String(tag).toLowerCase())
+if(!wanted.length)return true
+const have=new Set((Array.isArray(tags)?tags:[]).map((tag)=>String(tag).toLowerCase()))
+return tagFilter.match==="all"?wanted.every((tag)=>have.has(tag)):wanted.some((tag)=>have.has(tag))
+}
 function profilesFilter(list,query,filters,catalog,sort){
 filters=filters||{}
 const needle=String(query||"").trim().toLowerCase()
 return (list||[]).filter((summary)=>{
 if(filters.liveOnly&&summary.status!=="live")return false
 if(filters.engagement&&(summary.engagement_status||"not_started")!==filters.engagement)return false
+if(!profilesTagMatch(summary.tags,filters.tags))return false
 if(!needle)return true
 const headline=summary.headline||{}
-return [summary.name,profilesKindLabel(summary.kind,catalog)].concat(PROFILES_HEADLINE_KEYS.map((key)=>headline[key]||"")).join(" ").toLowerCase().includes(needle)
+return [summary.name,profilesKindLabel(summary.kind,catalog)].concat(PROFILES_HEADLINE_KEYS.map((key)=>headline[key]||""),Array.isArray(summary.tags)?summary.tags:[]).join(" ").toLowerCase().includes(needle)
 }).sort((first,second)=>profilesCompare(first,second,sort))
+}
+function profilesChipsHtml(summary){
+if(typeof LoyaTags==="undefined")return ""
+const projects=LoyaTags.projectChipsHtml(summary.projects||[],2)
+const tags=LoyaTags.chips("profile",summary.id,summary.tags||[],{max:2})
+return projects||tags?'<span class="pf-row-chips">'+projects+tags+"</span>":""
+}
+function profilesLoadDecorations(){
+const ids=(tgtState.profiles||[]).map((summary)=>String(summary.id))
+if(!ids.length||typeof bridgeCall!=="function")return Promise.resolve()
+const tagsCall=bridgeCall("tags.of",["profile",ids]).catch(()=>null)
+const projectsCall=typeof LoyaTags!=="undefined"?LoyaTags.projectChipsFor("target",ids):Promise.resolve({})
+return Promise.all([tagsCall,projectsCall]).then(([tagMap,projectMap])=>{
+let changed=false
+tgtState.profiles.forEach((summary)=>{
+const id=String(summary.id)
+const tags=tagMap&&Array.isArray(tagMap[id])?tagMap[id]:(tagMap?[]:summary.tags||[])
+const projects=projectMap&&Array.isArray(projectMap[id])?projectMap[id]:[]
+if(JSON.stringify(tags)!==JSON.stringify(summary.tags||[])||JSON.stringify(projects)!==JSON.stringify(summary.projects||[]))changed=true
+summary.tags=tags
+summary.projects=projects
+})
+if(changed)profilesRender()
+})
 }
 function profilesErrorText(err,fallback){
 const message=err&&err.message?String(err.message):""
@@ -125,7 +156,7 @@ const name=profilesEscape(summary.name)
 const chip=archived?'<span class="arch-chip">Archived</span>':""
 const status=live?'<button type="button" class="tgt-status-badge tgt-status-live" data-row-act="live" aria-label="Live profile, click to stop using it"><span class="tgt-live-dot"></span><span>Live</span></button>':'<button type="button" class="tgt-status-badge tgt-status-not-used" data-row-act="live" aria-label="Make this the live profile"><span class="tgt-idle-dot"></span><span>Set live</span></button>'
 const options=Object.keys(PROFILES_ENGAGEMENT_LABELS).map((value)=>`<option value="${value}"${value===engagement?" selected":""}>${PROFILES_ENGAGEMENT_LABELS[value]}</option>`).join("")
-return `<tr class="tgt-row pf-list-row${live?" tgt-row-live":""}${archived?" tgt-row-archived":""}${picked?" is-selected":""}" data-row-id="${profilesEscape(summary.id)}"><td><input type="checkbox" class="pf-list-pick" aria-label="Select ${name}"${picked?" checked":""}></td><td class="tgt-cell-target"><div class="tgt-target"><span class="tgt-dot${live?" live":""}" aria-hidden="true"></span><div class="tgt-target-text"><button type="button" class="tgt-cell-name" data-row-act="open">${name}</button>${chip}<div class="tgt-target-hint"><span class="pf-kind-tag">${profilesEscape(profilesKindLabel(summary.kind,catalog))}</span>${headline.value?`<span class="tgt-hint-val">${profilesEscape(headline.value)}</span>`:""}</div></div></div></td><td class="tgt-col-status">${status}</td><td class="tgt-col-engagement"><select class="tgt-engagement-select tgt-engagement-${profilesEscape(engagement)}" data-row-engagement aria-label="Engagement status">${options}</select></td><td class="pf-col-holds"><span class="pf-holds">${profilesEscape(profilesCountsText(summary.counts))}</span></td><td class="pf-col-updated"><span class="pf-updated">${profilesEscape(profilesRelativeTime(summary.updated,now))}</span></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-row-act="edit" aria-label="Edit ${name}"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn" data-row-act="export" aria-label="Export ${name}"><i class="icon icon-upload"></i></button><button type="button" class="tgt-icon-btn" data-row-act="more" aria-haspopup="menu" aria-label="More actions for ${name}"><i class="icon icon-dots"></i></button></div></td></tr>`
+return `<tr class="tgt-row pf-list-row${live?" tgt-row-live":""}${archived?" tgt-row-archived":""}${picked?" is-selected":""}" data-row-id="${profilesEscape(summary.id)}"><td><input type="checkbox" class="pf-list-pick" aria-label="Select ${name}"${picked?" checked":""}></td><td class="tgt-cell-target"><div class="tgt-target"><span class="tgt-dot${live?" live":""}" aria-hidden="true"></span><div class="tgt-target-text"><button type="button" class="tgt-cell-name" data-row-act="open">${name}</button>${chip}<div class="tgt-target-hint"><span class="pf-kind-tag">${profilesEscape(profilesKindLabel(summary.kind,catalog))}</span>${headline.value?`<span class="tgt-hint-val">${profilesEscape(headline.value)}</span>`:""}</div>${profilesChipsHtml(summary)}</div></div></td><td class="tgt-col-status">${status}</td><td class="tgt-col-engagement"><select class="tgt-engagement-select tgt-engagement-${profilesEscape(engagement)}" data-row-engagement aria-label="Engagement status">${options}</select></td><td class="pf-col-holds"><span class="pf-holds">${profilesEscape(profilesCountsText(summary.counts))}</span></td><td class="pf-col-updated"><span class="pf-updated">${profilesEscape(profilesRelativeTime(summary.updated,now))}</span></td><td class="tgt-col-actions"><div class="tgt-row-actions"><button type="button" class="tgt-icon-btn" data-row-act="edit" aria-label="Edit ${name}"><i class="icon icon-edit"></i></button><button type="button" class="tgt-icon-btn" data-row-act="export" aria-label="Export ${name}"><i class="icon icon-upload"></i></button><button type="button" class="tgt-icon-btn" data-row-act="more" aria-haspopup="menu" aria-label="More actions for ${name}"><i class="icon icon-dots"></i></button></div></td></tr>`
 }
 function profilesSkeletonHtml(rows){return Array.from({length:rows},()=>'<tr class="pf-skeleton-row" aria-hidden="true"><td></td><td><span class="pf-skeleton"></span></td><td><span class="pf-skeleton"></span></td><td><span class="pf-skeleton"></span></td><td class="pf-col-holds"><span class="pf-skeleton"></span></td><td class="pf-col-updated"><span class="pf-skeleton"></span></td><td></td></tr>').join("")}
 function profilesVisible(){return profilesFilter(tgtState.profiles,tgtState.search,tgtState.filters,tgtState.catalog,profilesSortState)}
@@ -158,6 +189,7 @@ if(!showList)empty.innerHTML=profilesEmptyHtml(total)
 const rows=tgtPageRows("targets",showList?list:[],profilesListLabel(list.length,total,tgtState.selected.size))
 const now=Date.now()
 body.innerHTML=rows.map((summary)=>profilesRowHtml(summary,tgtState.catalog,tgtState.selected,now)).join("")
+if(typeof LoyaTags!=="undefined")LoyaTags.paint(body)
 const pickAll=document.getElementById("pfListPickAll")
 if(pickAll)pickAll.checked=rows.length>0&&rows.every((summary)=>tgtState.selected.has(summary.id))
 profilesSyncExportButton()
@@ -175,12 +207,14 @@ function profilesRefresh(){
 tgtState.loading=true
 if(!tgtState.loaded)profilesRender()
 return Promise.all([bridgeCall("profiles.list",[typeof archSyncToggle==="function"?archSyncToggle("targets"):false]),profilesLoadCatalog()]).then(([list])=>{
-tgtState.profiles=Array.isArray(list)?list:[]
+const known=new Map((tgtState.profiles||[]).map((summary)=>[String(summary.id),summary]))
+tgtState.profiles=(Array.isArray(list)?list:[]).map((summary)=>{const before=known.get(String(summary.id));return before?Object.assign({tags:before.tags,projects:before.projects},summary):summary})
 tgtState.loadError=""
 tgtState.loaded=true
 }).catch((err)=>{tgtState.loadError=tgtErr(err,"The profile list did not load.")}).then(()=>{
 tgtState.loading=false
 profilesRender()
+return profilesLoadDecorations()
 })
 }
 function profilesClearFilters(){
@@ -189,6 +223,8 @@ if(input)input.value=""
 tgtState.search=""
 tgtState.filters.liveOnly=false
 tgtState.filters.engagement=""
+tgtState.filters.tags={tags:[],match:"any"}
+if(profilesTagFilter)profilesTagFilter.clear()
 const select=document.getElementById("pfEngagementFilter")
 if(select)select.value=""
 tgtSetChip("pfLiveFilter",false)
@@ -305,6 +341,16 @@ else if(button.dataset.emptyAct==="retry")profilesRefresh()
 else profilesClearFilters()
 })
 }
+let profilesTagFilter=null
+function profilesMountTagFilter(anchor){
+if(typeof LoyaTags==="undefined"||typeof LoyaTags.filterBar!=="function"||!anchor||!anchor.parentNode)return
+const slot=document.createElement("span")
+slot.className="pf-tag-filter-slot"
+anchor.parentNode.insertBefore(slot,anchor.nextSibling)
+tgtState.filters.tags={tags:[],match:"any"}
+profilesTagFilter=LoyaTags.filterBar(slot,"profile",(filter)=>{tgtState.filters.tags=filter;tgtGoToTablePage("targets",0)})
+document.addEventListener("loya:tags-changed",()=>{if(tgtState.loaded)profilesLoadDecorations()})
+}
 function profilesBindToolbar(){
 const search=document.getElementById("pfListSearch")
 const apply=()=>{tgtState.search=search.value;tgtSyncSearchClear("pfListSearch");tgtGoToTablePage("targets",0)}
@@ -315,6 +361,7 @@ document.getElementById("pfLiveFilter").addEventListener("click",()=>{tgtState.f
 const engagement=document.getElementById("pfEngagementFilter")
 engagement.innerHTML='<option value="">All engagements</option>'+tgtEngagementOptionsHtml("")
 engagement.addEventListener("change",()=>{tgtState.filters.engagement=engagement.value;tgtGoToTablePage("targets",0)})
+profilesMountTagFilter(engagement)
 archWireToggle(document.getElementById("tgtArchToggle"),"targets",()=>{tgtState.pages.targets=0;profilesRefresh()})
 document.getElementById("pfImportBtn").addEventListener("click",profilesToggleImportMenu)
 document.getElementById("pfExportBtn").addEventListener("click",()=>profilesOpenExport(profilesSelectedIds(tgtState.selected,tgtState.profiles)))
@@ -450,4 +497,4 @@ profilesBindTable()
 profilesBindSortHeaders()
 profilesWatchWidth(document.querySelector(".tgt-page"))
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={PROFILES_DEFAULT_KIND,PROFILES_SORT_COLUMNS,profilesCompare,profilesNextSort,profilesSortButtonHtml,profilesArrangeToolbar,profilesKinds,profilesKindLabel,profilesHeadline,profilesCountsText,profilesRelativeTime,profilesFilter,profilesErrorText,profilesSelectedIds,profilesListLabel,profilesRowHtml}
+if(typeof module!=="undefined"&&module.exports)module.exports={PROFILES_DEFAULT_KIND,PROFILES_SORT_COLUMNS,profilesTagMatch,profilesChipsHtml,profilesCompare,profilesNextSort,profilesSortButtonHtml,profilesArrangeToolbar,profilesKinds,profilesKindLabel,profilesHeadline,profilesCountsText,profilesRelativeTime,profilesFilter,profilesErrorText,profilesSelectedIds,profilesListLabel,profilesRowHtml}

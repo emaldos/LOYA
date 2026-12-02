@@ -3,6 +3,8 @@
 <div class="cmds-search chh-chains-only"><i class="icon icon-search"></i><input type="text" id="chainsSearchInput" placeholder="Search chains and demos..." autocomplete="off" spellcheck="false"></div>
 <span class="chains-count chh-chains-only" id="chainsCount"></span>
 <span class="chains-arch-slot chh-chains-only" id="chainsArchToggle"></span>
+<span class="chains-tag-filter-slot chh-chains-only" id="chainsTagFilterSlot"></span>
+<span class="chains-ext-toolbar chh-chains-only" id="chainsExtToolbar"></span>
 <div class="chains-toolbar-slot" id="chainsToolbarSlot"></div>
 <button type="button" class="chains-tool-btn chh-chains-only" id="chainsExportBtn" title="Export one, several or all chains (optionally with their run history) as a bundle file"><i class="icon icon-copy"></i><span>Export</span></button>
 <button type="button" class="chains-tool-btn chh-chains-only" id="chainsImportBundleBtn" title="Import chains and run history from a bundle file"><i class="icon icon-file"></i><span>Import bundle</span></button>
@@ -28,12 +30,14 @@
 <button type="button" id="chainsDetailHistoryBtn" title="Earlier runs of this chain">Run History</button>
 <button type="button" id="cmdsPlaybookStepThroughBtn">Start Step-Through</button>
 <button type="button" id="cmdsPlaybookAddStepBtn">Add Step</button>
+<span class="chains-row-ext" id="chainsRowExtActions"></span>
 <button type="button" id="chainsArchiveBtn" title="Archive: the chain leaves the list and the / suggestions, nothing is deleted">Archive</button>
 <button type="button" class="danger" id="cmdsPlaybookDeleteBtn">Delete Action Chain</button>
 </div>
 </div>
 <div class="arch-banner hidden" id="chainsArchived" role="status"></div>
 <div class="cmds-chain-caller-row"><div class="cmds-chain-caller" id="cmdsChainCallerWrap" title="Run this chain by typing /caller in the terminal or the AI input"><span class="cmds-chain-caller-slash">/</span><input type="text" id="cmdsChainCallerInput" maxlength="32" spellcheck="false" autocomplete="off" placeholder="caller"></div><span class="cmds-chain-caller-err" id="cmdsChainCallerErr"></span><span class="cmds-chain-caller-hint">Type /caller in the terminal or the AI input to run this chain on the live target.</span></div>
+<div class="chains-tags-row" id="chainsTagsHost"></div>
 <div id="cmdsChainRunHost"></div>
 <div class="chains-editor-area" id="chainsEditorArea">
 <div class="cmds-playbook-steps" id="cmdsPlaybookSteps"></div>

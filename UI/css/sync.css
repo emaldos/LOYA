@@ -1,0 +1,46 @@
+.sync-panel { display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); color: var(--text); font-size: 12px; }
+.sync-title { margin: 0; font-size: 15px; font-weight: 700; }
+.sync-subtitle { margin: 6px 0 0; font-size: 12.5px; font-weight: 700; }
+.sync-muted { color: var(--text-dim); font-size: 12px; }
+.sync-problem { padding: 8px 10px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); font-size: 12px; }
+.sync-form { display: flex; flex-direction: column; gap: 10px; max-width: 620px; }
+.sync-field { display: flex; flex-direction: column; gap: 4px; }
+.sync-field-label { color: var(--text-dim); font-weight: 600; }
+.sync-input { height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--glass-bg); color: var(--text); font-family: inherit; font-size: 12px; }
+.sync-input:focus { outline: none; border-color: var(--accent-a); }
+.sync-optin { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px dashed var(--glass-border); border-radius: 8px; }
+.sync-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.sync-check input { margin: 0; accent-color: var(--accent-a); }
+.sync-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sync-button { height: 28px; padding: 0 12px; border: 1px solid var(--glass-border); border-radius: 8px; background: transparent; color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.sync-button:hover { border-color: var(--accent-a); }
+.sync-button:disabled { opacity: 0.5; cursor: default; }
+.sync-button:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 1px; }
+.sync-primary { background: var(--accent-a-soft); border-color: var(--accent-a); }
+.sync-danger { color: var(--danger); }
+.sync-danger:hover { border-color: var(--danger); }
+.sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.sync-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border: 1px solid var(--glass-border); border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.sync-chip-ok { border-color: var(--pal-success); color: var(--pal-success); }
+.sync-chip-warn { border-color: var(--danger); color: var(--danger); }
+.sync-devices, .sync-spaces, .sync-conflict-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sync-device, .sync-space { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--glass-bg); }
+.sync-device-name { font-weight: 600; }
+.sync-device-revoked { opacity: 0.6; }
+.sync-device .sync-button, .sync-space .sync-button { margin-left: auto; }
+.sync-rotate { padding: 8px 10px; border: 1px solid var(--glass-border); border-radius: 8px; }
+.sync-rotate summary { cursor: pointer; font-weight: 600; }
+.sync-rotate[open] { display: flex; flex-direction: column; gap: 8px; }
+.sync-conflicts { display: flex; flex-direction: column; gap: 8px; }
+.sync-conflict { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--glass-bg); }
+.sync-conflict-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.sync-conflict-title { min-width: 0; overflow-wrap: anywhere; }
+.sync-diff { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sync-diff th { padding: 4px 6px; border-bottom: 1px solid var(--glass-border); color: var(--text-dim); font-weight: 600; text-align: left; }
+.sync-diff td { padding: 4px 6px; border-bottom: 1px solid var(--glass-border); vertical-align: top; overflow-wrap: anywhere; }
+.sync-diff-field { color: var(--text-dim); font-weight: 600; }
+.sync-diff-merged { font-weight: 600; }
+.sync-pick { height: 26px; }
+.sync-texts { display: flex; flex-direction: column; gap: 4px; }
+.sync-text { padding: 6px 8px; border-left: 2px solid var(--glass-border); color: var(--text-dim); overflow-wrap: anywhere; }
+.sync-panel .sync-hidden { display: none; }

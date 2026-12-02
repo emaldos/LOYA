@@ -15,6 +15,7 @@ from Cores.Services.profiles import element_config as _element_config
 from Cores.Services.profiles import migrate as _profile_migrate
 from Cores.Services.profiles import drafts as _profile_drafts
 from Cores.Services.profiles import model as _profile_model
+from Cores.Services.profiles import shards as _profile_shards
 from Cores.Services.profiles import values as _profile_values
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
@@ -49,6 +50,7 @@ def delete_profile(pid):
     result=_profiles.delete_profile(pid)
     if result and result[0]:
         _profile_migrate.drop_backup(pid)
+        _profile_shards.drop_workspace(pid)
         _profile_drafts.drop_workspace(pid)
         try:
             with _common_db.connection(_db_path(),timeout=5) as con:
@@ -656,6 +658,7 @@ def element_registered_elsewhere(name,workspace_id):
         if any(_kci(key)==lk for key in _registry_keys(_read_json(_profiles.profile_target_values_path(workspace.get("id")),{}))):return True
     return False
 _WORKSPACE_LOCKS={}
+_PROJECTED={}
 _WORKSPACE_LOCKS_GUARD=threading.Lock()
 def workspace_lock(workspace_id):
     key=_norm(workspace_id) or _norm(_profiles.active_profile_id())
@@ -689,6 +692,17 @@ def dismiss_upgrade_notice():
     section[UPGRADE_NOTICE_KEY]=True
     settings["targets"]=section
     return bool(_write_settings(settings))
+def _storage_call(action,workspace_id):
+    workspace=_norm(workspace_id) or _profiles.active_profile_id()
+    if workspace not in {_norm(item.get("id")) for item in _profiles.list_profiles()}:return {"ok":False,"message":"That workspace does not exist."}
+    with workspace_lock(workspace):
+        try:return action(workspace)
+        except _profile_shards.ShardError as error:return {"ok":False,"message":str(error)}
+def storage_status(workspace_id=None):
+    def read(workspace):return dict(_profile_shards.status(workspace),ok=True)
+    return _storage_call(read,workspace_id)
+def store_as_one_document(workspace_id=None):return _storage_call(_profile_shards.switch_back,workspace_id)
+def store_split(workspace_id=None):return _storage_call(lambda workspace:_profile_shards.switch_on(workspace,force=True),workspace_id)
 class Store:
     def __init__(self,profile_id=None):
         self.profile_id=profile_id or _profiles.active_profile_id()
@@ -706,6 +720,12 @@ class Store:
             self._register_builtin_elements()
             self._finish_upgrade()
             self._prune_targets_to_current_keys(save=True)
+            self._shard_if_big()
+    def _shard_if_big(self):
+        if self._backup_pending:return
+        if not _profile_shards.maybe_switch_on(self.profile_id,self.targets_path,len(self.targets)):return
+        self._disk_signature=_doc_store.signature(self.targets_path)
+        if self._projected_mark is not None:self._remember_projection(self._projected_mark)
     def ordered_keys(self):
         items=[(k,_clamp_u16(_priority_from(v))) for k,v in self.values.items()]
         items.sort(key=lambda x:(x[1],x[0].lower()))
@@ -795,6 +815,8 @@ class Store:
         self._take_snapshots(out)
         self._fingerprints={row.get("id"):_row_fingerprint(row) for row in out}
         self._disk_signature=_doc_store.signature(self.targets_path)
+        known=_PROJECTED.get(self._projection_key())
+        self._projected_mark=known[1] if known and known[0]==self._disk_signature and self._disk_signature is not None else None
         _log("[+]",f"Targets loaded: {len(out)}")
         return out
     def _take_snapshots(self,rows=None):
@@ -889,14 +911,20 @@ class Store:
             stale=_doc_store.signature(self.targets_path)!=getattr(self,"_disk_signature",None)
             changed=self._changed_ids() if stale else None
             config=_element_config.load()
+            mark=self._projection_mark()
+            trusted=not stale and mark==self._projected_mark
+            changed=self._changed_ids() if stale or trusted else None
+            processed=set()
             for t in self.targets:
                 if not _profile_migrate.is_current(t):
                     base=self._clean_row(t) or t
                     new,_changed=_profile_migrate.upgrade_row(base,list(self.values),config)
                     t.clear();t.update(new)
+                elif trusted and t.get("id") not in changed:continue
                 else:self._route_legacy_writes(t,config)
                 _profile_model.project(t,config)
                 t["values"]=self._registry_values(t.get("values"))
+                processed.add(t.get("id"))
             if stale:
                 _log("[!]",f"Targets of {self.profile_id} changed on disk under this Store: only its changed rows are written")
                 ok=_write_json(self.targets_path,self._merged_rows(changed))
@@ -904,12 +932,31 @@ class Store:
                     self.targets=self._load_targets()
                     self._finish_upgrade()
                 return ok
-            ok=_write_json(self.targets_path,self.targets)
+            ok=_profile_shards.write(self.targets_path,self.targets,processed if trusted else None)
             if ok:
-                self._take_snapshots()
-                self._fingerprints={t.get("id"):_row_fingerprint(t) for t in self.targets}
+                if trusted:self._refresh_rows(processed)
+                else:
+                    self._take_snapshots()
+                    self._fingerprints={t.get("id"):_row_fingerprint(t) for t in self.targets}
                 self._disk_signature=_doc_store.signature(self.targets_path)
+                self._remember_projection(mark)
             return ok
+    def _refresh_rows(self,processed):
+        fingerprints={};snapshots={}
+        for t in self.targets:
+            key=t.get("id")
+            if key in processed or key not in self._fingerprints:
+                fingerprints[key]=_row_fingerprint(t);snapshots[key]=(dict(t.get("values") or {}),copy.deepcopy(t.get("services") or []))
+            else:
+                fingerprints[key]=self._fingerprints[key]
+                if key in self._snapshots:snapshots[key]=self._snapshots[key]
+        self._fingerprints=fingerprints;self._snapshots=snapshots
+    def _projection_mark(self):return (_element_config.signature(),tuple(sorted(self.values)))
+    def _projection_key(self):return os.path.normcase(os.path.abspath(self.targets_path))
+    def _remember_projection(self,mark):
+        self._projected_mark=mark
+        if mark is None:_PROJECTED.pop(self._projection_key(),None)
+        else:_PROJECTED[self._projection_key()]=(self._disk_signature,mark)
     def _sync_targets_keys(self,save=False):
         keys=self.ordered_keys()
         kset_ci={_kci(k) for k in keys}

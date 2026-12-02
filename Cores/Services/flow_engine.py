@@ -251,6 +251,7 @@ class FlowRun:
         self._log_flushed=time.monotonic()
         self._started_mono=time.monotonic()
         self._counts={"nodes":0,"commands":0,"scripts":0,"warnings":0,"errors":0}
+        self.scope_context=parent.scope_context if parent is not None else ((take_scope(playbook_id) or {}) if self.mode=="run" else {})
         if parent is not None:
             self.target_name,self.target_values,self.replacer=parent.target_name,parent.target_values,parent.replacer
             self.selections,self.target_id=parent.selections,parent.target_id
@@ -818,6 +819,7 @@ class FlowRun:
             lines.append({"text":command,"label":str(line.get("label") or "")[:80] or (str(node.get("title") or "")[:60]+(" #"+str(position+1) if len(cfg.get("commands") or [])>1 else ""))})
         if not lines:raise ValueError("This command node has no command to run")
         output["resolved"]=[l["text"] for l in lines]
+        if self.mode=="run":self._scope_gate(node_id,[l["text"] for l in lines])
         deadline=time.monotonic()+_num(cfg.get("timeout"),300,1,7200)
         results=[None]*len(lines)
         if cfg.get("mode")=="parallel" and len(lines)>1:
@@ -844,6 +846,17 @@ class FlowRun:
         if any(r.get("timed_out") for r in ran):error="Timed out after "+str(int(_num(cfg.get("timeout"),300,1,7200)))+" s"
         elif failed:error=(failed[0].get("error") or ("exit code "+str(failed[0]["exit_code"])))
         return {"ok":ok,"branch":"success" if ok else "fail","error":error}
+    def _scope_gate(self,node_id,commands):
+        from Cores.Services.scope import gate as _scope_gate
+        context={"project_uid":str(self.scope_context.get("project_uid") or ""),"target_id":self.target_id,"path":"diagram","secrets":list(getattr(getattr(self.replacer,"ctx",None),"secret_values",None) or [])}
+        try:evaluation=_scope_gate.evaluate(commands,context)
+        except Exception:return
+        if evaluation["status"] in ("no_scope","in_scope"):return
+        if evaluation["status"]!="blocked" and self.scope_context.get("allow"):
+            hosts=_scope_gate.out_hosts(evaluation)
+            self._event(node_id,"warn","Out of scope, allowed for this run"+(": "+", ".join(hosts[:20]) if hosts else ""))
+            return
+        raise ValueError("Out of scope: "+_scope_gate.summary(evaluation))
     def _run_command(self,node_id,line,shell,deadline):
         """One command line through the terminal job system: job row, audit entry, process (tree-killable), captured output."""
         term=_terminal()
@@ -1110,6 +1123,14 @@ def pending_log(run_id):
     with _runs_lock:return [entry for key,entries in _unsaved_logs if key==str(run_id) for entry in entries]
 def pending_snapshots():
     with _runs_lock:return list(_unsaved)
+_scope_pending={}
+_scope_pending_lock=threading.Lock()
+def prepare_scope(playbook_id,context):
+    with _scope_pending_lock:_scope_pending[str(playbook_id)]=dict(context) if isinstance(context,dict) else {}
+def drop_scope(playbook_id):
+    with _scope_pending_lock:_scope_pending.pop(str(playbook_id),None)
+def take_scope(playbook_id):
+    with _scope_pending_lock:return _scope_pending.pop(str(playbook_id),None)
 def start_run(graph,**kw):
     """Create, register and start a run. kw: playbook_id, name, mode, source, from_node, seed, loader."""
     with _runs_lock:

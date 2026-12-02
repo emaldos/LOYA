@@ -40,3 +40,8 @@
 .pf-sort:hover .pf-sort-caret, .pf-sort:focus-visible .pf-sort-caret, .pf-sort.is-active .pf-sort-caret { opacity: 1; }
 .pf-sort.is-asc .pf-sort-caret { transform: rotate(180deg); }
 .pf-sort:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 2px; border-radius: 4px; }
+.pf-row-chips { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; margin-top: 3px; overflow: hidden; white-space: nowrap; }
+.pf-row-chips .tg-chips { flex-wrap: nowrap; overflow: hidden; }
+.pf-tag-filter-slot { display: inline-flex; flex: 0 0 auto; }
+.pf-row-chips .tg-chip, .pf-row-chips .pj-lc-chip { flex-shrink: 0; min-width: 44px; }
+.pf-row-chips .tg-chip-more, .pf-row-chips .pj-lc-more { min-width: 0; }

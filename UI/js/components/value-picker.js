@@ -11,7 +11,31 @@ let secretListening=false
 function call(name,args){return bridgeCall(name,args||[])}
 function toast(message,kind){if(typeof showToast==="function")showToast(message,kind)}
 function legacy(){return call("search.live_target").catch(()=>null).then(Model.legacyResolution)}
-function load(texts,targetId){return call("profiles.run_candidates",[texts,targetId||""])}
+function load(texts,targetId,projectUid){
+if(!projectUid)return call("profiles.run_candidates",[texts,targetId||""])
+return call("profiles.run_candidates",[texts,targetId||"",projectUid]).catch(()=>call("profiles.run_candidates",[texts,targetId||""]))
+}
+const SCOPE_DELAY=250
+function scopeGuard(){return typeof ScopeGuard!=="undefined"?ScopeGuard:null}
+function filledTexts(view,resolution){
+if(isChain(view.opts))return Model.filledLines(view.texts,resolution).filter((line)=>!line.missing.length).map((line)=>line.text)
+return Model.expand(view.texts[0]||"",resolution).map((run)=>run.text)
+}
+function drawScope(view,resolution){
+const guard=scopeGuard()
+const host=view.root.querySelector('[data-role="scope"]')
+if(!guard||!host||view.opts.purpose!=="run")return
+clearTimeout(view.scopeTimer)
+const serial=(view.scopeSerial||0)+1
+view.scopeSerial=serial
+view.scopeTimer=setTimeout(()=>{
+const targetId=(view.data.profile&&view.data.profile.target_id)||view.opts.targetId||""
+guard.check(filledTexts(view,resolution),{project_uid:view.opts.projectUid||"",target_id:targetId,path:"picker",secrets:Model.secretsOf(resolution)}).then((evaluation)=>{
+if(view.scopeSerial!==serial||view.settled)return
+host.innerHTML=guard.previewHtml(evaluation)
+})
+},SCOPE_DELAY)
+}
 function optionsOf(options){return Object.assign({title:"",subtitle:"",mode:"command",force:false,targetId:"",allowEach:true,purpose:"run",runLabel:"",lockTarget:false},options||{})}
 function boundRun(opts){return !opts.targetId&&opts.purpose==="run"&&opts.destination!=="new"&&typeof termProjectBeforeRun==="function"&&typeof termActiveBinding==="function"&&!!termActiveBinding()}
 function resolveForRun(texts,options){
@@ -21,7 +45,7 @@ if(!boundRun(opts))return resolveWith(list,opts)
 return Promise.resolve(termProjectBeforeRun(opts)).catch(()=>opts).then((bound)=>bound?resolveWith(list,bound).then((result)=>result&&bound.projectUid?Object.assign(result,{projectUid:bound.projectUid}):result):null)
 }
 function resolveWith(list,opts){
-return load(list,opts.targetId).then((data)=>{
+return load(list,opts.targetId,opts.projectUid).then((data)=>{
 if(!data||!Array.isArray(data.elements))return legacy()
 const state=Model.stateOf(data,opts)
 const card=typeof LoyaProfileCard!=="undefined"
@@ -130,7 +154,7 @@ const blocks=profile?groups.missing.join("")+groups.choose.join("")+(groups.fill
 const pinRow=groups.choose.length?`<label class="pf-val-check"><input type="checkbox" data-role="pinall"${view.pinAll?" checked":""}><span>Remember these choices for this profile</span></label>`:""
 const askRow=view.opts.purpose==="run"?`<label class="pf-val-check"><input type="checkbox" data-role="askagain"${view.askAgain?" checked":""}><span>Ask again next time</span></label>`:""
 const remember=profile&&view.opts.purpose!=="defaults"&&(pinRow||askRow)?`<div class="pf-val-options-row">${pinRow}${askRow}</div>`:""
-const preview=view.opts.purpose==="defaults"?"":'<div class="pf-val-preview" data-role="preview"></div><div class="pf-val-unsafe hidden" data-role="unsafe" role="alert"></div>'
+const preview=view.opts.purpose==="defaults"?"":'<div class="pf-val-preview" data-role="preview"></div>'+(view.opts.purpose==="run"?'<div class="sg-preview-slot" data-role="scope"></div>':"")+'<div class="pf-val-unsafe hidden" data-role="unsafe" role="alert"></div>'
 view.unsafeShown=null
 return profileHtml(view)+`<p class="pf-val-summary">${esc(profile?Model.summaryText(view.data):"")}</p><div class="pf-val-blocks">${blocks}</div>${remember}${preview}`
 }
@@ -231,6 +255,7 @@ const filled=view.root.querySelector('[data-role="filled"]')
 if(filled)filled.textContent=(view.data.elements||[]).filter((element)=>["single","default"].includes(Model.elementState(element))).map((element)=>{const value=shown.map[Model.lowerOf(element)];return "{"+element.name+"} "+(value===undefined?"no value":value)}).join("   ")
 const preview=view.root.querySelector('[data-role="preview"]')
 if(preview)preview.innerHTML=previewHtml(view,resolution)
+drawScope(view,resolution)
 const blocking=problemsOf(view).some((problem)=>problem.blocking)
 if(view.status)view.status.textContent=Model.statusText(view.data,view.selections,view.opts,view.texts,view.unsafeConfirmed)||(view.opts.purpose==="copy"?"Enter to copy":view.opts.mode==="command"?"Enter to run":"")
 if(view.card&&view.card.setAction)view.card.setAction("run",{disabled:blocking})

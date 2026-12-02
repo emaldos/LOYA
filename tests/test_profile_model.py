@@ -114,10 +114,10 @@ class PortTests(_Isolated):
         self.assertEqual("Corrected",entry["product"])
 class SourceAndSpeedTests(_Isolated):
     def test_every_importer_source_is_kept(self):
-        for source in ("httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe"):
+        for source in ("httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","netexec","enum4linux","bloodhound","gobuster","feroxbuster","wpscan","secretsdump","potfile","responder","kerbrute"):
             self.assertIn(source,model.SOURCES)
             self.assertEqual(source,model.new_entry("x",source)["source"])
-        self.assertEqual("api",model.new_entry("x","nessus")["source"])
+        self.assertEqual("api",model.new_entry("x","no_such_tool")["source"])
     def test_import_counts_hold_stale_ports(self):
         import_id=model.add_import(self.row,"nmap","nmap_xml","scan","operator")
         self.assertEqual({"values":0,"records":0,"ports":0,"skipped":0},self.row["profile"]["imports"][0]["counts"])

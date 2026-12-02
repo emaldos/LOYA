@@ -62,3 +62,10 @@
 .chains-toolbar .chains-tool-btn,.chains-toolbar .cmds-new-btn{white-space:nowrap}
 .chains-arch-slot{display:flex;align-items:center}
 .cmds-playbook-card .arch-chip{margin-left:6px}
+.chains-tag-filter-slot{display:inline-flex;align-items:center;flex:0 0 auto}
+.chains-ext-toolbar{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.chains-ext-toolbar:empty{display:none}
+.chains-row-ext{display:contents}
+.chains-tags-row{max-width:520px;margin:6px 0 2px}
+.cmds-playbook-card .tg-chips{flex:0 1 auto;flex-wrap:nowrap;overflow:hidden}
+.chains-tags-pop .chains-tags-pop-body{min-width:min(320px,calc(100vw - 64px))}

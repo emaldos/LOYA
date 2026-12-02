@@ -3,6 +3,16 @@ Every method is refused while the app is locked (api._guard_while_locked; nothin
 The AI-only entry points of flow_service (ai_*) are deliberately not exposed to the page."""
 from Cores.Services import flow_service as _flows
 IMPORT_FILE_MAX=2*1024*1024
+def _clean_uid(value):
+    text=str(value or "").strip()
+    from Cores.Services.projects import model as _model
+    return text if _model.is_uid(text) else ""
+def _scope_of_plan(plan,project_uid):
+    from Cores.Services.scope import gate as _gate
+    from Cores.Bridge import scope_api as _scope_api
+    commands=[str(item.get("resolved") or "") for item in plan.get("commands") or [] if isinstance(item,dict) and str(item.get("resolved") or "").strip()]
+    try:return _gate.public(_gate.evaluate(commands,_scope_api._context({"project_uid":_clean_uid(project_uid),"target_id":str(((plan.get("target") or {}).get("target_id")) or ""),"path":"diagram"})))
+    except Exception:return None
 class FlowsAPI:
     def __init__(self):
         self._window=None
@@ -81,16 +91,30 @@ class FlowsAPI:
     def create_from_demo(self,demo_id,name=None,caller=None):
         res=_flows.create_from_demo(demo_id,name,caller)
         return {"playbook_id":res["playbook_id"],"demo_id":res["demo_id"]}
-    def plan(self,playbook_id,graph=None,from_node=None,selections=None,target_id=None):
-        return _flows.plan(playbook_id,graph,from_node,selections if isinstance(selections,dict) else None,str(target_id or "").strip() or None)
+    def plan(self,playbook_id,graph=None,from_node=None,selections=None,target_id=None,project_uid=None):
+        out=_flows.plan(playbook_id,graph,from_node,selections if isinstance(selections,dict) else None,str(target_id or "").strip() or None)
+        out["scope"]=_scope_of_plan(out,project_uid)
+        return out
     def run(self,playbook_id,opts=None):
         opts=dict(opts) if isinstance(opts,dict) else {}
         if not isinstance(opts.get("selections"),dict):opts.pop("selections",None)
         opts["target_id"]=str(opts.get("target_id") or "").strip()
         # The page can never claim to be the AI: that source belongs to the MCP path and its approval gate.
         if opts.get("source") not in ("manual","caller","live"):opts["source"]="manual"
+        project_uid=_clean_uid(opts.pop("project_uid",""))
+        allow=opts.pop("scope_allow",False) is True
+        fingerprint=str(opts.pop("scope_fingerprint","") or "")
+        reason=str(opts.pop("scope_reason","") or "")
         from Cores.Services import archive_service as _archive
-        out=_flows.run(playbook_id,opts)
+        from Cores.Services import flow_engine as _engine
+        if opts.get("mode")!="dry":
+            if allow:
+                from Cores.Services.scope import gate as _gate
+                if not fingerprint:raise ValueError(_gate.UNKNOWN_REFUSED)
+                _gate.override(fingerprint,"diagram",reason,"user")
+            _engine.prepare_scope(playbook_id,{"project_uid":project_uid,"allow":allow,"path":"diagram"})
+        try:out=_flows.run(playbook_id,opts)
+        finally:_engine.drop_scope(playbook_id)
         _archive.touch("chains",playbook_id)
         return out
     def run_status(self,run_id,since=0):

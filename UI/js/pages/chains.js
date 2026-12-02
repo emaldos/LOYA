@@ -1,18 +1,97 @@
 // Chains page: list, edit and run Action Chains (internally "playbooks"). The /caller lookup, pre-run checks and the live
 // progress card live in components/action-chains.js. Command helpers (cmdsEscapeHtml, cmdsNoiseBadgeHtml, cmdsRunInTerminal,
 // cmds-popover styles) come from pages/commands.js, which is always loaded before this file.
-let chainsState={items:[],search:"",currentId:null,currentPlaybook:null,stepThrough:false,stepIndex:0,tab:"chains"}
+let chainsState={items:[],search:"",currentId:null,currentPlaybook:null,stepThrough:false,stepIndex:0,tab:"chains",tagFilter:{tags:[],match:"any"},tagBar:null,toolbarCleanup:null}
 function chainsEscapeHtml(s){
 return String(s===undefined||s===null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
 }
 // Pure: the chains whose name or /caller contains every word of the query.
-function chainsFilterItems(items,query){
+function chainsTagMatch(tags,tagFilter){
+const wanted=(tagFilter&&Array.isArray(tagFilter.tags)?tagFilter.tags:[]).map((tag)=>String(tag).toLowerCase())
+if(!wanted.length)return true
+const have=new Set((Array.isArray(tags)?tags:[]).map((tag)=>String(tag).toLowerCase()))
+return tagFilter.match==="all"?wanted.every((tag)=>have.has(tag)):wanted.some((tag)=>have.has(tag))
+}
+function chainsFilterItems(items,query,tagFilter){
 const words=String(query||"").trim().toLowerCase().replace(/^\//,"").split(/\s+/).filter(Boolean)
-if(!words.length)return (items||[]).slice()
-return (items||[]).filter((pb)=>{
-const hay=((pb.name||"")+" /"+(pb.caller||"")).toLowerCase()
+const tagged=(items||[]).filter((pb)=>chainsTagMatch(pb.tags,tagFilter))
+if(!words.length)return tagged
+return tagged.filter((pb)=>{
+const hay=((pb.name||"")+" /"+(pb.caller||"")+" "+(Array.isArray(pb.tags)?pb.tags.join(" "):"")).toLowerCase()
 return words.every((w)=>hay.includes(w.replace(/^\//,"")))
 })
+}
+function chainsTagChipsHtml(pb){
+if(typeof LoyaTags==="undefined"||!Array.isArray(pb.tags)||!pb.tags.length)return ""
+return LoyaTags.chips("chain",pb.id,pb.tags,{max:3,span:true})
+}
+function chainsRowActionItems(pb){
+if(typeof LoyaExtensions==="undefined")return []
+return LoyaExtensions.list("chains.row_actions").filter((spec)=>typeof spec.run==="function").map((spec)=>({label:spec.label||spec.id,icon:spec.icon||"chain",fn:()=>LoyaExtensions.run("chains.row_actions",spec.id,pb)}))
+}
+function chainsEditTags(pb){
+if(typeof LoyaTags==="undefined"||typeof LoyaTags.editor!=="function"||!pb)return
+const pop=document.createElement("div")
+pop.className="cmds-popover glass-panel chains-tags-pop"
+pop.setAttribute("role","dialog")
+pop.setAttribute("aria-label","Chain tags")
+pop.innerHTML='<div class="cmds-popover-title">Tags of '+chainsEscapeHtml(pb.name)+'</div><div class="chains-tags-pop-body"></div><div class="cmds-popover-actions"><button type="button" class="cmds-popover-confirm" data-tags-done>Done</button></div>'
+openModal(pop)
+pop.querySelector("[data-tags-done]").addEventListener("click",()=>closeModal())
+const editor=LoyaTags.editor(pop.querySelector(".chains-tags-pop-body"),"chain",String(pb.id),(tags)=>{pb.tags=tags;chainsRenderList()},{tags:pb.tags||[]})
+if(editor)setTimeout(()=>editor.focus(),0)
+}
+function chainsLoadTags(){
+const ids=(chainsState.items||[]).map((pb)=>String(pb.id))
+if(!ids.length||typeof bridgeCall!=="function")return Promise.resolve()
+return bridgeCall("tags.of",["chain",ids]).then((map)=>{
+let changed=false
+chainsState.items.forEach((pb)=>{const next=map&&Array.isArray(map[String(pb.id)])?map[String(pb.id)]:[];if(JSON.stringify(next)!==JSON.stringify(pb.tags||[]))changed=true;pb.tags=next})
+if(changed&&chainsState.currentId==null)chainsRenderList()
+}).catch(()=>{})
+}
+function chainsMountTagEditor(pb){
+const host=document.getElementById("chainsTagsHost")
+if(!host)return
+host.innerHTML=""
+if(typeof LoyaTags==="undefined"||typeof LoyaTags.editor!=="function"||!pb)return
+const known=(chainsState.items||[]).find((item)=>String(item.id)===String(pb.id))
+LoyaTags.editor(host,"chain",String(pb.id),(tags)=>{if(known)known.tags=tags},known&&Array.isArray(known.tags)?{tags:known.tags,placeholder:"Add a tag to this chain"}:{placeholder:"Add a tag to this chain"})
+}
+function chainsRenderRowExtActions(pb){
+const host=document.getElementById("chainsRowExtActions")
+if(!host)return
+host.innerHTML=""
+chainsRowActionItems(pb).forEach((item)=>{
+const button=document.createElement("button")
+button.type="button"
+button.textContent=item.label
+button.addEventListener("click",item.fn)
+host.appendChild(button)
+})
+}
+function chainsMountToolbarExtensions(){
+const host=document.getElementById("chainsExtToolbar")
+if(!host||typeof LoyaExtensions==="undefined")return
+if(typeof chainsState.toolbarCleanup==="function")chainsState.toolbarCleanup()
+host.innerHTML=""
+const context={page:"chains",refresh:()=>chainsRefreshList()}
+LoyaExtensions.list("chains.toolbar").forEach((spec)=>{
+if(typeof spec.mount==="function"||typeof spec.run!=="function")return
+const button=document.createElement("button")
+button.type="button"
+button.className="chains-tool-btn"
+button.innerHTML='<i class="icon icon-'+chainsEscapeHtml(spec.icon||"chain")+'"></i><span>'+chainsEscapeHtml(spec.label||spec.id)+"</span>"
+button.addEventListener("click",()=>LoyaExtensions.run("chains.toolbar",spec.id,context))
+host.appendChild(button)
+})
+chainsState.toolbarCleanup=LoyaExtensions.mount("chains.toolbar",host,context)
+}
+function chainsMountTagFilter(){
+const slot=document.getElementById("chainsTagFilterSlot")
+if(!slot||typeof LoyaTags==="undefined"||typeof LoyaTags.filterBar!=="function")return
+chainsState.tagBar=LoyaTags.filterBar(slot,"chain",(filter)=>{chainsState.tagFilter=filter;if(chainsState.currentId!=null)chainsShowList();chainsRenderList()})
+document.addEventListener("loya:tags-changed",(event)=>{if(event&&event.detail&&event.detail.kind==="chain")return;chainsLoadTags()})
 }
 function chainsPageActive(){
 const p=document.querySelector('.page[data-page="chains"]')
@@ -143,14 +222,14 @@ function chainsRenderList(){
 const wrap=document.getElementById("cmdsPlaybooksList")
 if(!wrap)return
 const all=chainsState.items||[]
-const items=chainsFilterItems(all,chainsState.search)
+const items=chainsFilterItems(all,chainsState.search,chainsState.tagFilter)
 const count=document.getElementById("chainsCount")
 if(count)count.textContent=all.length?(items.length===all.length?all.length+" chain"+(all.length===1?"":"s"):items.length+" of "+all.length):""
 wrap.innerHTML=""
 if(!items.length){
 const empty=document.createElement("div")
 empty.className="cmds-empty-msg"
-if(all.length){empty.textContent="No chains match your search"}
+if(all.length){empty.textContent=chainsState.tagFilter&&chainsState.tagFilter.tags&&chainsState.tagFilter.tags.length?"No chains match your search and tag filter":"No chains match your search"}
 else{
 empty.innerHTML='<div>No chains yet</div><div class="chains-empty-hint">A chain runs commands, requests and checks against the live target. Start from a blank diagram, a demo or a template.</div><button type="button" class="cmds-playbook-new-btn chains-empty-new"><i class="icon icon-add"></i><span>New chain</span></button>'
 empty.querySelector("button").addEventListener("click",chainsNewChooser)
@@ -164,13 +243,14 @@ const card=document.createElement("button")
 card.type="button"
 card.className="cmds-playbook-card"
 card.dataset.chain=String(pb.id)
-card.innerHTML=`<span class="cmds-playbook-card-name">${chainsEscapeHtml(pb.name)}</span>${archChipHtml(pb)}${pb.caller?`<span class="cmds-playbook-card-caller">/${chainsEscapeHtml(pb.caller)}</span>`:""}<span class="cmds-playbook-card-count">${pb.step_count} step${pb.step_count===1?"":"s"}</span>`
+card.innerHTML=`<span class="cmds-playbook-card-name">${chainsEscapeHtml(pb.name)}</span>${archChipHtml(pb)}${pb.caller?`<span class="cmds-playbook-card-caller">/${chainsEscapeHtml(pb.caller)}</span>`:""}${chainsTagChipsHtml(pb)}<span class="cmds-playbook-card-count">${pb.step_count} step${pb.step_count===1?"":"s"}</span>`
 card.addEventListener("click",()=>chainsOpenChain(pb.id))
-card.addEventListener("contextmenu",(e)=>{e.preventDefault();openContextMenu([{label:"Open",icon:"file",fn:()=>chainsOpenChain(pb.id)},archMenuItem("chains",{id:pb.id,title:pb.name,archived:!!pb.archived},()=>chainsAfterArchive())],e.clientX,e.clientY)})
+card.addEventListener("contextmenu",(e)=>{e.preventDefault();openContextMenu([{label:"Open",icon:"file",fn:()=>chainsOpenChain(pb.id)},{label:"Tags...",icon:"edit",fn:()=>chainsEditTags(pb)}].concat(chainsRowActionItems(pb),[archMenuItem("chains",{id:pb.id,title:pb.name,archived:!!pb.archived},()=>chainsAfterArchive())]),e.clientX,e.clientY)})
 // Hook for the diagram editor (chains_flow.js): badges such as "Diagram" / "AI-made".
 if(typeof chainsFlowDecorateCard==="function")chainsFlowDecorateCard(card,pb)
 wrap.appendChild(card)
 })
+if(typeof LoyaTags!=="undefined")LoyaTags.paint(wrap)
 chainsDecorateList(wrap)
 }
 // Hook for the diagram editor (chains_flow.js): the built-in Demos gallery under the list, filtered by the same search.
@@ -180,8 +260,10 @@ if(typeof chainsFlowDecorateList==="function")chainsFlowDecorateList(wrap,chains
 function chainsRefreshList(){
 chainsShowList()
 return bridgeCall("playbooks.list",[archSyncToggle("chains")]).then((items)=>{
-chainsState.items=items||[]
+const known=new Map((chainsState.items||[]).map((pb)=>[String(pb.id),pb.tags]))
+chainsState.items=(items||[]).map((pb)=>known.has(String(pb.id))&&!pb.tags?Object.assign({tags:known.get(String(pb.id))},pb):pb)
 chainsRenderList()
+return chainsLoadTags()
 }).catch((err)=>console.error("playbooks list failed",err))
 }
 // The Chains page has two sub-tabs: "chains" (the list, the step list and the diagram editor) and "history" (Run History,
@@ -227,6 +309,8 @@ if(callerInput){callerInput.value=pb.caller||"";document.getElementById("cmdsCha
 if(typeof acRefreshCallers==="function")acRefreshCallers(false)
 if(typeof acShowRunsFor==="function")acShowRunsFor(pb.id,document.getElementById("cmdsChainRunHost"))
 chainsRenderArchived(pb)
+chainsMountTagEditor(pb)
+chainsRenderRowExtActions(pb)
 chainsRenderSteps()
 }).catch((err)=>{showToast(err&&err.message?err.message:"Failed to open the action chain","error");chainsRefreshList()})
 }
@@ -393,6 +477,8 @@ chainsRenderList()
 })
 search.addEventListener("keydown",(e)=>{if(e.key==="Escape"&&search.value){e.preventDefault();e.stopPropagation();search.value="";chainsState.search="";chainsRenderList()}})
 document.getElementById("chainsNewBtn").addEventListener("click",chainsNewChooser)
+chainsMountTagFilter()
+chainsMountToolbarExtensions()
 document.querySelectorAll(".chh-switch-btn").forEach((b)=>{
 b.addEventListener("click",()=>chainsSetTab(b.dataset.chainsTab))
 b.addEventListener("keydown",(e)=>{if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();const t=chainsSetTab(chainsState.tab==="history"?"chains":"history");const on=document.querySelector('.chh-switch-btn[data-chains-tab="'+t+'"]');if(on)on.focus()}})
@@ -432,4 +518,4 @@ else chainsRefreshList()
 return chainsRefreshList()
 }).catch((err)=>console.error("chains init failed",err))
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={chainsFilterItems,chainsEscapeHtml,chainsTabName,chainsNewOptions,chainsNewChooserHtml}
+if(typeof module!=="undefined"&&module.exports)module.exports={chainsFilterItems,chainsTagMatch,chainsTagChipsHtml,chainsRowActionItems,chainsEscapeHtml,chainsTabName,chainsNewOptions,chainsNewChooserHtml}

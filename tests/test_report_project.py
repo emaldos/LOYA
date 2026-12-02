@@ -153,4 +153,24 @@ class PlaceholderTests(ProjectBase):
     def test_template_placeholders_list_the_new_tokens(self):
         tokens=[p["token"] for p in self.api.placeholders()]
         for token in ("{{project.name}}","{{project.client}}","{{project.code}}","{{project.start_date}}","{{project.end_date}}","{{profile.company.legal_name}}","{{profile.scope.review_window}}","{{profile.company.security_contact}}","{{authorization_reference}}","{{emergency_contact}}"):self.assertIn(token,tokens)
+class ProjectTimePlaceholderTests(unittest.TestCase):
+    def setUp(self):
+        self.isolated=IsolatedData();self.isolated.start()
+        with common_db.connection() as con:common_db.ensure_schema(con)
+    def tearDown(self):self.isolated.stop()
+    def test_testing_window_and_hours_come_from_the_project(self):
+        from Cores.Services.projects import store,time_store
+        project=store.create({"name":"Acme external 2026"})
+        time_store.time_add(project["id"],{"started_at":"2026-12-01T09:00:00Z","minutes":150})
+        with common_db.connection() as con:
+            con.execute("INSERT INTO TerminalJobs(job_key,session_id,label,command,source,state,started_at,ended_at,project_uid) VALUES('j1','s','x','whoami','terminal','done','2026-12-01T10:00:00+00:00','',?)",(project["uid"],))
+            con.execute("INSERT INTO TerminalJobs(job_key,session_id,label,command,source,state,started_at,ended_at,project_uid) VALUES('j2','s','x','whoami','terminal','done','2026-12-04T10:00:00+00:00','',?)",(project["uid"],))
+            con.commit()
+        with mock.patch.object(time_store,"local_offset",return_value=0):
+            values=export._placeholders({"title":"R"},{"project":{"uid":project["uid"],"name":project["name"]}},{},[])
+        self.assertEqual(("2026-12-01 to 2026-12-04","2.5"),(values["project.testing_window"],values["project.hours"]))
+        self.assertEqual("Window 2026-12-01 to 2026-12-04, 2.5 h",export.substitute("Window {{project.testing_window}}, {{project.hours}} h",values))
+        tokens=[p["token"] for p in ReportsAPI().placeholders()]
+        self.assertIn("{{project.testing_window}}",tokens);self.assertIn("{{project.hours}}",tokens)
+        self.assertEqual("",export._placeholders({"title":"R"},{"project":{"name":"x"}},{},[])["project.hours"])
 if __name__=="__main__":unittest.main()

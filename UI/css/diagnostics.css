@@ -1,0 +1,14 @@
+.diag-card { display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); color: var(--text); font-size: 12px; }
+.diag-muted { margin: 0; color: var(--text-dim); }
+.diag-rows { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.diag-row { display: contents; }
+.diag-row dt { color: var(--text-dim); font-weight: 600; }
+.diag-row dd { margin: 0; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.diag-exit { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--glass-border); border-radius: 8px; }
+.diag-line { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.diag-web { padding: 8px 10px; border: 1px solid var(--ansi-yellow); border-radius: 8px; color: var(--ansi-yellow); }
+.diag-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.diag-button { height: 28px; padding: 0 12px; border: 1px solid var(--glass-border); border-radius: 8px; background: transparent; color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.diag-button:hover { border-color: var(--accent-a); }
+.diag-button:disabled { opacity: 0.5; cursor: default; }
+.diag-button:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 1px; }

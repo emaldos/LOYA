@@ -282,10 +282,18 @@ function miniAct(n,chosen,filled,snapshot,event){
 const text=filled.text
 if(chosen==="insert")return miniTermStage(text)
 if(chosen!=="run"){miniCopy(text);return Promise.resolve(null)}
+return miniScopeGate(text,snapshot).then((allowed)=>{
+if(!allowed||miniState.locked)return null
 return miniTermDispatch(text,{noise_level:n.raw&&n.raw.noise_level,unresolved:filled.missing,lookalikes:filled.lookalikes,source:"command",destination:event&&event.destination}).then((id)=>{
 if(id)bridgeCall("commands.record_run",[n.id,n.src,text,snapshot]).catch(()=>{})
 return id
 })
+})
+}
+function miniScopeGate(text,snapshot){
+if(typeof ScopeGuard==="undefined")return Promise.resolve(true)
+const targetId=snapshot&&typeof snapshot==="object"&&snapshot.target_id?String(snapshot.target_id):""
+return ScopeGuard.gate([text],ScopeGuard.context({targetId},"mini"),"mini").catch(()=>true)
 }
 function miniAskAction(n,event){
 const row=event&&event.type==="keydown"&&event.target?event.target.getBoundingClientRect():null

@@ -266,6 +266,7 @@ const display=asText(candidate.display)
 return asText(candidate.record_title)||(display&&display!==asText(candidate.value)?display:"")
 }
 function sourceOf(candidate){
+if(candidate&&candidate.origin==="project")return asText(candidate.project_name)?"Project value ("+asText(candidate.project_name)+")":"Project value"
 const source=asText(candidate.source||candidate.origin)
 return SOURCE_LABELS[source]||source
 }

@@ -5,7 +5,7 @@ STATUS_LABELS={"planned":"Planned","active":"Active","on_hold":"On hold","done":
 COLORS=("blue","green","amber","red","violet","teal","grey")
 LINK_KINDS=("target","report","note","chain","session","evidence")
 USER_EVENT_KINDS=("milestone","entry")
-SYSTEM_EVENT_KINDS=("created","status","link","unlink","report_status")
+SYSTEM_EVENT_KINDS=("created","status","link","unlink","report_status","scope_override","time","moved","schedule_run","sync","template_applied")
 EVENT_KINDS=USER_EVENT_KINDS+SYSTEM_EVENT_KINDS
 EVENT_SOURCES=("user","ai","system","import")
 LINKED_BY=("user","auto","ai","import")
@@ -19,6 +19,9 @@ CONTACT_LIMITS={"name":120,"role":120,"email":200,"phone":60,"note":500}
 LINKS_MAX=2000
 TASKS_MAX=500
 TASK_TITLE_MAX=300
+PHASES=("pre_engagement","recon","scanning","exploitation","post_exploitation","reporting","clean_up")
+PHASE_LABELS={"pre_engagement":"Pre engagement","recon":"Recon","scanning":"Scanning","exploitation":"Exploitation","post_exploitation":"Post exploitation","reporting":"Reporting","clean_up":"Clean up"}
+PHASE_MAX=40
 EVENT_TITLE_MAX=300
 EVENT_DETAIL_MAX=4000
 LABEL_MAX=300
@@ -116,6 +119,13 @@ def normalize_task_title(value):
     if not title:raise ValueError("A task needs a title.")
     if len(title)>TASK_TITLE_MAX:raise ValueError(f"A task title can be up to {TASK_TITLE_MAX} characters.")
     return title
+def normalize_phase(value):
+    phase=text(value).lower().replace(" ","_").replace("-","_")
+    if not phase:return ""
+    if phase in PHASES:return phase
+    for key,label in PHASE_LABELS.items():
+        if label.lower()==text(value).lower():return key
+    return phase[:PHASE_MAX] if re.match(r"^[a-z0-9_]+$",phase) else ""
 def normalize_due(value):
     due=text(value)
     if not valid_date(due):raise ValueError("Use a due date like 2026-12-01.")

@@ -922,7 +922,7 @@ class BridgeTests(Base):
         self.assertEqual({"playbook_id","name","caller","graph","derived","ai_made","ai_reviewed","ai_client","origin","errors","warnings","archived"},set(bridge.get(pid)))
         self.assertEqual({"ok","errors","warnings"},set(bridge.save(pid,bridge.get(pid)["graph"])))
         self.assertEqual({"ok","errors","warnings","graph"},set(bridge.validate(bridge.get(pid)["graph"])))
-        self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint","elements","choose","choose_errors","selection_errors","new_values","inputs","value_texts"},set(bridge.plan(pid)))
+        self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint","elements","choose","choose_errors","selection_errors","new_values","inputs","value_texts","scope"},set(bridge.plan(pid)))
         started=bridge.run(pid,{"confirmed":True,"source":"ai"})
         self.assertEqual({"run_id"},set(started))
         status=self.finish(started)

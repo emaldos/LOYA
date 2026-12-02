@@ -1,4 +1,5 @@
 const TERM_PROJECT_NAME_MAX=18
+const TERM_PROJECT_SCOPE_OFF="Scope not checked in full terminal mode."
 const termProjectListeners=[]
 const termProjectNames={loaded:false,loading:null,byUid:{}}
 function termProjectEscape(value){return typeof termEscapeHtml==="function"?termEscapeHtml(value===undefined||value===null?"":String(value)):String(value===undefined||value===null?"":value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
@@ -68,8 +69,9 @@ const project=termBindingFor(tab)
 if(!project)return ""
 const warn=project.state==="other_workspace"||project.state==="target_missing"
 const target=project.targetName||"no target"
-const title="Project "+project.name+", target "+target+". Commands here fill from "+target+", not the live target."+(project.state==="archived"?" The project is archived.":"")
-return '<span class="pj-tab-chip pj-color-'+termProjectEscape(termProjectColor(project.color))+(project.state==="archived"?" pj-chip-archived":"")+(warn?" pj-chip-warn":"")+'" title="'+termProjectEscape(title)+'">'+termProjectEscape(termProjectShortName(project.name))+"</span>"
+const unchecked=!!(tab.emulator||tab.rawInput)
+const title="Project "+project.name+", target "+target+". Commands here fill from "+target+", not the live target."+(project.state==="archived"?" The project is archived.":"")+(unchecked?" "+TERM_PROJECT_SCOPE_OFF:"")
+return '<span class="pj-tab-chip pj-color-'+termProjectEscape(termProjectColor(project.color))+(project.state==="archived"?" pj-chip-archived":"")+(warn?" pj-chip-warn":"")+(unchecked?" sg-tab-unchecked":"")+'" title="'+termProjectEscape(title)+'">'+termProjectEscape(termProjectShortName(project.name))+"</span>"
 }
 function termProjectPaneChip(head,tab){
 if(!head||typeof head.querySelector!=="function")return
@@ -236,11 +238,15 @@ const project=termBindingFor(tab)
 if(!project||!project.targetId)return ""
 return (targets||[]).some((target)=>target&&String(target.id)===project.targetId)?project.targetId:""
 }
+function termProjectCandidates(texts,targetId,projectUid){
+if(!projectUid)return bridgeCall("profiles.run_candidates",[texts,targetId||""])
+return bridgeCall("profiles.run_candidates",[texts,targetId||"",projectUid]).catch(()=>bridgeCall("profiles.run_candidates",[texts,targetId||""]))
+}
 function termProjectSuggestMap(texts){
 const project=termActiveBinding()
 if(!project||!project.targetId)return null
 const model=typeof LoyaValuePickerModel!=="undefined"?LoyaValuePickerModel:null
-return bridgeCall("profiles.run_candidates",[texts||[],project.targetId]).then((data)=>model&&data&&Array.isArray(data.elements)?model.defaultResolution(data,{mode:"command",allowEach:false}).map:{}).catch(()=>({}))
+return termProjectCandidates(texts||[],project.targetId,project.uid).then((data)=>model&&data&&Array.isArray(data.elements)?model.defaultResolution(data,{mode:"command",allowEach:false}).map:{}).catch(()=>({}))
 }
 function termProjectLoadNames(){
 if(termProjectNames.loaded||termProjectNames.loading)return termProjectNames.loading||Promise.resolve()

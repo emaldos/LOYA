@@ -81,13 +81,80 @@ def overview(project_id):
         target_ids=[target["target_id"] for target in targets if target["state"]!="missing"]
         reports=_report_rows(cur,by_kind["report"])
         for report in reports:report["default"]=report["uid"]==project["default_report_uid"]
-        tasks_open=[_store._task_view(row) for row in cur.execute("SELECT "+",".join(_store.TASK_COLUMNS)+" FROM ProjectTasks WHERE project_id=? AND done=0 ORDER BY position,id",(project["id"],)).fetchall()]
+        all_tasks=[_store._task_view(row) for row in cur.execute("SELECT "+",".join(_store.TASK_COLUMNS)+" FROM ProjectTasks WHERE project_id=? ORDER BY position,id",(project["id"],)).fetchall()]
+        tasks_open=[task for task in all_tasks if not task["done"]]
         notes=_notes(cur,project,by_kind["note"],target_ids)
         loot_count=_loot_count(cur,project["workspace_id"],target_ids)
         evidence_count=len(_evidence_uids(cur,project,by_kind["evidence"]))
         sessions=_sessions(resolver,project,by_kind["session"])
         counts={kind:len(by_kind[kind]) for kind in _model.LINK_KINDS}
-    return {"project":project,"targets":targets,"reports":reports,"findings_total":sum(sum(report["findings"].values()) for report in reports),"runs":runs(project["id"],10),"tasks_open":tasks_open,"notes":notes,"loot_count":loot_count,"evidence_count":evidence_count,"sessions":sessions,"link_counts":counts}
+    hints=_hints(tasks_open)
+    for task in tasks_open:task["hint"]=hints.get(int(task["id"]),"")
+    return {"project":project,"targets":targets,"reports":reports,"findings_total":sum(sum(report["findings"].values()) for report in reports),"runs":runs(project["id"],10),"tasks_open":tasks_open,"tasks_phases":task_phases(all_tasks),"tasks_total":len(all_tasks),"tasks_done":sum(1 for task in all_tasks if task["done"]),"checklist_suggestion":_suggestion(project["id"]),"timer":_timer(project["id"]),"notes":notes,"loot_count":loot_count,"evidence_count":evidence_count,"sessions":sessions,"link_counts":counts}
+def task_phases(tasks):
+    groups={}
+    for task in tasks:
+        phase=task.get("phase") or ""
+        group=groups.setdefault(phase,{"phase":phase,"label":_model.PHASE_LABELS.get(phase,phase.replace("_"," ").capitalize() or "Other"),"done":0,"total":0})
+        group["total"]+=1
+        if task.get("done"):group["done"]+=1
+    order=list(_model.PHASES)+sorted(key for key in groups if key and key not in _model.PHASES)+[""]
+    return [groups[phase] for phase in order if phase in groups]
+def _hints(tasks):
+    try:
+        from Cores.Services.projects import templates as _templates
+        return _templates.hints_for(tasks)
+    except Exception:return {}
+def _suggestion(project_id):
+    try:
+        from Cores.Services.projects import templates as _templates
+        return _templates.suggestion(project_id)
+    except Exception:return None
+def _timer(project_id):
+    try:
+        from Cores.Services.projects import time_store as _time
+        live=_time.running()
+        return live if live and live["project_id"]==int(project_id) else None
+    except Exception:return None
+def _schedule_count(cur,uid):
+    try:
+        if not cur.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='RunSchedules'").fetchone():return 0,False
+        return int(cur.execute("SELECT COUNT(*) FROM RunSchedules WHERE project_uid=? AND enabled=1",(uid,)).fetchone()[0]),True
+    except Exception:return 0,False
+def finalize_offer(project_id):
+    project=_store.get(project_id)
+    with _store.connection() as con:
+        cur=con.cursor()
+        reports=[report for report in _report_rows(cur,_store._link_rows(cur,project["id"],"report")) if report["state"]=="ok" and report["status"]!="final"]
+        schedules,available=_schedule_count(cur,project["uid"])
+    for report in reports:report["default"]=report["uid"]==project["default_report_uid"]
+    if reports and not any(report["default"] for report in reports):reports[0]["default"]=True
+    timer=_timer(project["id"])
+    return {"project_id":project["id"],"status":project["status"],"reports":[{key:report[key] for key in ("id","uid","title","status","default")} for report in reports],"timer":timer,"schedules":schedules,"schedules_available":available,"offer":bool(reports or timer or schedules)}
+def finalize_apply(project_id,payload=None):
+    payload=payload if isinstance(payload,dict) else {}
+    project=_store.get(project_id)
+    wanted=[_text(uid) for uid in payload.get("reports") or [] if _text(uid)]
+    linked={row["ref"] for row in _store.links(project["id"],"report")}
+    from Cores.Services import reports_service as _reports
+    finalized=[];failed=[]
+    for uid in wanted:
+        if uid not in linked:
+            failed.append({"uid":uid,"error":"That report is not linked to this project."});continue
+        try:
+            report=_reports.get_report(uid)
+            _reports.update_report(report["id"],{"status":"final"})
+            finalized.append(uid)
+        except Exception as error:failed.append({"uid":uid,"error":str(error)})
+    stopped=[]
+    if payload.get("stop_timer"):
+        from Cores.Services.projects import time_store as _time
+        stopped=_time.timer_stop(project["id"])["stopped"]
+    paused=0
+    if payload.get("pause_schedules"):
+        from Cores.Services.projects import move as _move
+        paused=_move._pause_schedules(project["uid"])
+    return {"finalized":finalized,"failed":failed,"timer_stopped":bool(stopped),"schedules_paused":paused}
 def _job_runs(cur,uid,limit,before):
     sql="SELECT job_key,command,state,exit_code,started_at,ended_at,profile,source,session_id,chain_name FROM TerminalJobs WHERE project_uid=?"
     params=[uid]

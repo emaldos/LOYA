@@ -181,10 +181,24 @@ def _ensure_version_info(report):
     report.repairs.append("Reset invalid Cores/Update/CurrentVersion.info")
     report.warnings.append("CurrentVersion.info had a non-semantic version and was reset to the default manifest version.")
     return ver
+def _split_targets(path):
+    try:
+        from Cores import doc_store as _docs
+        return _docs.is_sharded(path)
+    except Exception:return False
+def _read_split_targets(path,report):
+    from Cores.Services.profiles import shards as _shards
+    try:
+        with open(path,"r",encoding="utf-8") as fh:manifest=_shards.parse_manifest(fh.read())
+    except Exception:manifest=None
+    if manifest is not None:return manifest
+    report.errors.append("Data/Targets.json is stored one document per profile and its index cannot be read.")
+    return None
 def _ensure_targets_file(report):
     target_file=targets_path()
     legacy_file=legacy_targets_path()
     if os.path.isfile(target_file):
+        if _split_targets(target_file):return _read_split_targets(target_file,report)
         return _load_json_checked(target_file,"Data/Targets.json",(list,),report,False,default_targets())
     if os.path.isfile(legacy_file):
         data=_load_json_checked(legacy_file,"Data/Targes.json",(list,),report,False,default_targets())
@@ -342,7 +356,7 @@ def run_health_check(after_security=False):
     # With encryption at rest on these stores are rows of the encrypted DB (Cores/doc_store.py): never recreate them as files.
     try:
         from Cores import doc_store as _docs
-        in_db=_docs.active(target_values_path()) or _docs.active(targets_path())
+        in_db=_docs.in_database(target_values_path()) or _docs.in_database(targets_path())
     except Exception:in_db=False
     if not in_db:
         _load_json_checked(

@@ -223,6 +223,8 @@ PLACEHOLDERS=[
     {"token":"{{project.code}}","label":"Project code"},
     {"token":"{{project.start_date}}","label":"Project start date"},
     {"token":"{{project.end_date}}","label":"Project end date"},
+    {"token":"{{project.testing_window}}","label":"Project testing window (first and last activity)"},
+    {"token":"{{project.hours}}","label":"Project hours logged"},
     {"token":"{{profile.company.legal_name}}","label":"Profile: legal name"},
     {"token":"{{profile.company.company_name}}","label":"Profile: company name"},
     {"token":"{{profile.overview.client}}","label":"Profile: client"},

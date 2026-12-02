@@ -1,15 +1,19 @@
-import json,os,threading
+import json,os,threading,time
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import doc_store as _doc_store
 from Cores import target_profiles as _workspaces
 from Cores.Services.projects import model as _model
+from Cores.Services.projects import schema as _schema
 _LOCK=threading.RLock()
 PROJECT_COLUMNS=("id","uid","workspace_id","name","client","code","status","color","start_date","end_date","default_target_id","default_report_uid","scope_note","description","contacts","revision","created_at","updated_at","archived_at","archived_reason","last_used_at")
-TASK_COLUMNS=("id","project_id","title","done","due","position","created_at","done_at")
+TASK_COLUMNS=("id","project_id","title","done","due","position","created_at","done_at","phase","template_uid","template_task")
 EVENT_COLUMNS=("id","project_id","ts","kind","title","detail","ref_kind","ref","source")
 LINK_COLUMNS=("project_id","kind","ref","label","position","linked_at","linked_by")
+TIME_COLUMNS=("id","project_id","started_at","ended_at","seconds","source","operator","note","created_at")
+ELEMENT_COLUMNS=("project_id","element_key","element_name","value","secret","note","updated_at")
+CHIPS_REFS_MAX=2000
 NOT_FOUND="Project not found."
 CONFLICT="conflict: This project was changed elsewhere and was reloaded."
 ARCHIVED="This project is archived. Restore it to change its links."
@@ -20,6 +24,7 @@ def _text(value):return _model.text(value)
 def connection():
     with _common_db.connection(_common_db.db_path(),timeout=5) as con:
         _common_db.ensure_schema(con)
+        _schema.ensure(con)
         yield con
 def _int_id(value,message=NOT_FOUND):
     if isinstance(value,bool):raise ValueError(message)
@@ -271,20 +276,82 @@ def _payload(cur,row):
     links=[dict(zip(LINK_COLUMNS,item)) for item in cur.execute("SELECT "+",".join(LINK_COLUMNS)+" FROM ProjectLinks WHERE project_id=? ORDER BY kind,position",(int(row["id"]),)).fetchall()]
     tasks=[dict(zip(TASK_COLUMNS,item)) for item in cur.execute("SELECT "+",".join(TASK_COLUMNS)+" FROM ProjectTasks WHERE project_id=? ORDER BY position,id",(int(row["id"]),)).fetchall()]
     events=[dict(zip(EVENT_COLUMNS,item)) for item in cur.execute("SELECT "+",".join(EVENT_COLUMNS)+" FROM ProjectEvents WHERE project_id=? ORDER BY ts,id",(int(row["id"]),)).fetchall()]
-    for group in (links,tasks,events):
-        for item in group:item.pop("project_id",None)
-    return {"project":dict(row),"links":links,"tasks":tasks,"events":events}
+    time_rows=[dict(zip(TIME_COLUMNS,item)) for item in cur.execute("SELECT "+",".join(TIME_COLUMNS)+" FROM ProjectTime WHERE project_id=? ORDER BY started_at,id",(int(row["id"]),)).fetchall()]
+    elements=[dict(zip(ELEMENT_COLUMNS,item)) for item in cur.execute("SELECT "+",".join(ELEMENT_COLUMNS)+" FROM ProjectElementValues WHERE project_id=? ORDER BY element_key",(int(row["id"]),)).fetchall()]
+    for group in (links,tasks,events,time_rows,elements):
+        for item in group:
+            item.pop("project_id",None)
+            if group is time_rows:item.pop("id",None)
+    return {"project":dict(row),"links":links,"tasks":tasks,"events":events,"time":time_rows,"elements":elements}
+def external_export(uid):
+    out={}
+    try:
+        from Cores.Services.scope import store as _scope_store
+        out["scope"]=_scope_store.export_owner(uid)
+    except Exception:pass
+    try:
+        from Cores.Services import tags_service as _tags
+        out["tags"]=_tags.export_links("project",[uid])
+    except Exception:pass
+    return out
+def external_delete(uid):
+    try:
+        from Cores.Services.scope import store as _scope_store
+        _scope_store.delete_owner(uid)
+    except Exception:pass
+    try:
+        from Cores.Services import tags_service as _tags
+        _tags.set_tags("project",uid,[])
+    except Exception:pass
+def external_restore(uid,data):
+    data=data if isinstance(data,dict) else {}
+    if data.get("scope"):
+        try:
+            from Cores.Services.scope import store as _scope_store
+            _scope_store.restore_owner(uid,data["scope"])
+        except Exception:pass
+    if data.get("tags"):
+        try:
+            from Cores.Services import tags_service as _tags
+            _tags.import_links("project",{uid:uid},data["tags"])
+        except Exception:pass
+_pending=[]
+_pending_lock=threading.Lock()
+def _after_commit(uid,data,wait_seconds=10.0):
+    if not data or not any(data.values()):return
+    def run():
+        deadline=time.time()+wait_seconds
+        while time.time()<deadline:
+            try:
+                if by_uid(uid) is not None:
+                    external_restore(uid,data)
+                    return
+            except Exception:pass
+            time.sleep(0.2)
+    worker=threading.Thread(target=run,name="loya-project-restore",daemon=True)
+    with _pending_lock:
+        _pending[:]=[item for item in _pending if item.is_alive()]
+        _pending.append(worker)
+    worker.start()
+def wait_pending(timeout=15.0):
+    with _pending_lock:workers=list(_pending)
+    for worker in workers:worker.join(timeout)
 def _delete_rows(cur,project_id):
-    for table in ("ProjectLinks","ProjectTasks","ProjectEvents"):cur.execute(f"DELETE FROM {table} WHERE project_id=?",(int(project_id),))
+    for table in ("ProjectLinks","ProjectTasks","ProjectEvents","ProjectTime","ProjectElementValues"):cur.execute(f"DELETE FROM {table} WHERE project_id=?",(int(project_id),))
     cur.execute("DELETE FROM Projects WHERE id=?",(int(project_id),))
-def _recycle(cur,row):
+def _recycle(cur,row,external=None):
     from Cores import recycle_bin as _recycle_bin
-    _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_PROJECT,row["name"],_payload(cur,row),source="Projects",entity_key=row["uid"])
+    payload=_payload(cur,row)
+    if external:payload["external"]=external
+    _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_PROJECT,row["name"],payload,source="Projects",entity_key=row["uid"])
     _delete_rows(cur,row["id"])
 def delete(project_id):
+    uid=uid_of(project_id)
+    external=external_export(uid)
     with _LOCK,connection() as con:
         cur=con.cursor()
-        _recycle(cur,_row(cur,project_id))
+        _recycle(cur,_row(cur,project_id),external)
+    external_delete(uid)
     return {"recycled":True}
 def restore_from_bin(cur,payload):
     payload=payload if isinstance(payload,dict) else {}
@@ -315,8 +382,14 @@ def restore_from_bin(cur,payload):
         if link.get("kind")=="report" and cur.execute("SELECT 1 FROM ProjectLinks WHERE kind='report' AND ref=?",(_text(link.get("ref")),)).fetchone():continue
         cur.execute("INSERT OR IGNORE INTO ProjectLinks(project_id,kind,ref,label,position,linked_at,linked_by) VALUES(?,?,?,?,?,?,?)",(project_id,_text(link.get("kind")),_text(link.get("ref")),_text(link.get("label")),int(link.get("position") or 0),_text(link.get("linked_at")) or stamp,_text(link.get("linked_by")) or "user"))
     if not cur.execute("SELECT 1 FROM ProjectLinks WHERE project_id=? AND kind='report' AND ref=?",(project_id,_text(project.get("default_report_uid")))).fetchone():cur.execute("UPDATE Projects SET default_report_uid='' WHERE id=?",(project_id,))
+    _schema.ensure(cur.connection,commit=False)
     for task in payload.get("tasks") or []:
-        if isinstance(task,dict) and _text(task.get("title")):cur.execute("INSERT INTO ProjectTasks(project_id,title,done,due,position,created_at,done_at) VALUES(?,?,?,?,?,?,?)",(project_id,_text(task.get("title"))[:_model.TASK_TITLE_MAX],1 if task.get("done") else 0,_text(task.get("due")),int(task.get("position") or 0),_text(task.get("created_at")) or stamp,_text(task.get("done_at"))))
+        if isinstance(task,dict) and _text(task.get("title")):cur.execute("INSERT INTO ProjectTasks(project_id,title,done,due,position,created_at,done_at,phase,template_uid,template_task) VALUES(?,?,?,?,?,?,?,?,?,?)",(project_id,_text(task.get("title"))[:_model.TASK_TITLE_MAX],1 if task.get("done") else 0,_text(task.get("due")),int(task.get("position") or 0),_text(task.get("created_at")) or stamp,_text(task.get("done_at")),_model.normalize_phase(task.get("phase")),_text(task.get("template_uid"))[:80],_text(task.get("template_task"))[:80]))
+    for entry in payload.get("time") or []:
+        if isinstance(entry,dict) and _text(entry.get("started_at")):cur.execute("INSERT INTO ProjectTime(project_id,started_at,ended_at,seconds,source,operator,note,created_at) VALUES(?,?,?,?,?,?,?,?)",(project_id,_text(entry.get("started_at")),_text(entry.get("ended_at")) or _text(entry.get("started_at")),max(0,int(entry.get("seconds") or 0)),_text(entry.get("source")) or "manual",_text(entry.get("operator")),_text(entry.get("note")),_text(entry.get("created_at")) or stamp))
+    for item in payload.get("elements") or []:
+        if isinstance(item,dict) and _text(item.get("element_key")):cur.execute("INSERT OR REPLACE INTO ProjectElementValues(project_id,element_key,element_name,value,secret,note,updated_at) VALUES(?,?,?,?,?,?,?)",(project_id,_text(item.get("element_key")),_text(item.get("element_name")) or _text(item.get("element_key")),str(item.get("value") if item.get("value") is not None else ""),1 if item.get("secret") else 0,_text(item.get("note")),_text(item.get("updated_at")) or stamp))
+    _after_commit(uid,payload.get("external") if isinstance(payload.get("external"),dict) else {})
     for event in payload.get("events") or []:
         if isinstance(event,dict) and _text(event.get("kind")) in _model.EVENT_KINDS and _text(event.get("title")):cur.execute("INSERT INTO ProjectEvents(project_id,ts,kind,title,detail,ref_kind,ref,source) VALUES(?,?,?,?,?,?,?,?)",(project_id,_text(event.get("ts")) or stamp,_text(event.get("kind")),_text(event.get("title")),_text(event.get("detail")),_text(event.get("ref_kind")),_text(event.get("ref")),_text(event.get("source")) or "user"))
     return {"project_id":project_id,"uid":uid,"workspace_id":workspace_id,"name":name,"moved":moved}
@@ -326,7 +399,12 @@ def on_workspace_deleted(workspace_id):
     with _LOCK,connection() as con:
         cur=con.cursor()
         rows=[dict(zip(PROJECT_COLUMNS,row)) for row in cur.execute("SELECT "+",".join(PROJECT_COLUMNS)+" FROM Projects WHERE workspace_id=?",(workspace_id,)).fetchall()]
-        for row in rows:_recycle(cur,row)
+    externals={row["uid"]:external_export(row["uid"]) for row in rows}
+    with _LOCK,connection() as con:
+        cur=con.cursor()
+        for row in rows:
+            if _row_by_uid(cur,row["uid"]) is not None:_recycle(cur,row,externals.get(row["uid"]))
+    for row in rows:external_delete(row["uid"])
     return len(rows)
 def _writable(project):
     if _text(project.get("archived_at")):raise ValueError(ARCHIVED)
@@ -402,14 +480,14 @@ def tasks(project_id):
         cur=con.cursor()
         project=_row(cur,project_id)
         return [_task_view(row) for row in cur.execute("SELECT "+",".join(TASK_COLUMNS)+" FROM ProjectTasks WHERE project_id=? ORDER BY position,id",(project["id"],)).fetchall()]
-def task_add(project_id,title,due=""):
-    title=_model.normalize_task_title(title);due=_model.normalize_due(due)
+def task_add(project_id,title,due="",phase=""):
+    title=_model.normalize_task_title(title);due=_model.normalize_due(due);phase=_model.normalize_phase(phase)
     with _LOCK,connection() as con:
         cur=con.cursor()
         project=_row(cur,project_id)
         if int(cur.execute("SELECT COUNT(*) FROM ProjectTasks WHERE project_id=?",(project["id"],)).fetchone()[0])>=_model.TASKS_MAX:raise ValueError(f"A project can hold up to {_model.TASKS_MAX} tasks.")
         position=int(cur.execute("SELECT COALESCE(MAX(position),0) FROM ProjectTasks WHERE project_id=?",(project["id"],)).fetchone()[0])+1
-        cur.execute("INSERT INTO ProjectTasks(project_id,title,done,due,position,created_at,done_at) VALUES(?,?,0,?,?,?,'')",(project["id"],title,due,position,now()))
+        cur.execute("INSERT INTO ProjectTasks(project_id,title,done,due,position,created_at,done_at,phase) VALUES(?,?,0,?,?,?,'',?)",(project["id"],title,due,position,now(),phase))
         task=_task_view(_task_row(cur,cur.lastrowid))
     return task
 def task_update(task_id,patch):
@@ -420,6 +498,7 @@ def task_update(task_id,patch):
         sets=[];values=[]
         if "title" in patch:sets.append("title=?");values.append(_model.normalize_task_title(patch["title"]))
         if "due" in patch:sets.append("due=?");values.append(_model.normalize_due(patch["due"]))
+        if "phase" in patch:sets.append("phase=?");values.append(_model.normalize_phase(patch["phase"]))
         if "done" in patch and bool(patch["done"])!=task["done"]:
             sets+=["done=?","done_at=?"];values+=[1 if patch["done"] else 0,now() if patch["done"] else ""]
         if "position" in patch:sets.append("position=?");values.append(_int_id(patch["position"],"Invalid position."))
@@ -442,7 +521,7 @@ def tasks_reorder(project_id,task_ids):
         for position,task_id in enumerate(ordered,1):cur.execute("UPDATE ProjectTasks SET position=? WHERE id=?",(position,task_id))
         out=[_task_view(row) for row in cur.execute("SELECT "+",".join(TASK_COLUMNS)+" FROM ProjectTasks WHERE project_id=? ORDER BY position,id",(project["id"],)).fetchall()]
     return out
-def add_event(project_id,kind,title,detail="",ref_kind="",ref="",source="user",ts=""):
+def add_event(project_id,kind,title,detail="",ref_kind="",ref="",source="system",ts=""):
     with _LOCK,connection() as con:
         cur=con.cursor()
         project=_row(cur,project_id)
@@ -456,3 +535,20 @@ def delete_event(event_id):
         if row[1] not in _model.USER_EVENT_KINDS:raise ValueError("Only milestones and entries can be removed from the timeline.")
         cur.execute("DELETE FROM ProjectEvents WHERE id=?",(int(row[0]),))
     return True
+def chips_for(kind,refs):
+    kind=_text(kind).lower()
+    if kind not in _model.LINK_KINDS:raise ValueError("Unknown link kind.")
+    wanted=list(dict.fromkeys(_text(ref) for ref in (refs if isinstance(refs,(list,tuple)) else [refs]) if _text(ref)))[:CHIPS_REFS_MAX]
+    out={ref:[] for ref in wanted}
+    if not wanted:return out
+    active=active_workspace_id()
+    with connection() as con:
+        cur=con.cursor()
+        for start in range(0,len(wanted),400):
+            part=wanted[start:start+400]
+            rows=cur.execute("SELECT l.ref,p.id,p.uid,p.name,p.color,p.status,p.workspace_id,p.archived_at FROM ProjectLinks l JOIN Projects p ON p.id=l.project_id WHERE l.kind=? AND l.ref IN ("+",".join("?"*len(part))+") ORDER BY p.name COLLATE NOCASE",[kind]+part).fetchall()
+            for ref,project_id,uid,name,color,status,workspace_id,archived_at in rows:
+                if _text(archived_at):continue
+                if kind=="target" and workspace_id!=active:continue
+                out.setdefault(ref,[]).append({"id":int(project_id),"uid":uid,"name":name,"color":color if color in _model.COLORS else "blue","status":status if status in _model.STATUSES else "active"})
+    return out

@@ -26,11 +26,14 @@ SUMMARY_KEYS=("id","uid","name","client","status","color","workspace_id","archiv
 VIEW_KEYS=("id","uid","workspace_id","workspace_name","name","client","code","status","color","start_date","end_date","default_target_id","default_report_uid","scope_note","description","contacts","revision","archived","created_at","updated_at")
 RUN_KEYS=("kind","run_id","job_key","command","state","exit_code","started_at","ended_at","target_name","source","session_id","chain_name")
 _PERMISSIONS=(
-    ("projects_read","Projects","Read",["projects_list","projects_get","project_overview","project_timeline","project_runs","projects_of_item","projects_archived_list"]),
+    ("projects_read","Projects","Read",["projects_list","projects_get","project_overview","project_timeline","project_runs","projects_of_item","projects_archived_list","project_task_templates_list","project_activity","project_time_summary","project_elements_list"]),
     ("projects_add","Projects","Add",["projects_create"]),
-    ("projects_edit","Projects","Edit",["projects_update","project_link","project_unlink","project_task_add","project_task_update","project_event_add","projects_archive","projects_unarchive"]),
+    ("projects_edit","Projects","Edit",["projects_update","project_link","project_unlink","project_task_add","project_task_update","project_event_add","projects_archive","projects_unarchive","project_task_template_apply","project_element_set"]),
     ("projects_delete","Projects","Delete",["projects_delete","project_task_delete"]),
 )
+ACTIVITY_MAX=200
+COMMAND_ACTIVITY_KINDS=("job","command","chain_run")
+DONE_HINT="The project is done. The operator is offered to mark its reports as Final, stop its timer and pause its schedules in the Projects page; reports are not changed by this call."
 def register_permissions():
     for key,entity,action,tools in _PERMISSIONS:
         if key not in _ai.PERMISSION_TOOL_MAP:_ai.register_permission(key,entity,action,tools)
@@ -45,6 +48,31 @@ def _overview():
 def _model():
     from Cores.Services.projects import model
     return model
+def _templates():
+    from Cores.Services.projects import templates
+    return templates
+def _activity():
+    from Cores.Services.projects import activity
+    return activity
+def _time():
+    from Cores.Services.projects import time_store
+    return time_store
+def _elements():
+    from Cores.Services.projects import elements
+    return elements
+def activity_views(rows):
+    show_runs=terminal_visible();show_evidence=evidence_visible()
+    out=[]
+    for row in rows or []:
+        if not isinstance(row,dict):continue
+        item=_pick(row,("ts","kind","title","detail","source","operator","ref_kind","ref"))
+        kind=_norm(item.get("kind")).lower()
+        if kind in COMMAND_ACTIVITY_KINDS:
+            if show_runs:item.update(title=_redacted(item.get("title")),detail=_redacted(item.get("detail")))
+            else:item.update(title=HIDDEN_COMMAND,detail="")
+        elif kind=="evidence" and not show_evidence:item.update(title=HIDDEN_EVIDENCE,detail="")
+        out.append(item)
+    return out
 def _archive():
     from Cores.Services import archive_service
     return archive_service
@@ -258,7 +286,9 @@ def register(server,check):
         before=plan["before"]
         expected=before.get("revision") if revision is None else _number(revision,"revision")
         view=_conflict_safe(lambda:_store().update(before["id"],dict(plan["patch"],source="ai"),expected))
-        return _scrub({"project":project_view(view),"changed":sorted(plan["patch"])})
+        out={"project":project_view(view),"changed":sorted(plan["patch"])}
+        if plan["patch"].get("status")=="done":out["hint"]=DONE_HINT
+        return _scrub(out)
     @server.tool(description='Link items to a project. items is a list like [{"kind": "target", "ref": "<target id>"}, {"kind": "report", "ref": "<report uid>"}, {"kind": "note", "ref": "12"}]. kind is target (a profile of the project workspace), report, note, chain, session (a saved terminal session) or evidence. A report belongs to at most one project: when it is in another one the call fails unless that item has "move": true, and a move always asks the operator. Linking never moves or changes the item itself. Needs Projects > Edit.')
     def project_link(project_id: int,items: list) -> dict:
         precheck("project_link",{"project_id":project_id})
@@ -346,4 +376,58 @@ def register(server,check):
         check("project_task_delete",{"task_id":task_id,"project":summary.get("name",""),"task":_norm(task.get("title"))[:300]})
         _store().task_delete(task["id"])
         return {"deleted":True,"task_id":task["id"]}
+    @server.tool(description="List the task checklist templates: built in ones (external, internal, web, Active Directory, wireless, retest) and the operator's own. Each: uid (pass it as template_id), name, engagement, description, builtin, count of tasks and tasks per phase (Pre engagement, Recon, Scanning, Exploitation, Post exploitation, Reporting, Clean up). project_id adds suggested, the checklist that matches the report template of the project's report.")
+    def project_task_templates_list(project_id: int|None=None) -> dict:
+        check("project_task_templates_list",{"project_id":project_id})
+        out={"items":_templates().list_templates()}
+        if project_id not in (None,""):
+            view=project(project_id)
+            out["suggested"]=_templates().suggestion(view["id"])
+        return _scrub(out)
+    @server.tool(description="Add the tasks of a checklist template to a project. template_id is a uid from project_task_templates_list; task_ids (task keys of the template) limits it to some tasks, empty adds every task. Tasks already added from the same template are skipped, so repeating the call adds nothing twice. Due dates follow the template rules from the project start and end dates. The approval lists the tasks. Needs Projects > Edit.")
+    def project_task_template_apply(project_id: int,template_id: str,task_ids: list|None=None) -> dict:
+        precheck("project_task_template_apply",{"project_id":project_id,"template_id":template_id})
+        wanted=None if not task_ids else [_norm(item) for item in (task_ids if isinstance(task_ids,list) else [task_ids]) if _norm(item)]
+        def build():
+            before=project(project_id)
+            preview=_templates().preview(before["id"],_norm(template_id))
+            rows=[task for phase in preview["phases"] for task in phase["tasks"] if not task["applied"] and (wanted is None or task["key"] in wanted)]
+            if not rows:raise ValueError("Every task of that checklist is already in the project.")
+            lines=LINE_BREAK.join(task["title"]+(" (due "+task["due_date"]+")" if task["due_date"] else "") for task in rows[:SHOWN_LINKS_MAX])
+            if len(rows)>SHOWN_LINKS_MAX:lines+=LINE_BREAK+f"... and {len(rows)-SHOWN_LINKS_MAX} more not shown"
+            return {"named":{"project":before.get("name",""),"template":preview["template"]["name"]},"final":(before.get("revision"),preview["template"]["uid"],tuple(task["key"] for task in rows)),"shown":[("Tasks added",_scrub(lines))],"before":before,"keys":[task["key"] for task in rows]}
+        plan=confirmed("project_task_template_apply",{"project_id":project_id,"template_id":_norm(template_id)},build)
+        return _scrub(_templates().apply(plan["before"]["id"],_norm(template_id),plan["keys"],source="ai"))
+    @server.tool(description="The operator activity log of one project, newest first: timeline events, terminal jobs, command runs, chain runs, evidence, scope overrides, time entries, scheduled runs and sync imports. since and until are dates (YYYY-MM-DD) or ISO times; limit is at most 200. Commands are shown as stored commands with placeholders or with secrets redacted, and only when AI Roles > Terminal > Read is Allow.")
+    def project_activity(project_id: int,since: str="",until: str="",limit: int=100) -> dict:
+        check("project_activity",{"project_id":project_id,"since":since,"until":until})
+        view=project(project_id)
+        data=_activity().activity(view["id"],{"since":_norm(since),"until":_norm(until),"limit":_limit(limit,100,ACTIVITY_MAX)})
+        return _scrub({"items":activity_views(data["items"]),"total":data["total"],"counts":data["counts"]})
+    @server.tool(description="Time logged on one project: total hours, entries, hours per day and per ISO week, whether a timer is running, and the first and last activity (the testing window).")
+    def project_time_summary(project_id: int) -> dict:
+        check("project_time_summary",{"project_id":project_id})
+        view=project(project_id)
+        return _scrub(_time().summary(view["id"]))
+    @server.tool(description="Element values set on one project. In a run with the project (a bound terminal tab, a project chain or a call with project_uid) these values are offered first and preselected. Values of secret elements are always hidden.")
+    def project_elements_list(project_id: int) -> dict:
+        check("project_elements_list",{"project_id":project_id})
+        view=project(project_id)
+        data=_elements().list_values(view["id"])
+        return _scrub({"items":[_pick(item,("name","value","secret","note","value_type","updated_at")) for item in data["items"]]})
+    @server.tool(description="Set the project value of one element, for example name User_Agent and the client's agent string. Runs with the project use it as the default value. Secret elements (passwords, tokens, keys) are refused: the operator sets those in the Projects page. The approval shows the value before and after. Needs Projects > Edit.")
+    def project_element_set(project_id: int,name: str,value: str) -> dict:
+        precheck("project_element_set",{"project_id":project_id,"name":name})
+        elements=_elements()
+        clean_name=elements.valid_name(name)
+        if elements.is_secret(clean_name):raise ValueError("Secret elements are set by the operator in the Projects page.")
+        def build():
+            before=project(project_id)
+            current=next((item for item in elements.list_values(before["id"])["items"] if item["key"]==clean_name.lower()),None)
+            old=current["value"] if current else "(not set)"
+            if current and current["value"]==str(value):raise ValueError(NOTHING_CHANGES)
+            return {"named":{"project":before.get("name",""),"element":clean_name},"final":(before.get("revision"),clean_name.lower(),str(value)),"shown":_approval.before_after(field_lines({clean_name:old},[clean_name]),field_lines({clean_name:str(value)},[clean_name])),"before":before}
+        plan=confirmed("project_element_set",{"project_id":project_id,"name":clean_name},build)
+        item=elements.set_value(plan["before"]["id"],clean_name,value,"",source="ai")
+        return _scrub({"element":_pick(item,("name","value","secret","value_type","updated_at"))})
     return server

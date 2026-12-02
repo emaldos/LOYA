@@ -46,11 +46,34 @@ return '<button type="button" class="pj-ov-row pj-run" data-pj-act="open-runs" t
 }).join("")
 return projectsCardHtml("runs","Recent runs","history",null,tools,'<div class="pj-ov-list">'+rows+'</div>')
 }
+const PROJECTS_PHASE_LABELS={pre_engagement:"Pre engagement",recon:"Recon",scanning:"Scanning",exploitation:"Exploitation",post_exploitation:"Post exploitation",reporting:"Reporting",clean_up:"Clean up"}
+function projectsTaskRowHtml(task,project){return '<label class="pj-task"'+(task.hint?' title="'+projectsEscape(task.hint)+'"':"")+'><input type="checkbox" data-task-id="'+projectsEscape(task.id)+'"'+(project.archived?" disabled":"")+'><span class="pj-task-title">'+projectsEscape(task.title)+'</span>'+(task.due?'<span class="pj-task-due">'+projectsEscape(projectsFormatDate(task.due))+'</span>':"")+'</label>'}
+function projectsTaskGroups(tasks,phases){
+const groups=(Array.isArray(phases)?phases:[]).map((phase)=>({phase:String(phase.phase||""),label:phase.label||PROJECTS_PHASE_LABELS[phase.phase]||"Other",done:Number(phase.done)||0,total:Number(phase.total)||0,tasks:[]}))
+const index={}
+groups.forEach((group)=>{index[group.phase]=group})
+;(Array.isArray(tasks)?tasks:[]).forEach((task)=>{
+const phase=String(task.phase||"")
+if(!index[phase]){index[phase]={phase,label:PROJECTS_PHASE_LABELS[phase]||(phase?phase.replace(/_/g," "):"Other"),done:0,total:1,tasks:[]};groups.push(index[phase])}
+index[phase].tasks.push(task)
+})
+return groups
+}
+function projectsTaskGroupHtml(group,project){
+const percent=group.total?Math.round(group.done*100/group.total):0
+const head='<div class="pj-phase-head'+(group.done===group.total&&group.total?" is-done":"")+'"><span class="pj-phase-label">'+projectsEscape(group.label)+'</span><span class="pj-phase-count">'+projectsEscape(group.done+" of "+group.total)+'</span><span class="pj-phase-bar" role="progressbar" aria-label="'+projectsEscape(group.label+" progress")+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><span class="pj-phase-fill pj-fill-'+(Math.round(percent/10)*10)+'"></span></span></div>'
+return '<div class="pj-phase" data-phase="'+projectsEscape(group.phase)+'">'+head+(group.tasks.length?'<div class="pj-task-list">'+group.tasks.map((task)=>projectsTaskRowHtml(task,project)).join("")+'</div>':"")+'</div>'
+}
 function projectsOverviewTasksHtml(overview,project){
 const tasks=overview.tasks_open||[]
-const rows=tasks.map((task)=>'<label class="pj-task"><input type="checkbox" data-task-id="'+projectsEscape(task.id)+'"'+(project.archived?" disabled":"")+'><span class="pj-task-title">'+projectsEscape(task.title)+'</span>'+(task.due?'<span class="pj-task-due">'+projectsEscape(projectsFormatDate(task.due))+'</span>':"")+'</label>').join("")
+const groups=projectsTaskGroups(tasks,overview.tasks_phases)
+const phased=groups.some((group)=>group.phase)
+const rows=phased?groups.map((group)=>projectsTaskGroupHtml(group,project)).join(""):tasks.map((task)=>projectsTaskRowHtml(task,project)).join("")
+const suggestion=overview.checklist_suggestion&&overview.checklist_suggestion.template&&!project.archived?'<div class="pj-tpl-suggest"><span>The report template matches the '+projectsEscape(overview.checklist_suggestion.template.name)+' checklist.</span>'+projectsButtonHtml("checklist-suggested","Preview","checklist",{small:true})+'</div>':""
 const form=project.archived?"":'<form class="pj-task-add" data-pj-form="task"><input type="text" class="pf-input" maxlength="300" placeholder="Add a task..." aria-label="New task"><button type="submit" class="pj-btn pj-btn-small">'+projectsIconHtml("add")+'<span>Add</span></button></form>'
-return projectsCardHtml("tasks","Open tasks","checklist",tasks.length,"",(rows?'<div class="pj-task-list">'+rows+'</div>':'<p class="pj-card-note">No open tasks.</p>')+form)
+const tools=project.archived?"":projectsButtonHtml("checklist","Checklist","checklist",{small:true,title:"Add tasks from a checklist template"})
+const progress=Number(overview.tasks_total)?'<p class="pj-card-note">'+projectsEscape((Number(overview.tasks_done)||0)+" of "+overview.tasks_total+" done")+'</p>':""
+return projectsCardHtml("tasks","Open tasks","checklist",tasks.length,tools,suggestion+progress+(rows?(phased?'<div class="pj-phases">'+rows+'</div>':'<div class="pj-task-list">'+rows+'</div>'):'<p class="pj-card-note">No open tasks.</p>')+form)
 }
 function projectsOverviewNotesHtml(overview,project){
 const archived=!!(project&&project.archived)
@@ -109,7 +132,7 @@ function projectsFocusTab(sessionId){
 if(!sessionId)return
 Promise.resolve(typeof termOpenForRun==="function"?termOpenForRun():null).then(()=>{if(typeof termActivateTab==="function")termActivateTab(sessionId)})
 }
-const PROJECTS_OVERVIEW_WRITE_ACTIONS=["link-target","create-target","link-report","link-note","new-report","open-terminal","tab-details"]
+const PROJECTS_OVERVIEW_WRITE_ACTIONS=["link-target","create-target","link-report","link-note","new-report","open-terminal","tab-details","checklist","checklist-suggested"]
 function projectsOverviewAction(action,element){
 const project=projectsState.current,overview=projectsState.overview||{}
 if(!project)return
@@ -128,6 +151,8 @@ if(action==="open-loot")return Promise.resolve(goToPage("targets")).then(()=>{if
 if(action==="open-evidence")return window.ReportEvidence&&typeof ReportEvidence.openManager==="function"?ReportEvidence.openManager():projectsSay("Evidence is not available","error")
 if(action==="tab-items")return projectsSwitchTab("items")
 if(action==="tab-details")return projectsSwitchTab("details")
+if(action==="checklist")return typeof projectsTemplatesOpen==="function"?projectsTemplatesOpen(project):null
+if(action==="checklist-suggested")return typeof projectsTemplatesOpen==="function"?projectsTemplatesOpen(project,overview.checklist_suggestion&&overview.checklist_suggestion.template&&overview.checklist_suggestion.template.uid):null
 }
 function projectsOverviewFocusTasks(doneTaskId){
 if(projectsState.tab!=="overview")return
@@ -165,4 +190,4 @@ input.disabled=true
 projectsCall("task_add",[project.id,title,""]).then(()=>projectsOverviewReload()).then(()=>projectsOverviewFocusTasks("")).catch((error)=>{input.disabled=false;projectsSay(projectsErrorText(error,"Could not add the task"),"error")})
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={projectsCardHtml,projectsOverviewHtml,projectsOverviewTargetsHtml,projectsOverviewReportHtml,projectsOverviewFindingsHtml,projectsOverviewRunsHtml,projectsOverviewTasksHtml,projectsOverviewNotesHtml,projectsOverviewTabsBodyHtml,projectsDefaultReport,projectsBindingsFor}
+if(typeof module!=="undefined"&&module.exports)module.exports={projectsTaskGroups,projectsTaskGroupHtml,projectsTaskRowHtml,projectsCardHtml,projectsOverviewHtml,projectsOverviewTargetsHtml,projectsOverviewReportHtml,projectsOverviewFindingsHtml,projectsOverviewRunsHtml,projectsOverviewTasksHtml,projectsOverviewNotesHtml,projectsOverviewTabsBodyHtml,projectsDefaultReport,projectsBindingsFor}

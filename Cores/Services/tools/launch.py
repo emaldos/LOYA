@@ -277,7 +277,10 @@ def _wait_exit(process):
         code=process.poll()
         if code is not None or time.monotonic()>=deadline:return code
         time.sleep(EXIT_POLL_SECONDS)
-def launch_gui(tool_id,values=None,arguments=None,as_root=False):
+def _scope_context(context):
+    context=context if isinstance(context,dict) else {}
+    return {"project_uid":str(context.get("project_uid") or "").strip()[:60],"target_id":str(context.get("target_id") or "").strip()[:120],"path":"tools"}
+def launch_gui(tool_id,values=None,arguments=None,as_root=False,scope_context=None,scope_token=None):
     from Cores.Services.tools import store as _store
     view=_store.get(tool_id)
     as_root=bool(as_root and view.get("needs_root"))
@@ -293,6 +296,12 @@ def launch_gui(tool_id,values=None,arguments=None,as_root=False):
         _audit(view,error.message,False,as_root)
         raise error
     argv,cwd=gui_argv(view,values,arguments,environment_state,as_root)
+    from Cores.Services.scope import gate as _scope_gate
+    try:_scope_gate.require([" ".join(str(part) for part in argv)],_scope_context(scope_context),scope_token)
+    except _scope_gate.ScopeCheckRequired:
+        _audit(view,"stopped by the scope check",False,as_root)
+        raise
+    except Exception:pass
     plan=_registry.before_launch(view,{"argv":argv,"cwd":cwd})
     argv=list(plan.get("argv") or argv);cwd=plan.get("cwd",cwd)
     preview=subprocess.list2cmdline(argv) if environment_state["platform"]=="windows" else shlex.join(argv)

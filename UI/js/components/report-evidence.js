@@ -738,18 +738,21 @@ function revJobButtonHtml(jobId){
 const saved=!!revSavedJobs[jobId]
 return '<span class="rpt-ev-jobbtn'+(saved?" saved":"")+'" data-rpt-job="'+revEsc(jobId)+'" title="'+(saved?"Saved as report evidence - click to save the latest output again":"Save this command and its output as report evidence")+'"><i class="icon icon-report"></i>'+(saved?"Saved":"Save for report")+'</span>'
 }
-function revSavedToast(ev){
+function revFindingAction(ev){return {label:"New finding from this",onClick:()=>revNewFinding(ev)}}
+function revSavedToast(ev,options){
+const extra=options&&options.offerFinding&&ev&&ev.id?{action:revFindingAction(ev)}:undefined
 return revProjectState(ev&&ev.project_uid).then((state)=>{
 const report=state&&state.report&&state.report.title?state.report:null
-if(report&&report.id&&typeof showToast==="function")showToast(revSavedMessage(ev,report),undefined,{kind:"report",id:report.id})
-else revToast(revSavedMessage(ev,report))
+if(typeof showToast!=="function")return
+if(report&&report.id)showToast(revSavedMessage(ev,report),undefined,{kind:"report",id:report.id},extra)
+else showToast(revSavedMessage(ev,report),undefined,undefined,extra)
 })
 }
 function revSaveJob(info){
 if(!info)return Promise.resolve(null)
 return revCall("save_job",[info]).then((ev)=>{
 if(info.job_key)revSavedJobs[info.job_key]=ev.id
-revSavedToast(ev)
+revSavedToast(ev,{offerFinding:true})
 document.querySelectorAll(".rpt-ev-jobbtn").forEach((el)=>{if(el.dataset.rptJob===info.job_key){el.classList.add("saved");el.lastChild.textContent="Saved"}})
 return ev
 }).catch((err)=>{revFail("Could not save the evidence")(err);return null})

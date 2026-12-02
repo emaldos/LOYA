@@ -5,7 +5,7 @@ from Cores import common_db
 from Cores.Bridge import mcp_project_tools as tools
 from Cores.Services import ai_service as ai
 from Cores.Services import ai_chat_service as chat
-EXPECTED_KEYS={"projects_list":"projects_read","projects_get":"projects_read","project_overview":"projects_read","project_timeline":"projects_read","project_runs":"projects_read","projects_of_item":"projects_read","projects_archived_list":"projects_read","projects_create":"projects_add","projects_update":"projects_edit","project_link":"projects_edit","project_unlink":"projects_edit","project_task_add":"projects_edit","project_task_update":"projects_edit","project_event_add":"projects_edit","projects_archive":"projects_edit","projects_unarchive":"projects_edit","projects_delete":"projects_delete","project_task_delete":"projects_delete"}
+EXPECTED_KEYS={"projects_list":"projects_read","projects_get":"projects_read","project_overview":"projects_read","project_timeline":"projects_read","project_runs":"projects_read","projects_of_item":"projects_read","projects_archived_list":"projects_read","projects_create":"projects_add","projects_update":"projects_edit","project_link":"projects_edit","project_unlink":"projects_edit","project_task_add":"projects_edit","project_task_update":"projects_edit","project_event_add":"projects_edit","projects_archive":"projects_edit","projects_unarchive":"projects_edit","projects_delete":"projects_delete","project_task_delete":"projects_delete","project_task_templates_list":"projects_read","project_activity":"projects_read","project_time_summary":"projects_read","project_elements_list":"projects_read","project_task_template_apply":"projects_edit","project_element_set":"projects_edit"}
 LOOT_SECRET="LootSecret-project-7"
 REAL_SERVICE=all(importlib.util.find_spec("Cores.Services.projects."+name) is not None for name in ("store","overview"))
 def call(_tool,**args):
@@ -288,5 +288,45 @@ class RealServiceTest(unittest.TestCase):
         ai.set_permission_levels({"projects_delete":"allow"})
         self.assertTrue(call("projects_delete",project_id=project_id)["deleted"])
         self.assertEqual([],call("projects_list")["items"])
+class ProjectExtrasTest(unittest.TestCase):
+    def setUp(self):
+        self.isolated=IsolatedData();self.isolated.start()
+        ai.revoke_session_grant()
+    def tearDown(self):
+        common_db.set_locked(False)
+        ai.revoke_session_grant()
+        self.isolated.stop()
+    def test_templates_activity_time_and_elements(self):
+        from Cores.Services.projects import elements,store,time_store
+        project_id=call("projects_create",name="Acme external 2026",start_date="2026-12-01",end_date="2026-12-12")["project"]["id"]
+        listed=call("project_task_templates_list",project_id=project_id)
+        self.assertEqual(6,len([item for item in listed["items"] if item["builtin"]]));self.assertIsNone(listed["suggested"])
+        ai.set_permission_levels({"projects_edit":"ask"})
+        approver=Approver()
+        applied=call("project_task_template_apply",project_id=project_id,template_id="builtin:retest",task_ids=["rt-01","rt-02"])
+        seen=approver.join()
+        self.assertEqual(["Tasks added"],seen["labels"]);self.assertIn("Confirm the signed authorization for the retest (due 2026-11-29)",seen["commands"][0])
+        self.assertEqual(2,applied["added"])
+        ai.set_permission_levels({"projects_edit":"allow"})
+        self.assertIn("already in the project",fails("project_task_template_apply",project_id=project_id,template_id="builtin:retest",task_ids=["rt-01"]))
+        self.assertIn("Secret elements",fails("project_element_set",project_id=project_id,name="Password",value="x"))
+        self.assertEqual("AcmeUA",call("project_element_set",project_id=project_id,name="User_Agent",value="AcmeUA")["element"]["value"])
+        elements.set_value(project_id,"Api_Token",LOOT_SECRET)
+        shown=call("project_elements_list",project_id=project_id)
+        self.assertNotIn(LOOT_SECRET,json.dumps(shown));self.assertEqual(2,len(shown["items"]))
+        uid=store.get(project_id)["uid"]
+        with common_db.connection() as con:
+            con.execute("INSERT INTO TerminalJobs(job_key,session_id,label,command,source,state,started_at,ended_at,project_uid) VALUES('j1','s','x',?,'terminal','done','2026-12-01T10:00:00+00:00','',?)",("curl -H 'X-Token: "+LOOT_SECRET+"' https://acme.example",uid));con.commit()
+        activity=call("project_activity",project_id=project_id)
+        self.assertNotIn(LOOT_SECRET,json.dumps(activity))
+        self.assertIn(tools.HIDDEN_COMMAND,[item["title"] for item in activity["items"] if item["kind"]=="job"])
+        ai.set_permission_levels({"terminal_read":"allow"})
+        job=[item for item in call("project_activity",project_id=project_id,since="2026-12-01",until="2026-12-01")["items"] if item["kind"]=="job"][0]
+        self.assertIn("curl",job["title"]);self.assertNotIn(LOOT_SECRET,job["title"])
+        time_store.time_add(project_id,{"started_at":"2026-12-01T09:00:00Z","minutes":90})
+        summary=call("project_time_summary",project_id=project_id)
+        self.assertEqual((1.5,False),(summary["hours"],summary["running"]))
+        out=call("projects_update",project_id=project_id,patch={"status":"done"})
+        self.assertIn("Final",out["hint"])
 if __name__=="__main__":
     unittest.main()

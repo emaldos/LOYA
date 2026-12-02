@@ -637,3 +637,7 @@ body.notes-dragging-block,body.notes-dragging-block *{cursor:grabbing!important;
 [data-theme="light"] ::highlight(notes-code-kw){color:#1864ab}
 /* Remote image blocked for privacy (notes_pro.js notesProBlockRemoteImg): a click-to-load placeholder in place of the image. */
 .note-remote-blocked{display:inline-block;min-width:160px;min-height:48px;padding:14px 16px 14px 40px;border:1px dashed var(--glass-border);border-radius:10px;cursor:pointer;color:var(--text-dim);font-size:12px;vertical-align:middle;background:var(--glass-bg) url(../../../Assets/icons/image.svg) no-repeat 12px center/18px 18px}
+.notes-row-meta .pj-lc-chips{flex:0 1 auto;min-width:0;max-width:50%}
+.notes-row-meta .pj-lc-chip{min-width:48px;height:15px;line-height:13px;font-size:9.5px}
+.notes-row-tag[data-tg-open]{cursor:pointer}
+.notes-row-tag[data-tg-open]:hover{border-color:var(--accent-a);color:var(--accent-a)}

@@ -2243,15 +2243,25 @@ if(mode==="never")return false
 if(mode==="always")return true
 return risks.length>0
 }
+function termScopeGuard(){return typeof ScopeGuard!=="undefined"?ScopeGuard:null}
 function termDispatchRun(text,meta){
 meta=meta||{}
 const risks=termCommandRisks(text,meta)
 const mode=meta.confirmMode||"risky"
-if(!termShouldConfirmRun(mode,risks))return termRunCommandText(text,meta)
-const title=risks.length?"Run this command?":"Run this command in the terminal?"
-return appConfirm(title,{okLabel:"Run",cancelLabel:"Cancel",wide:true,danger:risks.length>0,bodyHtml:termRunConfirmHtml(text,risks,termRunDestinationLabel(),termSecretsOf(meta.resolution))}).then((ok)=>{
+const guard=termScopeGuard()
+const checked=guard&&!meta.scopeChecked?guard.check([text],guard.context(meta,"terminal")):Promise.resolve(null)
+return checked.then((scope)=>{
+if(guard&&guard.blocked(scope))return guard.overrideFlow(scope,"terminal").then(()=>null)
+const outside=!!guard&&guard.needsConfirm(scope)
+if(!outside&&!termShouldConfirmRun(mode,risks))return termRunCommandText(text,meta)
+const title=outside?guard.title(scope):risks.length?"Run this command?":"Run this command in the terminal?"
+const scopeHtml=guard?(outside?guard.confirmHtml(scope):guard.noScopeHtml(scope)):""
+if(outside)guard.takeReason()
+return appConfirm(title,{okLabel:outside?"Run anyway":"Run",cancelLabel:"Cancel",wide:true,danger:outside||risks.length>0,bodyHtml:(outside?scopeHtml:"")+termRunConfirmHtml(text,risks,termRunDestinationLabel(),termSecretsOf(meta.resolution))+(outside?"":scopeHtml)}).then((ok)=>{
 if(!ok)return null
-return termRunCommandText(text,meta)
+if(!outside)return termRunCommandText(text,meta)
+return guard.override(scope,"terminal",guard.takeReason()).then(()=>termRunCommandText(text,meta))
+})
 })
 }
 function termStageCommand(text,words){
@@ -3175,7 +3185,8 @@ function termStartFanout(items,limit){
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
 const projectUid=typeof termProjectRunUid==="function"?termProjectRunUid():""
-return bridgeCall("terminal.batch_start",[shellId,items,limit,"batch"].concat(projectUid?[projectUid]:[])).then((res)=>{
+return termScopeCall("batch",()=>bridgeCall("terminal.batch_start",[shellId,items,limit,"batch"].concat(projectUid?[projectUid]:[]))).then((res)=>{
+if(res===null)return null
 showStatusIsland("Running "+items.length+" jobs, "+((res&&res.concurrency)||limit)+" at a time")
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"
@@ -3184,11 +3195,16 @@ termStartJobsWatch()
 return res||{}
 }).catch((err)=>{showToast(err&&err.message?err.message:"Batch failed","error");return null})
 }
+function termScopeCall(path,run){
+const guard=termScopeGuard()
+return (guard?guard.guardCall(path,run):Promise.resolve().then(run)).catch((err)=>{throw guard?new Error(guard.cleanMessage(err)):err})
+}
 function termRunChain(items,policy,description){
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
 const projectUid=typeof termProjectRunUid==="function"?termProjectRunUid():""
-return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook"].concat(projectUid?["",null,projectUid]:[])).then((res)=>{
+return termScopeCall("chain",()=>bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook"].concat(projectUid?["",null,projectUid]:[]))).then((res)=>{
+if(res===null)return null
 showStatusIsland(description+" - "+items.length+" step"+(items.length===1?"":"s")+(policy==="stop"?", stopping on the first failure":", continuing past failures"))
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"
@@ -3214,7 +3230,8 @@ const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
 const profile=meta&&meta.resolution&&meta.resolution.targetId?{target_id:meta.resolution.targetId,name:meta.resolution.targetName||""}:null
 const projectUid=typeof termProjectRunUid==="function"?termProjectRunUid(meta):""
-return bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command,stored_command:termStoredCommand(item.command,resolution,item.value)})),"continue","command",title||"",profile].concat(projectUid?[projectUid]:[])).then((res)=>{
+return termScopeCall("chain",()=>bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command,stored_command:termStoredCommand(item.command,resolution,item.value)})),"continue","command",title||"",profile].concat(projectUid?[projectUid]:[]))).then((res)=>{
+if(res===null)return null
 showStatusIsland("Running "+items.length+" times, once per value, in the background")
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"
@@ -3260,12 +3277,15 @@ const secrets=Array.isArray(request.secret_values)?request.secret_values:[]
 const risk=request.destructive?'<ul class="term-risk-list"><li>This command matches a destructive pattern.</li></ul>':""
 const reason=request.reason?'<div class="term-run-destination">The AI says: '+termSecretHtml(request.reason,secrets)+"</div>":""
 const client=request.client?'<div class="term-run-destination">Requested by '+termEscapeHtml(request.client)+"</div>":""
-return risk+'<pre class="term-run-preview">'+termSecretHtml(request.command,secrets)+"</pre>"+client+reason+'<div class="term-run-destination">It will run in the background as a job, not in your session.</div>'
+const project=request.project&&request.project.uid?'<div class="term-run-destination">Project <span class="pj-job-chip pj-color-'+termEscapeHtml(/^[a-z]{1,12}$/.test(String(request.project.color||""))?request.project.color:"blue")+'">'+termEscapeHtml(request.project.name||"Project")+"</span></div>":""
+const scope=request.scope?'<div class="sg-box sg-warn"><div class="sg-head"><i class="icon icon-warning"></i><span>'+termEscapeHtml("Out of scope of "+(request.scope.label||"the scope")+". Approving runs it anyway and is logged.")+"</span></div>"+((request.scope.hosts||[]).length?'<ul class="sg-hosts">'+request.scope.hosts.map((host)=>'<li class="sg-host"><code>'+termEscapeHtml(host)+"</code></li>").join("")+"</ul>":"")+(request.scope.window?'<div class="sg-window">'+termEscapeHtml(request.scope.window)+"</div>":"")+"</div>":""
+return scope+risk+project+'<pre class="term-run-preview">'+termSecretHtml(request.command,secrets)+"</pre>"+client+reason+'<div class="term-run-destination">It will run in the background as a job, not in your session.</div>'
 }
 function termPromptAiRequest(request){
 termState.aiPrompting=true
 return appConfirm("The AI wants to run a command",{okLabel:"Approve and run",cancelLabel:"Deny",wide:true,danger:true,bodyHtml:termAiRequestBodyHtml(request)}).then((approved)=>{
-return bridgeCall("terminal.ai_request_resolve",[request.request_id,!!approved]).then(()=>{
+return bridgeCall("terminal.ai_request_resolve",[request.request_id,!!approved]).then((row)=>{
+if(approved&&row&&row.state==="failed"){showToast(row.error||"The AI request could not run","error");return}
 showStatusIsland(approved?"Approved - running as an AI job":"Denied",approved?"":"error")
 if(approved){
 if(!termState.jobsOpen)termToggleJobsDrawer()
@@ -3513,7 +3533,14 @@ const val=input.value
 input.value=""
 termState.plainWords=[]
 termUpdateLiveEcho()
-termSubmitCommand(val)
+const guard=termScopeGuard()
+const tab=termFindTab(termState.activeId)
+if(!guard||!tab||!val.trim()){termSubmitCommand(val);return}
+const sessionId=tab.sessionId
+guard.gateTyped(tab,val).catch(()=>true).then((allowed)=>{
+if(allowed){if(termState.activeId===sessionId)termSubmitCommand(val);else showToast("The line was not sent: another tab was opened while its scope was checked.","error");return}
+if(termState.activeId===sessionId&&!input.value){input.value=val;termUpdateLiveEcho();input.focus()}
+})
 }
 const TERM_SHELL_CONTROL_KEYS={c:"\x03",d:"\x04",z:"\x1a"}
 function termCancelContinuation(tab){
