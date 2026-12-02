@@ -612,7 +612,7 @@ def _prune_pins(profile,states):
         own_ids={candidate["id"] for candidate in own}
         ids=[item for item in pin.get("ids") or [] if item in own_ids]
         if not state.get("multi"):ids=ids[:1]
-        if ids and pin.get("by")=="migration":
+        if ids and pin.get("by") in ("migration","legacy_api"):
             pinned_at=_norm(pin.get("at"))
             fresh=any(candidate["id"] not in ids and candidate.get("source")!="migrated" and _norm(candidate.get("added_at"))>pinned_at for candidate in own)
             if fresh:ids=[]

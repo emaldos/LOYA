@@ -95,6 +95,15 @@ class ElementWriteTests(_Isolated):
         found=model.add_element_value(self.row,"Wordlist","/w.txt","manual",self.config)
         self.assertEqual("element:Wordlist",found["path"])
         with self.assertRaises(ValueError):model.add_element_value(self.row,"LPORT","x","manual",self.config)
+    def test_an_old_style_pin_drops_when_the_operator_adds_a_value(self):
+        model.add_values(self.row,"network.ipv4_addresses",["10.0.0.5"],"nmap")
+        model.legacy_set_value(self.row,"IPv4","10.0.0.5","api",self.config)
+        model.project(self.row,self.config)
+        self.assertIn("ipv4",self.row["profile"]["defaults"])
+        model.add_values(self.row,"network.ipv4_addresses",["10.0.0.9"],"manual")
+        model.project(self.row,self.config)
+        self.assertNotIn("ipv4",self.row["profile"]["defaults"])
+        self.assertEqual("choose",resolve.candidates(self.row,["IPv4"],self.config)["ipv4"]["state"])
     def test_legacy_set_value_pins_and_never_deletes(self):
         model.add_values(self.row,"network.ipv4_addresses",["10.0.0.5","10.0.0.6"],"nmap")
         model.legacy_set_value(self.row,"IPv4","10.0.0.6","api",self.config)
