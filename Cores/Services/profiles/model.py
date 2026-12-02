@@ -808,7 +808,7 @@ def summary(row,config):
         headline[key]=str((pinned or own)[0]["value"]) if (pinned or own) else ""
     records=profile["records"]
     domains=len(records.get("domains") or [])+len(_entries(profile["fields"].get("online.domains")))
-    counts={"hosts":len(records.get("hosts") or []),"ports_open":sum(1 for entry in profile["ports"] if isinstance(entry,dict) and entry.get("status")=="open"),"employees":len(records.get("employees") or []),"domains":domains,"applications":len(records.get("applications") or []),"findings":len(records.get("findings") or []),"values":_count_values(profile)}
+    counts={"hosts":len(records.get("hosts") or []),"ports_open":sum(1 for entry in profile["ports"] if isinstance(entry,dict) and entry.get("status")=="open" and not entry.get("stale")),"employees":len(records.get("employees") or []),"domains":domains,"applications":len(records.get("applications") or []),"findings":len(records.get("findings") or []),"values":_count_values(profile)}
     return {"id":row.get("id",""),"name":row.get("name",""),"kind":row.get("kind") or _catalog.default_kind(),"status":row.get("status","not_used"),"engagement_status":row.get("engagement_status","not_started"),"archived":bool(row.get("archived_at")),"created":row.get("created",""),"updated":row.get("updated",""),"revision":int(row.get("revision") or 1),"headline":headline,"counts":counts}
 def mask_secret_values(row,config):
     profile=ensure_profile(row)
