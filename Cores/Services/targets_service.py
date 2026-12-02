@@ -13,6 +13,7 @@ from Cores import command_text as _command_text
 from Cores.Services.profiles import catalog as _profile_catalog
 from Cores.Services.profiles import element_config as _element_config
 from Cores.Services.profiles import migrate as _profile_migrate
+from Cores.Services.profiles import drafts as _profile_drafts
 from Cores.Services.profiles import model as _profile_model
 from Cores.Services.profiles import values as _profile_values
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
@@ -48,6 +49,7 @@ def delete_profile(pid):
     result=_profiles.delete_profile(pid)
     if result and result[0]:
         _profile_migrate.drop_backup(pid)
+        _profile_drafts.drop_workspace(pid)
         try:
             with _common_db.connection(_db_path(),timeout=5) as con:
                 _common_db.ensure_schema(con)
@@ -668,7 +670,25 @@ def _locked_writer(method):
             self._reload_if_stale()
             return method(self,*arguments,**keywords)
     return locked
-def restore_targets_backup(profile_id=None):return _profile_migrate.restore_backup(profile_id or _profiles.active_profile_id())
+def restore_targets_backup(profile_id=None,target_keys=None):return _profile_migrate.restore_backup(profile_id or _profiles.active_profile_id(),target_keys)
+def restore_targets_preview(profile_id=None):return _profile_migrate.restore_preview(profile_id or _profiles.active_profile_id())
+UPGRADE_NOTICE_KEY="upgrade_notice_seen"
+def upgrade_notice():
+    settings=_read_settings()
+    section=settings.get("targets",{}) if isinstance(settings,dict) else {}
+    if isinstance(section,dict) and section.get(UPGRADE_NOTICE_KEY):return {"show":False,"workspaces":[]}
+    upgraded=set(_profile_migrate.backup_workspaces())
+    if not upgraded:return {"show":False,"workspaces":[]}
+    names=[{"id":_norm(item.get("id")),"name":_norm(item.get("name"))} for item in _profiles.list_profiles() if _norm(item.get("id")) in upgraded]
+    active=_norm(_profiles.active_profile_id())
+    return {"show":True,"workspaces":names,"active_has_backup":active in upgraded}
+@_settings_lock.serialized
+def dismiss_upgrade_notice():
+    settings=_load_settings()
+    section=settings.get("targets",{}) if isinstance(settings.get("targets",{}),dict) else {}
+    section[UPGRADE_NOTICE_KEY]=True
+    settings["targets"]=section
+    return bool(_write_settings(settings))
 class Store:
     def __init__(self,profile_id=None):
         self.profile_id=profile_id or _profiles.active_profile_id()

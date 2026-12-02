@@ -210,7 +210,11 @@ def _match_record(profile,section,match):
                 for entry in _entries((record.get("fields") or {}).get(spec["id"])):
                     if _values.dedupe_key(spec["type"],entry.get("value"))==key:return record
     return None
-def _assign(container,key,spec,raw,source,import_id,merge,errors,path,record_id,profile,config=None):
+def _item_import(item,import_id,imports):
+    if _norm(import_id) or not imports or not isinstance(item,dict):return import_id
+    wanted=_norm(item.get("import_id"))
+    return wanted if wanted in imports else import_id
+def _assign(container,key,spec,raw,source,import_id,merge,errors,path,record_id,profile,config=None,imports=()):
     items=_raw_items(raw) if _is_list_spec(spec) else ([] if raw is None else [raw])
     items=[item for item in items if not (item is None or (isinstance(item,str) and not item.strip()) or (isinstance(item,dict) and _raw_value(item) in (None,"") and not item.get("masked")))]
     stored=_entries(container.get(key))
@@ -240,7 +244,7 @@ def _assign(container,key,spec,raw,source,import_id,merge,errors,path,record_id,
             continue
         existing=next((entry for entry in stored if _values.dedupe_key(dedupe_type,entry.get("value"))==dedupe and entry.get("value")==value),None)
         if existing is None and item_id in by_id and by_id[item_id].get("value")==value:existing=by_id[item_id]
-        entry=existing if existing is not None else new_entry(value,source,import_id,item.get("note","") if isinstance(item,dict) else "")
+        entry=existing if existing is not None else new_entry(value,source,_item_import(item,import_id,imports),item.get("note","") if isinstance(item,dict) else "")
         if existing is not None and merge:_touch(existing,source)
         if isinstance(item,dict) and "note" in item and existing is not None:
             note=_norm(item.get("note"))[:NOTE_MAX]
@@ -268,7 +272,7 @@ def _clean_extra(raw,errors,path,record_id=""):
         out.append({"id":item.get("id") if _valid_id("x",item.get("id")) else new_id("x"),"label":label,"value":value})
     if len(out)>EXTRA_MAX:errors.append(_error(path,f"Use at most {EXTRA_MAX} additional fields",record_id))
     return out
-def _build_record(profile,section,record,fields,source,import_id,merge,errors,record_id,config=None):
+def _build_record(profile,section,record,fields,source,import_id,merge,errors,record_id,config=None,imports=()):
     work=copy.deepcopy(record)
     if not isinstance(work.get("fields"),dict):work["fields"]={}
     for field_id,raw in (fields or {}).items():
@@ -278,7 +282,7 @@ def _build_record(profile,section,record,fields,source,import_id,merge,errors,re
         spec=_catalog.field(section["id"]+"."+str(field_id))
         if not spec:
             errors.append(_error(section["id"]+"."+str(field_id),"Unknown field",record_id));continue
-        _assign(work["fields"],spec["id"],spec,raw,source,import_id,merge,errors,spec["path"],record_id,profile,config)
+        _assign(work["fields"],spec["id"],spec,raw,source,import_id,merge,errors,spec["path"],record_id,profile,config,imports)
     if not _title_of(section,work):errors.append(_error(section["id"]+"."+section.get("title_field",""),"This field is required",record_id))
     work["updated_at"]=_now()
     return work
@@ -539,7 +543,7 @@ def set_import_counts(row,import_id,counts):
             item["counts"].update({key:int(counts[key] or 0) for key in IMPORT_OPTIONAL_COUNT_KEYS if key in (counts or {})})
             return True
     return False
-def _apply_fields(work,document_fields,source,errors,config):
+def _apply_fields(work,document_fields,source,errors,config,imports=()):
     if not isinstance(document_fields,dict):
         errors.append(_error("fields","Fields must be an object"));return
     new_fields={}
@@ -548,10 +552,10 @@ def _apply_fields(work,document_fields,source,errors,config):
         if not spec or spec.get("repeatable"):
             errors.append(_error(_norm(path),"Unknown field"));continue
         holder={spec["path"]:work["fields"].get(spec["path"])} if spec["path"] in work["fields"] else {}
-        _assign(holder,spec["path"],spec,raw,source,"",False,errors,spec["path"],"",work,config)
+        _assign(holder,spec["path"],spec,raw,source,"",False,errors,spec["path"],"",work,config,imports)
         if spec["path"] in holder:new_fields[spec["path"]]=holder[spec["path"]]
     work["fields"]=new_fields
-def _apply_records(work,document_records,source,errors,config):
+def _apply_records(work,document_records,source,errors,config,imports=()):
     if not isinstance(document_records,dict):
         errors.append(_error("records","Records must be an object"));return
     removed={}
@@ -582,18 +586,18 @@ def _apply_records(work,document_records,source,errors,config):
             base=existing.get(record_id)
             if base is None:
                 now=_now()
-                base={"id":record_id,"fields":{},"extra":[],"source":_source(source),"import_id":"","created_at":now,"updated_at":now}
+                base={"id":record_id,"fields":{},"extra":[],"source":_source(source),"import_id":_item_import(item,"",imports),"created_at":now,"updated_at":now}
             fields=dict(item.get("fields") or {}) if isinstance(item.get("fields"),dict) else {}
             fields_given=set(fields)
             for spec in section.get("fields") or []:
                 if spec["id"] not in fields_given:fields[spec["id"]]=None
             fields["extra"]=item.get("extra") if isinstance(item.get("extra"),list) else []
-            built.append(_build_record(work,section,base,fields,source,"",False,errors,record_id,config))
+            built.append(_build_record(work,section,base,fields,source,"",False,errors,record_id,config,imports))
         work["records"][section_id]=built
         if not built:work["records"].pop(section_id,None)
         removed[section_id]=[record_id for record_id in existing if record_id not in ids]
     for section_id,record_ids in removed.items():_clear_refs(work,section_id,record_ids)
-def _apply_ports(work,document_ports,source,errors):
+def _apply_ports(work,document_ports,source,errors,imports=()):
     if not isinstance(document_ports,list):
         errors.append(_error("ports","Ports must be a list"));return
     statuses=_status_ids()
@@ -607,7 +611,7 @@ def _apply_ports(work,document_ports,source,errors):
         base=existing.get(_id_of(item))
         now=_now()
         if base is None:
-            entry={"id":new_id("p"),"port":clean["port"],"protocol":clean["protocol"],"service":"","product":"","version":"","status":"open","host_id":"","host_address":"","source":_source(source),"seen_by":[_source(source)],"added_at":now,"last_seen_at":now,"status_changed_at":now,"import_id":"","note":"","manual_fields":[]}
+            entry={"id":new_id("p"),"port":clean["port"],"protocol":clean["protocol"],"service":"","product":"","version":"","status":"open","host_id":"","host_address":"","source":_source(source),"seen_by":[_source(source)],"added_at":now,"last_seen_at":now,"status_changed_at":now,"import_id":_item_import(item,"",imports),"note":"","manual_fields":[]}
         else:entry=copy.deepcopy(base)
         entry["port"],entry["protocol"]=clean["port"],clean["protocol"]
         if "host_id" in clean:entry["host_id"]=clean["host_id"]
@@ -634,7 +638,7 @@ def _apply_stale(entry,item):
     since=_norm(entry.get("stale_since")) if entry.get("stale") else ""
     entry["stale"]=True
     entry["stale_since"]=since or _norm(item.get("stale_since"))[:STALE_SINCE_MAX] or _now()
-def _apply_element_values(work,document_values,source,errors,config):
+def _apply_element_values(work,document_values,source,errors,config,imports=()):
     if not isinstance(document_values,dict):
         errors.append(_error("element_values","Element values must be an object"));return
     new_values={}
@@ -644,7 +648,7 @@ def _apply_element_values(work,document_values,source,errors,config):
         holder={}
         stored_key=_element_key(work,text)
         if stored_key in work["element_values"]:holder[stored_key]=work["element_values"][stored_key]
-        _assign(holder,stored_key,{"type":"element","name":text},items,source,"",False,errors,"element:"+text,"",work,config)
+        _assign(holder,stored_key,{"type":"element","name":text},items,source,"",False,errors,"element:"+text,"",work,config,imports)
         if holder.get(stored_key):new_values[stored_key]=holder[stored_key]
     work["element_values"]=new_values
 def _apply_defaults(work,document_defaults,errors):
@@ -664,16 +668,40 @@ def apply_document(row,document,source="manual",config=None):
     if not isinstance(document,dict):return [_error("document","The profile document must be an object")]
     work=copy.deepcopy(ensure_profile(row))
     errors=[]
-    if "records" in document:_apply_records(work,document["records"],source,errors,config)
-    if "fields" in document:_apply_fields(work,document["fields"],source,errors,config)
-    if "ports" in document:_apply_ports(work,document["ports"],source,errors)
-    if "element_values" in document:_apply_element_values(work,document["element_values"],source,errors,config)
+    added=_add_bulk_imports(work,document.get("imports"))
+    imports=frozenset(item["id"] for item in work["imports"] if isinstance(item,dict) and item.get("format")=="bulk")
+    if "records" in document:_apply_records(work,document["records"],source,errors,config,imports)
+    if "fields" in document:_apply_fields(work,document["fields"],source,errors,config,imports)
+    if "ports" in document:_apply_ports(work,document["ports"],source,errors,imports)
+    if "element_values" in document:_apply_element_values(work,document["element_values"],source,errors,config,imports)
     if "defaults" in document:_apply_defaults(work,document["defaults"],errors)
     if "extra" in document:work["extra"]=_clean_extra(document["extra"],errors,"extra")
     errors.extend(_cross_field_errors(work))
     if errors:return errors
+    _settle_bulk_imports(work,added)
     row["profile"]=work
     return []
+def _add_bulk_imports(work,raw):
+    from Cores.Services.profiles import import_log as _import_log
+    known={_id_of(item) for item in work["imports"]}
+    added=[]
+    for item in raw if isinstance(raw,list) else []:
+        entry=_import_log.bulk_entry(item)
+        if entry is None or entry["id"] in known:continue
+        known.add(entry["id"]);work["imports"].append(entry);added.append(entry["id"])
+    return added
+def _settle_bulk_imports(work,added):
+    if not added:return
+    from Cores.Services.profiles import import_log as _import_log
+    empty=set()
+    for import_id in added:
+        found=_import_log.collect({"profile":work},import_id)
+        if not found:
+            empty.add(import_id);continue
+        counts={"values":0,"records":0,"ports":0,"skipped":0}
+        for item in found:counts[{"value":"values","record":"records","port":"ports"}.get(item["kind"],"skipped")]+=1
+        set_import_counts({"profile":work},import_id,counts)
+    work["imports"]=[item for item in work["imports"] if _id_of(item) not in empty][-IMPORTS_MAX:]
 def _cross_field_errors(profile):
     out=[]
     for spec in _catalog.fields():

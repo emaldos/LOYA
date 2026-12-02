@@ -284,6 +284,42 @@ const Sections=require(path.join(ROOT,"UI","js","pages","profiles_form_sections.
 eq("overview: the Open ports tile skips stale and closed ports",Sections.pfSectionsOpenPorts({ports:[{port:22,status:"open"},{port:80,status:"open",stale:true,stale_since:"2026-01-01"},{port:443,status:"closed"},{port:8080,status:"open",stale:false}]}),2)
 eq("overview: source counts say one record, two ports, nothing for zero",[Sections.pfSectionsCountText(1,"record","records"),Sections.pfSectionsCountText(2,"port","ports"),Sections.pfSectionsCountText(0,"value","values")],["1 record","2 ports",""])
 check("overview: last sources use the count text",/pfSectionsCountText\(counts\.records,"record","records"\)/.test(read("UI","js","pages","profiles_form_sections.js"))&&!/counts\.records\+" records"/.test(read("UI","js","pages","profiles_form_sections.js")))
+const staleDoc=S.pfNormalizeDocument({ports:[{id:"p1",port:22,protocol:"tcp",status:"open"},{id:"p2",port:80,protocol:"tcp",status:"open",stale:true},{id:"p3",port:443,protocol:"tcp",status:"closed"}]})
+eq("counts agree: the rail skips stale ports like the list and the tile",[S.pfSectionStats(staleDoc,index,"ports").count,S.pfSectionStats(staleDoc,index,"ports").stale,S.pfSectionStats(staleDoc,index,"ports").started,S.pfCounts(staleDoc).ports_open,S.pfCounts(staleDoc).ports,Sections.pfSectionsOpenPorts(staleDoc)],[2,1,true,1,2,1])
+const onlyStale=S.pfNormalizeDocument({ports:[{id:"p9",port:80,protocol:"tcp",status:"open",stale:true}]})
+eq("a section of stale ports only still shows as started",[S.pfSectionStats(onlyStale,index,"ports").count,S.pfSectionStats(onlyStale,index,"ports").started],[0,true])
+const bulkId="i_0123456789ab"
+const importDoc=S.pfNormalizeDocument({fields:{"network.ipv4_addresses":[Object.assign(entry("10.0.0.7","list_import"),{import_id:bulkId}),entry("10.0.0.8")]},records:{hosts:[{id:"r_00000000000a",import_id:bulkId,fields:{host_name:entry("new01")},extra:[]},{id:"r_00000000000b",import_id:"",fields:{host_name:entry("old01"),ipv4_addresses:[Object.assign(entry("10.0.0.9"),{import_id:bulkId})]},extra:[]}]},ports:[{id:"p1",port:22,protocol:"tcp",host_id:"r_00000000000a",import_id:bulkId},{id:"p2",port:80,protocol:"tcp",import_id:""}],imports:[S.pfBulkImportEntry({id:bulkId,source:"list_import",count:1,label:"Bulk add to IPv4 addresses"})]})
+const items=S.pfImportItems(importDoc,bulkId)
+eq("import items: values, records and ports of one import",items.map((item)=>item.kind+":"+item.path),["value:network.ipv4_addresses","record:hosts","value:hosts.ipv4_addresses","port:ports"])
+eq("import counts",S.pfImportCounts(items),{values:2,records:1,ports:1,stale:0})
+eq("bulk entry shape",[importDoc.imports[0].format,importDoc.imports[0].by,importDoc.imports[0].counts.values,importDoc.imports[0].label],["bulk","operator",1,"Bulk add to IPv4 addresses"])
+const undone=S.pfUndoImportLocal(importDoc,index,bulkId)
+eq("local undo removes what the import added",[undone,importDoc.fields["network.ipv4_addresses"].map((item)=>item.value),importDoc.records.hosts.map((record)=>record.id),importDoc.records.hosts[0].fields.ipv4_addresses,importDoc.ports.map((port)=>port.id),importDoc.imports.length],[{values:2,records:1,ports:1,stale:0},["10.0.0.8"],["r_00000000000b"],undefined,["p2"],0])
+eq("no import id, nothing found",S.pfImportItems(importDoc,""),[])
+const calls=[]
+global.bridgeCall=(name,args)=>{calls.push([name,args]);if(name==="profiles.draft_get")return Promise.resolve(args[0]==="t2"?{data:{state:{name:"Stored"},revision:7,at:5}}:null);return Promise.resolve({stored:true})}
+S.pfDraftSave("t3",{state:{name:"Kept"},revision:2})
+eq("drafts are sent to the backend",calls[0],["profiles.draft_save",["t3",Object.assign({at:calls[0][1][1].at},{state:{name:"Kept"},revision:2}),2]])
+S.pfDraftDrop("t3")
+eq("dropping a draft drops the stored copy",calls[1],["profiles.draft_drop",["t3"]])
+Promise.all([S.pfDraftLoad("t2"),S.pfDraftLoad("t4")]).then(([stored,none])=>{
+eq("a stored draft comes back after a restart",[stored.state.name,stored.revision,S.pfDraftGet("t2").state.name,none],["Stored",7,"Stored",null])
+global.bridgeCall=()=>Promise.reject(new Error("locked"))
+return S.pfDraftLoad("t5").then((value)=>check("a locked store gives no draft and no error",value===null))
+}).then(()=>{
+delete global.bridgeCall
+const cardSource=read("UI","js","components","profile-card.js")
+check("card size class waits for a frame and the frame is cancelled on close",/observer=new ResizeObserver\(\(\)=>\{if\(sizeFrame\)return;if\(typeof requestAnimationFrame==="function"\)sizeFrame=requestAnimationFrame\(sizeNow\)/.test(cardSource)&&cardSource.includes("cancelAnimationFrame(sizeFrame)"))
+check("drafts never touch browser storage",!/localStorage|sessionStorage/.test(read("UI","js","pages","profiles_form_state.js")+read("UI","js","pages","profiles_form.js")))
+global.pfEsc=LoyaProfileValues.escape
+const html=Sections.pfImportDetailHtml({source:"nmap",format:"nmap-xml",by:"operator",imported_at:"2026-11-30T10:00:00+00:00",counts:{values:3,records:1,ports:2,skipped:1}},{values:1,records:1,ports:0,stale:0},[{kind:"record",label:"Hosts",value:"<web01>",path:"hosts"},{kind:"value",label:"Network, IPv4 addresses",value:"10.0.0.5",path:"network.ipv4_addresses"}],3,"")
+check("import detail: counts at import and now",html.includes("At import")&&html.includes("3 values, 1 record, 2 ports, 1 skipped")&&html.includes("1 value, 1 record, 0 ports"))
+check("import detail: rows escaped and the overflow is named",html.includes("&lt;web01&gt;")&&!html.includes("<web01>")&&html.includes("Showing 2 of 3 rows."))
+check("import detail: undone note",Sections.pfImportDetailHtml({undone_at:"2026-12-01T00:00:00+00:00",counts:{}},{},[],0,"").includes("Undone on"))
+check("import row: undone tag and a details button",Sections.pfSectionsImportRowHtml({id:"i_1",source:"nmap",label:"scan.xml",undone_at:"x",counts:{}}).includes('data-import="i_1"')&&Sections.pfSectionsImportRowHtml({id:"i_1",source:"nmap",label:"scan.xml",undone_at:"x",counts:{}}).includes("Undone"))
+eq("undo text",Sections.pfSectionsUndoText({remaining:{values:2,records:1,ports:0,stale:1}}),"2 values, 1 record, 1 stale mark")
 console.log((failed?"FAIL":"PASS")+" profiles_form: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
+})
 }

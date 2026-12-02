@@ -117,8 +117,24 @@
 .pf-ov-sources h3,.pf-ov-sub{display:flex;align-items:center;gap:6px;margin:12px 0 6px;font-size:12px;font-weight:700}
 .pf-ov-sub .icon{width:13px;height:13px;color:var(--text-dim)}
 .pf-ov-sources ul{margin:0 0 12px;padding:0;list-style:none}
-.pf-ov-sources li{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px}
-.pf-ov-source-meta{color:var(--text-dim);font-size:11px}
+.pf-ov-sources li{display:flex;align-items:center;gap:8px;padding:2px 0;font-size:12px}
+.pf-ov-source{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:0 8px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);font-size:12px;text-align:left;cursor:pointer}
+.pf-ov-source:hover{border-color:var(--glass-border);background:var(--glass-bg)}
+.pf-ov-source:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
+.pf-ov-source .icon-caret-right{width:9px;height:9px;margin-left:auto;color:var(--text-dim)}
+.pf-ov-source-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-ov-source-meta{color:var(--text-dim);font-size:11px;white-space:nowrap}
+.pf-ov-sources-all{margin:-6px 0 12px 8px}
+.pf-imp-detail{display:flex;flex-direction:column;gap:12px}
+.pf-imp-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0;font-size:12px}
+.pf-imp-facts dt{color:var(--text-dim)}
+.pf-imp-facts dd{margin:0;overflow-wrap:anywhere}
+.pf-imp-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pf-imp-count{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--glass-border);border-radius:10px;font-size:12.5px}
+.pf-imp-count-label{color:var(--text-dim);font-size:11px}
+.pf-imp-detail .pf-note{margin:0}
+.pf-imp-table-wrap{max-height:340px;overflow:auto}
+.pf-imp-value{font-family:var(--font-mono);font-size:12px;overflow-wrap:anywhere}
 .pf-ov-fields{margin-top:12px}
 .pf-ov-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
 .pf-ov-note-list{display:flex;flex-direction:column;gap:4px}

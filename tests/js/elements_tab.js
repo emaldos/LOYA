@@ -187,6 +187,8 @@ adopt_builtin:call("targets.adopt_builtin",()=>({})),
 element_feed_options:call("targets.element_feed_options",(type)=>clone(FEEDS[type]||[])),
 restore_targets_backup:call("targets.restore_targets_backup",()=>({restored:4}))},
 profiles:{
+restore_preview:call("profiles.restore_preview",()=>({available:true,created_at:"2026-11-20T10:00:00+00:00",counts:{changed:1,unchanged:1,deleted:1,new_since:1},new_since:[{id:"n1",name:"Made later"}],profiles:[{key:"a1",name:"Web <01>",state:"changed",before:{values:3,ports:2},now:{values:5,ports:2},current_name:"Web 01 renamed"},{key:"a2",name:"DC",state:"unchanged",before:{values:1,ports:0},now:{values:1,ports:0},current_name:"DC"},{key:"a3",name:"Gone",state:"deleted",before:{values:2,ports:1},now:{values:0,ports:0},current_name:""}]})),
+restore_apply:call("profiles.restore_apply",(keys)=>({restored:keys==="all"?3:keys.length,recycled:0,message:"Restored "+(keys==="all"?3:keys.length)+" targets from before 3.0.0."})),
 catalog:call("profiles.catalog",()=>clone(CATALOG)),
 port_statuses:call("profiles.port_statuses",()=>[{id:"open",label:"Open",builtin:true},{id:"tested",label:"Tested",builtin:false}]),
 parse_list:call("profiles.parse_list",(type,text)=>({valid:["10.0.0.1","10.0.0.2"],invalid:[{value:"bad",reason:"Not an IPv4 address"}],duplicates:["10.0.0.1"],total:4}))}}
@@ -197,7 +199,7 @@ let body=options.body
 if(typeof body==="string"){const holder=doc.createElement("div");holder.innerHTML=body;body=holder}
 root.appendChild(body)
 doc.body.appendChild(root)
-const card={root,body,foot:null,options,closedWith:null,busy:false,close(reason){if(card.closedWith)return;card.closedWith=reason||"api";root.remove();if(options.onClose)options.onClose(card.closedWith)},setBusy(flag){card.busy=!!flag},setAction(){},setTitle(text){options.title=text}}
+const card={root,body,foot:null,options,closedWith:null,busy:false,close(reason){if(card.closedWith)return;card.closedWith=reason||"api";root.remove();if(options.onClose)options.onClose(card.closedWith)},setBusy(flag){card.busy=!!flag},actions:{},status:"",setAction(id,patch){card.actions[id]=Object.assign({},card.actions[id]||{},patch)},setStatus(text){card.status=text},setTitle(text){options.title=text}}
 world.cards.push(card)
 return card
 },top(){return world.cards.filter((card)=>!card.closedWith).pop()||null},closeAll(reason){world.cards.forEach((card)=>card.close(reason))}}
@@ -411,15 +413,38 @@ eq("menu items",menu().querySelectorAll(".pf-el-menu-item b").map((item)=>item.t
 menu().querySelector('[data-role="pattern"]').click()
 await turn()
 eq("pattern toggle",page.calls("targets.set_key_pattern"),[[true]])
-page.answers.push(false)
 menu().querySelector('[data-menu="restore"]').click()
 await turn()
-check("restore asks and stops on cancel",!menu()&&page.asked.some((text)=>text.includes("before the 3.0.0 upgrade"))&&page.calls("targets.restore_targets_backup").length===0)
+const restore=page.top()
+check("restore opens a preview card, not a blind confirm",!menu()&&!!restore&&restore.options.title==="Restore targets from before 3.0.0"&&page.asked.length===0)
+eq("restore lists every profile of the copy",restore.body.querySelectorAll('[data-role="list"] input').map((item)=>item.value),["a1","a2","a3"])
+check("restore states are shown",restore.body.textContent.includes("Changed since the upgrade")&&restore.body.textContent.includes("Deleted since the upgrade"),restore.body.textContent)
+check("restore names are escaped",restore.body.textContent.includes("Web <01>")&&page.run("elementsTabRestoreRowHtml")({key:"k",name:"<b>x</b>",state:"deleted",before:{},now:{}}).includes("&lt;b&gt;x&lt;/b&gt;"))
+check("restore counts before and now",restore.body.textContent.includes("Before 3.0.0: 3 values, 2 ports. Now: 5 values, 2 ports, named Web 01 renamed."),restore.body.textContent)
+check("profiles made after the upgrade are named as kept",restore.body.textContent.includes("Made after the upgrade, kept: Made later"))
+check("restore waits for a pick",restore.actions.restore.disabled===true)
+const restoreBox=(key)=>restore.body.querySelectorAll('[data-role="list"] input').find((item)=>item.value===key)
+restoreBox("a2").click()
+eq("one unchanged profile needs no typed word",[restore.actions.restore.disabled,restore.actions.restore.label,restore.body.querySelector('[data-role="word-field"]').hidden],[false,"Restore 1",true])
+restoreBox("a1").click()
+eq("a changed profile asks for the typed word",[restore.actions.restore.disabled,restore.body.querySelector('[data-role="word-field"]').hidden],[true,false])
+input(restore.body.querySelector('[data-role="word"]'),"restore")
+check("the word unlocks the button",restore.actions.restore.disabled===false)
+await page.act(restore,"restore")
+await turn()
+eq("restore sends the picked keys",page.calls("profiles.restore_apply"),[[["a1","a2"]]])
+eq("restore result",[restore.closedWith,page.toasts.pop()[0],page.calls("targets.restore_targets_backup").length],["action","Restored 2 targets from before 3.0.0.",0])
+check("restore tells other pages",page.events.includes("restore"))
 tools.click()
 menu().querySelector('[data-menu="restore"]').click()
 await turn()
-eq("restore runs",[page.calls("targets.restore_targets_backup").length,page.toasts.pop()[0]],[1,"Restored 4 targets from before 3.0.0"])
-check("restore tells other pages",page.events.includes("restore"))
+const again=page.top()
+again.body.querySelector('[data-role="all"]').click()
+input(again.body.querySelector('[data-role="word"]'),"RESTORE")
+eq("select all restores all",again.actions.restore.label,"Restore all 3")
+await page.act(again,"restore")
+await turn()
+eq("all is sent as all",page.calls("profiles.restore_apply")[1],["all"])
 tools.click()
 page.runTimers()
 doc.listeners.keydown.forEach((handler)=>handler(makeEvent("keydown",{key:"Escape"})))

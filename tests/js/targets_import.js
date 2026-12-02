@@ -24,7 +24,7 @@ check("excluded row unchecked",/is-off" data-key="192\.0\.2\.20"><td><input type
 check("live radio checked",/data-key="192\.0\.2\.10"[\s\S]*?class="tgt-imp-live"[^>]*checked/.test(html))
 check("back: the chosen file is named",T.tgtImpChosenFileText({name:"scan.xml"})==="Chosen file: scan.xml"&&T.tgtImpChosenFileText(null)==="")
 check("back: the input step refills the pasted text and keeps the chosen file",/function tgtImpRenderInput\(pop\)\{[\s\S]*?tgtImpChosenFileText\(tgtImpState\.file\)[\s\S]*?textArea\.value=tgtImpState\.text\n/.test(src))
-check("back: Preview uses the kept file, typing switches back to the text",src.includes("if(tgtImpState.file){tgtImpPreviewFile(pop,tgtImpState.file);return}")&&src.includes("tgtImpState.text=textArea.value;if(tgtImpState.file){tgtImpState.file=null")&&/function tgtImpPreviewFile\(pop,file\)\{\ntgtImpState\.file=file\n/.test(src))
+check("back: typing switches back to the text",src.includes("tgtImpState.text=textArea.value;if(tgtImpState.file){tgtImpState.file=null"))
 check("back: a new import starts empty",src.includes(';tgtImpState.text="";tgtImpState.file=null\n'))
 check("summary",T.tgtImpSummaryText(plan,new Set())==="3 hosts found: 1 to create, 1 to update, 1 skipped")
 check("summary with exclusion",T.tgtImpSummaryText(plan,new Set(["192.0.2.10"]))==="3 hosts found: 0 to create, 1 to update, 2 skipped")
@@ -76,5 +76,36 @@ check("the import menu opens the scan, list and profiles imports, targets.js wir
 check("list import uses the profiles bridge",/bridgeCall\("profiles\.list_import_preview"/.test(src)&&/bridgeCall\("profiles\.ingest_apply"/.test(src))
 check("every bridge call goes through bridgeCall",!/pywebview/.test(src)&&/bridgeCall\("targets\.scan_preview"/.test(src)&&/bridgeCall\("targets\.scan_apply"/.test(src)&&/bridgeCall\("importExport\.stage_upload"/.test(src))
 check("refreshes through loya:target-keys-changed",src.includes('tgtKeysChanged("import")')&&targets.includes("loya:target-keys-changed"))
+check("source choice",[T.tgtImpSourceChoice(true,true),T.tgtImpSourceChoice(true,false),T.tgtImpSourceChoice(false,true),T.tgtImpSourceChoice(false,false)].join()==="ask,file,text,none")
+async function sourceTests(){
+const vm=require("vm")
+const asked=[],previews=[]
+let answer=true
+const context={console,Promise,String,Number,appConfirm:(text,options)=>{asked.push([text,options]);return Promise.resolve(answer)}}
+vm.createContext(context)
+vm.runInContext(src,context)
+vm.runInContext("tgtImpPreviewFile=(pop,file)=>{__previews.push(['file',file.name])};tgtImpPreviewText=(pop,text)=>{__previews.push(['text',text])}",Object.assign(context,{__previews:previews}))
+const state=vm.runInContext("tgtImpState",context)
+const make=(text)=>{const nodes={"#tgtImpText":{value:text},"#tgtImpFileName":{textContent:"Chosen file: scan.xml"}};return {nodes,querySelector:(selector)=>nodes[selector]||null}}
+let pop=make("Nmap scan report for 10.0.0.5\nHost is up\n")
+state.file={name:"scan.xml"}
+await vm.runInContext("tgtImpPreviewFromInput",context)(pop)
+check("both sources ask first",asked.length===1&&asked[0][0]==="Use the file or the pasted text?"&&asked[0][1].extraLabel==="Use the pasted text"&&asked[0][1].bodyHtml.includes("scan.xml")&&asked[0][1].bodyHtml.includes("2 lines"))
+check("the file wins only when chosen and the text is cleared",previews.length===1&&previews[0][0]==="file"&&pop.nodes["#tgtImpText"].value==="")
+answer="extra"
+pop=make("Nmap scan report for 10.0.0.6")
+state.file={name:"scan.xml"}
+await vm.runInContext("tgtImpPreviewFromInput",context)(pop)
+check("choosing the text drops the file",previews[1][0]==="text"&&previews[1][1]==="Nmap scan report for 10.0.0.6"&&state.file===null&&pop.nodes["#tgtImpFileName"].textContent==="")
+answer=false
+pop=make("pasted")
+await vm.runInContext("tgtImpPickFile",context)(pop,{name:"other.xml"})
+check("cancel reads nothing",previews.length===2&&asked.length===3)
+pop=make("  ")
+await vm.runInContext("tgtImpPickFile",context)(pop,{name:"only.xml"})
+check("a file alone previews without asking",asked.length===3&&previews[2][1]==="only.xml")
+}
+sourceTests().then(()=>{
 console.log(`${passed} passed, ${failed} failed`)
 if(failed)process.exit(1)
+})

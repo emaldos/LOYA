@@ -9,15 +9,83 @@ function pfSectionsOpenPorts(profileDocument){return (profileDocument.ports||[])
 function pfSectionsCountText(count,one,many){const number=Number(count)||0;return number?LoyaProfileValues.formatCount(number)+" "+(number===1?one:many):""}
 function pfSectionsRenderOverview(body,section,actions){
 const doc=pfFormDoc(),view=pfEd.view||{}
-const imports=(doc.imports||[]).slice(-5).reverse()
+const allImports=(doc.imports||[]).slice().reverse(),imports=pfEd.recordsUi.allImports?allImports:allImports.slice(0,PF_IMPORTS_SHOWN)
 const live=view.status==="live"
-body.innerHTML='<div class="pf-ov"><div class="pf-ov-tiles">'+pfSectionsTiles().map((tile)=>'<button type="button" class="pf-ov-tile" data-section="'+tile[0]+'"><i class="icon icon-'+tile[1]+'"></i><span class="pf-ov-tile-count">'+LoyaProfileValues.formatCount(tile[3])+'</span><span class="pf-ov-tile-label">'+tile[2]+'</span></button>').join("")+'</div><div class="pf-ov-facts"><div class="pf-ov-fact"><span class="pf-ov-fact-label">Live</span><span class="pf-ov-fact-value">'+(pfEd.isNew?"Not saved yet":live?'<span class="pf-tag is-live">Live</span>':"Not live")+'</span></div><div class="pf-ov-fact"><span class="pf-ov-fact-label">Type</span><span class="pf-ov-fact-value">'+pfEsc(pfKindLabel(pfEd.index,pfEd.current.kind))+'</span></div><div class="pf-ov-fact"><span class="pf-ov-fact-label">Coverage</span><span class="pf-ov-fact-value">'+pfEsc(pfCoverage(doc,pfEd.index,pfFormVisibleSections()).text)+'</span></div>'+(view.updated?'<div class="pf-ov-fact"><span class="pf-ov-fact-label">Updated</span><span class="pf-ov-fact-value">'+pfEsc(LoyaProfileValues.formatDate(view.updated))+'</span></div>':"")+'</div>'+(imports.length?'<div class="pf-ov-sources"><h3>Last sources</h3><ul>'+imports.map((item)=>{const counts=item.counts||{};return '<li>'+LoyaProfileValues.sourceBadgeHtml({source:item.source},{dotOnly:true})+'<span class="pf-ov-source-label">'+pfEsc(item.label||item.format||item.source)+'</span><span class="pf-ov-source-meta">'+pfEsc([LoyaProfileValues.formatDate(item.imported_at),pfSectionsCountText(counts.values,"value","values"),pfSectionsCountText(counts.records,"record","records"),pfSectionsCountText(counts.ports,"port","ports")].filter(Boolean).join(", "))+'</span></li>'}).join("")+'</ul></div>':"")+'<div class="pf-ov-fields"></div>'+(pfEd.isNew?"":'<div class="pf-ov-links"><div class="pf-ov-notes"></div><div class="pf-ov-loot"></div></div>')+'</div>'
+body.innerHTML='<div class="pf-ov"><div class="pf-ov-tiles">'+pfSectionsTiles().map((tile)=>'<button type="button" class="pf-ov-tile" data-section="'+tile[0]+'"><i class="icon icon-'+tile[1]+'"></i><span class="pf-ov-tile-count">'+LoyaProfileValues.formatCount(tile[3])+'</span><span class="pf-ov-tile-label">'+tile[2]+'</span></button>').join("")+'</div><div class="pf-ov-facts"><div class="pf-ov-fact"><span class="pf-ov-fact-label">Live</span><span class="pf-ov-fact-value">'+(pfEd.isNew?"Not saved yet":live?'<span class="pf-tag is-live">Live</span>':"Not live")+'</span></div><div class="pf-ov-fact"><span class="pf-ov-fact-label">Type</span><span class="pf-ov-fact-value">'+pfEsc(pfKindLabel(pfEd.index,pfEd.current.kind))+'</span></div><div class="pf-ov-fact"><span class="pf-ov-fact-label">Coverage</span><span class="pf-ov-fact-value">'+pfEsc(pfCoverage(doc,pfEd.index,pfFormVisibleSections()).text)+'</span></div>'+(view.updated?'<div class="pf-ov-fact"><span class="pf-ov-fact-label">Updated</span><span class="pf-ov-fact-value">'+pfEsc(LoyaProfileValues.formatDate(view.updated))+'</span></div>':"")+'</div>'+(imports.length?'<div class="pf-ov-sources"><h3>Imports</h3><ul>'+imports.map(pfSectionsImportRowHtml).join("")+'</ul>'+(allImports.length>PF_IMPORTS_SHOWN?'<button type="button" class="pf-link pf-ov-sources-all">'+(pfEd.recordsUi.allImports?"Show the last "+PF_IMPORTS_SHOWN:"Show all "+LoyaProfileValues.formatCount(allImports.length))+'</button>':"")+'</div>':"")+'<div class="pf-ov-fields"></div>'+(pfEd.isNew?"":'<div class="pf-ov-links"><div class="pf-ov-notes"></div><div class="pf-ov-loot"></div></div>')+'</div>'
 body.querySelectorAll(".pf-ov-tile").forEach((tile)=>tile.addEventListener("click",()=>pfFormGoSection(tile.dataset.section)))
+body.querySelectorAll("[data-import]").forEach((button)=>button.addEventListener("click",()=>pfSectionsOpenImport(button.dataset.import)))
+const showAll=body.querySelector(".pf-ov-sources-all")
+if(showAll)showAll.addEventListener("click",()=>{pfEd.recordsUi.allImports=!pfEd.recordsUi.allImports;pfShellRenderBody()})
 if(section)pfFieldsRenderGrid(body.querySelector(".pf-ov-fields"),section,"")
 if(pfEd.isNew)return
 pfSectionsNotes(body.querySelector(".pf-ov-notes"))
 const loot=body.querySelector(".pf-ov-loot")
 if(typeof tgtLootFormSection==="function")try{loot.appendChild(tgtLootFormSection({id:pfEd.targetId,name:pfFormTargetName()}))}catch(_){}
+}
+const PF_IMPORTS_SHOWN=5
+const PF_IMPORT_KIND_LABELS={value:"Value",record:"Record",port:"Port",stale:"Stale mark"}
+function pfSectionsImportMeta(item){const counts=item.counts||{};return [LoyaProfileValues.formatDate(item.imported_at),pfSectionsCountText(counts.values,"value","values"),pfSectionsCountText(counts.records,"record","records"),pfSectionsCountText(counts.ports,"port","ports")].filter(Boolean).join(", ")}
+function pfSectionsImportTitle(item){return String((item&&(item.label||item.format||item.source))||"Import")}
+function pfSectionsImportRowHtml(item){return '<li><button type="button" class="pf-ov-source" data-import="'+pfEsc(item.id)+'" aria-label="Details of '+pfEsc(pfSectionsImportTitle(item))+'">'+LoyaProfileValues.sourceBadgeHtml({source:item.source},{dotOnly:true})+'<span class="pf-ov-source-label">'+pfEsc(pfSectionsImportTitle(item))+'</span>'+(item.undone_at?'<span class="pf-tag pf-ov-undone">Undone</span>':"")+'<span class="pf-ov-source-meta">'+pfEsc(pfSectionsImportMeta(item))+'</span><i class="icon icon-caret-right" aria-hidden="true"></i></button></li>'}
+function pfSectionsImportPlace(item){
+const path=String(item.path||"")
+if(item.label)return item.label
+if(path.indexOf("element:")===0)return "{"+path.slice(8)+"}"
+const index=typeof pfEd!=="undefined"&&pfEd.index
+const field=index&&index.fields.get(path),section=index&&index.sections.get(path.split(".")[0])
+if(item.kind==="record")return section?section.label:path
+return (section?section.label:path.split(".")[0])+(field?", "+field.label:"")
+}
+function pfSectionsImportValue(item){
+if(item.kind!=="record"||item.label||typeof pfEd==="undefined"||!pfEd.index)return String(item.value===undefined||item.value===null?"":item.value)
+const record=pfFindRecord(pfFormDoc(),item.path,item.recordId)
+return record?pfRecordTitle(record,pfEd.index.sections.get(item.path)):String(item.value||"")
+}
+function pfImportDetailHtml(meta,remaining,rows,total,note){
+const counts=meta.counts||{},left=remaining||{},list=rows||[]
+const facts=[["Source",LoyaProfileValues.sourceInfo({source:meta.source}).label],["Format",meta.format||""],["By",meta.by==="ai"?"AI":meta.by==="chain"?"Chain":"Operator"],["When",LoyaProfileValues.formatDate(meta.imported_at)]].filter((fact)=>fact[1])
+const count=(value,one,many)=>LoyaProfileValues.formatCount(Number(value)||0)+" "+((Number(value)||0)===1?one:many)
+const extra=(value,one,many)=>Number(value)?", "+count(value,one,many):""
+const atImport=[count(counts.values,"value","values"),count(counts.records,"record","records"),count(counts.ports,"port","ports")].join(", ")+extra(counts.skipped,"skipped","skipped")+extra(counts.stale,"stale mark","stale marks")
+const now=[count(left.values,"value","values"),count(left.records,"record","records"),count(left.ports,"port","ports")].join(", ")+extra(left.stale,"stale mark","stale marks")
+const notice=meta.undone_at?'<p class="pf-note"><i class="icon icon-history"></i><span>Undone on '+pfEsc(LoyaProfileValues.formatDate(meta.undone_at))+'.</span></p>':note?'<p class="pf-note"><i class="icon icon-info"></i><span>'+pfEsc(note)+'</span></p>':""
+const table=list.length?'<div class="pf-table-wrap pf-imp-table-wrap"><table class="pf-table pf-imp-table"><thead><tr><th>Kind</th><th>Where</th><th>Value</th></tr></thead><tbody>'+list.map((item)=>'<tr><td>'+pfEsc(PF_IMPORT_KIND_LABELS[item.kind]||item.kind)+'</td><td>'+pfEsc(pfSectionsImportPlace(item))+'</td><td class="pf-imp-value">'+pfEsc(pfSectionsImportValue(item))+'</td></tr>').join("")+'</tbody></table></div>'+((Number(total)||0)>list.length?'<p class="pf-empty-line">Showing '+LoyaProfileValues.formatCount(list.length)+' of '+LoyaProfileValues.formatCount(total)+' rows.</p>':""):'<p class="pf-empty-line">Nothing from this import is left in the profile.</p>'
+return '<div class="pf-imp-detail"><dl class="pf-imp-facts">'+facts.map((fact)=>'<dt>'+pfEsc(fact[0])+'</dt><dd>'+pfEsc(fact[1])+'</dd>').join("")+'</dl><div class="pf-imp-counts"><div class="pf-imp-count"><span class="pf-imp-count-label">At import</span><span>'+pfEsc(atImport)+'</span></div><div class="pf-imp-count"><span class="pf-imp-count-label">In the profile now</span><span>'+pfEsc(now)+'</span></div></div>'+notice+table+'</div>'
+}
+function pfSectionsImportLocal(importId){
+const meta=(pfFormDoc().imports||[]).find((item)=>item&&item.id===importId)
+if(!meta||(pfFormSavedDoc().imports||[]).some((item)=>item&&item.id===importId))return null
+const rows=pfImportItems(pfFormDoc(),importId)
+return {import:meta,remaining:pfImportCounts(rows),rows,rows_total:rows.length,can_undo:rows.length>0,undo_note:rows.length?"Not saved yet. Undo takes these values out of the editor.":"",local:true}
+}
+function pfSectionsOpenImport(importId){
+const local=pfSectionsImportLocal(importId)
+const load=local?Promise.resolve(local):pfFormCall("profiles.import_detail",[pfEd.targetId,importId])
+return load.then((detail)=>{
+const body=document.createElement("div")
+body.innerHTML=pfImportDetailHtml(detail.import||{},detail.remaining,detail.rows||[],Number(detail.rows_total)||0,detail.undo_note)
+const blocked=!detail.can_undo||pfEd.readOnly
+const card=LoyaProfileCard.open({title:"Import details",subtitle:pfSectionsImportTitle(detail.import||{}),icon:"history",size:"lg",className:"pf-imp-card",body,actions:[{id:"undo",label:"Undo this import",icon:"history",kind:"danger",disabled:blocked,hidden:pfEd.readOnly},{id:"cancel",label:"Close",kind:"primary"}],onAction:(id)=>{if(id==="undo")pfSectionsUndoImport(importId,detail,card)}})
+if(!blocked&&!detail.local&&pfFormDirty())card.setStatus("Save or discard your changes before you undo an import.")
+return card
+}).catch((error)=>{pfFormNotify(pfErrorMessage(error)||"Could not load the import","error");return null})
+}
+function pfSectionsUndoText(detail){const left=(detail&&detail.remaining)||{},parts=[];if(left.values)parts.push(LoyaProfileValues.plural(left.values,"value"));if(left.records)parts.push(LoyaProfileValues.plural(left.records,"record"));if(left.ports)parts.push(LoyaProfileValues.plural(left.ports,"port"));if(left.stale)parts.push(LoyaProfileValues.plural(left.stale,"stale mark"));return parts.join(", ")}
+function pfSectionsUndoImport(importId,detail,card){
+if(detail.local){pfUndoImportLocal(pfFormDoc(),pfEd.index,importId);card.close("action");pfEd.finderEntries=null;pfFormChanged();pfShellRender();pfFormNotify("Bulk add taken back");return Promise.resolve(true)}
+if(pfFormDirty()){pfFormNotify("Save or discard your changes before you undo an import","error");return Promise.resolve(false)}
+return appConfirm("Undo this import?",{okLabel:"Undo import",danger:true,bodyHtml:'<p class="pf-confirm-text">This takes '+pfEsc(pfSectionsUndoText(detail)||"its items")+' out of the profile. A record it created goes with every value in it. Changes it made to items that were already there stay.</p>'}).then((yes)=>{
+if(!yes)return false
+return pfFormCall("profiles.import_undo",[pfEd.targetId,importId,pfEd.revision]).then((result)=>{
+card.close("action")
+pfFormApplyView(result.profile)
+pfShellRender()
+pfFormNotify("Import undone")
+document.dispatchEvent(new CustomEvent("loya:profiles-changed",{detail:{targetId:pfEd.targetId,created:false}}))
+if(typeof profilesRefresh==="function")try{profilesRefresh()}catch(_){}
+return true
+}).catch((error)=>{if(pfIsConflict(error)){card.close("action");pfFormConflict();return false}pfFormNotify(pfErrorMessage(error)||"Could not undo the import","error");return false})
+})
 }
 function pfSectionsNotes(box){
 box.innerHTML='<h3 class="pf-ov-sub"><i class="icon icon-edit"></i><span>Linked notes</span></h3><div class="pf-ov-note-list"><p class="pf-empty-line">Loading notes...</p></div>'
@@ -114,7 +182,7 @@ const type=PF_VALUE_TYPE_FIELDS[row.value_type]||"list"
 const field=row.value_type==="port"?{type:"list",pattern:"^\\d{1,5}(-\\d{1,5})?$",pattern_message:"A port is 1 to 65535, a range looks like 8000-8010"}:row.value_type==="interface"?{type:"list",pattern:"^[A-Za-z0-9_.:-]{1,32}$",pattern_message:"An interface name has letters, digits and _ . : -"}:{type}
 const host=document.createElement("div")
 box.appendChild(host)
-LoyaProfileValues.mountBulkField(host,{label:"Own values of {"+row.name+"}",type,field,path:"element:"+name,disabled:pfEd.readOnly,title:pfFormTargetName()},entries,(next)=>{if(next.length)doc.element_values[name]=next;else delete doc.element_values[name];delete pfElementsUi.candidates[String(row.lower||row.name).toLowerCase()];pfFormChanged()})
+LoyaProfileValues.mountBulkField(host,{label:"Own values of {"+row.name+"}",type,field,path:"element:"+name,disabled:pfEd.readOnly,title:pfFormTargetName()},entries,(next,meta)=>{if(meta&&meta.bulk)pfFormLogBulk(meta.bulk);if(next.length)doc.element_values[name]=next;else delete doc.element_values[name];delete pfElementsUi.candidates[String(row.lower||row.name).toLowerCase()];pfFormChanged()})
 }
 function pfSectionsSecretValues(box,row,name,entries){
 const doc=pfFormDoc()
@@ -155,4 +223,4 @@ const remove=event.target.closest(".pf-extra-remove")
 if(remove){const id=remove.closest(".pf-extra-row").dataset.id;setList(getList().filter((item)=>item.id!==id));draw()}
 }
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={pfSectionsOpenPorts,pfSectionsCountText}
+if(typeof module!=="undefined"&&module.exports)module.exports={pfSectionsOpenPorts,pfSectionsCountText,pfImportDetailHtml,pfSectionsImportRowHtml,pfSectionsUndoText}

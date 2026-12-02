@@ -193,6 +193,32 @@ pop.querySelector("#tgtWorkspaceCreateBtn").addEventListener("click",create)
 input.addEventListener("keydown",(event)=>{if(event.key==="Enter"){event.preventDefault();create()}})
 }).catch((err)=>showToast(tgtErr(err,"Could not list the workspaces"),"error"))
 }
+function tgtUpgradeNoticeHtml(notice){
+const names=((notice&&notice.workspaces)||[]).map((workspace)=>workspace.name).filter(Boolean)
+const where=names.length>1?" in "+names.length+" workspaces ("+names.slice(0,4).join(", ")+(names.length>4?" and more":"")+")":""
+return `<i class="icon icon-info tgt-upgrade-icon" aria-hidden="true"></i><div class="tgt-upgrade-text"><div class="tgt-upgrade-title">Your targets are profiles now</div><ul class="tgt-upgrade-list"><li>Each target became a profile on the Profiles tab${tgtEscapeHtml(where)}. Every value was kept, and a copy from before 3.0.0 was saved first.</li><li>Set Elements is now the Elements tab. Loot and scan imports live on the Data tab.</li><li>Target profiles are called workspaces now. Switch them with the Workspace button.</li><li>To go back, open Elements, then Tools, then Restore targets from before 3.0.0. It shows what changes before anything is replaced, one profile or all.</li></ul></div><div class="tgt-upgrade-actions">${notice&&notice.active_has_backup?'<button type="button" class="tgt-merge-btn" data-upgrade="restore"><i class="icon icon-restore"></i><span>Review the restore</span></button>':""}<button type="button" class="tgt-new-btn" data-upgrade="dismiss"><span>Got it</span></button></div>`
+}
+function tgtShowUpgradeNotice(){
+if(typeof bridgeCall!=="function")return Promise.resolve(false)
+return bridgeCall("profiles.upgrade_notice").then((notice)=>{
+const page=document.querySelector(".tgt-page")
+if(!notice||!notice.show||!page||page.querySelector(".tgt-upgrade"))return false
+const box=document.createElement("section")
+box.className="tgt-upgrade glass-panel"
+box.setAttribute("aria-label","What changed in 3.0.0")
+box.innerHTML=tgtUpgradeNoticeHtml(notice)
+const head=page.querySelector(".tgt-head")
+page.insertBefore(box,head?head.nextSibling:page.firstChild)
+box.addEventListener("click",(event)=>{
+const button=event.target.closest("[data-upgrade]")
+if(!button)return
+if(button.dataset.upgrade==="restore"){Promise.resolve(tgtSwitchTab("elements")).then(()=>{if(typeof elementsTabRestoreBackup==="function")elementsTabRestoreBackup()});return}
+tgtDismissUpgradeNotice(box)
+})
+return true
+}).catch(()=>false)
+}
+function tgtDismissUpgradeNotice(box){if(box)box.remove();return bridgeCall("profiles.dismiss_upgrade_notice").catch(()=>false)}
 function initTargets(){
 return fetch("../pages/targets.html").then((response)=>response.text()).then((html)=>{
 document.querySelector('.page[data-page="targets"]').innerHTML=html
@@ -203,7 +229,7 @@ profilesInitList()
 if(typeof elementsTabInit==="function")elementsTabInit(document.getElementById("elementsTabPanel"),document.getElementById("elementsTabToolbar"))
 if(typeof tgtDataInit==="function")tgtDataInit(document.getElementById("pfDataNav"),document.getElementById("pfDataBody"))
 tgtSyncWorkspaceLabel()
-return tgtLoadPageSizes().then(()=>tgtRefreshAll())
+return tgtLoadPageSizes().then(()=>tgtRefreshAll()).then(()=>{tgtShowUpgradeNotice()})
 }).catch((err)=>console.error("targets init failed",err))
 }
 if(typeof document!=="undefined")document.addEventListener("loya:page-shown",(event)=>{
@@ -213,4 +239,4 @@ if(detail.first)return
 tgtSyncWorkspaceLabel()
 tgtRefreshAll().then(()=>{if(tgtState.tab==="data"&&typeof tgtDataRefresh==="function")return tgtDataRefresh()}).catch((err)=>console.error("targets refresh failed",err))
 })
-if(typeof module!=="undefined"&&module.exports)module.exports={tgtNormalizeTab,tgtCountLabel,tgtPageOf,tgtEngagementOptionsHtml,TGT_ENGAGEMENT_STATUSES}
+if(typeof module!=="undefined"&&module.exports)module.exports={tgtUpgradeNoticeHtml,tgtShowUpgradeNotice,tgtNormalizeTab,tgtCountLabel,tgtPageOf,tgtEngagementOptionsHtml,TGT_ENGAGEMENT_STATUSES}

@@ -2,7 +2,9 @@ import copy,json,os,re
 from datetime import datetime,timezone
 from Cores.Services import targets_service as _targets_svc
 from Cores.Services.profiles import catalog as _catalog
+from Cores.Services.profiles import drafts as _drafts
 from Cores.Services.profiles import element_config as _element_config
+from Cores.Services.profiles import import_log as _import_log
 from Cores.Services.profiles import ingest as _ingest
 from Cores.Services.profiles import list_import as _list_import
 from Cores.Services.profiles import model as _model
@@ -111,10 +113,12 @@ def adopt_suggestions(store):
         if builtin is None or links.get(builtin["lower"],0)>0:continue
         out.append({"name":name,"builtin_id":builtin["builtin_id"],"builtin_name":builtin["name"]})
     return out
-def restore_targets_backup():
-    result=_targets_svc.restore_targets_backup()
+def restore_targets_backup(target_keys=None):
+    result=_targets_svc.restore_targets_backup(None,target_keys)
     count=int(result.get("restored") or 0)
-    return {"restored":count,"recycled":int(result.get("recycled") or 0),"message":f"Restored {count} target{'' if count==1 else 's'} from before 3.0.0. The current ones are in the Recycle Bin."}
+    recycled=int(result.get("recycled") or 0)
+    tail=f" {recycled} changed profile{' is' if recycled==1 else 's are'} in the Recycle Bin." if recycled else ""
+    return {"restored":count,"recycled":recycled,"message":f"Restored {count} target{'' if count==1 else 's'} from before 3.0.0.{tail}"}
 def _strip_masked(document):
     if not isinstance(document,dict) or not isinstance(document.get("element_values"),dict):return document
     out=dict(document)
@@ -374,6 +378,26 @@ class ProfilesAPI:
     def csv_columns(self,text="",staged_path=""):return _list_import.csv_columns(self._list_text(text,staged_path)[0])
     def mapping_fields(self,section):return _list_import.mapping_fields(_norm(section))
     def ingest_apply(self,plan_id,choices=None):return _ingest.apply(plan_id,choices,self._get_store())
+    def import_detail(self,target_id,import_id):return _import_log.detail(self._row(target_id),_norm(import_id),_element_config.load())
+    def import_undo(self,target_id,import_id,revision=None):
+        def change(work):
+            if revision is not None and str(revision).strip() and str(work.get("revision") or 1)!=str(revision).strip():raise ValueError("conflict")
+            return _import_log.undo(work,_norm(import_id))
+        undone=self._mutate(target_id,change)
+        return {"undone":undone,"profile":self.get(target_id)}
+    def draft_get(self,draft_key):return _drafts.get(self._get_store().profile_id,draft_key)
+    def draft_save(self,draft_key,data,revision=0):return _drafts.save(self._get_store().profile_id,draft_key,data,revision)
+    def draft_drop(self,draft_key):return _drafts.drop(self._get_store().profile_id,draft_key)
+    def drafts_available(self):return _drafts.available()
+    def upgrade_notice(self):return _targets_svc.upgrade_notice()
+    def dismiss_upgrade_notice(self):return _targets_svc.dismiss_upgrade_notice()
+    def restore_preview(self):return _targets_svc.restore_targets_preview()
+    def restore_apply(self,target_keys=None):
+        keys=None if target_keys in (None,"all") else [_norm(item) for item in (target_keys if isinstance(target_keys,list) else [target_keys]) if _norm(item)]
+        if keys is not None and not keys:raise ValueError("Pick at least one profile to restore.")
+        result=restore_targets_backup(keys)
+        self._store=None
+        return result
     def export(self,target_ids,options=None):
         options=options if isinstance(options,dict) else {}
         store=self._get_store()

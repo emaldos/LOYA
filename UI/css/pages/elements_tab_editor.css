@@ -90,3 +90,13 @@
 .pf-el-audit-title{font-size:12px;font-weight:700;color:var(--text)}
 .pf-el-audit-actions{display:flex;justify-content:flex-end}
 .pf-el-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pf-el-restore{display:flex;flex-direction:column;gap:10px}
+.pf-el-restore-summary{margin:0;font-size:12px;font-weight:600;color:var(--text)}
+.pf-el-restore-list{max-height:min(320px,46vh*var(--ui-vu))}
+.pf-el-restore-row{align-items:flex-start}
+.pf-el-restore-row input{margin-top:3px}
+.pf-el-restore-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pf-el-restore-name{font-weight:600;overflow-wrap:anywhere}
+.pf-el-restore-state{font-size:11px;color:var(--text-dim)}
+.pf-el-restore-row.is-changed .pf-el-restore-state{color:var(--danger)}
+.pf-el-restore-diff{font-size:11px;color:var(--text-dim)}

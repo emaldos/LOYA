@@ -52,6 +52,12 @@ check("every tgt function other pages call still exists",!missing.length,missing
 check("old Targets globals stay",["tgtSwitchTab","tgtRefreshAll","tgtRefreshTargets","tgtShowTarget","tgtShowTargetNamed","tgtRevealTarget","tgtOpenTargetForm","tgtShowKey","tgtRefreshKeys","tgtKeysChanged"].every((name)=>src.includes("function "+name+"(")))
 check("workspaces use the new bridge aliases",["targets.list_workspaces","targets.switch_workspace","targets.create_workspace","targets.delete_workspace"].every((name)=>src.includes('"'+name+'"'))&&!/targets\.(list|switch|create|delete)_profile"/.test(src))
 check("no old target form left",!/tgtFormSave|tgtFormFieldHtml|targets\.upsert_target|tgtPopover"\)\.|tgtFieldFind/.test(src))
+const notice=T.tgtUpgradeNoticeHtml({show:true,active_has_backup:true,workspaces:[{id:"default",name:"Default"},{id:"w2",name:"<Client>"}]})
+check("upgrade notice explains profiles, elements, data, workspaces and restore",["profile on the Profiles tab","Set Elements is now the Elements tab","Data tab","called workspaces","Restore targets from before 3.0.0"].every((text)=>notice.includes(text)))
+check("upgrade notice names the upgraded workspaces escaped",notice.includes("2 workspaces (Default, &lt;Client&gt;)"))
+check("upgrade notice offers the restore only when this workspace has a copy",notice.includes('data-upgrade="restore"')&&!T.tgtUpgradeNoticeHtml({show:true,active_has_backup:false,workspaces:[]}).includes('data-upgrade="restore"')&&notice.includes('data-upgrade="dismiss"'))
+check("upgrade notice is shown after the first load and dismissed through the bridge",src.includes("tgtRefreshAll()).then(()=>{tgtShowUpgradeNotice()})")&&src.includes('bridgeCall("profiles.upgrade_notice")')&&src.includes('bridgeCall("profiles.dismiss_upgrade_notice")'))
+check("no dash characters in the notice",!/[\u2013\u2014]/.test(notice))
 console.log(passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
 }

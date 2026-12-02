@@ -60,7 +60,7 @@ else if(settings.body)body.appendChild(settings.body)
 let actions=(settings.actions||[]).map((action)=>Object.assign({},action))
 const renderActions=()=>{actionsBox.innerHTML=actions.map(actionHtml).join("");foot.classList.toggle("is-empty",!actions.length&&!foot.querySelector(".pf-card-status").textContent)}
 renderActions()
-let closed=false,busy=false,observer=null
+let closed=false,busy=false,observer=null,sizeFrame=0
 const card={id,root,body,foot,layer,
 close(reason){
 if(closed)return
@@ -68,6 +68,8 @@ closed=true
 const index=stack.indexOf(card)
 if(index>=0)stack.splice(index,1)
 if(observer)observer.disconnect()
+if(sizeFrame&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(sizeFrame)
+sizeFrame=0
 layer.remove()
 sync()
 const next=top()
@@ -102,7 +104,8 @@ scrim.addEventListener("mousedown",(event)=>{if(event.target===scrim&&settings.c
 stack.push(card)
 host().appendChild(layer)
 sync()
-if(typeof ResizeObserver==="function"){observer=new ResizeObserver(()=>{const width=root.getBoundingClientRect().width;root.classList.toggle("is-narrow",width>0&&width<600)});observer.observe(root)}
+const sizeNow=()=>{sizeFrame=0;if(closed)return;const width=root.getBoundingClientRect().width;root.classList.toggle("is-narrow",width>0&&width<600)}
+if(typeof ResizeObserver==="function"){observer=new ResizeObserver(()=>{if(sizeFrame)return;if(typeof requestAnimationFrame==="function")sizeFrame=requestAnimationFrame(sizeNow);else sizeNow()});observer.observe(root)}
 const wanted=settings.initialFocus?root.querySelector(settings.initialFocus):null
 const target=wanted||focusables(body)[0]||root.querySelector(".pf-card-close")
 if(target)try{target.focus()}catch(_){}
