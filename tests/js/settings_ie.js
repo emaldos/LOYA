@@ -8,6 +8,11 @@ if(start<0)throw new Error("missing "+name)
 const end=source.indexOf("\nfunction ",start+1)
 return source.slice(start,end<0?undefined:end)
 }
+function constant(name){
+const match=new RegExp("\nconst "+name+"=([^\n]*(?:\n(?!const |function )[^\n]*)*)").exec(source)
+if(!match)throw new Error("missing "+name)
+return new Function("return "+match[1])()
+}
 let passed=0,failed=0
 function check(name,cond,detail){if(cond){passed++;return}failed++;console.log("  FAIL  "+name+(detail?"  ->  "+detail:""))}
 function harness(state){
@@ -22,9 +27,10 @@ setStatus:(id,msg,err)=>statuses.push([id,msg,!!err]),
 setRefreshTags:()=>Promise.resolve(),
 setRefreshRb:()=>Promise.resolve(),
 RB_TYPE_LABELS:{},
+SET_IE_DUP_ACTS:constant("SET_IE_DUP_ACTS"),
 }
 const names=Object.keys(env)
-const mod=new Function(...names,fn("setTagCheck")+fn("setTagApply")+fn("setIeResultText")+fn("setFilteredRb")+fn("setRbReport")+fn("setDoPurgeNow")+";return{setTagCheck,setTagApply,setIeResultText,setDoPurgeNow}")(...names.map((n)=>env[n]))
+const mod=new Function(...names,fn("setTagCheck")+fn("setTagApply")+fn("setIeDupActs")+fn("setIeResultText")+fn("setFilteredRb")+fn("setRbReport")+fn("setDoPurgeNow")+";return{setTagCheck,setTagApply,setIeDupActs,setIeResultText,setDoPurgeNow}")(...names.map((n)=>env[n]))
 return {mod,calls,statuses,confirms,env}
 }
 const tick=()=>new Promise((r)=>setTimeout(r,0))
@@ -51,6 +57,14 @@ check("tag apply: invalid merge stops before confirm",h3.confirms.length===0&&h3
 const txt=h0.mod.setIeResultText({added:2,replaced:1,overwritten:0,skipped:3,bad:1,invalid:4})
 check("ie result shows failed and invalid",txt.includes("Failed:1")&&txt.includes("ignored:4"),txt)
 check("ie result hides invalid when zero",!h0.mod.setIeResultText({added:1}).includes("ignored"))
+check("ie result shows merged and copied for profiles",h0.mod.setIeResultText({added:1,merged:2,copied:3,replaced:0,skipped:0}).includes("Merged:2")&&h0.mod.setIeResultText({copied:3}).includes("Copied:3"))
+check("ie result hides zero merged, copied and overwritten",!/Merged|Copied|Overwritten/.test(h0.mod.setIeResultText({added:1,merged:0,copied:0,overwritten:0})))
+check("ie result still shows overwritten for notes",h0.mod.setIeResultText({overwritten:2}).includes("Overwritten:2"))
+const entities=constant("SET_IE_ENTITIES")
+check("profiles import offers Skip, Merge, Replace and Copy",JSON.stringify(h0.mod.setIeDupActs(entities.targets))==='["Skip","Merge","Replace","Copy"]',JSON.stringify(h0.mod.setIeDupActs(entities.targets)))
+check("profiles import help names every decision",["Merge","Replace","Copy","Skip","Recycle Bin"].every((word)=>entities.targets.dupHelp.includes(word)))
+check("other imports keep Skip, Replace and Overwrite",JSON.stringify(h0.mod.setIeDupActs(entities.notes))==='["Skip","Replace","Overwrite"]'&&JSON.stringify(h0.mod.setIeDupActs(entities.target_values))==='["Skip","Replace","Overwrite"]'&&JSON.stringify(h0.mod.setIeDupActs(undefined))==='["Skip","Replace","Overwrite"]')
+check("confirm step uses the entity decisions and help",fn("setRenderImportConfirmStep").includes("setIeDupActs(cfg)")&&fn("setRenderImportConfirmStep").includes("cfg.dupHelp||SET_IE_DUP_HELP")&&!fn("setRenderImportConfirmStep").includes("SET_IE_DUP_ACTS.map"))
 // Purge All uses the unfiltered list and purge_all
 const h4=harness({confirm:true,rb:[{id:1,label:"x"}],reply:(n)=>n==="recycleBin.list"?[{id:1},{id:2},{id:3}]:3})
 h4.mod.setDoPurgeNow();await tick();await tick();await tick()

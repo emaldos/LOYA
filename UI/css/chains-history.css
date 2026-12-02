@@ -83,6 +83,12 @@
 .chh-fact-value{font-size:12.5px;color:var(--text);overflow-wrap:anywhere}
 .chh-fact-value code{font-family:var(--font-mono);font-size:11.5px}
 .chh-section-title{font-size:12px;font-weight:700;color:var(--text);margin:4px 0 8px}
+.chh-selections{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.chh-sel-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:7px 10px;border-radius:9px;border:1px solid var(--glass-border);background:var(--glass-bg);min-width:0}
+.chh-sel-element{flex:0 0 auto;font-family:var(--font-mono);font-size:11.5px;font-weight:600;color:var(--text)}
+.chh-sel-values{display:flex;flex-wrap:wrap;gap:4px;flex:1 1 auto;min-width:0}
+.chh-sel-value{padding:1px 7px;border-radius:6px;border:1px solid var(--glass-border);font-family:var(--font-mono);font-size:11.5px;color:var(--text);overflow-wrap:anywhere;min-width:0}
+.chh-sel-masked{color:var(--text-dim);border-style:dashed;letter-spacing:.08em}
 .chh-gantt{display:flex;flex-direction:column;gap:4px;margin-bottom:14px;padding:8px 10px;border-radius:9px;border:1px solid var(--glass-border)}
 .chh-gantt-row{display:grid;grid-template-columns:minmax(90px,180px) 1fr;align-items:center;gap:10px;font-size:11.5px}
 .chh-gantt-label{color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

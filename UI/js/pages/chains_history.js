@@ -130,8 +130,32 @@ if(u.skipped)parts.push(u.skipped+" run"+(u.skipped===1?"":"s")+" skipped")
 if(n(x.problems))parts.push(n(x.problems)+" left out")
 return parts.length?parts.join(", "):"Nothing was imported"
 }
+const CHH_MASK="\u2022\u2022\u2022\u2022\u2022\u2022"
+function chhProfileNames(list){
+const names={}
+;(Array.isArray(list)?list:[]).forEach((profile)=>{if(profile&&profile.id)names[String(profile.id)]=String(profile.name||"")})
+return names
+}
+function chhProfileName(run,names){
+const targetId=String(run&&run.target_id||"")
+const known=targetId&&names&&Object.prototype.hasOwnProperty.call(names,targetId)?names[targetId]:""
+return known||String(run&&run.target||"")||targetId
+}
+function chhSelectionRows(selections){
+if(!selections||typeof selections!=="object"||Array.isArray(selections))return []
+return Object.keys(selections).map((element)=>{
+const item=selections[element]&&typeof selections[element]==="object"?selections[element]:{}
+const values=(Array.isArray(item.values)?item.values:[]).map((value)=>value===null||value===undefined?"":String(value))
+return {element,values,mode:item.mode==="each"?"each":"join",chosen:Array.isArray(item.ids)?item.ids.length:0}
+})
+}
+function chhSelectionsHtml(selections){
+const rows=chhSelectionRows(selections)
+if(!rows.length)return ""
+return '<div class="chh-section-title">Chosen values <span class="chh-dim">('+rows.length+')</span></div><div class="chh-selections">'+rows.map((row)=>'<div class="chh-sel-row"><span class="chh-sel-element">{'+chhEscape(row.element)+'}</span><span class="chh-sel-values">'+(row.values.length?row.values.map((value)=>value===CHH_MASK?'<span class="chh-sel-value chh-sel-masked" title="Secret value, hidden">'+chhEscape(value)+"</span>":'<span class="chh-sel-value">'+chhEscape(value)+"</span>").join(""):'<span class="chh-dim">'+chhEscape(row.chosen?row.chosen+" chosen":"none")+"</span>")+"</span>"+(row.mode==="each"?'<span class="chh-tag" title="The chain ran once for each value">one run per value</span>':"")+"</div>").join("")+"</div>"
+}
 // ---- state
-let chhState={mounted:false,shown:false,view:"list",filters:{query:"",chain:"",state:"",trigger:"",range:"",from:"",to:""},offset:0,items:[],total:0,selected:new Set(),facets:null,detail:null,detailId:null,token:0,timer:null,typing:null}
+let chhState={mounted:false,shown:false,view:"list",filters:{query:"",chain:"",state:"",trigger:"",range:"",from:"",to:""},offset:0,items:[],total:0,selected:new Set(),facets:null,detail:null,detailId:null,token:0,timer:null,typing:null,profiles:null,profilesLoading:null}
 function chhBridge(path,args){return typeof bridgeCall==="function"?bridgeCall(path,args||[]):Promise.reject(new Error("bridge unavailable"))}
 function chhToast(msg,kind){if(typeof showToast==="function")showToast(msg,kind)}
 function chhErr(err,fallback){return err&&err.message?String(err.message):fallback}
@@ -152,7 +176,7 @@ host.innerHTML='<div class="chh-list-view"><div class="chh-filters">'+
 '<span class="chh-custom hidden"><input type="date" class="chh-date" data-chh="from" aria-label="From"><span class="chh-dash">to</span><input type="date" class="chh-date" data-chh="to" aria-label="To"></span>'+
 '<button type="button" class="chh-link-btn hidden" data-chh="reset">Clear filters</button>'+
 '<span class="chh-sel-info" aria-live="polite"></span></div>'+
-'<div class="chh-table" role="table" aria-label="Chain runs"><div class="chh-row chh-head" role="row"><span class="chh-c-check" role="columnheader"><input type="checkbox" class="chh-check" data-chh="all" aria-label="Select every run on this page"></span><span role="columnheader">Chain</span><span role="columnheader">Started</span><span role="columnheader">Duration</span><span role="columnheader">Status</span><span role="columnheader">Nodes</span><span role="columnheader" class="chh-c-trigger">Trigger</span><span role="columnheader" class="chh-c-target">Target</span></div><div class="chh-body"></div></div>'+
+'<div class="chh-table" role="table" aria-label="Chain runs"><div class="chh-row chh-head" role="row"><span class="chh-c-check" role="columnheader"><input type="checkbox" class="chh-check" data-chh="all" aria-label="Select every run on this page"></span><span role="columnheader">Chain</span><span role="columnheader">Started</span><span role="columnheader">Duration</span><span role="columnheader">Status</span><span role="columnheader">Nodes</span><span role="columnheader" class="chh-c-trigger">Trigger</span><span role="columnheader" class="chh-c-target">Profile</span></div><div class="chh-body"></div></div>'+
 '<div class="chh-pager"><button type="button" class="chh-link-btn" data-chh="prev">Newer</button><span class="chh-page-info"></span><button type="button" class="chh-link-btn" data-chh="next">Older</button></div></div>'+
 '<div class="chh-detail-view hidden"></div>'
 host.addEventListener("change",chhOnChange)
@@ -192,6 +216,7 @@ if(host.style.height!==want)host.style.height=want
 }
 function chhReload(){
 chhLoadFacets()
+chhLoadProfiles()
 if(chhState.view==="detail"&&chhState.detailId)chhOpenRun(chhState.detailId,true)
 else chhLoad()
 }
@@ -200,10 +225,22 @@ chhMount()
 const o=opts||{}
 chhState.shown=true
 chhFitHeight()
+chhLoadProfiles()
 if(o.playbookId!==undefined&&o.playbookId!==null){chhState.filters.chain="id:"+o.playbookId;chhState.offset=0;chhState.selected.clear();chhSetView("list")}
 chhLoadFacets()
 if(chhState.view==="detail"&&chhState.detailId&&!o.playbookId)chhOpenRun(chhState.detailId,true)
 else chhLoad()
+}
+function chhLoadProfiles(){
+if(chhState.profilesLoading)return chhState.profilesLoading
+chhState.profilesLoading=chhBridge("profiles.list",[true]).then((list)=>{
+chhState.profiles=chhProfileNames(list)
+chhState.profilesLoading=null
+if(!chhState.shown)return
+if(chhState.view==="detail"&&chhState.detail)chhRenderDetail()
+else if(chhState.items.length)chhRenderRows()
+}).catch(()=>{chhState.profiles=chhState.profiles||{};chhState.profilesLoading=null})
+return chhState.profilesLoading
 }
 function chhHide(){
 chhState.shown=false
@@ -269,6 +306,7 @@ function chhRowHtml(r){
 const checked=chhState.selected.has(r.run_id)
 const kind=chhStateKind(r.state)
 const name=r.current_name&&r.current_name!==r.chain_name?r.current_name:(r.chain_name||"(unnamed chain)")
+const profile=chhProfileName(r,chhState.profiles)
 return '<div class="chh-row chh-run-row'+(checked?" selected":"")+'" role="row" tabindex="0" data-run="'+chhEscape(r.run_id)+'" title="Open this run">'+
 '<span class="chh-c-check" role="cell"><input type="checkbox" class="chh-check" data-chh="pick"'+(checked?" checked":"")+(r.live?' disabled title="Still running"':"")+' aria-label="Select this run"></span>'+
 '<span class="chh-c-chain" role="cell"><span class="chh-chain-name">'+chhEscape(name)+"</span>"+(r.mode==="dry"?'<span class="chh-tag">dry run</span>':"")+(r.imported?'<span class="chh-tag">imported</span>':"")+(!r.chain_exists?'<span class="chh-tag chh-tag-muted" title="The chain was deleted or is not in this install">no chain</span>':"")+"</span>"+
@@ -277,7 +315,7 @@ return '<div class="chh-row chh-run-row'+(checked?" selected":"")+'" role="row" 
 '<span role="cell"><span class="chh-pill chh-'+kind+'"'+(r.reason?' title="'+chhEscape(r.reason)+'"':"")+">"+chhEscape(chhStateLabel(r.state))+"</span></span>"+
 '<span role="cell" class="chh-c-nodes'+((r.nodes&&r.nodes.fail)?" chh-bad-text":"")+'">'+chhEscape(chhNodesText(r.nodes))+"</span>"+
 '<span role="cell" class="chh-c-trigger">'+chhEscape(chhTriggerLabel(r.source,r.imported))+"</span>"+
-'<span role="cell" class="chh-c-target" title="'+chhEscape(r.target)+'">'+chhEscape(r.target||"-")+"</span></div>"
+'<span role="cell" class="chh-c-target" title="'+chhEscape(profile+(r.target_id?" ("+r.target_id+")":""))+'">'+chhEscape(profile||"-")+"</span></div>"
 }
 function chhRenderRows(){
 const host=chhHost()
@@ -401,7 +439,7 @@ chhFact("Started",chhEscape(chhTime(d.started_at)||"-"))+
 chhFact("Ended",chhEscape(d.live?"still running":chhTime(d.ended_at)||"-"))+
 chhFact("Duration",chhEscape(d.live?"running":chhDuration(d.duration_ms)||"-"))+
 chhFact("Trigger",chhEscape(chhTriggerLabel(d.source,!!d.imported)))+
-chhFact("Target",chhEscape(d.target||"-"))+
+chhFact("Profile",chhEscape(chhProfileName(d,chhState.profiles)||"-"))+
 chhFact("Mode",chhEscape(d.mode==="dry"?"Dry run":"Real run"))+
 chhFact("Nodes",chhEscape(chhNodesText(c)))+
 chhFact("Run id",'<code>'+chhEscape(d.run_id)+"</code>")+
@@ -410,6 +448,7 @@ chhFact("Run id",'<code>'+chhEscape(d.run_id)+"</code>")+
 (d.truncated?chhFact("Note","This run's stored output was shortened to fit the history.","chh-fact-wide"):"")+
 (!d.chain_exists?chhFact("Chain","This run's chain was deleted or is not in this install.","chh-fact-wide"):"")+
 "</div>"
+h+=chhSelectionsHtml(d.selections)
 if(bars.length)h+='<div class="chh-section-title">Timeline</div><div class="chh-gantt" role="img" aria-label="When each node ran">'+bars.map((b)=>'<div class="chh-gantt-row"><span class="chh-gantt-label" title="'+chhEscape(b.title)+'">'+chhEscape(b.title)+'</span><span class="chh-gantt-track"><span class="chh-gantt-bar chh-'+b.kind+'" style="left:'+b.left+"%;width:"+b.width+'%"></span></span></div>').join("")+"</div>"
 const nodes=Array.isArray(d.timeline)?d.timeline:[]
 h+='<div class="chh-section-title">Nodes <span class="chh-dim">('+nodes.length+")</span></div>"
@@ -595,4 +634,4 @@ if(chhState.mounted){chhLoadFacets();if(chhState.shown)chhLoad()}
 })
 }).catch((err)=>chhToast(chhErr(err,"Import failed"),"error"))
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={CHH_PAGE,CHH_STATES,CHH_TRIGGERS,CHH_RANGES,chhEscape,chhDuration,chhStateLabel,chhStateKind,chhNodeStateKind,chhTriggerLabel,chhNodesText,chhTime,chhRangeBounds,chhQuery,chhFiltered,chhTimelineBars,chhPreviewHtml,chhResultText}
+if(typeof module!=="undefined"&&module.exports)module.exports={CHH_PAGE,CHH_STATES,CHH_TRIGGERS,CHH_RANGES,chhEscape,chhDuration,chhStateLabel,chhStateKind,chhNodeStateKind,chhTriggerLabel,chhNodesText,chhTime,chhRangeBounds,chhQuery,chhFiltered,chhTimelineBars,chhPreviewHtml,chhResultText,CHH_MASK,chhProfileNames,chhProfileName,chhSelectionRows,chhSelectionsHtml}
