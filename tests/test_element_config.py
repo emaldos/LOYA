@@ -13,7 +13,7 @@ class _Isolated(unittest.TestCase):
 class BuiltinTests(_Isolated):
     def test_builtins_match_the_plan(self):
         names=[item["name"] for item in config.builtin_definitions()]
-        self.assertEqual(["IPv4","IPv6","CIDR","Host","Domain","Subdomain","URL","Ports","Port","Email","Username","Password","Hash","Company","Employee","SSID","Repository","DC_IP","LHOST","LPORT","Interface","Wordlist","Userlist","Passlist","Output","Share"],names)
+        self.assertEqual(["IPv4","IPv6","CIDR","Host","Domain","Subdomain","URL","Ports","Port","Email","Username","Password","Hash","Company","Employee","SSID","Repository","DC_IP","LHOST","LPORT","Interface","Wordlist","Userlist","Passlist","Output","Share","Domain_NetBIOS","Domain_FQDN","DC_FQDN","Base_DN","NT_Hash","Cookie","Token","SNMP_Community","User_Agent","Threads","Extensions","Proxy"],names)
         merged=config.load()["elements"]
         self.assertEqual(",",merged["ports"]["separator"]);self.assertTrue(merged["ports"]["multi"]);self.assertEqual("join",merged["ports"]["multi_mode"])
         self.assertEqual(["open"],merged["port"]["port_statuses"])
@@ -119,9 +119,12 @@ class PortSettingTests(_Isolated):
         self.assertEqual(["tested"],[item["id"] for item in config.port_statuses() if not item["builtin"]])
     def test_known_ports(self):
         ports={(item["port"],item["protocol"]):item for item in config.known_ports()}
-        self.assertEqual("ssh",ports[(22,"tcp")]["service"]);self.assertIn((53,"udp"),ports);self.assertIn((443,"udp"),ports)
-        found={(item["port"],item["protocol"]):item for item in config.add_known_ports([{"port":8081,"protocol":"tcp","service":"admin-panel"},{"port":9999,"service":"custom"}])}
-        self.assertEqual(("admin-panel",False),(found[(8081,"tcp")]["service"],found[(8081,"tcp")]["builtin"]))
+        self.assertEqual(("ssh","Remote access"),(ports[(22,"tcp")]["service"],ports[(22,"tcp")]["category"]));self.assertIn((53,"udp"),ports);self.assertIn((443,"udp"),ports)
+        self.assertTrue(all(item["category"] for item in ports.values()))
+        found={(item["port"],item["protocol"]):item for item in config.add_known_ports([{"port":8081,"protocol":"tcp","service":"admin-panel","category":"Web"},{"port":9999,"service":"custom"},{"port":22,"service":"sshd"}])}
+        self.assertEqual(("admin-panel","Web",False),(found[(8081,"tcp")]["service"],found[(8081,"tcp")]["category"],found[(8081,"tcp")]["builtin"]))
+        self.assertEqual(("custom",""),(found[(9999,"tcp")]["service"],found[(9999,"tcp")]["category"]))
+        self.assertEqual(("sshd","Remote access",False),(found[(22,"tcp")]["service"],found[(22,"tcp")]["category"],found[(22,"tcp")]["builtin"]))
         self.assertIn((9999,"tcp"),found)
         with self.assertRaises(ValueError):config.add_known_ports([{"port":70000,"service":"x"}])
         with self.assertRaises(ValueError):config.add_known_ports([{"port":7,"service":""}])
@@ -132,7 +135,7 @@ class PortSettingTests(_Isolated):
         self.assertEqual(["ports"],config.feed_options("port"))
         self.assertIn("domains.domain_name",config.feed_options("domain"))
         self.assertIn("loot:username",config.feed_options("text"))
-        self.assertEqual(["loot:password","loot:hash"],config.feed_options("secret"))
+        self.assertEqual(["loot:password","loot:hash","loot:nt_hash","loot:token"],config.feed_options("secret"))
 class EncryptedStorageTests(_Isolated):
     def test_the_config_is_a_doc_store_document(self):
         self.assertTrue(doc_store.is_doc_path(os.path.join(self.dir,config.CONFIG_DOC)))

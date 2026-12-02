@@ -17,7 +17,8 @@ KNOWN_PORTS_MAX=5000
 USER_STATUSES_MAX=50
 EDITABLE_KEYS=("multi","multi_mode","separator","choices","default_choice","feeds","hidden","port_statuses","value_type","collect_choices")
 FEED_FIELD_TYPES={"ipv4":("ipv4_list","ip_list"),"ipv6":("ipv6_list","ip_list"),"ip":("ipv4_list","ipv6_list","ip_list"),"cidr":("cidr_list",),"hostname":("hostname_list","domain_list"),"domain":("domain_list",),"url":("url","url_list"),"email":("email","email_list"),"text":("text","list"),"path":("text","list"),"interface":("text","list"),"port":(),"secret":()}
-LOOT_FEEDS={"text":("loot:username",),"secret":("loot:password","loot:hash")}
+LOOT_FEEDS={"text":("loot:username",),"secret":("loot:password","loot:hash","loot:nt_hash","loot:token")}
+LOOT_HASH_FEEDS={"nt_hash":(1000,("ntlm","nt"))}
 _LOCK=threading.RLock()
 _CACHE={}
 def _now():return datetime.now(timezone.utc).isoformat()
@@ -145,7 +146,8 @@ def _clean_port(item):
     protocol=_lower(item.get("protocol") or item.get("proto") or "tcp")
     if protocol not in PROTOCOLS:return None
     service=_norm(item.get("service"))[:120]
-    return {"port":port,"protocol":protocol,"service":service}
+    category=_norm(item.get("category"))[:60]
+    return {"port":port,"protocol":protocol,"service":service,"category":category}
 def _merge_known_ports(user_ports):
     table={}
     for item in _builtin_ports():
@@ -153,7 +155,9 @@ def _merge_known_ports(user_ports):
         if clean:table[(clean["port"],clean["protocol"])]=dict(clean,builtin=True)
     for item in user_ports or []:
         clean=_clean_port(item)
-        if clean and clean["service"]:table[(clean["port"],clean["protocol"])]=dict(clean,builtin=False)
+        if clean and clean["service"]:
+            key=(clean["port"],clean["protocol"])
+            table[key]=dict(clean,category=clean["category"] or (table[key]["category"] if key in table else ""),builtin=False)
     return [table[key] for key in sorted(table)]
 def default_definition(name):
     text=_norm(name)

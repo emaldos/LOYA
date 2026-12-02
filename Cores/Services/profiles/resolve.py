@@ -40,6 +40,15 @@ def _loot_display(item,kind):
     username=_norm(item.get("username"))
     label=_norm(item.get("kind_label")) or kind
     return f"{username} ({label.lower()})" if username else label
+def _loot_matches(item,kind):
+    hash_feed=_element_config.LOOT_HASH_FEEDS.get(kind)
+    if not hash_feed:return item.get("kind")==kind
+    mode,names=hash_feed
+    if item.get("kind")!="hash":return False
+    try:
+        if item.get("hashcat_mode") is not None and int(item.get("hashcat_mode"))==mode:return True
+    except (TypeError,ValueError):pass
+    return _norm(item.get("hash_type")).lower() in names
 def _element_candidates(row,definition,loot_rows):
     value_type=definition["value_type"]
     profile=(row or {}).get("profile") if isinstance((row or {}).get("profile"),dict) else {}
@@ -97,7 +106,7 @@ def _element_candidates(row,definition,loot_rows):
                 if kind=="username":
                     value=_norm(item.get("username"))
                     if not value:continue
-                elif item.get("kind")!=kind or not _norm(item.get("secret")):continue
+                elif not _loot_matches(item,kind) or not _norm(item.get("secret")):continue
                 else:value=str(item.get("secret"))
                 key=_values.dedupe_key(value_type,value)
                 candidate=_base(definition,value,"loot","loot:"+kind,"",key,{"source":item.get("source"),"added_at":item.get("created_at")})
@@ -192,8 +201,10 @@ def _selection_for(selections,lower):
     return None
 def _choose_message(state):
     shown=[]
+    hidden=bool(state.get("secret")) or _secret_keys.is_secret_key(state.get("name")) or _secret_keys.is_secret_key(state.get("lower"))
     for candidate in state.get("candidates") or []:
         if candidate.get("secret"):shown.append(f"{candidate['id']} ({candidate['display']})")
+        elif hidden:shown.append(f"{candidate['id']} ({SECRET_MASK})")
         else:shown.append(str(candidate["value"]))
         if len(shown)>=10:break
     name=state["name"]
