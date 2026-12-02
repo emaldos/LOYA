@@ -257,6 +257,14 @@ def _scheduled_audit_prune():
         if n:_log("[*]",f"Security audit log: pruned {n} expired entries")
         return n
     except Exception:return 0
+def _scheduled_audit_scrub():
+    try:
+        counts=_security.scrub_old_audit_entries()
+        if counts:_log("[*]",f"Security audit log: secrets scrubbed from {counts['file']} file entries and {counts['table']} table entries")
+        return counts
+    except Exception as error:
+        _log("[-]",f"Security audit log not scrubbed ({error})")
+        return None
 def _scheduled_report_reminders():
     # OS notifications only: the in-app toast for the same reminder is fetched by the UI (reports.reminders_due), and each
     # channel records its own delivery, so a reminder shows once in each place. Skipped quietly while locked.
@@ -265,6 +273,7 @@ def _scheduled_report_reminders():
         return _report_schedule.notify_os(_os_toast.send,_get_notification_settings().get("os_enabled"))
     except Exception:return 0
 def _scheduler_tick():
+    _scheduled_audit_scrub()
     _scheduled_audit_prune()
     _scheduled_auto_backup()
     _scheduled_report_reminders()

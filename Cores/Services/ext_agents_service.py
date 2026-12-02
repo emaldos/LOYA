@@ -239,10 +239,24 @@ def permission_summary(provider=None):
 _KEYRING_SERVICE="LOYA Note NG - external agents"  # internal id, kept for compatibility: existing installs stored API keys under it
 _session_keys={}
 _keys_lock=threading.Lock()
+_linux_backend_lock=threading.Lock()
+_linux_backend={"done":False}
+def _pin_linux_backend():
+    if not sys.platform.startswith("linux") or os.environ.get("PYTHON_KEYRING_BACKEND"):return False
+    with _linux_backend_lock:
+        if _linux_backend["done"]:return False
+        _linux_backend["done"]=True
+        import keyring
+        from keyring.backends import SecretService,fail
+        try:viable=SecretService.Keyring.priority>0
+        except Exception:viable=False
+        keyring.set_keyring(SecretService.Keyring() if viable else fail.Keyring())
+        return True
 def _keyring():
     try:
         import keyring
         from keyring.backends import fail
+        _pin_linux_backend()
         kr=keyring.get_keyring()
         if isinstance(kr,fail.Keyring):return None
         try:

@@ -53,14 +53,14 @@ def _normal_security(s):
     return {"app_lock_enabled":bool(s.get("app_lock_enabled",False)),"pin_salt":s.get("pin_salt",""),"pin_hash":s.get("pin_hash",""),"enc_enabled":bool(s.get("enc_enabled",False)),"enc_salt":s.get("enc_salt",""),"enc_version":_int(s.get("enc_version",0)),"auto_lock_minutes":_int(s.get("auto_lock_minutes",0)),"failed_attempts":max(0,_int(s.get("failed_attempts",0))),"lockout_until":_float(s.get("lockout_until",0)),"audit_expiry":_clean_audit_expiry(s.get("audit_expiry"))}
 def _audit_path():
     return os.path.join(_common_db.data_dir(),"security_audit.jsonl")
-def _redact_detail(detail):
+def _redact_detail(detail,secrets=None):
     # Every entry is redacted on the way in (commands, agent summaries, tool arguments): security_audit.jsonl is never a store of
     # passwords, tokens or hashes, whichever caller wrote it.
     text=str(detail or "")
     if not text:return ""
     try:
         from Cores.Services import terminal_service as _term
-        text=_term.scrub_known_secrets(_term.redact_secrets(text)[0])
+        text=_term.scrub_known_secrets(_term.redact_secrets(text)[0],secrets)
     except Exception:pass
     return text
 # Security lifecycle events always go to the plaintext security_audit.jsonl: several happen before any key exists (wrong PIN,
@@ -68,7 +68,7 @@ def _redact_detail(detail):
 # names targets and commands, so with encryption at rest on it is written to the AuditEvents table of the encrypted DB instead.
 AUDIT_PLAINTEXT_EVENTS=frozenset(("unlock","lock","pin_change","pin_reset","pin_kdf_upgraded","encryption_toggle","app_lock_toggle","keyfile_invalid",
     "storage_migrated","storage_migration_failed","storage_migration_rolled_back","storage_migration_finished","storage_migration_recover",
-    "audit_log_pruned","audit_expiry","mcp_paused","ext_agents_suspended","api_key_migrate","mcp_token_copied","ext_agent_key","cve_key","plain_export","backup_restored"))
+    "audit_log_pruned","audit_expiry","mcp_paused","ext_agents_suspended","api_key_migrate","mcp_token_copied","ext_agent_key","cve_key","plain_export","backup_restored","audit_scrubbed"))
 def _audit_to_db(entry):
     """True when the entry was stored in the encrypted DB (encryption at rest on and unlocked)."""
     if entry["event"] in AUDIT_PLAINTEXT_EVENTS or not _common_db.encryption_configured():return False
@@ -170,6 +170,59 @@ def merge_audit_rows(con,rows):
         have.add(k);n+=1
         con.execute("INSERT INTO AuditEvents(ts,event,detail,success) VALUES(?,?,?,?)",(k[0],k[1],k[2],1 if k[3] else 0))
     return n
+AUDIT_SCRUB_VERSION=1
+def audit_scrub_done():
+    try:security=_settings_lock.known_settings(_settings_path()).get("security",{})
+    except _settings_lock.SettingsUnreadable:return True
+    return _int(security.get("audit_scrubbed",0) if isinstance(security,dict) else 0)>=AUDIT_SCRUB_VERSION
+def _scrub_audit_file(secrets):
+    path=_audit_path()
+    if not os.path.isfile(path):return 0
+    with open(path,"r",encoding="utf-8",newline="") as audit_file:lines=audit_file.readlines()
+    rewritten=[];changed=0
+    for line in lines:
+        try:entry=json.loads(line)
+        except Exception:entry=None
+        if not isinstance(entry,dict) or not isinstance(entry.get("detail"),str):
+            rewritten.append(line);continue
+        detail=_redact_detail(entry["detail"],secrets)
+        if detail==entry["detail"]:
+            rewritten.append(line);continue
+        entry["detail"]=detail;changed+=1
+        rewritten.append(json.dumps(entry,ensure_ascii=False)+"\n")
+    if not changed:return 0
+    temporary_path=path+".scrub.tmp"
+    try:
+        with open(temporary_path,"w",encoding="utf-8",newline="") as audit_file:audit_file.writelines(rewritten)
+        if os.name!="nt":os.chmod(temporary_path,0o600)
+        os.replace(temporary_path,path)
+    except Exception:
+        try:os.remove(temporary_path)
+        except OSError:pass
+        raise
+    return changed
+def _scrub_audit_table(secrets):
+    if not _common_db.encryption_configured():return 0
+    changed=0
+    with _common_db.connection(timeout=5) as connection:
+        _common_db._create_storage_tables(connection.cursor())
+        for row_id,detail in connection.execute("SELECT id,detail FROM AuditEvents WHERE detail IS NOT NULL AND detail<>''").fetchall():
+            scrubbed=_redact_detail(detail,secrets)
+            if scrubbed==detail:continue
+            connection.execute("UPDATE AuditEvents SET detail=? WHERE id=?",(scrubbed,row_id))
+            changed+=1
+    return changed
+def scrub_old_audit_entries():
+    if audit_scrub_done() or _common_db.db_locked():return None
+    if _common_db.encryption_configured() and (_common_db.session_key() is None or _common_db.is_locked()):return None
+    from Cores.Services import terminal_service as _term
+    secrets=_term.known_secret_values()
+    with _AUDIT_LOCK:
+        file_count=_scrub_audit_file(secrets)
+        table_count=_scrub_audit_table(secrets)
+        if not save_security_settings({"audit_scrubbed":AUDIT_SCRUB_VERSION}):return None
+        log_audit_event("audit_scrubbed",f"{file_count} file entries, {table_count} table entries",True)
+    return {"file":file_count,"table":table_count}
 def parse_audit_expiry_amount(v):
     """A whole number 1-999. Rejects bools, fractions and anything that is not plain digits."""
     msg=f"Enter a whole number from 1 to {AUDIT_EXPIRY_MAX}."
