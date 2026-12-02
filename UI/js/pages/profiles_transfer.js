@@ -151,8 +151,8 @@ return bridgeCall("profiles.import_apply",[plan.plan_id,decisions]).then((result
 card.setBusy(false)
 profilesImportState.step=3
 card.body.innerHTML=`${profilesImportStepsHtml(3)}<div class="pf-io-done"><i class="icon icon-check"></i><b>${profilesTransferEscape(profilesImportResultText(result))}</b><small>Imported values carry the Import source.</small></div>`
-card.setAction("back",{disabled:true})
-card.setAction("cancel",{disabled:true})
+card.setAction("back",{disabled:true,hidden:true})
+card.setAction("cancel",{disabled:true,hidden:true})
 card.setAction("next",{label:"Done",disabled:false})
 showToast("Profiles imported: "+profilesImportResultText(result))
 return tgtKeysChanged("import")

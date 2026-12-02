@@ -361,10 +361,12 @@ nameInput.addEventListener("keydown",(event)=>{if(event.key==="Enter"){event.pre
 return card
 })
 }
+const PROFILES_TIGHT_WIDTH=1480
 function profilesWatchWidth(page){
 if(!page||typeof ResizeObserver==="undefined")return
 new ResizeObserver((entries)=>{
 const width=entries[0].contentRect.width
+page.classList.toggle("pf-tight",width<PROFILES_TIGHT_WIDTH)
 page.classList.toggle("pf-hide-holds",width<900)
 page.classList.toggle("pf-hide-updated",width<760)
 }).observe(page)

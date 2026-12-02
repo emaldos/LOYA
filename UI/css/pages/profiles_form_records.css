@@ -1,4 +1,4 @@
-.pf-rec-search{flex:0 1 220px}
+.pf-rec-search{flex:0 1 220px;width:220px}
 .pf-rec-sort{width:auto}
 .pf-rec{display:flex;flex-direction:column;border:1px solid var(--glass-border);border-radius:12px;overflow:hidden}
 .pf-rec-row{border-bottom:1px solid var(--glass-border);transition:background-color 300ms ease}
