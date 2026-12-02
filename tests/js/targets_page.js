@@ -1,54 +1,58 @@
-// Targets page: the pure helpers behind the Add/Edit Target form and the table (secret keys, hints, warnings, filter, dirty state).
 const fs=require("fs")
 const path=require("path")
-const src=fs.readFileSync(path.join(__dirname,"..","..","UI","js","pages","targets.js"),"utf8")
-function slice(from,to){const a=src.indexOf(from),b=src.indexOf(to,a);if(a<0||b<0)throw new Error("could not slice "+from);return src.slice(a,b)}
-const T=new Function(slice("// ---- Pure helpers","// ---- end pure helpers")+slice("function tgtFieldMatches","function tgtFilterFormFields")+
-";return{tgtIsSecretKey,tgtKeyKind,tgtValueHint,tgtValueWarning,tgtOrderFormKeys,tgtFormFieldVisible,tgtFormIsDirty,tgtTargetHint,tgtCountLabel}")()
+const vm=require("vm")
+const ROOT=path.resolve(__dirname,"..","..")
+const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
+const src=read("UI","js","pages","targets.js")
+const T=require(path.join(ROOT,"UI","js","pages","targets.js"))
 let passed=0,failed=0
 function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail?" - "+detail:""))}}
-// Secret detection matches the title-bar badge.
-const badge=require("../../UI/js/components/live-target-badge.js")
-for(const k of ["Password","api_key","NTLM_Hash","Session_Cookie","Token","Private_Key","OTP","client_secret","creds"])check("secret: "+k,T.tgtIsSecretKey(k)&&badge.liveBadgeIsSecret(k))
-for(const k of ["IPv4","Domain","URL","Port","Username","Wordlist","DC_IP"])check("not secret: "+k,!T.tgtIsSecretKey(k)&&!badge.liveBadgeIsSecret(k))
-// Kinds and hints.
-check("kind: IPv4/DC_IP/RHOST are ip",["IPv4","DC_IP","RHOST","ip"].every((k)=>T.tgtKeyKind(k)==="ip"))
-check("kind: Port/LPORT are port",T.tgtKeyKind("Port")==="port"&&T.tgtKeyKind("LPORT")==="port")
-check("kind: URL and Domain",T.tgtKeyKind("URL")==="url"&&T.tgtKeyKind("Domain")==="domain")
-check("kind: IPv6 is not ipv4",T.tgtKeyKind("IPv6")==="ipv6")
-check("hint: unknown key names the key",T.tgtValueHint("Foo")==="Value for {Foo}")
-check("hint: ip key shows an example",/10\.10\.10\.5/.test(T.tgtValueHint("IPv4")))
-// Warnings never fire on empty values and accept lists/CIDR.
-check("warn: empty value is fine",T.tgtValueWarning("IPv4","")==="")
-check("warn: valid ip, cidr and list",T.tgtValueWarning("IPv4","10.0.0.5")===""&&T.tgtValueWarning("IPv4","10.0.0.0/24")===""&&T.tgtValueWarning("RHOST","10.0.0.1, 10.0.0.2")==="")
-check("warn: bad ip",T.tgtValueWarning("IPv4","10.0.300.1")!==""&&T.tgtValueWarning("DC_IP","10.0.0")!=="")
-check("warn: ports",T.tgtValueWarning("Port","443")===""&&T.tgtValueWarning("Port","80,8000-8100")===""&&T.tgtValueWarning("Port","70000")!==""&&T.tgtValueWarning("Port","http")!=="")
-check("warn: url scheme",T.tgtValueWarning("URL","https://a.b")===""&&T.tgtValueWarning("URL","a.b/x")!=="")
-check("warn: other keys never warn",T.tgtValueWarning("Username","anything at all")==="")
-// Filled values first, priority order kept inside each group.
-check("order: filled first",T.tgtOrderFormKeys(["IPv4","Hash","URL","Port"],{URL:"x",Port:"  ",Hash:"h"}).join()==="Hash,URL,IPv4,Port")
-check("order: no values keeps priority order",T.tgtOrderFormKeys(["a","b"],null).join()==="a,b")
-// Field filter: key tokens plus the "only filled" toggle.
-check("filter: token match",T.tgtFormFieldVisible("DC_IP","","dc",false)&&!T.tgtFormFieldVisible("URL","","dc",false))
-check("filter: only filled hides empties",!T.tgtFormFieldVisible("URL"," ","",true)&&T.tgtFormFieldVisible("URL","x","",true))
-check("filter: both rules apply",!T.tgtFormFieldVisible("URL","x","ip",true))
-// Dirty state ignores whitespace and empty values, catches real edits.
-const base={name:"web01",engagement:"in_progress",values:{IPv4:"10.0.0.5"}}
-check("dirty: same data",!T.tgtFormIsDirty(base,{name:" web01 ",engagement:"in_progress",values:{IPv4:"10.0.0.5 ",URL:""}}))
-check("dirty: value changed",T.tgtFormIsDirty(base,{name:"web01",engagement:"in_progress",values:{IPv4:"10.0.0.6"}}))
-check("dirty: value added",T.tgtFormIsDirty(base,{name:"web01",engagement:"in_progress",values:{IPv4:"10.0.0.5",Port:"80"}}))
-check("dirty: name and engagement",T.tgtFormIsDirty(base,{...base,name:"web02"})&&T.tgtFormIsDirty(base,{...base,engagement:"reported"}))
-check("dirty: key order does not matter",!T.tgtFormIsDirty({name:"a",values:{x:"1",y:"2"}},{name:"a",values:{y:"2",x:"1"}}))
-// Table hint: host-like value by priority, never a secret.
-const hint=T.tgtTargetHint({values:{Password:"p",Domain:"corp.local",IPv4:"10.0.0.5"}},["Password","IPv4","Domain"])
-check("hint: first host-like key by priority",hint.key==="IPv4"&&hint.text==="10.0.0.5"&&hint.count==="3 values")
-check("hint: secrets are never shown",T.tgtTargetHint({values:{Password:"p"}},["Password"]).key===""&&T.tgtTargetHint({values:{Password:"p"}},["Password"]).text==="1 value")
-check("hint: empty target",T.tgtTargetHint({values:{}},[]).text==="0 values")
-check("hint: falls back to the first plain value",T.tgtTargetHint({values:{Username:"bob"}},["Username"]).key==="Username")
-// Counts.
-check("count: all shown",T.tgtCountLabel(4,4,"target")==="4 targets"&&T.tgtCountLabel(1,1,"element")==="1 element")
-check("count: filtered",T.tgtCountLabel(1,4,"target")==="1 of 4")
-check("form: the dialog itself is focusable so Ctrl+S works after clicking a label or blank area",/pop\.className="tgt-popover tgt-form glass-panel"\npop\.tabIndex=-1/.test(src)&&src.includes('pop.addEventListener("keydown",(e)=>tgtFormKeydown(pop,e))'))
-check("elements: delete of a linked element counts places, not only commands (note blocks count too)",src.includes('is used in ${k.links} place${k.links===1?"":"s"} (commands and note blocks)')&&!src.includes('is used in ${k.links} command')&&src.includes('`Used in ${links} place${links===1?"":"s"}`'))
+check("tabs: profiles, elements, data",T.tgtNormalizeTab("profiles").tab==="profiles"&&T.tgtNormalizeTab("elements").tab==="elements"&&T.tgtNormalizeTab("data").tab==="data")
+check("tabs: targets is an alias of profiles",JSON.stringify(T.tgtNormalizeTab("targets"))==='{"tab":"profiles","area":""}')
+check("tabs: loot opens Data on the Loot area",JSON.stringify(T.tgtNormalizeTab("loot"))==='{"tab":"data","area":"loot"}')
+check("tabs: unknown names fall back to profiles",T.tgtNormalizeTab("bogus").tab==="profiles"&&T.tgtNormalizeTab(undefined).tab==="profiles")
+check("engagement options keep the four states",T.TGT_ENGAGEMENT_STATUSES.map((s)=>s.value).join()==="not_started,in_progress,compromised,reported"&&/<option value="reported" selected>Reported<\/option>/.test(T.tgtEngagementOptionsHtml("reported")))
+check("count label",T.tgtCountLabel(4,4,"profile")==="4 profiles"&&T.tgtCountLabel(1,1,"item")==="1 item"&&T.tgtCountLabel(1,4,"profile")==="1 of 4")
+const forwarded=[]
+const context=vm.createContext({console,CustomEvent:class{constructor(name,init){this.type=name;this.detail=init&&init.detail}},document:{querySelectorAll:()=>[],dispatchEvent:(event)=>forwarded.push(["event",event.type,event.detail.kind]),addEventListener(){},getElementById:()=>null},
+showToast:(message,type)=>forwarded.push(["toast",type]),
+profilesOpenForm:(targetId,options)=>{forwarded.push(["form",targetId,JSON.stringify(options)]);return true},
+profilesRefresh:()=>{forwarded.push(["refresh"]);return Promise.resolve()},
+profilesShowTarget:(targetId)=>{forwarded.push(["show",targetId]);return targetId==="t1"},
+elementsTabRefresh:()=>{forwarded.push(["keys"]);return Promise.resolve()},
+elementsTabShowKey:(name)=>{forwarded.push(["key",name]);return name==="IPv4"},
+tgtDataShow:(area)=>forwarded.push(["data",area])})
+vm.runInContext(src+"\nglobalThis.state=tgtState",context)
+const take=()=>forwarded.splice(0,forwarded.length).map((entry)=>entry.join(" ")).join(", ")
+context.tgtSwitchTab("loot")
+check("loot alias shows the Loot area",context.state.tab==="data"&&take()==="data loot")
+context.tgtSwitchTab("data")
+check("data tab keeps the last area",take()==="data loot")
+context.tgtOpenTargetForm({id:"t1",values:{}})
+check("tgtOpenTargetForm(target) opens the profile form on its id",take()==='form t1 {}'&&context.state.tab==="profiles")
+context.tgtOpenTargetForm(null,{focusElements:["IPv4"]})
+check("tgtOpenTargetForm(null) opens a new profile, options pass through",take()==='form  {"focusElements":["IPv4"]}')
+check("tgtShowTarget forwards",context.tgtShowTarget("t1")===true&&take()==="show t1")
+context.state.profiles=[{id:"t1",name:"Web01"}]
+check("tgtShowTargetNamed matches the name without case",context.tgtShowTargetNamed(" web01 ")===true&&context.tgtShowTargetNamed("nope")===false&&take()==="show t1")
+check("tgtState.targets is the profile list",context.state.targets===context.state.profiles)
+check("tgtShowKey forwards to the Elements tab",context.tgtShowKey("IPv4")===true&&context.tgtShowKey("X")===false&&take()==="key IPv4, key X")
+async function main(){
+await context.tgtRefreshAll()
+check("tgtRefreshAll refreshes profiles and elements",take()==="refresh, keys")
+await context.tgtKeysChanged("rename")
+check("tgtKeysChanged tells other pages, then refreshes",take()==="event loya:target-keys-changed rename, refresh, keys")
+await context.tgtRevealTarget("t1")
+check("tgtRevealTarget switches, refreshes and shows",take()==="refresh, show t1"&&context.state.tab==="profiles")
+const callers=["components/notifications.js","components/live-target-badge.js","components/action-chains.js","components/command-form.js","components/palette.js","pages/dashboard.js"].map((name)=>read("UI","js",...name.split("/"))).join("\n")
+const used=[...new Set([...callers.matchAll(/\b(tgt[A-Z]\w*)\(/g)].map((match)=>match[1]))]
+const provided=["targets.js","targets_loot.js","targets_import.js","targets_data.js"].map((name)=>read("UI","js","pages",name)).join("\n")
+const missing=used.filter((name)=>!new RegExp("function "+name+"\\(").test(provided))
+check("every tgt function other pages call still exists",!missing.length,missing.join())
+check("old Targets globals stay",["tgtSwitchTab","tgtRefreshAll","tgtRefreshTargets","tgtShowTarget","tgtShowTargetNamed","tgtRevealTarget","tgtOpenTargetForm","tgtShowKey","tgtRefreshKeys","tgtKeysChanged"].every((name)=>src.includes("function "+name+"(")))
+check("workspaces use the new bridge aliases",["targets.list_workspaces","targets.switch_workspace","targets.create_workspace","targets.delete_workspace"].every((name)=>src.includes('"'+name+'"'))&&!/targets\.(list|switch|create|delete)_profile"/.test(src))
+check("no old target form left",!/tgtFormSave|tgtFormFieldHtml|targets\.upsert_target|tgtPopover"\)\.|tgtFieldFind/.test(src))
 console.log(passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
+}
+main().catch((err)=>{console.log("FAIL: "+(err&&err.stack||err));process.exit(1)})

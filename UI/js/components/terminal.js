@@ -2394,6 +2394,7 @@ function termSuggestAccept(entry){
 if(entry&&entry.chainCaller&&typeof loyaRunChainByCaller==="function"){termClearStagedInput();loyaRunChainByCaller(entry.chainCaller,{source:"terminal"});return}
 termSuggestHide()
 termSuggest.pendingValue=null
+if(typeof LoyaValuePicker!=="undefined"){LoyaValuePicker.resolveForRun([entry.command],{title:entry.title||"",mode:"command",allowEach:false,runLabel:"Use these values"}).then((resolution)=>{if(!resolution)return;const filled=LoyaElements.resolve(entry.command,resolution.map,resolution.names);termApplyStagedCommand(filled.text,filled.open,filled.ignored)}).catch((err)=>showToast(err&&err.message?err.message:"Could not fill the command","error"));return}
 termSuggestLiveMap().then((map)=>{const filled=LoyaElements.resolve(entry.command,map);termApplyStagedCommand(filled.text,filled.open,filled.ignored)})
 }
 function termJumpPlaceholder(dir){
@@ -2852,6 +2853,25 @@ return res
 showToast(err&&err.message?err.message:"Could not start the chain","error")
 return null
 })
+}
+function termRunEach(items,title,meta){
+meta=meta||{}
+if(!items||!items.length){showToast("Nothing to run","error");return Promise.resolve(null)}
+const risky=items.filter((item)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:item.unresolved||[]})).length).length
+const start=()=>{
+const shellSelect=document.getElementById("terminalShellSelect")
+const shellId=shellSelect?shellSelect.value:""
+return bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command})),"continue","command",title||""]).then((res)=>{
+showStatusIsland("Running "+items.length+" times, once per value, in the background")
+if(!termState.jobsOpen)termToggleJobsDrawer()
+termState.jobsFilter="all"
+termRefreshJobs()
+termStartJobsWatch()
+return res
+})
+}
+if(!termShouldConfirmRun(meta.confirmMode||"risky",risky?[risky]:[]))return start()
+return appConfirm("Run this command "+items.length+" times?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:risky>0,bodyHtml:'<div class="term-run-destination">One run per value, one at a time in the background, not in a terminal session.</div>'+(risky?'<ul class="term-risk-list"><li>'+risky+" of "+items.length+" runs were flagged risky.</li></ul>":"")+'<pre class="term-run-preview">'+termEscapeHtml(items.map((item)=>item.shown||item.command).join("\n"))+"</pre>"}).then((ok)=>ok?start():null)
 }
 function termRunPlaybook(playbookId,name){
 return Promise.all([bridgeCall("playbooks.commands",[playbookId]),termElementNames()]).then(([items,names])=>{

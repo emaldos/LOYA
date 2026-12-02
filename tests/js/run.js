@@ -711,18 +711,14 @@ const cardModule=new Function(slice(cardSource,"function cardStatInfo","function
 const tj=cardModule.cardStatInfo("terminal_jobs",{terminal_jobs:{running:2,failed:1,total:7}})
 check("card: terminal jobs shows running and failed",tj.value==="2"&&tj.sub.includes("1 failed of 7"))
 check("card: terminal jobs empty",cardModule.cardStatInfo("terminal_jobs",{}).value==="0"&&cardModule.cardStatInfo("terminal_jobs",{}).sub.includes("no jobs"))
-const targetsSource=fs.readFileSync(path.join(ROOT,"UI","js","pages","targets.js"),"utf8")
 const miniSource=fs.readFileSync(path.join(ROOT,"UI","js","windows","mini.js"),"utf8")
-const tgtState0={targetSearch:"",targets:[{name:"zeta",values:{IP:"10.0.0.9"}},{name:"Alpha",values:{}},{name:"beta",values:{URL:"http://intra.local"}}]}
-const tgtModule=new Function("tgtState",slice(targetsSource,"function tgtFilterTargets","const TGT_ENGAGEMENT_STATUSES")+slice(targetsSource,"function tgtFieldMatches","function tgtFilterFormFields")+";return{tgtFilterTargets,tgtStripBraces,tgtFieldMatches}")(tgtState0)
-check("targets: list is sorted by name",tgtModule.tgtFilterTargets().map((t)=>t.name).join()==="Alpha,beta,zeta")
-tgtState0.targetSearch="10.0.0"
-check("targets: search matches values",tgtModule.tgtFilterTargets().map((t)=>t.name).join()==="zeta")
-tgtState0.targetSearch="ALPHA"
-check("targets: search matches names case-insensitively",tgtModule.tgtFilterTargets().map((t)=>t.name).join()==="Alpha")
-check("targets: filtering never reorders the state",tgtState0.targets[0].name==="zeta")
-check("targets: braces stripped",tgtModule.tgtStripBraces(" {ip} ")==="ip"&&tgtModule.tgtStripBraces("ip")==="ip"&&tgtModule.tgtStripBraces("{}")==="")
-check("targets: field finder matches any token",tgtModule.tgtFieldMatches("RHOST","port, host")&&!tgtModule.tgtFieldMatches("URL","port")&&tgtModule.tgtFieldMatches("URL",""))
+const profilesList=require(path.join(ROOT,"UI","js","pages","profiles_list.js")),targetsShell=require(path.join(ROOT,"UI","js","pages","targets.js"))
+const profileRows=[{name:"zeta",headline:{ipv4:"10.0.0.9"}},{name:"Alpha",headline:{}},{name:"beta",headline:{url:"http://intra.local"}}]
+check("profiles: list is sorted by name",profilesList.profilesFilter(profileRows,"",{},null).map((t)=>t.name).join()==="Alpha,beta,zeta")
+check("profiles: search matches headline values",profilesList.profilesFilter(profileRows,"10.0.0",{},null).map((t)=>t.name).join()==="zeta")
+check("profiles: search matches names case-insensitively",profilesList.profilesFilter(profileRows,"ALPHA",{},null).map((t)=>t.name).join()==="Alpha")
+check("profiles: filtering never reorders the state",profileRows[0].name==="zeta")
+check("targets: old tab names still open the right tab",targetsShell.tgtNormalizeTab("targets").tab==="profiles"&&targetsShell.tgtNormalizeTab("loot").tab==="data")
 const miniModule=new Function(slice(miniSource,"function miniCmdMeta","function miniOpenRelatedNote")+";return{miniCmdMeta}")()
 check("mini: tooltip shows category/sub and tags",miniModule.miniCmdMeta({category:"Recon",sub:"",tags:"web"})==="Recon/General | tags: web")
 check("mini: no tooltip when there is no meta",miniModule.miniCmdMeta({category:"",sub:"",tags:""})==="")
@@ -777,7 +773,7 @@ const phModule=new Function(slice(commandsSource,"function cmdsApplyLiveMap","fu
 check("placeholders: ${VAR}, JSON and {{x}} are skipped",loyaElements.keys("echo ${HOME} {} '{\"a\":1}' {{x}} {IPv4}").join()==="IPv4")
 check("cmds run: live target fills known keys, keeps unknown and ${VAR}",phModule.cmdsApplyLiveMap("ping {IPv4} {Missing} ${IPv4}",{ipv4:"10.0.0.5"})==="ping 10.0.0.5 {Missing} ${IPv4}")
 check("cmds run: no live target leaves the text untouched",phModule.cmdsApplyLiveMap("ping {IPv4}",{})==="ping {IPv4}")
-check("cmds run: Run in Terminal resolves the live target before dispatch",/cmdsResolveLive\(raw\)/.test(slice(commandsSource,"function cmdsRunInTerminal","function cmdsHandleRowClick")))
+check("cmds run: Run in Terminal resolves the live target before dispatch",/cmdsResolveLive\(raw[,)]/.test(slice(commandsSource,"function cmdsRunInTerminal","function cmdsHandleRowClick")))
 const themeSource=fs.readFileSync(path.join(ROOT,"UI","js","components","theme.js"),"utf8")
 const styleDoc={documentElement:{dataset:{}}}
 const styleModule=new Function("document",slice(themeSource,"function applyStyleState","function themeApplyAll")+";return{applyStyleState}")(styleDoc)

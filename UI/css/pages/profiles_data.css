@@ -1,0 +1,12 @@
+.pf-data.tgt-panel.active { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.pf-data-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.pf-data-area { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.pf-data-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.pf-data-card { flex: 1 1 auto; }
+.pf-data-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.pf-data-pill { display: inline-flex; align-items: center; gap: 7px; height: 30px; box-sizing: border-box; padding: 0 12px; border-radius: 999px; border: 1px solid var(--glass-border); background: transparent; color: var(--text-dim); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pf-data-pill .icon { width: 13px; height: 13px; }
+.pf-data-pill:hover { color: var(--text); border-color: var(--accent-a); }
+.pf-data-pill.is-active { color: var(--text); border-color: var(--accent-a); background: var(--accent-a-soft); }
+.pf-data-pill:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 1px; }
+.pf-data-count { min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--glass-bg); border: 1px solid var(--glass-border); color: var(--text); font-size: 10.5px; font-variant-numeric: tabular-nums; }

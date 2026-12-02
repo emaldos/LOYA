@@ -56,6 +56,7 @@ function tagCounter(text,options){
 const tags=typeof NotesEd!=="undefined"?NotesEd.cmdTagList(text):String(text||"").split(/[,;]/).map((tag)=>tag.trim()).filter(Boolean)
 return options.tagMax?{label:tags.length+" / "+options.tagMax,full:tags.length>=options.tagMax}:{label:tags.length===1?"1 tag":tags.length+" tags",full:false}
 }
+function testRunReady(){return typeof LoyaValuePicker!=="undefined"&&!!LoyaValuePicker&&typeof termDispatchRun==="function"}
 function chipModel(list,live){
 const find=T.lookup(live&&live.map)
 const counts=new Map()
@@ -68,8 +69,9 @@ chip.spans.push(span)
 if(!ignored){
 const value=live&&live.name?find(span.key):undefined
 const set=value!==undefined&&value!==null&&String(value)!==""
-chip.state=!live||!live.name?"none":set?"set":"missing"
-chip.value=set?(T.isSecret(span.key)?T.MASK:String(value)):""
+const several=!set&&live&&live.name?Number((live.choices||{})[span.key.toLowerCase()])||0:0
+chip.state=!live||!live.name?"none":set?"set":several>1?"choose":"missing"
+chip.value=set?(T.isSecret(span.key)?T.MASK:String(value)):several>1?several+" values":""
 }
 counts.set(id,chip)
 })
@@ -203,7 +205,7 @@ return `<div class="cmdform-head"><i class="icon icon-command-line cmdform-head-
 <div class="cmdform-warning hidden" id="cmdFormWarning" role="status"></div>
 ${input("cmd_note_title","Title"+need("cmd_note_title"),' list="cmdFormTitles" placeholder="What this command does"')}
 <div class="cmdform-field cmdform-command" data-field="command">
-<div class="cmdform-label"><label for="cmdFormCommand">Command${need("command")}</label><span class="cmdform-size" id="cmdFormSize"></span><button type="button" class="cmdform-link" id="cmdFormElementsBtn" aria-expanded="false" aria-controls="cmdFormElements"><span class="cmdform-braces" aria-hidden="true">{ }</span> Insert element</button></div>
+<div class="cmdform-label"><label for="cmdFormCommand">Command${need("command")}</label><span class="cmdform-size" id="cmdFormSize"></span>${testRunReady()?'<button type="button" class="cmdform-link" id="cmdFormTestRun"><i class="icon icon-play"></i> Test run</button>':""}<button type="button" class="cmdform-link" id="cmdFormElementsBtn" aria-expanded="false" aria-controls="cmdFormElements"><span class="cmdform-braces" aria-hidden="true">{ }</span> Insert element</button></div>
 <div class="cmdform-elements hidden" id="cmdFormElements"><input type="text" id="cmdsElementsSearch" placeholder="Search elements..." aria-label="Search elements" autocomplete="off"><div class="cmds-elements-list" id="cmdsElementsList"></div></div>
 <div class="cmdform-editor" id="cmdFormEditor"></div>
 <p class="cmdform-error" id="cmdFormErrorCommand" role="alert"></p>
@@ -318,9 +320,9 @@ item.chip=chip
 button.hidden=false
 button.className="cmdform-chip "+(chip.ignored?"is-ignored":"is-element is-"+chip.state)
 setText(button.children[0],"{"+chip.key+"}")
-setText(button.children[1],chip.ignored?"not an element":chip.state==="none"?"":chip.state==="set"?chip.value:"no value")
+setText(button.children[1],chip.ignored?"not an element":chip.state==="none"?"":chip.state==="set"||chip.state==="choose"?chip.value:"no value")
 setText(button.children[2],chip.count>1?"x"+chip.count:"")
-button.title=chip.ignored?"Not an element: sent as it is written. Click to go to it.":chip.state==="missing"?"The live target has no value for it. Click to go to it.":"Click to go to it."
+button.title=chip.ignored?"Not an element: sent as it is written. Click to go to it.":chip.state==="missing"?"The live target has no value for it. Click to go to it.":chip.state==="choose"?"The live profile has "+chip.value+" for it: a run asks which one to use. Click to go to it.":"Click to go to it."
 })
 chips.slice(model.length).forEach((item)=>{item.button.hidden=true})
 part("cmdFormNone").hidden=!!model.length
@@ -348,6 +350,19 @@ if(cell.title!==title)cell.title=title
 setText(cell,item.text)
 })
 for(let index=parts.length;index<full.children.length;index++){setText(full.children[index],"");if(full.children[index].className)full.children[index].className=""}
+}
+function testRun(){
+const text=editor.value()
+if(!text.trim()){showToast("Nothing to run","error");return null}
+const noise=options.noise?part("cmdFormNoise").value:values.noise_level
+const meta={noise_level:noise,confirmMode:typeof termState!=="undefined"?termState.commandRunConfirm:"risky",source:"command"}
+const title=fieldInput("cmd_note_title").value.trim()||"Test run"
+return LoyaValuePicker.resolveForRun([text],{title,mode:"command"}).then((resolution)=>{
+if(!resolution)return null
+if(resolution.each&&resolution.each.values.length>1&&typeof termRunEach==="function")return termRunEach(LoyaValuePicker.runItems(text,resolution,title),title,meta)
+const filled=LoyaElements.resolve(text,resolution.map,resolution.names)
+return termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes}))
+}).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 }
 function loadLive(){return bridgeCall("search.live_target").catch(()=>null).then((found)=>{if(closed)return;live=found&&found.name?found:null;drawFound()})}
 function rows(){
@@ -390,8 +405,10 @@ requestClose().then((ok)=>{
 if(!ok)return
 Promise.resolve(goToPage("targets")).then(()=>{
 if(typeof tgtSwitchTab==="function")tgtSwitchTab("elements")
-const show=()=>{if(typeof tgtShowKey!=="function"||!tgtShowKey(span.key))showToast("{"+span.key+"} is not in Set Elements yet","error")}
-if(typeof tgtRefreshKeys==="function")Promise.resolve(tgtRefreshKeys()).then(show,show);else setTimeout(show,0)
+const showKey=typeof elementsTabShowKey==="function"?elementsTabShowKey:typeof tgtShowKey==="function"?tgtShowKey:null
+const refreshKeys=typeof elementsTabRefresh==="function"?elementsTabRefresh:typeof tgtRefreshKeys==="function"?tgtRefreshKeys:null
+const show=()=>{if(!showKey||!showKey(span.key))showToast("{"+span.key+"} is not in Elements yet","error")}
+if(refreshKeys)Promise.resolve(refreshKeys()).then(show,show);else setTimeout(show,0)
 })
 })
 }
@@ -601,6 +618,7 @@ fullOpen=!fullOpen
 drawFound()
 if(fullOpen)part("cmdFormRuns").scrollIntoView({block:"nearest"})
 })
+if(testRunReady()&&part("cmdFormTestRun"))part("cmdFormTestRun").addEventListener("click",testRun)
 part("cmdFormSave").addEventListener("click",save)
 part("cmdFormCancel").addEventListener("click",()=>requestClose())
 part("cmdFormX").addEventListener("click",()=>requestClose())

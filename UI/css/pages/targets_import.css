@@ -44,3 +44,14 @@
 .tgt-imp-service b{font-family:var(--font-mono);font-weight:600;white-space:nowrap}
 .tgt-imp-service span{color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:760px){.tgt-imp-options{grid-template-columns:1fr}}
+.tgt-imp-dest-label{font-size:11px;color:var(--text-dim)}
+.tgt-imp-dest-row{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.tgt-imp-dest-row .tgt-check{font-size:12px;color:var(--text)}
+.tgt-imp-dest-row select{flex:1 1 180px;width:auto;min-width:160px}
+.tgt-imp-dest-row select:disabled{opacity:0.5}
+.tgt-imp-list{display:flex;flex-direction:column;gap:12px}
+.tgt-imp-list-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.tgt-imp-list select{width:100%;box-sizing:border-box;padding:7px 10px;border-radius:8px;background:var(--glass-bg);border:1px solid var(--glass-border);color:var(--text);font-size:12px}
+.tgt-imp-list-preview{display:flex;flex-direction:column;gap:8px}
+.tgt-imp-list-preview .tgt-imp-table-wrap{max-height:min(calc(32vh*var(--ui-vu)),320px)}
+@media (max-width:640px){.tgt-imp-list-grid{grid-template-columns:1fr}}

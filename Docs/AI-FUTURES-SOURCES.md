@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-108 registered sources: 18 eligible, 20 review, 70 excluded.
+110 registered sources: 18 eligible, 20 review, 72 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -70,6 +70,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:CveMeta` | excluded | CVE Intel sync state and cursors of this install. |  |  |  |
 | `db:TargetLoot` | excluded | Collected credentials and hashes. Never part of any dataset, preview or log. |  |  |  |
 | `db:TargetKeyStats` | excluded | When each element was last used on this machine. |  |  |  |
+| `db:TargetsV1Backup` | excluded | Copy of the targets and elements from before the 2.0.2 profile upgrade: real targets and their values. |  |  |  |
 | `db:AppDocs` | excluded | Raw encrypted store of JSON documents. Each document has its own doc: entry and is read through doc_store. |  |  |  |
 | `db:Secrets` | excluded | Stored API keys and agent credentials. |  |  |  |
 | `db:AuditEvents` | excluded | Security audit log. |  |  |  |
@@ -107,6 +108,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `doc:recent_searches.json` | excluded | Recent searches of this machine. |  |  |  |
 | `doc:palette_recent.json` | excluded | Command palette history. |  |  |  |
 | `doc:tag_colors.json` | excluded | Tag colours: interface state. |  |  |  |
+| `doc:profile_config.json` | excluded | Element and port settings: element choices can hold real paths, addresses and names. |  |  |  |
 | `doc:ai_command_review.json` | excluded | Which commands the operator has to review: row ids and keyed hashes. |  |  |  |
 | `doc:external_agents/usage.json` | excluded | External agent usage counters. |  |  |  |
 | `doc:external_agents/sessions.json` | excluded | External agent session map. |  |  |  |

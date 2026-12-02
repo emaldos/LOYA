@@ -217,6 +217,10 @@ eq("a shell type that is not in the list",[Form.typeChoice("powershell"),Form.ty
 const list=(text)=>{const part=T.split(text);return T.spans(part.text,part.marks)}
 eq("chips: one per name, values, secrets masked, no value, ignored apart",Form.chipModel(list("{IPv4} {IPv4} {Password} {Port} {!IPv4}"),{name:"DC",map:live}).map((chip)=>[chip.key,chip.ignored,chip.count,chip.state||"",chip.value||""]),[["IPv4",false,2,"set","10.0.0.5"],["Password",false,1,"set",T.MASK],["Port",false,1,"missing",""],["IPv4",true,1,"",""]])
 check("no live target: no values and no 'no value'",Form.chipModel(list("{IPv4}"),null)[0].state==="none")
+eq("chips: an open element with several values in the live profile says how many",Form.chipModel(list("{IPv4} {Port} {Domain}"),{name:"DC",map:{},choices:{ipv4:3,port:1}}).map((chip)=>[chip.key,chip.state,chip.value]),[["IPv4","choose","3 values"],["Port","missing",""],["Domain","missing",""]])
+check("chips: a set value never turns into a choice",Form.chipModel(list("{IPv4}"),{name:"DC",map:live,choices:{ipv4:3}})[0].state==="set")
+check("test run: only with the picker and the terminal, through the picker",/function testRunReady\(\)\{return typeof LoyaValuePicker!=="undefined"&&!!LoyaValuePicker&&typeof termDispatchRun==="function"\}/.test(formSource)&&formSource.includes("LoyaValuePicker.resolveForRun([text],{title,mode:\"command\"})"))
+check("find: the tab is called Elements",formSource.includes("is not in Elements yet")&&!formSource.includes("Set Elements")&&formSource.includes("elementsTabShowKey"))
 const labels=(model)=>model.filter((item)=>!item.sep).map((item)=>item.label)
 const menuOf=(text,range,opts)=>{
 const part=T.split(text)

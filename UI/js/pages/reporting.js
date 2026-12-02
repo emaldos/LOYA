@@ -463,7 +463,7 @@ const ids=(l)=>(l||[]).map((x)=>Number(x.id)).sort((x,y)=>x-y).join(",")
 return ids(a)===ids(b)
 }
 function rpgPathLabel(path){
-const names={title:"rename the report",status:"change the status",profile_id:"change the engagement profile","meta.schedule":"edit the timeline","meta.testers":"edit the testers","meta.scope_in":"edit the scope","meta.scope_out":"edit the scope","meta.distribution":"edit the distribution list","branding.logo_asset":"change the logo","branding.theme":"change the report theme","branding.font":"change the report font","branding.cover_style":"change the cover style"}
+const names={title:"rename the report",status:"change the status",profile_id:"change the engagement workspace","meta.schedule":"edit the timeline","meta.testers":"edit the testers","meta.scope_in":"edit the scope","meta.scope_out":"edit the scope","meta.distribution":"edit the distribution list","branding.logo_asset":"change the logo","branding.theme":"change the report theme","branding.font":"change the report font","branding.cover_style":"change the cover style"}
 if(names[path])return names[path]
 const p=String(path).split(".")
 return "edit "+(p[0]==="branding"?"branding: ":p[0]==="options"?"export option: ":"")+String(p[p.length-1]).replace(/_/g," ")
@@ -888,7 +888,7 @@ return `<div class="rpg-empty glass-panel">
 <div class="rpg-empty-text">A report is built from a template (web application, internal or external network, cloud, mobile, red team, retest), your findings with CVSS scores, and the evidence you captured in the terminal. Export it as PDF, Word, HTML or Markdown when it is ready.</div>
 <div class="rpg-empty-points">
 <div><i class="icon icon-file"></i><span>Start from a template with professional boilerplate, or from a blank report.</span></div>
-<div><i class="icon icon-target"></i><span>Link the report to a target profile so the scope fills itself in.</span></div>
+<div><i class="icon icon-target"></i><span>Link the report to a workspace so the scope fills itself in.</span></div>
 <div><i class="icon icon-command-line"></i><span>Attach recorded terminal output and screenshots as evidence, or let the app draft a report from your sessions.</span></div>
 </div>
 <div class="rpg-empty-actions"><button type="button" class="rpg-btn rpg-btn-primary" data-act="new"><i class="icon icon-add"></i><span>New report</span></button><button type="button" class="rpg-btn" data-act="autogen"><span>Auto-generate from sessions...</span></button><button type="button" class="rpg-btn" data-act="import"><span>Import...</span></button></div>
@@ -1141,7 +1141,7 @@ return {profiles:src.profiles||[],targets:src.targets||[],notes:src.notes||[]}
 }
 function rpgProfileOptions(profiles,current){
 const known=(profiles||[]).some((p)=>String(p.id)===String(current||""))
-return `<option value="">None</option>`+(profiles||[]).map((p)=>`<option value="${rpgEsc(p.id)}"${String(p.id)===String(current||"")?" selected":""}>${rpgEsc(p.name)}${p.active?" (active)":""}</option>`).join("")+(current&&!known?`<option value="${rpgEsc(current)}" selected>Unknown profile</option>`:"")
+return `<option value="">None</option>`+(profiles||[]).map((p)=>`<option value="${rpgEsc(p.id)}"${String(p.id)===String(current||"")?" selected":""}>${rpgEsc(p.name)}${p.active?" (active)":""}</option>`).join("")+(current&&!known?`<option value="${rpgEsc(current)}" selected>Unknown workspace</option>`:"")
 }
 function rpgTplCardHtml(t,selected){
 return `<button type="button" class="rpg-tpl${selected?" active":""}" data-id="${rpgEsc(t.id)}"><span class="rpg-tpl-name" dir="auto" title="${rpgEsc(rpgClampText(t.name,600))}">${rpgEsc(t.name)}</span><span class="rpg-tpl-desc" dir="auto">${rpgEsc(t.description||"")}</span><span class="rpg-tpl-meta">${Number(t.sections)||0} section${Number(t.sections)===1?"":"s"}${t.builtin?"":'<span class="rpg-tag">yours</span>'}</span></button>`
@@ -1169,8 +1169,8 @@ const m=rpgModal("New report",`<div class="rpg-form-label">Template</div><div cl
 <div class="rpg-grid rpg-grid-modal">
 <label class="rpg-field rpg-span2"><span class="rpg-field-label">Report title</span><input type="text" class="rpg-input" id="rpgNewTitle" maxlength="200" placeholder="e.g. ACME Web Application Penetration Test" value="${rpgEsc(opts.title||"")}"></label>
 <label class="rpg-field"><span class="rpg-field-label">Client</span><input type="text" class="rpg-input" id="rpgNewClient" maxlength="200" placeholder="Client organisation" value="${rpgEsc(opts.client||"")}"></label>
-<div class="rpg-field"><span class="rpg-field-label">Engagement (target profile)</span><select class="rpg-select" id="rpgNewProfile"><option value="">None</option></select></div>
-</div><div class="rpg-hint">Linking a target profile fills the scope with that profile's targets. You can change everything later.</div>`,{cls:"rpg-modal-new",modal:{onBeforeClose:()=>{finish(null);return true}}})
+<div class="rpg-field"><span class="rpg-field-label">Engagement workspace</span><select class="rpg-select" id="rpgNewProfile"><option value="">None</option></select></div>
+</div><div class="rpg-hint">Linking a workspace fills the scope with its profiles. You can change everything later.</div>`,{cls:"rpg-modal-new",modal:{onBeforeClose:()=>{finish(null);return true}}})
 let tplId="",templates=[]
 const grid=m.body.querySelector("#rpgTplGrid")
 const paint=()=>{grid.innerHTML=templates.length?templates.map((t)=>rpgTplCardHtml(t,t.id===tplId)).join(""):'<div class="rpg-none">No templates found. The report starts empty.</div>'}
@@ -1615,7 +1615,7 @@ main.innerHTML=`<div class="rpg-pane">
 <div class="rpg-group"><div class="rpg-group-title">Engagement</div><div class="rpg-grid">
 ${rpgField("Client",rpgText("meta.client",m.client,"Client organisation"))}
 ${rpgField("Client contact",rpgText("meta.client_contact",m.client_contact,"Name, role, email"))}
-${rpgField("Engagement (target profile)",`<select class="rpg-select" id="rpgProfileSel">${rpgProfileOptions([],r.profile_id)}</select>`)}
+${rpgField("Engagement workspace",`<select class="rpg-select" id="rpgProfileSel">${rpgProfileOptions([],r.profile_id)}</select>`)}
 ${rpgField("Engagement name",rpgText("meta.engagement",m.engagement,"e.g. Q4 external assessment"))}
 ${rpgField("Project code",rpgText("meta.project_code",m.project_code,"e.g. PT-2026-014"))}
 ${rpgField("Report type",rpgCombo("meta.report_type",RPG_REPORT_TYPES,m.report_type))}
@@ -1634,7 +1634,7 @@ ${rpgField("Reviewers",rpgText("meta.reviewers",m.reviewers,"Who reviewed it"))}
 <div class="rpg-group"><div class="rpg-group-title">Scope</div>
 <div class="rpg-field rpg-linked-targets hidden" id="rpgTargetsField"><span class="rpg-field-label">Linked targets (optional)</span><div id="rpgTargetsHost"></div></div>
 <div class="rpg-grid">
-${rpgField("In scope",rpgListEditor("meta.scope_in",m.scope_in,"Host, range, URL or application",'<button type="button" class="rpg-btn rpg-btn-sm" data-act="fill-targets" title="Add the targets of the linked profile (or the active profile)"><i class="icon icon-target"></i><span>Fill from targets</span></button>'))}
+${rpgField("In scope",rpgListEditor("meta.scope_in",m.scope_in,"Host, range, URL or application",'<button type="button" class="rpg-btn rpg-btn-sm" data-act="fill-targets" title="Add the profiles of the linked workspace (or the active workspace)"><i class="icon icon-target"></i><span>Fill from profiles</span></button>'))}
 ${rpgField("Out of scope",rpgListEditor("meta.scope_out",m.scope_out,"Excluded host, range or technique"))}
 </div>
 ${rpgField("Rules of engagement",`<textarea class="rpg-input rpg-textarea" data-bind="meta.rules_of_engagement" rows="4" maxlength="8000" placeholder="Testing windows, permitted techniques, restrictions, emergency contacts...">${rpgEsc(m.rules_of_engagement)}</textarea>`)}
@@ -1713,7 +1713,7 @@ const rep=rpgS.report
 rpgLoadSources(rep.profile_id||undefined).then((src)=>{
 if(rpgS.report!==rep)return
 const lines=rpgCleanList((src.targets||[]).map(rpgTargetScopeLine))
-if(!lines.length){rpgToast(rep.profile_id?"The linked profile has no targets.":"There are no targets in the active profile.",true);return}
+if(!lines.length){rpgToast(rep.profile_id?"The linked workspace has no profiles.":"There are no profiles in the active workspace.",true);return}
 const have=new Set(rpgCleanList(rep.meta.scope_in||[]))
 const add=lines.filter((l)=>!have.has(l))
 if(!add.length){rpgToast("Every target is already in scope");return}

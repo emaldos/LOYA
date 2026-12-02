@@ -24,13 +24,18 @@ const name={textContent:""}
 global.document={getElementById:(id)=>id==="titlebarLive"?btn:id==="titlebarLiveName"?name:null,removeEventListener(){}}
 B.liveBadge.target={name:"web01"};B.liveBadge.profile="ACME"
 B.liveBadgeRender()
-check("closed badge has its tooltip",btn.title==="Live target: web01 (ACME) - click for details")
+check("closed badge has its tooltip",btn.title==="Live: web01 (workspace ACME) - click for details")
 attrs["aria-expanded"]="true";btn.removeAttribute("title")
 B.liveBadge.target={name:"web02"}
 B.liveBadgeRender()
 check("refresh while the card is open does not bring the tooltip back",btn.title===""&&name.textContent==="web02")
 B.liveBadgeClose()
-check("closing the card restores the current tooltip",btn.title==="Live target: web02 (ACME) - click for details"&&attrs["aria-expanded"]==="false")
+check("closing the card restores the current tooltip",btn.title==="Live: web02 (workspace ACME) - click for details"&&attrs["aria-expanded"]==="false")
+check("kind labels",B.liveBadgeKindLabel("web_application")==="Web application"&&B.liveBadgeKindLabel("HOST")==="Host"&&B.liveBadgeKindLabel("")==="")
+check("ambiguous elements keep their written name and count",JSON.stringify(B.liveBadgeAmbiguous({ipv4:3,domain:1,ports:2},["IPv4","Ports"],[]))==='[{"name":"IPv4","count":3},{"name":"Ports","count":2}]')
+check("ambiguous name falls back to the value key, then the lower name",JSON.stringify(B.liveBadgeAmbiguous({url:2,tenant:4},[],[["URL","https://a"]]))==='[{"name":"URL","count":2},{"name":"tenant","count":4}]')
+check("no choices means nothing to choose",B.liveBadgeAmbiguous(null,[],[]).length===0&&B.liveBadgeAmbiguous({ipv4:1},["IPv4"],[]).length===0)
+check("a row with several values shows the count",B.liveBadgeRowHtml("IPv4","10.0.0.5",0,3).includes('<span class="pf-val-live-count">3 values</span>')&&!B.liveBadgeRowHtml("IPv4","10.0.0.5",0,1).includes("pf-val-live-count"))
 const src=require("fs").readFileSync(require("path").join(__dirname,"..","..","UI","js","components","live-target-badge.js"),"utf8")
 check("opening the card drops the title",/setAttribute\("aria-expanded","true"\)\nbtn\.removeAttribute\("title"\)/.test(src))
 delete global.document

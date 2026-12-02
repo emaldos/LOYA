@@ -82,7 +82,7 @@ mask-composite:exclude;
 :where([data-style="glass"]) .bottom-nav:not(.expanded)::before{background:linear-gradient(180deg,var(--gl-rim-a),transparent 70%)}
 
 /* ---- Buttons and chips: a small lit lip on top and a shaded one underneath. ---- */
-:where([data-style="glass"]) :is(.set-btn,.set-tab,.set-ie-action,.set-accent-cell,.dash-quick-btn,.dash-edit-btn,.cmds-new-btn,.cmds-run-btn,.cmds-page-btn,.tgt-new-btn,.tgt-tab,.tgt-profile-btn,.tgt-merge-btn,.tgt-links-btn,.snip-sort-btn,.snip-run-btn,.notes-new-btn,.notes-tpl-btn,.notes-editor-save,.notes-editor-cancel,.notes-editor-draft,.ai-default-btn,.lock-submit,.titlebar-search,.titlebar-version-badge,.ai-toggle-btn,.ui-select-trigger:where(:not(.ai-provider-select))){
+:where([data-style="glass"]) :is(.set-btn,.set-tab,.set-ie-action,.set-accent-cell,.dash-quick-btn,.dash-edit-btn,.cmds-new-btn,.cmds-run-btn,.cmds-page-btn,.tgt-new-btn,.tgt-tab,.tgt-profile-btn,.tgt-merge-btn,.snip-sort-btn,.snip-run-btn,.notes-new-btn,.notes-tpl-btn,.notes-editor-save,.notes-editor-cancel,.notes-editor-draft,.ai-default-btn,.lock-submit,.titlebar-search,.titlebar-version-badge,.ai-toggle-btn,.ui-select-trigger:where(:not(.ai-provider-select))){
 box-shadow:inset 0 1px 0 0 var(--gl-btn-spec),inset 0 -1px 0 0 var(--gl-btn-under);
 }
 /* Selected nav button and selected tabs: the same lip on top of the accent fill. */
@@ -91,6 +91,6 @@ box-shadow:inset 0 1px 0 0 var(--gl-btn-spec),inset 0 -1px 0 0 var(--gl-btn-unde
 :where([data-style="glass"]) .ai-toggle-btn{box-shadow:inset 0 1px 0 0 var(--gl-btn-spec),inset 0 -2px 4px -1px var(--gl-btn-under),inset 0 8px 12px -8px var(--gl-sheen)}
 
 /* ---- Text fields: recessed glass (shaded top inside, lit bottom lip). Focus rings from the page CSS still win. ---- */
-:where([data-style="glass"]) :is(.set-input,.notes-editor-input,.tgt-key-input,.tgt-key-name-input,.tgt-priority-input,.ai-chat-input,.lock-input,.mini-input){
+:where([data-style="glass"]) :is(.set-input,.notes-editor-input,.ai-chat-input,.lock-input,.mini-input){
 box-shadow:inset 0 1px 2px 0 var(--gl-field-inset),inset 0 -1px 0 0 var(--gl-field-lip);
 }
