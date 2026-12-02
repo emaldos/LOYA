@@ -86,6 +86,12 @@ def target_row(target,config=None):
         summary=_profile_model.summary(dict(target,profile=dict(target["profile"])),config)
         row.update(kind=summary["kind"],revision=summary["revision"],counts=summary["counts"])
     return row
+def secret_target_values(target,config=None):
+    values=dict(target.get("values") or {}) if isinstance(target,dict) else {}
+    if not isinstance(target,dict) or not isinstance(target.get("profile"),dict):return values
+    from Cores.Services.profiles import model as _profile_model
+    values.update(_profile_model.secret_projection(copy.deepcopy(target),config if config is not None else _element_config()))
+    return values
 def mask_targets(targets):
     try:config=_element_config()
     except Exception:config={"elements":{}}
@@ -383,7 +389,7 @@ def register(server,check):
     def targets_secret_values(target_id: str) -> dict:
         check("targets_secret_values",{"target_id":target_id})
         for t in targets_api.targets():
-            if str(t.get("id"))==str(target_id):return {"id":t.get("id"),"name":t.get("name"),"values":t.get("values") or {},"element_values":secret_direct_values(t)}
+            if str(t.get("id"))==str(target_id):return {"id":t.get("id"),"name":t.get("name"),"values":secret_target_values(t),"element_values":secret_direct_values(t)}
         raise ValueError("No such target.")
     @server.tool(description="Import scan output into Targets: nmap (normal, XML -oX, grepable -oG), masscan (list -oL, JSON -oJ, XML -oX), nuclei (JSONL) or ffuf (JSON). format is auto or one of nmap, nmap_xml, nmap_grep, masscan_list, masscan_json, masscan_xml, nuclei, ffuf. destination per_host (default): each host becomes a target, or updates the target that already has its IP or hostname (mode merge) or is left alone (mode skip); values go into the existing elements by meaning, new ones are {IPv4}, {IPv6}, {Host}, {Ports}, {Domain}, {URL}; elements limits which are filled; live is the IP or hostname to make the live target. destination profile with target_id: everything lands in that one profile, hosts as host records matched by address, ports on their host, nuclei findings and ffuf URLs as records. scope is an optional list of IPs or CIDR ranges; hosts outside it are skipped. preview_only=true returns the plan without changing anything.")
     def targets_import_scan(text: str,format: str="auto",mode: str="merge",scope: str="",elements: list|None=None,preview_only: bool=False,live: str="",destination: str="per_host",target_id: str="") -> dict:
