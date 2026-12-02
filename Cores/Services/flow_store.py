@@ -128,7 +128,7 @@ def _capped_run_json(status):
         slim["truncated"]=True
         text=json.dumps(slim,ensure_ascii=False,separators=(",",":"),default=str)
         if len(text)<=RUN_DATA_MAX:return text
-    return json.dumps({k:slim.get(k) for k in ("run_id","playbook_id","name","mode","state","reason","source","target","started_at","ended_at")}|{"nodes":{},"events":[],"edges_taken":[],"truncated":True},default=str)
+    return json.dumps({k:slim.get(k) for k in ("run_id","playbook_id","name","mode","state","reason","source","target","target_id","project_uid","kind","started_at","ended_at")}|{"nodes":{},"events":[],"edges_taken":[],"truncated":True},default=str)
 def save_run(status):
     """Insert or replace one run's snapshot. Raises (DatabaseLocked included) when the DB cannot be written; the engine retries."""
     if not isinstance(status,dict) or not status.get("run_id"):raise ValueError("A run status with a run_id is required.")
