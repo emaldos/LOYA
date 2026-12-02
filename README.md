@@ -38,6 +38,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 13 recon tools, and profile export and import; one live profile drives the whole app |
 | [Commands and Terminal](#commands-and-terminal) | Command library filled in for the live target, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
 | [Tools](#tools) | Your Kali tools in one place: 40 built in, detection of what is installed, your own tools, hot keys and `@alias` in the terminal |
+| [Projects](#projects) | One page per client engagement: its target profiles, reports, notes, chains, terminal sessions and evidence linked in one place, with runs, findings, tasks and a timeline, and terminal tabs bound to a project |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
 | [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
 | [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
@@ -80,8 +81,9 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - **Run against targets** asks per profile, and every run (Commands, Dashboard, Mini Window, terminal chain jobs) records the profile and the values it used.
 - **Imports**: nmap XML keeps OS, MAC, every host name, versions, CPE, certificates and the SMB domain; httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh and holehe import into one profile; any CSV maps to records of any section; ports missing from a rescan are marked stale. See [Docs/IMPORT-FORMATS.md](Docs/IMPORT-FORMATS.md).
 - **Tools**: a new page for your Kali tools with detection, hot keys and `@alias` in the terminal. See [Tools](#tools).
+- **Projects**: a new page for each client engagement. A project links target profiles, reports, notes, chains, saved terminal sessions and evidence, shows runs, findings, tasks and a timeline, and a terminal tab bound to it fills commands from the project's target. See [Projects](#projects).
 - **Profile export and import**, list and CSV import, and scan import into one profile. A CSV export leaves secrets out unless you ask, Replace keeps the secrets the file left out, and the Recycle Bin restores a profile under a new name when the old one is taken.
-- **AI and MCP**: 15 profile tools, `values=` for AI runs, and every secret the workspace holds is scrubbed from MCP output.
+- **AI and MCP**: 15 profile tools, 18 project tools under the new AI Roles entity **Projects** (delete is Deny by default), `values=` for AI runs, and every secret the workspace holds is scrubbed from MCP output.
 - **Hermes Agent**: Nous Research's Hermes Agent gets its own card under Connections, next to Claude Code and Codex: install, model setup (`hermes setup`), Connect, Test and Disconnect, and an entry in the AI panel that opens it in a terminal. Hermes models also work in the in-app chat through Ollama or LM Studio.
 - **Search and Dashboard** read every profile value (never secrets), and the report asset picker offers the values of a profile.
 - **Workspaces**: the old target profiles are now called Workspaces. Old targets are upgraded on the first load after a backup; see [Upgrading to 3.0.0](#install-and-run).
@@ -357,6 +359,16 @@ The **Tools** page (bottom nav, after Targets) keeps your Kali tools in one plac
 
 </details>
 
+### Projects
+
+The **Projects** page (bottom nav, right after the Terminal button) gathers one client engagement: its target profiles, reports, notes, chains, saved terminal sessions and evidence. Nothing moves: every item stays in its own tab, and archiving or deleting a project never touches a linked item.
+- A project has a name, client, code (a PO or SOW reference), status (Planned, Active, On hold, Done), colour, start and end date, a **scope reminder**, description, contacts, tasks and a timeline. It lives in the workspace that was active when you made it; projects of other workspaces are listed in a folded group.
+- **Overview** shows the targets with their engagement status, the default report with its findings by severity, recent runs, open tasks, notes (linked directly or through a target), open bound terminal tabs, and Loot and evidence counts. **Items** lists every link (a deleted or archived item stays greyed with Not found or Archived), **Timeline** merges milestones, status changes, runs and evidence, and **Details** edits the fields.
+- **Terminal binding**: bind a tab from its menu (**Bind to project...**) or open one from the project page. In a bound tab `{Element}` values fill from the project's target instead of the live one, the scope reminder shows before a run, runs and recordings carry the project, and **Save for report** goes to the project's report. Unbound tabs work as before.
+- **Reports**: the New report dialog picks a project and its targets, **Fill from profile** copies client, dates and scope from the profile, `{{project.name}}` and `{{profile.company.legal_name}}` style placeholders fill at export, and a project report lists the project's runs and evidence.
+- **Export and import** a project as a `.loyaproject` file, links only or with its reports, profiles (no secrets) and notes. Projects are stored in the encrypted database, in the Archive and the Recycle Bin like other items.
+- AI and MCP can read and edit projects (Settings > AI > Roles > Projects); deleting is off by default. Binding terminal tabs and project export and import stay with you.
+
 ### Chains: automation studio and Run History
 
 - **Action Chains**: an ordered list of saved commands run as one chain against the live target, each step its own process with a real exit code; **Stop** or **Continue** on failure.
@@ -370,7 +382,7 @@ The **Tools** page (bottom nav, after Targets) keeps your Kali tools in one plac
 <details>
 <summary><b>Action Chains: full reference</b></summary>
 
-- **Action Chains** (formerly "Playbooks"; their own **Chains** tab in the bottom nav, first after the AI Assistant and Terminal buttons): an ordered list of saved commands run as one sequential chain. Placeholders are filled from the live target; each step runs as its own process with a real exit code and its own output; on failure you choose per run to **Stop** (later steps are marked skipped) or **Continue**. Progress and cancel live under one chain header in the terminal's Jobs drawer. Steps run in the background, so use them for commands that don't need typed input.
+- **Action Chains** (formerly "Playbooks"; their own **Chains** tab in the bottom nav, first after the AI Assistant, Terminal and Projects buttons): an ordered list of saved commands run as one sequential chain. Placeholders are filled from the live target; each step runs as its own process with a real exit code and its own output; on failure you choose per run to **Stop** (later steps are marked skipped) or **Continue**. Progress and cancel live under one chain header in the terminal's Jobs drawer. Steps run in the background, so use them for commands that don't need typed input.
   - **Callers**: every chain has a caller such as `/web-quick` (suggested from the name, editable in the chain view; lowercase letters, digits, `-` and `_`, up to 32 characters, unique, and never one of the AI panel's built-in commands). Type `/` at the start of the terminal line or in the AI input to see the chains; pick one, or type the exact `/caller` and press Enter, to run it. Anything else that starts with `/` (for example `/usr/bin/id`) still goes to the shell.
   - **Pre-run checks**: the value picker card opens when an element has several values for the chosen profile, when one is missing, or when you use **Run with values...** (or Shift+click on **Run All**). With no live profile the card opens with an empty profile choice and Run stays off until you pick one. Missing elements are listed in the card with the steps that use them: type a value, use **Fill on profile**, or run anyway (the chain stops before the first step that needs a missing value; that step and the rest are marked skipped with the reason). One multi element can be set to **Each**, which runs every step once per value.
   - **Live progress**: while a chain runs, a progress card shows every step as pending, running, done (exit code and duration), failed or skipped (with the reason), plus an overall bar, elapsed time and Cancel; click a step to see its output. The card appears where you started the chain (terminal panel, the chain's view on Chains, or a floating card for the AI panel); a finished card's **Open chain** link jumps to that chain on the Chains page and reads the same job records as the Jobs drawer.
@@ -514,7 +526,7 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 ### AI: Claude Code, Codex, Hermes Agent and MCP
 
 - **Bring your own CLI**: Settings > AI > Agents > **Connections** detects your installed official **Claude Code** (`claude`), **Codex** (`codex`) or **Hermes Agent** (`hermes`, Nous Research) CLI. You sign in inside the official CLI yourself, or for Hermes Agent pick its model with `hermes setup` (LOYA never touches the CLI's credentials or keys); **Connect to LOYA** registers LOYA's MCP server with the CLI's own command (`claude mcp add --scope user ... loya-note` / `codex mcp add loya-note ...` / `hermes mcp add loya-note --command ... --args ...`) through a small stdio bridge (`Cores/Bridge/mcp_cli_bridge.py`), and installs the bundled LOYA skills.
-- **Local MCP server**: 167 tools plus resources and prompts covering Notes, Reports, Commands, Targets and their profiles, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
+- **Local MCP server**: 185 tools plus resources and prompts covering Notes, Reports, Commands, Targets and their profiles, Projects, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
 - **AI Roles** (Settings > AI > Roles): gates every tool for every client, connected CLIs included. Allow / Ask / Deny per entity and action, with Read-only, Assistant, Full and Custom presets. Deletes, shell access and secret reads are denied by default; **Ask** shows an approval prompt in the app; every call is audit-logged.
 - **Notes, links and categories**: an AI writes `[[Note name]]` and LOYA makes it a button that opens the note, index notes list a category, a tag, a target or chosen notes, and everything made in one request goes under one category with sub categories.
 - **Elements**: the AI can see which `{ }` in a command is an element and why, and can mark one. Your marks stay where they stand between unchanged text, and every other mark that goes or comes is reported. After it changed a mark, the next run it asks for with that command, or with a copy of it, waits for you until you approved one or saved the command yourself.
@@ -536,7 +548,7 @@ Settings > AI > Roles (the **AI** tab has two sub-tabs, **Roles** and **Agents**
   - **Targets > Secrets** (`targets_secret_values`). Everywhere else, target values that look like passwords, hashes, tokens or keys are shown as hidden.
   - **Audit Log > Read** (`audit_log_read`, redacted).
 - **App > Read** covers `app_context`, `app_search` and `dashboard_stats`. **Quick Run > Edit** (pinning favourites) is Ask by default.
-- What an AI can reach is listed feature by feature, with each tool's permission key and default, in [Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md). There are 167 tools, plus resources (`loya://app/context`, `loya://targets/live`, `loya://reports/{id}/outline`) and two prompts.
+- What an AI can reach is listed feature by feature, with each tool's permission key and default, in [Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md). There are 185 tools, plus resources (`loya://app/context`, `loya://targets/live`, `loya://reports/{id}/outline`) and two prompts.
 - Every MCP tool:
   - goes through the same services as the UI, so validation, note history, the Recycle Bin and the audit log all apply;
   - pages its lists and caps long text;
@@ -671,7 +683,7 @@ Backups:
 <summary><b>Dashboard, Settings and Recycle Bin</b></summary>
 
 **Dashboard**
-- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then Tools and the round AI Assistant and Terminal buttons, then Chains / Reporting / CVE Intel / Settings
+- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then Tools, the round AI Assistant and Terminal buttons and Projects, then Chains / Reporting / CVE Intel / Settings
 - The Live Target card shows the kind of the live profile, its counts, and how many values each element has
 - A customizable grid of cards ("widgets"): statistics (note count, command count, target count, Recycle Bin count, backup age, storage size, recent activity) and "wheels" (radial gauges such as notes-per-group or backup freshness)
 - Card sizes range from a quarter-width sliver up to a full-width row
@@ -754,6 +766,7 @@ LOYA/
 │   ├── Services/            Feature logic: notes, targets, terminal, chains, reports, CVE, AI, agents...
 │   │   ├── profiles/        Target profiles: field catalog, built-in elements, known ports, values, resolve, upgrade, ingest, export and import
 │   │   │   └── importers/   nmap XML, the web and OSINT tool importers and CSV records
+│   │   ├── projects/        Projects: model, store, overview, terminal binding state, export and import
 │   │   └── tools/           Tools page: built-in tool catalog, library store, detection and launch
 │   ├── Update/              Updater, backup / restore, recovery, health check, CurrentVersion.info
 │   ├── Theme/               Theme definitions
@@ -787,7 +800,7 @@ node tests/js/run_all.js
 <details>
 <summary><b>What the suites cover, and testing the Linux code path</b></summary>
 
-The Python suite covers, among others, terminal secret redaction, the terminal job registry lifecycle, background batch execution and concurrency limits, sequential action chains and their stop/continue policies, chain diagrams and script isolation, panel layout persistence, session teardown and process reaping, shell profile validation, saved and recently closed session storage, WSL and shell command mapping, `common_db` schema migrations, encryption at rest and backups, the updater pipeline, AI Roles and the MCP tools, reporting, CVE Intel, the elevated-session handshake, target profiles (catalog, values, the upgrade from 2.0.1, value resolution, ingest, the tool importers with fixtures under `tests/fixtures/importers/`, export and import, element settings), the Tools library, detection and launch argv, MCP secret masking, and theme ANSI palette generation.
+The Python suite covers, among others, terminal secret redaction, the terminal job registry lifecycle, background batch execution and concurrency limits, sequential action chains and their stop/continue policies, chain diagrams and script isolation, panel layout persistence, session teardown and process reaping, shell profile validation, saved and recently closed session storage, WSL and shell command mapping, `common_db` schema migrations, encryption at rest and backups, the updater pipeline, AI Roles and the MCP tools, reporting, CVE Intel, the elevated-session handshake, target profiles (catalog, values, the upgrade from 2.0.1, value resolution, ingest, the tool importers with fixtures under `tests/fixtures/importers/`, export and import, element settings), the Tools library, detection and launch argv, projects (store, overview, export and import, terminal binding, report fill and the MCP tools), MCP secret masking, and theme ANSI palette generation.
 
 The Node suite covers the browser-side logic that cannot be reached from Python: incremental versus full terminal rendering across randomised chunk boundaries, shell job-marker parsing and stripping for cmd, PowerShell and POSIX, indicator detection, destructive-command risk rules, fan-out target resolution, tab reordering, scrollback search, terminal dock and resize geometry, split-pane rectangles, splitter clamping and pane-to-pane focus, the persisted workspace shape, the recently-closed list trimming, visible-first polling, job chain grouping and progress, the display of secrets, drafts, the element rule, the command form, the page bars, the order and folds of notes, the Mini Window terminal, the Profiles form and list, the Elements tab, the value picker, Run against targets per profile, the Tools page, its hot keys and `@alias` parsing, and the security audit checks.
 

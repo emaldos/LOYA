@@ -45,7 +45,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - Navigation is locked to the app's own files twice: `UI/js/components/nav-guard.js` blocks link clicks, form submits and drops in the page, and `_install_nav_guard` cancels any navigation outside `UI/` at the engine level.
 - Platform specific code is gated with `_IS_LINUX` and friends: rounded corners (DWM on Windows, a transparent window only when a Linux compositor runs), GTK main thread dispatch, the Linux work area, and file dialog behaviour.
 ## The bridge
-- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles` is `Cores/Bridge/profiles_api.py`, `tools` is `Cores/Bridge/tools_api.py`).
+- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`, `projects`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles` is `Cores/Bridge/profiles_api.py`, `tools` is `Cores/Bridge/tools_api.py`, `projects` is `Cores/Bridge/projects_api.py`).
 - Namespaces are camelCase, methods snake_case. JS calls `bridgeCall("terminal.get_settings")` or `bridgeCall("notes.save",[payload])`.
 - Bridge methods are thin. They validate input and call a service function.
 - Errors are raised as `ValueError("text for the user")`. The JS promise rejects and the caller shows `err.message` in a toast.
@@ -60,7 +60,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - `UI/js/pages/` holds page logic. Big pages split their helpers into `*_core.js` files that load first.
 - **One global scope.** Every script is a classic script tag, so load order in `main.html` matters (`bridge.js`, `nav-guard.js`, components, vendor, pages, `app.js` last) and globals carry an area prefix: `term*`, `ai*`, `notes*`, `rpg*` (reporting), `set*` (settings), `dash*`, `cve*`, `chh*`, `panelDock*`, `mini*`. Python reads `notesState` and `rpgS` by name, so do not rename them.
 - **Commands is one page.** `snippets` (the old Quick Run) is an alias in `PAGE_ALIASES` of `app.js` that opens Commands with the fill on; `UI/js/pages/snippets.js` only holds the helpers both share. Tables use `.data-card`, `.data-scroll` and `.data-bar` from `UI/css/pager.css`: only the middle scrolls.
-- Custom events tie pages together: `loya:page-shown`, `loya:live-target-changed`, `loya:target-keys-changed`, `loya:profiles-changed`, `loya:chains-changed`, `loya:chain-rendered`, `loya:ai-data-changed`.
+- Custom events tie pages together: `loya:page-shown`, `loya:live-target-changed`, `loya:target-keys-changed`, `loya:profiles-changed`, `loya:chains-changed`, `loya:chain-rendered`, `loya:ai-data-changed`, `loya:projects-changed`.
 - **Themes.** `Cores/Theme/tokens.py` and `palettes.py` generate `UI/css/theme.css`, `UI/js/theme-tokens.json` and `UI/js/appearance-boot.js` at every start. Themes are `data-theme` (dark, light, royal, system) and `data-style` (glass or classic) on the root element. Page CSS lives in `UI/css/pages/`.
 - **Zoom and motion.** `settings.json` `appearance.zoom` (80 to 150 in steps of 10) and `appearance.motion` (system, reduce, full) are written into `appearance-boot.js` as `data-zoom`, `data-motion-setting` and `data-motion` on the root, so the first paint already has them. `base.css` maps `data-zoom` to CSS `zoom` on `<html>` and turns every animation and transition off under `data-motion="reduce"`. `UI/js/components/ui-zoom.js` (loaded right after `nav-guard.js` in both windows) handles Ctrl+=, Ctrl+- and Ctrl+0 and keeps one coordinate unit under zoom: it wraps `getBoundingClientRect`, `getClientRects`, the mouse event `clientX`/`clientY`/`pageX`/`pageY`, `innerWidth`/`innerHeight` and the `elementFromPoint` family, so they all return CSS px of the zoomed page, the unit `style.left` and `style.width` take. It measures once per zoom level whether the engine already scales rects and viewport units, and sets `--ui-vu` for that.
 - The page never gets real file paths. Dropped or picked files are staged through `importExport.stage_upload` (100 MB cap).
@@ -77,6 +77,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 | Security | `security_service.py` |
 | Terminal | `terminal_service.py`, `conpty.py`, `wsl_kali_service.py` |
 | Tools | `tools/` (model, catalog, store, launch, detect, registry); see [Tools](#tools) below |
+| Projects | `projects/` (model, store, overview, binding, transfer), `report_profile_fill.py`; see [Projects](#projects) below |
 | Chains | `playbooks_service.py`, `flow_service.py`, `flow_engine.py`, `flow_nodes.py`, `flow_rules.py`, `flow_schema.py`, `flow_scripts.py`, `flow_store.py`, `flow_demos.py`, `chain_history.py` |
 | AI | `ai_service.py`, `ai_chat_service.py`, `ai_sessions_service.py`, `ai_index_service.py`, `ai_element_rules.py`, `ai_elements.py`, `ai_element_store.py`, `ai_element_review.py`, `ai_note_links.py`, `ai_placement.py`, `ai_workspace_rules.py`, `ai_data_framing.py`, `mcp_local_service.py` |
 | External agents | `ext_agents_service.py`, `ext_agent_claude_runner.py`, `ext_connections_service.py`, `ext_cli_launch.py` |
@@ -169,3 +170,27 @@ Cores/Services/tools/
 ```
 - `terminal.js` only calls guarded hooks (`toolsTerminalAtActive`, `toolsTerminalSuggestItems`, `toolsTerminalAccept`, `toolsTerminalEnter`), the same pattern as the `/caller` hooks of `action-chains.js`. Jobs started by a tool have the source `tool` (label Tools, wrench icon).
 - `shortcuts.js` adds a Tools section to the shortcut sheet through `toolsShortcutSheetItems`, and `palette.js` asks `toolsPaletteActions` for one Launch entry per tool.
+## Projects
+The Projects page (v3.0.0) holds one client engagement per project. A project is a hub of links, never a container: deleting or archiving it never deletes, moves or archives a linked item. Behaviour, storage and the binding rules are in [SUBSYSTEMS.md](SUBSYSTEMS.md#projects).
+```text
+UI/pages/projects.html + UI/js/pages/projects.js         page, list, head, tabs, LoyaProjects.open/refresh/current, loya:projects-changed
+   projects_model.js                                    pure: filter, workspace groups, severity totals, timeline days, validation
+   projects_overview.js, projects_items.js, projects_timeline.js, projects_details.js, projects_transfer.js
+UI/js/components/terminal-project.js                     tab binding: termActiveBinding, bind card, tab and pane chips, LoyaProjectTerminal
+UI/js/pages/reporting_project.js                         report Project block, Fill from profile, Import findings from profiles
+   |  bridgeCall("projects.<method>"), MiniApi.projects.binding_state
+Cores/Bridge/projects_api.py (ProjectsAPI, MiniProjectsAPI)
+Cores/Bridge/mcp_project_tools.py                        18 MCP tools under the AI Roles entity Projects
+   |
+Cores/Services/projects/
+   model.py        statuses, colours, link kinds, event kinds, limits, normalize_project, contacts, links
+   store.py        Projects, ProjectLinks, ProjectTasks, ProjectEvents: CRUD, links with state, tasks, events, Recycle Bin
+   overview.py     overview cards, timeline merge, runs tagged with the project
+   binding.py      binding_options and binding_state for terminal tabs
+   transfer.py     loya-project export and import with a preview token
+Cores/Services/report_profile_fill.py                    Fill from profile, profile findings into a report
+Cores/Services/terminal_service.py                       bind_session, unbind_session, session_binding, job_project
+```
+- Ids: bridge methods and the archive use the integer `Projects.id`; every other table and store refers to a project by its `uid` (`pj_` plus 16 hex), so export, import and Recycle Bin restore never remap.
+- A project lives in one workspace, fixed at creation. Target links are profile ids of that workspace.
+- The bottom nav centre reads Tools, AI, Terminal, Projects.
