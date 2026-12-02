@@ -1,6 +1,7 @@
 import copy,csv,hashlib,io,json,os,threading,time,uuid
 from datetime import datetime,timezone
 from Cores import recycle_bin as _recycle_bin
+from Cores.Services import loot_service as _loot_service
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import element_config as _element_config
 from Cores.Services.profiles import migrate as _migrate
@@ -85,18 +86,22 @@ def build_document(rows,config=None,include_secret_values=False,include_element_
     profiles=[export_profile(row,config,include_secret_values) for row in rows if isinstance(row,dict) and _migrate.is_current(row)]
     return {"format":FORMAT,"version":VERSION,"exported_at":_now(),"app_version":app_version(),"catalog_schema":int(_catalog.load_catalog().get("schema") or 1),"elements":elements_for(profiles,config,include_secret_values) if include_element_config else [],"port_statuses":_used_statuses(profiles,config),"profiles":profiles}
 def json_text(rows,config=None,include_secret_values=False,include_element_config=True):return json.dumps(build_document(rows,config,include_secret_values,include_element_config),ensure_ascii=False,indent=2)
-def csv_text(rows):
+def csv_text(rows,include_secret_values=False,config=None):
+    config=config if config is not None else _element_config.load()
     rows=[row for row in rows if isinstance(row,dict)]
-    columns=[]
+    columns=[];secret_columns=set()
     for row in rows:
         for key in (row.get("values") or {}):
-            if _norm(key) and _norm(key) not in columns:columns.append(_norm(key))
+            name=_norm(key)
+            if not name or name in columns or _lower(name) in secret_columns:continue
+            if not include_secret_values and _secret(config,name):secret_columns.add(_lower(name));continue
+            columns.append(name)
     buffer=io.StringIO()
     writer=csv.writer(buffer)
-    writer.writerow(["name","kind","engagement_status"]+columns)
+    writer.writerow([_loot_service.csv_cell(cell) for cell in ["name","kind","engagement_status"]+columns])
     for row in rows:
         values=row.get("values") or {}
-        writer.writerow([_norm(row.get("name")),_catalog.normalize_kind(row.get("kind")),_norm(row.get("engagement_status")) or "not_started"]+[_norm(values.get(column)) for column in columns])
+        writer.writerow([_loot_service.csv_cell(cell) for cell in [_norm(row.get("name")),_catalog.normalize_kind(row.get("kind")),_norm(row.get("engagement_status")) or "not_started"]+[_norm(values.get(column)) for column in columns]])
     return buffer.getvalue()
 def current_rows(rows,registry_names=None,config=None):
     config=config if config is not None else _element_config.load()
@@ -117,15 +122,19 @@ def export_rows(store,target_ids=None):
 def export_file(path,rows,options=None):
     options=options if isinstance(options,dict) else {}
     fmt="csv" if _lower(options.get("format"))=="csv" else "json"
-    if fmt=="csv":write_text(path,csv_text(rows),True)
+    if fmt=="csv":write_text(path,csv_text(rows,bool(options.get("include_secret_values"))),True)
     else:write_text(path,json_text(rows,None,bool(options.get("include_secret_values")),options.get("include_element_config",True) is not False))
     return {"path":path,"count":len(rows),"format":fmt}
+def _csv_plain(value):
+    text="" if value is None else str(value)
+    return text[1:] if text[:1]=="'" and _loot_service.csv_cell(text[1:])==text else text
 def _parse_csv_text(text):
     out=[]
     try:reader=list(csv.DictReader(io.StringIO(text)))
     except csv.Error as error:raise ValueError(f"The CSV file could not be read ({error}).") from None
-    for row in reader:
-        if not isinstance(row,dict):continue
+    for raw_row in reader:
+        if not isinstance(raw_row,dict):continue
+        row={_norm(_csv_plain(key)):_csv_plain(value) for key,value in raw_row.items() if key is not None and not isinstance(value,list)}
         values={}
         raw=_norm(row.get("values_json") or row.get("values") or "")
         if raw:
@@ -285,9 +294,9 @@ def _apply_statuses(statuses):
     if added:
         try:_element_config.set_port_statuses(current+added)
         except ValueError:pass
-def _unique_name(store,name,taken=None):
+def _unique_name(store,name,taken=None,suffix="imported"):
     names={_lower(row.get("name")) for row in store.targets}|set(taken or ())
-    base=f"{name} (imported)";candidate=base;number=2
+    base=f"{name} ({suffix})";candidate=base;number=2
     while _lower(candidate) in names:
         candidate=f"{base[:-1]} {number})";number+=1
     return candidate
@@ -299,6 +308,55 @@ def _new_row(store,item,name,force_new_id=False):
     target_id=item["id"]
     if force_new_id or not target_id or len(target_id)>64 or any(_norm(row.get("id"))==target_id for row in store.targets):target_id=_new_target_id(name)
     return {"id":target_id,"name":name,"status":"not_used","engagement_status":item["engagement_status"],"values":{},"created":item["created"] or now,"updated":now,"schema":_model.SCHEMA_VERSION,"kind":item["kind"],"revision":1,"profile":copy.deepcopy(item["profile"])}
+def _rollback(store,state,snapshots):
+    store.targets=[row for row in store.targets if not any(row is added for added in state["new_rows"])]
+    for row,before in reversed(state["touched"]):
+        row.clear();row.update(before)
+    store._snapshots=snapshots
+    for entry_id in state["recycled"]:_recycle_bin.delete_entry(entry_id)
+def _apply_item(store,plan,item,choice,config,result,state):
+    found,_how=_match(store,item)
+    decision="New" if found is None else choice
+    counts=profile_counts(item["profile"])
+    if decision=="Skip":
+        result["skipped"]+=1;return
+    if decision=="New" or decision=="Copy":
+        name=item["name"]
+        if decision=="Copy" or _lower(name) in state["taken_names"] or any(_lower(row.get("name"))==_lower(name) for row in store.targets):name=_unique_name(store,item["name"],state["taken_names"])
+        row=_new_row(store,item,name,decision=="Copy")
+        _log_import(row,plan["label"],counts)
+        if _model.check_size(row):
+            result["warnings"].append(f"{name} would pass 8 MB and was left out.");return
+        _model.project(row,config)
+        store.targets.append(row);state["new_rows"].append(row);state["taken_names"].add(_lower(name))
+        result["added" if decision=="New" else "copied"]+=1;result["profiles"].append(name)
+        return
+    if found.get("archived_at"):
+        result["warnings"].append(f"{found.get('name')} is archived and was skipped.");result["skipped"]+=1;return
+    work=copy.deepcopy(found);kept=[]
+    if decision=="Replace":
+        work["profile"]=copy.deepcopy(item["profile"])
+        kept=_merge.keep_secret_values(work["profile"],found.get("profile") or {},config)
+        work["kind"]=item["kind"];work["engagement_status"]=item["engagement_status"]
+        if not any(_lower(row.get("name"))==_lower(item["name"]) and row is not found for row in store.targets):work["name"]=item["name"]
+    else:_merge.merge_profile(work,item["profile"],config)
+    _log_import(work,plan["label"],counts)
+    if _model.check_size(work):
+        result["warnings"].append(f"{found.get('name')} would pass 8 MB and was left as it was.");return
+    if decision=="Replace":
+        recycle_name=_unique_name(store,_norm(found.get("name")),None,"before import")
+        ok,entry_id=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,recycle_name,{"target":dict(copy.deepcopy(found),name=recycle_name),"profile_id":store.profile_id,"notes":[]},source="Profiles import",entity_key=_norm(found.get("id")))
+        if not ok:raise ValueError(f"Recycle Bin failed: {entry_id}")
+        state["recycled"].append(entry_id)
+        if kept:
+            result["secrets_kept"].append(work["name"])
+            result["warnings"].append(f"{work['name']}: the file has no values for the secret element(s) {', '.join(kept)}, so the current values were kept.")
+    work["revision"]=int(found.get("revision") or 1)+1;work["updated"]=_now()
+    _model.project(work,config)
+    state["touched"].append((found,copy.deepcopy(found)))
+    found.clear();found.update(work)
+    store._remember(found)
+    result["replaced" if decision=="Replace" else "merged"]+=1;result["profiles"].append(found["name"])
 def apply(plan_id,decisions=None,store=None):
     from Cores.Services import targets_service as _targets_service
     plan=_recall(plan_id)
@@ -307,56 +365,18 @@ def apply(plan_id,decisions=None,store=None):
     for key,value in (decisions or {}).items():
         try:choices[int(key)]=_decision(value)
         except (TypeError,ValueError):continue
-    result={"added":0,"merged":0,"replaced":0,"copied":0,"skipped":0,"overwritten":0,"elements_added":[],"warnings":[],"profiles":[]}
+    result={"added":0,"merged":0,"replaced":0,"copied":0,"skipped":0,"overwritten":0,"elements_added":[],"secrets_kept":[],"warnings":[],"profiles":[]}
     _apply_elements(plan["elements"],store,result)
     _apply_statuses(plan["port_statuses"])
     store._reload_if_stale()
     config=_element_config.load()
-    recycled=[];new_rows=[];touched=[];taken_names=set()
-    for item in plan["items"]:
-        found,_how=_match(store,item)
-        decision="New" if found is None else choices.get(item["index"],"Merge")
-        counts=profile_counts(item["profile"])
-        if decision=="Skip":
-            result["skipped"]+=1;continue
-        if decision=="New" or decision=="Copy":
-            name=item["name"]
-            if decision=="Copy" or _lower(name) in taken_names or any(_lower(row.get("name"))==_lower(name) for row in store.targets):name=_unique_name(store,item["name"],taken_names)
-            row=_new_row(store,item,name,decision=="Copy")
-            _log_import(row,plan["label"],counts)
-            if _model.check_size(row):
-                result["warnings"].append(f"{name} would pass 8 MB and was left out.");continue
-            _model.project(row,config)
-            store.targets.append(row);new_rows.append(row);taken_names.add(_lower(name))
-            result["added" if decision=="New" else "copied"]+=1;result["profiles"].append(name)
-            continue
-        if found.get("archived_at"):
-            result["warnings"].append(f"{found.get('name')} is archived and was skipped.");result["skipped"]+=1;continue
-        work=copy.deepcopy(found)
-        if decision=="Replace":
-            ok,entry_id=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(found.get("name")),{"target":copy.deepcopy(found),"profile_id":store.profile_id,"notes":[]},source="Profiles import",entity_key=_norm(found.get("id")))
-            if not ok:raise ValueError(f"Recycle Bin failed: {entry_id}")
-            recycled.append(entry_id)
-            work["profile"]=copy.deepcopy(item["profile"])
-            work["kind"]=item["kind"];work["engagement_status"]=item["engagement_status"]
-            if not any(_lower(row.get("name"))==_lower(item["name"]) and row is not found for row in store.targets):work["name"]=item["name"]
-        else:_merge.merge_profile(work,item["profile"],config)
-        _log_import(work,plan["label"],counts)
-        if _model.check_size(work):
-            result["warnings"].append(f"{found.get('name')} would pass 8 MB and was left as it was.");continue
-        work["revision"]=int(found.get("revision") or 1)+1;work["updated"]=_now()
-        _model.project(work,config)
-        before=copy.deepcopy(found)
-        found.clear();found.update(work)
-        store._remember(found)
-        touched.append((found,before))
-        result["replaced" if decision=="Replace" else "merged"]+=1;result["profiles"].append(found["name"])
-    if new_rows or touched:
-        if not store.save_targets():
-            store.targets=[row for row in store.targets if not any(row is added for added in new_rows)]
-            for row,before in touched:
-                row.clear();row.update(before)
-            for entry_id in recycled:_recycle_bin.delete_entry(entry_id)
-            raise ValueError("The profiles could not be saved.")
+    state={"recycled":[],"new_rows":[],"touched":[],"taken_names":set()}
+    snapshots=dict(store._snapshots)
+    try:
+        for item in plan["items"]:_apply_item(store,plan,item,choices.get(item["index"],"Merge"),config,result,state)
+        if (state["new_rows"] or state["touched"]) and not store.save_targets():raise ValueError("The profiles could not be saved.")
+    except Exception:
+        _rollback(store,state,snapshots)
+        raise
     forget(plan_id)
     return result
