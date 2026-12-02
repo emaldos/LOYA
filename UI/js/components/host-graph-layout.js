@@ -1,0 +1,245 @@
+const HostGraphLayout=(()=>{
+const DEFAULTS={spacing:70,gravity:0.04,iterations:0,pinned:null}
+const SEVERITY_RANK={critical:0,high:1,medium:2,low:3,info:4}
+const KIND_ORDER=["cluster","host","service","credential","finding","segment","domain"]
+const DIRECTIONS={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1]}
+function hashText(text){
+let hash=2166136261
+const value=String(text)
+for(let index=0;index<value.length;index++){hash^=value.charCodeAt(index);hash=Math.imul(hash,16777619)}
+return hash>>>0
+}
+function iterationsFor(count){
+if(count<=1)return 0
+return Math.max(60,Math.min(300,Math.round(300*Math.sqrt(400/Math.max(400,count)))))
+}
+function create(nodes,edges,options){
+const settings=Object.assign({},DEFAULTS,options||{})
+const ids=Array.from(new Set((nodes||[]).map((node)=>String(node.id)))).sort()
+const count=ids.length
+const index=new Map(ids.map((id,position)=>[id,position]))
+const spacing=Number(settings.spacing)||70
+const x=new Float64Array(count),y=new Float64Array(count),moveX=new Float64Array(count),moveY=new Float64Array(count)
+const fixed=new Uint8Array(count)
+const spread=spacing*Math.sqrt(Math.max(1,count))*0.45
+ids.forEach((id,position)=>{
+const angle=hashText(id)/4294967296*Math.PI*2
+const distance=spread*Math.sqrt(hashText(id+"#")/4294967296)
+x[position]=Math.cos(angle)*distance
+y[position]=Math.sin(angle)*distance
+})
+const pinned=settings.pinned&&typeof settings.pinned==="object"?settings.pinned:{}
+Object.keys(pinned).forEach((id)=>{
+const position=index.get(id),point=pinned[id]
+if(position===undefined||!Array.isArray(point)||!isFinite(point[0])||!isFinite(point[1]))return
+x[position]=Number(point[0]);y[position]=Number(point[1]);fixed[position]=1
+})
+const pairs=new Set()
+;(edges||[]).forEach((edge)=>{
+const first=index.get(String(edge.source)),second=index.get(String(edge.target))
+if(first===undefined||second===undefined||first===second)return
+pairs.add(first<second?first*count+second:second*count+first)
+})
+const keys=Array.from(pairs).sort((left,right)=>left-right)
+const sources=Int32Array.from(keys.map((key)=>Math.floor(key/count))),targets=Int32Array.from(keys.map((key)=>key%count))
+const degree=new Float64Array(count)
+for(let link=0;link<sources.length;link++){degree[sources[link]]++;degree[targets[link]]++}
+const total=settings.iterations>0?Math.floor(settings.iterations):iterationsFor(count)
+const cell=spacing*2.5
+const gravity=Number(settings.gravity)||0
+const startHeat=spacing+spread*0.08,endHeat=spacing*0.02
+let done=0
+function iterate(){
+moveX.fill(0);moveY.fill(0)
+const grid=new Map()
+const cellX=new Int32Array(count),cellY=new Int32Array(count)
+for(let node=0;node<count;node++){
+cellX[node]=Math.floor(x[node]/cell);cellY[node]=Math.floor(y[node]/cell)
+const key=cellX[node]*1000003+cellY[node]
+const bucket=grid.get(key)
+if(bucket)bucket.push(node);else grid.set(key,[node])
+}
+const squared=spacing*spacing
+for(let node=0;node<count;node++){
+for(let offsetX=-1;offsetX<=1;offsetX++){
+for(let offsetY=-1;offsetY<=1;offsetY++){
+const bucket=grid.get((cellX[node]+offsetX)*1000003+cellY[node]+offsetY)
+if(!bucket)continue
+for(let item=0;item<bucket.length;item++){
+const other=bucket[item]
+if(other<=node)continue
+let deltaX=x[node]-x[other],deltaY=y[node]-y[other]
+let distance=Math.sqrt(deltaX*deltaX+deltaY*deltaY)
+if(distance<0.01){deltaX=((node*7+other*3)%11-5)*0.01||0.01;deltaY=((node*3+other*7)%13-6)*0.01||0.01;distance=Math.sqrt(deltaX*deltaX+deltaY*deltaY)}
+if(distance>=cell)continue
+const force=squared/distance
+moveX[node]+=deltaX/distance*force;moveY[node]+=deltaY/distance*force
+moveX[other]-=deltaX/distance*force;moveY[other]-=deltaY/distance*force
+}
+}
+}
+}
+for(let link=0;link<sources.length;link++){
+const first=sources[link],second=targets[link]
+const deltaX=x[first]-x[second],deltaY=y[first]-y[second]
+const distance=Math.sqrt(deltaX*deltaX+deltaY*deltaY)||0.01
+const force=distance*distance/spacing
+const shareFirst=1/Math.max(1,Math.sqrt(degree[first])),shareSecond=1/Math.max(1,Math.sqrt(degree[second]))
+moveX[first]-=deltaX/distance*force*shareFirst;moveY[first]-=deltaY/distance*force*shareFirst
+moveX[second]+=deltaX/distance*force*shareSecond;moveY[second]+=deltaY/distance*force*shareSecond
+}
+const heat=total>1?startHeat+(endHeat-startHeat)*(done/(total-1)):endHeat
+for(let node=0;node<count;node++){
+if(fixed[node])continue
+moveX[node]-=x[node]*gravity*spacing/Math.max(spacing,spread)*4
+moveY[node]-=y[node]*gravity*spacing/Math.max(spacing,spread)*4
+const length=Math.sqrt(moveX[node]*moveX[node]+moveY[node]*moveY[node])
+if(length<1e-9)continue
+const limited=Math.min(length,heat)
+x[node]+=moveX[node]/length*limited;y[node]+=moveY[node]/length*limited
+}
+done++
+}
+function step(budget){
+const wanted=Number.isFinite(budget)?Math.max(0,Math.floor(budget)):total
+const end=Math.min(total,done+wanted)
+while(done<end)iterate()
+return done>=total
+}
+function positions(){
+const out={}
+for(let node=0;node<count;node++)out[ids[node]]=[Math.round(x[node]*100)/100,Math.round(y[node]*100)/100]
+return out
+}
+function position(id){const node=index.get(String(id));return node===undefined?null:[x[node],y[node]]}
+function setPosition(id,pointX,pointY,pin){
+const node=index.get(String(id))
+if(node===undefined||!isFinite(pointX)||!isFinite(pointY))return false
+x[node]=pointX;y[node]=pointY
+if(pin!==undefined)fixed[node]=pin?1:0
+return true
+}
+function isPinned(id){const node=index.get(String(id));return node!==undefined&&fixed[node]===1}
+function pins(){const out={};for(let node=0;node<count;node++)if(fixed[node])out[ids[node]]=[Math.round(x[node]*10)/10,Math.round(y[node]*10)/10];return out}
+return {ids,total,step,positions,position,setPosition,isPinned,pins,get done(){return done},get finished(){return done>=total}}
+}
+function run(nodes,edges,options){const layout=create(nodes,edges,options);layout.step(Infinity);return layout.positions()}
+function bounds(positions,ids){
+let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity
+;(ids||Object.keys(positions||{})).forEach((id)=>{
+const point=positions[id]
+if(!point)return
+minX=Math.min(minX,point[0]);minY=Math.min(minY,point[1]);maxX=Math.max(maxX,point[0]);maxY=Math.max(maxY,point[1])
+})
+if(minX===Infinity)return {minX:0,minY:0,maxX:0,maxY:0,width:0,height:0}
+return {minX,minY,maxX,maxY,width:maxX-minX,height:maxY-minY}
+}
+function fit(box,width,height,padding){
+const pad=padding===undefined?40:padding
+const usableWidth=Math.max(1,width-pad*2),usableHeight=Math.max(1,height-pad*2)
+const scale=Math.max(0.05,Math.min(2.5,Math.min(usableWidth/Math.max(1,box.width),usableHeight/Math.max(1,box.height))))
+return {scale,x:width/2-(box.minX+box.width/2)*scale,y:height/2-(box.minY+box.height/2)*scale}
+}
+function neighbours(edges){
+const map=new Map()
+;(edges||[]).forEach((edge)=>{
+const source=String(edge.source),target=String(edge.target)
+if(!map.has(source))map.set(source,new Set())
+if(!map.has(target))map.set(target,new Set())
+map.get(source).add(target);map.get(target).add(source)
+})
+return map
+}
+function pick(fromId,direction,positions,candidates){
+const vector=DIRECTIONS[direction]
+const origin=positions&&positions[fromId]
+if(!vector||!origin)return null
+let best=null,bestScore=Infinity
+Array.from(candidates||[]).sort().forEach((id)=>{
+if(id===fromId)return
+const point=positions[id]
+if(!point)return
+const deltaX=point[0]-origin[0],deltaY=point[1]-origin[1]
+const distance=Math.sqrt(deltaX*deltaX+deltaY*deltaY)
+if(distance<1e-6)return
+const alignment=(deltaX*vector[0]+deltaY*vector[1])/distance
+if(alignment<=0.2)return
+const score=distance*(2-alignment)
+if(score<bestScore){bestScore=score;best=id}
+})
+return best
+}
+function severityRank(value){const rank=SEVERITY_RANK[String(value||"").toLowerCase()];return rank===undefined?5:rank}
+function visible(graph,filters){
+const settings=filters||{}
+const kinds=settings.kinds instanceof Set?settings.kinds:new Set(settings.kinds||KIND_ORDER)
+const limit=settings.minSeverity?severityRank(settings.minSeverity):5
+const nodes=(graph&&graph.nodes||[]).filter((node)=>{
+if(!kinds.has(node.kind))return false
+if(node.kind==="finding"&&severityRank(node.severity)>limit)return false
+return true
+})
+const shown=new Set(nodes.map((node)=>node.id))
+const edges=(graph&&graph.edges||[]).filter((edge)=>shown.has(edge.source)&&shown.has(edge.target))
+return {nodes,edges}
+}
+function shapePath(kind,size){
+const s=Number(size)||10,h=s/2
+if(kind==="host")return "M "+(-h)+" 0 A "+h+" "+h+" 0 1 0 "+h+" 0 A "+h+" "+h+" 0 1 0 "+(-h)+" 0 Z"
+if(kind==="cluster"){const r=h*1.5;return "M "+(-r)+" 0 A "+r+" "+r+" 0 1 0 "+r+" 0 A "+r+" "+r+" 0 1 0 "+(-r)+" 0 Z"}
+if(kind==="service")return "M "+(-h*0.7)+" "+(-h*0.7)+" H "+(h*0.7)+" V "+(h*0.7)+" H "+(-h*0.7)+" Z"
+if(kind==="credential")return "M 0 "+(-h)+" L "+h+" 0 L 0 "+h+" L "+(-h)+" 0 Z"
+if(kind==="finding")return "M 0 "+(-h)+" L "+h+" "+(h*0.8)+" L "+(-h)+" "+(h*0.8)+" Z"
+if(kind==="segment")return "M "+(-h)+" "+(-h*0.6)+" H "+h+" V "+(h*0.6)+" H "+(-h)+" Z"
+const points=[]
+for(let corner=0;corner<6;corner++){const angle=Math.PI/3*corner;points.push((Math.cos(angle)*h).toFixed(2)+" "+(Math.sin(angle)*h).toFixed(2))}
+return "M "+points.join(" L ")+" Z"
+}
+function sizeOf(node){
+if(node.kind==="cluster")return 22+Math.min(18,Math.sqrt(Number(node.count)||1)*1.5)
+if(node.kind==="host")return 14+Math.min(10,Math.sqrt(Number(node.service_count)||0)*2)
+if(node.kind==="service")return 9
+return 12
+}
+function escapeXml(text){return String(text===undefined||text===null?"":text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
+function safeColor(value,fallback){
+const text=String(value||"").trim()
+return /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,\s%]+\)|hsla?\([0-9.,\s%deg]+\)|[a-zA-Z]{3,20})$/.test(text)?text:fallback
+}
+function exportSvg(input){
+const graph=input||{}
+const positions=graph.positions||{}
+const palette=graph.palette||{}
+const nodes=(graph.nodes||[]).filter((node)=>positions[node.id])
+const ids=nodes.map((node)=>node.id)
+const box=bounds(positions,ids)
+const pad=60
+const width=Math.max(200,Math.ceil(box.width+pad*2)),height=Math.max(160,Math.ceil(box.height+pad*2+28))
+const offsetX=pad-box.minX,offsetY=pad+28-box.minY
+const color=(name,fallback)=>safeColor(palette[name],fallback)
+const parts=['<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+" "+height+'" font-family="Segoe UI, Ubuntu, Cantarell, sans-serif" font-size="11">']
+parts.push('<rect width="100%" height="100%" fill="'+color("background","#ffffff")+'"/>')
+parts.push('<text x="'+pad+'" y="24" font-size="14" font-weight="600" fill="'+color("text","#111111")+'">'+escapeXml(graph.title||"Host graph")+"</text>")
+const shown=new Set(ids)
+;(graph.edges||[]).forEach((edge)=>{
+if(!shown.has(edge.source)||!shown.has(edge.target))return
+const from=positions[edge.source],to=positions[edge.target]
+const dash=edge.kind==="found_on"?' stroke-dasharray="2 4"':edge.kind==="works_on"?' stroke-dasharray="7 4"':""
+const strokeColor=edge.kind==="works_on"?color("credential","#b7791f"):color("edge","#8892a0")
+parts.push('<line x1="'+(from[0]+offsetX).toFixed(1)+'" y1="'+(from[1]+offsetY).toFixed(1)+'" x2="'+(to[0]+offsetX).toFixed(1)+'" y2="'+(to[1]+offsetY).toFixed(1)+'" stroke="'+strokeColor+'" stroke-width="'+(edge.admin?2.4:1.2)+'"'+dash+"/>")
+})
+nodes.forEach((node)=>{
+const point=positions[node.id]
+const fill=node.kind==="finding"?color("severity_"+String(node.severity||"info"),color("finding","#d33")):color(node.kind,"#3b82f6")
+const ring=node.owned?' stroke="'+color("owned","#e11d48")+'" stroke-width="3"':' stroke="'+color("background","#ffffff")+'" stroke-width="1"'
+const size=sizeOf(node)
+parts.push('<g transform="translate('+(point[0]+offsetX).toFixed(1)+" "+(point[1]+offsetY).toFixed(1)+')"><path d="'+shapePath(node.kind,size)+'" fill="'+fill+'"'+ring+'/><text y="'+(size/2+12).toFixed(1)+'" text-anchor="middle" fill="'+color("text","#111111")+'">'+escapeXml(String(node.label||"").slice(0,60))+"</text></g>")
+})
+parts.push("</svg>")
+return parts.join("")
+}
+function stepsText(path){return (path&&path.steps||[]).map((step,position)=>(position+1)+". "+String(step.text||"")).join("\n")}
+return {DEFAULTS,KIND_ORDER,hashText,iterationsFor,create,run,bounds,fit,neighbours,pick,severityRank,visible,shapePath,sizeOf,escapeXml,safeColor,exportSvg,stepsText}
+})()
+if(typeof window!=="undefined")window.HostGraphLayout=HostGraphLayout
+if(typeof module!=="undefined"&&module.exports)module.exports={HostGraphLayout}
