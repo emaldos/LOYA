@@ -3,7 +3,7 @@ from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import db_driver as _db_driver
 TABLE="ProfileDrafts"
-TABLE_SQL=f"CREATE TABLE IF NOT EXISTS {TABLE}(workspace_id TEXT NOT NULL,draft_key TEXT NOT NULL,data TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,saved_at TEXT NOT NULL,PRIMARY KEY(workspace_id,draft_key))"
+TABLE_SQL="CREATE TABLE IF NOT EXISTS ProfileDrafts(workspace_id TEXT NOT NULL,draft_key TEXT NOT NULL,data TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,saved_at TEXT NOT NULL,PRIMARY KEY(workspace_id,draft_key))"
 DRAFT_BYTES_MAX=9*1024*1024
 DRAFTS_PER_WORKSPACE_MAX=30
 _KEY_RX=re.compile(r"^(new|[A-Za-z0-9_.:\-]{1,80})$")

@@ -64,6 +64,11 @@
 .toast-click.show{pointer-events:auto;cursor:pointer}
 .toast-click.show:hover{border-color:var(--accent-a)}
 .toast-error{border-color:var(--danger);color:var(--danger)}
+.toast-with-action{display:flex;align-items:center;gap:12px;max-width:560px}
+.toast-text{min-width:0;overflow-wrap:anywhere}
+.toast-action{flex:0 0 auto;padding:5px 10px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--accent-a);background:transparent;color:var(--text);font-family:inherit}
+.toast-action:hover{background:var(--accent-a-soft)}
+.toast-action:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
 .app-modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,0.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:95;display:flex;align-items:center;justify-content:center;padding:24px}
 .app-modal-card{max-width:calc(92vw*var(--ui-vu));max-height:calc(88vh*var(--ui-vu));overflow:auto}
 .shortcuts-modal{width:min(820px,calc(94vw*var(--ui-vu)));padding:22px 24px;display:flex;flex-direction:column;gap:14px}

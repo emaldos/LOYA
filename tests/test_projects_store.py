@@ -22,7 +22,7 @@ class Base(unittest.TestCase):
     def project(self,name="Acme external 2026",**fields):return store.create(dict({"name":name,"client":"Acme Ltd"},**fields))
 class SchemaTests(Base):
     def test_step_34_creates_the_tables_and_columns(self):
-        self.assertEqual(34,common_db.DB_SCHEMA_VERSION)
+        self.assertGreaterEqual(common_db.DB_SCHEMA_VERSION,34)
         with common_db.connection() as con:
             tables={row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"Projects","ProjectLinks","ProjectTasks","ProjectEvents"}<=tables)
@@ -37,7 +37,7 @@ class SchemaTests(Base):
         con=sqlite3.connect(path)
         common_db.ensure_schema(con)
         self.assertEqual(("k1",None),con.execute("SELECT job_key,project_uid FROM TerminalJobs").fetchone())
-        self.assertEqual(34,con.execute("PRAGMA user_version").fetchone()[0]);con.close()
+        self.assertEqual(common_db.DB_SCHEMA_VERSION,con.execute("PRAGMA user_version").fetchone()[0]);con.close()
 class ProjectTests(Base):
     def test_create_view_and_uid(self):
         view=self.project(code="ACME-26",start_date="2026-12-01",end_date="2026-12-12",color="green",status="planned")

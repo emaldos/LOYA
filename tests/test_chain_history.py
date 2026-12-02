@@ -140,6 +140,19 @@ class SelectionsTest(Base):
         imported=store.get_run("runS1")
         self.assertEqual("t7",imported["target_id"])
         self.assertNotIn("Winter2024!",json.dumps(imported["selections"]))
+    def test_each_selection_with_several_values_shows_the_loop_values(self):
+        from Cores import secret_keys
+        row=status("runE1",self.a,started="2026-11-23T11:00:00+00:00",ended="2026-11-23T11:00:05+00:00")
+        row["selections"]={"Ports":{"values":["22","80","443"],"mode":"each"},"IPv4":{"values":["10.0.0.5"],"mode":"each"},"Hosts":{"values":["a","b"],"mode":"join"},"Password":{"values":["x","y"],"mode":"each"}}
+        row["values"]={"Ports":"22","IPv4":"10.0.0.5","Hosts":"a b"}
+        store.save_run(row)
+        expected={"ports":"22, 80, 443","ipv4":"10.0.0.5","hosts":"a b","password":secret_keys.MASK+", "+secret_keys.MASK}
+        listed=next(r for r in hist.list_runs({})["items"] if r["run_id"]=="runE1")
+        self.assertEqual(expected,listed["values"])
+        self.assertEqual(expected,hist.run_detail("runE1")["values"])
+        bundle=hist.export_bundle(None,["runE1"],include_chains=False,include_runs=True)
+        self.assertEqual(expected,bundle["runs"][0]["values"])
+        self.assertEqual({"ports":"22, 80, 443"},hist.run_values({"Ports":{"values":["22","80","443"],"mode":"each"}},None))
 class ExportImportTest(Base):
     def test_bundle_is_versioned_and_round_trips_chains_and_runs(self):
         bundle=hist.export_bundle("all",None,include_chains=True,include_runs=True)

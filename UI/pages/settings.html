@@ -72,6 +72,8 @@
 <div class="set-status" id="setAuditExpiryStatus"></div>
 <div class="set-table-wrap"><table class="set-table"><thead><tr><th>When</th><th>Event</th><th>Detail</th><th>Result</th></tr></thead><tbody id="setAuditTableBody"></tbody></table></div>
 <div class="set-status" id="setAuditStatus"></div>
+<div class="set-row"><button type="button" class="set-btn" id="setAuditVerifyBtn">Verify audit log</button><span class="set-info">Checks that no entry was changed, removed or moved since it was written.</span></div>
+<div class="set-status" id="setAuditVerifyStatus"></div>
 </div>
 </div>
 <div class="set-panel" data-tab-panel="backup">
@@ -85,7 +87,7 @@
 </div>
 <div class="set-status" id="setBkAutoNotice"></div>
 <div class="set-row"><span class="set-info" id="setBkPwState"></span><button type="button" class="set-btn danger hidden" id="setBkForgetPwBtn">Forget Backup Password</button></div>
-<div class="set-row"><button type="button" class="set-btn primary" id="setBkCreateBtn">Backup Now</button><button type="button" class="set-btn" id="setBkRestoreBtn">Restore Selected</button><button type="button" class="set-btn danger" id="setBkDeleteBtn">Delete Selected</button></div>
+<div class="set-row"><button type="button" class="set-btn primary" id="setBkCreateBtn">Backup Now</button><button type="button" class="set-btn" id="setBkRestoreBtn">Restore Selected</button><button type="button" class="set-btn" id="setBkVerifyBtn">Verify a Backup</button><button type="button" class="set-btn danger" id="setBkDeleteBtn">Delete Selected</button></div>
 <div class="set-table-wrap"><table class="set-table"><thead><tr><th class="set-col-check"></th><th>Backup</th><th>Modified</th><th>Size</th><th></th></tr></thead><tbody id="setBkTableBody"></tbody></table></div>
 <div class="set-status" id="setBkStatus"></div>
 </div>
@@ -100,6 +102,12 @@
 <p class="set-info">Show a Windows/Linux notification for background events (like auto backups) in addition to the in-app toast. Falls back silently if unavailable - never blocks the app.</p>
 <div class="set-row"><label class="set-check"><input type="checkbox" id="setNotifyOsToggle"><span>Enable OS notifications</span></label><button type="button" class="set-btn" id="setNotifyTestBtn">Send Test Notification</button></div>
 <div class="set-status" id="setNotifyStatus"></div>
+</div>
+<div class="set-box glass-panel">
+<div class="set-box-title">Job Notifications</div>
+<p class="set-info">Tell me when a terminal job that ran longer than the threshold finishes, fails or is stopped. The OS notification only shows while LOYA is not focused and OS notifications are on.</p>
+<div class="set-row"><label class="set-check"><input type="checkbox" id="setJobNotifyToggle"><span>Notify when a long job ends</span></label><span>after</span><input type="text" id="setJobNotifyThreshold" class="set-input set-input-sm" inputmode="numeric" maxlength="5" value="120" aria-label="Threshold in seconds"><span>seconds</span><button type="button" class="set-btn" id="setJobNotifySaveBtn">Save</button></div>
+<div class="set-status" id="setJobNotifyStatus"></div>
 </div>
 </div>
 <div class="set-panel" data-tab-panel="tags">

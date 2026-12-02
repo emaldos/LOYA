@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-115 registered sources: 18 eligible, 20 review, 77 excluded.
+120 registered sources: 18 eligible, 20 review, 82 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -25,7 +25,7 @@ Anything that is not listed here is excluded: `registry.decision(key)` returns a
 Readable sources carry a field allow list (`allowed_fields`), the fields that only feed pseudonyms (`pseudonymized_fields`) and the fields that were looked at and refused (`denied_fields`). `registry.project(key, row)` keeps only the allow list, parses JSON columns that have nested paths (`data.cves`, `snapshot.findings[].title`) and drops everything else, including fields added later. The registry test checks that every column of every readable table is in exactly one of the three lists.
 | Source | Kept | Never kept |
 |---|---|---|
-| `db:ReportFindings` | title, severity, CVSS vector and score, status, and the `data` keys cwe, owasp, references, description, impact, likelihood, steps, remediation, evidence links, tags, retest notes, source, cves (with EPSS and KEV), attack | `data.affected` (target names and values) |
+| `db:ReportFindings` | title, severity, CVSS vector and score, status, and the `data` keys cwe, owasp, references, description, impact, likelihood, steps, remediation, evidence links, tags, retest notes, source, cves (with EPSS and KEV), attack, and the retest keys retest_status, retest_date, retest_evidence, original_status, original_number, retest_of | `data.affected` (target names and values) |
 | `db:Reports` | title, status, template, `meta.report_type`, `meta.methodology`, `meta.classification` | client, client contact, engagement, project code, rules of engagement, version, authors, reviewers, authorization reference, emergency contact, approved scope, project and profile snapshots, branding, options; `profile_id` only as pseudonym input |
 | `db:ReportVersions` | the same report and finding fields inside `snapshot` | snapshot targets, meta client fields, branding, options, finding `affected` and `targets` |
 | `db:ReportTargets`, `db:ReportFindingTargets`, `db:NoteTargets` | the link itself, as a `target:t-<16 hex>` pseudonym | target names, snapshots, element keys, allowed secret keys |
@@ -85,6 +85,9 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:AiExportProfiles` | excluded | Saved AI Futures export configurations (reserved step 24). Holds the pseudonym key. |  |  |  |
 | `db:AiSplitAssignments` | excluded | Stable split assignments (reserved step 25). |  |  |  |
 | `db:AiExportRecords` | excluded | Per export record ids and hashes for incremental exports (reserved step 26). |  |  |  |
+| `db:AlertMarks` | excluded | Which reminders and notices already fired on this install. |  |  |  |
+| `db:AuditEventChain` | excluded | Hash chain of the security audit log. |  |  |  |
+| `db:ProfileDrafts` | excluded | Unsaved profile drafts. |  |  |  |
 ## Inventory: offline CVE index
 | Source key | Decision | Why | Record types | Licenses | Notes |
 |---|---|---|---|---|---|
@@ -142,6 +145,8 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `dir:search_index` | excluded | Search index, rebuildable. |  |  |  |
 | `dir:.migrate` | excluded | Encryption migration staging. |  |  |  |
 | `dir:_backups` | excluded | Backups. |  |  |  |
+| `dir:.loya_backup_restore` | excluded | Journal of a backup restore in progress. |  |  |  |
+| `dir:shell` | excluded | Shell history guard files of the terminal. |  |  |  |
 | `dir:ai_sessions` | excluded | Anything in ai_sessions that is not a chat JSON file. |  |  |  |
 | `dir:Profiles` | excluded | Anything in a profile folder other than its target_values.json element list. |  |  |  |
 | `external:Logs` | excluded | Application logs. |  |  |  |

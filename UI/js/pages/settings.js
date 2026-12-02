@@ -233,6 +233,25 @@ body.appendChild(tr)
 })
 }).catch((err)=>console.error("audit log load failed",err))
 }
+function setAuditChainLine(label,part){
+if(!part||!part.available)return `${label}: ${(part&&part.reason)||"not checked"}`
+const problems=part.problem_count?`, ${part.problem_count} problem${part.problem_count===1?"":"s"}`:""
+return `${label}: ${part.chained} chained, ${part.legacy} older${problems}.`
+}
+function setAuditChainText(result){
+result=result||{}
+const lines=[result.ok?"The audit log is intact.":"The audit log was changed after it was written.",setAuditChainLine("File",result.file),setAuditChainLine("Encrypted table",result.table)]
+const first=[].concat((result.file&&result.file.problems)||[],(result.table&&result.table.problems)||[])[0]
+if(!result.ok&&first)lines.push(`First problem: ${first.text}${first.event?` (${first.event}${first.ts?", "+setFmtAuditWhen(first.ts):""})`:""}`)
+return lines.join(" ")
+}
+function setDoVerifyAuditChain(){
+setStatus("setAuditVerifyStatus","Checking the audit log...",false)
+return bridgeCall("security.verify_audit_chain").then((result)=>{
+setStatus("setAuditVerifyStatus",setAuditChainText(result),!(result&&result.ok))
+setLoadAuditLog()
+}).catch((err)=>setStatus("setAuditVerifyStatus",err&&err.message?err.message:"Failed",true))
+}
 function setDoSetPin(){
 bridgeCall("security.status").then((cfg)=>{
 const flow=cfg.pin_set?setPromptPin("Verify current PIN","Enter your current PIN.",false).then((cur)=>{
@@ -764,6 +783,29 @@ function setDoTestNotify(){
 setStatus("setNotifyStatus","Sending test notification...",false)
 bridgeCall("notifications.send_test").then((ok)=>{setStatus("setNotifyStatus",ok?"Test notification sent.":"Could not send a notification on this system.",!ok)}).catch((err)=>setStatus("setNotifyStatus",err&&err.message?err.message:"Failed",true))
 }
+function setApplyJobNotify(settings){
+settings=settings||{}
+const toggle=document.getElementById("setJobNotifyToggle")
+const input=document.getElementById("setJobNotifyThreshold")
+toggle.checked=settings.enabled!==false
+input.value=String(settings.threshold_seconds||120)
+input.disabled=!toggle.checked
+}
+function setLoadJobNotifySettings(){
+if(typeof bridgeResolve==="function"&&!bridgeResolve("alerts.settings"))return Promise.resolve()
+return bridgeCall("alerts.settings").then(setApplyJobNotify).catch(()=>{})
+}
+function setDoSaveJobNotify(){
+const enabled=document.getElementById("setJobNotifyToggle").checked
+const raw=document.getElementById("setJobNotifyThreshold").value.trim()
+const seconds=/^[0-9]{1,5}$/.test(raw)?Number(raw):null
+if(enabled&&seconds===null){setStatus("setJobNotifyStatus","Enter the threshold as a whole number of seconds.",true);return Promise.resolve()}
+const patch=seconds===null?{enabled}:{enabled,threshold_seconds:seconds}
+return bridgeCall("alerts.save_settings",[patch]).then((settings)=>{
+setApplyJobNotify(settings)
+setStatus("setJobNotifyStatus",settings&&settings.enabled?`Jobs that run longer than ${settings.threshold_seconds} seconds notify you when they end.`:"Job notifications are off.",false)
+}).catch((err)=>setStatus("setJobNotifyStatus",err&&err.message?err.message:"Failed",true))
+}
 // Backup password (encryption at rest off): every backup is a .loyabak under this password. A rough strength hint as the user
 // types; the bridge checks the real rule (minimum length) again before anything is written.
 function setPwStrength(pw){
@@ -896,6 +938,38 @@ if(!p){setStatus("setBkStatus","Restore cancelled.",false);return}
 setStatus("setBkStatus","Restoring...",false)
 return bridgeCall("backup.restore",[src.path,mode,p.pin,p.current_pin,p.password]).then((msg)=>setStatus("setBkStatus",msg,false))
 })
+})
+}).catch((err)=>setStatus("setBkStatus",err&&err.message?err.message:"Failed",true))
+}
+function setVerifyCredentials(path){
+return bridgeCall("backup.needs_pin",[path]).then((check)=>{
+check=check||{}
+const protect=check.protect||(check.encrypted?"pin":"none")
+if(protect==="password"||check.needs_password)return setPromptBackupPassword("Backup password","Enter the password this backup was made with to check it.",{}).then((answer)=>answer?{pin:null,password:answer.password}:null)
+if(protect==="none"&&!check.needs_pin)return {pin:null,password:null}
+const message=check.needs_pin?"This backup was made under a different PIN. Enter the PIN that was set when it was made to check it.":"Enter your PIN to check this encrypted backup."
+return setPromptPin("Backup PIN",message,false).then((pin)=>pin===null?null:{pin,password:null})
+})
+}
+function setBackupVerifyText(result){
+result=result||{}
+const name=result.name||"The backup"
+const problems=result.problems||[]
+if(!result.ok)return `${name} has ${problems.length} problem${problems.length===1?"":"s"}: ${problems.join(" ")}`
+const files=result.files||0
+const parts=[`${files} file${files===1?"":"s"}`,`database ${String(result.database||"missing").replace(/_/g," ")}`,`key file ${result.key_file||"missing"}`,`settings ${result.settings||"missing"}`]
+const notes=(result.notes||[]).length?" "+result.notes.join(" "):""
+return `${name} checked, no problems found (${parts.join(", ")}).${notes}`
+}
+function setDoVerifyBackup(){
+const selected=Array.from(setState.backupSelected)
+const pick=selected.length?Promise.resolve({path:selected[0],name:(setState.backups.find((backup)=>backup.path===selected[0])||{}).name||selected[0]}):bridgeCall("backup.pick_restore")
+return pick.then((source)=>{
+if(!source)return
+return setVerifyCredentials(source.path).then((credentials)=>{
+if(!credentials){setStatus("setBkStatus","Check cancelled.",false);return}
+setStatus("setBkStatus",`Checking ${source.name}...`,false)
+return bridgeCall("backup.verify",[source.path,credentials.pin,credentials.password]).then((result)=>setStatus("setBkStatus",setBackupVerifyText(result),!(result&&result.ok)))
 })
 }).catch((err)=>setStatus("setBkStatus",err&&err.message?err.message:"Failed",true))
 }
@@ -1708,6 +1782,12 @@ document.getElementById("setBkOffsiteBrowseBtn").addEventListener("click",setDoB
 document.getElementById("setBkOffsiteClearBtn").addEventListener("click",setDoClearOffsiteDir)
 document.getElementById("setNotifyOsToggle").addEventListener("change",setSaveNotifySettings)
 document.getElementById("setNotifyTestBtn").addEventListener("click",setDoTestNotify)
+document.getElementById("setJobNotifyToggle").addEventListener("change",()=>{document.getElementById("setJobNotifyThreshold").disabled=!document.getElementById("setJobNotifyToggle").checked;setDoSaveJobNotify()})
+document.getElementById("setJobNotifySaveBtn").addEventListener("click",setDoSaveJobNotify)
+document.getElementById("setJobNotifyThreshold").addEventListener("keydown",(e)=>{if(e.key==="Enter")setDoSaveJobNotify()})
+document.getElementById("setJobNotifyThreshold").addEventListener("input",(e)=>{const value=e.target.value.replace(/[^0-9]/g,"").slice(0,5);if(value!==e.target.value)e.target.value=value})
+document.getElementById("setAuditVerifyBtn").addEventListener("click",setDoVerifyAuditChain)
+document.getElementById("setBkVerifyBtn").addEventListener("click",setDoVerifyBackup)
 document.getElementById("setBkCreateBtn").addEventListener("click",setDoBackupNow)
 document.getElementById("setBkRestoreBtn").addEventListener("click",setDoRestoreSelected)
 document.getElementById("setBkDeleteBtn").addEventListener("click",setDoDeleteSelectedBackups)
@@ -1835,6 +1915,7 @@ setLoadSecurity()
 setLoadBackupSettings()
 setRefreshBackupPassword().catch(()=>{})
 setLoadNotifySettings()
+setLoadJobNotifySettings()
 setLoadUpdate()
 return Promise.all([setRefreshBackups(),setRefreshTags(),setRefreshRb(),setRefreshRbRetention(),setRefreshArchive()])
 }).catch((err)=>console.error("settings init failed",err))

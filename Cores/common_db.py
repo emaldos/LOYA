@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
 from Cores import settings_lock
-DB_SCHEMA_VERSION=34
+DB_SCHEMA_VERSION=37
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -317,12 +317,19 @@ AI_EXPORT_STEPS=(
     (25,("CREATE TABLE IF NOT EXISTS AiSplitAssignments(dataset_key TEXT NOT NULL,group_key TEXT NOT NULL,split TEXT NOT NULL,assigned_at TEXT NOT NULL,PRIMARY KEY(dataset_key,group_key))",)),
     (26,("CREATE TABLE IF NOT EXISTS AiExportRecords(export_id TEXT NOT NULL,record_id TEXT NOT NULL,content_hash TEXT NOT NULL,split TEXT NOT NULL DEFAULT '',PRIMARY KEY(export_id,record_id))",)),
 )
+LAZY_TABLE_STEPS=(
+    (35,("CREATE TABLE IF NOT EXISTS AlertMarks(item_key TEXT NOT NULL,channel TEXT NOT NULL,fired_at TEXT NOT NULL,PRIMARY KEY(item_key,channel))",)),
+    (36,("CREATE TABLE IF NOT EXISTS AuditEventChain(event_id INTEGER PRIMARY KEY,prev TEXT NOT NULL,hash TEXT NOT NULL)",)),
+    (37,("CREATE TABLE IF NOT EXISTS ProfileDrafts(workspace_id TEXT NOT NULL,draft_key TEXT NOT NULL,data TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,saved_at TEXT NOT NULL,PRIMARY KEY(workspace_id,draft_key))",)),
+)
 def _create_ai_export_step(cur,statements):
     for sql in statements:
         try:cur.execute(sql)
         except Exception:pass
 def _create_ai_export_tables(cur):
     for _step,statements in AI_EXPORT_STEPS:_create_ai_export_step(cur,statements)
+def _create_lazy_tables(cur):
+    for _step,statements in LAZY_TABLE_STEPS:_create_ai_export_step(cur,statements)
 def _recorded_migrations(cur):
     try:
         cur.execute("SELECT version FROM SchemaMigrations")
@@ -642,6 +649,11 @@ def apply_migrations(con):
         _add_project_uid_columns(cur)
         _record_migration(cur,34,now)
         ver=34
+    for step,statements in LAZY_TABLE_STEPS:
+        if ver>=step:continue
+        _create_ai_export_step(cur,statements)
+        _record_migration(cur,step,now)
+        ver=step
     try:_ensure_columns(cur,"AppDocs",(("mtime","REAL NOT NULL DEFAULT 0"),("size","INTEGER NOT NULL DEFAULT 0")))
     except Exception:pass
     recorded=_recorded_migrations(cur)
@@ -681,6 +693,7 @@ def ensure_schema(con):
     _create_ai_review_tables(cur)
     _create_ai_export_tables(cur)
     _create_project_tables(cur)
+    _create_lazy_tables(cur)
     apply_migrations(con)
     try:
         con.commit()

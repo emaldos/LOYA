@@ -50,7 +50,7 @@ class Source:
     def approval(self):return {ELIGIBLE:APPROVAL_BULK,REVIEW:APPROVAL_RECORD}.get(self.classification,"")
 def _adapter(module,class_name):return ADAPTER_PACKAGE+"."+module+":"+class_name
 def _excluded(key,reason,origin=ORIGIN_MACHINE,denied=()):return Source(key,EXCLUDED,reason,origin=origin,denied_fields=denied)
-FINDING_DATA_ALLOWED=("cwe","owasp","references","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack")
+FINDING_DATA_ALLOWED=("cwe","owasp","references","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack","retest_status","retest_date","retest_evidence","original_status","original_number","retest_of")
 FINDING_DATA_DENIED=("affected",)
 REPORT_META_ALLOWED=("report_type","methodology","classification")
 REPORT_META_DENIED=("client","client_contact","engagement","project_code","rules_of_engagement","version","authors","reviewers","authorization_reference","emergency_contact","approved_scope")
@@ -109,6 +109,9 @@ SOURCES=(
     Source("db:AiExportProfiles",EXCLUDED,"Saved AI Futures export configurations (reserved step 24). Holds the pseudonym key."),
     Source("db:AiSplitAssignments",EXCLUDED,"Stable split assignments (reserved step 25)."),
     Source("db:AiExportRecords",EXCLUDED,"Per export record ids and hashes for incremental exports (reserved step 26)."),
+    Source("db:AlertMarks",EXCLUDED,"Which reminders and notices already fired on this install."),
+    Source("db:AuditEventChain",EXCLUDED,"Hash chain of the security audit log."),
+    Source("db:ProfileDrafts",EXCLUDED,"Unsaved profile drafts."),
     Source("cveindex:cve",ELIGIBLE,"The offline public CVE index (CVE List). Streamed for full corpus exports where the license allows.",("cve",),_adapter("cve","CveIndexAdapter"),origin=ORIGIN_PUBLIC,licenses=("cve-terms",),allowed_fields=("id","pub","mod","state","sev","score","ver","vec","cwe","kev","title","vp")),
     Source("cveindex:meta",EXCLUDED,"Index build state."),
     Source("cveindex:cve_fts",EXCLUDED,"Full text search index, rebuilt from cve."),
@@ -157,6 +160,8 @@ SOURCES=(
     Source("dir:search_index",EXCLUDED,"Search index, rebuildable."),
     Source("dir:.migrate",EXCLUDED,"Encryption migration staging."),
     Source("dir:_backups",EXCLUDED,"Backups."),
+    Source("dir:.loya_backup_restore",EXCLUDED,"Journal of a backup restore in progress."),
+    Source("dir:shell",EXCLUDED,"Shell history guard files of the terminal."),
     Source("dir:ai_sessions",EXCLUDED,"Anything in ai_sessions that is not a chat JSON file."),
     Source("dir:Profiles",EXCLUDED,"Anything in a profile folder other than its target_values.json element list."),
     Source("external:Logs",EXCLUDED,"Application logs."),

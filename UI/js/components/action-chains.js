@@ -292,6 +292,19 @@ showToast(err&&err.message?err.message:"Could not load the action chain","error"
 return {started:false,reason:"error"}
 })
 }
+function acChainAiMade(ctx){
+if(ctx&&ctx.aiMade)return true
+const meta=typeof chainsFlowState!=="undefined"&&chainsFlowState&&chainsFlowState.meta?chainsFlowState.meta[String(ctx&&ctx.id)]:null
+return !!(meta&&meta.aiMade)
+}
+function acExpandToolSteps(items,shellId,aiMade){
+if(aiMade||typeof toolsChainStepLine!=="function")return Promise.resolve(items)
+return Promise.all((items||[]).map((item)=>toolsChainStepLine(item.command,shellId).then((plan)=>{
+if(!plan)return item
+const stored=item.stored_command&&item.stored_command!==item.command?toolsChainStepLine(item.stored_command,shellId).then((storedPlan)=>storedPlan?storedPlan.line:item.stored_command):Promise.resolve(item.stored_command?plan.line:"")
+return stored.then((storedLine)=>Object.assign({},item,{command:plan.line,stored_command:storedLine}))
+})))
+}
 function acRunChainWithValues(playbookId,opts){return acRunChain(playbookId,Object.assign({},opts||{},{chooseValues:true}))}
 function acConfirmAndStart(ctx,steps,target,stopAt,resolution){
 const known=resolution&&Array.isArray(resolution.names)&&resolution.names.length?Promise.resolve(resolution.names):bridgeCall("search.live_target").then((live)=>(live&&live.names)||[]).catch(()=>[])
@@ -316,23 +329,46 @@ if(plan.stopAt>=0)notes.push("<li>Stops before step "+(plan.stopAt+1)+" - steps 
 const shown=acShownPlan(steps,Object.assign({},found,{map:found.map||target.values}),plan,expandSteps,picker&&picker.Model)
 const preview=shown.map((item,i)=>(plan.stopAt>=0&&i>=plan.stopAt?"-- ":"")+(i+1)+". "+item.command).join("\n")
 const body='<div class="term-run-destination">'+(target.name?"Target <b>"+acEscape(target.name)+"</b>. ":"No live target. ")+"Steps run one at a time in the background, not in a terminal session.</div>"+(notes.length?'<ul class="term-risk-list">'+notes.join("")+"</ul>":"")+'<pre class="term-run-preview">'+acEscape(preview)+"</pre>"
-const ask=typeof termAskChainPolicy==="function"?termAskChainPolicy(acChainTitle(ctx),runnable.length,body,risky>0):Promise.resolve("stop")
-return ask.then((policy)=>{
-if(!policy)return {started:false,reason:"cancelled"}
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
 const profile=acRunProfile(ctx,target,Object.assign({},found,{map:found.map||target.values}))
-return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook",ctx.name,profile,typeof termProjectRunUid==="function"?termProjectRunUid({}):""]).then((res)=>{
+const projectUid=typeof termProjectRunUid==="function"?termProjectRunUid({}):""
+const guard=acScopeGuard()
+return acExpandToolSteps(items,shellId,acChainAiMade(ctx)).then((ready)=>{
+const scopeContext={project_uid:projectUid,target_id:(profile&&profile.target_id)||"",path:"chain",secrets:(found&&found.secretValues)||[]}
+return (guard?guard.check(acRunnableCommands(ready),scopeContext):Promise.resolve(null)).then((scope)=>{
+if(guard&&guard.blocked(scope))return guard.overrideFlow(scope,"chain").then(()=>({started:false,reason:"scope"}))
+const outside=!!guard&&guard.needsConfirm(scope)
+if(outside)guard.takeReason()
+const fullBody=(outside?guard.confirmHtml(scope):"")+body+(guard&&!outside?guard.noScopeHtml(scope):"")
+const ask=typeof termAskChainPolicy==="function"?termAskChainPolicy(acChainTitle(ctx),runnable.length,fullBody,risky>0||outside):Promise.resolve("stop")
+return ask.then((policy)=>{
+if(!policy)return {started:false,reason:"cancelled"}
+const allowed=outside?guard.override(scope,"chain",guard.takeReason()):Promise.resolve(null)
+const start=()=>bridgeCall("terminal.chain_start",[shellId,ready,policy,"playbook",ctx.name,profile,projectUid])
+return allowed.then(()=>guard?guard.guardCall("chain",start):start()).then((res)=>{
+if(!res)return {started:false,reason:"cancelled"}
 if(typeof showStatusIsland==="function")showStatusIsland("Running "+acChainTitle(ctx)+(target.name?" on "+target.name:""))
 const run=acTrackRun(res.chain_id,ctx,target,policy)
 if(typeof termRefreshJobs==="function")termRefreshJobs()
 if(typeof termStartJobsWatch==="function")termStartJobsWatch()
 return {started:true,chain_id:res.chain_id,stop_at:plan.stopAt,policy:policy,target:target.name,target_id:target.id||"",items:items.length,run:run?run.chainId:null}
 })
+})
+})
 }).catch((err)=>{
-showToast(err&&err.message?err.message:"Could not start the chain","error")
+showToast(err&&err.message?(guard?guard.cleanMessage(err):err.message):"Could not start the chain","error")
 return {started:false,reason:"error"}
 })
+}
+function acScopeGuard(){return typeof ScopeGuard!=="undefined"?ScopeGuard:null}
+function acRunnableCommands(items){
+const out=[]
+for(const item of items||[]){
+if(item&&item.skip_reason)break
+if(item&&String(item.command||"").trim())out.push(String(item.command).trim())
+}
+return out
 }
 // ---- Live progress card ----
 function acTrackRun(chainId,ctx,target,policy){
