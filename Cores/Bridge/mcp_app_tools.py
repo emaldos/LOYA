@@ -143,13 +143,33 @@ def mask_report_links(links):
             snap["values"]=mask_values(vals);l["snapshot"]=snap
         out.append(l)
     return out
+RECYCLE_HIDDEN_TYPES=("tool",)
+def recycle_entry_hidden(entry_id):
+    from Cores import recycle_bin as _recycle_bin
+    return any(str(entry.get("id"))==str(entry_id) and entry.get("entity_type") in RECYCLE_HIDDEN_TYPES for entry in _recycle_bin.list_entries())
+def _recycled_target_secrets(target,config):
+    from Cores.Services.profiles import model as _profile_model
+    found=set()
+    for values in secret_direct_values(target,config).values():found.update(values)
+    names=secret_element_names(config)
+    found.update(str(value) for key,value in (target.get("values") or {}).items() if is_secret_name(key,names) and not isinstance(value,(dict,list)))
+    try:found.update(str(value) for value in _profile_model.secret_projection(copy.deepcopy(target),config).values() if not isinstance(value,(dict,list)))
+    except Exception:pass
+    return sorted({value.strip() for value in found if len(value.strip())>=3 and value.strip()!=MASK},key=len,reverse=True)
 def mask_recycle_entries(entries):
+    from Cores.Services import mcp_local_service as _mcp_local
+    try:config=_element_config()
+    except Exception:config={"elements":{}}
     out=[]
     for entry in entries or []:
+        if isinstance(entry,dict) and entry.get("entity_type") in RECYCLE_HIDDEN_TYPES:continue
         if isinstance(entry,dict) and entry.get("entity_type")=="loot" and isinstance(entry.get("payload"),dict):
             loot=dict(entry["payload"].get("loot") or {})
             if loot.get("secret"):loot["secret"]=MASK
             entry=dict(entry,payload=dict(entry["payload"],loot=loot))
+        if isinstance(entry,dict) and isinstance(entry.get("payload"),dict) and isinstance(entry["payload"].get("target"),dict):
+            hidden=_recycled_target_secrets(entry["payload"]["target"],config)
+            if hidden:entry=_mcp_local.mask_live_secrets(entry,hidden,())
         out.append(entry)
     return out
 def mask_report(rep):
