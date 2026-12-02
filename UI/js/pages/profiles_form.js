@@ -141,6 +141,7 @@ const rect=pfEd.root.getBoundingClientRect()
 const wanted=pfSizeClasses(rect.width,rect.height)
 ;["is-wide","is-narrow","is-compact","is-short"].forEach((name)=>pfEd.root.classList.toggle(name,wanted.indexOf(name)>=0))
 if(wanted.indexOf("is-narrow")<0&&pfEd.railOpen){pfEd.railOpen=false;pfEd.root.classList.remove("is-rail-open")}
+if(typeof pfPortsFitAll==="function")pfPortsFitAll()
 }
 function pfFormClose(){
 clearTimeout(pfEd.draftTimer)

@@ -1,4 +1,6 @@
 const pfPortsMeta={statuses:null,known:null,loading:null}
+const PF_PORTS_MIN_HEIGHT=220
+const PF_PORTS_CHROME=70
 function pfPortsStatuses(){return ppStatuses(pfPortsMeta.statuses||[])}
 function pfPortsLoadMeta(force){
 if(pfPortsMeta.loading&&!force)return pfPortsMeta.loading
@@ -8,6 +10,18 @@ return pfPortsMeta.loading
 }
 function pfPortsUi(key){if(!pfEd.recordsUi[key])pfEd.recordsUi[key]={status:"",host:"*",sort:"port",dir:"asc",page:0,size:50,selected:new Set(),query:""};return pfEd.recordsUi[key]}
 function pfPortsHosts(){const section=pfEd.index&&pfEd.index.sections.get("hosts");return ((pfFormDoc().records||{}).hosts||[]).map((record)=>({id:record.id,label:pfRecordTitle(record,section),address:pfEntryValues((record.fields||{}).ipv4_addresses)[0]||pfEntryValues((record.fields||{}).ipv6_addresses)[0]||""}))}
+function pfPortsHostAddress(port,hosts){const host=port.host_id?hosts.find((item)=>item.id===port.host_id):null;return host?host.address:(port.host_id?port.host_address||"":"")}
+function pfPortsHostKey(port,hosts){return (pfPortsHostLabel(port,hosts)+" "+pfPortsHostAddress(port,hosts)).toLowerCase()}
+function pfPortsHostHtml(port,hosts){const address=pfPortsHostAddress(port,hosts),label=pfPortsHostLabel(port,hosts);return '<span class="pf-port-host-name">'+pfEsc(label)+'</span>'+(address&&address!==label?'<span class="pf-port-host-ip">'+pfEsc(address)+'</span>':"")}
+function pfPortsGroupRows(rows,hosts){return rows.map((port,index)=>({port,key:pfPortsHostKey(port,hosts),index})).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:a.index-b.index).map((item)=>item.port)}
+function pfPortsFit(root){
+if(!root||root.classList.contains("is-embedded")||!pfEd.root)return
+const body=pfEd.root.querySelector(".pf-ed-body"),head=pfEd.root.querySelector(".pf-sec-head"),wrap=root.querySelector(".pf-table-wrap")
+if(!body||!wrap||!body.clientHeight)return
+const used=(head?head.offsetHeight:0)+root.querySelector(".pf-ports-head").offsetHeight+root.querySelector(".pf-ports-selbar").offsetHeight+root.querySelector(".pf-ports-pager").offsetHeight
+root.style.setProperty("--pf-ports-fit",Math.max(PF_PORTS_MIN_HEIGHT,body.clientHeight-used-PF_PORTS_CHROME)+"px")
+}
+function pfPortsFitAll(){if(pfEd.root)pfEd.root.querySelectorAll(".pf-ed-body .pf-ports").forEach(pfPortsFit)}
 function pfPortsHostLabel(port,hosts){if(!port.host_id)return port.host_address||"Profile";const host=hosts.find((item)=>item.id===port.host_id);return host?host.label:(port.host_address||"Missing host")}
 function pfStatusChipHtml(statuses,id,attributes){return '<button type="button" class="pf-status '+ppStatusClass(statuses,id)+'" aria-haspopup="menu"'+(attributes||"")+'><span class="pf-status-dot" aria-hidden="true"></span><span>'+pfEsc(ppStatusLabel(statuses,id))+'</span></button>'}
 function pfPortsRender(container,options){
@@ -33,20 +47,21 @@ const ui=pfPortsUi("ports:"+(hostId===null?"*":hostId)),statuses=pfPortsStatuses
 const scoped=pfPortsScoped(settings)
 const showHost=hostId===null&&(hosts.length>0||scoped.some((port)=>port.host_id||port.host_address))
 const counts=ppCountByStatus(scoped)
-root.querySelector(".pf-ports-filters").innerHTML='<button type="button" class="pf-chip'+(!ui.status?" is-on":"")+'" data-status="" aria-pressed="'+(!ui.status)+'">All '+LoyaProfileValues.formatCount(scoped.length)+'</button>'+statuses.filter((status)=>counts[status.id]).map((status)=>'<button type="button" class="pf-chip pf-chip-status '+ppStatusClass(statuses,status.id)+(ui.status===status.id?" is-on":"")+'" data-status="'+pfEsc(status.id)+'" aria-pressed="'+(ui.status===status.id)+'"><span class="pf-status-dot" aria-hidden="true"></span>'+pfEsc(status.label)+' '+counts[status.id]+'</button>').join("")+(showHost&&hosts.length?'<select class="pf-select pf-ports-host" aria-label="Filter by host"><option value="*">All hosts</option><option value="">Profile level</option>'+hosts.map((host)=>'<option value="'+pfEsc(host.id)+'">'+pfEsc(host.label)+'</option>').join("")+'</select>':"")+(scoped.length>12?'<div class="pf-search pf-ports-search"><i class="icon icon-search"></i><input type="text" aria-label="Search ports" placeholder="Port, service, product..." spellcheck="false" autocomplete="off"></div>':"")
+root.querySelector(".pf-ports-filters").innerHTML='<button type="button" class="pf-chip'+(!ui.status?" is-on":"")+'" data-status="" aria-pressed="'+(!ui.status)+'">All '+LoyaProfileValues.formatCount(scoped.length)+'</button>'+statuses.filter((status)=>counts[status.id]).map((status)=>'<button type="button" class="pf-chip pf-chip-status '+ppStatusClass(statuses,status.id)+(ui.status===status.id?" is-on":"")+'" data-status="'+pfEsc(status.id)+'" aria-pressed="'+(ui.status===status.id)+'"><span class="pf-status-dot" aria-hidden="true"></span>'+pfEsc(status.label)+' '+counts[status.id]+'</button>').join("")+(showHost&&hosts.length?'<select class="pf-select pf-ports-host" aria-label="Filter by host"><option value="*">All hosts</option><option value="">Profile level</option>'+hosts.map((host)=>'<option value="'+pfEsc(host.id)+'">'+pfEsc(host.label+(host.address&&host.address!==host.label?" ("+host.address+")":""))+'</option>').join("")+'</select>':"")+(showHost?'<button type="button" class="pf-chip pf-ports-group'+(ui.group?" is-on":"")+'" aria-pressed="'+(!!ui.group)+'">Group by host</button>':"")+(scoped.length>12?'<div class="pf-search pf-ports-search"><i class="icon icon-search"></i><input type="text" aria-label="Search ports" placeholder="Port, service, product..." spellcheck="false" autocomplete="off"></div>':"")
 const hostSelect=root.querySelector(".pf-ports-host")
 if(hostSelect)hostSelect.value=ui.host
 const search=root.querySelector(".pf-ports-search input")
 if(search){search.value=ui.query;search.oninput=()=>{ui.query=search.value;ui.page=0;pfPortsDrawRows(root,settings)}}
 const sortHead=(id,label)=>'<th><button type="button" class="pf-th-sort'+(ui.sort===id?" is-on is-"+ui.dir:"")+'" data-sort="'+id+'">'+label+'</button></th>'
-root.querySelector("thead").innerHTML='<tr><th class="pf-col-check">'+(pfEd.readOnly?"":'<input type="checkbox" class="pf-ports-all" aria-label="Select all on this page">')+'</th>'+sortHead("port","Port")+sortHead("service","Service")+sortHead("status","Status")+sortHead("product","Product and version")+(showHost?sortHead("host","Host"):"")+sortHead("source","Source")+sortHead("seen","Last seen")+'<th class="pf-col-act"><span class="pf-visually-hidden">Actions</span></th></tr>'
+root.querySelector("thead").innerHTML='<tr><th class="pf-col-check">'+(pfEd.readOnly?"":'<input type="checkbox" class="pf-ports-all" aria-label="Select all on this page">')+'</th>'+sortHead("port","Port")+sortHead("service","Service")+sortHead("status","Status")+sortHead("product","Product and version")+(showHost&&!ui.group?sortHead("host","Host"):"")+sortHead("source","Source")+sortHead("seen","Last seen")+'<th class="pf-col-act"><span class="pf-visually-hidden">Actions</span></th></tr>'
 root.dataset.showHost=showHost?"1":""
 pfPortsDrawRows(root,settings)
 }
 function pfPortsVisible(settings,ui){
 const hostId=settings.hostId===undefined?null:settings.hostId
 const filtered=ppFilterPorts(pfPortsScoped(settings),{status:ui.status,hostId:hostId===null?ui.host:undefined,query:ui.query})
-return ppSortPorts(filtered,ui.sort,ui.dir)
+const sorted=ppSortPorts(filtered,ui.sort,ui.dir)
+return ui.group&&hostId===null?pfPortsGroupRows(sorted,pfPortsHosts()):sorted
 }
 function pfPortsDrawRows(root,settings){
 const hostId=settings.hostId===undefined?null:settings.hostId
@@ -55,7 +70,9 @@ const rows=pfPortsVisible(settings,ui),slice=LoyaPager.slice(rows,ui.page,ui.siz
 ui.page=slice.page
 const readOnly=pfEd.readOnly
 const all=pfPortsScoped(settings)
-root.querySelector("tbody").innerHTML=slice.rows.length?slice.rows.map((port)=>'<tr class="pf-port-row'+(ui.selected.has(port.id)?" is-selected":"")+'" data-port="'+pfEsc(port.id)+'"><td class="pf-col-check">'+(readOnly?"":'<input type="checkbox" aria-label="Select '+pfEsc(ppLabel(port))+'"'+(ui.selected.has(port.id)?" checked":"")+'>')+'</td><td class="pf-port-label">'+pfEsc(ppLabel(port))+'</td><td><input type="text" class="pf-input pf-cell-input pf-port-service" value="'+pfEsc(port.service||"")+'" maxlength="120" aria-label="Service for '+pfEsc(ppLabel(port))+'" spellcheck="false"'+(readOnly?" disabled":"")+'></td><td>'+pfStatusChipHtml(statuses,port.status,readOnly?" disabled":"")+'</td><td><button type="button" class="pf-cell-button pf-port-product'+(port.product||port.version?"":" is-empty")+'"'+(readOnly?" disabled":"")+'>'+pfEsc([port.product,port.version].filter(Boolean).join(" ")||(readOnly?"":"Add product"))+'</button></td>'+(showHost?'<td class="pf-port-host">'+pfEsc(pfPortsHostLabel(port,hosts))+'</td>':"")+'<td>'+LoyaProfileValues.sourceBadgeHtml(port)+'</td><td class="pf-port-seen">'+pfEsc(LoyaProfileValues.formatDate(port.last_seen_at).slice(0,10))+'</td><td class="pf-col-act">'+(readOnly?"":'<button type="button" class="pf-icon-button" data-port-act="edit" aria-label="Edit '+pfEsc(ppLabel(port))+'"><i class="icon icon-edit"></i></button><button type="button" class="pf-icon-button is-danger" data-port-act="remove" aria-label="Remove '+pfEsc(ppLabel(port))+'"><i class="icon icon-trash"></i></button>')+'</td></tr>').join(""):'<tr><td colspan="9" class="pf-ports-empty">'+(all.length?"No ports match the filter.":"No ports yet. Pick known services, add your own, or import a scan.")+'</td></tr>'
+const grouped=!!ui.group&&showHost,columns=showHost&&!grouped?9:8
+const groupHead=(port,index)=>{if(!grouped||(index>0&&pfPortsHostKey(slice.rows[index-1],hosts)===pfPortsHostKey(port,hosts)))return "";const key=pfPortsHostKey(port,hosts),mine=rows.filter((item)=>pfPortsHostKey(item,hosts)===key);return '<tr class="pf-port-group"><td colspan="'+columns+'"><i class="icon icon-server" aria-hidden="true"></i>'+pfPortsHostHtml(port,hosts)+'<span class="pf-port-group-count">'+LoyaProfileValues.plural(mine.length,"port")+', '+mine.filter((item)=>item.status==="open").length+' open</span></td></tr>'}
+root.querySelector("tbody").innerHTML=slice.rows.length?slice.rows.map((port,index)=>groupHead(port,index)+'<tr class="pf-port-row'+(ui.selected.has(port.id)?" is-selected":"")+'" data-port="'+pfEsc(port.id)+'"><td class="pf-col-check">'+(readOnly?"":'<input type="checkbox" aria-label="Select '+pfEsc(ppLabel(port))+'"'+(ui.selected.has(port.id)?" checked":"")+'>')+'</td><td class="pf-port-label">'+pfEsc(ppLabel(port))+'</td><td><input type="text" class="pf-input pf-cell-input pf-port-service" value="'+pfEsc(port.service||"")+'" maxlength="120" aria-label="Service for '+pfEsc(ppLabel(port))+'" spellcheck="false"'+(readOnly?" disabled":"")+'></td><td>'+pfStatusChipHtml(statuses,port.status,readOnly?" disabled":"")+'</td><td><button type="button" class="pf-cell-button pf-port-product'+(port.product||port.version?"":" is-empty")+'"'+(readOnly?" disabled":"")+'>'+pfEsc([port.product,port.version].filter(Boolean).join(" ")||(readOnly?"":"Add product"))+'</button></td>'+(showHost&&!grouped?'<td class="pf-port-host">'+pfPortsHostHtml(port,hosts)+'</td>':"")+'<td>'+LoyaProfileValues.sourceBadgeHtml(port)+'</td><td class="pf-port-seen">'+pfEsc(LoyaProfileValues.formatDate(port.last_seen_at).slice(0,10))+'</td><td class="pf-col-act">'+(readOnly?"":'<button type="button" class="pf-icon-button" data-port-act="edit" aria-label="Edit '+pfEsc(ppLabel(port))+'"><i class="icon icon-edit"></i></button><button type="button" class="pf-icon-button is-danger" data-port-act="remove" aria-label="Remove '+pfEsc(ppLabel(port))+'"><i class="icon icon-trash"></i></button>')+'</td></tr>').join(""):'<tr><td colspan="9" class="pf-ports-empty">'+(all.length?"No ports match the filter.":"No ports yet. Pick known services, add your own, or import a scan.")+'</td></tr>'
 const allBox=root.querySelector(".pf-ports-all")
 if(allBox)allBox.checked=slice.rows.length>0&&slice.rows.every((port)=>ui.selected.has(port.id))
 const pagerBox=root.querySelector(".pf-ports-pager")
@@ -64,6 +81,8 @@ if(rows.length>ui.size){if(!root.pager)root.pager=LoyaPager.create(pagerBox,{siz
 const bar=root.querySelector(".pf-ports-selbar")
 ui.selected=new Set(Array.from(ui.selected).filter((id)=>all.some((port)=>port.id===id)))
 bar.classList.toggle("is-hidden",!ui.selected.size)
+pfPortsFit(root)
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(()=>pfPortsFit(root))
 bar.innerHTML=ui.selected.size?'<span class="pf-selbar-count">'+LoyaProfileValues.formatCount(ui.selected.size)+' selected</span><button type="button" class="pf-button" data-bulk="status" aria-haspopup="menu">Set status</button><button type="button" class="pf-button" data-bulk="copy"><i class="icon icon-copy"></i><span>Copy as list</span></button><button type="button" class="pf-button pf-button-danger" data-bulk="remove"><i class="icon icon-trash"></i><span>Remove</span></button><button type="button" class="pf-link" data-bulk="clear">Clear</button>':""
 }
 function pfPortsFind(id){return (pfFormDoc().ports||[]).find((port)=>port.id===id)}
@@ -96,6 +115,8 @@ const ui=pfPortsUi("ports:"+(hostId===null?"*":hostId))
 root.addEventListener("click",(event)=>{
 const chip=event.target.closest("[data-status]")
 if(chip&&chip.closest(".pf-ports-filters")){ui.status=chip.dataset.status;ui.page=0;pfPortsDraw(root,settings);return}
+const group=event.target.closest(".pf-ports-group")
+if(group){ui.group=!ui.group;ui.page=0;pfPortsDraw(root,settings);return}
 const sort=event.target.closest("[data-sort]")
 if(sort){if(ui.sort===sort.dataset.sort)ui.dir=ui.dir==="asc"?"desc":"asc";else{ui.sort=sort.dataset.sort;ui.dir="asc"}pfPortsDraw(root,settings);return}
 const bulk=event.target.closest("[data-bulk]")

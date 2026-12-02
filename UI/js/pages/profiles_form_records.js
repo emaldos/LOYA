@@ -61,11 +61,46 @@ const extra=section.id==="hosts"?(()=>{const ports=(doc.ports||[]).filter((port)
 const problem=Array.from(pfEd.errors.keys()).concat(Array.from(pfEd.invalid.keys())).some((key)=>key.indexOf(record.id+"|")===0)
 return '<div class="pf-rec-row'+(open?" is-open":"")+(problem?" has-problem":"")+'" data-record="'+pfEsc(record.id)+'" role="listitem"><div class="pf-rec-line"><button type="button" class="pf-rec-toggle" aria-expanded="'+open+'" aria-label="'+(open?"Close":"Open")+'"><i class="icon icon-caret-right"></i></button><button type="button" class="pf-rec-title">'+(problem?'<i class="icon icon-warning"></i>':"")+'<span>'+pfEsc(pfRecordTitle(record,section))+'</span></button>'+cells.map((cell,index)=>'<span class="pf-rec-cell'+(index===2?" pf-rec-cell-third":"")+'">'+pfEsc(cell)+'</span>').join("")+extra+'<span class="pf-rec-src">'+LoyaProfileValues.sourceBadgeHtml(record)+'</span>'+(pfEd.readOnly?"":'<button type="button" class="pf-icon-button pf-rec-dup" aria-label="Duplicate"><i class="icon icon-copy"></i></button><button type="button" class="pf-icon-button pf-rec-del is-danger" aria-label="Delete"><i class="icon icon-trash"></i></button>')+'</div>'+(open?'<div class="pf-rec-open"></div>':"")+'</div>'
 }
+const PF_LINKS_SHOWN=12
+function pfRecordsLinkGroups(references){
+const groups=[]
+references.forEach((reference)=>{
+if(reference.section==="ports")return
+const key=reference.section+"."+reference.field
+let group=groups.find((item)=>item.key===key)
+if(!group){group={key,section:reference.section,label:reference.sectionLabel+", "+reference.fieldLabel,items:[]};groups.push(group)}
+group.items.push(reference)
+})
+groups.forEach((group)=>group.items.sort((a,b)=>a.recordTitle.localeCompare(b.recordTitle)))
+return groups
+}
+function pfRecordsLinksHtml(groups,expanded){
+if(!groups.length)return '<p class="pf-rec-links-none">No other record links to this one yet.</p>'
+return groups.map((group)=>{
+const all=expanded.has(group.key),shown=all?group.items:group.items.slice(0,PF_LINKS_SHOWN),rest=group.items.length-shown.length
+return '<div class="pf-rec-links-group"><div class="pf-rec-links-label"><span>'+pfEsc(group.label)+'</span><span class="pf-rec-links-count">'+LoyaProfileValues.formatCount(group.items.length)+'</span></div><div class="pf-rec-links-list">'+shown.map((item)=>'<button type="button" class="pf-rec-link" data-link-section="'+pfEsc(item.section)+'" data-link-record="'+pfEsc(item.recordId)+'" data-link-field="'+pfEsc(item.field)+'"><span>'+pfEsc(item.recordTitle||item.sectionLabel)+'</span><i class="icon icon-arrow-right" aria-hidden="true"></i></button>').join("")+(rest>0?'<button type="button" class="pf-link pf-rec-links-more" data-link-more="'+pfEsc(group.key)+'">Show all '+LoyaProfileValues.formatCount(group.items.length)+'</button>':"")+'</div></div>'
+}).join("")
+}
+function pfRecordsLinksRender(box,section,record){
+if(!box)return
+if(!pfRefFields(pfEd.index,section.id).length){box.classList.add("is-hidden");return}
+const groups=pfRecordsLinkGroups(pfReferences(pfFormDoc(),pfEd.index,section.id,record.id)),expanded=new Set()
+const total=groups.reduce((sum,group)=>sum+group.items.length,0)
+const draw=()=>{box.innerHTML='<h3 class="pf-rec-links-title"><i class="icon icon-link" aria-hidden="true"></i><span>Linked from</span><span class="pf-rec-links-count">'+LoyaProfileValues.formatCount(total)+'</span></h3>'+pfRecordsLinksHtml(groups,expanded)}
+draw()
+box.onclick=(event)=>{
+const more=event.target.closest("[data-link-more]")
+if(more){expanded.add(more.dataset.linkMore);draw();return}
+const link=event.target.closest(".pf-rec-link")
+if(link)pfShellJump({sectionId:link.dataset.linkSection,recordId:link.dataset.linkRecord,fieldId:link.dataset.linkField})
+}
+}
 function pfRecordsFillOpen(container,section,record){
 const box=container.querySelector('.pf-rec-row[data-record="'+record.id+'"] .pf-rec-open')
 if(!box)return
-box.innerHTML='<div class="pf-rec-fields"></div><div class="pf-rec-extra"></div>'+(section.id==="hosts"?'<div class="pf-rec-host-ports"></div>':"")+'<div class="pf-rec-open-foot"><span class="pf-rec-meta"></span><button type="button" class="pf-button pf-rec-close">Done</button></div>'
+box.innerHTML='<div class="pf-rec-fields"></div><div class="pf-rec-links"></div><div class="pf-rec-extra"></div>'+(section.id==="hosts"?'<div class="pf-rec-host-ports"></div>':"")+'<div class="pf-rec-open-foot"><span class="pf-rec-meta"></span><button type="button" class="pf-button pf-rec-close">Done</button></div>'
 pfFieldsRenderGrid(box.querySelector(".pf-rec-fields"),section,record.id,{onChange:()=>pfRecordsRefreshLine(container,section,record.id)})
+pfRecordsLinksRender(box.querySelector(".pf-rec-links"),section,record)
 const extraBox=box.querySelector(".pf-rec-extra")
 pfExtraEditor(extraBox,()=>pfFindRecord(pfFormDoc(),section.id,record.id).extra||[],(next)=>{const current=pfFindRecord(pfFormDoc(),section.id,record.id);current.extra=next;current.updated_at=LoyaProfileValues.nowIso();pfFormChanged()},{title:"Additional fields",compact:true})
 const ports=box.querySelector(".pf-rec-host-ports")

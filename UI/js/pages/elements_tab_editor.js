@@ -10,7 +10,7 @@ return Promise.all([elementsTabLoadFeedOptions(editor),elementsTabLoadStatuses(e
 }).catch((error)=>{showToast(elementsTabError(error,"Could not open the element"),"error");return null})
 }
 function elementsTabLoadFeedOptions(editor){
-return bridgeCall("targets.element_feed_options",[editor.draft.value_type]).then((options)=>{editor.feedOptions=LoyaElementsCore.normalizeFeedOptions(options,elementsTabState.catalog)}).catch(()=>{editor.feedOptions=[]})
+return bridgeCall("targets.element_feed_options",[editor.draft.value_type]).then((options)=>{editor.feedOptions=LoyaElementsCore.filterFeedOptions(LoyaElementsCore.normalizeFeedOptions(options,elementsTabState.catalog),editor.draft.value_type,elementsTabState.catalog)}).catch(()=>{editor.feedOptions=[]})
 }
 function elementsTabLoadStatuses(editor){
 if(editor.draft.value_type!=="port")return Promise.resolve()
