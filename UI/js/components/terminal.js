@@ -3000,7 +3000,8 @@ const unsafe=Array.from(new Set([].concat(...risks).filter((risk)=>termHasUnsafe
 const start=()=>{
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
-return bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command})),"continue","command",title||""]).then((res)=>{
+const profile=meta&&meta.resolution&&meta.resolution.targetId?{target_id:meta.resolution.targetId,name:meta.resolution.targetName||""}:null
+return bridgeCall("terminal.chain_start",[shellId,items.map((item)=>({label:item.label,command:item.command})),"continue","command",title||"",profile]).then((res)=>{
 showStatusIsland("Running "+items.length+" times, once per value, in the background")
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"
