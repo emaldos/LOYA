@@ -97,6 +97,21 @@ class NmapIntoProfileTests(_Isolated):
         ports={(entry["port"],entry["protocol"]):entry for entry in self.profile()["ports"]}
         self.assertFalse(ports[(8443,"tcp")].get("stale"))
         self.assertFalse(ports[(53,"udp")].get("stale"))
+    def test_an_address_only_scan_keeps_the_host_name(self):
+        self.scan("nmap_rich.xml")
+        text='{"ip":"192.0.2.10","port":8443,"protocol":"tcp"}\n'
+        plan=scan_import.preview(text,"naabu",targets_service.Store(),{"destination":"profile","target_id":self.target_id})
+        scan_import.apply(plan["plan_id"],{"destination":"profile"},targets_service.Store())
+        self.assertEqual(["dc01.corp.example.com"],value_of(self.records("hosts")[0],"host_name"))
+    def test_one_profile_per_host_links_ports_to_the_host_record(self):
+        self.scan("nmap_rich.xml")
+        before=len(self.profile()["ports"])
+        plan=scan_import.preview(fixture("nmap_rescan.xml"),"auto",targets_service.Store(),{})
+        self.assertEqual(self.target_id,plan["rows"][0]["target_id"])
+        scan_import.apply(plan["plan_id"],{"include":[row["key"] for row in plan["rows"]]},targets_service.Store())
+        ports=self.profile()["ports"]
+        self.assertEqual(before,len(ports))
+        self.assertTrue(all(entry.get("host_id") for entry in ports))
     def test_large_scans_ingest_in_linear_time(self):
         text=build_scan(1500)
         started=time.perf_counter()
@@ -184,6 +199,10 @@ class CsvRecordsTests(_Isolated):
         self.assertEqual(["192.0.2.11"],value_of(hosts["db01"],"ipv4_addresses"))
         again=ingest.preview(self.target_id,list_import.batch("csv_records",fixture("records.csv"),"","list_import",True,mapping,"hosts"))
         self.assertEqual(0,again["counts"]["records_new"])
+    def test_a_link_to_a_missing_record_names_the_title(self):
+        batch=list_import.batch("csv_records",fixture("records.csv"),"hosts.csv","list_import",True,{"Name":"host_name","Owner":"owner"},"hosts")
+        plan=ingest.preview(self.target_id,batch)
+        self.assertEqual([("hosts.owner","Ada Lovelace")],[(item["path"],item["value"]) for item in plan["invalid"]])
     def test_bad_mappings_are_refused(self):
         text=fixture("records.csv")
         for mapping,section in (({},"hosts"),({"Missing":"host_name"},"hosts"),({"Name":"nope"},"hosts"),({"Name":"host_name","OS":"employees.job_title"},"hosts"),({"Name":"network.ipv4_addresses"},""),({"OS":"operating_system"},"hosts"),({"Name":"host_name","IP":"host_name"},"hosts")):
