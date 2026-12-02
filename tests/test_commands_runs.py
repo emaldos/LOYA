@@ -38,6 +38,16 @@ class CommandRunTests(unittest.TestCase):
         finally:con.close()
         run=commands_service.list_command_runs(9,"CommandsNotes")[0]
         self.assertEqual(("login "+secret_keys.MASK,{"password":secret_keys.MASK},"",""),(run["text"],run["target_snapshot"],run["target_id"],run["profile"]))
+    def test_a_run_names_its_project_and_an_old_run_finds_its_profile(self):
+        con=sqlite3.connect(common_db.db_path())
+        try:
+            con.execute("INSERT INTO Projects(uid,workspace_id,name,created_at,updated_at) VALUES('pj_00000000000000aa','default','ACME pentest','2026-01-01','2026-01-01')")
+            con.execute("INSERT INTO CommandRuns(command_id,src,text,target_snapshot,ran_at,target_id,profile,project_uid) VALUES(11,'CommandsNotes','ping 10.0.0.9','','2026-01-02T00:00:00+00:00',?,NULL,'pj_00000000000000aa')",(self.other_id,))
+            con.execute("INSERT INTO CommandRuns(command_id,src,text,target_snapshot,ran_at,target_id,profile,project_uid) VALUES(11,'CommandsNotes','ping 10.0.0.5','','2026-01-01T00:00:00+00:00','',NULL,'pj_bad')")
+            con.commit()
+        finally:con.close()
+        runs=commands_service.list_command_runs(11,"CommandsNotes")
+        self.assertEqual([("db01","pj_00000000000000aa","ACME pentest"),("","pj_bad","")],[(run["profile"],run["project_uid"],run["project"]) for run in runs])
     def test_the_bridge_passes_the_target_id_through(self):
         from Cores.Bridge import api
         api.CommandsAPI().record_run(10,"CommandsNotes","ping 10.0.0.9",{"ipv4":"10.0.0.9"},self.other_id)

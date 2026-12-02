@@ -80,4 +80,16 @@ class ToastSendTests(unittest.TestCase):
     def test_send_never_raises_when_the_bus_is_down(self):
         os_toast.subprocess=_Fake(explode=True)
         self.assertFalse(os_toast.send("Title","Body"))
+class CleanTextTests(unittest.TestCase):
+    def test_clean_text_is_one_bounded_line(self):
+        self.assertEqual("a b c",os_toast.clean_text("a\nb\u202e\tc"))
+        self.assertEqual("abc\u2026",os_toast.clean_text("abcdef",4))
+        self.assertEqual("",os_toast.clean_text(None))
+    def test_send_async_cleans_the_text_and_does_not_block(self):
+        sent=[]
+        original=os_toast.send
+        os_toast.send=lambda title,message,app_name="LOYA NG":sent.append((title,message,app_name))
+        try:os_toast.send_async("T\n1","line\u202eone").join(2)
+        finally:os_toast.send=original
+        self.assertEqual([("T 1","line one","LOYA NG")],sent)
 if __name__=="__main__":unittest.main()

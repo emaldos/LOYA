@@ -1,5 +1,13 @@
-import sys,shutil,subprocess,base64
+import sys,shutil,subprocess,base64,re,threading
 _NOTIFY_BUS_NAME="org.freedesktop.Notifications"
+_UNSAFE_TEXT_RX=re.compile("[\x00-\x1f\x7f-\x9f​-‏ -‮⁠-⁩﻿]")
+def clean_text(value,limit=200):
+    text=" ".join(_UNSAFE_TEXT_RX.sub(" ",str(value if value is not None else "")).split())
+    return text if len(text)<=limit else text[:max(1,limit-1)].rstrip()+"…"
+def send_async(title,message,app_name="LOYA NG"):
+    worker=threading.Thread(target=send,args=(clean_text(title,120),clean_text(message,300),app_name),name="loya-os-toast",daemon=True)
+    worker.start()
+    return worker
 def _is_windows():return sys.platform.startswith("win")
 def _ps_escape(s):
     return (s or "").replace("`","``").replace('"','""').replace("$","`$")

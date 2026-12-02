@@ -2247,6 +2247,7 @@ from Cores.Bridge import profiles_api as _profiles_api
 from Cores.Bridge.profiles_api import ProfilesAPI,MiniProfilesAPI
 from Cores.Bridge.tools_api import ToolsAPI
 from Cores.Bridge.projects_api import ProjectsAPI,MiniProjectsAPI
+from Cores.Bridge.alerts_api import AlertsAPI
 from Cores.Services.profiles import element_config as _profile_element_config
 class Api:
     def __init__(self):
@@ -2285,6 +2286,7 @@ class Api:
         self.profiles=ProfilesAPI()
         self.tools=ToolsAPI()
         self.projects=ProjectsAPI()
+        self.alerts=AlertsAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.

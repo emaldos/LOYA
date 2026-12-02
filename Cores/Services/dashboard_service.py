@@ -11,16 +11,16 @@ def _backups_dir():return common_db.backups_dir()
 def _targets_path():return target_profiles.profile_targets_json_path()
 # kind = the card type that renders the widget (card.js). group/description feed the Add Card picker.
 WIDGET_CATALOG=[
-    {"id":"quick_actions","label":"Quick Actions","icon":"play","kind":"actions","default_size":"1x1","group":"Overview","description":"One-click buttons: new note, command or target, terminal, action chains, search."},
-    {"id":"live_target","label":"Live Target","icon":"target","kind":"live","default_size":"1x1","group":"Targets","description":"The target in use, its values with copy buttons, and a quick switch."},
+    {"id":"quick_actions","label":"Quick Actions","icon":"play","kind":"actions","default_size":"1x1","group":"Overview","description":"One-click buttons: new note, command, profile or project, import a scan, terminal, chains, tools, search."},
+    {"id":"live_target","label":"Live Target","icon":"target","kind":"live","default_size":"1x1","group":"Targets","description":"The profile in use as the live target, its values with copy buttons, and a quick switch."},
     {"id":"notes_count","label":"Notes","icon":"edit","kind":"kpi","default_size":"0.25x1.5","group":"Overview","description":"Total notes, new this week and a 14-day trend."},
     {"id":"commands_count","label":"Commands","icon":"commands","kind":"kpi","default_size":"0.25x1.5","group":"Overview","description":"Total commands, new this week and a 14-day trend."},
-    {"id":"targets_count","label":"Targets","icon":"target","kind":"kpi","default_size":"0.25x1.5","group":"Overview","description":"Saved targets in the active profile, new this week."},
+    {"id":"targets_count","label":"Profiles","icon":"target","kind":"kpi","default_size":"0.25x1.5","group":"Overview","description":"Saved profiles in the active workspace, new this week."},
     {"id":"terminal_jobs","label":"Running Jobs","icon":"command-line","kind":"kpi","default_size":"0.25x1.5","group":"Terminal","description":"Terminal jobs running now and jobs started per day."},
     {"id":"activity_heat","label":"Activity (30 days)","icon":"clock","kind":"heat","default_size":"2x0.5","group":"Overview","description":"Notes, commands and jobs per day over the last 30 days."},
-    {"id":"recent_activity","label":"Recent Activity","icon":"list","kind":"feed","default_size":"1x1.5","group":"Overview","description":"Notes and commands edited, targets changed, jobs finished."},
+    {"id":"recent_activity","label":"Recent Activity","icon":"list","kind":"feed","default_size":"1x1.5","group":"Overview","description":"Notes, commands, profiles, reports, projects, chain runs, imports and finished jobs."},
     {"id":"recent_jobs","label":"Recent Jobs","icon":"command-line","kind":"list","default_size":"1x1.5","group":"Terminal","description":"Last terminal jobs with exit status and duration; re-run or view output."},
-    {"id":"engagements","label":"Engagements","icon":"table","kind":"bars","default_size":"1x1","group":"Targets","description":"Targets by engagement status."},
+    {"id":"engagements","label":"Engagements","icon":"table","kind":"bars","default_size":"1x1","group":"Targets","description":"Profiles by engagement status."},
     {"id":"notes_by_group","label":"Notes by Group","icon":"table","kind":"wheel","default_size":"1x1","group":"Notes","description":"How your notes are spread across groups."},
     {"id":"most_used_commands","label":"Most-Used Commands","icon":"commands","kind":"list","default_size":"1x1.5","group":"Commands","description":"Commands you run most, ready to run, insert or copy with the live target filled in."},
     {"id":"favorite_snippets","label":"Favourite Commands","icon":"star-filled","kind":"list","default_size":"1x1.5","group":"Commands","description":"Commands you starred, ready to run, insert or copy."},
@@ -33,8 +33,10 @@ WIDGET_CATALOG=[
     {"id":"backup_status","label":"Backup Status","icon":"save","kind":"stat","default_size":"0.25x1","group":"System","description":"When the last backup was made."},
     {"id":"storage_usage","label":"Storage Usage","icon":"info","kind":"stat","default_size":"0.25x1","group":"System","description":"Database size on disk."},
     {"id":"time_since_activity","label":"Last Activity","icon":"clock","kind":"stat","default_size":"1x1","group":"Overview","description":"Time since the last change."},
-    {"id":"active_engagement","label":"Active Profile","icon":"target","kind":"stat","default_size":"1x1","group":"Targets","description":"The active target profile."},
+    {"id":"active_engagement","label":"Active Workspace","icon":"target","kind":"stat","default_size":"1x1","group":"Targets","description":"The workspace in use and how many profiles it holds."},
     {"id":"update_status","label":"Update Status","icon":"info","kind":"stat","default_size":"1x1","group":"System","description":"Whether a newer version is available."},
+    {"id":"active_projects","label":"Active Projects","icon":"briefcase","kind":"projects","default_size":"1x1.5","group":"Projects","description":"Open projects in this workspace with status, dates, open tasks and the next due date."},
+    {"id":"tools_launch","label":"Tools","icon":"wrench","kind":"tools","default_size":"1x1","group":"Tools","description":"Favourite and recently launched tools, one click to start."},
 ]
 # Removed widgets: dropped from loaded layouts (in memory only) so old saved layouts still load cleanly.
 RETIRED_WIDGETS={"app_version"}
@@ -45,6 +47,7 @@ DEFAULT_LAYOUT=[
     _card("notes_count","0.25x1.5"),_card("commands_count","0.25x1.5"),_card("targets_count","0.25x1.5"),_card("terminal_jobs","0.25x1.5"),
     _card("activity_heat","2x0.5"),
     _card("recent_activity","1x1.5"),_card("recent_jobs","1x1.5"),
+    _card("active_projects","1x1.5"),_card("tools_launch","1x1.5"),
     _card("engagements","1x1"),_card("notes_by_group","1x1"),
     _card("most_used_commands","1x1.5"),_card("missing_placeholders","1x1.5"),
     _card("recent_notes","1x1"),_card("security_health","1x1"),
@@ -58,10 +61,11 @@ OPERATOR_LAYOUT=[
     _card("terminal_jobs","0.25x1.5"),_card("targets_count","0.25x1.5"),_card("commands_count","0.25x1.5"),_card("notes_count","0.25x1.5"),
     _card("most_used_commands","1x1.5"),_card("favorite_snippets","1x1.5"),
     _card("recent_jobs","1x1.5"),_card("engagements","1x1.5"),
+    _card("tools_launch","1x1.5"),_card("active_projects","1x1.5"),
 ]
 PRESETS=[
-    {"id":"default","name":"Organized (default)","description":"Quick actions and live target first, then KPIs, activity, jobs and targets.","cards":DEFAULT_LAYOUT},
-    {"id":"operator","name":"Operator","description":"Live target, missing elements, commands and jobs for hands-on testing.","cards":OPERATOR_LAYOUT},
+    {"id":"default","name":"Organized (default)","description":"Quick actions and live target first, then KPIs, activity, jobs, projects, tools and profiles.","cards":DEFAULT_LAYOUT},
+    {"id":"operator","name":"Operator","description":"Live target, missing elements, commands, jobs and tools for hands-on testing.","cards":OPERATOR_LAYOUT},
     {"id":"classic","name":"Classic","description":"The original dashboard: counts and notes by group.","cards":CLASSIC_LAYOUT},
 ]
 from Cores.Services import archive_service as _archive
@@ -139,7 +143,7 @@ def _time_since_activity():
         if _doc_store.exists(tp):
             mtime=_doc_store.mtime(tp) or 0
             if latest_ts is None or mtime>latest_ts:
-                latest_ts=mtime;what="Targets updated"
+                latest_ts=mtime;what="Profiles updated"
     except Exception:
         pass
     if latest_ts is None:return {"label":"No activity yet","what":""}
@@ -166,7 +170,7 @@ def _recent_activity(limit=6):
     try:
         tp=_targets_path()
         if _doc_store.exists(tp):
-            items.append({"label":"Targets updated","ts":_doc_store.mtime(tp) or 0})
+            items.append({"label":"Profiles updated","ts":_doc_store.mtime(tp) or 0})
     except Exception:
         pass
     items.sort(key=lambda x:x["ts"],reverse=True)
@@ -276,6 +280,8 @@ def _activity_feed(limit=12,now=None):
             extra=len(lines)-1
             title=lines[0][:120]+(f" (+{extra} more line{'s' if extra>1 else ''})" if extra else "")
             events.append({"kind":"job","ref_id":key,"ref_src":"","title":title,"detail":full[:2000] if extra else "","action":word,"ts":ts})
+        events+=_safe_events(_report_events,cur)+_safe_events(_project_events,cur)+_safe_events(_chain_events,cur)
+    events+=_import_events(targets)
     for t in targets:
         created=_parse_iso_ts(t.get("created"));updated=_parse_iso_ts(t.get("updated"))
         ts=updated or created
@@ -296,7 +302,48 @@ def _activity_feed(limit=12,now=None):
         out.append(e)
         if len(out)>=limit:break
     return out
-_KIND_WORDS={"note":"Note","command":"Command","job":"Job","target":"Target"}
+_CHAIN_WORDS={"done":"finished","failed":"failed","cancelled":"cancelled","stopped":"stopped","running":"running","pending":"queued"}
+def _safe_events(reader,cur):
+    try:return reader(cur)
+    except Exception:return []
+def _report_events(cur):
+    out=[]
+    for report_id,title,created,updated in cur.execute("SELECT id,title,created_at,updated_at FROM Reports WHERE archived_at IS NULL OR archived_at='' ORDER BY COALESCE(updated_at,created_at) DESC LIMIT 20").fetchall():
+        created_ts=_parse_iso_ts(created);ts=_parse_iso_ts(updated) or created_ts
+        if ts is None:continue
+        out.append({"kind":"report","ref_id":int(report_id),"ref_src":"","title":(title or "").strip() or "Untitled report","action":"created" if created_ts and abs(ts-created_ts)<2 else "edited","ts":ts})
+    return out
+def _project_action(kind,title):
+    if kind=="created":return "created"
+    text=" ".join(str(title or "").split())
+    return (text[:1].lower()+text[1:])[:80] if text else "updated"
+def _project_events(cur):
+    out=[]
+    active=target_profiles.active_profile_id()
+    for project_id,name,kind,title,at in cur.execute("SELECT e.project_id,p.name,e.kind,e.title,e.ts FROM ProjectEvents e JOIN Projects p ON p.id=e.project_id WHERE (p.archived_at IS NULL OR p.archived_at='') AND p.workspace_id=? ORDER BY e.id DESC LIMIT 60",(active,)).fetchall():
+        ts=_parse_iso_ts(at)
+        if ts is None:continue
+        out.append({"kind":"project","ref_id":int(project_id),"ref_src":"","title":(name or "").strip() or "Untitled project","action":_project_action(kind,title),"ts":ts})
+    return out
+def _chain_events(cur):
+    out=[]
+    for run_id,name,state,started,ended in cur.execute("SELECT run_id,chain_name,state,started_at,ended_at FROM ChainRuns ORDER BY id DESC LIMIT 20").fetchall():
+        ts=_parse_iso_ts(ended) or _parse_iso_ts(started)
+        if ts is None:continue
+        out.append({"kind":"chain","ref_id":str(run_id),"ref_src":"","title":(name or "").strip() or "Chain","action":_CHAIN_WORDS.get(state or "",state or "ran"),"ts":ts})
+    return out
+def _import_events(targets):
+    out=[]
+    for target in targets:
+        profile=target.get("profile") if isinstance(target.get("profile"),dict) else {}
+        for item in (profile.get("imports") or [])[-5:]:
+            if not isinstance(item,dict):continue
+            ts=_parse_iso_ts(item.get("imported_at") or item.get("time"))
+            if ts is None:continue
+            what=str(item.get("label") or item.get("format") or item.get("source") or "Import").strip()[:80]
+            out.append({"kind":"import","ref_id":str(target.get("id") or "")+":"+str(item.get("id") or ""),"ref_src":str(target.get("id") or ""),"title":f"{what} into {str(target.get('name') or 'a profile')}","action":"imported","ts":ts})
+    return out
+_KIND_WORDS={"note":"Note","command":"Command","job":"Job","target":"Profile","report":"Report","project":"Project","chain":"Chain","import":"Import"}
 def _legacy_activity(feed):
     return [{"label":f"{_KIND_WORDS.get(e['kind'],'Item')}: {e['title']}","relative":e["relative"]} for e in feed[:6]]
 def _duration_s(start,end,now=None):
@@ -562,6 +609,71 @@ def _reports():
     # Imported here so a broken reporting module costs this one card, not the dashboard.
     from Cores.Services import reports_service
     return reports_service.stats()
+PROJECT_STATUS_ORDER={"active":0,"on_hold":1,"planned":2}
+PROJECT_STATUS_LABELS={"planned":"Planned","active":"Active","on_hold":"On hold","done":"Done"}
+def _days_left(raw,today):
+    try:return (datetime.strptime(str(raw or "")[:10],"%Y-%m-%d").date()-today).days
+    except ValueError:return None
+def _active_projects(limit=6,now=None):
+    today=_local_day(now if now is not None else time.time())
+    active=target_profiles.active_profile_id()
+    with _connect() as con:
+        cur=con.cursor()
+        rows=cur.execute("SELECT id,uid,name,client,status,color,start_date,end_date FROM Projects WHERE (archived_at IS NULL OR archived_at='') AND workspace_id=? ORDER BY updated_at DESC,id DESC",(active,)).fetchall()
+        tasks=cur.execute("SELECT t.project_id,t.title,t.done,t.due FROM ProjectTasks t JOIN Projects p ON p.id=t.project_id WHERE p.workspace_id=? ORDER BY t.position,t.id",(active,)).fetchall()
+    per={}
+    for project_id,title,done,due in tasks:
+        own=per.setdefault(int(project_id),{"open":0,"done":0,"overdue":0,"next":None})
+        if done:
+            own["done"]+=1
+            continue
+        own["open"]+=1
+        left=_days_left(due,today) if due else None
+        if left is not None and left<0:own["overdue"]+=1
+        if left is not None and (own["next"] is None or left<own["next"]["days_left"]):own["next"]={"title":(title or "").strip() or "Task","due":str(due)[:10],"days_left":left}
+    counts={key:0 for key in PROJECT_STATUS_LABELS}
+    items=[]
+    for project_id,uid,name,client,status,color,start,end in rows:
+        status=status if status in PROJECT_STATUS_LABELS else "active"
+        counts[status]+=1
+        if status=="done":continue
+        own=per.get(int(project_id),{"open":0,"done":0,"overdue":0,"next":None})
+        items.append({"id":int(project_id),"uid":uid,"name":(name or "").strip() or "Untitled project","client":(client or "").strip(),"status":status,"status_label":PROJECT_STATUS_LABELS[status],"color":color or "blue","start_date":start or "","end_date":end or "","days_left":_days_left(end,today) if end else None,"starts_in":_days_left(start,today) if start else None,"open_tasks":own["open"],"done_tasks":own["done"],"overdue_tasks":own["overdue"],"next_task":own["next"]})
+    items.sort(key=lambda item:(PROJECT_STATUS_ORDER.get(item["status"],3),item["days_left"] if item["days_left"] is not None else 100000,item["name"].lower()))
+    return {"total":len(rows),"open":len(items),"counts":counts,"items":items[:limit],"overdue_tasks":sum(item["overdue_tasks"] for item in items)}
+_TOOL_PREFIX_RX=re.compile(r"^(?:cd\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s*(?:&&|;)\s*)?(?:sudo\s+)?")
+def _tool_binary_of(command):
+    first=(str(command or "").strip().splitlines() or [""])[0]
+    rest=_TOOL_PREFIX_RX.sub("",first.strip(),count=1).lstrip("& ")
+    quote=rest[:1] if rest[:1] in ("'",'"') else ""
+    token=rest[1:].split(quote,1)[0] if quote else rest.split(" ",1)[0]
+    return _tool_base_name(token)
+def _tool_base_name(path):
+    name=re.split(r"[\\/]",str(path or "").strip())[-1].lower()
+    return name[:-4] if name.endswith(".exe") else name
+def _tool_view(record):
+    return {"id":str(record.get("id") or ""),"name":str(record.get("name") or record.get("alias") or "Tool"),"alias":str(record.get("alias") or ""),"kind":"gui" if record.get("kind")=="gui" else "cli","icon":str(record.get("icon") or "wrench"),"category":str(record.get("category") or "")}
+def _tools_launch(limit=8,recent_limit=5):
+    from Cores.Services.tools import store as _tool_store
+    library=_tool_store.load()
+    hidden=set(library.get("hidden") or [])
+    records=[entry["record"] for entry in _tool_store._entries(library) if entry["record"].get("id") and not (entry["default"] is not None and entry["record"].get("id") in hidden)]
+    favorites=sorted((_tool_view(record) for record in records if record.get("favorite")),key=lambda tool:tool["name"].lower())
+    by_binary={}
+    for record in records:
+        binary=str(record.get("binary") or "").strip().lower()
+        if binary:by_binary.setdefault(_tool_base_name(binary),record)
+    recent=[];seen=set()
+    with _connect() as con:
+        rows=con.execute("SELECT label,command,started_at FROM TerminalJobs WHERE source='tool' ORDER BY id DESC LIMIT 100").fetchall()
+    for label,command,started in rows:
+        record=by_binary.get(_tool_binary_of(command or label))
+        if not record or record.get("id") in seen:continue
+        seen.add(record.get("id"))
+        ts=_parse_iso_ts(started)
+        recent.append(dict(_tool_view(record),relative=_relative_time(ts) if ts else ""))
+        if len(recent)>=recent_limit:break
+    return {"total":len(records),"favorites":favorites[:limit],"favorite_count":len(favorites),"recent":recent}
 def get_stats():
     errors=[]
     counts=_db_counts()
@@ -597,6 +709,8 @@ def get_stats():
         "activity_heat":_safe(errors,"activity_heat",_activity_heat,{"days":[],"total":0,"max":0,"active_days":0}),
         "security_health":_safe(errors,"security_health",_security_health,{"items":[],"overall":"ok"}),
         "reports":_safe(errors,"reports",_reports,dict(_REPORTS_EMPTY)),
+        "active_projects":_safe(errors,"active_projects",_active_projects,{"total":0,"open":0,"counts":{},"items":[],"overdue_tasks":0}),
+        "tools_launch":_safe(errors,"tools_launch",_tools_launch,{"total":0,"favorites":[],"favorite_count":0,"recent":[]}),
         "errors":errors,
     }
 def _fmt_bytes(n):
@@ -608,7 +722,7 @@ def _fmt_bytes(n):
 def _stat_display(widget,stats):
     if widget=="notes_count":return str(stats.get("notes_count",0)),"total notes"
     if widget=="commands_count":return str(stats.get("commands_count",0)),f"{stats.get('commands_standalone',0)} standalone / {stats.get('commands_linked',0)} linked"
-    if widget=="targets_count":return str(stats.get("targets_count",0)),"saved targets"
+    if widget=="targets_count":return str(stats.get("targets_count",0)),"saved profiles"
     if widget=="recycle_bin_count":return str(stats.get("recycle_bin_count",0)),"items in recycle bin"
     if widget=="terminal_jobs":
         info=stats.get("terminal_jobs",{}) or {}
@@ -627,7 +741,7 @@ def _stat_display(widget,stats):
         return t.get("label","-"),t.get("what","")
     if widget=="active_engagement":
         e=stats.get("active_engagement") or {}
-        return e.get("name","Default"),f"{e.get('targets_count',0)} targets"
+        return e.get("name","Default"),f"{e.get('targets_count',0)} profiles"
     if widget=="notes_by_group":
         groups=stats.get("notes_by_group") or {}
         total=sum(groups.values())
@@ -672,13 +786,13 @@ def build_stats_report_html(stats):
     cards=[
         ("Notes",str(stats.get("notes_count",0)),"total notes"),
         ("Commands",str(stats.get("commands_count",0)),f"{stats.get('commands_standalone',0)} standalone / {stats.get('commands_linked',0)} linked"),
-        ("Targets",str(stats.get("targets_count",0)),"saved targets"),
+        ("Profiles",str(stats.get("targets_count",0)),"saved profiles"),
         ("Recycle Bin",str(stats.get("recycle_bin_count",0)),"items"),
         ("Storage Usage",_fmt_bytes(stats.get("storage_usage_bytes",0)),"database size"),
         ("App Version","v"+str(stats.get("app_version","?")),"installed version"),
         ("Last Backup",backup_val,f"{backup.get('count',0)} backups"),
         ("Last Activity",activity.get("label","-"),activity.get("what","")),
-        ("Active Engagement",engagement.get("name","Default"),f"{engagement.get('targets_count',0)} targets"),
+        ("Active Workspace",engagement.get("name","Default"),f"{engagement.get('targets_count',0)} profiles"),
         ("Update Status",update.get("label","-"),update.get("sub","")),
     ]
     parts=[f'<!doctype html><html><head><meta charset="utf-8"><title>LOYA NG - Report Statistics</title><style>{_STATS_HTML_STYLE}</style></head><body>']
@@ -723,7 +837,7 @@ def build_stats_report_pdf(out_path,stats):
     cards=[
         ("Notes",str(stats.get("notes_count",0))),
         ("Commands",str(stats.get("commands_count",0))),
-        ("Targets",str(stats.get("targets_count",0))),
+        ("Profiles",str(stats.get("targets_count",0))),
         ("Recycle Bin",str(stats.get("recycle_bin_count",0))),
         ("Storage",_fmt_bytes(stats.get("storage_usage_bytes",0))),
         ("Version","v"+str(stats.get("app_version","?"))),

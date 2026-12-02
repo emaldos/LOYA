@@ -511,6 +511,19 @@ def log_command_run(command_id,src,text,target_snapshot,target_id="",project_uid
     except Exception as e:
         _log("[!]",f"Log command run failed ({e})")
         return False
+def _run_project_names(cur,uids):
+    uids=sorted(uid for uid in uids if _PROJECT_UID_RX.match(str(uid)))
+    if not uids:return {}
+    try:return {row[0]:row[1] or "" for row in cur.execute("SELECT uid,name FROM Projects WHERE uid IN ("+",".join("?"*len(uids))+")",uids).fetchall()}
+    except Exception:return {}
+def _run_profile_names(target_ids):
+    if not target_ids:return {}
+    try:
+        from Cores import doc_store as _doc_store
+        from Cores import target_profiles as _workspaces
+        rows=_doc_store.read_json(_workspaces.profile_targets_json_path(),[])
+        return {str(row.get("id")):str(row.get("name") or "") for row in rows if isinstance(row,dict) and str(row.get("id") or "") in target_ids} if isinstance(rows,list) else {}
+    except Exception:return {}
 def list_command_runs(command_id,src,limit=20):
     dbp=_db_path()
     out=[]
@@ -520,14 +533,16 @@ def list_command_runs(command_id,src,limit=20):
             _ensure_schema(con)
             _ensure_run_columns(con,dbp)
             cur=con.cursor()
-            cur.execute("SELECT text,target_snapshot,ran_at,target_id,profile FROM CommandRuns WHERE command_id=? AND src=? ORDER BY ran_at DESC LIMIT ?",(int(command_id),_norm(src),int(limit)))
+            cur.execute("SELECT text,target_snapshot,ran_at,target_id,profile,project_uid FROM CommandRuns WHERE command_id=? AND src=? ORDER BY ran_at DESC LIMIT ?",(int(command_id),_norm(src),int(limit)))
             rows=cur.fetchall()
+            projects=_run_project_names(cur,{r[5] for r in rows if r[5]})
+        names=_run_profile_names({r[3] for r in rows if r[3] and not r[4]})
         for r in rows:
             try:snap=json.loads(r[1]) if r[1] else {}
             except Exception:snap={}
             snap=snap if isinstance(snap,dict) else {}
             masked=mask_values_map(snap)
-            out.append({"text":mask_run_text(r[0] or "",snap,masked),"target_snapshot":masked,"ran_at":r[2] or "","target_id":r[3] or "","profile":r[4] or ""})
+            out.append({"text":mask_run_text(r[0] or "",snap,masked),"target_snapshot":masked,"ran_at":r[2] or "","target_id":r[3] or "","profile":r[4] or names.get(r[3] or "",""),"project_uid":r[5] or "","project":projects.get(r[5] or "","")})
     except Exception as e:
         _log("[!]",f"List command runs failed ({e})")
     return out
