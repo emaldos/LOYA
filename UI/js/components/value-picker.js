@@ -80,7 +80,7 @@ function optionHtml(view,element,row,index){
 const candidate=row.candidate,lower=Model.lowerOf(element),secret=Model.isSecret(element,candidate),revealed=!!view.reveal[candidate.id]
 const selected=(view.selections[lower].ids||[]).includes(candidate.id)
 const tags=(candidate.is_default?'<span class="pf-val-tag pf-val-tag-default">Default</span>':"")+(row.onHost?'<span class="pf-val-tag">On this host</span>':"")+(candidate.origin==="choice"?'<span class="pf-val-tag">Choice</span>':"")
-return `<label class="pf-val-option${selected?" is-selected":""}"><input type="${element.multi?"checkbox":"radio"}" name="pfVal_${esc(lower)}" value="${esc(candidate.id)}"${selected?" checked":""}><span class="pf-val-key" aria-hidden="true">${index<9?index+1:""}</span><span class="pf-val-value${secret&&!revealed?" is-masked":""}">${esc(secret&&revealed?candidate.value:Model.displayOf(element,candidate))}</span><span class="pf-val-context">${esc(Model.contextOf(element,candidate))}</span><span class="pf-val-source"><span class="pf-val-dot"></span>${esc(Model.sourceOf(candidate))}</span>${tags}${secret?`<button type="button" class="pf-val-link pf-val-reveal" data-act="reveal" data-id="${esc(candidate.id)}">${revealed?"Hide":"Show"}</button>`:""}</label>`
+return `<label class="pf-val-option${selected?" is-selected":""}"><input type="${element.multi?"checkbox":"radio"}" name="pfVal_${esc(lower)}" value="${esc(candidate.id)}"${selected?" checked":""}><span class="pf-val-key" aria-hidden="true">${index<9?index+1:""}</span><span class="pf-val-value${secret&&!revealed?" is-masked":""}">${esc(secret&&revealed?candidate.value:Model.displayOf(element,candidate))}</span><span class="pf-val-context">${esc(Model.contextOf(element,candidate))}</span><span class="pf-val-source"><span class="pf-val-dot" data-source="${esc(candidate.source||candidate.origin||"")}"></span>${esc(Model.sourceOf(candidate))}</span>${tags}${secret?`<button type="button" class="pf-val-link pf-val-reveal" data-act="reveal" data-id="${esc(candidate.id)}">${revealed?"Hide":"Show"}</button>`:""}</label>`
 }
 function drawOptions(view,lower){
 const block=blockOf(view,lower),element=elementAt(view,lower)
@@ -122,7 +122,7 @@ const lower=Model.lowerOf(element),block=blockOf(view,lower)
 if(!block)return
 const selection=view.selections[lower],values=Model.valuesOf(element,selection)
 const state=Model.elementState(element)
-block.querySelector('[data-role="state"]').textContent=values.length?(element.multi?values.length+" chosen":"Chosen"):state==="missing"?"No value":"Choose one"
+block.querySelector('[data-role="state"]').textContent=values.length?(element.multi?values.length+" chosen":"Chosen"):state==="missing"?"No value":element.multi?"Choose one or more":"Choose one"
 block.classList.toggle("is-done",values.length>0)
 const join=block.querySelector('[data-role="join"]')
 if(join)join.textContent=selection.mode==="each"&&view.allowEach?"runs once per value":'joined with "'+Model.separatorOf(element).replace(/\n/g,"\\n")+'"'

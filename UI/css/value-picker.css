@@ -31,7 +31,7 @@
 .pf-val-option input,.pf-val-check input{-webkit-appearance:none;appearance:none;display:inline-grid;place-content:center;flex:0 0 auto;width:16px;height:16px;margin:0;border:1.5px solid var(--text-dim);border-radius:4px;background:transparent;cursor:pointer}
 .pf-val-option input[type="radio"]{border-radius:50%}
 .pf-val-option input:checked,.pf-val-check input:checked{border-color:var(--accent-a);background:var(--accent-a)}
-.pf-val-option input:checked::after,.pf-val-check input:checked::after{content:"";width:6px;height:6px;border-radius:1px;background:var(--bg)}
+.pf-val-option input[type="radio"]:checked::after{content:"";width:6px;height:6px;border-radius:1px;background:var(--bg)}
 .pf-val-option input[type="radio"]:checked::after{border-radius:50%}
 .pf-val-option input:focus-visible,.pf-val-check input:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
 .pf-val-key{flex:0 0 12px;font-size:10px;color:var(--text-dim);text-align:center}
@@ -39,7 +39,7 @@
 .pf-val-value.is-masked{letter-spacing:0.1em;color:var(--text-dim)}
 .pf-val-context{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--text-dim)}
 .pf-val-source{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;font-size:11px;color:var(--text-dim)}
-.pf-val-dot{width:6px;height:6px;border-radius:50%;background:var(--accent-b)}
+.pf-val-dot{width:7px;height:7px;box-sizing:border-box;border-radius:50%;background:var(--pal-ph-known)}
 .pf-val-pager{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--text-dim)}
 .pf-val-tools,.pf-val-flags,.pf-val-new{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
 .pf-val-new .pf-val-input{flex:1 1 200px;width:auto;min-width:0}
@@ -94,3 +94,7 @@
 .icon-caret-right{-webkit-mask-image:url(../../Assets/icons/caret-right.svg);mask-image:url(../../Assets/icons/caret-right.svg)}
 .cmdform-chip.is-choose{border-style:dashed;border-color:var(--pal-ph-unknown)}
 .cmdform-chip.is-choose .cmdform-chip-value{color:var(--pal-ph-unknown)}
+.pf-val-dot[data-source="manual"]{border:1.5px solid var(--text-dim);background:transparent}
+.pf-val-dot:is([data-source="nmap"],[data-source="masscan"],[data-source="nuclei"],[data-source="ffuf"],[data-source="scan"]){background:var(--accent-a)}
+.pf-val-dot:is([data-source="osint"],[data-source="ai"]){background:var(--accent-b)}
+.pf-val-dot[data-source="chain"]{background:var(--pal-success)}
