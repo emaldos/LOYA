@@ -24,6 +24,9 @@ const PALETTE_ACTIONS=[
 {id:"targets-elements",label:"Targets: Elements",keywords:"placeholders keys parameters set elements",run:()=>goToPage("targets").then(()=>{if(typeof tgtSwitchTab==="function")tgtSwitchTab("elements")})},
 {id:"targets-loot",label:"Targets: Data, Loot",keywords:"credentials passwords hashes secrets",run:()=>goToPage("targets").then(()=>{if(typeof tgtSwitchTab==="function")tgtSwitchTab("loot")})},
 {id:"targets-import-profiles",label:"Targets: Import profiles",keywords:"profiles file json",run:()=>goToPage("targets").then(()=>{if(typeof profilesOpenImport==="function")profilesOpenImport(null)})},
+{id:"nav-tools",label:"Go to Tools",keywords:"kali launch hot key alias wsl",run:()=>goToPage("tools")},
+{id:"tools-detect",label:"Tools: Detect installed tools",keywords:"kali scan installed wsl",run:()=>goToPage("tools").then(()=>{if(typeof toolsOpenDetect==="function")toolsOpenDetect()})},
+{id:"tools-add",label:"Tools: Add a tool",keywords:"kali new tool launcher",run:()=>goToPage("tools").then(()=>{if(typeof toolsOpenEditor==="function")toolsOpenEditor(null)})},
 {id:"nav-commands",label:"Go to Commands",run:()=>goToPage("commands")},
 {id:"nav-snippets",label:"Commands: Fill for live target",keywords:"quick run snippets cheat sheet favourites favorites",run:()=>goToPage("snippets")},
 {id:"nav-settings",label:"Go to Settings",run:()=>goToPage("settings")},
@@ -45,7 +48,8 @@ const PALETTE_ACTIONS=[
 function paletteMatchActions(query){
 const q=(query||"").trim().toLowerCase()
 if(!q)return []
-return PALETTE_ACTIONS.filter((a)=>(a.label+" "+(a.keywords||"")).toLowerCase().includes(q))
+const toolActions=typeof toolsPaletteActions==="function"?toolsPaletteActions():[]
+return PALETTE_ACTIONS.concat(Array.isArray(toolActions)?toolActions:[]).filter((a)=>(a.label+" "+(a.keywords||"")).toLowerCase().includes(q))
 }
 function paletteKindIcon(kind){
 if(kind==="note")return "icon-edit"

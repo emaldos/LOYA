@@ -1,4 +1,4 @@
-const PAGE_LOADERS={dashboard:initDashboard,notes:initNotes,reporting:initReporting,commands:initCommands,chains:initChains,cve:initCve,targets:initTargets,settings:initSettings,archive:initArchive}
+const PAGE_LOADERS={dashboard:initDashboard,notes:initNotes,reporting:initReporting,commands:initCommands,chains:initChains,cve:initCve,targets:initTargets,tools:initTools,settings:initSettings,archive:initArchive}
 const PAGE_ALIASES={snippets:()=>goToPage("commands").then(()=>cmdsOpenQuickRun())}
 const pagesLoaded={}
 const pageReady={}
@@ -97,6 +97,7 @@ initPalette()
 initUiSelects()
 initAutoLock()
 initShortcuts()
+if(typeof initToolsHotkeys==="function")initToolsHotkeys()
 initToastHistory()
 initFocusMode()
 bridgeCall("security.needs_unlock").then((needed)=>{

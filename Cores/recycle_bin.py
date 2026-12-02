@@ -16,7 +16,8 @@ TYPE_REPORT_FINDING="report_finding"
 TYPE_REPORT_EVIDENCE="report_evidence"
 TYPE_LOOT="loot"
 TYPE_NOTE_GROUP="note_group"
-TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot",TYPE_NOTE_GROUP:"Note group"}
+TYPE_TOOL="tool"
+TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot",TYPE_NOTE_GROUP:"Note group",TYPE_TOOL:"Tool"}
 def _norm(v):return str(v or "").strip()
 def _utc_now():return datetime.now(timezone.utc)
 def _iso(dt):return dt.astimezone(timezone.utc).isoformat()
@@ -197,6 +198,13 @@ def _restore_command(cur,payload):
     stamp=now_text()
     try:cur.execute("INSERT INTO CommandsNotesHistory(cmd_id,note_name,category,sub_category,command,tags,description,action,action_at) VALUES(?,?,?,?,?,?,?,?,?)",(cmd_id,note_name,category,sub,command,tags,desc,"restore",stamp))
     except Exception:pass
+def _restored_name(name,taken):
+    if name.lower() not in taken:return name
+    number=1
+    while True:
+        candidate=name+(" (restored)" if number==1 else " (restored %d)"%number)
+        if candidate.lower() not in taken:return candidate
+        number+=1
 def _restore_target(payload):
     row=payload.get("target",{}) if isinstance(payload,dict) else {}
     name=_norm(row.get("name",""))
@@ -206,7 +214,7 @@ def _restore_target(payload):
     path=_target_profiles.profile_targets_json_path(pid or None)
     targets=_read_json(path,[])
     if not isinstance(targets,list):targets=[]
-    if any(_norm(t.get("name","")).lower()==name.lower() for t in targets if isinstance(t,dict)):raise ValueError("A target with the same name already exists.")
+    name=_restored_name(name,{_norm(t.get("name","")).lower() for t in targets if isinstance(t,dict)})
     tid=_norm(row.get("id","")) or _target_id_seed(name+now_text())
     if any(_norm(t.get("id",""))==tid for t in targets if isinstance(t,dict)):tid=_target_id_seed(name+now_text())
     status=_norm(row.get("status","not_used")).lower()
@@ -251,6 +259,9 @@ def restore_entry(entry_id,dbp=None):
             elif entity_type==TYPE_LOOT:
                 from Cores.Services import loot_service as _loot_svc
                 _loot_svc.restore_from_bin(cur,payload)
+            elif entity_type==TYPE_TOOL:
+                from Cores.Services.tools import store as _tools_store
+                _tools_store.restore_from_bin(payload)
             else:return False,"Unsupported Recycle Bin item."
             cur.execute("DELETE FROM RecycleBin WHERE id=?",(int(entry_id),))
             con.commit()

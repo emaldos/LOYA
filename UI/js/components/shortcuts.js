@@ -141,6 +141,8 @@ if(typeof FLOW_EDITOR_SHORTCUTS!=="undefined"&&Array.isArray(FLOW_EDITOR_SHORTCU
 const at=out.findIndex((s)=>s.scope==="Chains")
 out.splice(at<0?out.length:at+1,0,{scope:"Chain diagram editor",items:[{keys:"Ctrl+S",desc:"Save the diagram"}].concat(FLOW_EDITOR_SHORTCUTS.map((k)=>({keys:k.keys,desc:k.label})))})
 }
+const toolRows=typeof toolsShortcutSheetItems==="function"?toolsShortcutSheetItems():[]
+if(Array.isArray(toolRows)&&toolRows.length)out.push({scope:"Tools",items:toolRows})
 return out
 }
 // Split the sheet into two balanced columns at row boundaries. A section that has to continue in the next column repeats its

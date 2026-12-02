@@ -131,6 +131,7 @@ SOURCES=(
     Source("doc:tag_colors.json",EXCLUDED,"Tag colours: interface state."),
     Source("doc:profile_config.json",EXCLUDED,"Element and port settings: element choices can hold real paths, addresses and names."),
     Source("doc:ai_command_review.json",EXCLUDED,"Which commands the operator has to review: row ids and keyed hashes."),
+    Source("doc:tools.json",EXCLUDED,"Tool library: local binary paths, working folders and hot keys."),
     Source("doc:external_agents/usage.json",EXCLUDED,"External agent usage counters."),
     Source("doc:external_agents/sessions.json",EXCLUDED,"External agent session map."),
     Source("file:Note_LOYA_V1.db",EXCLUDED,"The raw application database is never copied into a dataset."),
