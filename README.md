@@ -35,7 +35,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | Area | What you get |
 |---|---|
 | [Notes](#notes) | Rich-text editor with Markdown-as-you-type, command blocks, findings, callouts, drawings, IOC and encoding tools |
-| [Targets and live target](#targets-and-the-live-target) | Target profiles with `{Placeholder}` values that fill every command; one live target drives the whole app |
+| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, and profile export and import; one live profile drives the whole app |
 | [Commands and Terminal](#commands-and-terminal) | Command library filled in for the live target, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
 | [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
@@ -64,13 +64,20 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </tr>
 <tr>
 <td width="50%" align="center"><a href="Docs/screenshots/focus-mode.png"><img src="Docs/screenshots/focus-mode.png" alt="Note editor in Focus mode with a command block and a finding"></a><br>Focus mode in the note editor</td>
-<td width="50%" align="center"><a href="Docs/screenshots/targets.png"><img src="Docs/screenshots/targets.png" alt="Targets page with statuses, the live target and the page bar"></a><br>Targets</td>
+<td width="50%" align="center"><a href="Docs/screenshots/targets.png"><img src="Docs/screenshots/targets.png" alt="Targets page of 2.0.1 with statuses, the live target and the page bar"></a><br>Targets (2.0.1 layout, before the Profiles tab)</td>
 </tr>
 <tr>
 <td width="50%" align="center"><a href="Docs/screenshots/cve-news.png"><img src="Docs/screenshots/cve-news.png" alt="CVE details in a card over the CVE News list"></a><br>CVE News, a CVE in its card</td>
 <td width="50%" align="center"><a href="Docs/screenshots/reporting.png"><img src="Docs/screenshots/reporting.png" alt="Report editor with the list of findings and one finding open"></a><br>Reporting, findings</td>
 </tr>
 </table>
+
+### New in 3.0.0
+- **Profiles**: the Targets page has the tabs Profiles, Elements and Data. A target is now a profile with company, locations, employees, network, hosts, ports, domains, applications, cloud, vendors, scope, findings and more, checked field by field and with the source of every value.
+- **Built-in elements**: `{IPv4}`, `{Port}`, `{Ports}`, `{Wordlist}` and 22 more read their values from profile fields. The Elements tab (the former Set Elements) sets single or multiple values, choices and the fields each element reads.
+- **Value picker**: when an element has several values, a card asks which one before a command or a chain runs, and **Each** runs it once per value.
+- **Profile export and import**, list and CSV import, and scan import into one profile.
+- **Workspaces**: the old target profiles are now called Workspaces. Old targets are upgraded on the first load after a backup; see [Upgrading to 3.0.0](#install-and-run).
 
 ### New in 2.0.1
 - **One Commands tab**: Quick Run is now part of Commands. **Fill for live target** shows every command filled in, each row has Copy and Run, and Favorites and sorting moved along. A click opens a centred card with the details, the command and the tags.
@@ -121,7 +128,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - Stable note opening through `note_id`
 - Optional note groups with a folded Navigate tree
 - Group Manager (group and note context menus) for create, rename, move, remove from group and Delete Group
-- **Notes sidebar** (the left bar): a view switcher organises the list by **Groups**, **Tags**, **Recent** (Today, Yesterday, Last 7 days, Last 30 days, Older) or **Targets** (the targets of the active profile: notes tied to a target first, then notes whose text mentions its name or address). Sort by name, last edited or created, in either direction; filter chips narrow the list to pinned notes, notes with findings, notes with command blocks, or untagged notes
+- **Notes sidebar** (the left bar): a view switcher organises the list by **Groups**, **Tags**, **Recent** (Today, Yesterday, Last 7 days, Last 30 days, Older) or **Targets** (the profiles of the active workspace: notes tied to a target first, then notes whose text mentions its name or address). Sort by name, last edited or created, in either direction; filter chips narrow the list to pinned notes, notes with findings, notes with command blocks, or untagged notes
 - Groups named `Parent/Child` nest as sub-groups (turn this off in the view options if you use `/` in group names). Every header shows a count and folds; **Expand all / Collapse all** is one click. Right-click a group for New Note Here, New Sub-group, Rename (inline - also `F2` or the group menu), Colour and Icon, Move Up and Move Down, and Delete Group (a group with notes shows what goes with it and asks you to type CONFIRM; the notes, archived ones too, go to the Recycle Bin, and restoring one brings back its group, place and colour). Renaming a parent renames its sub-groups with it
 - Drag a note onto a group to move it, onto **Pinned** to pin it, and drag pinned notes to reorder them (the note menu also has Move Up / Move Down in Pinned). In the Groups view, drag groups and notes between each other to set your own order: the list switches to **Manual order** (also in the sort menu), and Alt+Up / Alt+Down or Move Up / Move Down in the menu move one step. A group dropped on another becomes its sub-group. New and moved notes go last, and Export my work carries the order. Recently opened notes are listed at the top, and a **Current note** button scrolls back to the open note
 - Each row shows the name, when it was edited (`2h`, `3d`), the number of command blocks, a dot for the highest finding severity in the note, and up to two tags; hover a row for Pin, Open in editor and More. Rows can be comfortable or compact, and the bar can be resized by dragging its right edge (double-click resets it)
@@ -131,7 +138,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - Notes from the original app open with their old `<C [...]>` blocks, command tables and image paths converted, and links in a note open the note, copy the command, or go to the system browser instead of navigating the app window
 - Linked notes show backlinks through `Linked from`
 - Type `[[` and part of a note name to pick a note from a list and insert a link to it; a name that matches no note offers **Create note "X"**, which creates that note and links it. Markdown paste and the Markdown folder import read `[[Name]]` and `[[Name|text]]` as note links, and the Markdown ZIP export writes them
-- **Notes tied to targets**: the target chips in the note header show the targets of the active profile a note is tied to; **+ Target** picks them and the x on a chip unties one. Editing a target lists its notes, and a click opens one. Links are kept per target profile, go away with a deleted note or target, and come back when it is restored from the Recycle Bin
+- **Notes tied to targets**: the target chips in the note header show the profiles of the active workspace a note is tied to; **+ Target** picks them and the x on a chip unties one. Editing a profile lists its notes, and a click opens one. Links are kept per workspace, go away with a deleted note or target, and come back when it is restored from the Recycle Bin
 - **Index notes**: right-click a group, tag or target header in the sidebar for **New Index Note**, or insert **Index of notes** (Insert menu, More, `/index`) for a group, a tag, a target or a hand picked list. The index block is read only and is rebuilt from its rule every time the note opens, so new notes show up and deleted ones drop out; the rest of the note is free text. Index notes are drawn larger in the note graph with a dashed edge to each note they cover, and exports (Markdown ZIP, reports, Copy as Markdown) carry the list as plain note links
 - **Bigger editor**: the note editor opens as a large card (about 1200 px wide, 88% of the window height) with a maximize / restore button that fills the content area; the choice, like the outline panel, is remembered in `Data/settings.json`
 - **Markdown as you type**: `#` / `##` / `###` + space make headings, `-` / `*` / `+` a bullet list, `1.` a numbered list, `>` a quote, `[]` / `[x]` a checklist, `---` / `***` + Enter a divider, and ```` ``` ```` (optionally ```` ```bash ````) + Enter opens a code block (a closing ```` ``` ````, `Ctrl+Enter`, `Esc` or arrow-down at the end leaves it). `` `code` ``, `**bold**`, `*italic*` / `_italic_`, `~~strike~~` and `[text](url)` convert when the closing marker is typed, and `| a | b |` followed by `|---|---|` + Enter becomes a table. One `Ctrl+Z` right after a conversion brings the typed text back
@@ -159,9 +166,72 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 
 ### Targets and the live target
 
-- Reusable placeholders such as `{IP}`, `{IPv4/Subnet}`, `{User Name}` and `{URL Path / Login}`, grouped into **target profiles** (one per engagement).
-- Each target has values for those placeholders and an engagement status (Not Started, In Progress, Compromised, Reported).
-- One target is **live**: the title-bar badge and the Dashboard card show it, and its values fill commands in Notes, Commands, the terminal, Chains and the Mini Window.
+The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
+- **Profiles**: each target is a profile with a name, a kind and an engagement status (Not Started, In Progress, Compromised, Reported). Profiles belong to a **Workspace** (one per engagement; called "target profiles" before 3.0.0). The **Workspace** button switches, creates, archives and deletes them. A workspace holds its own profiles, elements and loot.
+- **Elements** are the placeholders such as `{IPv4}`, `{Port}` or `{Wordlist}` in your commands. The values of the live profile fill them in Notes, Commands, the terminal, Chains and the Mini Window.
+- One profile is **live**: the title-bar badge (**Live: name**) and the Dashboard card show it.
+
+<details>
+<summary><b>Profiles: what a profile holds</b></summary>
+
+- Five kinds: **Organization**, **Host** (the default), **Web application**, **Network** and **Custom**. The kind decides which sections the form shows first; **Show all sections** shows the others. Changing the kind never deletes data.
+- 31 sections in six groups, all from one field catalog (`Cores/Services/profiles/profile_catalog.json`):
+  - **Overview**
+  - **Organization**: Company, Online presence, Social accounts, Locations, Departments, Employees, Vendors and partners
+  - **Network and infrastructure**: Network, Ports and services, Segments, Hosts, Domains, Certificates, Wireless, Industrial systems
+  - **Systems and data**: Applications and APIs, Code and repositories, Cloud and SaaS, Work accounts, Identity and authentication, Mail and communications, Business data, Backups and storage, Documents and metadata
+  - **Physical**: Site equipment
+  - **Assessment**: Scope and authorization, Control coverage, Findings, Evidence references, Exposure reports
+- Most sections are lists of records (one per host, employee, domain, application...). Every field is checked by its type (IPv4, CIDR, domain, URL, email, port and so on), and each value remembers where it came from (typed, scan, list import, AI, chain, import) and when.
+- Fields that feed an element show its chip, for example `{IPv4}` on the IPv4 addresses of the network and of every host.
+- **Bulk add** on a list field takes a pasted list or a file. **Additional fields** take anything the catalog has no field for.
+- **Ports and services**: **Add ports** opens a card with the known ports (search by number or service, tick several), one status and one host for all of them, and **Custom port**. Statuses are open, filtered, closed, unknown, open|filtered and closed|filtered, plus your own from **Manage statuses**. A later scan never overwrites a port field you edited by hand.
+- Credentials never go into profile fields. They stay in Loot, which feeds `{Username}`, `{Password}` and `{Hash}` at run time.
+- The form saves with the version it loaded. When the profile changed meanwhile, it shows the message with **Reload** and keeps your unsaved form open beside it.
+
+</details>
+
+<details>
+<summary><b>Elements: built-in and your own</b></summary>
+
+- 26 built-in elements: `{IPv4}`, `{IPv6}`, `{CIDR}`, `{Host}`, `{Domain}`, `{Subdomain}`, `{URL}`, `{Ports}`, `{Port}`, `{Email}`, `{Username}`, `{Password}`, `{Hash}`, `{Company}`, `{Employee}`, `{SSID}`, `{Repository}`, `{DC_IP}`, `{LHOST}`, `{LPORT}`, `{Interface}`, `{Wordlist}`, `{Userlist}`, `{Passlist}`, `{Output}` and `{Share}`. Each one reads its values from profile fields; `{Ports}` gives `22,80,443` from the open ports, `{DC_IP}` reads hosts whose type is Domain controller.
+- The **Elements** tab (the former Set Elements) lists them with your own elements. Filters: Built-in, Mine, Found, Modified, Unused, Manual. Priority, rename, merge, audit and the dots and colons switch work as before.
+- Open an element to change:
+  - **Selection**: **Single value** or **Multiple values**, and for several values **Run once with all values** (joined with a separator you choose) or **Run once per value**.
+  - **Choices**: suggestions offered for every profile, such as wordlist paths or `tun0`, with one optional default. Add them one by one, paste many or import a file.
+  - **Profile fields it reads**: only fields that fit the element type are offered. Your own elements can read fields too, so an existing `{IP}` can read the network addresses without changing a command.
+  - **Port statuses that count** for `{Port}` and `{Ports}`.
+  - **Hidden** and **Reset to default** for built-ins. Built-ins cannot be deleted.
+- When one of your elements means the same as a built-in (for example `{IP}` and `{IPv4}`), the tab offers to use your name for the built-in. No command or note text changes.
+- **Tools**: Audit elements, Merge elements and **Restore targets from before 3.0.0**.
+
+</details>
+
+<details>
+<summary><b>Running with several values: the value picker</b></summary>
+
+- An element with one value, or a pinned default, fills silently as before.
+- When the profile has two or more values for an element and none is pinned, a card asks before the run. It shows the profile (any profile of the workspace, with **Make it live**), one row per element with its values, a **New value** box, **Save to profile**, **Remember as a choice** and **Pin as default**. Secret values stay masked.
+- Multi elements switch between **Join** and **Each**. Each runs the command once per value (up to 64) in the background runner, so every value gets its own exit code and output.
+- **Fill on profile** opens the profile form on the fields that feed the elements.
+- **Run with values...** on a command row, in the Mini Window, on a chain and in a diagram opens the card even when nothing is ambiguous. Shift+click on **Run All** does the same for an Action Chain.
+- Action Chains list every element of every step in one card, with at most one **Each** element (the loop, up to 500 steps). Chain diagrams take **Join** only; use a Loop node to run per value. Run History keeps the profile and the chosen values, secrets masked.
+- An AI run never guesses: when an element has several values, the AI must name one or the call fails with the list of candidates.
+
+</details>
+
+<details>
+<summary><b>Importing and exporting profiles</b></summary>
+
+- The **Import** menu of the Profiles tab: **Scan output** (nmap, masscan, nuclei, ffuf), **List or CSV** (IPv4 and IPv6 addresses, CIDR ranges, host names, subdomains, domains, URLs, email addresses, or an employees CSV) and **Profiles file**.
+- Scan output goes **into this profile** (from a profile's menu: hosts become host records with their ports, nuclei results become findings, ffuf URLs go to applications) or makes **one profile per host** (from the toolbar, the 2.0.1 behaviour).
+- **Export** writes the chosen profiles as a versioned JSON file (`loya-profiles`), optionally with the settings of the elements they use. Loot, live status and archive state stay on this install, and secret element values only go in when you tick it. With encryption at rest on, exporting asks for your PIN. A CSV summary is also available.
+- Import shows a preview. For each profile that already exists choose **Merge** (default, adds what is missing), **Replace** (the old one goes to the Recycle Bin), **Skip** or **Copy**. Old target exports and CSV files still import.
+- Settings > Import & Export has the same export and import under **Profiles**.
+
+</details>
+
+- **Data** tab: **Loot** (credentials, hashes, tokens and keys per profile) lives here.
 - An element is `{name}`: a letter or `_` first, then letters, digits, `_`, spaces and `/`, at most 64 characters, no space right inside the braces. Elements also work inside JSON (`{"ip":"{IPv4}"}`, `{"port":{Port}}`). Left alone: shell `${HOME}`, `{}` and `{1..5}`, `{ name }` with spaces, templates `{{ name }}`, git `@{upstream}`, curl `%{http_code}`, code blocks such as `awk '{ if(x) {print} }'` and GraphQL fields. When the rule reads one differently than you mean, mark that one in the command form (stored as `{!name}`, never an element, or `{=name}`, always one). Text that really is `{!name}`, such as Solr `{!lucene}`, is just typed or pasted in the form; it is stored as `{!!name}` and sent as `{!name}`. A run warns when a name of yours looks like an element but is sent as text. Every copy, run and chain sends plain `{name}` text without the marks, and reports, their exports and Copy as Markdown show it that way. The saved command, Copy raw, note, command and work exports, and backups keep the marks.
 - Values that look like passwords, hashes, tokens or keys are shown hidden to AI tools unless you allow **Targets > Secrets** in AI Roles.
 - On screen they are dots in filled commands (Commands, the card, the form, the Mini Window, the Dashboard, run plans, chain previews and the Live Target card). Copy, type and run use the real value. The real text still shows in the question before a run (one command, and the last question of Run against targets), in the terminal, in the output of a job and in the output viewer of a chain diagram. `/suggest-next` sends the values of the live target, or with an open terminal session the last commands you ran, to the AI provider.
@@ -228,7 +298,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - Quick Space supports autosave, manual save, and theme-matched controls
 
 **Tables**
-- Commands, Targets, Set Elements, Loot and CVE News show pages of 10, 20, 50 or 100 rows (remembered for each list) with first, previous, a page number, next and last
+- Commands, Profiles, Elements, Loot and CVE News show pages of 10, 20, 50 or 100 rows (remembered for each list) with first, previous, a page number, next and last
 - The Commands table supports sortable columns: click any column header to sort ascending, click again to sort descending. Action columns (favorite, delete) are not sortable and keep their position. Notes uses a groups tree + list, not a sortable data table.
 
 </details>
@@ -248,7 +318,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 
 - **Action Chains** (formerly "Playbooks"; their own **Chains** tab in the bottom nav, first after the AI Assistant and Terminal buttons): an ordered list of saved commands run as one sequential chain. Placeholders are filled from the live target; each step runs as its own process with a real exit code and its own output; on failure you choose per run to **Stop** (later steps are marked skipped) or **Continue**. Progress and cancel live under one chain header in the terminal's Jobs drawer. Steps run in the background, so use them for commands that don't need typed input.
   - **Callers**: every chain has a caller such as `/web-quick` (suggested from the name, editable in the chain view; lowercase letters, digits, `-` and `_`, up to 32 characters, unique, and never one of the AI panel's built-in commands). Type `/` at the start of the terminal line or in the AI input to see the chains; pick one, or type the exact `/caller` and press Enter, to run it. Anything else that starts with `/` (for example `/usr/bin/id`) still goes to the shell.
-  - **Pre-run checks**: a chain needs a live target - if none is set you can pick one inline or jump to Targets. If the live target has no value for some `{element}`s, the missing ones are listed per step and you can **Fill them first** (the target's edit form opens showing just those fields, then offers to run the chain) or **Run anyway** (the chain stops before the first step that needs a missing value; that step and the rest are marked skipped with the reason).
+  - **Pre-run checks**: the value picker card opens when an element has several values for the chosen profile, when one is missing, or when you use **Run with values...** (or Shift+click on **Run All**). With no live profile the card opens with an empty profile choice and Run stays off until you pick one. Missing elements are listed in the card with the steps that use them: type a value, use **Fill on profile**, or run anyway (the chain stops before the first step that needs a missing value; that step and the rest are marked skipped with the reason). One multi element can be set to **Each**, which runs every step once per value.
   - **Live progress**: while a chain runs, a progress card shows every step as pending, running, done (exit code and duration), failed or skipped (with the reason), plus an overall bar, elapsed time and Cancel; click a step to see its output. The card appears where you started the chain (terminal panel, the chain's view on Chains, or a floating card for the AI panel); a finished card's **Open chain** link jumps to that chain on the Chains page and reads the same job records as the Jobs drawer.
 - The Chains page lists every chain with its `/caller` and step count, with a search box (name or caller) and **New Action Chain** in the toolbar. Open a chain to add, reorder or remove steps, edit its caller, **Run All**, walk it with **Start Step-Through** (copy or run each step and the highlight moves on), or delete it. The command palette has *Go to Chains* and *New Action Chain*; the Dashboard's *Action Chains* quick action opens the page.
 
@@ -326,7 +396,7 @@ An Action Chain can also be a **diagram**: boxes joined by arrows on a canvas, s
 
 ### Reporting
 
-- **Reports** from templates (Web App, Internal Network, External Network, Cloud, Mobile, Red Team, Retest/Short, Blank), tied to a target profile, with draft / review / final status and saved versions.
+- **Reports** from templates (Web App, Internal Network, External Network, Cloud, Mobile, Red Team, Retest/Short, Blank), tied to a workspace, with draft / review / final status and saved versions.
 - **Findings** with severity, CVSS v3.1 calculator, CWE / OWASP, CVEs from CVE Intel, evidence and status; a reusable **Findings Library**; import from finding callouts in notes.
 - **Evidence** from terminal jobs and recorded sessions; **Auto-generate from sessions** drafts a timeline, commands, hosts and candidate findings.
 - **Export** to PDF, Word, HTML, Markdown zip, JSON, CSV/XLSX and SARIF in three themes with per-report branding; credentials and secrets are masked by default.
@@ -335,7 +405,7 @@ An Action Chain can also be a **diagram**: boxes joined by arrows on a canvas, s
 <summary><b>Reporting: full reference</b></summary>
 
 The **Reporting** tab (between Chains and CVE Intel in the dock) is for writing penetration-test reports.
-- **Reports** start from a template (Web App, Internal Network, External Network, Cloud, Mobile, Red Team, Retest/Short, Blank) and can be tied to a target profile. Details hold client, dates, testers, scope, rules of engagement, classification and document version; status is draft / review / final, with saved versions.
+- **Reports** start from a template (Web App, Internal Network, External Network, Cloud, Mobile, Red Team, Retest/Short, Blank) and can be tied to a workspace (**Engagement workspace**). Details hold client, dates, testers, scope, rules of engagement, classification and document version; status is draft / review / final, with saved versions.
 - **Sections** (executive summary, scope, methodology, findings summary, detailed findings, remediation roadmap, risk matrix, attack narrative, project timeline, conclusion, document control, appendices, custom) can be added from a picker (`Alt+A`, quick-add `Alt+1`-`Alt+6`), renamed, hidden, reordered and deleted. Section text uses the same editor as Notes, including Markdown-as-you-type, callouts, tables, drawings and a Markdown source view.
 - **Findings** carry severity, a CVSS v3.1 calculator, CWE/OWASP, CVEs (picked from CVE Intel or typed by hand, with a per-field merge), affected assets, description, impact, steps, remediation, references, evidence and status. A **Findings Library** keeps reusable findings; findings can also be imported from finding callouts in notes.
 - **Evidence**: "Save for report" on a terminal job block, **Record session** on a terminal tab, screenshots and text. **Auto-generate from sessions** drafts a report with a timeline, commands run, discovered hosts and candidate findings to confirm. Secrets are redacted at capture (on by default).
@@ -495,7 +565,7 @@ Settings > AI > Agents lets the AI panel host two external coding agents (consen
 Two different things live here:
 
 - **Full backup of this install** (`Settings > Backup`): the whole `Data/` folder (settings and database included; CLI connection tokens are left out), to bring this install back. Manual or automatic (an interval in hours, a number of backups to keep, and an optional off-machine copy folder).
-- **Export my work** (`Settings > Import & Export`): only your shareable content (notes, commands, Quick Space, targets and profiles, reports, diagrams), to move work to another install or another person. Secrets and machine state never go in.
+- **Export my work** (`Settings > Import & Export`): only your shareable content (notes, commands, Quick Space, profiles and workspaces, reports, diagrams), to move work to another install or another person. Secrets and machine state never go in.
 
 Backups:
 
@@ -509,14 +579,14 @@ Backups:
 <details>
 <summary><b>Import and export: full reference</b></summary>
 
-- From `Settings > Import & Export`, **Export my work (notes, targets, reports, diagrams...)** writes `LOYA_Work_export_<timestamp>.zip`, built from an allowlist: a `manifest.json` (format, app version, item counts per kind, what was included), a fresh `content.db` holding only the content tables (notes and their versions, commands, chains and diagrams, reports with sections, findings, evidence, templates and the findings library), the content stores as plain JSON (targets, target values and target profiles, Quick Space, notes layout, tag colours) and the attachments and chain files. API keys and the Secrets table, PIN data and the key file, CLI connection tokens, the audit log, `deps_state`, the search and CVE indexes, terminal sessions and jobs, logs and backups are never included
+- From `Settings > Import & Export`, **Export my work (notes, targets, reports, diagrams...)** writes `LOYA_Work_export_<timestamp>.zip`, built from an allowlist: a `manifest.json` (format, app version, item counts per kind, what was included), a fresh `content.db` holding only the content tables (notes and their versions, commands, chains and diagrams, reports with sections, findings, evidence, templates and the findings library), the content stores as plain JSON (profiles, elements, element settings and workspaces, Quick Space, notes layout, tag colours) and the attachments and chain files. API keys and the Secrets table, PIN data and the key file, CLI connection tokens, the audit log, `deps_state`, the search and CVE indexes, terminal sessions and jobs, logs and backups are never included
 - Export options: **Include chain run history** (on by default; run variables are removed because they can hold target passwords), **Include settings** (off; only portable preferences such as theme, appearance, AI Roles permission levels and CVE options, never keys or paths), **Include AI chats** (off; they can hold pasted secrets) and **Protect the export with a password** (the file becomes a `.loyawork`, AES-256-GCM under an Argon2id-derived key). With encryption at rest on, an unprotected export asks for your PIN first, since the file is readable by anyone
-- Import accepts a `.zip` or `.loyawork` work export and old full-data export zips (only the content is read from those; keys, tokens, settings and other machine files in them are ignored). It asks for the password of a protected file, shows the item counts per kind and the name clashes, then **Merge** (add what is missing; on a clash import as a copy with "(imported)" or skip it) or **Replace content**. Imported chains must be reviewed again before they run. Targets go back into the profile they came from (created when it does not exist here). Your own keys, PIN, tokens and settings are never changed, unless the file has settings and you tick **Apply settings**
+- Import accepts a `.zip` or `.loyawork` work export and old full-data export zips (only the content is read from those; keys, tokens, settings and other machine files in them are ignored). It asks for the password of a protected file, shows the item counts per kind and the name clashes, then **Merge** (add what is missing; on a clash import as a copy with "(imported)" or skip it) or **Replace content**. Imported chains must be reviewed again before they run. Profiles go back into the workspace they came from (created when it does not exist here). Your own keys, PIN, tokens and settings are never changed, unless the file has settings and you tick **Apply settings**
 - A full backup (`.loyabak` with kind data) is not a work export: restore it from `Settings > Backup`
 - Notes export: JSON, CSV, Markdown ZIP (read-only, one `.md` per note), and the all-tables formats - JSON (`Notes`, `CommandsNotes`, `Commands`), a CSV ZIP of the same tables, or a SQLite `.db` holding only those tables
 - Notes import: JSON (a list of notes, or an object of tables such as the original LOYA Note export and NG's own Notes template), CSV, the all-tables JSON/CSV ZIP/`.db`, a Markdown folder (Obsidian / Joplin) and CherryTree `.ctd`. Bundled `CommandsNotes` rows are imported as standalone commands; legacy `<C [...]> ... </C>` command blocks become command cards. `Commands` rows are not imported separately because they are rebuilt from the cards in each note
 - Commands export/import: JSON (a list, or `{"CommandsNotes": [...]}`) and CSV, including command type and noise level. A conflict is an existing command with the same text (case and spacing ignored)
-- Target Values / Targets export+import in JSON and CSV
+- Elements and Profiles export and import in JSON and CSV (Settings > Import & Export, or the Profiles tab: see [Targets](#targets-and-the-live-target))
 - Conflicts use a per-row Skip/Replace/Overwrite picker with an Apply-to-all selector. Replace updates the existing item in place; Overwrite moves the existing item to the Recycle Bin and adds the incoming one as new. The result lists added, replaced, overwritten, skipped and failed rows, and how many invalid or repeated rows were ignored
 - Templates: JSON/CSV example files for every importable type, plus AI Prompt Templates (Markdown guidance to hand to an AI)
 - Not available, by design: the original's HTML/PDF/Markdown note and command formats - single-note Markdown/Human Markdown/HTML/PDF export, all-notes PDF, Commands Markdown, and structured/Human Markdown import. Those depended on Qt and were retired with the PyQt6 app. `Build Report` covers Markdown/HTML/PDF/DOCX output of selected notes
@@ -537,7 +607,7 @@ Backups:
 - **Dashboard**: the default tab, a customizable grid of cards (statistics, gauges, live target, quick actions, activity, recent jobs) with an Edit Layout mode and saved layouts.
 - **Settings**: Security, Backup, Import & Export, Tags (rename / merge / delete across notes and commands), Update, Recycle Bin, AI, Extensions, CVE Intel and Appearance (theme, style, accent, zoom from 80% to 150% with Ctrl+=, Ctrl+- and Ctrl+0, and Motion: Follow system, Reduce or Full).
 - **Recycle Bin**: deleted notes, note groups, commands, targets, loot and report items are soft-deleted first, with a retention period (default 30 days).
-- **Archive**: notes, commands, reports, chains, targets and target profiles can be archived instead of deleted (item menus, the target row, the profile list). Archived items leave lists, search, pickers, the dashboard, autocomplete and AI context, but are never deleted. Each list has an **Include archived** switch, an archived item opened directly shows an **Archived** banner with **Unarchive**, and archiving a target can take its tied notes and reports along. The Archive page (command palette > Go to Archive, or Settings > Recycle Bin > Open Archive) filters by type, archived date and last use, and unarchives or deletes (to the Recycle Bin) in bulk. Settings > Recycle Bin can suggest archiving items not used for a number of days; this is off by default and never archives without your confirmation.
+- **Archive**: notes, commands, reports, chains, profiles and workspaces can be archived instead of deleted (item menus, the profile row, the workspace list). Archived items leave lists, search, pickers, the dashboard, autocomplete and AI context, but are never deleted. Each list has an **Include archived** switch, an archived item opened directly shows an **Archived** banner with **Unarchive**, and archiving a target can take its tied notes and reports along. The Archive page (command palette > Go to Archive, or Settings > Recycle Bin > Open Archive) filters by type, archived date and last use, and unarchives or deletes (to the Recycle Bin) in bulk. Settings > Recycle Bin can suggest archiving items not used for a number of days; this is off by default and never archives without your confirmation.
 - **In-app updater** that only accepts a verified release from the official repository, with automatic rollback.
 
 <details>
@@ -604,9 +674,11 @@ python RunLOYA.py
 
 `python resetPIN.py` resets a forgotten app-lock PIN.
 
-> **Renamed in 2.0.2:** the launcher `RunNote.py` is now `RunLOYA.py`, and the app `LOYA_Note.py` is now `LOYA_NG.py`. Start LOYA with `python RunLOYA.py` (`python3` on Linux) and update your shortcuts.
+> **Renamed in 3.0.0:** the launcher `RunNote.py` is now `RunLOYA.py`, and the app `LOYA_Note.py` is now `LOYA_NG.py`. Start LOYA with `python RunLOYA.py` (`python3` on Linux) and update your shortcuts.
 >
-> **Updating from 2.0.1 or older needs one manual step.** The updater in those versions looks for the old file names, so it refuses 2.0.2 ("missing required file"). Update by hand once: with git, close LOYA and run `git pull`. With the release zip, close LOYA, unpack the zip over your LOYA folder, delete `RunNote.py` and `LOYA_Note.py`, and start `RunLOYA.py`. Your `Data/`, `Logs/` and `Backups/` folders are not in the zip and stay as they are. From 2.0.2 on, the in-app updater works again.
+> **Upgrading to 3.0.0: targets become profiles.** The first time a workspace loads in 3.0.0, its targets are upgraded to profiles. Nothing to do by hand. Before the upgrade LOYA stores the old `Targets.json` and `target_values.json` of that workspace once in the database (encrypted with the rest when encryption at rest is on); when that copy cannot be written, the upgrade is not saved and is tried again at the next load. Every old value lands in the matching profile field or stays as a value of its element, pinned, so every command fills exactly as before. If something looks wrong, **Targets > Elements > Tools > Restore targets from before 3.0.0** brings back the targets of the active workspace as they were before the upgrade and upgrades them again. The current profiles go to the Recycle Bin, so edits made since the upgrade are dropped.
+>
+> **Updating from 2.0.1 or older needs one manual step.** The updater in those versions looks for the old file names, so it refuses 3.0.0 ("missing required file"). Update by hand once: with git, close LOYA and run `git pull`. With the release zip, close LOYA, unpack the zip over your LOYA folder, delete `RunNote.py` and `LOYA_Note.py`, and start `RunLOYA.py`. Your `Data/`, `Logs/` and `Backups/` folders are not in the zip and stay as they are. From 3.0.0 on, the in-app updater works again.
 
 > **The offline CVE index ships with releases, not with git.** The index (`Assets/cve/cve-index.sqlite.xz`, about 20 MB) is built by [`tools/build_cve_index.py`](tools/build_cve_index.py), is git-ignored, and is included in the release zip and uploaded as a release asset. Download a release to get it out of the box. On a git clone, either build it yourself with `python tools/build_cve_index.py --install-seed` (downloads about 670 MB and needs about 2.2 GB of free disk), or turn on online lookups in Settings > CVE Intel and use **Update index now**, which downloads the whole index from the latest release when it is missing.
 
@@ -621,6 +693,7 @@ LOYA/
 ├── Cores/
 │   ├── Bridge/              Python API exposed to the UI, and the MCP server and its tools
 │   ├── Services/            Feature logic: notes, targets, terminal, chains, reports, CVE, AI, agents...
+│   │   └── profiles/        Target profiles: field catalog, built-in elements, known ports, values, resolve, upgrade, ingest, export and import
 │   ├── Update/              Updater, backup / restore, recovery, health check, CurrentVersion.info
 │   ├── Theme/               Theme definitions
 │   └── *.py                 Storage core: common_db, db_driver (SQLCipher), crypto_store, loyabak, doc_store...
@@ -653,9 +726,9 @@ node tests/js/run_all.js
 <details>
 <summary><b>What the suites cover, and testing the Linux code path</b></summary>
 
-The Python suite covers, among others, terminal secret redaction, the terminal job registry lifecycle, background batch execution and concurrency limits, sequential action chains and their stop/continue policies, chain diagrams and script isolation, panel layout persistence, session teardown and process reaping, shell profile validation, saved and recently closed session storage, WSL and shell command mapping, `common_db` schema migrations, encryption at rest and backups, the updater pipeline, AI Roles and the MCP tools, reporting, CVE Intel, the elevated-session handshake, and theme ANSI palette generation.
+The Python suite covers, among others, terminal secret redaction, the terminal job registry lifecycle, background batch execution and concurrency limits, sequential action chains and their stop/continue policies, chain diagrams and script isolation, panel layout persistence, session teardown and process reaping, shell profile validation, saved and recently closed session storage, WSL and shell command mapping, `common_db` schema migrations, encryption at rest and backups, the updater pipeline, AI Roles and the MCP tools, reporting, CVE Intel, the elevated-session handshake, target profiles (catalog, values, the upgrade from 2.0.1, value resolution, ingest, export and import, element settings), and theme ANSI palette generation.
 
-The Node suite covers the browser-side logic that cannot be reached from Python: incremental versus full terminal rendering across randomised chunk boundaries, shell job-marker parsing and stripping for cmd, PowerShell and POSIX, indicator detection, destructive-command risk rules, fan-out target resolution, tab reordering, scrollback search, terminal dock and resize geometry, split-pane rectangles, splitter clamping and pane-to-pane focus, the persisted workspace shape, the recently-closed list trimming, visible-first polling, job chain grouping and progress, the display of secrets, drafts, the element rule, the command form, the page bars, the order and folds of notes, the Mini Window terminal, and the security audit checks.
+The Node suite covers the browser-side logic that cannot be reached from Python: incremental versus full terminal rendering across randomised chunk boundaries, shell job-marker parsing and stripping for cmd, PowerShell and POSIX, indicator detection, destructive-command risk rules, fan-out target resolution, tab reordering, scrollback search, terminal dock and resize geometry, split-pane rectangles, splitter clamping and pane-to-pane focus, the persisted workspace shape, the recently-closed list trimming, visible-first polling, job chain grouping and progress, the display of secrets, drafts, the element rule, the command form, the page bars, the order and folds of notes, the Mini Window terminal, the Profiles form and list, the Elements tab, the value picker, and the security audit checks.
 
 **Testing the Linux code path.** Some of the terminal is POSIX-only - the pty, the `TIOCSWINSZ` resize, process groups and signal handling have no Windows equivalent. Those tests live in [`tests/test_posix_pty.py`](tests/test_posix_pty.py) and skip themselves on Windows, so on Linux the ordinary command above runs them with nothing extra to remember.
 
@@ -738,8 +811,10 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 - Notes metadata: `Data/notes_meta.json`
 - Settings: `Data/settings.json`. A file that cannot be read is never overwritten: the launcher keeps a copy beside it (`settings.json.broken-<date>`) and opens the recovery console, so you can restore a backup or repair the file
 - External Agents (workspaces, isolated agent config, usage, CLI connection tokens): `Data/external_agents/`
-- Targets: `Data/Targets.json`
-- Target keys: `Data/target_values.json`
+- Profiles (targets): `Data/Targets.json`, other workspaces under `Data/Profiles/<id>/`
+- Elements of a workspace: `Data/target_values.json`
+- Element and port settings: `Data/profile_config.json`
+- Copy of the targets from before 3.0.0: the `TargetsV1Backup` table of the database
 - Quick Space: `Data/QuicSpace.json`
 - Terminal sessions and layout: `Data/terminal_sessions.json`
 - Offline CVE index: `Data/cve_index/cve_index.sqlite` (public data, rebuilt from `Assets/cve/cve-index.sqlite.xz`; left out of data backups)
