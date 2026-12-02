@@ -8,8 +8,8 @@ const SEARCH_FROM=8
 const PAGE_SIZE=50
 const HOST_ELEMENTS=["ipv4","ipv6","host","dc_ip"]
 const PORT_ELEMENTS=["port","ports"]
-const FEEDLESS=["lhost","lport","interface","wordlist","userlist","passlist","output","share"]
 const SOURCE_LABELS={manual:"Manual",migrated:"Migrated",import:"Import",nmap:"nmap",masscan:"masscan",nuclei:"nuclei",ffuf:"ffuf",osint:"OSINT",list_import:"List",ai:"AI",chain:"Chain",api:"API",loot:"Loot",choice:"Choice"}
+const UNSAFE_VALUE=/[\x00-\x1f\x7f;&|`$<>()'"]|^\s*-/
 const URL_SCHEMES=["http","https","ftp","ftps","ws","wss","ssh","smb","ldap","ldaps","rdp"]
 const asText=(value)=>value===undefined||value===null?"":String(value)
 const lowerOf=(element)=>asText(element&&(element.lower||element.name)).toLowerCase()
@@ -19,6 +19,12 @@ const ownOf=(element)=>candidatesOf(element).filter((candidate)=>candidate.origi
 const choicesOf=(element)=>candidatesOf(element).filter((candidate)=>candidate.origin==="choice")
 const isChain=(options)=>!!options&&(options.mode==="action_chain"||options.mode==="flow")
 const isSecret=(element,candidate)=>!!((element&&element.secret)||(candidate&&candidate.secret))
+function isUnsafeValue(value){return value!==undefined&&value!==null&&UNSAFE_VALUE.test(String(value))}
+function listMode(element,selection){return !!(element&&element.multi)||!!(selection&&selection.mode==="each")}
+function lastUsedIds(element){
+const known=new Set(candidatesOf(element).map((candidate)=>candidate.id))
+return (Array.isArray(element&&element.last_ids)?element.last_ids:[]).filter((id)=>known.has(id))
+}
 function pinnedIds(element){
 const known=new Set(candidatesOf(element).map((candidate)=>candidate.id))
 const pins=((element&&element.default_ids)||[]).filter((id)=>known.has(id))
@@ -28,7 +34,7 @@ function computeState(element){
 const own=ownOf(element),offered=choicesOf(element),pins=pinnedIds(element)
 if(!own.length&&!offered.length)return "missing"
 if(own.length===1)return "single"
-if(!own.length)return offered.length===1||pins.length?"single":"choose"
+if(!own.length)return offered.some((candidate)=>candidate.id===element.default_choice||pins.includes(candidate.id))?"single":"choose"
 return pins.some((id)=>own.some((candidate)=>candidate.id===id))?"default":"choose"
 }
 function elementState(element){return STATES.includes(element&&element.state)?element.state:computeState(element)}
@@ -43,12 +49,12 @@ const needsCard=elements.length>0&&(!!opts.force||(profile&&choose>0)||(isChain(
 return {needsCard,hasProfile:profile,elements,counts:{choose,missing,filled:elements.length-choose-missing}}
 }
 function modeOf(element){return element&&element.multi&&element.multi_mode==="each"?"each":"join"}
-function saveDefault(element){
-if(Array.isArray(element.feeds))return element.feeds.length>0||ownOf(element).some((candidate)=>candidate.origin==="direct")
-if(element.builtin_id)return !FEEDLESS.includes(element.builtin_id)
-return ownOf(element).length>0
+function saveDefault(element,remembered){
+const lower=lowerOf(element)
+return !!remembered&&Object.prototype.hasOwnProperty.call(remembered,lower)?!!remembered[lower]:false
 }
 function initialIds(element,state){
+if(state==="choose"){const last=lastUsedIds(element);return element.multi?last:last.slice(0,1)}
 if(state!=="single"&&state!=="default")return []
 const pins=pinnedIds(element)
 if(pins.length)return element.multi?pins.slice():pins.slice(0,1)
@@ -63,7 +69,7 @@ elementsOf(runCandidates).forEach((element)=>{
 const state=elementState(element)
 const mode=modeOf(element)==="each"&&!eachTaken?"each":"join"
 if(mode==="each")eachTaken=true
-out[lowerOf(element)]={ids:initialIds(element,state),typed:[],newIds:[],mode,save:saveDefault(element),remember:false,pin:state==="choose"&&!!opts.pin}
+out[lowerOf(element)]={ids:initialIds(element,state),typed:[],newIds:[],mode,save:saveDefault(element,opts.saved),remember:false,pin:state==="choose"&&!!opts.pin}
 })
 return out
 }
@@ -77,18 +83,19 @@ const byId=new Map(candidatesOf(element).map((candidate)=>[candidate.id,candidat
 const picked=[],typed=[]
 ;(chosen.ids||[]).forEach((id)=>{const candidate=byId.get(id);const value=candidate?asText(candidate.value):"";if(value!==""&&!picked.includes(value))picked.push(value)})
 ;(chosen.typed||[]).forEach((raw)=>{const value=asText(raw).trim();if(value&&!typed.includes(value)&&!picked.includes(value))typed.push(value)})
-if(!element.multi)return typed.length?[typed[0]]:picked.slice(0,1)
+if(!listMode(element,chosen))return typed.length?[typed[0]]:picked.slice(0,1)
 return picked.concat(typed)
 }
 function buildResolution(data,selections,options){
 const opts=options||{}
 const allowEach=opts.allowEach!==false&&opts.mode!=="flow"
-const map={},chosen={},secretValues=[]
+const map={},chosen={},secretValues=[],unsafe=[]
 let each=null
 elementsOf(data).forEach((element)=>{
 const lower=lowerOf(element),selection=(selections||{})[lower]||{}
 const values=valuesOf(element,selection)
-const loop=!!element.multi&&allowEach&&selection.mode==="each"&&!each&&values.length>1
+const loop=listMode(element,selection)&&allowEach&&selection.mode==="each"&&!each&&values.length>1
+if(values.some(isUnsafeValue))unsafe.push(element.name)
 chosen[element.name]={ids:(selection.ids||[]).concat(selection.newIds||[]),values:values.slice(),mode:loop?"each":"join"}
 if(isSecret(element))values.forEach((value)=>secretValues.push(value))
 if(!values.length)return
@@ -96,12 +103,13 @@ if(loop){each={element:lower,values:values.slice()};map[lower]=values[0];return}
 map[lower]=element.multi?values.join(separatorOf(element)):values[0]
 })
 const profile=(data&&data.profile)||{}
-return {targetId:asText(profile.target_id),targetName:asText(profile.name),map,each,selections:chosen,names:((data&&data.names)||[]).slice(),secretValues}
+return {targetId:asText(profile.target_id),targetName:asText(profile.name),map,each,selections:chosen,names:((data&&data.names)||[]).slice(),secretValues,unsafe}
 }
 function defaultResolution(data,options){return buildResolution(data,initialSelections(data,options),options)}
 function legacyResolution(live){
 const found=live||{}
-return {targetId:asText(found.target_id),targetName:asText(found.name),map:Object.assign({},found.map||{}),each:null,selections:{},names:(found.names||[]).slice(),secretValues:[]}
+const map=Object.assign({},found.map||{})
+return {targetId:asText(found.target_id),targetName:asText(found.name),map,each:null,selections:{},names:(found.names||[]).slice(),secretValues:[],unsafe:Object.keys(map).filter((key)=>isUnsafeValue(map[key]))}
 }
 function hideSecrets(text,resolution){
 const secrets=((resolution&&resolution.secretValues)||[]).map((value)=>asText(value).trim()).filter(Boolean).sort((a,b)=>b.length-a.length)
@@ -154,7 +162,25 @@ const lines=previewLines(texts,resolution)
 const first=lines.find((line)=>line.missing.length)
 return first?first.number:0
 }
-function problems(data,selections,options,texts){
+function unsafeOf(data,selections){
+const out=[]
+elementsOf(data).forEach((element)=>{
+const lower=lowerOf(element),values=valuesOf(element,(selections||{})[lower]||{}).filter(isUnsafeValue)
+if(values.length)out.push({lower,name:element.name,values,secret:isSecret(element)})
+})
+return out
+}
+function unsafeSignature(data,selections){
+const found=unsafeOf(data,selections)
+return found.length?JSON.stringify(found.map((item)=>[item.lower,item.values])):""
+}
+function unsafeNames(resolution){
+const found=resolution||{},selections=found.selections||{}
+const names=Object.keys(selections).filter((name)=>(selections[name].values||[]).some(isUnsafeValue))
+if(names.length||Object.keys(selections).length)return names
+return Object.keys(found.map||{}).filter((key)=>isUnsafeValue(found.map[key]))
+}
+function problems(data,selections,options,texts,confirmed){
 const opts=options||{},out=[]
 if(isChain(opts)&&!hasProfile(data))out.push({lower:"",message:"Choose a profile to run against.",blocking:true})
 const limit=eachLimit(opts,(texts||[]).length)
@@ -162,14 +188,18 @@ elementsOf(data).forEach((element)=>{
 const lower=lowerOf(element),selection=(selections||{})[lower]||{},values=valuesOf(element,selection),state=elementState(element)
 if(state==="choose"&&!values.length)out.push({lower,name:element.name,message:"Choose a value for {"+element.name+"}",blocking:true})
 else if(!values.length)out.push({lower,name:element.name,message:"{"+element.name+"} has no value",blocking:false})
-if(element.multi&&selection.mode==="each"&&values.length>limit)out.push({lower,name:element.name,message:"At most "+limit+" values can run one per value for {"+element.name+"}",blocking:true})
+if(listMode(element,selection)&&selection.mode==="each"&&values.length>limit)out.push({lower,name:element.name,message:"At most "+limit+" values can run one per value for {"+element.name+"}",blocking:true})
 })
+const signature=opts.purpose==="defaults"?"":unsafeSignature(data,selections)
+if(signature&&signature!==confirmed)out.push({lower:"",name:"",message:"Check the values with shell characters, then confirm them",blocking:true,unsafe:true})
 return out
 }
-function statusText(data,selections,options,texts){
-const found=problems(data,selections,options,texts)
+function statusText(data,selections,options,texts,confirmed){
+const found=problems(data,selections,options,texts,confirmed)
 const blocking=found.filter((problem)=>problem.blocking)
-if(blocking.length)return blocking.length===1?blocking[0].message:blocking.length+" elements still need a value"
+const needed=blocking.filter((problem)=>!problem.unsafe)
+if(needed.length>1)return needed.length+" elements still need a value"
+if(blocking.length)return (needed[0]||blocking[0]).message
 const open=found.filter((problem)=>!problem.blocking)
 if(!open.length)return ""
 if(isChain(options)){const stop=stopStep(texts,buildResolution(data,selections,options));return stop?"The chain stops before step "+stop:""}
@@ -296,6 +326,6 @@ function typeLabel(valueType){
 const labels={ipv4:"IPv4",ipv6:"IPv6",ip:"IP",cidr:"CIDR",hostname:"Host",domain:"Domain",url:"URL",email:"Email",port:"Port",interface:"Interface",path:"Path",text:"Text",secret:"Secret"}
 return labels[valueType]||"Text"
 }
-return {MASK,STATES,EACH_LIMIT,CHAIN_ITEM_LIMIT,SEARCH_FROM,PAGE_SIZE,lowerOf,ownOf,choicesOf,pinnedIds,computeState,elementState,hasProfile,stateOf,modeOf,saveDefault,initialIds,initialSelections,separatorOf,valuesOf,buildResolution,defaultResolution,legacyResolution,hideSecrets,expand,runItems,expandSteps,eachLimit,stepsUsing,maskedResolution,previewLines,previewRuns,stopStep,problems,statusText,summaryText,chosenRecordIds,orderCandidates,displayOf,contextOf,sourceOf,filterCandidates,pageOf,validateValue,typeLabel,isSecret}
+return {MASK,STATES,UNSAFE_VALUE,isUnsafeValue,listMode,lastUsedIds,unsafeOf,unsafeSignature,unsafeNames,EACH_LIMIT,CHAIN_ITEM_LIMIT,SEARCH_FROM,PAGE_SIZE,lowerOf,ownOf,choicesOf,pinnedIds,computeState,elementState,hasProfile,stateOf,modeOf,saveDefault,initialIds,initialSelections,separatorOf,valuesOf,buildResolution,defaultResolution,legacyResolution,hideSecrets,expand,runItems,expandSteps,eachLimit,stepsUsing,maskedResolution,previewLines,previewRuns,stopStep,problems,statusText,summaryText,chosenRecordIds,orderCandidates,displayOf,contextOf,sourceOf,filterCandidates,pageOf,validateValue,typeLabel,isSecret}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=LoyaValuePickerModel

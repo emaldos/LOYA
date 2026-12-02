@@ -418,7 +418,7 @@ const raw=arg||(attached?attached.detail:"")
 if(!raw){showStatusIsland("/run needs a command","error");return}
 if(!aiTerminalReady()){showStatusIsland("The terminal is not available here","error");return}
 if(attached&&!arg)aiTakeAttachments()
-return bridgeCall("ai.resolve_placeholders",[raw]).catch(()=>LoyaElements.plain(raw)).then((cmd)=>termStageCommand(cmd).then(()=>aiNotice("Typed into the terminal (not run): "+(typeof liveBadgeHide==="function"?liveBadgeHide(cmd):raw)))).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not reach the terminal","error"))
+return aiFillForTerminal(raw,"/run",()=>bridgeCall("ai.resolve_placeholders",[raw]).catch(()=>LoyaElements.plain(raw))).then((filled)=>filled?termStageCommand(filled.text).then(()=>aiNotice("Typed into the terminal (not run): "+aiShownFilled(filled,raw))):null).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not reach the terminal","error"))
 }
 if(name==="target"){
 if(!arg)return bridgeCall("ai.live_target").then((t)=>{
@@ -876,10 +876,20 @@ bar.appendChild(b)
 add("Copy","copy","Copy the reply",()=>{if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>showToast("Copied")).catch(()=>showToast("Copy failed","error"))})
 if(command)add("To terminal","command-line","Type the suggested command into the terminal - it is not run",()=>{
 if(!aiTerminalReady()){showToast("The terminal is not available here","error");return}
-termStageCommand(LoyaElements.plain(command)).catch((err)=>showToast(err&&err.message?err.message:"Could not reach the terminal","error"))
+const plain=LoyaElements.plain(command)
+aiFillForTerminal(plain,"AI suggestion",()=>Promise.resolve(plain)).then((filled)=>filled?termStageCommand(filled.text):null).catch((err)=>showToast(err&&err.message?err.message:"Could not reach the terminal","error"))
 })
 add("To note","save","Save the reply into a note",()=>aiSaveReplyToNote(text))
 return bar
+}
+function aiFillForTerminal(raw,title,fallback){
+if(typeof LoyaValuePicker==="undefined"||!LoyaValuePicker)return Promise.resolve().then(fallback).then((text)=>({text,resolution:null}))
+return LoyaValuePicker.resolveForRun([raw],{title,mode:"command",allowEach:false,runLabel:"Use these values"}).then((resolution)=>resolution?{text:LoyaElements.resolve(raw,resolution.map,resolution.names).text,resolution}:null)
+}
+function aiShownFilled(filled,raw){
+const text=filled.resolution?LoyaValuePicker.hideSecrets(filled.text,filled.resolution):filled.text
+if(typeof liveBadgeHide==="function")return liveBadgeHide(text)
+return filled.resolution?text:raw
 }
 function aiSaveReplyToNote(text){
 const title="AI reply - "+new Date().toLocaleString()

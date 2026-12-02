@@ -286,7 +286,7 @@ return list[parseInt(el.dataset.idx,10)]||null
 }
 function dashCmdRow(c){return {id:c.id,src:c.src,noise_level:c.noise_level,title:c.title,command:c.command}}
 function dashRunCommand(c,stage){
-if(typeof LoyaValuePicker!=="undefined"&&(c.missing||[]).length)return dashRunPicked(c,stage)
+if(typeof LoyaValuePicker!=="undefined"&&((c.missing||[]).length||LoyaElements.keys(c.command||"").length))return dashRunPicked(c,stage)
 const text=c.resolved||LoyaElements.plain(c.command)
 if(stage){termStageCommand(text,LoyaElements.resolve(c.command,{}).ignored).catch((err)=>showToast(dashErr(err,"Terminal unavailable"),"error"));return}
 dashDispatchRun(c,text,c.missing,c.lookalikes)
@@ -302,9 +302,17 @@ return LoyaValuePicker.resolveForRun([c.command],{title:c.title,mode:"command",a
 if(!resolution)return null
 const filled=LoyaElements.resolve(c.command,resolution.map,resolution.names)
 if(stage)return termStageCommand(filled.text,filled.ignored)
-if(resolution.each&&resolution.each.values.length>1)return termRunEach(LoyaValuePicker.runItems(c.command,resolution,c.title),c.title||"Command",{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm}).then((started)=>{if(started)dashRefresh(true)})
+if(resolution.each&&resolution.each.values.length>1)return dashRunEach(c,resolution)
 return dashDispatchRun(c,filled.text,filled.missing,filled.lookalikes,resolution.map)
 }).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
+}
+function dashRunEach(c,resolution){
+const items=LoyaValuePicker.runItems(c.command,resolution,c.title)
+return termRunEach(items,c.title||"Command",{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm}).then((started)=>{
+if(!started)return started
+const records=items.map((item)=>bridgeCall("commands.record_run",[c.id,c.src,item.command,Object.assign({},resolution.map,{[resolution.each.element]:item.value})]).catch(()=>{}))
+return Promise.all(records).then(()=>{dashRefresh(true);return started})
+})
 }
 function dashOpenCommand(id,src){
 return dashQuickGoto("commands",()=>cmdsOpenCommand(id,src))
