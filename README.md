@@ -671,7 +671,7 @@ Backups:
 <summary><b>Dashboard, Settings and Recycle Bin</b></summary>
 
 **Dashboard**
-- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets / Tools, then the round AI Assistant and Terminal buttons, then Chains / Reporting / CVE Intel / Settings
+- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then Tools and the round AI Assistant and Terminal buttons, then Chains / Reporting / CVE Intel / Settings
 - The Live Target card shows the kind of the live profile, its counts, and how many values each element has
 - A customizable grid of cards ("widgets"): statistics (note count, command count, target count, Recycle Bin count, backup age, storage size, recent activity) and "wheels" (radial gauges such as notes-per-group or backup freshness)
 - Card sizes range from a quarter-width sliver up to a full-width row

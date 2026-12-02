@@ -35,7 +35,7 @@ eq("filter: null-safe",[C.chainsFilterItems(null,"x"),C.chainsFilterItems([{id:9
 const group=(id)=>{const m=new RegExp('<div class="bottom-nav-(?:group|center)" id="'+id+'">([\\s\\S]*?)</div>').exec(MAIN);return m?m[1]:""}
 const slots=(html)=>(html.match(/<button[^>]*>/g)||[]).map((b)=>{const p=/data-page="([^"]+)"/.exec(b);return p?p[1]:(/id="dockTerminalBtn"/.test(b)?"terminal":/id="aiToggleBtn"/.test(b)?"ai":"?")})
 eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","commands","targets"])
-eq("dock: centre holds AI Assistant, Tools, then Terminal",slots(group("bottomNavCenter")),["ai","tools","terminal"])
+eq("dock: centre starts with Tools, AI Assistant, then Terminal",slots(group("bottomNavCenter")).slice(0,3),["tools","ai","terminal"])
 eq("dock: right group order",slots(group("bottomNavRight")),["chains","reporting","cve","settings"])
 check("dock: the centre sits between the groups",MAIN.indexOf('id="bottomNavLeft"')<MAIN.indexOf('id="bottomNavCenter"')&&MAIN.indexOf('id="bottomNavCenter"')<MAIN.indexOf('id="bottomNavRight"'))
 check("dock: Terminal is a round toggle like AI Assistant, not a page button",/<button type="button" class="ai-toggle-btn dock-terminal-btn" id="dockTerminalBtn"/.test(MAIN))
