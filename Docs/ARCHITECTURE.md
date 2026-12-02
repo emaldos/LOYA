@@ -1,5 +1,5 @@
 # Architecture
-LOYA NG is a Python desktop app. The UI is plain HTML, CSS and JS rendered in a native window by pywebview (WebView2 on Windows, WebKitGTK on Linux). Python owns all data and logic; the page talks to it only through a bridge object. There is no web server for the UI, no bundler and no JS framework. Subsystem internals (storage, security, updater, terminal, chains, AI, reporting, CVE) are in [SUBSYSTEMS.md](SUBSYSTEMS.md).
+LOYA NG is a Python desktop app. The UI is plain HTML, CSS and JS rendered in a native window by pywebview (WebView2 on Windows, WebKitGTK on Linux). Python owns all data and logic; the page talks to it only through a bridge object. There is no web server for the UI, no bundler and no JS framework. Subsystem internals (storage, security, updater, terminal, tools, chains, AI, reporting, CVE) are in [SUBSYSTEMS.md](SUBSYSTEMS.md).
 ## The big picture
 ```text
 RunLOYA.py (system Python)            launcher: venv, deps, health check, recovery, pid file
@@ -45,7 +45,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - Navigation is locked to the app's own files twice: `UI/js/components/nav-guard.js` blocks link clicks, form submits and drops in the page, and `_install_nav_guard` cancels any navigation outside `UI/` at the engine level.
 - Platform specific code is gated with `_IS_LINUX` and friends: rounded corners (DWM on Windows, a transparent window only when a Linux compositor runs), GTK main thread dispatch, the Linux work area, and file dialog behaviour.
 ## The bridge
-- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles` is `Cores/Bridge/profiles_api.py`).
+- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles` is `Cores/Bridge/profiles_api.py`, `tools` is `Cores/Bridge/tools_api.py`).
 - Namespaces are camelCase, methods snake_case. JS calls `bridgeCall("terminal.get_settings")` or `bridgeCall("notes.save",[payload])`.
 - Bridge methods are thin. They validate input and call a service function.
 - Errors are raised as `ValueError("text for the user")`. The JS promise rejects and the caller shows `err.message` in a toast.
@@ -56,7 +56,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 ## The UI
 - `UI/windows/main.html` is the whole shell: titlebar, AI panel, `#workArea` with one empty `<section class="page" data-page="...">` per page, the terminal panel, the bottom nav, lock screen and command palette.
 - Pages load lazily. `goToPage(key)` in `UI/js/app.js` calls the page's loader from `PAGE_LOADERS` once (`initNotes`, `initChains`, ...), which fetches `UI/pages/<page>.html` into its section, then fires `loya:page-shown` with `{page, first}` every time the page is shown.
-- `UI/js/components/` holds shared pieces: `toast.js` (`showToast`), `context-menu.js` (`openContextMenu`), `modal.js`, `confirm-dialog.js`, `ui-select.js`, `panel-dock.js` (docking the Terminal and AI panels left, right or bottom), `palette.js`, `lock-screen.js`, `titlebar.js`, `resize.js`, `pager.js` (`LoyaPager`, the page bar of every table), `elements.js` (`LoyaElements`, the element rule), `command-editor.js` and `command-form.js` (`LoyaCommandForm`, the one command form), `value-picker.js` and `value-picker-model.js` (`LoyaValuePicker`, the card that asks which value of an element to run with), `profile-card.js` and `profile-values.js` (the card shell and the value checks of the Targets page), plus the terminal and AI panels.
+- `UI/js/components/` holds shared pieces: `toast.js` (`showToast`), `context-menu.js` (`openContextMenu`), `modal.js`, `confirm-dialog.js`, `ui-select.js`, `panel-dock.js` (docking the Terminal and AI panels left, right or bottom), `palette.js`, `lock-screen.js`, `titlebar.js`, `resize.js`, `pager.js` (`LoyaPager`, the page bar of every table), `elements.js` (`LoyaElements`, the element rule), `command-editor.js` and `command-form.js` (`LoyaCommandForm`, the one command form), `value-picker.js` and `value-picker-model.js` (`LoyaValuePicker`, the card that asks which value of an element to run with), `profile-card.js` and `profile-values.js` (the card shell and the value checks of the Targets page), `tools-model.js`, `tools-launch.js` (`LoyaTools`), `tools-hotkeys.js` and `tools-terminal.js` (the Tools runtime: launch, hot keys and `@alias`, see [Tools](#tools)), plus the terminal and AI panels.
 - `UI/js/pages/` holds page logic. Big pages split their helpers into `*_core.js` files that load first.
 - **One global scope.** Every script is a classic script tag, so load order in `main.html` matters (`bridge.js`, `nav-guard.js`, components, vendor, pages, `app.js` last) and globals carry an area prefix: `term*`, `ai*`, `notes*`, `rpg*` (reporting), `set*` (settings), `dash*`, `cve*`, `chh*`, `panelDock*`, `mini*`. Python reads `notesState` and `rpgS` by name, so do not rename them.
 - **Commands is one page.** `snippets` (the old Quick Run) is an alias in `PAGE_ALIASES` of `app.js` that opens Commands with the fill on; `UI/js/pages/snippets.js` only holds the helpers both share. Tables use `.data-card`, `.data-scroll` and `.data-bar` from `UI/css/pager.css`: only the middle scrolls.
@@ -76,6 +76,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 | Settings, backups, notifications | `settings_service.py`, `dashboard_service.py` |
 | Security | `security_service.py` |
 | Terminal | `terminal_service.py`, `conpty.py`, `wsl_kali_service.py` |
+| Tools | `tools/` (model, catalog, store, launch, detect, registry); see [Tools](#tools) below |
 | Chains | `playbooks_service.py`, `flow_service.py`, `flow_engine.py`, `flow_nodes.py`, `flow_rules.py`, `flow_schema.py`, `flow_scripts.py`, `flow_store.py`, `flow_demos.py`, `chain_history.py` |
 | AI | `ai_service.py`, `ai_chat_service.py`, `ai_sessions_service.py`, `ai_index_service.py`, `ai_element_rules.py`, `ai_elements.py`, `ai_element_store.py`, `ai_element_review.py`, `ai_note_links.py`, `ai_placement.py`, `ai_workspace_rules.py`, `ai_data_framing.py`, `mcp_local_service.py` |
 | External agents | `ext_agents_service.py`, `ext_agent_claude_runner.py`, `ext_connections_service.py`, `ext_cli_launch.py` |
@@ -132,14 +133,39 @@ Cores/Bridge/api.py (TargetsAPI)                        workspaces, element regi
    |
 Cores/Services/targets_service.py (Store)               loads a workspace, upgrades old rows, routes old style writes into the model
 Cores/Services/profiles/
-   profile_catalog.json, catalog.py    31 sections, 398 fields, kinds, groups and option sets
-   builtin_elements.json, known_ports.json, element_config.py    built-in elements, known ports, profile_config.json
+   profile_catalog.json, catalog.py    32 sections, 449 fields with help and placeholders, kinds, groups and option sets
+   builtin_elements.json, known_ports.json, element_config.py    38 built-in elements, 112 known ports, profile_config.json
    values.py                           field and element value checks, dedupe keys, bulk parsing
-   model.py                            the profile document: values, records, ports, pins, projections, size caps
+   model.py                            the profile document: values, records, ports, pins, last used, projections, size caps
    resolve.py                          candidates per element, states, RunContext
    migrate.py                          schema 1 to 2 upgrade, TargetsV1Backup, restore
-   ingest.py, list_import.py           scan, OSINT and list batches into one profile
+   ingest.py, list_import.py           scan, OSINT, list and CSV record batches into one profile, stale ports
+   importers/                          nmap_xml.py (defusedxml), recon.py (httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe), csv_records.py
    transfer.py, transfer_merge.py      loya-profiles export and import with Merge, Replace, Skip and Copy
+Cores/Services/scan_import.py                           format detection, nmap text, masscan, nuclei, ffuf, the per host plan and the profile batch
 ```
+- What each importer writes where: [IMPORT-FORMATS.md](IMPORT-FORMATS.md).
+- Runs that fill elements record the profile: `CommandRuns` and `TerminalJobs` have `target_id` and `profile` (schema step 33), chain runs keep `target_id`, the profile name and the masked `selections`.
 - Old target groups ("target profiles") are called Workspaces in the UI only. Files (`profiles.json`, `Profiles/<id>/`), database columns (`profile_id`) and the old bridge and MCP names keep their names. New code calls a profile id `target_id` and a workspace id `workspace_id`; `targets.list_workspaces`, `create_workspace`, `switch_workspace` and friends are aliases of the old methods.
 - `tgtSwitchTab("targets")` still opens Profiles and `tgtSwitchTab("loot")` opens Data with the Loot area.
+## Tools
+The Tools page (v3.0.0) keeps a library of Kali tools (and, on Windows, the user's own Windows programs) and starts them from a card, a hot key, the palette or `@alias` in the terminal. Behaviour and security rules are in [SUBSYSTEMS.md](SUBSYSTEMS.md#tools).
+```text
+UI/pages/tools.html + UI/js/pages/tools.js               page, filters, cards, card menu
+   tools_editor.js, tools_detect.js                     add and edit card with the hot key recorder, detect card, import preview, settings popover
+UI/js/components/tools-model.js                          pure: @ parsing, suggestions, terminal plan, hot key conflicts, filter and group
+   tools-launch.js (LoyaTools)                          cache, launch, value picker, error card, palette actions, integration registry
+   tools-hotkeys.js, tools-terminal.js                  keydown dispatcher, hooks that terminal.js calls for @alias
+   |  bridgeCall("tools.<method>")                      every method refused while locked, no MCP tool
+Cores/Bridge/tools_api.py (ToolsAPI)
+   |
+Cores/Services/tools/
+   model.py                    record schema 1, library format, validation, hot key format
+   catalog.py, builtin_tools.json    40 built-in Kali tools (catalog_version 1)
+   store.py                    Data/tools.json through doc_store, overrides of built-ins, hidden ids, detection, export and import, Recycle Bin
+   launch.py                   environment, availability, CLI line per shell, GUI argv and spawn
+   detect.py                   one constant detect script, Kali menu parsing
+   registry.py                 integration slot, nothing registered in v3.0.0
+```
+- `terminal.js` only calls guarded hooks (`toolsTerminalAtActive`, `toolsTerminalSuggestItems`, `toolsTerminalAccept`, `toolsTerminalEnter`), the same pattern as the `/caller` hooks of `action-chains.js`. Jobs started by a tool have the source `tool` (label Tools, wrench icon).
+- `shortcuts.js` adds a Tools section to the shortcut sheet through `toolsShortcutSheetItems`, and `palette.js` asks `toolsPaletteActions` for one Launch entry per tool.

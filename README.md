@@ -35,8 +35,9 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | Area | What you get |
 |---|---|
 | [Notes](#notes) | Rich-text editor with Markdown-as-you-type, command blocks, findings, callouts, drawings, IOC and encoding tools |
-| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, and profile export and import; one live profile drives the whole app |
+| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 13 recon tools, and profile export and import; one live profile drives the whole app |
 | [Commands and Terminal](#commands-and-terminal) | Command library filled in for the live target, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
+| [Tools](#tools) | Your Kali tools in one place: 40 built in, detection of what is installed, your own tools, hot keys and `@alias` in the terminal |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
 | [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
 | [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
@@ -73,10 +74,15 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </table>
 
 ### New in 3.0.0
-- **Profiles**: the Targets page has the tabs Profiles, Elements and Data. A target is now a profile with company, locations, employees, network, hosts, ports, domains, applications, cloud, vendors, scope, findings and more, checked field by field and with the source of every value.
-- **Built-in elements**: `{IPv4}`, `{Port}`, `{Ports}`, `{Wordlist}` and 22 more read their values from profile fields. The Elements tab (the former Set Elements) sets single or multiple values, choices and the fields each element reads.
-- **Value picker**: when an element has several values, a card asks which one before a command or a chain runs, and **Each** runs it once per value.
-- **Profile export and import**, list and CSV import, and scan import into one profile.
+- **Profiles**: the Targets page has the tabs Profiles, Elements and Data. A target is now a profile with company, locations, employees, network, hosts, ports, domains, certificates, applications, cloud, vendors, research, scope, findings and more (32 sections, 449 fields, with help and an example where the format is not obvious), checked field by field and with the source of every value. Records link to each other, and an open record lists what points at it (**Linked from**).
+- **Built-in elements**: `{IPv4}`, `{Port}`, `{Ports}`, `{Wordlist}`, `{Domain_FQDN}`, `{NT_Hash}` and 32 more read their values from profile fields or Loot. The Elements tab (the former Set Elements) sets single or multiple values, choices and the fields each element reads. 112 known ports to pick from.
+- **Value picker**: when an element has several values, a card asks which one before a command, a chain, a diagram or an AI run. **Each** runs it once per value, also for a single element. The value you used last is preselected, a value with shell characters must be checked before it runs, and **Copy with values** copies the filled command.
+- **Run against targets** asks per profile, and every run (Commands, Dashboard, Mini Window, terminal chain jobs) records the profile and the values it used.
+- **Imports**: nmap XML keeps OS, MAC, every host name, versions, CPE, certificates and the SMB domain; httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh and holehe import into one profile; any CSV maps to records of any section; ports missing from a rescan are marked stale. See [Docs/IMPORT-FORMATS.md](Docs/IMPORT-FORMATS.md).
+- **Tools**: a new page for your Kali tools with detection, hot keys and `@alias` in the terminal. See [Tools](#tools).
+- **Profile export and import**, list and CSV import, and scan import into one profile. A CSV export leaves secrets out unless you ask, Replace keeps the secrets the file left out, and the Recycle Bin restores a profile under a new name when the old one is taken.
+- **AI and MCP**: 15 profile tools, `values=` for AI runs, and every secret the workspace holds is scrubbed from MCP output.
+- **Search and Dashboard** read every profile value (never secrets), and the report asset picker offers the values of a profile.
 - **Workspaces**: the old target profiles are now called Workspaces. Old targets are upgraded on the first load after a backup; see [Upgrading to 3.0.0](#install-and-run).
 
 ### New in 2.0.1
@@ -175,17 +181,18 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 <summary><b>Profiles: what a profile holds</b></summary>
 
 - Five kinds: **Organization**, **Host** (the default), **Web application**, **Network** and **Custom**. The kind decides which sections the form shows first; **Show all sections** shows the others. Changing the kind never deletes data.
-- 31 sections in six groups, all from one field catalog (`Cores/Services/profiles/profile_catalog.json`):
+- 32 sections and 449 fields in six groups, all from one field catalog (`Cores/Services/profiles/profile_catalog.json`). Fields whose format is not obvious show help and an example:
   - **Overview**
   - **Organization**: Company, Online presence, Social accounts, Locations, Departments, Employees, Vendors and partners
   - **Network and infrastructure**: Network, Ports and services, Segments, Hosts, Domains, Certificates, Wireless, Industrial systems
-  - **Systems and data**: Applications and APIs, Code and repositories, Cloud and SaaS, Work accounts, Identity and authentication, Mail and communications, Business data, Backups and storage, Documents and metadata
+  - **Systems and data**: Applications and APIs, Code and repositories, Cloud and SaaS, Work accounts, Identity and authentication, Mail and communications, Business data, Research and IP, Backups and storage, Documents and metadata
   - **Physical**: Site equipment
   - **Assessment**: Scope and authorization, Control coverage, Findings, Evidence references, Exposure reports
 - Most sections are lists of records (one per host, employee, domain, application...). Every field is checked by its type (IPv4, CIDR, domain, URL, email, port and so on), and each value remembers where it came from (typed, scan, list import, AI, chain, import) and when.
 - Fields that feed an element show its chip, for example `{IPv4}` on the IPv4 addresses of the network and of every host.
+- Records link to each other: findings to evidence, hosts to departments, vendors and contacts, incidents to affected accounts, scope to sites, hosts and applications. An open record shows **Linked from**, the records that point at it.
 - **Bulk add** on a list field takes a pasted list or a file. **Additional fields** take anything the catalog has no field for.
-- **Ports and services**: **Add ports** opens a card with the known ports (search by number or service, tick several), one status and one host for all of them, and **Custom port**. Statuses are open, filtered, closed, unknown, open|filtered and closed|filtered, plus your own from **Manage statuses**. A later scan never overwrites a port field you edited by hand.
+- **Ports and services**: **Add ports** opens a card with the known ports (search by number or service, tick several), one status and one host for all of them, and **Custom port**. Statuses are open, filtered, closed, unknown, open|filtered and closed|filtered, plus your own from **Manage statuses**. The table shows each host's first IP and can **group by host**. A later scan never overwrites a port field you edited by hand, and a port that a rescan of its host no longer reports is marked **stale** (kept, not deleted).
 - Credentials never go into profile fields. They stay in Loot, which feeds `{Username}`, `{Password}` and `{Hash}` at run time.
 - The form saves with the version it loaded. When the profile changed meanwhile, it shows the message with **Reload** and keeps your unsaved form open beside it.
 
@@ -194,7 +201,7 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 <details>
 <summary><b>Elements: built-in and your own</b></summary>
 
-- 26 built-in elements: `{IPv4}`, `{IPv6}`, `{CIDR}`, `{Host}`, `{Domain}`, `{Subdomain}`, `{URL}`, `{Ports}`, `{Port}`, `{Email}`, `{Username}`, `{Password}`, `{Hash}`, `{Company}`, `{Employee}`, `{SSID}`, `{Repository}`, `{DC_IP}`, `{LHOST}`, `{LPORT}`, `{Interface}`, `{Wordlist}`, `{Userlist}`, `{Passlist}`, `{Output}` and `{Share}`. Each one reads its values from profile fields; `{Ports}` gives `22,80,443` from the open ports, `{DC_IP}` reads hosts whose type is Domain controller.
+- 38 built-in elements: `{IPv4}`, `{IPv6}`, `{CIDR}`, `{Host}`, `{Domain}`, `{Subdomain}`, `{URL}`, `{Ports}`, `{Port}`, `{Email}`, `{Username}`, `{Password}`, `{Hash}`, `{NT_Hash}`, `{Token}`, `{Company}`, `{Employee}`, `{SSID}`, `{Repository}`, `{DC_IP}`, `{DC_FQDN}`, `{Domain_FQDN}`, `{Domain_NetBIOS}`, `{Base_DN}`, `{LHOST}`, `{LPORT}`, `{Interface}`, `{Wordlist}`, `{Userlist}`, `{Passlist}`, `{Output}`, `{Share}`, `{Cookie}`, `{SNMP_Community}`, `{User_Agent}`, `{Threads}`, `{Extensions}` and `{Proxy}`. Each one reads its values from profile fields or Loot; `{Ports}` gives `22,80,443` from the open ports, `{DC_IP}` reads hosts whose type is Domain controller, `{NT_Hash}` reads NT hashes (hashcat mode 1000) and `{Token}` tokens from Loot. `{Wordlist}`, `{Userlist}` and `{Passlist}` come with common Kali and SecLists paths as choices.
 - The **Elements** tab (the former Set Elements) lists them with your own elements. Filters: Built-in, Mine, Found, Modified, Unused, Manual. Priority, rename, merge, audit and the dots and colons switch work as before.
 - Open an element to change:
   - **Selection**: **Single value** or **Multiple values**, and for several values **Run once with all values** (joined with a separator you choose) or **Run once per value**.
@@ -210,23 +217,35 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 <details>
 <summary><b>Running with several values: the value picker</b></summary>
 
-- An element with one value, or a pinned default, fills silently as before.
-- When the profile has two or more values for an element and none is pinned, a card asks before the run. It shows the profile (any profile of the workspace, with **Make it live**), one row per element with its values, a **New value** box, **Save to profile**, **Remember as a choice** and **Pin as default**. Secret values stay masked.
-- Multi elements switch between **Join** and **Each**. Each runs the command once per value (up to 64) in the background runner, so every value gets its own exit code and output.
+- An element with one value, or a pinned default, fills silently as before, unless the value holds shell characters (see below).
+- When the profile has two or more values for an element and none is pinned, a card asks before the run. It shows the profile (any profile of the workspace, with **Make it live**), one row per element with its values, a **New value** box, **Save to profile** (off by default), **Remember as a choice** and **Pin as default**. Secret values stay masked.
+- The value you used last time with that profile is preselected and tagged **Last used**. **Ask again next time** keeps the card coming for it.
+- Multi elements switch between **Join** and **Each**; a single element has **Run once per value**. Each runs the command once per value (up to 64) in the background runner, so every value gets its own exit code and output.
+- A value with shell characters (`;`, `&`, `|`, a backtick, `$`, `<`, `>`, brackets, quotes, control characters) or a leading dash is tagged **Shell characters**, and the run waits until you confirm that you checked it, also when it would have filled silently. An SSID such as `Cafe;Guest` is a real case.
+- **Copy with values** (command menu, the command card and the Mini Window) copies the filled command, one line per value for Each.
+- **Run against targets** asks per profile: each chosen profile is resolved on its own, and a profile with several values opens the card for that profile.
+- AI `/run` and **To terminal** in the AI panel go through the same card.
 - **Fill on profile** opens the profile form on the fields that feed the elements.
 - **Run with values...** on a command row, in the Mini Window, on a chain and in a diagram opens the card even when nothing is ambiguous. Shift+click on **Run All** does the same for an Action Chain.
 - Action Chains list every element of every step in one card, with at most one **Each** element (the loop, up to 500 steps). Chain diagrams take **Join** only; use a Loop node to run per value. Run History keeps the profile and the chosen values, secrets masked.
-- An AI run never guesses: when an element has several values, the AI must name one or the call fails with the list of candidates.
+- An AI run never guesses: when an element has several values, the AI must name one (`values=`) or the call fails with the list of candidates. A value that is not on the profile makes the approval ask.
+- Every run records its profile and the values it used, secrets masked: Commands, the Dashboard, the Mini Window, terminal chain jobs and Run History.
 
 </details>
 
 <details>
 <summary><b>Importing and exporting profiles</b></summary>
 
-- The **Import** menu of the Profiles tab: **Scan output** (nmap, masscan, nuclei, ffuf), **List or CSV** (IPv4 and IPv6 addresses, CIDR ranges, host names, subdomains, domains, URLs, email addresses, or an employees CSV) and **Profiles file**.
-- Scan output goes **into this profile** (from a profile's menu: hosts become host records with their ports, nuclei results become findings, ffuf URLs go to applications) or makes **one profile per host** (from the toolbar, the 2.0.1 behaviour).
+- The **Import** menu of the Profiles tab: **Scan output**, **List or CSV** (IPv4 and IPv6 addresses, CIDR ranges, host names, subdomains, domains, URLs, email addresses, an employees CSV, or **Records** from any CSV with a column mapping) and **Profiles file**.
+- Scan output formats, detected automatically or picked by hand:
+  - nmap normal, XML and grepable. XML also gives OS, MAC and vendor, every host name, product and version, CPE, certificates from `ssl-cert` and the domain from `smb-os-discovery`.
+  - masscan list, JSON and XML; nuclei JSONL; ffuf JSON.
+  - httpx JSONL (hosts, web ports and applications with title, server and tech), subfinder, amass and assetfinder (subdomains and domain records), dnsx and naabu JSONL.
+  - theHarvester JSON (work emails become employees, personal mailboxes are left out), crt.sh JSON (certificates and subdomains) and holehe CSV (social accounts of one email). These three go into one profile only.
+- Scan output goes **into this profile** (from a profile's menu: hosts become host records with their ports, nuclei results become findings, ffuf and httpx URLs go to applications) or makes **one profile per host** (from the toolbar, the 2.0.1 behaviour). Ports that a rescan of their host no longer reports are marked stale. Field by field: [Docs/IMPORT-FORMATS.md](Docs/IMPORT-FORMATS.md).
 - **Export** writes the chosen profiles as a versioned JSON file (`loya-profiles`), optionally with the settings of the elements they use. Loot, live status and archive state stay on this install, and secret element values only go in when you tick it. With encryption at rest on, exporting asks for your PIN. A CSV summary is also available.
-- Import shows a preview. For each profile that already exists choose **Merge** (default, adds what is missing), **Replace** (the old one goes to the Recycle Bin), **Skip** or **Copy**. Old target exports and CSV files still import.
+- Import shows a preview. For each profile that already exists choose **Merge** (default, adds what is missing and keeps your pins), **Replace** (the old one goes to the Recycle Bin, and secret values the file left out are kept), **Skip** or **Copy**. Old target exports and CSV files still import. When any step fails, the whole import is rolled back.
+- A CSV export leaves secret element columns out unless you ask for them, and writes cells that start like a formula as text.
 - Settings > Import & Export has the same export and import under **Profiles**.
 
 </details>
@@ -300,6 +319,40 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 **Tables**
 - Commands, Profiles, Elements, Loot and CVE News show pages of 10, 20, 50 or 100 rows (remembered for each list) with first, previous, a page number, next and last
 - The Commands table supports sortable columns: click any column header to sort ascending, click again to sort descending. Action columns (favorite, delete) are not sortable and keep their position. Notes uses a groups tree + list, not a sortable data table.
+
+</details>
+
+### Tools
+
+The **Tools** page (bottom nav, after Targets) keeps your Kali tools in one place and starts them with a click, a hot key or `@alias` in the terminal.
+- **40 built-in tools** in Recon, Web, Passwords, Wireless, Exploitation, Sniffing, Forensics and Reporting (Nmap, Burp Suite, ffuf, sqlmap, Hydra, hashcat, Metasploit, NetExec, Wireshark, Responder and more), plus **My tools** for your own. Each card shows its alias, hot key, kind (CLI or GUI), whether it is installed and whether it needs root.
+- **Detect installed tools** asks Kali which binaries exist and lists the tools of the Kali menu that are not in your library yet, so you can add them in one step. A tool that is not installed shows the `sudo apt install <package>` command to copy or type into a Kali terminal; LOYA never installs anything itself.
+- **Add tool**, edit, duplicate, favourite, hide a built-in (bring it back with **Show hidden built-in tools**) or delete your own (Recycle Bin). **Reset to default** undoes your changes to a built-in and keeps its favourite and hot key. Search covers name, alias, binary, description and category; filters for kind, installed and favourites.
+- **Arguments** are a template with elements, for example `-sV -Pn {IPv4}` for Nmap or `dir -u {URL} -w {Wordlist}` for Gobuster. They are filled from the live profile through the value picker, like any command.
+- **CLI tools** open in a new terminal tab in the right shell and run through the usual run confirmation (Settings: **Ask before running** Always, Only risky commands or never). Interactive ones (msfconsole, Recon-ng, airodump-ng, bettercap) open in full terminal mode. A tool that needs root gets `sudo` in front of its line, and you type the password in the terminal.
+- **GUI tools** (Burp Suite, ZAP, Wireshark, Ghidra, Maltego, CherryTree) start as their own window from an argument list, never through a shell string. They keep running when LOYA closes. LOYA never starts a GUI tool as root: it offers to type `sudo <tool>` into a Kali terminal for you instead.
+- The library (your tools, changes to built-ins, hot keys and the last detection) is `Data/tools.json`, encrypted at rest with the other stores. **Export tools...** and **Import tools...** move it between machines as a `.loyatools` file. Export my work leaves it out because it holds paths of this machine.
+- AI and MCP cannot list or start tools.
+
+<details>
+<summary><b>Hot keys and @alias</b></summary>
+
+- **Hot keys** work inside the LOYA window only. Set one in the tool's card (**Set hot key**): press the combination, Backspace clears it, Escape cancels. A combination needs Ctrl or Alt (F1 to F12 work alone). Keys the app, the terminal shortcuts, the shortcut sheet or another tool already use are refused, and so are F1, F5, F11, F12, Ctrl+K, Ctrl+P, Ctrl+Shift+P and Alt+F4. Ctrl+Alt+letter warns that it types a character on AltGr keyboard layouts, and plain Alt+letter warns that pages may use it: Alt+Shift+letter or Ctrl+Alt+Shift+letter is safer. Hot keys do nothing while a card or dialog is open, while the app is locked, or while a full terminal tab has the focus. **Tool hot keys** in the page settings turns them all off. The shortcut sheet lists every assigned one under Tools.
+- **On a card**: Enter launches, F2 edits, Space toggles the favourite, a double click edits.
+- **Command palette**: "Go to Tools", "Tools: Detect installed tools", "Tools: Add a tool", and "Launch <name>" for every tool.
+- **`@alias` in the terminal**: type `@nmap` and press Enter to run Nmap with its stored arguments, or `@nmap -sV -p- {IPv4}` to replace them for this run. `@` alone, or `@` and the first letters, lists the tools (favourites first); Tab or Right takes one and selects its placeholders. A CLI tool runs in the current tab when the shell fits (any Bash or Zsh tab on Linux, the Kali tab on Windows) and nothing else runs there, else in a new tab. A GUI tool starts its window and prints a line in the tab. The typed `@...` line goes into the history, so Up brings it back.
+- `@` only expands when you type the line and press Enter yourself. Text pasted and run, AI, MCP, chains and Commands never expand it. Lines that are shell syntax stay untouched: PowerShell `@(...)`, `@{...}`, `@'...'@`, CMD `@echo off`. Start a line with `@@` to send a literal `@` (`@@name` is sent as `@name`), for example for PowerShell splatting when a tool alias has the same name.
+- Aliases are lowercase letters, digits, `.`, `_` and `-`, up to 32 characters, unique, and not one of `echo`, `rem`, `set`, `call`, `if`, `for`, `goto`, `cls`, `exit`, `cd`, `start`, `help`, `loya`, `tools`, `all`.
+
+</details>
+
+<details>
+<summary><b>Where tools run: Linux, Kali on WSL, WSLg</b></summary>
+
+- **Linux**: tools run on this machine. CLI tools use your login shell. GUI tools need a desktop session (`DISPLAY` or `WAYLAND_DISPLAY`); started from a session without one, the page shows "GUI apps: no display". Detect checks the binaries with `command -v` and reads the Kali menu (`/usr/share/applications/kali-*.desktop`).
+- **Windows with Kali on WSL**: Kali tools run in the `kali-linux` WSL distro, CLI tools in a Kali Linux terminal tab. Set Kali up first in Settings > Extensions > Kali Linux on WSL. GUI tools need WSLg (Windows 11 with WSL 2): LOYA starts them with `wsl.exe -d kali-linux --exec`, so no shell parses the arguments. The chip **GUI apps ready** or **GUI apps: need WSLg** shows the result of the first check; when it fails, run `wsl --update`.
+- **Windows without Kali**: the page shows "Kali tools need Kali Linux on WSL." with **Open Kali Linux on WSL settings**, and each Kali tool explains why it cannot start. Your own Windows programs (`.exe` only for GUI tools) still work.
+- A GUI tool that closes within about a second with an error offers **Open in terminal**, which runs it as a CLI line so you see why.
 
 </details>
 
@@ -460,10 +513,11 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 ### AI: Claude Code, Codex and MCP
 
 - **Bring your own CLI**: Settings > AI > Agents > **Connections** detects your installed official **Claude Code** (`claude`) or **Codex** (`codex`) CLI. You sign in inside the official CLI yourself (LOYA never touches its credentials); **Connect to LOYA** registers LOYA's MCP server with the CLI's own command (`claude mcp add --scope user ... loya-note` / `codex mcp add loya-note ...`) through a small stdio bridge (`Cores/Bridge/mcp_cli_bridge.py`), and installs the bundled LOYA skills.
-- **Local MCP server**: 152 tools plus resources and prompts covering Notes, Reports, Commands, Targets, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
+- **Local MCP server**: 167 tools plus resources and prompts covering Notes, Reports, Commands, Targets and their profiles, Chains, CVE Intel and more ([Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md)). It listens on `127.0.0.1` only and needs a bearer token.
 - **AI Roles** (Settings > AI > Roles): gates every tool for every client, connected CLIs included. Allow / Ask / Deny per entity and action, with Read-only, Assistant, Full and Custom presets. Deletes, shell access and secret reads are denied by default; **Ask** shows an approval prompt in the app; every call is audit-logged.
 - **Notes, links and categories**: an AI writes `[[Note name]]` and LOYA makes it a button that opens the note, index notes list a category, a tag, a target or chosen notes, and everything made in one request goes under one category with sub categories.
 - **Elements**: the AI can see which `{ }` in a command is an element and why, and can mark one. Your marks stay where they stand between unchanged text, and every other mark that goes or comes is reported. After it changed a mark, the next run it asks for with that command, or with a copy of it, waits for you until you approved one or saved the command yourself.
+- **Profiles**: 15 tools read the field catalog and a profile, add values, records and ports, pin defaults, import a batch and change element settings, under the existing Targets and Parameter permissions (removing is Deny by default). Runs take `values=` to choose element values. An approval for a new profile or an import shows the first 50 rows with secrets masked. Every secret the workspace holds (Loot, secret element values of every profile, secret choices) is scrubbed from what any MCP tool returns. Only `targets_secret_values` and `loot_list` with `reveal` return a secret, and both need Targets > Secrets.
 - **Approvals** of a change show the whole text before and after it, and nothing is saved when something changed while the question was open.
 - **Stop** in the AI panel ends the message on the server: no further tool call starts, and an approval it waits for is denied.
 - **External Agents** (Settings > AI > Agents, off by default): Claude Agent (Claude Agent SDK with your Anthropic API key) and OpenAI Codex (with your OpenAI API key) inside the AI panel, each run in an isolated process and workspace.
@@ -481,7 +535,7 @@ Settings > AI > Roles (the **AI** tab has two sub-tabs, **Roles** and **Agents**
   - **Targets > Secrets** (`targets_secret_values`). Everywhere else, target values that look like passwords, hashes, tokens or keys are shown as hidden.
   - **Audit Log > Read** (`audit_log_read`, redacted).
 - **App > Read** covers `app_context`, `app_search` and `dashboard_stats`. **Quick Run > Edit** (pinning favourites) is Ask by default.
-- What an AI can reach is listed feature by feature, with each tool's permission key and default, in [Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md). There are 152 tools, plus resources (`loya://app/context`, `loya://targets/live`, `loya://reports/{id}/outline`) and two prompts.
+- What an AI can reach is listed feature by feature, with each tool's permission key and default, in [Docs/MCP-COVERAGE.md](Docs/MCP-COVERAGE.md). There are 167 tools, plus resources (`loya://app/context`, `loya://targets/live`, `loya://reports/{id}/outline`) and two prompts.
 - Every MCP tool:
   - goes through the same services as the UI, so validation, note history, the Recycle Bin and the audit log all apply;
   - pages its lists and caps long text;
@@ -606,7 +660,7 @@ Backups:
 
 - **Dashboard**: the default tab, a customizable grid of cards (statistics, gauges, live target, quick actions, activity, recent jobs) with an Edit Layout mode and saved layouts.
 - **Settings**: Security, Backup, Import & Export, Tags (rename / merge / delete across notes and commands), Update, Recycle Bin, AI, Extensions, CVE Intel and Appearance (theme, style, accent, zoom from 80% to 150% with Ctrl+=, Ctrl+- and Ctrl+0, and Motion: Follow system, Reduce or Full).
-- **Recycle Bin**: deleted notes, note groups, commands, targets, loot and report items are soft-deleted first, with a retention period (default 30 days).
+- **Recycle Bin**: deleted notes, note groups, commands, profiles, loot, tools and report items are soft-deleted first, with a retention period (default 30 days).
 - **Archive**: notes, commands, reports, chains, profiles and workspaces can be archived instead of deleted (item menus, the profile row, the workspace list). Archived items leave lists, search, pickers, the dashboard, autocomplete and AI context, but are never deleted. Each list has an **Include archived** switch, an archived item opened directly shows an **Archived** banner with **Unarchive**, and archiving a target can take its tied notes and reports along. The Archive page (command palette > Go to Archive, or Settings > Recycle Bin > Open Archive) filters by type, archived date and last use, and unarchives or deletes (to the Recycle Bin) in bulk. Settings > Recycle Bin can suggest archiving items not used for a number of days; this is off by default and never archives without your confirmation.
 - **In-app updater** that only accepts a verified release from the official repository, with automatic rollback.
 
@@ -614,7 +668,8 @@ Backups:
 <summary><b>Dashboard, Settings and Recycle Bin</b></summary>
 
 **Dashboard**
-- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then the round AI Assistant and Terminal buttons, then Chains / Reporting / CVE Intel / Settings
+- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets / Tools, then the round AI Assistant and Terminal buttons, then Chains / Reporting / CVE Intel / Settings
+- The Live Target card shows the kind of the live profile, its counts, and how many values each element has
 - A customizable grid of cards ("widgets"): statistics (note count, command count, target count, Recycle Bin count, backup age, storage size, recent activity) and "wheels" (radial gauges such as notes-per-group or backup freshness)
 - Card sizes range from a quarter-width sliver up to a full-width row
 - Edit Mode lets cards be dragged to reorder/resize, or removed, and an "Add Card" tile creates new ones by picking a widget type and size
@@ -626,9 +681,10 @@ Backups:
 - Settings pages reload their data when you switch to them
 
 **Recycle Bin**
-- Deleted notes, note groups, standalone commands, targets, loot and report items are soft-deleted first
+- Deleted notes, note groups, standalone commands, profiles, loot, your own tools and report items are soft-deleted first
 - Recycle-bin retention defaults to 30 days (1-365, set in `Settings > Recycle Bin`); a new retention applies to items deleted after the change
-- Restore and permanent delete run one item at a time and report each failure (for example a name that already exists); Purge Now empties the whole bin, whatever filter is shown
+- Restore and permanent delete run one item at a time and report each failure; Purge Now empties the whole bin, whatever filter is shown
+- A profile whose name is taken by now comes back as "Name (restored)" (then "(restored 2)" and so on); a tool whose alias is taken gets a free one
 - Restored notes keep their tags and linked commands
 
 </details>
@@ -693,7 +749,9 @@ LOYA/
 ├── Cores/
 │   ├── Bridge/              Python API exposed to the UI, and the MCP server and its tools
 │   ├── Services/            Feature logic: notes, targets, terminal, chains, reports, CVE, AI, agents...
-│   │   └── profiles/        Target profiles: field catalog, built-in elements, known ports, values, resolve, upgrade, ingest, export and import
+│   │   ├── profiles/        Target profiles: field catalog, built-in elements, known ports, values, resolve, upgrade, ingest, export and import
+│   │   │   └── importers/   nmap XML, the web and OSINT tool importers and CSV records
+│   │   └── tools/           Tools page: built-in tool catalog, library store, detection and launch
 │   ├── Update/              Updater, backup / restore, recovery, health check, CurrentVersion.info
 │   ├── Theme/               Theme definitions
 │   └── *.py                 Storage core: common_db, db_driver (SQLCipher), crypto_store, loyabak, doc_store...
@@ -726,9 +784,9 @@ node tests/js/run_all.js
 <details>
 <summary><b>What the suites cover, and testing the Linux code path</b></summary>
 
-The Python suite covers, among others, terminal secret redaction, the terminal job registry lifecycle, background batch execution and concurrency limits, sequential action chains and their stop/continue policies, chain diagrams and script isolation, panel layout persistence, session teardown and process reaping, shell profile validation, saved and recently closed session storage, WSL and shell command mapping, `common_db` schema migrations, encryption at rest and backups, the updater pipeline, AI Roles and the MCP tools, reporting, CVE Intel, the elevated-session handshake, target profiles (catalog, values, the upgrade from 2.0.1, value resolution, ingest, export and import, element settings), and theme ANSI palette generation.
+The Python suite covers, among others, terminal secret redaction, the terminal job registry lifecycle, background batch execution and concurrency limits, sequential action chains and their stop/continue policies, chain diagrams and script isolation, panel layout persistence, session teardown and process reaping, shell profile validation, saved and recently closed session storage, WSL and shell command mapping, `common_db` schema migrations, encryption at rest and backups, the updater pipeline, AI Roles and the MCP tools, reporting, CVE Intel, the elevated-session handshake, target profiles (catalog, values, the upgrade from 2.0.1, value resolution, ingest, the tool importers with fixtures under `tests/fixtures/importers/`, export and import, element settings), the Tools library, detection and launch argv, MCP secret masking, and theme ANSI palette generation.
 
-The Node suite covers the browser-side logic that cannot be reached from Python: incremental versus full terminal rendering across randomised chunk boundaries, shell job-marker parsing and stripping for cmd, PowerShell and POSIX, indicator detection, destructive-command risk rules, fan-out target resolution, tab reordering, scrollback search, terminal dock and resize geometry, split-pane rectangles, splitter clamping and pane-to-pane focus, the persisted workspace shape, the recently-closed list trimming, visible-first polling, job chain grouping and progress, the display of secrets, drafts, the element rule, the command form, the page bars, the order and folds of notes, the Mini Window terminal, the Profiles form and list, the Elements tab, the value picker, and the security audit checks.
+The Node suite covers the browser-side logic that cannot be reached from Python: incremental versus full terminal rendering across randomised chunk boundaries, shell job-marker parsing and stripping for cmd, PowerShell and POSIX, indicator detection, destructive-command risk rules, fan-out target resolution, tab reordering, scrollback search, terminal dock and resize geometry, split-pane rectangles, splitter clamping and pane-to-pane focus, the persisted workspace shape, the recently-closed list trimming, visible-first polling, job chain grouping and progress, the display of secrets, drafts, the element rule, the command form, the page bars, the order and folds of notes, the Mini Window terminal, the Profiles form and list, the Elements tab, the value picker, Run against targets per profile, the Tools page, its hot keys and `@alias` parsing, and the security audit checks.
 
 **Testing the Linux code path.** Some of the terminal is POSIX-only - the pty, the `TIOCSWINSZ` resize, process groups and signal handling have no Windows equivalent. Those tests live in [`tests/test_posix_pty.py`](tests/test_posix_pty.py) and skip themselves on Windows, so on Linux the ordinary command above runs them with nothing extra to remember.
 
@@ -814,6 +872,7 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 - Profiles (targets): `Data/Targets.json`, other workspaces under `Data/Profiles/<id>/`
 - Elements of a workspace: `Data/target_values.json`
 - Element and port settings: `Data/profile_config.json`
+- Tool library (your tools, built-in changes, hot keys, last detection): `Data/tools.json`
 - Copy of the targets from before 3.0.0: the `TargetsV1Backup` table of the database
 - Quick Space: `Data/QuicSpace.json`
 - Terminal sessions and layout: `Data/terminal_sessions.json`
