@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!DOCTYPE issues [
+<!ELEMENT issues (issue*)>
+<!ATTLIST issues burpVersion CDATA "">
+<!ATTLIST issues exportTime CDATA "">
+<!ELEMENT issue (serialNumber, type, name, host, path, location, severity, confidence, issueBackground?, remediationBackground?, issueDetail?, remediationDetail?, requestresponse*)>
+<!ATTLIST host ip CDATA "">
+<!ATTLIST request base64 (true|false) "false">
+]>
+<issues burpVersion="2024.1" exportTime="Mon Jan 01 00:00:00 UTC 2024">
+<issue>
+<serialNumber>1001</serialNumber>
+<type>1049088</type>
+<name>SQL injection</name>
+<host ip="192.0.2.30">https://shop.example.com</host>
+<path><![CDATA[/search]]></path>
+<location><![CDATA[/search [q parameter]]]></location>
+<severity>High</severity>
+<confidence>Firm</confidence>
+<issueBackground><![CDATA[<p>SQL injection lets an attacker change <b>queries</b>.</p>]]></issueBackground>
+<remediationBackground><![CDATA[<p>Use parameterized queries.</p>]]></remediationBackground>
+<issueDetail><![CDATA[The q parameter appears vulnerable. Authorization: Basic dXNlcjpwYXNz was sent. See CVE-2099-0101.]]></issueDetail>
+<requestresponse><request base64="true"><![CDATA[R0VUIC9zZWFyY2g/cT0xJyBIVFRQLzEuMQ0KQ29va2llOiBzZXNzaW9uPXNlY3JldA==]]></request><response base64="true"><![CDATA[SFRUUC8xLjEgNTAwIEVycm9y]]></response></requestresponse>
+</issue>
+<issue>
+<serialNumber>1002</serialNumber>
+<type>5244416</type>
+<name>Cookie without HttpOnly flag set</name>
+<host ip="192.0.2.30">https://shop.example.com</host>
+<path><![CDATA[/login]]></path>
+<location><![CDATA[/login]]></location>
+<severity>Low</severity>
+<confidence>Certain</confidence>
+<issueBackground><![CDATA[Cookies without HttpOnly can be read by scripts.]]></issueBackground>
+</issue>
+<issue>
+<serialNumber>1003</serialNumber>
+<type>6291968</type>
+<name>Email addresses disclosed</name>
+<host ip="192.0.2.30">https://shop.example.com</host>
+<path><![CDATA[/contact]]></path>
+<location><![CDATA[/contact]]></location>
+<severity>Information</severity>
+<confidence>Certain</confidence>
+</issue>
+</issues>

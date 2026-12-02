@@ -1,0 +1,14 @@
+[
+{"id":"service","ip":"www.example.com/192.0.2.70","port":"443","severity":"INFO","finding":"HTTP"},
+{"id":"SSLv3","ip":"www.example.com/192.0.2.70","port":"443","severity":"HIGH","cve":"CVE-2014-3566","cwe":"CWE-757","finding":"offered (NOT ok)"},
+{"id":"TLS1","ip":"www.example.com/192.0.2.70","port":"443","severity":"LOW","finding":"offered (deprecated)"},
+{"id":"TLS1_2","ip":"www.example.com/192.0.2.70","port":"443","severity":"OK","finding":"offered"},
+{"id":"SWEET32","ip":"www.example.com/192.0.2.70","port":"443","severity":"LOW","cve":"CVE-2016-2183 CVE-2016-6329","cwe":"CWE-327","finding":"VULNERABLE, uses 64 bit block ciphers"},
+{"id":"cert_commonName <hostCert#1>","ip":"www.example.com/192.0.2.70","port":"443","severity":"OK","finding":"www.example.com"},
+{"id":"cert_subjectAltName <hostCert#1>","ip":"www.example.com/192.0.2.70","port":"443","severity":"INFO","finding":"www.example.com example.com"},
+{"id":"cert_caIssuers <hostCert#1>","ip":"www.example.com/192.0.2.70","port":"443","severity":"INFO","finding":"Example Test CA"},
+{"id":"cert_notBefore <hostCert#1>","ip":"www.example.com/192.0.2.70","port":"443","severity":"INFO","finding":"2024-01-01 00:00"},
+{"id":"cert_notAfter <hostCert#1>","ip":"www.example.com/192.0.2.70","port":"443","severity":"OK","finding":"2099-01-01 00:00"},
+{"id":"cert_fingerprintSHA256 <hostCert#1>","ip":"www.example.com/192.0.2.70","port":"443","severity":"INFO","finding":"5EF2A1C0D9B7E4F3A2C1B0D9E8F7A6B5C4D3E2F1A0B9C8D7E6F5A4B3C2D1E0F9"},
+{"id":"cert_serialNumber <hostCert#1>","ip":"www.example.com/192.0.2.70","port":"443","severity":"INFO","finding":"04A1B2C3"}
+]

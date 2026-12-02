@@ -1,0 +1,3 @@
+Found: dev.example.com [192.0.2.90]
+Found: mail.example.com [198.51.100.91, 2001:db8::91]
+Found: vpn.example.com

@@ -1,6 +1,7 @@
-let tgtImpState={plan:null,excluded:new Set(),live:"",format:"auto",needEmail:false,text:"",file:null,options:{mode:"merge",elements:["IPv4","IPv6","Host","Ports","Domain","URL"],scope:"",destination:"per_host",target_id:""},busy:false,timer:null}
+let tgtImpState={plan:null,excluded:new Set(),live:"",format:"auto",needEmail:false,needUrl:false,text:"",file:null,options:{mode:"merge",elements:["IPv4","IPv6","Host","Ports","Domain","URL"],scope:"",destination:"per_host",target_id:""},busy:false,timer:null}
 const tgtImpListState={card:null,plan:null,staged:"",targetId:"",columns:null,sections:[],section:"",sectionTouched:false,kindTouched:false,fields:[],mapping:{},columnsTimer:null,columnsToken:0}
-const TGT_IMP_FORMATS=[["auto","Detect automatically","LOYA reads the output and picks the tool"],["nmap","nmap (normal)","Hosts, open ports, services and versions"],["nmap_xml","nmap XML (-oX)","Hosts, ports, versions, OS, MAC, certificates and the SMB domain"],["nmap_grep","nmap grepable (-oG)","Hosts and ports with their services"],["masscan_list","masscan list (-oL)","Hosts and open ports"],["masscan_json","masscan JSON (-oJ)","Hosts and open ports"],["masscan_xml","masscan XML (-oX)","Hosts and open ports"],["nuclei","nuclei JSONL","Hosts and findings with their severity"],["ffuf","ffuf JSON","Hosts and the paths found, as applications"],["httpx","httpx JSONL (-json)","Hosts, web ports and applications with title, server and tech"],["subfinder","subfinder (list or -oJ)","Subdomains and domain records"],["amass","amass (list, JSON or graph)","Subdomains, domain records and the addresses amass resolved"],["assetfinder","assetfinder list","Subdomains and domain records"],["dnsx","dnsx JSONL (-json)","Hosts with the addresses and names dnsx resolved"],["naabu","naabu JSONL (-json)","Hosts and open ports"],["theharvester","theHarvester JSON (-f)","Employees from work emails, and host names. Into one profile only"],["crtsh","crt.sh JSON","Certificates, subdomains and domain records. Into one profile only"],["holehe","holehe CSV","Social accounts of the employee with the email you enter. Into one profile only"],["nessus","Nessus (.nessus v2)","Hosts, open ports, OS and vulnerabilities as findings with CVE ids"]]
+const TGT_IMP_FORMATS=[["auto","Detect automatically","LOYA reads the output and picks the tool",""],["nmap","nmap (normal)","Hosts, open ports, services and versions","network"],["nmap_xml","nmap XML (-oX)","Hosts, ports, versions, OS, MAC, certificates, the SMB domain, and findings from the vulners and ssl-enum-ciphers scripts","network"],["nmap_grep","nmap grepable (-oG)","Hosts and ports with their services","network"],["masscan_list","masscan list (-oL)","Hosts and open ports","network"],["masscan_json","masscan JSON (-oJ)","Hosts and open ports","network"],["masscan_xml","masscan XML (-oX)","Hosts and open ports","network"],["nuclei","nuclei JSONL","Hosts and findings with their severity","vuln"],["ffuf","ffuf JSON","Hosts and the paths found, as applications","web"],["httpx","httpx JSONL (-json)","Hosts, web ports and applications with title, server and tech","web"],["subfinder","subfinder (list or -oJ)","Subdomains and domain records","network"],["amass","amass (list, JSON or graph)","Subdomains, domain records and the addresses amass resolved","network"],["assetfinder","assetfinder list","Subdomains and domain records","network"],["dnsx","dnsx JSONL (-json)","Hosts with the addresses and names dnsx resolved","network"],["naabu","naabu JSONL (-json)","Hosts and open ports","network"],["theharvester","theHarvester JSON (-f)","Employees from work emails, and host names. Into one profile only","network"],["crtsh","crt.sh JSON","Certificates, subdomains and domain records. Into one profile only","tls"],["holehe","holehe CSV","Social accounts of the employee with the email you enter. Into one profile only","network"],["nessus","Nessus (.nessus v2)","Hosts, open ports, OS and vulnerabilities as findings with CVE ids","vuln"],["openvas","OpenVAS or Greenbone XML report","Hosts, open ports, OS and vulnerabilities as findings with CVE ids","vuln"],["burp","Burp Suite issues XML","Hosts, web paths as applications and issues as findings. Requests and responses are left out","web"],["zap","OWASP ZAP report (XML or JSON)","Sites, alert URLs as applications and alerts as findings","web"],["nikto","nikto (XML or JSON)","Hosts, the web server banner, paths as applications and each item as an informational finding","web"],["testssl","testssl.sh JSON (--json or --json-pretty)","Certificates and TLS weaknesses as findings with CVE ids","tls"],["sslscan","sslscan XML (--xml)","Certificates, old protocols, weak ciphers and certificate problems as findings","tls"],["gobuster","gobuster (dir or dns text)","Paths found as applications, or subdomains with their addresses. Paths need the URL gobuster scanned","web"],["feroxbuster","feroxbuster (text or JSON)","Paths found as applications with their HTTP status","web"]]
+const TGT_IMP_FORMAT_GROUPS=[["network","Network"],["web","Web"],["tls","TLS"],["vuln","Vulnerability"]]
 const TGT_IMP_PROFILE_ONLY=["theharvester","crtsh","holehe"]
 const TGT_IMP_COUNT_PARTS=[["values_new","new value","new values"],["values_dup","value already there","values already there"],["records_new","new record","new records"],["records_updated","updated record","updated records"],["ports_new","new port","new ports"],["ports_updated","updated port","updated ports"],["ports_stale","stale port","stale ports"],["invalid","invalid line","invalid lines"],["warnings","warning","warnings"]]
 const TGT_IMP_CHANGE_KEYS=["values_new","records_new","records_updated","ports_new","ports_updated","ports_stale"]
@@ -83,6 +84,12 @@ if((counts.ports_stale|0)>0)notes.push(`${counts.ports_stale} port${counts.ports
 if((counts.warnings|0)>0)notes.push(`${counts.warnings} value${counts.warnings===1?" was":"s were"} left out on purpose. The warnings below say why.`)
 return notes.map((note)=>`<div class="tgt-imp-note">${tgtImpEsc(note)}</div>`).join("")
 }
+function tgtImpFormatOptionsHtml(selected){
+const option=(item)=>`<option value="${tgtImpEsc(item[0])}"${item[0]===selected?" selected":""}>${tgtImpEsc(item[1])}</option>`
+const loose=TGT_IMP_FORMATS.filter((item)=>!TGT_IMP_FORMAT_GROUPS.some((group)=>group[0]===item[3])).map(option).join("")
+return loose+TGT_IMP_FORMAT_GROUPS.map(([key,label])=>{const items=TGT_IMP_FORMATS.filter((item)=>item[3]===key);return items.length?`<optgroup label="${tgtImpEsc(label)}">${items.map(option).join("")}</optgroup>`:""}).join("")
+}
+function tgtImpNeedsUrl(message){return /enter the url gobuster scanned/i.test(String(message||""))}
 function tgtImpFormatEntry(format){return TGT_IMP_FORMATS.find((item)=>item[0]===format)||null}
 function tgtImpFormatHint(format){const entry=tgtImpFormatEntry(format);return entry?entry[2]:""}
 function tgtImpProfileOnly(format){return TGT_IMP_PROFILE_ONLY.indexOf(format)>=0}
@@ -162,7 +169,8 @@ function tgtImpProfileName(targetId){const hit=(tgtState.profiles||[]).find((pro
 function tgtImpOpen(file,options){
 options=options||{}
 tgtImpState.plan=null;tgtImpState.excluded=new Set();tgtImpState.live="";tgtImpState.busy=false;tgtImpState.format="auto";tgtImpState.needEmail=false;tgtImpState.text="";tgtImpState.file=null
-delete tgtImpState.options.email;delete tgtImpState.options.file_name
+tgtImpState.needUrl=false
+delete tgtImpState.options.email;delete tgtImpState.options.file_name;delete tgtImpState.options.base_url
 tgtImpState.options.destination=options.destination==="profile"?"profile":"per_host"
 tgtImpState.options.target_id=String(options.targetId||"")
 const pop=document.createElement("div")
@@ -196,8 +204,8 @@ return `<div class="tgt-popover-field tgt-imp-dest"><span class="tgt-imp-dest-la
 function tgtImpRenderInput(pop){
 tgtImpState.plan=null
 const body=pop.querySelector("#tgtImpBody")
-const options=TGT_IMP_FORMATS.map(([value,label])=>`<option value="${value}"${value===tgtImpState.format?" selected":""}>${tgtImpEsc(label)}</option>`).join("")
-body.innerHTML=`${tgtImpDestinationHtml(tgtImpState.options)}<div class="tgt-imp-drop" id="tgtImpDrop" tabindex="0" role="button" aria-label="Choose or drop a scan file"><i class="icon icon-flow-scan"></i><span><b>Drop a scan file here</b> or click to choose one</span><small>nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe, Nessus</small><small class="tgt-imp-hint" id="tgtImpFileName">${tgtImpEsc(tgtImpChosenFileText(tgtImpState.file))}</small><input type="file" id="tgtImpFile" class="hidden"></div><div class="tgt-popover-field"><label for="tgtImpText">Or paste the output</label><textarea id="tgtImpText" class="tgt-imp-text" spellcheck="false" placeholder="Nmap scan report for 192.0.2.10..."></textarea></div><div class="tgt-imp-format-row"><div class="tgt-popover-field"><label for="tgtImpFormat">Format</label><select id="tgtImpFormat">${options}</select><small class="tgt-imp-hint" id="tgtImpFormatHint"></small></div><div class="tgt-popover-field hidden" id="tgtImpEmailField"><label for="tgtImpEmail">Email holehe checked</label><input type="email" id="tgtImpEmail" value="${tgtImpEsc(tgtImpState.options.email||"")}" placeholder="name@example.com" autocomplete="off" spellcheck="false"></div></div>`
+const options=tgtImpFormatOptionsHtml(tgtImpState.format)
+body.innerHTML=`${tgtImpDestinationHtml(tgtImpState.options)}<div class="tgt-imp-drop" id="tgtImpDrop" tabindex="0" role="button" aria-label="Choose or drop a scan file"><i class="icon icon-flow-scan"></i><span><b>Drop a scan file here</b> or click to choose one</span><small>nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe, Nessus, OpenVAS, Burp, ZAP, nikto, testssl.sh, sslscan, gobuster, feroxbuster</small><small class="tgt-imp-hint" id="tgtImpFileName">${tgtImpEsc(tgtImpChosenFileText(tgtImpState.file))}</small><input type="file" id="tgtImpFile" class="hidden"></div><div class="tgt-popover-field"><label for="tgtImpText">Or paste the output</label><textarea id="tgtImpText" class="tgt-imp-text" spellcheck="false" placeholder="Nmap scan report for 192.0.2.10..."></textarea></div><div class="tgt-imp-format-row"><div class="tgt-popover-field"><label for="tgtImpFormat">Format</label><select id="tgtImpFormat">${options}</select><small class="tgt-imp-hint" id="tgtImpFormatHint"></small></div><div class="tgt-popover-field hidden" id="tgtImpEmailField"><label for="tgtImpEmail">Email holehe checked</label><input type="email" id="tgtImpEmail" value="${tgtImpEsc(tgtImpState.options.email||"")}" placeholder="name@example.com" autocomplete="off" spellcheck="false"></div><div class="tgt-popover-field hidden" id="tgtImpUrlField"><label for="tgtImpBaseUrl">URL gobuster scanned</label><input type="url" id="tgtImpBaseUrl" value="${tgtImpEsc(tgtImpState.options.base_url||"")}" placeholder="https://www.example.com" autocomplete="off" spellcheck="false"></div></div>`
 pop.querySelector("#tgtImpBack").classList.add("hidden")
 tgtImpSetBusy(pop,false,"Preview")
 pop.classList.remove("tgt-imp-wide")
@@ -206,6 +214,7 @@ body.querySelectorAll('input[name="tgtImpDest"]').forEach((radio)=>radio.addEven
 profileSelect.addEventListener("change",()=>{tgtImpState.options.target_id=profileSelect.value})
 body.querySelector("#tgtImpFormat").addEventListener("change",()=>tgtImpSyncFormat(pop))
 body.querySelector("#tgtImpEmail").addEventListener("input",(e)=>{tgtImpState.options.email=e.target.value.trim()})
+body.querySelector("#tgtImpBaseUrl").addEventListener("input",(e)=>{const value=e.target.value.trim();if(value)tgtImpState.options.base_url=value;else delete tgtImpState.options.base_url})
 tgtImpSyncFormat(pop)
 const textArea=body.querySelector("#tgtImpText")
 textArea.value=tgtImpState.text
@@ -228,6 +237,17 @@ const hint=pop.querySelector("#tgtImpFormatHint")
 if(hint)hint.textContent=tgtImpFormatHint(format)
 const email=pop.querySelector("#tgtImpEmailField")
 if(email)email.classList.toggle("hidden",format!=="holehe"&&!tgtImpState.needEmail)
+const url=pop.querySelector("#tgtImpUrlField")
+if(url)url.classList.toggle("hidden",format!=="gobuster"&&!tgtImpState.needUrl)
+}
+function tgtImpAskUrl(pop){
+const select=pop.querySelector("#tgtImpFormat")
+if(!select)return
+tgtImpState.needUrl=true
+select.value="gobuster"
+tgtImpSyncFormat(pop)
+const input=pop.querySelector("#tgtImpBaseUrl")
+if(input)input.focus()
 }
 function tgtImpAskEmail(pop){
 const select=pop.querySelector("#tgtImpFormat")
@@ -301,6 +321,7 @@ tgtImpSetBusy(pop,false,tgtImpState.plan?"Import":"Preview")
 const message=tgtErr(err,"Could not read the scan output.")
 tgtImpError(pop,message)
 if(!tgtImpState.plan&&/enter that email/i.test(message))tgtImpAskEmail(pop)
+if(!tgtImpState.plan&&tgtImpNeedsUrl(message))tgtImpAskUrl(pop)
 })
 }
 function tgtImpReplan(pop){
@@ -575,4 +596,4 @@ tgtImpRouteFile(files[0])
 }).catch((err)=>showToast(tgtErr(err,"Could not read the dropped file."),"error"))
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpSourceChoice,tgtImpChosenFileText,tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_PROFILE_ONLY}
+if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpSourceChoice,tgtImpChosenFileText,tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpFormatOptionsHtml,tgtImpNeedsUrl,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_FORMAT_GROUPS,TGT_IMP_PROFILE_ONLY}
