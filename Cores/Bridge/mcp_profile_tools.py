@@ -17,6 +17,8 @@ SELECTIONS_MAX=200
 KNOWN_PORTS_SHOWN=300
 SHOWN_IN_APPROVAL=50
 SECRET_MIN_LENGTH=3
+APPROVAL_VALUE_MAX=200
+SECRET_TYPE_MESSAGE="{{{name}}} is a secret element. Only the operator can change it away from secret, in the app (Targets > Elements). Nothing was changed."
 EACH_MESSAGE="Run once per value is not available over MCP: call the tool once per value."
 NOT_FOUND="That profile is not in the active workspace."
 FIELD_HELP="field is section.field (network.ipv4_addresses), a record field with record_id (hosts.ipv4_addresses) or element:<Name> for a value typed straight onto an element."
@@ -107,41 +109,29 @@ def run_context(texts,values=None,target_id=""):
     found=_resolve.run_candidates([str(text or "") for text in texts],target)
     chosen={bare_name(name).lower() for name in selections or {}}
     waiting=[state for state in found["elements"] if state["state"]=="choose" and state["lower"] not in chosen]
-    if waiting:raise ValueError(" ".join(choose_message(state) for state in waiting[:5]))
+    if waiting:raise ValueError(hide_secrets(" ".join(choose_message(state) for state in waiting[:5]),target))
     ctx=_resolve.RunContext(target_id=target or None,selections=selections,strict=True)
     errors=[text for text in ctx.errors if not text.startswith("Choose a value for {")]
-    if errors:raise ValueError("Check values: "+" ".join(errors[:5]))
+    if errors:raise ValueError(hide_secrets("Check values: "+" ".join(errors[:5]),target))
     if ctx.each:raise ValueError(EACH_MESSAGE)
     used={state["lower"] for state in found["elements"]}
     new_values=mask_new_values([item for item in ctx.new_values if _norm(item.get("element")).lower() in used])
     return ctx,found,new_values
 def workspace_secrets():
-    found=set()
-    try:
-        from Cores.Services import loot_service as _loot_service
-        found.update(str(item.get("secret")) for item in _loot_service.list_loot(None,None,None,"",True) if _norm(item.get("secret")))
-    except Exception:pass
-    try:
-        config=_element_config.load()
-        names=_app_tools.secret_element_names(config)
-        for row in _resolve.workspace_rows(None,config):
-            for values in _app_tools.secret_direct_values(row,config).values():found.update(values)
-            found.update(str(value) for key,value in (row.get("values") or {}).items() if _app_tools.is_secret_name(key,names) and _norm(value))
-    except Exception:pass
-    return found
+    from Cores.Services import mcp_local_service as _mcp_local
+    return set(_mcp_local.workspace_secret_values())
 def secret_hider(target_id=""):
-    secrets=set(workspace_secrets())
+    from Cores.Services import mcp_local_service as _mcp_local
+    try:long_values,short_values=_mcp_local.secret_value_sets()
+    except Exception:long_values,short_values=[],frozenset()
+    secrets=set(long_values)|set(short_values)
     if _norm(target_id):
-        try:secrets.update(_resolve.RunContext(target_id=_norm(target_id)).secret_values)
+        try:secrets.update(_norm(item) for item in _resolve.RunContext(target_id=_norm(target_id)).secret_values)
         except Exception:pass
-    ordered=sorted({item for item in secrets if len(_norm(item))>=SECRET_MIN_LENGTH},key=len,reverse=True)
-    def hide(value):
-        if isinstance(value,str):
-            for secret in ordered:value=value.replace(secret,_app_tools.MASK)
-            return value
-        if isinstance(value,dict):return {key:hide(item) for key,item in value.items()}
-        if isinstance(value,(list,tuple)):return [hide(item) for item in value]
-        return value
+    secrets={item for item in secrets if item}
+    ordered=sorted((item for item in secrets if len(item)>=SECRET_MIN_LENGTH),key=len,reverse=True)
+    short=frozenset(item for item in secrets if len(item)<SECRET_MIN_LENGTH)
+    def hide(value):return _mcp_local.mask_live_secrets(value,ordered,short)
     return hide
 def hide_secrets(text,target_id=""):return secret_hider(target_id)(str(text if text is not None else ""))
 def guarded(function,target_id=""):
@@ -155,7 +145,7 @@ def chain_check(chain_id,selections,target_id=""):
     if planned.get("selection_errors"):raise ValueError(hide_secrets("Check values: "+" ".join(planned["selection_errors"][:5]),target_id))
     if planned.get("choose"):
         states={state["lower"]:state for state in planned.get("elements") or []}
-        raise ValueError(" ".join(choose_message(states[name.lower()]) if name.lower() in states else f"Choose a value for {{{name}}}." for name in planned["choose"][:5]))
+        raise ValueError(hide_secrets(" ".join(choose_message(states[name.lower()]) if name.lower() in states else f"Choose a value for {{{name}}}." for name in planned["choose"][:5]),target_id))
     return planned
 def open_choices(target_id,lowers,names=()):
     lowers=[_norm(item).lower() for item in lowers or [] if _norm(item)]
@@ -252,6 +242,35 @@ def _field_secret(field,config):
     if not text.lower().startswith("element:"):return False
     name=text.split(":",1)[1].strip()
     return secret_element(_element_config.element_from(config,name),name)
+def _path_secret(path,config):
+    text=_norm(path)
+    if text.lower().startswith("element:"):return _field_secret(text,config)
+    spec=_catalog.field(text)
+    return bool(spec and spec.get("type")=="secret")
+def _approval_value(value):
+    text=json.dumps(value,ensure_ascii=False,default=str) if isinstance(value,(dict,list,tuple)) else _norm(value)
+    text=" ".join(text.split())
+    return text if len(text)<=APPROVAL_VALUE_MAX else text[:APPROVAL_VALUE_MAX]+f"... [{len(text)-APPROVAL_VALUE_MAX} more characters]"
+def approval_text(rows,config=None,total=None):
+    rows=list(rows)
+    config=config if config is not None else _element_config.load()
+    hide=secret_hider()
+    lines=[f"{_norm(path)}: "+(_app_tools.MASK if _path_secret(path,config) else hide(_approval_value(value))) for path,value in rows[:SHOWN_IN_APPROVAL]]
+    count=len(rows) if total is None else max(int(total),len(rows))
+    if count>len(lines):lines.append(f"... and {count-len(lines)} more not shown")
+    return "\n".join(lines) or "(no values)"
+def create_rows(fields,records,ports):
+    rows=[]
+    for path,raw in (fields.items() if isinstance(fields,dict) else ()):
+        rows+=[(_norm(path),item.get("value") if isinstance(item,dict) and "value" in item else item) for item in _items(raw)]
+    for section,items in (records.items() if isinstance(records,dict) else ()):
+        for index,record in enumerate(_items(items),1):
+            body=record.get("fields") if isinstance(record,dict) and isinstance(record.get("fields"),dict) else record if isinstance(record,dict) else {"value":record}
+            for field_id,raw in body.items():rows+=[(f"{_norm(section)}[{index}].{_norm(field_id)}",item.get("value") if isinstance(item,dict) and "value" in item else item) for item in _items(raw)]
+    for port in (ports if isinstance(ports,list) else []):
+        if isinstance(port,dict):rows.append(("ports",f"{port.get('port')}/{port.get('protocol') or 'tcp'} {port.get('status') or 'open'} {_norm(port.get('service'))}".strip()))
+    return rows
+def ingest_rows(planned):return [(row.get("path") or row.get("label") or "",row.get("value")) for row in planned.get("rows") or [] if isinstance(row,dict)]
 def _shown_values(values,hidden):return [_app_tools.MASK if hidden else _norm(item.get("value") if isinstance(item,dict) else item)[:200] for item in _items(values)[:SHOWN_IN_APPROVAL]]
 def register(server,check):
     from Cores.Bridge.profiles_api import ProfilesAPI,element_view,set_element_config
@@ -304,7 +323,8 @@ def register(server,check):
         if isinstance(fields,dict) and fields:document["fields"]=fields
         if isinstance(records,dict) and records:document["records"]={section:[item if isinstance(item,dict) and "fields" in item else {"fields":item} for item in _items(items)] for section,items in records.items()}
         if isinstance(ports,list) and ports:document["ports"]=ports
-        check("profile_create",{"name":name,"kind":kind,"fields":sorted(str(path) for path in (fields or {}))[:30] if isinstance(fields,dict) else [],"records":{str(section):len(_items(items)) for section,items in (records or {}).items()} if isinstance(records,dict) else {},"ports":len(ports or []) if isinstance(ports,list) else 0})
+        rows=create_rows(fields,records,ports)
+        check("profile_create",{"name":name,"kind":kind,"fields":sorted(str(path) for path in (fields or {}))[:30] if isinstance(fields,dict) else [],"records":{str(section):len(_items(items)) for section,items in (records or {}).items()} if isinstance(records,dict) else {},"ports":len(ports or []) if isinstance(ports,list) else 0},shown=[("Values",approval_text(rows))])
         ok,message,row=store().create_profile_target(name,kind or "host",document or None,None,"ai")
         if not ok:return {"created":False,"errors":message[:50] if isinstance(message,list) else [{"path":"","record_id":"","index":-1,"message":_norm(message)}]}
         _app_tools.notify_ui("targets")
@@ -378,7 +398,9 @@ def register(server,check):
             return _app_tools._cap(dict(planned,rows=planned["rows"][:_app_tools.MAX_PAGE],rows_total=len(planned["rows"])),20_000)
         planned=_ingest.preview(_norm(target_id),clean,"ai",store())
         _ingest.forget(planned.pop("plan_id",""))
-        check("profile_ingest",{"target":planned.get("target_name",""),"label":clean.get("label",""),"counts":planned.get("counts",{})})
+        counts=planned.get("counts",{}) or {}
+        changes=sum(int(counts.get(key) or 0) for key in ("values_new","records_new","records_updated","ports_new","ports_updated"))
+        check("profile_ingest",{"target":planned.get("target_name",""),"label":clean.get("label",""),"counts":counts},shown=[("Changes",approval_text(ingest_rows(planned),total=max(changes,len(planned.get("rows") or []))))])
         summary=_ingest.apply_batch(_norm(target_id),clean,"ai",store())
         _app_tools.notify_ui("targets")
         return summary
@@ -424,7 +446,7 @@ def register(server,check):
     def element_config_get(name: str) -> dict:
         check("element_config_get",{"name":name})
         return masked_view(registered(name))
-    @server.tool(description='Change the settings of one element. Only what you pass changes: multi (true lets a run take several values), multi_mode (join or each), separator (1 to 8 characters, \\n for a new line), choices (the full new list of global choices, e.g. ["/usr/share/wordlists/rockyou.txt"]), feeds (the full new list of catalog paths such as network.ipv4_addresses, or ports, that the element reads), value_type (user elements only), hidden (built-in elements only) and port_statuses (port elements). element_config_get shows the current settings.')
+    @server.tool(description='Change the settings of one element. Only what you pass changes: multi (true lets a run take several values), multi_mode (join or each), separator (1 to 8 characters, \\n for a new line), choices (the full new list of global choices, e.g. ["/usr/share/wordlists/rockyou.txt"]), feeds (the full new list of catalog paths such as network.ipv4_addresses, or ports, that the element reads), value_type (user elements only; a secret element stays secret, only the operator can change that in the app), hidden (built-in elements only) and port_statuses (port elements). element_config_get shows the current settings.')
     def element_config_set(name: str,multi: bool|None=None,multi_mode: str="",separator: str|None=None,choices: list|None=None,feeds: list|None=None,value_type: str="",hidden: bool|None=None,port_statuses: list|None=None) -> dict:
         precheck("element_config_set",{"name":name})
         text=bare_name(name)
@@ -438,15 +460,20 @@ def register(server,check):
         if hidden is not None:patch["hidden"]=bool(hidden)
         if port_statuses is not None:patch["port_statuses"]=[_norm(item) for item in port_statuses]
         if not patch:raise ValueError("Nothing to change: pass at least one setting.")
-        secret=secret_element(_element_config.element(text),text) if text else False
+        current=_element_config.element(text) if text else None
+        if current and current.get("secret") and "value_type" in patch and patch["value_type"]!="secret":raise ValueError(SECRET_TYPE_MESSAGE.format(name=current.get("name") or text))
+        secret=secret_element(current,text) if text else False
         check("element_config_set",{"name":text,"changes":{key:(len(value) if key=="choices" and secret else value) for key,value in patch.items()}})
         set_element_config(registered(text),patch)
         _app_tools.notify_ui("targets")
         return masked_view(text)
-    @server.tool(description="Reset the settings of one element: a built-in element gets its default settings back (its name stays), a user element loses its type, choices and feeds.")
+    @server.tool(description="Reset the settings of one element: a built-in element gets its default settings back (its name stays), a user element loses its type, choices and feeds. A user element of the secret type cannot be reset here: the operator does that in the app.")
     def element_config_reset(name: str) -> dict:
-        check("element_config_reset",{"name":name})
+        precheck("element_config_reset",{"name":name})
         text=registered(name)
+        current=_element_config.element(text)
+        if current and current.get("secret") and not current.get("builtin_id"):raise ValueError(SECRET_TYPE_MESSAGE.format(name=current.get("name") or text))
+        check("element_config_reset",{"name":name})
         _element_config.reset_element(text)
         _app_tools.notify_ui("targets")
         return masked_view(text)

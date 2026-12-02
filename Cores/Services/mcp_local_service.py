@@ -251,51 +251,130 @@ def _expected_errors():
     from Cores import common_db as _common_db
     # KeyError/IndexError are left masked: their text is usually an internal detail, not a message meant for the agent.
     return (ValueError,PermissionError,TimeoutError,_common_db.DatabaseLocked)
-# Live-target secret values ({Password}, {NTLM Hash}...) must not reach an AI through any tool result: a command resolved with the
-# live target, a queued request's status, a chain's step list or its output tail would otherwise carry them in clear. Only
-# targets_secret_values (its own AI Roles key, Deny by default) returns them on purpose.
 _SECRET_TOOLS=frozenset(("targets_secret_values",))
-_SECRET_MIN_LEN=4
-def live_secret_values():
+SECRET_MIN_LENGTH=3
+SECRET_VALUES_MAX=5000
+STRUCTURE_KEYS=frozenset(("id","ref","refs","ids","target_id","kind","type","state","status","origin","source","mode","action","value_type","multi_mode","protocol","builtin_id"))
+_workspace_secret_cache={"signature":None,"values":frozenset()}
+_workspace_secret_lock=threading.Lock()
+def _secret_masks():
+    masks={"[hidden]"}
     try:
-        from Cores.Services import search_service as _search_svc
+        from Cores import secret_keys as _secret_keys
         from Cores.Bridge import mcp_app_tools as _app_tools
-        mp=getattr(_search_svc.LiveTargetContext(),"map",{}) or {}
-        vals={str(v).strip() for k,v in mp.items() if _app_tools.is_secret_key(k) and len(str(v or "").strip())>=_SECRET_MIN_LEN}
-        return sorted(vals,key=len,reverse=True)
-    except Exception:
-        return []
+        from Cores.Services.profiles import model as _profile_model
+        masks.update((_secret_keys.MASK,_app_tools.MASK,_profile_model.MASK))
+    except Exception:pass
+    return masks
+def _loot_fingerprint(workspace_id):
+    from Cores.Services import loot_service as _loot_service
+    with _loot_service._db() as connection:
+        return tuple(connection.execute("SELECT COUNT(*),COALESCE(MAX(id),0),COALESCE(MAX(updated_at),'') FROM TargetLoot WHERE profile_id=?",(workspace_id,)).fetchone())
+def _workspace_signature():
+    from Cores import doc_store as _doc_store
+    from Cores import target_profiles as _target_profiles
+    from Cores.Services.profiles import element_config as _element_config
+    workspace_id=_target_profiles.active_profile_id()
+    paths=(_target_profiles.profile_target_values_path(workspace_id),_target_profiles.profile_targets_json_path(workspace_id))
+    return (workspace_id,paths,tuple(_doc_store.signature(path) for path in paths),_element_config.signature(),_loot_fingerprint(workspace_id))
+def _loot_secrets():
+    from Cores.Services import loot_service as _loot_service
+    return {str(item.get("secret")) for item in _loot_service.list_loot(None,None,None,"",True) if str(item.get("secret") or "").strip()}
+def _profile_secrets():
+    from Cores.Bridge import mcp_app_tools as _app_tools
+    from Cores.Services.profiles import element_config as _element_config
+    from Cores.Services.profiles import resolve as _resolve
+    config=_element_config.load()
+    names=_app_tools.secret_element_names(config)
+    found=set()
+    for definition in (config.get("elements") or {}).values():
+        if definition.get("secret"):found.update(str(choice.get("value")) for choice in definition.get("choices") or [] if isinstance(choice,dict) and str(choice.get("value") or "").strip())
+    for row in _resolve.workspace_rows(None,config):
+        for values in _app_tools.secret_direct_values(row,config).values():found.update(values)
+        found.update(str(value) for key,value in (row.get("values") or {}).items() if _app_tools.is_secret_name(key,names) and not isinstance(value,(dict,list)) and str(value or "").strip())
+    return found
+def workspace_secret_values():
+    try:signature=_workspace_signature()
+    except Exception:signature=None
+    with _workspace_secret_lock:
+        if signature is not None and _workspace_secret_cache["signature"]==signature:return _workspace_secret_cache["values"]
+    found=set()
+    for collect in (_loot_secrets,_profile_secrets):
+        try:found|=collect()
+        except Exception:pass
+    masks=_secret_masks()
+    cleaned={value.strip() for value in found if value.strip() and value.strip() not in masks}
+    values=frozenset(sorted(cleaned,key=lambda value:(-len(value),value))[:SECRET_VALUES_MAX])
+    if signature is not None:
+        with _workspace_secret_lock:_workspace_secret_cache.update(signature=signature,values=values)
+    return values
+def forget_workspace_secrets():
+    with _workspace_secret_lock:_workspace_secret_cache.update(signature=None,values=frozenset())
+def _live_map_secrets():
+    from Cores.Services import search_service as _search_svc
+    from Cores.Bridge import mcp_app_tools as _app_tools
+    live_map=getattr(_search_svc.LiveTargetContext(),"map",{}) or {}
+    return {str(value).strip() for key,value in live_map.items() if _app_tools.is_secret_key(key) and not isinstance(value,(dict,list)) and str(value or "").strip()}
+def secret_value_sets():
+    found=set(workspace_secret_values())
+    try:found|=_live_map_secrets()
+    except Exception:pass
+    found-=_secret_masks()
+    long_values=sorted((value for value in found if len(value)>=SECRET_MIN_LENGTH),key=len,reverse=True)
+    return long_values,frozenset(value for value in found if len(value)<SECRET_MIN_LENGTH)
+def live_secret_values():
+    try:return secret_value_sets()[0]
+    except Exception:return []
+def short_secret_values():
+    try:return secret_value_sets()[1]
+    except Exception:return frozenset()
 def _secret_mask():
     try:
         from Cores.Bridge import mcp_app_tools as _app_tools
         return _app_tools.MASK
     except Exception:return "[hidden]"
-def mask_live_secrets(obj,values=None):
-    values=live_secret_values() if values is None else values
-    if not values:return obj
+def mask_live_secrets(obj,values=None,short=None):
+    if values is None:
+        try:values,found_short=secret_value_sets()
+        except Exception:values,found_short=[],frozenset()
+        short=found_short if short is None else short
+    short=frozenset(short or ())
+    if not values and not short:return obj
     mask=_secret_mask()
-    def walk(v):
-        if isinstance(v,str):
-            for s in values:
-                if s in v:v=v.replace(s,mask)
-            return v
-        if isinstance(v,list):return [walk(x) for x in v]
-        if isinstance(v,tuple):return tuple(walk(x) for x in v)
-        if isinstance(v,dict):return {k:walk(x) for k,x in v.items()}
-        return v
+    def scrub(text,key):
+        for secret in values:
+            if secret in text:text=text.replace(secret,mask)
+        if short and key not in STRUCTURE_KEYS and text.strip() in short:return mask
+        return text
+    def walk(value,key=None):
+        if isinstance(value,str):return scrub(value,key)
+        if isinstance(value,list):return [walk(item,key) for item in value]
+        if isinstance(value,tuple):return tuple(walk(item,key) for item in value)
+        if isinstance(value,dict):return {name:walk(item,name) for name,item in value.items()}
+        return value
     return walk(obj)
-def _mask_result(result,values):
+def _masked_text(text,values,short):
+    text=mask_live_secrets(text,values,())
+    if not short:return text
+    try:parsed=json.loads(text)
+    except Exception:return mask_live_secrets(text,(),short)
+    masked=mask_live_secrets(parsed,(),short)
+    return text if masked==parsed else json.dumps(masked,ensure_ascii=False,indent=2)
+def _mask_result(result,values,short=frozenset()):
     try:
         content=[]
-        for c in getattr(result,"content",None) or []:
-            if getattr(c,"type","")=="text" and isinstance(getattr(c,"text",None),str):content.append(c.model_copy(update={"text":mask_live_secrets(c.text,values)}))
-            else:content.append(c)
-        upd={"content":content}
-        sc=getattr(result,"structured_content",None)
-        if sc is not None:upd["structured_content"]=mask_live_secrets(sc,values)
-        return result.model_copy(update=upd)
+        for item in getattr(result,"content",None) or []:
+            if getattr(item,"type","")=="text" and isinstance(getattr(item,"text",None),str):content.append(item.model_copy(update={"text":_masked_text(item.text,values,short)}))
+            else:content.append(item)
+        update={"content":content}
+        structured=getattr(result,"structured_content",None)
+        if structured is not None:update["structured_content"]=mask_live_secrets(structured,values,short)
+        return result.model_copy(update=update)
     except Exception:
         return result
+def _reveals_secrets(name,arguments):
+    if name in _SECRET_TOOLS:return True
+    return name=="loot_list" and isinstance(arguments,dict) and arguments.get("reveal") in (True,1,"true","True","1")
 def passthrough_expected_errors(server):
     """mcp >= 2.2 shows the model only "Error executing tool <name>" for anything that is not a ToolError. LOYA's tools report
     expected refusals (AI Roles denials, the lock, "No such note") as ValueError/PermissionError, and the agent needs that text,
@@ -308,9 +387,10 @@ def passthrough_expected_errors(server):
     async def call_tool(name,arguments,context=None,*a,**k):
         try:
             result=await orig(name,arguments,context,*a,**k)
-            if name in _SECRET_TOOLS:return result
-            values=live_secret_values()
-            return _mask_result(result,values) if values else result
+            if _reveals_secrets(name,arguments):return result
+            try:values,short=secret_value_sets()
+            except Exception:values,short=[],frozenset()
+            return _mask_result(result,values,short) if values or short else result
         except unexpected as e:
             cause=e.__cause__
             if not isinstance(cause,expected):raise
