@@ -53,7 +53,7 @@ list.innerHTML=""
 if(!shown.length){
 const empty=document.createElement("div")
 empty.className="arch-empty"
-empty.textContent=archPgState.rows.length?"No archived items match these filters.":"Nothing is archived yet. Archive notes, commands, reports, chains and targets from their menus: they leave the everyday lists and come back here with one click."
+empty.textContent=archPgState.rows.length?"No archived items match these filters.":"Nothing is archived yet. Archive notes, commands, reports, chains, targets and projects from their menus: they leave the everyday lists and come back here with one click."
 list.appendChild(empty)
 archPgSyncBulk()
 return
@@ -89,7 +89,7 @@ return archPgRefresh()
 }).catch((err)=>{showToast(archErr(err,"Could not unarchive"),"error");return archPgRefresh()})
 }
 function archPgDelete(rows){
-return appConfirm("Delete "+archPlural(rows.length,"archived item")+"? Notes, commands, reports and profiles move to the Recycle Bin. Chains and workspaces are skipped.",{okLabel:"Delete",danger:true}).then((yes)=>{
+return appConfirm("Delete "+archPlural(rows.length,"archived item")+"? Notes, commands, reports, profiles and projects move to the Recycle Bin. Chains and workspaces are skipped.",{okLabel:"Delete",danger:true}).then((yes)=>{
 if(!yes)return null
 return bridgeCall("archive.delete",[archPgDeletePayload(rows)]).then((res)=>{
 const skipped=(res&&res.skipped)||[]
@@ -103,6 +103,7 @@ function archPgOpen(row){
 if(row.area==="notes")return goToPage("notes").then(()=>notesOpen(row.id))
 if(row.area==="reports")return goToPage("reporting").then(()=>window.Reporting&&window.Reporting.open(row.id))
 if(row.area==="chains")return goToPage("chains").then(()=>chainsOpenChain(row.id))
+if(row.area==="projects")return window.LoyaProjects?LoyaProjects.open(row.id):goToPage("projects")
 archSetIncluded(row.area,true)
 return goToPage(row.area)
 }

@@ -1,0 +1,40 @@
+<div class="pj-page" id="projectsPage">
+<div class="pj-head">
+<div class="pj-head-text">
+<h2 class="pj-title"><i class="icon icon-briefcase"></i><span>Projects</span></h2>
+<button type="button" class="pj-ws-chip" id="projectsWorkspaceChip" title="Projects live inside a workspace. Switch workspace on the Targets page."><i class="icon icon-folder"></i><span id="projectsWorkspaceName">Workspace</span></button>
+</div>
+<div class="pj-head-tools">
+<div class="pj-search"><i class="icon icon-search"></i><input type="text" id="projectsSearch" placeholder="Search projects..." autocomplete="off" spellcheck="false" aria-label="Search projects"></div>
+<div class="pj-segment" id="projectsStatusFilter" role="group" aria-label="Status"><button type="button" class="is-on" data-status="all">All</button><button type="button" data-status="active">Active</button><button type="button" data-status="planned">Planned</button><button type="button" data-status="done">Done</button></div>
+<button type="button" class="pj-btn pj-btn-primary" id="projectsNewBtn" aria-haspopup="dialog"><i class="icon icon-add"></i><span>New</span></button>
+<button type="button" class="pj-btn pj-btn-icon" id="projectsHeadMoreBtn" title="More: import a project, show archived projects" aria-label="More" aria-haspopup="menu"><i class="icon icon-dots-vertical"></i></button>
+</div>
+</div>
+<div class="pj-body">
+<aside class="pj-list" id="projectsList" aria-label="Projects" aria-live="polite"></aside>
+<section class="pj-detail" id="projectsDetail">
+<div class="pj-empty" id="projectsEmpty"></div>
+<div class="pj-detail-main hidden" id="projectsDetailMain">
+<div class="pj-detail-head">
+<span class="pj-dot" id="projectsDetailDot" aria-hidden="true"></span>
+<h3 class="pj-detail-name" id="projectsDetailName"></h3>
+<span class="pj-chip pj-state-archived hidden" id="projectsDetailArchived">Archived</span>
+<select class="pj-status-select" id="projectsDetailStatus" aria-label="Status"><option value="planned">Planned</option><option value="active">Active</option><option value="on_hold">On hold</option><option value="done">Done</option></select>
+<button type="button" class="pj-btn pj-btn-icon" id="projectsDetailEditBtn" title="Edit project" aria-label="Edit project" aria-haspopup="dialog"><i class="icon icon-edit"></i></button>
+<button type="button" class="pj-btn pj-btn-icon" id="projectsDetailMoreBtn" title="More actions" aria-label="More actions" aria-haspopup="menu"><i class="icon icon-dots-vertical"></i></button>
+</div>
+<div class="pj-detail-meta" id="projectsDetailMeta"></div>
+<div class="pj-detail-scope hidden" id="projectsDetailScope"></div>
+<div class="pj-detail-actions">
+<button type="button" class="pj-btn" id="projectsOpenTerminalBtn" title="Open a terminal tab bound to this project and its default target"><i class="icon icon-command-line"></i><span>Open terminal</span></button>
+<button type="button" class="pj-btn" id="projectsNewReportBtn"><i class="icon icon-report"></i><span>New report</span></button>
+<button type="button" class="pj-btn" id="projectsLinkBtn" aria-haspopup="menu"><i class="icon icon-link"></i><span>Link...</span></button>
+<button type="button" class="pj-btn" id="projectsExportBtn" aria-haspopup="dialog"><i class="icon icon-upload"></i><span>Export</span></button>
+</div>
+<div class="pj-tabs" id="projectsTabs" role="tablist" aria-label="Project views"><button type="button" role="tab" class="is-on" data-tab="overview" aria-selected="true">Overview</button><button type="button" role="tab" data-tab="items" aria-selected="false">Items</button><button type="button" role="tab" data-tab="timeline" aria-selected="false">Timeline</button><button type="button" role="tab" data-tab="details" aria-selected="false">Details</button></div>
+<div class="pj-tab-panel" id="projectsTabPanel" role="tabpanel"></div>
+</div>
+</section>
+</div>
+</div>

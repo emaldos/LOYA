@@ -35,20 +35,28 @@ eq("filter: null-safe",[C.chainsFilterItems(null,"x"),C.chainsFilterItems([{id:9
 const group=(id)=>{const m=new RegExp('<div class="bottom-nav-(?:group|center)" id="'+id+'">([\\s\\S]*?)</div>').exec(MAIN);return m?m[1]:""}
 const slots=(html)=>(html.match(/<button[^>]*>/g)||[]).map((b)=>{const p=/data-page="([^"]+)"/.exec(b);return p?p[1]:(/id="dockTerminalBtn"/.test(b)?"terminal":/id="aiToggleBtn"/.test(b)?"ai":"?")})
 eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","commands","targets"])
-eq("dock: centre starts with Tools, AI Assistant, then Terminal",slots(group("bottomNavCenter")).slice(0,3),["tools","ai","terminal"])
+eq("dock: centre is Tools, AI Assistant, Terminal, then Projects",slots(group("bottomNavCenter")),["tools","ai","terminal","projects"])
 eq("dock: right group order",slots(group("bottomNavRight")),["chains","reporting","cve","settings"])
 check("dock: the centre sits between the groups",MAIN.indexOf('id="bottomNavLeft"')<MAIN.indexOf('id="bottomNavCenter"')&&MAIN.indexOf('id="bottomNavCenter"')<MAIN.indexOf('id="bottomNavRight"'))
 check("dock: Terminal is a round toggle like AI Assistant, not a page button",/<button type="button" class="ai-toggle-btn dock-terminal-btn" id="dockTerminalBtn"/.test(MAIN))
 check("dock: Chains button has its icon, label and a tooltip",/<button class="nav-btn" data-page="chains" title="[^"]+"><i class="icon icon-chain"><\/i><span>Chains<\/span><\/button>/.test(MAIN))
 check("icon: chain.svg exists, 24x24 stroke-2 round caps",(()=>{const s=read("Assets","icons","chain.svg");return /viewBox="0 0 24 24"/.test(s)&&/stroke-width="2"/.test(s)&&/stroke-linecap="round"/.test(s)})())
 check("icon: .icon-chain rule with the -webkit- mask twin",/\.icon-chain\{-webkit-mask-image:url\(\.\.\/\.\.\/Assets\/icons\/chain\.svg\);mask-image:url\(\.\.\/\.\.\/Assets\/icons\/chain\.svg\)\}/.test(COMPONENTS))
-// ---- dock fits: ten 78px slots + gaps + the AI button (42px + 14px margins when open) + 6px padding + 1px border
-const fit=10*78+2*4*4+2*4+42+28+12+2
+const dockNeeded=(nav,toggle,groupGap,centreGap,centreMargin,rowGap)=>10*nav+2*3*groupGap+2*toggle+3*centreGap+2*centreMargin+2*rowGap+12+2
+const tier=(width)=>LAYOUT.split(/\r?\n/).find((text)=>text.startsWith("@media (max-width:"+width+"px){"))||""
+const px=(text,pattern)=>{const m=pattern.exec(text);return m?Number(m[1]):NaN}
 const maxW=/\.bottom-nav\.expanded\{[^}]*max-width:min\((\d+)px/.exec(LAYOUT)
-check("dock: expanded max-width holds every slot",maxW&&Number(maxW[1])>=fit,(maxW&&maxW[1])+" < "+fit)
-check("dock: narrow windows shrink the slots instead of clipping",/@media \(max-width:960px\)/.test(LAYOUT)&&/@media \(max-width:800px\)/.test(LAYOUT)&&/@media \(max-width:620px\)/.test(LAYOUT))
-const narrow=10*36+2*4*2+2*2+36+8+12+2
-check("dock: the narrowest layout fits the 460px minimum window",narrow<=460,String(narrow))
+const wide=dockNeeded(78,42,4,8,14,4)
+check("dock: expanded max-width holds every slot",maxW&&Number(maxW[1])>=wide,(maxW&&maxW[1])+" < "+wide)
+check("dock: full size labels fit just above the first narrow step",wide<=1001-16,String(wide))
+check("dock: narrow windows shrink the slots instead of clipping",!!tier(1000)&&!!tier(800)&&!!tier(620))
+const step1000=dockNeeded(px(tier(1000),/\.nav-btn\{width:(\d+)px/),42,4,8,14,4)
+check("dock: the 1000px step fits an 801px window",step1000<=801-16,String(step1000))
+const step800=dockNeeded(px(tier(800),/\.nav-btn\{width:(\d+)px/),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),8,14,4)
+check("dock: the 800px step fits a 621px window",step800<=621-16,String(step800))
+const t620=tier(620)
+const narrow=dockNeeded(px(t620,/\.nav-btn\{width:(\d+)px/),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/),px(t620,/\.bottom-nav-center\{gap:\d+px;margin:0 (\d+)px/),px(t620,/\.bottom-nav-row\{gap:(\d+)px/))
+check("dock: the narrowest layout fits the 460px minimum window",narrow<=460-16,String(narrow))
 // ---- page registration
 check("main: page section after Commands",MAIN.indexOf('<section class="page" data-page="commands"></section>\n<section class="page" data-page="chains"></section>')>0)
 check("main: chains.js loads after commands.js and before app.js",MAIN.indexOf("pages/commands.js")>0&&MAIN.indexOf("pages/commands.js")<MAIN.indexOf("pages/chains.js")&&MAIN.indexOf("pages/chains.js")<MAIN.indexOf("js/app.js"))
