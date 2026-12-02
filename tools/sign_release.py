@@ -17,6 +17,8 @@ def create_key_pair(private_key_path,passphrase):
     if os.path.exists(private_key_path):raise FileExistsError(f"{private_key_path} already exists, nothing was written.")
     key=Ed25519PrivateKey.generate()
     pem=key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.BestAvailableEncryption(passphrase))
+    folder=os.path.dirname(os.path.abspath(private_key_path))
+    if folder:os.makedirs(folder,mode=0o700,exist_ok=True)
     descriptor=os.open(private_key_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_BINARY",0),0o600)
     with os.fdopen(descriptor,"wb") as handle:handle.write(pem)
     return release_signature.public_key_text(key.public_key())
