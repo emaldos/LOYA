@@ -140,7 +140,7 @@ eq("run: the profile carries the playbook id and masked values",[loopProfile.tar
 check("run: the confirmation explains the loop",got.log.asked[0][2].includes("once for each of 2 values of {IPv4}: 6 items"),got.log.asked[0][2])
 got=await run({targetId:"t1",targetName:"ACME",map:{user:"bob",password:"Hunter2!"},each:null,selections:{},names:["User","Password"],secretValues:["Hunter2!"]},{},[{label:"Login",command:"login {User} {Password}"}])
 const secretSent=got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1]
-eq("run: a chain without a loop stores the step with secrets left open",[secretSent[1][0].command,secretSent[1][0].stored_command,secretSent[1][0].group,secretSent.length,JSON.stringify(secretSent[5]).indexOf("Hunter2")],["login bob Hunter2!","login bob {Password}",undefined,6,-1])
+eq("run: a chain without a loop stores the step with secrets left open",[secretSent[1][0].command,secretSent[1][0].stored_command,secretSent[1][0].group,secretSent.length,JSON.stringify(secretSent[5]).indexOf("Hunter2")],["login bob Hunter2!","login bob {Password}",undefined,7,-1])
 got=await run(undefined)
 eq("run: without the picker the old live map is used",[got.log.bridge.filter((call)=>call[0]==="search.live_target").length>0,got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1][0].command],[true,"nmap 9.9.9.9"])
 })()
