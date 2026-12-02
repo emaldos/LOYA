@@ -22,6 +22,7 @@
 <div class="mini-tabs" id="miniTabs">
 <button type="button" class="mini-tab active" data-tab="commands" title="Commands">Commands</button>
 <button type="button" class="mini-tab" data-tab="targets" title="Targets">Targets</button>
+<button type="button" class="mini-tab" data-tab="tools" title="Tools">Tools</button>
 <button type="button" class="mini-tab" data-tab="quick" title="Quick Space">Quick Space</button>
 <button type="button" class="mini-tab" data-tab="terminal" title="Terminal">Terminal</button>
 </div>
@@ -45,6 +46,14 @@
 <div class="mini-page" data-page="targets">
 <div class="mini-toolbar"><input type="text" id="miniTgtSearch" class="mini-input" placeholder="Search targets..."></div>
 <div class="mini-table-wrap"><table class="mini-table"><tbody id="miniTgtTableBody"></tbody></table></div>
+</div>
+<div class="mini-page" data-page="tools">
+<div class="mini-toolbar">
+<input type="text" id="miniToolSearch" class="mini-input" placeholder="Search tools or @alias..." aria-label="Search tools" autocomplete="off" spellcheck="false">
+<button type="button" class="mini-fav-btn" id="miniToolFavBtn" title="Favourites only" aria-label="Favourites only" aria-pressed="false"><i class="icon icon-star"></i></button>
+</div>
+<div class="mini-table-wrap"><table class="mini-table mini-tool-table" aria-label="Tools"><tbody id="miniToolTableBody"></tbody></table></div>
+<div class="mini-status-bar"><span id="miniToolStatus" class="mini-tool-status"></span></div>
 </div>
 <div class="mini-page" data-page="quick">
 <div class="mini-quick-searchbar hidden" id="miniQuickSearchBar">
@@ -94,6 +103,7 @@
 <div class="mini-resize-handle" id="miniResizeHandle" title="Resize"></div>
 </div>
 <script src="../js/bridge.js"></script>
+<script src="../js/components/extension-points.js"></script>
 <script src="../js/components/elements.js"></script>
 <script src="../js/components/nav-guard.js"></script>
 <script src="../js/components/ui-zoom.js"></script>
@@ -107,8 +117,10 @@
 <script src="../js/components/value-picker.js"></script>
 <script src="../js/components/terminal.js"></script>
 <script src="../js/components/terminal-project.js"></script>
+<script src="../js/components/tools-model.js"></script>
 <script src="../js/pages/notes_pro_core.js"></script>
 <script src="../js/windows/mini-terminal.js"></script>
+<script src="../js/components/tools-mini.js"></script>
 <script src="../js/windows/mini.js"></script>
 </body>
 </html>
