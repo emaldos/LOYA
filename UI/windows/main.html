@@ -57,6 +57,10 @@
 <link rel="stylesheet" href="../css/cve-settings.css">
 <link rel="stylesheet" href="../css/ai-futures.css">
 <link rel="stylesheet" href="../css/terminal-shells.css">
+<link rel="stylesheet" href="../css/terminal-project.css">
+<link rel="stylesheet" href="../css/pages/reporting_project.css">
+<link rel="stylesheet" href="../css/pages/projects.css">
+<link rel="stylesheet" href="../css/pages/projects_items.css">
 <link rel="stylesheet" href="../css/flow-editor.css">
 <link rel="stylesheet" href="../css/flow-panels.css">
 <link rel="stylesheet" href="../css/chains-fields.css">
@@ -116,6 +120,7 @@
 <section class="page" data-page="cve"></section>
 <section class="page" data-page="targets"></section>
 <section class="page" data-page="tools"></section>
+<section class="page" data-page="projects"></section>
 <section class="page" data-page="settings"></section>
 <section class="page" data-page="archive"></section>
 </main>
@@ -193,6 +198,7 @@
 <button class="nav-btn" data-page="tools" title="Start your Kali tools: click, a hot key, or @alias in the terminal"><i class="icon icon-wrench"></i><span>Tools</span></button>
 <button type="button" class="ai-toggle-btn hidden" id="aiToggleBtn" title="AI Assistant"><i class="icon icon-brain"></i></button>
 <button type="button" class="ai-toggle-btn dock-terminal-btn" id="dockTerminalBtn" title="Terminal: open or close the terminal panel"><i class="icon icon-command-line"></i></button>
+<button class="nav-btn" data-page="projects" title="Projects: one place for a client's targets, reports, notes and terminal work"><i class="icon icon-briefcase"></i><span>Projects</span></button>
 </div>
 <div class="bottom-nav-group" id="bottomNavRight">
 <button class="nav-btn" data-page="chains" title="Action Chains - run saved commands one after another, or type /caller in the terminal"><i class="icon icon-chain"></i><span>Chains</span></button>
@@ -265,6 +271,7 @@
 <script src="../vendor/xterm/addon-unicode11.js"></script>
 <script src="../js/components/terminal-emu.js"></script>
 <script src="../js/components/terminal-mini.js"></script>
+<script src="../js/components/terminal-project.js"></script>
 <script src="../js/components/action-chains.js"></script>
 <script src="../js/components/tools-model.js"></script>
 <script src="../js/components/tools-launch.js"></script>
@@ -303,6 +310,7 @@
 <script src="../js/pages/reporting_themes.js"></script>
 <script src="../js/pages/reporting_ai.js"></script>
 <script src="../js/pages/reporting.js"></script>
+<script src="../js/pages/reporting_project.js"></script>
 <script src="../js/pages/commands.js"></script>
 <script src="../js/pages/chains.js"></script>
 <script src="../js/components/flow-catalog.js"></script>
@@ -339,6 +347,13 @@
 <script src="../js/pages/tools.js"></script>
 <script src="../js/pages/tools_editor.js"></script>
 <script src="../js/pages/tools_detect.js"></script>
+<script src="../js/pages/projects_model.js"></script>
+<script src="../js/pages/projects_overview.js"></script>
+<script src="../js/pages/projects_items.js"></script>
+<script src="../js/pages/projects_timeline.js"></script>
+<script src="../js/pages/projects_details.js"></script>
+<script src="../js/pages/projects_transfer.js"></script>
+<script src="../js/pages/projects.js"></script>
 <script src="../js/pages/cve_core.js"></script>
 <script src="../js/pages/cve_notes.js"></script>
 <script src="../js/pages/cve.js"></script>

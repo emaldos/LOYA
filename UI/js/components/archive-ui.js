@@ -1,5 +1,5 @@
-const ARCH_AREAS={notes:"Note",commands:"Command",reports:"Report",chains:"Chain",targets:"Profile",profiles:"Workspace"}
-const ARCH_AREA_PLURALS={notes:"notes",commands:"commands",reports:"reports",chains:"chains",targets:"profiles",profiles:"workspaces"}
+const ARCH_AREAS={notes:"Note",commands:"Command",reports:"Report",chains:"Chain",targets:"Profile",profiles:"Workspace",projects:"Project"}
+const ARCH_AREA_PLURALS={notes:"notes",commands:"commands",reports:"reports",chains:"chains",targets:"profiles",profiles:"workspaces",projects:"projects"}
 const ARCH_DAY_MS=86400000
 function archEscape(s){return String(s===undefined||s===null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function archRef(area,item){
