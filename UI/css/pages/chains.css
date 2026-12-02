@@ -68,4 +68,4 @@
 .chains-row-ext{display:contents}
 .chains-tags-row{max-width:520px;margin:6px 0 2px}
 .cmds-playbook-card .tg-chips{flex:0 1 auto;flex-wrap:nowrap;overflow:hidden}
-.chains-tags-pop .chains-tags-pop-body{min-width:min(320px,calc(100vw - 64px))}
+.chains-tags-pop .chains-tags-pop-body{min-width:min(320px,calc(100vw*var(--ui-vu) - 64px))}
