@@ -163,8 +163,56 @@ def rename_tag_color(old_tag,new_tag):
         entry["tag"]=_norm(new_tag)
         d[nk]=entry
     _write_tag_colors(d)
+ELEMENT_CONFIG_KEYS=("value_type","multi","multi_mode","separator","choices","feeds")
+def _bool_text(value):
+    if isinstance(value,bool):return value
+    return _l(value) in ("1","true","yes","on")
+def _element_config_of(item):
+    if not isinstance(item,dict):return {}
+    out={}
+    for key in ELEMENT_CONFIG_KEYS:
+        if key not in item or item[key] in (None,""):continue
+        value=item[key]
+        if key=="multi":value=_bool_text(value)
+        elif key in ("choices","feeds"):
+            if isinstance(value,str):value=[part.strip() for part in value.split("|") if part.strip()]
+            if not isinstance(value,list):continue
+            value=[(entry.get("value") if isinstance(entry,dict) else entry) for entry in value]
+            value=[str(entry) for entry in value if _norm(entry)]
+        elif key=="separator":value=str(value).replace("\\n","\n")
+        else:value=_norm(value)
+        out[key]=value
+    return out
+def _stored_element_config(name):
+    from Cores.Services.profiles import element_config as _element_config
+    state=_element_config._read_state()
+    definition=_element_config.element(name)
+    if definition is None:return {}
+    if definition["builtin_id"]:
+        override=state["builtin"].get(definition["builtin_id"]) or {}
+        if not any(key!="name" for key in override):return {}
+    elif definition["lower"] not in state["custom"]:return {}
+    out={key:definition[key] for key in ("value_type","multi","multi_mode","separator","feeds")}
+    out["choices"]=[] if definition.get("secret") else [choice["value"] for choice in definition.get("choices") or []]
+    return out
+def apply_element_config(name,config):
+    from Cores.Services.profiles import element_config as _element_config
+    if not config:return ""
+    current=_element_config.element(name)
+    if current is None:return ""
+    patch=dict(config)
+    choices=patch.pop("choices",None)
+    if current["builtin_id"]:patch.pop("value_type",None)
+    try:
+        if patch:_element_config.set_element(name,patch)
+        if choices:_element_config.add_choices(name,choices)
+    except ValueError as error:return f"{name}: {error}"
+    return ""
 class TargetValues:
-    def __init__(self,path=None):self.path=path or _targets_values_path()
+    def __init__(self,path=None):
+        self.path=path or _targets_values_path()
+        self.configs={}
+        self.config_errors=[]
     def load(self):
         d=_read_json(self.path,{})
         out={}
@@ -189,12 +237,16 @@ class TargetValues:
             entry={"priority":max(0,min(65535,vv))}
             if isinstance(v,dict) and v.get("manual"):entry["manual"]=True
             out[kk]=entry
-        return _write_json(self.path,out)
+        if not _write_json(self.path,out):return False
+        self.config_errors=[message for message in (apply_element_config(name,config) for name,config in self.configs.items()) if message]
+        self.configs={}
+        return True
     def export_json(self,out_path,data):
         out={}
         for k,v in (data or {}).items():
             entry={"priority":int((v or {}).get("priority",(v or {}).get("value",0)) or 0)}
             if isinstance(v,dict) and v.get("manual"):entry["manual"]=True
+            entry.update(_stored_element_config(k))
             out[k]=entry
         _write_json(out_path,out)
     def export_csv(self,out_path,data):
@@ -214,6 +266,8 @@ class TargetValues:
             except Exception:vv=0
             entry={"priority":max(0,min(65535,vv))}
             if isinstance(v,dict) and v.get("manual"):entry["manual"]=True
+            config=_element_config_of(v)
+            if config:entry["config"]=config
             out[kk]=entry
         return out
     def parse_csv(self,path):
@@ -226,6 +280,8 @@ class TargetValues:
                 try:vv=int(_norm(r.get("priority",r.get("value","0"))) or "0")
                 except Exception:vv=0
                 out[kk]={"priority":max(0,min(65535,vv))}
+                config=_element_config_of(r)
+                if config:out[kk]["config"]=config
         return out
     def build_plan(self,incoming,base):
         dups=[];new={}
@@ -244,10 +300,13 @@ class TargetValues:
             entry={"priority":int((v or {}).get("priority",(v or {}).get("value",0)) or 0)}
             if isinstance(v,dict) and v.get("manual"):entry["manual"]=True
             base[_norm(k)]=entry;added+=1
+            if isinstance(v,dict) and v.get("config"):self.configs[_norm(k)]=v["config"]
         for idx,d in enumerate(plan.get("dups") or []):
             act=decisions.get(idx,"Skip")
             if act=="Skip":skipped+=1;continue
             exk=d.get("existing_key","")
+            incoming_config=(d.get("incoming") or {}).get("config") if isinstance(d.get("incoming"),dict) else None
+            if incoming_config:self.configs[exk if act=="Replace" else _norm(d.get("key",""))]=incoming_config
             if act=="Replace":
                 incoming=d.get("incoming") or {}
                 existing=base.get(exk,{})
@@ -274,90 +333,29 @@ class Targets:
     def save(self,data):
         arr=[x for x in (data or []) if isinstance(x,(dict,list,str,int,float,bool)) or x is None]
         return _write_json(self.path,arr)
-    def export_json(self,out_path,data):_write_json(out_path,data if isinstance(data,list) else [data] if isinstance(data,dict) else [])
-    def export_csv(self,out_path,data):
+    def _rows(self,data):
+        from Cores.Services.profiles import transfer as _transfer
         arr=data if isinstance(data,list) else [data] if isinstance(data,dict) else []
-        keys=[]
-        for it in arr:
-            vals=it.get("values",{}) if isinstance(it,dict) and isinstance(it.get("values",{}),dict) else {}
-            for k in vals.keys():
-                kk=_norm(k)
-                if kk and kk not in keys:keys.append(kk)
-        fields=["id","name","status","created","updated"]+keys
-        with open(out_path,"w",encoding="utf-8",newline="") as f:
-            w=csv.DictWriter(f,fieldnames=fields);w.writeheader()
-            for it in arr:
-                if not isinstance(it,dict):continue
-                vals=it.get("values",{}) if isinstance(it.get("values",{}),dict) else {}
-                row={k:_norm(it.get(k,"")) for k in ["id","name","status","created","updated"]}
-                for k in keys:row[k]=_norm(vals.get(k,""))
-                w.writerow(row)
+        return _transfer.current_rows(arr,list(TargetValues().load()))
+    def export_json(self,out_path,data,include_secret_values=False):
+        from Cores.Services.profiles import transfer as _transfer
+        _transfer.write_text(out_path,_transfer.json_text(self._rows(data),None,include_secret_values))
+    def export_csv(self,out_path,data):
+        from Cores.Services.profiles import transfer as _transfer
+        _transfer.write_text(out_path,_transfer.csv_text(self._rows(data)),True)
     def parse_json(self,path):
-        d=_read_json(path,[])
-        if isinstance(d,list):return d
-        if isinstance(d,dict):return [d]
-        return []
+        from Cores.Services.profiles import transfer as _transfer
+        return _transfer.parse_file(path)
     def parse_csv(self,path):
-        out=[];base={"id","name","target","target_name","status","created","updated","values","values_json"}
-        with open(path,"r",encoding="utf-8",newline="") as f:
-            rd=csv.DictReader(f)
-            for r in rd:
-                if not isinstance(r,dict):continue
-                vals={}
-                raw=_norm(r.get("values_json",r.get("values","")))
-                if raw:
-                    try:
-                        parsed=json.loads(raw)
-                        if isinstance(parsed,dict):vals.update({str(k):"" if v is None else str(v) for k,v in parsed.items()})
-                    except Exception:pass
-                for k,v in r.items():
-                    kk=_norm(k)
-                    if not kk or _l(kk) in base:continue
-                    vv=_norm(v)
-                    if vv:vals[kk]=vv
-                name=_norm(r.get("name",r.get("target_name",r.get("target",""))))
-                if not name and not vals:continue
-                st=_l(r.get("status","not_used")).replace(" ","_").replace("-","_")
-                item={"id":_norm(r.get("id","")),"name":name,"status":"live" if st in ("live","used") else "not_used","values":vals,"created":_norm(r.get("created","")),"updated":_norm(r.get("updated",""))}
-                out.append(item)
-        return out
-    def _key(self,item):
-        if isinstance(item,dict):
-            if _norm(item.get("id","")):return "id:"+_l(item.get("id",""))
-            if _norm(item.get("name","")):return "name:"+_l(item.get("name",""))
-        return "raw:"+_l(json.dumps(item,ensure_ascii=False,sort_keys=True))
-    def _summ(self,item):
-        if isinstance(item,dict):
-            a=_norm(item.get("id",""));b=_norm(item.get("name",""));c=_norm(item.get("status",""))
-            if a or b:return f"{a} {b} {c}".strip()
-        return _norm(json.dumps(item,ensure_ascii=False))[:120]
-    def build_plan(self,incoming,base):
-        base_map={}
-        for it in (base or []):
-            k=self._key(it)
-            if k and k not in base_map:base_map[k]=it
-        dups=[];new=[]
-        for it in (incoming or []):
-            k=self._key(it)
-            if k in base_map:dups.append({"key":k,"existing":base_map[k],"incoming":it})
-            else:new.append(it)
-        return {"new":new,"dups":dups}
-    def apply_plan(self,base,plan,decisions):
-        added=0;replaced=0;overwritten=0;skipped=0
-        for it in (plan.get("new") or []):
-            base.append(it);added+=1
-        for idx,d in enumerate(plan.get("dups") or []):
-            act=decisions.get(idx,"Skip")
-            if act=="Skip":skipped+=1;continue
-            ek=d.get("key","")
-            if act=="Replace":
-                for i,cur in enumerate(list(base)):
-                    if self._key(cur)==ek:
-                        base[i]=d.get("incoming");replaced+=1;break
-            else:
-                base=[x for x in base if self._key(x)!=ek]
-                base.append(d.get("incoming"));overwritten+=1
-        return base,{"added":added,"replaced":replaced,"overwritten":overwritten,"skipped":skipped,"dups":len(plan.get("dups") or [])}
+        from Cores.Services.profiles import transfer as _transfer
+        return _transfer.parse_file(path)
+    def preview(self,path,store=None):
+        from Cores.Services import targets_service as _targets_service
+        from Cores.Services.profiles import transfer as _transfer
+        return _transfer.preview_file(path,store or _targets_service.Store())
+    def apply(self,plan_id,decisions,store=None):
+        from Cores.Services.profiles import transfer as _transfer
+        return _transfer.apply(plan_id,decisions,store)
 class Backup:
     def __init__(self,dir_path=None):self.dir=dir_path or _backups_dir()
     def list(self):

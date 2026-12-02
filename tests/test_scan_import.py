@@ -4,6 +4,7 @@ from Cores import common_db,recycle_bin
 from Cores.Services import targets_service as ts
 from Cores.Services import scan_import as si
 from Cores.Bridge import api
+from Cores.Services.profiles import element_config
 FIXTURES=os.path.join(ROOT,"tests","fixtures","scans")
 def fixture(name):
     with open(os.path.join(FIXTURES,name),encoding="utf-8") as handle:return handle.read()
@@ -61,27 +62,29 @@ class PlanAndApplyTests(_Isolated):
     def test_nmap_xml_creates_targets_with_ipv4_ports_and_host(self):
         preview,summary=run_import(fixture("nmap.xml"))
         self.assertEqual({"create":3,"update":0,"skip":1},preview["summary"])
-        self.assertEqual(["Domain","Host","IPv4","IPv6","Ports"],preview["new_elements"])
+        self.assertEqual([],preview["new_elements"])
         self.assertEqual(3,summary["created"])
         store=ts.Store()
         web=target(store,"web01.corp.example.com")
-        self.assertEqual({"IPv4":"192.0.2.10","Ports":"22,80","Host":"web01.corp.example.com","Domain":"corp.example.com"},web["values"])
+        self.assertEqual({"IPv4":"192.0.2.10","Ports":"22,80","Port":"22","Host":"web01.corp.example.com","Domain":"corp.example.com"},web["values"])
+        self.assertEqual(("host",["192.0.2.10"]),(web["kind"],[entry["value"] for entry in web["profile"]["fields"]["network.ipv4_addresses"]]))
+        self.assertEqual(["nmap"],[entry["source"] for entry in web["profile"]["imports"]])
         self.assertEqual("2001:db8::5",target(store,"v6.example.com")["values"]["IPv6"])
-        self.assertEqual({"IPv4":"192.0.2.20","Ports":"445"},target(store,"192.0.2.20")["values"])
+        self.assertEqual({"IPv4":"192.0.2.20","Ports":"445","Port":"445"},target(store,"192.0.2.20")["values"])
         self.assertIsNone(target(store,"192.0.2.30"))
         self.assertEqual([(22,"ssh","OpenSSH 8.9p1"),(80,"http","nginx 1.18.0")],[(s["port"],s["service"],s["version"]) for s in web["services"]])
-    def test_existing_rhost_element_is_reused(self):
+    def test_the_builtin_ipv4_wins_over_a_user_rhost_element(self):
         ts.Store().add_key("RHOST",0)
         preview,summary=run_import(fixture("masscan_list.txt"))
-        self.assertNotIn("IPv4",preview["new_elements"])
+        self.assertEqual([],preview["new_elements"])
         store=ts.Store()
-        self.assertEqual({"RHOST":"203.0.113.5","Ports":"80,443"},target(store,"203.0.113.5")["values"])
-        self.assertNotIn("IPv4",store.values)
+        self.assertEqual({"IPv4":"203.0.113.5","Ports":"80,443","Port":"80"},target(store,"203.0.113.5")["values"])
+        self.assertIn("RHOST",store.values)
     def test_values_survive_the_store_prune(self):
         run_import(fixture("nmap_grep.gnmap"))
         for _ in range(2):
             store=ts.Store()
-            self.assertEqual({"IPv4":"198.51.100.7","Ports":"22,3306","Host":"db01.example.com","Domain":"example.com"},target(store,"db01.example.com")["values"])
+            self.assertEqual({"IPv4":"198.51.100.7","Ports":"22,3306","Port":"22","Host":"db01.example.com","Domain":"example.com"},target(store,"db01.example.com")["values"])
     def test_matches_existing_targets_by_ip_then_hostname(self):
         store=ts.Store();store.add_key("RHOST",0);store.add_key("Ports",0)
         store.upsert_target(None,"Web box","not_used",{"RHOST":"192.0.2.10","Ports":"8443"})
@@ -109,7 +112,7 @@ class PlanAndApplyTests(_Isolated):
         store=ts.Store()
         self.assertEqual(["web01.corp.example.com"],[t["name"] for t in store.targets])
         web=store.targets[0]
-        self.assertEqual({"IPv4":"192.0.2.10","Ports":"22,80"},web["values"]);self.assertEqual("live",web["status"])
+        self.assertEqual({"IPv4":"192.0.2.10","Ports":"22,80","Port":"22"},web["values"]);self.assertEqual("live",web["status"])
         self.assertEqual("web01.corp.example.com",summary["live"])
         with self.assertRaises(ValueError):si.preview(fixture("nmap.xml"),"auto",ts.Store(),{"scope":"not-a-range"})
     def test_nuclei_and_ffuf_fill_url(self):
@@ -120,7 +123,7 @@ class PlanAndApplyTests(_Isolated):
         self.assertEqual("http://192.0.2.50",target(store,"192.0.2.50")["values"]["URL"])
     def test_preview_changes_nothing_and_expired_plan_is_refused(self):
         preview=si.preview(fixture("nmap.xml"),"auto",ts.Store())
-        self.assertEqual([],ts.Store().targets);self.assertEqual({},ts.Store().values)
+        self.assertEqual([],ts.Store().targets);self.assertEqual(sorted(element_config.visible_builtin_names()),sorted(ts.Store().values))
         again=si.preview("","auto",ts.Store(),{"mode":"skip"},preview["plan_id"])
         self.assertEqual(preview["plan_id"],again["plan_id"])
         si.forget(preview["plan_id"])

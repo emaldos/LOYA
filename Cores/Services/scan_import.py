@@ -13,6 +13,9 @@ PLANS_MAX=8
 FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf")
 FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON"}
 ELEMENT_MEANINGS=("IPv4","IPv6","Host","Ports","Domain","URL")
+FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf"}
+HOST_STATUS={"up":"Up","down":"Down"}
+SEVERITY_LABELS={"info":"Informational","low":"Low","medium":"Medium","high":"High","critical":"Critical"}
 _plans={}
 _plans_lock=threading.Lock()
 _MASSCAN_LIST_RE=re.compile(r"^(open|closed)\s+(tcp|udp|sctp)\s+(\d{1,5})\s+(\S+)",re.I)
@@ -317,23 +320,96 @@ def preview(text,fmt,store,options=None,plan_id=""):
     else:
         parsed=parse(text,fmt)
         plan_id=_remember(parsed)
+    if isinstance(options,dict) and str(options.get("destination") or "")=="profile":return _profile_preview(parsed,store,options,plan_id)
     result=plan(parsed,store,options)
     result["plan_id"]=plan_id
     return result
-def _merge_services(old,new):
-    merged={(int(s.get("port") or 0),str(s.get("proto") or "tcp")):dict(s) for s in old or [] if isinstance(s,dict)}
-    for service in new:
-        key=(int(service["port"]),service["proto"])
-        current=merged.get(key,{})
-        merged[key]={"port":service["port"],"proto":service["proto"],"service":service["service"] or current.get("service",""),"version":service["version"] or current.get("version","")}
-    return sorted(merged.values(),key=lambda s:(int(s.get("port") or 0),str(s.get("proto") or "")))
+def source_of(fmt):return FAMILIES.get(str(fmt or ""),"api")
+def _host_match(host):
+    ip=host["ip"];match={}
+    if ip:match["ipv6_addresses" if ":" in ip else "ipv4_addresses"]=ip
+    if host["hostname"]:match["hostnames"]=host["hostname"]
+    return match
+def _host_ports(host,address):return [{"port":row["port"],"protocol":row["proto"] or "tcp","status":row["state"] or "unknown","service":row["service"],"version":row["version"],"host_address":address} for row in host["ports"]]
+def _in_scope(host,opts):
+    if not opts["scope"]:return True
+    if not host["ip"]:return False
+    address=ipaddress.ip_address(host["ip"])
+    return any(address.version==net.version and address in net for net in opts["scope"])
+def _ffuf_application(applications,host,finding,match):
+    for base in host["urls"] or []:
+        record=applications.setdefault(base,{"match":{"urls":base},"fields":{"application_name":base,"urls":[base],"hosting_host":{"match":match}}})
+        if finding.get("matched") and finding["matched"] not in record["fields"]["urls"]:record["fields"]["urls"].append(finding["matched"])
+def _nuclei_finding(findings,finding,match):
+    name=_text(finding.get("name") or "Finding",200)
+    record=findings.setdefault(name.lower(),{"match":{"title":name},"fields":{"title":name,"status":"New","verification":"Observed","affected_hosts":[]}})
+    severity=SEVERITY_LABELS.get(finding.get("severity"))
+    if severity and "severity" not in record["fields"]:record["fields"]["severity"]=severity
+    record["fields"]["affected_hosts"].append({"match":match})
+def profile_batch(parsed,options=None,label=""):
+    opts=_norm_options(options)
+    fmt=parsed.get("format")
+    batch={"source":source_of(fmt),"format":fmt,"label":label or FORMAT_LABELS.get(fmt,fmt),"fields":{},"records":{},"ports":[]}
+    hosts=[];findings={};applications={}
+    for host in parsed.get("hosts") or []:
+        if not _in_scope(host,opts):continue
+        if host.get("state","up")!="up" and not any(row["state"]=="open" for row in host["ports"]):continue
+        match=_host_match(host)
+        if not match:continue
+        ip=host["ip"]
+        fields={"host_name":host["hostname"] or ip,"host_status":HOST_STATUS.get(host.get("state","up"),"Unknown")}
+        if ip:fields["ipv6_addresses" if ":" in ip else "ipv4_addresses"]=[ip]
+        if host["hostname"]:fields["hostnames"]=[host["hostname"]]
+        hosts.append({"match":match,"fields":fields})
+        batch["ports"].extend(dict(port,host_match=match) for port in _host_ports(host,ip or host["hostname"]))
+        for finding in host.get("findings") or []:
+            if finding.get("tool")=="ffuf":_ffuf_application(applications,host,finding,match)
+            else:_nuclei_finding(findings,finding,match)
+    for section,items in (("hosts",hosts),("findings",list(findings.values())),("applications",list(applications.values()))):
+        if items:batch["records"][section]=items
+    return batch
+def _profile_preview(parsed,store,options,plan_id):
+    from Cores.Services.profiles import ingest as _ingest
+    target_id=str(options.get("target_id") or "").strip()
+    if not target_id:raise ValueError("Choose the profile the scan goes into.")
+    result=_ingest.preview(target_id,profile_batch(parsed,options),"operator",store,plan_id)
+    result.update({"destination":"profile","format":parsed.get("format"),"format_label":FORMAT_LABELS.get(parsed.get("format"),parsed.get("format")),"host_count":parsed.get("host_count",0),"port_count":parsed.get("port_count",0),"finding_count":parsed.get("finding_count",0)})
+    return result
+def _profile_apply(plan_id,choices,store):
+    from Cores.Services.profiles import ingest as _ingest
+    summary=_ingest.apply(plan_id,choices,store)
+    forget(plan_id)
+    return summary
+def _ports_element(config):
+    lower=config["builtin_names"].get("ports","")
+    return config["elements"][lower]["name"] if lower in config["elements"] else ""
+def _merge_host_ports(store,target_id,ports,source,fmt,keep_pinned):
+    from Cores.Services.profiles import element_config as _element_config
+    from Cores.Services.profiles import model as _model
+    from Cores.Services.profiles import resolve as _resolve
+    def change(work):
+        import_id=_model.add_import(work,source,fmt,FORMAT_LABELS.get(fmt,fmt),"operator")
+        result=_model.merge_ports(work,ports,source,import_id)
+        _model.set_import_counts(work,import_id,{"values":0,"records":0,"ports":len(result["added"])+len(result["updated"]),"skipped":len(result["invalid"])})
+        config=_element_config.load()
+        name=_ports_element(config)
+        pin=_model.ensure_profile(work)["defaults"].get(name.lower()) if name and keep_pinned else None
+        if pin:
+            state=_resolve.candidates(work,[name],config).get(name.lower()) or {}
+            own=[candidate["id"] for candidate in state.get("candidates") or [] if candidate["origin"] not in ("choice","loot")]
+            _model.set_default(work,name,own,pin.get("by") or "legacy_api")
+        return result
+    return store.mutate(target_id,change,source)
 def apply(plan_id,choices,store):
     choices=choices if isinstance(choices,dict) else {}
+    if str(choices.get("destination") or "")=="profile":return _profile_apply(plan_id,choices,store)
     parsed=_recall(plan_id)
     result=plan(parsed,store,choices)
     include=choices.get("include")
     include=None if include is None else {str(key) for key in include}
     rows=[row for row in result["rows"] if row["action"]!="skip" and (include is None or row["key"] in include)]
+    hosts={host["ip"] or host["hostname"]:host for host in parsed.get("hosts") or []}
+    source=source_of(result["format"])
     added=[]
     for element in sorted({change["element"] for row in rows for change in row["changes"] if not change["exists"]},key=str.lower):
         if any(str(k).lower()==element.lower() for k in store.ordered_keys()):continue
@@ -343,22 +419,22 @@ def apply(plan_id,choices,store):
     created=0;updated=0;names=[];live_name="";live_key=str(choices.get("live") or "")
     for row in rows:
         target=next((t for t in store.targets if t.get("id")==row["target_id"]),None) if row["target_id"] else None
-        values=dict((target or {}).get("values") or {})
-        for change in row["changes"]:
-            existing=next((k for k in values if str(k).lower()==change["element"].lower()),change["element"])
-            values[existing]=change["after"]
+        values={change["element"]:change["after"] for change in row["changes"] if change["meaning"]!="Ports"}
         if target is not None:
-            ok,message=store.upsert_target(target["id"],target["name"],target.get("status") or "not_used",values)
+            ok,message=store.upsert_target(target["id"],target["name"],target.get("status") or "not_used",values,None,None,source)
             if not ok:raise ValueError("Could not update %s: %s"%(target["name"],message))
             updated+=1
         else:
-            ok,message=store.upsert_target(None,row["target_name"],"not_used",values)
+            ok,message=store.upsert_target(None,row["target_name"],"not_used",values,None,"host",source)
             if not ok:raise ValueError("Could not create %s: %s"%(row["target_name"],message))
             created+=1
             target=next((t for t in store.targets if str(t.get("name") or "").lower()==row["target_name"].lower()),None)
         if target is None:continue
         names.append(target["name"])
-        if row["services"]:store.set_target_services(target["id"],_merge_services(target.get("services"),row["services"]))
+        host=hosts.get(row["key"])
+        if host and host["ports"]:
+            ok,message,_merged=_merge_host_ports(store,target["id"],_host_ports(host,row["ip"] or row["hostname"]),source,result["format"],any(change["meaning"]=="Ports" for change in row["changes"]))
+            if not ok:raise ValueError("Could not save the ports of %s: %s"%(target["name"],message))
         if live_key and row["key"]==live_key and target.get("status")!="live":
             store.set_live_target(target["id"]);live_name=target["name"]
     return {"created":created,"updated":updated,"skipped":len(result["rows"])-len(rows),"elements_added":added,"targets":names,"live":live_name,"format":result["format"]}

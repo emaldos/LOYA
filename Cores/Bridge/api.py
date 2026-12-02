@@ -827,6 +827,11 @@ class TargetsAPI:
         return _targets_svc.visible_targets(self._get_store().targets,bool(include_archived))
     def list_profiles(self,include_archived=False):
         return [dict(p,archived=bool(p.get("archived_at"))) for p in _targets_svc.list_profiles() if include_archived or p.get("active") or not p.get("archived_at")]
+    def list_workspaces(self,include_archived=False):return self.list_profiles(include_archived)
+    def create_workspace(self,name):return self.create_profile(name)
+    def rename_workspace(self,workspace_id,name):return self.rename_profile(workspace_id,name)
+    def switch_workspace(self,workspace_id):return self.switch_profile(workspace_id)
+    def delete_workspace(self,workspace_id):return self.delete_profile(workspace_id)
     def create_profile(self,name):
         ok,msg,pid=_targets_svc.create_profile(name)
         if not ok:raise ValueError(msg)
@@ -845,21 +850,22 @@ class TargetsAPI:
         if not ok:raise ValueError(msg)
         self._store=None
         return self.list_profiles()
-    def keys(self):
-        s=self._get_store()
-        dbp=_targets_svc._db_path()
-        links=_targets_svc._command_links_map(dbp,include_unlinked=True)
-        s.sync_manual_flags(links,save=True)
-        last_seen=_targets_svc._command_last_seen_map(dbp,include_unlinked=True)
-        _targets_svc._save_last_seen_map(dbp,last_seen)
-        items=list(s.values.items())
-        items.sort(key=lambda x:(_targets_svc._clamp_u16(_targets_svc._priority_from(x[1])),x[0].lower()))
-        out=[]
-        for k,v in items:
-            lk=_targets_svc._kci(k)
-            ls=last_seen.get(lk)
-            out.append({"key":k,"priority":_targets_svc._clamp_u16(_targets_svc._priority_from(v)),"manual":_targets_svc._manual_from(v),"links":links.get(lk,0),"last_seen":ls.isoformat() if ls else None})
-        return out
+    def keys(self):return _profiles_api.key_rows(self._get_store())
+    def element_config(self,name):return _profiles_api.element_view(name)
+    def set_element_config(self,name,patch):return _profiles_api.set_element_config(name,patch)
+    def reset_element(self,name):
+        _profile_element_config.reset_element(name)
+        return _profiles_api.element_view(name)
+    def adopt_builtin(self,builtin_id,name):
+        _profile_element_config.adopt_builtin(builtin_id,name)
+        self._store=None
+        return _profiles_api.element_view(name)
+    def element_feed_options(self,value_type):return _profiles_api.feed_option_rows(value_type)
+    def adopt_suggestions(self):return _profiles_api.adopt_suggestions(self._get_store())
+    def restore_targets_backup(self):
+        result=_profiles_api.restore_targets_backup()
+        self._store=None
+        return result
     def add_key(self,key,priority):
         ok,msg=self._get_store().add_key(key,priority,True)
         if not ok:raise ValueError(msg)
@@ -939,9 +945,7 @@ class SearchAPI:
         _commands_svc._sync_missing_note_cmds(_search_svc._db_path())
         _dbp,rows=_search_svc._load_cmds(None,bool(include_archived))
         return rows
-    def live_target(self):
-        ctx=self._get_ctx()
-        return {"name":ctx.name,"map":ctx.map,"names":ctx.names}
+    def live_target(self):return self._get_ctx().live_target_data()
     def favorites(self):
         favs,only=_search_svc.load_favorites()
         return {"favorites":favs,"favorites_only":only}
@@ -1140,6 +1144,7 @@ class MiniApi:
         self.notes=NotesAPI()
         self.commands=CommandsAPI()
         self.search=SearchAPI()
+        self.profiles=ProfilesAPI()
         self.security=SecurityAPI()
         self.miniTerminal=MiniTerminalAPI(self.window)
         _watch_operator(self)
@@ -1464,7 +1469,8 @@ class ImportExportAPI(BridgeModule):
     _PLAIN_DUMP_FORMATS=("db",)
     def export_needs_pin(self,what,fmt):
         """True when this export writes an unencrypted copy that needs the PIN (encryption at rest on)."""
-        return {"needs_pin":bool(what=="notes" and fmt in self._PLAIN_DUMP_FORMATS and _common_db.encryption_configured()),"warning":_security_svc.PLAIN_EXPORT_WARNING}
+        needs=(what=="notes" and fmt in self._PLAIN_DUMP_FORMATS) or what=="targets"
+        return {"needs_pin":bool(needs and _common_db.encryption_configured()),"warning":_security_svc.PLAIN_EXPORT_WARNING}
     def export_notes(self,fmt,pin=None):
         ne=self._ne();rows=ne.load()
         if not rows:raise ValueError("No notes to export.")
@@ -1573,36 +1579,38 @@ class ImportExportAPI(BridgeModule):
         plan=tv.build_plan(incoming,base)
         res=tv.apply_plan(base,plan,{int(k):v for k,v in (decisions or {}).items()})
         if not tv.save(base):raise ValueError("Save failed.")
+        if tv.config_errors:res=dict(res,bad=len(tv.config_errors),errors=tv.config_errors[:20])
         return res
-    def export_targets(self,fmt):
-        tg=self._tg();data=tg.load()
-        if not data:raise ValueError("No targets to export.")
+    def export_targets(self,fmt,pin=None):
+        from Cores.Services.profiles import transfer as _transfer
+        rows=_transfer.export_rows(_targets_svc.Store())
+        if not rows:raise ValueError("No profiles to export.")
+        ok,msg=_transfer.export_allowed(pin)
+        if not ok:raise ValueError(msg)
         ext="json" if fmt=="json" else "csv"
-        default=f"targets.{ext}"
-        paths=_save_dialog(self._window,"JSON" if fmt=="json" else "CSV",ext,default)
+        paths=_save_dialog(self._window,"JSON" if fmt=="json" else "CSV",ext,f"profiles.{ext}")
         if not paths:return None
         out=paths if isinstance(paths,str) else paths[0]
-        (tg.export_json if fmt=="json" else tg.export_csv)(out,data)
+        result=_transfer.export_file(out,rows,{"format":ext})
+        _transfer.audit_export(result["count"],ext)
         return out
     def pick_targets_import(self,fmt,staged=None):
         ext="json" if fmt=="json" else "csv"
         paths=_pick_paths(self._window,"JSON" if fmt=="json" else "CSV",ext,staged)
         if not paths:return None
         p=paths[0]
-        tg=self._tg()
-        try:incoming=tg.parse_json(p) if fmt=="json" else tg.parse_csv(p)
+        try:plan=self._tg().preview(p)
+        except ValueError:raise
         except Exception as e:raise ValueError(f"Failed to read file: {e}")
-        plan=tg.build_plan(incoming,tg.load())
+        if not plan["new"] and not plan["dups"]:raise ValueError("No profiles found to import.")
         return {"plan":plan,"path":_remember_pick(p)}
     def apply_targets_import(self,path,fmt,decisions):
         path=_require_picked(path)
         tg=self._tg()
-        incoming=tg.parse_json(path) if fmt=="json" else tg.parse_csv(path)
-        base=tg.load()
-        plan=tg.build_plan(incoming,base)
-        base,res=tg.apply_plan(base,plan,{int(k):v for k,v in (decisions or {}).items()})
-        if not tg.save(base):raise ValueError("Save failed.")
-        return res
+        plan=tg.preview(path)
+        chosen={int(k):v for k,v in (decisions or {}).items() if str(k).lstrip("-").isdigit()}
+        res=tg.apply(plan["plan_id"],{dup["index"]:chosen.get(position,"Skip") for position,dup in enumerate(plan["dups"])})
+        return dict(res,bad=len(res.get("warnings") or []))
     # ---- Export my work / import it (Cores/Services/work_export.py, work_import.py). Imported lazily: the page still loads when
     # one of them fails to import, and only this card reports the error.
     def export_all_info(self):
@@ -2200,6 +2208,9 @@ from Cores.Bridge.loot_api import LootAPI
 from Cores.Bridge.archive_api import ArchiveAPI
 from Cores.Bridge.ai_futures_api import AiFuturesAPI
 from Cores.Bridge.mini_terminal_api import MiniTerminalAPI
+from Cores.Bridge import profiles_api as _profiles_api
+from Cores.Bridge.profiles_api import ProfilesAPI
+from Cores.Services.profiles import element_config as _profile_element_config
 class Api:
     def __init__(self):
         self.window=WindowAPI()
@@ -2234,6 +2245,7 @@ class Api:
         self.loot=LootAPI()
         self.archive=ArchiveAPI()
         self.aiFutures=AiFuturesAPI()
+        self.profiles=ProfilesAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
@@ -2254,6 +2266,7 @@ class Api:
         self.chainHistory.bind(window)
         self.loot.bind(window)
         self.aiFutures.bind(window)
+        self.profiles.bind(window)
     def ping(self):
         return {"pong":True,"ts":time.time()}
 def _default_size(screen_w,screen_h):
