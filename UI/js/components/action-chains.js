@@ -264,7 +264,8 @@ return ask.then((policy)=>{
 if(!policy)return {started:false,reason:"cancelled"}
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
-return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook",ctx.name]).then((res)=>{
+const profile=resolution&&resolution.targetId?{target_id:resolution.targetId,name:target.name||resolution.targetName||""}:(target&&target.id?{target_id:String(target.id),name:target.name||""}:null)
+return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook",ctx.name,profile]).then((res)=>{
 if(typeof showStatusIsland==="function")showStatusIsland("Running "+acChainTitle(ctx)+(target.name?" on "+target.name:""))
 const run=acTrackRun(res.chain_id,ctx,target,policy)
 if(typeof termRefreshJobs==="function")termRefreshJobs()
