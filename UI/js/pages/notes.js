@@ -306,7 +306,7 @@ function notesRenderViewerTargets(note){
 const wrap=document.getElementById("notesViewerTargets")
 if(!wrap)return
 const list=note.targets||[]
-wrap.innerHTML=list.map((t)=>`<span class="notes-target-chip${t.status==="live"?" live":""}" title="Tied to the target ${notesEscapeHtml(t.name)}"><i class="icon icon-target"></i><span class="notes-target-chip-name">${notesEscapeHtml(t.name)}</span><button type="button" class="notes-target-chip-x" data-id="${notesEscapeHtml(t.id)}" title="Untie this target" aria-label="Untie ${notesEscapeHtml(t.name)}"><i class="icon icon-close"></i></button></span>`).join("")+'<button type="button" class="notes-target-add" id="notesViewerTargetAdd" title="Tie this note to targets of the active profile"><i class="icon icon-add"></i><span>Target</span></button>'
+wrap.innerHTML=list.map((t)=>`<span class="notes-target-chip${t.status==="live"?" live":""}" title="Tied to the target ${notesEscapeHtml(t.name)}"><i class="icon icon-target"></i><span class="notes-target-chip-name">${notesEscapeHtml(t.name)}</span><button type="button" class="notes-target-chip-x" data-id="${notesEscapeHtml(t.id)}" title="Untie this target" aria-label="Untie ${notesEscapeHtml(t.name)}"><i class="icon icon-close"></i></button></span>`).join("")+'<button type="button" class="notes-target-add" id="notesViewerTargetAdd" title="Tie this note to targets of the active workspace"><i class="icon icon-add"></i><span>Target</span></button>'
 wrap.querySelectorAll(".notes-target-chip-x").forEach((b)=>b.addEventListener("click",()=>notesSetNoteTargets(note,list.map((t)=>t.id).filter((id)=>id!==b.dataset.id))))
 wrap.querySelector("#notesViewerTargetAdd").addEventListener("click",(e)=>notesOpenTargetPicker(e.currentTarget,note))
 }
@@ -328,7 +328,7 @@ const render=()=>{
 if(!document.body.contains(list))return
 const chosen=(note.targets||[]).map((t)=>t.id)
 const q=search.value.trim().toLowerCase()
-list.innerHTML=all.length?"":'<div class="notes-popover-empty">No targets in the active profile yet.</div>'
+list.innerHTML=all.length?"":'<div class="notes-popover-empty">No targets in the active workspace yet.</div>'
 all.filter((t)=>!q||String(t.name||"").toLowerCase().includes(q)).forEach((t)=>{
 const on=chosen.includes(t.id)
 const row=document.createElement("button")

@@ -143,7 +143,7 @@ check("restore with nothing selected picks from the Backup card's own picker",/b
 const pp=source.slice(source.indexOf("\nfunction setPromptBackupPassword("),source.indexOf("\nfunction setDoBackupNow("))
 check("password prompt: Enter clicks OK, Escape cancels",/e\.key==="Enter"[^}]*#setBkPwOk"\)\.click\(\)/.test(pp)&&/e\.key==="Escape"[^}]*finish\(null\)/.test(pp))
 check("password prompt: confirm, min length, strength hint, remember",/setBkPwInput2/.test(pp)&&/minLen/.test(pp)&&/Strength: /.test(pp)&&/Remember for automatic backups/.test(pp))
-check("wording: Export my work in the data type list",/Export my work \(notes, profiles, reports, diagrams\.\.\.\)/.test(source))
+check("wording: Export my work in the data type list",/Export my work \(notes, profiles, projects, reports, diagrams\.\.\.\)/.test(source))
 check("wording: Full backup of this install",/Full backup of this install/.test(html))
 check("export dialog checkboxes",["setIeExpRunHistory\" checked","setIeExpSettings\">","setIeExpAiChats\">","Protect the export with a password"].every((s)=>source.includes(s)))
 check("no ellipsis, em or en dash characters in settings UI",!/[…—–·]/.test(source)&&!/[…—–·]/.test(html))

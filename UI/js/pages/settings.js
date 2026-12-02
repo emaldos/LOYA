@@ -1077,7 +1077,7 @@ return bridgeCall("recycleBin.purge_all").then((n)=>{setState.rbSelected.clear()
 }).catch((err)=>setStatus("setRbStatus",err&&err.message?err.message:"Failed",true))
 }
 const SET_IE_ENTITIES={
-all:{label:"Export my work (notes, profiles, reports, diagrams...)",formats:null},
+all:{label:"Export my work (notes, profiles, projects, reports, diagrams...)",formats:null},
 target_values:{label:"Elements",formats:["json","csv"],exportFn:"export_target_values",pickFn:"pick_target_values_import",applyFn:"apply_target_values_import"},
 targets:{label:"Profiles",formats:["json","csv"],exportFn:"export_targets",pickFn:"pick_targets_import",applyFn:"apply_targets_import",dupActs:["Skip","Merge","Replace","Copy"],dupHelp:"Merge adds the incoming values to your profile. Replace moves your profile to the Recycle Bin and keeps the incoming one. Copy adds the incoming one as a new profile named (imported). Skip keeps yours."},
 notes:{label:"Notes",formats:["json","csv","markdown","json_all","csv_zip","db"],importFormats:["json","csv","json_all","csv_zip","db","markdown_folder","cherrytree"],exportFn:"export_notes",pickFn:"pick_notes_import",applyFn:"apply_notes_import"},
@@ -1107,7 +1107,7 @@ return Object.keys(SET_IE_ENTITIES).filter((k)=>!drop||setIeDropFormats(k,drop).
 }
 // Export my work: content only (notes, commands, Quick Space, targets and profiles, reports, diagrams), never secrets or
 // machine state. Run history is on by default (its run variables are stripped); settings and AI chats are opt-in.
-const SET_IE_KIND_LABELS={notes:"Notes",note_versions:"Note versions",attachments:"Attachments",commands:"Commands",command_notes:"Command notes",quick_space:"Quick Space items",target_profiles:"Workspaces",targets:"Profiles",target_values:"Element values",reports:"Reports",report_templates:"Report templates",findings_library:"Findings library",evidence:"Evidence",chains:"Chains / diagrams",chain_runs:"Chain runs",chain_files:"Chain files",tag_colors:"Tag colours",notes_meta:"Notes layout",settings:"Settings",ai_chats:"AI chats"}
+const SET_IE_KIND_LABELS={notes:"Notes",note_versions:"Note versions",attachments:"Attachments",commands:"Commands",command_notes:"Command notes",quick_space:"Quick Space items",target_profiles:"Workspaces",targets:"Profiles",target_values:"Element values",reports:"Reports",report_templates:"Report templates",findings_library:"Findings library",evidence:"Evidence",chains:"Chains / diagrams",chain_runs:"Chain runs",chain_files:"Chain files",tag_colors:"Tag colours",notes_meta:"Notes layout",note_templates:"Note templates",command_versions:"Command versions",projects:"Projects",quick_run:"Quick Run favourites",saved_searches:"Saved searches",settings:"Settings",ai_chats:"AI chats"}
 function setIeAllOptsHtml(){
 return `<div class="set-ie-field set-ie-all-opts hidden" id="setIeExpAllOpts"><p class="set-info">Only your work goes in the file. API keys, PIN data, CLI connection tokens, the audit log, logs and other machine state never do.</p><label class="set-check"><input type="checkbox" id="setIeExpRunHistory" checked><span>Include chain run history (run variables are removed)</span></label><label class="set-check"><input type="checkbox" id="setIeExpSettings"><span>Include settings (theme, appearance, AI Roles, CVE options; no keys)</span></label><label class="set-check"><input type="checkbox" id="setIeExpAiChats"><span>Include AI chats (they can hold pasted secrets)</span></label><label class="set-check"><input type="checkbox" id="setIeExpProtect"><span>Protect the export with a password</span></label><div class="set-ie-pw hidden" id="setIeExpPwWrap"><div class="set-popover-field"><label>Password</label><input type="password" id="setIeExpPw1" autocomplete="new-password"></div><div class="set-popover-field"><label>Confirm password</label><input type="password" id="setIeExpPw2" autocomplete="new-password"></div><div class="set-info" id="setIeExpPwHint"></div></div></div>`
 }
@@ -1174,7 +1174,7 @@ return bridgeCall("importExport.preview_import_all",[src.path,password||null,nul
 statusEl.textContent=""
 return setIeChooseImportAll(pv||{}).then((opts)=>{
 if(!opts){statusEl.textContent="Import cancelled.";return}
-const sure=opts.mode==="replace"?appConfirm("Replace your notes, commands, targets, reports and diagrams with the file's content? Your keys, PIN and settings stay.",{okLabel:"Replace",danger:true}):Promise.resolve(true)
+const sure=opts.mode==="replace"?appConfirm("Replace your notes, commands, profiles, projects, reports and diagrams with the file's content? Your keys, PIN and settings stay.",{okLabel:"Replace",danger:true}):Promise.resolve(true)
 return sure.then((yes)=>{
 if(!yes){statusEl.textContent="Import cancelled.";return}
 opts.password=password||null
@@ -1329,7 +1329,7 @@ const cards=[
 ["App Version","v"+(stats.app_version||"?"),"installed version"],
 ["Last Backup",backupVal,(backup.count||0)+" backups"],
 ["Last Activity",activity.label||"-",activity.what||""],
-["Active Engagement",engagement.name||"Default",(engagement.targets_count||0)+" targets"],
+["Active Workspace",engagement.name||"Default",(engagement.targets_count||0)+" profiles"],
 ["Update Status",update.label||"-",update.sub||""],
 ]
 const cols=3,cardH=90,cardGap=14
@@ -1430,6 +1430,32 @@ if(ext!=="json"||!window.ReportExport||typeof ReportExport.tryStaged!=="function
 return ReportExport.tryStaged(up.path,file.name).then((taken)=>({report:!!taken}))
 }
 // Reports box: the dialogs and the defaults form live in the Reporting module (UI/js/pages/reporting_export.js).
+const SET_IE_PAGE_TOOLS=[
+{id:"setIePfExportBtn",page:"targets",tab:"profiles",refresh:"profilesRefresh",fn:"profilesOpenExport",args:[[]]},
+{id:"setIePfImportBtn",page:"targets",tab:"profiles",refresh:"",fn:"profilesOpenImport",args:[]},
+{id:"setIePjOpenBtn",page:"projects",tab:"",refresh:"",fn:"",args:[]},
+{id:"setIePjImportBtn",page:"projects",tab:"",refresh:"",fn:"projectsTransferOpenImport",args:[]},
+{id:"setIeTlExportBtn",page:"tools",tab:"",refresh:"",fn:"toolsExportLibrary",args:[]},
+{id:"setIeTlImportBtn",page:"tools",tab:"",refresh:"",fn:"toolsOpenImport",args:[]}
+]
+function setIeRunPageTool(entry,scope){
+const host=scope||window
+setStatus("setIePageIoStatus","",false)
+return Promise.resolve(goToPage(entry.page)).then(()=>{
+if(entry.tab&&typeof host.tgtSwitchTab==="function")host.tgtSwitchTab(entry.tab)
+return entry.refresh&&typeof host[entry.refresh]==="function"?host[entry.refresh]():null
+}).then(()=>{
+if(!entry.fn)return null
+if(typeof host[entry.fn]!=="function")throw new Error("That page is not ready yet, try again")
+return host[entry.fn].apply(null,entry.args)
+}).catch((err)=>setStatus("setIePageIoStatus",err&&err.message?err.message:"Failed",true))
+}
+function setIeWirePageTools(){
+SET_IE_PAGE_TOOLS.forEach((entry)=>{
+const button=document.getElementById(entry.id)
+if(button&&!button.dataset.wired){button.dataset.wired="1";button.addEventListener("click",()=>setIeRunPageTool(entry))}
+})
+}
 function setIeWireReports(){
 const box=document.getElementById("setIeRptDefaults")
 if(!box||box.dataset.wired)return
@@ -1717,6 +1743,7 @@ setIeWireDropZone()
 document.getElementById("setIeOpenReportBtn").addEventListener("click",setOpenReportModal)
 document.getElementById("setIeOpenStatsBtn").addEventListener("click",setOpenStatsModal)
 setIeWireReports()
+setIeWirePageTools()
 document.getElementById("setIeOpenTplBtn").addEventListener("click",setOpenTemplatesModal)
 document.getElementById("setIeOpenAiTplBtn").addEventListener("click",setOpenAiTemplatesModal)
 document.getElementById("setUpAutoToggle").addEventListener("change",setSaveUpdateSettings)

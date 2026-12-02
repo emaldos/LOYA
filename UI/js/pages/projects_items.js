@@ -19,7 +19,7 @@ function projectsItemRowHtml(link,archivedProject){
 const meta=PROJECTS_ITEM_KINDS[link.kind]||{icon:"file"}
 const state=String(link.state||"ok")
 const canOpen=state!=="missing"
-return '<div class="pj-item-row'+(state==="missing"?" pj-state-missing":state==="archived"?" pj-state-archived":"")+'">'+projectsIconHtml(meta.icon)+'<span class="pj-item-label" title="'+projectsEscape(link.label)+'">'+projectsEscape(link.label||link.ref)+'</span>'+(link.linked_by==="auto"?'<span class="pj-chip">auto</span>':link.linked_by==="ai"?'<span class="pj-chip">by AI</span>':"")+projectsStateChipHtml(state)+'<span class="pj-item-actions"><button type="button" class="pj-icon-btn" data-pj-item="open" data-kind="'+projectsEscape(link.kind)+'" data-ref="'+projectsEscape(link.ref)+'" title="Open"'+(canOpen?"":" disabled")+'>'+projectsIconHtml("file")+'</button><button type="button" class="pj-icon-btn is-danger" data-pj-item="remove" data-kind="'+projectsEscape(link.kind)+'" data-ref="'+projectsEscape(link.ref)+'" title="Remove link"'+(archivedProject?" disabled":"")+'>'+projectsIconHtml("close")+'</button></span></div>'
+return '<div class="pj-item-row'+(state==="missing"?" pj-state-missing":state==="archived"?" pj-state-archived":"")+'">'+projectsIconHtml(meta.icon)+'<span class="pj-item-label" title="'+projectsEscape(link.label)+'">'+projectsEscape(link.label||link.ref)+'</span>'+(link.linked_by==="auto"?'<span class="pj-chip">auto</span>':link.linked_by==="ai"?'<span class="pj-chip">by AI</span>':"")+projectsStateChipHtml(state)+'<span class="pj-item-actions"><button type="button" class="pj-icon-btn" data-pj-item="open" data-kind="'+projectsEscape(link.kind)+'" data-ref="'+projectsEscape(link.ref)+'" title="Open" aria-label="'+projectsEscape("Open "+(link.label||link.ref))+'"'+(canOpen?"":" disabled")+'>'+projectsIconHtml("file")+'</button><button type="button" class="pj-icon-btn is-danger" data-pj-item="remove" data-kind="'+projectsEscape(link.kind)+'" data-ref="'+projectsEscape(link.ref)+'" title="Remove link" aria-label="'+projectsEscape("Remove the link to "+(link.label||link.ref))+'"'+(archivedProject?" disabled":"")+'>'+projectsIconHtml("close")+'</button></span></div>'
 }
 function projectsItemsSectionHtml(kind,links,archivedProject){
 const meta=PROJECTS_ITEM_KINDS[kind]
@@ -93,11 +93,12 @@ return shown.slice(0,300).map((row)=>'<label class="pj-pick-row'+(row.linked?" i
 function projectsItemsOpenPicker(kind){
 const project=projectsState.current
 if(!project||!PROJECTS_ITEM_KINDS[kind]||typeof LoyaProfileCard==="undefined")return null
+if(project.archived){projectsSay("Restore the project to edit it","error");return null}
 const meta=PROJECTS_ITEM_KINDS[kind]
 const picked=new Set()
 let rows=[]
 const extra=kind==="report"&&projectsTargetIds().length?'<label class="pj-pick-option"><input type="checkbox" id="projectsPickTargets" checked><span>Link this project\'s targets to the report</span></label>':""
-const body='<div class="pj-picker"><div class="pf-search"><i class="icon icon-search"></i><input type="text" id="projectsPickSearch" placeholder="Search..." autocomplete="off" spellcheck="false" aria-label="Search"></div><div class="pj-pick-list" id="projectsPickList"><p class="pj-card-note">Loading...</p></div>'+extra+'</div>'
+const body='<div class="pj-picker"><div class="pf-search"><i class="icon icon-search"></i><input type="text" id="projectsPickSearch" placeholder="Search..." autocomplete="off" spellcheck="false" aria-label="Search"></div><div class="pj-pick-list" id="projectsPickList" role="group" aria-label="'+projectsEscape(meta.title)+'"><p class="pj-card-note">Loading...</p></div>'+extra+'</div>'
 const card=LoyaProfileCard.open({title:"Link "+meta.title.toLowerCase(),subtitle:project.name,icon:meta.icon,size:"md",className:"pj-picker-card",body,initialFocus:"#projectsPickSearch",actions:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"link",label:"Link",kind:"primary",disabled:true}],onAction:(id)=>{if(id==="link")submit()}})
 const list=card.body.querySelector("#projectsPickList"),search=card.body.querySelector("#projectsPickSearch")
 const draw=()=>{list.innerHTML=projectsPickerRowsHtml(rows,search.value,picked);card.setAction("link",{disabled:!picked.size,label:picked.size?"Link "+picked.size:"Link"})}
@@ -143,6 +144,7 @@ function projectsTargetKinds(){return bridgeCall("profiles.catalog").then((catal
 function projectsItemsCreate(kind){
 const project=projectsState.current
 if(!project||typeof LoyaProfileCard==="undefined")return null
+if(project.archived){projectsSay("Restore the project to edit it","error");return null}
 if(kind==="report")return projectsNewReport()
 if(kind==="target")return projectsTargetKinds().then((info)=>projectsItemsCreateCard(kind,'<div class="pj-form"><label class="pj-field"><span>Name</span><input type="text" class="pf-input" id="projectsCreateName" maxlength="200" autocomplete="off" spellcheck="false"></label><label class="pj-field"><span>Kind</span><select class="pf-input" id="projectsCreateKind">'+info.kinds.map((item)=>'<option value="'+projectsEscape(item.id)+'"'+(item.id===info.fallback?" selected":"")+'>'+projectsEscape(item.label)+'</option>').join("")+'</select></label></div>'))
 if(kind==="note")return projectsItemsCreateCard(kind,'<div class="pj-form"><label class="pj-field"><span>Name</span><input type="text" class="pf-input" id="projectsCreateName" maxlength="200" autocomplete="off" spellcheck="false"></label></div>')
@@ -170,7 +172,7 @@ const host=document.createElement("div")
 host.className="pj-items-host"
 panel.innerHTML=""
 panel.appendChild(host)
-const draw=()=>{host.innerHTML=projectsItemsHtml(state.links||[],!!project.archived)}
+const draw=()=>projectsKeepFocus(host,()=>{host.innerHTML=projectsItemsHtml(state.links||[],!!project.archived)})
 if(state.links)draw()
 else{host.innerHTML='<p class="pj-card-note">Loading linked items...</p>';projectsItemsLoad().then(()=>{if(projectsState.tab==="items"&&projectsState.current===project)draw()}).catch((error)=>{host.innerHTML=projectsEmptyHtml(projectsErrorText(error,"Could not load the linked items"),[])})}
 host.addEventListener("click",(event)=>{

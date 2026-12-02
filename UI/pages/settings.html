@@ -139,7 +139,7 @@
 <div class="set-subpanel active" id="setIePanelWork" data-ie-panel="work" role="tabpanel" aria-labelledby="setIeTabWork">
 <div class="set-box glass-panel">
 <div class="set-ie-head">
-<div class="set-ie-head-text"><div class="set-box-title">Import &amp; Export</div><p class="set-info">Export my work (notes, targets, reports, diagrams...) to a file you can share or move to another install, or import a file you exported before. Secrets and machine state never go in. Notes and Commands imports let you resolve conflicts per item.</p></div>
+<div class="set-ie-head-text"><div class="set-box-title">Import &amp; Export</div><p class="set-info">Export my work (notes, profiles, projects, reports, diagrams...) to a file you can share or move to another install, or import a file you exported before. Secrets and machine state never go in. Notes and Commands imports let you resolve conflicts per item.</p></div>
 <button type="button" class="set-ie-action" id="setIeOpenExportBtn"><i class="icon icon-save"></i><span>Export Data...</span></button>
 </div>
 <div class="set-ie-drop" id="setIeDrop" role="button" tabindex="0" aria-label="Import a file: drop it here or press Enter to browse">
@@ -158,7 +158,7 @@
 </div>
 <div class="set-box glass-panel set-ie-card">
 <div class="set-box-title">Report Statistics</div>
-<p class="set-info">Snapshot of notes, commands, targets and activity - JSON, HTML, PDF, or PNG.</p>
+<p class="set-info">Snapshot of notes, commands, profiles and activity - JSON, HTML, PDF, or PNG.</p>
 <div class="set-ie-actions"><button type="button" class="set-ie-action" id="setIeOpenStatsBtn"><i class="icon icon-table"></i><span>Report Statistics...</span></button></div>
 </div>
 <div class="set-box glass-panel set-ie-card">
@@ -171,6 +171,12 @@
 <p class="set-info">Back up or move your penetration-test reports, report templates and findings library. A report JSON file can also be dropped on the import area above.</p>
 <div class="set-ie-actions"><button type="button" class="set-ie-action" id="setIeRptExportAllBtn"><i class="icon icon-save"></i><span>Export All Reports...</span></button><button type="button" class="set-ie-action" id="setIeRptExportTplBtn"><i class="icon icon-file"></i><span>Export Templates...</span></button><button type="button" class="set-ie-action" id="setIeRptExportLibBtn"><i class="icon icon-list"></i><span>Export Findings Library...</span></button><button type="button" class="set-ie-action" id="setIeRptImportBtn"><i class="icon icon-add"></i><span>Import...</span></button></div>
 <div class="set-status" id="setIeRptStatus"></div>
+</div>
+<div class="set-box glass-panel set-ie-card">
+<div class="set-box-title">Profiles, Projects and Tools</div>
+<p class="set-info">Each has its own exporter on its page. Profile files carry the fields, records and ports of chosen profiles, a project file carries one project with its links (and a bundle of its items if you want), and the tool library file moves your Tools to another machine. Export my work already holds profiles and projects, but not the tool library, which belongs to this machine.</p>
+<div class="set-ie-actions"><button type="button" class="set-ie-action" id="setIePfExportBtn"><i class="icon icon-target"></i><span>Export Profiles...</span></button><button type="button" class="set-ie-action" id="setIePfImportBtn"><i class="icon icon-add"></i><span>Import Profiles...</span></button><button type="button" class="set-ie-action" id="setIePjOpenBtn"><i class="icon icon-briefcase"></i><span>Open Projects</span></button><button type="button" class="set-ie-action" id="setIePjImportBtn"><i class="icon icon-add"></i><span>Import Project...</span></button><button type="button" class="set-ie-action" id="setIeTlExportBtn"><i class="icon icon-wrench"></i><span>Export Tools...</span></button><button type="button" class="set-ie-action" id="setIeTlImportBtn"><i class="icon icon-add"></i><span>Import Tools...</span></button></div>
+<div class="set-status" id="setIePageIoStatus"></div>
 </div>
 </div>
 <div class="set-box glass-panel rpt-x-defaults-box">
