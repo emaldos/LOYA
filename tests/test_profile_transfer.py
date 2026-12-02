@@ -76,7 +76,8 @@ class ImportTests(_Isolated):
         document["profiles"][0]["id"]="0123456789abcdef";document["profiles"][0]["name"]="ACME copy"
         plan=self.preview(document)
         self.assertEqual((1,0),(len(plan["new"]),len(plan["dups"])))
-        self.assertEqual({"values":5,"records":1,"ports":1},plan["new"][0]["counts"])
+        self.assertEqual({"sections":4,"values":5,"hosts":1,"ports":1,"employees":0,"records":1},plan["new"][0]["counts"])
+        self.assertEqual("",plan["new"][0]["match"])
         result=transfer.apply(plan["plan_id"],{},self.store())
         self.assertEqual(1,result["added"])
         row=self.row("0123456789abcdef")
@@ -96,6 +97,8 @@ class ImportTests(_Isolated):
         incoming["ports"]=[{"id":"p_00000000000c","port":443,"protocol":"tcp","status":"open","host_id":"r_0000000000ff","service":"https"}]
         plan=self.preview(document)
         self.assertEqual("id",plan["dups"][0]["match"])
+        self.assertEqual((4,1,1,False),(plan["dups"][0]["existing"]["counts"]["sections"],plan["dups"][0]["existing"]["counts"]["hosts"],plan["dups"][0]["incoming"]["counts"]["ports"],plan["dups"][0]["existing"]["archived"]))
+        self.assertEqual(6,plan["dups"][0]["existing"]["counts"]["values"])
         result=transfer.apply(plan["plan_id"],{plan["dups"][0]["index"]:"Merge"},self.store())
         self.assertEqual(1,result["merged"])
         profile=self.row()["profile"]
@@ -260,6 +263,13 @@ class ImportTests(_Isolated):
     def test_bad_files(self):
         with self.assertRaises(ValueError):self.preview("not json")
         with self.assertRaises(ValueError):self.preview({"hello":"world"})
+class CountTests(unittest.TestCase):
+    def test_filled_sections_count_fields_records_and_ports_once(self):
+        profile={"fields":{"network.ipv4_addresses":[{"id":"v_1","value":"10.0.0.5"}],"network.cidr_ranges":[],"online.domains":[{"id":"v_2","value":"acme.example"}]},"records":{"employees":[{"id":"r_1","fields":{}},{"id":"r_2","fields":{}}],"hosts":[]},"ports":[{"port":22}],"element_values":{}}
+        self.assertEqual(4,transfer.filled_sections(profile))
+        counts=transfer.profile_counts(profile)
+        self.assertEqual((4,2,0,1,2),(counts["sections"],counts["values"],counts["hosts"],counts["ports"],counts["employees"]))
+        self.assertEqual(0,transfer.profile_counts({})["sections"])
 class SettingsDelegationTests(_Isolated):
     def test_targets_class_uses_transfer(self):
         path=os.path.join(self.dir,"out.json")

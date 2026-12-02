@@ -399,4 +399,4 @@ class ProfilesAPI:
         return _transfer.preview_file(path,self._get_store(),os.path.basename(path))
     def import_apply(self,plan_id,decisions=None):
         result=_transfer.apply(plan_id,decisions if isinstance(decisions,dict) else {},self._get_store())
-        return {key:result[key] for key in ("added","merged","replaced","copied","skipped","elements_added","warnings","profiles")}
+        return {key:result[key] for key in ("added","merged","replaced","copied","skipped","elements_added","secrets_kept","warnings","profiles")}
