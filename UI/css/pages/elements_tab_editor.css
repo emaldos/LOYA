@@ -17,7 +17,7 @@
 .pf-el-multi{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--glass-border);background:var(--glass-bg)}
 .pf-el-seg-wide{display:flex;flex-wrap:wrap;align-self:flex-start;max-width:100%;box-sizing:border-box}
 .pf-el-seg-wide .pf-el-seg-btn{height:28px;padding:0 14px;font-size:12px}
-.pf-el-feeds{display:flex;flex-direction:column;gap:8px;max-height:min(280px,36vh);overflow:auto;padding:6px;border:1px solid var(--glass-border);border-radius:10px}
+.pf-el-feeds{display:flex;flex-direction:column;gap:8px;max-height:min(280px,36vh*var(--ui-vu));overflow:auto;padding:6px;border:1px solid var(--glass-border);border-radius:10px}
 .pf-el-feed-group{display:flex;flex-direction:column;gap:1px}
 .pf-el-feed-group-title{padding:4px 6px 2px;font-size:10.5px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.04em}
 .pf-el-mini-search{position:relative;display:flex;align-items:center;min-width:0}
@@ -76,7 +76,7 @@
 .pf-el-muted{margin:0;padding:10px 0;font-size:12px;color:var(--text-dim)}
 .pf-el-status{min-height:14px;margin:0;font-size:11px;color:var(--text-dim)}
 .pf-el-status.is-error{color:var(--danger)}
-.pf-el-check-list{display:flex;flex-direction:column;gap:2px;max-height:min(260px,40vh);overflow:auto;padding:4px;border:1px solid var(--glass-border);border-radius:10px}
+.pf-el-check-list{display:flex;flex-direction:column;gap:2px;max-height:min(260px,40vh*var(--ui-vu));overflow:auto;padding:4px;border:1px solid var(--glass-border);border-radius:10px}
 .pf-el-check{display:flex;align-items:center;gap:8px;min-width:0;padding:5px 6px;border-radius:6px;color:var(--text);font-size:12px;cursor:pointer}
 .pf-el-check:hover{background:var(--glass-bg)}
 .pf-el-check span{min-width:0;overflow-wrap:anywhere}

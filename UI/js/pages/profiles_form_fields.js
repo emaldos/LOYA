@@ -79,7 +79,7 @@ let warning=""
 if(!problem&&field.type==="date"&&single&&pfIsExpiryField(field)&&pfIsPast(single.value))warning="Expired"
 if(!problem&&field.type==="record_ref"&&single&&!pfFindRecord(pfFormDoc(),field.ref,single.value))warning="Missing record, clear this link"
 const message=wrap.querySelector(".pf-field-message")
-if(message&&!wrap.classList.contains("is-typing"))message.textContent=problem||warning||(single&&single.unchecked?"Kept as it was before 2.0.2, not validated":"")
+if(message&&!wrap.classList.contains("is-typing"))message.textContent=problem||warning||(single&&single.unchecked?"Kept as it was before 3.0.0, not validated":"")
 wrap.classList.toggle("is-invalid",!!problem)
 wrap.classList.toggle("has-warning",!problem&&!!warning)
 }

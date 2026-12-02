@@ -114,7 +114,7 @@ def adopt_suggestions(store):
 def restore_targets_backup():
     result=_targets_svc.restore_targets_backup()
     count=int(result.get("restored") or 0)
-    return {"restored":count,"recycled":int(result.get("recycled") or 0),"message":f"Restored {count} target{'' if count==1 else 's'} from before 2.0.2. The current ones are in the Recycle Bin."}
+    return {"restored":count,"recycled":int(result.get("recycled") or 0),"message":f"Restored {count} target{'' if count==1 else 's'} from before 3.0.0. The current ones are in the Recycle Bin."}
 def _strip_masked(document):
     if not isinstance(document,dict) or not isinstance(document.get("element_values"),dict):return document
     out=dict(document)
@@ -400,3 +400,12 @@ class ProfilesAPI:
     def import_apply(self,plan_id,decisions=None):
         result=_transfer.apply(plan_id,decisions if isinstance(decisions,dict) else {},self._get_store())
         return {key:result[key] for key in ("added","merged","replaced","copied","skipped","elements_added","secrets_kept","warnings","profiles")}
+MINI_PROFILE_METHODS=("run_candidates","run_candidates_many","set_last_used","set_default","set_live","add_element_value")
+class MiniProfilesAPI:
+    def __init__(self):self._profiles=ProfilesAPI()
+    def run_candidates(self,texts,target_id=""):return self._profiles.run_candidates(texts,target_id)
+    def run_candidates_many(self,texts,target_ids):return self._profiles.run_candidates_many(texts,target_ids)
+    def set_last_used(self,target_id,element,candidate_ids):return self._profiles.set_last_used(target_id,element,candidate_ids)
+    def set_default(self,target_id,element,candidate_ids):return self._profiles.set_default(target_id,element,candidate_ids)
+    def set_live(self,target_id):return self._profiles.set_live(target_id)
+    def add_element_value(self,target_id,element,value,remember_choice=False):return self._profiles.add_element_value(target_id,element,value,remember_choice)
