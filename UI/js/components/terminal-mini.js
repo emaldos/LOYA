@@ -9,6 +9,7 @@ if(termFindTab(info.session_id))return
 const previous=termState.activeId
 termAddSessionTab(info.session_id,info.shell_id,undefined,{cols:info.cols||0,rows:info.rows||0,name:info.auto?"":info.label||"",autoLabel:info.auto?info.label:""})
 const tab=termFindTab(info.session_id)
+if(tab&&info.project_uid&&!tab.project&&typeof termProjectFromInfo==="function"){tab.project=termProjectFromInfo(info);termRenderTabs()}
 if(tab&&tab.label!==info.label)bridgeCall("terminal.rename",[info.session_id,tab.label]).catch(()=>{})
 if(previous&&termFindTab(previous))termActivateTab(previous)
 }
@@ -65,6 +66,7 @@ return termMiniEnqueue(()=>termMiniEnsure(info).then(()=>termMiniBeginJob(info,j
 function termMiniInterrupted(info){
 const tab=termFindTab(info.session_id)
 if(tab&&tab.activeJob)tab.activeJob.interrupted=true
+if(tab&&typeof termCancelContinuation==="function")termCancelContinuation(tab)
 }
 function termMiniEnded(info){
 return termMiniEnqueue(()=>{if(termFindTab(info.session_id))termCloseTab(info.session_id,true)})

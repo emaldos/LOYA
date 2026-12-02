@@ -22,7 +22,23 @@ const shell=termState.shells.find((entry)=>entry.id===shellId)
 return shell?shell.label:shellId
 }
 function miniTermTabLabel(tab){
-return (tab.label||miniTermShellLabel(tab.shellId))+(tab.dead?" (ended)":"")
+const project=typeof termBindingFor==="function"?termBindingFor(tab):null
+return (tab.label||miniTermShellLabel(tab.shellId))+(project?" ["+project.name+"]":"")+(tab.dead?" (ended)":"")
+}
+function miniTermProjectOf(info){return typeof termProjectFromInfo==="function"?termProjectFromInfo(info):undefined}
+function miniTermApplyProject(tab,info){
+const project=miniTermProjectOf(info)
+if(!project){delete tab.project;return}
+const before=tab.project&&tab.project.uid===project.uid?tab.project:null
+tab.project=before?Object.assign({},before,{name:project.name,color:project.color,targetId:project.targetId,targetName:project.targetName}):project
+}
+function miniTermRenderProject(){
+const chip=miniTermEl("miniTermProject")
+if(!chip)return
+const project=typeof termBindingFor==="function"?termBindingFor(miniTermTab()):null
+chip.className="pj-pane-chip mini-term-project"+(project?" pj-color-"+project.color:" hidden")
+chip.textContent=project?project.name+" / "+(project.targetName||"no target"):""
+chip.title=project?"Project "+project.name+". Commands here fill from "+(project.targetName||"the project's target")+", not the live target.":""
 }
 function miniTermNewState(info){
 return {sessionId:info.session_id,shellId:info.shell_id,label:info.label||"",backend:info.backend||"",raw:!!info.raw,cursor:0,fullScreen:false,buffer:"",dead:false,history:[],historyIdx:null,listings:[],pendingCapture:null,elevated:false,visible:"",pendingRaw:"",activeJob:null,jobHistory:[],lastExitCode:null,cwd:"",renderVersion:0,cols:info.cols||0,rows:info.rows||0}
@@ -33,9 +49,11 @@ if(tab){
 tab.label=info.label||tab.label
 tab.backend=info.backend||tab.backend
 tab.raw=!!info.raw
+miniTermApplyProject(tab,info)
 return tab
 }
 tab=miniTermNewState(info)
+miniTermApplyProject(tab,info)
 termState.tabs.push(tab)
 return tab
 }
@@ -92,6 +110,7 @@ miniTermFillSelect(select,termState.shells.map((shell)=>[shell.id,shell.label]),
 function miniTermRenderSessions(){
 const entries=termState.tabs.map((tab)=>[tab.sessionId,miniTermTabLabel(tab)])
 miniTermFillSelect(miniTermEl("miniTermSession"),entries.length?entries:[["","No session"]],miniTermTab()?termState.activeId:entries.length?entries[0][0]:"")
+miniTermRenderProject()
 }
 function miniTermSelect(sessionId){
 if(termState.activeId===sessionId){miniTermSync();return}
@@ -384,6 +403,7 @@ function miniTermPress(key){
 const tab=miniTermTab()
 if(!tab||tab.dead)return Promise.resolve(false)
 if(key==="interrupt"&&tab.activeJob)tab.activeJob.interrupted=true
+if(key==="interrupt"&&tab.activeJob&&tab.continuation&&tab.continuation.jobId===tab.activeJob.jobId){if(termShellFamily(tab.shellId)==="powershell"){delete miniTerm.jobs[tab.activeJob.jobId];tab.activeJob=null}tab.continuation=null}
 return bridgeCall("miniTerminal.press",[tab.sessionId,key]).then((ok)=>{miniTermWake();return ok}).catch((err)=>{miniTermError(err,"The key was not sent.");return false})
 }
 function miniTermStopCommand(){

@@ -10,7 +10,7 @@ try:
 except Exception:
     api=None
 EXPECTED_METHODS={"options","sessions","create","session_name","output","run","press","finish","settle","end","open_in_main"}
-EXPECTED_MODULES={"window","theme","notes","commands","search","profiles","security","miniTerminal"}
+EXPECTED_MODULES={"window","theme","notes","commands","search","profiles","security","miniTerminal","projects"}
 class FakeProcess:
     pid=0
     returncode=None
@@ -195,11 +195,11 @@ class RunTests(MiniTerminalCase):
         built=[line.split("return ",1)[1] for line in body.splitlines() if "return " in line and "termCmdMarker(" not in line]
         expected=[]
         for expression in built:
-            text=expression.replace("TERM_JOB_TOKEN",'"__LOYA_JOB__"').replace("TERM_JOB_END",'"__END__"').replace("jobId",'"jone"')
+            text=expression.replace("TERM_JOB_TOKEN",'"__LOYA_JOB__"').replace("TERM_JOB_END",'"__END__"').replace("TERM_PWSH_SHORT_START",'" ;__lj "').replace("jobId",'"jone"')
             expected.append(eval(text,{"__builtins__":{}}))
-        self.assertEqual(2,len(expected))
+        self.assertEqual(3,len(expected))
         powershell,posix=bridge._epilogues("jone")
-        self.assertEqual([powershell," ;"+posix],expected)
+        self.assertEqual([svc.pwsh_short_epilogue("jone"),powershell," ;"+posix],expected)
     def test_bad_keys_and_empty_commands_are_refused(self):
         sess=self.fake()
         for key,command in (("","echo hi"),("../x","echo hi"),("jone\n","echo hi"),("jone","   "),("jone","x"*70000)):

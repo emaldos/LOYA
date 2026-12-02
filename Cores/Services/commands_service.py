@@ -449,7 +449,8 @@ def _history_from_db(dbp):
             out["suggest_tags"]=sug
     except Exception:pass
     return out
-RUN_COLUMNS=(("target_id","TEXT"),("profile","TEXT"))
+RUN_COLUMNS=(("target_id","TEXT"),("profile","TEXT"),("project_uid","TEXT"))
+_PROJECT_UID_RX=re.compile(r"pj_[0-9a-f]{16}\Z")
 RUN_VALUES_MAX=200
 _run_columns_ok=set()
 def _ensure_run_columns(con,dbp):
@@ -491,7 +492,7 @@ def run_profile(target_snapshot,target_id=""):
     except Exception:found_id,name,secrets="","",[]
     masked=mask_values_map(values,secrets)
     return {"target_id":found_id or wanted,"profile":name,"values":masked,"raw":values}
-def log_command_run(command_id,src,text,target_snapshot,target_id=""):
+def log_command_run(command_id,src,text,target_snapshot,target_id="",project_uid=""):
     dbp=_db_path()
     now=datetime.now(timezone.utc).isoformat()
     run=run_profile(target_snapshot,target_id)
@@ -503,7 +504,8 @@ def log_command_run(command_id,src,text,target_snapshot,target_id=""):
             _ensure_run_columns(con,dbp)
             cur=con.cursor()
             cid=int(command_id) if command_id is not None and str(command_id).lstrip("-").isdigit() else None
-            cur.execute("INSERT INTO CommandRuns(command_id,src,text,target_snapshot,ran_at,target_id,profile) VALUES(?,?,?,?,?,?,?)",(cid,_norm(src),shown,snap_json,now,run["target_id"][:80],run["profile"][:200]))
+            project=str(project_uid or "").strip()
+            cur.execute("INSERT INTO CommandRuns(command_id,src,text,target_snapshot,ran_at,target_id,profile,project_uid) VALUES(?,?,?,?,?,?,?,?)",(cid,_norm(src),shown,snap_json,now,run["target_id"][:80],run["profile"][:200],project if _PROJECT_UID_RX.match(project) else None))
             con.commit()
         return True
     except Exception as e:

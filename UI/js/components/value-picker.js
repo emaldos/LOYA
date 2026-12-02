@@ -13,9 +13,14 @@ function toast(message,kind){if(typeof showToast==="function")showToast(message,
 function legacy(){return call("search.live_target").catch(()=>null).then(Model.legacyResolution)}
 function load(texts,targetId){return call("profiles.run_candidates",[texts,targetId||""])}
 function optionsOf(options){return Object.assign({title:"",subtitle:"",mode:"command",force:false,targetId:"",allowEach:true,purpose:"run",runLabel:"",lockTarget:false},options||{})}
+function boundRun(opts){return !opts.targetId&&opts.purpose==="run"&&opts.destination!=="new"&&typeof termProjectBeforeRun==="function"&&typeof termActiveBinding==="function"&&!!termActiveBinding()}
 function resolveForRun(texts,options){
 const opts=optionsOf(options)
 const list=(Array.isArray(texts)?texts:[texts]).map((text)=>text===undefined||text===null?"":String(text))
+if(!boundRun(opts))return resolveWith(list,opts)
+return Promise.resolve(termProjectBeforeRun(opts)).catch(()=>opts).then((bound)=>bound?resolveWith(list,bound).then((result)=>result&&bound.projectUid?Object.assign(result,{projectUid:bound.projectUid}):result):null)
+}
+function resolveWith(list,opts){
 return load(list,opts.targetId).then((data)=>{
 if(!data||!Array.isArray(data.elements))return legacy()
 const state=Model.stateOf(data,opts)
@@ -91,11 +96,12 @@ return out
 }
 function profileHtml(view){
 if(view.opts.lockTarget&&Model.hasProfile(view.data))return ""
-const profiles=(view.data.profiles||[]).slice().sort((a,b)=>(b.live?1:0)-(a.live?1:0))
+const choices=Array.isArray(view.opts.targetChoices)?view.opts.targetChoices:null
+const profiles=(view.data.profiles||[]).filter((profile)=>!choices||choices.includes(profile.target_id)).sort((a,b)=>(b.live?1:0)-(a.live?1:0))
 const current=(view.data.profile&&view.data.profile.target_id)||""
 const live=!!(view.data.profile&&view.data.profile.live)
 const options=(current?"":'<option value="">Choose a profile</option>')+profiles.map((profile)=>`<option value="${esc(profile.target_id)}"${profile.target_id===current?" selected":""}>${esc(profile.name)}${profile.live?" (live)":""}</option>`).join("")
-return `<div class="pf-val-target"><label class="pf-val-target-label" for="pfValProfile">Target</label><select id="pfValProfile" class="pf-val-select" data-role="profile">${options}</select><label class="pf-val-check${!current||live?" hidden":""}"><input type="checkbox" data-role="live"${view.makeLive?" checked":""}><span>Make it live</span></label></div>`
+return `<div class="pf-val-target"><label class="pf-val-target-label" for="pfValProfile">Target</label><select id="pfValProfile" class="pf-val-select" data-role="profile">${options}</select><label class="pf-val-check${!current||live||view.opts.hideMakeLive?" hidden":""}"><input type="checkbox" data-role="live"${view.makeLive?" checked":""}><span>Make it live</span></label></div>`
 }
 function canEachSingle(view,element){return view.allowEach&&!element.multi&&(view.opts.mode==="command"||view.opts.mode==="action_chain")}
 function blockHtml(view,element,index){
@@ -452,7 +458,7 @@ view.root.addEventListener("change",(event)=>onChange(view,event))
 view.root.addEventListener("click",(event)=>onClick(view,event))
 view.root.addEventListener("input",(event)=>onInput(view,event))
 view.root.addEventListener("keydown",(event)=>onKey(view,event))
-view.card=LoyaProfileCard.open({title:titleOf(view),icon:isChain(opts)?"chain":"command-line",subtitle:opts.subtitle||"",size:isChain(opts)?"lg":"md",className:"pf-val"+(isChain(opts)?" pf-val-chain":""),body:view.root,actions:actionsOf(view),closeOnBackdrop:true,initialFocus:startSelector(view),
+view.card=LoyaProfileCard.open({title:titleOf(view),icon:isChain(opts)?"chain":"command-line",subtitle:[opts.subtitle,opts.bindingLabel].filter(Boolean).join(" - "),size:isChain(opts)?"lg":"md",className:"pf-val"+(isChain(opts)?" pf-val-chain":""),body:view.root,actions:actionsOf(view),closeOnBackdrop:true,initialFocus:startSelector(view),
 onAction:(id)=>{
 if(id==="run")return confirm(view)
 if(id==="copy")return copy(view)

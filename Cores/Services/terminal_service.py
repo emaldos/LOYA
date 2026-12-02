@@ -192,6 +192,8 @@ def _posix_shell_path(shell_id):
         found=shutil.which(shell_id)
         if found:return found
     return os.environ.get("SHELL","/bin/bash")
+PWSH_JOB_FUNCTION="function global:__lj([string]$k,[bool]$ok){$c=if($ok){0}elseif($global:LASTEXITCODE){$global:LASTEXITCODE}else{1};Write-Output ('__LOYA_JOB__'+$k+'|'+$c+'|'+$PWD.Path+'__END__')}"
+def pwsh_short_epilogue(job_key):return " ;__lj "+str(job_key)+" $?"
 def _shell_command(shell_id):
     shell_id=str(shell_id or "")
     if shell_id.startswith(_WSL_PREFIX):return ["wsl.exe","-d",shell_id[len(_WSL_PREFIX):]]
@@ -201,7 +203,7 @@ def _shell_command(shell_id):
         return ["cmd.exe"]
     # LOYA sends whole lines, so PSReadLine (which repaints the line with absolute cursor moves the panel cannot replay) is unloaded;
     # PowerShell then reads lines like it does on Windows pipes. The user's profile and prompt still load.
-    if shell_id=="pwsh" and shutil.which("pwsh"):return [shutil.which("pwsh"),"-NoLogo","-NoExit","-Command","Remove-Module PSReadLine -ErrorAction SilentlyContinue"]
+    if shell_id=="pwsh" and shutil.which("pwsh"):return [shutil.which("pwsh"),"-NoLogo","-NoExit","-Command","Remove-Module PSReadLine -ErrorAction SilentlyContinue;"+PWSH_JOB_FUNCTION]
     return [_posix_shell_path(shell_id),"-i"]
 def elevation_available():
     if _IS_WINDOWS:return {"platform":"windows","method":"uac"}
@@ -260,6 +262,11 @@ class TerminalSession:
         self.elevated=False
         self.label=""
         self.label_auto=True
+        self.project_uid=""
+        self.project_target_id=""
+        self.project_target_name=""
+        self.project_name=""
+        self.project_color=""
         self._initial_size=_clean_size(*size) if size else None
         self.cols,self.rows=self._initial_size or (0,0)
         self._start(command or _shell_command(shell_id),cwd,env)
@@ -775,9 +782,12 @@ def _tty_prompt(sess):
     tail=sess.peek()[-_SETTLE_TAIL_CHARS:]
     line=_plain_line(tail[tail.rfind("\n")+1:],getattr(sess,"cols",0)).rstrip()
     return (state,line) if line else None
+_CONTINUATION_PROMPTS=(">",">>")
 def _line_editor_waits(sess,command):
     before=getattr(sess,"_prompt_state",None)
-    return before is not None and not _POSIX_ASKS_RX.search(str(command or "")) and _tty_prompt(sess)==before
+    if before is None or _POSIX_ASKS_RX.search(str(command or "")):return False
+    now=_tty_prompt(sess)
+    return now==before and now[1] not in _CONTINUATION_PROMPTS
 _CMD_BUILTINS=frozenset("assoc break cls color copy date del dir echo endlocal erase ftype md mkdir mklink move path pause prompt rd rem ren rename rmdir set setlocal start time title type ver verify vol".split())
 _CMD_MOVES=frozenset("cd chdir pushd popd".split())
 _CMD_HEAD_RX=re.compile(r"(?i)\bfor\s+(?:/[ldr]\s+)?%\w\s+in\s*\([^()]{0,2000}\)\s*do\b|\bif\s+(?:/i\s+)?(?:not\s+)?(?:(?:exist|defined|errorlevel)\s+[^\s()]{1,400}|[^\s()=]{1,400}\s{0,8}==\s{0,8}[^\s()=]{1,400}|[^\s()]{1,400}\s+(?:equ|neq|lss|leq|gtr|geq)\s+[^\s()]{1,400})|\belse\b")
@@ -869,7 +879,61 @@ def settle_job(session_id,job_key):
     return None
 def shared_sessions():
     with _lock:items=list(_sessions.values())
-    return [{"session_id":s.id,"shell_id":s.shell_id,"label":getattr(s,"label","") or "","backend":session_backend(s),"raw":bool(getattr(s,"raw",False)),"cols":int(getattr(s,"cols",0) or 0)} for s in items if isinstance(s,TerminalSession) and not s.elevated and s.alive()]
+    return [dict({"session_id":s.id,"shell_id":s.shell_id,"label":getattr(s,"label","") or "","backend":session_backend(s),"raw":bool(getattr(s,"raw",False)),"cols":int(getattr(s,"cols",0) or 0)},**session_project_fields(s)) for s in items if isinstance(s,TerminalSession) and not s.elevated and s.alive()]
+PROJECT_UID_RX=re.compile(r"pj_[0-9a-f]{16}\Z")
+def clean_project_uid(value):
+    text=str(value or "").strip()
+    return text if PROJECT_UID_RX.match(text) else ""
+def session_project_fields(sess):
+    return {"project_uid":str(getattr(sess,"project_uid","") or ""),"project_name":str(getattr(sess,"project_name","") or ""),"project_color":str(getattr(sess,"project_color","") or ""),"project_target_id":str(getattr(sess,"project_target_id","") or ""),"project_target_name":str(getattr(sess,"project_target_name","") or "")}
+def _project_view(project_uid):
+    from Cores.Services.projects import store as _project_store
+    view=_project_store.by_uid(project_uid)
+    return view if isinstance(view,dict) else None
+def _project_binding_state(project_uid,target_id):
+    try:
+        from Cores.Services.projects import binding as _project_binding
+        state=_project_binding.binding_state(project_uid,target_id)
+    except Exception:return {}
+    return state if isinstance(state,dict) else {}
+def _bound_target_name(state,target_id):
+    target=state.get("target") if isinstance(state.get("target"),dict) else {}
+    if str(target.get("target_id") or "")==target_id:return str(target.get("name") or "")[:200]
+    for item in state.get("targets") if isinstance(state.get("targets"),list) else []:
+        if isinstance(item,dict) and str(item.get("target_id") or "")==target_id:return str(item.get("name") or "")[:200]
+    return ""
+def bind_session(session_id,project_uid,target_id=""):
+    sess=_get(session_id)
+    uid=clean_project_uid(project_uid)
+    if not uid:raise ValueError("Unknown project.")
+    view=_project_view(uid)
+    if not view:raise ValueError("That project no longer exists.")
+    wanted=str(target_id or "").strip()[:80] or str(view.get("default_target_id") or "").strip()[:80]
+    name=_bound_target_name(_project_binding_state(uid,wanted),wanted) if wanted else ""
+    with _lock:
+        sess.project_uid=uid
+        sess.project_target_id=wanted
+        sess.project_target_name=name
+        sess.project_name=str(view.get("name") or "")[:120]
+        sess.project_color=str(view.get("color") or "")[:20]
+    return session_binding(session_id)
+def unbind_session(session_id):
+    sess=_get(session_id)
+    with _lock:
+        for field in ("project_uid","project_target_id","project_target_name","project_name","project_color"):setattr(sess,field,"")
+    return {"session_id":sess.id,"project_uid":"","target_id":""}
+def session_binding(session_id):
+    sess=_sessions.get(str(session_id or ""))
+    uid=str(getattr(sess,"project_uid","") or "") if sess is not None else ""
+    if not uid:return None
+    return {"session_id":sess.id,"project_uid":uid,"target_id":str(getattr(sess,"project_target_id","") or ""),"target_name":str(getattr(sess,"project_target_name","") or ""),"project_name":str(getattr(sess,"project_name","") or ""),"project_color":str(getattr(sess,"project_color","") or "")}
+def job_project(job_key):
+    con=_job_con()
+    try:
+        row=con.execute("SELECT project_uid FROM TerminalJobs WHERE job_key=?",(str(job_key or ""),)).fetchone()
+    finally:
+        con.close()
+    return str(row[0] or "") if row else ""
 def shared_session(session_id):
     sess=_sessions.get(session_id)
     if not isinstance(sess,TerminalSession) or sess.elevated:raise ValueError("Unknown terminal session.")
@@ -889,7 +953,7 @@ def peek_output(session_id):
 # is replayed on a `cols`-wide row so the result is what a terminal shows. LOYA's hidden job markers and their echo are removed.
 _PLAIN_SEQ_RE=re.compile(r"\x1b(?:\[([0-9;?:>=!]*)[ -/]*([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[PX^_].*?(?:\x1b\\|$)|[()*+#%].?|.?)",re.S)
 _JOB_RESULT_RE=re.compile(r"__LOYA_JOB__[0-9a-z]+\|-?\d+\|[^|\r\n]*__END__")
-_JOB_ECHO_RE=re.compile(r"(?:;?printf '|;\$LoyaOk=\$\?;Write-Output \")__LOYA_JOB__.*$")
+_JOB_ECHO_RE=re.compile(r"(?:(?:;?printf '|;\$LoyaOk=\$\?;Write-Output \")__LOYA_JOB__|;__lj j[0-9a-z]{1,24} \$\?).*$")
 CMD_MARKER_KINDS=("code","loop","zero-level","zero-one","zero-strict","keep-strict","clear-level","clear-strict")
 def cmd_marker_text(kind):
     def say(value):return "echo {K}^|"+value+"^|%~fm__END__"
@@ -1040,7 +1104,7 @@ def _is_tab_session(session_id):
     return bool(sid) and not sid.startswith(_BACKGROUND_SESSION_PREFIXES)
 _JOB_LIST_LIMIT=500
 # skip_reason and chain_name (v14) are additive: older readers that pick columns by name keep working.
-_JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,runner_pid,target_id,profile"
+_JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,runner_pid,target_id,profile,project_uid"
 _kept_jobs=set()
 _owned_jobs=set()
 _reattach_threads={}
@@ -1058,16 +1122,20 @@ def _job_con():
         # Self-heal the v14 columns once per DB file, in case its user_version was written by a build without that migration.
         try:
             have={r[1] for r in con.execute("PRAGMA table_info(TerminalJobs)").fetchall()}
-            for col,kind in (("skip_reason","TEXT"),("chain_name","TEXT"))+tuple(common_db.JOB_RUNNER_COLUMNS)+tuple(common_db.RUN_PROFILE_COLUMNS):
+            for col,kind in (("skip_reason","TEXT"),("chain_name","TEXT"))+tuple(common_db.JOB_RUNNER_COLUMNS)+tuple(common_db.RUN_PROFILE_COLUMNS)+_project_job_columns():
                 if col not in have:con.execute("ALTER TABLE TerminalJobs ADD COLUMN "+col+" "+kind)
             con.commit()
             _job_columns_ok.add(path)
         except Exception:
             pass
     return con
+def _project_job_columns():
+    pairs=getattr(common_db,"PROJECT_UID_COLUMNS",(("TerminalJobs","project_uid"),))
+    return tuple((column,"TEXT") for table,column in pairs if table=="TerminalJobs")
 def _job_row(row):
     if not row:return None
     job=dict(zip(_JOB_COLUMNS.split(","),row))
+    job["project_uid"]=job.get("project_uid") or ""
     job["detached"]=bool(job.pop("runner_pid",None))
     target_id,name=job.pop("target_id",None) or "",job.pop("profile",None) or ""
     job["profile"]={"target_id":target_id,"name":name} if target_id or name else None
@@ -1171,13 +1239,14 @@ def _job_label(command):
 def start_job(job_key,session_id,command,source="terminal",stored_command=""):
     key=str(job_key or "").strip()
     if not key:raise ValueError("A job key is required.")
-    audit_command(command,source,session_id)
+    audit_command(stored_command or command,source,session_id)
     _note_job_folder(session_id)
     stored=stored_job_command(stored_command or command)
+    binding=session_binding(session_id) or {"project_uid":"","target_id":"","target_name":""}
     con=_job_con()
     try:
         if _is_tab_session(session_id):con.execute("UPDATE TerminalJobs SET state='superseded',ended_at=? WHERE session_id=? AND job_key<>? AND state IN ('running','pending')",(_job_now(),str(session_id),key))
-        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos) VALUES(?,?,?,?,?,'running',NULL,?,NULL,NULL,0,NULL,NULL)",(key,str(session_id or ""),_job_label(stored),stored,str(source or "terminal"),_job_now()))
+        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,target_id,profile,project_uid) VALUES(?,?,?,?,?,'running',NULL,?,NULL,NULL,0,NULL,NULL,?,?,?)",(key,str(session_id or ""),_job_label(stored),stored,str(source or "terminal"),_job_now(),binding["target_id"] or None,binding["target_name"] or None,binding["project_uid"] or None))
         con.commit()
     finally:
         con.close()
@@ -1213,14 +1282,18 @@ def get_job(job_key):
     finally:
         con.close()
     return _job_row(row)
-def list_jobs(session_id=None,limit=200):
+def list_jobs(session_id=None,limit=200,project_uid=""):
     try:limit=max(1,min(int(limit or 200),_JOB_LIST_LIMIT))
     except (TypeError,ValueError):limit=200
     query="SELECT "+_JOB_COLUMNS+" FROM TerminalJobs"
-    params=[]
+    clauses,params=[],[]
     if session_id:
-        query+=" WHERE session_id=?"
+        clauses.append("session_id=?")
         params.append(str(session_id))
+    if project_uid:
+        clauses.append("project_uid=?")
+        params.append(clean_project_uid(project_uid) or "-")
+    if clauses:query+=" WHERE "+" AND ".join(clauses)
     query+=" ORDER BY id DESC LIMIT ?"
     params.append(limit)
     _scrub_jobs_once()
@@ -1583,7 +1656,7 @@ def _run_batch_item(shell_id,item,semaphore):
         if current is None or current.get("state")=="killed":return
         started,code,text=_execute_job(shell_id,job_key,item["command"])
         _finish_executed(job_key,started,code,text)
-def start_batch(shell_id,items,max_concurrent=None,source="batch"):
+def start_batch(shell_id,items,max_concurrent=None,source="batch",project_uid=""):
     shells={s["id"] for s in list_shells()}
     if shell_id not in shells:shell_id=list_shells()[0]["id"]
     prepared=[]
@@ -1597,11 +1670,13 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch"):
     try:limit=_BATCH_DEFAULT_CONCURRENCY if max_concurrent is None or max_concurrent=="" else int(max_concurrent)
     except (TypeError,ValueError):limit=_BATCH_DEFAULT_CONCURRENCY
     limit=max(1,min(limit,_BATCH_MAX_CONCURRENCY))
+    project=clean_project_uid(project_uid)
     for item in prepared:
         with _batch_lock:_owned_jobs.add(item["job_key"])
         start_job(item["job_key"],"batch:"+shell_id,item["command"],source,item["stored_command"])
         if item["label"]:_set_job_label(item["job_key"],item["label"])
         if item["profile"]:_set_job_profile(item["job_key"],item["profile"])
+        if project:_set_job_project(item["job_key"],project)
     semaphore=threading.Semaphore(limit)
     for item in prepared:
         threading.Thread(target=_run_batch_item,args=(shell_id,item,semaphore),daemon=True).start()
@@ -1617,6 +1692,13 @@ def _set_job_profile(job_key,profile):
     con=_job_con()
     try:
         con.execute("UPDATE TerminalJobs SET target_id=?,profile=? WHERE job_key=?",(profile.get("target_id") or None,profile.get("name") or None,str(job_key)))
+        con.commit()
+    finally:
+        con.close()
+def _set_job_project(job_key,project_uid):
+    con=_job_con()
+    try:
+        con.execute("UPDATE TerminalJobs SET project_uid=? WHERE job_key=?",(project_uid or None,str(job_key)))
         con.commit()
     finally:
         con.close()
@@ -1664,7 +1746,7 @@ def run_profile_of(profile):
     target_id=str(profile.get("target_id") or "").strip()[:80]
     name=str(profile.get("name") or "").strip()[:200]
     return {"target_id":target_id,"name":name} if target_id or name else None
-def _chain_insert(chain_id,position,item,shell_id,source,chain_name="",profile=None):
+def _chain_insert(chain_id,position,item,shell_id,source,chain_name="",profile=None,project_uid=""):
     # A step that arrives with a skip_reason (the run was told to stop before it) is stored as skipped straight away.
     with _batch_lock:_owned_jobs.add(item["job_key"])
     reason=item.get("skip_reason") or None
@@ -1673,7 +1755,7 @@ def _chain_insert(chain_id,position,item,shell_id,source,chain_name="",profile=N
     now=_job_now()
     con=_job_con()
     try:
-        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,target_id,profile) VALUES(?,?,?,?,?,?,NULL,?,?,NULL,0,?,?,?,?,?,?)",(item["job_key"],"chain:"+shell_id,stored_job_command(item["label"])[:80] or _job_label(stored),stored,source,state,now,now if reason else None,chain_id,position,reason,str(chain_name or "")[:120] or None,(profile or {}).get("target_id") or None,(profile or {}).get("name") or None))
+        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,target_id,profile,project_uid) VALUES(?,?,?,?,?,?,NULL,?,?,NULL,0,?,?,?,?,?,?,?)",(item["job_key"],"chain:"+shell_id,stored_job_command(item["label"])[:80] or _job_label(stored),stored,source,state,now,now if reason else None,chain_id,position,reason,str(chain_name or "")[:120] or None,(profile or {}).get("target_id") or None,(profile or {}).get("name") or None,clean_project_uid(project_uid) or None))
         con.commit()
     finally:
         con.close()
@@ -1740,7 +1822,7 @@ def _playbook_id_by_name(name):
 def _history_playbook_id(value,chain_name):
     if value is None or isinstance(value,bool) or not str(value).strip().isdigit():return _playbook_id_by_name(chain_name)
     return int(str(value).strip())
-def _chain_record(chain_id,source,chain_name,profile,raw_profile,playbook_id,values,selections):
+def _chain_record(chain_id,source,chain_name,profile,raw_profile,playbook_id,values,selections,project_uid=""):
     if source not in _HISTORY_SOURCES:return None
     extra=raw_profile if isinstance(raw_profile,dict) else {}
     secrets=known_secret_values()
@@ -1749,7 +1831,7 @@ def _chain_record(chain_id,source,chain_name,profile,raw_profile,playbook_id,val
         shown_values=_history.mask_map(values if isinstance(values,dict) else extra.get("values"),secrets)
         shown_selections=_history.mask_selections(selections if isinstance(selections,dict) else extra.get("selections"),secrets)
     except Exception:shown_values,shown_selections={},{}
-    return {"run_id":chain_id,"playbook_id":_history_playbook_id(playbook_id if playbook_id is not None else extra.get("playbook_id"),chain_name),"name":str(chain_name or "")[:200] or "Action chain","mode":"run","kind":"linear","source":_HISTORY_SOURCES[source],"target":(profile or {}).get("name") or "","target_id":(profile or {}).get("target_id") or "","values":shown_values,"selections":shown_selections,"started_at":_job_now()}
+    return {"run_id":chain_id,"playbook_id":_history_playbook_id(playbook_id if playbook_id is not None else extra.get("playbook_id"),chain_name),"name":str(chain_name or "")[:200] or "Action chain","mode":"run","kind":"linear","source":_HISTORY_SOURCES[source],"target":(profile or {}).get("name") or "","target_id":(profile or {}).get("target_id") or "","values":shown_values,"selections":shown_selections,"started_at":_job_now(),"project_uid":clean_project_uid(project_uid)}
 _STEP_NODE_STATES={"done":"success","failed":"fail","killed":"fail","orphaned":"fail","skipped":"skipped","superseded":"skipped","running":"running","pending":"pending"}
 def _step_error(step):
     state=step.get("state")
@@ -1791,7 +1873,7 @@ def _record_chain_run(chain_id,record,cancelled=False):
         _flow_engine.save_snapshot(snapshot,log)
     except Exception:
         pass
-def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",profile=None,playbook_id=None,values=None,selections=None):
+def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",profile=None,playbook_id=None,values=None,selections=None,project_uid=""):
     shells={s["id"] for s in list_shells()}
     if shell_id not in shells:shell_id=list_shells()[0]["id"]
     prepared=[]
@@ -1810,12 +1892,15 @@ def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",pro
     runnable=prepared if stop_at is None else prepared[:stop_at]
     chain_id="chain"+uuid.uuid4().hex[:10]
     run_profile=run_profile_of(profile)
+    typed=secret_value_placeholders(values if isinstance(values,dict) else (profile or {}).get("values") if isinstance(profile,dict) else {})
+    for item in prepared:
+        if typed:item["stored_command"]=placeholder_text(item["stored_command"] or item["command"],typed)
     for position,item in enumerate(prepared):
-        _chain_insert(chain_id,position,item,shell_id,source,chain_name,run_profile)
-        if not item["skip_reason"]:audit_command(item["command"],source,"chain:"+shell_id)
-    record=_chain_record(chain_id,source,chain_name,run_profile,profile,playbook_id,values,selections)
+        _chain_insert(chain_id,position,item,shell_id,source,chain_name,run_profile,project_uid)
+        if not item["skip_reason"]:audit_command(item["stored_command"] or item["command"],source,"chain:"+shell_id)
+    record=_chain_record(chain_id,source,chain_name,run_profile,profile,playbook_id,values,selections,project_uid)
     threading.Thread(target=_run_chain,args=(chain_id,shell_id,runnable,policy,record),daemon=True).start()
-    return {"chain_id":chain_id,"policy":policy,"job_keys":[i["job_key"] for i in prepared],"stop_at":stop_at,"profile":run_profile}
+    return {"chain_id":chain_id,"policy":policy,"job_keys":[i["job_key"] for i in prepared],"stop_at":stop_at,"profile":run_profile,"project_uid":clean_project_uid(project_uid)}
 def chain_status(chain_id):
     key=str(chain_id or "")
     if not key:return None
@@ -1855,7 +1940,7 @@ _CLOSED_SKIP_REASON="LOYA was closed before this step"
 def _running_job_rows():
     con=_job_con()
     try:
-        return con.execute("SELECT job_key,session_id,label,command,state,started_at,chain_id,chain_name,runner_pid FROM TerminalJobs WHERE state IN ('running','pending') ORDER BY id ASC").fetchall()
+        return con.execute("SELECT job_key,session_id,label,command,state,started_at,chain_id,chain_name,runner_pid,profile FROM TerminalJobs WHERE state IN ('running','pending') ORDER BY id ASC").fetchall()
     finally:
         con.close()
 def _chain_step_count(chain_id):
@@ -1888,7 +1973,9 @@ def _agent_tasks():
 def running_tasks():
     tasks=[]
     chains={}
-    for key,session_id,label,command,state,started,chain_id,chain_name,runner_pid in _running_job_rows():
+    for row in _running_job_rows():
+        key,session_id,label,command,state,started,chain_id,chain_name,runner_pid=row[:9]
+        target=str(row[9] or "") if len(row)>9 else ""
         session_id=str(session_id or "")
         if not chain_id and _is_tab_session(session_id):
             try:settled=settle_job(session_id,key)
@@ -1896,7 +1983,7 @@ def running_tasks():
             if settled and settled["state"] not in ("running","pending"):continue
         if chain_id:
             if not str(chain_id).startswith(_TERMINAL_CHAIN_PREFIX):continue
-            group=chains.setdefault(str(chain_id),{"name":chain_name or label or _job_label(command),"started":started,"alive":False,"running":False})
+            group=chains.setdefault(str(chain_id),{"name":chain_name or label or _job_label(command),"started":started,"alive":False,"running":False,"target":target})
             if state=="running":
                 group["running"]=True
                 group["alive"]=group["alive"] or (bool(runner_pid) and runner_alive(runner_pid,key))
@@ -1905,13 +1992,13 @@ def running_tasks():
         if session_id.startswith("batch:"):
             alive=bool(runner_pid) and runner_alive(runner_pid,key)
             note="" if alive else ("This job runs inside LOYA while encryption at rest is on" if not detached_jobs_enabled() else "This job has not started yet")
-            tasks.append({"id":"job:"+key,"name":name,"kind":"batch","started":started or "","can_keep":alive,"target":"","detail":"" if alive else "not started" if detached_jobs_enabled() else "","keep_note":note})
+            tasks.append({"id":"job:"+key,"name":name,"kind":"batch","started":started or "","can_keep":alive,"target":target,"detail":"" if alive else "not started" if detached_jobs_enabled() else "","keep_note":note})
         elif _is_tab_session(session_id):
-            tasks.append({"id":"job:"+key,"name":name,"kind":"terminal","started":started or "","can_keep":False,"target":"","detail":_session_detail(session_id),"keep_note":"Commands in a terminal tab stop when LOYA closes"})
+            tasks.append({"id":"job:"+key,"name":name,"kind":"terminal","started":started or "","can_keep":False,"target":target,"detail":_session_detail(session_id),"keep_note":"Commands in a terminal tab stop when LOYA closes"})
     for chain_id,group in chains.items():
         total,done=_chain_step_count(chain_id)
         step=min(total,done+1) if total else 0
-        tasks.append({"id":"chain:"+chain_id,"name":group["name"],"kind":"chain","started":group["started"] or "","can_keep":group["alive"],"target":"","detail":"step "+str(step)+" of "+str(total),"keep_note":"" if group["alive"] else "This chain runs inside LOYA while encryption at rest is on"})
+        tasks.append({"id":"chain:"+chain_id,"name":group["name"],"kind":"chain","started":group["started"] or "","can_keep":group["alive"],"target":group["target"],"detail":"step "+str(step)+" of "+str(total),"keep_note":"" if group["alive"] else "This chain runs inside LOYA while encryption at rest is on"})
     return tasks+_flow_tasks()+_agent_tasks()
 def _stop_task(task):
     kind,_,ref=task["id"].partition(":")
@@ -2435,12 +2522,15 @@ def clean_scrollback(text,limit):
         if 0<=cut<200:plain=plain[cut+1:]
     plain,_found=redact_secrets(plain)
     return plain
+def _project_entry_fields(raw):
+    uid=clean_project_uid(raw.get("project_uid"))
+    return {"project_uid":uid,"project_target_id":_short(raw.get("project_target_id"),80)} if uid else {}
 def _clean_saved_session(raw):
     if not isinstance(raw,dict):return None
     name=_short(raw.get("name"),60)
     if not name:return None
     created=_short(raw.get("created"),40) or _now_iso()
-    return {"id":_clean_id(raw.get("id")),"name":name,"shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"startup":str(raw.get("startup") or "").replace("\r\n","\n")[:SAVED_STARTUP_MAX],"scrollback":clean_scrollback(raw.get("scrollback"),SAVED_SCROLLBACK_MAX),"created":created,"updated":_short(raw.get("updated"),40) or created}
+    return dict({"id":_clean_id(raw.get("id")),"name":name,"shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"startup":str(raw.get("startup") or "").replace("\r\n","\n")[:SAVED_STARTUP_MAX],"scrollback":clean_scrollback(raw.get("scrollback"),SAVED_SCROLLBACK_MAX),"created":created,"updated":_short(raw.get("updated"),40) or created},**_project_entry_fields(raw))
 _LEGACY_SHELL_LABELS={"cmd":"Command Prompt","powershell":"Windows PowerShell","pwsh":"PowerShell 7"}
 def _automatic_name(raw):
     if "auto" in raw:return raw["auto"] is True
@@ -2453,7 +2543,7 @@ def _automatic_name(raw):
     return bool(found) and found.group(1) in labels
 def _clean_closed_session(raw,keep_output=True):
     if not isinstance(raw,dict):return None
-    return {"id":_clean_id(raw.get("id")),"auto":_automatic_name(raw),"name":_short(raw.get("name"),60) or "Terminal","shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"scrollback":clean_scrollback(raw.get("scrollback"),CLOSED_SCROLLBACK_MAX) if keep_output else "","closed_at":_short(raw.get("closed_at"),40) or _now_iso()}
+    return dict({"id":_clean_id(raw.get("id")),"auto":_automatic_name(raw),"name":_short(raw.get("name"),60) or "Terminal","shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"scrollback":clean_scrollback(raw.get("scrollback"),CLOSED_SCROLLBACK_MAX) if keep_output else "","closed_at":_short(raw.get("closed_at"),40) or _now_iso()},**_project_entry_fields(raw))
 def _clamp_ratio(value):
     try:value=float(value)
     except Exception:return 0.5
@@ -2467,7 +2557,7 @@ def clean_workspace(raw):
     panes=[]
     for pane in (raw.get("panes") if isinstance(raw.get("panes"),list) else [])[:WORKSPACE_LAYOUTS[layout]]:
         if not isinstance(pane,dict):panes.append(None);continue
-        panes.append({"auto":_automatic_name(pane),"name":_short(pane.get("name"),60),"shell_id":_short(pane.get("shell_id"),64),"profile_id":_short(pane.get("profile_id"),32),"cwd":_short(pane.get("cwd"),1024)})
+        panes.append(dict({"auto":_automatic_name(pane),"name":_short(pane.get("name"),60),"shell_id":_short(pane.get("shell_id"),64),"profile_id":_short(pane.get("profile_id"),32),"cwd":_short(pane.get("cwd"),1024)},**_project_entry_fields(pane)))
     try:focus=int(raw.get("focus") or 0)
     except Exception:focus=0
     return {"layout":layout,"ratios":{"v":_clamp_ratio(ratios.get("v",0.5)),"h":_clamp_ratio(ratios.get("h",0.5))},"focus":max(0,min(WORKSPACE_LAYOUTS[layout]-1,focus)),"panes":panes}

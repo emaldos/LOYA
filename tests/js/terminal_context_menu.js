@@ -62,6 +62,8 @@ check("no output: Copy all and Select all disabled",row(empty,"copy_all").disabl
 check("reopen needs a closed session",row(none,"reopen").disabled&&!row(build({closedCount:2}),"reopen").disabled)
 check("single layout offers Split, split layout offers Single pane",!!row(none,"split")&&!row(none,"unsplit")&&!!row(build({layout:"cols2"}),"unsplit")&&!row(build({layout:"cols2"}),"split"))
 check("submenus: Session, Text size, Panel position",["session","font","dock"].every((id)=>Array.isArray(row(none,id).submenu)))
+check("an unbound tab has no New session in this project",!row(build({hasSession:true}),"new_in_project"))
+check("a bound tab offers New session in this project in the Session submenu",(()=>{const session=row(build({hasSession:true,inProject:true}),"session").submenu;const item=session.find((entry)=>entry.id==="new_in_project");return !!item&&item.label==="New session in this project"&&session.indexOf(item)===session.findIndex((entry)=>entry.id==="new_pick")+1})())
 check("Close session is marked danger",row(none,"close").danger===true)
 // ---- font
 check("text size label shows the size",row(build({fontSize:15}),"font").label==="Text size (15 px)")

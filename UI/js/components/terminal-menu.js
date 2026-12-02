@@ -86,6 +86,7 @@ const single=(c.layout||"single")==="single"
 const session=[
 {id:"new",label:"New session",icon:"add"},
 {id:"new_pick",label:"New session with...",icon:"command-line"},
+...(c.inProject?[{id:"new_in_project",label:"New session in this project",icon:"add"}]:[]),
 {id:"duplicate",label:"Duplicate session",icon:"copy",disabled:!c.hasSession},
 {id:"rename",label:"Rename session",icon:"edit",disabled:!c.hasSession},
 {id:"full_terminal",label:"Full terminal mode",icon:"command-line",checkbox:true,checked:emu,disabled:!c.hasSession||!!c.emuLocked||c.canEmulate===false},
@@ -298,7 +299,8 @@ search_loya:()=>termCtxSearchLoya(item.value),
 note:()=>termOpenNotePicker("Terminal selection - "+(tab&&tab.label?tab.label:"session")+" - "+new Date().toLocaleString(),item.value),
 new:()=>termNewTab().catch(termNewTabFailed),
 new_pick:()=>termOpenNewSessionMenu(info.x,info.y),
-duplicate:()=>tab&&termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,{cwd:tab.cwd}).catch(termNewTabFailed),
+new_in_project:()=>tab&&typeof termProjectNewSession==="function"&&termProjectNewSession(tab),
+duplicate:()=>tab&&termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,Object.assign({cwd:tab.cwd},typeof termProjectOpenOptions==="function"?termProjectOpenOptions(tab):{})).catch(termNewTabFailed),
 rename:()=>termCtxRename(tab,info.pane),
 split:()=>termSetLayout("cols2"),
 unsplit:()=>termSetLayout("single"),
@@ -334,7 +336,8 @@ layout:termState.layout,mode:termState.mode,maximized:!!termState.maximized,font
 closedCount:(termState.closed||[]).length,
 canNote:typeof termOpenNotePicker==="function",canCve:typeof cveOpenDetail==="function",canSearch:typeof paletteOpen==="function",
 canOpenUrl:typeof bridgeCall==="function",canSplit:!!tab&&typeof termSetLayout==="function",
-canEmulate:typeof termEmuSetMode==="function"
+canEmulate:typeof termEmuSetMode==="function",
+inProject:!!tab&&typeof termBindingFor==="function"&&!!termBindingFor(tab)
 }
 }
 function termCtxClose(refocus){

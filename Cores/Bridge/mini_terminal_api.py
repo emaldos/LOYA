@@ -66,7 +66,7 @@ def _posix_job_line(command,epilogue):
 def line_matches_command(command,line,job_key,shell_id):
     if shell_id=="cmd":return line.endswith("\r\n") and line[:-2] in _terminal_svc.cmd_job_lines(command,job_key)
     powershell,posix=_epilogues(job_key)
-    if shell_id in ("powershell","pwsh"):return line in (command+powershell+newline for newline in ("\r\n","\r"))
+    if shell_id in ("powershell","pwsh"):return line in (command+epilogue+newline for epilogue in (powershell,_terminal_svc.pwsh_short_epilogue(job_key)) for newline in ("\r\n","\r"))
     if not line.endswith("\n"):return False
     text=line[:-1]
     full=_posix_job_line(command,posix)
@@ -83,7 +83,10 @@ class MiniTerminalAPI:
     def _info(self,session_id):
         sess=_terminal_svc.shared_session(session_id)
         name=self._name(sess)
-        return {"session_id":sess.id,"shell_id":sess.shell_id,"label":name["label"],"auto":name["auto"],"cols":int(sess.cols or 0),"rows":int(sess.rows or 0),"raw":bool(sess.raw)}
+        info={"session_id":sess.id,"shell_id":sess.shell_id,"label":name["label"],"auto":name["auto"],"cols":int(sess.cols or 0),"rows":int(sess.rows or 0),"raw":bool(sess.raw)}
+        fields=getattr(_terminal_svc,"session_project_fields",None)
+        if callable(fields):info.update(fields(sess))
+        return info
     def _tell_main(self,function_name,*arguments):
         return self._window_api._run_in_main("typeof "+function_name+"==='function'&&"+function_name+"("+",".join(json.dumps(argument) for argument in arguments)+");0")
     def options(self):
