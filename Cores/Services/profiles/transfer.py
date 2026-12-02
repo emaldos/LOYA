@@ -89,9 +89,13 @@ def json_text(rows,config=None,include_secret_values=False,include_element_confi
 def csv_text(rows,include_secret_values=False,config=None):
     config=config if config is not None else _element_config.load()
     rows=[row for row in rows if isinstance(row,dict)]
+    def row_values(row):
+        values=dict(row.get("values") or {})
+        if include_secret_values:values.update(_model.secret_projection(row,config))
+        return values
     columns=[];secret_columns=set()
     for row in rows:
-        for key in (row.get("values") or {}):
+        for key in row_values(row):
             name=_norm(key)
             if not name or name in columns or _lower(name) in secret_columns:continue
             if not include_secret_values and _secret(config,name):secret_columns.add(_lower(name));continue
@@ -100,7 +104,7 @@ def csv_text(rows,include_secret_values=False,config=None):
     writer=csv.writer(buffer)
     writer.writerow([_loot_service.csv_cell(cell) for cell in ["name","kind","engagement_status"]+columns])
     for row in rows:
-        values=row.get("values") or {}
+        values=row_values(row)
         writer.writerow([_loot_service.csv_cell(cell) for cell in [_norm(row.get("name")),_catalog.normalize_kind(row.get("kind")),_norm(row.get("engagement_status")) or "not_started"]+[_norm(values.get(column)) for column in columns]])
     return buffer.getvalue()
 def current_rows(rows,registry_names=None,config=None):
