@@ -397,7 +397,7 @@ class AuditExpiryTests(SecurityCase):
         self.assertEqual({"enabled":False,"amount":6,"unit":"months"},sec.get_audit_expiry())
 class SchedulerTests(unittest.TestCase):
     def setUp(self):
-        import LOYA_Note;self.app=LOYA_Note
+        import LOYA_NG;self.app=LOYA_NG
     def test_update_check_due(self):
         now=datetime(2026,11,23,12,tzinfo=timezone.utc);due=self.app._update_check_due
         self.assertFalse(due({"auto_enabled":False},"",now))

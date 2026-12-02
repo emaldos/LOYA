@@ -8,9 +8,9 @@ _STATE_TEXT_FIELDS=("last_checked","last_error","last_error_kind","source_repo",
 _STATE_BOOL_FIELDS=("update_in_progress","last_launch_ok","recovery_required")
 # What an update may replace. Data/, Logs/, Backups/, the venvs and .git are never listed, so they are never touched.
 _ALLOWED_UPDATE_DIRS=("Assets","Cores","UI","AI Template")
-_ALLOWED_UPDATE_FILES=("LOYA_Note.py","RunNote.py","Requirements.json","README.md","LICENSE","DISCLAIMER.md","resetPIN.py")
+_ALLOWED_UPDATE_FILES=("LOYA_NG.py","RunLOYA.py","Requirements.json","README.md","LICENSE","DISCLAIMER.md","resetPIN.py")
 _REQUIRED_UPDATE_DIRS=("Assets","Cores","UI")
-_REQUIRED_UPDATE_FILES=("LOYA_Note.py","RunNote.py","Requirements.json","Cores/Update/CurrentVersion.info","Cores/Update/apply_update.py","UI/windows/main.html")
+_REQUIRED_UPDATE_FILES=("LOYA_NG.py","RunLOYA.py","Requirements.json","Cores/Update/CurrentVersion.info","Cores/Update/apply_update.py","UI/windows/main.html")
 # Runtime files that live inside replaced folders and must survive an update.
 _PRESERVE_UPDATE_PATHS=("Cores/Update/CurrentVersion.info","Cores/Update/state.json","Cores/Update/OldVersions","UI/js/appearance-boot.js")
 ON_AVAILABLE_MODES=("ask","background","notify")
@@ -579,7 +579,7 @@ def stage_update(timeout=60,progress=None,cancel=None,manifest=None):
     return {"manifest":manifest,"package":package_info,"package_meta":package_meta,"stage_dir":str(stage),"state":state}
 def _write_update_plan(stage_dir,manifest,package_info,backups,parent_pid=0,launcher_python="",launcher_script="",relaunch=True):
     stage=Path(stage_dir).resolve()
-    plan={"plan_version":2,"created_at":_utc_now(),"root_dir":str(_helpers.root_dir().resolve()),"parent_pid":int(parent_pid or 0),"launcher_python":launcher_python or _console_python(),"launcher_script":launcher_script or str(_helpers.root_dir().joinpath("RunNote.py")),"package_path":package_info.get("path",""),"expected_sha256":package_info.get("sha256",""),"requested_url":package_info.get("requested_url",""),"final_url":package_info.get("final_url",""),"stage_dir":str(stage),"current_version":get_app_version(),"target_version":manifest.get("version",""),"manifest":{k:v for k,v in manifest.items() if k!="release_notes"},"data_backup":backups.get("data_backup",""),"code_snapshot":backups.get("code_snapshot",""),"allowed_dirs":list(_ALLOWED_UPDATE_DIRS),"allowed_files":list(_ALLOWED_UPDATE_FILES),"required_dirs":list(_REQUIRED_UPDATE_DIRS),"required_files":list(_REQUIRED_UPDATE_FILES),"preserve_paths":list(_PRESERVE_UPDATE_PATHS),"relaunch":bool(relaunch),"confirm_timeout":LAUNCH_CONFIRM_TIMEOUT}
+    plan={"plan_version":2,"created_at":_utc_now(),"root_dir":str(_helpers.root_dir().resolve()),"parent_pid":int(parent_pid or 0),"launcher_python":launcher_python or _console_python(),"launcher_script":launcher_script or str(_helpers.root_dir().joinpath("RunLOYA.py")),"package_path":package_info.get("path",""),"expected_sha256":package_info.get("sha256",""),"requested_url":package_info.get("requested_url",""),"final_url":package_info.get("final_url",""),"stage_dir":str(stage),"current_version":get_app_version(),"target_version":manifest.get("version",""),"manifest":{k:v for k,v in manifest.items() if k!="release_notes"},"data_backup":backups.get("data_backup",""),"code_snapshot":backups.get("code_snapshot",""),"allowed_dirs":list(_ALLOWED_UPDATE_DIRS),"allowed_files":list(_ALLOWED_UPDATE_FILES),"required_dirs":list(_REQUIRED_UPDATE_DIRS),"required_files":list(_REQUIRED_UPDATE_FILES),"preserve_paths":list(_PRESERVE_UPDATE_PATHS),"relaunch":bool(relaunch),"confirm_timeout":LAUNCH_CONFIRM_TIMEOUT}
     path=stage.joinpath("update_plan.json")
     _helpers.write_json(path,plan)
     return str(path)
@@ -590,8 +590,8 @@ def _console_python(python_exe=""):
         if os.path.isfile(alt):return alt
     return py
 def default_launcher():
-    """(python, RunNote.py) used to relaunch the app after an update."""
-    return _console_python(),str(_helpers.root_dir().joinpath("RunNote.py"))
+    """(python, RunLOYA.py) used to relaunch the app after an update."""
+    return _console_python(),str(_helpers.root_dir().joinpath("RunLOYA.py"))
 def _spawn_apply_helper(helper_path,plan_path):
     # -I: the helper runs from a temp folder; isolated mode keeps that folder (and PYTHON* variables, user site-packages) off sys.path.
     args=[_console_python(),"-I",helper_path,plan_path]
@@ -655,7 +655,7 @@ def staged_update_info(state=None):
         return None
     return {"version":ver,"package":pkg,"sha256":_helpers.normalize_sha256(st.get("staged_sha256","")),"stage_dir":os.path.dirname(pkg)}
 def launch_staged_update(parent_pid=0,launcher_python="",launcher_script=""):
-    """Used by RunNote.py at startup ("install on next restart"): re-verify the staged package, back up, and hand off to the helper."""
+    """Used by RunLOYA.py at startup ("install on next restart"): re-verify the staged package, back up, and hand off to the helper."""
     info=staged_update_info()
     if not info:
         return {"ok":False,"started":False,"error":""}

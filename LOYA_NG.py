@@ -100,7 +100,7 @@ def _console_python():
         if os.path.isfile(alt):return alt
     return py
 def _open_recovery_mode(reason=""):
-    script=_abs("RunNote.py")
+    script=_abs("RunLOYA.py")
     if not os.path.isfile(script):return False
     cmd=[_console_python(),script,"--recovery"]
     if reason:cmd+=["--reason",str(reason)]
@@ -219,7 +219,7 @@ def _maybe_check_updates(now=None):
 _STAGE_RETRY_SECONDS=6*3600
 _STAGE_FAILED={}
 def _maybe_stage_update(now=None):
-    # "Download in the background and install on next restart": fetch + verify the package; RunNote.py installs it at the next start.
+    # "Download in the background and install on next restart": fetch + verify the package; RunLOYA.py installs it at the next start.
     latest=""
     try:
         cfg=_update_svc.get_update_settings()

@@ -53,9 +53,9 @@ class LogAndUpdateTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree,other,ignore_errors=True)
         self.assertEqual(os.path.realpath(os.path.join(other,"Logs")),os.path.realpath(backup_restore._logs_dir(other)))
     def test_the_launcher_module_logs_in_the_session_folder(self):
-        import LOYA_Note
-        self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(LOYA_Note._abs("Logs"))))
-        self.assertEqual(os.path.realpath(os.path.join(ROOT,"Assets")),os.path.realpath(LOYA_Note._abs("Assets")))
+        import LOYA_NG
+        self.assertEqual(os.path.realpath(SESSION_DIR),os.path.dirname(os.path.realpath(LOYA_NG._abs("Logs"))))
+        self.assertEqual(os.path.realpath(os.path.join(ROOT,"Assets")),os.path.realpath(LOYA_NG._abs("Assets")))
     def test_no_service_names_the_logs_folder_itself(self):
         found=[]
         for name in os.listdir(os.path.join(ROOT,"Cores","Services")):
@@ -83,7 +83,7 @@ class EveryTestFileIsIsolatedTests(unittest.TestCase):
             more={name for name,text in sources.items() if any(self.imports(text,helper) for helper in isolated)}-isolated
             if not more:break
             isolated|=more
-        return sorted(name for name,text in sources.items() if name.startswith("test_") and name not in isolated and (self.imports(text,"Cores") or self.imports(text,"LOYA_Note")))
+        return sorted(name for name,text in sources.items() if name.startswith("test_") and name not in isolated and (self.imports(text,"Cores") or self.imports(text,"LOYA_NG")))
     def test_every_test_file_that_uses_the_app_loads_the_isolation(self):
         sources={}
         for name in os.listdir(os.path.join(ROOT,"tests")):
