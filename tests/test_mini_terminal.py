@@ -146,6 +146,16 @@ class RunTests(MiniTerminalCase):
         entries=[entry for entry in self.audit if entry[0]=="terminal_command"]
         self.assertEqual(1,len(entries))
         self.assertIn("command:"+sess.id+" echo hi",entries[0][1])
+    def test_a_run_stores_the_given_unresolved_text_and_writes_the_filled_line(self):
+        sess=self.fake()
+        command="login -p Hunter2secret"
+        self.assertTrue(self.terminal.run(sess.id,"jone",command,job_line("jone",command),"command","login -p {Password}"))
+        self.assertEqual("login -p {Password}",svc.get_job("jone")["command"])
+        self.assertIn("Hunter2secret",sess.written[0])
+    def test_a_run_without_stored_text_stores_the_command(self):
+        sess=self.fake()
+        self.run_echo(sess)
+        self.assertEqual("echo hi",svc.get_job("jone")["command"])
     def test_the_job_row_exists_before_the_line_reaches_the_shell(self):
         sess=self.fake()
         seen=[]

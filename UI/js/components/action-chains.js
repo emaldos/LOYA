@@ -95,6 +95,7 @@ return missing
 function acStopItems(rows,stopAt,missing){
 return rows.map((row,index)=>{
 const item={label:row.label||"",command:row.command}
+if(row.group!==undefined)item.group=row.group
 if(stopAt>=0&&index>=stopAt){
 const own=missing[row.step]?"Missing "+missing[row.step].map((k)=>"{"+k+"}").join(", "):""
 item.skip_reason=index===stopAt?own||"Stopped here":"Stopped before step "+(stopAt+1)+(own?" - also "+own.charAt(0).toLowerCase()+own.slice(1):"")
@@ -193,7 +194,8 @@ if(!picker)return bridgeCall("search.live_target").catch(()=>null).then(acLegacy
 return picker.resolveForRun(acStepTexts(steps),{title:ctx.name||"Action chain",subtitle:ctx.caller?"/"+ctx.caller:"",mode:"action_chain",force:!!ctx.chooseValues})
 }
 function acLoopRows(steps,resolution,expandSteps){
-return expandSteps(steps,resolution).map((item)=>({label:item.label,command:item.command,step:item.step-1}))
+const count=Math.max(1,(steps||[]).length)
+return expandSteps(steps,resolution).map((item,index)=>({label:item.label,command:item.command,step:item.step-1,value:item.value,group:Math.floor(index/count)}))
 }
 function acRunPlan(steps,resolution,expandSteps){
 const found=resolution||{}
@@ -203,7 +205,62 @@ if(!loop){const stopAt=acFirstBlockedStep(steps,values);return {items:acBuildCha
 const missing=acMissingIndex(steps,values)
 const rows=acLoopRows(steps,found,expandSteps)
 const stopAt=rows.findIndex((row)=>missing[row.step])
-return {items:acStopItems(rows,stopAt,missing),steps:rows.map((row)=>row.step),stopAt:stopAt,loop:true}
+return {items:acStopItems(rows,stopAt,missing),steps:rows.map((row)=>row.step),values:rows.map((row)=>row.value),stopAt:stopAt,loop:true}
+}
+function acText(value){return value===undefined||value===null?"":String(value)}
+function acSecretList(resolution){
+const found=resolution||{},map=found.map||{}
+const named=Object.keys(map).filter((key)=>LoyaElements.isSecret(key)).map((key)=>map[key])
+const looped=found.each&&LoyaElements.isSecret(found.each.element)?found.each.values||[]:[]
+return Array.from(new Set((found.secretValues||[]).concat(named,looped).map((value)=>acText(value).trim()).filter(Boolean))).sort((first,second)=>second.length-first.length)
+}
+function acHoldsSecret(value,secrets){
+const text=acText(value).trim()
+return !!text&&secrets.some((secret)=>text.indexOf(secret)!==-1)
+}
+function acSecretKeys(resolution){
+const found=resolution||{},map=found.map||{},secrets=acSecretList(found),out=new Set()
+Object.keys(map).forEach((key)=>{if(LoyaElements.isSecret(key)||acHoldsSecret(map[key],secrets))out.add(key.toLowerCase())})
+Object.keys(found.selections||{}).forEach((name)=>{const values=(found.selections[name]&&found.selections[name].values)||[];if(LoyaElements.isSecret(name)||values.some((value)=>acHoldsSecret(value,secrets)))out.add(name.toLowerCase())})
+if(found.each&&(LoyaElements.isSecret(found.each.element)||(found.each.values||[]).some((value)=>acHoldsSecret(value,secrets))))out.add(String(found.each.element).toLowerCase())
+return out
+}
+function acSecretName(secret,resolution){
+const found=resolution||{},map=found.map||{}
+const chosen=Object.keys(found.selections||{}).find((name)=>((found.selections[name]&&found.selections[name].values)||[]).some((value)=>acText(value).indexOf(secret)!==-1))
+if(chosen)return chosen
+const key=Object.keys(map).find((name)=>acText(map[name]).indexOf(secret)!==-1)
+if(key)return (found.names||[]).find((name)=>String(name).toLowerCase()===key.toLowerCase())||key
+return found.each&&(found.each.values||[]).some((value)=>acText(value).indexOf(secret)!==-1)?acLoopName(found):"secret"
+}
+function acStoredCommand(command,resolution,value){
+const found=resolution||{},hidden=acSecretKeys(found),values={}
+Object.keys(found.map||{}).forEach((key)=>{if(!hidden.has(key.toLowerCase()))values[key]=found.map[key]})
+if(found.each&&value!==undefined&&value!==""&&!hidden.has(String(found.each.element).toLowerCase()))values[found.each.element]=value
+const text=LoyaElements.resolve(acText(command),values,found.names||[]).text
+return acSecretList(found).reduce((out,secret)=>out.split(secret).join("{"+acSecretName(secret,found)+"}"),text)
+}
+function acStoredItems(items,steps,plan,resolution){
+return items.map((item,index)=>Object.assign({},item,{stored_command:acStoredCommand((steps[plan.steps[index]]||{}).command,resolution,plan.loop?(plan.values||[])[index]:undefined)}))
+}
+function acMaskedSelections(resolution){
+const found=resolution||{},secrets=acSecretList(found),out={}
+Object.keys(found.selections||{}).forEach((name)=>{
+const selection=found.selections[name]||{}
+const secret=LoyaElements.isSecret(name)
+out[name]=Object.assign({},selection,{values:(selection.values||[]).map((value)=>secret||acHoldsSecret(value,secrets)?LoyaElements.MASK:value)})
+})
+return out
+}
+function acMaskedValues(resolution){
+const found=resolution||{},secrets=acSecretList(found),masked=LoyaElements.maskValues(found.map||{}),out={}
+Object.keys(masked).forEach((key)=>{out[key]=acHoldsSecret(masked[key],secrets)?LoyaElements.MASK:masked[key]})
+return out
+}
+function acRunProfile(ctx,target,resolution){
+const found=resolution||{}
+const base=found.targetId?{target_id:found.targetId,name:target.name||found.targetName||""}:(target&&target.id?{target_id:String(target.id),name:target.name||""}:{target_id:"",name:""})
+return Object.assign(base,{playbook_id:ctx.id===undefined||ctx.id===null?null:ctx.id,values:acMaskedValues(found),selections:acMaskedSelections(found)})
 }
 function acShownPlan(steps,resolution,plan,expandSteps,model){
 const found=resolution||{}
@@ -246,7 +303,7 @@ const expandSteps=picker&&typeof picker.expandSteps==="function"?picker.expandSt
 const found=resolution||{map:target.values}
 const plan=acRunPlan(steps,Object.assign({},found,{map:found.map||target.values}),expandSteps)
 if(!plan.loop&&stopAt>=0&&plan.stopAt<0){plan.stopAt=stopAt;plan.items=acBuildChainItems(steps,target.values,stopAt)}
-const items=plan.items
+const items=acStoredItems(plan.items,steps,plan,Object.assign({},found,{map:found.map||target.values}))
 const runnable=plan.stopAt>=0?items.slice(0,plan.stopAt):items
 const lookalikes=runnable.map((item,i)=>LoyaElements.lookalikes(steps[plan.steps[i]].command,names))
 const risky=runnable.filter((item,i)=>typeof termCommandRisks==="function"&&termCommandRisks(item.command,{noise_level:steps[plan.steps[i]].noise_level,unresolved:LoyaElements.resolve(steps[plan.steps[i]].command,acValueMap(target.values)).missing,lookalikes:lookalikes[i]}).length).length
@@ -264,7 +321,7 @@ return ask.then((policy)=>{
 if(!policy)return {started:false,reason:"cancelled"}
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
-const profile=resolution&&resolution.targetId?{target_id:resolution.targetId,name:target.name||resolution.targetName||""}:(target&&target.id?{target_id:String(target.id),name:target.name||""}:null)
+const profile=acRunProfile(ctx,target,Object.assign({},found,{map:found.map||target.values}))
 return bridgeCall("terminal.chain_start",[shellId,items,policy,"playbook",ctx.name,profile]).then((res)=>{
 if(typeof showStatusIsland==="function")showStatusIsland("Running "+acChainTitle(ctx)+(target.name?" on "+target.name:""))
 const run=acTrackRun(res.chain_id,ctx,target,policy)
@@ -469,4 +526,4 @@ acRenderRun(run)
 if(run.open[key])bridgeCall("terminal.batch_output",[key,false]).then((text)=>{run.outputs[key]=text||"";acRenderRun(run)}).catch(()=>{})
 }
 document.addEventListener("DOMContentLoaded",()=>{setTimeout(()=>acRefreshCallers(true),1500)})
-if(typeof module!=="undefined"&&module.exports)module.exports={acNormalizeCaller,acCallerError,acSlugifyCaller,acIsSlashTrigger,acMatchCallers,acExactCaller,acPlaceholderKeys,acValueMap,acMissingByStep,acFirstBlockedStep,acResolveCommand,acMissingIndex,acStopItems,acBuildChainItems,acStepTexts,acLegacyResolution,acRunPlan,acLoopName,acParseTime,acFormatDuration,acRunSummary,AC_RESERVED_CALLERS}
+if(typeof module!=="undefined"&&module.exports)module.exports={acNormalizeCaller,acCallerError,acSlugifyCaller,acIsSlashTrigger,acMatchCallers,acExactCaller,acPlaceholderKeys,acValueMap,acMissingByStep,acFirstBlockedStep,acResolveCommand,acMissingIndex,acStopItems,acBuildChainItems,acStepTexts,acLegacyResolution,acRunPlan,acLoopName,acSecretList,acSecretKeys,acStoredCommand,acStoredItems,acMaskedSelections,acMaskedValues,acRunProfile,acParseTime,acFormatDuration,acRunSummary,AC_RESERVED_CALLERS}

@@ -87,11 +87,31 @@ eq("plan: the loop element keeps its name",ac.acLoopName({each:{element:"ipv4"},
 eq("legacy: the old live map when the picker is not loaded",ac.acLegacyResolution({name:"box",target_id:"t1",map:{ipv4:"1"},names:["IPv4"]}),{targetId:"t1",targetName:"box",map:{ipv4:"1"},each:null,selections:{},names:["IPv4"],secretValues:[]})
 check("the old target and missing dialogs are gone",!/acAskForTarget|acAskMissing|acOpenFillForm|acMissingBodyHtml|tgtOpenTargetForm/.test(chains))
 check("the run card offers Run with values...",/data-ac="again-values" title="Run with values\.\.\."/.test(chains)&&/what==="again-values"\)acRunChainWithValues\(/.test(chains))
-const run=(answer,options)=>{
+const secretResolution={map:{user:"bob",password:"Hunter2!",ipv4:"1.1.1.1",note:"see Hunter2!",tenant:"contoso-x"},secretValues:["Hunter2!","contoso-x"],selections:{Tenant:{ids:["c1"],values:["contoso-x"],mode:"join"},User:{ids:[],values:["bob"],mode:"join"}},names:["User","Password","IPv4","Note","Tenant"]}
+eq("stored: secret elements stay as {Element}, others are filled",ac.acStoredCommand("login -u {User} -p {Password} {IPv4}",secretResolution),"login -u bob -p {Password} 1.1.1.1")
+eq("stored: a secret picked for a plain named element stays open",ac.acStoredCommand("az login --tenant {Tenant}",secretResolution),"az login --tenant {Tenant}")
+eq("stored: a plain element holding a secret stays open",ac.acStoredCommand("echo {Note}",secretResolution),"echo {Note}")
+eq("stored: a secret typed in the step text is replaced too",ac.acStoredCommand("echo Hunter2! {User}",secretResolution),"echo {Password} bob")
+const secretLoop={map:{word:"alpha1",ipv4:"1.1.1.1"},each:{element:"word",values:["alpha1","beta22"]},secretValues:["alpha1","beta22"],selections:{Word:{ids:[],values:["alpha1","beta22"],mode:"each"}},names:["Word"]}
+eq("stored: a secret loop element stays open for every value",[ac.acStoredCommand("try {Word} {IPv4}",secretLoop,"beta22"),ac.acStoredCommand("try {Word} {IPv4}",secretLoop,"alpha1")],["try {Word} 1.1.1.1","try {Word} 1.1.1.1"])
+const plainLoop={map:{ipv4:"1.1.1.1",password:"Hunter2!"},each:{element:"ipv4",values:["1.1.1.1","2.2.2.2"]},secretValues:["Hunter2!"],selections:{},names:["IPv4"]}
+eq("stored: a plain loop element is filled with its own value",ac.acStoredCommand("hydra -p {Password} {IPv4}",plainLoop,"2.2.2.2"),"hydra -p {Password} 2.2.2.2")
+const storedPlan=ac.acRunPlan(loopSteps,plainLoop,Model.expandSteps)
+const storedItems=ac.acStoredItems(storedPlan.items,loopSteps,storedPlan,plainLoop)
+eq("stored: loop items carry the value index as their group",storedItems.map((item)=>item.group),[0,0,0,1,1,1])
+eq("stored: loop items carry the unresolved text per value",storedItems.map((item)=>item.stored_command),["nmap 1.1.1.1","curl {URL}","echo {Tenant}","nmap 2.2.2.2","curl {URL}","echo {Tenant}"])
+const flatPlan=ac.acRunPlan(loopSteps,{map:{ipv4:"1.1.1.1",url:"http://a",tenant:"t"}},Model.expandSteps)
+const flatItems=ac.acStoredItems(flatPlan.items,loopSteps,flatPlan,{map:{ipv4:"1.1.1.1",url:"http://a",tenant:"t"}})
+eq("stored: a chain without a loop has no groups and stores the filled text",[flatItems.map((item)=>item.group),flatItems.map((item)=>item.stored_command)],[[undefined,undefined,undefined],["nmap 1.1.1.1","curl http://a","echo t"]])
+eq("masked: values hide secret keys and values that hold a secret",ac.acMaskedValues(secretResolution),{user:"bob",password:"••••••",ipv4:"1.1.1.1",note:"••••••",tenant:"••••••"})
+eq("masked: selections hide secret values and keep ids",ac.acMaskedSelections(secretResolution),{Tenant:{ids:["c1"],values:["••••••"],mode:"join"},User:{ids:[],values:["bob"],mode:"join"}})
+eq("profile: carries the playbook id, masked values and selections",ac.acRunProfile({id:7},{name:"ACME"},Object.assign({targetId:"t1"},plainLoop)),{target_id:"t1",name:"ACME",playbook_id:7,values:{ipv4:"1.1.1.1",password:"••••••"},selections:{}})
+eq("profile: no target still sends the history fields",ac.acRunProfile({id:3},{},{map:{}}),{target_id:"",name:"",playbook_id:3,values:{},selections:{}})
+const run=(answer,options,stepList)=>{
 const log={picker:[],bridge:[],asked:[],toasts:[]}
 const box={module:{exports:{}},console,setTimeout(){},Promise,
 document:{addEventListener(){},getElementById:()=>null},
-bridgeCall:(name,args)=>{log.bridge.push([name,args||[]]);if(name==="playbooks.get")return Promise.resolve({name:"Recon",caller:"recon"});if(name==="playbooks.commands")return Promise.resolve(loopSteps.map((step)=>Object.assign({noise_level:"normal"},step)));if(name==="search.live_target")return Promise.resolve({name:"old",target_id:"t0",map:{ipv4:"9.9.9.9"},names:["IPv4"]});if(name==="terminal.chain_start")return Promise.resolve({chain_id:"chain1"});return Promise.resolve(null)},
+bridgeCall:(name,args)=>{log.bridge.push([name,args||[]]);if(name==="playbooks.get")return Promise.resolve({name:"Recon",caller:"recon"});if(name==="playbooks.commands")return Promise.resolve((stepList||loopSteps).map((step)=>Object.assign({noise_level:"normal"},step)));if(name==="search.live_target")return Promise.resolve({name:"old",target_id:"t0",map:{ipv4:"9.9.9.9"},names:["IPv4"]});if(name==="terminal.chain_start")return Promise.resolve({chain_id:"chain1"});return Promise.resolve(null)},
 showToast:(text,kind)=>log.toasts.push([text,kind]),
 termAskChainPolicy:(title,count,body)=>{log.asked.push([title,count,body]);return Promise.resolve("stop")}}
 if(answer!==undefined)box.LoyaValuePicker={resolveForRun:(texts,opts)=>{log.picker.push([texts,opts]);return Promise.resolve(typeof answer==="function"?answer():answer)},expandSteps:Model.expandSteps,Model:Model}
@@ -114,7 +134,13 @@ check("run: the confirmation names the profile",got.log.asked[0][2].includes("Ta
 got=await run({targetId:"t1",targetName:"ACME",map:{ipv4:"1.1.1.1",url:"http://a",password:"Hunter2!"},each:{element:"ipv4",values:["1.1.1.1","2.2.2.2"]},selections:{IPv4:{ids:[],values:["1.1.1.1","2.2.2.2"],mode:"each"}},names:["IPv4"],secretValues:["Hunter2!"]})
 const loopSent=got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1]
 eq("run: a loop element sends one item per value and step, stopping at the open element",[loopSent.length,loopSent[3].label,loopSent[3].command,loopSent.map((item)=>!!item.skip_reason),got.log.asked[0][1]],[6,"Scan [2.2.2.2]","nmap 2.2.2.2",[false,false,true,true,true,true],2])
+eq("run: loop items send their value group and stored text",[loopSent[0].group,loopSent[3].group,loopSent[3].stored_command,loopSent.some((item)=>/Hunter2/.test(JSON.stringify(item.stored_command)))],[0,1,"nmap 2.2.2.2",false])
+const loopProfile=got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][5]
+eq("run: the profile carries the playbook id and masked values",[loopProfile.target_id,loopProfile.name,loopProfile.playbook_id,loopProfile.values.password,loopProfile.selections.IPv4.values],["t1","ACME",7,"••••••",["1.1.1.1","2.2.2.2"]])
 check("run: the confirmation explains the loop",got.log.asked[0][2].includes("once for each of 2 values of {IPv4}: 6 items"),got.log.asked[0][2])
+got=await run({targetId:"t1",targetName:"ACME",map:{user:"bob",password:"Hunter2!"},each:null,selections:{},names:["User","Password"],secretValues:["Hunter2!"]},{},[{label:"Login",command:"login {User} {Password}"}])
+const secretSent=got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1]
+eq("run: a chain without a loop stores the step with secrets left open",[secretSent[1][0].command,secretSent[1][0].stored_command,secretSent[1][0].group,secretSent.length,JSON.stringify(secretSent[5]).indexOf("Hunter2")],["login bob Hunter2!","login bob {Password}",undefined,6,-1])
 got=await run(undefined)
 eq("run: without the picker the old live map is used",[got.log.bridge.filter((call)=>call[0]==="search.live_target").length>0,got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1][0].command],[true,"nmap 9.9.9.9"])
 })()
