@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -sV --script vulners,ssl-enum-ciphers,ssl-cert 192.0.2.110" start="1704067200" version="7.94" xmloutputversion="1.05">
+<host><status state="up" reason="syn-ack"/>
+<address addr="192.0.2.110" addrtype="ipv4"/>
+<hostnames><hostname name="ssh.example.com" type="PTR"/></hostnames>
+<ports>
+<port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/><service name="ssh" product="OpenSSH" version="7.4" method="probed" conf="10"><cpe>cpe:/a:openbsd:openssh:7.4</cpe></service>
+<script id="vulners" output="&#xa;  cpe:/a:openbsd:openssh:7.4: &#xa;    CVE-2099-1001  9.8  https://vulners.example.com/cve/CVE-2099-1001  *EXPLOIT*">
+<table key="cpe:/a:openbsd:openssh:7.4">
+<table><elem key="id">CVE-2099-1001</elem><elem key="cvss">9.8</elem><elem key="type">cve</elem><elem key="is_exploit">true</elem></table>
+<table><elem key="id">CVE-2099-1002</elem><elem key="cvss">5.3</elem><elem key="type">cve</elem><elem key="is_exploit">false</elem></table>
+<table><elem key="id">EXAMPLE-EDB-1</elem><elem key="cvss">7.0</elem><elem key="type">exploitdb</elem><elem key="is_exploit">true</elem></table>
+</table>
+</script>
+</port>
+<port protocol="tcp" portid="443"><state state="open" reason="syn-ack"/><service name="https" product="nginx" method="probed" conf="10"/>
+<script id="ssl-cert" output="Subject: commonName=ssh.example.com"><table key="subject"><elem key="commonName">ssh.example.com</elem></table><table key="validity"><elem key="notBefore">2024-01-01T00:00:00</elem><elem key="notAfter">2099-01-01T00:00:00</elem></table></script>
+<script id="ssl-enum-ciphers" output="TLSv1.0 ...">
+<table key="TLSv1.0">
+<table key="ciphers">
+<table><elem key="kex_info">rsa 2048</elem><elem key="name">TLS_RSA_WITH_3DES_EDE_CBC_SHA</elem><elem key="strength">C</elem></table>
+<table><elem key="kex_info">ecdh_x25519</elem><elem key="name">TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA</elem><elem key="strength">A</elem></table>
+</table>
+<table key="compressors"><elem>NULL</elem></table>
+<elem key="cipher preference">server</elem>
+<table key="warnings"><elem>64-bit block cipher 3DES vulnerable to SWEET32 attack</elem></table>
+</table>
+<table key="TLSv1.2">
+<table key="ciphers">
+<table><elem key="kex_info">ecdh_x25519</elem><elem key="name">TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384</elem><elem key="strength">A</elem></table>
+</table>
+</table>
+<elem key="least strength">C</elem>
+</script>
+</port>
+</ports>
+</host>
+</nmaprun>

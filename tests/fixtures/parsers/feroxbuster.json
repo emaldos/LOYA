@@ -1,0 +1,4 @@
+{"type":"configuration","wordlist":"/usr/share/wordlists/common.txt","config":"","proxy":"","replay_proxy":"","target_url":"https://portal.example.com","status_codes":[200,301],"threads":50}
+{"type":"response","url":"https://portal.example.com/","original_url":"https://portal.example.com","path":"/","wildcard":false,"status":200,"method":"GET","content_length":1500,"line_count":40,"word_count":120,"headers":{"set-cookie":"session=secretvalue"},"extension":"","truncated":false,"timestamp":1704067200.0}
+{"type":"response","url":"https://portal.example.com/api/health","original_url":"https://portal.example.com","path":"/api/health","wildcard":false,"status":200,"method":"GET","content_length":20,"line_count":1,"word_count":2,"headers":{},"extension":"","truncated":false,"timestamp":1704067201.0}
+{"type":"statistics","timeouts":0,"requests":4600}

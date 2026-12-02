@@ -14,10 +14,10 @@ HOST_FINDINGS_MAX=500
 HOST_NAMES_MAX=50
 PLAN_TTL_SECONDS=1800
 PLANS_MAX=8
-FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus")
-FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV","nessus":"Nessus (.nessus v2)"}
+FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","gobuster","feroxbuster")
+FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV","nessus":"Nessus (.nessus v2)","openvas":"OpenVAS or Greenbone XML report","burp":"Burp Suite issues XML","zap":"OWASP ZAP report (XML or JSON)","nikto":"nikto (XML or JSON)","testssl":"testssl.sh JSON","sslscan":"sslscan XML","gobuster":"gobuster (dir or dns text)","feroxbuster":"feroxbuster (text or JSON)"}
 ELEMENT_MEANINGS=("IPv4","IPv6","Host","Ports","Domain","URL")
-FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe","nessus":"nessus"}
+FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe","nessus":"nessus","openvas":"openvas","burp":"burp","zap":"zap","nikto":"nikto","testssl":"testssl","sslscan":"sslscan","gobuster":"gobuster","feroxbuster":"feroxbuster"}
 RESCAN_FAMILIES=("nmap","masscan")
 FALLBACK_SOURCE="osint"
 HOST_STATUS={"up":"Up","down":"Down"}
@@ -97,7 +97,7 @@ def detect(text):
         first=next((item for item in items if isinstance(item,dict)),None)
         found=_json_format(first) if isinstance(first,dict) else ""
         if found:return found
-        raise ValueError("This JSON is not output of a tool LOYA reads (masscan, nuclei, ffuf, httpx, subfinder, amass, dnsx, naabu, theHarvester, crt.sh).")
+        raise ValueError("This JSON is not output of a tool LOYA reads (masscan, nuclei, ffuf, httpx, subfinder, amass, dnsx, naabu, theHarvester, crt.sh, ZAP, nikto, testssl.sh, feroxbuster).")
     first_line=head.splitlines()[0].strip().lower()
     columns={cell.strip() for cell in first_line.split(",")}
     if {"name","domain","exists"}<=columns:return "holehe"
@@ -189,7 +189,9 @@ def _from_nmap_xml(text,fmt):
         if raw["state"]!="up" and not host["ports"]:host["state"]=raw["state"]
         for row in raw["ports"]:collector.add_port(host,_port(row["port"],row["proto"],row["state"],row["service"],row["version"],row["product"]))
         host["details"]={"mac":raw["mac"],"mac_vendor":raw["mac_vendor"],"os":raw["os"],"os_version":raw["os_version"],"cpes":raw["cpes"],"certificates":raw["certificates"],"smb":smb}
+    extras=_parsers.nmap_scripts(text,collector)
     result=collector.result(fmt)
+    result.update(records=extras["records"],fields=extras["fields"],warnings=extras["warnings"])
     result["scanned"]=parsed["scanned"]
     return result
 def _from_recon(text,fmt,options):
@@ -456,7 +458,7 @@ def _host_fields(host):
     return fields
 def _certificate_record(found,match):
     fields={"common_name":found["common_name"],"linked_host":{"match":match}}
-    for key,field in (("names","subject_alt_names"),("issuer","issuer"),("valid_from","valid_from"),("valid_until","valid_until"),("sha256","sha256_fingerprint")):
+    for key,field in (("names","subject_alt_names"),("issuer","issuer"),("valid_from","valid_from"),("valid_until","valid_until"),("sha256","sha256_fingerprint"),("configuration_status","configuration_status")):
         if found.get(key):fields[field]=found[key]
     record_match={"sha256_fingerprint":found["sha256"]} if found.get("sha256") else {}
     record_match["common_name"]=found["common_name"]
