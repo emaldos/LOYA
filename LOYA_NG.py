@@ -337,6 +337,20 @@ def _unix_signal_add():
     except (ImportError,ValueError,AttributeError):
         from gi.repository import GLib
         return GLib.unix_signal_add
+def _start_team_chat():
+    if _common_db.db_locked():return "waits for the unlock"
+    def run():
+        try:
+            from Cores.Services.teamchat import service as _teamchat
+            if _teamchat.start_if_enabled():_log("[+]","Team chat listening")
+        except Exception as e:_log("[-]",f"Team chat not started ({e})")
+    threading.Thread(target=run,name="loya-teamchat-start",daemon=True).start()
+    return "starting if enabled"
+def _stop_team_chat():
+    try:
+        module=sys.modules.get("Cores.Services.teamchat.service")
+        if module is not None:module.stop("exit")
+    except Exception as e:_log("[-]",f"Team chat stop failed ({e})")
 def _after_window_shown():
     _reattach_kept_jobs()
     try:_log("[+]","Terminate handler: "+_install_terminate_handler())
@@ -374,6 +388,8 @@ def _after_window_shown():
         from Cores.Services import run_scheduler as _run_scheduler
         _run_scheduler.start(_SCHED_STOP)
     except Exception as e:_log("[-]",f"Run scheduler not started ({e})")
+    try:_log("[*]","Team chat: "+_start_team_chat())
+    except Exception as e:_log("[-]",f"Team chat not started ({e})")
 def main():
     _install_crash_logging()
     try:_diagnostics.install_gtk_capture(_log)
@@ -431,6 +447,7 @@ def main():
     try:_diagnostics.mark_clean("window closed",keep=True)
     except Exception:pass
     _SCHED_STOP.set()
+    _stop_team_chat()
     _remove_pid_file()
     try:_health_check.mark_launch_completed(True)
     except Exception as e:_log("[!]",f"Launch state completion failed ({e})")

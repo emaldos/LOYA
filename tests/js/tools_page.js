@@ -12,7 +12,7 @@ const pageCss=read("UI","css","pages","tools.css"),editorCss=read("UI","css","pa
 const centre=main.slice(main.indexOf('id="bottomNavCenter"'),main.indexOf('id="bottomNavRight"'))
 const navButton='<button class="nav-btn" data-page="tools" title="Start your Kali tools: click, a hot key, or @alias in the terminal"><i class="icon icon-wrench"></i><span>Tools</span></button>'
 check("main.html: Tools nav button first in the centre, before AI Assistant and Terminal",centre.includes(navButton)&&centre.indexOf(navButton)>0&&centre.indexOf(navButton)<centre.indexOf('id="aiToggleBtn"')&&centre.indexOf('id="aiToggleBtn"')<centre.indexOf('id="dockTerminalBtn"')&&!centre.slice(0,centre.indexOf(navButton)).includes("<button"))
-check("main.html: Projects nav button right after Terminal, last in the centre",/id="dockTerminalBtn"[^\n]*<\/button>\n<button class="nav-btn" data-page="projects"[^\n]*<\/button>\n<\/div>/.test(centre))
+check("main.html: Team chat toggle after Terminal, then Projects last in the centre",/id="dockTerminalBtn"[^\n]*<\/button>\n<button [^\n]*id="teamChatToggleBtn"[^\n]*<\/button>\n<button class="nav-btn" data-page="projects"[^\n]*<\/button>\n<\/div>/.test(centre))
 check("main.html: one Tools nav button",main.split('data-page="tools"').length===3)
 check("main.html: tools section right after targets",main.includes('<section class="page" data-page="targets"></section>\n<section class="page" data-page="tools"></section>\n'))
 const links=["css/pages/archive.css","css/pages/tools.css","css/pages/tools_editor.css"].map((name)=>main.indexOf('<link rel="stylesheet" href="../'+name+'">'))

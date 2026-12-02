@@ -1,4 +1,4 @@
-import asyncio,hashlib,hmac,ipaddress,os,secrets,socket,struct,time
+import asyncio,collections,hashlib,hmac,ipaddress,os,secrets,socket,struct,time
 from Cores.Services.sync import crypto as sync_crypto
 from Cores.Services.teamchat import limits,netpolicy,pairing
 PAIRED_MAGIC=b"LTCB"
@@ -10,6 +10,11 @@ PAIRED_SIZE=PAIRED_LAYOUT.size
 PAIRING_HEAD=struct.Struct(">4sBBH")
 LABEL_BYTES_MAX=200
 FINGERPRINT_BYTES_MAX=24
+REPLAY_SECONDS=4*limits.BEACON_SLOT_SECONDS
+REPLAY_ENTRIES_MAX=4096
+CANDIDATE_SECONDS=300
+RANDOM_OFFSET=8
+RANDOM_LENGTH=16
 def time_slot(now):return int(now//limits.BEACON_SLOT_SECONDS)
 def beacon_tag(key,random_part,slot,port):return hmac.new(bytes(key),TAG_LABEL+bytes(random_part)+int(slot).to_bytes(8,"big")+int(port).to_bytes(2,"big"),hashlib.sha256).digest()
 def _key_bytes(key):
@@ -80,7 +85,18 @@ class Receiver:
         self.accept_announces=accept_announces
         self.own_short_fingerprint=own_short_fingerprint
         self.bucket=netpolicy.TokenBucket(limits.BEACON_PER_SECOND,limits.BEACON_PER_SECOND,clock)
+        self.clock=clock
+        self.seen=collections.OrderedDict()
         self.dropped=0
+        self.replayed=0
+    def _fresh(self,random_part,source):
+        now=self.clock()
+        while self.seen and now-next(iter(self.seen.values()))[1]>REPLAY_SECONDS:self.seen.popitem(last=False)
+        entry=self.seen.get(random_part)
+        if entry is not None:return entry[0]==source
+        self.seen[random_part]=(source,now)
+        while len(self.seen)>REPLAY_ENTRIES_MAX:self.seen.popitem(last=False)
+        return True
     def handle(self,data,address):
         source=address[0] if isinstance(address,tuple) else address
         if len(data)>limits.BEACON_MAX_BYTES or not self.bucket.try_take():
@@ -91,7 +107,11 @@ class Receiver:
             return None
         magic=bytes(data[:4])
         result=None
-        if magic==PAIRED_MAGIC:result=self.beacon.match(data,self.peer_keys)
+        if magic==PAIRED_MAGIC:
+            result=self.beacon.match(data,self.peer_keys)
+            if result and not self._fresh(bytes(data[RANDOM_OFFSET:RANDOM_OFFSET+RANDOM_LENGTH]),netpolicy.address_key(source)):
+                self.replayed+=1
+                result=None
         elif magic==PAIRING_MAGIC and self.accept_announces:
             result=parse_pairing(data)
             if result and self.own_short_fingerprint and result["short_fingerprint"]==self.own_short_fingerprint:result=None
@@ -100,6 +120,44 @@ class Receiver:
             return None
         result["address"]=netpolicy.address_key(source)
         return result
+class AddressCandidates:
+    def __init__(self,clock=time.monotonic,seconds=CANDIDATE_SECONDS,maximum=limits.PEERS_MAX):
+        self.clock=clock
+        self.seconds=seconds
+        self.maximum=maximum
+        self.pending=collections.OrderedDict()
+    def _expire(self):
+        now=self.clock()
+        for device_id in [device_id for device_id,entry in self.pending.items() if now-entry["seen"]>self.seconds]:del self.pending[device_id]
+    def offer(self,device_id,address,port,stored=None):
+        address=netpolicy.address_key(address)
+        port=int(port or 0)
+        stored=stored or {}
+        if not device_id or not address or not port:return False
+        if netpolicy.address_key(stored.get("address",""))==address and int(stored.get("port") or 0)==port:
+            self.pending.pop(device_id,None)
+            return False
+        self._expire()
+        self.pending.pop(device_id,None)
+        self.pending[device_id]={"address":address,"port":port,"seen":self.clock()}
+        while len(self.pending)>self.maximum:self.pending.popitem(last=False)
+        return True
+    def candidate(self,device_id):
+        self._expire()
+        entry=self.pending.get(device_id)
+        return {"address":entry["address"],"port":entry["port"]} if entry else None
+    def confirm(self,device_id,session,address,port):
+        self._expire()
+        entry=self.pending.get(device_id)
+        if entry is None or session is None or getattr(session,"closed",True) or str(getattr(session,"peer_device","") or "")!=str(device_id):return None
+        address=netpolicy.address_key(address)
+        if entry["address"]!=address or entry["port"]!=int(port or 0) or netpolicy.address_key(getattr(session,"peer_address","") or "")!=address:return None
+        del self.pending[device_id]
+        return {"address":address,"port":entry["port"]}
+    def reject(self,device_id,address=None,port=None):
+        entry=self.pending.get(device_id)
+        if entry is None:return
+        if address is None or (entry["address"]==netpolicy.address_key(address) and (port is None or entry["port"]==int(port))):del self.pending[device_id]
 def broadcast_targets(bound,port,scope_id=0):
     interface,scope=netpolicy.bound_interface(bound)
     if interface is None:return []

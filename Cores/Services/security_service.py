@@ -489,6 +489,18 @@ def _resume_mcp():
             _mcp.start_server(port)
         except Exception:pass
     threading.Thread(target=run,name="loya-mcp-resume",daemon=True).start()
+def _pause_teamchat():
+    try:
+        module=sys.modules.get("Cores.Services.teamchat.service")
+        if module is not None:module.stop("locked")
+    except Exception:pass
+def _resume_teamchat():
+    def run():
+        try:
+            from Cores.Services.teamchat import service as _teamchat
+            _teamchat.start_if_enabled()
+        except Exception:pass
+    threading.Thread(target=run,name="loya-teamchat-resume",daemon=True).start()
 def _suspend_agents():
     """External agents (Claude Agent / OpenAI Codex) never keep running behind the lock screen: kill their process trees."""
     try:
@@ -507,6 +519,7 @@ def lock_now(reason="manual"):
     # re-encrypt and no plaintext copy to remove.
     _common_db.set_locked(True)
     _pause_mcp()
+    _pause_teamchat()
     _suspend_agents()
     _stop_ai_futures()
     _forget_session()
@@ -748,6 +761,7 @@ def _fmt_wait(sec):
 def _mark_unlocked():
     _common_db.set_locked(False)
     _resume_mcp()
+    _resume_teamchat()
 def _exclusive(fn):
     """Run fn with the DB to itself: lock new access, wait for open connections, then restore the previous lock state."""
     prev=_common_db.is_locked()

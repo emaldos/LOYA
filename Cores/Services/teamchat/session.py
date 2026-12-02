@@ -15,6 +15,7 @@ REKEY_LABEL=b"LOYA-CHAT/1 rekey"
 KEY_LENGTH=32
 SESSION_ID_LENGTH=16
 CHAIN_LENGTH=16
+SEQUENCE_MAX=(1<<64)-1
 class SessionError(Exception):
     def __init__(self,reason):
         super().__init__(reason)
@@ -110,6 +111,9 @@ class Session:
     def _seal(self,frame_type,data,flags):
         direction=self._out
         direction.sequence+=1
+        if direction.sequence>SEQUENCE_MAX:
+            self.abort("sequence")
+            raise SessionError("sequence")
         header=frames.pack_header(frame_type,direction.sequence,flags)
         length=frames.HEADER_SIZE+len(data)+frames.TAG_SIZE
         prefix=frames.length_prefix(length)

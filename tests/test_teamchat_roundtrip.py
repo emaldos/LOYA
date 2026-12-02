@@ -1,0 +1,72 @@
+import hashlib,os,sys,unittest
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from _teamchat_devices import HOST,TeamChatCase,audit_text,wait_for
+from Cores.Services.teamchat import store
+class RoundtripTests(TeamChatCase):
+    def pair(self):
+        alpha=self.chat();bravo=self.chat(second=True)
+        self.alpha_port=self.configure(alpha,"Alpha")
+        self.bravo_port=self.configure(bravo,"Bravo")
+        alpha.enable({"confirm":True});bravo.enable({"confirm":True})
+        self.assertTrue(alpha.running() and bravo.running())
+        alpha.test_auto_confirm=True;bravo.test_auto_confirm=True
+        window=alpha.pair_listen_start()
+        self.assertEqual(self.alpha_port+1,window["port"])
+        pairing=bravo.pair_connect(HOST,window["port"])
+        self.assertTrue(wait_for(lambda:bravo.pair_state(pairing["pair_id"])["state"]=="paired"),bravo.pair_state(pairing["pair_id"]))
+        self.assertTrue(wait_for(lambda:alpha.pair_state(window["pair_id"])["state"]=="paired"),alpha.pair_state(window["pair_id"]))
+        self.assertTrue(wait_for(lambda:bravo.identity.device_id in alpha.online() and alpha.identity.device_id in bravo.online()))
+        return alpha,bravo
+    def room(self,alpha,bravo):
+        room=alpha.room_create("adhoc","CTF night","",[bravo.identity.device_id])
+        self.assertTrue(wait_for(lambda:any(item["uid"]==room["uid"] for item in bravo.rooms())))
+        return room["uid"]
+    def test_pair_room_messages_receipts_queue_files_and_revoke(self):
+        alpha,bravo=self.pair()
+        peers=alpha.peers()
+        self.assertEqual(["Bravo"],[peer["label"] for peer in peers])
+        self.assertNotIn("cert_pem",peers[0]);self.assertNotIn("public_key",peers[0]);self.assertNotIn("beacon_key",peers[0])
+        room_uid=self.room(alpha,bravo)
+        sent=alpha.send(room_uid,"found SMB signing off on 10.0.4.12")
+        self.assertTrue(wait_for(lambda:any(item["uid"]==sent["uid"] for item in bravo.messages(room_uid))))
+        self.assertTrue(wait_for(lambda:alpha.db(store.message,sent["uid"])["state"]=="delivered"))
+        received=[item for item in bravo.messages(room_uid) if item["uid"]==sent["uid"]][0]
+        self.assertEqual("Alpha",received["sender_label"]);self.assertFalse(received["own"])
+        self.assertEqual(1,bravo.poll(0)["unread"][room_uid])
+        event=[item for item in bravo.poll(0)["events"] if item["type"]=="message" and item.get("uid")==sent["uid"]][0]
+        self.assertEqual("found SMB signing off on 10.0.4.12",event["message"]["body"])
+        self.assertNotIn("10.0.4.12",event["notify"]["body"])
+        reply=bravo.send(room_uid,"ok, checking relay",sent["uid"])
+        self.assertTrue(wait_for(lambda:any(item["uid"]==reply["uid"] and item["reply_to"]==sent["uid"] for item in alpha.messages(room_uid))))
+        alpha.settings_set({"read_receipts":True});bravo.settings_set({"read_receipts":True})
+        bravo.mark_read(room_uid,[item for item in bravo.messages(room_uid) if item["uid"]==sent["uid"]][0]["id"])
+        self.assertTrue(wait_for(lambda:alpha.db(store.receipts,sent["uid"])[0]["read_at"]!=""))
+        self.assertEqual(0,bravo.poll(0)["unread"].get(room_uid,0))
+        bravo.stop("exit",audit=False)
+        self.assertTrue(wait_for(lambda:bravo.identity is None or bravo.identity.device_id not in alpha.online()))
+        queued=alpha.send(room_uid,"while you were away")
+        self.assertEqual("queued",alpha.db(store.message,queued["uid"])["state"])
+        bravo.start_if_enabled()
+        self.assertTrue(wait_for(lambda:any(item["uid"]==queued["uid"] for item in bravo.messages(room_uid)),30))
+        self.assertTrue(wait_for(lambda:alpha.db(store.message,queued["uid"])["state"]=="delivered"))
+        path=os.path.join(self.dir,"loot.bin")
+        data=os.urandom(256*1024*2+1234)
+        with open(path,"wb") as handle:handle.write(data)
+        offered=alpha.file_offer(room_uid,path)
+        self.assertTrue(wait_for(lambda:bravo.db(store.file,offered["uid"]) is not None))
+        def cut(cur):
+            for index in range(1):store.put_chunk(cur,offered["uid"],index,data[index*262144:(index+1)*262144])
+            store.update_file(cur,offered["uid"],chunks_done=1,state="receiving")
+        bravo.db(cut)
+        bravo.file_accept(offered["uid"])
+        self.assertTrue(wait_for(lambda:bravo.db(store.file,offered["uid"])["state"]=="done",30),bravo.db(store.file,offered["uid"]))
+        record,stored=bravo.file_bytes(offered["uid"])
+        self.assertEqual(hashlib.sha256(data).hexdigest(),hashlib.sha256(stored).hexdigest())
+        saved=os.path.join(self.dir,"saved.bin")
+        bravo.file_save_to(offered["uid"],saved)
+        with open(saved,"rb") as handle:self.assertEqual(data,handle.read())
+        alpha.revoke(bravo.identity.device_id)
+        self.assertTrue(wait_for(lambda:bravo.identity.device_id not in alpha.online() and alpha.identity.device_id not in bravo.online()))
+        self.assertFalse(wait_for(lambda:bravo.identity.device_id in alpha.online(),4))
+        self.assertIn("teamchat_revoked",audit_text())
+if __name__=="__main__":unittest.main()

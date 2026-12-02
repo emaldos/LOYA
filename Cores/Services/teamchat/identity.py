@@ -9,6 +9,7 @@ SECRET_BEACON_KEY="teamchat:beacon_key"
 DEVICE_PREFIX="tc_"
 BEACON_KEY_LENGTH=32
 CERTIFICATE_YEARS=20
+UPGRADED_UNIT="device"
 class IdentityError(ValueError):pass
 class IdentityMoved(IdentityError):pass
 def new_device_id():return DEVICE_PREFIX+secrets.token_hex(10)
@@ -33,25 +34,39 @@ def public_key_b64(cert):
     key=_certificate(cert).public_key()
     if not isinstance(key,Ed25519PublicKey):raise IdentityError("Only Ed25519 device certificates are accepted.")
     return sync_crypto.b64(key.public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw))
+def _extension(certificate,kind):
+    try:return certificate.extensions.get_extension_for_class(kind).value
+    except x509.ExtensionNotFound:return None
+    except ValueError:raise IdentityError("The certificate extensions cannot be read.") from None
+def is_end_entity(cert):
+    certificate=_certificate(cert)
+    constraints=_extension(certificate,x509.BasicConstraints)
+    usage=_extension(certificate,x509.KeyUsage)
+    return constraints is not None and not constraints.ca and usage is not None and not usage.key_cert_sign
+def _issuer_name(device_id):return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,certificate_common_name(device_id))])
 def check_peer_certificate(cert,device_id=None):
     certificate=_certificate(cert)
     public=public_key_b64(certificate)
-    try:certificate.verify_directly_issued_by(certificate)
+    constraints=_extension(certificate,x509.BasicConstraints)
+    usage=_extension(certificate,x509.KeyUsage)
+    if (constraints is not None and constraints.ca) or (usage is not None and (usage.key_cert_sign or usage.crl_sign)):raise IdentityError("The certificate is a certificate authority, only device certificates are accepted.")
+    try:certificate.public_key().verify(certificate.signature,certificate.tbs_certificate_bytes)
     except Exception:raise IdentityError("The certificate is not self signed by its key.") from None
-    if device_id is not None:
-        names=certificate.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
-        if not names or names[0].value!=certificate_common_name(device_id):raise IdentityError("The certificate does not name this device.")
+    names=certificate.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    if not names or certificate.issuer!=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,names[0].value)]):raise IdentityError("The certificate is not self signed by its key.")
+    if device_id is not None and names[0].value!=certificate_common_name(device_id):raise IdentityError("The certificate does not name this device.")
     return {"public_key":public,"spki_sha256":spki_sha256(certificate),"cert_pem":cert_pem(certificate)}
 def certificate_common_name(device_id):return f"LOYA team chat {device_id}"
 def _signature_hash(private):return None if isinstance(private,Ed25519PrivateKey) else hashes.SHA256()
-def build_certificate(private,device_id,now=None):
+def build_certificate(private,device_id,now=None,upgraded=False):
     now=now or datetime.datetime.now(datetime.timezone.utc)
     public=private.public_key()
-    name=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,certificate_common_name(device_id))])
-    builder=x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(public).serial_number(x509.random_serial_number())
+    issuer=_issuer_name(device_id)
+    subject=x509.Name(list(issuer)+[x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME,UPGRADED_UNIT)]) if upgraded else issuer
+    builder=x509.CertificateBuilder().subject_name(subject).issuer_name(issuer).public_key(public).serial_number(x509.random_serial_number())
     builder=builder.not_valid_before(now-datetime.timedelta(days=1)).not_valid_after(now+datetime.timedelta(days=365*CERTIFICATE_YEARS))
-    builder=builder.add_extension(x509.BasicConstraints(ca=True,path_length=0),critical=True)
-    builder=builder.add_extension(x509.KeyUsage(digital_signature=True,content_commitment=False,key_encipherment=False,data_encipherment=False,key_agreement=False,key_cert_sign=True,crl_sign=False,encipher_only=False,decipher_only=False),critical=True)
+    builder=builder.add_extension(x509.BasicConstraints(ca=False,path_length=None),critical=True)
+    builder=builder.add_extension(x509.KeyUsage(digital_signature=True,content_commitment=False,key_encipherment=False,data_encipherment=False,key_agreement=False,key_cert_sign=False,crl_sign=False,encipher_only=False,decipher_only=False),critical=True)
     builder=builder.add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH,ExtendedKeyUsageOID.CLIENT_AUTH]),critical=False)
     builder=builder.add_extension(x509.SubjectKeyIdentifier.from_public_key(public),critical=False)
     builder=builder.add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(public),critical=False)
@@ -106,6 +121,9 @@ def load_or_create(secrets_get,secrets_put,settings,local_marker=None):
     if local_marker is not None and marker and str(local_marker)!=marker:raise IdentityMoved("This database came from another install. Create a new team chat identity before you switch Team chat on.")
     if not valid_device_id(device_id):raise IdentityError("The team chat device id is damaged.")
     if sync_crypto.public_of(private_b64)!=public_key_b64(certificate):raise IdentityError("The team chat certificate does not match the device key.")
+    if not is_end_entity(certificate):
+        certificate=build_certificate(private_key_object(private_b64),device_id,upgraded=True)
+        _settings_set(settings,"cert_pem",certificate)
     return Identity(device_id,certificate,settings.get("created_at") or "",marker,secrets_get)
 def rotate(secrets_get,secrets_put,settings):
     device_id,certificate,created,marker=_create(secrets_put,settings)

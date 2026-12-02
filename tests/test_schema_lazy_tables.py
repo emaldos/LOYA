@@ -7,14 +7,15 @@ from Cores.Services.profiles import drafts
 from Cores.Services.projects import schema as project_schema
 from Cores.Services.scope import store as scope_store
 from Cores.Services.sync import store as sync_store
-WAVE_B_TABLES={"ScopeRules","ScopeWindows","ScopeSettings","ScopeOverrides","Tags","TagLinks","LootChecks","ProjectTaskTemplates","ProjectTime","ProjectElementValues","ProfileStoreBackups","RunSchedules","RunScheduleLog","SyncSpaces","SyncPeers","SyncRecords","SyncConflicts"}
+from Cores.Services.teamchat import store as teamchat_store
+WAVE_B_TABLES={"ScopeRules","ScopeWindows","ScopeSettings","ScopeOverrides","Tags","TagLinks","LootChecks","ProjectTaskTemplates","ProjectTime","ProjectElementValues","ProfileStoreBackups","RunSchedules","RunScheduleLog","SyncSpaces","SyncPeers","SyncRecords","SyncConflicts"}|set(teamchat_store.TABLE_NAMES)
 def _sql_statements(step):return [sql for sql in dict(common_db.LAZY_TABLE_STEPS)[step] if isinstance(sql,str)]
 class LazyTableStepTests(unittest.TestCase):
     def setUp(self):self.iso=IsolatedData();self.dir=self.iso.start()
     def tearDown(self):self.iso.stop()
     def test_steps_follow_the_project_step(self):
-        self.assertEqual(list(range(35,47)),[step for step,_statements in common_db.LAZY_TABLE_STEPS])
-        self.assertEqual(46,common_db.DB_SCHEMA_VERSION)
+        self.assertEqual(list(range(35,48)),[step for step,_statements in common_db.LAZY_TABLE_STEPS])
+        self.assertEqual(47,common_db.DB_SCHEMA_VERSION)
     def test_step_sql_matches_the_lazy_creates(self):
         statements=[dict(common_db.LAZY_TABLE_STEPS)[step][0] for step in (35,36,37)]
         self.assertEqual([alerts_service.MARKS_TABLE_SQL,security_service.AUDIT_CHAIN_TABLE,drafts.TABLE_SQL],statements)
@@ -25,6 +26,7 @@ class LazyTableStepTests(unittest.TestCase):
         self.assertEqual(project_schema.TASK_COLUMNS,common_db.PROJECT_TASK_COLUMNS)
         self.assertEqual(list(run_schedules.TABLES_SQL),_sql_statements(45))
         self.assertEqual(list(sync_store.TABLES),_sql_statements(46))
+        self.assertEqual(list(teamchat_store.TABLES),_sql_statements(47))
     def test_upgrade_from_34_adds_the_tables(self):
         path=os.path.join(self.dir,"old.db")
         con=sqlite3.connect(path)
@@ -33,8 +35,8 @@ class LazyTableStepTests(unittest.TestCase):
             common_db.ensure_schema(con)
             tables={row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"AlertMarks","AuditEventChain","ProfileDrafts"}|WAVE_B_TABLES<=tables)
-            self.assertEqual(46,con.execute("PRAGMA user_version").fetchone()[0])
-            self.assertTrue(set(range(35,47))<={row[0] for row in con.execute("SELECT version FROM SchemaMigrations")})
+            self.assertEqual(47,con.execute("PRAGMA user_version").fetchone()[0])
+            self.assertTrue(set(range(35,48))<={row[0] for row in con.execute("SELECT version FROM SchemaMigrations")})
             columns={row[1] for row in con.execute("PRAGMA table_info(ProjectTasks)")}
             self.assertTrue({"phase","template_uid","template_task"}<=columns)
         finally:con.close()
@@ -48,13 +50,13 @@ class LazyTableStepTests(unittest.TestCase):
             common_db.apply_migrations(con)
             tables={row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue(WAVE_B_TABLES<=tables)
-            self.assertEqual(46,con.execute("PRAGMA user_version").fetchone()[0])
+            self.assertEqual(47,con.execute("PRAGMA user_version").fetchone()[0])
         finally:con.close()
     def test_lazy_creates_still_work_on_existing_tables(self):
         con=sqlite3.connect(os.path.join(self.dir,"fresh.db"))
         try:
             common_db.ensure_schema(con)
-            for sql in (alerts_service.MARKS_TABLE_SQL,security_service.AUDIT_CHAIN_TABLE,drafts.TABLE_SQL)+tuple(scope_store.TABLE_SQL)+tuple(tags_service.SCHEMA_STATEMENTS)+tuple(loot_checks.TABLE_SQL)+tuple(project_schema.TABLES)+tuple(run_schedules.TABLES_SQL)+tuple(sync_store.TABLES):con.execute(sql)
+            for sql in (alerts_service.MARKS_TABLE_SQL,security_service.AUDIT_CHAIN_TABLE,drafts.TABLE_SQL)+tuple(scope_store.TABLE_SQL)+tuple(tags_service.SCHEMA_STATEMENTS)+tuple(loot_checks.TABLE_SQL)+tuple(project_schema.TABLES)+tuple(run_schedules.TABLES_SQL)+tuple(sync_store.TABLES)+tuple(teamchat_store.TABLES):con.execute(sql)
             project_schema.forget();project_schema.ensure(con)
         finally:con.close()
 if __name__=="__main__":unittest.main()

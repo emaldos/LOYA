@@ -10,7 +10,7 @@ try:
 except Exception:
     api=None
 EXPECTED_METHODS={"options","sessions","create","session_name","output","run","press","finish","settle","end","open_in_main"}
-EXPECTED_MODULES={"window","theme","notes","commands","search","profiles","security","miniTerminal","projects","tools"}
+EXPECTED_MODULES={"window","theme","notes","commands","search","profiles","security","miniTerminal","projects","tools","scope"}
 class FakeProcess:
     pid=0
     returncode=None
