@@ -5,8 +5,8 @@ const ITEM_ALIASES={ipv4:"ipv4",ipv6:"ipv6",ip:"ip",cidr:"cidr",hostname:"hostna
 const LIST_TYPES=Object.keys(ITEM_TYPES)
 const FIELD_TYPES=["text","textarea","number","date","url","email","select","multi_select"].concat(LIST_TYPES,["record_ref","record_ref_list"])
 const ORDINALS=["first","second","third","fourth"]
-const TOOL_SOURCES=["nmap","masscan","nuclei","ffuf"]
-const SOURCE_LABELS={manual:"Manual",migrated:"Migrated",import:"Import",list_import:"List import",osint:"OSINT",ai:"AI",chain:"Chain",api:"API",nmap:"nmap",masscan:"masscan",nuclei:"nuclei",ffuf:"ffuf"}
+const TOOL_SOURCES=["nmap","masscan","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe"]
+const SOURCE_LABELS={manual:"Manual",migrated:"Migrated",import:"Import",list_import:"List import",osint:"OSINT",ai:"AI",chain:"Chain",api:"API",nmap:"nmap",masscan:"masscan",nuclei:"nuclei",ffuf:"ffuf",httpx:"httpx",subfinder:"subfinder",amass:"amass",assetfinder:"assetfinder",dnsx:"dnsx",naabu:"naabu",theharvester:"theHarvester",crtsh:"crt.sh",holehe:"holehe"}
 const DNS_TYPES=["A","AAAA","CNAME","MX","NS","TXT","SRV","CAA","PTR","SOA"]
 const CHIP_LIMIT=12
 function ok(value,warning){return {ok:true,value,error:"",warning:warning||""}}
