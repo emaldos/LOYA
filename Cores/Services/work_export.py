@@ -99,6 +99,7 @@ CLASSIFICATION = {
     "doc:recent_searches.json": {"class": MACHINE},
     "doc:palette_recent.json": {"class": MACHINE},
     "doc:ai_command_review.json": {"class": MACHINE, "note": "commands whose element marks an AI changed: row ids and keyed hashes of this machine"},
+    "doc:tools.json": {"class": MACHINE, "note": "tool library: binary paths, working folders and hot keys of this machine; shared with Tools > Export"},
     "dir:external_agents": {"class": MACHINE, "note": "CLI connection tokens, agent configs, usage, sessions, cli_workspace"},
     "dir:job_output": {"class": MACHINE},
     "dir:_backups": {"class": MACHINE, "note": "backups"},

@@ -2332,7 +2332,7 @@ el.innerHTML=termSuggest.items.map((entry,i)=>{
 const summary=termCommandSummary(LoyaElements.plain(entry.command))
 const more=summary.extra?'<span class="term-cmd-more">+'+summary.extra+(summary.extra===1?" line":" lines")+"</span>":""
 const meta=[entry.title,entry.category].filter(Boolean).join(" - ")
-const other=entry.chainCaller?'<span class="term-suggest-type">chain</span>':family&&entry.family&&entry.family!=="any"&&entry.family!==family?'<span class="term-suggest-type">'+termEscapeHtml(entry.type)+"</span>":""
+const other=Array.isArray(entry.toolTags)?entry.toolTags.map((tag)=>'<span class="term-suggest-type">'+termEscapeHtml(tag)+"</span>").join(""):entry.chainCaller?'<span class="term-suggest-type">chain</span>':family&&entry.family&&entry.family!=="any"&&entry.family!==family?'<span class="term-suggest-type">'+termEscapeHtml(entry.type)+"</span>":""
 return '<div class="term-suggest-item'+(i===termSuggest.selected?" active":"")+'" data-i="'+i+'"><span class="term-suggest-cmd">'+termSuggestHighlightMatch(summary.first,query)+more+'</span><span class="term-suggest-meta">'+other+termEscapeHtml(meta)+"</span></div>"
 }).join("")+'<div class="term-suggest-foot">Tab accept - Up/Down choose - Esc dismiss</div>'
 el.classList.remove("hidden")
@@ -2344,11 +2344,12 @@ const input=document.getElementById("terminalInput")
 if(!input||!termState.activeId)return
 // "/" at position 0 also lists action chain callers (action-chains.js); "/" anywhere else is just a path.
 const slash=typeof acTerminalSlashActive==="function"&&acTerminalSlashActive(input.value,input.selectionEnd)
-const query=termSuggestQuery(input.value,input.selectionEnd,manual||slash)
+const at=!slash&&typeof toolsTerminalAtActive==="function"&&toolsTerminalAtActive(input.value,input.selectionEnd)
+const query=termSuggestQuery(input.value,input.selectionEnd,manual||slash||at)
 if(query===null){termSuggestHide();return}
 const run=()=>{
 if(input.value!==termSuggest.pendingValue)return
-const chainItems=slash?acTerminalSuggestItems(input.value):[]
+const chainItems=slash?acTerminalSuggestItems(input.value):at?toolsTerminalSuggestItems(input.value):[]
 // A bare "/" lists only chains; saved commands join in from the usual minimum length.
 const ranked=(termSuggest.enabled||manual)&&termSuggestQuery(input.value,input.selectionEnd,manual)!==null
 const items=chainItems.concat(ranked?termSuggestRank(termSuggest.entries,query,termSuggestFamily(),TERM_SUGGEST_LIMIT):[]).slice(0,TERM_SUGGEST_LIMIT)
@@ -2361,6 +2362,7 @@ termSuggestRender(query)
 }
 termSuggest.pendingValue=input.value
 if(slash)Promise.all([termSuggestRefreshIndex(manual),acRefreshCallers(false)]).then(run)
+else if(at)Promise.all([termSuggestRefreshIndex(manual),toolsTerminalReady()]).then(run)
 else if(manual||!termSuggest.entries.length)termSuggestRefreshIndex(manual).then(run)
 else run()
 }
@@ -2368,9 +2370,10 @@ function termSuggestOnInput(){
 clearTimeout(termSuggest.timer)
 const input=document.getElementById("terminalInput")
 const slash=typeof acTerminalSlashActive==="function"&&acTerminalSlashActive(input.value,input.selectionEnd)
-if(!slash&&!termSuggest.enabled&&!termSuggest.open)return
+const at=!slash&&typeof toolsTerminalAtActive==="function"&&toolsTerminalAtActive(input.value,input.selectionEnd)
+if(!slash&&!at&&!termSuggest.enabled&&!termSuggest.open)return
 const keepManual=termSuggest.open&&termSuggest.manual
-if(!slash&&termSuggestQuery(input.value,input.selectionEnd,keepManual)===null){termSuggestHide();return}
+if(!slash&&!at&&termSuggestQuery(input.value,input.selectionEnd,keepManual)===null){termSuggestHide();return}
 termSuggest.timer=setTimeout(()=>termSuggestShow(keepManual),TERM_SUGGEST_DEBOUNCE_MS)
 }
 function termSuggestLiveMap(){
@@ -2391,6 +2394,7 @@ showStatusIsland("Type a value for {"+spans[0][2]+"}"+(spans.length>1?" - Tab ju
 termUpdateLiveEcho()
 }
 function termSuggestAccept(entry){
+if(entry&&entry.toolAlias&&typeof toolsTerminalAccept==="function"){toolsTerminalAccept(entry);return}
 if(entry&&entry.chainCaller&&typeof loyaRunChainByCaller==="function"){termClearStagedInput();loyaRunChainByCaller(entry.chainCaller,{source:"terminal"});return}
 termSuggestHide()
 termSuggest.pendingValue=null
@@ -2476,9 +2480,9 @@ termSuggest.enabled=s.suggest_enabled!==false
 termSuggest.shortcuts=s.shortcuts||{}
 if(!termSuggest.enabled)termSuggestHide()
 }
-const TERM_JOB_SOURCE_ICON={terminal:"command-line",snippet:"copy",command:"list",playbook:"target",ai:"brain"}
+const TERM_JOB_SOURCE_ICON={terminal:"command-line",snippet:"copy",command:"list",playbook:"target",ai:"brain",tool:"wrench"}
 // What the user reads for a job source. "snippet" stays the stored value; it covers the Commands page.
-const TERM_JOB_SOURCE_LABEL={terminal:"Typed in the terminal",snippet:"Commands",command:"Commands",playbook:"Action chain",ai:"AI",batch:"Fan-out run"}
+const TERM_JOB_SOURCE_LABEL={terminal:"Typed in the terminal",snippet:"Commands",command:"Commands",playbook:"Action chain",ai:"AI",batch:"Fan-out run",tool:"Tools"}
 function termJobDuration(job){
 const start=Date.parse(job.started_at||"")
 const end=job.ended_at?Date.parse(job.ended_at):Date.now()
@@ -3197,6 +3201,8 @@ if(e.ctrlKey&&!e.altKey&&!e.metaKey&&/^[1-9]$/.test(e.key)){e.preventDefault();t
 if(e.key==="Enter"){
 if(e.shiftKey)return
 e.preventDefault()
+const toolHit=typeof toolsTerminalEnter==="function"?toolsTerminalEnter(input.value,termFindTab(termState.activeId)):null
+if(toolHit){termClearStagedInput();return}
 // Exactly "/caller" runs that action chain instead of reaching the shell; anything else (/usr/bin/id) is sent as typed.
 const chainHit=typeof acTerminalExactCaller==="function"?acTerminalExactCaller(input.value):null
 if(chainHit){termClearStagedInput();loyaRunChainByCaller(chainHit.caller,{source:"terminal"});return}

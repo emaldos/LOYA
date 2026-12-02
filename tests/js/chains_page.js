@@ -34,7 +34,7 @@ check("filter: does not reorder or mutate the input",C.chainsFilterItems(items,"
 eq("filter: null-safe",[C.chainsFilterItems(null,"x"),C.chainsFilterItems([{id:9}],"")].map((r)=>r.length),[0,1])
 const group=(id)=>{const m=new RegExp('<div class="bottom-nav-(?:group|center)" id="'+id+'">([\\s\\S]*?)</div>').exec(MAIN);return m?m[1]:""}
 const slots=(html)=>(html.match(/<button[^>]*>/g)||[]).map((b)=>{const p=/data-page="([^"]+)"/.exec(b);return p?p[1]:(/id="dockTerminalBtn"/.test(b)?"terminal":/id="aiToggleBtn"/.test(b)?"ai":"?")})
-eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","commands","targets"])
+eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","commands","targets","tools"])
 eq("dock: centre holds AI Assistant then Terminal",slots(group("bottomNavCenter")),["ai","terminal"])
 eq("dock: right group order",slots(group("bottomNavRight")),["chains","reporting","cve","settings"])
 check("dock: the centre sits between the groups",MAIN.indexOf('id="bottomNavLeft"')<MAIN.indexOf('id="bottomNavCenter"')&&MAIN.indexOf('id="bottomNavCenter"')<MAIN.indexOf('id="bottomNavRight"'))

@@ -42,6 +42,8 @@
 <link rel="stylesheet" href="../css/value-picker.css">
 <link rel="stylesheet" href="../css/pages/settings.css">
 <link rel="stylesheet" href="../css/pages/archive.css">
+<link rel="stylesheet" href="../css/pages/tools.css">
+<link rel="stylesheet" href="../css/pages/tools_editor.css">
 <link rel="stylesheet" href="../css/terminal.css">
 <link rel="stylesheet" href="../css/running-tasks.css">
 <link rel="stylesheet" href="../css/action-chains.css">
@@ -113,6 +115,7 @@
 <section class="page" data-page="chains"></section>
 <section class="page" data-page="cve"></section>
 <section class="page" data-page="targets"></section>
+<section class="page" data-page="tools"></section>
 <section class="page" data-page="settings"></section>
 <section class="page" data-page="archive"></section>
 </main>
@@ -185,6 +188,7 @@
 <button class="nav-btn" data-page="notes"><i class="icon icon-edit"></i><span>Notes</span></button>
 <button class="nav-btn" data-page="commands" title="Your saved commands, filled in for the live target - copy, run or edit"><i class="icon icon-commands"></i><span>Commands</span></button>
 <button class="nav-btn" data-page="targets"><i class="icon icon-target"></i><span>Targets</span></button>
+<button class="nav-btn" data-page="tools" title="Start your Kali tools: click, a hot key, or @alias in the terminal"><i class="icon icon-wrench"></i><span>Tools</span></button>
 </div>
 <div class="bottom-nav-center" id="bottomNavCenter">
 <button type="button" class="ai-toggle-btn hidden" id="aiToggleBtn" title="AI Assistant"><i class="icon icon-brain"></i></button>
@@ -262,6 +266,10 @@
 <script src="../js/components/terminal-emu.js"></script>
 <script src="../js/components/terminal-mini.js"></script>
 <script src="../js/components/action-chains.js"></script>
+<script src="../js/components/tools-model.js"></script>
+<script src="../js/components/tools-launch.js"></script>
+<script src="../js/components/tools-hotkeys.js"></script>
+<script src="../js/components/tools-terminal.js"></script>
 <script src="../js/components/ai.js"></script>
 <script src="../js/components/ai-chain-card.js"></script>
 <script src="../js/components/ai-dock.js"></script>
@@ -328,6 +336,9 @@
 <script src="../js/pages/profiles_ports_picker.js"></script>
 <script src="../js/pages/profiles_form.js"></script>
 <script src="../js/pages/snippets.js"></script>
+<script src="../js/pages/tools.js"></script>
+<script src="../js/pages/tools_editor.js"></script>
+<script src="../js/pages/tools_detect.js"></script>
 <script src="../js/pages/cve_core.js"></script>
 <script src="../js/pages/cve_notes.js"></script>
 <script src="../js/pages/cve.js"></script>

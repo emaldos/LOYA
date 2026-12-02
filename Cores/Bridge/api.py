@@ -2210,6 +2210,7 @@ from Cores.Bridge.ai_futures_api import AiFuturesAPI
 from Cores.Bridge.mini_terminal_api import MiniTerminalAPI
 from Cores.Bridge import profiles_api as _profiles_api
 from Cores.Bridge.profiles_api import ProfilesAPI
+from Cores.Bridge.tools_api import ToolsAPI
 from Cores.Services.profiles import element_config as _profile_element_config
 class Api:
     def __init__(self):
@@ -2246,6 +2247,7 @@ class Api:
         self.archive=ArchiveAPI()
         self.aiFutures=AiFuturesAPI()
         self.profiles=ProfilesAPI()
+        self.tools=ToolsAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
@@ -2267,6 +2269,7 @@ class Api:
         self.loot.bind(window)
         self.aiFutures.bind(window)
         self.profiles.bind(window)
+        self.tools.bind(window)
     def ping(self):
         return {"pong":True,"ts":time.time()}
 def _default_size(screen_w,screen_h):

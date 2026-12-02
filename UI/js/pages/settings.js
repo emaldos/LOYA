@@ -976,7 +976,7 @@ if(days===0)return "Today"
 return days+"d"
 }catch(e){return "-"}
 }
-const RB_TYPE_LABELS={note:"Note",command:"Command",target:"Profile",report:"Report",report_finding:"Report finding",report_evidence:"Report evidence",loot:"Loot",note_group:"Note group"}
+const RB_TYPE_LABELS={note:"Note",command:"Command",target:"Profile",report:"Report",report_finding:"Report finding",report_evidence:"Report evidence",loot:"Loot",note_group:"Note group",tool:"Tool"}
 function setFilteredRb(){
 const q=setState.rbSearch.trim().toLowerCase()
 if(!q)return setState.rb

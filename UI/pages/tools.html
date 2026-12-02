@@ -1,0 +1,22 @@
+<div class="tl-page" id="toolsPage">
+<div class="tl-head">
+<div class="tl-head-text">
+<h2 class="tl-title"><i class="icon icon-wrench"></i><span>Tools</span></h2>
+<div class="tl-sub"><span class="tl-counts" id="toolsCounts">Loading tools...</span><div class="tl-env" id="toolsEnv" aria-label="Environment"></div></div>
+</div>
+<div class="tl-actions">
+<button type="button" class="tl-btn" id="toolsDetectBtn" title="Check which tools are installed in Kali"><i class="icon icon-refresh"></i><span>Detect installed tools</span></button>
+<button type="button" class="tl-btn tl-btn-primary" id="toolsAddBtn"><i class="icon icon-add"></i><span>Add tool</span></button>
+<button type="button" class="tl-btn tl-btn-icon" id="toolsMoreBtn" title="More: import, export, hidden tools, settings" aria-label="More" aria-haspopup="menu"><i class="icon icon-dots-vertical"></i></button>
+</div>
+</div>
+<div class="tl-banners" id="toolsBanners"></div>
+<div class="tl-toolbar">
+<div class="tl-search"><i class="icon icon-search"></i><input type="text" id="toolsSearch" placeholder="Search tools, alias or binary..." autocomplete="off" spellcheck="false" aria-label="Search tools"><button type="button" class="tl-search-clear hidden" id="toolsSearchClear" aria-label="Clear search"><i class="icon icon-close"></i></button></div>
+<select class="tl-filter" id="toolsKindFilter" aria-label="Kind"><option value="">All kinds</option><option value="cli">CLI tools</option><option value="gui">GUI apps</option></select>
+<label class="tl-toggle"><input type="checkbox" id="toolsInstalledOnly"><span>Installed</span></label>
+<label class="tl-toggle"><input type="checkbox" id="toolsFavoritesOnly"><span>Favourites</span></label>
+</div>
+<div class="tl-cats" id="toolsCats" role="group" aria-label="Categories"></div>
+<div class="tl-list" id="toolsList" aria-live="polite"></div>
+</div>
