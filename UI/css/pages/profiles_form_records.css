@@ -61,7 +61,7 @@
 .pf-listcard-tools .pf-search{flex:1 1 220px}
 .pf-listcard-tools .pf-select,.pf-listcard-tools .ui-select-trigger{width:130px}
 .pf-listcard-sources{display:flex;flex-wrap:wrap;gap:6px}
-.pf-listcard .pf-table-wrap{max-height:min(52vh,460px)}
+.pf-listcard .pf-table-wrap{max-height:min(calc(52vh*var(--ui-vu)),460px)}
 .pf-listcard-value{max-width:380px;overflow:hidden;font-family:var(--font-mono);text-overflow:ellipsis;white-space:nowrap}
 .pf-col-check input,.pf-table input[type="checkbox"]{accent-color:var(--accent-a)}
 .pf-card.is-narrow .pf-bulk-source{margin-left:0}

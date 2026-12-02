@@ -400,3 +400,12 @@ class ProfilesAPI:
     def import_apply(self,plan_id,decisions=None):
         result=_transfer.apply(plan_id,decisions if isinstance(decisions,dict) else {},self._get_store())
         return {key:result[key] for key in ("added","merged","replaced","copied","skipped","elements_added","secrets_kept","warnings","profiles")}
+MINI_PROFILE_METHODS=("run_candidates","add_element_value","set_default","set_live","set_last_used")
+class MiniProfilesAPI:
+    def __init__(self):self._profiles=ProfilesAPI()
+    def bind(self,window):self._profiles.bind(window)
+    def run_candidates(self,texts,target_id=""):return self._profiles.run_candidates(texts,target_id)
+    def add_element_value(self,target_id,element,value,remember_choice=False):return self._profiles.add_element_value(target_id,element,value,remember_choice)
+    def set_default(self,target_id,element,candidate_ids):return self._profiles.set_default(target_id,element,candidate_ids)
+    def set_live(self,target_id):return self._profiles.set_live(target_id)
+    def set_last_used(self,target_id,element,candidate_ids):return self._profiles.set_last_used(target_id,element,candidate_ids)
