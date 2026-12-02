@@ -7,7 +7,7 @@ function projectsTimelineCanDelete(entry){return !!(entry&&entry.id&&(entry.kind
 function projectsTimelineRowHtml(entry,archivedProject){
 const group=projectsTimelineGroup(entry)
 const source=entry.source&&entry.source!=="user"&&entry.source!=="system"?'<span class="pj-chip">'+projectsEscape(entry.source==="ai"?"by AI":entry.source)+'</span>':""
-const remove=!archivedProject&&projectsTimelineCanDelete(entry)?'<button type="button" class="pj-icon-btn is-danger" data-pj-tl="delete" data-event-id="'+projectsEscape(entry.id)+'" title="Delete this entry">'+projectsIconHtml("trash")+'</button>':""
+const remove=!archivedProject&&projectsTimelineCanDelete(entry)?'<button type="button" class="pj-icon-btn is-danger" data-pj-tl="delete" data-event-id="'+projectsEscape(entry.id)+'" title="Delete this entry" aria-label="'+projectsEscape("Delete entry "+(entry.title||""))+'">'+projectsIconHtml("trash")+'</button>':""
 return '<div class="pj-tl-row pj-tl-'+projectsEscape(group)+(entry.kind==="milestone"?" is-milestone":"")+'"><span class="pj-tl-time">'+projectsEscape(projectsFormatTime(entry.ts))+'</span><span class="pj-tl-icon">'+projectsIconHtml(projectsTimelineIcon(entry))+'</span><div class="pj-tl-text"><span class="pj-tl-title">'+projectsEscape(entry.title)+source+'</span>'+(entry.detail?'<span class="pj-tl-detail">'+projectsEscape(entry.detail)+'</span>':"")+'</div>'+remove+'</div>'
 }
 function projectsTimelineBodyHtml(entries,filter,archivedProject,now){
@@ -16,7 +16,7 @@ if(!shown.length)return '<p class="pj-card-note">'+(entries&&entries.length?"Not
 return projectsTimelineDays(shown,now).map((day)=>'<div class="pj-tl-day"><h5 class="pj-tl-day-label">'+projectsEscape(day.label)+'</h5>'+day.entries.map((entry)=>projectsTimelineRowHtml(entry,archivedProject)).join("")+'</div>').join("")
 }
 function projectsTimelineToolbarHtml(filter,archivedProject){
-const filters='<div class="pj-segment" role="group" aria-label="Show">'+PROJECTS_TIMELINE_FILTERS.map(([id,label])=>'<button type="button" data-pj-tl-filter="'+id+'"'+(id===filter?' class="is-on"':"")+'>'+projectsEscape(label)+'</button>').join("")+'</div>'
+const filters='<div class="pj-segment" role="group" aria-label="Show">'+PROJECTS_TIMELINE_FILTERS.map(([id,label])=>'<button type="button" data-pj-tl-filter="'+id+'"'+(id===filter?' class="is-on" aria-pressed="true"':' aria-pressed="false"')+'>'+projectsEscape(label)+'</button>').join("")+'</div>'
 const adds=archivedProject?"":'<div class="pj-card-tools">'+projectsButtonHtml("add-milestone","Add milestone","star",{small:true})+projectsButtonHtml("add-entry","Add entry","edit",{small:true})+'</div>'
 return '<div class="pj-tl-toolbar">'+filters+adds+'</div>'
 }
@@ -38,11 +38,12 @@ function projectsTimelineDraw(host){
 const project=projectsState.current
 if(!host||!project)return
 const body=projectsTimelineState.error?'<p class="pj-card-note is-error">'+projectsEscape(projectsTimelineState.error)+'</p>':projectsTimelineState.loading&&!projectsTimelineState.entries.length?'<p class="pj-card-note">Loading the timeline...</p>':projectsTimelineBodyHtml(projectsTimelineState.entries,projectsTimelineState.filter,!!project.archived)
-host.innerHTML=projectsTimelineToolbarHtml(projectsTimelineState.filter,!!project.archived)+'<div class="pj-timeline">'+body+'</div>'+(projectsTimelineState.more?'<div class="pj-tl-more">'+projectsButtonHtml("more","Show older","history",{small:true})+'</div>':"")
+projectsKeepFocus(host,()=>{host.innerHTML=projectsTimelineToolbarHtml(projectsTimelineState.filter,!!project.archived)+'<div class="pj-timeline" aria-busy="'+(projectsTimelineState.loading?"true":"false")+'">'+body+'</div>'+(projectsTimelineState.more?'<div class="pj-tl-more">'+projectsButtonHtml("more","Show older","history",{small:true})+'</div>':"")})
 }
 function projectsTimelineOpenAdd(kind){
 const project=projectsState.current
 if(!project||typeof LoyaProfileCard==="undefined")return null
+if(project.archived){projectsSay("Restore the project to edit it","error");return null}
 const milestone=kind==="milestone"
 const body='<div class="pj-form"><label class="pj-field"><span>Title</span><input type="text" class="pf-input" id="projectsEventTitle" maxlength="'+PROJECTS_LIMITS.eventTitle+'" autocomplete="off" placeholder="'+(milestone?"Kick-off call done":"Client asked to pause scans until 14:00")+'"></label><label class="pj-field"><span>Details</span><textarea class="pf-textarea" id="projectsEventDetail" rows="4" maxlength="'+PROJECTS_LIMITS.eventDetail+'"></textarea></label></div>'
 const card=LoyaProfileCard.open({title:milestone?"Add milestone":"Add entry",subtitle:project.name,icon:milestone?"star":"edit",size:"sm",className:"pj-event-card",body,initialFocus:"#projectsEventTitle",actions:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"add",label:"Add",kind:"primary"}],onAction:(id)=>{if(id==="add")submit()}})

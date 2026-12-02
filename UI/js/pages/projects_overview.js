@@ -6,8 +6,8 @@ function projectsCardEmptyHtml(text,buttons){return '<div class="pj-card-empty">
 function projectsStateChipHtml(state){const label=projectsLinkStateLabel(state);return label?'<span class="pj-chip '+(state==="archived"?"pj-state-archived":"pj-state-missing")+'">'+projectsEscape(label)+'</span>':""}
 function projectsOverviewTargetsHtml(overview,project){
 const targets=overview.targets||[]
-const tools=projectsButtonHtml("link-target","Add","add",{small:true,title:"Link target profiles"})
-if(!targets.length)return projectsCardHtml("targets","Targets","target",0,tools,projectsCardEmptyHtml("Link the client's target profiles so terminal tabs can fill commands from them.",[projectsButtonHtml("link-target","Link targets","link",{small:true}),projectsButtonHtml("create-target","New target","add",{small:true})]))
+const tools=project.archived?"":projectsButtonHtml("link-target","Add","add",{small:true,title:"Link profiles"})
+if(!targets.length)return projectsCardHtml("targets","Targets","target",0,tools,projectsCardEmptyHtml(project.archived?"No targets linked.":"Link the client's profiles so terminal tabs can fill commands from them.",project.archived?[]:[projectsButtonHtml("link-target","Link targets","link",{small:true}),projectsButtonHtml("create-target","New target","add",{small:true})]))
 const rows=targets.map((target)=>{
 const isDefault=target.default||String(target.target_id)===String(project.default_target_id)
 const status=String(target.engagement_status||"not_started")
@@ -22,12 +22,12 @@ return reports.find((report)=>report.uid&&report.uid===project.default_report_ui
 function projectsOverviewReportHtml(overview,project){
 const reports=overview.reports||[]
 const report=projectsDefaultReport(overview,project)
-if(!report)return projectsCardHtml("report","Report","report",null,"",projectsCardEmptyHtml("No report yet.",[projectsButtonHtml("new-report","New report","add",{small:true,primary:true}),projectsButtonHtml("link-report","Link report","link",{small:true})]))
+if(!report)return projectsCardHtml("report","Report","report",null,"",projectsCardEmptyHtml("No report yet.",project.archived?[]:[projectsButtonHtml("new-report","New report","add",{small:true,primary:true}),projectsButtonHtml("link-report","Link report","link",{small:true})]))
 const total=projectsSeverityTotals([report]).total
 const deadline=projectsDeadlineLabel(report.deadline)
 const line=[PROJECTS_REPORT_STATUS_LABELS[report.status]||report.status||"Draft",deadline,projectsPlural(total,"finding")].filter(Boolean).join(", ")
 const more=reports.length>1?'<button type="button" class="pj-link-btn" data-pj-act="tab-items">'+projectsEscape("+"+(reports.length-1)+" more")+'</button>':""
-const tools=projectsButtonHtml("open-report","Open","file",{small:true})+projectsButtonHtml("new-report","New report","add",{small:true})
+const tools=projectsButtonHtml("open-report","Open","file",{small:true})+(project.archived?"":projectsButtonHtml("new-report","New report","add",{small:true}))
 return projectsCardHtml("report","Report","report",null,tools,'<button type="button" class="pj-ov-title" data-pj-act="open-report">'+projectsEscape(report.title||"Untitled report")+'</button><div class="pj-ov-sub">'+projectsEscape(line)+'</div>'+more)
 }
 function projectsOverviewFindingsHtml(overview){
@@ -52,11 +52,12 @@ const rows=tasks.map((task)=>'<label class="pj-task"><input type="checkbox" data
 const form=project.archived?"":'<form class="pj-task-add" data-pj-form="task"><input type="text" class="pf-input" maxlength="300" placeholder="Add a task..." aria-label="New task"><button type="submit" class="pj-btn pj-btn-small">'+projectsIconHtml("add")+'<span>Add</span></button></form>'
 return projectsCardHtml("tasks","Open tasks","checklist",tasks.length,"",(rows?'<div class="pj-task-list">'+rows+'</div>':'<p class="pj-card-note">No open tasks.</p>')+form)
 }
-function projectsOverviewNotesHtml(overview){
+function projectsOverviewNotesHtml(overview,project){
+const archived=!!(project&&project.archived)
 const notes=(overview.notes||[]).slice(0,6)
-if(!notes.length)return projectsCardHtml("notes","Notes","edit",null,projectsButtonHtml("link-note","Link","link",{small:true}),projectsCardEmptyHtml("Notes linked to the project or to its targets show here.",[]))
+if(!notes.length)return projectsCardHtml("notes","Notes","edit",null,archived?"":projectsButtonHtml("link-note","Link","link",{small:true}),projectsCardEmptyHtml("Notes linked to the project or to its targets show here.",[]))
 const rows=notes.map((note)=>'<button type="button" class="pj-ov-row" data-pj-act="open-item" data-kind="note" data-ref="'+projectsEscape(note.id)+'"><span class="pj-ov-label">'+projectsEscape(note.name||"Untitled note")+'</span>'+(note.via==="target"?'<span class="pj-chip">via target</span>':"")+'</button>').join("")
-return projectsCardHtml("notes","Notes","edit",(overview.notes||[]).length,projectsButtonHtml("link-note","Link","link",{small:true}),'<div class="pj-ov-list">'+rows+'</div>')
+return projectsCardHtml("notes","Notes","edit",(overview.notes||[]).length,archived?"":projectsButtonHtml("link-note","Link","link",{small:true}),'<div class="pj-ov-list">'+rows+'</div>')
 }
 function projectsBindingsFor(project){
 const api=typeof window!=="undefined"?window.LoyaProjectTerminal:null
@@ -85,7 +86,7 @@ const body=(project.scope_note?'<p class="pj-scope-text">'+projectsEscape(projec
 return projectsCardHtml("scope","Scope","scope",null,project.archived?"":projectsButtonHtml("tab-details","Edit","edit",{small:true}),body)
 }
 function projectsOverviewHtml(overview,project){
-return '<div class="pj-card-grid">'+[projectsOverviewTargetsHtml(overview,project),projectsOverviewReportHtml(overview,project),projectsOverviewFindingsHtml(overview),projectsOverviewRunsHtml(overview,project),projectsOverviewTasksHtml(overview,project),projectsOverviewNotesHtml(overview),projectsCardHtml("tabs","Open tabs","command-line",null,"",'<div id="projectsOverviewTabs">'+projectsOverviewTabsBodyHtml(project)+'</div>'),projectsOverviewLootHtml(overview),projectsOverviewScopeHtml(project)].join("")+'</div>'
+return '<div class="pj-card-grid">'+[projectsOverviewTargetsHtml(overview,project),projectsOverviewReportHtml(overview,project),projectsOverviewFindingsHtml(overview),projectsOverviewRunsHtml(overview,project),projectsOverviewTasksHtml(overview,project),projectsOverviewNotesHtml(overview,project),projectsCardHtml("tabs","Open tabs","command-line",null,"",'<div id="projectsOverviewTabs">'+projectsOverviewTabsBodyHtml(project)+'</div>'),projectsOverviewLootHtml(overview),projectsOverviewScopeHtml(project)].join("")+'</div>'
 }
 function projectsOverviewRenderTabs(){
 const host=document.getElementById("projectsOverviewTabs")
@@ -108,9 +109,11 @@ function projectsFocusTab(sessionId){
 if(!sessionId)return
 Promise.resolve(typeof termOpenForRun==="function"?termOpenForRun():null).then(()=>{if(typeof termActivateTab==="function")termActivateTab(sessionId)})
 }
+const PROJECTS_OVERVIEW_WRITE_ACTIONS=["link-target","create-target","link-report","link-note","new-report","open-terminal","tab-details"]
 function projectsOverviewAction(action,element){
 const project=projectsState.current,overview=projectsState.overview||{}
 if(!project)return
+if(project.archived&&PROJECTS_OVERVIEW_WRITE_ACTIONS.indexOf(action)>=0){projectsSay("Restore the project to edit it","error");return}
 if(action==="link-target")return projectsItemsOpenPicker("target")
 if(action==="create-target")return projectsItemsCreate("target")
 if(action==="link-report")return projectsItemsOpenPicker("report")
@@ -126,6 +129,14 @@ if(action==="open-evidence")return window.ReportEvidence&&typeof ReportEvidence.
 if(action==="tab-items")return projectsSwitchTab("items")
 if(action==="tab-details")return projectsSwitchTab("details")
 }
+function projectsOverviewFocusTasks(doneTaskId){
+if(projectsState.tab!=="overview")return
+const card=document.querySelector('#projectsTabPanel [data-card="tasks"]')
+if(!card)return
+const boxes=Array.from(card.querySelectorAll("[data-task-id]:not(:disabled)")).filter((box)=>box.dataset.taskId!==String(doneTaskId))
+const target=(doneTaskId&&boxes[0])||card.querySelector('[data-pj-form="task"] input')||boxes[0]
+if(target)target.focus()
+}
 function projectsOverviewRender(panel,state){
 const project=state.current
 if(!project){panel.innerHTML="";return}
@@ -140,7 +151,7 @@ host.addEventListener("change",(event)=>{
 const box=event.target.closest("[data-task-id]")
 if(!box||!box.checked)return
 box.disabled=true
-projectsCall("task_update",[Number(box.dataset.taskId),{done:true}]).then(()=>projectsOverviewReload()).catch((error)=>{box.checked=false;box.disabled=false;projectsSay(projectsErrorText(error,"Could not update the task"),"error")})
+projectsCall("task_update",[Number(box.dataset.taskId),{done:true}]).then(()=>projectsOverviewReload()).then(()=>projectsOverviewFocusTasks(box.dataset.taskId)).catch((error)=>{box.checked=false;box.disabled=false;projectsSay(projectsErrorText(error,"Could not update the task"),"error")})
 })
 host.addEventListener("submit",(event)=>{
 const form=event.target.closest('[data-pj-form="task"]')
@@ -151,7 +162,7 @@ const title=String(input.value||"").trim()
 if(!title){input.focus();return}
 if(title.length>PROJECTS_LIMITS.taskTitle){projectsSay("Keep the task under "+PROJECTS_LIMITS.taskTitle+" characters","error");return}
 input.disabled=true
-projectsCall("task_add",[project.id,title,""]).then(()=>projectsOverviewReload()).catch((error)=>{input.disabled=false;projectsSay(projectsErrorText(error,"Could not add the task"),"error")})
+projectsCall("task_add",[project.id,title,""]).then(()=>projectsOverviewReload()).then(()=>projectsOverviewFocusTasks("")).catch((error)=>{input.disabled=false;projectsSay(projectsErrorText(error,"Could not add the task"),"error")})
 })
 }
 if(typeof module!=="undefined"&&module.exports)module.exports={projectsCardHtml,projectsOverviewHtml,projectsOverviewTargetsHtml,projectsOverviewReportHtml,projectsOverviewFindingsHtml,projectsOverviewRunsHtml,projectsOverviewTasksHtml,projectsOverviewNotesHtml,projectsOverviewTabsBodyHtml,projectsDefaultReport,projectsBindingsFor}

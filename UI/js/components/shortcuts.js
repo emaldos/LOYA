@@ -20,6 +20,14 @@ const APP_SHORTCUTS=[
 {keys:"Middle-click",desc:"Run it in a new session"},
 {keys:"Up / Down",desc:"Move between commands"}
 ]},
+{scope:"Value picker",items:[
+{keys:"1 - 9",desc:"Pick the option with that number"},
+{keys:"Up / Down",desc:"Move between the options"},
+{keys:"/",desc:"Search the options"},
+{keys:"N",desc:"Type a new value"},
+{keys:"Enter",desc:"Use the picked values; in the new value box of a list, add the value"},
+{keys:"Ctrl+Enter",desc:"Use the picked values from anywhere in the picker"}
+]},
 {scope:"Note Editor",items:[
 {keys:"Ctrl+S",desc:"Save note"},
 {keys:"Ctrl+Z",desc:"Undo"},
@@ -46,6 +54,16 @@ const APP_SHORTCUTS=[
 {keys:"Shift+F10  or  Menu",desc:"Open the editor menu at the caret"},
 {keys:"Ctrl+Enter",desc:"Command form: save (Shift+F10 on an element: ignore it, make it an element)"}
 ]},
+{scope:"Profile editor",items:[
+{keys:"Ctrl+S",desc:"Save the profile"},
+{keys:"Ctrl+F  or  /",desc:"Find a field"},
+{keys:"Alt+Up / Alt+Down",desc:"Previous or next section"},
+{keys:"Alt+1 - Alt+8",desc:"Jump to a group of sections"},
+{keys:"F2",desc:"Rename the profile"},
+{keys:"Escape",desc:"Close the field finder, then leave the editor"},
+{keys:"Ctrl+Shift+N",desc:"In a list of records: add a record"},
+{keys:"Ctrl+Enter",desc:"In an open record: close it and go back to its row; in Bulk add: add the pasted values"}
+]},
 {scope:"Reporting",items:[
 {keys:"Ctrl+S",desc:"Save the report now"},
 {keys:"Ctrl+Shift+P",desc:"Preview the report"},
@@ -62,6 +80,11 @@ const APP_SHORTCUTS=[
 {keys:"Enter  (caller box)",desc:"Save the chain's caller"},
 {keys:"Escape  (caller box)",desc:"Put the caller back as it was"},
 {keys:"Escape  (search box)",desc:"Clear the chain search"}
+]},
+{scope:"Projects",items:[
+{keys:"Left / Right  (views)",desc:"Move between Overview, Items, Timeline and Details"},
+{keys:"Home / End  (views)",desc:"First or last view"},
+{keys:"Enter  (project form)",desc:"Save the project"}
 ]},
 {scope:"Terminal",items:[
 {keys:"Enter",desc:"Run command"},

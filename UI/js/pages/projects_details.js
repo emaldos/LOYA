@@ -8,14 +8,14 @@ function projectsSwatchesHtml(prefix,value){return '<div class="pj-swatches" rol
 function projectsContactRowHtml(prefix,contact,position){
 const item=contact||{}
 const cell=(field,max,placeholder)=>'<td><input type="text" class="pf-input" data-contact-field="'+field+'" maxlength="'+max+'" value="'+projectsEscape(item[field])+'" placeholder="'+projectsEscape(placeholder)+'" aria-label="'+projectsEscape(placeholder)+'"></td>'
-return '<tr data-contact-row="'+position+'">'+cell("name",PROJECTS_LIMITS.contactName,"Name")+cell("role",PROJECTS_LIMITS.contactRole,"Role")+cell("email",PROJECTS_LIMITS.contactEmail,"Email")+cell("phone",PROJECTS_LIMITS.contactPhone,"Phone")+cell("note",PROJECTS_LIMITS.contactNote,"Note")+'<td class="pj-col-primary"><input type="radio" name="'+prefix+'Primary" data-contact-field="primary"'+(item.primary?" checked":"")+' aria-label="Primary contact"></td><td class="pj-col-remove"><button type="button" class="pj-icon-btn is-danger" data-pj-contact="remove" title="Remove contact">'+projectsIconHtml("close")+'</button></td></tr>'
+return '<tr data-contact-row="'+position+'">'+cell("name",PROJECTS_LIMITS.contactName,"Name")+cell("role",PROJECTS_LIMITS.contactRole,"Role")+cell("email",PROJECTS_LIMITS.contactEmail,"Email")+cell("phone",PROJECTS_LIMITS.contactPhone,"Phone")+cell("note",PROJECTS_LIMITS.contactNote,"Note")+'<td class="pj-col-primary"><input type="radio" name="'+prefix+'Primary" data-contact-field="primary"'+(item.primary?" checked":"")+' aria-label="Primary contact"></td><td class="pj-col-remove"><button type="button" class="pj-icon-btn is-danger" data-pj-contact="remove" title="Remove contact" aria-label="Remove contact">'+projectsIconHtml("close")+'</button></td></tr>'
 }
 function projectsContactsHtml(prefix,contacts){
 const rows=(contacts||[]).map((contact,position)=>projectsContactRowHtml(prefix,contact,position)).join("")
 return '<div class="pj-contacts"><div class="pf-table-wrap"><table class="pf-table"><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Note</th><th class="pj-col-primary">Primary</th><th class="pj-col-remove"><span class="pf-visually-hidden">Remove</span></th></tr></thead><tbody data-pj-contacts>'+rows+'</tbody></table></div><button type="button" class="pj-btn pj-btn-small" data-pj-contact="add">'+projectsIconHtml("add")+'<span>Add contact</span></button></div>'
 }
 function projectsTargetChecklistHtml(prefix,targets,picked){
-if(!targets.length)return '<p class="pj-card-note">No target profiles in this workspace yet. Link them later from the project.</p>'
+if(!targets.length)return '<p class="pj-card-note">No profiles in this workspace yet. Link them later from the project.</p>'
 return '<div class="pj-check-list" id="'+prefix+'Targets">'+targets.map((target)=>'<label class="pj-pick-row"><input type="checkbox" data-target-id="'+projectsEscape(target.id)+'"'+(picked.has(String(target.id))?" checked":"")+'><span class="pj-pick-label">'+projectsEscape(target.name)+'</span><span class="pj-pick-detail">'+projectsEscape(String(target.kind||"").replace(/_/g," "))+'</span></label>').join("")+'</div>'
 }
 function projectsFormHtml(prefix,values,options){
@@ -73,7 +73,7 @@ if(body.children.length>=PROJECTS_LIMITS.contacts){projectsSay("Up to "+PROJECTS
 body.insertAdjacentHTML("beforeend",projectsContactRowHtml(prefix,{primary:!body.children.length},body.children.length))
 const first=body.lastElementChild.querySelector("input")
 if(first)first.focus()
-}else{const row=button.closest("[data-contact-row]");if(row)row.remove()}
+}else{const row=button.closest("[data-contact-row]");if(row){const next=row.nextElementSibling||row.previousElementSibling;row.remove();const focus=next?next.querySelector('[data-pj-contact="remove"]'):root.querySelector('[data-pj-contact="add"]');if(focus)focus.focus()}}
 if(onChange)onChange()
 })
 }
@@ -150,7 +150,7 @@ projectsSay(creating?"Created "+saved.name:"Saved "+saved.name)
 projectsNotify(creating?"create":"update",saved)
 projectsState.currentId=saved.id
 if(creating)projectsState.tab="overview"
-return projectsRefresh()
+return projectsRefresh().then(()=>{if(typeof projectsFocusIfLost==="function")projectsFocusIfLost()})
 }).catch((error)=>{
 card.setBusy(false)
 if(!creating&&/^conflict:/.test(String(error&&error.message||""))){card.close("action");projectsSay("Changed elsewhere, reloaded","error");projectsSelect(project.id,projectsState.tab);return}

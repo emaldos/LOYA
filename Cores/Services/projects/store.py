@@ -12,6 +12,7 @@ EVENT_COLUMNS=("id","project_id","ts","kind","title","detail","ref_kind","ref","
 LINK_COLUMNS=("project_id","kind","ref","label","position","linked_at","linked_by")
 NOT_FOUND="Project not found."
 CONFLICT="conflict: This project was changed elsewhere and was reloaded."
+ARCHIVED="This project is archived. Restore it to change its links."
 NAME_TAKEN="A project with that name already exists in this workspace."
 def now():return datetime.now(timezone.utc).isoformat()
 def _text(value):return _model.text(value)
@@ -327,10 +328,13 @@ def on_workspace_deleted(workspace_id):
         rows=[dict(zip(PROJECT_COLUMNS,row)) for row in cur.execute("SELECT "+",".join(PROJECT_COLUMNS)+" FROM Projects WHERE workspace_id=?",(workspace_id,)).fetchall()]
         for row in rows:_recycle(cur,row)
     return len(rows)
+def _writable(project):
+    if _text(project.get("archived_at")):raise ValueError(ARCHIVED)
+    return project
 def link(project_id,items,linked_by="user"):
     with _LOCK,connection() as con:
         cur=con.cursor()
-        project=_row(cur,project_id)
+        project=_writable(_row(cur,project_id))
         _add_links(cur,project,items,linked_by)
         out=_links(cur,_row(cur,project["id"]))
     return out
@@ -340,7 +344,7 @@ def unlink(project_id,kind,ref,source="user"):
     ref=_text(ref)
     with _LOCK,connection() as con:
         cur=con.cursor()
-        project=_row(cur,project_id)
+        project=_writable(_row(cur,project_id))
         label=next((row["label"] for row in _link_rows(cur,project["id"],kind) if row["ref"]==ref),ref)
         if _remove_link(cur,project,kind,ref):_event(cur,project["id"],"unlink",f"Removed {kind} {label}"[:_model.EVENT_TITLE_MAX],"",kind,ref,"ai" if source=="ai" else "user")
         out=_links(cur,_row(cur,project["id"]))

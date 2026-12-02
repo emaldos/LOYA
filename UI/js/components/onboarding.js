@@ -2,8 +2,11 @@ const ONBOARDING_STEPS=[
 {page:"dashboard",selector:"#dashGrid",title:"Welcome to your Dashboard",body:"Customizable widgets show your notes, commands, profiles, and recent activity at a glance. Click \"Edit Layout\" to rearrange or add more, or \"Layouts\" to save different setups."},
 {page:"notes",selector:"#notesNewBtn",title:"Notes",body:"Add New Note to start writing. Notes support rich text, embedded command blocks, tags, attachments, and links between notes."},
 {page:"reporting",selector:"#bottomNav [data-page=reporting]",title:"Reporting",body:"Write penetration-test reports from templates: findings with CVSS and CVEs, evidence saved from terminal sessions, a timeline with deadline reminders, and export to PDF, Word, HTML and more."},
-{page:null,selector:"#dockTerminalBtn",title:"Terminal",body:"The built-in terminal: shell tabs with saved profiles and command history, right inside the app. It is always here, next to the AI Assistant."},
-{page:null,selector:"#aiToggleBtn",title:"AI Assistant",body:"Enable an AI provider in Settings → Extensions to get an assistant with direct access to your notes, commands, and profiles."}
+{page:"targets",selector:".tgt-tabs",title:"Targets",body:"Profiles hold what you know about each host, organization or application. Elements are the values your commands fill in, and Data keeps the loot. Set a profile live and commands fill in from it; when it holds more than one value, a picker asks which one. Workspaces keep each engagement apart."},
+{page:"tools",selector:"#toolsAddBtn",title:"Tools",body:"Start your Kali tools with a click, a hot key, or @alias in the terminal. Detect installed tools finds what Kali already has, and Add tool saves your own."},
+{page:"projects",selector:"#projectsNewBtn",title:"Projects",body:"A project gathers one client's profiles, reports, notes and terminal work. Bind a terminal tab to a project and its runs land on the project's timeline. Nothing moves: every item stays in its own tab."},
+{page:null,selector:"#dockTerminalBtn",title:"Terminal",body:"The built-in terminal: shell tabs with saved terminal profiles and command history, right inside the app. It is always here, next to the AI Assistant."},
+{page:null,selector:"#aiToggleBtn",title:"AI Assistant",body:"Turn on an AI provider in Settings > AI to get an assistant that can read and change your notes, commands, profiles and projects, with your approval."}
 ]
 let onboardingIndex=0
 function onboardingElVisible(el){
@@ -49,8 +52,13 @@ overlay.id="onboardingOverlay"
 overlay.className="onboarding-overlay"
 const tooltip=document.createElement("div")
 tooltip.className="onboarding-tooltip glass-panel"+(visible?"":" onboarding-tooltip-centered")
+tooltip.setAttribute("role","dialog")
+tooltip.setAttribute("aria-labelledby","onboardingTitle")
+tooltip.setAttribute("aria-describedby","onboardingBody")
 const isLast=onboardingIndex===ONBOARDING_STEPS.length-1
-tooltip.innerHTML=`<div class="onboarding-step-count">Step ${onboardingIndex+1} of ${ONBOARDING_STEPS.length}</div><div class="onboarding-title">${step.title}</div><div class="onboarding-body">${step.body}</div><div class="onboarding-actions"><button type="button" id="onboardingSkip">Skip Tour</button><button type="button" class="onboarding-next" id="onboardingNext">${isLast?"Finish":"Next"}</button></div>`
+tooltip.innerHTML=`<div class="onboarding-step-count">Step ${onboardingIndex+1} of ${ONBOARDING_STEPS.length}</div><div class="onboarding-title" id="onboardingTitle"></div><div class="onboarding-body" id="onboardingBody"></div><div class="onboarding-actions"><button type="button" id="onboardingSkip">Skip Tour</button><button type="button" class="onboarding-next" id="onboardingNext">${isLast?"Finish":"Next"}</button></div>`
+tooltip.querySelector("#onboardingTitle").textContent=step.title
+tooltip.querySelector("#onboardingBody").textContent=step.body
 overlay.appendChild(tooltip)
 if(visible){
 const rect=target.getBoundingClientRect()
@@ -77,6 +85,7 @@ onboardingIndex++
 onboardingRenderStep()
 })
 document.addEventListener("keydown",_onboardingKeydown,true)
+document.getElementById("onboardingNext").focus()
 }
 if(step.page)goToPage(step.page).then(()=>setTimeout(proceed,150))
 else proceed()
