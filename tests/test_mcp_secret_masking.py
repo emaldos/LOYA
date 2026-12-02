@@ -148,6 +148,12 @@ class OtherWorkspaceAndEscapingTest(Base):
         rows=json.dumps(security_service.list_audit_events(20))
         self.assertIn("echo check",rows)
         for secret in ("WifiPass-test","LootSecret-test-1"):self.assertNotIn(secret,rows)
+    def test_stored_job_commands_never_keep_a_known_secret(self):
+        self.seed()
+        local.forget_workspace_secrets()
+        stored=terminal.stored_job_command("echo login alice pass Spring2024! wifi WifiPass-test")
+        self.assertIn("echo login alice pass",stored)
+        for secret in ("Spring2024!","WifiPass-test"):self.assertNotIn(secret,stored)
     def test_recycled_profiles_hide_their_secrets_and_tool_entries_are_left_out(self):
         self.seed()
         entries=[{"id":1,"entity_type":"target","payload":{"target":{"id":"t-test","name":"gone","values":{"Password":"Recycled-test-5150","IPv4":"10.0.0.9"}}}},

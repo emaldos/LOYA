@@ -60,7 +60,7 @@ def _redact_detail(detail):
     if not text:return ""
     try:
         from Cores.Services import terminal_service as _term
-        text=_term.redact_secrets(text)[0]
+        text=_term.scrub_known_secrets(_term.redact_secrets(text)[0])
     except Exception:pass
     return text
 # Security lifecycle events always go to the plaintext security_audit.jsonl: several happen before any key exists (wrong PIN,

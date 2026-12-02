@@ -47,11 +47,16 @@ def _audit(event,detail,success=True):
 def _redact(value,depth=0):
     """Secrets out of anything that goes into the stored run log (strings anywhere inside lists/dicts)."""
     if isinstance(value,str):
-        try:return _terminal().redact_secrets(value)[0]
+        try:return _terminal().scrub_known_secrets(_terminal().redact_secrets(value)[0])
         except Exception:return value
     if depth>6:return None
     if isinstance(value,dict):return {str(k):_redact(v,depth+1) for k,v in value.items()}
     if isinstance(value,(list,tuple)):return [_redact(v,depth+1) for v in value]
+    return value
+def _scrub_known(value,secrets):
+    if isinstance(value,str):return _terminal().scrub_known_secrets(value,secrets)
+    if isinstance(value,dict):return {key:_scrub_known(item,secrets) for key,item in value.items()}
+    if isinstance(value,list):return [_scrub_known(item,secrets) for item in value]
     return value
 def _last_lines(text,lines=20,chars=2000):
     """The end of an output stream for the log: at most `lines` lines and `chars` characters."""
@@ -1061,6 +1066,10 @@ _unsaved_logs=[]   # [(run_id,[entries])] batches that could not be written (app
 def _persist(run):
     """Final snapshot -> ChainRuns. A locked or busy DB keeps it in memory; flush_pending() retries later."""
     snapshot=run.status()
+    try:
+        secrets=_terminal().known_secret_values()
+        if secrets:snapshot=_scrub_known(snapshot,secrets)
+    except Exception:pass
     with _runs_lock:_unsaved.append(snapshot)
     flush_pending()
 def flush_pending():
