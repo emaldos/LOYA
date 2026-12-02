@@ -41,11 +41,11 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 8. On close: when something is still running (`terminal_service.running_tasks()`: terminal commands, batch jobs, chains, chain diagram runs, external agent runs), `WindowAPI._on_closing` cancels the close and the page opens the Running tasks card (`UI/js/components/running-tasks.js`). Each task gets Stop, plus Keep running when it runs in the detached job runner. Close LOYA sends `{keep,stop}` to `window.close_with_tasks`, which applies them and closes for real. A quit from the Mini window opens the main window with the same card (`MiniWindowAPI._offer_task_card`). A locked app and a restart for an update close without the card; runner jobs then keep running. If the page never answers, the next close goes through. Then window geometry is saved, terminal sessions are closed, the MCP server stops, the encrypted database is checkpointed and the session key is wiped.
 ## Windows
 - `create_main_window()` and `create_mini_window()` in `Cores/Bridge/api.py` are the only two `webview.create_window` calls. Both windows are frameless; the titlebar, dragging and resizing are done in JS through `WindowAPI`.
-- The Mini Window is created on demand by `window.shrink()` and gets a smaller API (`MiniApi`: `window`, `theme`, `notes`, `commands`, `search`, `security`, `miniTerminal` and its own settings). Its tabs are Commands, Targets, Quick Space and Terminal.
+- The Mini Window is created on demand by `window.shrink()` and gets a smaller API (`MiniApi`: `window`, `theme`, `notes`, `commands`, `search`, `profiles`, `security`, `miniTerminal` and its own settings). Its tabs are Commands, Targets, Quick Space and Terminal. `profiles` lets its runs open the value picker card.
 - Navigation is locked to the app's own files twice: `UI/js/components/nav-guard.js` blocks link clicks, form submits and drops in the page, and `_install_nav_guard` cancels any navigation outside `UI/` at the engine level.
 - Platform specific code is gated with `_IS_LINUX` and friends: rounded corners (DWM on Windows, a transparent window only when a Linux compositor runs), GTK main thread dispatch, the Linux work area, and file dialog behaviour.
 ## The bridge
-- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file.
+- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles` is `Cores/Bridge/profiles_api.py`).
 - Namespaces are camelCase, methods snake_case. JS calls `bridgeCall("terminal.get_settings")` or `bridgeCall("notes.save",[payload])`.
 - Bridge methods are thin. They validate input and call a service function.
 - Errors are raised as `ValueError("text for the user")`. The JS promise rejects and the caller shows `err.message` in a toast.
@@ -56,11 +56,11 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 ## The UI
 - `UI/windows/main.html` is the whole shell: titlebar, AI panel, `#workArea` with one empty `<section class="page" data-page="...">` per page, the terminal panel, the bottom nav, lock screen and command palette.
 - Pages load lazily. `goToPage(key)` in `UI/js/app.js` calls the page's loader from `PAGE_LOADERS` once (`initNotes`, `initChains`, ...), which fetches `UI/pages/<page>.html` into its section, then fires `loya:page-shown` with `{page, first}` every time the page is shown.
-- `UI/js/components/` holds shared pieces: `toast.js` (`showToast`), `context-menu.js` (`openContextMenu`), `modal.js`, `confirm-dialog.js`, `ui-select.js`, `panel-dock.js` (docking the Terminal and AI panels left, right or bottom), `palette.js`, `lock-screen.js`, `titlebar.js`, `resize.js`, `pager.js` (`LoyaPager`, the page bar of every table), `elements.js` (`LoyaElements`, the element rule), `command-editor.js` and `command-form.js` (`LoyaCommandForm`, the one command form), plus the terminal and AI panels.
+- `UI/js/components/` holds shared pieces: `toast.js` (`showToast`), `context-menu.js` (`openContextMenu`), `modal.js`, `confirm-dialog.js`, `ui-select.js`, `panel-dock.js` (docking the Terminal and AI panels left, right or bottom), `palette.js`, `lock-screen.js`, `titlebar.js`, `resize.js`, `pager.js` (`LoyaPager`, the page bar of every table), `elements.js` (`LoyaElements`, the element rule), `command-editor.js` and `command-form.js` (`LoyaCommandForm`, the one command form), `value-picker.js` and `value-picker-model.js` (`LoyaValuePicker`, the card that asks which value of an element to run with), `profile-card.js` and `profile-values.js` (the card shell and the value checks of the Targets page), plus the terminal and AI panels.
 - `UI/js/pages/` holds page logic. Big pages split their helpers into `*_core.js` files that load first.
 - **One global scope.** Every script is a classic script tag, so load order in `main.html` matters (`bridge.js`, `nav-guard.js`, components, vendor, pages, `app.js` last) and globals carry an area prefix: `term*`, `ai*`, `notes*`, `rpg*` (reporting), `set*` (settings), `dash*`, `cve*`, `chh*`, `panelDock*`, `mini*`. Python reads `notesState` and `rpgS` by name, so do not rename them.
 - **Commands is one page.** `snippets` (the old Quick Run) is an alias in `PAGE_ALIASES` of `app.js` that opens Commands with the fill on; `UI/js/pages/snippets.js` only holds the helpers both share. Tables use `.data-card`, `.data-scroll` and `.data-bar` from `UI/css/pager.css`: only the middle scrolls.
-- Custom events tie pages together: `loya:page-shown`, `loya:live-target-changed`, `loya:target-keys-changed`, `loya:chains-changed`, `loya:chain-rendered`, `loya:ai-data-changed`.
+- Custom events tie pages together: `loya:page-shown`, `loya:live-target-changed`, `loya:target-keys-changed`, `loya:profiles-changed`, `loya:chains-changed`, `loya:chain-rendered`, `loya:ai-data-changed`.
 - **Themes.** `Cores/Theme/tokens.py` and `palettes.py` generate `UI/css/theme.css`, `UI/js/theme-tokens.json` and `UI/js/appearance-boot.js` at every start. Themes are `data-theme` (dark, light, royal, system) and `data-style` (glass or classic) on the root element. Page CSS lives in `UI/css/pages/`.
 - **Zoom and motion.** `settings.json` `appearance.zoom` (80 to 150 in steps of 10) and `appearance.motion` (system, reduce, full) are written into `appearance-boot.js` as `data-zoom`, `data-motion-setting` and `data-motion` on the root, so the first paint already has them. `base.css` maps `data-zoom` to CSS `zoom` on `<html>` and turns every animation and transition off under `data-motion="reduce"`. `UI/js/components/ui-zoom.js` (loaded right after `nav-guard.js` in both windows) handles Ctrl+=, Ctrl+- and Ctrl+0 and keeps one coordinate unit under zoom: it wraps `getBoundingClientRect`, `getClientRects`, the mouse event `clientX`/`clientY`/`pageX`/`pageY`, `innerWidth`/`innerHeight` and the `elementFromPoint` family, so they all return CSS px of the zoomed page, the unit `style.left` and `style.width` take. It measures once per zoom level whether the engine already scales rects and viewport units, and sets `--ui-vu` for that.
 - The page never gets real file paths. Dropped or picked files are staged through `importExport.stage_upload` (100 MB cap).
@@ -68,11 +68,11 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - Services in `Cores/Services/` are mostly module level functions with a few helper classes (`targets_service.Store` and the export classes). Each one owns one feature.
 - Small modules in `Cores/` that belong to no service: `command_text.py` (decodes a stored command), `elements.py` (the one reader of `{ }` in commands; JS has its twin in `UI/js/components/elements.js`) and `note_order.py` (the manual order of notes and groups).
 - Database access is always `with common_db.connection() as con:`, which commits, rolls back on error and closes. Connections go through `Cores/db_driver.py` so the same code works with plain SQLite and SQLCipher.
-- Small JSON stores (targets, profiles, notes metadata, drafts, terminal sessions, AI sessions, search indexes) go through `Cores/doc_store.py`: plain files normally, rows in the encrypted database when encryption at rest is on. `settings.json` always stays a plain file.
+- Small JSON stores (targets, workspaces, element settings, notes metadata, drafts, terminal sessions, AI sessions, search indexes) go through `Cores/doc_store.py`: plain files normally, rows in the encrypted database when encryption at rest is on. `settings.json` always stays a plain file.
 - Each area logs to its own logger and file in `Logs/`.
 | Area | Main files |
 |---|---|
-| Notes, commands, targets | `notes_service.py`, `note_merge.py`, `commands_service.py`, `targets_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py`, `archive_service.py` |
+| Notes, commands, targets | `notes_service.py`, `note_merge.py`, `commands_service.py`, `targets_service.py`, `profiles/` (see [Target profiles](#target-profiles)), `scan_import.py`, `loot_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py`, `archive_service.py` |
 | Settings, backups, notifications | `settings_service.py`, `dashboard_service.py` |
 | Security | `security_service.py` |
 | Terminal | `terminal_service.py`, `conpty.py`, `wsl_kali_service.py` |
@@ -117,3 +117,29 @@ tools/ai_futures/             standalone validator, statistics and converter, co
 - The bridge namespace is `aiFutures` (attribute `self.aiFutures` of `Api`). The UI polls `aiFutures.poll` for job progress like the other long jobs.
 - Its tables (`AiReviewApprovals`, `AiExportHistory`, `AiExportProfiles`, `AiSplitAssignments`, `AiExportRecords`, schema steps 22 to 26) live in the main database and hold ids, hashes, settings and counts only.
 - `security_service.lock_now` calls `jobs.on_app_lock`, which stops the job, removes its output and zeroes the pseudonym keys.
+## Target profiles
+The Targets page (v3.0.0) has the tabs Profiles, Elements and Data. A profile is still one row of a workspace's `Targets.json`, so backups, the Recycle Bin, the Archive, Export my work and the AI Futures exclusions keep covering it. Behaviour and storage details are in [SUBSYSTEMS.md](SUBSYSTEMS.md#target-profiles).
+```text
+UI/pages/targets.html + UI/js/pages/targets.js          page shell, tab switch, workspace menu
+   profiles_list.js, profiles_form*.js, profiles_ports*.js, profiles_transfer.js   Profiles tab, profile form, Ports card, export and import
+   elements_tab*.js                                     Elements tab and element editor (the former Set Elements)
+   targets_data.js (TGT_DATA_AREAS), targets_loot.js    Data tab, one area per registry entry (Loot today)
+   targets_import.js                                    scan and list import preview
+UI/js/components/value-picker*.js                       run card for commands, chains, diagrams and the Mini Window
+   |  bridgeCall("profiles.<method>"), bridgeCall("targets.<method>")
+Cores/Bridge/profiles_api.py (ProfilesAPI)              profile CRUD, values, records, ports, run candidates, ingest, export and import
+Cores/Bridge/api.py (TargetsAPI)                        workspaces, element registry and element settings
+   |
+Cores/Services/targets_service.py (Store)               loads a workspace, upgrades old rows, routes old style writes into the model
+Cores/Services/profiles/
+   profile_catalog.json, catalog.py    31 sections, 398 fields, kinds, groups and option sets
+   builtin_elements.json, known_ports.json, element_config.py    built-in elements, known ports, profile_config.json
+   values.py                           field and element value checks, dedupe keys, bulk parsing
+   model.py                            the profile document: values, records, ports, pins, projections, size caps
+   resolve.py                          candidates per element, states, RunContext
+   migrate.py                          schema 1 to 2 upgrade, TargetsV1Backup, restore
+   ingest.py, list_import.py           scan, OSINT and list batches into one profile
+   transfer.py, transfer_merge.py      loya-profiles export and import with Merge, Replace, Skip and Copy
+```
+- Old target groups ("target profiles") are called Workspaces in the UI only. Files (`profiles.json`, `Profiles/<id>/`), database columns (`profile_id`) and the old bridge and MCP names keep their names. New code calls a profile id `target_id` and a workspace id `workspace_id`; `targets.list_workspaces`, `create_workspace`, `switch_workspace` and friends are aliases of the old methods.
+- `tgtSwitchTab("targets")` still opens Profiles and `tgtSwitchTab("loot")` opens Data with the Loot area.
