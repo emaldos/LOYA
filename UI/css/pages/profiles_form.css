@@ -126,10 +126,11 @@
 .pf-ov-note-meta{color:var(--text-dim);font-size:11px}
 :is(.pf-ed-back,.pf-ed-section-switch,.pf-ov-tile,.pf-ov-note,.pf-result,.pf-ed-live,.pf-ed-title):focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
 .pf-ed.is-narrow .pf-ed-section-switch{display:inline-flex}
+.pf-ed.is-narrow .pf-ed-title-wrap{flex-basis:260px}
 .pf-ed.is-narrow .pf-ed-rail{position:absolute;top:0;bottom:0;left:0;z-index:25;display:none;width:260px;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);box-shadow:var(--glass-shadow)}
 .pf-ed.is-narrow.is-rail-open .pf-ed-rail{display:block}
 .pf-ed.is-narrow .pf-ed-aside{position:absolute;top:0;right:0;bottom:0;z-index:24;width:min(300px,90%)}
-.pf-ed.is-narrow .pf-ed-bar-hint{display:none}
+.pf-ed.is-narrow .pf-ed-bar-hint,.pf-ed.is-narrow .pf-ed-coverage{display:none}
 .pf-ed.is-narrow .pf-ed-discard{margin-left:auto}
 .pf-ed.is-narrow .pf-ed-discard.is-hidden+.pf-ed-save{margin-left:auto}
 .pf-ed.is-compact .pf-ed-coverage,.pf-ed.is-compact .pf-ed-bar-text,.pf-ed.is-compact .pf-ed-bar-link,.pf-ed.is-compact .pf-ed-back span{display:none}
