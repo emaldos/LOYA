@@ -5,6 +5,7 @@ from Cores.Services.profiles import values as _values
 SCHEMA_VERSION=2
 SOURCES=("manual","migrated","import","nmap","masscan","nuclei","ffuf","osint","list_import","ai","chain","api")
 IMPORT_BY=("operator","ai","chain")
+LEGACY_CLEAR_SOURCES=("api","migrated")
 PORT_PROTOCOLS=("tcp","udp","sctp")
 BUILTIN_PORT_STATUSES=("open","filtered","closed","unknown","open|filtered","closed|filtered")
 PORT_TEXT_FIELDS=(("service",120),("product",120),("version",300),("host_address",100),("note",500))
@@ -22,6 +23,10 @@ _ID_RX={"v":re.compile(r"^v_[0-9a-f]{12}$"),"r":re.compile(r"^r_[0-9a-f]{12}$"),
 def _now():return datetime.now(timezone.utc).isoformat()
 def _norm(value):return (str(value) if value is not None else "").strip()
 def new_id(prefix):return prefix+"_"+secrets.token_hex(6)
+def _id_of(item):
+    value=item.get("id") if isinstance(item,dict) else None
+    return value if isinstance(value,str) else ""
+def _by_id(items):return {_id_of(item):item for item in items if _id_of(item)}
 def _valid_id(prefix,value):return bool(_ID_RX[prefix].match(_norm(value)))
 def _source(source):
     text=_norm(source).lower()
@@ -59,7 +64,7 @@ def _find_record(profile,section_id,record_id):
     for record in profile["records"].get(section_id) or []:
         if isinstance(record,dict) and record.get("id")==record_id:return record
     return None
-def _record_ids(profile,section_id):return {record.get("id") for record in profile["records"].get(section_id) or [] if isinstance(record,dict)}
+def _record_ids(profile,section_id):return {_id_of(record) for record in profile["records"].get(section_id) or [] if _id_of(record)}
 def _locate(profile,path,record_id=""):
     text=_norm(path)
     if text.lower().startswith("element:"):
@@ -138,10 +143,10 @@ def remove_values(row,path,value_ids,record_id=""):
     wanted={_norm(item) for item in _raw_items(value_ids) if _norm(item)}
     stored=container.get(key)
     if isinstance(stored,dict):
-        if stored.get("id") in wanted:
+        if _id_of(stored) in wanted:
             container.pop(key,None);return 1
         return 0
-    kept=[entry for entry in _entries(stored) if entry.get("id") not in wanted]
+    kept=[entry for entry in _entries(stored) if _id_of(entry) not in wanted]
     removed=len(_entries(stored))-len(kept)
     if kept:container[key]=kept
     else:container.pop(key,None)
@@ -177,7 +182,7 @@ def _assign(container,key,spec,raw,source,import_id,merge,errors,path,record_id,
     items=_raw_items(raw) if _is_list_spec(spec) else ([] if raw is None else [raw])
     items=[item for item in items if not (item is None or (isinstance(item,str) and not item.strip()) or (isinstance(item,dict) and _raw_value(item) in (None,"") and not item.get("masked")))]
     stored=_entries(container.get(key))
-    by_id={entry.get("id"):entry for entry in stored}
+    by_id=_by_id(stored)
     if not items:
         if not merge:container.pop(key,None)
         return
@@ -185,12 +190,13 @@ def _assign(container,key,spec,raw,source,import_id,merge,errors,path,record_id,
     dedupe_type=_dedupe_type(spec,config)
     keys={_values.dedupe_key(dedupe_type,entry.get("value")):entry for entry in kept}
     for index,item in enumerate(items):
-        if isinstance(item,dict) and item.get("masked") and item.get("id") in by_id:
-            entry=by_id[item["id"]]
+        item_id=_id_of(item)
+        if isinstance(item,dict) and item.get("masked") and item_id in by_id:
+            entry=by_id[item_id]
             if entry not in kept:kept.append(entry)
             continue
-        if isinstance(item,dict) and item.get("id") in by_id and by_id[item["id"]].get("unchecked") and by_id[item["id"]].get("value")==_raw_value(item):
-            entry=by_id[item["id"]]
+        if item_id in by_id and by_id[item_id].get("unchecked") and by_id[item_id].get("value")==_raw_value(item):
+            entry=by_id[item_id]
             if entry not in kept:kept.append(entry)
             continue
         value,error,_warning,dedupe_type=_normalize_for(spec,_raw_value(item),profile,config)
@@ -201,7 +207,7 @@ def _assign(container,key,spec,raw,source,import_id,merge,errors,path,record_id,
             if merge:_touch(keys[dedupe],source)
             continue
         existing=next((entry for entry in stored if _values.dedupe_key(dedupe_type,entry.get("value"))==dedupe and entry.get("value")==value),None)
-        if existing is None and isinstance(item,dict) and item.get("id") in by_id and by_id[item["id"]].get("value")==value:existing=by_id[item["id"]]
+        if existing is None and item_id in by_id and by_id[item_id].get("value")==value:existing=by_id[item_id]
         entry=existing if existing is not None else new_entry(value,source,import_id,item.get("note","") if isinstance(item,dict) else "")
         if existing is not None and merge:_touch(existing,source)
         if isinstance(item,dict) and "note" in item and existing is not None:
@@ -275,14 +281,14 @@ def _clear_refs(profile,section_id,record_ids):
         key_of=spec["path"] if not spec.get("repeatable") else spec["id"]
         for container in containers:
             stored=container.get(key_of)
-            if isinstance(stored,dict) and stored.get("value") in gone:container.pop(key_of,None)
+            if isinstance(stored,dict) and isinstance(stored.get("value"),str) and stored.get("value") in gone:container.pop(key_of,None)
             elif isinstance(stored,list):
-                kept=[entry for entry in stored if not (isinstance(entry,dict) and entry.get("value") in gone)]
+                kept=[entry for entry in stored if not (isinstance(entry,dict) and isinstance(entry.get("value"),str) and entry.get("value") in gone)]
                 if kept:container[key_of]=kept
                 else:container.pop(key_of,None)
     if section_id=="hosts":
         for port in profile["ports"]:
-            if isinstance(port,dict) and port.get("host_id") in gone:port["host_id"]=""
+            if isinstance(port,dict) and isinstance(port.get("host_id"),str) and port.get("host_id") in gone:port["host_id"]=""
 def remove_record(row,section_id,record_id):
     profile=ensure_profile(row)
     records=profile["records"].get(_norm(section_id)) or []
@@ -325,7 +331,7 @@ def merge_ports(row,ports,source,import_id="",manual=False):
     out={"added":[],"updated":[],"invalid":[]}
     entries=profile["ports"]
     by_key={(entry.get("host_id",""),entry.get("port"),entry.get("protocol")):entry for entry in entries if isinstance(entry,dict)}
-    by_id={entry.get("id"):entry for entry in entries if isinstance(entry,dict)}
+    by_id=_by_id(entries)
     origin=_source(source)
     for index,item in enumerate(_raw_items(ports)):
         clean,error=_clean_port_input(item,statuses,host_ids,manual)
@@ -333,7 +339,7 @@ def merge_ports(row,ports,source,import_id="",manual=False):
             out["invalid"].append({"index":index,"error":error});continue
         now=_now()
         host_id=clean.get("host_id","")
-        existing=by_id.get(item.get("id")) if isinstance(item,dict) and item.get("id") else None
+        existing=by_id.get(_id_of(item))
         if existing is None:existing=by_key.get((host_id,clean["port"],clean["protocol"]))
         if existing is not None:
             new_key=(clean.get("host_id",existing.get("host_id","")),clean["port"],clean["protocol"])
@@ -365,7 +371,7 @@ def merge_ports(row,ports,source,import_id="",manual=False):
 def remove_ports(row,port_ids):
     profile=ensure_profile(row)
     wanted={_norm(item) for item in _raw_items(port_ids)}
-    kept=[entry for entry in profile["ports"] if not (isinstance(entry,dict) and entry.get("id") in wanted)]
+    kept=[entry for entry in profile["ports"] if not (isinstance(entry,dict) and _id_of(entry) in wanted)]
     removed=len(profile["ports"])-len(kept)
     profile["ports"]=kept
     return removed
@@ -425,6 +431,35 @@ def add_element_value(row,element_name,raw,source,config):
     entry=_add_direct(row,definition,value,source)
     candidate=_candidate_for(row,definition,value,config)
     return {"path":"element:"+definition["name"],"entry_id":entry["id"],"candidate_id":candidate["id"] if candidate else ""}
+def _projected_candidates(row,definition,config):
+    from Cores.Services.profiles import resolve as _resolve
+    state=_resolve.candidates(row,[definition["name"]],config).get(definition["lower"]) or {}
+    own=_own(state.get("candidates") or [])
+    pin=ensure_profile(row)["defaults"].get(definition["lower"])
+    pin=pin if isinstance(pin,dict) else {}
+    by_id={candidate["id"]:candidate for candidate in own}
+    chosen=[by_id[item] for item in pin.get("ids") or [] if isinstance(item,str) and item in by_id] or own
+    if not (state.get("multi") and state.get("multi_mode")=="join"):chosen=chosen[:1]
+    legacy={candidate["id"] for candidate in chosen if pin.get("by")=="legacy_api" and candidate["id"] in (pin.get("ids") or [])}
+    return chosen,legacy
+def _drop_matching(container,key,value_type,dedupe,removable):
+    kept=[entry for entry in _entries(container.get(key)) if not (_values.dedupe_key(value_type,entry.get("value"))==dedupe and removable(entry))]
+    if len(kept)==len(_entries(container.get(key))):return
+    if not kept:container.pop(key,None)
+    elif isinstance(container.get(key),dict):container[key]=kept[0]
+    else:container[key]=kept
+def _legacy_clear(row,definition,config):
+    profile=ensure_profile(row)
+    chosen,legacy=_projected_candidates(row,definition,config)
+    value_type=definition["value_type"]
+    for candidate in chosen:
+        dedupe=_values.dedupe_key(value_type,candidate["value"])
+        forced=candidate["id"] in legacy
+        removable=lambda entry,forced=forced:forced or _norm(entry.get("source")) in LEGACY_CLEAR_SOURCES
+        for place in [candidate]+list(candidate.get("also_in") or []):
+            if place["origin"]=="direct":_drop_matching(profile["element_values"],_element_key(profile,definition["name"]),value_type,dedupe,lambda entry:True)
+            elif place["origin"]=="field":_drop_matching(profile["fields"],place["path"],value_type,dedupe,removable)
+    return None
 def legacy_set_value(row,element_name,value,source,config):
     from Cores.Services.profiles import element_config as _element_config
     profile=ensure_profile(row)
@@ -432,6 +467,7 @@ def legacy_set_value(row,element_name,value,source,config):
     if definition is None:return None
     text=_norm(value)
     if not text:
+        _legacy_clear(row,definition,config)
         profile["defaults"].pop(definition["lower"],None);return None
     candidate=_candidate_for(row,definition,text,config)
     if candidate is None:
@@ -482,7 +518,7 @@ def _apply_records(work,document_records,source,errors,config):
             errors.append(_error(_norm(section_id),"Unknown record section"));continue
         if not isinstance(items,list):
             errors.append(_error(section["id"],"Records must be a list"));continue
-        existing={record.get("id"):record for record in work["records"].get(section["id"]) or [] if isinstance(record,dict)}
+        existing=_by_id(work["records"].get(section["id"]) or [])
         taken=set()
         ids=[]
         for item in items:
@@ -517,13 +553,13 @@ def _apply_ports(work,document_ports,source,errors):
         errors.append(_error("ports","Ports must be a list"));return
     statuses=_status_ids()
     host_ids=_record_ids(work,"hosts")
-    existing={entry.get("id"):entry for entry in work["ports"] if isinstance(entry,dict)}
+    existing=_by_id(work["ports"])
     built=[];keys=set()
     for index,item in enumerate(document_ports):
         clean,error=_clean_port_input(item,statuses,host_ids,True)
         if error:
             errors.append(_error("ports",error,"",index));continue
-        base=existing.get(item.get("id")) if isinstance(item,dict) else None
+        base=existing.get(_id_of(item))
         now=_now()
         if base is None:
             entry={"id":new_id("p"),"port":clean["port"],"protocol":clean["protocol"],"service":"","product":"","version":"","status":"open","host_id":"","host_address":"","source":_source(source),"seen_by":[_source(source)],"added_at":now,"last_seen_at":now,"status_changed_at":now,"import_id":"","note":"","manual_fields":[]}
@@ -618,19 +654,11 @@ def _prune_pins(profile,states):
             if fresh:ids=[]
         if ids:pin["ids"]=ids
         else:profile["defaults"].pop(lower,None)
-def project(row,config):
-    from Cores.Services.profiles import resolve as _resolve
-    if config is None:
-        from Cores.Services.profiles import element_config as _element_config
-        config=_element_config.load()
-    profile=ensure_profile(row)
-    names=_projection_names(row,config)
-    states=_resolve.candidates(row,list(names.values()),config)
-    _prune_pins(profile,states)
+def _projected_values(profile,names,states,secret):
     projected={}
     for lower,name in names.items():
         state=states.get(lower)
-        if not state:continue
+        if not state or bool(state.get("secret"))!=secret:continue
         own=_own(state["candidates"])
         if not own:continue
         pin=profile["defaults"].get(lower) or {}
@@ -640,7 +668,25 @@ def project(row,config):
         if state.get("multi") and state.get("multi_mode")=="join":value=state.get("separator"," ").join(str(candidate["value"]) for candidate in chosen)
         else:value=str(chosen[0]["value"])
         if value.strip():projected[state["name"] if state.get("builtin_id") else name]=value
-    row["values"]=projected
+    return projected
+def secret_projection(row,config=None):
+    from Cores.Services.profiles import resolve as _resolve
+    if config is None:
+        from Cores.Services.profiles import element_config as _element_config
+        config=_element_config.load()
+    profile=ensure_profile(row)
+    names=_projection_names(row,config)
+    return _projected_values(profile,names,_resolve.candidates(row,list(names.values()),config),True)
+def project(row,config):
+    from Cores.Services.profiles import resolve as _resolve
+    if config is None:
+        from Cores.Services.profiles import element_config as _element_config
+        config=_element_config.load()
+    profile=ensure_profile(row)
+    names=_projection_names(row,config)
+    states=_resolve.candidates(row,list(names.values()),config)
+    _prune_pins(profile,states)
+    row["values"]=_projected_values(profile,names,states,False)
     services=[]
     for entry in profile["ports"]:
         if not isinstance(entry,dict) or entry.get("status")!="open":continue

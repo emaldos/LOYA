@@ -112,7 +112,7 @@ def _build(row,old_values,registry_names,config,forced,now):
     _merge_services(new,row.get("services"),now)
     return new
 def _mismatches(new,old_values,config):
-    current=_resolve.default_map(new,config,strict=True)
+    current=_resolve.default_map(new,config,strict=True,names=list(old_values))
     return {key.lower() for key,value in old_values.items() if current.get(key.lower())!=value}
 def upgrade_row(row,registry_names,config):
     if is_current(row):return row,False
@@ -135,14 +135,11 @@ def upgrade_row(row,registry_names,config):
 def parity_report(old_row,new_row,config=None):
     config=config if config is not None else _element_config.load()
     old_values=_old_values(old_row)
-    current=_resolve.default_map(new_row,config,strict=True)
+    current=_resolve.default_map(new_row,config,strict=True,names=list(old_values))
     return {key:{"before":value,"after":current.get(key.lower())} for key,value in old_values.items() if current.get(key.lower())!=value}
-def collected_choices(row,config):
-    out={}
-    for key,value in _old_values(row).items():
-        definition=_element_config.element_from(config,key)
-        if definition and definition.get("collect_choices"):out.setdefault(definition["name"],[]).append(value)
-    return out
+def raw_text(path):
+    try:return _raw_text(path)
+    except Exception:return None
 def _raw_text(path):
     if _doc_store.active(path):
         found=_doc_store.get_raw(_doc_store.rel_name(path))
@@ -154,10 +151,11 @@ def _documents(workspace_id):
     targets_path=_target_profiles.profile_targets_json_path(workspace_id)
     values_path=_target_profiles.profile_target_values_path(workspace_id)
     return (("Targets.json",targets_path),("target_values.json",values_path))
-def ensure_backup(workspace_id):
+def ensure_backup(workspace_id,documents=None):
     workspace=_workspace(workspace_id)
+    supplied=documents if isinstance(documents,dict) else {}
     try:
-        documents=[(name,_raw_text(path)) for name,path in _documents(workspace)]
+        documents=[(name,supplied[name] if supplied.get(name) is not None else _raw_text(path)) for name,path in _documents(workspace)]
         with _common_db.connection(_common_db.db_path(),timeout=5) as con:
             _common_db.ensure_schema(con)
             for name,text in documents:
@@ -169,6 +167,18 @@ def ensure_backup(workspace_id):
     except Exception as error:
         _LOG.info(f"[!] Targets backup before the 2.0.2 upgrade failed for {workspace} ({error})")
         return False
+def drop_backup(workspace_id):
+    workspace=_norm(workspace_id)
+    if not workspace:return 0
+    try:
+        with _common_db.connection(_common_db.db_path(),timeout=5) as con:
+            _common_db.ensure_schema(con)
+            removed=con.execute(f"DELETE FROM {BACKUP_TABLE} WHERE workspace_id=?",(workspace,)).rowcount
+            con.commit()
+            return removed
+    except Exception as error:
+        _LOG.info(f"[!] Targets backup of the deleted workspace {workspace} was not removed ({error})")
+        return 0
 def has_backup(workspace_id):
     try:
         with _common_db.connection(_common_db.db_path(),timeout=5) as con:
@@ -191,13 +201,14 @@ def restore_backup(workspace_id):
         try:old_values=json.loads(stored["target_values.json"])
         except ValueError:old_values=None
     documents=dict(_documents(workspace))
-    current=_resolve._read_doc(documents["Targets.json"],[])
-    recycled=0
-    for item in current if isinstance(current,list) else []:
-        if not isinstance(item,dict) or not _norm(item.get("name")):continue
-        ok,message=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(item.get("name")),{"target":item,"profile_id":workspace,"notes":[]},source="Targets restore",entity_key=_norm(item.get("id")))
-        if not ok:raise ValueError(f"Recycle Bin failed: {message}")
-        recycled+=1
-    if not _targets_service._write_json(documents["Targets.json"],old_rows):raise ValueError("The targets could not be written.")
-    if old_values is not None and not _targets_service._write_json(documents["target_values.json"],old_values):raise ValueError("The elements could not be written.")
+    with _targets_service.workspace_lock(workspace):
+        current=_resolve._read_doc(documents["Targets.json"],[])
+        recycled=0
+        for item in current if isinstance(current,list) else []:
+            if not isinstance(item,dict) or not _norm(item.get("name")):continue
+            ok,message=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(item.get("name")),{"target":item,"profile_id":workspace,"notes":[]},source="Targets restore",entity_key=_norm(item.get("id")))
+            if not ok:raise ValueError(f"Recycle Bin failed: {message}")
+            recycled+=1
+        if not _targets_service._write_json(documents["Targets.json"],old_rows):raise ValueError("The targets could not be written.")
+        if old_values is not None and not _targets_service._write_json(documents["target_values.json"],old_values):raise ValueError("The elements could not be written.")
     return {"restored":len([item for item in old_rows if isinstance(item,dict)]),"recycled":recycled,"workspace_id":workspace}

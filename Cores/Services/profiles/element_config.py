@@ -163,11 +163,12 @@ def element(name):
     if not lower:return None
     found=load()["elements"].get(lower)
     return found if found else default_definition(name)
+def _copy_definition(found):return dict(found,choices=[dict(choice) for choice in found.get("choices") or []],feeds=list(found.get("feeds") or []),port_statuses=list(found.get("port_statuses") or []))
 def element_from(config,name):
     lower=_lower(name)
     if not lower:return None
     found=(config or {}).get("elements",{}).get(lower)
-    return copy.deepcopy(found) if found else default_definition(name)
+    return _copy_definition(found) if found else default_definition(name)
 def builtin_id_of(name,config=None):
     found=((config or load()).get("elements") or {}).get(_lower(name))
     return found.get("builtin_id","") if found else ""

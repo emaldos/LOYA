@@ -74,9 +74,6 @@ class UpgradeRowTests(_Isolated):
         new,_changed=migrate.upgrade_row(dict(OLD_ROWS[0]),list(REGISTRY),config)
         again,changed=migrate.upgrade_row(new,list(REGISTRY),config)
         self.assertFalse(changed);self.assertIs(new,again)
-    def test_collect_choices(self):
-        config=element_config.load()
-        self.assertEqual({"Wordlist":["/usr/share/wordlists/rockyou.txt"],"LPORT":["9001"]},migrate.collected_choices(OLD_ROWS[2],config))
 class StoreUpgradeTests(_Isolated):
     def test_store_load_backs_up_upgrades_and_keeps_every_fill(self):
         path=self.write_old()
@@ -89,7 +86,9 @@ class StoreUpgradeTests(_Isolated):
         for old in OLD_ROWS:
             row=rows[old["name"]]
             lowered={key.lower():value for key,value in row["values"].items()}
-            for key,value in old["values"].items():self.assertEqual(value,lowered[key.lower()],(old["name"],key))
+            for key,value in old["values"].items():
+                if element_config.element(key)["secret"]:self.assertNotIn(key.lower(),lowered,(old["name"],key))
+                else:self.assertEqual(value,lowered[key.lower()],(old["name"],key))
         self.assertEqual("10.9.9.9",rows["user elements"]["values"]["IPv4"])
         self.assertTrue(rows["archived"]["archived"]);self.assertEqual("not_used",rows["archived"]["status"])
         self.assertEqual("live",rows["plain"]["status"])
@@ -97,9 +96,9 @@ class StoreUpgradeTests(_Isolated):
         self.assertEqual("plain",ctx.name)
         old=OLD_ROWS[0]["values"]
         self.assertEqual(" ".join(old.values()),search_service.CommandReplacer(ctx).apply(command_for(old)))
-        choices=element_config.element("Wordlist")["choices"]
-        self.assertEqual(["/usr/share/wordlists/rockyou.txt"],[choice["value"] for choice in choices])
-        self.assertIn("9001",[choice["value"] for choice in element_config.element("LPORT")["choices"]])
+        self.assertEqual([],element_config.element("Wordlist")["choices"])
+        self.assertNotIn("9001",[choice["value"] for choice in element_config.element("LPORT")["choices"]])
+        self.assertEqual("9001",resolve.RunContext(target_id="a3",strict=True).map["lport"])
         self.assertTrue(set(element_config.visible_builtin_names())<=set(store.values))
     def test_every_row_fills_every_command_as_before(self):
         self.write_old()
@@ -120,7 +119,7 @@ class StoreUpgradeTests(_Isolated):
         path=self.write_old()
         with open(path,encoding="utf-8") as handle:original=handle.read()
         real=migrate.ensure_backup
-        migrate.ensure_backup=lambda workspace_id:False
+        migrate.ensure_backup=lambda workspace_id,documents=None:False
         try:store=ts.Store()
         finally:migrate.ensure_backup=real
         with open(path,encoding="utf-8") as handle:self.assertEqual(original,handle.read())
@@ -173,7 +172,8 @@ class LegacyWriteTests(_Isolated):
         self.assertEqual(["10.0.0.5","10.0.0.99"],[entry["value"] for entry in row["profile"]["fields"]["network.ipv4_addresses"]])
         self.assertEqual("legacy_api",row["profile"]["defaults"]["ipv4"]["by"])
         self.assertNotIn("domain",row["profile"]["defaults"])
-        self.assertEqual("acme.example",row["values"]["Domain"])
+        self.assertNotIn("Domain",row["values"])
+        self.assertNotIn("online.domains",row["profile"]["fields"])
         self.assertEqual(revision+1,row["revision"])
     def test_direct_edits_of_values_and_services_are_routed(self):
         self.write_old([OLD_ROWS[0]])
@@ -186,12 +186,13 @@ class LegacyWriteTests(_Isolated):
         self.assertIn(3306,[entry["port"] for entry in row["profile"]["ports"]])
         self.assertIn({"port":3306,"proto":"tcp","service":"mysql","version":"8.0"},row["services"])
         self.assertEqual(4,len(row["profile"]["ports"])-1)
-    def test_set_target_services_merges_and_deletes_nothing(self):
+    def test_set_target_services_replaces_only_its_own_ports(self):
         store=ts.Store();store.upsert_target(None,"web01","not_used",{})
         tid=ts.Store().targets[0]["id"]
+        ts.Store().mutate(tid,lambda work:model.merge_ports(work,[{"port":443,"protocol":"tcp","status":"open"}],"nmap"))
         ts.Store().set_target_services(tid,[{"port":22,"proto":"tcp","service":"ssh","version":""}])
         ts.Store().set_target_services(tid,[{"port":80,"proto":"tcp","service":"http","version":""}])
-        self.assertEqual([22,80],[item["port"] for item in ts.Store().targets[0]["services"]])
+        self.assertEqual([80,443],sorted(item["port"] for item in ts.Store().targets[0]["services"]))
 class StoreMethodTests(_Isolated):
     def test_create_save_and_conflict(self):
         store=ts.Store()
