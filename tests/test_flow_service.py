@@ -66,7 +66,8 @@ class LinearChainTests(Base):
         started=terminal.start_chain("",[{"command":s["command"],"label":s["label"]} for s in chains.playbook_commands(pid)],"stop","playbook","Recon")
         self.assertTrue(wait_until(lambda:not terminal.chain_status(started["chain_id"])["active"]))
         self.assertEqual(["done","done"],[s["state"] for s in terminal.chain_status(started["chain_id"])["steps"]])
-        self.assertEqual([],store.list_runs(pid))
+        self.assertTrue(wait_until(lambda:len(store.list_runs(pid))==1))
+        self.assertEqual([("Recon","done")],[(row["chain_name"],row["state"]) for row in store.list_runs(pid)])
         self.assertTrue(store.has_graph(other))
     def test_saving_a_diagram_converts_and_reverting_restores_the_linear_chain(self):
         pid=linear_chain("Recon","echo one","echo two")
