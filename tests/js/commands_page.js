@@ -131,5 +131,28 @@ Promise.resolve()
 .then(()=>check("entry: an old link to Quick Run opens Commands in that state",visits.join()==="commands,quick run state",visits.join()))
 .then(()=>{visits.length=0;return vm.runInContext('goToPage("constructor")',appSandbox)})
 .then(()=>check("entry: only known old names are redirected",visits.join()==="constructor",visits.join()))
+.then(()=>{
+const runs=[],records=[],fanouts=[],eaches=[]
+sandbox.bridgeCall=(name,args)=>{if(name==="commands.record_run")records.push(args);return Promise.resolve(true)}
+sandbox.termDispatchRun=(text,meta)=>{runs.push([text,meta]);return Promise.resolve("s1")}
+sandbox.termRunEach=(items,title,meta)=>{eaches.push([items.map((item)=>item.command),meta]);return Promise.resolve({chain_id:"c1"})}
+sandbox.termOpenFanoutModal=(template,meta)=>{fanouts.push([template,meta]);return Promise.resolve(null)}
+sandbox.__answer={targetId:"t1",targetName:"web01",map:{ipv4:"10.0.0.7"},names:["IPv4"],each:null,secretValues:[]}
+sandbox.LoyaValuePicker={resolveForRun:()=>Promise.resolve(sandbox.__answer),runItems:require("../../UI/js/components/value-picker-model.js").runItems}
+const row='({id:4,src:"CommandsNotes",title:"Scan",noise_level:"normal",command:"nmap {IPv4}"})'
+run("cmdsRunInTerminal("+row+")")
+return new Promise((resolve)=>setImmediate(resolve)).then(()=>new Promise((resolve)=>setImmediate(resolve))).then(()=>{
+check("runs: a picker run sends the resolution to the terminal",runs.length===1&&runs[0][0]==="nmap 10.0.0.7"&&runs[0][1].resolution===sandbox.__answer,JSON.stringify(runs))
+check("runs: a picker run records its profile with the map",JSON.stringify(records)===JSON.stringify([[4,"CommandsNotes","nmap 10.0.0.7",{target_id:"t1",map:{ipv4:"10.0.0.7"}}]]),JSON.stringify(records))
+records.length=0
+sandbox.__answer={targetId:"t1",targetName:"web01",map:{ipv4:"10.0.0.5"},names:["IPv4"],each:{element:"ipv4",values:["10.0.0.5","10.0.0.6"]},secretValues:[]}
+run("cmdsRunInTerminal("+row+")")
+return new Promise((resolve)=>setTimeout(resolve,5))
+}).then(()=>{
+check("runs: each runs send the resolution to the terminal",eaches.length===1&&eaches[0][1].resolution===sandbox.__answer&&eaches[0][0].join()==="nmap 10.0.0.5,nmap 10.0.0.6",JSON.stringify(eaches))
+check("runs: every value of an each run records its profile",JSON.stringify(records.map((args)=>args[3]))===JSON.stringify([{target_id:"t1",map:{ipv4:"10.0.0.5"}},{target_id:"t1",map:{ipv4:"10.0.0.6"}}]),JSON.stringify(records))
+check("run against targets: the fanout records the command",JSON.stringify(run('cmdsFanoutMeta('+row+')'))===JSON.stringify({noise_level:"normal",title:"Scan",record:{id:4,src:"CommandsNotes"}})&&(JS.match(/termOpenFanoutModal\(row\.command\|\|"",cmdsFanoutMeta\(row\)\)/g)||[]).length===2)
+})
+})
 .catch((err)=>check("the asynchronous checks finished",false,err&&err.stack))
 .then(finish)

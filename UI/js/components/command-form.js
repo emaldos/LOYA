@@ -359,9 +359,9 @@ const meta={noise_level:noise,confirmMode:typeof termState!=="undefined"?termSta
 const title=fieldInput("cmd_note_title").value.trim()||"Test run"
 return LoyaValuePicker.resolveForRun([text],{title,mode:"command"}).then((resolution)=>{
 if(!resolution)return null
-if(resolution.each&&resolution.each.values.length>1&&typeof termRunEach==="function")return termRunEach(LoyaValuePicker.runItems(text,resolution,title),title,meta)
+if(resolution.each&&resolution.each.values.length>1&&typeof termRunEach==="function")return termRunEach(LoyaValuePicker.runItems(text,resolution,title),title,Object.assign(meta,{resolution}))
 const filled=LoyaElements.resolve(text,resolution.map,resolution.names)
-return termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes}))
+return termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes,resolution}))
 }).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 }
 function loadLive(){return bridgeCall("search.live_target").catch(()=>null).then((found)=>{if(closed)return;live=found&&found.name?found:null;drawFound()})}

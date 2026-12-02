@@ -265,7 +265,7 @@ if(chosen==="ask"){miniAskAction(n,event);return Promise.resolve(null)}
 const force=!!(event&&event.force)
 if(typeof LoyaValuePicker!=="undefined"&&(force||miniNeedsChoice(filled.missing)||miniHasUnsafe(raw))){
 const command=raw.toString().trim()
-return LoyaValuePicker.resolveForRun([command],{title:n.title,mode:"command",force,allowEach:false}).then((resolution)=>resolution&&!miniState.locked?miniAct(n,chosen,LoyaElements.resolve(command,resolution.map,resolution.names),resolution.map,event):null)
+return LoyaValuePicker.resolveForRun([command],{title:n.title,mode:"command",force,allowEach:false}).then((resolution)=>resolution&&!miniState.locked?miniAct(n,chosen,LoyaElements.resolve(command,resolution.map,resolution.names),resolution.targetId?{target_id:resolution.targetId,map:Object.assign({},resolution.map)}:resolution.map,event):null)
 }
 return miniAct(n,chosen,filled,miniState.liveMap,event)
 }

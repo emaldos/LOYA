@@ -92,5 +92,29 @@ const dsrc=fs.readFileSync(path.join(ROOT,"UI","js","pages","dashboard.js"),"utf
 check("picker: the trigger title is held while the picker is open",/function dashOpenLivePicker\(anchorEl\)\{\ncloseDashPopover\(\)\n[^\n]*\nif\(anchorEl\.title\)\{anchorEl\.dataset\.heldTitle=anchorEl\.title;anchorEl\.removeAttribute\("title"\)\}/.test(dsrc))
 check("picker: closing a dashboard popover restores a held title",/function closeDashPopover\(\)\{[\s\S]*?held\.title=held\.dataset\.heldTitle[\s\S]*?\n\}/.test(dsrc))
 }
+const dashRuns=async()=>{
+const runs=[],eaches=[],records=[]
+const answers=[{targetId:"t1",targetName:"web01",map:{ipv4:"10.0.0.7"},names:["IPv4"],each:null,secretValues:[]},{targetId:"t1",targetName:"web01",map:{ipv4:"10.0.0.5"},names:["IPv4"],each:{element:"ipv4",values:["10.0.0.5","10.0.0.6"]},secretValues:[]}]
+const sandbox={console,setTimeout,clearTimeout,document:{addEventListener(){},removeEventListener(){},getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[]},window:{addEventListener(){}},showToast(){},termState:{commandRunConfirm:"risky"},
+LoyaElements:require("../../UI/js/components/elements.js"),
+bridgeCall:(name,args)=>{if(name==="commands.record_run")records.push(args);return Promise.resolve({})},
+termDispatchRun:(text,meta)=>{runs.push([text,meta]);return Promise.resolve("s1")},
+termRunEach:(items,title,meta)=>{eaches.push([items.map((item)=>item.command),meta]);return Promise.resolve({chain_id:"c1"})},
+LoyaValuePicker:{resolveForRun:()=>Promise.resolve(answers.shift()),runItems:require("../../UI/js/components/value-picker-model.js").runItems}}
+vm.createContext(sandbox)
+vm.runInContext(fs.readFileSync(path.join(ROOT,"UI","js","pages","dashboard.js"),"utf8")+"\n;dashRefresh=()=>{}",sandbox)
+const command={id:1,src:"Commands",title:"D",command:"x {IPv4}",resolved:"x {IPv4}",missing:["IPv4"]}
+await sandbox.dashRunCommand(command,false)
+await new Promise((resolve)=>setTimeout(resolve,5))
+check("runs: a dashboard picker run sends the resolution to the terminal",runs.length===1&&runs[0][0]==="x 10.0.0.7"&&runs[0][1].resolution&&runs[0][1].resolution.targetId==="t1",JSON.stringify(runs))
+check("runs: a dashboard picker run records its profile with the map",JSON.stringify(records)===JSON.stringify([[1,"Commands","x 10.0.0.7",{target_id:"t1",map:{ipv4:"10.0.0.7"}}]]),JSON.stringify(records))
+records.length=0
+await sandbox.dashRunCommand(command,false)
+await new Promise((resolve)=>setTimeout(resolve,5))
+check("runs: a dashboard each run sends the resolution to the terminal",eaches.length===1&&eaches[0][1].resolution&&eaches[0][1].resolution.each.element==="ipv4",JSON.stringify(eaches))
+check("runs: every value of a dashboard each run records its profile",JSON.stringify(records.map((args)=>args[3]))===JSON.stringify([{target_id:"t1",map:{ipv4:"10.0.0.5"}},{target_id:"t1",map:{ipv4:"10.0.0.6"}}]),JSON.stringify(records))
+}
+dashRuns().catch((error)=>check("runs: the dashboard run checks finished",false,error&&error.stack)).then(()=>{
 console.log(passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
+})

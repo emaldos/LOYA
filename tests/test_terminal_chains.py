@@ -66,6 +66,18 @@ class ChainRunnerTests(unittest.TestCase):
         status=wait_for_chain(started["chain_id"])
         self.assertEqual("First step",status["steps"][0]["label"])
         self.assertEqual("echo two",status["steps"][1]["label"])
+    def test_a_chain_run_against_a_profile_keeps_it_on_every_step(self):
+        started=terminal.start_chain(self.shell,[{"command":"echo one"},{"command":"echo two"}],"stop","command","Scan",{"target_id":"t1","name":"web01","extra":"x"})
+        self.assertEqual({"target_id":"t1","name":"web01"},started["profile"])
+        status=wait_for_chain(started["chain_id"])
+        self.assertEqual({"target_id":"t1","name":"web01"},status["profile"])
+        self.assertEqual([{"target_id":"t1","name":"web01"}]*2,[step["profile"] for step in status["steps"]])
+        listed={job["job_key"]:job for job in terminal.list_jobs()}
+        self.assertEqual([{"target_id":"t1","name":"web01"}]*2,[listed[key]["profile"] for key in started["job_keys"]])
+    def test_a_chain_without_a_profile_has_none(self):
+        started=terminal.start_chain(self.shell,[{"command":"echo one"}],"stop","command","",{"target_id":" ","name":""})
+        status=wait_for_chain(started["chain_id"])
+        self.assertEqual((None,None,None),(started["profile"],status["profile"],status["steps"][0]["profile"]))
     def test_blank_commands_are_dropped(self):
         started=terminal.start_chain(self.shell,[{"command":"  "},{"command":"echo one"},"not a dict",None])
         status=wait_for_chain(started["chain_id"])
