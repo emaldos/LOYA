@@ -331,6 +331,7 @@ const detail=event.detail||{}
 if(detail.page!=="projects"||detail.first||!projectsState.ready)return
 projectsRefresh()
 })
+document.addEventListener("loya:ai-data-changed",(event)=>{if(event.detail&&event.detail.kind==="projects"&&projectsState.ready&&projectsPageVisible())projectsRefresh()})
 document.addEventListener("loya:projects-changed",(event)=>{
 const detail=event.detail||{}
 if(detail.source==="projects-page"||!projectsState.ready)return
