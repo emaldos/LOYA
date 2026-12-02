@@ -161,6 +161,23 @@ list.push({path,label:label+(parts.filter?" ("+parts.filter+")":""),group})
 })
 return list
 }
+const FEED_FIELD_TYPES={ipv4:["ipv4_list","ip_list"],ipv6:["ipv6_list","ip_list"],ip:["ipv4_list","ipv6_list","ip_list"],cidr:["cidr_list"],hostname:["hostname_list","domain_list"],domain:["domain_list"],url:["url","url_list"],email:["email","email_list"],text:["text","list"],path:[],interface:[],port:[],secret:[]}
+const FEED_TEXT_FORMATS=["","domain"]
+function feedFits(path,valueType,catalog){
+const text=String(path||""),type=String(valueType||"text")
+if(text==="ports")return type==="port"
+if(text.indexOf("loot:")===0)return type==="text"?text==="loot:username":type==="secret"&&(text==="loot:password"||text==="loot:hash")
+const base=text.indexOf("?")<0?text:text.slice(0,text.indexOf("?"))
+const dot=base.indexOf(".")
+const field=findField(findSection(catalog,dot<0?base:base.slice(0,dot)),dot<0?"":base.slice(dot+1))
+if(!field)return false
+const format=String(field.format||"")
+if(type==="domain"&&field.type==="text"&&format==="domain")return true
+const wanted=FEED_FIELD_TYPES[type]||FEED_FIELD_TYPES.text
+if(wanted.indexOf(field.type)<0)return false
+return type!=="text"||FEED_TEXT_FORMATS.indexOf(format)>=0
+}
+function filterFeedOptions(options,valueType,catalog){if(!catalog||!(catalog.sections||[]).length)return (options||[]).slice();return (options||[]).filter((option)=>feedFits(option&&option.path,valueType,catalog))}
 function groupFeedOptions(options){
 const groups=[]
 options.forEach((option)=>{
@@ -327,7 +344,7 @@ if(width>=720)return "md"
 if(width>=560)return "sm"
 return "xs"
 }
-const api={MASK,CHOICES_MAX,CHOICE_LENGTH_MAX,VALUE_TYPES,ORIGINS,SEPARATORS,PORT_STATUSES,escapeHtml,stripBraces,sameName,valueTypeInfo,typeLabel,isSecret,isIpv6,validateValue,isBuiltin,isConfigured,originOf,originLabel,isModified,isUnused,emptyFilters,filtersActive,filterRows,countLabel,pageOf,feedLabel,normalizeFeedOptions,groupFeedOptions,valuesFrom,separatorChoice,separatorFrom,separatorError,newChoiceId,draftFromConfig,addChoices,moveChoice,removeChoice,toggleChoiceHidden,sortChoices,splitPasted,cleanDefault,choicesForSave,buildPatch,draftErrors,previewOf,adoptAction,suggestionKey,visibleSuggestions,listFieldType,normalizeParseResult,sizeClass}
+const api={MASK,CHOICES_MAX,CHOICE_LENGTH_MAX,VALUE_TYPES,ORIGINS,SEPARATORS,PORT_STATUSES,escapeHtml,stripBraces,sameName,valueTypeInfo,typeLabel,isSecret,isIpv6,validateValue,isBuiltin,isConfigured,originOf,originLabel,isModified,isUnused,emptyFilters,filtersActive,filterRows,countLabel,pageOf,feedLabel,normalizeFeedOptions,feedFits,filterFeedOptions,groupFeedOptions,valuesFrom,separatorChoice,separatorFrom,separatorError,newChoiceId,draftFromConfig,addChoices,moveChoice,removeChoice,toggleChoiceHidden,sortChoices,splitPasted,cleanDefault,choicesForSave,buildPatch,draftErrors,previewOf,adoptAction,suggestionKey,visibleSuggestions,listFieldType,normalizeParseResult,sizeClass}
 return api
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=LoyaElementsCore
