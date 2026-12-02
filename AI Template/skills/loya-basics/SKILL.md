@@ -2,16 +2,22 @@
 name: loya-basics
 description: How LOYA NG is organised and how to work in it safely through the loya MCP tools - what to call first, how permissions and approvals work, and how secrets are handled. Use at the start of any task inside LOYA.
 ---
-<!-- loya-skill-version: 7 -->
+<!-- loya-skill-version: 8 -->
 # Working inside LOYA NG
 
-LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **commands** (one Commands tab, Quick Run is part of it: the same commands filled from the live target, with favorites), **targets** with scan import and **loot**, **Action Chains**, **reports** with findings and evidence, a **CVE** feed, an **archive** and a **terminal**. You reach all of it only through the tools of the `loya` MCP server.
+LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **commands** (one Commands tab, Quick Run is part of it: the same commands filled from the live target, with favorites), **targets** (profiles) with scan import and **loot**, **Action Chains**, **reports** with findings and evidence, a **CVE** feed, an **archive** and a **terminal**. You reach all of it only through the tools of the `loya` MCP server.
 
 ## Start here
 1. Call `app_context` to see which page the operator is on, which note or report is selected, and which target is live. When they say "this note", "this report" or "the target", that is what they mean.
 2. Look before you write. Use `app_search` for anything, `notes_search`/`notes_list`, `reports_list`, `targets_list`, `commands_list`.
 3. Change the smallest thing. Prefer `notes_append` to `notes_update`. Take a snapshot (`report_version_create`) before you edit a report heavily.
 4. Several new notes or commands: choose one category first (see "Rules for where new content goes").
+
+## Words LOYA uses
+- **Profile**: one target (a row of `targets_list`, its id is the target id). It has a kind (host, organization, web application, network, custom), sections of fields and records (hosts, domains, employees, applications, findings and more), ports with a status, and for every value where it came from. `profile_catalog` lists every section and field.
+- **Workspace**: a set of profiles, one per engagement. Older LOYA versions called it a target profile, so the tools keep that name: `target_profiles_list`, `target_profile_create`, `target_profile_switch`.
+- **Element**: a `{Name}` placeholder in a command. Built-in elements such as `{IPv4}`, `{Ports}` or `{URL}` read their values from the profile fields; a profile may hold several values for one.
+- **Live**: the profile that fills the placeholders when nothing else is named. A run can name another profile of the workspace by its target id without making it live.
 
 ## Permissions (AI Roles)
 - The operator sets each action to Allow, Ask or Deny in Settings > AI > Roles. LOYA enforces it on every call.
@@ -44,6 +50,7 @@ LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **
 | Notes | `notes_list`, `notes_get`, `notes_search`, `notes_groups`, `notes_versions`, `notes_version_diff` | `notes_create`, `notes_index_create`, `notes_index_add`, `notes_append`, `notes_update`, `notes_move`, `notes_pin`, `notes_reorder`, `notes_group_create`, `notes_group_rename`, `notes_groups_reorder`, `notes_group_delete`, `notes_restore_version`, `notes_attachment_add` |
 | Commands | `commands_list`, `commands_history`, `command_runs`, `command_elements`, `command_elements_mark` | `commands_create`, `commands_update`, `command_elements_save` |
 | Targets | `targets_list`, `targets_live_get`, `loot_list`, `parameter_list`, `parameter_match`, `target_profiles_list` | `targets_add`, `targets_update`, `targets_import_scan`, `loot_add`, `targets_set_live`, `targets_set_engagement_status`, `parameter_add`, `target_profile_create`, `target_profile_switch` |
+| Profiles | `profile_catalog`, `profile_get`, `profile_run_candidates`, `element_config_get` | `profile_create`, `profile_values_add`, `profile_record_upsert`, `profile_ports_set`, `profile_set_default`, `profile_ingest`, `element_config_set`, `element_config_reset`; removing (Targets > Delete, off by default): `profile_values_remove`, `profile_record_remove`, `profile_ports_remove` |
 | Reports | `reports_list`, `reports_get`, `findings_list`, `report_templates_list`, `report_template_get`, `report_versions_list`, `report_schedule_get`, `report_targets_available`, `report_targets_list`, `reports_deadlines`, `reports_stats`, `findings_library_search`, `evidence_list`, `evidence_get`, `report_export` | `reports_create`, `reports_update`, `report_section_add`, `report_section_update`, `findings_add`, `findings_update`, `findings_add_from_cve`, `findings_add_from_library`, `findings_library_add`, `report_evidence_add_text`, `report_evidence_add_image`, `report_version_create`, `report_version_restore`, `report_schedule_set`, `report_target_link`, `report_target_unlink`, `report_target_update`, `report_targets_reorder`, `finding_targets_set` |
 | CVE | `cve_lookup`, `cve_search`, `cve_feed` | - |
 | Archive | `notes_archived_list`, `commands_archived_list`, `reports_archived_list`, `targets_archived_list`, `chains_archived_list` | `notes_archive`, `notes_unarchive`, and the same for commands, reports, targets and chains |

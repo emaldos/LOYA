@@ -85,30 +85,39 @@ class ElementToolTests(unittest.TestCase):
         call("parameter_add",key="RHOST")
         listed={row["key"]:row for row in call("parameter_list")}
         self.assertEqual("IP address",listed["RHOST"]["meaning"])
-        matched={row["name"]:row for row in call("parameter_match",names=["IP","Ports"])}
-        self.assertEqual({"element":"{RHOST}","exists":True},{k:matched["IP"][k] for k in ("element","exists")})
-        self.assertEqual({"element":"{Ports}","exists":False},{k:matched["Ports"][k] for k in ("element","exists")})
-        self.assertEqual(["{RHOST}","{Wordlist}"],[row["element"] for row in call("parameter_match",names="ip, wordlist")])
+        self.assertEqual(("ipv4","ipv4",False),(listed["IPv4"]["builtin_id"],listed["IPv4"]["value_type"],listed["IPv4"]["hidden"]))
+        self.assertIn("multi",listed["IPv4"])
+        matched={row["name"]:row for row in call("parameter_match",names=["IP","Ports","Basedir"])}
+        self.assertEqual({"element":"{IPv4}","exists":True},{k:matched["IP"][k] for k in ("element","exists")})
+        self.assertEqual({"element":"{Ports}","exists":True},{k:matched["Ports"][k] for k in ("element","exists")})
+        self.assertEqual({"element":"{Basedir}","exists":False},{k:matched["Basedir"][k] for k in ("element","exists")})
+        self.assertEqual(["{IPv4}","{Wordlist}"],[row["element"] for row in call("parameter_match",names="ip, wordlist")])
+    def test_an_adopted_builtin_name_is_the_one_to_use(self):
+        from Cores.Services.profiles import element_config
+        call("parameter_add",key="RHOST")
+        element_config.adopt_builtin("ipv4","RHOST")
+        self.assertEqual("{RHOST}",call("parameter_match",names=["IP"])[0]["element"])
+        self.assertEqual("{RHOST}",rules.match_element("IP",["IPv4","RHOST"])["element"])
     def test_note_save_registers_new_elements_and_reports_literals(self):
         call("parameter_add",key="RHOST")
         block=call("notes_command_block_html",command="ffuf -u http://{RHOST}/FUZZ -w /usr/share/wordlists/dirb/common.txt -mc 200 -p {Ports}",cmd_note_title="ffuf dirs",category="Web",sub_category="Fuzzing")
         note=call("notes_create",name="ffuf",content="<p>Directory fuzzing</p>"+block,group="Web")
         self.assertEqual(["RHOST","Ports"],note["elements"]["used"])
-        self.assertEqual(["Ports"],note["elements"]["new"])
+        self.assertEqual([],note["elements"]["new"])
         self.assertEqual([{"value":"/usr/share/wordlists/dirb/common.txt","use":"{Wordlist}"}],note["elements"]["hardcoded"])
         self.assertIn("Ports",targets.Store().ordered_keys())
     def test_note_append_registers_new_elements(self):
         note=call("notes_create",name="smb",content="<p>start</p>",group="Recon")
-        block=call("notes_command_block_html",command="smbclient -L //{IPv4} -U {Username}",cmd_note_title="list shares",category="SMB",sub_category="Enum")
+        block=call("notes_command_block_html",command="smbclient -L //{IPv4} -U {Username} -W {Workgroup}",cmd_note_title="list shares",category="SMB",sub_category="Enum")
         appended=call("notes_append",note_id=note["id"],content=block)
-        self.assertEqual(["IPv4","Username"],appended["elements"]["new"])
+        self.assertEqual(["Workgroup"],appended["elements"]["new"])
         self.assertNotIn("hardcoded",appended["elements"])
         values=targets._read_json(targets._paths()[0],{})
-        self.assertIn("IPv4",values);self.assertIn("Username",values)
+        for name in ("IPv4","Username","Workgroup"):self.assertIn(name,values)
     def test_command_save_reports_elements(self):
         call("parameter_add",key="IP")
-        saved=call("commands_create",note_name="nmap full",category="Recon",sub_category="Ports",command="nmap -p 22,80 10.0.0.7 -oN {Output}")
-        self.assertEqual(["Output"],saved["elements"]["new"])
+        saved=call("commands_create",note_name="nmap full",category="Recon",sub_category="Ports",command="nmap -p 22,80 10.0.0.7 -oN {Output} --script-args {Scanargs}")
+        self.assertEqual(["Scanargs"],saved["elements"]["new"])
         self.assertEqual({"22,80":"{Ports}","10.0.0.7":"{IP}"},{item["value"]:item["use"] for item in saved["elements"]["hardcoded"]})
     def test_exported_ai_templates_carry_the_rule(self):
         call("parameter_add",key="RHOST")

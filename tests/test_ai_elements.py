@@ -468,7 +468,7 @@ class UnderstoodTests(ElementCase):
         call("parameter_add",key="IPv4")
         report=self.create("x {IPv4} {Newone} {!name} {{ {=Port} }} {{ {IPv4} }}")["elements"]
         self.assertEqual(["IPv4","Newone","Port"],report["used"])
-        self.assertEqual((["Newone","Port"],["name"],["Port"]),(report["new"],report["ignored"],report["forced"]))
+        self.assertEqual((["Newone"],["name"],["Port"]),(report["new"],report["ignored"],report["forced"]))
         self.assertEqual(["IPv4"],[item["name"] for item in report["plain"]])
         self.assertIn(("IPv4","plain_element"),self.warnings({"elements":report}))
     def test_new_elements_that_look_like_code(self):
@@ -482,7 +482,8 @@ class UnderstoodTests(ElementCase):
         self.assertEqual(set(),self.warnings(self.create("jq '{name}' f")))
     def test_same_meaning_and_hardcoded_next_to_an_element(self):
         call("parameter_add",key="RHOST")
-        self.assertIn(("{RHOST}","hardcoded"),self.warnings(self.create("nmap 10.10.11.5 -p {Ports}")))
+        self.assertIn(("{IPv4}","hardcoded"),self.warnings(self.create("nmap 10.10.11.5 -p {Ports}")))
+        self.assertIn(("{IPv4}","hardcoded"),self.warnings(self.create("nmap 10.10.11.5 -p {Ports} {RHOST}")))
         self.assertIn(("IP","same_meaning"),self.warnings(self.create("nmap {IP}")))
     def test_notes_and_updates_report_too(self):
         block=call("notes_command_block_html",command="jq '{name}' f",cmd_note_title="t",category="c",sub_category="s")

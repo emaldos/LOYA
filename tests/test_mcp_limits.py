@@ -69,6 +69,22 @@ class InputSizeTest(LimitsCase):
         reply=client.post(b'{"jsonrpc":"2.0","id":9,"method":"ping","pad":"'+b"B"*(5*1024*1024)+b'"}')
         self.assertEqual(413,reply.status)
         self.assertEqual({},client.ping())
+class ProfilePagingTest(LimitsCase):
+    def test_profile_get_pages_records_and_ports(self):
+        self.harness.set_levels({"targets_read":"allow","targets_edit":"allow"})
+        client=self.harness.client("limits-profile")
+        target_id=self.harness.profiles["A"]["target_id"]
+        hosts=[{"match":{"ipv4_addresses":f"10.9.{index//200}.{index%200+1}"},"fields":{"host_name":f"host{index}","ipv4_addresses":[f"10.9.{index//200}.{index%200+1}"]}} for index in range(250)]
+        ports=[{"port":1000+index,"protocol":"tcp","status":"open"} for index in range(230)]
+        done=client.call_tool("profile_ingest",{"target_id":target_id,"batch":{"records":{"hosts":hosts},"ports":ports}},timeout=120)
+        self.assertFalse(done.get("isError"),result_text(done)[:300])
+        first=json.loads(result_text(client.call_tool("profile_get",{"target_id":target_id,"sections":["hosts","ports"],"limit":5000},timeout=120)))
+        self.assertEqual((200,250,True),(len(first["records"]["hosts"]["items"]),first["records"]["hosts"]["total"],first["records"]["hosts"]["more"]))
+        self.assertEqual((200,230,True),(len(first["ports"]["items"]),first["ports"]["total"],first["ports"]["more"]))
+        rest=json.loads(result_text(client.call_tool("profile_get",{"target_id":target_id,"sections":["hosts","ports"],"offset":200,"limit":200},timeout=120)))
+        self.assertEqual((50,False),(len(rest["records"]["hosts"]["items"]),rest["records"]["hosts"]["more"]))
+        self.assertEqual(30,len(rest["ports"]["items"]))
+        self.assertNotIn("FakePass-test-A",json.dumps(first)+json.dumps(rest))
 class SessionLimitTest(LimitsCase):
     def test_sa_214_the_session_manager_has_a_small_cap_and_an_idle_timeout(self):
         managers=session_managers()

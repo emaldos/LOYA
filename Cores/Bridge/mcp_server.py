@@ -46,6 +46,7 @@ def build_server():
     from Cores.Bridge import mcp_element_tools as _element_tools
     from Cores.Bridge import mcp_approval as _approval
     from Cores.Services import ai_elements as _ai_elements
+    from Cores.Bridge import mcp_profile_tools as _profile_tools
     targets_api=_api.TargetsAPI()
     @server.tool(description="List all notes with id, name, group, tags, and a content preview. Archived notes are left out unless include_archived is true.")
     def notes_list(include_archived: bool=False) -> list:
@@ -123,7 +124,7 @@ def build_server():
     def commands_delete(cmd_id: int,source: str="") -> bool:
         _element_tools.standalone("commands_delete",_check,{"cmd_id":cmd_id,"source":source},cmd_id,source)
         return commands_api.delete(cmd_id,"CommandsNotes")
-    @server.tool(description="List the elements (target parameters, the {Name} placeholder keys that commands use) with priority, manual flag, links and meaning (what the name stands for, e.g. IP address for IPv4, IP or RHOST). Call this before writing any command in a note or a standalone command, and reuse an element that means the same thing instead of a literal value or a near-duplicate name.")
+    @server.tool(description="List the elements (target parameters, the {Name} placeholder keys that commands use) with priority, manual flag, links, meaning (what the name stands for, e.g. IP address for IPv4, IP or RHOST), builtin_id (built-in elements such as IPv4, Ports, URL, Password read their values from the profile fields), value_type, multi (a profile may hold several values and a run may take several) and hidden. Call this before writing any command in a note or a standalone command, and reuse an element that means the same thing instead of a literal value or a near-duplicate name.")
     def parameter_list() -> list:
         _check("parameter_list",locals())
         return _element_rules.describe_elements(targets_api.keys())
@@ -137,33 +138,39 @@ def build_server():
     def parameter_add(key: str,priority: int=0) -> bool:
         _check("parameter_add",locals())
         return targets_api.add_key(key,priority)
-    @server.tool(description="Rename an existing target parameter (placeholder key).")
+    @server.tool(description="Rename an existing element (target parameter, placeholder key), built-in elements too. Commands and notes that use it are rewritten.")
     def parameter_update(old_key: str,new_key: str) -> str:
         _check("parameter_update",locals())
         return targets_api.rename_key(old_key,new_key)
-    @server.tool(description="Remove a target parameter (placeholder key).")
+    @server.tool(description="Remove an element (target parameter, placeholder key) that no command uses. Built-in elements cannot be removed: the operator hides them in the element editor.")
     def parameter_remove(key: str) -> bool:
         _check("parameter_remove",locals())
         return targets_api.remove_key(key)
-    @server.tool(description="List named targets with their assigned parameter values. Archived targets are left out unless include_archived is true.")
+    @server.tool(description="List the profiles (named targets) of the active workspace: id, name, live status, engagement status, kind, revision, counts (hosts, open ports, employees, domains, applications, findings, values) and values, the value each element takes in a run. Values of secret elements and secret-looking values are hidden. profile_get reads one profile in full. Archived targets are left out unless include_archived is true.")
     def targets_list(include_archived: bool=False) -> list:
         _check("targets_list",locals())
         from Cores.Bridge import mcp_app_tools as _app_tools
-        return _app_tools.mask_targets(targets_api.targets(include_archived))  # secret-looking values only via targets_secret_values
-    @server.tool(description="Create a new named target with parameter values, e.g. {\"IP\":\"10.0.0.5\"}.")
-    def targets_add(name: str,values: dict) -> list:
+        return _app_tools.mask_targets(targets_api.targets(include_archived))
+    def _write_target(target_id,name,values,kind=None):
+        from Cores.Bridge import mcp_app_tools as _app_tools
+        ok,message=targets_api._get_store().upsert_target(target_id,name,"not_used",values if isinstance(values,dict) else {},None,kind,"ai")
+        if not ok:raise ValueError(message)
+        _app_tools.notify_ui("targets")
+        return _app_tools.mask_targets(targets_api.targets())
+    @server.tool(description="Create a new profile (named target) with element values, e.g. {\"IPv4\":\"10.0.0.5\",\"Domain\":\"acme.example\"}. Each value goes into the profile field its element reads (IPv4 into the IPv4 addresses) and becomes that element's default; other values are kept on the element. kind is host (default), organization, web_application, network or custom. profile_create and profile_ingest fill the profile sections in more detail.")
+    def targets_add(name: str,values: dict,kind: str="host") -> list:
         _check("targets_add",locals())
-        return targets_api.upsert_target(None,name,"not_used",values)
-    @server.tool(description="Update an existing named target's name or parameter values by id.")
+        return _write_target(None,name,values,kind or "host")
+    @server.tool(description="Update an existing profile's name or element values by id. A new value is added to the profile and becomes the element's default; nothing already on the profile is deleted, and an empty value only drops the default.")
     def targets_update(target_id: str,name: str,values: dict) -> list:
         _check("targets_update",locals())
-        if not target_id or not any(str(target.get("id"))==str(target_id) for target in targets_api.targets(True)):raise ValueError("No such target in the active target profile.")
-        return targets_api.upsert_target(target_id,name,"not_used",values)
+        if not target_id or not any(str(target.get("id"))==str(target_id) for target in targets_api.targets(True)):raise ValueError("No such target in the active workspace.")
+        return _write_target(target_id,name,values)
     @server.tool(description="Delete a named target by id (moves it to the Recycle Bin).")
     def targets_remove(target_id: str) -> bool:
         _check("targets_remove",locals())
         return targets_api.delete_target(target_id)
-    @server.tool(description="Get the AI prompt template text used as scaffolding for a given data kind: notes, commands, target_values, or targets.")
+    @server.tool(description="Get the AI prompt template text used as scaffolding for a given data kind: notes, commands, target_values (element names and settings) or targets (profiles in the loya-profiles format, with a field guide).")
     def ai_prompt_template(kind: str) -> str:
         _check("ai_prompt_template",locals())
         return _templates_svc.ai_template_text(kind)
@@ -183,7 +190,7 @@ def build_server():
         _check("terminal_run_status",locals())
         row=_terminal_svc.ai_request_status(request_id,str((_ai_svc.current_client() or {}).get("id") or ""))
         if row is None:raise ValueError("No such request.")
-        return row
+        return _profile_tools.secret_hider()(row)
     @server.tool(description="Read the recent output of one of the operator's terminal sessions. This is a non-destructive peek at the tail of the session - it does not consume anything the operator has not seen yet. Secrets are redacted before the text is returned.")
     def terminal_read(session_id: str) -> str:
         _check("terminal_read",locals())
@@ -194,13 +201,16 @@ def build_server():
     def terminal_kill(session_id: str) -> bool:
         _check("terminal_kill",locals())
         return _terminal_svc.interrupt_session(session_id)
-    @server.tool(description="List Quick Run commands (the operator's saved commands) with {Placeholders} filled in from the live target. 'missing' lists placeholders the live target has no value for. Optional query filters by title, category or command text.")
-    def quickrun_list(query: str="") -> list:
+    @server.tool(description="List Quick Run commands (the operator's saved commands) with {Placeholders} filled in from the live profile, or from the profile target_id of the active workspace. 'missing' lists placeholders the profile has no value for. 'choose' lists the elements that hold several values and no default, with their candidates as refs: pass one in values= of quickrun_run. Optional query filters by title, category or command text.")
+    def quickrun_list(query: str="",target_id: str="") -> list:
         _check("quickrun_list",locals())
         from Cores.Services import search_service as _search_svc
-        _dbp,rows=_search_svc._load_cmds()
+        from Cores.Services.profiles import resolve as _resolve
         from Cores.Bridge import mcp_app_tools as _app_tools
-        rep=_app_tools.masked_resolver();q=(query or "").strip().lower();out=[]  # secret placeholders stay masked
+        target=str(target_id or "").strip()
+        if target:_resolve.run_candidates([],target)
+        _dbp,rows=_search_svc._load_cmds()
+        rep=_app_tools.masked_resolver(_resolve.RunContext(target_id=target or None,strict=True));q=(query or "").strip().lower();out=[]
         for r in rows:
             cmd=str(r.get("command") or "").strip()
             if not cmd:continue
@@ -210,9 +220,16 @@ def build_server():
             out.append({"id":r.get("id"),"source":r.get("src") or r.get("db") or "","title":title,"category":r.get("category",""),"command":cmd,"resolved":resolved,"missing":rep.missing(cmd)})
             out[-1]=_with_lookalikes(out[-1],rep.lookalikes(cmd))
             if len(out)>=100:break
+        if out:
+            states={state["lower"]:state for state in _resolve.run_candidates([item["command"] for item in out],target)["elements"] if state["state"]=="choose"}
+            for item in out:
+                waiting=[states[name.lower()] for name in _resolve.elements_in_texts([item["command"]]) if name.lower() in states]
+                item["choose"]=[{"element":state["name"],"candidates":_profile_tools.public_candidates(state,20)} for state in waiting]
+                open_names={state["lower"] for state in waiting}
+                item["missing"]=[name for name in item["missing"] if name.lower() not in open_names]
         return out
-    @server.tool(description="Ask to run one Quick Run command (by the id and source from quickrun_list; a standalone command and a command block can have the same id, then source is needed) with the live target's values filled in. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet.")
-    def quickrun_run(command_id: int,reason: str="",source: str="") -> dict:
+    @server.tool(description="Ask to run one Quick Run command (by the id and source from quickrun_list; a standalone command and a command block can have the same id, then source is needed) with the live profile's values filled in, or those of the profile target_id of the active workspace (it is not made live). values chooses the value of an element that holds several: {\"IPv4\":\"10.0.0.5\"} (a value of the profile, or a new one, which makes the operator approve the run and is not saved), {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from quickrun_list or profile_run_candidates, the only way to use a secret). There is no run once per value: call it once per value. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet or an element still needs a choice.")
+    def quickrun_run(command_id: int,reason: str="",source: str="",values: dict|None=None,target_id: str="") -> dict:
         _lock_check()
         if _ai_svc.tool_decision("quickrun_run")=="deny":_check("quickrun_run",locals())
         from Cores.Services import search_service as _search_svc
@@ -221,20 +238,21 @@ def build_server():
         named=_element_tools.named(row)
         from Cores.Bridge import mcp_app_tools as _app_tools
         raw=str(row.get("command") or "")
-        resolved=_live_resolver().apply(raw)
-        shown=_app_tools.masked_resolver().apply(raw)  # what the AI and the audit summary see
-        missing=_live_resolver().missing(raw)
-        if missing:raise ValueError("Fill these in on the live target first: "+", ".join("{"+m+"}" for m in missing))
-        unsafe=_live_resolver().unsafe_values(raw)
-        level=_check("quickrun_run",{**named,"command_id":command_id,"command":shown,"reason":reason,"unsafe_target_values":unsafe},defer_ask=True)
+        ctx,found,new_values=_profile_tools.run_context([raw],values,target_id)
+        rep=_search_svc.CommandReplacer(ctx)
+        resolved=rep.apply(raw)
+        shown=_app_tools.masked_resolver(ctx).apply(raw)
+        missing=rep.missing(raw)
+        if missing:raise ValueError("Fill these in on "+("the profile" if str(target_id or "").strip() else "the live target")+" first: "+", ".join("{"+m+"}" for m in missing))
+        unsafe=rep.unsafe_values(raw)
+        level=_check("quickrun_run",{**named,"command_id":command_id,"command":shown,"reason":reason,"target":ctx.name,"unsafe_target_values":unsafe,"new_values":new_values},defer_ask=True)
         review=_element_tools.run_needs_review(row)
-        if unsafe or review:level="ask"
-        # The real values go only into the queued command, which the operator sees and approves in the app.
+        if unsafe or review or new_values:level="ask"
         out=_terminal_svc.request_ai_command(resolved,"","Quick Run "+named["title"]+" ("+named["kind"]+")"+(". "+reason if reason else ""),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
         if isinstance(out,dict) and out.get("command")==resolved:out=dict(out,command=shown)
         if review and isinstance(out,dict):_element_tools._review.waiting(out.get("request_id"),row)
-        if isinstance(out,dict):out=dict(out,source=row["src"],title=str(row.get("title") or ""))
-        return _with_lookalikes(out,_live_resolver().lookalikes(raw))
+        if isinstance(out,dict):out=dict(out,source=row["src"],title=str(row.get("title") or ""),target=ctx.name,**({"new_values":new_values} if new_values else {}))
+        return _with_lookalikes(out,rep.lookalikes(raw))
     @server.tool(description="List the operator's Action Chains (ordered command sequences) with their id, name and number of steps. Archived chains are left out unless include_archived is true.")
     def chains_list(include_archived: bool=False) -> list:
         _check("chains_list",locals())
@@ -242,25 +260,29 @@ def build_server():
         from Cores.Services import flow_store as _flow_store
         diagrams=_flow_store.graph_index()
         return [dict(c,steps=_chains_svc.playbook_commands(c["id"]),has_diagram=c["id"] in diagrams,ai_made=bool(diagrams.get(c["id"],{}).get("ai_made"))) for c in _chains_svc.list_playbooks(include_archived)]
-    @server.tool(description="Run an Action Chain by id: its steps run one after another in the background, stopping at the first failure, with {Placeholders} filled from the live target. Refuses if a step still has an unfilled placeholder. Poll chains_status with the returned chain_id.")
-    def chains_run(chain_id: int) -> dict:
+    @server.tool(description="Run an Action Chain by id: its steps run one after another in the background, stopping at the first failure, with {Placeholders} filled from the live profile, or from the profile target_id of the active workspace (it is not made live). values chooses the value of an element that holds several, for every step: {\"IPv4\":\"10.0.0.5\"}, {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from profile_run_candidates, the only way to use a secret). A value that is not on the profile makes the operator approve the run. There is no run once per value over MCP: call it once per value, or use a Loop node in a chain diagram. Refuses if a step still has an unfilled placeholder or an element still needs a choice. Poll chains_status with the returned chain_id.")
+    def chains_run(chain_id: int,values: dict|None=None,target_id: str="") -> dict:
         _lock_check()
         if _ai_svc.tool_decision("chains_run")=="deny":_check("chains_run",locals())
         from Cores.Services import playbooks_service as _chains_svc
         from Cores.Services import flow_store as _flow_store
-        if _flow_store.has_graph(chain_id):return _run_chain_diagram(chain_id,"")  # a chain with a diagram runs through the flow engine
+        from Cores.Services import search_service as _search_svc
+        if _flow_store.has_graph(chain_id):return _run_chain_diagram(chain_id,"",values,target_id,"chains_run")
         steps=_chains_svc.playbook_commands(chain_id)
         if not steps:raise ValueError("No such Action Chain, or it has no steps.")
-        rep=_live_resolver();items=[];unsafe=[]
+        ctx,found,new_values=_profile_tools.run_context([step["command"] for step in steps],values,target_id)
+        rep=_search_svc.CommandReplacer(ctx);items=[];unsafe=[]
         for n,step in enumerate(steps,1):
             cmd=rep.apply(step["command"])
             unsafe+=[key for key in rep.unsafe_values(step["command"]) if key not in unsafe]
             missing=rep.missing(step["command"])
-            if missing:raise ValueError(f"Step {n} ({step['label']}) needs values the live target does not have: "+", ".join("{"+m+"}" for m in missing))
+            if missing:raise ValueError(f"Step {n} ({step['label']}) needs values the "+("profile" if str(target_id or "").strip() else "live target")+" does not have: "+", ".join("{"+m+"}" for m in missing))
             items.append({"command":cmd,"label":step["label"]})
         destructive=any(_terminal_svc.command_is_destructive(i["command"]) for i in items)
         unreviewed=[step["command"] for step in steps if _element_tools.run_needs_review({"command":step["command"]})]
-        _check("chains_run",{"chain_id":chain_id,"steps":[i["command"] for i in items],"unsafe_target_values":unsafe},force_ask=destructive or bool(unsafe) or bool(unreviewed))
+        from Cores.Bridge import mcp_app_tools as _app_tools
+        shown=_app_tools.masked_resolver(ctx)
+        _check("chains_run",{"chain_id":chain_id,"target":ctx.name,"steps":[shown.apply(step["command"]) for step in steps],"unsafe_target_values":unsafe,"new_values":new_values},force_ask=destructive or bool(unsafe) or bool(unreviewed) or bool(new_values))
         for command in unreviewed:_element_tools._review.approved([],command)
         book=_chains_svc.get_playbook(chain_id) or {}
         return _with_lookalikes(_terminal_svc.start_chain("",items,"stop","ai",str(book.get("name") or "")),list(dict.fromkeys(found for step in steps for found in rep.lookalikes(step["command"]))))
@@ -269,20 +291,23 @@ def build_server():
         _check("chains_status",locals())
         row=_terminal_svc.chain_status(chain_id)
         if row is None:raise ValueError("No such chain run.")
-        return row
+        return _profile_tools.secret_hider()(row)
     # Chain Diagrams: an Action Chain drawn as a graph (commands, scripts, decisions, loops). AI Roles entity "Chain Diagrams".
-    def _run_chain_diagram(chain_id,reason):
-        # One gate for chain_run and for chains_run on a chain that has a diagram. Deny always denies. A chain the operator has
-        # not reviewed yet (AI-made or imported), a destructive command, a script node or an HTTP / file node sends the call to the operator's
-        # approval queue whatever the level or session grants say (force_ask).
+    def _run_chain_diagram(chain_id,reason,values=None,target_id="",tool_name="chain_run"):
         _lock_check()
         from Cores.Services import flow_service as _flow_svc
         if _ai_svc.tool_decision("chain_run")=="deny":_check("chain_run",{"chain_id":chain_id})
-        info=_flow_svc.ai_run_info(chain_id)
-        _check("chain_run",{"chain_id":chain_id,"name":info["name"],"reason":reason,"first_run_of_unreviewed_chain":info["unreviewed"],"scripts":info["scripts"],"sub_chains":info["subchains"],"destructive":info["destructive"],"unsafe_target_values":info["unsafe_values"],"target":info["target"],"commands":info["commands"],"actions":info["actions"]},force_ask=info["force_ask"])
-        latest=_flow_svc.ai_run_info(chain_id)
-        if any(latest[key]!=info[key] for key in ("fingerprint","target","target_fingerprint","commands","actions","unsafe_values")):raise ValueError("The chain or the live target changed after the operator was asked, so nothing was run. Call chain_run again.")
-        return _with_lookalikes(_flow_svc.ai_run(chain_id,info["fingerprint"],approved_first_run=info["unreviewed"],operator_approved=info["force_ask"]),info.get("lookalikes"))  # refused if the diagram changed meanwhile
+        selections=_profile_tools.mcp_selections(values)
+        target=str(target_id or "").strip()
+        _profile_tools.chain_check(chain_id,selections,target)
+        info=_profile_tools.guarded(lambda:_flow_svc.ai_run_info(chain_id,selections,target),target)
+        hide=_profile_tools.secret_hider(target)
+        new_values=_profile_tools.mask_new_values(info.get("new_values"))
+        _check("chain_run",{"chain_id":chain_id,"name":info["name"],"reason":reason,"first_run_of_unreviewed_chain":info["unreviewed"],"scripts":info["scripts"],"sub_chains":info["subchains"],"destructive":[hide(text) for text in info["destructive"]],"unsafe_target_values":info["unsafe_values"],"target":info["target"],"commands":[hide(text) for text in info["commands"]],"actions":[hide(text) for text in info["actions"]],"new_values":new_values},force_ask=info["force_ask"])
+        latest=_profile_tools.guarded(lambda:_flow_svc.ai_run_info(chain_id,selections,target),target)
+        if any(latest[key]!=info[key] for key in ("fingerprint","target","target_id","target_fingerprint","commands","actions","unsafe_values")):raise ValueError("The chain or the profile changed after the operator was asked, so nothing was run. Call "+tool_name+" again.")
+        started=_profile_tools.guarded(lambda:_flow_svc.ai_run(chain_id,info["fingerprint"],approved_first_run=info["unreviewed"],operator_approved=info["force_ask"],selections=selections,target_id=target),target)
+        return _with_lookalikes(dict(started,target=info["target"],**({"new_values":new_values} if new_values else {})) if isinstance(started,dict) else started,info.get("lookalikes"))
     @server.tool(description="Get one Action Chain's diagram by chain id: the graph JSON (nodes, edges, settings), whether it is derived from a linear chain, whether an AI made it and whether the operator has reviewed it, plus validation errors and warnings.")
     def chain_get(chain_id: int) -> dict:
         _check("chain_get",locals())
@@ -310,19 +335,23 @@ def build_server():
         from Cores.Services import flow_service as _flow_svc
         plan=_approval.confirmed(_check,"chain_update",{"chain_id":chain_id,"nodes":len((graph or {}).get("nodes") or []) if isinstance(graph,dict) else 0,"name":name},lambda:_element_tools.graph_plan(chain_id,lambda _stored:graph))
         return _ai_elements.with_marks(_flow_svc.ai_update(chain_id,plan["graph"],name,_ai_svc.client_label()),plan["kept"],plan["changed"])
-    @server.tool(description="Dry-run a chain diagram: nothing is executed. Returns which nodes a run could reach, every command with the live target's values filled in and what the HTTP, file and app nodes would do.")
-    def chain_dry_run(chain_id: int) -> dict:
-        _check("chain_dry_run",locals())
+    @server.tool(description="Dry-run a chain diagram: nothing is executed. Returns which nodes a run could reach, every command with the profile's values filled in and what the HTTP, file and app nodes would do. target_id and values work as in chain_run.")
+    def chain_dry_run(chain_id: int,values: dict|None=None,target_id: str="") -> dict:
+        _check("chain_dry_run",{"chain_id":chain_id,"target_id":target_id,"values":sorted(str(name) for name in values)[:30] if isinstance(values,dict) else []})
         from Cores.Services import flow_service as _flow_svc
-        return _flow_svc.ai_dry_run(chain_id)
-    @server.tool(description="Run a chain diagram for real, in the background. Needs the Chain Diagrams > Run permission. The first run of a chain the operator has not reviewed, and any run with a script node, an HTTP request node, a file node or a destructive command, always waits for the operator's approval (the prompt lists the commands and those actions). Refuses when the diagram has errors or the live target lacks a {Placeholder} value. Poll chain_run_status with the returned run_id. Explain in reason why the run is needed.")
-    def chain_run(chain_id: int,reason: str="") -> dict:
-        return _run_chain_diagram(chain_id,reason)
+        selections=_profile_tools.mcp_selections(values)
+        target=str(target_id or "").strip()
+        _profile_tools.chain_check(chain_id,selections,target)
+        started=_profile_tools.guarded(lambda:_flow_svc.run(chain_id,{"mode":"dry","source":"ai","selections":selections,"target_id":target}),target)
+        return _profile_tools.secret_hider(target)(_flow_svc.ai_status(started["run_id"],wait_seconds=20))
+    @server.tool(description="Run a chain diagram for real, in the background. Needs the Chain Diagrams > Run permission. The first run of a chain the operator has not reviewed, and any run with a script node, an HTTP request node, a file node, a destructive command or a value that is not on the profile, always waits for the operator's approval (the prompt lists the commands and those actions). target_id runs it on another profile of the active workspace without making it live. values chooses the value of an element that holds several: {\"IPv4\":\"10.0.0.5\"}, {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from profile_run_candidates, the only way to use a secret). There is no run once per value: use a Loop node in the diagram. Refuses when the diagram has errors, the profile lacks a {Placeholder} value or an element still needs a choice. Poll chain_run_status with the returned run_id. Explain in reason why the run is needed.")
+    def chain_run(chain_id: int,reason: str="",values: dict|None=None,target_id: str="") -> dict:
+        return _run_chain_diagram(chain_id,reason,values,target_id)
     @server.tool(description="Status of a chain diagram run started with chain_run or chain_dry_run: overall state, each node's state, branch, exit code and output tail (secrets redacted), the results list (Return result nodes) and the recent log. chain_run_output gives one node's full output.")
     def chain_run_status(run_id: str) -> dict:
         _check("chain_run_status",locals())
         from Cores.Services import flow_service as _flow_svc
-        return _flow_svc.ai_status(run_id)
+        return _profile_tools.secret_hider()(_flow_svc.ai_status(run_id))
     @server.tool(description="Stop a running chain diagram run: the command that is running is killed and the remaining nodes are skipped.")
     def chain_run_stop(run_id: str) -> bool:
         _check("chain_run_stop",locals())
@@ -469,6 +498,7 @@ def build_server():
     _element_tools.register(server,_check)
     from Cores.Bridge import mcp_archive_tools as _archive_tools
     _archive_tools.register(server,_check)
+    _profile_tools.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.
     from Cores.Services import mcp_local_service as _mcp_local
     return _mcp_local.passthrough_expected_errors(server)
