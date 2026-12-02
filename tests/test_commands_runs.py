@@ -38,4 +38,34 @@ class CommandRunTests(unittest.TestCase):
         finally:con.close()
         run=commands_service.list_command_runs(9,"CommandsNotes")[0]
         self.assertEqual(("login "+secret_keys.MASK,{"password":secret_keys.MASK},"",""),(run["text"],run["target_snapshot"],run["target_id"],run["profile"]))
+    def test_the_bridge_passes_the_target_id_through(self):
+        from Cores.Bridge import api
+        api.CommandsAPI().record_run(10,"CommandsNotes","ping 10.0.0.9",{"ipv4":"10.0.0.9"},self.other_id)
+        self.assertEqual((self.other_id,"db01"),tuple(commands_service.list_command_runs(10,"CommandsNotes")[0][key] for key in ("target_id","profile")))
+class RunProfileMigrationTests(unittest.TestCase):
+    def setUp(self):self.iso=IsolatedData();self.iso.start()
+    def tearDown(self):self.iso.stop()
+    def columns(self,con,table):return [row[1] for row in con.execute(f"PRAGMA table_info({table})")]
+    def test_a_fresh_database_has_the_run_profile_columns(self):
+        con=sqlite3.connect(common_db.db_path())
+        try:
+            common_db.ensure_schema(con)
+            self.assertGreaterEqual(common_db.DB_SCHEMA_VERSION,33)
+            self.assertEqual(common_db.DB_SCHEMA_VERSION,con.execute("PRAGMA user_version").fetchone()[0])
+            for table in ("CommandRuns","TerminalJobs"):self.assertTrue({"target_id","profile"}<=set(self.columns(con,table)),table)
+            self.assertIn(33,{row[0] for row in con.execute("SELECT version FROM SchemaMigrations")})
+        finally:con.close()
+    def test_step_33_adds_the_columns_to_a_version_32_database(self):
+        con=sqlite3.connect(common_db.db_path())
+        try:
+            con.execute("CREATE TABLE CommandRuns(id INTEGER PRIMARY KEY AUTOINCREMENT,command_id INTEGER,src TEXT,text TEXT,target_snapshot TEXT,ran_at TEXT NOT NULL)")
+            con.execute("CREATE TABLE TerminalJobs(id INTEGER PRIMARY KEY AUTOINCREMENT,job_key TEXT NOT NULL UNIQUE,session_id TEXT,label TEXT,command TEXT,source TEXT,state TEXT NOT NULL,exit_code INTEGER,started_at TEXT NOT NULL,ended_at TEXT,cwd TEXT,bytes_out INTEGER DEFAULT 0)")
+            con.execute("INSERT INTO CommandRuns(command_id,src,text,target_snapshot,ran_at) VALUES(1,'Commands','old','','2026-01-01')")
+            con.execute("PRAGMA user_version=32");con.commit()
+            common_db.ensure_schema(con)
+            for table in ("CommandRuns","TerminalJobs"):self.assertTrue({"target_id","profile"}<=set(self.columns(con,table)),table)
+            self.assertEqual(("old",None,None),con.execute("SELECT text,target_id,profile FROM CommandRuns").fetchone())
+            self.assertEqual(common_db.DB_SCHEMA_VERSION,con.execute("PRAGMA user_version").fetchone()[0])
+            self.assertIn(33,{row[0] for row in con.execute("SELECT version FROM SchemaMigrations")})
+        finally:con.close()
 if __name__=="__main__":unittest.main()

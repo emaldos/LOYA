@@ -346,8 +346,10 @@ return `<span class="cmds-noise cmds-noise-${cmdsEscapeHtml(v)}">${cmdsEscapeHtm
 function cmdsTargetSnapshot(){
 return bridgeCall("search.live_target").then((res)=>(res&&res.map)||{}).catch(()=>({}))
 }
-function cmdsRecordRun(row,text,map){
-return (map?Promise.resolve(map):cmdsTargetSnapshot()).then((snap)=>bridgeCall("commands.record_run",[row.id,row.src,text,snap]).catch(()=>{}))
+function cmdsRunSnapshot(map,resolution){return resolution&&resolution.targetId?{target_id:resolution.targetId,map:Object.assign({},map)}:map}
+function cmdsFanoutMeta(row){return {noise_level:row.noise_level,title:row.title,record:{id:row.id,src:row.src}}}
+function cmdsRecordRun(row,text,map,resolution){
+return (map?Promise.resolve(cmdsRunSnapshot(map,resolution)):cmdsTargetSnapshot()).then((snap)=>bridgeCall("commands.record_run",[row.id,row.src,text,snap]).catch(()=>{}))
 }
 // Fill {KEY} placeholders from the live target; keys without a live value stay as {KEY} for the run prompt.
 function cmdsApplyLiveMap(text,map){return LoyaElements.resolve(text,map).text}
@@ -357,8 +359,8 @@ return LoyaValuePicker.resolveForRun([text],Object.assign({mode:"command"},optio
 }
 function cmdsRunEach(row,raw,resolution,meta){
 const items=LoyaValuePicker.runItems(raw,resolution,row.title)
-return termRunEach(items,row.title||"Command",meta).then((started)=>{
-if(started)items.forEach((item)=>cmdsRecordRun(row,item.command,Object.assign({},resolution.map,{[resolution.each.element]:item.value})))
+return termRunEach(items,row.title||"Command",Object.assign({},meta,{resolution})).then((started)=>{
+if(started)items.forEach((item)=>cmdsRecordRun(row,item.command,Object.assign({},resolution.map,{[resolution.each.element]:item.value}),resolution))
 return started
 })
 }
@@ -370,8 +372,8 @@ const meta={noise_level:row.noise_level,confirmMode:event&&event.confirmMode?eve
 if(!filled)return null
 const resolution=filled.resolution
 if(resolution&&resolution.each&&resolution.each.values.length>1)return cmdsRunEach(row,raw,resolution,meta)
-return termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes})).then((id)=>{
-if(id)cmdsRecordRun(row,filled.text,resolution&&resolution.map)
+return termDispatchRun(filled.text,Object.assign(meta,{unresolved:filled.missing,lookalikes:filled.lookalikes},resolution?{resolution}:{})).then((id)=>{
+if(id)cmdsRecordRun(row,filled.text,resolution&&resolution.map,resolution)
 })
 }).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 }
@@ -421,7 +423,7 @@ function cmdsOpenContextMenu(row,x,y){
 const picker=typeof LoyaValuePicker!=="undefined"
 const items=[{label:"Command Info",icon:"info",fn:()=>cmdsOpenCard(row)},{label:"Copy Command",icon:"copy",fn:()=>cmdsCopyCommand(row)}].concat(picker?[{label:"Copy with values...",icon:"copy",fn:()=>cmdsCopyWithValues(row)}]:[],[{label:"Copy Raw Command",icon:"copy",fn:()=>cmdsCopyRaw(row)},{label:"Copy Title",icon:"copy",fn:()=>cmdsCopyText(row.title)},{label:"Run in Terminal",icon:"command-line",fn:()=>cmdsRunRow(row)}])
 if(picker)items.push({label:"Run with values...",icon:"sliders",fn:()=>cmdsRunRow(row,undefined,true)})
-items.push({label:"Run against targets...",icon:"target",fn:()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level})})
+items.push({label:"Run against targets...",icon:"target",fn:()=>termOpenFanoutModal(row.command||"",cmdsFanoutMeta(row))})
 items.push({label:cmdsIsFavorite(row)?"Remove Favorite":"Add Favorite",icon:"star",fn:()=>cmdsToggleFavorite(row)})
 if(row.src==="Commands")items.push({label:"Open Related Note",icon:"edit",fn:()=>cmdsOpenRelatedNote(row,x,y)})
 items.push({label:"Edit",icon:"edit",fn:()=>cmdsOpenForm(row)})
@@ -506,7 +508,7 @@ part("cmdsCardCopy").addEventListener("click",()=>{cmdsCopyText(shownText());sho
 if(part("cmdsCardCopyValues"))part("cmdsCardCopyValues").addEventListener("click",closeThen(()=>cmdsCopyWithValues(row)))
 part("cmdsCardRun").addEventListener("click",()=>cmdsRunRow(row))
 part("cmdsCardInsert").addEventListener("click",()=>cmdsResolveLive(row.command||"",{title:row.title,allowEach:false}).then((filled)=>{if(filled)termPerformClickAction("insert",filled.text,{ignored:filled.ignored})}))
-part("cmdsCardFanout").addEventListener("click",()=>termOpenFanoutModal(row.command||"",{noise_level:row.noise_level}))
+part("cmdsCardFanout").addEventListener("click",()=>termOpenFanoutModal(row.command||"",cmdsFanoutMeta(row)))
 part("cmdsCardEdit").addEventListener("click",closeThen(()=>cmdsOpenForm(row)))
 part("cmdsCardDelete").addEventListener("click",closeThen(()=>cmdsDeleteCommand(row)))
 const archive=cmdsArchiveItem(row)

@@ -728,8 +728,8 @@ class CommandsAPI:
         if not _archive_svc.is_archived("commands",{"src":"CommandsNotes","id":cmd_id}):_semantic_svc.index_command(cmd_id,note_name.strip(),f"{category} / {sub_category}: {command}\n{description}\ntags: {tags}")
         _targets_svc.auto_add_target_values()
         return {"id":cmd_id}
-    def record_run(self,command_id,src,text,target_snapshot):
-        out=_commands_svc.log_command_run(command_id,src,text,target_snapshot)
+    def record_run(self,command_id,src,text,target_snapshot,target_id=""):
+        out=_commands_svc.log_command_run(command_id,src,text,target_snapshot,target_id)
         if src in _archive_svc.COMMAND_TABLES and command_id is not None:
             try:_archive_svc.touch("commands",{"src":src,"id":command_id})
             except ValueError:pass
@@ -929,7 +929,11 @@ class TargetsAPI:
         return self._visible()
     def scan_preview(self,text="",fmt="auto",options=None,plan_id="",staged_path=""):
         from Cores.Services import scan_import as _scan_import
-        if staged_path:text=_scan_import.read_file(_staged_path(staged_path))
+        options=dict(options) if isinstance(options,dict) else {}
+        if staged_path:
+            path=_staged_path(staged_path)
+            text=_scan_import.read_file(path)
+            if not str(options.get("label") or "").strip():options["label"]=os.path.basename(path)
         return _scan_import.preview(text,fmt,self._get_store(),options,plan_id)
     def scan_apply(self,plan_id,choices=None):
         from Cores.Services import scan_import as _scan_import
@@ -1950,8 +1954,8 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.resolve_ai_request(request_id,approved)
     def ai_request_status(self,request_id):
         return _terminal_svc.ai_request_status(request_id)
-    def chain_start(self,shell_id,items,policy="stop",source="playbook",chain_name=""):
-        return _terminal_svc.start_chain(shell_id,items,policy,source,chain_name)
+    def chain_start(self,shell_id,items,policy="stop",source="playbook",chain_name="",profile=None):
+        return _terminal_svc.start_chain(shell_id,items,policy,source,chain_name,profile)
     def chain_status(self,chain_id):
         return _terminal_svc.chain_status(chain_id)
     def chain_cancel(self,chain_id):

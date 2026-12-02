@@ -291,10 +291,11 @@ const text=c.resolved||LoyaElements.plain(c.command)
 if(stage){termStageCommand(text,LoyaElements.resolve(c.command,{}).ignored).catch((err)=>showToast(dashErr(err,"Terminal unavailable"),"error"));return}
 dashDispatchRun(c,text,c.missing,c.lookalikes)
 }
-function dashDispatchRun(c,text,unresolved,lookalikes,map){
-return termDispatchRun(text,{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard",unresolved,lookalikes}).then((id)=>{
+function dashRunSnapshot(map,resolution){return resolution&&resolution.targetId?{target_id:resolution.targetId,map:Object.assign({},map)}:map}
+function dashDispatchRun(c,text,unresolved,lookalikes,map,resolution){
+return termDispatchRun(text,Object.assign({noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,source:"dashboard",unresolved,lookalikes},resolution?{resolution}:{})).then((id)=>{
 if(!id)return
-;(map?Promise.resolve(map):bridgeCall("search.live_target").then((res)=>(res&&res.map)||{})).then((snapshot)=>bridgeCall("commands.record_run",[c.id,c.src,text,snapshot])).catch(()=>{}).then(()=>dashRefresh(true))
+;(map?Promise.resolve(dashRunSnapshot(map,resolution)):bridgeCall("search.live_target").then((res)=>(res&&res.map)||{})).then((snapshot)=>bridgeCall("commands.record_run",[c.id,c.src,text,snapshot])).catch(()=>{}).then(()=>dashRefresh(true))
 }).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
 }
 function dashRunPicked(c,stage){
@@ -303,14 +304,14 @@ if(!resolution)return null
 const filled=LoyaElements.resolve(c.command,resolution.map,resolution.names)
 if(stage)return termStageCommand(filled.text,filled.ignored)
 if(resolution.each&&resolution.each.values.length>1)return dashRunEach(c,resolution)
-return dashDispatchRun(c,filled.text,filled.missing,filled.lookalikes,resolution.map)
+return dashDispatchRun(c,filled.text,filled.missing,filled.lookalikes,resolution.map,resolution)
 }).catch((err)=>showToast(dashErr(err,"Run failed"),"error"))
 }
 function dashRunEach(c,resolution){
 const items=LoyaValuePicker.runItems(c.command,resolution,c.title)
-return termRunEach(items,c.title||"Command",{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm}).then((started)=>{
+return termRunEach(items,c.title||"Command",{noise_level:c.noise_level,confirmMode:termState.commandRunConfirm,resolution}).then((started)=>{
 if(!started)return started
-const records=items.map((item)=>bridgeCall("commands.record_run",[c.id,c.src,item.command,Object.assign({},resolution.map,{[resolution.each.element]:item.value})]).catch(()=>{}))
+const records=items.map((item)=>bridgeCall("commands.record_run",[c.id,c.src,item.command,dashRunSnapshot(Object.assign({},resolution.map,{[resolution.each.element]:item.value}),resolution)]).catch(()=>{}))
 return Promise.all(records).then(()=>{dashRefresh(true);return started})
 })
 }

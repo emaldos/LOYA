@@ -1040,7 +1040,7 @@ def _is_tab_session(session_id):
     return bool(sid) and not sid.startswith(_BACKGROUND_SESSION_PREFIXES)
 _JOB_LIST_LIMIT=500
 # skip_reason and chain_name (v14) are additive: older readers that pick columns by name keep working.
-_JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,runner_pid"
+_JOB_COLUMNS="id,job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,runner_pid,target_id,profile"
 _kept_jobs=set()
 _owned_jobs=set()
 _reattach_threads={}
@@ -1058,7 +1058,7 @@ def _job_con():
         # Self-heal the v14 columns once per DB file, in case its user_version was written by a build without that migration.
         try:
             have={r[1] for r in con.execute("PRAGMA table_info(TerminalJobs)").fetchall()}
-            for col,kind in (("skip_reason","TEXT"),("chain_name","TEXT"))+tuple(common_db.JOB_RUNNER_COLUMNS):
+            for col,kind in (("skip_reason","TEXT"),("chain_name","TEXT"))+tuple(common_db.JOB_RUNNER_COLUMNS)+tuple(common_db.RUN_PROFILE_COLUMNS):
                 if col not in have:con.execute("ALTER TABLE TerminalJobs ADD COLUMN "+col+" "+kind)
             con.commit()
             _job_columns_ok.add(path)
@@ -1069,6 +1069,8 @@ def _job_row(row):
     if not row:return None
     job=dict(zip(_JOB_COLUMNS.split(","),row))
     job["detached"]=bool(job.pop("runner_pid",None))
+    target_id,name=job.pop("target_id",None) or "",job.pop("profile",None) or ""
+    job["profile"]={"target_id":target_id,"name":name} if target_id or name else None
     job["kept"]=job["job_key"] in _kept_jobs
     job["needs_secret"]=_REDACTION in str(job.get("command") or "")
     return job
@@ -1551,7 +1553,12 @@ def cancel_batch_job(job_key):
         return False
 _CHAIN_POLICIES=("stop","continue")
 _cancelled_chains=set()
-def _chain_insert(chain_id,position,item,shell_id,source,chain_name=""):
+def run_profile_of(profile):
+    if not isinstance(profile,dict):return None
+    target_id=str(profile.get("target_id") or "").strip()[:80]
+    name=str(profile.get("name") or "").strip()[:200]
+    return {"target_id":target_id,"name":name} if target_id or name else None
+def _chain_insert(chain_id,position,item,shell_id,source,chain_name="",profile=None):
     # A step that arrives with a skip_reason (the run was told to stop before it) is stored as skipped straight away.
     with _batch_lock:_owned_jobs.add(item["job_key"])
     reason=item.get("skip_reason") or None
@@ -1559,7 +1566,7 @@ def _chain_insert(chain_id,position,item,shell_id,source,chain_name=""):
     now=_job_now()
     con=_job_con()
     try:
-        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name) VALUES(?,?,?,?,?,?,NULL,?,?,NULL,0,?,?,?,?)",(item["job_key"],"chain:"+shell_id,stored_job_command(item["label"]) or _job_label(stored_job_command(item["command"])),stored_job_command(item["command"]),source,state,now,now if reason else None,chain_id,position,reason,str(chain_name or "")[:120] or None))
+        con.execute("INSERT OR REPLACE INTO TerminalJobs(job_key,session_id,label,command,source,state,exit_code,started_at,ended_at,cwd,bytes_out,chain_id,chain_pos,skip_reason,chain_name,target_id,profile) VALUES(?,?,?,?,?,?,NULL,?,?,NULL,0,?,?,?,?,?,?)",(item["job_key"],"chain:"+shell_id,stored_job_command(item["label"]) or _job_label(stored_job_command(item["command"])),stored_job_command(item["command"]),source,state,now,now if reason else None,chain_id,position,reason,str(chain_name or "")[:120] or None,(profile or {}).get("target_id") or None,(profile or {}).get("name") or None))
         con.commit()
     finally:
         con.close()
@@ -1600,7 +1607,7 @@ def _run_chain(chain_id,shell_id,items,policy):
                 return
     finally:
         with _batch_lock:_cancelled_chains.discard(chain_id)
-def start_chain(shell_id,items,policy="stop",source="playbook",chain_name=""):
+def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",profile=None):
     shells={s["id"] for s in list_shells()}
     if shell_id not in shells:shell_id=list_shells()[0]["id"]
     prepared=[]
@@ -1618,11 +1625,12 @@ def start_chain(shell_id,items,policy="stop",source="playbook",chain_name=""):
             if not item["skip_reason"]:item["skip_reason"]="Chain stopped before step "+str(stop_at+1)
     runnable=prepared if stop_at is None else prepared[:stop_at]
     chain_id="chain"+uuid.uuid4().hex[:10]
+    run_profile=run_profile_of(profile)
     for position,item in enumerate(prepared):
-        _chain_insert(chain_id,position,item,shell_id,source,chain_name)
+        _chain_insert(chain_id,position,item,shell_id,source,chain_name,run_profile)
         if not item["skip_reason"]:audit_command(item["command"],source,"chain:"+shell_id)
     threading.Thread(target=_run_chain,args=(chain_id,shell_id,runnable,policy),daemon=True).start()
-    return {"chain_id":chain_id,"policy":policy,"job_keys":[i["job_key"] for i in prepared],"stop_at":stop_at}
+    return {"chain_id":chain_id,"policy":policy,"job_keys":[i["job_key"] for i in prepared],"stop_at":stop_at,"profile":run_profile}
 def chain_status(chain_id):
     key=str(chain_id or "")
     if not key:return None
@@ -1635,7 +1643,7 @@ def chain_status(chain_id):
     if not steps:return None
     states=[s["state"] for s in steps]
     finished=[s for s in states if s not in("pending","running")]
-    return {"chain_id":key,"chain_name":steps[0].get("chain_name") or "","steps":steps,"total":len(steps),"finished":len(finished),"failed":states.count("failed"),"skipped":states.count("skipped"),"active":"running"in states or "pending"in states}
+    return {"chain_id":key,"chain_name":steps[0].get("chain_name") or "","profile":steps[0].get("profile"),"steps":steps,"total":len(steps),"finished":len(finished),"failed":states.count("failed"),"skipped":states.count("skipped"),"active":"running"in states or "pending"in states}
 def cancel_chain(chain_id):
     status=chain_status(chain_id)
     if status is None:return False

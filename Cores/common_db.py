@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import db_driver
 from Cores import settings_lock
-DB_SCHEMA_VERSION=32
+DB_SCHEMA_VERSION=33
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -298,6 +298,12 @@ _AI_REVIEW_TABLES=(
     "CREATE INDEX IF NOT EXISTS idx_ai_review_approvals_source ON AiReviewApprovals(dataset_key,source_key)",
 )
 TARGETS_BACKUP_TABLE_SQL="CREATE TABLE IF NOT EXISTS TargetsV1Backup(workspace_id TEXT NOT NULL,doc_name TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(workspace_id,doc_name))"
+RUN_PROFILE_COLUMNS=(("target_id","TEXT"),("profile","TEXT"))
+RUN_PROFILE_TABLES=("CommandRuns","TerminalJobs")
+def _add_run_profile_columns(cur):
+    for table in RUN_PROFILE_TABLES:
+        try:_ensure_columns(cur,table,RUN_PROFILE_COLUMNS)
+        except Exception:pass
 def _create_targets_backup_table(cur):
     try:cur.execute(TARGETS_BACKUP_TABLE_SQL)
     except Exception:pass
@@ -606,6 +612,10 @@ def apply_migrations(con):
         _create_targets_backup_table(cur)
         _record_migration(cur,32,now)
         ver=32
+    if ver<33:
+        _add_run_profile_columns(cur)
+        _record_migration(cur,33,now)
+        ver=33
     try:_ensure_columns(cur,"AppDocs",(("mtime","REAL NOT NULL DEFAULT 0"),("size","INTEGER NOT NULL DEFAULT 0")))
     except Exception:pass
     recorded=_recorded_migrations(cur)
@@ -631,7 +641,7 @@ def ensure_schema(con):
     cur.execute("CREATE TABLE IF NOT EXISTS CommandsNotes(id INTEGER PRIMARY KEY AUTOINCREMENT,note_name TEXT,category TEXT,sub_category TEXT,command TEXT,tags TEXT,description TEXT,command_type TEXT DEFAULT 'other',noise_level TEXT DEFAULT 'normal',created_at TEXT,updated_at TEXT)")
     cur.execute("CREATE TABLE IF NOT EXISTS Commands(id INTEGER PRIMARY KEY AUTOINCREMENT,note_id INTEGER,note_name TEXT,cmd_note_title TEXT,category TEXT,sub_category TEXT,description TEXT,tags TEXT,command TEXT,command_type TEXT DEFAULT 'other',noise_level TEXT DEFAULT 'normal',created_at TEXT,updated_at TEXT)")
     cur.execute("CREATE TABLE IF NOT EXISTS RecycleBin(id INTEGER PRIMARY KEY AUTOINCREMENT,entity_type TEXT NOT NULL,entity_key TEXT,label TEXT,payload TEXT NOT NULL,source TEXT,deleted_at TEXT NOT NULL,expires_at TEXT NOT NULL)")
-    cur.execute("CREATE TABLE IF NOT EXISTS CommandRuns(id INTEGER PRIMARY KEY AUTOINCREMENT,command_id INTEGER,src TEXT,text TEXT,target_snapshot TEXT,ran_at TEXT NOT NULL)")
+    cur.execute("CREATE TABLE IF NOT EXISTS CommandRuns(id INTEGER PRIMARY KEY AUTOINCREMENT,command_id INTEGER,src TEXT,text TEXT,target_snapshot TEXT,ran_at TEXT NOT NULL,target_id TEXT,profile TEXT)")
     cur.execute("CREATE TABLE IF NOT EXISTS Playbooks(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,created_at TEXT,updated_at TEXT)")
     cur.execute("CREATE TABLE IF NOT EXISTS TerminalJobs(id INTEGER PRIMARY KEY AUTOINCREMENT,job_key TEXT NOT NULL UNIQUE,session_id TEXT,label TEXT,command TEXT,source TEXT,state TEXT NOT NULL,exit_code INTEGER,started_at TEXT NOT NULL,ended_at TEXT,cwd TEXT,bytes_out INTEGER DEFAULT 0)")
     cur.execute("CREATE TABLE IF NOT EXISTS PlaybookSteps(id INTEGER PRIMARY KEY AUTOINCREMENT,playbook_id INTEGER NOT NULL,command_id INTEGER NOT NULL,command_src TEXT NOT NULL,position INTEGER NOT NULL)")

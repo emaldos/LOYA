@@ -1215,9 +1215,10 @@ class Store:
         self.targets.append(t)
         if not self._commit(t,None):return False,"Save failed",None
         return True,"Created",copy.deepcopy(t)
-    def _replace_row(self,t,work):
+    def _replace_row(self,t,work,bump=True):
         before=copy.deepcopy(t)
-        work["revision"]=int(t.get("revision") or 1)+1;work["updated"]=_now()
+        if bump:work["revision"]=int(t.get("revision") or 1)+1;work["updated"]=_now()
+        else:work["revision"]=t.get("revision") or 1;work["updated"]=t.get("updated")
         t.clear();t.update(work)
         self._remember(t)
         return self._commit(t,before)
@@ -1245,7 +1246,7 @@ class Store:
         if not self._replace_row(t,work):return False,"Save failed",None
         return True,"Saved",copy.deepcopy(t)
     @_locked_writer
-    def mutate(self,target_id,change,source="manual"):
+    def mutate(self,target_id,change,source="manual",bump=True):
         t=self._find(target_id)
         if t is None:return False,"Not found",None
         work=copy.deepcopy(t)
@@ -1253,7 +1254,7 @@ class Store:
         except ValueError as e:return False,str(e),None
         size=_profile_model.check_size(work)
         if size:return False,size,None
-        if not self._replace_row(t,work):return False,"Save failed",None
+        if not self._replace_row(t,work,bump):return False,"Save failed",None
         return True,"Updated",result
     @_locked_writer
     def delete_target(self,tid):

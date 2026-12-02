@@ -240,9 +240,9 @@ class ProfilesAPI:
             elements.append({"name":state["name"],"lower":state["lower"],"builtin_id":state.get("builtin_id",""),"value_type":state["value_type"],"multi":state["multi"],"secret":state["secret"],"candidate_count":len(own),"default_ids":[item for item in pin.get("ids") or [] if item in {candidate["id"] for candidate in own}]})
         summary=_model.summary(row,config)
         return {"id":row.get("id",""),"name":row.get("name",""),"kind":summary["kind"],"status":summary["status"],"engagement_status":summary["engagement_status"],"archived":summary["archived"],"created":summary["created"],"updated":summary["updated"],"revision":summary["revision"],"workspace_id":store.profile_id,"document":profile,"elements":elements,"counts":summary["counts"],"headline":summary["headline"]}
-    def _mutate(self,target_id,change,source="manual"):
+    def _mutate(self,target_id,change,source="manual",bump=True):
         store=self._get_store()
-        ok,message,result=store.mutate(_norm(target_id),change,source)
+        ok,message,result=store.mutate(_norm(target_id),change,source,bump)
         if not ok:_raise_for(message)
         return result
     def catalog(self):return _catalog.public_catalog(_element_config.load())
@@ -336,7 +336,7 @@ class ProfilesAPI:
         raw=candidate_ids if isinstance(candidate_ids,(list,tuple)) else [candidate_ids] if candidate_ids else []
         ids=list(dict.fromkeys(_norm(item) for item in raw if _CANDIDATE_ID_RX.match(_norm(item))))[:LAST_USED_IDS_MAX]
         at=datetime.now(timezone.utc).isoformat()
-        entry=self._mutate(target_id,lambda work:set_last_used_on(work,definition["lower"],ids,at))
+        entry=self._mutate(target_id,lambda work:set_last_used_on(work,definition["lower"],ids,at),"manual",False)
         return {"element":definition["name"],"lower":definition["lower"],"ids":entry.get("ids") or [],"at":entry.get("at") or at}
     def asset_candidates(self,workspace_id="",target_ids=None):return asset_candidates(workspace_id,target_ids)
     def add_element_value(self,target_id,element,value,remember_choice=False):
@@ -360,14 +360,19 @@ class ProfilesAPI:
         _element_config.set_port_statuses(statuses if isinstance(statuses,list) else [])
         return self.port_statuses()
     def ingest_preview(self,target_id,batch):return _ingest.preview(_norm(target_id),batch,"operator",self._get_store())
-    def list_import_preview(self,target_id,kind,text="",staged_path=""):
+    def _list_text(self,text,staged_path):
         label="";is_csv=False
         if staged_path:
             path=_bridge()._staged_path(staged_path)
             text,is_csv=_list_import.read_file(path)
             label=os.path.basename(path)
         if len(str(text or ""))>PARSE_TEXT_MAX:raise ValueError("The list is larger than 5 MB.")
-        return _ingest.preview(_norm(target_id),_list_import.batch(kind,text,label,"list_import",is_csv),"operator",self._get_store())
+        return str(text or ""),label,is_csv
+    def list_import_preview(self,target_id,kind,text="",staged_path="",mapping=None,section=""):
+        text,label,is_csv=self._list_text(text,staged_path)
+        return _ingest.preview(_norm(target_id),_list_import.batch(kind,text,label,"list_import",is_csv,mapping if isinstance(mapping,dict) else None,_norm(section)),"operator",self._get_store())
+    def csv_columns(self,text="",staged_path=""):return _list_import.csv_columns(self._list_text(text,staged_path)[0])
+    def mapping_fields(self,section):return _list_import.mapping_fields(_norm(section))
     def ingest_apply(self,plan_id,choices=None):return _ingest.apply(plan_id,choices,self._get_store())
     def export(self,target_ids,options=None):
         options=options if isinstance(options,dict) else {}

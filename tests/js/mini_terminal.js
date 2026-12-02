@@ -91,6 +91,13 @@ check("commands: the line carries the job marker and Enter",!!sent&&sent.args[3]
 check("commands: run opens the Terminal tab",run.context.M.tab==="terminal")
 check("commands: the run is recorded for the command",run.named("commands.record_run").some((call)=>call.args[0]===4&&call.args[2]==="nmap -sV 10.0.0.5 ${HOME}"))
 check("commands: a run counts as activity for the main window",run.named("window.activity").length===1)
+const picked=loadMini({"search.live_target":{name:"Box",map:{ip:"10.0.0.5"}}})
+picked.context.LoyaValuePicker={resolveForRun:()=>Promise.resolve({targetId:"t1",targetName:"web01",map:{ip:"10.0.0.7"},names:[],each:null}),isUnsafeValue:()=>false}
+await picked.context.miniRunCommand(row,"run",{force:true})
+await flush()
+const pickedRecord=picked.named("commands.record_run")[0]
+check("commands: a picker run records the chosen profile with its map",!!pickedRecord&&JSON.stringify(pickedRecord.args[3])===JSON.stringify({target_id:"t1",map:{ip:"10.0.0.7"}})&&pickedRecord.args[2]==="nmap -sV 10.0.0.7 ${HOME}",JSON.stringify(pickedRecord))
+check("commands: the mini window leaves last used to the picker",picked.named("profiles.set_last_used").length===0)
 await run.context.miniRunCommand(row,"copy",{ctrlKey:true})
 await flush()
 check("commands: Ctrl click runs",run.named("miniTerminal.run").length===2)
