@@ -116,12 +116,19 @@ function rpgRiskKey(counts){
 counts=counts||{}
 return RPG_SEVS.map((s)=>String(Math.min(99999,counts[s.id]||0)).padStart(5,"0")).join("")
 }
-function rpgFilterReports(list,query,status,sort){
+function rpgTagMatch(tags,tagFilter){
+const wanted=(tagFilter&&Array.isArray(tagFilter.tags)?tagFilter.tags:[]).map((tag)=>String(tag).toLowerCase())
+if(!wanted.length)return true
+const have=new Set((Array.isArray(tags)?tags:[]).map((tag)=>String(tag).toLowerCase()))
+return tagFilter.match==="all"?wanted.every((tag)=>have.has(tag)):wanted.some((tag)=>have.has(tag))
+}
+function rpgFilterReports(list,query,status,sort,tagFilter){
 const words=String(query||"").toLowerCase().split(/\s+/).filter(Boolean)
 let rows=(list||[]).filter((r)=>{
 if(status&&r.status!==status)return false
+if(!rpgTagMatch(r.tags,tagFilter))return false
 if(!words.length)return true
-const hay=[r.title,r.client,r.profile_name,rpgStatusLabel(r.status)].join(" ").toLowerCase()
+const hay=[r.title,r.client,r.profile_name,rpgStatusLabel(r.status)].concat(Array.isArray(r.tags)?r.tags:[]).join(" ").toLowerCase()
 return words.every((w)=>hay.includes(w))
 })
 const txt=(v)=>String(v||"").toLowerCase()
@@ -613,7 +620,7 @@ const tries=[[0,totalLong,wLong],[0,"",0],[1,totalLong,wLong],[1,"",0],[2,totalS
 const pick=tries.find((t)=>pills(t[0])+t[2]<=width)||tries[tries.length-1]
 return {level:pick[0],parts:parts(pick[0]===2),total:pick[1],totalTip:rpgExactNum(total)+(total===1?" finding":" findings")}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={RPG_CHUNK,rpgCompactNum,rpgExactNum,rpgClampText,rpgStampText,rpgDaySpan,rpgDeadlineParts,rpgGridCols,rpgCardInner,rpgChunkNext,rpgChunkFor,rpgNavIndex,rpgSevLayout,RPG_KIND_META,RPG_QUICK_KINDS,RPG_MS_KEYS,RPG_UNDO_LIMIT,RPG_COALESCE_MS,rpgSame,rpgClone,rpgMsLabel,rpgDayNum,rpgDayStr,rpgTodayStr,rpgValidTime,rpgNormSchedule,rpgMsState,rpgMsSorted,rpgNextDeadline,rpgDaysText,rpgDeadlineText,rpgDeadlineShort,rpgReminderMessage,rpgRemindLabel,rpgTimelineLayout,rpgScheduleFromDates,rpgHistNew,rpgHistPush,rpgHistSeal,rpgHistPeek,rpgHistTake,rpgHistGiveBack,rpgHistClear,rpgHistRemap,rpgHistTip,rpgSameIds,rpgPathLabel,rpgInsertIndex,rpgRiskMatrix,RPG_SECTION_KINDS,RPG_SEVS,rpgEsc,rpgKindInfo,rpgStatusLabel,rpgParseTime,rpgRelTime,rpgCountSeverities,rpgRiskKey,rpgFilterReports,rpgMergePatch,rpgNormHex,rpgContrastText,rpgMoveItem,rpgDropIndex,rpgSlotToIndex,rpgValidDate,rpgCleanList,rpgSplitLines,rpgCleanTesters,rpgIsScopeValue,rpgTargetScopeLine,rpgHtmlToText,rpgExcerpt,rpgEvidenceUids,rpgSaveStateInfo,rpgPreviewDoc,rpgSortedForRoadmap,rpgCmpSummary,rpgCmpDiffHtml,rpgCmpHtml,rpgCmpOptions}
+if(typeof module!=="undefined"&&module.exports)module.exports={RPG_CHUNK,rpgTagMatch,rpgCompactNum,rpgExactNum,rpgClampText,rpgStampText,rpgDaySpan,rpgDeadlineParts,rpgGridCols,rpgCardInner,rpgChunkNext,rpgChunkFor,rpgNavIndex,rpgSevLayout,RPG_KIND_META,RPG_QUICK_KINDS,RPG_MS_KEYS,RPG_UNDO_LIMIT,RPG_COALESCE_MS,rpgSame,rpgClone,rpgMsLabel,rpgDayNum,rpgDayStr,rpgTodayStr,rpgValidTime,rpgNormSchedule,rpgMsState,rpgMsSorted,rpgNextDeadline,rpgDaysText,rpgDeadlineText,rpgDeadlineShort,rpgReminderMessage,rpgRemindLabel,rpgTimelineLayout,rpgScheduleFromDates,rpgHistNew,rpgHistPush,rpgHistSeal,rpgHistPeek,rpgHistTake,rpgHistGiveBack,rpgHistClear,rpgHistRemap,rpgHistTip,rpgSameIds,rpgPathLabel,rpgInsertIndex,rpgRiskMatrix,RPG_SECTION_KINDS,RPG_SEVS,rpgEsc,rpgKindInfo,rpgStatusLabel,rpgParseTime,rpgRelTime,rpgCountSeverities,rpgRiskKey,rpgFilterReports,rpgMergePatch,rpgNormHex,rpgContrastText,rpgMoveItem,rpgDropIndex,rpgSlotToIndex,rpgValidDate,rpgCleanList,rpgSplitLines,rpgCleanTesters,rpgIsScopeValue,rpgTargetScopeLine,rpgHtmlToText,rpgExcerpt,rpgEvidenceUids,rpgSaveStateInfo,rpgPreviewDoc,rpgSortedForRoadmap,rpgCmpSummary,rpgCmpDiffHtml,rpgCmpHtml,rpgCmpOptions}
 
 // ---- state ----
 const rpgS={ready:false,view:"list",list:[],listError:"",q:"",status:"",sort:"updated",report:null,entry:"details",dirtyReport:null,dirtySections:{},timers:{},chains:{},saving:0,errors:{},rich:null,richSection:null,findings:null,chart:null,sources:null,placeholders:null,logos:{},opening:0,deadlines:{},rows:[],shown:0,cardW:0,listSig:"",listIO:null,listRO:null,searchTimer:0,resizeTimer:0,menuReturn:null,menuKbdAt:0,targets:null,hist:rpgHistNew(),undoBusy:false,applying:false,nativeHist:false,nativeUntil:0,typed:typeof WeakSet==="undefined"?{has:()=>false,add:()=>{},delete:()=>{}}:new WeakSet(),inputSeq:0,tlObserver:null,tlWidth:0}
@@ -858,7 +865,42 @@ return false
 function rpgLoadList(){
 if(!rpgHas("reports.list")){rpgS.list=[];rpgS.listError="The reporting backend is not available in this build.";rpgRenderList();return Promise.resolve()}
 const deadlines=rpgHas("reports.deadlines")?bridgeCall("reports.deadlines",[]).catch(()=>null):Promise.resolve(null)
-return Promise.all([bridgeCall("reports.list",[archSyncToggle("reports")]),deadlines]).then((res)=>{rpgS.list=Array.isArray(res[0])?res[0]:[];if(res[1]&&typeof res[1]==="object")rpgS.deadlines=res[1];rpgS.listError="";rpgRenderList({keep:true})}).catch((err)=>{rpgS.listError=rpgErr(err,"Could not load the reports.");rpgRenderList()})
+return Promise.all([bridgeCall("reports.list",[archSyncToggle("reports")]),deadlines]).then((res)=>{const known=new Map(rpgS.list.map((r)=>[r.uid,r.tags]));rpgS.list=(Array.isArray(res[0])?res[0]:[]).map((r)=>known.has(r.uid)&&!r.tags?Object.assign({tags:known.get(r.uid)},r):r);if(res[1]&&typeof res[1]==="object")rpgS.deadlines=res[1];rpgS.listError="";rpgRenderList({keep:true});return rpgLoadReportTags()}).catch((err)=>{rpgS.listError=rpgErr(err,"Could not load the reports.");rpgRenderList()})
+}
+function rpgLoadReportTags(){
+const uids=rpgS.list.map((r)=>String(r.uid||"")).filter(Boolean)
+if(!uids.length||!rpgHas("tags.of"))return Promise.resolve()
+return bridgeCall("tags.of",["report",uids]).then((map)=>{
+let changed=false
+rpgS.list.forEach((r)=>{const next=map&&Array.isArray(map[r.uid])?map[r.uid]:[];if(JSON.stringify(next)!==JSON.stringify(r.tags||[]))changed=true;r.tags=next})
+if(changed)rpgRenderList({keep:true})
+}).catch(()=>{})
+}
+function rpgTagsHtml(r){
+if(typeof LoyaTags==="undefined"||!Array.isArray(r.tags)||!r.tags.length)return ""
+return `<div class="rpg-card-tags">${LoyaTags.chips("report",r.uid,r.tags,{max:4})}</div>`
+}
+function rpgEditReportTags(row){
+if(typeof LoyaTags==="undefined"||typeof LoyaTags.editor!=="function"||!row)return
+const card=document.createElement("div")
+card.className="rpg-tags-dialog glass-panel"
+card.setAttribute("role","dialog")
+card.setAttribute("aria-label","Report tags")
+card.innerHTML=`<div class="rpg-tags-dialog-head"><h3>Tags of ${rpgEsc(rpgClampText(row.title,80)||"Untitled report")}</h3><button type="button" class="rpg-icon-btn" data-tags-close aria-label="Close"><i class="icon icon-close"></i></button></div><div class="rpg-tags-dialog-body"></div><div class="rpg-tags-dialog-foot"><button type="button" class="rpg-btn rpg-btn-primary" data-tags-close>Done</button></div>`
+openModal(card)
+card.querySelectorAll("[data-tags-close]").forEach((button)=>button.addEventListener("click",()=>closeModal()))
+const editor=LoyaTags.editor(card.querySelector(".rpg-tags-dialog-body"),"report",row.uid,(tags)=>{row.tags=tags;rpgRenderList({keep:true})},{tags:row.tags||[]})
+if(editor)setTimeout(()=>editor.focus(),0)
+}
+function rpgMountTagFilter(){
+const anchor=rpgEl("rpgStatusFilter")
+if(typeof LoyaTags==="undefined"||typeof LoyaTags.filterBar!=="function"||!anchor||!anchor.parentNode||rpgS.tagFilterBar)return
+const slot=document.createElement("span")
+slot.className="rpg-tag-filter-slot"
+anchor.parentNode.insertBefore(slot,anchor.nextSibling)
+rpgS.tagFilter={tags:[],match:"any"}
+rpgS.tagFilterBar=LoyaTags.filterBar(slot,"report",(filter)=>{rpgS.tagFilter=filter;rpgRenderList()})
+document.addEventListener("loya:tags-changed",(event)=>{if(event&&event.detail&&event.detail.kind==="report")return;if(rpgS.view==="list")rpgLoadReportTags()})
 }
 function rpgSevRowHtml(r,width){
 const lay=rpgSevLayout(r.counts,r.total,width)
@@ -873,13 +915,14 @@ const total=Number(r.total)||0,stamp=rpgStampText(r.updated_at),made=rpgStampTex
 return `<div class="rpg-card" data-id="${Number(r.id)}" tabindex="0" role="button" aria-label="Open report ${rpgEsc(rpgClampText(r.title,120)||"Untitled report")}" aria-keyshortcuts="Enter F2 Delete Shift+F10">
 <div class="rpg-card-top"><span class="rpg-status rpg-status-${rpgEsc(r.status||"draft")}">${rpgEsc(rpgStatusLabel(r.status))}</span>${archChipHtml(r)}${r.status==="final"?"":rpgDeadlineChip(rpgS.deadlines[String(r.id)],"rpg-deadline-card")}<span class="rpg-card-time" title="${rpgEsc((stamp?"Updated "+stamp:"")+(made?(stamp?", created ":"Created ")+made:""))}">${rpgEsc(rpgRelTime(r.updated_at))}</span></div>
 <div class="rpg-card-title" dir="auto" title="${rpgEsc(rpgClampText(r.title,600)||"Untitled report")}">${rpgEsc(title)}</div>
-<div class="rpg-card-sub">${sub||'<span class="rpg-dim">No client set</span>'}</div>
+<div class="rpg-card-sub">${sub||'<span class="rpg-dim">No client set</span>'}</div>${rpgTagsHtml(r)}
 <div class="rpg-card-sev"${total?` title="${rpgExactNum(total)} finding${total===1?"":"s"}"`:""}>${rpgSevRowHtml(r,width)}</div>
 <div class="rpg-card-actions">
 <button type="button" class="rpg-btn rpg-btn-sm" data-act="open" tabindex="-1"><i class="icon icon-edit"></i><span>Open</span></button>
 <span class="rpg-spacer"></span>
 <button type="button" class="rpg-icon-btn" data-act="rename" tabindex="-1" title="Rename (F2)"><i class="icon icon-marker"></i></button>
 <button type="button" class="rpg-icon-btn" data-act="duplicate" tabindex="-1" title="Duplicate"><i class="icon icon-copy"></i></button>
+<button type="button" class="rpg-icon-btn" data-act="tags" tabindex="-1" title="Tags"><i class="icon tg-icon-hash"></i></button>
 <button type="button" class="rpg-icon-btn" data-act="export" tabindex="-1" title="Export..."><i class="icon rpg-ic-export"></i></button>
 <button type="button" class="rpg-icon-btn danger" data-act="delete" tabindex="-1" title="Delete (moves to the Recycle Bin)"><i class="icon icon-trash"></i></button>
 </div></div>`
@@ -899,8 +942,9 @@ return `<div class="rpg-empty glass-panel">
 }
 function rpgNoResultsHtml(){
 const q=rpgClampText(rpgS.q,60)
-const what=[q?`"${rpgEsc(q)}"`:"",rpgS.status?"status "+rpgEsc(rpgStatusLabel(rpgS.status)):""].filter(Boolean).join(" with ")
-return `<div class="rpg-none rpg-noresults"><i class="icon icon-search"></i><div class="rpg-noresults-title">No report matches ${what||"the filter"}</div><div>${rpgS.list.length} report${rpgS.list.length===1?" is":"s are"} hidden by the search or the status filter.</div><button type="button" class="rpg-btn" data-act="clear-filters"><span>Clear filters</span></button></div>`
+const tagged=rpgS.tagFilter&&Array.isArray(rpgS.tagFilter.tags)?rpgS.tagFilter.tags:[]
+const what=[q?`"${rpgEsc(q)}"`:"",rpgS.status?"status "+rpgEsc(rpgStatusLabel(rpgS.status)):"",tagged.length?"tag "+rpgEsc(tagged.join(rpgS.tagFilter.match==="all"?" and ":" or ")):""].filter(Boolean).join(" with ")
+return `<div class="rpg-none rpg-noresults"><i class="icon icon-search"></i><div class="rpg-noresults-title">No report matches ${what||"the filter"}</div><div>${rpgS.list.length} report${rpgS.list.length===1?" is":"s are"} hidden by the search, the status or the tag filter.</div><button type="button" class="rpg-btn" data-act="clear-filters"><span>Clear filters</span></button></div>`
 }
 // Only the first cards are built; the rest follow in chunks as the list is scrolled (or from the button, which is also what
 // the observer watches). Five hundred cards at once take the list about half a second to lay out.
@@ -928,6 +972,7 @@ if(!grid||rpgS.shown>=rpgS.rows.length)return
 const from=rpgS.shown
 rpgS.shown=Math.min(rpgS.rows.length,Math.max(rpgChunkNext(from,rpgS.rows.length),Number(upTo)||0))
 grid.insertAdjacentHTML("beforeend",rpgCardsHtml(from,rpgS.shown))
+if(typeof LoyaTags!=="undefined")LoyaTags.paint(grid)
 // Watching the new footer starts with a fresh report, so a footer that is still in view loads the next chunk too.
 rpgListUnobserve()
 const more=rpgEl("rpgMore")
@@ -960,7 +1005,7 @@ return
 const width=rpgListWidth()
 const cardW=width?rpgCardInner(width):rpgS.cardW
 // Relative times ("5m ago") are part of what is on screen, so an unchanged list is still repainted every ten minutes.
-const sig=JSON.stringify([rpgS.q,rpgS.status,rpgS.sort,cardW,Math.floor(Date.now()/600000),rpgS.list,rpgS.deadlines])
+const sig=JSON.stringify([rpgS.q,rpgS.status,rpgS.sort,rpgS.tagFilter||null,cardW,Math.floor(Date.now()/600000),rpgS.list,rpgS.deadlines])
 if(opts.keep&&sig===rpgS.listSig&&host.firstElementChild)return
 rpgS.listSig=sig
 const active=document.activeElement&&host.contains(document.activeElement)?document.activeElement.closest(".rpg-card"):null
@@ -974,13 +1019,14 @@ last=cards.length-1
 for(let i=0;i<cards.length;i++){if(cards[i].offsetTop>limit){last=i;break}}
 if(active)last=Math.max(last,Array.prototype.indexOf.call(cards,active))
 }
-const rows=rpgFilterReports(rpgS.list,rpgS.q,rpgS.status,rpgS.sort)
+const rows=rpgFilterReports(rpgS.list,rpgS.q,rpgS.status,rpgS.sort,rpgS.tagFilter)
 rpgListUnobserve()
 rpgS.rows=rows
 rpgS.cardW=cardW
 rpgS.shown=rpgChunkFor(Math.min(last,rows.length-1),rows.length)
 if(count){count.textContent=rows.length===rpgS.list.length?rpgCompactNum(rows.length)+(rows.length===1?" report":" reports"):rpgCompactNum(rows.length)+" of "+rpgCompactNum(rpgS.list.length);count.title=rpgExactNum(rows.length)+" of "+rpgExactNum(rpgS.list.length)+" reports shown"}
 host.innerHTML=rows.length?`<div class="rpg-cards">${rpgCardsHtml(0,rpgS.shown)}</div>${rpgMoreHtml()}`:rpgNoResultsHtml()
+if(typeof LoyaTags!=="undefined")LoyaTags.paint(host)
 host.scrollTop=keep?scroll:0
 rpgListObserve()
 if(focusId)rpgFocusCard(focusId,true)
@@ -994,7 +1040,8 @@ rpgRenderList({keep:true})
 },150)
 }
 function rpgClearFilters(){
-rpgS.q="";rpgS.status=""
+rpgS.q="";rpgS.status="";rpgS.tagFilter={tags:[],match:"any"}
+if(rpgS.tagFilterBar)rpgS.tagFilterBar.clear()
 const search=rpgEl("rpgSearch"),status=rpgEl("rpgStatusFilter")
 if(search)search.value=""
 if(status)status.value=""
@@ -1133,6 +1180,7 @@ if(act==="project"){if(row.project&&window.ReportingProject)ReportingProject.ope
 if(act==="open")return rpgOpen(id)
 if(act==="rename")return rpgRenameReportInline(id)
 if(act==="duplicate")return rpgDuplicate(id)
+if(act==="tags")return rpgEditReportTags(row)
 if(act==="retest")return rpgStartRetest(id)
 if(act==="export")return rpgExport(id)
 if(act==="delete"){
@@ -3001,6 +3049,7 @@ else if(e.key==="Enter"){rpgS.q=search.value;rpgRenderList()}
 else if(e.key==="ArrowDown"){rpgS.q=search.value;rpgRenderList({keep:true});const first=document.querySelector("#rpgList .rpg-card");if(first){e.preventDefault();first.focus()}}
 })
 rpgEl("rpgStatusFilter").addEventListener("change",(e)=>{rpgS.status=e.target.value;rpgRenderList()})
+rpgMountTagFilter()
 rpgEl("rpgSort").addEventListener("change",(e)=>{rpgS.sort=e.target.value;rpgRenderList()})
 archWireToggle(rpgEl("rpgArchToggle"),"reports",()=>rpgLoadList())
 const list=rpgEl("rpgList")

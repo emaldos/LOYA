@@ -746,6 +746,12 @@ def _finding_links(f,by_uid):
             if v and v not in vals:vals.append(v)
         out.append((l,vals))
     return out
+def _project_live_values(project_uid):
+    try:
+        from Cores.Services.projects import time_store as _project_time
+        found=_project_time.report_values(project_uid,_project_time.local_offset())
+    except Exception:return {}
+    return {"project."+key:_s(value).strip() for key,value in (found or {}).items()}
 def _placeholders(report,meta,branding,findings):
     counts=severity_counts(findings)
     vals={k:_s(meta.get(k)) for k in ("client","client_contact","engagement","project_code","report_type","start_date","end_date","report_date","classification","version","authors","reviewers","methodology")}
@@ -754,7 +760,8 @@ def _placeholders(report,meta,branding,findings):
     for s in SEVERITIES:vals[s+"_count"]=str(counts[s])
     for k in ("authorization_reference","emergency_contact"):vals[k]=_s(meta.get(k)).strip()
     project=meta.get("project") if isinstance(meta.get("project"),dict) else {}
-    for k in ("name","client","code","start_date","end_date"):vals["project."+k]=_s(project.get(k)).strip()
+    for k in ("name","client","code","start_date","end_date","testing_window","hours"):vals["project."+k]=_s(project.get(k)).strip()
+    if _s(project.get("uid")).strip():vals.update({key:value for key,value in _project_live_values(_s(project.get("uid")).strip()).items() if value})
     fields=meta.get("profile_fields") if isinstance(meta.get("profile_fields"),dict) else {}
     for k,v in fields.items():
         if isinstance(k,str) and isinstance(v,(str,int,float)) and not isinstance(v,bool):vals["profile."+k.lower()]=_s(v).strip()

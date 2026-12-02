@@ -1,7 +1,7 @@
 // Notes sidebar (DOM side). Pure logic lives in notes_sidebar_core.js (NotesSidebar). notes.js keeps the note actions (open, move, pin,
 // delete, group manager) and calls notesSbInit() once the markup exists, notesSbSetData() after each refresh and notesSbRender() to redraw.
 // The list is virtual: only the rows in view are in the DOM, so 500+ notes scroll and filter without rebuilding the whole list.
-const notesSb={data:{groups:[],pinned:[],recent:[],targets:[],groupOrder:{}},prefs:NotesSidebar.normPrefs({}),model:null,items:[],lay:{tops:[],total:0,heights:NotesSidebar.HEIGHTS.comfortable},els:new Map(),cursor:"",hits:new Map(),hitsQuery:"",hitsTimer:null,hitsSeq:0,hitsPending:false,session:{},renaming:null,drag:null,raf:0,loaded:false,stickyKey:"",lastRenderMs:0}
+const notesSb={data:{groups:[],pinned:[],recent:[],targets:[],groupOrder:{}},prefs:NotesSidebar.normPrefs({}),model:null,items:[],lay:{tops:[],total:0,heights:NotesSidebar.HEIGHTS.comfortable},els:new Map(),cursor:"",hits:new Map(),hitsQuery:"",hitsTimer:null,hitsSeq:0,hitsPending:false,session:{},renaming:null,drag:null,raf:0,loaded:false,stickyKey:"",lastRenderMs:0,projects:new Map(),projectsKey:""}
 function notesSbList(){return document.getElementById("notesGroups")}
 function notesSbItemKey(it){
 if(it.type==="head")return "h:"+it.key
@@ -26,6 +26,7 @@ notesState.groups=NotesSidebar.groupNames(notesState.notes,notesSb.data.groups).
 notesSb.hitsQuery=""
 notesSbApplyPrefs()
 notesSbScheduleContent(true)
+notesSbLoadProjectChips()
 }
 function notesSbSetPref(key,value){
 const next=Object.assign({},notesSb.prefs)
@@ -170,9 +171,32 @@ const tagScope=notesSb.prefs.scopes.indexOf("tags")>=0
 // A tag that matches the search is shown first, so the reason a note matched is visible.
 const ordered=tagScope&&words.length?tags.slice().sort((a,b)=>(words.some((w)=>b.toLowerCase().indexOf(w)>=0)?1:0)-(words.some((w)=>a.toLowerCase().indexOf(w)>=0)?1:0)):tags
 const shown=ordered.slice(0,max||2),rest=ordered.slice(max||2)
-let html=shown.map((t)=>`<span class="notes-row-tag" style="${notesEscapeHtml(notesTagPillStyle(t))}" title="${notesEscapeHtml(t)}">${tagScope?NotesSidebar.highlight(t,words,notesEscapeHtml):notesEscapeHtml(t)}</span>`).join("")
+let html=shown.map((t)=>`<span class="notes-row-tag" style="${notesEscapeHtml(notesTagPillStyle(t))}" title="Show everything tagged ${notesEscapeHtml(t)}" data-tg-open="${notesEscapeHtml(t)}">${tagScope?NotesSidebar.highlight(t,words,notesEscapeHtml):notesEscapeHtml(t)}</span>`).join("")
 if(rest.length)html+=`<span class="notes-row-tag notes-row-tag-more" title="${notesEscapeHtml(rest.join(", "))}">+${rest.length}</span>`
 return `<span class="notes-row-tags">${html}</span>`
+}
+function notesSbProjectChips(noteId){
+if(typeof LoyaTags==="undefined"||!notesSb.projects)return ""
+return LoyaTags.projectChipsHtml(notesSb.projects.get(String(noteId))||[],2)
+}
+function notesSbLoadProjectChips(force){
+if(typeof LoyaTags==="undefined")return Promise.resolve()
+const ids=(notesState.notes||[]).map((n)=>String(n.id))
+const key=ids.join(",")
+if(force){notesSb.projectsKey="";LoyaTags.forgetProjectChips("note")}
+if(key===notesSb.projectsKey)return Promise.resolve()
+notesSb.projectsKey=key
+return LoyaTags.projectChipsFor("note",ids).then((map)=>{
+if(notesSb.projectsKey!==key)return
+const next=new Map(Object.keys(map||{}).filter((id)=>(map[id]||[]).length).map((id)=>[id,map[id]]))
+const had=notesSb.projects&&notesSb.projects.size
+notesSb.projects=next
+if(next.size||had)notesSbRender()
+})
+}
+function notesSbOnTagsChanged(){
+const reload=typeof notesLoadTagColors==="function"?notesLoadTagColors():Promise.resolve()
+Promise.resolve(reload).then(()=>{if(notesSb.loaded)notesSbRender()}).catch(()=>{})
 }
 function notesSbRowHtml(it){
 const n=it.note
@@ -199,7 +223,7 @@ if(snippet)meta=`<span class="notes-row-snippet" title="${notesEscapeHtml(snippe
 else{
 const showGroup=it.kind!=="group"&&n.group_name
 const groupHtml=showGroup?`<span class="notes-row-group" title="Group: ${notesEscapeHtml(n.group_name)}"><i class="icon icon-folder"></i>${nameScope?P.highlight(n.group_name,words,notesEscapeHtml):notesEscapeHtml(n.group_name)}</span>`:""
-meta=`${timeHtml}${cmdHtml}${groupHtml}${notesSbTagChips(P.splitTags(n.tags),words,showGroup?1:2)}`
+meta=`${timeHtml}${cmdHtml}${groupHtml}${notesSbProjectChips(n.id)}${notesSbTagChips(P.splitTags(n.tags),words,showGroup?1:2)}`
 }
 return `${sevHtml}<span class="notes-row-main"><span class="notes-row-top">${title}${pinHtml}</span><span class="notes-row-meta">${meta}</span></span>${actions}`
 }
@@ -1076,6 +1100,8 @@ list.addEventListener("focus",()=>{if(!notesSb.cursor&&notesSb.items.length){con
 list.addEventListener("pointerdown",notesSbOnPointerDown)
 wrap.addEventListener("dragstart",(e)=>e.preventDefault())
 document.addEventListener("keydown",notesSbGlobalKeydown)
+document.addEventListener("loya:tags-changed",notesSbOnTagsChanged)
+document.addEventListener("loya:page-shown",(e)=>{if(e.detail&&e.detail.page==="notes"&&!e.detail.first&&notesSb.loaded)notesSbLoadProjectChips(true)})
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(notesSb.loaded)notesSbWindow()}).observe(list)
 else window.addEventListener("resize",()=>{if(notesSb.loaded)notesSbWindow()})
 const side=document.getElementById("notesSidebar")

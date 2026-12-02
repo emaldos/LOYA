@@ -1,8 +1,13 @@
 import os
+from Cores.Services.projects import activity as _activity
 from Cores.Services.projects import binding as _binding
+from Cores.Services.projects import elements as _elements
 from Cores.Services.projects import model as _model
+from Cores.Services.projects import move as _move
 from Cores.Services.projects import overview as _overview
 from Cores.Services.projects import store as _store
+from Cores.Services.projects import templates as _templates
+from Cores.Services.projects import time_store as _time
 from Cores.Services.projects import transfer as _transfer
 def _bridge():
     from Cores.Bridge import api as _api
@@ -38,7 +43,7 @@ class ProjectsAPI:
     def timeline(self,project_id,before="",limit=100,kinds=None):return _overview.timeline(project_id,_text(before),limit,_kinds(kinds))
     def runs(self,project_id,limit=50,before=""):return _overview.runs(project_id,limit,_text(before))
     def of_item(self,kind,ref):return _store.projects_of(_text(kind),_text(ref))
-    def task_add(self,project_id,title,due=""):return _store.task_add(project_id,_text(title),_text(due))
+    def task_add(self,project_id,title,due="",phase=""):return _store.task_add(project_id,_text(title),_text(due),_text(phase))
     def task_update(self,task_id,patch):return _store.task_update(task_id,_dict(patch))
     def task_delete(self,task_id):return _store.task_delete(task_id)
     def tasks_reorder(self,project_id,task_ids):return _store.tasks_reorder(project_id,task_ids if isinstance(task_ids,list) else [])
@@ -67,5 +72,44 @@ class ProjectsAPI:
             path=paths if isinstance(paths,str) else paths[0]
         return _transfer.import_preview(_transfer.read_file(path),os.path.basename(path))
     def import_apply(self,token,decisions=None):return _transfer.import_apply(_text(token),_dict(decisions))
+    def chips_for(self,kind,refs):return _store.chips_for(_text(kind),refs if isinstance(refs,list) else [refs])
+    def task_templates(self):return _templates.list_templates()
+    def task_template_get(self,template_id):return _templates.get_template(_text(template_id))
+    def task_template_preview(self,project_id,template_id):return _templates.preview(project_id,_text(template_id))
+    def task_template_apply(self,project_id,template_id,task_ids=None):return _templates.apply(project_id,_text(template_id),task_ids if isinstance(task_ids,list) else None)
+    def task_template_save(self,project_id,name,description="",engagement=""):return _templates.save_from_project(project_id,_text(name),description or "",_text(engagement))
+    def task_template_update(self,template_id,patch):return _templates.update(_text(template_id),_dict(patch))
+    def task_template_delete(self,template_id):return _templates.delete(_text(template_id))
+    def task_template_suggestion(self,project_id):return _templates.suggestion(project_id)
+    def move_preview(self,project_id,workspace_id,options=None):return _move.move_preview(project_id,_text(workspace_id),_dict(options))
+    def move_apply(self,token,revision=None,confirm=""):return _move.move_apply(_text(token),revision,_text(confirm))
+    def finalize_offer(self,project_id):return _overview.finalize_offer(project_id)
+    def finalize_apply(self,project_id,payload=None):return _overview.finalize_apply(project_id,_dict(payload))
+    def timer_state(self):return _time.running()
+    def timer_start(self,project_id,note=""):return _time.timer_start(project_id,note or "")
+    def timer_stop(self,project_id=None):return _time.timer_stop(project_id)
+    def time_list(self,project_id,filters=None):return _time.time_list(project_id,_dict(filters))
+    def time_add(self,project_id,payload):return _time.time_add(project_id,_dict(payload))
+    def time_update(self,entry_id,patch):return _time.time_update(entry_id,_dict(patch))
+    def time_delete(self,entry_id):return _time.time_delete(entry_id)
+    def time_suggest(self,project_id,filters=None):return _time.suggest(project_id,_dict(filters))
+    def time_suggest_apply(self,project_id,sessions):return _time.apply_suggestions(project_id,sessions if isinstance(sessions,list) else [])
+    def time_summary(self,project_id,tz_offset=0):return _time.summary(project_id,tz_offset)
+    def time_export(self,project_id):return self._save_text(_time.export_csv(project_id),"CSV","csv")
+    def activity(self,project_id,filters=None):return _activity.activity(project_id,_dict(filters))
+    def activity_export(self,project_id,export_format="csv",filters=None):
+        data=_activity.export(project_id,_text(export_format) or "csv",_dict(filters))
+        return self._save_text(data,"CSV" if data["format"]=="csv" else "Markdown","csv" if data["format"]=="csv" else "md")
+    def activity_table(self,project_id,limit=200):return _time.activity_table(project_id,limit)
+    def elements(self,project_id):return _elements.list_values(project_id)
+    def element_set(self,project_id,name,value,note=""):return _elements.set_value(project_id,_text(name),value,note or "")
+    def element_delete(self,project_id,name):return _elements.delete_value(project_id,_text(name))
+    def element_reveal(self,project_id,name):return _elements.reveal(project_id,_text(name))
+    def _save_text(self,data,label,extension):
+        path=_bridge()._save_dialog(self._window,label,extension,data["filename"])
+        if not path:return None
+        from Cores import crypto_store as _crypto_store
+        with _crypto_store.atomic_write(path) as handle:handle.write(data["content"].encode("utf-8-sig" if extension=="csv" else "utf-8"))
+        return {"path":path,"count":data["count"]}
 class MiniProjectsAPI:
     def binding_state(self,project_uid,target_id=""):return _binding.binding_state(_text(project_uid),_text(target_id))

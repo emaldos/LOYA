@@ -93,9 +93,10 @@ _USAGE="""Usage: RunLOYA.py [options]
   --reason TEXT      reason shown in the recovery console (with --recovery)
   --wait-pid PID     wait for that LOYA NG process to close first (used by Restart)
   --version          print the app version and exit
+  --diagnostics      print the last start record and exit trace for a bug report and exit
   -h, --help         show this help and exit"""
 def _parse_args(argv):
-    out={"force_recovery":False,"recovery_reason":"","skip_update":False,"verbose":False,"version":False,"help":False,"wait_pid":0,"unknown":[]}
+    out={"force_recovery":False,"recovery_reason":"","skip_update":False,"verbose":False,"version":False,"help":False,"diagnostics":False,"wait_pid":0,"unknown":[]}
     i=0
     while i<len(argv):
         arg=str(argv[i] or "").strip()
@@ -113,12 +114,24 @@ def _parse_args(argv):
             except ValueError:out["unknown"].append("--wait-pid "+str(argv[i]))
         elif arg in ("--version","-V"):
             out["version"]=True
+        elif arg=="--diagnostics":
+            out["diagnostics"]=True
         elif arg in ("-h","--help"):
             out["help"]=True
         elif arg:
             out["unknown"].append(arg)
         i+=1
     return out
+def _diagnostics_text():
+    try:
+        from Cores import diagnostics as _diagnostics
+    except Exception as exc:
+        return f"Diagnostics are not available ({exc})."
+    try:
+        record=None if _diagnostics.read_marker() else _diagnostics.start_record(_get_app_version())
+        return _diagnostics.report_text(record=record)
+    except Exception as exc:
+        return f"Diagnostics could not be read ({exc})."
 def _bootstrap_startup_state():
     try:
         from Cores.Update import health_check as _health_check
@@ -712,6 +725,8 @@ def main():
         print(_USAGE);return 0
     if args.get("version"):
         print(f"{_UPDATE_APP_NAME} v{_get_app_version()}");return 0
+    if args.get("diagnostics"):
+        print(_diagnostics_text());return 0
     for arg in args.get("unknown") or []:
         _ui_warning(f"unknown option {arg!r} ignored (see --help)")
     skip_update=bool(args.get("skip_update"))

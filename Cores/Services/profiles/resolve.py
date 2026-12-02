@@ -145,23 +145,49 @@ def _state_of(definition,candidates,pin_ids):
     if len(own)==1:return "single",[item for item in pin_ids if item==own[0]["id"]]
     if pin_ids:return "default",pin_ids
     return "choose",[]
-def _element_state(row,definition,loot_rows):
+def project_values(project_uid):
+    if not _norm(project_uid):return {}
+    try:
+        from Cores.Services.projects import elements as _project_elements
+        return _project_elements.values_for(project_uid)
+    except Exception:return {}
+def _project_candidate(definition,entry):
+    value=str(entry.get("value") or "") if definition["value_type"]=="secret" else _norm(entry.get("value"))
+    key=_values.dedupe_key(definition["value_type"],value)
+    candidate=_base(definition,value,"project","project",_norm(entry.get("project_uid")),key)
+    candidate["secret"]=bool(definition.get("secret") or entry.get("secret"))
+    candidate["display"]=SECRET_MASK if candidate["secret"] else value
+    candidate["project_uid"]=_norm(entry.get("project_uid"))
+    candidate["project_name"]=_norm(entry.get("project_name"))
+    return candidate,key
+def _with_project(definition,candidates,entry):
+    candidate,key=_project_candidate(definition,entry)
+    kept=[]
+    for other in candidates:
+        if other["origin"]!="choice" and _values.dedupe_key(definition["value_type"],other["value"])==key:candidate.setdefault("also_in",[]).append({"origin":other["origin"],"path":other["path"],"record_id":other["record_id"]})
+        else:kept.append(other)
+    return [candidate]+kept,candidate
+def _element_state(row,definition,loot_rows,project_entries=None):
     candidates=_element_candidates(row,definition,loot_rows)
+    project_entry=(project_entries or {}).get(definition["lower"])
+    project_candidate=None
+    if project_entry and _norm(project_entry.get("value")):candidates,project_candidate=_with_project(definition,candidates,project_entry)
     profile=(row or {}).get("profile") if isinstance((row or {}).get("profile"),dict) else {}
     pin=(profile.get("defaults") or {}).get(definition["lower"])
     own_ids={candidate["id"] for candidate in candidates if candidate["origin"]!="choice"}
     pin_ids=[item for item in (pin.get("ids") if isinstance(pin,dict) else []) or [] if item in own_ids]
+    if project_candidate is not None:pin_ids=[project_candidate["id"]]
     if not definition.get("multi"):pin_ids=pin_ids[:1]
     state,default_ids=_state_of(definition,candidates,pin_ids)
     for candidate in candidates:candidate["is_default"]=candidate["id"] in default_ids
     return {"name":definition["name"],"lower":definition["lower"],"builtin_id":definition.get("builtin_id",""),"value_type":definition["value_type"],"multi":bool(definition.get("multi")),"multi_mode":definition.get("multi_mode","each"),"separator":definition.get("separator"," "),"secret":bool(definition.get("secret")),"collect_choices":bool(definition.get("collect_choices")),"state":state,"default_ids":default_ids,"pin_by":pin.get("by","") if isinstance(pin,dict) and pin_ids else "","candidates":candidates}
-def candidates(row,element_names,config=None,loot_rows=None):
+def candidates(row,element_names,config=None,loot_rows=None,project_entries=None):
     config=config if config is not None else _element_config.load()
     out={}
     for name in element_names or []:
         definition=_element_config.element_from(config,name)
         if definition is None or definition["lower"] in out:continue
-        out[definition["lower"]]=_element_state(row,definition,loot_rows)
+        out[definition["lower"]]=_element_state(row,definition,loot_rows,project_entries)
     return out
 def default_value(state):
     candidates=state.get("candidates") or []
@@ -317,7 +343,7 @@ def loot_rows(workspace_id,target_id):
 def _pick_row(rows,target_id):
     if _norm(target_id):return next((row for row in rows if _norm(row.get("id"))==_norm(target_id)),None)
     return next((row for row in rows if _norm(row.get("status")).lower()=="live"),None)
-def run_candidates(texts,target_id="",workspace_id=None):
+def run_candidates(texts,target_id="",workspace_id=None,project_uid=""):
     workspace=workspace_id or _target_profiles.active_profile_id()
     config=_element_config.load()
     rows=workspace_rows(workspace,config)
@@ -327,7 +353,8 @@ def run_candidates(texts,target_id="",workspace_id=None):
     names=elements_in_texts(text_list)
     definitions=[_element_config.element_from(config,name) for name in names]
     loot=loot_rows(workspace,row.get("id")) if row and _wants_loot(definitions) else []
-    states=candidates(row,names,config,loot)
+    entries=project_values(project_uid)
+    states=candidates(row,names,config,loot,entries)
     elements=[]
     for name in names:
         state=dict(states[name.lower()])
@@ -337,10 +364,13 @@ def run_candidates(texts,target_id="",workspace_id=None):
     profiles=[{"target_id":item.get("id",""),"name":item.get("name",""),"live":_norm(item.get("status")).lower()=="live"} for item in rows if not item.get("archived_at")]
     profiles.sort(key=lambda item:(not item["live"],item["name"].lower()))
     summary={"target_id":row.get("id",""),"name":row.get("name",""),"live":_norm(row.get("status")).lower()=="live"} if row else {"target_id":"","name":"","live":False}
-    return {"profile":summary,"profiles":profiles,"names":registry_names(workspace),"elements":elements,"needs_card":any(item["state"]=="choose" for item in elements)}
+    out={"profile":summary,"profiles":profiles,"names":registry_names(workspace),"elements":elements,"needs_card":any(item["state"]=="choose" for item in elements)}
+    if _norm(project_uid):out["project"]=next(({"uid":entry["project_uid"],"name":entry["project_name"]} for entry in entries.values()),None)
+    return out
 class RunContext:
-    def __init__(self,target_id=None,selections=None,strict=False,workspace_id=None):
+    def __init__(self,target_id=None,selections=None,strict=False,workspace_id=None,project_uid=""):
         self.requested_target_id=_norm(target_id)
+        self.project_uid=_norm(project_uid)
         self.selections=dict(selections or {})
         self.strict=bool(strict)
         self.workspace_id=workspace_id
@@ -371,10 +401,11 @@ class RunContext:
         self.name=_norm(row.get("name")) if row else ""
         self.target_id=_norm(row.get("id")) if row else ""
         self.kind=_norm(row.get("kind")) if row else ""
-        names=_all_names(row,config,self.names)
+        entries=project_values(self.project_uid)
+        names=_all_names(row,config,list(self.names)+[entry["name"] for entry in entries.values()])
         definitions=[_element_config.element_from(config,name) for name in names]
         loot=loot_rows(workspace,self.target_id) if row and _wants_loot(definitions) else []
-        states=candidates(row,names,config,loot)
+        states=candidates(row,names,config,loot,entries)
         result=selection_map(states,self.selections,self.strict)
         self.map=result["map"];self.errors=result["errors"];self.new_values=result["new_values"];self.each=result["each"]
         chosen={_norm(name).lower() for name in self.selections}

@@ -232,7 +232,7 @@ def _restore_target(payload):
     if row.get("schema")==2 and isinstance(row.get("profile"),dict):
         restored.update({"schema":2,"kind":_norm(row.get("kind","")) or "host","revision":row.get("revision") if isinstance(row.get("revision"),int) and row.get("revision")>0 else 1,"profile":row["profile"]})
     targets.append(restored)
-    _write_json(path,targets)
+    if _write_json(path,targets) is False:raise ValueError("The profile could not be written back. It stays in the Recycle Bin.")
     return pid or _target_profiles.active_profile_id(),tid
 def restore_entry(entry_id,dbp=None):
     purge_expired(dbp)

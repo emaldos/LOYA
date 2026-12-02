@@ -117,7 +117,10 @@ function launchGui(tool,options){
 const override=options.arguments===undefined?null:options.arguments
 const template=override===null?text(tool.arguments):text(override)
 const keys=typeof LoyaElements!=="undefined"&&LoyaElements?LoyaElements.keys(template):[]
-const start=(values)=>call("launch_gui",[tool.id,values||{},override,!!options.asRoot]).then((result)=>{
+const guard=typeof ScopeGuard!=="undefined"?ScopeGuard:null
+const send=(values)=>call("launch_gui",[tool.id,values||{},override,!!options.asRoot])
+const start=(values)=>(guard?guard.guardCall("tools",()=>send(values)).catch((error)=>{throw guard.parseError(error)?new Error(guard.cleanMessage(error)):error}):send(values)).then((result)=>{
+if(result===null)return null
 const line="Started "+text(tool.name)+(result&&result.as_root?" as root":"")+" (GUI)"
 if(options.via==="at"&&options.tab)printNotice(options.tab,line,"info")
 else toast(line)

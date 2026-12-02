@@ -1783,7 +1783,12 @@ def _run_batch_item(shell_id,item,semaphore):
         if current is None or current.get("state")=="killed":return
         started,code,text=_execute_job(shell_id,job_key,item["command"])
         _finish_executed(job_key,started,code,text)
-def start_batch(shell_id,items,max_concurrent=None,source="batch",project_uid=""):
+def scope_require(commands,context,token=None):
+    from Cores.Services.scope import gate as _scope_gate
+    try:return _scope_gate.require(commands,context,token)
+    except _scope_gate.ScopeCheckRequired:raise
+    except Exception:return None
+def start_batch(shell_id,items,max_concurrent=None,source="batch",project_uid="",scope_token=None):
     shells={s["id"] for s in list_shells()}
     if shell_id not in shells:shell_id=list_shells()[0]["id"]
     prepared=[]
@@ -1794,6 +1799,8 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch",project_uid=""
         job_key=str(item.get("job_key") or "").strip() or ("b"+uuid.uuid4().hex[:11])
         prepared.append({"job_key":job_key,"command":command,"stored_command":str(item.get("stored_command","") or ""),"label":str(item.get("label","") or ""),"profile":run_profile_of(item.get("profile"))})
     if not prepared:raise ValueError("No commands to run.")
+    targets=[(item["profile"] or {}).get("target_id") or "" for item in prepared]
+    scope_require([item["command"] for item in prepared],dict({"project_uid":clean_project_uid(project_uid),"path":"batch"},**({"target_ids":targets} if any(targets) else {})),scope_token)
     try:limit=_BATCH_DEFAULT_CONCURRENCY if max_concurrent is None or max_concurrent=="" else int(max_concurrent)
     except (TypeError,ValueError):limit=_BATCH_DEFAULT_CONCURRENCY
     limit=max(1,min(limit,_BATCH_MAX_CONCURRENCY))
@@ -2000,7 +2007,7 @@ def _record_chain_run(chain_id,record,cancelled=False):
         _flow_engine.save_snapshot(snapshot,log)
     except Exception:
         pass
-def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",profile=None,playbook_id=None,values=None,selections=None,project_uid=""):
+def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",profile=None,playbook_id=None,values=None,selections=None,project_uid="",scope_token=None):
     shells={s["id"] for s in list_shells()}
     if shell_id not in shells:shell_id=list_shells()[0]["id"]
     prepared=[]
@@ -2017,8 +2024,9 @@ def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",pro
         for item in prepared[stop_at+1:]:
             if not item["skip_reason"]:item["skip_reason"]="Chain stopped before step "+str(stop_at+1)
     runnable=prepared if stop_at is None else prepared[:stop_at]
-    chain_id="chain"+uuid.uuid4().hex[:10]
     run_profile=run_profile_of(profile)
+    if runnable:scope_require([item["command"] for item in runnable],{"project_uid":clean_project_uid(project_uid),"target_id":(run_profile or {}).get("target_id") or "","path":"chain"},scope_token)
+    chain_id="chain"+uuid.uuid4().hex[:10]
     typed=secret_value_placeholders(values if isinstance(values,dict) else (profile or {}).get("values") if isinstance(profile,dict) else {})
     for item in prepared:
         if typed:item["stored_command"]=placeholder_text(item["stored_command"] or item["command"],typed)
@@ -2221,14 +2229,23 @@ def cancel_client_ai_requests(client_id):
             record["state"]="denied"
             record["resolved_at"]=_job_now()
     return len(records)
-def request_ai_command(command,shell_id="",reason="",mode="ask"):
+def _ai_scope_view(evaluation):
+    if not isinstance(evaluation,dict) or evaluation.get("status") in (None,"no_scope","in_scope"):return None
+    hosts=[item.get("host") for item in evaluation.get("items") or [] if item.get("verdict") in ("excluded","not_included","partial")]
+    window=evaluation.get("window") or {}
+    return {"status":evaluation.get("status"),"label":str(evaluation.get("scope_label") or ""),"hosts":hosts[:50],"window":str(window.get("message") or "") if window.get("ok") is False else ""}
+def _ai_project_view(project):
+    if not isinstance(project,dict) or not clean_project_uid(project.get("uid")):return None
+    return {"uid":clean_project_uid(project.get("uid")),"name":str(project.get("name") or "Project")[:120],"color":str(project.get("color") or "blue")[:12]}
+def request_ai_command(command,shell_id="",reason="",mode="ask",project=None,scope=None,profile=None):
     text=str(command or "").strip()
     if not text:raise ValueError("No command was supplied.")
     destructive=command_is_destructive(text)
-    auto=mode=="allow" and not destructive
+    scope_view=_ai_scope_view(scope)
+    auto=mode=="allow" and not destructive and scope_view is None
     request_id="air"+uuid.uuid4().hex[:11]
     client_id,client_label=_ai_request_client()
-    record={"request_id":request_id,"command":text,"shell_id":str(shell_id or ""),"reason":str(reason or "")[:400],"destructive":destructive,"state":"approved" if auto else "pending","requested_at":_job_now(),"job_key":None,"auto":auto,"client":client_label,"_client_id":client_id,"_created":time.time()}
+    record={"request_id":request_id,"command":text,"shell_id":str(shell_id or ""),"reason":str(reason or "")[:400],"destructive":destructive,"state":"approved" if auto else "pending","requested_at":_job_now(),"job_key":None,"auto":auto,"client":client_label,"project":_ai_project_view(project),"scope":scope_view,"_scope":scope if scope_view else None,"_profile":run_profile_of(profile),"_client_id":client_id,"_created":time.time()}
     with _ai_lock:
         if len(_ai_requests)>=_AI_REQUEST_LIMIT:
             stale=[k for k,v in _ai_requests.items() if v["state"] not in("pending","running")]
@@ -2242,7 +2259,22 @@ def _launch_ai_request(request_id):
         if not record or record["state"] not in("approved",):return None
         command=record["command"]
         shell_id=record["shell_id"]
-    started=start_batch(shell_id,[{"command":command,"label":"AI"}],1,"ai")
+        project_uid=(record.get("project") or {}).get("uid") or ""
+        evaluation=record.get("_scope")
+        profile=record.get("_profile")
+    try:
+        token=None
+        if evaluation:
+            from Cores.Services.scope import gate as _scope_gate
+            token=_scope_gate.operator_override(evaluation,"mcp","Approved the AI request in the app")
+        started=start_batch(shell_id,[dict({"command":command,"label":"AI"},**({"profile":profile} if profile else {}))],1,"ai",project_uid,token)
+    except ValueError as error:
+        with _ai_lock:
+            record=_ai_requests.get(request_id)
+            if record:
+                record["state"]="failed"
+                record["error"]=str(error).split(" [scope_check:",1)[0][:400]
+        return None
     job_key=started["job_keys"][0]
     with _ai_lock:
         record=_ai_requests.get(request_id)

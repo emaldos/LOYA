@@ -137,8 +137,9 @@ class TaskEventTests(Base):
         self.assertEqual([second["id"]],[task["id"] for task in store.tasks(view["id"])])
     def test_events(self):
         view=self.project()
-        milestone=store.add_event(view["id"],"milestone","Kick-off","Call with Ann",ts="2026-12-01")
+        milestone=store.add_event(view["id"],"milestone","Kick-off","Call with Ann",source="user",ts="2026-12-01")
         self.assertEqual(("2026-12-01T00:00:00+00:00","user"),(milestone["ts"],milestone["source"]))
+        self.assertEqual("system",store.add_event(view["id"],"scope_override","Scope override: 2 hosts")["source"])
         self.assertTrue(store.delete_event(milestone["id"]))
         system=store.add_event(view["id"],"report_status","Report final","","report","r1","system")
         with self.assertRaisesRegex(ValueError,"Only milestones"):store.delete_event(system["id"])

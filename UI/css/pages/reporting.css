@@ -556,3 +556,10 @@
 .rpg-arch-slot{display:flex;align-items:center}
 .rpg-card-top .arch-chip{margin-left:6px}
 #rpgArchived{margin:0 0 8px}
+.rpg-card-tags{display:flex;align-items:center;min-width:0;overflow:hidden}
+.rpg-card-tags .tg-chips{flex-wrap:nowrap;overflow:hidden}
+.rpg-tag-filter-slot{display:inline-flex;flex:0 0 auto}
+.rpg-tags-dialog{display:flex;flex-direction:column;gap:12px;width:min(460px,calc(100vw - 32px));padding:16px;box-sizing:border-box}
+.rpg-tags-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rpg-tags-dialog-head h3{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.rpg-tags-dialog-foot{display:flex;justify-content:flex-end}

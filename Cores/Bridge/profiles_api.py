@@ -328,8 +328,8 @@ class ProfilesAPI:
         text=str(text or "")
         if len(text)>PARSE_TEXT_MAX:raise ValueError("The text is larger than 5 MB.")
         return _values.parse_bulk(kind,text,(),spec)
-    def run_candidates(self,texts,target_id=""):
-        result=_resolve.run_candidates(texts if isinstance(texts,(list,tuple)) else [texts],_norm(target_id))
+    def run_candidates(self,texts,target_id="",project_uid=""):
+        result=_resolve.run_candidates(texts if isinstance(texts,(list,tuple)) else [texts],_norm(target_id),None,_norm(project_uid))
         found=_norm((result.get("profile") or {}).get("target_id"))
         return with_last_ids(result,self._get_store().get_target(found) if found else None)
     def run_candidates_many(self,texts,target_ids):return run_candidates_many(texts,target_ids)
@@ -427,7 +427,7 @@ class ProfilesAPI:
 MINI_PROFILE_METHODS=("run_candidates","run_candidates_many","set_last_used","set_default","set_live","add_element_value")
 class MiniProfilesAPI:
     def __init__(self):self._profiles=ProfilesAPI()
-    def run_candidates(self,texts,target_id=""):return self._profiles.run_candidates(texts,target_id)
+    def run_candidates(self,texts,target_id="",project_uid=""):return self._profiles.run_candidates(texts,target_id,project_uid)
     def run_candidates_many(self,texts,target_ids):return self._profiles.run_candidates_many(texts,target_ids)
     def set_last_used(self,target_id,element,candidate_ids):return self._profiles.set_last_used(target_id,element,candidate_ids)
     def set_default(self,target_id,element,candidate_ids):return self._profiles.set_default(target_id,element,candidate_ids)

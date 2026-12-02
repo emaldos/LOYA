@@ -461,7 +461,7 @@ const archive=cmdsArchiveItem(row)
 const head=`<div class="cmds-card-head"><h3 id="cmdsCardTitle">${cmdsEscapeHtml(row.title)}</h3>${notesCmdTypeBadgeHtml(row.command_type)}${cmdsNoiseBadgeHtml(row.noise_level)}${archChipHtml(row)}<button type="button" class="cmds-card-close cmds-fav-toggle" id="cmdsCardFav"><i class="icon"></i></button><button type="button" class="cmds-card-close" id="cmdsCardClose" title="Close" aria-label="Close"><i class="icon icon-close"></i></button></div>`
 const command=`<section class="cmds-card-section"><div class="cmds-card-section-head"><h4>Command</h4><label class="cmds-card-fill"><input type="checkbox" id="cmdsCardFill"><span>Fill for live target</span></label></div><pre class="cmds-card-code" id="cmdsCardCode" tabindex="0"></pre><p class="cmds-card-missing hidden" id="cmdsCardMissing"></p><div class="cmds-card-buttons">${cmdsCardButtonHtml("cmdsCardCopy","Copy","copy","Copy the command as shown")}${typeof LoyaValuePicker!=="undefined"?cmdsCardButtonHtml("cmdsCardCopyValues","Copy with values...","copy","Choose the values, then copy the filled command"):""}${cmdsCardButtonHtml("cmdsCardCopyRaw","Copy raw","copy","Copy the command with its placeholders")}${cmdsCardButtonHtml("cmdsCardRun","Run","command-line","Run in the terminal, filled for the live target")}${cmdsCardButtonHtml("cmdsCardInsert","Type without running","edit","Put the filled command in the terminal input")}${cmdsCardButtonHtml("cmdsCardFanout","Run against targets...","target")}</div></section>`
 const description=`<section class="cmds-card-section"><h4>Description</h4><p class="cmds-card-text">${cmdsEscapeHtml(row.description||"-")}</p></section>`
-const tagList=`<section class="cmds-card-section"><h4>Tags</h4><div class="cmds-card-tags">${tags.length?tags.map((tag)=>`<span class="cmds-tag">${cmdsEscapeHtml(tag)}</span>`).join(""):"-"}</div></section>`
+const tagList=`<section class="cmds-card-section"><h4>Tags</h4><div class="cmds-card-tags">${tags.length?(typeof LoyaTags!=="undefined"?LoyaTags.chips("command",row.src==="Commands"?"note:"+row.id:row.id,tags):tags.map((tag)=>`<span class="cmds-tag">${cmdsEscapeHtml(tag)}</span>`).join("")):"-"}</div></section>`
 const extra='<section class="cmds-card-section hidden" id="cmdsCardLinks"></section><section class="cmds-card-section hidden" id="cmdsCardRuns"></section>'
 const foot=`<div class="cmds-card-foot">${cmdsCardButtonHtml("cmdsCardEdit","Edit","edit")}${linked?cmdsCardButtonHtml("cmdsCardRelated","Open Related Note","link"):""}${cmdsCardButtonHtml("cmdsCardArchive",archive.label,archive.icon)}<button type="button" class="cmds-card-btn danger" id="cmdsCardDelete"><i class="icon icon-trash"></i><span>Delete</span></button></div>`
 return `${head}<div class="cmds-card-body"><dl class="cmds-card-grid">${cmdsCardFields(row).map(cmdsCardFieldHtml).join("")}</dl>${command}${description}${tagList}${extra}</div>${foot}`
@@ -485,6 +485,7 @@ card.setAttribute("role","dialog")
 card.setAttribute("aria-modal","true")
 card.setAttribute("aria-labelledby","cmdsCardTitle")
 card.innerHTML=cmdsCardHtml(row)
+if(typeof LoyaTags!=="undefined")LoyaTags.paint(card)
 const part=(id)=>card.querySelector("#"+id)
 let liveMap=cmdsState.liveMap
 const fill=part("cmdsCardFill")

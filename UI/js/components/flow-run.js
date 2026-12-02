@@ -237,6 +237,20 @@ function flowRunCanStart(model,reviewed){
 const m=model||{}
 return !m.blocked&&(!m.needsReview||reviewed===true)
 }
+function flowRunScopeGuard(){return typeof ScopeGuard!=="undefined"&&ScopeGuard?ScopeGuard:null}
+function flowRunScopeAllows(scope,allowed){
+const guard=flowRunScopeGuard()
+if(!guard||!guard.needsConfirm(scope))return true
+return !guard.blocked(scope)&&allowed===true
+}
+function flowRunScopeHtml(scope){
+const guard=flowRunScopeGuard()
+if(!guard||!scope)return ""
+const later='<div class="sg-muted">Commands that take values from earlier nodes are checked when they run.</div>'
+if(!guard.needsConfirm(scope))return (guard.previewHtml(scope)||guard.noScopeHtml(scope))+(scope.status==="no_scope"?"":later)
+const allow=guard.blocked(scope)?"":'<label class="sg-allow"><input type="checkbox" data-fr="scope"><span>Allow out of scope hosts for this run</span></label>'
+return guard.confirmHtml(scope)+allow+later
+}
 function flowRunScriptCode(graph){
 const out={}
 ;((graph&&graph.nodes)||[]).forEach((n)=>{if(n&&n.type==="script"&&n.config)out[n.id]=String(n.config.code===undefined||n.config.code===null?"":n.config.code)})
@@ -704,22 +718,26 @@ return new Promise((resolve)=>{
 const overlay=document.createElement("div")
 overlay.className="confirm-overlay"
 const title=(model.fromNode?"Run \""+(model.name||"this chain")+"\" from the selected node?":"Run \""+(model.name||"this chain")+"\"?")
-overlay.innerHTML='<div class="confirm-box confirm-box-wide glass-panel ac-dialog fr-dialog"><div class="confirm-message"></div><div class="confirm-body">'+flowRunConfirmHtml(model,code)+'</div><div class="confirm-actions"><button type="button" class="confirm-cancel" data-fr-choice="cancel">Cancel</button><button type="button" class="confirm-extra" data-fr-choice="dry" title="Walk the chain without executing anything">Dry run</button><button type="button" class="confirm-ok'+(model.destructive?" danger":"")+'" data-fr-choice="run">'+flowEscape(model.runLabel)+"</button></div></div>"
+overlay.innerHTML='<div class="confirm-box confirm-box-wide glass-panel ac-dialog fr-dialog"><div class="confirm-message"></div><div class="confirm-body">'+flowRunScopeHtml(model.scope)+flowRunConfirmHtml(model,code)+'</div><div class="confirm-actions"><button type="button" class="confirm-cancel" data-fr-choice="cancel">Cancel</button><button type="button" class="confirm-extra" data-fr-choice="dry" title="Walk the chain without executing anything">Dry run</button><button type="button" class="confirm-ok'+(model.destructive?" danger":"")+'" data-fr-choice="run">'+flowEscape(model.runLabel)+"</button></div></div>"
 const msg=overlay.querySelector(".confirm-message")
 if(msg)msg.textContent=title
 const d={el:overlay,resolve:resolve,onKey:(e)=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeDialog(null)}}}
 st.dialog=d
 const runBtn=overlay.querySelector('[data-fr-choice="run"]')
 const ack=overlay.querySelector('[data-fr="ack"]')
-const sync=()=>{if(runBtn)runBtn.disabled=!flowRunCanStart(model,!!(ack&&ack.checked))}
+const scopeBox=overlay.querySelector('[data-fr="scope"]')
+const scopeOk=()=>flowRunScopeAllows(model.scope,!!(scopeBox&&scopeBox.checked))
+const sync=()=>{if(runBtn)runBtn.disabled=!flowRunCanStart(model,!!(ack&&ack.checked))||!scopeOk()}
 sync()
 if(ack)ack.addEventListener("change",sync)
+if(scopeBox)scopeBox.addEventListener("change",sync)
 overlay.addEventListener("click",(e)=>{
 if(e.target===overlay){closeDialog(null);return}
 const btn=e.target.closest&&e.target.closest("[data-fr-choice]")
 if(!btn||btn.disabled)return
 const choice=btn.dataset.frChoice
-if(choice==="run"&&!flowRunCanStart(model,!!(ack&&ack.checked)))return
+if(choice==="run"&&(!flowRunCanStart(model,!!(ack&&ack.checked))||!scopeOk()))return
+if(choice==="run"){const reason=overlay.querySelector(".sg-reason");model.scopeAllow=!!(scopeBox&&scopeBox.checked);model.scopeReason=reason?String(reason.value||"").slice(0,300):""}
 closeDialog(choice==="cancel"?null:choice)
 })
 document.addEventListener("keydown",d.onKey,true)
@@ -727,6 +745,10 @@ document.body.appendChild(overlay)
 const first=overlay.querySelector(".confirm-cancel")
 if(first&&typeof first.focus==="function")setTimeout(()=>{if(st.dialog===d)first.focus()},0)
 })
+}
+function flowRunProjectUid(o){
+if(o&&o.project_uid!==undefined)return String(o.project_uid||"")
+return typeof termProjectRunUid==="function"?String(termProjectRunUid({})||""):""
 }
 function chooseValues(plan,o){
 const picker=typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker.resolveForRun==="function"?LoyaValuePicker:null
@@ -740,22 +762,25 @@ return Object.assign(flowRunChosen(found),{secrets:secretsPicker?secretsPicker.s
 function confirmAndRun(playbookId,opts){
 const o=opts||{}
 const fromNode=o.from_node||null
+const projectUid=flowRunProjectUid(o)
 st.playbookId=playbookId
-return bridge("flows.plan",[playbookId,null,fromNode]).then((first)=>{
+return bridge("flows.plan",[playbookId,null,fromNode].concat(projectUid?[null,null,projectUid]:[])).then((first)=>{
 if(st.destroyed)return null
 return chooseValues(first,o).then((chosen)=>{
 if(chosen===null||st.destroyed)return null
 const picked=!!(chosen.selections||chosen.target_id)
 const values=picked?{selections:chosen.selections||undefined,target_id:chosen.target_id||undefined}:{}
-return (picked?bridge("flows.plan",[playbookId,null,fromNode,chosen.selections,chosen.target_id||null]):Promise.resolve(first)).then((plan)=>{
+return (picked?bridge("flows.plan",[playbookId,null,fromNode,chosen.selections,chosen.target_id||null].concat(projectUid?[projectUid]:[])):Promise.resolve(first)).then((plan)=>{
 if(st.destroyed)return null
 return flowRunSubchainCommands(plan,(childId)=>bridge("flows.plan",[childId,null,null])).then((subchainCommands)=>{
 if(st.destroyed)return null
 const model=flowRunPlanModel(plan,{from_node:fromNode,name:o.name||(plan&&plan.name)||"",subchainCommands:subchainCommands,secrets:chosen.secrets||[]})
+model.scope=plan&&plan.scope&&typeof plan.scope==="object"?plan.scope:null
 return openConfirm(model,flowRunScriptCode((plan&&plan.graph)||graph())).then((choice)=>{
 if(choice==="dry")return dryRun(playbookId,null,Object.assign({from_node:fromNode},values))
 if(choice!=="run")return null
-return bridge("flows.run",[playbookId,Object.assign({mode:"run",from_node:fromNode,source:o.source||"manual",confirmed:true,review_ack:model.needsReview,fingerprint:model.fingerprint||undefined},values)]).then((res)=>{
+const scopeOptions=Object.assign(projectUid?{project_uid:projectUid}:{},model.scopeAllow&&model.scope?{scope_allow:true,scope_fingerprint:model.scope.fingerprint,scope_reason:model.scopeReason||""}:{})
+return bridge("flows.run",[playbookId,Object.assign({mode:"run",from_node:fromNode,source:o.source||"manual",confirmed:true,review_ack:model.needsReview,fingerprint:model.fingerprint||undefined},values,scopeOptions)]).then((res)=>{
 if(!res||!res.run_id)throw new Error("The run did not start")
 if(model.needsReview&&typeof deps.onReviewed==="function")deps.onReviewed(playbookId)
 attach(res.run_id,{playbookId:playbookId})
@@ -857,4 +882,4 @@ if(root.parentNode)root.parentNode.removeChild(root)
 return {confirmAndRun:confirmAndRun,dryRun:dryRun,attach:attach,stopWatching:stopWatching,showHistory:showHistory,showStored:showStored,selectNode:selectNode,clear:clear,destroy:destroy,
 isWatching:()=>st.watching,runId:()=>st.runId,status:()=>st.status,el:root}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_RUN_POLL_MS,FLOW_RUN_BACKOFF_MAX_MS,FLOW_RUN_MAX_EVENTS,FLOW_RUN_FINAL_STATES,FLOW_RUN_STATE_LABELS,FLOW_RUN_NODE_LABELS,flowRunIsFinal,flowRunBackoff,flowRunErrorText,flowRunDuration,flowRunClock,flowRunElapsedMs,flowRunLastSeq,flowRunMergeStatus,flowRunTitles,flowRunStatusView,flowRunPlanModel,flowRunSubchainCommands,flowRunSecretHtml,flowRunPlanSecrets,flowRunCanStart,flowRunCommandTexts,flowRunWantsValues,flowRunChosen,flowRunPolicyBlockText,flowRunScriptCode,flowRunConfirmHtml,flowRunNodeView,flowRunTraceHtml,flowRunNodeHtml,flowRunDryReport,flowRunDryText,flowRunDryHtml,flowRunEventHtml,flowRunHistoryHtml,flowRunCreate}
+if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_RUN_POLL_MS,FLOW_RUN_BACKOFF_MAX_MS,FLOW_RUN_MAX_EVENTS,FLOW_RUN_FINAL_STATES,FLOW_RUN_STATE_LABELS,FLOW_RUN_NODE_LABELS,flowRunIsFinal,flowRunBackoff,flowRunErrorText,flowRunDuration,flowRunClock,flowRunElapsedMs,flowRunLastSeq,flowRunMergeStatus,flowRunTitles,flowRunStatusView,flowRunPlanModel,flowRunSubchainCommands,flowRunSecretHtml,flowRunPlanSecrets,flowRunCanStart,flowRunCommandTexts,flowRunWantsValues,flowRunChosen,flowRunPolicyBlockText,flowRunScopeAllows,flowRunScopeHtml,flowRunScriptCode,flowRunConfirmHtml,flowRunNodeView,flowRunTraceHtml,flowRunNodeHtml,flowRunDryReport,flowRunDryText,flowRunDryHtml,flowRunEventHtml,flowRunHistoryHtml,flowRunCreate}

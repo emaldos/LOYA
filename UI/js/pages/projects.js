@@ -1,14 +1,35 @@
 const PROJECTS_TABS=["overview","items","timeline","details"]
 const PROJECTS_EMPTY_TEXT="A project gathers one client's targets, reports, notes and terminal work. Nothing moves: every item stays in its own tab."
 const PROJECTS_WORKSPACE_TIP="Projects live inside a workspace. Switch workspace on the Targets page."
-const projectsState={ready:false,loading:true,error:"",list:[],workspaces:[],activeWorkspaceId:"",workspaceName:"",query:"",status:"all",showArchived:false,othersOpen:false,currentId:null,forceId:null,current:null,overview:null,links:null,tab:"overview",token:0,refreshing:null,subscribed:false}
+const projectsState={ready:false,loading:true,error:"",list:[],workspaces:[],activeWorkspaceId:"",workspaceName:"",query:"",status:"all",showArchived:false,othersOpen:false,currentId:null,forceId:null,current:null,overview:null,links:null,tab:"overview",token:0,refreshing:null,subscribed:false,tagsByUid:{},tagFilter:{tags:[],match:"any"},tagEditorUid:""}
+function projectsTagsReady(){return typeof LoyaTags!=="undefined"&&!!LoyaTags&&typeof LoyaTags.chips==="function"}
+function projectsTagsOf(project){return (project&&projectsState.tagsByUid[String(project.uid||"")])||[]}
+function projectsTagMatch(project){return !projectsTagsReady()||typeof LoyaTags.matches!=="function"||LoyaTags.matches(projectsTagsOf(project),projectsState.tagFilter)}
+function projectsLoadTags(){
+if(!projectsTagsReady())return Promise.resolve({})
+const uids=projectsState.list.map((project)=>project.uid).filter(Boolean)
+if(!uids.length)return Promise.resolve({})
+return bridgeCall("tags.of",["project",uids]).then((map)=>{projectsState.tagsByUid=map&&typeof map==="object"?map:{};projectsRenderList();return projectsState.tagsByUid}).catch(()=>({}))
+}
+function projectsRenderTags(project){
+const host=typeof document!=="undefined"?document.getElementById("projectsDetailTags"):null
+if(!host)return
+if(!projectsTagsReady()||!project){host.classList.add("hidden");host.innerHTML="";projectsState.tagEditorUid="";return}
+host.classList.remove("hidden")
+if(project.archived||typeof LoyaTags.editor!=="function"){projectsState.tagEditorUid="";host.innerHTML=LoyaTags.chips("project",project.uid,projectsTagsOf(project));return}
+if(projectsState.tagEditorUid===project.uid&&host.firstChild)return
+projectsState.tagEditorUid=project.uid
+LoyaTags.editor(host,"project",project.uid,(list)=>{projectsState.tagsByUid[project.uid]=Array.isArray(list)?list:[];projectsRenderList()},{tags:projectsTagsOf(project),placeholder:"Add a tag"})
+}
 function projectsCall(method,args){return bridgeCall("projects."+method,args||[])}
+function projectsAllTabs(){return typeof projectsTabIds==="function"?projectsTabIds():PROJECTS_TABS}
+function projectsIsTab(tab){return !!tab&&projectsAllTabs().indexOf(tab)>=0}
 function projectsSay(message,type){if(typeof showToast==="function")showToast(message,type)}
 function projectsErrorText(error,fallback){
 const text=String(error&&error.message||error||"").replace(/^(conflict|moved):\s*/,"")
 return text&&text!=="[object Object]"?text:(fallback||"Something went wrong")
 }
-const PROJECTS_FOCUS_ATTRIBUTES=["data-pj-act","data-pj-item","data-pj-tl","data-pj-tl-filter","data-pj-contact","data-tab","data-kind","data-ref","data-task-id","data-event-id","data-session","data-project-id","data-status","data-card","data-contact-row","data-contact-field"]
+const PROJECTS_FOCUS_ATTRIBUTES=["data-pj-act","data-pj-ext-action","data-pj-tt","data-pj-act-log","data-pj-el","data-pj-item","data-pj-tl","data-pj-tl-filter","data-pj-contact","data-tab","data-kind","data-ref","data-task-id","data-event-id","data-session","data-project-id","data-status","data-card","data-contact-row","data-contact-field"]
 const PROJECTS_FOCUSABLE='button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])'
 function projectsAttributeSelector(name,value){return "["+name+'="'+String(value).replace(/["\\]/g,"\\$&")+'"]'}
 function projectsFocusSelector(element){
@@ -88,6 +109,7 @@ projectsState.loading=false
 projectsState.error=""
 projectsRenderHead()
 projectsRenderList()
+projectsLoadTags()
 const current=projectsGroups().current
 const wanted=projectsState.currentId
 if(wanted!==null&&(current.some((project)=>String(project.id)===String(wanted))||String(projectsState.forceId)===String(wanted)))return projectsSelect(wanted,projectsState.tab)
@@ -112,8 +134,9 @@ document.querySelectorAll("#projectsStatusFilter [data-status]").forEach((button
 }
 function projectsListRowHtml(project,selected){
 const archived=project.archived?'<span class="pj-chip pj-state-archived">Archived</span>':""
+const tagChips=projectsTagsReady()?LoyaTags.chips("project",project.uid,projectsTagsOf(project),{max:2}):""
 const live=!!projectsState.liveTargetId&&String(project.workspace_id||"")===String(projectsState.activeWorkspaceId||project.workspace_id||"")&&(project.target_ids||[]).map(String).indexOf(projectsState.liveTargetId)>=0
-return '<button type="button" class="pj-list-row '+projectsColorClass(project.color)+(selected?" is-on":"")+(live?" is-live":"")+'" data-project-id="'+projectsEscape(project.id)+'" aria-current="'+(selected?"true":"false")+'"><span class="pj-dot" aria-hidden="true"></span><span class="pj-list-text"><span class="pj-list-name">'+projectsEscape(project.name)+'</span><span class="pj-list-sub">'+projectsEscape(projectsListLine(project))+'</span></span><span class="pj-list-status pj-status-'+projectsEscape(project.status)+'">'+projectsEscape(projectsStatusLabel(project.status))+'</span>'+archived+'</button>'
+return '<button type="button" class="pj-list-row '+projectsColorClass(project.color)+(selected?" is-on":"")+(live?" is-live":"")+'" data-project-id="'+projectsEscape(project.id)+'" aria-current="'+(selected?"true":"false")+'"><span class="pj-dot" aria-hidden="true"></span><span class="pj-list-text"><span class="pj-list-name">'+projectsEscape(project.name)+'</span><span class="pj-list-sub">'+projectsEscape(projectsListLine(project))+'</span>'+(tagChips?'<span class="pj-list-tags">'+tagChips+'</span>':"")+'</span><span class="pj-list-status pj-status-'+projectsEscape(project.status)+'">'+projectsEscape(projectsStatusLabel(project.status))+'</span>'+archived+'</button>'
 }
 function projectsOtherRowHtml(project,workspaceName){
 const tip="In workspace "+workspaceName+". Switch workspace on the Targets page to open it."
@@ -123,7 +146,7 @@ function projectsListHtml(){
 if(projectsState.loading)return '<div class="pj-list-note">Loading projects...</div>'
 if(projectsState.error)return '<div class="pj-list-note is-error">'+projectsEscape(projectsState.error)+'</div>'
 const groups=projectsGroups()
-const shown=projectsFilter(groups.current,{query:projectsState.query,status:projectsState.status})
+const shown=projectsFilter(groups.current,{query:projectsState.query,status:projectsState.status}).filter(projectsTagMatch)
 let html=""
 if(!groups.current.length)html+=projectsShowArchivedHtml()?'<div class="pj-list-note">No active projects.</div><div class="pj-list-empty-actions">'+projectsShowArchivedHtml()+'</div>':'<div class="pj-list-note">No projects in this workspace yet.</div>'
 else if(!shown.length)html+='<div class="pj-list-note">No projects match these filters.</div>'
@@ -140,7 +163,7 @@ function projectsRenderList(){const list=document.getElementById("projectsList")
 function projectsSelect(projectId,tab){
 const token=++projectsState.token
 projectsState.currentId=projectId
-if(tab&&PROJECTS_TABS.indexOf(tab)>=0)projectsState.tab=tab
+if(projectsIsTab(tab))projectsState.tab=tab
 projectsRenderList()
 return Promise.all([projectsCall("get",[projectId]),projectsCall("overview",[projectId]).catch(()=>null)]).then((results)=>{
 if(token!==projectsState.token)return
@@ -200,9 +223,14 @@ document.getElementById("projectsLinkBtn").disabled=!!project.archived
 const edit=document.getElementById("projectsDetailEditBtn")
 edit.disabled=!!project.archived
 edit.title=project.archived?"Restore the project to edit it":"Edit project"
+if(typeof projectsTimeRenderHead==="function")projectsTimeRenderHead(project)
+projectsRenderTags(project)
+if(typeof projectsExtensionActionsRender==="function")projectsExtensionActionsRender(document.getElementById("projectsExtActions"),project)
 projectsRenderTabs()
 }
 function projectsRenderTabs(){
+if(typeof projectsExtensionSyncTabs==="function")projectsExtensionSyncTabs(document.getElementById("projectsTabs"))
+if(!projectsIsTab(projectsState.tab))projectsState.tab="overview"
 document.querySelectorAll("#projectsTabs [data-tab]").forEach((button)=>{const on=button.dataset.tab===projectsState.tab;button.classList.toggle("is-on",on);button.setAttribute("aria-selected",on?"true":"false");button.id="projectsTab-"+button.dataset.tab;button.setAttribute("aria-controls","projectsTabPanel");button.tabIndex=on?0:-1})
 const panel=document.getElementById("projectsTabPanel")
 if(!panel)return
@@ -211,19 +239,22 @@ panel.setAttribute("aria-labelledby","projectsTab-"+projectsState.tab)
 if(!panel.hasAttribute("tabindex"))panel.setAttribute("tabindex","-1")
 const renderers={overview:typeof projectsOverviewRender==="function"?projectsOverviewRender:null,items:typeof projectsItemsRender==="function"?projectsItemsRender:null,timeline:typeof projectsTimelineRender==="function"?projectsTimelineRender:null,details:typeof projectsDetailsRender==="function"?projectsDetailsRender:null}
 const render=renderers[projectsState.tab]
-projectsKeepFocus(panel,()=>{if(render)render(panel,projectsState);else panel.innerHTML="";if(projectsState.current&&projectsState.current.archived)panel.insertAdjacentHTML("afterbegin",projectsArchivedNoteHtml())})
+const extension=PROJECTS_TABS.indexOf(projectsState.tab)<0&&typeof projectsExtensionMount==="function"
+if(!extension&&typeof projectsExtensionUnmount==="function")projectsExtensionUnmount()
+projectsKeepFocus(panel,()=>{if(extension)projectsExtensionMount(panel,projectsState.tab,projectsState.current);else if(render)render(panel,projectsState);else panel.innerHTML="";if(projectsState.current&&projectsState.current.archived)panel.insertAdjacentHTML("afterbegin",projectsArchivedNoteHtml())})
 }
 function projectsSwitchTab(tab){
-if(PROJECTS_TABS.indexOf(tab)<0||tab===projectsState.tab)return
+if(!projectsIsTab(tab)||tab===projectsState.tab)return
 const leave=typeof projectsDetailsBeforeLeave==="function"&&projectsState.tab==="details"?projectsDetailsBeforeLeave():Promise.resolve(true)
 return Promise.resolve(leave).then((free)=>{if(!free)return;projectsState.tab=tab;projectsRenderTabs()})
 }
 function projectsTabForKey(current,key){
-const position=Math.max(0,PROJECTS_TABS.indexOf(current))
-if(key==="ArrowRight")return PROJECTS_TABS[(position+1)%PROJECTS_TABS.length]
-if(key==="ArrowLeft")return PROJECTS_TABS[(position+PROJECTS_TABS.length-1)%PROJECTS_TABS.length]
-if(key==="Home")return PROJECTS_TABS[0]
-if(key==="End")return PROJECTS_TABS[PROJECTS_TABS.length-1]
+const tabs=projectsAllTabs()
+const position=Math.max(0,tabs.indexOf(current))
+if(key==="ArrowRight")return tabs[(position+1)%tabs.length]
+if(key==="ArrowLeft")return tabs[(position+tabs.length-1)%tabs.length]
+if(key==="Home")return tabs[0]
+if(key==="End")return tabs[tabs.length-1]
 return null
 }
 function projectsSetStatus(status){
@@ -233,7 +264,7 @@ return projectsCall("set_status",[project.id,status]).then((view)=>{
 projectsState.current=view||Object.assign({},project,{status})
 projectsSay(project.name+" is now "+projectsStatusLabel(status).toLowerCase())
 projectsNotify("status",projectsState.current)
-return projectsReload()
+return projectsReload().then(()=>{if(status==="done"&&typeof projectsFinalizeOffer==="function")return projectsFinalizeOffer(projectsState.current||project)})
 }).catch((error)=>{projectsSay(projectsErrorText(error,"Could not change the status"),"error");projectsRenderDetail()})
 }
 function projectsOpenTerminal(project){
@@ -332,6 +363,8 @@ if(!project)return
 projectsMenuAt(anchor,[
 {label:"Edit details",icon:"edit",disabled:!!project.archived,fn:()=>projectsDetailsOpenCard(project)},
 {label:"Duplicate settings",icon:"copy",fn:()=>projectsDuplicate(project)},
+{label:"Move to workspace...",icon:"folder",disabled:!!project.archived||typeof projectsMoveOpen!=="function",fn:()=>projectsMoveOpen(project)},
+{label:"Checklist templates...",icon:"checklist",disabled:!!project.archived||typeof projectsTemplatesOpen!=="function",fn:()=>projectsTemplatesOpen(project)},
 {label:project.archived?"Unarchive":"Archive",icon:project.archived?"restore":"archive",fn:()=>projectsArchive(project,!project.archived)},
 {sep:true},
 {label:"Export project...",icon:"upload",fn:()=>projectsTransferOpenExport(project)},
@@ -402,8 +435,11 @@ document.getElementById("projectsOpenTerminalBtn").addEventListener("click",()=>
 document.getElementById("projectsNewReportBtn").addEventListener("click",()=>projectsNewReport())
 document.getElementById("projectsLinkBtn").addEventListener("click",(event)=>projectsOpenLinkMenu(event.currentTarget))
 document.getElementById("projectsExportBtn").addEventListener("click",()=>{if(projectsState.current)projectsTransferOpenExport(projectsState.current)})
+document.getElementById("projectsExtActions").addEventListener("click",(event)=>{const button=event.target.closest("[data-pj-ext-action]");if(button&&!button.disabled&&typeof projectsExtensionRunAction==="function")projectsExtensionRunAction(button.dataset.pjExtAction,projectsState.current)})
+document.getElementById("projectsTimerBtn").addEventListener("click",()=>{if(projectsState.current&&typeof projectsTimeToggle==="function")projectsTimeToggle(projectsState.current)})
 document.getElementById("projectsTabPanel").addEventListener("click",(event)=>{const action=event.target.closest('[data-pj-act="restore-project"]');if(action&&!action.disabled)projectsHandleAction("restore-project",action)})
 projectsWatchSize(root)
+if(projectsTagsReady()&&typeof LoyaTags.filterBar==="function")LoyaTags.filterBar(document.getElementById("projectsTagFilter"),"project",(filter)=>{projectsState.tagFilter=filter||{tags:[],match:"any"};projectsRenderList()})
 document.getElementById("projectsTabs").addEventListener("click",(event)=>{const button=event.target.closest("[data-tab]");if(button)projectsSwitchTab(button.dataset.tab)})
 document.getElementById("projectsTabs").addEventListener("keydown",(event)=>{
 const next=projectsTabForKey(projectsState.tab,event.key)
@@ -432,7 +468,7 @@ const LoyaProjects={
 open(projectId,tab){
 projectsState.currentId=projectId
 projectsState.forceId=projectId
-if(tab&&PROJECTS_TABS.indexOf(tab)>=0)projectsState.tab=tab
+if(projectsIsTab(tab))projectsState.tab=tab
 const shown=projectsPageVisible()
 return Promise.resolve(goToPage("projects")).then(()=>shown?projectsSelect(projectId,projectsState.tab):projectsState.refreshing)
 },
@@ -458,4 +494,4 @@ const detail=event.detail||{}
 if(detail.area==="projects"&&projectsState.ready&&projectsPageVisible())projectsRefresh()
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={PROJECTS_TABS,PROJECTS_EMPTY_TEXT,projectsState,projectsSizeClasses,projectsApplyList,projectsArchivedNoteHtml,projectsTabForKey,projectsMenuNext,projectsFocusSelector,projectsFocusPath,projectsKeepFocus,projectsErrorText,projectsListHtml,projectsListRowHtml,projectsOtherRowHtml,projectsEmptyHtml,projectsButtonHtml,LoyaProjects}
+if(typeof module!=="undefined"&&module.exports)module.exports={projectsAllTabs,projectsIsTab,PROJECTS_TABS,PROJECTS_EMPTY_TEXT,projectsState,projectsSizeClasses,projectsApplyList,projectsArchivedNoteHtml,projectsTabForKey,projectsMenuNext,projectsFocusSelector,projectsFocusPath,projectsKeepFocus,projectsErrorText,projectsListHtml,projectsListRowHtml,projectsOtherRowHtml,projectsEmptyHtml,projectsButtonHtml,LoyaProjects}

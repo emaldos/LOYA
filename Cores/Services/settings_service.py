@@ -134,35 +134,51 @@ def _read_tag_colors():
     d=_read_json(_tag_colors_path(),{})
     return d if isinstance(d,dict) else {}
 def _write_tag_colors(d):return _write_json(_tag_colors_path(),d or {})
-def get_tag_colors():
-    d=_read_tag_colors()
+def legacy_tag_colors():
     out={}
-    for k,v in d.items():
-        if isinstance(v,dict) and v.get("color"):
-            out[_l(k)]=_norm(v.get("color"))
+    for key,value in _read_tag_colors().items():
+        entry=value if isinstance(value,dict) else {"tag":key,"color":value}
+        color=_norm(entry.get("color"))
+        if _l(key) and _TAG_COLOR_RE.match(color):out[_l(key)]={"tag":_norm(entry.get("tag")) or _norm(key),"color":color}
     return out
+def get_tag_colors():
+    from Cores.Services import tags_service as _tags_service
+    try:return _tags_service.colors()
+    except Exception as error:
+        _log("[!]",f"Tag colours read from the old document ({error.__class__.__name__})")
+        return {key:entry["color"] for key,entry in legacy_tag_colors().items()}
 def set_tag_color(tag,color):
-    tag=_norm(tag)
-    if not tag:raise ValueError("Tag is required.")
-    color=_norm(color)
-    if color and not _TAG_COLOR_RE.match(color):raise ValueError("Color must be a hex value like #3b82f6.")
-    d=_read_tag_colors()
-    k=_l(tag)
-    if color:
-        d[k]={"tag":tag,"color":color}
-    else:
-        d.pop(k,None)
-    if not _write_tag_colors(d):raise ValueError("Failed to save tag color.")
-    return {"tag":tag,"color":color}
-def rename_tag_color(old_tag,new_tag):
-    d=_read_tag_colors()
-    ok=_l(old_tag);nk=_l(new_tag)
-    if not ok or not nk or ok==nk or ok not in d:return
-    entry=d.pop(ok)
-    if nk not in d and isinstance(entry,dict):
-        entry["tag"]=_norm(new_tag)
-        d[nk]=entry
-    _write_tag_colors(d)
+    from Cores.Services import tags_service as _tags_service
+    return _tags_service.set_color(tag,color)
+def rename_tag_color(old_tag,new_tag):return None
+def tags_colors_imported():
+    d=_read_settings()
+    tags=d.get("tags",{}) if isinstance(d,dict) else {}
+    return bool(isinstance(tags,dict) and tags.get("colors_imported"))
+@_settings_lock.serialized
+def mark_tags_colors_imported():
+    d=_load_settings()
+    tags=d.get("tags") if isinstance(d.get("tags"),dict) else {}
+    tags["colors_imported"]=True
+    d["tags"]=tags
+    return _write_settings(d)
+OPERATOR_DEFAULT="Operator"
+OPERATOR_NAME_MAX=80
+def get_operator_name():
+    d=_read_settings()
+    operator=d.get("operator",{}) if isinstance(d,dict) else {}
+    name=_norm(operator.get("name")) if isinstance(operator,dict) else ""
+    return name or OPERATOR_DEFAULT
+@_settings_lock.serialized
+def set_operator_name(name):
+    clean=re.sub(r"[\x00-\x1f\x7f]+"," ",str(name if name is not None else ""))
+    clean=re.sub(r"\s+"," ",clean).strip()[:OPERATOR_NAME_MAX].strip()
+    d=_load_settings()
+    operator=d.get("operator") if isinstance(d.get("operator"),dict) else {}
+    operator["name"]=clean
+    d["operator"]=operator
+    if not _write_settings(d):raise ValueError("The operator name could not be saved.")
+    return get_operator_name()
 ELEMENT_CONFIG_KEYS=("value_type","multi","multi_mode","separator","choices","feeds")
 def _bool_text(value):
     if isinstance(value,bool):return value
@@ -548,24 +564,28 @@ class TagManager:
         new_html=self._LEGACY_RX.sub(repl,html_text or "")
         new_html=self._TOKEN_RX.sub(trepl,new_html)
         return new_html,changed[0]
+    def change_cursor(self,cur,mode,old_set,new_tag,include_linked=False):
+        res={"commands_notes":0,"linked":0,"notes":0,"note_tags":0}
+        if not old_set:return res
+        res["commands_notes"]=self._update_table(cur,"CommandsNotes",mode,old_set,new_tag)
+        res["note_tags"]=self._update_table(cur,"Notes",mode,old_set,new_tag)
+        if include_linked:
+            res["linked"]=self._update_table(cur,"Commands",mode,old_set,new_tag)
+            try:
+                cur.execute("SELECT id,content FROM Notes")
+                for nid,content in cur.fetchall():
+                    new_html,chg=self._update_note_html(content,mode,old_set,new_tag)
+                    if chg:
+                        cur.execute("UPDATE Notes SET content=? WHERE id=?",(new_html,nid))
+                        res["notes"]+=1
+            except Exception:pass
+        return res
     def update_tags(self,mode,old_tags,new_tag,include_linked=False):
         old_set=set([_norm(t).lower() for t in (old_tags or []) if _norm(t)])
         res={"commands_notes":0,"linked":0,"notes":0,"note_tags":0}
         if not old_set or not os.path.isfile(self.db_path):return res
         with _common_db.connection(self.db_path,timeout=5) as con:
             con.execute("BEGIN IMMEDIATE")
-            cur=con.cursor()
-            res["commands_notes"]=self._update_table(cur,"CommandsNotes",mode,old_set,new_tag)
-            res["note_tags"]=self._update_table(cur,"Notes",mode,old_set,new_tag)
-            if include_linked:
-                res["linked"]=self._update_table(cur,"Commands",mode,old_set,new_tag)
-                try:
-                    cur.execute("SELECT id,content FROM Notes")
-                    for nid,content in cur.fetchall():
-                        new_html,chg=self._update_note_html(content,mode,old_set,new_tag)
-                        if chg:
-                            cur.execute("UPDATE Notes SET content=? WHERE id=?",(new_html,nid))
-                            res["notes"]+=1
-                except Exception:pass
+            res=self.change_cursor(con.cursor(),mode,old_set,new_tag,include_linked)
             con.commit()
         return res

@@ -12,6 +12,7 @@ from Cores.Services import ai_data_framing as _framing
 from Cores.Services import ai_workspace_rules as _workspace_rules
 from Cores.Services import ai_placement as _placement
 from Cores.Services import ai_note_links as _note_links
+from Cores.Bridge import mcp_scope_tools as _scope_tools
 def _lock_check():
     if _api._common_db.db_locked():raise ValueError("LOYA NG is locked. Unlock the app before using its tools.")
 def _check(name,args=None,defer_ask=False,force_ask=False,shown=()):
@@ -23,6 +24,51 @@ def _live_resolver():
     from Cores.Services import search_service as _search_svc
     return _search_svc.CommandReplacer(_search_svc.LiveTargetContext())
 def _element_keys():return _element_rules.current_element_names()
+PROJECT_UID_HELP=" project_uid (a project uid like pj_0123456789abcdef from projects_list or app_context) runs it for that project of the active workspace: the job is stamped with the project, its scope applies and, when no target_id is given, its default target fills the values. Scope: hosts out of the project's or profile's scope, or a run outside its test window, always go to the operator for approval, and a scope that blocks such runs makes the tool fail; the AI can never override a scope warning."
+def _run_project(project_uid):
+    uid=str(project_uid or "").strip()
+    if not uid:return None
+    from Cores.Services.projects import model as _project_model
+    if not _project_model.is_uid(uid):raise ValueError("project_uid is a project uid like pj_0123456789abcdef from projects_list or app_context.")
+    from Cores.Services.scope import gate as _scope_gate
+    project=_scope_gate.project_for_run(uid)
+    try:
+        from Cores.Services.projects import store as _project_store
+        view=_project_store.by_uid(uid) or {}
+    except Exception:view={}
+    return dict(project,color=str(view.get("color") or "blue"),default_target_id=str(view.get("default_target_id") or ""))
+def _project_target(project,target_id):
+    target=str(target_id or "").strip()
+    if target or not project:return target
+    return project.get("default_target_id") if project.get("default_target_id") in project.get("target_ids",[]) else ""
+def _run_context(texts,values,target_id,project):
+    import inspect
+    if project and "project_uid" in inspect.signature(_profile_tools_module().run_context).parameters:return _profile_tools_module().run_context(texts,values,target_id,project_uid=project["uid"])
+    return _profile_tools_module().run_context(texts,values,target_id)
+def _profile_tools_module():
+    from Cores.Bridge import mcp_profile_tools as _profile_tools
+    return _profile_tools
+def _scope(commands,project,context=None):
+    from Cores.Services.scope import gate as _scope_gate
+    found=dict(context or {})
+    found["project_uid"]=project["uid"] if project else ""
+    found["path"]="mcp"
+    evaluation=_scope_gate.evaluate(commands,found)
+    if evaluation["status"]=="blocked":raise ValueError("Scope: "+_scope_gate.summary(evaluation)+" The operator changes the scope in the project or profile.")
+    return evaluation
+def _scope_args(evaluation,project):
+    from Cores.Services.scope import gate as _scope_gate
+    out={}
+    if project:out["project"]=project["name"]
+    if _scope_gate.needs_override(evaluation):out["scope_warning"]=_scope_gate.summary(evaluation)
+    return out
+def _needs_scope_ask(evaluation):
+    from Cores.Services.scope import gate as _scope_gate
+    return _scope_gate.needs_override(evaluation)
+def _scope_approved(evaluation,project):
+    from Cores.Services.scope import gate as _scope_gate
+    return _scope_gate.operator_override(evaluation,"mcp","Approved in the AI approval prompt",{"project_uid":project["uid"] if project else ""})
+def _project_chip(project):return {"uid":project["uid"],"name":project["name"],"color":project.get("color") or "blue"} if project else None
 def _with_elements(result,commands,keys_before):
     if not isinstance(result,dict):return result
     try:return dict(result,elements=_element_rules.elements_report(commands,keys_before,_element_keys()))
@@ -196,12 +242,17 @@ def build_server():
     def terminal_list_sessions() -> list:
         _check("terminal_list_sessions",locals())
         return [{"session_id":sid,"shell":sess.shell_id,"alive":sess.alive(),"backend":sess.backend} for sid,sess in list(_terminal_svc._sessions.items())]
-    @server.tool(description="Request that a shell command be run. This does NOT run it directly. Unless the operator has turned on automatic approval it returns state 'pending' and a request_id, and a human must approve it in the app first. Poll terminal_run_status with that request_id to find out what happened. Explain in reason why the command is needed - the operator sees it when deciding.")
-    def terminal_run(command: str,reason: str="",shell: str="") -> dict:
+    @server.tool(description="Request that a shell command be run. This does NOT run it directly. Unless the operator has turned on automatic approval it returns state 'pending' and a request_id, and a human must approve it in the app first. Poll terminal_run_status with that request_id to find out what happened. Explain in reason why the command is needed - the operator sees it when deciding."+PROJECT_UID_HELP)
+    def terminal_run(command: str,reason: str="",shell: str="",project_uid: str="") -> dict:
         written=str(command or "")
         command=_elements.plain(written)
-        level=_check("terminal_run",{"command":command,"reason":reason,"shell":shell},defer_ask=True)
-        out=_with_lookalikes(_terminal_svc.request_ai_command(command,shell,reason,"ask" if level=="ask" else _ai_svc.terminal_approval_mode()),_live_resolver().lookalikes(written))
+        _lock_check()
+        if _ai_svc.tool_decision("terminal_run")=="deny":_check("terminal_run",{"command":command,"reason":reason,"shell":shell})
+        project=_run_project(project_uid)
+        evaluation=_scope([command],project)
+        level=_check("terminal_run",{"command":command,"reason":reason,"shell":shell,**_scope_args(evaluation,project)},defer_ask=True)
+        mode="ask" if level=="ask" or _needs_scope_ask(evaluation) else _ai_svc.terminal_approval_mode()
+        out=_with_lookalikes(_terminal_svc.request_ai_command(command,shell,reason,mode,_project_chip(project),evaluation),_live_resolver().lookalikes(written))
         return dict(out,marks_removed=MARKS_REMOVED) if command!=written and isinstance(out,dict) else out
     @server.tool(description="Check a request made with terminal_run. Returns its state - pending, denied, running or finished - plus the exit code and captured output once it has finished.")
     def terminal_run_status(request_id: str) -> dict:
@@ -246,27 +297,30 @@ def build_server():
                 open_names={state["lower"] for state in waiting}
                 item["missing"]=[name for name in item["missing"] if name.lower() not in open_names]
         return out
-    @server.tool(description="Ask to run one Quick Run command (by the id and source from quickrun_list; a standalone command and a command block can have the same id, then source is needed) with the live profile's values filled in, or those of the profile target_id of the active workspace (it is not made live). values chooses the value of an element that holds several: {\"IPv4\":\"10.0.0.5\"} (a value of the profile, or a new one, which makes the operator approve the run and is not saved), {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from quickrun_list or profile_run_candidates, the only way to use a secret). There is no run once per value: call it once per value. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet or an element still needs a choice.")
-    def quickrun_run(command_id: int,reason: str="",source: str="",values: dict|None=None,target_id: str="") -> dict:
+    @server.tool(description="Ask to run one Quick Run command (by the id and source from quickrun_list; a standalone command and a command block can have the same id, then source is needed) with the live profile's values filled in, or those of the profile target_id of the active workspace (it is not made live). values chooses the value of an element that holds several: {\"IPv4\":\"10.0.0.5\"} (a value of the profile, or a new one, which makes the operator approve the run and is not saved), {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from quickrun_list or profile_run_candidates, the only way to use a secret). There is no run once per value: call it once per value. Like terminal_run it only queues the command - a human approves it in the app unless automatic approval is on. Fails if a placeholder has no value yet or an element still needs a choice."+PROJECT_UID_HELP)
+    def quickrun_run(command_id: int,reason: str="",source: str="",values: dict|None=None,target_id: str="",project_uid: str="") -> dict:
         _lock_check()
         if _ai_svc.tool_decision("quickrun_run")=="deny":_check("quickrun_run",locals())
+        project=_run_project(project_uid)
+        target_id=_project_target(project,target_id)
         from Cores.Services import search_service as _search_svc
         _dbp,rows=_search_svc._load_cmds()
         row=_element_tools._store.pick(rows,command_id,source)
         named=_element_tools.named(row)
         from Cores.Bridge import mcp_app_tools as _app_tools
         raw=str(row.get("command") or "")
-        ctx,found,new_values=_profile_tools.run_context([raw],values,target_id)
+        ctx,found,new_values=_run_context([raw],values,target_id,project)
         rep=_search_svc.CommandReplacer(ctx)
         resolved=rep.apply(raw)
         shown=_app_tools.masked_resolver(ctx).apply(raw)
         missing=rep.missing(raw)
         if missing:raise ValueError("Fill these in on "+("the profile" if str(target_id or "").strip() else "the live target")+" first: "+", ".join("{"+m+"}" for m in missing))
         unsafe=rep.unsafe_values(raw)
-        level=_check("quickrun_run",{**named,"command_id":command_id,"command":shown,"reason":reason,"target":ctx.name,"unsafe_target_values":unsafe,"new_values":new_values},defer_ask=True)
+        evaluation=_scope([resolved],project,dict({"secrets":list(ctx.secret_values)},**({"target_ids":[ctx.target_id]} if ctx.target_id else {})))
+        level=_check("quickrun_run",{**named,"command_id":command_id,"command":shown,"reason":reason,"target":ctx.name,"unsafe_target_values":unsafe,"new_values":new_values,**_scope_args(evaluation,project)},defer_ask=True)
         review=_element_tools.run_needs_review(row)
-        if unsafe or review or new_values:level="ask"
-        out=_terminal_svc.request_ai_command(resolved,"","Quick Run "+named["title"]+" ("+named["kind"]+")"+(". "+reason if reason else ""),"ask" if level=="ask" else _ai_svc.terminal_approval_mode())
+        if unsafe or review or new_values or _needs_scope_ask(evaluation):level="ask"
+        out=_terminal_svc.request_ai_command(resolved,"","Quick Run "+named["title"]+" ("+named["kind"]+")"+(". "+reason if reason else ""),"ask" if level=="ask" else _ai_svc.terminal_approval_mode(),_project_chip(project),evaluation,{"target_id":ctx.target_id,"name":ctx.name} if ctx.target_id else None)
         if isinstance(out,dict) and out.get("command")==resolved:out=dict(out,command=shown)
         if review and isinstance(out,dict):_element_tools._review.waiting(out.get("request_id"),row)
         if isinstance(out,dict):out=dict(out,source=row["src"],title=str(row.get("title") or ""),target=ctx.name,**({"new_values":new_values} if new_values else {}))
@@ -278,17 +332,19 @@ def build_server():
         from Cores.Services import flow_store as _flow_store
         diagrams=_flow_store.graph_index()
         return [dict(c,steps=_chains_svc.playbook_commands(c["id"]),has_diagram=c["id"] in diagrams,ai_made=bool(diagrams.get(c["id"],{}).get("ai_made"))) for c in _chains_svc.list_playbooks(include_archived)]
-    @server.tool(description="Run an Action Chain by id: its steps run one after another in the background, stopping at the first failure, with {Placeholders} filled from the live profile, or from the profile target_id of the active workspace (it is not made live). values chooses the value of an element that holds several, for every step: {\"IPv4\":\"10.0.0.5\"}, {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from profile_run_candidates, the only way to use a secret). A value that is not on the profile makes the operator approve the run. There is no run once per value over MCP: call it once per value, or use a Loop node in a chain diagram. Refuses if a step still has an unfilled placeholder or an element still needs a choice. Poll chains_status with the returned chain_id.")
-    def chains_run(chain_id: int,values: dict|None=None,target_id: str="") -> dict:
+    @server.tool(description="Run an Action Chain by id: its steps run one after another in the background, stopping at the first failure, with {Placeholders} filled from the live profile, or from the profile target_id of the active workspace (it is not made live). values chooses the value of an element that holds several, for every step: {\"IPv4\":\"10.0.0.5\"}, {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from profile_run_candidates, the only way to use a secret). A value that is not on the profile makes the operator approve the run. There is no run once per value over MCP: call it once per value, or use a Loop node in a chain diagram. Refuses if a step still has an unfilled placeholder or an element still needs a choice. Poll chains_status with the returned chain_id."+PROJECT_UID_HELP)
+    def chains_run(chain_id: int,values: dict|None=None,target_id: str="",project_uid: str="") -> dict:
         _lock_check()
         if _ai_svc.tool_decision("chains_run")=="deny":_check("chains_run",locals())
         from Cores.Services import playbooks_service as _chains_svc
         from Cores.Services import flow_store as _flow_store
         from Cores.Services import search_service as _search_svc
-        if _flow_store.has_graph(chain_id):return _run_chain_diagram(chain_id,"",values,target_id,"chains_run")
+        project=_run_project(project_uid)
+        target_id=_project_target(project,target_id)
+        if _flow_store.has_graph(chain_id):return _run_chain_diagram(chain_id,"",values,target_id,"chains_run",project)
         steps=_chains_svc.playbook_commands(chain_id)
         if not steps:raise ValueError("No such Action Chain, or it has no steps.")
-        ctx,found,new_values=_profile_tools.run_context([step["command"] for step in steps],values,target_id)
+        ctx,found,new_values=_run_context([step["command"] for step in steps],values,target_id,project)
         rep=_search_svc.CommandReplacer(ctx);items=[];unsafe=[]
         for n,step in enumerate(steps,1):
             cmd=rep.apply(step["command"])
@@ -300,10 +356,12 @@ def build_server():
         unreviewed=[step["command"] for step in steps if _element_tools.run_needs_review({"command":step["command"]})]
         from Cores.Bridge import mcp_app_tools as _app_tools
         shown=_app_tools.masked_resolver(ctx)
-        _check("chains_run",{"chain_id":chain_id,"target":ctx.name,"steps":[shown.apply(step["command"]) for step in steps],"unsafe_target_values":unsafe,"new_values":new_values},force_ask=destructive or bool(unsafe) or bool(unreviewed) or bool(new_values))
+        evaluation=_scope([item["command"] for item in items],project,{"target_id":ctx.target_id,"secrets":list(ctx.secret_values)})
+        _check("chains_run",{"chain_id":chain_id,"target":ctx.name,"steps":[shown.apply(step["command"]) for step in steps],"unsafe_target_values":unsafe,"new_values":new_values,**_scope_args(evaluation,project)},force_ask=destructive or bool(unsafe) or bool(unreviewed) or bool(new_values) or _needs_scope_ask(evaluation))
         for command in unreviewed:_element_tools._review.approved([],command)
         book=_chains_svc.get_playbook(chain_id) or {}
-        return _with_lookalikes(_terminal_svc.start_chain("",items,"stop","ai",str(book.get("name") or "")),list(dict.fromkeys(found for step in steps for found in rep.lookalikes(step["command"]))))
+        token=_scope_approved(evaluation,project)
+        return _with_lookalikes(_terminal_svc.start_chain("",items,"stop","ai",str(book.get("name") or ""),{"target_id":ctx.target_id,"name":ctx.name} if ctx.target_id else None,**({"project_uid":project["uid"]} if project else {}),**({"scope_token":token} if token else {})),list(dict.fromkeys(found for step in steps for found in rep.lookalikes(step["command"]))))
     @server.tool(description="Status of an Action Chain started with chains_run: each step's state, exit code and output tail.")
     def chains_status(chain_id: str) -> dict:
         _check("chains_status",locals())
@@ -311,9 +369,10 @@ def build_server():
         if row is None:raise ValueError("No such chain run.")
         return _profile_tools.secret_hider()(row)
     # Chain Diagrams: an Action Chain drawn as a graph (commands, scripts, decisions, loops). AI Roles entity "Chain Diagrams".
-    def _run_chain_diagram(chain_id,reason,values=None,target_id="",tool_name="chain_run"):
+    def _run_chain_diagram(chain_id,reason,values=None,target_id="",tool_name="chain_run",project=None):
         _lock_check()
         from Cores.Services import flow_service as _flow_svc
+        from Cores.Services import flow_engine as _flow_engine
         if _ai_svc.tool_decision("chain_run")=="deny":_check("chain_run",{"chain_id":chain_id})
         selections=_profile_tools.mcp_selections(values)
         target=str(target_id or "").strip()
@@ -321,10 +380,15 @@ def build_server():
         info=_profile_tools.guarded(lambda:_flow_svc.ai_run_info(chain_id,selections,target),target)
         hide=_profile_tools.secret_hider(target)
         new_values=_profile_tools.mask_new_values(info.get("new_values"))
-        _check("chain_run",{"chain_id":chain_id,"name":info["name"],"reason":reason,"first_run_of_unreviewed_chain":info["unreviewed"],"scripts":info["scripts"],"sub_chains":info["subchains"],"destructive":[hide(text) for text in info["destructive"]],"unsafe_target_values":info["unsafe_values"],"target":info["target"],"commands":[hide(text) for text in info["commands"]],"actions":[hide(text) for text in info["actions"]],"new_values":new_values},force_ask=info["force_ask"])
+        evaluation=_scope(info["commands"],project,{"target_id":info.get("target_id") or ""})
+        scope_ask=_needs_scope_ask(evaluation)
+        _check("chain_run",{"chain_id":chain_id,"name":info["name"],"reason":reason,"first_run_of_unreviewed_chain":info["unreviewed"],"scripts":info["scripts"],"sub_chains":info["subchains"],"destructive":[hide(text) for text in info["destructive"]],"unsafe_target_values":info["unsafe_values"],"target":info["target"],"commands":[hide(text) for text in info["commands"]],"actions":[hide(text) for text in info["actions"]],"new_values":new_values,**_scope_args(evaluation,project)},force_ask=info["force_ask"] or scope_ask)
         latest=_profile_tools.guarded(lambda:_flow_svc.ai_run_info(chain_id,selections,target),target)
         if any(latest[key]!=info[key] for key in ("fingerprint","target","target_id","target_fingerprint","commands","actions","unsafe_values")):raise ValueError("The chain or the profile changed after the operator was asked, so nothing was run. Call "+tool_name+" again.")
-        started=_profile_tools.guarded(lambda:_flow_svc.ai_run(chain_id,info["fingerprint"],approved_first_run=info["unreviewed"],operator_approved=info["force_ask"],selections=selections,target_id=target),target)
+        if scope_ask:_scope_approved(evaluation,project)
+        _flow_engine.prepare_scope(info["playbook_id"],{"project_uid":project["uid"] if project else "","allow":scope_ask,"path":"mcp"})
+        try:started=_profile_tools.guarded(lambda:_flow_svc.ai_run(chain_id,info["fingerprint"],approved_first_run=info["unreviewed"],operator_approved=info["force_ask"] or scope_ask,selections=selections,target_id=target),target)
+        finally:_flow_engine.drop_scope(info["playbook_id"])
         return _with_lookalikes(dict(started,target=info["target"],**({"new_values":new_values} if new_values else {})) if isinstance(started,dict) else started,info.get("lookalikes"))
     @server.tool(description="Get one Action Chain's diagram by chain id: the graph JSON (nodes, edges, settings), whether it is derived from a linear chain, whether an AI made it and whether the operator has reviewed it, plus validation errors and warnings.")
     def chain_get(chain_id: int) -> dict:
@@ -362,9 +426,12 @@ def build_server():
         _profile_tools.chain_check(chain_id,selections,target)
         started=_profile_tools.guarded(lambda:_flow_svc.run(chain_id,{"mode":"dry","source":"ai","selections":selections,"target_id":target}),target)
         return _profile_tools.secret_hider(target)(_flow_svc.ai_status(started["run_id"],wait_seconds=20))
-    @server.tool(description="Run a chain diagram for real, in the background. Needs the Chain Diagrams > Run permission. The first run of a chain the operator has not reviewed, and any run with a script node, an HTTP request node, a file node, a destructive command or a value that is not on the profile, always waits for the operator's approval (the prompt lists the commands and those actions). target_id runs it on another profile of the active workspace without making it live. values chooses the value of an element that holds several: {\"IPv4\":\"10.0.0.5\"}, {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from profile_run_candidates, the only way to use a secret). There is no run once per value: use a Loop node in the diagram. Refuses when the diagram has errors, the profile lacks a {Placeholder} value or an element still needs a choice. Poll chain_run_status with the returned run_id. Explain in reason why the run is needed.")
-    def chain_run(chain_id: int,reason: str="",values: dict|None=None,target_id: str="") -> dict:
-        return _run_chain_diagram(chain_id,reason,values,target_id)
+    @server.tool(description="Run a chain diagram for real, in the background. Needs the Chain Diagrams > Run permission. The first run of a chain the operator has not reviewed, and any run with a script node, an HTTP request node, a file node, a destructive command or a value that is not on the profile, always waits for the operator's approval (the prompt lists the commands and those actions). target_id runs it on another profile of the active workspace without making it live. values chooses the value of an element that holds several: {\"IPv4\":\"10.0.0.5\"}, {\"Ports\":[\"22\",\"80\"]} (multi elements, joined) or {\"Password\":{\"ref\":\"loot:12\"}} (refs from profile_run_candidates, the only way to use a secret). There is no run once per value: use a Loop node in the diagram. Refuses when the diagram has errors, the profile lacks a {Placeholder} value or an element still needs a choice. Poll chain_run_status with the returned run_id. Explain in reason why the run is needed."+PROJECT_UID_HELP)
+    def chain_run(chain_id: int,reason: str="",values: dict|None=None,target_id: str="",project_uid: str="") -> dict:
+        _lock_check()
+        if _ai_svc.tool_decision("chain_run")=="deny":_check("chain_run",{"chain_id":chain_id})
+        project=_run_project(project_uid)
+        return _run_chain_diagram(chain_id,reason,values,_project_target(project,target_id),"chain_run",project)
     @server.tool(description="Status of a chain diagram run started with chain_run or chain_dry_run: overall state, each node's state, branch, exit code and output tail (secrets redacted), the results list (Return result nodes) and the recent log. chain_run_output gives one node's full output.")
     def chain_run_status(run_id: str) -> dict:
         _check("chain_run_status",locals())
@@ -522,6 +589,7 @@ def build_server():
     _profile_tools.register(server,_check)
     from Cores.Bridge import mcp_project_tools as _project_tools
     _project_tools.register(server,_check)
+    _scope_tools.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.
     from Cores.Services import mcp_local_service as _mcp_local
     return _mcp_local.passthrough_expected_errors(server)

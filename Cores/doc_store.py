@@ -1,30 +1,16 @@
-"""JSON stores that move into the encrypted DB (storage rebuild, phase 2).
-
-Data/ used to hold plaintext JSON next to the database: targets (with credentials), profiles, notes meta, templates, unsaved
-drafts, terminal sessions (scrollback), QuicSpace, AI chats, the search index, recent searches, tag colours and external agent
-usage. With encryption at rest on (common_db.encryption_configured()) each of those files is one row of AppDocs inside the
-SQLCipher database instead, so nothing readable is left on disk - not after a crash, not while locked.
-
-With encryption at rest off nothing changes: every call below falls through to the plain file, exactly as before. Services
-keep using the same paths; they call doc_store.read_json/write_json/exists/mtime/remove instead of touching the file.
-
-While locked (encryption on, no session key) reads return the default and writes fail (False): the stores are not reachable,
-and nothing is ever written in plaintext as a fallback.
-"""
 import json
 import os
+import re
 import threading
 import time
-
 from Cores import common_db as _common_db
-
-# Paths relative to Data/, forward slashes. Order does not matter.
 DOC_PATTERNS = (
     "profiles.json",
     "Targets.json",
     "Targes.json",
     "target_values.json",
     "Profiles/*/Targets.json",
+    "Profiles/*/targets/*.json",
     "Profiles/*/target_values.json",
     "notes_meta.json",
     "notes_templates.json",
@@ -37,6 +23,7 @@ DOC_PATTERNS = (
     "recent_searches.json",
     "palette_recent.json",
     "tag_colors.json",
+    "graph_layouts.json",
     "external_agents/usage.json",
     "external_agents/sessions.json",
     "ai_command_review.json",
@@ -45,10 +32,8 @@ DOC_PATTERNS = (
 )
 _LOCK = threading.RLock()
 _TABLE_OK = set()
-
-
+_TARGETS_RX = re.compile(r"^Profiles/([^/]+)/Targets\.json$")
 def rel_name(path):
-    """'Profiles/abc/Targets.json' for a doc path under Data/, else None."""
     if not path:
         return None
     try:
@@ -62,24 +47,30 @@ def rel_name(path):
     if rel.startswith("../"):
         return None
     return rel if _match(rel) else None
-
-
 def is_doc_path(path):
     return rel_name(path) is not None
-
-
-def active(path=None):
-    """True when the DB (not the file) is the store: encryption at rest is on (and, given a path, it is a doc path)."""
+def workspace_of(rel):
+    if rel == "Targets.json":
+        return "default"
+    found = _TARGETS_RX.match(rel or "")
+    return found.group(1) if found and found.group(1) not in (".", "..", "default") else None
+def is_targets_path(path):
+    return workspace_of(rel_name(path)) is not None
+def in_database(path=None):
     if not _common_db.encryption_configured():
         return False
     return path is None or is_doc_path(path)
-
-
+def active(path=None):
+    if in_database(path):
+        return True
+    return path is not None and is_targets_path(path)
 def available():
-    """The doc table can be reached now (unlocked)."""
     return _common_db.session_key() is not None and not _common_db.is_locked()
-
-
+def _shards():
+    from Cores.Services.profiles import shards
+    return shards
+def is_sharded(path):
+    return is_targets_path(path) and _shards().is_sharded(path)
 def _con():
     con = _common_db.connect(timeout=10)
     key = _common_db.db_path()
@@ -91,14 +82,8 @@ def _con():
         except Exception:
             pass
     return con
-
-
 def _dumps(obj):
     return json.dumps(obj, ensure_ascii=False, indent=2)
-
-
-# ---------------------------------------------------------------- plain-file fallbacks (encryption off)
-
 def _file_read(path, default):
     try:
         if not os.path.isfile(path):
@@ -108,8 +93,6 @@ def _file_read(path, default):
         return v if v is not None else default
     except Exception:
         return default
-
-
 def _file_write(path, obj):
     t = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
     try:
@@ -125,20 +108,19 @@ def _file_write(path, obj):
         except Exception:
             pass
         return False
-
-
-# ---------------------------------------------------------------- DB-backed rows (encryption on)
-
-def get_raw(rel):
-    """(data_text, mtime) for a doc row, or None. Raises DatabaseLocked when locked."""
-    con = _con()
+def _row(rel, con=None):
+    own = con is None
+    con = con or _con()
     try:
         row = con.execute("SELECT data,mtime FROM AppDocs WHERE name=?", (rel,)).fetchone()
         return (row[0], row[1]) if row else None
     finally:
-        con.close()
-
-
+        if own:
+            con.close()
+def get_raw(rel):
+    if workspace_of(rel):
+        return _shards().raw(rel)
+    return _row(rel)
 def put_raw(rel, text, mtime=None, con=None):
     mtime = time.time() if mtime is None else float(mtime)
     own = con is None
@@ -151,8 +133,6 @@ def put_raw(rel, text, mtime=None, con=None):
     finally:
         if own:
             con.close()
-
-
 def list_names(prefix=""):
     con = _con()
     try:
@@ -160,26 +140,24 @@ def list_names(prefix=""):
     finally:
         con.close()
     return [r[0] for r in rows if r[0].startswith(prefix)]
-
-
-# ---------------------------------------------------------------- public API (path based)
-
 def read_json(path, default=None):
-    if not active(path):
+    if is_targets_path(path):
+        return _shards().read(path, default)
+    if not in_database(path):
         return _file_read(path, default)
     try:
         with _LOCK:
-            row = get_raw(rel_name(path))
+            row = _row(rel_name(path))
         if not row:
             return default
         v = json.loads(row[0])
         return v if v is not None else default
     except Exception:
         return default
-
-
 def write_json(path, obj):
-    if not active(path):
+    if is_targets_path(path):
+        return _shards().write(path, obj)
+    if not in_database(path):
         return _file_write(path, obj)
     try:
         text = _dumps(obj)
@@ -188,36 +166,28 @@ def write_json(path, obj):
         return True
     except Exception:
         return False
-
-
 def exists(path):
-    if not active(path):
+    if not in_database(path):
         return os.path.isfile(path)
     try:
         with _LOCK:
-            return get_raw(rel_name(path)) is not None
+            return _row(rel_name(path)) is not None
     except Exception:
         return False
-
-
 def mtime(path):
-    """Modification time (epoch seconds) of the store, or None when it does not exist / cannot be read."""
-    if not active(path):
+    if not in_database(path):
         try:
             return os.path.getmtime(path)
         except OSError:
             return None
     try:
         with _LOCK:
-            row = get_raw(rel_name(path))
+            row = _row(rel_name(path))
         return float(row[1]) if row else None
     except Exception:
         return None
-
-
 def signature(path):
-    """A change detector like (st_mtime_ns, st_size); None when missing."""
-    if not active(path):
+    if not in_database(path):
         try:
             st = os.stat(path)
             return (st.st_mtime_ns, st.st_size)
@@ -232,10 +202,12 @@ def signature(path):
         return (int(float(row[0]) * 1e9), int(row[1] or 0)) if row else None
     except Exception:
         return None
-
-
+def profile_rows_signature(path):
+    return signature(path)
 def remove(path):
-    if not active(path):
+    if is_targets_path(path):
+        return _shards().remove(path)
+    if not in_database(path):
         try:
             if os.path.isfile(path):
                 os.remove(path)
@@ -253,10 +225,7 @@ def remove(path):
         return True
     except Exception:
         return False
-
-
 def remove_dir(dirpath):
-    """Delete every doc under a Data/ sub-folder (e.g. a deleted profile's Profiles/<id>/)."""
     if not _common_db.encryption_configured():
         return
     try:
@@ -275,12 +244,7 @@ def remove_dir(dirpath):
                 con.close()
     except Exception:
         pass
-
-
-# ---------------------------------------------------------------- migration helpers
-
 def iter_files(data_dir=None):
-    """(rel, abs_path) of every doc file present on disk under data_dir (for import into the DB)."""
     root = os.path.abspath(data_dir or _common_db.data_dir())
     for d, dirs, files in os.walk(root):
         for n in files:
@@ -288,14 +252,17 @@ def iter_files(data_dir=None):
             rel = os.path.relpath(p, root).replace("\\", "/")
             if _match(rel):
                 yield rel, p
-
-
+def _segment(part, piece):
+    if part in ("", ".", ".."):
+        return False
+    if "*" not in piece:
+        return part == piece
+    head, tail = piece.split("*", 1)
+    return len(part) > len(head) + len(tail) and part.startswith(head) and part.endswith(tail)
 def _match(rel):
+    parts = rel.split("/")
     for pat in DOC_PATTERNS:
-        if "*" in pat:
-            head, tail = pat.split("*", 1)
-            if rel.startswith(head) and rel.endswith(tail) and "/" not in rel[len(head):len(rel) - len(tail)] and len(rel) > len(head) + len(tail):
-                return True
-        elif rel == pat:
+        pieces = pat.split("/")
+        if len(pieces) == len(parts) and all(_segment(part, piece) for part, piece in zip(parts, pieces)):
             return True
     return False

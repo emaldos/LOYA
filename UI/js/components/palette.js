@@ -55,7 +55,7 @@ const toolActions=typeof toolsPaletteActions==="function"?toolsPaletteActions():
 return PALETTE_ACTIONS.concat(Array.isArray(toolActions)?toolActions:[]).filter((a)=>(a.label+" "+(a.keywords||"")).toLowerCase().includes(q))
 }
 const PALETTE_KINDS={note:{icon:"icon-edit",label:"Note"},command:{icon:"icon-command-line",label:"Command"},target:{icon:"icon-target",label:"Profile"},record:{icon:"icon-list",label:"Record"},project:{icon:"icon-briefcase",label:"Project"},report:{icon:"icon-report",label:"Report"},finding:{icon:"icon-flow-finding",label:"Finding"},chain:{icon:"icon-chain",label:"Chain"},tool:{icon:"icon-wrench",label:"Tool"},loot:{icon:"icon-key",label:"Loot"}}
-const PALETTE_EMPTY_TEXT="Type to search notes, commands, profiles, projects, reports, chains, tools and actions"
+const PALETTE_EMPTY_TEXT="Type to search notes, commands, profiles, projects, reports, chains, tools and actions. Type # and a tag to see everything with that tag"
 function paletteKindIcon(kind){return (PALETTE_KINDS[kind]&&PALETTE_KINDS[kind].icon)||"icon-star"}
 function paletteKindLabel(kind){return (PALETTE_KINDS[kind]&&PALETTE_KINDS[kind].label)||"Action"}
 function paletteOpenFinding(item){
@@ -161,6 +161,15 @@ paletteState.lastQuery=q
 if(!q){
 paletteState.items=paletteMatchActions("")
 paletteRenderRecent()
+return
+}
+if(typeof LoyaTags!=="undefined"&&typeof LoyaTags.paletteQuery==="function"&&LoyaTags.paletteQuery(q)!==null){
+LoyaTags.paletteActions(q).then((actions)=>{
+if(paletteState.lastQuery!==q)return
+paletteState.items=actions||[]
+paletteState.selected=0
+paletteRenderResults()
+}).catch(()=>{paletteState.items=[];paletteRenderResults()})
 return
 }
 const actionMatches=paletteMatchActions(q).map((a)=>({...a,__action:true}))

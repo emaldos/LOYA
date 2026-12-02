@@ -75,11 +75,27 @@ def _bundle_notes(links):
     with _store.connection() as con:
         rows=con.execute(f"SELECT id,note_name,group_name,tags,content FROM Notes WHERE id IN ({','.join('?'*len(ids))})",ids).fetchall()
     return [{"id":int(row[0]),"name":_text(row[1]),"group":_text(row[2]),"tags":_text(row[3]),"content":row[4] or ""} for row in rows]
+def _extras_document(project,tasks):
+    out={}
+    with _store.connection() as con:
+        rows=con.execute("SELECT started_at,ended_at,seconds,source,operator,note FROM ProjectTime WHERE project_id=? AND ended_at<>'' ORDER BY started_at,id",(int(project["id"]),)).fetchall()
+    out["time"]=[dict(zip(("started_at","ended_at","seconds","source","operator","note"),row)) for row in rows]
+    from Cores.Services.projects import elements as _elements
+    out["elements"]=_elements.export_values(project["id"],include_secrets=False)
+    template_uids={_text(task.get("template_uid")) for task in tasks if _text(task.get("template_uid")).startswith("tt_")}
+    if template_uids:
+        from Cores.Services.projects import templates as _templates
+        out["task_templates"]=_templates.export_user_templates(template_uids)
+    external=_store.external_export(project["uid"])
+    if external.get("scope"):out["scope"]=external["scope"]
+    if external.get("tags"):out["tags"]=external["tags"]
+    return out
 def export_document(project_id,options=None):
     project=_store.get(project_id)
     links=_store.links(project["id"])
-    tasks=[{key:task[key] for key in ("title","done","due","position","created_at","done_at")} for task in _store.tasks(project["id"])]
+    tasks=[{key:task.get(key) for key in ("title","done","due","position","created_at","done_at","phase","template_uid","template_task")} for task in _store.tasks(project["id"])]
     document={"format":FORMAT,"version":VERSION,"app":"LOYA NG","exported_at":_now(),"project":_project_fields(project),"links":[{"kind":link["kind"],"ref":link["ref"],"label":link["label"],"match":_match(link)} for link in links],"tasks":tasks,"events":_events(project["id"]),"bundle":{}}
+    document.update(_extras_document(project,tasks))
     kinds=bundle_kinds(options)
     if "reports" in kinds:
         reports=_bundle_reports(links)
@@ -123,7 +139,7 @@ def parse_document(document):
         links.append({"kind":link["kind"],"ref":link["ref"],"label":link["label"],"match":{key:_text(value) for key,value in match.items()}})
     if len(links)>_model.LINKS_MAX:raise ValueError(f"A project can hold up to {_model.LINKS_MAX} links.")
     bundle=document.get("bundle") if isinstance(document.get("bundle"),dict) else {}
-    return {"project":project,"links":links,"tasks":[task for task in document.get("tasks") or [] if isinstance(task,dict)][:_model.TASKS_MAX],"events":[event for event in document.get("events") or [] if isinstance(event,dict)],"bundle":bundle}
+    return {"project":project,"links":links,"tasks":[task for task in document.get("tasks") or [] if isinstance(task,dict)][:_model.TASKS_MAX],"events":[event for event in document.get("events") or [] if isinstance(event,dict)],"bundle":bundle,"time":[entry for entry in document.get("time") or [] if isinstance(entry,dict)][:5000],"elements":[item for item in document.get("elements") or [] if isinstance(item,dict) and not item.get("secret")][:500],"task_templates":[item for item in document.get("task_templates") or [] if isinstance(item,dict)][:50],"scope":document.get("scope") if isinstance(document.get("scope"),(dict,list)) else None,"tags":document.get("tags") if isinstance(document.get("tags"),(dict,list)) else None}
 def read_file(path):
     if os.path.getsize(path)>FILE_MAX:raise ValueError(f"The file is larger than {FILE_MAX//(1024*1024)} MB.")
     with open(path,"rb") as handle:data=handle.read()
@@ -258,11 +274,32 @@ def _insert_extras(project_id,parsed):
             try:title=_model.normalize_task_title(task.get("title"));due=_model.normalize_due(task.get("due"))
             except ValueError:continue
             position+=1
-            cur.execute("INSERT INTO ProjectTasks(project_id,title,done,due,position,created_at,done_at) VALUES(?,?,?,?,?,?,?)",(int(project_id),title,1 if task.get("done") else 0,due,position,_text(task.get("created_at")) or stamp,_text(task.get("done_at"))))
+            cur.execute("INSERT INTO ProjectTasks(project_id,title,done,due,position,created_at,done_at,phase,template_uid,template_task) VALUES(?,?,?,?,?,?,?,?,?,?)",(int(project_id),title,1 if task.get("done") else 0,due,position,_text(task.get("created_at")) or stamp,_text(task.get("done_at")),_model.normalize_phase(task.get("phase")),_text(task.get("template_uid"))[:80],_text(task.get("template_task"))[:80]))
+        for entry in parsed.get("time") or []:
+            try:seconds=max(0,min(86400,int(entry.get("seconds") or 0)))
+            except (TypeError,ValueError):continue
+            if not _text(entry.get("started_at")) or not seconds:continue
+            cur.execute("INSERT INTO ProjectTime(project_id,started_at,ended_at,seconds,source,operator,note,created_at) VALUES(?,?,?,?,'import',?,?,?)",(int(project_id),_text(entry.get("started_at"))[:40],_text(entry.get("ended_at"))[:40] or _text(entry.get("started_at"))[:40],seconds,_text(entry.get("operator"))[:120],_model.multiline(entry.get("note"))[:1000],stamp))
         for event in parsed["events"]:
             try:clean=_model.normalize_event(event.get("kind"),event.get("title"),event.get("detail"),event.get("ref_kind"),event.get("ref"),event.get("source") or "user")
             except ValueError:continue
             cur.execute("INSERT INTO ProjectEvents(project_id,ts,kind,title,detail,ref_kind,ref,source) VALUES(?,?,?,?,?,?,?,?)",(int(project_id),_text(event.get("ts")) or stamp,clean["kind"],clean["title"],clean["detail"],clean["ref_kind"],clean["ref"],clean["source"]))
+def _import_extras(project,parsed,source_uid):
+    from Cores.Services.projects import elements as _elements
+    from Cores.Services.projects import templates as _templates
+    _elements.import_values(project["id"],parsed.get("elements"))
+    if parsed.get("task_templates"):_templates.import_user_templates(parsed["task_templates"])
+    uid=_store.get(project["id"])["uid"]
+    if parsed.get("scope"):
+        try:
+            from Cores.Services.scope import store as _scope_store
+            _scope_store.import_owner(uid,parsed["scope"])
+        except Exception:pass
+    if parsed.get("tags"):
+        try:
+            from Cores.Services import tags_service as _tags
+            _tags.import_links("project",{source_uid or uid:uid},parsed["tags"])
+        except Exception:pass
 def import_apply(token,decisions=None):
     decisions=decisions if isinstance(decisions,dict) else {}
     plan=_recall(token)
@@ -315,6 +352,7 @@ def import_apply(token,decisions=None):
     default_report=local_refs.get(("report",_text(source.get("default_report_uid"))))
     if default_report:_store.set_default_report(project["id"],default_report)
     _insert_extras(project["id"],parsed)
+    _import_extras(project,parsed,_text(source.get("uid")))
     _store.add_event(project["id"],"entry",f"Imported from {plan['label']}" if plan["label"] else "Imported from a project file","","","","import")
     forget(token)
     return {"project_id":project["id"],"project":_store.get(project["id"]),"created":created,"linked":len(local_refs),"dropped":dropped}
