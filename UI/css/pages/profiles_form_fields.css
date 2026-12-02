@@ -102,7 +102,12 @@
 .pf-secret-value{flex:1 1 auto;min-width:0;overflow:hidden;font-family:var(--font-mono);font-size:12px;text-overflow:ellipsis;white-space:nowrap;-webkit-user-select:text;user-select:text}
 .pf-cvs{display:flex;flex-direction:column;gap:6px}
 .pf-cvs-more{margin-top:14px}
-.pf-cvs-more summary{color:var(--text-dim);font-size:12px;cursor:pointer}
+.pf-cvs-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:0 4px;border:none;border-radius:8px;background:transparent;color:var(--text-dim);font-size:12px;font-weight:600;text-align:left;cursor:pointer}
+.pf-cvs-toggle:hover{color:var(--text)}
+.pf-cvs-toggle:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
+.pf-cvs-toggle .icon{width:10px;height:10px;flex:0 0 auto;transition:transform 120ms ease}
+.pf-cvs-more.is-open .pf-cvs-toggle .icon{transform:rotate(90deg)}
+.pf-cvs-count{display:inline-flex;align-items:center;height:18px;padding:0 7px;border:1px solid var(--glass-border);border-radius:999px;font-size:10.5px;font-weight:700}
 .pf-cvs-more .pf-cvs{margin-top:8px}
 .pf-cv-row{border:1px solid var(--glass-border);border-radius:10px}
 .pf-cv-row.is-open{border-color:var(--accent-a)}

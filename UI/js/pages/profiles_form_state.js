@@ -194,6 +194,16 @@ const map=new Map()
 return map
 }
 function pfErrorSection(error){const path=pfText(error&&error.path);if(!path||path==="name"||path==="kind")return "";if(path.indexOf("element:")===0||path.indexOf("element_values")===0||path.indexOf("defaults")===0)return PF_ELEMENTS_SECTION;if(path.indexOf("extra")===0)return PF_EXTRA_SECTION;if(path.indexOf("ports")===0)return "ports";return path.split(".")[0]}
+function pfElementOwnValues(document,name){const wanted=pfText(name).toLowerCase(),values=(document&&document.element_values)||{};const key=Object.keys(values).find((item)=>item.toLowerCase()===wanted);return key?values[key]||[]:[]}
+function pfElementHasValues(row,document){return !!row&&(Number(row.candidate_count)>0||pfElementOwnValues(document,row.name).length>0)}
+function pfElementGroups(rows,document){const filled=[],empty=[];(rows||[]).forEach((row)=>(pfElementHasValues(row,document)?filled:empty).push(row));return {filled,empty}}
+function pfElementClick(ui,hit){
+const state={open:pfText(ui&&ui.open),showEmpty:!!(ui&&ui.showEmpty)}
+if(!hit||hit.inBody)return state
+if(hit.group){state.showEmpty=!state.showEmpty;return state}
+if(hit.head)state.open=state.open===hit.head?"":hit.head
+return state
+}
 function pfDraftSave(key,data){pfDrafts.set(pfText(key)||"new",Object.assign({at:Date.now()},pfClone(data)))}
 function pfDraftGet(key){return pfDrafts.get(pfText(key)||"new")||null}
 function pfDraftDrop(key){pfDrafts.delete(pfText(key)||"new")}
@@ -242,4 +252,4 @@ function pfTextareaRows(value){const lines=pfText(value).split("\n").length+Math
 function pfIsExpiryField(field){return /expir|valid_until|retention_date|end_date/.test(pfText(field&&field.id))}
 function pfIsPast(dateText){const today=new Date().toISOString().slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(pfText(dateText))&&pfText(dateText)<today}
 function pfPayload(state){return {name:pfText(state.name).trim(),kind:state.kind||PF_DEFAULT_KIND,engagement_status:state.engagement||"not_started",document:pfClone(state.document)}}
-if(typeof module!=="undefined"&&module.exports)module.exports={pfIndexCatalog,pfResolveOptions,pfKindSections,pfKindLabel,pfEmptyDocument,pfNormalizeDocument,pfIsFilled,pfFindRecord,pfGetValue,pfSetValue,pfScalarEntry,pfEntryValues,pfRecordTitle,pfDisplayValue,pfSummaryText,pfRecordSubtitles,pfNewRecord,pfRecordIsEmpty,pfDuplicateRecord,pfReferences,pfClearReferences,pfRemoveRecord,pfSignature,pfChanges,pfApplyChange,pfSectionStats,pfCoverage,pfCounts,pfErrorMessage,pfIsConflict,pfParseErrors,pfErrorKey,pfErrorMap,pfErrorSection,pfDraftSave,pfDraftGet,pfDraftDrop,pfFinderEntries,pfFinderSearch,pfSectionMatchCounts,pfSizeClasses,pfTextareaRows,pfIsExpiryField,pfIsPast,pfPayload,pfClone,PF_DEFAULT_KIND,PF_ELEMENTS_SECTION,PF_EXTRA_SECTION,PF_ENGAGEMENT}
+if(typeof module!=="undefined"&&module.exports)module.exports={pfElementOwnValues,pfElementHasValues,pfElementGroups,pfElementClick,pfIndexCatalog,pfResolveOptions,pfKindSections,pfKindLabel,pfEmptyDocument,pfNormalizeDocument,pfIsFilled,pfFindRecord,pfGetValue,pfSetValue,pfScalarEntry,pfEntryValues,pfRecordTitle,pfDisplayValue,pfSummaryText,pfRecordSubtitles,pfNewRecord,pfRecordIsEmpty,pfDuplicateRecord,pfReferences,pfClearReferences,pfRemoveRecord,pfSignature,pfChanges,pfApplyChange,pfSectionStats,pfCoverage,pfCounts,pfErrorMessage,pfIsConflict,pfParseErrors,pfErrorKey,pfErrorMap,pfErrorSection,pfDraftSave,pfDraftGet,pfDraftDrop,pfFinderEntries,pfFinderSearch,pfSectionMatchCounts,pfSizeClasses,pfTextareaRows,pfIsExpiryField,pfIsPast,pfPayload,pfClone,PF_DEFAULT_KIND,PF_ELEMENTS_SECTION,PF_EXTRA_SECTION,PF_ENGAGEMENT}

@@ -159,8 +159,10 @@ const content=pfEd.root&&pfEd.root.querySelector(".pf-ed-content")
 if(!content||!pfEd.index)return
 const id=pfEd.section,section=pfEd.index.sections.get(id)
 const list=pfFormSectionList(),position=list.indexOf(id),previous=list[position-1],next=list[position+1]
+const oldSection=content.querySelector(".pf-sec"),oldScroll=content.querySelector(".pf-sec-scroll")
+const keepScroll=oldSection&&oldScroll&&oldSection.dataset.section===id?oldScroll.scrollTop:0
 const problems=Array.from(pfEd.errors.keys()).concat(Array.from(pfEd.invalid.keys())).filter((key)=>{const path=key.indexOf("|")>=0?key.slice(key.indexOf("|")+1):key;return pfErrorSection({path})===id||path.split(".")[0]===id}).length
-content.innerHTML='<section class="pf-sec" data-section="'+pfEsc(id)+'" aria-labelledby="pfSecTitle"><div class="pf-sec-head"><i class="icon icon-'+pfShellIcon(id)+' pf-sec-icon"></i><div class="pf-sec-titles"><h2 id="pfSecTitle">'+pfEsc(pfFormSectionLabel(id))+'</h2>'+(section&&section.description?'<p>'+pfEsc(section.description)+'</p>':"")+'</div><div class="pf-sec-actions"></div></div>'+(problems?'<p class="pf-sec-problem" role="alert"><i class="icon icon-warning"></i><span>'+(problems===1?"1 field needs attention":problems+" fields need attention")+'</span></p>':"")+'<div class="pf-sec-body"></div><div class="pf-sec-nav">'+(previous?'<button type="button" class="pf-button pf-sec-prev" data-section="'+pfEsc(previous)+'"><i class="icon icon-arrow-left"></i><span>'+pfEsc(pfFormSectionLabel(previous))+'</span></button>':"<span></span>")+(next?'<button type="button" class="pf-button pf-sec-next" data-section="'+pfEsc(next)+'"><span>'+pfEsc(pfFormSectionLabel(next))+'</span><i class="icon icon-arrow-right"></i></button>':"")+'</div></section>'
+content.innerHTML='<section class="pf-sec" data-section="'+pfEsc(id)+'" aria-labelledby="pfSecTitle"><div class="pf-sec-head"><i class="icon icon-'+pfShellIcon(id)+' pf-sec-icon"></i><div class="pf-sec-titles"><h2 id="pfSecTitle">'+pfEsc(pfFormSectionLabel(id))+'</h2>'+(section&&section.description?'<p>'+pfEsc(section.description)+'</p>':"")+'</div><div class="pf-sec-actions"></div></div>'+'<div class="pf-sec-scroll">'+(problems?'<p class="pf-sec-problem" role="alert"><i class="icon icon-warning"></i><span>'+(problems===1?"1 field needs attention":problems+" fields need attention")+'</span></p>':"")+'<div class="pf-sec-body"></div><div class="pf-sec-nav">'+(previous?'<button type="button" class="pf-button pf-sec-prev" data-section="'+pfEsc(previous)+'"><i class="icon icon-arrow-left"></i><span>'+pfEsc(pfFormSectionLabel(previous))+'</span></button>':"<span></span>")+(next?'<button type="button" class="pf-button pf-sec-next" data-section="'+pfEsc(next)+'"><span>'+pfEsc(pfFormSectionLabel(next))+'</span><i class="icon icon-arrow-right"></i></button>':"")+'</div></div></section>'
 const body=content.querySelector(".pf-sec-body"),actions=content.querySelector(".pf-sec-actions")
 content.querySelectorAll(".pf-sec-nav [data-section]").forEach((button)=>button.addEventListener("click",()=>pfFormGoSection(button.dataset.section)))
 if(id==="overview"&&typeof pfSectionsRenderOverview==="function")pfSectionsRenderOverview(body,section,actions)
@@ -169,6 +171,7 @@ else if(id===PF_EXTRA_SECTION)pfSectionsRenderExtra(body,actions)
 else if(id==="ports"||(section&&section.type==="port_set"))pfPortsRender(body,{hostId:null,actions})
 else if(section&&section.repeatable)pfRecordsRender(body,section,actions)
 else if(section)pfFieldsRenderGrid(body,section,"")
+if(keepScroll)content.querySelector(".pf-sec-scroll").scrollTop=keepScroll
 pfShellApplyFound()
 }
 function pfShellApplyFound(){

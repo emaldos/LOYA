@@ -71,6 +71,15 @@ eq("stats: list section",S.pfSectionStats(doc,index,"network"),{count:1,filled:1
 eq("stats: records",S.pfSectionStats(doc,index,"departments").count,2)
 eq("stats: ports",S.pfSectionStats(doc,index,"ports").count,2)
 eq("coverage text",S.pfCoverage(doc,index,["overview","network","ports","hosts"]).text,"3 of 4 sections started")
+const elementRows=[{name:"IPv4",lower:"ipv4",candidate_count:3},{name:"Tenant",lower:"tenant",candidate_count:0},{name:"Share",lower:"share",candidate_count:0}]
+const elementDoc={element_values:{share:[entry("data")]}}
+eq("command values: rows with values and without",[S.pfElementGroups(elementRows,elementDoc).filled.map((row)=>row.name),S.pfElementGroups(elementRows,elementDoc).empty.map((row)=>row.name)],[["IPv4","Share"],["Tenant"]])
+eq("command values: no rows means nothing is empty",S.pfElementGroups([],elementDoc),{filled:[],empty:[]})
+eq("command values: own values match without case",S.pfElementOwnValues(elementDoc,"SHARE").length,1)
+eq("command values: a click inside an open row keeps it open",S.pfElementClick({open:"ipv4",showEmpty:true},{head:"ipv4",inBody:true}),{open:"ipv4",showEmpty:true})
+eq("command values: the head opens, closes and switches",[S.pfElementClick({open:""},{head:"ipv4"}).open,S.pfElementClick({open:"ipv4"},{head:"ipv4"}).open,S.pfElementClick({open:"ipv4"},{head:"tenant"}).open],["ipv4","","tenant"])
+eq("command values: the group toggle leaves the open row",S.pfElementClick({open:"ipv4",showEmpty:false},{group:true}),{open:"ipv4",showEmpty:true})
+eq("command values: a click on nothing changes nothing",S.pfElementClick({open:"tenant",showEmpty:true},null),{open:"tenant",showEmpty:true})
 eq("counts",[S.pfCounts(doc).hosts,S.pfCounts(doc).ports_open,S.pfCounts(doc).employees,S.pfCounts(doc).addresses],[1,2,1,2])
 eq("payload shape",Object.keys(S.pfPayload(saved)).sort(),["document","engagement_status","kind","name"])
 check("conflict detected",S.pfIsConflict(new Error("conflict: This profile changed in another window. Reload it.")))
