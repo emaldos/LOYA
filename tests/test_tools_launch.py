@@ -92,6 +92,10 @@ class CliPlanTests(unittest.TestCase):
         tool=view(kind="cli",binary="/opt/tools/my scan",arguments="",working_dir="/tmp")
         plan=self.plan(tool,LINUX,platform_windows=False,arguments="-x {URL}",shell_id="zsh")
         self.assertEqual(("'/opt/tools/my scan' -x {URL}","/tmp","zsh",["URL"]),(plan["line"],plan["cwd"],plan["shell_id"],plan["unresolved"]))
+    def test_linux_without_working_dir_starts_in_home(self):
+        plan=self.plan(view(kind="cli",binary="tcpdump",arguments="-w capture.pcap",working_dir=""),LINUX,platform_windows=False)
+        self.assertEqual(os.path.expanduser("~"),plan["cwd"])
+        self.assertEqual("",self.plan(view(kind="cli",binary="nmap",working_dir=""),WINDOWS)["cwd"])
     def test_windows_tool_quoting_per_shell(self):
         tool=view(kind="cli",target="windows",binary="C:\\Tools\\scan.exe",arguments="/all")
         self.assertEqual(("pwsh","& 'C:\\Tools\\scan.exe' /all"),(self.plan(tool,WINDOWS)["shell_id"],self.plan(tool,WINDOWS)["line"]))

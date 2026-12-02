@@ -6,8 +6,8 @@
 .dock-bottom .terminal-resize-handle{left:0;right:0;top:-4px;bottom:auto;width:auto;height:8px;cursor:ns-resize}
 .work-area.maximized .terminal-panel{position:absolute;inset:0;width:auto;height:auto;min-width:0;max-width:none;min-height:0;max-height:none;z-index:12}
 .work-area.maximized .terminal-resize-handle{display:none}
-/* Hide the pages, not #content itself: openModal mounts its backdrop inside #content, so display:none on it hid every dialog opened while maximized. */
-.work-area.maximized .content>:not(#appModalBackdrop){display:none}
+/* Hide the pages, not #content itself: openModal mounts its backdrop and LoyaProfileCard its layer inside #content, so display:none on them hid every dialog opened while maximized. */
+.work-area.maximized .content>:not(#appModalBackdrop):not(.pf-card-layer){display:none}
 .terminal-panel-head{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-bottom:1px solid var(--glass-border);user-select:none;-webkit-user-select:none}
 .terminal-panel-tabs-row{display:flex;align-items:center;gap:8px}
 #terminalClearBtn .icon{display:none}
