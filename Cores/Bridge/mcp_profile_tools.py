@@ -1,0 +1,453 @@
+import copy,json
+from Cores import secret_keys as _secret_keys
+from Cores.Bridge import mcp_app_tools as _app_tools
+from Cores.Bridge import mcp_approval as _approval
+from Cores.Services import ai_service as _ai
+from Cores.Services.profiles import catalog as _catalog
+from Cores.Services.profiles import element_config as _element_config
+from Cores.Services.profiles import ingest as _ingest
+from Cores.Services.profiles import model as _model
+from Cores.Services.profiles import resolve as _resolve
+from Cores.Services.profiles import values as _values
+VALUES_MAX=10000
+TEXTS_MAX=200
+TEXT_MAX=20000
+CANDIDATES_SHOWN=100
+SELECTIONS_MAX=200
+KNOWN_PORTS_SHOWN=300
+SHOWN_IN_APPROVAL=50
+SECRET_MIN_LENGTH=3
+EACH_MESSAGE="Run once per value is not available over MCP: call the tool once per value."
+NOT_FOUND="That profile is not in the active workspace."
+FIELD_HELP="field is section.field (network.ipv4_addresses), a record field with record_id (hosts.ipv4_addresses) or element:<Name> for a value typed straight onto an element."
+_EXTRA_TOOLS={
+    "targets_read":["profile_catalog","profile_get","profile_run_candidates"],
+    "targets_add":["profile_create"],
+    "targets_edit":["profile_values_add","profile_record_upsert","profile_ports_set","profile_set_default","profile_ingest"],
+    "targets_delete":["profile_values_remove","profile_record_remove","profile_ports_remove"],
+    "parameter_read":["element_config_get"],
+    "parameter_edit":["element_config_set","element_config_reset"],
+}
+def register_permissions():
+    for key,tools in _EXTRA_TOOLS.items():
+        if key not in _ai.PERMISSION_TOOL_MAP:continue
+        for tool in tools:
+            if _ai.permission_key(tool) is None:_ai.PERMISSION_TOOL_MAP[key].append(tool)
+def all_tool_names():return [tool for tools in _EXTRA_TOOLS.values() for tool in tools]
+register_permissions()
+def _norm(value):return (str(value) if value is not None else "").strip()
+def bare_name(name):
+    text=_norm(name)
+    if len(text)>=2 and text.startswith("{") and text.endswith("}"):text=text[1:-1].strip()
+    return text
+def _items(raw):
+    if raw is None:return []
+    return list(raw) if isinstance(raw,(list,tuple)) else [raw]
+def _page_args(offset,limit):
+    try:offset=max(0,int(offset))
+    except (TypeError,ValueError):offset=0
+    try:limit=max(1,min(_app_tools.MAX_PAGE,int(limit)))
+    except (TypeError,ValueError):limit=_app_tools.MAX_PAGE
+    return offset,limit
+def _paged(items,offset,limit):
+    items=list(items)
+    return {"items":items[offset:offset+limit],"total":len(items),"offset":offset,"limit":limit,"more":offset+limit<len(items)}
+def secret_element(definition,name=""):return bool((definition or {}).get("secret")) or _secret_keys.is_secret_key(name or (definition or {}).get("name"))
+def _hidden_label(candidate,index):
+    if candidate.get("origin")=="loot":return _norm(candidate.get("display")) or "loot entry"
+    where=_norm(candidate.get("record_title"))
+    return f"hidden value {index}"+(f" ({where})" if where else "")
+def public_candidates(state,limit=CANDIDATES_SHOWN):
+    out=[];hidden_count=0
+    hidden_element=secret_element(state,state.get("name"))
+    for candidate in state.get("candidates") or []:
+        hidden=hidden_element or bool(candidate.get("secret"))
+        if hidden:hidden_count+=1
+        item={"ref":candidate["id"],"display":_hidden_label(candidate,hidden_count) if hidden else _norm(candidate.get("display")),"origin":candidate.get("origin",""),"secret":hidden}
+        if not hidden:item["value"]=str(candidate.get("value"))
+        if candidate.get("is_default"):item["default"]=True
+        out.append(item)
+        if len(out)>=limit:break
+    return out
+def choose_message(state):
+    shown=public_candidates(state,10)
+    name=state["name"]
+    listed=", ".join(item["ref"]+" ("+item["display"]+")" if item["secret"] else item["value"] for item in shown)
+    hint=' Pass a hidden value by its ref: {"'+name+'": {"ref": "<ref>"}}.' if any(item["secret"] for item in shown) else ""
+    return f'Choose a value for {{{name}}}: pass values={{"{name}": ...}}. Candidates: '+listed+"."+hint
+def mcp_selections(values):
+    if values is None:return None
+    if not isinstance(values,dict):raise ValueError('values must be an object such as {"IPv4": "10.0.0.5"}.')
+    if len(values)>SELECTIONS_MAX:raise ValueError(f"values takes at most {SELECTIONS_MAX} elements.")
+    out={}
+    for raw_name,value in values.items():
+        name=bare_name(raw_name)
+        if not name:continue
+        if isinstance(value,dict):
+            if _norm(value.get("mode")).lower()=="each":raise ValueError(EACH_MESSAGE)
+            clean={key:value[key] for key in ("ref","refs","ids","value","values") if key in value}
+            if not clean:raise ValueError(f'values for {{{name}}} needs "ref", "refs", "value" or "values".')
+            out[name]=dict(clean,mode="join")
+        elif isinstance(value,(list,tuple)):out[name]={"values":[str(item) for item in value if item is not None][:_resolve.EACH_MAX],"mode":"join"}
+        elif isinstance(value,bool) or value is None:raise ValueError(f"values for {{{name}}} must be text, a list or a ref.")
+        elif isinstance(value,(str,int,float)):out[name]=str(value)
+        else:raise ValueError(f"values for {{{name}}} must be text, a list or a ref.")
+    return out or None
+def mask_new_values(items,config=None):
+    config=config if config is not None else _element_config.load()
+    out=[]
+    for item in items or []:
+        name=_norm(item.get("element"))
+        hidden=secret_element(_element_config.element_from(config,name),name)
+        out.append({"element":name,"value":_app_tools.MASK if hidden else str(item.get("value"))})
+    return out
+def run_context(texts,values=None,target_id=""):
+    selections=mcp_selections(values)
+    target=_norm(target_id)
+    found=_resolve.run_candidates([str(text or "") for text in texts],target)
+    chosen={bare_name(name).lower() for name in selections or {}}
+    waiting=[state for state in found["elements"] if state["state"]=="choose" and state["lower"] not in chosen]
+    if waiting:raise ValueError(" ".join(choose_message(state) for state in waiting[:5]))
+    ctx=_resolve.RunContext(target_id=target or None,selections=selections,strict=True)
+    errors=[text for text in ctx.errors if not text.startswith("Choose a value for {")]
+    if errors:raise ValueError("Check values: "+" ".join(errors[:5]))
+    if ctx.each:raise ValueError(EACH_MESSAGE)
+    used={state["lower"] for state in found["elements"]}
+    new_values=mask_new_values([item for item in ctx.new_values if _norm(item.get("element")).lower() in used])
+    return ctx,found,new_values
+def workspace_secrets():
+    found=set()
+    try:
+        from Cores.Services import loot_service as _loot_service
+        found.update(str(item.get("secret")) for item in _loot_service.list_loot(None,None,None,"",True) if _norm(item.get("secret")))
+    except Exception:pass
+    try:
+        config=_element_config.load()
+        names=_app_tools.secret_element_names(config)
+        for row in _resolve.workspace_rows(None,config):
+            for values in _app_tools.secret_direct_values(row,config).values():found.update(values)
+            found.update(str(value) for key,value in (row.get("values") or {}).items() if _app_tools.is_secret_name(key,names) and _norm(value))
+    except Exception:pass
+    return found
+def secret_hider(target_id=""):
+    secrets=set(workspace_secrets())
+    if _norm(target_id):
+        try:secrets.update(_resolve.RunContext(target_id=_norm(target_id)).secret_values)
+        except Exception:pass
+    ordered=sorted({item for item in secrets if len(_norm(item))>=SECRET_MIN_LENGTH},key=len,reverse=True)
+    def hide(value):
+        if isinstance(value,str):
+            for secret in ordered:value=value.replace(secret,_app_tools.MASK)
+            return value
+        if isinstance(value,dict):return {key:hide(item) for key,item in value.items()}
+        if isinstance(value,(list,tuple)):return [hide(item) for item in value]
+        return value
+    return hide
+def hide_secrets(text,target_id=""):return secret_hider(target_id)(str(text if text is not None else ""))
+def guarded(function,target_id=""):
+    try:return function()
+    except ValueError as error:
+        if type(error) is not ValueError:raise
+        raise ValueError(hide_secrets(str(error),target_id)) from None
+def chain_check(chain_id,selections,target_id=""):
+    from Cores.Services import flow_service as _flow_service
+    planned=guarded(lambda:_flow_service.plan(chain_id,None,None,selections,_norm(target_id) or None),target_id)
+    if planned.get("selection_errors"):raise ValueError(hide_secrets("Check values: "+" ".join(planned["selection_errors"][:5]),target_id))
+    if planned.get("choose"):
+        states={state["lower"]:state for state in planned.get("elements") or []}
+        raise ValueError(" ".join(choose_message(states[name.lower()]) if name.lower() in states else f"Choose a value for {{{name}}}." for name in planned["choose"][:5]))
+    return planned
+def open_choices(target_id,lowers,names=()):
+    lowers=[_norm(item).lower() for item in lowers or [] if _norm(item)]
+    if not lowers:return []
+    config=_element_config.load()
+    proper={_norm(name).lower():_norm(name) for name in names or []}
+    for lower,definition in config["elements"].items():proper[lower]=definition["name"]
+    text=" ".join("{"+proper.get(lower,lower)+"}" for lower in lowers)
+    found=_resolve.run_candidates([text],_norm(target_id))
+    return [{"element":state["name"],"candidates":public_candidates(state,20)} for state in found["elements"] if state["state"]=="choose"]
+def _plain(stored):
+    if isinstance(stored,list):return [item.get("value") for item in stored if isinstance(item,dict)]
+    if isinstance(stored,dict):return stored.get("value")
+    return stored
+def _field_view(stored,provenance):return stored if provenance else _plain(stored)
+def _record_view(section,record,provenance):
+    if provenance:return record
+    fields=record.get("fields") if isinstance(record.get("fields"),dict) else {}
+    entries=fields.get(section.get("title_field")) if section else None
+    title=_plain(entries)
+    out={"id":record.get("id",""),"title":title[0] if isinstance(title,list) and title else title or "","fields":{key:_plain(value) for key,value in fields.items()}}
+    if record.get("extra"):out["extra"]=record["extra"]
+    return out
+PORT_KEYS=("id","port","protocol","service","product","version","status","host_id","host_address","note")
+def _port_view(entry,provenance):return entry if provenance else {key:entry.get(key) for key in PORT_KEYS if entry.get(key) not in (None,"")}
+def element_counts(row,config):
+    profile=_model.ensure_profile(row)
+    names=[definition["name"] for definition in config["elements"].values() if not definition.get("hidden")]+list(profile["element_values"])
+    out=[]
+    for state in _resolve.candidates(row,names,config).values():
+        own=[candidate for candidate in state["candidates"] if candidate["origin"] not in ("choice","loot")]
+        if not own:continue
+        out.append({"name":state["name"],"builtin_id":state.get("builtin_id",""),"value_type":state["value_type"],"multi":state["multi"],"secret":secret_element(state,state["name"]),"state":state["state"],"count":len(own),"default_refs":list(state.get("default_ids") or [])})
+    return out
+def profile_view(row,config,sections=None,provenance=False,offset=0,limit=200):
+    offset,limit=_page_args(offset,limit)
+    wanted={_norm(item).lower() for item in _items(sections) if _norm(item)} or None
+    unknown=sorted(item for item in wanted or () if item not in set(_catalog.section_ids())|{"ports","element_values","extra"})
+    if unknown:raise ValueError("Unknown section: "+", ".join(unknown[:10])+". profile_catalog lists the sections.")
+    def keep(section_id):return wanted is None or section_id in wanted
+    masked=_app_tools.mask_profile_row(row,config)
+    profile=_model.ensure_profile(masked)
+    out={"summary":_model.summary(copy.deepcopy(row),config),"fields":{},"records":{}}
+    truncated={}
+    for path,stored in profile["fields"].items():
+        if not keep(path.split(".",1)[0]):continue
+        value=_field_view(stored,provenance)
+        if isinstance(value,list) and len(value)>limit:
+            truncated[path]=len(value);value=value[:limit]
+        out["fields"][path]=value
+    for section_id,records in profile["records"].items():
+        if not keep(section_id):continue
+        section=_catalog.section(section_id)
+        page=_paged(records or [],offset,limit)
+        page["items"]=[_record_view(section,record,provenance) for record in page["items"] if isinstance(record,dict)]
+        out["records"][section_id]=page
+    if keep("ports"):
+        page=_paged([entry for entry in profile["ports"] if isinstance(entry,dict)],offset,limit)
+        page["items"]=[_port_view(entry,provenance) for entry in page["items"]]
+        out["ports"]=page
+    if keep("element_values"):out["element_values"]={name:[{key:entry.get(key) for key in (("id","value","masked","unchecked","note") if not provenance else entry) if key in entry} for entry in (stored if isinstance(stored,list) else [stored]) if isinstance(entry,dict)][:limit] for name,stored in profile["element_values"].items()}
+    if keep("extra") and profile["extra"]:out["extra"]=profile["extra"][:limit]
+    out["elements"]=element_counts(copy.deepcopy(row),config)
+    if provenance:out["imports"]=profile["imports"][-50:]
+    if truncated:out["truncated_fields"]=truncated
+    return _app_tools._cap(out)
+def _compact_field(field):return {key:field[key] for key in ("id","label","type","options","ref","max","min","elements","option_set") if key in field and field[key] not in (None,"",[])}
+def catalog_view(section=""):
+    config=_element_config.load()
+    data=_catalog.public_catalog(config)
+    sections=data.get("sections") or []
+    if _norm(section):
+        chosen=[item for item in sections if item.get("id")==_norm(section).lower()]
+        if not chosen:raise ValueError("Unknown section. Call profile_catalog without section for the list.")
+        sections=chosen
+    else:sections=[{key:item[key] for key in ("id","label","group","repeatable","title_field","match_fields","type","elements","description") if key in item}|{"fields":[_compact_field(field) for field in item.get("fields") or []]} for item in sections]
+    ports=_element_config.known_ports()
+    return {"kinds":data.get("kinds") or [],"default_kind":data.get("default_kind",""),"groups":data.get("groups") or [],"sections":sections,"port_statuses":_element_config.port_statuses(),"known_ports":ports[:KNOWN_PORTS_SHOWN],"known_ports_total":len(ports)}
+def _locate_entries(profile,field,record_id):
+    text=_norm(field)
+    if text.lower().startswith("element:"):
+        lower=text.split(":",1)[1].strip().lower()
+        key=next((name for name in profile["element_values"] if name.lower()==lower),None)
+        return (profile["element_values"].get(key) if key else None),_element_config.element(text.split(":",1)[1].strip())["value_type"] if lower else "text"
+    spec=_catalog.field(text)
+    if not spec:raise ValueError(f"Unknown field {text}. "+FIELD_HELP)
+    if spec.get("repeatable"):
+        record=next((item for item in profile["records"].get(spec["section"]) or [] if isinstance(item,dict) and item.get("id")==_norm(record_id)),None)
+        if record is None:raise ValueError(f"Record {_norm(record_id) or '(none)'} is not in {spec['section']}.")
+        return (record.get("fields") or {}).get(spec["id"]),spec["type"]
+    return profile["fields"].get(spec["path"]),spec["type"]
+def _field_secret(field,config):
+    text=_norm(field)
+    if not text.lower().startswith("element:"):return False
+    name=text.split(":",1)[1].strip()
+    return secret_element(_element_config.element_from(config,name),name)
+def _shown_values(values,hidden):return [_app_tools.MASK if hidden else _norm(item.get("value") if isinstance(item,dict) else item)[:200] for item in _items(values)[:SHOWN_IN_APPROVAL]]
+def register(server,check):
+    from Cores.Bridge.profiles_api import ProfilesAPI,element_view,set_element_config
+    profiles=ProfilesAPI()
+    def store():return profiles._get_store()
+    def precheck(tool_name,arguments):
+        _approval.locked()
+        if _ai.tool_decision(tool_name)=="deny":check(tool_name,arguments)
+    def gate(tool_name,arguments,target_id):
+        precheck(tool_name,arguments)
+        try:row=store().get_target(_norm(target_id))
+        except Exception:row=None
+        check(tool_name,dict({"target":row.get("name","") if row else _norm(target_id)},**arguments))
+        if row is None:raise ValueError(NOT_FOUND)
+        return row
+    def mutate(target_id,change):
+        ok,message,result=store().mutate(_norm(target_id),change,"ai")
+        if not ok:
+            if message=="Not found":raise ValueError(NOT_FOUND)
+            raise ValueError(_norm(message) or "The profile could not be saved.")
+        _app_tools.notify_ui("targets")
+        return result
+    def read_row(tool_name,arguments,target_id):
+        check(tool_name,arguments)
+        row=store().get_target(_norm(target_id))
+        if row is None:raise ValueError(NOT_FOUND)
+        return row
+    @server.tool(description="The profile field catalog: kinds (which sections a kind of profile shows), groups, sections and their fields with id, label, type, options and the elements each field feeds (badges such as {IPv4}), the port statuses and the known ports. Pass section (an id such as hosts) for one section in full. Use the field ids it lists with profile_values_add, profile_record_upsert, profile_create and profile_ingest.")
+    def profile_catalog(section: str="") -> dict:
+        check("profile_catalog",{"section":section})
+        return catalog_view(section)
+    @server.tool(description="Read one profile (a target of the active workspace) by target_id from targets_list: summary and counts, single section fields, records of repeatable sections (paged per section with offset and limit), ports (paged), values typed straight onto elements and, per element, how many values it has and which is the default. sections narrows it to some section ids (plus ports, element_values, extra). include_provenance=true adds source, dates and seen_by of every value and the import log. Values of secret elements are always hidden: use their refs from profile_run_candidates.")
+    def profile_get(target_id: str,sections: list|None=None,include_provenance: bool=False,offset: int=0,limit: int=200) -> dict:
+        row=read_row("profile_get",{"target_id":target_id,"sections":sections,"include_provenance":include_provenance},target_id)
+        return profile_view(row,_element_config.load(),sections,include_provenance,offset,limit)
+    @server.tool(description='Which values the elements of some command texts would take on a profile (target_id, empty for the live one): per element its state (missing, single, default or choose) and its candidates with a ref, what to show and the value. Secret values are hidden and shown only by ref and label. Pass a ref in values= of quickrun_run, chains_run, chain_run or chain_dry_run, e.g. values={"Password": {"ref": "loot:12"}}.')
+    def profile_run_candidates(texts: list,target_id: str="") -> dict:
+        check("profile_run_candidates",{"texts":len(texts or []) if isinstance(texts,list) else 1,"target_id":target_id})
+        items=[str(text or "")[:TEXT_MAX] for text in (_items(texts) if not isinstance(texts,str) else [texts])][:TEXTS_MAX]
+        found=_resolve.run_candidates(items,_norm(target_id))
+        elements=[]
+        for state in found["elements"]:
+            candidates=state.get("candidates") or []
+            elements.append({"name":state["name"],"builtin_id":state.get("builtin_id",""),"value_type":state["value_type"],"multi":state["multi"],"multi_mode":"join" if state["multi"] else "single","secret":secret_element(state,state["name"]),"state":state["state"],"default_refs":list(state.get("default_ids") or []),"steps":state.get("steps") or [],"candidates":public_candidates(state),"candidates_total":len(candidates)})
+        return {"profile":found["profile"],"profiles":found["profiles"][:_app_tools.MAX_PAGE],"elements":elements,"needs_values":[item["name"] for item in elements if item["state"]=="choose"]}
+    @server.tool(description='Create a new profile in the active workspace. kind is host (default), organization, web_application, network or custom. fields maps single section paths to values, e.g. {"network.ipv4_addresses": ["10.0.0.5"], "online.domains": ["acme.example"]}; records maps a repeatable section to a list of records, e.g. {"hosts": [{"fields": {"host_name": "web01", "ipv4_addresses": ["10.0.0.5"]}}]}; ports is a list like [{"port": 443, "protocol": "tcp", "status": "open", "service": "https"}]. profile_catalog lists every field. Nothing is created when a value is not valid: errors lists what to fix. Work contact data only, HR data as categories, never secrets (credentials go to loot_add).')
+    def profile_create(name: str,kind: str="host",fields: dict|None=None,records: dict|None=None,ports: list|None=None) -> dict:
+        precheck("profile_create",{"name":name})
+        document={}
+        if isinstance(fields,dict) and fields:document["fields"]=fields
+        if isinstance(records,dict) and records:document["records"]={section:[item if isinstance(item,dict) and "fields" in item else {"fields":item} for item in _items(items)] for section,items in records.items()}
+        if isinstance(ports,list) and ports:document["ports"]=ports
+        check("profile_create",{"name":name,"kind":kind,"fields":sorted(str(path) for path in (fields or {}))[:30] if isinstance(fields,dict) else [],"records":{str(section):len(_items(items)) for section,items in (records or {}).items()} if isinstance(records,dict) else {},"ports":len(ports or []) if isinstance(ports,list) else 0})
+        ok,message,row=store().create_profile_target(name,kind or "host",document or None,None,"ai")
+        if not ok:return {"created":False,"errors":message[:50] if isinstance(message,list) else [{"path":"","record_id":"","index":-1,"message":_norm(message)}]}
+        _app_tools.notify_ui("targets")
+        return {"created":True,"profile":_model.summary(row,_element_config.load()),"errors":[]}
+    @server.tool(description="Add values to one field of a profile. "+FIELD_HELP+" values is a list; each is checked by the field type and a value already there is not added twice (it is listed in duplicates). Returns added, duplicates and invalid with the reason. Credentials go to loot_add, not here.")
+    def profile_values_add(target_id: str,field: str,values: list,record_id: str="") -> dict:
+        precheck("profile_values_add",{"target_id":target_id,"field":field})
+        config=_element_config.load()
+        hidden=_field_secret(field,config)
+        items=_items(values)
+        if len(items)>VALUES_MAX:raise ValueError(f"Add at most {VALUES_MAX} values at once.")
+        gate("profile_values_add",{"field":field,"record_id":record_id,"values":_shown_values(items,hidden)},target_id)
+        result=mutate(target_id,lambda work:_model.add_values(work,_norm(field),items,"ai",_norm(record_id),config=config))
+        if hidden:return {"added":len(result["added"]),"duplicates":len(result["duplicates"]),"invalid":[{"value":_app_tools.MASK,"error":item.get("error","")} for item in result["invalid"]]}
+        return {"added":[entry.get("value") for entry in result["added"]],"duplicates":result["duplicates"],"invalid":result["invalid"],"warnings":result.get("warnings",[])}
+    @server.tool(description='Add or update one record of a repeatable section (hosts, employees, domains, applications ...). fields maps field ids to values, e.g. {"host_name": "web01", "ipv4_addresses": ["10.0.0.5"], "host_type": "Server"}. record_id updates that record; match (e.g. {"ipv4_addresses": "10.0.0.5"}) updates the record that already holds that value and merges the values; without both a new record is made. The title field of the section is required.')
+    def profile_record_upsert(target_id: str,section: str,fields: dict,record_id: str="",match: dict|None=None) -> dict:
+        precheck("profile_record_upsert",{"target_id":target_id,"section":section})
+        if not isinstance(fields,dict):raise ValueError("fields must be an object of field ids and values.")
+        gate("profile_record_upsert",{"section":section,"record_id":record_id,"fields":{str(key):value for key,value in list(fields.items())[:30]},"match":match or {}},target_id)
+        def change(work):
+            record,created,errors=_model.upsert_record(work,_norm(section),fields,"ai",_norm(record_id),match if isinstance(match,dict) and match else None)
+            if errors:raise ValueError("Some fields need attention: "+json.dumps(errors[:20],ensure_ascii=False))
+            return {"record":record,"created":created}
+        result=mutate(target_id,change)
+        return {"created":result["created"],"record":_record_view(_catalog.section(_norm(section)),result["record"],False)}
+    @server.tool(description='Add ports to a profile or update them (matched by host, port and protocol). ports is a list like [{"port": 22, "protocol": "tcp", "status": "open", "service": "ssh", "product": "OpenSSH", "version": "9.6"}]; status is one of the port statuses of profile_catalog (default open). host_id is a hosts record id for every port that has none (empty: the profile itself). Returns added and updated port ids and invalid entries.')
+    def profile_ports_set(target_id: str,ports: list,host_id: str="") -> dict:
+        precheck("profile_ports_set",{"target_id":target_id})
+        items=[dict(item) for item in _items(ports) if isinstance(item,dict)]
+        if len(items)>_model.PORTS_MAX:raise ValueError(f"Send at most {_model.PORTS_MAX} ports at once.")
+        statuses={item["id"] for item in _element_config.port_statuses()}
+        invalid=[{"index":index,"error":f"Unknown port status {_norm(item.get('status'))}"} for index,item in enumerate(items) if "status" in item and _norm(item.get("status")).lower() not in statuses]
+        if invalid:raise ValueError("Use a port status of profile_catalog: "+json.dumps(invalid[:20]))
+        for item in items:
+            if _norm(host_id) and not _norm(item.get("host_id")):item["host_id"]=_norm(host_id)
+        gate("profile_ports_set",{"ports":[f"{item.get('port')}/{item.get('protocol') or 'tcp'} {item.get('status') or 'open'}" for item in items[:SHOWN_IN_APPROVAL]],"host_id":host_id},target_id)
+        result=mutate(target_id,lambda work:_model.merge_ports(work,items,"ai"))
+        return {"added":result["added"],"updated":result["updated"],"invalid":result["invalid"]}
+    @server.tool(description="Pin the default value of an element on a profile, so runs use it without asking. Give the value as text or its ref from profile_run_candidates or profile_get; the value must already be on the profile (add it with profile_values_add first). value and ref both empty clear the pin.")
+    def profile_set_default(target_id: str,element: str,value: str="",ref: str="") -> dict:
+        precheck("profile_set_default",{"target_id":target_id,"element":element})
+        name=bare_name(element)
+        if not name:raise ValueError("Name the element.")
+        config=_element_config.load()
+        definition=_element_config.element_from(config,name)
+        hidden=secret_element(definition,name)
+        row=gate("profile_set_default",{"element":name,"value":_app_tools.MASK if hidden and value else value,"ref":ref},target_id)
+        state=_resolve.candidates(row,[name],config).get(definition["lower"]) or {"candidates":[],"name":name}
+        own=[candidate for candidate in state["candidates"] if candidate["origin"] not in ("choice","loot")]
+        chosen=[]
+        if _norm(ref):
+            chosen=[candidate for candidate in own if candidate["id"]==_norm(ref)]
+            if not chosen:raise ValueError(f"{{{name}}} has no value with that ref on this profile.")
+        elif _norm(value):
+            key=_values.dedupe_key(definition["value_type"],_norm(value))
+            chosen=[candidate for candidate in own if _values.dedupe_key(definition["value_type"],candidate["value"])==key]
+            if not chosen:raise ValueError(f"That value is not on this profile for {{{name}}}. Add it with profile_values_add first.")
+        mutate(target_id,lambda work:_model.set_default(work,definition["name"],[chosen[0]["id"]] if chosen else [],"user"))
+        after=_resolve.candidates(store().get_target(_norm(target_id)),[name],config).get(definition["lower"]) or {"candidates":[],"name":name}
+        return {"element":definition["name"],"state":after.get("state","missing"),"default":[item for item in public_candidates(after) if item.get("default")]}
+    @server.tool(description='Put structured findings into a profile in one validated step: batch is {"source":"osint","label":"what it came from","fields":{"network.subdomains":["a.acme.example"]},"records":{"employees":[{"match":{"work_emails":"a@acme.example"},"fields":{"full_name":"A B","job_title":"CFO"}}]},"ports":[{"host_match":{"ipv4_addresses":"10.0.0.5"},"port":22,"protocol":"tcp","status":"open","service":"ssh"}]}. Records are matched by their match values and merged, duplicates are skipped, every value is recorded as coming from the AI. preview_only=true returns the plan (counts, changes, invalid values) without saving.')
+    def profile_ingest(target_id: str,batch: dict,preview_only: bool=False) -> dict:
+        precheck("profile_ingest",{"target_id":target_id})
+        if not isinstance(batch,dict):raise ValueError("batch must be an object with fields, records and ports.")
+        clean=dict(_ingest.normalize_batch(batch),source="ai")
+        if preview_only:
+            read_row("profile_ingest",{"target_id":target_id,"preview_only":True},target_id)
+            planned=_ingest.preview(_norm(target_id),clean,"ai",store())
+            _ingest.forget(planned.pop("plan_id",""))
+            return _app_tools._cap(dict(planned,rows=planned["rows"][:_app_tools.MAX_PAGE],rows_total=len(planned["rows"])),20_000)
+        planned=_ingest.preview(_norm(target_id),clean,"ai",store())
+        _ingest.forget(planned.pop("plan_id",""))
+        check("profile_ingest",{"target":planned.get("target_name",""),"label":clean.get("label",""),"counts":planned.get("counts",{})})
+        summary=_ingest.apply_batch(_norm(target_id),clean,"ai",store())
+        _app_tools.notify_ui("targets")
+        return summary
+    @server.tool(description="Remove values from one field of a profile. "+FIELD_HELP+" values lists the values to remove, as text or as their value ids from profile_get. Returns removed and not_found. Needs Targets > Delete.")
+    def profile_values_remove(target_id: str,field: str,values: list,record_id: str="") -> dict:
+        precheck("profile_values_remove",{"target_id":target_id,"field":field})
+        config=_element_config.load()
+        hidden=_field_secret(field,config)
+        wanted=[_norm(item) for item in _items(values) if _norm(item)][:VALUES_MAX]
+        row=gate("profile_values_remove",{"field":field,"record_id":record_id,"values":_shown_values(wanted,hidden)},target_id)
+        stored,value_type=_locate_entries(_model.ensure_profile(row),field,record_id)
+        entries=[entry for entry in (stored if isinstance(stored,list) else [stored]) if isinstance(entry,dict)]
+        ids=[];missing=[]
+        for item in wanted:
+            found=next((entry for entry in entries if entry.get("id")==item or _values.dedupe_key(value_type,entry.get("value"))==_values.dedupe_key(value_type,item)),None)
+            if found is None:missing.append(item)
+            elif found.get("id") not in ids:ids.append(found.get("id"))
+        removed=mutate(target_id,lambda work:_model.remove_values(work,_norm(field),ids,_norm(record_id))) if ids else 0
+        return {"removed":removed,"not_found":[_app_tools.MASK for _item in missing] if hidden else missing}
+    @server.tool(description="Remove one record (by section and record_id from profile_get) from a profile. References to it are cleared and its ports stay on the profile without a host. Needs Targets > Delete.")
+    def profile_record_remove(target_id: str,section: str,record_id: str) -> bool:
+        gate("profile_record_remove",{"section":section,"record_id":record_id},target_id)
+        def change(work):
+            if not _model.remove_record(work,_norm(section),_norm(record_id)):raise ValueError("That record is not in this profile.")
+            return True
+        return mutate(target_id,change)
+    @server.tool(description="Remove ports (by their ids from profile_get) from a profile. Needs Targets > Delete.")
+    def profile_ports_remove(target_id: str,port_ids: list) -> dict:
+        ids=[_norm(item) for item in _items(port_ids) if _norm(item)][:_model.PORTS_MAX]
+        gate("profile_ports_remove",{"port_ids":ids[:SHOWN_IN_APPROVAL]},target_id)
+        return {"removed":mutate(target_id,lambda work:_model.remove_ports(work,ids))}
+    def registered(name):
+        text=bare_name(name)
+        lower=text.lower()
+        if not lower:raise ValueError("Name the element.")
+        if lower in _element_config.load()["elements"] or any(str(key).lower()==lower for key in store().values):return text
+        raise ValueError(f"There is no element {{{text}}}. parameter_list lists them.")
+    def masked_view(name):
+        view=element_view(name)
+        if secret_element(view,view.get("name")):view["choices"]=[dict(choice,value=_app_tools.MASK) for choice in view.get("choices") or []]
+        return view
+    @server.tool(description="The settings of one element (a {Name} placeholder): value type, multi (several values at once) with join or each and the separator, global choices offered for every profile, feeds (the profile fields it reads its values from), hidden, port statuses for port elements, and whether it is built in. Choices of secret elements are hidden.")
+    def element_config_get(name: str) -> dict:
+        check("element_config_get",{"name":name})
+        return masked_view(registered(name))
+    @server.tool(description='Change the settings of one element. Only what you pass changes: multi (true lets a run take several values), multi_mode (join or each), separator (1 to 8 characters, \\n for a new line), choices (the full new list of global choices, e.g. ["/usr/share/wordlists/rockyou.txt"]), feeds (the full new list of catalog paths such as network.ipv4_addresses, or ports, that the element reads), value_type (user elements only), hidden (built-in elements only) and port_statuses (port elements). element_config_get shows the current settings.')
+    def element_config_set(name: str,multi: bool|None=None,multi_mode: str="",separator: str|None=None,choices: list|None=None,feeds: list|None=None,value_type: str="",hidden: bool|None=None,port_statuses: list|None=None) -> dict:
+        precheck("element_config_set",{"name":name})
+        text=bare_name(name)
+        patch={}
+        if multi is not None:patch["multi"]=bool(multi)
+        if _norm(multi_mode):patch["multi_mode"]=_norm(multi_mode).lower()
+        if separator is not None:patch["separator"]=separator
+        if choices is not None:patch["choices"]=list(choices)
+        if feeds is not None:patch["feeds"]=[_norm(item) for item in feeds]
+        if _norm(value_type):patch["value_type"]=_norm(value_type).lower()
+        if hidden is not None:patch["hidden"]=bool(hidden)
+        if port_statuses is not None:patch["port_statuses"]=[_norm(item) for item in port_statuses]
+        if not patch:raise ValueError("Nothing to change: pass at least one setting.")
+        secret=secret_element(_element_config.element(text),text) if text else False
+        check("element_config_set",{"name":text,"changes":{key:(len(value) if key=="choices" and secret else value) for key,value in patch.items()}})
+        set_element_config(registered(text),patch)
+        _app_tools.notify_ui("targets")
+        return masked_view(text)
+    @server.tool(description="Reset the settings of one element: a built-in element gets its default settings back (its name stays), a user element loses its type, choices and feeds.")
+    def element_config_reset(name: str) -> dict:
+        check("element_config_reset",{"name":name})
+        text=registered(name)
+        _element_config.reset_element(text)
+        _app_tools.notify_ui("targets")
+        return masked_view(text)
+    return server

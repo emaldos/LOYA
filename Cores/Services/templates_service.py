@@ -199,43 +199,63 @@ echo hello
 ```
 ````
 """
-def ai_targets_template():
-    return """# LOYA Targets AI Template
+PROFILES_EXAMPLE={"format":"loya-profiles","version":2,"exported_at":"","app_version":"2.0.2","catalog_schema":1,"elements":[],"port_statuses":[],"profiles":[{"id":"","name":"ACME Corp","kind":"organization","engagement_status":"not_started","created":"","updated":"","profile":{"fields":{"company.company_name":"ACME Corp","company.industry":"Logistics","online.domains":["acme.example"],"online.websites":["https://www.acme.example"],"network.ipv4_ranges":["203.0.113.0/24"]},"records":{"departments":[{"id":"r_000000000001","fields":{"department_name":"IT","business_function":"Operations"}}],"employees":[{"id":"r_000000000002","fields":{"full_name":"Alex Example","job_title":"IT manager","department":"r_000000000001","work_emails":["alex@acme.example"]}}],"hosts":[{"id":"r_000000000003","fields":{"host_name":"web01","host_type":"Server","ipv4_addresses":["203.0.113.10"],"hostnames":["web01.acme.example"]}}]},"ports":[{"port":443,"protocol":"tcp","status":"open","service":"https","product":"nginx","version":"1.24.0","host_id":"r_000000000003"}],"element_values":{},"extra":[]}}]}
+PROFILES_TEMPLATE_HEAD="""# LOYA Profiles AI Template
 
 ## 1. Prompt For AI
-Rewrite the user's targets into LOYA Targets JSON.
-Return only the JSON array from section 2.
-Each target needs name, status, and values.
-Status must be not_used or live.
-Use values for target elements such as URL, IP, HOST, PORT, USERNAME, or any custom element name.
-Keep JSON valid with double quotes.
-
-## 2. Exact Import Format
-```json
-[
-  {
-    "id": "example_target",
-    "name": "Example Target",
-    "status": "not_used",
-    "values": {
-      "URL": "https://example.com",
-      "IP": "127.0.0.1"
-    },
-    "created": "",
-    "updated": ""
-  }
-]
-```
+Rewrite what the user gives you about their targets (hosts, organizations, web applications, networks) into LOYA Profiles JSON.
+Return only the JSON object of section 2, valid JSON with double quotes.
+Each entry of profiles is one profile: a name (unique), a kind (host, organization, web_application, network or custom), engagement_status (not_started, in_progress, compromised or reported) and profile.
+- profile.fields: the fields of single sections, keyed "section.field" (company.company_name). A list field takes a list of values, any other field one value.
+- profile.records: the records of repeatable sections, keyed by the section id (hosts, employees). Each record is {"id": "r_000000000001", "fields": {"field id": value}}. Give every record an id: r_ and 12 characters from 0 to 9 and a to f, unique in the file. A record_ref field holds the id of a record of the section it names, a record_ref_list field a list of ids. The title field of a section is required.
+- profile.ports: {"port", "protocol" (tcp, udp or sctp), "status" (open, filtered, closed, unknown, open|filtered or closed|filtered), "service", "product", "version", "host_id" (the id of a hosts record, or empty for the profile itself)}.
+- profile.element_values: values for elements that read no field, keyed by the element name, for example {"Wordlist": ["/usr/share/wordlists/rockyou.txt"]}. Most values belong in fields.
+- Use only the section and field ids of section 3. A select field takes exactly one of its options, a multi_select field a list of them. Dates are YYYY-MM-DD, URLs start with a scheme such as https://.
+Data handling:
+- Work contact data only: work emails, work phone numbers, job titles, work account names. Never private addresses, birth dates, government ID numbers or private phone numbers.
+- HR data as categories only (hr_data_reviewed, data_categories), never the data itself.
+- No secrets anywhere: no passwords, hashes, tokens, keys or Wi-Fi keys. The operator keeps credentials in Loot.
+- Leave out what you do not know. Never invent a value.
 """
+def _guide_field(field):
+    text=field["id"]+" "+field.get("type","text")
+    if field.get("option_set"):text+=" @"+field["option_set"]
+    elif field.get("type") in ("select","multi_select") and field.get("options"):text+=" ("+", ".join(str(option) for option in field["options"])+")"
+    if field.get("ref"):text+=" -> "+field["ref"]
+    return text
+def profiles_field_guide():
+    from Cores.Services.profiles import catalog as _catalog
+    data=_catalog.load_catalog()
+    lines=["## 3. Field Guide","Kinds and the sections they show:"]
+    lines+=["- "+kind["id"]+": "+", ".join(kind.get("sections") or []) for kind in data.get("kinds") or []]
+    lines.append("Option sets:")
+    lines+=["- @"+name+": "+", ".join(str(option) for option in options) for name,options in (data.get("option_sets") or {}).items()]
+    lines.append("Sections (field id, type, options or the section a record_ref points to):")
+    for section in data.get("sections") or []:
+        if section.get("type")=="port_set":
+            lines.append("- "+section["id"]+" (ports): use profile.ports");continue
+        head="- "+section["id"]+(" (records, title "+section.get("title_field","")+")" if section.get("repeatable") else " (fields "+section["id"]+".<field>)")
+        lines.append(head+": "+"; ".join(_guide_field(field) for field in section.get("fields") or []))
+    return "\n".join(lines)+"\n"
+def ai_targets_template():
+    return PROFILES_TEMPLATE_HEAD+"\n## 2. Exact Import Format\n```json\n"+json.dumps(PROFILES_EXAMPLE,ensure_ascii=False,indent=2)+"\n```\n\n"+profiles_field_guide()
 def ai_target_values_template():
     return """# LOYA Target Values AI Template
 
 ## 1. Prompt For AI
-Rewrite the user's target element names into LOYA Target Values JSON.
+Rewrite the user's element names into LOYA Target Values JSON.
 Return only the JSON object from section 2.
-Each key is an element name.
+Each key is an element name, the {Name} placeholder that commands use.
 Priority is a number from 0 to 65535.
 Use manual true only when the value should stay manually controlled.
+The settings below are optional. Leave one out to keep what LOYA already has:
+- value_type: text, path, ipv4, ipv6, ip, cidr, hostname, domain, url, email, port, interface or secret.
+- multi: true when a profile may give several values to one run.
+- multi_mode: join (one run with every value, joined by separator) or each (one run per value).
+- separator: 1 to 8 characters placed between joined values, \n for a new line.
+- choices: values offered for every profile, such as wordlist paths.
+- feeds: the profile fields the element reads its values from, as section.field (network.ipv4_addresses, hosts.ipv4_addresses) or ports.
+Built-in elements (IPv4, Ports, URL, Wordlist and the others) keep their type and feeds; for them only choices are added.
 Keep JSON valid with double quotes.
 
 ## 2. Exact Import Format
@@ -246,7 +266,14 @@ Keep JSON valid with double quotes.
   },
   "IP": {
     "priority": 10,
-    "manual": true
+    "manual": true,
+    "value_type": "ipv4",
+    "multi": false,
+    "feeds": ["network.ipv4_addresses", "hosts.ipv4_addresses"]
+  },
+  "Wordlist": {
+    "priority": 20,
+    "choices": ["/usr/share/wordlists/rockyou.txt"]
   }
 }
 ```

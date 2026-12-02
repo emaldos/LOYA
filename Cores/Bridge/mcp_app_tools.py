@@ -11,7 +11,7 @@ Rules for every tool here:
   (targets_secret_values). Results sent to an external agent are also passed through the secret redactor.
 - after a successful change, the open page is told to reload (notify_ui).
 """
-import json,re,threading
+import copy,json,re,threading
 from Cores.Services import ai_service as _ai
 from Cores.Services import ai_element_rules as _element_rules
 from Cores.Services import ai_workspace_rules as _workspace_rules
@@ -57,25 +57,55 @@ from Cores import secret_keys as _secret_keys
 _SECRET_KEY_RX=_secret_keys.SECRET_KEY_RX
 MASK="[hidden - needs AI Roles > Targets > Secrets]"
 def is_secret_key(key):return bool(_SECRET_KEY_RX.search(str(key or "")))
-def mask_values(values):
+def _element_config():
+    from Cores.Services.profiles import element_config as _config
+    return _config.load()
+def secret_element_names(config=None):
+    try:config=config if config is not None else _element_config()
+    except Exception:return set()
+    return {lower for lower,definition in (config.get("elements") or {}).items() if definition.get("secret")}
+def is_secret_name(key,secret_names=()):return is_secret_key(key) or str(key or "").strip().lower() in secret_names
+def mask_values(values,config=None):
     if not isinstance(values,dict):return values
-    return {k:(MASK if is_secret_key(k) and str(v or "").strip() else v) for k,v in values.items()}
+    names=secret_element_names(config)
+    return {k:(MASK if is_secret_name(k,names) and str(v or "").strip() else v) for k,v in values.items()}
+def mask_profile_row(row,config=None):
+    row=copy.deepcopy(row) if isinstance(row,dict) else {}
+    profile=row.get("profile")
+    if not isinstance(profile,dict) or not isinstance(profile.get("element_values"),dict):return row
+    names=secret_element_names(config)
+    for key,stored in list(profile["element_values"].items()):
+        if is_secret_name(key,names):profile["element_values"][key]=[dict(entry,value=MASK,masked=True) for entry in (stored if isinstance(stored,list) else [stored]) if isinstance(entry,dict)]
+    return row
+def target_row(target,config=None):
+    row={key:value for key,value in target.items() if key!="profile"}
+    for field in ("values","map"):
+        if isinstance(row.get(field),dict):row[field]=mask_values(row[field],config)
+    if isinstance(target.get("profile"),dict):
+        from Cores.Services.profiles import model as _profile_model
+        summary=_profile_model.summary(dict(target,profile=dict(target["profile"])),config)
+        row.update(kind=summary["kind"],revision=summary["revision"],counts=summary["counts"])
+    return row
 def mask_targets(targets):
-    out=[]
-    for t in targets or []:
-        if isinstance(t,dict):
-            t=dict(t)
-            for f in ("values","map"):
-                if isinstance(t.get(f),dict):t[f]=mask_values(t[f])
-        out.append(t)
-    return out
+    try:config=_element_config()
+    except Exception:config={"elements":{}}
+    return [target_row(t,config) if isinstance(t,dict) else t for t in targets or []]
+def secret_direct_values(target,config=None):
+    profile=target.get("profile") if isinstance(target,dict) else None
+    stored=(profile or {}).get("element_values") if isinstance(profile,dict) else None
+    if not isinstance(stored,dict):return {}
+    names=secret_element_names(config)
+    return {key:[str(entry.get("value")) for entry in (entries if isinstance(entries,list) else [entries]) if isinstance(entry,dict) and str(entry.get("value") or "").strip()] for key,entries in stored.items() if is_secret_name(key,names)}
 class _MaskedCtx:
-    def __init__(self,ctx):self.name=getattr(ctx,"name","");self.map=mask_values(getattr(ctx,"map",{}) or {});self.names=list(getattr(ctx,"names",()) or ())
-def masked_resolver():
+    def __init__(self,ctx):
+        self.name=getattr(ctx,"name","");self.names=list(getattr(ctx,"names",()) or ())
+        secrets={str(value) for value in getattr(ctx,"secret_values",()) or () if str(value or "").strip()}
+        self.map={k:(MASK if str(v) in secrets and str(v or "").strip() else v) for k,v in mask_values(getattr(ctx,"map",{}) or {}).items()}
+def masked_resolver(ctx=None):
     """Like the live-target placeholder resolver, but {Password}-style placeholders resolve to the mask. Use it for any
     text an AI reads; the real resolver is only for the command that is actually queued for the operator's approval."""
     from Cores.Services import search_service as _search_svc
-    return _search_svc.CommandReplacer(_MaskedCtx(_search_svc.LiveTargetContext()))
+    return _search_svc.CommandReplacer(_MaskedCtx(ctx if ctx is not None else _search_svc.LiveTargetContext()))
 def mask_report_links(links):
     """Report scope links: a value the operator explicitly copied in for a secret key (allowed_secret_keys) is never shown
     to an AI. target_allow_secret is not exposed at all - only the operator can put a secret into a report."""
@@ -311,11 +341,16 @@ def register(server,check):
             return v
         return _cap(red(job),20_000)
     # ---- Targets
-    @server.tool(description="The live target (the one placeholders are filled from): name and values. Values that look like secrets (passwords, hashes, tokens, keys) are hidden; targets_secret_values shows them if the operator allows it.")
+    @server.tool(description="The live target (the live profile, the one placeholders are filled from): name, target_id, kind and the values runs use. Values that look like secrets (passwords, hashes, tokens, keys) and values of secret elements are hidden; targets_secret_values shows them if the operator allows it. choices lists the elements that hold several values and no default, with their candidates as refs: a run that uses one of them needs values= (or profile_set_default first).")
     def targets_live_get() -> dict:
         check("targets_live_get",{})
         lt=search_api.live_target()
-        return {"name":lt.get("name") or "","values":mask_values(lt.get("map") or {})}
+        out={"name":lt.get("name") or "","target_id":lt.get("target_id") or "","kind":lt.get("kind") or "","values":mask_values(lt.get("map") or {}),"choices":[]}
+        if out["target_id"] and lt.get("choices"):
+            from Cores.Bridge import mcp_profile_tools as _profile_tools
+            try:out["choices"]=_profile_tools.open_choices(out["target_id"],list(lt["choices"]),lt.get("names") or [])
+            except ValueError:out["choices"]=[]
+        return out
     @server.tool(description="Make a target the live target (by id from targets_list). Commands and Quick Run fill their {placeholders} from it.")
     def targets_set_live(target_id: str) -> dict:
         check("targets_set_live",{"target_id":target_id})
@@ -326,27 +361,32 @@ def register(server,check):
         check("targets_set_engagement_status",{"target_id":target_id,"status":status})
         targets_api.set_engagement_status(target_id,status);notify_ui("targets")
         return {"ok":True}
-    @server.tool(description="Unmasked values of one target, including passwords, hashes and tokens. Deny by default: needs AI Roles > Targets > Secrets.")
+    @server.tool(description="Unmasked values of one target, including passwords, hashes and tokens, and the values typed straight onto its secret elements (element_values). Loot stays behind loot_list reveal=true. Deny by default: needs AI Roles > Targets > Secrets.")
     def targets_secret_values(target_id: str) -> dict:
         check("targets_secret_values",{"target_id":target_id})
         for t in targets_api.targets():
-            if str(t.get("id"))==str(target_id):return {"id":t.get("id"),"name":t.get("name"),"values":t.get("values") or {}}
+            if str(t.get("id"))==str(target_id):return {"id":t.get("id"),"name":t.get("name"),"values":t.get("values") or {},"element_values":secret_direct_values(t)}
         raise ValueError("No such target.")
-    @server.tool(description="Import scan output into Targets: nmap (normal, XML -oX, grepable -oG), masscan (list -oL, JSON -oJ, XML -oX), nuclei (JSONL) or ffuf (JSON). format is auto or one of nmap, nmap_xml, nmap_grep, masscan_list, masscan_json, masscan_xml, nuclei, ffuf. Each host becomes a target, or updates the target that already has its IP or hostname (mode merge) or is left alone (mode skip). Values go into the existing elements by meaning ({RHOST} is reused for the IP), new ones are {IPv4}, {IPv6}, {Host}, {Ports}, {Domain}, {URL}; elements limits which are filled. scope is an optional list of IPs or CIDR ranges; hosts outside it are skipped. preview_only=true returns the plan without changing anything. live is the IP or hostname to make the live target.")
-    def targets_import_scan(text: str,format: str="auto",mode: str="merge",scope: str="",elements: list|None=None,preview_only: bool=False,live: str="") -> dict:
-        check("targets_import_scan",{"format":format,"mode":mode,"scope":scope,"size":len(text or ""),"preview_only":preview_only})
+    @server.tool(description="Import scan output into Targets: nmap (normal, XML -oX, grepable -oG), masscan (list -oL, JSON -oJ, XML -oX), nuclei (JSONL) or ffuf (JSON). format is auto or one of nmap, nmap_xml, nmap_grep, masscan_list, masscan_json, masscan_xml, nuclei, ffuf. destination per_host (default): each host becomes a target, or updates the target that already has its IP or hostname (mode merge) or is left alone (mode skip); values go into the existing elements by meaning, new ones are {IPv4}, {IPv6}, {Host}, {Ports}, {Domain}, {URL}; elements limits which are filled; live is the IP or hostname to make the live target. destination profile with target_id: everything lands in that one profile, hosts as host records matched by address, ports on their host, nuclei findings and ffuf URLs as records. scope is an optional list of IPs or CIDR ranges; hosts outside it are skipped. preview_only=true returns the plan without changing anything.")
+    def targets_import_scan(text: str,format: str="auto",mode: str="merge",scope: str="",elements: list|None=None,preview_only: bool=False,live: str="",destination: str="per_host",target_id: str="") -> dict:
+        check("targets_import_scan",{"format":format,"mode":mode,"scope":scope,"size":len(text or ""),"preview_only":preview_only,"destination":destination,"target_id":target_id})
         from Cores.Services import scan_import as _scan_import
-        options={"mode":mode,"scope":scope,"elements":elements,"live":live}
+        into_profile=str(destination or "").strip().lower()=="profile"
+        if str(destination or "per_host").strip().lower() not in ("per_host","profile",""):raise ValueError("destination is per_host or profile.")
+        options={"mode":mode,"scope":scope,"elements":elements,"live":live,"destination":"profile" if into_profile else "per_host","target_id":str(target_id or "").strip()}
         result=_scan_import.preview(text,format,targets_api._get_store(),options)
         if preview_only:
             _scan_import.forget(result["plan_id"])
+            if into_profile:
+                from Cores.Services.profiles import ingest as _ingest
+                _ingest.forget(result["plan_id"])
             result.pop("plan_id",None)
             return _cap(dict(result,rows=result["rows"][:MAX_PAGE],rows_total=len(result["rows"])),20_000)
         try:summary=_scan_import.apply(result["plan_id"],options,targets_api._get_store())
         finally:_scan_import.forget(result["plan_id"])
         notify_ui("targets")
-        return dict(summary,targets=summary["targets"][:MAX_PAGE])
-    @server.tool(description="List the loot (collected credentials) of the active target profile: usernames, passwords, hashes with their type and hashcat mode, tokens and keys, where each came from and whether it was verified. target_id limits it to one target (empty string: loot not tied to a target), kind to password, hash, token, key, username or other. Secrets are hidden; reveal=true shows them only when the operator allows AI Roles > Targets > Secrets.")
+        return dict(summary,targets=summary["targets"][:MAX_PAGE]) if isinstance(summary.get("targets"),list) else summary
+    @server.tool(description="List the loot (collected credentials) of the active workspace: usernames, passwords, hashes with their type and hashcat mode, tokens and keys, where each came from and whether it was verified. target_id limits it to one target (empty string: loot not tied to a target), kind to password, hash, token, key, username or other. Secrets are hidden; reveal=true shows them only when the operator allows AI Roles > Targets > Secrets.")
     def loot_list(target_id: str|None=None,kind: str="",query: str="",reveal: bool=False,limit: int=50,offset: int=0) -> dict:
         check("loot_list",{"target_id":target_id,"kind":kind,"query":query,"reveal":reveal})
         if reveal:check("targets_secret_values",{"loot":target_id if target_id is not None else "all"})
@@ -354,7 +394,7 @@ def register(server,check):
         rows=_loot.list_loot(None,target_id,kind or None,query or "",bool(reveal))
         if not reveal:rows=[dict(row,secret=MASK if row.get("has_secret") else "") for row in rows]
         return page(rows,offset,limit)
-    @server.tool(description="Save a credential to the loot of the active target profile. kind is password, hash, token, key, username or other (left empty, it is guessed: a known hash format becomes a hash). target_id ties it to a target from targets_list. A hash gets its type and hashcat mode identified; a secretsdump line user:rid:lm:nt::: is split into the user and the NT hash. The same entry twice is kept once. The secret is never echoed back.")
+    @server.tool(description="Save a credential to the loot of the active workspace. kind is password, hash, token, key, username or other (left empty, it is guessed: a known hash format becomes a hash). target_id ties it to a target from targets_list. A hash gets its type and hashcat mode identified; a secretsdump line user:rid:lm:nt::: is split into the user and the NT hash. The same entry twice is kept once. The secret is never echoed back.")
     def loot_add(secret: str="",username: str="",kind: str="",target_id: str="",source: str="",note: str="",verified: bool=False) -> dict:
         check("loot_add",{"kind":kind,"target_id":target_id,"username":username,"source":source,"secret_length":len(secret or "")})
         from Cores.Services import loot_service as _loot
@@ -362,15 +402,15 @@ def register(server,check):
         notify_ui("targets")
         item=dict(result["item"],secret=MASK if result["item"].get("has_secret") else "")
         return {"item":item,"duplicate":result["duplicate"]}
-    @server.tool(description="List target profiles (separate sets of targets, e.g. one per engagement) and which one is active.")
+    @server.tool(description="List the workspaces (separate sets of targets, e.g. one per engagement; older LOYA versions called them target profiles) and which one is active.")
     def target_profiles_list() -> object:
         check("target_profiles_list",{})
         return targets_api.list_profiles()
-    @server.tool(description="Create a new, empty target profile.")
+    @server.tool(description="Create a new, empty workspace (a set of targets).")
     def target_profile_create(name: str) -> object:
         check("target_profile_create",{"name":name})
         r=targets_api.create_profile(name);notify_ui("targets");return r
-    @server.tool(description="Switch the active target profile (by id from target_profiles_list).")
+    @server.tool(description="Switch the active workspace (by id from target_profiles_list).")
     def target_profile_switch(profile_id: str) -> object:
         check("target_profile_switch",{"profile_id":profile_id})
         r=targets_api.switch_profile(profile_id);notify_ui("targets");return r
@@ -444,7 +484,7 @@ def register(server,check):
             r["note"]="Only the offline CVE index had this CVE (online lookups are off), so description, impact and references are minimal. Fill them in with findings_update."
         return r
     # ---- report scope from Targets (target_allow_secret and targets_restore are deliberately not exposed)
-    @server.tool(description="Targets that can be linked to a report as its scope, across all target profiles: target_id, profile_id, name, engagement status and non-secret values (secret values are never included). query filters by name or value.")
+    @server.tool(description="Targets that can be linked to a report as its scope, across all workspaces: target_id, profile_id, name, engagement status and non-secret values (secret values are never included). query filters by name or value.")
     def report_targets_available(query: str="",limit: int=100) -> dict:
         check("report_targets_available",{"query":query})
         return page(_reports().targets_available(query or None),0,limit)

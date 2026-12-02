@@ -13,6 +13,7 @@ Where the tools live:
 - The rules an AI reads about categories, links and what LOYA holds are in `Cores/Services/ai_workspace_rules.py`. The MCP instructions, tool descriptions, in-app prompt, skills and templates all take them from there.
 - The element tools are in `Cores/Bridge/mcp_element_tools.py`, on top of `Cores/Services/ai_elements.py`, `ai_element_store.py` and `ai_element_review.py`. `tests/test_ai_elements.py` and `tests/test_ai_elements_strict.py` check them. Approvals of changes are in `Cores/Bridge/mcp_approval.py`.
 - The archive tools are in `Cores/Bridge/mcp_archive_tools.py`. `tests/test_archive.py` checks them.
+- The profile tools (2.0.2: profiles, their fields, records and ports, element settings) are in `Cores/Bridge/mcp_profile_tools.py`, on top of `Cores/Services/profiles/`. The same module holds the `values=` rules that `quickrun_run`, `chains_run`, `chain_run` and `chain_dry_run` use. `tests/test_mcp_profile_tools.py` checks them.
 - The chain Run History and chain/run bundle tools are in `Cores/Bridge/mcp_chain_history_tools.py`. `tests/test_mcp_chain_history.py` checks their gating.
 - The chain diagram building tools (node catalog, validate, node-by-node edits, node output) are in `Cores/Bridge/mcp_flow_tools.py`. `tests/test_flow_nodes.py` checks their gating, redaction and size caps.
 
@@ -33,6 +34,7 @@ Coverage, before and after S31:
 - Index notes and links (2.0.1, P16): 2 tools (`notes_index_create`, `notes_index_add`) that build a note, or the end of a note, with buttons to other notes. Total: **146**. `notes_index_create` uses Notes > Add and `notes_index_add` Notes > Edit; both also need Notes > Read because they return note names, and `list_target` also needs Targets > Read. No permission was added.
 - Categories (2.0.1, P16 phase 2): 3 tools, `notes_groups_reorder`, `notes_reorder` (Notes > Edit, also Notes > Read) and `notes_group_delete` (Notes > Delete, Deny by default). Total: **149**. A category that is not empty is deleted only after the operator approved that call, also with Allow or a session grant. No permission was added.
 - Element marks (2.0.1): 3 tools, `command_elements` and `command_elements_mark` (Commands > Read) and `command_elements_save` (Commands > Edit). Total: **152**. A command block in a note also needs Notes > Read to look at and Notes > Edit to change. Whether an element exists and whether the live target has a value are shown only when Parameter > Read and Targets > Read are Allow. No permission was added.
+- Profiles (2.0.2): 15 tools, `profile_catalog`, `profile_get`, `profile_run_candidates` (Targets > Read), `profile_create` (Targets > Add), `profile_values_add`, `profile_record_upsert`, `profile_ports_set`, `profile_set_default`, `profile_ingest` (Targets > Edit), `profile_values_remove`, `profile_record_remove`, `profile_ports_remove` (Targets > Delete, Deny by default), `element_config_get` (Parameter > Read), `element_config_set` and `element_config_reset` (Parameter > Edit). Total: **167** (152 + 15). No permission was added. `quickrun_list`, `quickrun_run`, `chains_run`, `chain_run` and `chain_dry_run` gain `target_id` and `values=`; `targets_add` and `targets_update` write through the profile model (source ai); `targets_import_scan` gains `destination` and `target_id`; `targets_live_get` adds `target_id`, `kind` and `choices`; `targets_secret_values` also returns the direct values of secret elements. Profile export and import to files stay operator only.
 - MCP resources: 0 → 3.
 - MCP prompts: 0 → 2.
 - User-facing features covered in S31: about 45% → about 85% (an estimate, not counted again since). The rest are operator-only by design.
@@ -66,17 +68,22 @@ Coverage, before and after S31:
 | Commands | List / create / update / delete | `commands_*` | `commands_*` | yes |
 | Commands | Elements in a command: see every `{ }` with its kind and reason, make it an element or not an element in a text or in a stored command. `commands_update`, `notes_update`, `notes_append`, `chain_update`, `chain_node_set`, `report_section_update` and `findings_update` (command blocks in report text) keep the operator's marks (`marks_kept`, `marks_changed`) | `command_elements`, `command_elements_mark`, `command_elements_save` | `commands_read`, `commands_edit` (command blocks also `notes_read` / `notes_edit`) | new (2.0.1) |
 | Commands | Command history, past runs of a command | `commands_history`, `command_runs` | `commands_read` | new |
-| Quick Run | List (placeholders filled), run with approval | `quickrun_list`, `quickrun_run` | `quickrun_read`, `quickrun_run` (shell) | yes |
+| Quick Run | List (placeholders filled, `choose` lists elements with several values and their refs), run with approval on the live profile or another one (`target_id`), with `values=` for an element that holds several values (a literal, a list for multi elements, or a ref; secrets only by ref; no run once per value) | `quickrun_list`, `quickrun_run` | `quickrun_read`, `quickrun_run` (shell) | yes |
 | Quick Run | Favorites of the Commands tab: read, star/unstar | `quickrun_favorites`, `quickrun_favorite_set` | `quickrun_read`, `quickrun_edit` (Ask) | new |
-| Targets | List / add / update / delete (secret values masked) | `targets_list`, `targets_add`, `targets_update`, `targets_remove` | `targets_*` | yes (masking new) |
-| Targets | Live target: read, set | `targets_live_get`, `targets_set_live`, resource `loya://targets/live` | `targets_read/edit` | new |
+| Targets | List / add / update / delete (secret values masked; rows carry kind, revision and counts, not the profile document; add and update use the old style write of the profile model with source ai) | `targets_list`, `targets_add`, `targets_update`, `targets_remove` | `targets_*` | yes (masking new) |
+| Targets | Live target: read (with `target_id`, `kind` and `choices`), set | `targets_live_get`, `targets_set_live`, resource `loya://targets/live` | `targets_read/edit` | new |
 | Targets | Engagement status | `targets_set_engagement_status` | `targets_edit` | new |
 | Targets | Unmasked secret values | `targets_secret_values` | `targets_secrets` (Deny, sensitive) | new |
 | Targets | Import scan output (nmap normal/XML/grepable, masscan list/JSON/XML, nuclei JSONL, ffuf JSON): preview, then create or update targets, elements matched by meaning, scope filter | `targets_import_scan` | `targets_edit` | new (S11) |
 | Targets | Loot: list collected credentials (secrets hidden, `reveal` needs Targets > Secrets), add one with hash type and hashcat mode identified, deduplicated | `loot_list`, `loot_add` | `targets_read`, `targets_edit` (reveal: `targets_secrets`) | new (S13) |
-| Targets | Profiles: list, create, switch | `target_profiles_list`, `target_profile_create`, `target_profile_switch` | `targets_read/add/edit` | new |
-| Targets | Profile rename/delete, CIDR expand, key pattern, bulk rename | - | - | operator only (bulk or destructive) |
-| Parameters | List / add / rename / remove | `parameter_*` | `parameter_*` | yes |
+| Targets | Workspaces (the old target profiles): list, create, switch | `target_profiles_list`, `target_profile_create`, `target_profile_switch` | `targets_read/add/edit` | new |
+| Targets | Workspace rename/delete, CIDR expand, key pattern, bulk rename | - | - | operator only (bulk or destructive) |
+| Profiles | Field catalog, read a profile (fields, records and ports paged, provenance on request, secret direct values masked), run candidates with refs | `profile_catalog`, `profile_get`, `profile_run_candidates` | `targets_read` | new (2.0.2) |
+| Profiles | Create a profile, add values, add or update records, add or update ports, pin a default, ingest a validated batch (source ai, import log) | `profile_create`, `profile_values_add`, `profile_record_upsert`, `profile_ports_set`, `profile_set_default`, `profile_ingest` | `targets_add`, `targets_edit` | new (2.0.2) |
+| Profiles | Remove values, records and ports | `profile_values_remove`, `profile_record_remove`, `profile_ports_remove` | `targets_delete` (Deny) | new (2.0.2) |
+| Profiles | Export and import of profile files, the profile form, Restore targets from before 2.0.2 | - | - | operator only (they write and read files, PIN gate) |
+| Parameters | List / add / rename / remove (rows carry builtin_id, value_type, multi and hidden; built-in elements can be renamed but not removed) | `parameter_*` | `parameter_*` | yes |
+| Parameters | Element settings: read, change (multi, mode, separator, choices, feeds, value type, hidden, port statuses), reset (choices of secret elements masked) | `element_config_get`, `element_config_set`, `element_config_reset` | `parameter_read`, `parameter_edit` | new (2.0.2) |
 | Parameters | Elements by meaning: `parameter_list` adds a `meaning` to each element, `parameter_match` maps planned names (IP, Ports, wordlist) onto existing elements such as `{RHOST}`, and the note and command write tools return `elements` (used, new, hard-coded values to replace) | `parameter_list`, `parameter_match`, `notes_create`, `notes_update`, `notes_append`, `commands_create`, `commands_update` | `parameter_read` | new (the element rule text lives in `Cores/Services/ai_element_rules.py`) |
 | Reports | List / get / create / update / delete | `reports_*` | `reports_*` | yes |
 | Reports | Sections add / update | `report_section_add`, `report_section_update` | `reports_add/edit` | yes |
@@ -101,7 +108,7 @@ Coverage, before and after S31:
 | CVE | Lookup | `cve_lookup` | `cve_read` | yes (CVE team) |
 | CVE | Search the local index, news feed / watchlist | `cve_search`, `cve_feed` | `cve_read` | new |
 | CVE | API key, index update, mark read | - | - | operator only (settings / network) |
-| Action Chains | List, run with approval, status | `chains_list`, `chains_run`, `chains_status` | `chains_read`, `chains_run` (shell) | yes |
+| Action Chains | List, run with approval (`target_id`, `values=`), status | `chains_list`, `chains_run`, `chains_status` | `chains_read`, `chains_run` (shell) | yes |
 | Chain diagrams | get / templates and demos / create / update / dry run / run / stop | `chain_get`, `chain_templates`, `chain_create`, `chain_update`, `chain_dry_run`, `chain_run`, `chain_run_status`, `chain_run_stop` | `chain_diagrams_*` | yes (Chains team) |
 | Chain diagrams | Node catalog: the 39 node types by category (paged, filterable), and one type's parameter schema (ports, defaults, fields, options, presets) | `chain_node_types` | `chain_diagrams_read` | new (Chains studio) |
 | Chain diagrams | Validate a graph without saving it | `chain_validate` | `chain_diagrams_read` | new (Chains studio) |
@@ -119,7 +126,7 @@ Coverage, before and after S31:
 | Chain history | Export or import bundles as files, clear from the UI | - | - | operator only (file dialogs) |
 | Terminal | Sessions, read output, queue a command, status, interrupt | `terminal_*` | `terminal_read/run/kill` (shell, Deny) | yes |
 | Terminal | Job history and job output (redacted) | `terminal_jobs_list`, `terminal_job_get` | `terminal_read` (Deny) | new |
-| Templates | The import format for notes, commands or targets as a prompt | `ai_prompt_template` | `templates_read` | yes |
+| Templates | The import format for notes, commands, profiles (`loya-profiles` v2 with a field guide from the catalog) or element settings as a prompt | `ai_prompt_template` | `templates_read` | yes |
 | Tags | List / rename / merge / delete | `tags_*` | `tags_*` | yes |
 | Recycle Bin | List / restore / purge | `recycle_*` | `recycle_*` | yes |
 | Settings | Read the non-secret settings | `settings_get` | `settings_read` | yes |
@@ -289,6 +296,21 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `chains_archive` | `chain_diagrams_edit` | Chain Diagrams > Edit | Allow |  |
 | `chains_unarchive` | `chain_diagrams_edit` | Chain Diagrams > Edit | Allow |  |
 | `chains_archived_list` | `chains_read` | Action Chains > Read | Allow |  |
+| `profile_catalog` | `targets_read` | Targets > Read | Allow |  |
+| `profile_get` | `targets_read` | Targets > Read | Allow |  |
+| `profile_run_candidates` | `targets_read` | Targets > Read | Allow |  |
+| `profile_create` | `targets_add` | Targets > Add | Allow |  |
+| `profile_values_add` | `targets_edit` | Targets > Edit | Allow |  |
+| `profile_record_upsert` | `targets_edit` | Targets > Edit | Allow |  |
+| `profile_ports_set` | `targets_edit` | Targets > Edit | Allow |  |
+| `profile_set_default` | `targets_edit` | Targets > Edit | Allow |  |
+| `profile_ingest` | `targets_edit` | Targets > Edit | Allow |  |
+| `profile_values_remove` | `targets_delete` | Targets > Delete | Deny |  |
+| `profile_record_remove` | `targets_delete` | Targets > Delete | Deny |  |
+| `profile_ports_remove` | `targets_delete` | Targets > Delete | Deny |  |
+| `element_config_get` | `parameter_read` | Parameter > Read | Allow |  |
+| `element_config_set` | `parameter_edit` | Parameter > Edit | Allow |  |
+| `element_config_reset` | `parameter_edit` | Parameter > Edit | Allow |  |
 ## Security behaviour (v2.0.0)
 How the server behaves after the v2.0.0 security sessions (V06 to V15). The findings, fixes and regression tests are indexed in [SECURITY-AUDIT.md](SECURITY-AUDIT.md#v200-findings-index-v15-2026-11-28). `tests/test_security_v15.py` checks that this table lists every tool of `tools/list` with the permission key and default the code uses, and that the last total above matches.
 - **Tokens and sessions** (SA-120 to SA-124): every request needs a bearer token. A session id is bound to the token that opened it, so another client's token gets 404. The `Authorization` header never reaches a tool. Host and Origin must be localhost names with a numeric port. At most 100 headers, 16 KiB of headers and 4 MiB of body.
@@ -299,7 +321,8 @@ How the server behaves after the v2.0.0 security sessions (V06 to V15). The find
 - **Element marks** (2.0.1): a mark in a command comes from the operator or from an explicit write of the AI, never from a filled value (values are not parsed again) and never from a note or output the AI only read. A mark stays only in the same block (the same id, or the same title and text) and between unchanged text; every other mark that goes or comes through an AI edit is in `marks_changed`. `{!!word}` and `{!=word}` are the operator's text and never become a mark through an AI edit. Which commands an AI changed a mark of is kept per command in `ai_command_review.json` (row ids and hashes keyed with a random value of this installation; inside the encrypted database when encryption at rest is on), written before the command is saved: a save that cannot record it is refused. The next Quick Run or Action Chain run by an AI with that command, or with a copy of it, asks the operator, whatever the level or the session grants say, until the operator approved a run of it or saved that command in LOYA. A chain diagram becomes unreviewed like after any AI edit. Approvals of runs and the audit log show the text that is sent; values of secret elements stay masked, forced ones too.
 - **Approvals of changes** (2.0.1): `commands_update`, `notes_update`, `notes_append`, `chain_update`, `chain_node_set`, `report_section_update`, `findings_update` and `command_elements_save` build the text they would save first and show it whole as Before and After (for a command block also the notes that change). Control and format characters are shown as escapes, image data as its length. After the answer the lock and the permission are checked again, in every tool, and these tools build the text again: when it is not the same, nothing is saved. A change too long to be shown whole (a million characters) is refused while the permission is Ask.
 - **In-app chat loop** (2.0.1): at most 16 rounds per message. Stop ends the message before the next round, the next tool call or the next streamed line, and denies its pending approval. The loop also stops when LOYA is locked and when the AI repeats the same failing call.
-- **Edit tools cannot create** (SA-180): `notes_update` and `targets_update` refuse an id that does not exist or a target of another profile.
+- **Edit tools cannot create** (SA-180): `notes_update` and `targets_update` refuse an id that does not exist or a target of another workspace.
+- **Profiles and values** (2.0.2): direct values of secret elements and values under secret-looking names are masked in every tool result (`targets_list`, `targets_add`, `targets_update`, `profile_get`, `profile_run_candidates`, `quickrun_list`, `element_config_get`) and in approvals and the audit log; they are used only by ref. Loot stays the only store of real credentials and is read only through `loot_list reveal=true`. A run that names a value not on the profile always asks the operator. An error that lists candidates shows secrets only as a ref and a label.
 - **Terminal queue owners and expiry** (SA-186): a queued `terminal_run` or `quickrun_run` request records its caller and the prompt says "Requested by ...". Only that caller can read it through `terminal_run_status`. Revoking the client's token (an agent run that ends) denies its queued requests, and a request nobody answers expires after 15 minutes.
 - **Chain files and SSRF** (SA-181, SA-189): file nodes refuse `Data/`, `Backups/`, UNC, device and stream paths and names that end in a space or a dot. The HTTP node refuses a redirect to a loopback, private, link-local, reserved, multicast or cloud metadata address, checks the address it really connects to (so a DNS change is caught), gives a host taken from a run value no loopback exception, and drops credential headers when a redirect leaves the origin. An AI run of a chain with an HTTP, file, script or sub-chain node always asks. Command and script nodes can still reach any address and file nodes can write outside `Data/` and `Backups/` (SA-309).
 - **Data framing** (SA-240, SA-243 to SA-245): workspace text and tool results are data. The in-app AI system prompt, the MCP server instructions, the `loya-note-from-output` prompt and attached context keep workspace text inside one `<loya-data>` section that the content cannot close (`loya-data` inside the data becomes `loya_data`). No tool description and no server instruction holds user text.

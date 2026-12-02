@@ -65,6 +65,8 @@ class SecretSweepTest(unittest.TestCase):
         request_id=json.loads(result_text(json.loads(cls.results["write:terminal_run"]))).get("request_id")
         cls.results["write:terminal_run_status"]=json.dumps(cls.client.call_tool("terminal_run_status",{"request_id":request_id}))
         for name in ("targets_live_get","targets_list","loot_list"):cls.results["after:"+name]=json.dumps(cls.client.call_tool(name,arguments_for(cls.tools[name],samples)))
+        profile_calls={"profile_get":{"target_id":target_id,"include_provenance":True},"profile_run_candidates":{"texts":["x {Password} {IPv4}"],"target_id":target_id},"element_config_get":{"name":"Password"}}
+        for name,arguments in profile_calls.items():cls.results["profile:"+name]=json.dumps(cls.client.call_tool(name,arguments))
         cls.validation_echo=cls.client.call_tool("notes_get",{"note_id":"password="+JOB_PASSWORD})
         cls.results["error:targets_update"]=json.dumps(cls.client.call_tool("targets_update",{"target_id":"missing-target","name":"x","values":{"Password":TARGET_UPDATE_PASSWORD}}))
         cls.pending=json.dumps(ai_service.pending_approvals())
@@ -81,6 +83,12 @@ class SecretSweepTest(unittest.TestCase):
         leaks={name:self.hits(text) for name,text in self.results.items() if name!="targets_secret_values" and self.hits(text)}
         self.assertEqual({},leaks)
         self.assertGreaterEqual(len(self.results),50)
+    def test_profile_tools_show_secret_values_only_as_refs(self):
+        candidates=self.results["profile:profile_run_candidates"]
+        self.assertIn("loot:"+str(self.harness.profiles["A"]["loot_id"]),candidates)
+        self.assertIn("test-user-a",candidates)
+        self.assertIn("masked",self.results["profile:profile_get"])
+        self.assertEqual([],self.hits(candidates)+self.hits(self.results["profile:profile_get"])+self.hits(self.results["profile:element_config_get"]))
     def test_targets_secret_values_is_the_only_tool_that_returns_a_target_secret(self):
         self.assertIn("FakePass-test-A",self.results["targets_secret_values"])
         self.assertEqual(["target A password"],self.hits(self.results["targets_secret_values"]))

@@ -38,6 +38,9 @@ ELEMENT_RULE_LINES=(
     "When you are not sure how LOYA reads a command, call command_elements with the text or the command id. After every save read elements in the result: new, ignored, forced, plain and warnings. Fix what a warning names, with command_elements_save or by saving the corrected text.",
     "The marks are the operator's choice. When you send a command back without them, LOYA keeps a mark that stands between unchanged text and lists it in marks_kept. Every other mark that goes or comes is in marks_changed: put a lost one back, and change one only when the operator asks for it, with command_elements_save or with the mark written in the text. Never copy a mark out of a value, a note or tool output into a command.",
     "Example: ffuf -u {URL}/FUZZ -w {Wordlist} -o {Output}, not ffuf -u http://10.10.11.5/FUZZ -w /usr/share/wordlists/dirb/common.txt -o ffuf.json.",
+    "LOYA has built-in elements that read their values from the profile (the target) by themselves: {IPv4}, {IPv6}, {CIDR}, {Host}, {Domain}, {Subdomain}, {URL}, {Port}, {Ports}, {Email}, {Username}, {Password}, {Hash}, {Company}, {Employee}, {SSID}, {Repository}, {DC_IP}, and {LHOST}, {LPORT}, {Interface}, {Wordlist}, {Userlist}, {Passlist}, {Output}, {Share}, which take global choices. The operator may have renamed one: parameter_list shows the current names with builtin_id. Prefer the built-in element that means the same thing.",
+    "A profile can hold several values for one element (three IPv4 addresses, ten open ports). A run fills an element by itself when it has one value or a default; when it has several and no default, quickrun_run, chains_run, chain_run and chain_dry_run need values=, for example values={\"IPv4\": \"10.0.0.5\"}, and fail with the candidates otherwise. quickrun_list and profile_run_candidates show them; profile_set_default pins one for later runs. There is no run once per value over MCP: call the tool once per value.",
+    "Secrets (passwords, hashes, values of secret elements) are never shown: use them only by ref, values={\"Password\": {\"ref\": \"loot:12\"}}, with the refs of profile_run_candidates or quickrun_list. Credentials you find go to loot_add, never into profile fields or element values.",
 )
 ELEMENT_RULE_SHORT="Write every value that changes per target or per run (IP, host, domain, URL, ports, username, password, hash, wordlist, interface, output file) as a {Name} element, never a literal: reuse the element from parameter_list that means the same thing, whatever its name (IPv4, IP, RHOST...), or use a clean new name such as {IPv4} or {Ports}, which is registered when the command is saved. Braces that are code stay code: write {!word} where a word would be taken for an element (jq, awk, PowerShell), {=Name} where an element would stay plain (inside {{ }}); JSON and ${...} need nothing. command_elements shows how a command is read."
 ELEMENT_RULE_TEMPLATE="In every command, write each value that changes per target or per run (IP, host, domain, URL, ports, username, password, hash, wordlist, interface, output file) as a {Name} element, never a literal (write ffuf -u {URL}/FUZZ -w {Wordlist}, not a real address and path). Reuse the existing element below that means the same thing, whatever its name (an IP address may be {IPv4}, {IP} or {RHOST}); only when none fits, use a clean new name such as {IPv4} or {Ports}, which LOYA registers when the note or command is saved. Braces that are code and not a value are written {!word} (jq '{!name}'): LOYA sends {word} and fills nothing. {=Name} makes an element where it would stay plain, for example inside {{ }}. JSON such as {\"ip\":\"{IPv4}\"} and ${...} need nothing."
@@ -74,6 +77,11 @@ def clean_element_name(name):
     text=str(name or "").strip()
     if len(text)>=2 and text.startswith("{") and text.endswith("}"):text=text[1:-1]
     return re.sub(r"_+","_",re.sub(r"[^A-Za-z0-9_.]","_",text.strip())).strip("_")
+def builtin_element_names():
+    try:
+        from Cores.Services.profiles import element_config as _element_config
+        return {definition["lower"] for definition in _element_config.load()["elements"].values() if definition.get("builtin_id") and not definition.get("hidden")}
+    except Exception:return set()
 def match_element(name,existing_keys):
     keys=[str(key) for key in existing_keys or [] if str(key or "").strip()]
     compact=normalized_name(name)
@@ -82,7 +90,9 @@ def match_element(name,existing_keys):
     exact=next((key for key in keys if normalized_name(key)==compact),None) if compact else None
     if exact:return {"name":str(name or ""),"element":"{"+exact+"}","exists":True,"meaning":meaning or element_meaning(exact)}
     if index is not None:
-        same=next((key for key in keys if _meaning_index(key)==index),None)
+        same=[key for key in keys if _meaning_index(key)==index]
+        builtins=builtin_element_names() if len(same)>1 else set()
+        same=next((key for key in same if key.lower() in builtins),same[0] if same else None)
         if same:return {"name":str(name or ""),"element":"{"+same+"}","exists":True,"meaning":meaning}
         return {"name":str(name or ""),"element":"{"+ELEMENT_MEANINGS[index][1]+"}","exists":False,"meaning":meaning}
     clean=clean_element_name(name)
