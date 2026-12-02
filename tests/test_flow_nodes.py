@@ -776,7 +776,7 @@ class AppNodeTests(Base):
                 ["start.out>a","a.out>b","b.out>c","c.out>d","d.missing>m","m.out>e"])
         status=self.run_graph(g)
         self.assertEqual("done",status["state"],status["reason"])
-        self.assertEqual({"IPv4":"10.0.0.5","Password":"Winter2024!","Port":"8080"},self.by_name(api,"web01")["values"],"the existing key is matched without regard to case")
+        self.assertEqual({"IPv4":"10.0.0.5","Port":"8080"},self.by_name(api,"web01")["values"],"the existing key is matched without regard to case, a secret stays out of the projection")
         self.assertEqual({"IPv4":"10.0.0.10","Domain":"corp.local"},self.by_name(api,"dc01")["values"])
         self.assertIn("Domain",[k["key"] for k in bridge_api.TargetsAPI().keys()],"a new parameter is registered")
         self.assertEqual({"IPv4":"10.0.0.77"},self.by_name(api,"new-box")["values"])
