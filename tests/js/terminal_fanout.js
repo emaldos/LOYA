@@ -1,0 +1,129 @@
+const fs=require("fs")
+const path=require("path")
+const vm=require("vm")
+const ROOT=path.resolve(__dirname,"..","..")
+const JS=(...parts)=>fs.readFileSync(path.join(ROOT,"UI","js",...parts),"utf8")
+let passed=0,failed=0
+function check(name,condition,detail){if(condition){passed++;return}failed++;console.log("  FAIL  "+name+(detail===undefined?"":"  ->  "+detail))}
+const eq=(name,got,want)=>check(name,JSON.stringify(got)===JSON.stringify(want),JSON.stringify(got)+" wanted "+JSON.stringify(want))
+const turn=async()=>{for(let count=0;count<20;count++)await new Promise((resolve)=>setImmediate(resolve))}
+function element(){
+const node={value:"",innerHTML:"",textContent:"",className:"",dataset:{},style:{},handlers:{},parts:{},classList:{add(){},remove(){},toggle(){},contains:()=>false},
+addEventListener(type,handler){node.handlers[type]=handler},appendChild(){},setAttribute(){},focus(){},closest:()=>null,
+querySelector(selector){if(!node.parts[selector])node.parts[selector]=element();return node.parts[selector]},querySelectorAll:()=>[]}
+return node
+}
+const candidate=(id,value)=>({id,value,origin:"own"})
+const single=(name,value)=>({name,lower:name.toLowerCase(),state:"single",candidates:[candidate(name+"1",value)],default_ids:[]})
+const choose=(name,values)=>({name,lower:name.toLowerCase(),state:"choose",candidates:values.map((value,index)=>candidate(name+index,value)),default_ids:[]})
+const profile=(id,name,elements)=>({profile:{target_id:id,name,live:true},profiles:[],names:[],elements,needs_card:elements.some((item)=>item.state==="choose")})
+const TARGETS=[{id:"t1",name:"web",status:"live",values:{IPv4:"10.0.0.9"}},{id:"t2",name:"db",status:"live",values:{IPv4:"10.0.0.7"}}]
+function world(options){
+const opts=options||{}
+const log={calls:[],batch:[],records:[],confirms:[],toasts:[],picks:[],runs:[],modal:null}
+const context={console,Promise,JSON,Math,Date,Set,Map,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},requestAnimationFrame:()=>0,
+window:{addEventListener(){}},navigator:{},
+document:{hidden:true,readyState:"loading",getElementById:()=>element(),createElement:element,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},body:element()},
+showToast:(message)=>log.toasts.push(message),showStatusIsland(){},openModal:(el)=>{log.modal=el},closeModal(){},
+appConfirm:(title,config)=>{log.confirms.push({title,body:config.bodyHtml});return Promise.resolve(!!opts.confirm)},
+bridgeCall:(name,args)=>{
+log.calls.push(name)
+if(name==="targets.targets")return Promise.resolve(TARGETS)
+if(name==="search.live_target")return Promise.resolve({names:[]})
+if(name==="profiles.run_candidates_many"){if(opts.noMany)return Promise.reject(new Error("bridge method missing: profiles.run_candidates_many"));const out={};args[1].forEach((id)=>{if(opts.data[id])out[id]=opts.data[id]});return Promise.resolve(out)}
+if(name==="profiles.run_candidates")return Promise.resolve(opts.data[args[1]]||null)
+if(name==="terminal.batch_start"){log.batch.push(args[1]);return Promise.resolve({concurrency:2})}
+if(name==="commands.record_run"){log.records.push(args);return Promise.resolve(true)}
+return Promise.resolve(null)
+},
+LoyaValuePicker:{resolveForRun:(texts,config)=>{log.picks.push(config.targetId);const data=opts.data[config.targetId];if(!data||opts.cancel)return Promise.resolve(null);const selections={};data.elements.forEach((item)=>{selections[item.lower]={ids:[item.candidates[item.candidates.length-1].id]}});return Promise.resolve(context.LoyaValuePickerModel.buildResolution(data,selections,{mode:"command",allowEach:false}))}}}
+vm.createContext(context)
+vm.runInContext(JS("components","elements.js")+"\n"+JS("components","value-picker-model.js")+"\n"+JS("components","terminal.js")+"\n;this.LoyaValuePickerModel=LoyaValuePickerModel;this.LoyaElements=LoyaElements;this.T=termState",context)
+context.termToggleJobsDrawer=()=>{}
+context.termRefreshJobs=()=>{}
+context.termStartJobsWatch=()=>{}
+context.termFindTab=()=>null
+context.termRunCommandText=(text)=>{log.runs.push(text);return Promise.resolve("s")}
+context.T.snippetRunConfirm=opts.snippetRunConfirm||"risky"
+return {context,log}
+}
+const META={noise_level:"normal",record:{id:7,src:"CommandsNotes"}}
+async function fanout(test,template){
+const opened=test.context.termOpenFanoutModal(template,META)
+await opened
+await turn()
+return test.log.modal
+}
+async function main(){
+const data={t1:profile("t1","web",[single("IPv4","10.0.0.5")]),t2:profile("t2","db",[choose("IPv4",["10.0.0.7","10.0.0.8"])])}
+const many=world({data})
+const modal=await fanout(many,"nmap {IPv4}")
+check("candidates come from one call for all profiles",many.log.calls.filter((name)=>name==="profiles.run_candidates_many").length===1&&!many.log.calls.includes("profiles.run_candidates"),JSON.stringify(many.log.calls))
+const rows=modal.parts["#termFanoutList"].innerHTML||modal.innerHTML
+check("a profile with several values shows N values, choose",rows.includes("2 values, choose")&&rows.includes('data-choose="t2"'),rows)
+check("a resolved profile has no choose button",!rows.includes('data-choose="t1"'),rows)
+check("the resolved row shows its own value, not the projection",rows.includes("nmap 10.0.0.5"),rows)
+modal.parts["#termFanoutRun"].handlers.click()
+await turn()
+eq("the picker opens for the profile that needs a choice, with its id",many.log.picks,["t2"])
+eq("each profile runs with its resolved value",many.log.batch,[[{label:"web",command:"nmap 10.0.0.5"},{label:"db",command:"nmap 10.0.0.8"}]])
+eq("each run is recorded with its profile",many.log.records.map((args)=>[args[0],args[1],args[2],args[3].target_id,args[3].map]),[[7,"CommandsNotes","nmap 10.0.0.5","t1",{ipv4:"10.0.0.5"}],[7,"CommandsNotes","nmap 10.0.0.8","t2",{ipv4:"10.0.0.8"}]])
+eq("no question when nothing is risky",many.log.confirms.length,0)
+const fallback=world({data,noMany:true})
+const fallbackModal=await fanout(fallback,"nmap {IPv4}")
+check("without run_candidates_many each profile is loaded on its own",fallback.log.calls.filter((name)=>name==="profiles.run_candidates").length===2,JSON.stringify(fallback.log.calls))
+check("the fallback rows still ask for a choice",(fallbackModal.parts["#termFanoutList"].innerHTML||fallbackModal.innerHTML).includes("2 values, choose"))
+const cancelled=world({data,cancel:true})
+const cancelledModal=await fanout(cancelled,"nmap {IPv4}")
+cancelledModal.parts["#termFanoutRun"].handlers.click()
+await turn()
+check("a cancelled picker runs nothing",cancelled.log.batch.length===0&&cancelled.log.records.length===0&&cancelled.log.toasts.includes("Run cancelled"),JSON.stringify(cancelled.log))
+const chooser=world({data})
+const chooserModal=await fanout(chooser,"nmap {IPv4}")
+const list=chooserModal.parts["#termFanoutList"]
+let prevented=false
+list.handlers.click({target:{closest:()=>({dataset:{choose:"t2"}})},preventDefault:()=>{prevented=true}})
+await turn()
+check("the choose button opens the picker for its row",prevented&&JSON.stringify(chooser.log.picks)==='["t2"]',JSON.stringify(chooser.log.picks))
+check("after a choice the row shows the picked value",list.innerHTML.includes("nmap 10.0.0.8")&&!list.innerHTML.includes("values, choose"),list.innerHTML)
+chooserModal.parts["#termFanoutRun"].handlers.click()
+await turn()
+eq("a row chosen before Run is not asked again",chooser.log.picks,["t2"])
+const legacy=world({data:{}})
+const legacyModal=await fanout(legacy,"nmap {IPv4}")
+legacyModal.parts["#termFanoutRun"].handlers.click()
+await turn()
+eq("without profile data the old projection still fills",legacy.log.batch,[[{label:"web",command:"nmap 10.0.0.9"},{label:"db",command:"nmap 10.0.0.7"}]])
+const hostile={t1:profile("t1","web",[single("SSID","home;reboot")]),t2:profile("t2","db",[single("SSID","office")])}
+const unsafe=world({data:hostile,snippetRunConfirm:"never"})
+const unsafeModal=await fanout(unsafe,"connect {SSID}")
+unsafeModal.parts["#termFanoutRun"].handlers.click()
+await turn()
+check("an unsafe value forces the question even when confirms are off",unsafe.log.confirms.length===1&&unsafe.log.batch.length===0,JSON.stringify(unsafe.log.confirms))
+check("the question names the profile, the element and the value",unsafe.log.confirms.length===1&&unsafe.log.confirms[0].body.includes("web: Value with shell characters from {SSID}: &quot;home;reboot&quot;."),unsafe.log.confirms[0]&&unsafe.log.confirms[0].body)
+check("the safe profile is not flagged",unsafe.log.confirms.length===1&&!unsafe.log.confirms[0].body.includes("db: Value"),unsafe.log.confirms[0]&&unsafe.log.confirms[0].body)
+const terminal=world({data:{}})
+const risks=(text,meta)=>JSON.parse(JSON.stringify(terminal.context.termCommandRisks(text,meta)))
+eq("a typed command without elements stays as before",risks("echo a;b",{}),[])
+const resolution={map:{ssid:"a|b"},selections:{SSID:{values:["a|b"]}},secretValues:[],names:[]}
+eq("a filled value with shell characters is flagged with its element",risks("connect a|b",{resolution}),["Value with shell characters from {SSID}: \"a|b\"."])
+eq("a secret value is never shown",risks("login x",{resolution:{map:{password:"p$ss"},selections:{Password:{values:["p$ss"]}},secretValues:["p$ss"]}}),["Value with shell characters from {Password}: "+terminal.context.LoyaElements.MASK+"."])
+eq("a value map is checked too",risks("ping -x",{values:{IPv4:"-x"}}),["Value with shell characters from {IPv4}: \"-x\"."])
+eq("safe values add nothing",risks("ping 10.0.0.5",{resolution:{map:{ipv4:"10.0.0.5"},selections:{IPv4:{values:["10.0.0.5"]}}}}),[])
+check("an unsafe value forces the confirm in every mode",terminal.context.termShouldConfirmRun("never",terminal.context.termCommandRisks("connect a|b",{resolution})))
+check("other risks still follow the mode",!terminal.context.termShouldConfirmRun("never",["Requests elevated privileges."]))
+await terminal.context.termDispatchRun("connect a|b",{confirmMode:"never",resolution})
+check("a single run with an unsafe value asks first and runs nothing when declined",terminal.log.confirms.length===1&&terminal.log.runs.length===0&&terminal.log.confirms[0].body.includes("{SSID}"),JSON.stringify(terminal.log))
+await terminal.context.termDispatchRun("echo a;b",{confirmMode:"never"})
+eq("a typed command still runs without a question",terminal.log.runs,["echo a;b"])
+const each=world({data:{},confirm:false})
+const eachResolution={map:{host:"a"},each:{element:"host",values:["a","b`id`"]},selections:{Host:{values:["a","b`id`"]}},secretValues:[]}
+await each.context.termRunEach([{label:"T [a]",command:"ping a",value:"a"},{label:"T [b`id`]",command:"ping b`id`",value:"b`id`"}],"T",{confirmMode:"never"})
+check("a run per value with an unsafe value asks first",each.log.confirms.length===1&&each.log.confirms[0].body.includes("Value with shell characters from {value}"),JSON.stringify(each.log.confirms))
+await each.context.termRunEach([{label:"T [b`id`]",command:"ping b`id`",value:"b`id`"}],"T",{confirmMode:"never",resolution:eachResolution})
+check("with the resolution the element is named once",each.log.confirms.length===2&&each.log.confirms[1].body.includes("Value with shell characters from {Host}")&&!each.log.confirms[1].body.includes("{value}"),each.log.confirms[1]&&each.log.confirms[1].body)
+check("nothing started while declined",!each.log.calls.includes("terminal.chain_start"))
+console.log("terminal_fanout: "+passed+" passed, "+failed+" failed")
+process.exit(failed?1:0)
+}
+main().catch((error)=>{console.log("FAIL "+(error&&error.stack||error));process.exit(1)})

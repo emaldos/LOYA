@@ -2054,10 +2054,46 @@ const TERM_DESTRUCTIVE_RULES=[
 {re:/>\s*\/dev\/[sh]d[a-z]/i,label:"writes to a raw device"}
 ]
 const TERM_ELEVATION_RULE=/\b(sudo|doas|runas|pkexec)\b|Start-Process\b[^|]*-Verb\s+RunAs/i
+const TERM_UNSAFE_RISK="Value with shell characters"
 function termUnresolvedPlaceholders(text){return LoyaElements.keys(text)}
+function termPickerModel(){return typeof LoyaValuePickerModel!=="undefined"?LoyaValuePickerModel:null}
+function termIsUnsafeValue(value){const model=termPickerModel();return !!model&&model.isUnsafeValue(value)}
+function termUnsafeShown(value,secret){
+if(value===undefined||value===null)return ""
+if(secret)return LoyaElements.MASK
+const text=JSON.stringify(String(value))
+return text.length>80?text.slice(0,76)+"...\"":text
+}
+function termUnsafeValues(meta){
+meta=meta||{}
+const found=[],seen=new Set()
+const add=(name,value,secret)=>{
+const key=String(name).toLowerCase()+"\n"+(value===undefined||value===null?"":String(value))
+if(seen.has(key))return
+seen.add(key)
+found.push({name:String(name),shown:termUnsafeShown(value,secret)})
+}
+const resolution=meta.resolution
+if(resolution){
+const secrets=resolution.secretValues||[]
+const selections=resolution.selections||{}
+const map=resolution.map||{}
+if(Object.keys(selections).length)Object.keys(selections).forEach((name)=>((selections[name]&&selections[name].values)||[]).filter(termIsUnsafeValue).forEach((value)=>add(name,value,secrets.includes(value))))
+else Object.keys(map).filter((name)=>termIsUnsafeValue(map[name])).forEach((name)=>add(name,map[name],secrets.includes(map[name])))
+}
+const values=meta.values||{}
+Object.keys(values).filter((name)=>termIsUnsafeValue(values[name])).forEach((name)=>add(name,values[name],LoyaElements.isSecret(name)))
+;(Array.isArray(meta.unsafe)?meta.unsafe:[]).forEach((item)=>{
+if(typeof item==="string")add(item)
+else if(item&&item.name)add(item.name,item.value,!!item.secret)
+})
+return found
+}
+function termUnsafeRiskText(item){return TERM_UNSAFE_RISK+" from {"+item.name+"}"+(item.shown?": "+item.shown:"")+"."}
+function termHasUnsafeRisk(risks){return (risks||[]).some((risk)=>String(risk).startsWith(TERM_UNSAFE_RISK))}
 function termCommandRisks(text,meta){
 meta=meta||{}
-const risks=[]
+const risks=termUnsafeValues(meta).map(termUnsafeRiskText)
 if(String(meta.noise_level||"").toLowerCase()==="destructive")risks.push("This command is marked destructive.")
 const unresolved=Array.isArray(meta.unresolved)?meta.unresolved:termUnresolvedPlaceholders(text)
 if(unresolved.length)risks.push("Unresolved placeholder"+(unresolved.length>1?"s":"")+": "+unresolved.map((k)=>"{"+k+"}").join(", "))
@@ -2079,6 +2115,7 @@ return tab?tab.label:"a new terminal session"
 }
 function termStricterConfirm(first,second){return ["always","risky","never"].find((mode)=>mode===first||mode===second)||"risky"}
 function termShouldConfirmRun(mode,risks){
+if(termHasUnsafeRisk(risks))return true
 if(mode==="never")return false
 if(mode==="always")return true
 return risks.length>0
@@ -2778,70 +2815,163 @@ termInvalidateRender(tab)
 }
 function termResolveForTarget(template,target){return LoyaElements.resolve(template,target.values).text}
 function termMissingForTarget(template,target){return LoyaElements.resolve(template,target.values).missing}
-function termFanoutRowsHtml(template,targets,selected){
+const TERM_FANOUT_CHUNK=200
+function termFanoutCandidatesEach(texts,ids){
+const found={}
+return Promise.all(ids.map((id)=>bridgeCall("profiles.run_candidates",[texts,id]).then((data)=>{if(data&&Array.isArray(data.elements))found[id]=data}).catch(()=>null))).then(()=>found)
+}
+function termFanoutCandidates(texts,ids){
+if(!ids.length||!termPickerModel())return Promise.resolve({})
+const chunks=[]
+for(let at=0;at<ids.length;at+=TERM_FANOUT_CHUNK)chunks.push(ids.slice(at,at+TERM_FANOUT_CHUNK))
+return Promise.all(chunks.map((chunk)=>bridgeCall("profiles.run_candidates_many",[texts,chunk]))).then((parts)=>{
+const found={}
+parts.forEach((part)=>{if(part&&typeof part==="object")Object.keys(part).forEach((id)=>{if(part[id]&&Array.isArray(part[id].elements))found[id]=part[id]})})
+return found
+}).catch(()=>termFanoutCandidatesEach(texts,ids))
+}
+function termFanoutRow(target,data){
+const model=termPickerModel()
+if(!model||!data||!Array.isArray(data.elements))return {target,data:null,choose:[],resolution:null,picked:false}
+return {target,data,choose:data.elements.filter((element)=>model.elementState(element)==="choose"),resolution:model.defaultResolution(data,{mode:"command",allowEach:false}),picked:false}
+}
+function termFanoutNeedsChoice(row){return !!row&&row.choose.length>0&&!row.picked}
+function termUsedValues(template,map){
+const used=new Set(LoyaElements.keys(template).map((key)=>key.toLowerCase()))
+const out={}
+Object.keys(map||{}).forEach((key)=>{if(used.has(key.toLowerCase()))out[key]=map[key]})
+return out
+}
+function termFanoutFilled(template,row){
+if(!row.resolution){
+const filled=LoyaElements.resolve(template,row.target.values)
+return Object.assign({},filled,{shown:LoyaElements.shown(template,row.target.values),map:termUsedValues(template,row.target.values)})
+}
+const filled=LoyaElements.resolve(template,row.resolution.map,row.resolution.names)
+return Object.assign({},filled,{shown:termPickerModel().hideSecrets(filled.text,row.resolution),map:termUsedValues(template,row.resolution.map)})
+}
+function termFanoutMissing(row,filled){
+if(!termFanoutNeedsChoice(row))return filled.missing
+const choose=new Set(row.choose.map((element)=>String(element.lower||element.name).toLowerCase()))
+return filled.missing.filter((key)=>!choose.has(String(key).toLowerCase()))
+}
+function termFanoutChooseLabel(row){return row.choose.reduce((total,element)=>total+(element.candidates||[]).length,0)+" values, choose"}
+function termFanoutRowsHtml(template,targets,selected,rows){
 return targets.map((target)=>{
-const unresolved=termMissingForTarget(template,target).length>0
+const row=(rows&&rows[target.id])||termFanoutRow(target,null)
+const filled=termFanoutFilled(template,row)
+const unresolved=termFanoutMissing(row,filled).length>0
+const choice=termFanoutNeedsChoice(row)
 const checked=selected[target.id]?" checked":""
-return '<label class="term-fanout-row'+(unresolved?" unresolved":"")+'"><input type="checkbox" data-target="'+termEscapeHtml(target.id)+'"'+checked+'><span class="term-fanout-name">'+termEscapeHtml(target.name)+'</span><span class="term-fanout-cmd">'+termEscapeHtml(LoyaElements.shown(template,target.values))+'</span></label>'
+const button=choice?'<button type="button" class="term-fanout-choose" data-choose="'+termEscapeHtml(target.id)+'" title="'+termEscapeHtml("Choose a value for "+row.choose.map((element)=>"{"+element.name+"}").join(", "))+'">'+termEscapeHtml(termFanoutChooseLabel(row))+"</button>":""
+return '<label class="term-fanout-row'+(unresolved?" unresolved":"")+(choice?" needs-choice":"")+'"><input type="checkbox" data-target="'+termEscapeHtml(target.id)+'"'+checked+'><span class="term-fanout-name">'+termEscapeHtml(target.name)+'</span><span class="term-fanout-cmd">'+termEscapeHtml(filled.shown)+"</span>"+button+"</label>"
 }).join("")
 }
 function termElementNames(){return bridgeCall("search.live_target").then((live)=>(live&&live.names)||[]).catch(()=>[])}
+function termFanoutPick(template,row,meta){
+if(typeof LoyaValuePicker==="undefined"){row.picked=true;return Promise.resolve(true)}
+return LoyaValuePicker.resolveForRun([template],{mode:"command",title:(meta&&meta.title)||"Run against targets",subtitle:row.target.name,targetId:row.target.id,allowEach:false,runLabel:"Use these values"}).then((resolution)=>{
+if(!resolution)return false
+row.resolution=resolution
+row.picked=true
+return true
+})
+}
+function termFanoutPickAll(template,rows,meta){return rows.reduce((step,row)=>step.then((ok)=>ok&&termFanoutNeedsChoice(row)?termFanoutPick(template,row,meta):ok),Promise.resolve(true))}
+function termFanoutRecord(items,meta){
+const record=meta&&meta.record
+if(!record||record.id===undefined||record.id===null)return Promise.resolve([])
+return Promise.all(items.map((item)=>bridgeCall("commands.record_run",[record.id,record.src||"",item.command,{map:Object.assign({},item.map),target_id:item.targetId}]).catch(()=>null)))
+}
+function termConfirmFanout(template,rows,limit,meta,lookalikes,warning){
+meta=meta||{}
+const items=rows.map((row)=>{
+const filled=termFanoutFilled(template,row)
+return {label:row.target.name,command:filled.text,targetId:row.target.id,map:filled.map,missing:filled.missing,resolution:row.resolution}
+})
+const risks=items.map((item)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:item.missing,lookalikes:lookalikes||[],resolution:item.resolution||undefined,values:item.resolution?undefined:item.map})))
+const risky=risks.filter((list)=>list.length).length
+const unsafe=[]
+risks.forEach((list,index)=>list.filter((risk)=>termHasUnsafeRisk([risk])).forEach((risk)=>unsafe.push(items[index].label+": "+risk)))
+const proceed=()=>termStartFanout(items.map((item)=>({label:item.label,command:item.command})),limit).then((started)=>{
+if(started)termFanoutRecord(items,meta)
+return started
+})
+if(!unsafe.length&&(!risky||termState.snippetRunConfirm==="never"))return proceed()
+const unsafeHtml=unsafe.length?'<ul class="term-risk-list">'+unsafe.map((line)=>"<li>"+termEscapeHtml(line)+"</li>").join("")+"</ul>":""
+return appConfirm("Run this command against "+items.length+" targets?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:true,bodyHtml:'<div class="term-risk-list-wrap">'+risky+" of "+items.length+" resolved commands were flagged risky."+(warning?" "+termEscapeHtml(warning):"")+"</div>"+unsafeHtml+'<pre class="term-run-preview">'+termEscapeHtml(items.map((item)=>item.command).join("\n"))+"</pre>"}).then((ok)=>ok?proceed():null)
+}
 function termOpenFanoutModal(template,meta){
-if(!template||!template.trim()){showToast("Nothing to run","error");return}
-Promise.all([bridgeCall("targets.targets"),termElementNames()]).then(([targets,names])=>{
+meta=meta||{}
+if(!template||!template.trim()){showToast("Nothing to run","error");return Promise.resolve(null)}
+return Promise.all([bridgeCall("targets.targets"),termElementNames()]).then(([targets,names])=>{
+if(!targets||!targets.length){showToast("No targets defined yet","error");return null}
+return termFanoutCandidates([template],targets.map((target)=>target.id)).then((candidates)=>termShowFanoutModal(template,meta,targets,names,candidates))
+}).catch((err)=>{showToast(err&&err.message?err.message:"Could not load targets","error");return null})
+}
+function termShowFanoutModal(template,meta,targets,names,candidates){
 const lookalikes=LoyaElements.lookalikes(template,names)
 const warning=LoyaElements.lookalikeText(lookalikes)
-if(!targets||!targets.length){showToast("No targets defined yet","error");return}
-const selected={}
-targets.forEach((t)=>{selected[t.id]=t.status==="live"})
+const rows={},selected={}
+targets.forEach((target)=>{rows[target.id]=termFanoutRow(target,(candidates||{})[target.id]);selected[target.id]=target.status==="live"})
 const el=document.createElement("div")
 el.className="term-fanout-modal glass-panel"
-el.innerHTML='<div class="term-fanout-title">Run against targets</div><pre class="term-run-preview">'+termEscapeHtml(LoyaElements.plain(template))+'</pre><div class="term-fanout-controls"><label class="term-fanout-all"><input type="checkbox" id="termFanoutAll"><span>Select all</span></label><span class="term-fanout-spacer"></span><label class="term-fanout-limit">Run at once<input type="number" id="termFanoutLimit" min="1" max="16" value="4"></label></div><div class="term-fanout-list" id="termFanoutList">'+termFanoutRowsHtml(template,targets,selected)+'</div><div class="term-fanout-note" id="termFanoutNote"></div><div class="term-fanout-actions"><button type="button" id="termFanoutCancel">Cancel</button><button type="button" class="term-fanout-run" id="termFanoutRun">Run</button></div>'
-openModal(el)
+el.innerHTML='<div class="term-fanout-title">Run against targets</div><pre class="term-run-preview">'+termEscapeHtml(LoyaElements.plain(template))+'</pre><div class="term-fanout-controls"><label class="term-fanout-all"><input type="checkbox" id="termFanoutAll"><span>Select all</span></label><span class="term-fanout-spacer"></span><label class="term-fanout-limit">Run at once<input type="number" id="termFanoutLimit" min="1" max="16" value="4"></label></div><div class="term-fanout-list" id="termFanoutList">'+termFanoutRowsHtml(template,targets,selected,rows)+'</div><div class="term-fanout-note" id="termFanoutNote"></div><div class="term-fanout-actions"><button type="button" id="termFanoutCancel">Cancel</button><button type="button" class="term-fanout-run" id="termFanoutRun">Run</button></div>'
+openModal(el,{onEscape:()=>!(typeof LoyaProfileCard!=="undefined"&&LoyaProfileCard.top())})
 const list=el.querySelector("#termFanoutList")
 const note=el.querySelector("#termFanoutNote")
+const picked=(target)=>selected[target.id]
 function refreshNote(){
-const count=Object.keys(selected).filter((id)=>selected[id]).length
-const unresolved=targets.filter((t)=>selected[t.id]&&termMissingForTarget(template,t).length).length
-note.textContent=(count?count+" target"+(count===1?"":"s")+" selected"+(unresolved?" - "+unresolved+" still have unresolved placeholders":""):"Select at least one target.")+(warning?" "+warning:"")
+const count=targets.filter(picked).length
+const unresolved=targets.filter((target)=>picked(target)&&termFanoutMissing(rows[target.id],termFanoutFilled(template,rows[target.id])).length).length
+const choose=targets.filter((target)=>picked(target)&&termFanoutNeedsChoice(rows[target.id])).length
+note.textContent=(count?count+" target"+(count===1?"":"s")+" selected"+(unresolved?" - "+unresolved+" still have unresolved placeholders":"")+(choose?" - "+choose+" need a value chosen before the run":""):"Select at least one target.")+(warning?" "+warning:"")
 note.classList.toggle("warn",unresolved>0||warning!=="")
 }
+function render(){list.innerHTML=termFanoutRowsHtml(template,targets,selected,rows);refreshNote()}
 list.addEventListener("change",(e)=>{
 const box=e.target.closest("input[type=checkbox]")
 if(!box)return
 selected[box.dataset.target]=box.checked
 refreshNote()
 })
+list.addEventListener("click",(e)=>{
+const button=e.target.closest("[data-choose]")
+if(!button)return
+e.preventDefault()
+const row=rows[button.dataset.choose]
+if(!row)return
+termFanoutPick(template,row,meta).then((ok)=>{if(ok){selected[row.target.id]=true;render()}}).catch((err)=>showToast(err&&err.message?err.message:"Could not load the values","error"))
+})
 el.querySelector("#termFanoutAll").addEventListener("change",(e)=>{
-targets.forEach((t)=>{selected[t.id]=e.target.checked})
-list.innerHTML=termFanoutRowsHtml(template,targets,selected)
-refreshNote()
+targets.forEach((target)=>{selected[target.id]=e.target.checked})
+render()
 })
 el.querySelector("#termFanoutCancel").addEventListener("click",closeModal)
 el.querySelector("#termFanoutRun").addEventListener("click",()=>{
-const chosen=targets.filter((t)=>selected[t.id])
+const chosen=targets.filter(picked).map((target)=>rows[target.id])
 if(!chosen.length){showToast("Select at least one target","error");return}
 const limit=parseInt(el.querySelector("#termFanoutLimit").value,10)||4
-const items=chosen.map((t)=>({label:t.name,command:termResolveForTarget(template,t)}))
-const risky=items.filter((item,index)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:termMissingForTarget(template,chosen[index]),lookalikes})).length).length
 closeModal()
-const proceed=()=>termStartFanout(items,limit)
-if(!risky||termState.snippetRunConfirm==="never"){proceed();return}
-appConfirm("Run this command against "+items.length+" targets?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:true,bodyHtml:'<div class="term-risk-list-wrap">'+risky+" of "+items.length+' resolved commands were flagged risky.'+(warning?' '+termEscapeHtml(warning):'')+'</div><pre class="term-run-preview">'+termEscapeHtml(items.map((i)=>i.command).join("\n"))+"</pre>"}).then((ok)=>{if(ok)proceed()})
+termFanoutPickAll(template,chosen,meta).then((ok)=>{
+if(!ok){showToast("Run cancelled");return null}
+return termConfirmFanout(template,chosen,limit,meta,lookalikes,warning)
+}).catch((err)=>showToast(err&&err.message?err.message:"Run failed","error"))
 })
 refreshNote()
-}).catch((err)=>showToast(err&&err.message?err.message:"Could not load targets","error"))
+return el
 }
 function termStartFanout(items,limit){
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
-bridgeCall("terminal.batch_start",[shellId,items,limit,"batch"]).then((res)=>{
-showStatusIsland("Running "+items.length+" jobs, "+res.concurrency+" at a time")
+return bridgeCall("terminal.batch_start",[shellId,items,limit,"batch"]).then((res)=>{
+showStatusIsland("Running "+items.length+" jobs, "+((res&&res.concurrency)||limit)+" at a time")
 if(!termState.jobsOpen)termToggleJobsDrawer()
 termState.jobsFilter="all"
 termRefreshJobs()
 termStartJobsWatch()
-}).catch((err)=>showToast(err&&err.message?err.message:"Batch failed","error"))
+return res||{}
+}).catch((err)=>{showToast(err&&err.message?err.message:"Batch failed","error");return null})
 }
 function termRunChain(items,policy,description){
 const shellSelect=document.getElementById("terminalShellSelect")
@@ -2861,7 +2991,12 @@ return null
 function termRunEach(items,title,meta){
 meta=meta||{}
 if(!items||!items.length){showToast("Nothing to run","error");return Promise.resolve(null)}
-const risky=items.filter((item)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:item.unresolved||[]})).length).length
+const resolution=meta.resolution
+const loop=resolution&&resolution.each
+const secrets=(resolution&&resolution.secretValues)||[]
+const risks=items.map((item)=>termCommandRisks(item.command,Object.assign({},meta,{unresolved:item.unresolved||[],unsafe:(Array.isArray(meta.unsafe)?meta.unsafe:[]).concat(termIsUnsafeValue(item.value)?[{name:loop?loop.element:"value",value:item.value,secret:secrets.includes(item.value)}]:[])})))
+const risky=risks.filter((list)=>list.length).length
+const unsafe=Array.from(new Set([].concat(...risks).filter((risk)=>termHasUnsafeRisk([risk]))))
 const start=()=>{
 const shellSelect=document.getElementById("terminalShellSelect")
 const shellId=shellSelect?shellSelect.value:""
@@ -2874,8 +3009,8 @@ termStartJobsWatch()
 return res
 })
 }
-if(!termShouldConfirmRun(meta.confirmMode||"risky",risky?[risky]:[]))return start()
-return appConfirm("Run this command "+items.length+" times?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:risky>0,bodyHtml:'<div class="term-run-destination">One run per value, one at a time in the background, not in a terminal session.</div>'+(risky?'<ul class="term-risk-list"><li>'+risky+" of "+items.length+" runs were flagged risky.</li></ul>":"")+'<pre class="term-run-preview">'+termEscapeHtml(items.map((item)=>item.shown||item.command).join("\n"))+"</pre>"}).then((ok)=>ok?start():null)
+if(!termShouldConfirmRun(meta.confirmMode||"risky",[].concat(...risks)))return start()
+return appConfirm("Run this command "+items.length+" times?",{okLabel:"Run all",cancelLabel:"Cancel",wide:true,danger:risky>0,bodyHtml:'<div class="term-run-destination">One run per value, one at a time in the background, not in a terminal session.</div>'+(risky?'<ul class="term-risk-list"><li>'+risky+" of "+items.length+" runs were flagged risky.</li>"+unsafe.map((risk)=>"<li>"+termEscapeHtml(risk)+"</li>").join("")+"</ul>":"")+'<pre class="term-run-preview">'+termEscapeHtml(items.map((item)=>item.shown||item.command).join("\n"))+"</pre>"}).then((ok)=>ok?start():null)
 }
 function termRunPlaybook(playbookId,name){
 return Promise.all([bridgeCall("playbooks.commands",[playbookId]),termElementNames()]).then(([items,names])=>{
