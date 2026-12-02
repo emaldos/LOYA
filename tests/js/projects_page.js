@@ -11,9 +11,9 @@ const SCRIPT_NAMES=["projects_model","projects_overview","projects_items","proje
 const SCRIPTS=SCRIPT_NAMES.map((name)=>read("UI","js","pages",name+".js"))
 const CSS_FILES=[["UI","css","pages","projects.css"],["UI","css","pages","projects_items.css"]]
 const CSS=CSS_FILES.map((parts)=>read(...parts))
-const centre=MAIN.slice(MAIN.indexOf('id="bottomNavCenter"'),MAIN.indexOf('id="bottomNavRight"'))
+const right=MAIN.slice(MAIN.indexOf('id="bottomNavRight"'),MAIN.indexOf("</nav>"))
 const button='<button class="nav-btn" data-page="projects" title="Projects: one place for a client\'s targets, reports, notes and terminal work"><i class="icon icon-briefcase"></i><span>Projects</span></button>'
-check("main: Projects button right after the Team chat toggle, which follows the Terminal toggle",centre.includes('id="dockTerminalBtn"')&&/id="dockTerminalBtn"[^\n]*<\/button>\n<button [^\n]*id="teamChatToggleBtn"[^\n]*<\/button>\n/.test(centre)&&centre.indexOf(button)===centre.indexOf("\n",centre.indexOf('id="teamChatToggleBtn"'))+1)
+check("main: Projects button opens the right group, right before Chains",right.indexOf(button)===right.indexOf("\n")+1&&right.indexOf(button)<right.indexOf('data-page="chains"'))
 check("main: one Projects button and one section",MAIN.split('data-page="projects"').length===3)
 check("main: section right after tools",MAIN.includes('<section class="page" data-page="tools"></section>\n<section class="page" data-page="projects"></section>\n'))
 const links=MAIN.match(/<link rel="stylesheet"[^>]*>/g)||[]

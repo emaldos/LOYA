@@ -148,7 +148,7 @@ if(target)input.focus()
 }
 const messageNode=(item)=>{
 if(item.kind==="system"){const line=chat.el("li","tchat-msg tchat-msg-system",item.body||"");line.dataset.uid=item.uid;return line}
-const node=chat.el("li","tchat-msg"+(item.own?" tchat-msg-own":""))
+const node=chat.el("li","tchat-msg"+(item.own?" tchat-msg-own":"")+(item.kind==="share"||item.kind==="file"?" tchat-msg-card":""))
 node.dataset.uid=item.uid
 const top=chat.el("div","tchat-msg-head")
 const who=chat.el("strong","tchat-msg-who",senderName(item))

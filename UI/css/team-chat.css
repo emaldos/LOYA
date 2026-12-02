@@ -80,7 +80,7 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-problem { margin: 0; padding: 6px 8px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
 .tchat-problem-text { color: var(--danger); font-size: 11.5px; }
 .tchat-problem-text:empty { display: none; }
-.tchat-warning { margin: 0; padding: 6px 8px; border-left: 3px solid var(--danger); color: var(--text); font-weight: 600; }
+.tchat-warning { margin: 0; padding: 6px 10px; border: 1px solid var(--danger); border-radius: 10px; background: var(--pal-danger-bg); color: var(--text); font-weight: 600; }
 .tchat-subtitle { margin: 4px 0 0; font-size: 12.5px; font-weight: 700; }
 .tchat-text-block { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .tchat-dialog { display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); color: var(--text); font-size: 12px; }
@@ -106,13 +106,17 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-results { list-style: none; margin: 0; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; max-height: 40%; overflow-y: auto; border-bottom: 1px solid var(--glass-border); }
 .tchat-result { overflow-wrap: anywhere; }
 .tchat-older { align-self: center; margin: 6px 0 0; }
-.tchat-log { flex: 1 1 auto; min-height: 0; list-style: none; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.tchat-log { flex: 1 1 auto; min-height: 0; list-style: none; margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .tchat-log:focus-visible { outline: 2px solid var(--accent-a); outline-offset: -2px; }
 .tchat-empty { padding: 16px 10px; text-align: center; }
-.tchat-msg { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; }
-.tchat-msg:hover, .tchat-msg:focus-within { border-color: var(--glass-border); }
-.tchat-msg-own { border-left: 3px solid var(--accent-a); background: var(--accent-a-soft); }
-.tchat-msg-system { color: var(--text-dim); font-style: italic; text-align: center; }
+.tchat-msg { position: relative; align-self: flex-start; display: flex; flex-direction: column; gap: 3px; max-width: 86%; min-width: 110px; padding: 7px 12px 8px; border: 1px solid var(--glass-border); border-radius: 16px 16px 16px 5px; background: var(--glass-bg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+.tchat-msg:hover, .tchat-msg:focus-within { border-color: var(--accent-a-soft); }
+.tchat-msg-card { width: 86%; }
+.tchat-msg-own { align-self: flex-end; border-color: var(--accent-a-soft); border-radius: 16px 16px 5px 16px; background: var(--accent-a-soft); }
+.tchat-msg-own .tchat-msg-head { justify-content: flex-end; }
+.tchat-msg-own .tchat-msg-who { display: none; }
+.tchat-msg-own .tchat-msg-actions { right: auto; left: 6px; }
+.tchat-msg-system { align-self: center; max-width: 100%; min-width: 0; padding: 2px 10px; border: none; border-radius: 999px; background: transparent; box-shadow: none; color: var(--text-dim); font-size: 11.5px; font-style: italic; text-align: center; }
 .tchat-msg-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .tchat-msg-who { font-weight: 700; }
 .tchat-msg-time { color: var(--text-dim); font-size: 11px; }
@@ -121,7 +125,7 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-state-delivered, .tchat-state-read { color: var(--pal-success); }
 .tchat-msg-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .tchat-msg-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; -webkit-user-select: text; user-select: text; }
-.tchat-quote { margin: 0; padding: 2px 8px; border-left: 2px solid var(--glass-border); color: var(--text-dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tchat-quote { margin: 0; padding: 3px 8px; border-radius: 8px; background: var(--glass-bg); color: var(--text-dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tchat-msg-actions { position: absolute; top: 2px; right: 4px; display: flex; gap: 2px; opacity: 0; }
 .tchat-msg:hover .tchat-msg-actions, .tchat-msg:focus-within .tchat-msg-actions { opacity: 1; }
 .tchat-msg-actions .tchat-icon-button { width: 24px; height: 24px; background: var(--bg); }
@@ -133,7 +137,7 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-composer-input { height: auto; min-height: 44px; max-height: 160px; padding: 6px 8px; resize: vertical; line-height: 1.4; }
 .tchat-composer-row { position: relative; display: flex; align-items: center; gap: 8px; }
 .tchat-counter { flex: 1 1 auto; text-align: right; font-size: 11px; }
-.tchat-reply-chip { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-left: 2px solid var(--accent-a); color: var(--text-dim); }
+.tchat-reply-chip { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-radius: 8px; background: var(--accent-a-soft); color: var(--text-dim); }
 .tchat-reply-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tchat-menu { position: absolute; left: 0; bottom: 30px; z-index: 5; list-style: none; margin: 0; padding: 4px; min-width: 160px; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(var(--glass-bg), var(--glass-bg)), var(--bg); border: 1px solid var(--glass-border); border-radius: 8px; box-shadow: var(--glass-shadow); }
 .tchat-menu-item { width: 100%; justify-content: flex-start; border-color: transparent; }
