@@ -5,8 +5,10 @@ from Cores import secret_keys as _secret_keys
 from Cores import target_profiles as _target_profiles
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import element_config as _element_config
+from Cores.Services.profiles import model as _model
 from Cores.Services.profiles import values as _values
 EACH_MAX=64
+SECRET_MASK=_model.MASK
 STATES=("missing","single","default","choose")
 _PROTOCOL_ORDER={"tcp":0,"udp":1,"sctp":2}
 def _norm(value):return (str(value) if value is not None else "").strip()
@@ -33,7 +35,7 @@ def _title(section,record):
     return _norm(entries[0].get("value")) if entries else ""
 def _base(definition,value,origin,path,record_id,key,entry=None):
     entry=entry or {}
-    return {"id":candidate_id(origin,path,record_id,key),"value":value,"display":value,"origin":origin,"path":path,"record_id":record_id,"record_title":"","host_id":"","source":_norm(entry.get("source")),"added_at":_norm(entry.get("added_at")),"is_default":False,"secret":bool(definition.get("secret"))}
+    return {"id":candidate_id(origin,path,record_id,key),"value":value,"display":SECRET_MASK if definition.get("secret") else value,"origin":origin,"path":path,"record_id":record_id,"record_title":"","host_id":"","source":_norm(entry.get("source")),"added_at":_norm(entry.get("added_at")),"is_default":False,"secret":bool(definition.get("secret"))}
 def _loot_display(item,kind):
     username=_norm(item.get("username"))
     label=_norm(item.get("kind_label")) or kind
@@ -72,7 +74,7 @@ def _element_candidates(row,definition,loot_rows):
                     candidate=_base(definition,value,"record",spec["path"],record.get("id",""),key,entry)
                     candidate["record_title"]=title
                     if spec["section"]=="hosts":candidate["host_id"]=record.get("id","")
-                    if title and title!=value:candidate["display"]=f"{value} ({title})"
+                    if title and title!=value:candidate["display"]=f"{candidate['display']} ({title})"
                     push(candidate,key)
         if ports:
             wanted=set(definition.get("port_statuses") or ["open"])
@@ -120,7 +122,7 @@ def _element_candidates(row,definition,loot_rows):
         key=_values.dedupe_key(value_type,value)
         candidate=_base(definition,value,"choice","choice","",key)
         candidate["id"]=choice.get("id") or candidate["id"]
-        if _norm(choice.get("label")):candidate["display"]=f"{value} ({_norm(choice.get('label'))})"
+        if _norm(choice.get("label")):candidate["display"]=f"{candidate['display']} ({_norm(choice.get('label'))})"
         push(candidate,key)
     return out
 def _state_of(definition,candidates,pin_ids):
@@ -130,7 +132,6 @@ def _state_of(definition,candidates,pin_ids):
         if not choices:return "missing",[]
         default_choice=definition.get("default_choice")
         if default_choice and any(candidate["id"]==default_choice for candidate in choices):return "single",[default_choice]
-        if len(choices)==1:return "single",[]
         return "choose",[]
     if len(own)==1:return "single",[item for item in pin_ids if item==own[0]["id"]]
     if pin_ids:return "default",pin_ids
@@ -177,10 +178,10 @@ def _all_names(row,config,extra=()):
     names.extend(profile.get("element_values") or {})
     names.extend(extra or ())
     return names
-def default_map(row,config,strict=True):
+def default_map(row,config,strict=True,names=None):
     config=config if config is not None else _element_config.load()
     out={}
-    for lower,state in candidates(row,_all_names(row,config),config).items():
+    for lower,state in candidates(row,_all_names(row,config) if names is None else names,config).items():
         if state["state"] in ("single","default") or (not strict and state["state"]=="choose"):
             value=default_value(state)
             if value is not None and value.strip():out[lower]=value

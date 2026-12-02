@@ -925,6 +925,14 @@ def _refresh_live(run,keep_choices=False):
         current.target_name,current.target_values,current.replacer=name,values,replacer
         current.selections,current.target_id=selections,target_id
         current=current.parent
+def _secret_run_values(target,known):
+    try:
+        from Cores.Services.profiles import element_config as _element_config
+        from Cores.Services.profiles import resolve as _resolve
+        config=_element_config.load()
+        mapping=_resolve.RunContext(target_id=str(target.get("id") or "")).map
+        return {key:value for key,value in mapping.items() if key not in known and str(value or "").strip() and (_element_config.element_from(config,key) or {}).get("secret")}
+    except Exception:return {}
 def _h_input_target(run,node,last,env,output):
     cfg=_cfg(node)
     if cfg.get("source")=="name":
@@ -935,6 +943,7 @@ def _h_input_target(run,node,last,env,output):
             return {"branch":"missing"}
         name=str(target.get("name") or "")
         values={str(k).lower():v for k,v in (target.get("values") or {}).items() if str(v or "").strip()}
+        values.update(_secret_run_values(target,values))
     else:
         name=str(run.target_name or "");values=dict(run.target_values or {})
         if not name and not values:

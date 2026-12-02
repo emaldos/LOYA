@@ -1,4 +1,4 @@
-import os,json,logging,hashlib,re,html,base64,ipaddress,copy
+import os,json,logging,hashlib,re,html,base64,ipaddress,copy,functools,threading
 from Cores import common_db as _common_db
 from Cores import settings_lock as _settings_lock
 from logging.handlers import RotatingFileHandler
@@ -14,6 +14,7 @@ from Cores.Services.profiles import catalog as _profile_catalog
 from Cores.Services.profiles import element_config as _element_config
 from Cores.Services.profiles import migrate as _profile_migrate
 from Cores.Services.profiles import model as _profile_model
+from Cores.Services.profiles import values as _profile_values
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_health_check.logs_dir();os.makedirs(d,exist_ok=True)
@@ -46,6 +47,7 @@ def switch_profile(pid):return _profiles.switch_profile(pid)
 def delete_profile(pid):
     result=_profiles.delete_profile(pid)
     if result and result[0]:
+        _profile_migrate.drop_backup(pid)
         try:
             with _common_db.connection(_db_path(),timeout=5) as con:
                 _common_db.ensure_schema(con)
@@ -630,25 +632,56 @@ def unregister_element_everywhere(name):
     removed=0
     for workspace in _profiles.list_profiles():
         path=_profiles.profile_target_values_path(workspace.get("id"))
-        data=_read_json(path,{})
-        if not isinstance(data,dict):continue
-        kept={k:v for k,v in data.items() if _kci(k)!=lk}
-        if len(kept)!=len(data):
-            if _write_json(path,kept):removed+=1
+        with workspace_lock(workspace.get("id")):
+            data=_read_json(path,{})
+            if not isinstance(data,dict):continue
+            kept={k:v for k,v in data.items() if _kci(k)!=lk}
+            if len(kept)!=len(data):
+                if _write_json(path,kept):removed+=1
     return removed
+def _registry_keys(data):
+    if isinstance(data,dict):return list(data)
+    if isinstance(data,list):return [(item.get("key") or item.get("name")) if isinstance(item,dict) else item for item in data]
+    return []
+def element_registered_elsewhere(name,workspace_id):
+    lk=_kci(name)
+    for workspace in _profiles.list_profiles():
+        if _norm(workspace.get("id"))==_norm(workspace_id):continue
+        if any(_kci(key)==lk for key in _registry_keys(_read_json(_profiles.profile_target_values_path(workspace.get("id")),{}))):return True
+    return False
+_WORKSPACE_LOCKS={}
+_WORKSPACE_LOCKS_GUARD=threading.Lock()
+def workspace_lock(workspace_id):
+    key=_norm(workspace_id) or _norm(_profiles.active_profile_id())
+    with _WORKSPACE_LOCKS_GUARD:return _WORKSPACE_LOCKS.setdefault(key,threading.RLock())
+def _row_fingerprint(row):
+    try:return hash(json.dumps(row,ensure_ascii=False,separators=(",",":"),default=str))
+    except (TypeError,ValueError):return None
+def _locked_writer(method):
+    @functools.wraps(method)
+    def locked(self,*arguments,**keywords):
+        with workspace_lock(self.profile_id):
+            self._reload_if_stale()
+            return method(self,*arguments,**keywords)
+    return locked
 def restore_targets_backup(profile_id=None):return _profile_migrate.restore_backup(profile_id or _profiles.active_profile_id())
 class Store:
     def __init__(self,profile_id=None):
         self.profile_id=profile_id or _profiles.active_profile_id()
         self.values_path,self.targets_path=_paths(self.profile_id)
-        self.values=self._load_values()
         self._snapshots={}
         self._upgraded=[]
-        self.targets=self._load_targets()
-        self._auto_add_values_from_db()
-        self._register_builtin_elements()
-        self._finish_upgrade()
-        self._prune_targets_to_current_keys(save=True)
+        self._fingerprints={}
+        self._backup_pending=False
+        with workspace_lock(self.profile_id):
+            self._backup_documents={"target_values.json":_profile_migrate.raw_text(self.values_path)}
+            self.values=self._load_values()
+            self.targets=self._load_targets()
+            if not self._upgraded:self._backup_documents=None
+            self._auto_add_values_from_db()
+            self._register_builtin_elements()
+            self._finish_upgrade()
+            self._prune_targets_to_current_keys(save=True)
     def ordered_keys(self):
         items=[(k,_clamp_u16(_priority_from(v))) for k,v in self.values.items()]
         items.sort(key=lambda x:(x[1],x[0].lower()))
@@ -696,6 +729,7 @@ class Store:
                 mm=bool(v.get("manual",False))
                 if v.get("manual",False)!=mm:out[k]["manual"]=mm;changed=True
         if changed or not (isinstance(d,dict) and all(isinstance(v,dict) and "priority" in v for v in d.values())):_write_json(self.values_path,_serialize_values(out))
+        self._values_signature=_doc_store.signature(self.values_path)
         _log("[+]",f"Values loaded: {len(out)}")
         return out
     def _clean_row(self,t):
@@ -731,11 +765,11 @@ class Store:
             if row is None:continue
             if not _profile_migrate.is_current(row):
                 if config is None:config=_element_config.load()
-                old=dict(row)
                 row,_changed=_profile_migrate.upgrade_row(row,list(self.values),config)
-                self._upgraded.append(old)
+                self._upgraded.append(row.get("id"))
             out.append(row)
         self._take_snapshots(out)
+        self._fingerprints={row.get("id"):_row_fingerprint(row) for row in out}
         self._disk_signature=_doc_store.signature(self.targets_path)
         _log("[+]",f"Targets loaded: {len(out)}")
         return out
@@ -752,23 +786,25 @@ class Store:
         return added
     def _finish_upgrade(self):
         if not self._upgraded:return False
-        upgraded=self._upgraded;self._upgraded=[]
-        if not _profile_migrate.ensure_backup(self.profile_id):
-            _log("[!]",f"Targets of {self.profile_id} were upgraded in memory only: the backup could not be written")
-            return False
-        config=_element_config.load()
-        for old in upgraded:
-            for name,found in _profile_migrate.collected_choices(old,config).items():
-                try:_element_config.add_choices(name,found)
-                except Exception as e:_log("[!]",f"Choices of {name} were not kept ({e})")
+        count=len(self._upgraded);self._upgraded=[]
+        self._backup_pending=True
         if self.save_targets():
-            _log("[+]",f"Targets upgraded to schema 2: {len(upgraded)}")
+            _log("[+]",f"Targets upgraded to schema 2: {count}")
             return True
         return False
+    def _backup_ready(self):
+        if not self._backup_pending:return True
+        if not _profile_migrate.ensure_backup(self.profile_id,self._backup_documents):
+            _log("[!]",f"Targets of {self.profile_id} stay on schema 1 on disk: the backup could not be written, the next load tries again")
+            return False
+        self._backup_pending=False;self._backup_documents=None
+        return True
     def _reload_if_stale(self):
-        if _doc_store.signature(self.targets_path)!=getattr(self,"_disk_signature",None):
-            self.targets=self._load_targets()
-            self._finish_upgrade()
+        with workspace_lock(self.profile_id):
+            if _doc_store.signature(self.values_path)!=getattr(self,"_values_signature",None):self.values=self._load_values()
+            if _doc_store.signature(self.targets_path)!=getattr(self,"_disk_signature",None):
+                self.targets=self._load_targets()
+                self._finish_upgrade()
     def _auto_add_values_from_db(self):
         self.auto_added=0
         keys=_extract_keys_from_db(_db_path())
@@ -785,7 +821,11 @@ class Store:
             if self.save_values():_log("[+]",f"Auto-added target values: {added}")
         self.auto_added=added
         return added
-    def save_values(self):return _write_json(self.values_path,_serialize_values(self.values))
+    def save_values(self):
+        with workspace_lock(self.profile_id):
+            ok=_write_json(self.values_path,_serialize_values(self.values))
+            if ok:self._values_signature=_doc_store.signature(self.values_path)
+            return ok
     def _route_legacy_writes(self,t,config):
         snap=self._snapshots.get(t.get("id"))
         if snap is None:return False
@@ -805,21 +845,47 @@ class Store:
     def _registry_values(self,projected):
         registry={_kci(k):k for k in self.values}
         return {registry[_kci(k)]:v for k,v in (projected or {}).items() if _kci(k) in registry and _norm(v)}
+    def _changed_ids(self):return {t.get("id") for t in self.targets if t.get("id") not in self._fingerprints or self._fingerprints.get(t.get("id"))!=_row_fingerprint(t)}
+    def _merged_rows(self,changed):
+        mine={t.get("id"):t for t in self.targets}
+        disk=_read_json(self.targets_path,[])
+        out=[];seen=set()
+        for item in disk if isinstance(disk,list) else []:
+            if not isinstance(item,dict):continue
+            item_id=item.get("id")
+            if item_id in seen:continue
+            seen.add(item_id)
+            if item_id in changed and item_id in mine:out.append(mine[item_id])
+            elif item_id in mine or item_id not in self._fingerprints:out.append(item)
+        out.extend(t for t in self.targets if t.get("id") not in seen and t.get("id") not in self._fingerprints)
+        return out
     def save_targets(self):
-        config=_element_config.load()
-        for t in self.targets:
-            if not _profile_migrate.is_current(t):
-                base=self._clean_row(t) or t
-                new,_changed=_profile_migrate.upgrade_row(base,list(self.values),config)
-                t.clear();t.update(new)
-            else:self._route_legacy_writes(t,config)
-            _profile_model.project(t,config)
-            t["values"]=self._registry_values(t.get("values"))
-        ok=_write_json(self.targets_path,self.targets)
-        if ok:
-            self._take_snapshots()
-            self._disk_signature=_doc_store.signature(self.targets_path)
-        return ok
+        with workspace_lock(self.profile_id):
+            if not self._backup_ready():return False
+            stale=_doc_store.signature(self.targets_path)!=getattr(self,"_disk_signature",None)
+            changed=self._changed_ids() if stale else None
+            config=_element_config.load()
+            for t in self.targets:
+                if not _profile_migrate.is_current(t):
+                    base=self._clean_row(t) or t
+                    new,_changed=_profile_migrate.upgrade_row(base,list(self.values),config)
+                    t.clear();t.update(new)
+                else:self._route_legacy_writes(t,config)
+                _profile_model.project(t,config)
+                t["values"]=self._registry_values(t.get("values"))
+            if stale:
+                _log("[!]",f"Targets of {self.profile_id} changed on disk under this Store: only its changed rows are written")
+                ok=_write_json(self.targets_path,self._merged_rows(changed))
+                if ok:
+                    self.targets=self._load_targets()
+                    self._finish_upgrade()
+                return ok
+            ok=_write_json(self.targets_path,self.targets)
+            if ok:
+                self._take_snapshots()
+                self._fingerprints={t.get("id"):_row_fingerprint(t) for t in self.targets}
+                self._disk_signature=_doc_store.signature(self.targets_path)
+            return ok
     def _sync_targets_keys(self,save=False):
         keys=self.ordered_keys()
         kset_ci={_kci(k) for k in keys}
@@ -845,9 +911,10 @@ class Store:
         nk=_norm(new_key)
         if not old_ci or not nk:return False
         changed=False
+        value_type=_element_config.element_from(_element_config.load(),nk)["value_type"]
         for t in self.targets:
             if _profile_migrate.is_current(t):
-                if self._move_profile_element(t,old_ci,nk):changed=True
+                if self._move_profile_element(t,old_ci,nk,value_type):changed=True
                 continue
             vals=t.get("values",{})
             if not isinstance(vals,dict):vals={}
@@ -871,17 +938,20 @@ class Store:
                 t["updated"]=_now()
                 changed=True
         return changed
-    def _move_profile_element(self,t,old_ci,nk):
+    def _move_profile_element(self,t,old_ci,nk,value_type="text"):
         profile=_profile_model.ensure_profile(t)
         changed=False
         target_key=next((k for k in profile["element_values"] if _kci(k)==_kci(nk) and _kci(k) not in old_ci),None)
         for k in [k for k in list(profile["element_values"]) if _kci(k) in old_ci]:
-            moved=profile["element_values"].pop(k) or []
-            if target_key is None:
-                profile["element_values"][nk]=moved;target_key=nk
-            else:
-                have={_kci(e.get("value")) for e in profile["element_values"][target_key] if isinstance(e,dict)}
-                profile["element_values"][target_key]+=[e for e in moved if isinstance(e,dict) and _kci(e.get("value")) not in have]
+            moved=_profile_model._entries(profile["element_values"].pop(k))
+            current=_profile_model._entries(profile["element_values"].get(target_key)) if target_key is not None else []
+            have={_profile_values.dedupe_key(value_type,e.get("value")) for e in current}
+            for e in moved:
+                key=_profile_values.dedupe_key(value_type,e.get("value"))
+                if key in have:continue
+                have.add(key);current.append(e)
+            if target_key is None:target_key=nk
+            profile["element_values"][target_key]=current
             changed=True
         if target_key and target_key!=nk and _kci(target_key)==_kci(nk):
             profile["element_values"][nk]=profile["element_values"].pop(target_key);changed=True
@@ -900,6 +970,7 @@ class Store:
                 profile["element_values"].pop(k,None);changed=True
             if profile["defaults"].pop(lk,None) is not None:changed=True
         return changed
+    @_locked_writer
     def add_key(self,k,val,manual=True):
         nk=_strip_braces(k)
         if not nk:return False,"Key is empty"
@@ -914,6 +985,7 @@ class Store:
         self.values[nk]={"priority":_clamp_u16(val),"manual":bool(manual)}
         if not self.save_values():return False,"Save failed"
         return True,"Added"
+    @_locked_writer
     def sync_manual_flags(self,links_map=None,save=True):
         links=links_map if isinstance(links_map,dict) else _command_links_map(_db_path(),include_unlinked=True)
         changed=False
@@ -923,6 +995,7 @@ class Store:
                 changed=True
         if changed and save:self.save_values()
         return changed
+    @_locked_writer
     def bulk_rename(self,old_keys,new_key):
         nk=_strip_braces(new_key)
         if not nk:return False,"New key is empty"
@@ -970,6 +1043,7 @@ class Store:
         msg=f"Updated commands:{res.get('commands',0)} notes:{res.get('notes',0)}"
         if res.get("commands_notes",0):msg+=f" unlinked:{res.get('commands_notes',0)}"
         return True,msg
+    @_locked_writer
     def rename_key(self,old_key,new_key):
         ok_key=_strip_braces(old_key)
         nk=_strip_braces(new_key)
@@ -1007,6 +1081,7 @@ class Store:
         if res.get("commands_notes",0):
             msg+=f" unlinked:{res.get('commands_notes',0)}"
         return True,msg
+    @_locked_writer
     def remove_key(self,k):
         lk=_kci(k)
         found=None
@@ -1019,11 +1094,13 @@ class Store:
         self.values.pop(found,None)
         _delete_key_stats(_db_path(),found)
         if not self.save_values():return False,"Save failed"
-        try:_element_config.remove_element(found)
-        except ValueError as e:_log("[!]",f"Element settings of {found} were not removed ({e})")
+        if not element_registered_elsewhere(found,self.profile_id):
+            try:_element_config.remove_element(found)
+            except ValueError as e:_log("[!]",f"Element settings of {found} were not removed ({e})")
         if self._drop_profile_element(lk) and not self.save_targets():return False,"Save failed"
         self._prune_targets_to_current_keys(save=True)
         return True,"Removed"
+    @_locked_writer
     def apply_values_json(self,raw):
         out={}
         def addk(k,val,manual=False):
@@ -1061,7 +1138,7 @@ class Store:
     def _apply_legacy_values(self,t,vals,source,config):
         changed=False
         for k,v in self._registered_values(vals).items():
-            if v==_norm(_ci_get(t.get("values") or {},k)):continue
+            if v and v==_norm(_ci_get(t.get("values") or {},k)):continue
             _profile_model.legacy_set_value(t,k,v,source,config);changed=True
         return changed
     def _find(self,tid):
@@ -1074,10 +1151,10 @@ class Store:
         else:
             t.clear();t.update(before)
         return False
+    @_locked_writer
     def upsert_target(self,tid,name,status,vals,engagement_status=None,kind=None,source="api"):
         name=_norm(name)
         if not name:return False,"Target name is required"
-        self._reload_if_stale()
         config=_element_config.load()
         now=_now()
         if tid:
@@ -1096,16 +1173,20 @@ class Store:
         self._apply_legacy_values(t,vals,source,config)
         self.targets.append(t)
         return (True,"Created") if self._commit(t,None) else (False,"Save failed")
+    @_locked_writer
     def set_target_services(self,tid,services):
-        self._reload_if_stale()
         t=self._find(tid)
         if t is None:return False,"Not found"
         before=copy.deepcopy(t)
         clean=_service_ports(services)
         if clean:_profile_model.merge_ports(t,clean,"api")
+        listed={(item["port"],item["protocol"]) for item in clean}
+        gone=[entry.get("id") for entry in _profile_model.ensure_profile(t)["ports"] if isinstance(entry,dict) and entry.get("source")=="api" and not entry.get("host_id") and (entry.get("port"),entry.get("protocol")) not in listed]
+        if gone:_profile_model.remove_ports(t,gone)
         self._remember(t)
         t["updated"]=_now();t["revision"]=int(t.get("revision") or 1)+1
         return (True,"Updated") if self._commit(t,before) else (False,"Save failed")
+    @_locked_writer
     def set_target_engagement_status(self,tid,status):
         now=_now()
         for t in self.targets:
@@ -1119,10 +1200,10 @@ class Store:
         return copy.deepcopy(t) if t is not None else None
     def _name_taken(self,name,skip_id=""):return _kci(name) in {_kci(t["name"]) for t in self.targets if t.get("id")!=skip_id}
     def _name_error(self,message):return [{"path":"name","record_id":"","index":-1,"message":message}]
+    @_locked_writer
     def create_profile_target(self,name,kind,document=None,engagement_status=None,source="manual"):
         name=_norm(name)
         if not name:return False,self._name_error("Give the profile a name"),None
-        self._reload_if_stale()
         if self._name_taken(name):return False,self._name_error("A profile with this name already exists"),None
         now=_now()
         t={"id":_sid(name+now),"name":name,"status":"not_used","engagement_status":_norm_engagement_status(engagement_status),"values":{},"created":now,"updated":now,"schema":_profile_model.SCHEMA_VERSION,"kind":_profile_catalog.normalize_kind(kind),"revision":1,"profile":_profile_model.empty_profile()}
@@ -1140,8 +1221,8 @@ class Store:
         t.clear();t.update(work)
         self._remember(t)
         return self._commit(t,before)
+    @_locked_writer
     def save_profile_document(self,target_id,payload,revision):
-        self._reload_if_stale()
         t=self._find(target_id)
         if t is None:return False,"Not found",None
         try:wanted=int(revision)
@@ -1163,8 +1244,8 @@ class Store:
         if size:return False,size,None
         if not self._replace_row(t,work):return False,"Save failed",None
         return True,"Saved",copy.deepcopy(t)
+    @_locked_writer
     def mutate(self,target_id,change,source="manual"):
-        self._reload_if_stale()
         t=self._find(target_id)
         if t is None:return False,"Not found",None
         work=copy.deepcopy(t)
@@ -1174,6 +1255,7 @@ class Store:
         if size:return False,size,None
         if not self._replace_row(t,work):return False,"Save failed",None
         return True,"Updated",result
+    @_locked_writer
     def delete_target(self,tid):
         found=None
         for t in self.targets:
@@ -1195,6 +1277,7 @@ class Store:
         _recycle_bin.delete_entry(recycle_id)
         self.targets.append(found)
         return False,"Save failed"
+    @_locked_writer
     def set_live_target(self,tid):
         tid=_norm(tid)
         if not tid:return False,"Missing id"
@@ -1243,6 +1326,7 @@ class Store:
                 t["updated"]=_now()
                 changed=True
         if save and changed:self.save_targets()
+    @_locked_writer
     def set_target_status(self,tid,status):
         st="live" if _kci(status)=="live" else "not_used"
         now=_now()
