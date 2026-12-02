@@ -1,5 +1,6 @@
 import os
 from Cores.Services import loot_service as _loot_svc
+from Cores.Services import loot_checks as _loot_checks
 class LootAPI:
     def __init__(self):
         self._window=None
@@ -24,6 +25,26 @@ class LootAPI:
     def delete(self,loot_id):return _loot_svc.delete(loot_id)
     def identify(self,text,hint=""):return _loot_svc.identify(text,hint)
     def add_to_report(self,report_id,ids):return _loot_svc.add_to_report(report_id,ids)
+    def checks(self,loot_id):return _loot_checks.checks_of(loot_id)
+    def check_add(self,fields):return _loot_checks.add_check(fields,"manual")
+    def check_update(self,check_id,patch):return _loot_checks.update_check(check_id,patch)
+    def check_delete(self,check_id):return _loot_checks.delete_check(check_id)
+    def check_mark(self,cells,result,fields=None):
+        fields=fields if isinstance(fields,dict) else {}
+        if not isinstance(cells,list) or not cells:raise ValueError("Select at least one cell to mark.")
+        if len(cells)>_loot_checks.RECORD_MANY_MAX:raise ValueError("Mark at most %d cells at a time."%_loot_checks.RECORD_MANY_MAX)
+        items=[]
+        for cell in cells:
+            cell=cell if isinstance(cell,dict) else {}
+            items.append({"loot_id":cell.get("loot_id"),"host":cell.get("host"),"service":cell.get("service") if cell.get("service") not in (None,"") else fields.get("service",""),"port":cell.get("port") if cell.get("port") not in (None,"") else fields.get("port"),"result":result,"admin":fields.get("admin"),"note":fields.get("note",""),"target_id":cell.get("target_id","")})
+        _loot_checks.clean_check(dict(items[0],loot_id=0,host="check.invalid"))
+        return _loot_checks.record_many(_loot_svc._profile_id(fields.get("workspace_id")),items,"manual")
+    def matrix(self,filters=None):
+        filters=filters if isinstance(filters,dict) else {}
+        target_ids=filters.get("target_ids")
+        if target_ids is None and filters.get("target_id"):target_ids=[filters.get("target_id")]
+        return _loot_checks.matrix(filters.get("workspace_id"),target_ids,filters.get("project_uid") or "",filters.get("service") or "",bool(filters.get("successes_only")),bool(filters.get("reused_only")),bool(filters.get("split_service")))
+    def reuse_to_report(self,report_id,loot_ids):return _loot_checks.reuse_to_report(report_id,loot_ids)
     def export_csv(self,ids,include_secrets=False,pin=None):
         items=_loot_svc.items_by_ids(ids,bool(include_secrets))
         if not items:raise ValueError("No loot to export.")
