@@ -246,7 +246,7 @@ class TargetsApiTests(_Isolated):
         self.assertEqual({"name","map","names","choices","target_id","kind"},set(live))
         self.assertEqual((self.target_id,"host",2),(live["target_id"],live["kind"],live["choices"]["ipv4"]))
         self.assertNotIn("ipv4",live["map"])
-        self.assertIsInstance(api.MiniApi().profiles,profiles_api.ProfilesAPI)
+        self.assertIsInstance(api.MiniApi().profiles,profiles_api.MiniProfilesAPI)
     def test_settings_import_export_of_profiles(self):
         bridge=api.ImportExportAPI()
         out=os.path.join(self.dir,"out","profiles.csv")
