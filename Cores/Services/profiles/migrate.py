@@ -85,16 +85,22 @@ def _place(row,definition,name,value,now,forced):
         if not any(_values.dedupe_key(spec["type"],item.get("value"))==_values.dedupe_key(spec["type"],normalized) for item in stored):stored.append(entry)
     else:profile["fields"][spec["path"]]=entry
     _pin(profile,definition,[_resolve.candidate_id("field",spec["path"],"",_values.dedupe_key(definition["value_type"],str(normalized)))],now)
+def _service_protocol(item):
+    protocol=_norm(item.get("proto") or item.get("protocol") or "tcp").lower()
+    return protocol if protocol in _model.PORT_PROTOCOLS else "tcp"
 def _merge_services(row,services,now):
     profile=row["profile"]
-    for item in services if isinstance(services,list) else []:
-        if not isinstance(item,dict):continue
+    services=[item for item in services if isinstance(item,dict)] if isinstance(services,list) else []
+    tcp_listed={_norm(item.get("port")) for item in services if _service_protocol(item)=="tcp"}
+    for item in services:
         try:port=int(item.get("port"))
         except (TypeError,ValueError):continue
         if not 0<=port<=65535:continue
-        protocol=_norm(item.get("proto") or item.get("protocol") or "tcp").lower()
-        if protocol not in _model.PORT_PROTOCOLS:protocol="tcp"
+        protocol=_service_protocol(item)
         found=next((entry for entry in profile["ports"] if entry["host_id"]=="" and entry["port"]==port and entry["protocol"]==protocol),None)
+        if found is None and protocol!="tcp" and str(port) not in tcp_listed:
+            found=next((entry for entry in profile["ports"] if entry["host_id"]=="" and entry["port"]==port and entry["protocol"]=="tcp" and entry["source"]=="migrated" and not entry["service"]),None)
+            if found is not None:found["protocol"]=protocol
         if found is None:
             found=_port_entry(port,now);found["protocol"]=protocol;profile["ports"].append(found)
         if not found["service"]:found["service"]=_norm(item.get("service"))[:120]

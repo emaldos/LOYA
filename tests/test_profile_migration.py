@@ -69,6 +69,12 @@ class UpgradeRowTests(_Isolated):
         archived,_changed=migrate.upgrade_row(dict(OLD_ROWS[5]),list(REGISTRY),config)
         self.assertEqual(OLD_ROWS[5]["services"],archived["services"])
         for key in ("archived","archived_at","archived_reason","last_used_at"):self.assertEqual(OLD_ROWS[5][key],archived[key])
+    def test_udp_service_port_in_old_ports_is_not_doubled_as_tcp(self):
+        config=element_config.load()
+        row={"id":"a9","name":"udp service","status":"not_used","values":{"Ports":"22,161"},"services":[{"port":22,"proto":"tcp","service":"ssh","version":""},{"port":161,"proto":"udp","service":"snmp","version":""}]}
+        new,_changed=migrate.upgrade_row(dict(row),list(REGISTRY),config)
+        self.assertEqual([(22,"tcp"),(161,"udp")],sorted((entry["port"],entry["protocol"]) for entry in new["profile"]["ports"]))
+        self.assertEqual({},migrate.parity_report(row,new,config))
     def test_idempotent(self):
         config=element_config.load()
         new,_changed=migrate.upgrade_row(dict(OLD_ROWS[0]),list(REGISTRY),config)
