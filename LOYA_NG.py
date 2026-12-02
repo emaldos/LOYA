@@ -368,6 +368,11 @@ def main():
     _log("[*]",f"Start {APP_NAME} v{app_ver}")
     _set_windows_app_id()
     _purge_old_logs()
+    try:
+        from Cores.Update import backup_restore as _backup_restore
+        restore_counts=_backup_restore.recover_interrupted_restore()
+        if restore_counts and any(restore_counts.get(name) for name in ("restored","removed","failed")):_log("[!]",f"An interrupted data restore was rolled back ({restore_counts})")
+    except Exception as e:_log("[!]",f"Interrupted restore check failed ({e})")
     startup_report=_health_check.run_health_check(after_security=False)
     if startup_report.fatal:
         text=startup_report.fatal_text()

@@ -10,7 +10,7 @@ from Cores.Services import security_service as security
 from Cores.Services import terminal_service as terminal
 from Cores.Services import templates_service as templates
 SECRETS=("Winter2024!","Spring2024!","LootSecret-test-1")
-EXPECTED_KEYS={"profile_catalog":"targets_read","profile_get":"targets_read","profile_run_candidates":"targets_read","profile_create":"targets_add","profile_values_add":"targets_edit","profile_record_upsert":"targets_edit","profile_ports_set":"targets_edit","profile_set_default":"targets_edit","profile_ingest":"targets_edit","profile_values_remove":"targets_delete","profile_record_remove":"targets_delete","profile_ports_remove":"targets_delete","element_config_get":"parameter_read","element_config_set":"parameter_edit","element_config_reset":"parameter_edit"}
+EXPECTED_KEYS={"profile_catalog":"targets_read","profile_get":"targets_read","profile_run_candidates":"targets_read","profile_create":"targets_add","profile_values_add":"targets_edit","profile_record_upsert":"targets_edit","profile_ports_set":"targets_edit","profile_set_default":"targets_edit","profile_ingest":"targets_edit","profile_import_detail":"targets_read","profile_import_undo":"targets_edit","profile_values_remove":"targets_delete","profile_record_remove":"targets_delete","profile_ports_remove":"targets_delete","element_config_get":"parameter_read","element_config_set":"parameter_edit","element_config_reset":"parameter_edit"}
 def call(_tool,**args):
     ok,result=chat._call_tool(_tool,args)
     if not ok:raise AssertionError(f"{_tool} failed: {result}")
@@ -55,7 +55,7 @@ class RegistryTest(Base):
             self.assertEqual(key,ai.permission_key(name),name)
             self.assertEqual(1,sum(name in listed for listed in ai.PERMISSION_TOOL_MAP.values()),name)
         self.assertEqual("deny",ai.get_permission_levels()["targets_delete"])
-        self.assertEqual(185,len(names))
+        self.assertEqual(187,len(names))
     def test_every_tool_is_exercised_here(self):
         with open(__file__,encoding="utf-8") as handle:source=handle.read().split("class ToolsTest",1)[1]
         for name in tools.all_tool_names():self.assertIn('"'+name+'"',source,name)
@@ -153,6 +153,46 @@ class ToolsTest(Base):
         self.assertEqual((0,0,0),(again["counts"]["values_new"],again["counts"]["records_new"],again["counts"]["ports_new"]))
         self.assertGreaterEqual(again["counts"]["values_dup"],2)
         self.assertIsNotNone(fails("profile_ingest",target_id=self.target_id,batch=[]))
+    def test_import_detail_and_undo(self):
+        self.seed()
+        batch={"source":"osint","label":"crt.sh","fields":{"network.subdomains":["a.acme.example","b.acme.example"]}}
+        call("profile_ingest",target_id=self.target_id,batch=batch)
+        import_id=call("profile_get",target_id=self.target_id,include_provenance=True)["imports"][-1]["id"]
+        detail=call("profile_import_detail",target_id=self.target_id,import_id=import_id)
+        self.assertTrue(detail["can_undo"],detail)
+        self.assertEqual({"a.acme.example","b.acme.example"},{row["value"] for row in detail["rows"]})
+        self.assertEqual("crt.sh",detail["import"]["label"])
+        self.assert_no_secret(detail)
+        self.assertIn("not in the log",fails("profile_import_detail",target_id=self.target_id,import_id="nope"))
+        ai.set_permission_levels({"targets_edit":"ask"})
+        seen=[]
+        def approve():
+            end=time.time()+15
+            while time.time()<end and not seen:
+                rows=ai.pending_approvals()
+                if rows:
+                    seen.append(rows[0]);ai.resolve_approval(rows[0]["id"],"once")
+                time.sleep(0.02)
+        worker=threading.Thread(target=approve,daemon=True);worker.start()
+        undone=call("profile_import_undo",target_id=self.target_id,import_id=import_id)
+        worker.join(20)
+        self.assertEqual(1,len(seen))
+        self.assertIn("a.acme.example",json.dumps(seen[0]));self.assertIn("Removes",json.dumps(seen[0]))
+        self.assertEqual(2,undone["undone"]["values"],undone)
+        self.assertNotIn("network.subdomains",call("profile_get",target_id=self.target_id)["fields"])
+        ai.set_permission_levels({"targets_edit":"allow"})
+        self.assertIn("undone already",fails("profile_import_undo",target_id=self.target_id,import_id=import_id))
+        ai.set_permission_levels({"targets_read":"deny"})
+        self.assertIn("Deny",fails("profile_import_detail",target_id=self.target_id,import_id=import_id))
+    def test_import_detail_masks_secret_values(self):
+        self.seed()
+        row={"id":"x"}
+        from Cores.Services.profiles import import_log
+        fake={"import":{"id":"i1","source":"Winter2024!","format":"","label":"Spring2024!","imported_at":"","by":"ai","counts":{},"undone_at":"","undone":{}},"remaining":{"values":2},"rows":[{"kind":"value","label":"{Password}","value":"Winter2024!","path":"element:Password","record_id":"","id":"v1"},{"kind":"value","label":"Network, Notes","value":"has Spring2024! inside","path":"network.ipv4_addresses","record_id":"","id":"v2"}],"rows_total":2,"can_undo":True,"undo_note":""}
+        with mock.patch.object(import_log,"detail",return_value=fake):view=tools.import_detail_view(row,"i1",None,self.target_id)
+        self.assert_no_secret(view)
+        self.assert_no_secret(tools.import_undo_text(view))
+        self.assertEqual(app.MASK,view["rows"][0]["value"])
     def test_removal_needs_targets_delete(self):
         self.seed()
         port_id=call("profile_get",target_id=self.target_id,sections=["ports"])["ports"]["items"][0]["id"]

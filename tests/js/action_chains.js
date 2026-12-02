@@ -107,13 +107,14 @@ eq("masked: values hide secret keys and values that hold a secret",ac.acMaskedVa
 eq("masked: selections hide secret values and keep ids",ac.acMaskedSelections(secretResolution),{Tenant:{ids:["c1"],values:["••••••"],mode:"join"},User:{ids:[],values:["bob"],mode:"join"}})
 eq("profile: carries the playbook id, masked values and selections",ac.acRunProfile({id:7},{name:"ACME"},Object.assign({targetId:"t1"},plainLoop)),{target_id:"t1",name:"ACME",playbook_id:7,values:{ipv4:"1.1.1.1",password:"••••••"},selections:{}})
 eq("profile: no target still sends the history fields",ac.acRunProfile({id:3},{},{map:{}}),{target_id:"",name:"",playbook_id:3,values:{},selections:{}})
-const run=(answer,options,stepList)=>{
+const run=(answer,options,stepList,extras)=>{
 const log={picker:[],bridge:[],asked:[],toasts:[]}
 const box={module:{exports:{}},console,setTimeout(){},Promise,
 document:{addEventListener(){},getElementById:()=>null},
 bridgeCall:(name,args)=>{log.bridge.push([name,args||[]]);if(name==="playbooks.get")return Promise.resolve({name:"Recon",caller:"recon"});if(name==="playbooks.commands")return Promise.resolve((stepList||loopSteps).map((step)=>Object.assign({noise_level:"normal"},step)));if(name==="search.live_target")return Promise.resolve({name:"old",target_id:"t0",map:{ipv4:"9.9.9.9"},names:["IPv4"]});if(name==="terminal.chain_start")return Promise.resolve({chain_id:"chain1"});return Promise.resolve(null)},
 showToast:(text,kind)=>log.toasts.push([text,kind]),
 termAskChainPolicy:(title,count,body)=>{log.asked.push([title,count,body]);return Promise.resolve("stop")}}
+Object.assign(box,extras||{})
 if(answer!==undefined)box.LoyaValuePicker={resolveForRun:(texts,opts)=>{log.picker.push([texts,opts]);return Promise.resolve(typeof answer==="function"?answer():answer)},expandSteps:Model.expandSteps,Model:Model}
 vm.createContext(box)
 vm.runInContext(fs.readFileSync(path.join(ROOT,"UI","js","components","elements.js"),"utf8")+";this.LoyaElements=LoyaElements",box)
@@ -143,6 +144,23 @@ const secretSent=got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1
 eq("run: a chain without a loop stores the step with secrets left open",[secretSent[1][0].command,secretSent[1][0].stored_command,secretSent[1][0].group,secretSent.length,JSON.stringify(secretSent[5]).indexOf("Hunter2")],["login bob Hunter2!","login bob {Password}",undefined,7,-1])
 got=await run(undefined)
 eq("run: without the picker the old live map is used",[got.log.bridge.filter((call)=>call[0]==="search.live_target").length>0,got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1][0].command],[true,"nmap 9.9.9.9"])
+const toolLines=[]
+const toolsChainStepLine=(text,shellId)=>{toolLines.push(text);return Promise.resolve(/^@nmap/.test(text)?{line:text.replace(/^@nmap/,"nmap -sV"),shell_id:shellId}:null)}
+const toolAnswer={targetId:"t1",targetName:"ACME",map:{ipv4:"1.1.1.1",password:"Hunter2!"},each:null,selections:{},names:["IPv4","Password"],secretValues:["Hunter2!"]}
+const toolSteps=[{label:"Scan",command:"@nmap {IPv4}"},{label:"Login",command:"@nmap -p {Password} {IPv4}"},{label:"Echo",command:"echo {IPv4}"}]
+got=await run(toolAnswer,{},toolSteps,{toolsChainStepLine})
+const toolSent=got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1]
+eq("tools: a user written @alias step is expanded before the run",toolSent.map((item)=>item.command),["nmap -sV 1.1.1.1","nmap -sV -p Hunter2! 1.1.1.1","echo 1.1.1.1"])
+eq("tools: the stored text is expanded from the masked text",toolSent.map((item)=>item.stored_command),["nmap -sV 1.1.1.1","nmap -sV -p {Password} 1.1.1.1","echo 1.1.1.1"])
+toolLines.length=0
+got=await run(toolAnswer,{},toolSteps,{toolsChainStepLine,chainsFlowState:{meta:{"7":{aiMade:true}}}})
+eq("tools: steps of an AI made chain stay as written",[got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1].map((item)=>item.command),toolLines.length],[["@nmap 1.1.1.1","@nmap -p Hunter2! 1.1.1.1","echo 1.1.1.1"],0])
+got=await run(toolAnswer,{aiMade:true},toolSteps,{toolsChainStepLine})
+eq("tools: an AI made run context stays as written",got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1][0].command,"@nmap 1.1.1.1")
+got=await run(toolAnswer,{},toolSteps,{toolsChainStepLine:()=>Promise.reject(new Error("@burp is a GUI tool. A step can only run CLI tools."))})
+eq("tools: a refused expansion starts nothing and says why",[got.log.bridge.some((call)=>call[0]==="terminal.chain_start"),got.log.toasts[0]],[false,["@burp is a GUI tool. A step can only run CLI tools.","error"]])
+got=await run(toolAnswer,{},toolSteps)
+eq("tools: without the Tools page the steps run as written",got.log.bridge.find((call)=>call[0]==="terminal.chain_start")[1][1][0].command,"@nmap 1.1.1.1")
 })()
 asyncTests.then(()=>{
 console.log("")

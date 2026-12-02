@@ -411,6 +411,15 @@ def _audit_keep_only_security():
         return
     with _cs.atomic_write(p) as out:
         out.write("".join(keep).encode("utf-8"))
+    _rechain_audit()
+
+
+def _rechain_audit():
+    try:
+        from Cores.Services import security_service as _sec
+        return _sec.rechain_audit_file()
+    except Exception:
+        return 0
 
 
 def _commit_enable():
@@ -566,6 +575,7 @@ def _commit_disable():
         with _cs.atomic_write(_audit_path()) as out:
             out.write("".join(merged).encode("utf-8"))
         os.remove(rows_p)
+        _rechain_audit()
     _update_security({"enc_enabled": False, "enc_version": 0})
     j = read_journal() or {"v": 1, "op": "disable"}
     _write_journal(dict(j, step="committed"))

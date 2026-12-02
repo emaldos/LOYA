@@ -93,6 +93,9 @@ CLASSIFICATION = {
     "db:RecycleBin": {"class": MACHINE, "note": "deleted items of this install"},
     "db:TargetLoot": {"class": MACHINE, "note": "collected credentials stay on this install"},
     "db:TargetsV1Backup": {"class": MACHINE, "note": "copy of the targets from before the 3.0.0 upgrade"},
+    "db:AlertMarks": {"class": MACHINE, "note": "which reminders already fired on this install"},
+    "db:AuditEventChain": {"class": MACHINE, "note": "hash chain of the security audit log"},
+    "db:ProfileDrafts": {"class": MACHINE, "note": "unsaved profile editor drafts"},
     "file:Note_LOYA_V1.key": {"class": MACHINE, "note": "PIN-wrapped data key"},
     "file:settings.json": {"class": MACHINE, "note": "whole file: PIN data, API key hints, paths, shells, window geometry"},
     "file:security_audit.jsonl": {"class": MACHINE},
@@ -107,6 +110,8 @@ CLASSIFICATION = {
     "dir:external_agents": {"class": MACHINE, "note": "CLI connection tokens, agent configs, usage, sessions, cli_workspace"},
     "dir:job_output": {"class": MACHINE},
     "dir:_backups": {"class": MACHINE, "note": "backups"},
+    "dir:.loya_backup_restore": {"class": MACHINE, "note": "journal of a backup restore in progress"},
+    "dir:shell": {"class": MACHINE, "note": "shell history guard files of the terminal"},
     "keyring": {"class": MACHINE, "note": "OS keyring entries (API keys, backup password) are never read"},
     # ---- rebuildable: never exported
     "db:CveRecords": {"class": REBUILDABLE}, "db:CveKev": {"class": REBUILDABLE}, "db:CveMeta": {"class": REBUILDABLE},

@@ -37,6 +37,9 @@ Coverage, before and after S31:
 - Element marks (2.0.1): 3 tools, `command_elements` and `command_elements_mark` (Commands > Read) and `command_elements_save` (Commands > Edit). Total: **152**. A command block in a note also needs Notes > Read to look at and Notes > Edit to change. Whether an element exists and whether the live target has a value are shown only when Parameter > Read and Targets > Read are Allow. No permission was added.
 - Profiles (3.0.0): 15 tools, `profile_catalog`, `profile_get`, `profile_run_candidates` (Targets > Read), `profile_create` (Targets > Add), `profile_values_add`, `profile_record_upsert`, `profile_ports_set`, `profile_set_default`, `profile_ingest` (Targets > Edit), `profile_values_remove`, `profile_record_remove`, `profile_ports_remove` (Targets > Delete, Deny by default), `element_config_get` (Parameter > Read), `element_config_set` and `element_config_reset` (Parameter > Edit). Total: **167** (152 + 15). No permission was added. `quickrun_list`, `quickrun_run`, `chains_run`, `chain_run` and `chain_dry_run` gain `target_id` and `values=`; `targets_add` and `targets_update` write through the profile model (source ai); `targets_import_scan` gains `destination` and `target_id`; `targets_live_get` adds `target_id`, `kind` and `choices`; `targets_secret_values` also returns the direct values of secret elements. Profile export and import to files stay operator only.
 - Projects (3.0.0): 18 tools under the new AI Roles entity Projects. Projects > Read (Allow): `projects_list`, `projects_get`, `project_overview`, `project_timeline`, `project_runs`, `projects_of_item`, `projects_archived_list`. Projects > Add (Allow): `projects_create`. Projects > Edit (Allow): `projects_update`, `project_link`, `project_unlink`, `project_task_add`, `project_task_update`, `project_event_add`, `projects_archive`, `projects_unarchive`. Projects > Delete (Deny): `projects_delete`, `project_task_delete`. Total: **185** (167 + 18). Linked items come back as `{kind, ref, label, state}` only: reading the item itself still needs its own area's permission. Run commands in `project_runs`, `project_overview` and `project_timeline` show only when Terminal > Read is Allow. `projects_update`, `project_link` and `project_unlink` show a Before and After plan (fields changed, links added or removed by label); moving a report from another project always asks. Events written by an AI have source `ai`, links `linked_by` `ai`. Only the active workspace's projects can be read or changed. Binding terminal tabs, project export and import and purging projects from the Recycle Bin stay operator only; `terminal_run` takes no project in 3.0.0.
+- Profile imports (3.0.0): 2 tools, `profile_import_detail` (Targets > Read) shows what one import added and still holds and whether it can be undone, `profile_import_undo` (Targets > Edit) takes it out again; its approval lists every value, record and port it will remove. Secret values are masked in both. Total: **187** (185 + 2). No permission was added.
+- Search, context and reports (3.0.0): `app_search` covers ten kinds (notes, commands, profiles and their records, projects, reports, findings, Action Chains, tools and Loot names) and leaves out every kind whose read permission is not Allow. `app_context` also returns the open project, the profile open in the editor and the active terminal tab with its bound project. `reports_create` takes `project_id`, `target_ids` and `fill_from`; `report_evidence_add_text` and `report_evidence_add_image` take `project_id`. A new skill `loya-projects` sits in `AI Template/skills/`. No tool or permission was added.
+- Evidence and retests (3.0.0): the evidence bridge gained `verify` (hash check), `findings`, `link_finding`, `unlink_finding`, `new_finding` and `default_report`, and the reports bridge `start_retest`. They are operator only for now: an AI reads evidence through `evidence_list` and `evidence_get` and writes findings through `findings_*`.
 - MCP resources: 0 → 3.
 - MCP prompts: 0 → 2.
 - User-facing features covered in S31: about 45% → about 85% (an estimate, not counted again since). The rest are operator-only by design.
@@ -45,8 +48,8 @@ Coverage, before and after S31:
 
 | Area | Feature | Tool(s) | Permission key | Status |
 |---|---|---|---|---|
-| App | What the user is looking at (page, selected note/report, live target) | `app_context`, resource `loya://app/context` | `app_read` | new |
-| App | Global search | `app_search` | `app_read` | new |
+| App | What the user is looking at (page, selected note/report, open project, profile in the editor, active terminal tab with its bound project, live target) | `app_context`, resource `loya://app/context` | `app_read` | new |
+| App | Global search over ten kinds (notes, commands, profiles, records, projects, reports, findings, chains, tools, Loot names), each kind only when its read permission is Allow | `app_search` | `app_read` | new |
 | App | Dashboard numbers | `dashboard_stats` | `app_read` | new |
 | App | Dashboard layout, theme, window, onboarding | - | - | operator only (UI preferences) |
 | Notes | List / read / create / append / replace / delete | `notes_list`, `notes_get`, `notes_create`, `notes_append`, `notes_update`, `notes_delete` | `notes_read/add/edit/delete` | yes |
@@ -83,11 +86,12 @@ Coverage, before and after S31:
 | Profiles | Field catalog (the section list with field counts, the fields of one section on request, known ports with section=ports), read a profile (fields, records and ports paged, provenance on request, secret direct values masked), run candidates with refs | `profile_catalog`, `profile_get`, `profile_run_candidates` | `targets_read` | new (3.0.0) |
 | Profiles | Create a profile, add values, add or update records, add or update ports (each returned as port, protocol and id), pin a default, ingest a validated batch (source ai, import log) | `profile_create`, `profile_values_add`, `profile_record_upsert`, `profile_ports_set`, `profile_set_default`, `profile_ingest` | `targets_add`, `targets_edit` | new (3.0.0) |
 | Profiles | Remove values, records and ports | `profile_values_remove`, `profile_record_remove`, `profile_ports_remove` | `targets_delete` (Deny) | new (3.0.0) |
+| Profiles | Import log: what one import added and still holds, and undo it (the approval lists what will be removed, secret values masked) | `profile_import_detail`, `profile_import_undo` | `targets_read`, `targets_edit` | new (3.0.0) |
 | Profiles | Export and import of profile files, the profile form, Restore targets from before 3.0.0 | - | - | operator only (they write and read files, PIN gate) |
 | Parameters | List / add / rename / remove (rows carry builtin_id, value_type, multi and hidden; built-in elements can be renamed but not removed) | `parameter_*` | `parameter_*` | yes |
 | Parameters | Element settings: read, change (multi, mode, separator, choices, feeds, value type, hidden, port statuses), reset (choices of secret elements masked) | `element_config_get`, `element_config_set`, `element_config_reset` | `parameter_read`, `parameter_edit` | new (3.0.0) |
 | Parameters | Elements by meaning: `parameter_list` adds a `meaning` to each element, `parameter_match` maps planned names (IP, Ports, wordlist) onto existing elements such as `{RHOST}`, and the note and command write tools return `elements` (used, new, hard-coded values to replace) | `parameter_list`, `parameter_match`, `notes_create`, `notes_update`, `notes_append`, `commands_create`, `commands_update` | `parameter_read` | new (the element rule text lives in `Cores/Services/ai_element_rules.py`) |
-| Reports | List / get / create / update / delete | `reports_*` | `reports_*` | yes |
+| Reports | List / get / create / update / delete (`reports_create` takes `project_id`, `target_ids` and `fill_from`) | `reports_*` | `reports_*` | yes |
 | Reports | Sections add / update | `report_section_add`, `report_section_update` | `reports_add/edit` | yes |
 | Reports | Findings add / update / delete / list | `findings_*` | `reports_*` | yes |
 | Reports | Finding from CVE | `findings_add_from_cve` | `reports_add` | new |
@@ -105,8 +109,10 @@ Coverage, before and after S31:
 | Archive | Archive, unarchive and list archived notes, commands, reports, targets (optionally with their tied notes and reports) and chains; lists skip archived items unless `include_archived` | `notes_archive`, `notes_unarchive`, `notes_archived_list`, `commands_archive`, `commands_unarchive`, `commands_archived_list`, `reports_archive`, `reports_unarchive`, `reports_archived_list`, `targets_archive`, `targets_unarchive`, `targets_archived_list`, `chains_archive`, `chains_unarchive`, `chains_archived_list` | `notes_edit/read`, `commands_edit/read`, `reports_edit/read`, `targets_edit/read`, `chain_diagrams_edit`, `chains_read` | new (S50) |
 | Archive | Archive page bulk delete, profile archive, suggestion settings | - | - | operator only (bulk or destructive) |
 | Evidence | List / get (redacted) | `evidence_list`, `evidence_get` | `reports_read` | yes |
-| Evidence | Add text / image | `report_evidence_add_text`, `report_evidence_add_image` | `reports_add` | new |
+| Evidence | Add text / image (with `project_id`) | `report_evidence_add_text`, `report_evidence_add_image` | `reports_add` | new |
 | Evidence | Recordings, delete | - | - | operator only |
+| Evidence | Hash check, findings of an evidence item, link and unlink a finding, new finding from evidence, the default report | - | - | operator only (evidence bridge `verify`, `findings`, `link_finding`, `unlink_finding`, `new_finding`, `default_report`) |
+| Reports | Start a retest of a report (`reports.start_retest`) | - | - | operator only |
 | CVE | Lookup | `cve_lookup` | `cve_read` | yes (CVE team) |
 | CVE | Search the local index, news feed / watchlist | `cve_search`, `cve_feed` | `cve_read` | new |
 | CVE | API key, index update, mark read | - | - | operator only (settings / network) |
@@ -306,12 +312,14 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `profile_catalog` | `targets_read` | Targets > Read | Allow |  |
 | `profile_get` | `targets_read` | Targets > Read | Allow |  |
 | `profile_run_candidates` | `targets_read` | Targets > Read | Allow |  |
+| `profile_import_detail` | `targets_read` | Targets > Read | Allow |  |
 | `profile_create` | `targets_add` | Targets > Add | Allow |  |
 | `profile_values_add` | `targets_edit` | Targets > Edit | Allow |  |
 | `profile_record_upsert` | `targets_edit` | Targets > Edit | Allow |  |
 | `profile_ports_set` | `targets_edit` | Targets > Edit | Allow |  |
 | `profile_set_default` | `targets_edit` | Targets > Edit | Allow |  |
 | `profile_ingest` | `targets_edit` | Targets > Edit | Allow |  |
+| `profile_import_undo` | `targets_edit` | Targets > Edit | Allow |  |
 | `profile_values_remove` | `targets_delete` | Targets > Delete | Deny |  |
 | `profile_record_remove` | `targets_delete` | Targets > Delete | Deny |  |
 | `profile_ports_remove` | `targets_delete` | Targets > Delete | Deny |  |

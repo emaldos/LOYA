@@ -5,6 +5,7 @@ from Cores.Bridge import mcp_approval as _approval
 from Cores.Services import ai_service as _ai
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import element_config as _element_config
+from Cores.Services.profiles import import_log as _import_log
 from Cores.Services.profiles import ingest as _ingest
 from Cores.Services.profiles import model as _model
 from Cores.Services.profiles import resolve as _resolve
@@ -23,9 +24,9 @@ EACH_MESSAGE="Run once per value is not available over MCP: call the tool once p
 NOT_FOUND="That profile is not in the active workspace."
 FIELD_HELP="field is section.field (network.ipv4_addresses), a record field with record_id (hosts.ipv4_addresses) or element:<Name> for a value typed straight onto an element."
 _EXTRA_TOOLS={
-    "targets_read":["profile_catalog","profile_get","profile_run_candidates"],
+    "targets_read":["profile_catalog","profile_get","profile_run_candidates","profile_import_detail"],
     "targets_add":["profile_create"],
-    "targets_edit":["profile_values_add","profile_record_upsert","profile_ports_set","profile_set_default","profile_ingest"],
+    "targets_edit":["profile_values_add","profile_record_upsert","profile_ports_set","profile_set_default","profile_ingest","profile_import_undo"],
     "targets_delete":["profile_values_remove","profile_record_remove","profile_ports_remove"],
     "parameter_read":["element_config_get"],
     "parameter_edit":["element_config_set","element_config_reset"],
@@ -302,6 +303,22 @@ def ingest_rows(result,before,after):
         if row.get("action")=="add" and waiting.get(row.get("path")):rows+=waiting[row.get("path")].pop(0)
     return rows,extra
 def _shown_values(values,hidden):return [_app_tools.MASK if hidden else _norm(item.get("value") if isinstance(item,dict) else item)[:200] for item in _items(values)[:SHOWN_IN_APPROVAL]]
+IMPORT_KIND_LABELS={"value":"Value","record":"Record","port":"Port","stale":"Stale mark"}
+def import_detail_view(row,import_id,config=None,target_id=""):
+    config=config if config is not None else _element_config.load()
+    result=_import_log.detail(row,_norm(import_id),config)
+    hide=secret_hider(target_id)
+    rows=[]
+    for item in result["rows"][:_app_tools.MAX_PAGE]:
+        secret=item["kind"]=="value" and _path_secret(item["path"],config)
+        rows.append(dict(item,label=hide(item["label"]),value=_app_tools.MASK if secret else hide(item["value"])))
+    meta=dict(result["import"],label=hide(result["import"]["label"]),source=hide(result["import"]["source"]))
+    return _app_tools._cap(dict(result,rows=rows,rows_shown=len(rows),**{"import":meta}))
+def import_undo_text(view):
+    lines=[f"{IMPORT_KIND_LABELS.get(item['kind'],item['kind'])} {item['label']}: {_approval_value(item['value'])}" for item in view["rows"][:SHOWN_IN_APPROVAL]]
+    total=int(view.get("rows_total") or len(view["rows"]))
+    if total>len(lines):lines.append(f"... and {total-len(lines)} more not shown")
+    return "\n".join(lines) or "(nothing)"
 def register(server,check):
     from Cores.Bridge.profiles_api import ProfilesAPI,element_view,set_element_config
     profiles=ProfilesAPI()
@@ -445,6 +462,23 @@ def register(server,check):
         summary=_ingest.apply_batch(_norm(target_id),clean,"ai",store())
         _app_tools.notify_ui("targets")
         return summary
+    @server.tool(description="What one import (by import_id from profile_get with include_provenance=true, under imports) added to a profile and still holds: the import (source, format, label, date, who, counts), remaining counts, and its rows (kind value, record, port or stale, a label, the value, the path and record_id). can_undo says whether profile_import_undo can take it out, undo_note says why not. Secret values are hidden.")
+    def profile_import_detail(target_id: str,import_id: str) -> dict:
+        row=read_row("profile_import_detail",{"target_id":target_id,"import_id":import_id},target_id)
+        return import_detail_view(row,import_id,_element_config.load(),target_id)
+    @server.tool(description="Undo one import (by import_id) on a profile: removes the values, records and ports it added that are still there and clears the stale marks it set. Values the operator or another import also holds stay. The approval lists what will be removed. profile_import_detail shows it first. Needs Targets > Edit.")
+    def profile_import_undo(target_id: str,import_id: str) -> dict:
+        precheck("profile_import_undo",{"target_id":target_id,"import_id":import_id})
+        row=store().get_target(_norm(target_id))
+        if row is None:
+            check("profile_import_undo",{"target":_norm(target_id),"import_id":import_id})
+            raise ValueError(NOT_FOUND)
+        config=_element_config.load()
+        view=import_detail_view(row,import_id,config,target_id)
+        if not view["can_undo"]:raise ValueError(view["undo_note"])
+        check("profile_import_undo",{"target":row.get("name",""),"import_id":_norm(import_id),"label":view["import"]["label"],"remaining":view["remaining"]},shown=[("Removes",import_undo_text(view))])
+        undone=mutate(target_id,lambda work:_import_log.undo(work,_norm(import_id)))
+        return {"undone":undone,"import_id":_norm(import_id),"target_id":_norm(target_id)}
     @server.tool(description="Remove values from one field of a profile. "+FIELD_HELP+" values lists the values to remove, as text or as their value ids from profile_get. Returns removed and not_found. Needs Targets > Delete.")
     def profile_values_remove(target_id: str,field: str,values: list,record_id: str="") -> dict:
         precheck("profile_values_remove",{"target_id":target_id,"field":field})

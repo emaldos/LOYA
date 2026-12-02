@@ -1249,6 +1249,8 @@ class SecurityAPI:
         return _security_svc.list_audit_events(limit)
     def set_audit_expiry(self,enabled,amount=None,unit=None):
         return _security_svc.set_audit_expiry(enabled,amount,unit)
+    def verify_audit_chain(self):
+        return _security_svc.verify_audit_chain()
 class BackupAPI(BridgeModule):
     def __init__(self):
         super().__init__()
@@ -1327,6 +1329,9 @@ class BackupAPI(BridgeModule):
         ok,msg=self._get().restore(path,mode,pin=pin,current_pin=current_pin,password=str(password or "") or None)
         if not ok:raise ValueError(msg)
         return msg
+    def verify(self,path,pin=None,password=None):
+        real=_require_picked(path,[p for p,_mt,_sz in self._get().list()])
+        return _update_backup.verify_data_backup(real,pin=str(pin or "") or None,password=str(password or "") or None)
     def delete(self,paths):
         ok,bad=self._get().delete(paths or [])
         return {"ok":ok,"bad":bad}
