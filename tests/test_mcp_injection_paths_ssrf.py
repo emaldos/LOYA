@@ -98,7 +98,7 @@ class ProgramArgumentTest(IsolatedCase):
                 with self.assertRaises(ext_agents_service.ExtAgentError):ext_agents_service.set_config("codex",{"model":hostile})
     def test_cli_launch_lines_keep_the_cli_path_as_one_word(self):
         from Cores.Services import ext_cli_launch
-        self.assertEqual({"claude_code":[],"codex_cli":[]},ext_cli_launch.LAUNCH_ARGS)
+        self.assertEqual({"claude_code":[],"codex_cli":[],"hermes_agent":[]},ext_cli_launch.LAUNCH_ARGS)
         cli=os.path.join(self.outside,"tools & more; x","claude")
         self.assertEqual([cli],shlex.split(ext_cli_launch.launch_line(cli,"bash")))
         self.assertEqual("\""+cli+"\"",ext_cli_launch.launch_line(cli,"cmd"))

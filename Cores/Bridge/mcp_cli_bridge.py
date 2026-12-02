@@ -1,6 +1,6 @@
 """stdio <-> LOYA MCP bridge for the operator's OWN Claude Code / Codex CLI (Settings > AI > Agents > Connections).
 
-The CLI starts this script as a stdio MCP server (registered with `claude mcp add` / `codex mcp add`). It forwards every
+The CLI starts this script as a stdio MCP server (registered with `claude mcp add` / `codex mcp add` / `hermes mcp add`). It forwards every
 JSON-RPC message, unchanged, to LOYA's in-app MCP server (streamable HTTP on 127.0.0.1) with the connection's bearer
 token, and writes the replies back to stdout. So the CLI talks to the same server, with the same AI Roles checks,
 approval prompts, lock and secret redaction as every other LOYA client; LOYA tells which CLI made a call from the token.
