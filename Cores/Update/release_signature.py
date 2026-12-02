@@ -2,7 +2,7 @@ import base64,os
 SIGNATURE_SUFFIX=".sig"
 SIGNATURE_MAX_BYTES=4096
 SIGNATURE_DOMAIN="LOYA-NG release signature v1"
-RELEASE_PUBLIC_KEYS=()
+RELEASE_PUBLIC_KEYS=("xGCBxRMvVOct12EdBVe+paGez/WjtVqgK/v5eq0fu6s=",)
 class SignatureError(ValueError):pass
 class CryptoUnavailable(SignatureError):pass
 def signed_message(asset_name,sha256):
