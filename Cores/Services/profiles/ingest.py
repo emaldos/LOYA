@@ -2,6 +2,7 @@ import bisect,copy,threading,time,uuid
 from datetime import datetime,timezone
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import element_config as _element_config
+from Cores.Services.profiles import import_log as _import_log
 from Cores.Services.profiles import model as _model
 from Cores.Services.profiles import values as _values
 PLAN_TTL_SECONDS=1800
@@ -77,6 +78,7 @@ class _Report:
         self.rows=[]
         self.invalid=[]
         self.warnings=[]
+        self.stale_ids=[]
     def row(self,action,label,value,path=""):
         if len(self.rows)<ROWS_MAX:self.rows.append({"action":action,"label":label,"path":path,"value":_norm(value)[:500]})
     def bad(self,where,value,reason):
@@ -85,7 +87,7 @@ class _Report:
     def warn(self,where,value,reason):
         self.counts["warnings"]+=1
         if len(self.warnings)<WARNINGS_MAX:self.warnings.append({"path":_norm(where),"value":_norm(value)[:300],"reason":_norm(reason)})
-    def result(self):return {"counts":dict(self.counts),"rows":list(self.rows),"invalid":list(self.invalid),"warnings":list(self.warnings)}
+    def result(self):return {"counts":dict(self.counts),"rows":list(self.rows),"invalid":list(self.invalid),"warnings":list(self.warnings),"stale_ids":list(self.stale_ids)}
 class _RecordIndex:
     def __init__(self,profile):
         self.profile=profile
@@ -290,7 +292,9 @@ def _mark_stale(row,rescan,prepared,seen,context,report):
         if scanned:
             if protocol not in scanned or not _in_ranges(entry.get("port",-1),scanned[protocol],lows[protocol]):continue
         elif protocol not in protocols[entry["host_id"]]:continue
-        if not entry.get("stale"):entry["stale"]=True;entry["stale_since"]=now
+        if not entry.get("stale"):
+            entry["stale"]=True;entry["stale_since"]=now
+            if len(report.stale_ids)<_import_log.STALE_IDS_MAX:report.stale_ids.append(entry.get("id"))
         report.counts["ports_stale"]+=1
         report.row("stale","Ports",_port_text(entry,_norm(entry.get("host_address"))),"ports")
 def _apply_ports(row,batch,source,import_id,report,index):
@@ -372,6 +376,7 @@ def commit(store,target_id,batch,by="operator"):
         import_id=_model.add_import(work,clean["source"],clean["format"],clean["label"],by)
         result=run(work,clean,import_id,config)
         _model.set_import_counts(work,import_id,_import_counts(result["counts"]))
+        _import_log.remember_stale(work,import_id,result["stale_ids"])
         result["import_id"]=import_id
         return result
     ok,message,result=store.mutate(target_id,change,clean["source"])

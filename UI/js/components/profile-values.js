@@ -543,7 +543,7 @@ if(state.valid.length)notify(plural(state.valid.length,"value")+" added")
 }
 function openBulk(options){
 if(typeof profilesBulkOpen!=="function"){notify("Bulk add is not available here","error");return}
-profilesBulkOpen(Object.assign({},settings,{type}),list,Object.assign({},options||{},{onAdd:(values,source)=>{const added=values.map((value)=>newEntry(value,source||settings.source));commit(list.concat(added),{added});input.value="";setMessage("")}}))
+profilesBulkOpen(Object.assign({},settings,{type}),list,Object.assign({},options||{},{onAdd:(values,source)=>{const from=source||settings.source||"manual",importId=newId("i"),added=values.map((value)=>newEntry(value,from,{import_id:importId}));commit(list.concat(added),{added,bulk:{id:importId,source:from,count:added.length,label:"Bulk add to "+(settings.label||"list")}});input.value="";setMessage("")}}))
 }
 function openList(){
 if(typeof profilesListCardOpen!=="function")return

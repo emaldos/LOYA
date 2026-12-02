@@ -172,3 +172,13 @@
 .tgt-target-text .arch-chip{margin-left:6px}
 .tgt-arch-slot{display:flex;align-items:center}
 .tgt-profile-archived .tgt-profile-apply{opacity:0.65}
+.tgt-upgrade{flex:0 0 auto;display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid var(--accent-a);border-radius:12px}
+.tgt-upgrade-icon{flex:0 0 auto;width:16px;height:16px;margin-top:2px;color:var(--accent-a)}
+.tgt-upgrade-text{flex:1 1 auto;min-width:0}
+.tgt-upgrade-title{margin-bottom:4px;font-size:13px;font-weight:700}
+.tgt-upgrade-list{margin:0;padding-left:18px;color:var(--text-dim);font-size:12px;line-height:1.5}
+.tgt-upgrade-actions{flex:0 0 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+@media (max-width:760px){
+.tgt-upgrade{flex-wrap:wrap}
+.tgt-upgrade-actions{width:100%}
+}

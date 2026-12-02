@@ -85,8 +85,8 @@ pfEd.loading=true
 return pfFormShowPage().then(()=>{
 pfFormMount()
 pfShellRenderLoading()
-return Promise.all([pfFormCatalog(),id?pfFormCall("profiles.get",[id]):Promise.resolve(null)])
-}).then(([catalog,view])=>{
+return Promise.all([pfFormCatalog(),id?pfFormCall("profiles.get",[id]):Promise.resolve(null),pfDraftLoad(id||"new")])
+}).then(([catalog,view,draft])=>{
 pfEd.index=pfIndexCatalog(catalog)
 pfEd.showAll=false
 pfEd.extraSections=new Set()
@@ -105,8 +105,8 @@ if(settings.document)pfEd.current.document=pfNormalizeDocument(settings.document
 pfEd.saved=pfClone(pfEd.current)
 pfEd.signature=pfSignature(pfEd.saved)
 }
-const draft=pfDraftGet(pfFormKey())
-if(draft&&draft.state&&pfSignature(draft.state)!==pfEd.signature){pfEd.current=pfClone(draft.state);pfEd.draftNotice={at:draft.at,stale:!pfEd.isNew&&draft.revision!==pfEd.revision}}
+if(draft&&draft.state&&pfSignature(draft.state)!==pfEd.signature){pfEd.current=pfNormalizeDraft(draft.state);pfEd.draftNotice={at:draft.at,stale:!pfEd.isNew&&draft.revision!==pfEd.revision}}
+else if(draft)pfDraftDrop(pfFormKey())
 const sections=pfFormSectionList()
 const focus=pfFormFocusSection(settings.focusElements)
 const wanted=settings.section||focus||"overview"
@@ -172,6 +172,8 @@ pfShellRenderRail()
 pfShellRenderCoverage()
 }
 function pfFormFlushDraft(){if(pfEd.open&&pfEd.current&&pfFormDirty())pfDraftSave(pfFormKey(),{state:pfEd.current,revision:pfEd.revision,targetId:pfEd.targetId})}
+function pfNormalizeDraft(state){const copy=pfClone(state);copy.name=pfText(copy.name);copy.kind=copy.kind||PF_DEFAULT_KIND;copy.engagement=copy.engagement||"not_started";copy.document=pfNormalizeDocument(copy.document);return copy}
+function pfFormLogBulk(bulk){if(!bulk||!bulk.id||!pfEd.current)return;const doc=pfFormDoc();if((doc.imports||[]).some((item)=>item&&item.id===bulk.id))return;doc.imports=(doc.imports||[]).concat([pfBulkImportEntry(bulk)])}
 function pfFormRecomputeErrorSections(){
 pfEd.errorSections=new Set()
 pfEd.errors.forEach((message,key)=>{const path=key.indexOf("|")>=0?key.slice(key.indexOf("|")+1):key;const section=pfErrorSection({path});if(section)pfEd.errorSections.add(section)})

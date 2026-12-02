@@ -213,12 +213,12 @@ textArea.addEventListener("input",()=>{tgtImpState.text=textArea.value;if(tgtImp
 const drop=body.querySelector("#tgtImpDrop"),input=body.querySelector("#tgtImpFile")
 drop.addEventListener("click",()=>{input.value="";input.click()})
 drop.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();input.value="";input.click()}})
-input.addEventListener("change",()=>{if(input.files&&input.files[0])tgtImpPreviewFile(pop,input.files[0])})
+input.addEventListener("change",()=>{if(input.files&&input.files[0])tgtImpPickFile(pop,input.files[0])})
 let depth=0
 drop.addEventListener("dragenter",(e)=>{e.preventDefault();depth++;drop.classList.add("drag-over")})
 drop.addEventListener("dragover",(e)=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect="copy"})
 drop.addEventListener("dragleave",()=>{depth=Math.max(0,depth-1);if(!depth)drop.classList.remove("drag-over")})
-drop.addEventListener("drop",(e)=>{e.preventDefault();depth=0;drop.classList.remove("drag-over");loyaDroppedFiles(e).then((files)=>{if(files[0])tgtImpPreviewFile(pop,files[0])}).catch((err)=>tgtImpError(pop,tgtErr(err,"Could not read the scan file.")))})
+drop.addEventListener("drop",(e)=>{e.preventDefault();depth=0;drop.classList.remove("drag-over");loyaDroppedFiles(e).then((files)=>{if(files[0])tgtImpPickFile(pop,files[0])}).catch((err)=>tgtImpError(pop,tgtErr(err,"Could not read the scan file.")))})
 }
 function tgtImpFormat(pop){const el=pop.querySelector("#tgtImpFormat");return el?el.value:"auto"}
 function tgtImpSyncFormat(pop){
@@ -246,9 +246,32 @@ tgtImpError(pop,"Choose the profile the scan goes into.")
 return false
 }
 function tgtImpChosenFileText(file){return file&&file.name?"Chosen file: "+file.name:""}
+function tgtImpSourceChoice(hasFile,hasText){return hasFile&&hasText?"ask":hasFile?"file":hasText?"text":"none"}
+function tgtImpPastedText(pop){return (pop.querySelector("#tgtImpText")||{}).value||""}
+function tgtImpAskSource(file,text){
+if(typeof appConfirm!=="function")return Promise.resolve("file")
+const lines=String(text||"").split(/\r\n|\r|\n/).filter((line)=>line.trim()).length
+return appConfirm("Use the file or the pasted text?",{okLabel:"Use the file",extraLabel:"Use the pasted text",cancelLabel:"Cancel",bodyHtml:'<p class="tgt-imp-ask">You chose '+tgtImpEsc(file&&file.name?file.name:"a file")+' and pasted '+lines+' line'+(lines===1?"":"s")+' of output. Only one of them is read.</p>'}).then((answer)=>answer===true?"file":answer==="extra"?"text":"")
+}
+function tgtImpUseText(pop){tgtImpState.file=null;const chosen=pop.querySelector("#tgtImpFileName");if(chosen)chosen.textContent=""}
+function tgtImpUseFile(pop){tgtImpState.text="";const area=pop.querySelector("#tgtImpText");if(area)area.value=""}
+function tgtImpPickFile(pop,file){
+const text=tgtImpPastedText(pop)
+if(tgtImpSourceChoice(true,!!text.trim())!=="ask"){tgtImpPreviewFile(pop,file);return Promise.resolve("file")}
+return tgtImpAskSource(file,text).then((pick)=>{
+if(pick==="file"){tgtImpUseFile(pop);tgtImpPreviewFile(pop,file)}
+else if(pick==="text"){tgtImpUseText(pop);tgtImpPreviewText(pop,text)}
+return pick
+})
+}
 function tgtImpPreviewFromInput(pop){
-if(tgtImpState.file){tgtImpPreviewFile(pop,tgtImpState.file);return}
-const text=(pop.querySelector("#tgtImpText")||{}).value||""
+const text=tgtImpPastedText(pop)
+const choice=tgtImpSourceChoice(!!tgtImpState.file,!!text.trim())
+if(choice==="ask")return tgtImpPickFile(pop,tgtImpState.file)
+if(choice==="file"){tgtImpPreviewFile(pop,tgtImpState.file);return}
+tgtImpPreviewText(pop,text)
+}
+function tgtImpPreviewText(pop,text){
 if(!tgtImpDestinationReady(pop))return
 if(!text.trim()){tgtImpError(pop,"Paste scan output or choose a file first.");return}
 if(text.length>TGT_IMP_TEXT_MAX){tgtImpError(pop,"The scan output is larger than 8 MB.");return}
@@ -552,4 +575,4 @@ tgtImpRouteFile(files[0])
 }).catch((err)=>showToast(tgtErr(err,"Could not read the dropped file."),"error"))
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpChosenFileText,tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_PROFILE_ONLY}
+if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpSourceChoice,tgtImpChosenFileText,tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_PROFILE_ONLY}

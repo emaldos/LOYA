@@ -35,7 +35,7 @@ const after=(next)=>{pfSetValue(pfFormDoc(),ctx.sectionId,field.id,next,recordId
 let wrap
 if(LoyaProfileValues.isListType(field.type)){
 const host=document.createElement("div")
-const api=LoyaProfileValues.mountBulkField(host,{label:field.label,type:field.type,path,field,elements:field.elements,disabled:readOnly,placeholder:field.placeholder||"",title:pfFormTargetName()},Array.isArray(value)?value:[],(next)=>after(next))
+const api=LoyaProfileValues.mountBulkField(host,{label:field.label,type:field.type,path,field,elements:field.elements,disabled:readOnly,placeholder:field.placeholder||"",title:pfFormTargetName()},Array.isArray(value)?value:[],(next,meta)=>{if(meta&&meta.bulk)pfFormLogBulk(meta.bulk);after(next)})
 wrap=api.element
 wrap.dataset.record=recordId
 const problem=pfFieldMessage(path,recordId)

@@ -160,7 +160,7 @@ else if(change.recordId!==undefined&&change.key.indexOf(":")>0){const sectionId=
 else{if(source.fields[change.key]===undefined)delete doc.fields[change.key];else doc.fields[change.key]=pfClone(source.fields[change.key])}
 }
 function pfSectionStats(document,index,sectionId){
-if(sectionId==="ports"){const total=(document.ports||[]).length;return {count:total,filled:total,started:total>0,imported:(document.ports||[]).some((port)=>port.source&&port.source!=="manual")}}
+if(sectionId==="ports"){const ports=document.ports||[],current=pfFreshPorts(ports).length;return {count:current,filled:current,started:ports.length>0,stale:ports.length-current,imported:ports.some((port)=>port.source&&port.source!=="manual")}}
 if(sectionId===PF_EXTRA_SECTION){const total=(document.extra||[]).length;return {count:total,filled:total,started:total>0,imported:false}}
 if(sectionId===PF_ELEMENTS_SECTION){const total=Object.keys(document.element_values||{}).length+Object.keys(document.defaults||{}).length;return {count:total,filled:total,started:total>0,imported:false}}
 const section=index.sections.get(sectionId)
@@ -175,10 +175,11 @@ const ids=(sectionIds||index.order).filter((id)=>id!==PF_ELEMENTS_SECTION)
 const started=ids.filter((id)=>pfSectionStats(document,index,id).started).length
 return {started,total:ids.length,text:started+" of "+ids.length+" sections started"}
 }
+function pfFreshPorts(ports){return (ports||[]).filter((port)=>port&&!port.stale)}
 function pfCounts(document){
 const records=document.records||{},ports=document.ports||[]
 const listCount=(path)=>pfEntryValues((document.fields||{})[path]).length
-return {hosts:(records.hosts||[]).length,ports:ports.length,ports_open:ports.filter((port)=>port.status==="open").length,domains:(records.domains||[]).length+listCount("online.domains"),employees:(records.employees||[]).length,applications:(records.applications||[]).length,findings:(records.findings||[]).length,addresses:listCount("network.ipv4_addresses")+listCount("network.ipv6_addresses")}
+return {hosts:(records.hosts||[]).length,ports:pfFreshPorts(ports).length,ports_open:pfFreshPorts(ports).filter((port)=>port.status==="open").length,domains:(records.domains||[]).length+listCount("online.domains"),employees:(records.employees||[]).length,applications:(records.applications||[]).length,findings:(records.findings||[]).length,addresses:listCount("network.ipv4_addresses")+listCount("network.ipv6_addresses")}
 }
 function pfErrorMessage(error){if(error&&typeof error==="object"&&error.message)return String(error.message);return pfText(error)}
 function pfIsConflict(error){return /(^|\W)conflict:/i.test(pfErrorMessage(error))}
@@ -204,9 +205,37 @@ if(hit.group){state.showEmpty=!state.showEmpty;return state}
 if(hit.head)state.open=state.open===hit.head?"":hit.head
 return state
 }
-function pfDraftSave(key,data){pfDrafts.set(pfText(key)||"new",Object.assign({at:Date.now()},pfClone(data)))}
-function pfDraftGet(key){return pfDrafts.get(pfText(key)||"new")||null}
-function pfDraftDrop(key){pfDrafts.delete(pfText(key)||"new")}
+function pfDraftKey(key){return pfText(key)||"new"}
+function pfDraftCall(path,args){if(typeof bridgeCall!=="function")return Promise.resolve(null);try{return Promise.resolve(bridgeCall(path,args)).catch(()=>null)}catch(_){return Promise.resolve(null)}}
+function pfDraftSave(key,data){const entry=Object.assign({at:Date.now()},pfClone(data));pfDrafts.set(pfDraftKey(key),entry);return pfDraftCall("profiles.draft_save",[pfDraftKey(key),entry,Number(entry.revision)||0])}
+function pfDraftGet(key){return pfDrafts.get(pfDraftKey(key))||null}
+function pfDraftLoad(key){const found=pfDraftGet(key);if(found)return Promise.resolve(found);return pfDraftCall("profiles.draft_get",[pfDraftKey(key)]).then((stored)=>{const data=stored&&stored.data;if(!data||!data.state||typeof data.state!=="object")return null;pfDrafts.set(pfDraftKey(key),data);return data})}
+function pfDraftDrop(key){pfDrafts.delete(pfDraftKey(key));return pfDraftCall("profiles.draft_drop",[pfDraftKey(key)])}
+function pfImportItems(document,importId){
+const out=[],wanted=pfText(importId)
+if(!wanted||!document)return out
+const entries=(stored)=>Array.isArray(stored)?stored:stored&&typeof stored==="object"?[stored]:[]
+Object.keys(document.fields||{}).forEach((path)=>entries(document.fields[path]).forEach((entry)=>{if(entry&&entry.import_id===wanted)out.push({kind:"value",path,recordId:"",value:entry.masked?"Hidden value":pfText(entry.value)})}))
+Object.keys(document.records||{}).forEach((sectionId)=>((document.records||{})[sectionId]||[]).forEach((record)=>{if(!record)return;if(record.import_id===wanted){out.push({kind:"record",path:sectionId,recordId:record.id,value:record.id});return}Object.keys(record.fields||{}).forEach((fieldId)=>entries(record.fields[fieldId]).forEach((entry)=>{if(entry&&entry.import_id===wanted)out.push({kind:"value",path:sectionId+"."+fieldId,recordId:record.id,value:pfText(entry.value)})}))}))
+Object.keys(document.element_values||{}).forEach((name)=>entries(document.element_values[name]).forEach((entry)=>{if(entry&&entry.import_id===wanted)out.push({kind:"value",path:"element:"+name,recordId:"",value:entry.masked||entry.secret?"Hidden value":pfText(entry.value)})}))
+;(document.ports||[]).forEach((port)=>{if(port&&port.import_id===wanted)out.push({kind:"port",path:"ports",recordId:"",value:port.port+"/"+(port.protocol||"tcp")})})
+return out
+}
+function pfImportCounts(items){const counts={values:0,records:0,ports:0,stale:0};(items||[]).forEach((item)=>{counts[item.kind==="record"?"records":item.kind==="port"?"ports":item.kind==="stale"?"stale":"values"]++});return counts}
+function pfUndoImportLocal(document,index,importId){
+const wanted=pfText(importId),removed={values:0,records:0,ports:0,stale:0}
+if(!wanted||!document)return removed
+const strip=(container,key)=>{const stored=container[key];if(Array.isArray(stored)){const kept=stored.filter((entry)=>!(entry&&entry.import_id===wanted));removed.values+=stored.length-kept.length;if(kept.length)container[key]=kept;else delete container[key]}else if(stored&&typeof stored==="object"&&stored.import_id===wanted){delete container[key];removed.values++}}
+Object.keys(document.fields||{}).forEach((path)=>strip(document.fields,path))
+Object.keys(document.element_values||{}).forEach((name)=>strip(document.element_values,name))
+Object.keys(document.records||{}).forEach((sectionId)=>{const gone=((document.records||{})[sectionId]||[]).filter((record)=>record&&record.import_id===wanted).map((record)=>record.id);((document.records||{})[sectionId]||[]).forEach((record)=>{if(record&&record.import_id!==wanted&&record.fields)Object.keys(record.fields).forEach((fieldId)=>strip(record.fields,fieldId))});gone.forEach((recordId)=>{if(pfRemoveRecord(document,index,sectionId,recordId))removed.records++})})
+const before=(document.ports||[]).length
+document.ports=(document.ports||[]).filter((port)=>!(port&&port.import_id===wanted))
+removed.ports=before-document.ports.length
+document.imports=(document.imports||[]).filter((item)=>!(item&&item.id===wanted))
+return removed
+}
+function pfBulkImportEntry(bulk){const count=Number(bulk&&bulk.count)||0;return {id:pfText(bulk&&bulk.id),source:pfText(bulk&&bulk.source)||"manual",format:"bulk",label:pfText(bulk&&bulk.label).slice(0,200)||"Bulk add",imported_at:LoyaProfileValues.nowIso(),by:"operator",counts:{values:count,records:0,ports:0,skipped:0}}}
 function pfFinderEntries(document,index,sectionIds){
 const out=[]
 const add=(entry)=>{entry.haystack=(entry.label+" "+entry.sectionLabel+" "+(entry.aliases||"")+" "+entry.values.join(" ")).toLowerCase();entry.snippet=entry.values.length?pfSummaryText(entry.values.map(pfText),3):"empty";out.push(entry)}
@@ -252,4 +281,4 @@ function pfTextareaRows(value){const lines=pfText(value).split("\n").length+Math
 function pfIsExpiryField(field){return /expir|valid_until|retention_date|end_date/.test(pfText(field&&field.id))}
 function pfIsPast(dateText){const today=new Date().toISOString().slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(pfText(dateText))&&pfText(dateText)<today}
 function pfPayload(state){return {name:pfText(state.name).trim(),kind:state.kind||PF_DEFAULT_KIND,engagement_status:state.engagement||"not_started",document:pfClone(state.document)}}
-if(typeof module!=="undefined"&&module.exports)module.exports={pfElementOwnValues,pfElementHasValues,pfElementGroups,pfElementClick,pfIndexCatalog,pfResolveOptions,pfKindSections,pfKindLabel,pfEmptyDocument,pfNormalizeDocument,pfIsFilled,pfFindRecord,pfGetValue,pfSetValue,pfScalarEntry,pfEntryValues,pfRecordTitle,pfDisplayValue,pfSummaryText,pfRecordSubtitles,pfNewRecord,pfRecordIsEmpty,pfDuplicateRecord,pfReferences,pfClearReferences,pfRemoveRecord,pfSignature,pfChanges,pfApplyChange,pfSectionStats,pfCoverage,pfCounts,pfErrorMessage,pfIsConflict,pfParseErrors,pfErrorKey,pfErrorMap,pfErrorSection,pfDraftSave,pfDraftGet,pfDraftDrop,pfFinderEntries,pfFinderSearch,pfSectionMatchCounts,pfSizeClasses,pfTextareaRows,pfIsExpiryField,pfIsPast,pfPayload,pfClone,PF_DEFAULT_KIND,PF_ELEMENTS_SECTION,PF_EXTRA_SECTION,PF_ENGAGEMENT}
+if(typeof module!=="undefined"&&module.exports)module.exports={pfElementOwnValues,pfElementHasValues,pfElementGroups,pfElementClick,pfIndexCatalog,pfResolveOptions,pfKindSections,pfKindLabel,pfEmptyDocument,pfNormalizeDocument,pfIsFilled,pfFindRecord,pfGetValue,pfSetValue,pfScalarEntry,pfEntryValues,pfRecordTitle,pfDisplayValue,pfSummaryText,pfRecordSubtitles,pfNewRecord,pfRecordIsEmpty,pfDuplicateRecord,pfReferences,pfClearReferences,pfRemoveRecord,pfSignature,pfChanges,pfApplyChange,pfSectionStats,pfCoverage,pfCounts,pfErrorMessage,pfIsConflict,pfParseErrors,pfErrorKey,pfErrorMap,pfErrorSection,pfDraftSave,pfDraftGet,pfDraftDrop,pfDraftLoad,pfFreshPorts,pfImportItems,pfImportCounts,pfUndoImportLocal,pfBulkImportEntry,pfFinderEntries,pfFinderSearch,pfSectionMatchCounts,pfSizeClasses,pfTextareaRows,pfIsExpiryField,pfIsPast,pfPayload,pfClone,PF_DEFAULT_KIND,PF_ELEMENTS_SECTION,PF_EXTRA_SECTION,PF_ENGAGEMENT}

@@ -194,16 +194,58 @@ status.textContent=elementsTabError(error,"Could not load the audit")
 status.classList.add("is-error")
 })
 }
+const ELEMENTS_TAB_RESTORE_WORD="RESTORE"
+const ELEMENTS_TAB_RESTORE_STATES={changed:"Changed since the upgrade",unchanged:"Same as after the upgrade",deleted:"Deleted since the upgrade"}
+function elementsTabRestoreCountText(counts){const values=Number(counts&&counts.values)||0,ports=Number(counts&&counts.ports)||0;return values+" value"+(values===1?"":"s")+", "+ports+" port"+(ports===1?"":"s")}
+function elementsTabRestoreNeedsWord(profiles,keys){return (profiles||[]).some((item)=>item.state==="changed"&&keys.indexOf(item.key)>=0)}
+function elementsTabRestoreRowHtml(item){
+const esc=LoyaElementsCore.escapeHtml
+const now=item.state==="deleted"?"Not in the workspace now":"Now: "+elementsTabRestoreCountText(item.now)+(item.current_name&&item.current_name!==item.name?", named "+item.current_name:"")
+return `<label class="pf-el-check pf-el-restore-row is-${esc(item.state)}"><input type="checkbox" value="${esc(item.key)}"><span class="pf-el-restore-main"><span class="pf-el-restore-name">${esc(item.name)}</span><span class="pf-el-restore-state">${esc(ELEMENTS_TAB_RESTORE_STATES[item.state]||item.state)}</span><span class="pf-el-restore-diff">Before 3.0.0: ${esc(elementsTabRestoreCountText(item.before))}. ${esc(now)}.</span></span></label>`
+}
+function elementsTabRestoreBodyHtml(preview,wordId){
+const esc=LoyaElementsCore.escapeHtml,counts=preview.counts||{},when=String(preview.created_at||"").slice(0,10)
+const fresh=(preview.new_since||[]).map((item)=>item.name).filter(Boolean)
+return `<p class="pf-el-note">${when?"Copy saved on "+esc(when)+". ":""}Pick the profiles to put back as they were before 3.0.0. A profile that changed since the upgrade goes to the Recycle Bin first. Commands and notes do not change.</p><p class="pf-el-restore-summary">${esc([counts.changed+" changed",counts.unchanged+" the same",counts.deleted+" deleted"].join(", "))}${fresh.length?esc(", "+fresh.length+" made after the upgrade stay as they are"):""}</p><label class="pf-el-check pf-el-restore-all"><input type="checkbox" data-role="all"><span>Select all</span></label><div class="pf-el-check-list pf-el-restore-list" data-role="list">${(preview.profiles||[]).map(elementsTabRestoreRowHtml).join("")||'<p class="pf-el-muted">Nothing to show.</p>'}</div>${fresh.length?`<p class="pf-el-note">Made after the upgrade, kept: ${esc(fresh.slice(0,12).join(", "))}${fresh.length>12?esc(" and "+(fresh.length-12)+" more"):""}</p>`:""}<div class="pf-el-field" data-role="word-field" hidden><label class="pf-el-label" for="${wordId}">Type ${ELEMENTS_TAB_RESTORE_WORD} to replace the changed profiles</label><input type="text" class="pf-el-input pf-el-mono" id="${wordId}" data-role="word" autocomplete="off" spellcheck="false"></div><p class="pf-el-error" data-role="error" role="alert" hidden></p>`
+}
 function elementsTabRestoreBackup(){
-const message="Restore the targets of this workspace from the copy saved before the 3.0.0 upgrade? The current profiles go to the Recycle Bin first, so nothing is lost. Commands and notes do not change."
-return appConfirm(message,{okLabel:"Restore",danger:true}).then((yes)=>{
-if(!yes)return false
-return bridgeCall("targets.restore_targets_backup").then((result)=>{
-const count=result&&(result.restored!==undefined?result.restored:result.count)
-showToast(result&&result.message?String(result.message):count!==undefined?`Restored ${count} target${count===1?"":"s"} from before 3.0.0`:"Targets restored from before 3.0.0")
+return bridgeCall("profiles.restore_preview").then((preview)=>{
+if(!preview||!preview.available){showToast("This workspace has no copy from before 3.0.0","error");return false}
+return elementsTabOpenRestoreCard(preview)
+}).catch((error)=>{showToast(elementsTabError(error,"Could not read the copy from before 3.0.0"),"error");return false})
+}
+function elementsTabOpenRestoreCard(preview){
+const profiles=preview.profiles||[]
+const body=elementsTabNode("pf-el-form pf-el-restore",elementsTabRestoreBodyHtml(preview,elementsTabUid("pfElRestoreWord")))
+const card=elementsTabCard({title:"Restore targets from before 3.0.0",icon:"restore",size:"md",className:"pf-el-card pf-el-restore-card",body,initialFocus:'[data-role="all"]',closeOnBackdrop:false,actions:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"restore",label:"Restore",kind:"danger",disabled:true}],onAction:(id,openCard)=>{if(id==="cancel")openCard.close("action");else elementsTabRunRestore(openCard,body,profiles)}})
+if(!card)return null
+const sync=()=>{
+const keys=elementsTabChecked(body,'[data-role="list"]')
+const needsWord=elementsTabRestoreNeedsWord(profiles,keys)
+const field=body.querySelector('[data-role="word-field"]'),word=body.querySelector('[data-role="word"]')
+field.hidden=!needsWord
+const typed=word.value.trim().toUpperCase()===ELEMENTS_TAB_RESTORE_WORD
+body.querySelector('[data-role="all"]').checked=keys.length>0&&keys.length===profiles.length
+card.setAction("restore",{disabled:!keys.length||(needsWord&&!typed),label:keys.length?(keys.length===profiles.length?"Restore all "+keys.length:"Restore "+keys.length):"Restore"})
+card.setStatus(keys.length?keys.length+" of "+profiles.length+" selected":"")
+}
+body.querySelector('[data-role="all"]').addEventListener("change",(event)=>{body.querySelectorAll('[data-role="list"] input[type=checkbox]').forEach((input)=>{input.checked=event.target.checked});sync()})
+body.querySelector('[data-role="list"]').addEventListener("change",sync)
+body.querySelector('[data-role="word"]').addEventListener("input",sync)
+sync()
+return card
+}
+function elementsTabRunRestore(card,body,profiles){
+const keys=elementsTabChecked(body,'[data-role="list"]')
+if(!keys.length){elementsTabShowError(body,"Pick at least one profile.");return Promise.resolve(false)}
+if(elementsTabRestoreNeedsWord(profiles,keys)&&body.querySelector('[data-role="word"]').value.trim().toUpperCase()!==ELEMENTS_TAB_RESTORE_WORD){elementsTabShowError(body,"Type "+ELEMENTS_TAB_RESTORE_WORD+" to confirm.");return Promise.resolve(false)}
+card.setAction("restore",{disabled:true})
+return bridgeCall("profiles.restore_apply",[keys.length===profiles.length?"all":keys]).then((result)=>{
+card.close("action")
+const count=result&&result.restored
+showToast(result&&result.message?String(result.message):`Restored ${count} target${count===1?"":"s"} from before 3.0.0`)
 return elementsTabChanged("restore").then(()=>true)
-}).catch((error)=>{showToast(elementsTabError(error,"Could not restore the targets"),"error");return false})
-})
+}).catch((error)=>{elementsTabShowError(body,elementsTabError(error,"Could not restore the targets"));card.setAction("restore",{disabled:false});return false})
 }
 function elementsTabRename(oldName,rawName,input){
 const core=LoyaElementsCore

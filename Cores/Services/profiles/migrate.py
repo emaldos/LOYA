@@ -191,30 +191,117 @@ def has_backup(workspace_id):
             _common_db.ensure_schema(con)
             return con.execute(f"SELECT 1 FROM {BACKUP_TABLE} WHERE workspace_id=? AND doc_name='Targets.json'",(_workspace(workspace_id),)).fetchone() is not None
     except Exception:return False
-def restore_backup(workspace_id):
-    from Cores import recycle_bin as _recycle_bin
-    from Cores.Services import targets_service as _targets_service
-    workspace=_workspace(workspace_id)
+RESTORED_SUFFIX="before 3.0.0"
+def _stored_backup(workspace):
     with _common_db.connection(_common_db.db_path(),timeout=5) as con:
         _common_db.ensure_schema(con)
-        stored={row[0]:row[1] for row in con.execute(f"SELECT doc_name,data FROM {BACKUP_TABLE} WHERE workspace_id=?",(workspace,)).fetchall()}
+        rows=con.execute(f"SELECT doc_name,data,created_at FROM {BACKUP_TABLE} WHERE workspace_id=?",(workspace,)).fetchall()
+    return {row[0]:row[1] for row in rows},next((row[2] for row in rows if row[0]=="Targets.json"),"")
+def _old_rows(stored):
     if "Targets.json" not in stored:raise ValueError("There is no copy of this workspace from before 3.0.0.")
     try:old_rows=json.loads(stored["Targets.json"])
     except ValueError:raise ValueError("The copy from before 3.0.0 cannot be read.") from None
     if not isinstance(old_rows,list):raise ValueError("The copy from before 3.0.0 cannot be read.")
+    return [item for item in old_rows if isinstance(item,dict) and _norm(item.get("name"))]
+def row_key(row):return _norm(row.get("id")) or "name:"+_norm(row.get("name")).lower()
+def _match(current,old):
+    key=_norm(old.get("id"))
+    if key:
+        found=next((item for item in current if _norm(item.get("id"))==key),None)
+        if found is not None:return found
+    name=_norm(old.get("name")).lower()
+    return next((item for item in current if not _norm(old.get("id")) and _norm(item.get("name")).lower()==name),None)
+def _revision(row):
+    try:return max(1,int(row.get("revision") or 1))
+    except (TypeError,ValueError):return 1
+def changed_since(current,old):
+    if _revision(current)>1:return True
+    if _norm(current.get("name"))!=_norm(old.get("name")):return True
+    return bool(_norm(old.get("updated"))) and _norm(current.get("updated"))!=_norm(old.get("updated"))
+def _old_counts(old):
+    values=_old_values(old)
+    services=old.get("services") if isinstance(old.get("services"),list) else []
+    return {"values":len(values),"ports":len([item for item in services if isinstance(item,dict)])}
+def _now_counts(row):
+    profile=row.get("profile") if isinstance(row.get("profile"),dict) else {}
+    work={"profile":copy.deepcopy(profile)}
+    profile=_model.ensure_profile(work)
+    return {"values":_model._count_values(profile),"ports":len([item for item in profile["ports"] if isinstance(item,dict)])}
+def _current_rows(workspace):
+    current=_resolve._read_doc(dict(_documents(workspace))["Targets.json"],[])
+    return [item for item in current if isinstance(item,dict)] if isinstance(current,list) else []
+def restore_preview(workspace_id):
+    workspace=_workspace(workspace_id)
+    stored,created_at=_stored_backup(workspace)
+    if "Targets.json" not in stored:return {"available":False,"workspace_id":workspace,"created_at":"","profiles":[],"new_since":[],"counts":{"changed":0,"unchanged":0,"deleted":0,"new_since":0}}
+    old_rows=_old_rows(stored)
+    current=_current_rows(workspace)
+    profiles=[];matched=set()
+    for old in old_rows:
+        found=_match(current,old)
+        if found is not None:matched.add(id(found))
+        state="deleted" if found is None else "changed" if changed_since(found,old) else "unchanged"
+        item={"key":row_key(old),"name":_norm(old.get("name")),"state":state,"before":_old_counts(old),"current_name":"","now":{"values":0,"ports":0},"revision":0,"updated":""}
+        if found is not None:item.update({"current_name":_norm(found.get("name")),"now":_now_counts(found),"revision":_revision(found),"updated":_norm(found.get("updated"))})
+        profiles.append(item)
+    new_since=[{"id":_norm(item.get("id")),"name":_norm(item.get("name"))} for item in current if id(item) not in matched and _norm(item.get("name"))]
+    counts={"changed":0,"unchanged":0,"deleted":0,"new_since":len(new_since)}
+    for item in profiles:counts[item["state"]]+=1
+    return {"available":True,"workspace_id":workspace,"created_at":created_at,"profiles":profiles,"new_since":new_since,"counts":counts}
+def _free_name(current,name,skip):
+    taken={_norm(item.get("name")).lower() for item in current if item is not skip}
+    if name.lower() not in taken:return name
+    base=f"{name} ({RESTORED_SUFFIX})";candidate=base;number=2
+    while candidate.lower() in taken:
+        candidate=f"{name} ({RESTORED_SUFFIX} {number})";number+=1
+    return candidate
+def _merge_registry(path,old_values):
+    current=_resolve._read_doc(path,{})
+    if not isinstance(old_values,dict) or not isinstance(current,dict):return old_values if not isinstance(current,dict) or not current else current
+    merged=dict(current)
+    lowers={_norm(key).lower() for key in merged}
+    for key,value in old_values.items():
+        if _norm(key).lower() not in lowers:merged[key]=value;lowers.add(_norm(key).lower())
+    return merged
+def backup_workspaces():
+    try:
+        with _common_db.connection(_common_db.db_path(),timeout=5) as con:
+            _common_db.ensure_schema(con)
+            return [row[0] for row in con.execute(f"SELECT DISTINCT workspace_id FROM {BACKUP_TABLE} WHERE doc_name='Targets.json' ORDER BY workspace_id").fetchall()]
+    except Exception:return []
+def restore_backup(workspace_id,target_keys=None):
+    from Cores import recycle_bin as _recycle_bin
+    from Cores.Services import targets_service as _targets_service
+    workspace=_workspace(workspace_id)
+    stored,_created_at=_stored_backup(workspace)
+    old_rows=_old_rows(stored)
+    wanted=None if target_keys is None else {_norm(item) for item in (target_keys if isinstance(target_keys,(list,tuple,set)) else [target_keys]) if _norm(item)}
+    chosen=[item for item in old_rows if wanted is None or row_key(item) in wanted]
+    if not chosen:raise ValueError("Pick at least one profile to restore.")
     old_values=None
-    if "target_values.json" in stored:
+    if wanted is None and "target_values.json" in stored:
         try:old_values=json.loads(stored["target_values.json"])
         except ValueError:old_values=None
     documents=dict(_documents(workspace))
     with _targets_service.workspace_lock(workspace):
-        current=_resolve._read_doc(documents["Targets.json"],[])
-        recycled=0
-        for item in current if isinstance(current,list) else []:
-            if not isinstance(item,dict) or not _norm(item.get("name")):continue
-            ok,message=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(item.get("name")),{"target":item,"profile_id":workspace,"notes":[]},source="Targets restore",entity_key=_norm(item.get("id")))
-            if not ok:raise ValueError(f"Recycle Bin failed: {message}")
-            recycled+=1
-        if not _targets_service._write_json(documents["Targets.json"],old_rows):raise ValueError("The targets could not be written.")
-        if old_values is not None and not _targets_service._write_json(documents["target_values.json"],old_values):raise ValueError("The elements could not be written.")
-    return {"restored":len([item for item in old_rows if isinstance(item,dict)]),"recycled":recycled,"workspace_id":workspace}
+        current=_current_rows(workspace)
+        recycled=[]
+        restored=0
+        try:
+            for old in chosen:
+                found=_match(current,old)
+                row=copy.deepcopy(old)
+                if found is not None and changed_since(found,old):
+                    ok,message=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(found.get("name")),{"target":found,"profile_id":workspace,"notes":[]},source="Targets restore",entity_key=_norm(found.get("id")))
+                    if not ok:raise ValueError(f"Recycle Bin failed: {message}")
+                    recycled.append(message)
+                row["name"]=_free_name(current,_norm(row.get("name")),found)
+                if found is not None:current[current.index(found)]=row
+                else:current.append(row)
+                restored+=1
+            if not _targets_service._write_json(documents["Targets.json"],current):raise ValueError("The targets could not be written.")
+        except Exception:
+            for entry_id in recycled:_recycle_bin.delete_entry(entry_id)
+            raise
+        if old_values is not None and not _targets_service._write_json(documents["target_values.json"],_merge_registry(documents["target_values.json"],old_values)):raise ValueError("The elements could not be written.")
+    return {"restored":restored,"recycled":len(recycled),"workspace_id":workspace}
