@@ -323,6 +323,50 @@ class ChoiceTests(Base):
         for shown in (listed["selections"],detail["selections"],exported["selections"],exported["status"]["selections"],store.get_run(status["run_id"])["selections"]):
             self.assertNotIn("Summer2025!",json.dumps(shown))
         self.assertEqual(target_id,listed["target_id"]);self.assertEqual(listed["selections"],detail["selections"])
+    def test_node_configs_and_sub_chains_are_asked_about_before_the_run(self):
+        target_id=self.live()
+        child=self.diagram("Child",graph([cmd("c","echo child {Domain}")],["start.out>c"]))
+        pid=self.diagram("Parent",graph([node("h","http",url="https://{Domain}/x",method="GET"),node("s","subchain",playbook_id=child)],["start.out>h","h.success>s"]))
+        plan=flows.plan(pid)
+        self.assertEqual((["Domain"],[]),(plan["choose"],plan["missing"]))
+        self.assertIn("{Domain}",plan["blocked"])
+        self.assertIn("echo child {Domain}",plan["value_texts"]);self.assertIn("https://{Domain}/x",plan["value_texts"])
+        self.assertEqual([("Domain","choose")],[(element["name"],element["state"]) for element in plan["elements"]])
+        with self.assertRaises(ValueError) as caught:flows.run(pid,{"confirmed":True})
+        self.assertIn("{Domain}",str(caught.exception))
+        self.assertEqual([],terminal.list_jobs())
+        chosen=flows.plan(pid,None,None,{"Domain":"b.example"},target_id)
+        self.assertEqual(("",[],[]),(chosen["blocked"],chosen["choose"],chosen["missing"]))
+    def test_a_missing_value_in_a_sub_chain_or_a_note_blocks_the_run(self):
+        self.live()
+        child=self.diagram("Child",graph([cmd("c","echo {Nowhere}")],["start.out>c"]))
+        pid=self.diagram("Parent",graph([node("s","subchain","Call child",playbook_id=child),node("n","note",note_name="Loot {AlsoNowhere}",content="x")],["start.out>s","s.success>n"]))
+        plan=flows.plan(pid)
+        self.assertEqual(["AlsoNowhere","Nowhere"],plan["missing"])
+        self.assertEqual([("n","node",["AlsoNowhere"]),("s","subchain",["Nowhere"])],[(item["node"],item["kind"],item["missing"]) for item in plan["inputs"]])
+        with self.assertRaises(ValueError):flows.run(pid,{"confirmed":True})
+    def test_sub_chains_that_call_each_other_are_read_once(self):
+        self.live()
+        first=self.diagram("First",graph([cmd("a","echo {Domain}")],["start.out>a"]))
+        second=self.diagram("Second",graph([node("s","subchain",playbook_id=first),cmd("b","echo {IPv4}")],["start.out>s","s.success>b"]))
+        texts=flows.subchain_texts(graph([node("x","subchain",playbook_id=second),node("y","subchain",playbook_id=first)],["start.out>x","x.success>y"]),{"start","x","y"})
+        self.assertEqual(["echo {IPv4}","echo {Domain}"],[line["text"] for line in texts])
+        self.assertEqual(["x","x"],[line["node"] for line in texts])
+    def test_every_run_stores_the_profile_and_the_masked_values(self):
+        from Cores import secret_keys
+        from Cores.Services import chain_history,loot_service
+        target_id=self.live()
+        loot_service.add({"target_id":target_id,"kind":"password","username":"alice","secret":"Winter2024!"})
+        pid=self.diagram("Plain",graph([cmd("a","echo {IPv4} {Password}")],["start.out>a"]))
+        status=self.finish(flows.run(pid,{"confirmed":True}))
+        self.assertEqual("done",status["state"],status["reason"])
+        self.assertEqual(({},"web01",target_id),(status["selections"],status["target"],status["target_id"]))
+        self.assertEqual(("10.0.0.5",secret_keys.MASK),(status["values"]["ipv4"],status["values"]["password"]))
+        listed=chain_history.list_runs({"playbook_id":pid})["items"][0]
+        detail=chain_history.run_detail(status["run_id"])
+        for shown in (listed,detail,store.get_run(status["run_id"])):
+            self.assertEqual(("10.0.0.5",secret_keys.MASK,target_id),(shown["values"]["ipv4"],shown["values"]["password"],shown["target_id"]))
+            self.assertNotIn("Winter2024!",json.dumps(shown["values"]))
 class RunGateTests(Base):
     def setUp(self):
         super().setUp()
@@ -877,7 +921,7 @@ class BridgeTests(Base):
         self.assertEqual({"playbook_id","name","caller","graph","derived","ai_made","ai_reviewed","ai_client","origin","errors","warnings","archived"},set(bridge.get(pid)))
         self.assertEqual({"ok","errors","warnings"},set(bridge.save(pid,bridge.get(pid)["graph"])))
         self.assertEqual({"ok","errors","warnings","graph"},set(bridge.validate(bridge.get(pid)["graph"])))
-        self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint","elements","choose","choose_errors","selection_errors","new_values"},set(bridge.plan(pid)))
+        self.assertEqual({"target","commands","scripts","actions","approvals","subchains","ai_made","needs_review","review_each_run","sandbox","script_policy","raw","raw_refused","errors","warnings","blocked","missing","fingerprint","elements","choose","choose_errors","selection_errors","new_values","inputs","value_texts"},set(bridge.plan(pid)))
         started=bridge.run(pid,{"confirmed":True,"source":"ai"})
         self.assertEqual({"run_id"},set(started))
         status=self.finish(started)

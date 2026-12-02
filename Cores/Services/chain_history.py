@@ -139,6 +139,9 @@ def mask_selections(selections,secret_values=()):
             else:shown.append(_text(text,500))
         out[key]={"ids":[_text(item,80) for item in ids if isinstance(item,(str,int)) and not isinstance(item,bool)][:SELECTION_VALUES_MAX],"values":shown,"mode":mode}
     return out
+def mask_map(values,secret_values=()):
+    from Cores.Services import commands_service as _commands_service
+    return _commands_service.mask_values_map(values,secret_values)
 def _row(run_id,playbook_id,chain_name,mode,state,source,target,started,ended,data,names,live=False):
     try:status=json.loads(data) if isinstance(data,str) and data else (data if isinstance(data,dict) else {})
     except ValueError:status={}
@@ -147,7 +150,7 @@ def _row(run_id,playbook_id,chain_name,mode,state,source,target,started,ended,da
     pid=_int(playbook_id)
     return {"run_id":run_id,"playbook_id":pid,"chain_name":chain_name or status.get("name") or "","chain_exists":pid in names,
             "current_name":names.get(pid,""),"mode":(str(status.get("mode") or "run") if imported else (mode or "run")),"imported":imported,
-            "state":state or "","reason":_text(status.get("reason"),300),"source":source or "","target":target or "","target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"started_at":started or "",
+            "state":state or "","reason":_text(status.get("reason"),300),"source":source or "","target":target or "","target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"values":mask_map(status.get("values")),"started_at":started or "",
             "ended_at":ended or "","duration_ms":duration_ms(started,ended) if ended else None,"nodes":node_counts(status),"live":live,
             "truncated":bool(status.get("truncated"))}
 def list_runs(filters=None):
@@ -249,7 +252,7 @@ def run_detail(run_id):
     live=_engine.get_run(run_id)
     return {"run_id":str(status.get("run_id") or run_id),"playbook_id":pid,"chain_name":status.get("name") or "","chain_exists":pid in names,"current_name":names.get(pid,""),
             "mode":str(status.get("mode") or "run"),"imported":imported,"state":str(status.get("state") or ""),"reason":_text(status.get("reason"),1000),
-            "source":str(status.get("source") or ""),"target":str(status.get("target") or ""),"target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"started_at":str(status.get("started_at") or ""),"ended_at":str(status.get("ended_at") or ""),
+            "source":str(status.get("source") or ""),"target":str(status.get("target") or ""),"target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"values":mask_map(status.get("values")),"started_at":str(status.get("started_at") or ""),"ended_at":str(status.get("ended_at") or ""),
             "duration_ms":duration_ms(status.get("started_at"),status.get("ended_at")) if status.get("ended_at") else None,"live":bool(live is not None and live.active()),
             "nodes":node_counts(status),"timeline":_timeline(status,titles,types),"titles":titles,"edges_taken":list(status.get("edges_taken") or [])[:2000],
             "truncated":bool(status.get("truncated")),"notices":[n for n in (status.get("notices") or []) if isinstance(n,dict)][:50]}
@@ -344,7 +347,7 @@ def _export_run(run_id,include_logs=True,titles_cache=None):
     imported=row[3]==IMPORTED_MODE
     return {"run_id":row[0],"chain_ref":("c%d"%pid) if pid is not None else None,"source_playbook_id":pid,"chain_name":row[2] or "",
             "mode":str(status.get("mode") or "run") if imported else row[3],"state":row[4],"source":row[5] or "","target":row[6] or "",
-            "target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"started_at":row[7] or "","ended_at":row[8] or "","node_titles":titles,"node_types":types,"status":status,"log":log}
+            "target_id":_text(status.get("target_id"),80),"selections":mask_selections(status.get("selections")),"values":mask_map(status.get("values")),"started_at":row[7] or "","ended_at":row[8] or "","node_titles":titles,"node_types":types,"status":status,"log":log}
 def export_bundle(chain_ids=None,run_ids=None,include_chains=True,include_runs=False,runs_of_chain=None,include_logs=True):
     """Build a bundle. chain_ids: list of chain ids, or None/"all" for every chain. run_ids: list, or None/"all" for every run
     (or, with runs_of_chain - one chain id or a list - those chains' runs). include_chains/include_runs choose the sections."""
@@ -455,7 +458,7 @@ def _clean_run(item,index):
             for e in (status.get("events") or [])[-500:] if isinstance(e,dict)] if isinstance(status.get("events"),list) else []
     # vars and anything else a real run could be seeded from are left behind: an imported run is history only.
     clean={"run_id":run_id,"playbook_id":None,"name":_text(item.get("chain_name") or status.get("name"),200),"mode":mode,"state":state,"reason":_text(status.get("reason"),1000),
-           "source":_text(item.get("source") or status.get("source"),40),"target":_text(item.get("target") or status.get("target"),200),"target_id":_text(item.get("target_id") or status.get("target_id"),80),"selections":mask_selections(item.get("selections") if isinstance(item.get("selections"),dict) else status.get("selections")),"started_at":started.isoformat(),
+           "source":_text(item.get("source") or status.get("source"),40),"target":_text(item.get("target") or status.get("target"),200),"target_id":_text(item.get("target_id") or status.get("target_id"),80),"selections":mask_selections(item.get("selections") if isinstance(item.get("selections"),dict) else status.get("selections")),"values":mask_map(item.get("values") if isinstance(item.get("values"),dict) else status.get("values")),"started_at":started.isoformat(),
            "ended_at":ended.isoformat() if ended else "","current":None,"nodes":clean_nodes,"edges_taken":[_text(e,80) for e in (status.get("edges_taken") or [])[:2000]] if isinstance(status.get("edges_taken"),list) else [],
            "events":events,"approval":None,"vars":{},"notices":[],"node_titles":titles,"node_types":types,"truncated":bool(status.get("truncated"))}
     return {"run":clean,"chain_ref":_text(item.get("chain_ref"),40) or None,"source_playbook_id":_int(item.get("source_playbook_id")),"log":_clean_log(item.get("log"))},None

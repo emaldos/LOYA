@@ -133,9 +133,32 @@ def _remap_refs(profile,id_map):
 def _record_match(section,record):
     fields=record.get("fields") or {}
     return {field_id:[entry.get("value") for entry in _entries(fields.get(field_id))] for field_id in section.get("match_fields") or [] if _entries(fields.get(field_id))}
+def _pin_names(profile):return [lower for lower,pin in (profile.get("defaults") or {}).items() if isinstance(pin,dict) and pin.get("ids")]
+def pin_keys(profile,config,names=None):
+    from Cores.Services.profiles import resolve as _resolve
+    names=_pin_names(profile) if names is None else names
+    if not names:return {}
+    states=_resolve.candidates({"profile":profile},names,config)
+    return {lower:{candidate["id"]:_values.dedupe_key(state["value_type"],candidate["value"]) for candidate in state["candidates"] if candidate["origin"]!="choice"} for lower,state in states.items()}
+def remap_pins(target_row,pins,incoming_keys,config):
+    target=_model.ensure_profile(target_row)
+    if not pins:return
+    from Cores.Services.profiles import resolve as _resolve
+    states=_resolve.candidates(target_row,list(pins),config)
+    for lower,pin in pins.items():
+        state=states.get(lower)
+        if state is None:continue
+        by_key={}
+        for candidate in state["candidates"]:
+            if candidate["origin"]!="choice":by_key.setdefault(_values.dedupe_key(state["value_type"],candidate["value"]),candidate["id"])
+        keys=incoming_keys.get(lower) or {}
+        ids=[by_key.get(keys.get(item)) for item in pin.get("ids") or []]
+        ids=[item for item in dict.fromkeys(ids) if item]
+        if ids:target["defaults"][lower]=dict(copy.deepcopy(pin),ids=ids)
 def merge_profile(target_row,incoming_profile,config):
     target=_model.ensure_profile(target_row)
     incoming=copy.deepcopy(incoming_profile)
+    incoming_keys=pin_keys(_model.ensure_profile({"profile":copy.deepcopy(incoming_profile)}),config)
     taken=_value_ids(target)
     id_map={};matched={}
     target_record_ids={record.get("id") for records in target["records"].values() for record in records or [] if isinstance(record,dict)}
@@ -184,8 +207,7 @@ def merge_profile(target_row,incoming_profile,config):
         definition=_element_config.element_from(config,name)
         merged=_merge_entries(_entries(target["element_values"].get(key)),_entries(stored),definition["value_type"] if definition else "text",taken)
         if merged:target["element_values"][key]=merged
-    for lower,pin in incoming["defaults"].items():
-        if lower not in target["defaults"] and isinstance(pin,dict):target["defaults"][lower]=copy.deepcopy(pin)
+    remap_pins(target_row,{lower:pin for lower,pin in incoming["defaults"].items() if lower not in target["defaults"] and isinstance(pin,dict)},incoming_keys,config)
     labels={_lower(item.get("label")) for item in target["extra"]}
     extra_ids={item.get("id") for item in target["extra"]}
     for item in incoming["extra"]:

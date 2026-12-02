@@ -1,4 +1,5 @@
-import copy,json,os
+import copy,json,os,re
+from datetime import datetime,timezone
 from Cores.Services import targets_service as _targets_svc
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import element_config as _element_config
@@ -12,6 +13,12 @@ CONFLICT_MESSAGE="conflict: This profile changed in another window. Reload it."
 NOT_FOUND_MESSAGE="That profile is not in the active workspace."
 PARSE_TEXT_MAX=5*1024*1024
 LOOT_FEED_LABELS={"username":"Usernames","password":"Passwords","hash":"Hashes"}
+RUN_TARGETS_MAX=200
+LAST_USED_IDS_MAX=64
+LAST_USED_ELEMENTS_MAX=200
+ASSET_BUILTINS=("ipv4","ipv6","host","domain","subdomain","url","cidr")
+ASSET_VALUES_MAX=300
+_CANDIDATE_ID_RX=re.compile(r"^[A-Za-z0-9_:.\-]{1,80}$")
 def _norm(value):return (str(value) if value is not None else "").strip()
 def _lower(value):return _norm(value).lower()
 def _bridge():
@@ -112,6 +119,89 @@ def _strip_masked(document):
     if not isinstance(document,dict) or not isinstance(document.get("element_values"),dict):return document
     out=dict(document)
     out["element_values"]={name:[item for item in (stored if isinstance(stored,list) else [stored]) if not (isinstance(item,dict) and item.get("masked"))] for name,stored in document["element_values"].items()}
+    return out
+def last_used_of(row):
+    profile=(row or {}).get("profile") if isinstance((row or {}).get("profile"),dict) else {}
+    used=profile.get("last_used")
+    return used if isinstance(used,dict) else {}
+def with_last_ids(result,row):
+    used=last_used_of(row)
+    for element in result.get("elements") or []:
+        entry=used.get(element.get("lower"))
+        known={candidate["id"] for candidate in element.get("candidates") or []}
+        element["last_ids"]=[item for item in (entry.get("ids") if isinstance(entry,dict) else None) or [] if item in known]
+    return result
+def _text_list(texts):return [_norm(text) for text in (texts if isinstance(texts,(list,tuple)) else [texts])]
+def _target_id_list(target_ids):
+    ids=list(dict.fromkeys(_norm(item) for item in (target_ids if isinstance(target_ids,(list,tuple)) else [target_ids]) if _norm(item)))
+    if len(ids)>RUN_TARGETS_MAX:raise ValueError(f"Pick at most {RUN_TARGETS_MAX} profiles.")
+    return ids
+def run_candidates_many(texts,target_ids,workspace_id=None):
+    ids=_target_id_list(target_ids)
+    text_list=_text_list(texts)
+    workspace=workspace_id or _targets_svc.active_profile_id()
+    config=_element_config.load()
+    rows=_resolve.workspace_rows(workspace,config)
+    by_id={_norm(row.get("id")):row for row in rows}
+    names=_resolve.elements_in_texts(text_list)
+    definitions=[definition for definition in (_element_config.element_from(config,name) for name in names) if definition]
+    wants_loot=_resolve._wants_loot(definitions)
+    per_text=[{item.lower() for item in _resolve.elements_in_texts([text])} for text in text_list]
+    steps={name.lower():[index+1 for index,used in enumerate(per_text) if name.lower() in used] for name in names}
+    registry=_resolve.registry_names(workspace)
+    profiles=[{"target_id":item.get("id",""),"name":item.get("name",""),"live":_lower(item.get("status"))=="live"} for item in rows if not item.get("archived_at")]
+    profiles.sort(key=lambda item:(not item["live"],item["name"].lower()))
+    out={}
+    for target_id in ids:
+        row=by_id.get(target_id)
+        if row is None:continue
+        loot=_resolve.loot_rows(workspace,target_id) if wants_loot else []
+        states=_resolve.candidates(row,names,config,loot)
+        elements=[]
+        for name in names:
+            state=states.get(name.lower())
+            if state is None:continue
+            state=dict(state)
+            state["name"]=state["name"] if state.get("builtin_id") else name
+            state["steps"]=list(steps[name.lower()])
+            elements.append(state)
+        result={"profile":{"target_id":target_id,"name":row.get("name",""),"live":_lower(row.get("status"))=="live"},"profiles":profiles,"names":list(registry),"elements":elements,"needs_card":any(item["state"]=="choose" for item in elements)}
+        out[target_id]=with_last_ids(result,row)
+    return out
+def set_last_used_on(work,lower,ids,at):
+    profile=_model.ensure_profile(work)
+    used=dict(last_used_of(work))
+    used.pop(lower,None)
+    if ids:used[lower]={"ids":list(ids),"at":at}
+    if len(used)>LAST_USED_ELEMENTS_MAX:
+        for key in sorted(used,key=lambda key:_norm((used[key] or {}).get("at") if isinstance(used[key],dict) else ""))[:len(used)-LAST_USED_ELEMENTS_MAX]:used.pop(key,None)
+    profile["last_used"]=used
+    return dict(used.get(lower) or {"ids":[],"at":at})
+def asset_candidates(workspace_id="",target_ids=None):
+    config=_element_config.load()
+    from Cores import target_profiles as _target_profiles
+    workspace=_norm(workspace_id)
+    if workspace and workspace not in {_norm(item.get("id")) for item in _target_profiles.list_profiles()}:raise ValueError("That workspace does not exist.")
+    rows=_resolve.workspace_rows(workspace or _targets_svc.active_profile_id(),config)
+    wanted=set(_target_id_list(target_ids)) if target_ids else None
+    builtin_names=config.get("builtin_names") or {}
+    names=[config["elements"][builtin_names[key]]["name"] for key in ASSET_BUILTINS if key in builtin_names and builtin_names[key] in config.get("elements",{})]
+    out={}
+    for row in rows:
+        target_id=_norm(row.get("id"))
+        if row.get("archived_at") or (wanted is not None and target_id not in wanted):continue
+        states=_resolve.candidates(row,names,config)
+        items=[];seen=set()
+        for state in states.values():
+            if state.get("secret"):continue
+            for candidate in state["candidates"]:
+                if candidate["origin"] in ("choice","loot") or candidate.get("secret"):continue
+                value=_norm(candidate["value"])
+                if not value or value.lower() in seen:continue
+                seen.add(value.lower());items.append({"key":state["name"],"value":value,"record_title":candidate.get("record_title","")})
+                if len(items)>=ASSET_VALUES_MAX:break
+            if len(items)>=ASSET_VALUES_MAX:break
+        out[target_id]=items
     return out
 def _mask_entries(entries,secret):return [dict(entry,value=_model.MASK,masked=True) if secret else entry for entry in entries]
 class ProfilesAPI:
@@ -234,7 +324,21 @@ class ProfilesAPI:
         text=str(text or "")
         if len(text)>PARSE_TEXT_MAX:raise ValueError("The text is larger than 5 MB.")
         return _values.parse_bulk(kind,text,(),spec)
-    def run_candidates(self,texts,target_id=""):return _resolve.run_candidates(texts if isinstance(texts,(list,tuple)) else [texts],_norm(target_id))
+    def run_candidates(self,texts,target_id=""):
+        result=_resolve.run_candidates(texts if isinstance(texts,(list,tuple)) else [texts],_norm(target_id))
+        found=_norm((result.get("profile") or {}).get("target_id"))
+        return with_last_ids(result,self._get_store().get_target(found) if found else None)
+    def run_candidates_many(self,texts,target_ids):return run_candidates_many(texts,target_ids)
+    def set_last_used(self,target_id,element,candidate_ids):
+        config=_element_config.load()
+        definition=_element_config.element_from(config,element)
+        if definition is None:raise ValueError("Name the element.")
+        raw=candidate_ids if isinstance(candidate_ids,(list,tuple)) else [candidate_ids] if candidate_ids else []
+        ids=list(dict.fromkeys(_norm(item) for item in raw if _CANDIDATE_ID_RX.match(_norm(item))))[:LAST_USED_IDS_MAX]
+        at=datetime.now(timezone.utc).isoformat()
+        entry=self._mutate(target_id,lambda work:set_last_used_on(work,definition["lower"],ids,at))
+        return {"element":definition["name"],"lower":definition["lower"],"ids":entry.get("ids") or [],"at":entry.get("at") or at}
+    def asset_candidates(self,workspace_id="",target_ids=None):return asset_candidates(workspace_id,target_ids)
     def add_element_value(self,target_id,element,value,remember_choice=False):
         config=_element_config.load()
         definition=_element_config.element_from(config,element)

@@ -141,6 +141,7 @@ byNode[c.node].commands.push(c)
 })
 const missing=[]
 ;(Array.isArray(p.missing)?p.missing:[]).map(text).concat(commands.reduce((all,c)=>all.concat(c.missing),[])).forEach((m)=>{if(m&&missing.indexOf(m)===-1)missing.push(m)})
+const inputs=(Array.isArray(p.inputs)?p.inputs:[]).map((i)=>({node:text(i&&i.node),title:text(i&&i.title)||text(i&&i.node),kind:i&&i.kind==="subchain"?"subchain":"node",missing:(i&&Array.isArray(i.missing)?i.missing:[]).map(text).filter(Boolean)})).filter((i)=>i.missing.length)
 const issue=(i)=>flowIssueText(i)
 const errors=(Array.isArray(p.errors)?p.errors:[]).map(issue).filter(Boolean)
 const warnings=(Array.isArray(p.warnings)?p.warnings:[]).map(issue).filter(Boolean)
@@ -160,11 +161,14 @@ const bits=[count+" command"+(count===1?"":"s")]
 if(scripts.length)bits.push(scripts.length+" script"+(scripts.length===1?"":"s"))
 if(Number(p.approvals)>0)bits.push(Number(p.approvals)+" approval stop"+(Number(p.approvals)===1?"":"s"))
 return {name:text(o.name),fromNode:o.from_node?text(o.from_node):"",target:text(p.target&&p.target.name),commands:commands,groups:groups,scripts:scripts,approvals:Number(p.approvals)||0,
-missing:missing,errors:errors,warnings:warnings,blocked:!!blockText,blockText:blockText,aiMade:!!p.ai_made,needsReview:!!p.needs_review,destructive:destructive,
+missing:missing,inputs:inputs,errors:errors,warnings:warnings,blocked:!!blockText,blockText:blockText,aiMade:!!p.ai_made,needsReview:!!p.needs_review,destructive:destructive,
 lookalikes:Array.from(new Set(commands.flatMap((c)=>c.lookalikes))),sandbox:box,policy:policy,fingerprint:text(p.fingerprint),
 summary:bits.join(", "),runLabel:o.from_node?"Run from this node":"Run chain"}
 }
-function flowRunCommandTexts(plan){return (plan&&Array.isArray(plan.commands)?plan.commands:[]).map((command)=>String((command&&command.text)||""))}
+function flowRunCommandTexts(plan){
+if(plan&&Array.isArray(plan.value_texts)&&plan.value_texts.length)return plan.value_texts.map((text)=>String(text||"")).filter((text)=>text.trim())
+return (plan&&Array.isArray(plan.commands)?plan.commands:[]).map((command)=>String((command&&command.text)||""))
+}
 function flowRunWantsValues(plan,force){
 const p=plan&&typeof plan==="object"?plan:{}
 if(Array.isArray(p.errors)&&p.errors.length)return false
@@ -213,6 +217,7 @@ else html+='<div class="fr-plan-note fr-sandbox-note">Scripts run in a sandbox (
 }
 if(m.errors&&m.errors.length)html+='<ul class="term-risk-list fr-errors">'+m.errors.map((e)=>"<li>"+E(e)+"</li>").join("")+"</ul>"
 if(m.lookalikes&&m.lookalikes.length)html+='<ul class="term-risk-list"><li>'+E(LoyaElements.lookalikeText(m.lookalikes))+"</li></ul>"
+if(m.inputs&&m.inputs.length)html+='<ul class="term-risk-list fr-inputs">'+m.inputs.map((i)=>"<li>"+(i.kind==="subchain"?"Sub-chain node '":"Node '")+E(i.title)+"' needs "+i.missing.map((k)=>"{"+E(k)+"}").join(", ")+"</li>").join("")+"</ul>"
 html+='<div class="fr-plan-summary">'+E(m.summary||"")+"</div>"
 html+='<div class="fr-plan">'
 ;(m.groups||[]).forEach((g)=>{

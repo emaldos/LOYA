@@ -189,9 +189,23 @@ const cur=targets.find((x)=>x.live)
 const sel=`<button type="button" class="dash-live-pick" data-act="live-pick" aria-haspopup="listbox" title="Switch live target - search by name, IP or domain">${dashIcon("target")}<span class="dash-live-pick-name">${dashEsc(cur?cur.name:"No live target")}</span>${dashIcon("arrow-down")}</button>`
 const t=data.target
 if(!t)return `<div class="dash-live">${sel}${dashEmpty("No live target - pick one above so commands get its values.")}</div>`
-const vals=(t.values||[]).map((v,i)=>`<li class="dash-kv"><span class="dash-kv-key">{${dashEsc(v.key)}}</span><span class="dash-kv-val mono" title="${LoyaElements.isSecret(v.key)?"Hidden, the copy button copies the value":dashEsc(v.value)}">${LoyaElements.isSecret(v.key)?LoyaElements.MASK:dashEsc(v.value)}</span>${dashBtn("copy-value","Copy "+v.key,"copy",` data-idx="${i}"`)}</li>`).join("")
+const vals=(t.values||[]).map((v,i)=>`<li class="dash-kv"><span class="dash-kv-key">{${dashEsc(v.key)}}</span><span class="dash-kv-val mono" title="${LoyaElements.isSecret(v.key)?"Hidden, the copy button copies the value":dashEsc(v.value)}">${LoyaElements.isSecret(v.key)?LoyaElements.MASK:dashEsc(v.value)}</span>${dashValueCount(v)}${dashBtn("copy-value","Copy "+v.key,"copy",` data-idx="${i}"`)}</li>`).join("")
 const more=t.value_count>(t.values||[]).length?`<li class="dash-kv-more">+${t.value_count-(t.values||[]).length} more</li>`:""
-return `<div class="dash-live"><div class="dash-live-head">${sel}<span class="dash-pill eng-${dashEsc(t.engagement_status)}">${dashEsc(t.engagement_label)}</span></div>${vals?`<ul class="dash-kv-list">${vals}${more}</ul>`:dashEmpty("This target has no values yet.")}<div class="dash-card-foot"><span class="dash-foot-note">Profile: ${dashEsc(data.profile||"Default")}</span>${dashBtn("target-edit","Edit values","edit","","dash-link-btn")}</div></div>`
+const kind=t.kind_label||t.kind?`<span class="dash-pill" title="Profile kind">${dashEsc(t.kind_label||t.kind)}</span>`:""
+const counts=dashLiveCounts(t.counts)
+return `<div class="dash-live"><div class="dash-live-head">${sel}${kind}<span class="dash-pill eng-${dashEsc(t.engagement_status)}">${dashEsc(t.engagement_label)}</span></div>${counts?`<div class="dash-foot-note">${dashEsc(counts)}</div>`:""}${vals?`<ul class="dash-kv-list">${vals}${more}</ul>`:dashEmpty("This target has no values yet.")}<div class="dash-card-foot"><span class="dash-foot-note">Workspace: ${dashEsc(data.profile||"Default")}</span>${dashBtn("target-edit","Edit values","edit","","dash-link-btn")}</div></div>`
+}
+function dashValueCount(value){
+const count=Number(value&&value.count)||0
+if(count<2)return ""
+const title=value.state==="choose"?"Several values: a run asks which one to use":"Several values: runs use the pinned one"
+return `<span class="dash-pill${value.state==="choose"?" warn":""}" title="${dashEsc(title)}">${count} values</span>`
+}
+function dashLiveCounts(counts){
+const c=counts||{}
+const parts=[[c.hosts,"host"],[c.ports_open,"open port"],[c.domains,"domain"],[c.employees,"employee"],[c.applications,"application"],[c.findings,"finding"]].filter((item)=>Number(item[0])>0).map((item)=>dashPlural(Number(item[0]),item[1]))
+if(Number(c.values)>0)parts.push(dashPlural(Number(c.values),"value"))
+return parts.join(", ")
 }
 function renderChips(data){
 data=data||{}
