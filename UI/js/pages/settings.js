@@ -1079,7 +1079,7 @@ return bridgeCall("recycleBin.purge_all").then((n)=>{setState.rbSelected.clear()
 const SET_IE_ENTITIES={
 all:{label:"Export my work (notes, profiles, reports, diagrams...)",formats:null},
 target_values:{label:"Elements",formats:["json","csv"],exportFn:"export_target_values",pickFn:"pick_target_values_import",applyFn:"apply_target_values_import"},
-targets:{label:"Profiles",formats:["json","csv"],exportFn:"export_targets",pickFn:"pick_targets_import",applyFn:"apply_targets_import"},
+targets:{label:"Profiles",formats:["json","csv"],exportFn:"export_targets",pickFn:"pick_targets_import",applyFn:"apply_targets_import",dupActs:["Skip","Merge","Replace","Copy"],dupHelp:"Merge adds the incoming values to your profile. Replace moves your profile to the Recycle Bin and keeps the incoming one. Copy adds the incoming one as a new profile named (imported). Skip keeps yours."},
 notes:{label:"Notes",formats:["json","csv","markdown","json_all","csv_zip","db"],importFormats:["json","csv","json_all","csv_zip","db","markdown_folder","cherrytree"],exportFn:"export_notes",pickFn:"pick_notes_import",applyFn:"apply_notes_import"},
 commands:{label:"Commands",formats:["json","csv"],exportFn:"export_commands",pickFn:"pick_commands_import",applyFn:"apply_commands_import"},
 }
@@ -1506,22 +1506,28 @@ setRenderImportConfirmStep(el,cfg,fmt,res,drop)
 })
 }
 const SET_IE_DUP_ACTS=["Skip","Replace","Overwrite"]
+const SET_IE_DUP_HELP="Replace updates the existing item in place. Overwrite moves the existing item to the Recycle Bin and adds the incoming one as new."
 const SET_IE_TABLE_LABELS={Notes:"Note",CommandsNotes:"Command"}
+function setIeDupActs(cfg){
+return cfg&&Array.isArray(cfg.dupActs)&&cfg.dupActs.length?cfg.dupActs:SET_IE_DUP_ACTS
+}
 function setIeResultText(r){
-return `Added:${r.added|0} Replaced:${r.replaced|0} Overwritten:${r.overwritten|0} Skipped:${r.skipped|0} Failed:${r.bad|0}`+(r.invalid?` | Invalid or repeated rows ignored:${r.invalid|0}`:"")
+const optional=[["Merged","merged"],["Copied","copied"],["Overwritten","overwritten"]].filter(([,key])=>r[key]|0).map(([label,key])=>` ${label}:${r[key]|0}`).join("")
+return `Added:${r.added|0} Replaced:${r.replaced|0}${optional} Skipped:${r.skipped|0} Failed:${r.bad|0}`+(r.invalid?` | Invalid or repeated rows ignored:${r.invalid|0}`:"")
 }
 function setRenderImportConfirmStep(el,cfg,fmt,res,drop){
 const plan=res.plan||{}
 const dups=plan.dups||[]
+const actions=setIeDupActs(cfg)
 const newCount=(plan.new||[]).length+(plan.new_commands||[]).length
 const items=dups.map((d,i)=>{
 const kind=SET_IE_TABLE_LABELS[d.table]||""
 const detail=JSON.stringify(d.incoming||{})
-return `<div class="set-dup-item" data-idx="${i}"><div class="set-dup-item-key">${kind?`<span class="set-dup-kind">${setEscapeHtml(kind)}</span> `:""}${setEscapeHtml(d.key||d.existing_key||"")}</div><div class="set-dup-item-detail">Incoming: ${setEscapeHtml(detail.length>400?detail.slice(0,400)+"...":detail)}</div><div class="set-dup-actions">${SET_IE_DUP_ACTS.map((a)=>`<button type="button" data-act="${a}"${a==="Skip"?' class="active"':""}>${a}</button>`).join("")}</div></div>`
+return `<div class="set-dup-item" data-idx="${i}"><div class="set-dup-item-key">${kind?`<span class="set-dup-kind">${setEscapeHtml(kind)}</span> `:""}${setEscapeHtml(d.key||d.existing_key||"")}</div><div class="set-dup-item-detail">Incoming: ${setEscapeHtml(detail.length>400?detail.slice(0,400)+"...":detail)}</div><div class="set-dup-actions">${actions.map((a)=>`<button type="button" data-act="${a}"${a==="Skip"?' class="active"':""}>${a}</button>`).join("")}</div></div>`
 }).join("")
-const applyAll=dups.length>1?`<div class="set-ie-field set-dup-all"><label>Apply to all ${dups.length} conflicts</label><select id="setIeDupAll" class="set-select"><option value="">Choose per item</option>${SET_IE_DUP_ACTS.map((a)=>`<option value="${a}">${a} all</option>`).join("")}</select></div>`:""
+const applyAll=dups.length>1?`<div class="set-ie-field set-dup-all"><label>Apply to all ${dups.length} conflicts</label><select id="setIeDupAll" class="set-select"><option value="">Choose per item</option>${actions.map((a)=>`<option value="${a}">${a} all</option>`).join("")}</select></div>`:""
 const invalid=plan.invalid?`<p class="set-info">${plan.invalid|0} invalid or repeated row(s) in the file will be ignored.</p>`:""
-el.innerHTML=`<button type="button" class="set-ie-back" id="setIeImpBack">&larr; Back</button><div class="set-ie-modal-title">${setEscapeHtml(cfg.label)} - ${dups.length} conflict(s), ${newCount} new</div>${invalid}<p class="set-info">Replace updates the existing item in place. Overwrite moves the existing item to the Recycle Bin and adds the incoming one as new.</p>${applyAll}<div class="set-dup-list">${items||'<p class="set-info">No conflicts - everything will be added.</p>'}</div><div class="set-status" id="setIeImpStatus"></div><div class="set-ie-modal-actions"><button type="button" id="setIeImpCancel2">Cancel</button><button type="button" class="set-ie-confirm" id="setIeImpApply">Apply</button></div>`
+el.innerHTML=`<button type="button" class="set-ie-back" id="setIeImpBack">&larr; Back</button><div class="set-ie-modal-title">${setEscapeHtml(cfg.label)} - ${dups.length} conflict(s), ${newCount} new</div>${invalid}<p class="set-info">${setEscapeHtml(cfg.dupHelp||SET_IE_DUP_HELP)}</p>${applyAll}<div class="set-dup-list">${items||'<p class="set-info">No conflicts - everything will be added.</p>'}</div><div class="set-status" id="setIeImpStatus"></div><div class="set-ie-modal-actions"><button type="button" id="setIeImpCancel2">Cancel</button><button type="button" class="set-ie-confirm" id="setIeImpApply">Apply</button></div>`
 const decisions={}
 dups.forEach((_,i)=>{decisions[i]="Skip"})
 function setDecision(itemEl,act){
