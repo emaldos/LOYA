@@ -311,6 +311,8 @@ pfShellRenderBody()
 pfShellRenderHeadSection()
 const body=pfEd.root&&pfEd.root.querySelector(".pf-ed-body")
 if(body)body.scrollTop=0
+const scroller=pfEd.root&&pfEd.root.querySelector(".pf-sec-scroll")
+if(scroller)scroller.scrollTop=0
 if(typeof after==="function")after()
 }
 function pfFormStep(delta){const list=pfFormSectionList(),position=list.indexOf(pfEd.section);const next=list[position+delta];if(next)pfFormGoSection(next,()=>{const item=pfEd.root.querySelector('.pf-rail-item[data-section="'+next+'"]');if(item)item.focus()})}

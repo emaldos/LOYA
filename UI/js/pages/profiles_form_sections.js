@@ -1,5 +1,5 @@
 const PF_VALUE_TYPE_FIELDS={ipv4:"ipv4_list",ipv6:"ipv6_list",ip:"ip_list",cidr:"cidr_list",hostname:"hostname_list",domain:"domain_list",url:"url_list",email:"email_list"}
-const pfElementsUi={open:"",candidates:{},loading:"",error:"",reveal:{}}
+const pfElementsUi={open:"",showEmpty:false,candidates:{},loading:"",error:"",reveal:{}}
 function pfSectionsTiles(){
 const counts=pfCounts(pfFormDoc())
 const has=(id)=>pfEd.index.sections.has(id)
@@ -43,14 +43,22 @@ function pfSectionsRenderElements(body,actions){
 if(pfEd.isNew){body.innerHTML='<p class="pf-empty-line">Save the profile first. Then this section shows every command element with the values this profile gives it.</p>';return}
 const rows=pfSectionsElementRows(),doc=pfFormDoc()
 if(!rows.length){body.innerHTML='<p class="pf-empty-line">No command elements yet. Elements appear here once commands use them or values feed them.</p>';return}
-const withValues=rows.filter((row)=>row.candidate_count>0||(doc.element_values[row.name]||[]).length),empty=rows.filter((row)=>withValues.indexOf(row)<0)
-body.innerHTML=(pfFormDirty()?'<p class="pf-note"><i class="icon icon-info"></i><span>Values you add now show up here as choices after you save.</span></p>':"")+'<div class="pf-cvs">'+withValues.map(pfSectionsElementRowHtml).join("")+'</div>'+(empty.length?'<details class="pf-cvs-more"><summary>No values yet ('+empty.length+')</summary><div class="pf-cvs">'+empty.map(pfSectionsElementRowHtml).join("")+'</div></details>':"")
+const groups=pfElementGroups(rows,doc),withValues=groups.filled,empty=groups.empty
+const openInEmpty=empty.some((row)=>String(row.lower||row.name).toLowerCase()===pfElementsUi.open)
+const showEmpty=pfElementsUi.showEmpty||openInEmpty||!withValues.length
+body.innerHTML=(pfFormDirty()?'<p class="pf-note"><i class="icon icon-info"></i><span>Values you add now show up here as choices after you save.</span></p>':"")+(withValues.length?'<div class="pf-cvs">'+withValues.map(pfSectionsElementRowHtml).join("")+'</div>':'<p class="pf-empty-line">No element has a value in this profile yet. Open an element below to add one, or fill the fields it reads.</p>')+(empty.length?'<div class="pf-cvs-more'+(showEmpty?" is-open":"")+'"><button type="button" class="pf-cvs-toggle" aria-expanded="'+showEmpty+'"><i class="icon icon-caret-right"></i><span>Elements without a value in this profile</span><span class="pf-cvs-count">'+empty.length+'</span></button>'+(showEmpty?'<div class="pf-cvs">'+empty.map(pfSectionsElementRowHtml).join("")+'</div>':"")+'</div>':"")
 body.querySelectorAll(".pf-cv-row.is-open").forEach((row)=>pfSectionsFillElement(row))
 body.onclick=(event)=>{
+if(event.target.closest(".pf-cv-body"))return
 const link=event.target.closest("[data-jump]")
 if(link){pfEd.found=[link.dataset.jump];pfFormGoSection(link.dataset.jump.split(".")[0],pfShellApplyFound);return}
-const head=event.target.closest(".pf-cv-head")
-if(head){const lower=head.closest(".pf-cv-row").dataset.element;pfElementsUi.open=pfElementsUi.open===lower?"":lower;pfShellRenderBody()}
+const head=event.target.closest(".pf-cv-head"),group=event.target.closest(".pf-cvs-toggle")
+if(!head&&!group)return
+const next=pfElementClick(Object.assign({},pfElementsUi,{showEmpty}),{head:head?head.closest(".pf-cv-row").dataset.element:"",group:!!group,inBody:false})
+if(group&&!next.showEmpty&&openInEmpty)next.open=""
+pfElementsUi.open=next.open
+pfElementsUi.showEmpty=next.showEmpty
+pfShellRenderBody()
 }
 }
 function pfSectionsDefaultIds(lower){const pin=(pfFormDoc().defaults||{})[lower];return pin&&Array.isArray(pin.ids)?pin.ids:[]}
@@ -82,7 +90,7 @@ if(cands.isConnected)pfSectionsCandidates(cands,row,pfElementsUi.candidates[lowe
 }
 function pfSectionsCandidates(box,row,candidates){
 const lower=String(row.lower||row.name).toLowerCase(),own=candidates.filter((item)=>item.origin!=="choice")
-if(!candidates.length){box.innerHTML='<p class="pf-empty-line">No values yet.</p>';return}
+if(!candidates.length){box.innerHTML='<p class="pf-empty-line">'+(pfSectionsElementFields(row.name).length?"This profile has no value for {"+pfEsc(row.name)+"} yet. Fill the fields listed above and save.":"This profile has no value for {"+pfEsc(row.name)+"} yet.")+'</p>';return}
 const ids=pfSectionsDefaultIds(lower),multi=!!row.multi
 const asks=!ids.length
 box.innerHTML='<div class="pf-cv-cand-head"><span>'+(multi?"Default values":"Default value")+'</span><label class="pf-switch"><input type="checkbox" class="pf-cv-ask"'+(asks?" checked":"")+(pfEd.readOnly?" disabled":"")+'><span class="pf-switch-track" aria-hidden="true"></span><span>Ask every time</span></label></div><ul class="pf-cv-cand-list" role="'+(multi?"group":"radiogroup")+'">'+candidates.slice(0,200).map((item)=>{const on=ids.indexOf(item.id)>=0;const shown=item.secret?"Hidden value":(item.display||item.value);return '<li class="pf-cv-cand'+(on?" is-on":"")+'"><label><input type="'+(multi?"checkbox":"radio")+'" name="pfElDefault'+pfEsc(lower)+'" value="'+pfEsc(item.id)+'"'+(on?" checked":"")+(pfEd.readOnly?" disabled":"")+'><span class="pf-cv-cand-value">'+pfEsc(shown)+'</span></label>'+LoyaProfileValues.sourceBadgeHtml({source:item.source||"manual"},{dotOnly:true})+'<span class="pf-cv-cand-origin">'+pfEsc(item.record_title||item.origin||"")+'</span></li>'}).join("")+'</ul>'+(candidates.length>200?'<p class="pf-empty-line">Showing 200 of '+LoyaProfileValues.formatCount(candidates.length)+' values.</p>':"")+(own.length<candidates.length?'<p class="pf-field-help">Global choices of the element are listed too.</p>':"")
