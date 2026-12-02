@@ -398,7 +398,7 @@ class BuildToolTest(Base):
             with self.assertRaises(SystemExit):T.main(["--out",out,"--baseline-zip",outer,"--baseline-date","2026-11-20","--offline","--preset","1"])  # refuses a truncated build
             T.MIN_RECORDS=3
             pkg=os.path.join(self.tmp,"LOYA-NG-v9.9.9.zip")
-            with zipfile.ZipFile(pkg,"w") as z:z.writestr("LOYA-NG-v9.9.9/Assets/logox.png","png");z.writestr("LOYA-NG-v9.9.9/LOYA_Note.py","x")
+            with zipfile.ZipFile(pkg,"w") as z:z.writestr("LOYA-NG-v9.9.9/Assets/logox.png","png");z.writestr("LOYA-NG-v9.9.9/LOYA_NG.py","x")
             self.assertEqual(0,T.main(["--out",out,"--baseline-zip",outer,"--baseline-date","2026-11-20","--offline","--preset","1","--install-seed","--add-to-package",pkg]))
         finally:T.MIN_RECORDS=saved
         info=json.load(open(os.path.join(out,X.SEED_INFO)))

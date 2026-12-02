@@ -16,7 +16,7 @@ Why we rejected always-encrypted with the DEK in the OS keyring when no PIN is s
 - **Little protection gained.** The keyring unlocks with the same OS session that can already read `Data/`. It helps against
   someone who has only the disk, but full-disk encryption already covers that case, and covers it better.
 - **Machine-bound backups.** Backups would only restore on the same machine and the same OS account.
-- **Not always available.** `keyring` is an optional dependency that RunNote.py does not install.
+- **Not always available.** `keyring` is an optional dependency that RunLOYA.py does not install.
 
 What every user gets regardless of mode:
 - `Data/` is 0700 and its files are 0600 (owner-only ACL on Windows).

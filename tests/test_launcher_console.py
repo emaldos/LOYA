@@ -1,7 +1,7 @@
 import io,os,sys,unittest
 from unittest import mock
 from _isolate import ROOT
-import RunNote
+import RunLOYA
 class _Out(io.StringIO):
     def __init__(self,tty=False,encoding="utf-8"):
         super().__init__();self._tty=tty;self._enc=encoding
@@ -10,18 +10,18 @@ class _Out(io.StringIO):
     def encoding(self):return self._enc
 class LauncherConsoleTests(unittest.TestCase):
     def setUp(self):
-        self.saved=dict(RunNote._UI)
-        RunNote._UI.update(color=None,truecolor=False,unicode=None)
+        self.saved=dict(RunLOYA._UI)
+        RunLOYA._UI.update(color=None,truecolor=False,unicode=None)
     def tearDown(self):
-        RunNote._UI.clear();RunNote._UI.update(self.saved)
+        RunLOYA._UI.clear();RunLOYA._UI.update(self.saved)
     def _render(self,env,tty=True,encoding="utf-8"):
         out=_Out(tty,encoding)
-        with mock.patch.dict(os.environ,env,clear=False),mock.patch.object(sys,"stdout",out),mock.patch.object(RunNote,"_is_win",lambda:False):
+        with mock.patch.dict(os.environ,env,clear=False),mock.patch.object(sys,"stdout",out),mock.patch.object(RunLOYA,"_is_win",lambda:False):
             for k in ("NO_COLOR","FORCE_COLOR"):
                 if k not in env:os.environ.pop(k,None)
-            RunNote._ui_banner("1.0.0")
-            RunNote._step("ok","Virtual environment ready","(cached)")
-            RunNote._ui_error("boom")
+            RunLOYA._ui_banner("1.0.0")
+            RunLOYA._step("ok","Virtual environment ready","(cached)")
+            RunLOYA._ui_error("boom")
         return out.getvalue()
     def test_no_color_means_no_escape_codes(self):
         text=self._render({"NO_COLOR":"1","TERM":"xterm-256color"})
@@ -39,14 +39,14 @@ class LauncherConsoleTests(unittest.TestCase):
         text.encode("ascii")
         self.assertIn("L O Y A   N G",text)
     def test_logo_rows_line_up(self):
-        rows=RunNote._ui_logo_rows()
+        rows=RunLOYA._ui_logo_rows()
         self.assertEqual(6,len(rows));self.assertEqual(1,len({len(r) for r in rows}))
     def test_no_ai_style_punctuation_in_console_text(self):
-        with open(os.path.join(ROOT,"RunNote.py"),encoding="utf-8") as f:src=f.read()
+        with open(os.path.join(ROOT,"RunLOYA.py"),encoding="utf-8") as f:src=f.read()
         for ch in ("—","–","…","·"):self.assertNotIn(ch,src)
     def test_version_flag_stays_plain(self):
         out=_Out(tty=True)
-        with mock.patch.object(sys,"stdout",out),mock.patch.object(sys,"argv",["RunNote.py","--version"]):
-            self.assertEqual(0,RunNote.main())
-        self.assertEqual(f"{RunNote._UPDATE_APP_NAME} v{RunNote._get_app_version()}\n",out.getvalue())
+        with mock.patch.object(sys,"stdout",out),mock.patch.object(sys,"argv",["RunLOYA.py","--version"]):
+            self.assertEqual(0,RunLOYA.main())
+        self.assertEqual(f"{RunLOYA._UPDATE_APP_NAME} v{RunLOYA._get_app_version()}\n",out.getvalue())
 if __name__=="__main__":unittest.main()

@@ -108,11 +108,11 @@ class PosixPtyTests(unittest.TestCase):
 class PosixProcessInfoTests(unittest.TestCase):
     def test_proc_lookup_resolves_this_process(self):
         sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        from RunNote import _unix_process_info
+        from RunLOYA import _unix_process_info
         alive,ident=_unix_process_info(os.getpid())
         self.assertTrue(alive)
         self.assertIn("python",ident.lower())
     def test_proc_lookup_of_a_dead_pid_reports_not_alive(self):
-        from RunNote import _unix_process_info
+        from RunLOYA import _unix_process_info
         self.assertEqual((False,""),_unix_process_info(4194303))
 if __name__=="__main__":unittest.main()

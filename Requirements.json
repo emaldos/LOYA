@@ -22,10 +22,10 @@
       { "name": "argon2-cffi", "version": "==25.1.0", "sha256": { "py3-none-any": "fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741" } },
       { "name": "argon2-cffi-bindings", "version": "==25.1.0", "sha256": { "win_amd64-abi3": "a98cd7d17e9f7ce244c0803cad3c23a7d379c301ba618a5fa76a67d116618b98", "manylinux_2_26_2_28_x86_64-abi3": "d3e924cfc503018a714f94a49a149fdc0b644eaead5d1f089330399134fa028a" } }
     ],
-    "_hashes_comment": "sqlcipher3 (SQLCipher 4.20.0, bundled OpenSSL) encrypts the database; argon2-cffi(-bindings) derive the key from the PIN. The sha256 values are the published wheel hashes for the platforms LOYA ships on. RunNote.py installs `name==version` without --require-hashes (that pip mode needs a hash for every transitive dependency, which this file does not list), so they are recorded for audit and manual verification (pip download + sha256sum), not enforced at install. cffi is not pinned: cryptography already requires it, and pinning it would fight the Linux distro copy the venv also sees."
+    "_hashes_comment": "sqlcipher3 (SQLCipher 4.20.0, bundled OpenSSL) encrypts the database; argon2-cffi(-bindings) derive the key from the PIN. The sha256 values are the published wheel hashes for the platforms LOYA ships on. RunLOYA.py installs `name==version` without --require-hashes (that pip mode needs a hash for every transitive dependency, which this file does not list), so they are recorded for audit and manual verification (pip download + sha256sum), not enforced at install. cffi is not pinned: cryptography already requires it, and pinning it would fight the Linux distro copy the venv also sees."
   },
   "optional": {
-    "_comment": "Not installed by RunNote.py. Each group is installed only after the user enables the matching feature and consents (Settings > Extensions > External Agents).",
+    "_comment": "Not installed by RunLOYA.py. Each group is installed only after the user enables the matching feature and consents (Settings > Extensions > External Agents).",
     "claude_agent": {
       "description": "Claude Agent (External Agents). Installed from Settings after consent.",
       "packages": [

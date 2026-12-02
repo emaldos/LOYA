@@ -305,7 +305,7 @@ def _restore_snapshot(root,snapshot_zip):
         shutil.rmtree(tmp,ignore_errors=True)
 def _launch_runnote(python_exe,launcher_script,root):
     if not os.path.isfile(launcher_script):
-        raise RuntimeError("RunNote.py was not found after the update.")
+        raise RuntimeError("RunLOYA.py was not found after the update.")
     args=[python_exe or sys.executable,launcher_script]
     stdin=subprocess.DEVNULL
     stdout=subprocess.DEVNULL
@@ -454,7 +454,7 @@ def main():
     required_dirs=[_norm(p) for p in plan.get("required_dirs",[]) if _norm(p)]
     required_files=[_norm(p) for p in plan.get("required_files",[]) if _norm(p)]
     launcher_python=_norm(plan.get("launcher_python","")) or sys.executable
-    launcher_script=os.path.abspath(_norm(plan.get("launcher_script","")) or os.path.join(root,"RunNote.py"))
+    launcher_script=os.path.abspath(_norm(plan.get("launcher_script","")) or os.path.join(root,"RunLOYA.py"))
     code_snapshot=os.path.abspath(_norm(plan.get("code_snapshot","")))
     relaunch=bool(plan.get("relaunch",True))
     confirm_timeout=int(plan.get("confirm_timeout",180) or 180)
@@ -509,7 +509,7 @@ def main():
     if not failure:
         try:
             proc=_launch_runnote(launcher_python,launcher_script,root)
-            _append_log(root,"[*]",f"Relaunched RunNote (PID {proc.pid}); waiting for the new version to confirm a healthy start")
+            _append_log(root,"[*]",f"Relaunched RunLOYA (PID {proc.pid}); waiting for the new version to confirm a healthy start")
             reason=_await_launch_confirmation(root,proc,target_version,confirm_timeout)
             if not reason:
                 _append_log(root,"[+]",f"Update to {target_version} confirmed healthy")
@@ -536,7 +536,7 @@ def main():
     except Exception as rollback_err:
         rerr=_norm(rollback_err)
         _append_log(root,"[!]",f"Rollback failed: {rerr}")
-        _mark_waiting_launch(root,f"Update to {target_version} failed ({failure}) and the automatic rollback failed ({rerr}). Run RunNote.py --recovery and choose Downgrade Last Version.")
+        _mark_waiting_launch(root,f"Update to {target_version} failed ({failure}) and the automatic rollback failed ({rerr}). Run RunLOYA.py --recovery and choose Downgrade Last Version.")
         return 6
 if __name__=="__main__":
     raise SystemExit(main())

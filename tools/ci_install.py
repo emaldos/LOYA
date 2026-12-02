@@ -3,9 +3,9 @@ import os,subprocess,sys
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:sys.path.insert(0,ROOT)
 def requirement_specs():
-    import RunNote
-    python_requirement,specs=RunNote._read_requirements(os.path.join(ROOT,"Requirements.json"))
-    if not RunNote._py_ok(python_requirement):
+    import RunLOYA
+    python_requirement,specs=RunLOYA._read_requirements(os.path.join(ROOT,"Requirements.json"))
+    if not RunLOYA._py_ok(python_requirement):
         raise SystemExit("Python "+".".join(map(str,sys.version_info[:3]))+" does not meet Requirements.json "+python_requirement)
     if not specs:raise SystemExit("Requirements.json lists no pip packages")
     return specs

@@ -20,7 +20,7 @@ class AppRestartTests(unittest.TestCase):
     def test_restart_starts_the_launcher_then_closes(self):
         self.assertTrue(self.window_api.restart())
         self.assertEqual(1,len(self.spawned))
-        self.assertTrue(self.spawned[0][1].endswith("RunNote.py"))
+        self.assertTrue(self.spawned[0][1].endswith("RunLOYA.py"))
         self.assertEqual([True],self.quits)
     def test_restart_is_refused_while_tasks_run(self):
         self.tasks=[{"id":"job:1","name":"scan"}]
@@ -32,9 +32,9 @@ class RestartLauncherSpawnTests(unittest.TestCase):
     def test_launcher_waits_for_this_process_and_skips_the_pip_steps(self):
         calls=[]
         with mock.patch.object(api.subprocess,"Popen",lambda arguments,**keywords:calls.append((arguments,keywords))):
-            api._spawn_restart_launcher("python","/app/RunNote.py")
+            api._spawn_restart_launcher("python","/app/RunLOYA.py")
         arguments,keywords=calls[0]
-        self.assertEqual(["python","/app/RunNote.py","--skip-update","--wait-pid",str(os.getpid())],arguments)
+        self.assertEqual(["python","/app/RunLOYA.py","--skip-update","--wait-pid",str(os.getpid())],arguments)
         if os.name=="nt":
             self.assertTrue(keywords["creationflags"]&CREATE_NO_WINDOW)
             self.assertFalse(keywords["creationflags"]&0x00000008)

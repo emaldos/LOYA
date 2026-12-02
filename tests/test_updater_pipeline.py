@@ -161,7 +161,7 @@ class ZipSafetyTests(unittest.TestCase):
             meta=us._validate_package_archive(p,"1.0.1")
             self.assertEqual("LOYA-NG-v1.0.1",meta["prefix"]);self.assertIn("UI/windows/main.html",meta["files"])
             with self.assertRaises(us.UpdateError):us._validate_package_archive(p,"1.0.2")
-            with open(p,"wb") as f:f.write(build_package("1.0.1",files={"LOYA_Note.py":"x","Cores/Update/CurrentVersion.info":"1.0.1"}))
+            with open(p,"wb") as f:f.write(build_package("1.0.1",files={"LOYA_NG.py":"x","Cores/Update/CurrentVersion.info":"1.0.1"}))
             with self.assertRaises(us.UpdateError):us._validate_package_archive(p,"1.0.1")
         finally:shutil.rmtree(d,ignore_errors=True)
 class DownloadTests(_TempRoot):
@@ -313,7 +313,7 @@ class SettingsTests(_TempRoot):
 class ApplyHelperTests(_TempRoot):
     """Runs apply_update.main() for real against a temp install, with a fake launcher script."""
     def make_install(self):
-        files={"LOYA_Note.py":"old\n","RunNote.py":"old\n","Requirements.json":"{}\n","Assets/a.txt":"old","Cores/x.py":"old","Cores/Update/apply_update.py":"#","UI/windows/main.html":"old","UI/js/appearance-boot.js":"user-theme","UI/old_only.js":"stale","Data/notes.db":"precious","Cores/Update/state.json":json.dumps({"current_version":"1.0.0"})}
+        files={"LOYA_NG.py":"old\n","RunLOYA.py":"old\n","Requirements.json":"{}\n","Assets/a.txt":"old","Cores/x.py":"old","Cores/Update/apply_update.py":"#","UI/windows/main.html":"old","UI/js/appearance-boot.js":"user-theme","UI/old_only.js":"stale","Data/notes.db":"precious","Cores/Update/state.json":json.dumps({"current_version":"1.0.0"})}
         for rel,data in files.items():self.write(rel,data)
         snap=br.create_code_snapshot(version="1.0.0",reason="test",root_dir=self.root)["path"]
         return snap
@@ -333,13 +333,13 @@ class ApplyHelperTests(_TempRoot):
     def read(self,rel):
         with open(os.path.join(self.root,*rel.split("/"))) as f:return f.read()
     def new_pkg(self,**extra):
-        files={"LOYA_Note.py":"new\n","RunNote.py":"new\n","Requirements.json":"{}\n","Assets/a.txt":"new","Cores/x.py":"new","Cores/Update/apply_update.py":"#new","Cores/Update/CurrentVersion.info":"1.0.1\n","UI/windows/main.html":"new","UI/js/appearance-boot.js":"package-default"}
+        files={"LOYA_NG.py":"new\n","RunLOYA.py":"new\n","Requirements.json":"{}\n","Assets/a.txt":"new","Cores/x.py":"new","Cores/Update/apply_update.py":"#new","Cores/Update/CurrentVersion.info":"1.0.1\n","UI/windows/main.html":"new","UI/js/appearance-boot.js":"package-default"}
         files.update(extra);return build_package("1.0.1",files=files,prefix="LOYA-NG-v1.0.1")
     def test_apply_replaces_code_and_never_touches_data(self):
         snap=self.make_install()
         rc=self.run_helper(self.plan(self.new_pkg(),snap,relaunch=False))
         self.assertEqual(0,rc)
-        self.assertEqual(("new","new\n","1.0.1\n"),(self.read("Cores/x.py"),self.read("LOYA_Note.py"),self.read("Cores/Update/CurrentVersion.info")))
+        self.assertEqual(("new","new\n","1.0.1\n"),(self.read("Cores/x.py"),self.read("LOYA_NG.py"),self.read("Cores/Update/CurrentVersion.info")))
         self.assertEqual("precious",self.read("Data/notes.db"))
         self.assertEqual("user-theme",self.read("UI/js/appearance-boot.js"))
         self.assertFalse(os.path.exists(os.path.join(self.root,"UI","old_only.js")))
@@ -354,7 +354,7 @@ class ApplyHelperTests(_TempRoot):
         snap=self.make_install()
         rc=self.run_helper(self.plan(self.new_pkg(),snap,launcher_code="raise SystemExit(7)\n"))
         self.assertEqual(5,rc)
-        self.assertEqual(("old","old\n","1.0.0\n"),(self.read("Cores/x.py"),self.read("LOYA_Note.py"),self.read("Cores/Update/CurrentVersion.info")))
+        self.assertEqual(("old","old\n","1.0.0\n"),(self.read("Cores/x.py"),self.read("LOYA_NG.py"),self.read("Cores/Update/CurrentVersion.info")))
         self.assertTrue(os.path.exists(os.path.join(self.root,"UI","old_only.js")))
         self.assertEqual("precious",self.read("Data/notes.db"))
         st=json.loads(self.read("Cores/Update/state.json"))
@@ -383,7 +383,7 @@ class ApplyHelperTests(_TempRoot):
 class SchedulerUpdateTests(_TempRoot):
     def setUp(self):
         super().setUp()
-        import LOYA_Note;self.app=LOYA_Note
+        import LOYA_NG;self.app=LOYA_NG
     def test_os_toast_once_per_version(self):
         sent=[]
         with mock.patch.object(self.app._os_toast,"send",lambda *a:sent.append(a)),mock.patch.object(self.app,"_get_notification_settings",lambda:{"os_enabled":True}):

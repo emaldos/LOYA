@@ -42,13 +42,14 @@ def _init_log(keep_days=None):
         log_dir=_abs("Logs")
         os.makedirs(log_dir,exist_ok=True)
         date=datetime.datetime.now().strftime("%Y-%m-%d")
-        _LOG_FILE=os.path.join(log_dir,f"RunNote_{date}.log")
+        _LOG_FILE=os.path.join(log_dir,f"RunLOYA_{date}.log")
         cutoff=datetime.datetime.now()-datetime.timedelta(days=keep_days)
         for name in os.listdir(log_dir):
-            if not (name.startswith("RunNote_") and name.endswith(".log")):
+            prefix=next((start for start in ("RunLOYA_","RunNote_") if name.startswith(start)),"")
+            if not (prefix and name.endswith(".log")):
                 continue
             try:
-                fd=datetime.datetime.strptime(name[8:-4],"%Y-%m-%d")
+                fd=datetime.datetime.strptime(name[len(prefix):-4],"%Y-%m-%d")
                 if fd<cutoff:
                     os.remove(os.path.join(log_dir,name))
             except Exception:
@@ -75,7 +76,7 @@ def _console_python():
         if os.path.isfile(alt):return alt
     return py
 def _restart_self():
-    script=_abs("RunNote.py")
+    script=_abs("RunLOYA.py")
     py=_console_python()
     try:
         if _is_win():
@@ -85,7 +86,7 @@ def _restart_self():
         return True,"Launcher restarted."
     except Exception as e:
         return False,str(e)
-_USAGE="""Usage: RunNote.py [options]
+_USAGE="""Usage: RunLOYA.py [options]
   --skip-update      skip the pip/dependency steps and start straight away
   --verbose          print launcher log lines to the console
   --recovery         open the recovery console instead of the app
@@ -145,7 +146,7 @@ def _run_recovery(force=False,reason="",report=None):
         if not force and not _interactive():
             _log("Recovery recommended but no console is attached; continuing ("+"; ".join(ctx.get("reasons") or [])+")","WARN")
             return {"action":"continue","shown":False,"context":ctx}
-        out=_recovery.run_recovery_console(context=ctx,launcher_python=_console_python(),launcher_script=_abs("RunNote.py"),forced=force,extra_reason=reason)
+        out=_recovery.run_recovery_console(context=ctx,launcher_python=_console_python(),launcher_script=_abs("RunLOYA.py"),forced=force,extra_reason=reason)
         if not isinstance(out,dict):out={"action":"continue"}
         out["shown"]=True
         return out
@@ -160,7 +161,7 @@ def _launch_staged_update():
         return {"started":False,"error":f"updater unavailable ({exc})"}
     try:
         if not _svc.staged_update_info():return {"started":False,"error":""}
-        return _svc.launch_staged_update(parent_pid=os.getpid(),launcher_python=_console_python(),launcher_script=_abs("RunNote.py"))
+        return _svc.launch_staged_update(parent_pid=os.getpid(),launcher_python=_console_python(),launcher_script=_abs("RunLOYA.py"))
     except Exception as exc:
         return {"started":False,"error":str(exc)}
 def _py_ok(req):
@@ -852,7 +853,7 @@ def main():
             print(msg)
         return 7
     _log(f"Webview runtime verified ({time.time()-t0:.1f}s)")
-    app=_abs("LOYA_Note.py")
+    app=_abs("LOYA_NG.py")
     sp=_Spinner()
     sp.start("Launching LOYA NG")
     ok,msg,pid=_launch_app(py,pyw,app)
@@ -868,13 +869,13 @@ def main():
         _ui_error(f"LOYA NG stopped right after starting (exit code {rc}).")
         if out:print(_c(out,"dim"))
         print("\n"+_c("Hint:","bold","cyan")+" details are in Logs/app_output.log and Logs/crash.log. Deleting the "
-              +(".venv_windows" if _is_win() else ".venv_linux")+" folder and running RunNote.py again rebuilds the environment.")
+              +(".venv_windows" if _is_win() else ".venv_linux")+" folder and running RunLOYA.py again rebuilds the environment.")
         return 8
     _write_pid_file(pid)
     _log(f"Launched successfully (PID: {pid})","INFO")
     print()
     print("  "+_c(">>","bold","magenta")+" "+_c("LOYA NG is running","bold","green")+_c(f"  |  PID {pid}  |  ready in {time.time()-_t_start:.1f}s","dim"))
-    print("  "+_c("Logs: Logs/  |  crash details: Logs/crash.log  |  RunNote.py --help for options","grey"))
+    print("  "+_c("Logs: Logs/  |  crash details: Logs/crash.log  |  RunLOYA.py --help for options","grey"))
     print()
     return 0
 if __name__=="__main__":

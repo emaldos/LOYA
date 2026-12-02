@@ -331,10 +331,10 @@ class GtkOverwriteHookTests(unittest.TestCase):
             import gi;gi.require_version("Gtk","3.0")
             from gi.repository import Gtk
             from webview.platforms.gtk import BrowserView
-            import LOYA_Note
+            import LOYA_NG
         except Exception as e:
             self.skipTest(f"GTK backend unavailable ({e})")
-        self.Gtk,self.BrowserView,self.launcher=Gtk,BrowserView,LOYA_Note
+        self.Gtk,self.BrowserView,self.launcher=Gtk,BrowserView,LOYA_NG
         self._orig=BrowserView.__dict__["_add_file_filters"]
     def tearDown(self):self.BrowserView._add_file_filters=self._orig
     def _dialog(self,action):return self.Gtk.FileChooserDialog(title="t",action=action)
