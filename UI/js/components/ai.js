@@ -86,6 +86,32 @@ return {index:i,text:list[i]}
 function aiSlashHelpText(){
 return "AI commands:\n"+AI_SLASH_COMMANDS.map((c)=>"/"+c.name+(c.args?" "+c.args:"")+" - "+c.desc).join("\n")+"\n\nType @ to attach a note, command or target as context. Up arrow in an empty box recalls earlier prompts."
 }
+const AI_PROFILE_EXAMPLES_MAX=5
+const AI_PROFILE_ELEMENTS_MAX=40
+const AI_PROFILE_VALUE_CHARS=120
+const AI_PROFILE_COUNT_PARTS=[["hosts","host","hosts"],["ports_open","open port","open ports"],["employees","employee","employees"],["domains","domain","domains"],["applications","application","applications"],["findings","finding","findings"],["values","value","values"]]
+function aiProfileElementNames(view){return ((view&&view.elements)||[]).filter((element)=>element&&element.name&&!element.secret&&(element.candidate_count|0)>0).slice(0,AI_PROFILE_ELEMENTS_MAX).map((element)=>String(element.name))}
+function aiProfileValueText(value){
+const text=String(value===undefined||value===null?"":value).replace(/\s+/g," ").trim()
+return text.length>AI_PROFILE_VALUE_CHARS?text.slice(0,AI_PROFILE_VALUE_CHARS)+"...":text
+}
+function aiProfileSummaryText(view,run){
+const elements=(view&&view.elements)||[]
+const counts=(view&&view.counts)||{}
+const countText=AI_PROFILE_COUNT_PARTS.filter(([key])=>(counts[key]|0)>0).map(([key,one,many])=>counts[key]+" "+(counts[key]===1?one:many)).join(", ")||"nothing recorded yet"
+const secretNames=new Set(elements.filter((element)=>element&&element.secret).map((element)=>String(element.name||"").toLowerCase()))
+const lines=[]
+;((run&&run.elements)||[]).forEach((element)=>{
+if(!element||element.secret||secretNames.has(String(element.name||"").toLowerCase()))return
+const seen=new Set()
+const values=(element.candidates||[]).filter((candidate)=>candidate&&!candidate.secret&&candidate.origin!=="choice"&&candidate.origin!=="loot").map((candidate)=>aiProfileValueText(candidate.value)).filter((value)=>{if(!value||seen.has(value))return false;seen.add(value);return true})
+if(!values.length)return
+lines.push(values.length===1?"- "+element.name+": "+values[0]:"- "+element.name+" ("+values.length+" values), for example: "+values.slice(0,AI_PROFILE_EXAMPLES_MAX).join(", "))
+})
+const secrets=elements.filter((element)=>element&&element.secret&&(element.candidate_count|0)>0).map((element)=>String(element.name))
+if(secrets.length)lines.push("- Secret elements with values (values not shared): "+secrets.join(", "))
+return ["Live profile \""+String((view&&view.name)||"")+"\" (kind: "+String((view&&view.kind)||"host").replace(/_/g," ")+")","Counts: "+countText,lines.length?"Elements:\n"+lines.join("\n"):"Elements: none filled yet"].join("\n")
+}
 // Escapes quotes too: the result is also placed inside HTML attributes (title, data-*, value). The old textContent/innerHTML
 // trick left " unescaped, so a saved name like  " onmouseover="...  injected a handler with full bridge access.
 function aiEscapeHtml(s){
@@ -362,6 +388,18 @@ el.appendChild(list)
 }
 return el
 }
+function aiLiveProfileSummary(liveName){
+return bridgeCall("profiles.list").then((rows)=>{
+const list=Array.isArray(rows)?rows:[]
+const live=list.find((row)=>row&&row.status==="live")||list.find((row)=>row&&row.name===liveName)
+if(!live)return ""
+return bridgeCall("profiles.get",[live.id]).then((view)=>{
+const names=aiProfileElementNames(view)
+const run=names.length?bridgeCall("profiles.run_candidates",[["{"+names.join("} {")+"}"],view.id]).catch(()=>null):Promise.resolve(null)
+return run.then((result)=>aiProfileSummaryText(view,result))
+})
+}).catch(()=>"")
+}
 function aiResolveArg(slash,kinds){
 const attached=aiState.attachments.find((a)=>kinds.includes(a.kind))
 if(attached)return Promise.resolve(attached)
@@ -407,9 +445,8 @@ if(name==="fix-command")return aiSendPrompt("This command is broken or does not 
 if(name==="suggest-next"){
 if(typeof termAiSuggestNext==="function"&&typeof termFindTab==="function"&&termFindTab(termState.activeId)&&!aiState.attachments.length)return termAiSuggestNext()
 return bridgeCall("ai.live_target").then((t)=>{
-const values=t&&t.values?Object.keys(t.values).map((k)=>k+": "+t.values[k]).join("\n"):""
 if(!t||!t.name){showStatusIsland("Set a live target first: /target <name>","error");return}
-return aiSendPrompt("Live target \""+t.name+"\":\n"+(values||"(no values yet)")+"\n\nSuggest ONE sensible next recon step for this target. Call commands_list first and prefer one of my saved commands if one fits. Give a one-sentence reason, then the command alone in a fenced code block. Nothing destructive.","/suggest-next",aiTakeAttachments())
+return aiLiveProfileSummary(t.name).then((summary)=>aiSendPrompt((summary||"Live target \""+t.name+"\" (its profile could not be read)")+"\n\nSuggest ONE sensible next recon step for this target. Call commands_list first and prefer one of my saved commands if one fits. Give a one-sentence reason, then the command alone in a fenced code block. Nothing destructive.","/suggest-next",aiTakeAttachments()))
 }).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not read the live target","error"))
 }
 if(name==="run"){

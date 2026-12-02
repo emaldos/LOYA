@@ -1,4 +1,5 @@
 const PROFILES_IMPORT_MAX_BYTES=32*1024*1024
+const PROFILES_IMPORT_COUNT_PARTS=[["sections","section filled","sections filled"],["values","value","values"],["hosts","host","hosts"],["ports","port","ports"],["employees","employee","employees"]]
 const PROFILES_IMPORT_DECISIONS=[["Merge","Merge into it"],["Replace","Replace it"],["Copy","Keep both (copy)"],["Skip","Skip"]]
 function profilesTransferEscape(text){return String(text===undefined||text===null?"":text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function profilesExportWhatText(targetIds,names,total){
@@ -12,9 +13,19 @@ if(value&&typeof value==="object")return String(value.name||value.id||"")
 return String(value===undefined||value===null?"":value)
 }
 function profilesImportCountsText(counts){
-const parts=Object.keys(counts||{}).filter((key)=>typeof counts[key]==="number"&&counts[key]>0).slice(0,4).map((key)=>counts[key]+" "+key.replace(/_/g," "))
+const parts=PROFILES_IMPORT_COUNT_PARTS.filter(([key])=>counts&&typeof counts[key]==="number"&&counts[key]>0).map(([key,one,many])=>counts[key]+" "+(counts[key]===1?one:many))
 return parts.join(", ")||"empty"
 }
+function profilesImportMatchText(dup){
+const existing=dup&&dup.existing&&typeof dup.existing==="object"?dup.existing:{}
+const counts=existing.counts?profilesImportCountsText(existing.counts):""
+return "Matches \""+profilesImportName(dup&&dup.existing)+"\" by "+(dup&&dup.match==="id"?"id":"name")+(counts?", which has "+counts:"")+(existing.archived?" (archived)":"")
+}
+function profilesImportKeptText(result){
+const names=((result&&result.secrets_kept)||[]).map((name)=>String(name===undefined||name===null?"":name)).filter(Boolean)
+return names.length?"Kept the secret values of: "+names.join(", "):""
+}
+function profilesExportOptions(format,includeElements,includeSecrets,pin){return {include_secret_values:!!includeSecrets,include_element_config:format!=="csv"&&!!includeElements,format:format==="csv"?"csv":"json",pin:pin||null}}
 function profilesImportDecisions(plan,choices){
 const decisions={}
 ;((plan&&plan.dups)||[]).forEach((dup)=>{
@@ -34,7 +45,7 @@ const dups=Object.keys(decisions||{}).filter((index)=>decisions[index]!=="Skip")
 return news+dups
 }
 function profilesExportBodyHtml(what,encrypted){
-return `<div class="pf-io"><div class="pf-io-row"><span class="pf-io-label">What</span><div class="pf-io-value"><b class="pf-io-what">${profilesTransferEscape(what)}</b><small>Loot, live status and archive state stay on this install.</small></div></div><div class="pf-io-row"><span class="pf-io-label">Format</span><div class="pf-io-value" role="radiogroup" aria-label="Format"><label class="pf-io-choice"><input type="radio" name="pfExportFormat" value="json" checked><span><b>LOYA profiles file (.json)</b><small>Can be imported again, with sources and history.</small></span></label><label class="pf-io-choice"><input type="radio" name="pfExportFormat" value="csv"><span><b>Summary table (.csv)</b><small>One row per profile with its element values. It cannot be imported as profiles.</small></span></label></div></div><div class="pf-io-row"><span class="pf-io-label">Include</span><div class="pf-io-value"><label class="tgt-check"><input type="checkbox" id="pfExportElements" checked><span>Element settings (choices, multiple values, fields they read)</span></label><label class="tgt-check"><input type="checkbox" id="pfExportSecrets"><span>Secret element values</span></label><div class="pf-io-warn hidden" id="pfExportSecretsWarn" role="note"><i class="icon icon-warning"></i><span>The file holds those values in clear text unless you protect it.</span></div></div></div><div class="pf-io-row${encrypted?"":" hidden"}" id="pfExportPinRow"><label class="pf-io-label" for="pfExportPin">PIN</label><div class="pf-io-value tgt-popover-field"><input type="password" id="pfExportPin" autocomplete="off"><small>Encryption at rest is on, so a plain file needs your PIN.</small></div></div><div class="tgt-popover-error hidden" id="pfExportError" role="alert"></div></div>`
+return `<div class="pf-io"><div class="pf-io-row"><span class="pf-io-label">What</span><div class="pf-io-value"><b class="pf-io-what">${profilesTransferEscape(what)}</b><small>Loot, live status and archive state stay on this install.</small></div></div><div class="pf-io-row"><span class="pf-io-label">Format</span><div class="pf-io-value" role="radiogroup" aria-label="Format"><label class="pf-io-choice"><input type="radio" name="pfExportFormat" value="json" checked><span><b>LOYA profiles file (.json)</b><small>Can be imported again, with sources and history.</small></span></label><label class="pf-io-choice"><input type="radio" name="pfExportFormat" value="csv"><span><b>Summary table (.csv)</b><small>One row per profile with its element values. It cannot be imported as profiles.</small></span></label></div></div><div class="pf-io-row"><span class="pf-io-label">Include</span><div class="pf-io-value"><label class="tgt-check"><input type="checkbox" id="pfExportElements" checked><span>Element settings (choices, multiple values, fields they read)</span></label></div></div><div class="pf-io-row"><span class="pf-io-label">Secrets</span><div class="pf-io-value"><label class="tgt-check"><input type="checkbox" id="pfExportSecrets"><span>Include secret values</span></label><small>Off by default. Works for the .json file and the .csv table.</small><div class="pf-io-warn hidden" id="pfExportSecretsWarn" role="note"><i class="icon icon-warning"></i><span>Passwords, hashes, tokens and every other secret value are written in clear text. Anyone who gets the file can read them.</span></div></div></div><div class="pf-io-row${encrypted?"":" hidden"}" id="pfExportPinRow"><label class="pf-io-label" for="pfExportPin">PIN</label><div class="pf-io-value tgt-popover-field"><input type="password" id="pfExportPin" autocomplete="off"><small>Encryption at rest is on, so a plain file needs your PIN.</small></div></div><div class="tgt-popover-error hidden" id="pfExportError" role="alert"></div></div>`
 }
 function profilesOpenExport(targetIds){
 const ids=(targetIds||[]).filter(Boolean).map(String)
@@ -56,7 +67,7 @@ const pin=encrypted?root.querySelector("#pfExportPin").value:""
 if(encrypted&&!pin){showError("Type your PIN to write the file.");root.querySelector("#pfExportPin").focus();return}
 showError("")
 card.setBusy(true)
-bridgeCall("profiles.export",[ids,{include_secret_values:secrets.checked,include_element_config:format()==="json"&&elements.checked,format:format(),pin:pin||null}]).then((result)=>{
+bridgeCall("profiles.export",[ids,profilesExportOptions(format(),elements.checked,secrets.checked,pin)]).then((result)=>{
 card.setBusy(false)
 if(!result)return
 card.close("action")
@@ -70,11 +81,13 @@ const profilesImportState={card:null,plan:null,choices:{},step:1,fileName:""}
 function profilesImportStepsHtml(step){return `<ol class="pf-io-steps">${["File","Review","Done"].map((label,index)=>`<li class="${index+1===step?"is-on":index+1<step?"is-done":""}">${index+1} ${label}</li>`).join("")}</ol>`}
 function profilesImportFileHtml(){return `${profilesImportStepsHtml(1)}<div class="tgt-imp-drop pf-io-drop" id="pfImportDrop" tabindex="0" role="button" aria-label="Choose or drop a profiles file"><i class="icon icon-download"></i><span><b>Drop a profiles file here</b> or click to choose one</span><small>LOYA profiles (.json), older targets exports (.json or .csv)</small><input type="file" id="pfImportFile" class="hidden" accept=".json,.csv"></div><button type="button" class="tgt-link" id="pfImportDialog">Use the system file dialog</button><div class="tgt-popover-error hidden" id="pfImportError" role="alert"></div>`}
 function profilesImportReviewHtml(plan,choices){
-const news=(plan.new||[]).map((entry)=>`<li class="pf-io-item"><span class="pf-io-item-name">${profilesTransferEscape(entry.name)}</span><span class="pf-kind-tag">${profilesTransferEscape(profilesKindLabel(entry.kind,tgtState.catalog))}</span><span class="pf-io-item-meta">${profilesTransferEscape(profilesImportCountsText(entry.counts))}</span><span class="pf-io-item-action">Create new</span></li>`).join("")
+const kindTag=(kind)=>kind?`<span class="pf-kind-tag">${profilesTransferEscape(profilesKindLabel(kind,tgtState.catalog))}</span>`:""
+const news=(plan.new||[]).map((entry)=>`<li class="pf-io-item"><span class="pf-io-item-name">${profilesTransferEscape(entry.name)}</span>${kindTag(entry.kind)}<span class="pf-io-item-info"><span class="pf-io-item-meta">${profilesTransferEscape(profilesImportCountsText(entry.counts))}</span><span class="pf-io-item-match">No match in this workspace</span></span><span class="pf-io-item-action">Create new</span></li>`).join("")
 const dups=(plan.dups||[]).map((dup)=>{
 const existing=profilesImportName(dup.existing)
 const options=PROFILES_IMPORT_DECISIONS.map(([value,label])=>`<option value="${value}"${choices[dup.index]===value?" selected":""}>${label}</option>`).join("")
-return `<li class="pf-io-item"><span class="pf-io-item-name">${profilesTransferEscape(profilesImportName(dup.incoming))}</span><span class="pf-io-item-meta">Same ${dup.match==="id"?"id":"name"} as "${profilesTransferEscape(existing)}"</span><select class="pf-io-decision" data-dup-index="${profilesTransferEscape(dup.index)}" aria-label="What to do with ${profilesTransferEscape(existing)}">${options}</select></li>`
+const incoming=dup.incoming&&typeof dup.incoming==="object"?dup.incoming:{}
+return `<li class="pf-io-item"><span class="pf-io-item-name">${profilesTransferEscape(profilesImportName(dup.incoming))}</span>${kindTag(incoming.kind)}<span class="pf-io-item-info"><span class="pf-io-item-meta">${profilesTransferEscape(profilesImportCountsText(incoming.counts))}</span><span class="pf-io-item-match is-dup">${profilesTransferEscape(profilesImportMatchText(dup))}</span></span><select class="pf-io-decision" data-dup-index="${profilesTransferEscape(dup.index)}" aria-label="What to do with ${profilesTransferEscape(existing)}">${options}</select></li>`
 }).join("")
 const elements=plan.elements||{}
 const elementLine=((elements.new||[]).length||(elements.changed||[]).length)?`<div class="pf-io-note">Elements: ${(elements.new||[]).length} new, ${(elements.changed||[]).length} with new choices.</div>`:""
@@ -150,7 +163,8 @@ card.setBusy(true)
 return bridgeCall("profiles.import_apply",[plan.plan_id,decisions]).then((result)=>{
 card.setBusy(false)
 profilesImportState.step=3
-card.body.innerHTML=`${profilesImportStepsHtml(3)}<div class="pf-io-done"><i class="icon icon-check"></i><b>${profilesTransferEscape(profilesImportResultText(result))}</b><small>Imported values carry the Import source.</small></div>`
+const kept=profilesImportKeptText(result)
+card.body.innerHTML=`${profilesImportStepsHtml(3)}<div class="pf-io-done"><i class="icon icon-check"></i><b>${profilesTransferEscape(profilesImportResultText(result))}</b>${kept?`<span class="pf-io-kept"><i class="icon icon-key"></i><span>${profilesTransferEscape(kept)}</span></span>`:""}<small>Imported values carry the Import source.</small></div>`
 card.setAction("back",{disabled:true,hidden:true})
 card.setAction("cancel",{disabled:true,hidden:true})
 card.setAction("next",{label:"Done",disabled:false})
@@ -174,4 +188,4 @@ if(file)profilesImportFile(file)
 return profilesImportState.card
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={profilesExportWhatText,profilesImportName,profilesImportCountsText,profilesImportDecisions,profilesImportResultText,profilesImportCount,PROFILES_IMPORT_DECISIONS}
+if(typeof module!=="undefined"&&module.exports)module.exports={profilesExportWhatText,profilesExportOptions,profilesExportBodyHtml,profilesImportName,profilesImportCountsText,profilesImportMatchText,profilesImportKeptText,profilesImportDecisions,profilesImportResultText,profilesImportCount,PROFILES_IMPORT_DECISIONS}

@@ -166,6 +166,18 @@ class ImportExportTests(_Isolated):
         self.assertEqual(1,result["copied"])
         self.assertEqual(["ACME","ACME (imported)"],sorted(summary["name"] for summary in self.api.list()))
         with mock.patch.object(api,"_open_dialog",return_value=None):self.assertIsNone(self.api.import_preview(""))
+    def test_import_apply_passes_the_kept_secret_names_through(self):
+        self.api.add_values(self.target_id,"element:Password",["hunter2"])
+        self.api.add_values(self.target_id,"network.ipv4_addresses",["10.0.0.5"])
+        text=transfer.json_text(transfer.export_rows(targets_service.Store()))
+        self.assertNotIn("hunter2",text)
+        plan=self.api.import_preview(self.stage("acme.json",text))
+        dup=plan["dups"][0]
+        self.assertEqual(("id",1,2),(dup["match"],dup["incoming"]["counts"]["values"],dup["existing"]["counts"]["values"]))
+        result=self.api.import_apply(plan["plan_id"],{"0":"Replace"})
+        self.assertEqual((1,["ACME"]),(result["replaced"],result["secrets_kept"]))
+        self.assertNotIn("hunter2",json.dumps(result))
+        self.assertEqual("hunter2",self.api.reveal_value(self.target_id,"Password",self.api.get(self.target_id)["document"]["element_values"]["Password"][0]["id"]))
 class TargetsApiTests(_Isolated):
     def test_keys_carry_element_settings_and_hidden_builtins(self):
         targets=api.TargetsAPI()

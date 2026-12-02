@@ -195,9 +195,15 @@ def _incoming_rows(parsed,registry_names,config):
         engagement=_lower(raw.get("engagement_status"))
         items.append({"index":len(items),"id":_norm(raw.get("id")),"name":_norm(raw.get("name"))[:200],"kind":_catalog.normalize_kind(kind),"engagement_status":engagement if engagement in ("not_started","in_progress","compromised","reported") else "not_started","created":_norm(raw.get("created")),"updated":_norm(raw.get("updated")),"profile":clean})
     return items,warnings
+def filled_sections(profile):
+    sections={(_catalog.field(path) or {}).get("section") for path,stored in (profile.get("fields") or {}).items() if _model._entries(stored)}
+    sections|={section_id for section_id,records in (profile.get("records") or {}).items() if records}
+    if profile.get("ports"):sections.add("ports")
+    sections.discard(None)
+    return len(sections)
 def profile_counts(profile):
     records=profile.get("records") or {}
-    return {"values":_model._count_values(_model.ensure_profile({"profile":profile})),"records":sum(len(items or []) for items in records.values()),"ports":len(profile.get("ports") or [])}
+    return {"sections":filled_sections(profile),"values":_model._count_values(_model.ensure_profile({"profile":profile})),"hosts":len(records.get("hosts") or []),"ports":len(profile.get("ports") or []),"employees":len(records.get("employees") or []),"records":sum(len(items or []) for items in records.values())}
 def _match(store,item):
     if item["id"]:
         found=next((row for row in store.targets if _norm(row.get("id"))==item["id"]),None)
@@ -255,8 +261,8 @@ def preview_parsed(parsed,store,label=""):
     for item in items:
         summary={"name":item["name"],"kind":item["kind"],"counts":profile_counts(item["profile"])}
         found,how=_match(store,item)
-        if found is None:new.append(dict(summary,index=item["index"]))
-        else:dups.append({"index":item["index"],"key":item["name"],"incoming":summary,"existing":{"id":found.get("id"),"name":found.get("name"),"kind":found.get("kind")},"match":how})
+        if found is None:new.append(dict(summary,index=item["index"],match=""))
+        else:dups.append({"index":item["index"],"key":item["name"],"incoming":summary,"existing":{"id":found.get("id"),"name":found.get("name"),"kind":found.get("kind"),"archived":bool(found.get("archived_at")),"counts":profile_counts(found.get("profile") if isinstance(found.get("profile"),dict) else {})},"match":how})
     plan_id=_remember({"items":items,"elements":parsed["elements"],"port_statuses":parsed["port_statuses"],"workspace_id":store.profile_id,"label":_norm(label)[:200],"format":parsed["format"]})
     return {"plan_id":plan_id,"format":parsed["format"],"version":parsed["version"],"new":new,"dups":dups,"elements":element_changes(parsed["elements"],store,config),"warnings":warnings,"invalid":len(parsed["rows"])-len(items)}
 def preview_file(path,store,label=""):return preview_parsed(parse_file(path),store,label or os.path.basename(str(path)))
