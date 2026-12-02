@@ -17,8 +17,8 @@
 .terminal-tabs{flex:1;display:flex;gap:4px;overflow-x:auto;padding:4px;min-height:25px;box-sizing:content-box;border-radius:999px;background:var(--glass-bg);border:1px solid var(--glass-border)}
 .terminal-tab{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;background:transparent;border:1px solid transparent;color:var(--text-dim);cursor:pointer;font-size:11px;white-space:nowrap}
 .terminal-tab.active{background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));border-color:var(--accent-a);color:var(--text)}
-.terminal-tab-new{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:24px;height:25px;padding:0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text-dim);cursor:pointer}
-.terminal-tab-new:hover{background:var(--glass-bg);border-color:var(--glass-border);color:var(--text)}
+.terminal-tab-new{position:sticky;right:0;z-index:1;flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:24px;height:25px;padding:0;border:1px solid transparent;border-radius:8px;background:var(--bg);color:var(--text-dim);cursor:pointer}
+.terminal-tab-new:hover{box-shadow:inset 0 0 0 30px var(--glass-bg);border-color:var(--glass-border);color:var(--text)}
 .terminal-tab-new .icon{width:12px;height:12px}
 .terminal-tab-close{width:14px;height:14px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:inherit}
 .terminal-tab-close:hover{background:var(--danger);color:#fff}
@@ -229,6 +229,8 @@
 .term-job-block-loot{flex:0 0 auto;padding:1px 8px;border-radius:999px;border:1px solid var(--accent-b);color:var(--accent-b);font-weight:700;cursor:pointer}
 .term-job-block-loot:hover{background:var(--accent-b-soft)}
 .term-job-block-loot.saved{border-style:dashed;color:var(--text-dim);border-color:var(--glass-border);font-weight:600}
+.term-job-block-import{flex:0 0 auto;padding:1px 8px;border-radius:999px;border:1px solid var(--accent-a);color:var(--accent-a);font-weight:600;cursor:pointer}
+.term-job-block-import:hover{background:var(--accent-a-soft)}
 .term-job-block.done .term-job-block-exit{color:#4ade80;border-color:#4ade80}
 .term-job-block.failed .term-job-block-exit{color:var(--danger);border-color:var(--danger)}
 .term-job-block.running .term-job-block-exit{color:var(--accent-a);border-color:var(--accent-a)}
@@ -240,7 +242,10 @@
 .terminal-tab.busy .terminal-tab-dot{background:var(--accent-a);animation:termJobPulse 1.2s ease-in-out infinite}
 .terminal-tab.dead .terminal-tab-dot{background:var(--danger)}
 .terminal-tab.dead .terminal-tab-label{opacity:0.55;text-decoration:line-through}
-.terminal-tab-label{overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.terminal-tab-label{overflow:hidden;text-overflow:ellipsis;max-width:150px;min-width:0}
+.terminal-panel-tabs-row .terminal-tab{flex:0 1 auto;min-width:72px}
+.terminal-panel-tabs-row .terminal-tabs{scroll-padding-inline-end:32px}
+.terminal-panel-tabs-row .terminal-tab-close,.terminal-panel-tabs-row .terminal-tab-dot{flex:0 0 auto}
 .terminal-tab-rename{width:110px;padding:0 4px;border:1px solid var(--accent-a);border-radius:5px;background:var(--glass-bg);color:var(--text);font-family:inherit;font-size:11px;outline:none}
 .terminal-search-bar{flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:5px 8px;border-bottom:1px solid var(--glass-border);background:var(--glass-bg)}
 .terminal-search-bar>.icon{width:12px;height:12px;color:var(--text-dim);flex:0 0 auto}

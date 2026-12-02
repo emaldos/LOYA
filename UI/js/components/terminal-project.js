@@ -128,6 +128,12 @@ if(typeof LoyaProjects!=="undefined"&&LoyaProjects&&typeof LoyaProjects.open==="
 const button=typeof document!=="undefined"?document.querySelector('.nav-btn[data-page="projects"]'):null
 if(button)button.click()
 }
+function termProjectFocusAnchor(tab){
+if(typeof document==="undefined"||!tab)return null
+const anchor=document.querySelector('.terminal-tab[data-id="'+String(tab.sessionId||"").replace(/[^A-Za-z0-9_-]/g,"")+'"]')||document.getElementById("terminalMoreBtn")
+if(anchor&&typeof anchor.focus==="function")anchor.focus()
+return anchor
+}
 function termOpenBindCard(tab){
 if(!tab)return Promise.resolve(null)
 if(typeof LoyaProfileCard==="undefined"){termProjectToast("The bind card is not available here.","error");return Promise.resolve(null)}
@@ -143,6 +149,7 @@ if(typeof uiSelectEnhanceIn==="function")uiSelectEnhanceIn(root)
 const actions=projects.length?[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"bind",label:"Bind",icon:"briefcase",kind:"primary"}]:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"open",label:"Open Projects",icon:"briefcase",kind:"primary"}]
 let settled=false
 const settle=(value)=>{if(!settled){settled=true;resolve(value)}}
+termProjectFocusAnchor(tab)
 const card=LoyaProfileCard.open({title:"Bind tab to a project",icon:"briefcase",subtitle:tab.label||"",size:"sm",className:"pj-bind",body:root,actions,closeOnBackdrop:true,onClose:()=>settle(null),onAction:(id)=>{
 if(id==="open"){card.close("action");termProjectOpenPage();return null}
 if(id!=="bind"){card.close("action");return null}

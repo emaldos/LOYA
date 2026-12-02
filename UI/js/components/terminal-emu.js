@@ -58,6 +58,9 @@ const TERM_EMU_SEARCH_DECOR={matchBackground:"#6b5a12",matchBorder:"#a08a2a",mat
 function termEmuSearchOptions(regex,incremental){
 return {regex:!!regex,caseSensitive:false,wholeWord:false,incremental:!!incremental,decorations:TERM_EMU_SEARCH_DECOR}
 }
+const TERM_EMU_CURSOR_REPORT_RE=/\x1b\[\d+;\d+R/g
+function termEmuBackendAnswersCursor(tab,platform){return !!tab&&!tab.rawInput&&tab.shellId==="pwsh"&&platform==="linux"}
+function termEmuOutgoing(tab,data,platform){return termEmuBackendAnswersCursor(tab,platform)?String(data||"").replace(TERM_EMU_CURSOR_REPORT_RE,""):data}
 // ---- emu pure end
 const termEmu={observer:null,themeTimer:null}
 // xterm.css (vendored, local) is linked from here, before terminal.css rules that refine it, so main.html keeps only css/ links.
@@ -82,6 +85,7 @@ const size=(typeof termState!=="undefined"&&termState.fontSize)||12
 return {family:family||"monospace",size}
 }
 function termEmuSend(tab,data){
+data=termEmuOutgoing(tab,data,typeof termState!=="undefined"?termState.platform:"")
 if(!tab||tab.dead||!data)return
 bridgeCall("terminal.write",[tab.sessionId,data]).then(()=>{if(typeof termWakePolling==="function")termWakePolling()}).catch((err)=>console.error("terminal write failed",err))
 }

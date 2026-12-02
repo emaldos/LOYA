@@ -13,6 +13,20 @@ _DSR_QUERY=b"\x1b[6n"
 _CUP_RE=re.compile(rb"\x1b\[(\d+);(\d+)H")
 _ANSI_ANY_RE=re.compile(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]|\x1b[=>]")
 _EDIT_BUF_MAX=65536
+_ROW_MOVE_RE=re.compile(rb"\x1b\[(\d*)(?:;\d*)?([HfABE])|\n")
+_ECHO_MARKER_RE=re.compile(rb"\s*(?:;__lj\b|;\$LoyaOk=).*$",re.S)
+def _last_repaint(line):
+    pieces=_CUP_RE.split(line)
+    texts=pieces[0::3]
+    columns=[0]+[int(column) for column in pieces[2::3]]
+    while len(texts)>1 and not _ANSI_ANY_RE.sub(b"",texts[-1]).strip():
+        texts.pop();columns.pop()
+    if len(texts)==1:return texts[0] if _ANSI_ANY_RE.sub(b"",texts[0]).strip() else b""
+    frame=[]
+    for index in range(len(texts)-1,0,-1):
+        frame.insert(0,texts[index])
+        if columns[index]>1:break
+    return b"".join(frame)
 _MAX_SESSION_BUFFER=4*1024*1024
 _SESSION_TAIL_BYTES=64*1024
 _sessions={}
@@ -205,6 +219,37 @@ def _shell_command(shell_id):
     # PowerShell then reads lines like it does on Windows pipes. The user's profile and prompt still load.
     if shell_id=="pwsh" and shutil.which("pwsh"):return [shutil.which("pwsh"),"-NoLogo","-NoExit","-Command","Remove-Module PSReadLine -ErrorAction SilentlyContinue;"+PWSH_JOB_FUNCTION]
     return [_posix_shell_path(shell_id),"-i"]
+BASH_HISTORY_RC='if [ -f "$HOME/.bashrc" ]; then . "$HOME/.bashrc"; fi\ncase ":${HISTCONTROL-}:" in *:ignorespace:*|*:ignoreboth:*) ;; *) HISTCONTROL="${HISTCONTROL:+$HISTCONTROL:}ignorespace" ;; esac\n'
+_HISTORY_GUARD_DIR="shell"
+def bash_history_rc():
+    try:
+        folder=os.path.join(common_db.data_dir(),_HISTORY_GUARD_DIR)
+        os.makedirs(folder,exist_ok=True)
+        path=os.path.join(folder,"loya_bashrc")
+        try:
+            with open(path,encoding="utf-8",newline="") as handle:current=handle.read()
+        except OSError:current=None
+        if current!=BASH_HISTORY_RC:
+            temporary=path+".tmp"
+            descriptor=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|getattr(os,"O_BINARY",0),0o600)
+            with os.fdopen(descriptor,"wb") as handle:handle.write(BASH_HISTORY_RC.encode("utf-8"))
+            os.replace(temporary,path)
+        return path
+    except Exception:return ""
+def history_guarded_command(command):
+    if _IS_WINDOWS or not isinstance(command,list) or len(command)!=2 or command[1]!="-i":return command
+    name=os.path.basename(str(command[0])).lower()
+    if name=="zsh":return [command[0],"-o","histignorespace","-i"]
+    if name!="bash":return command
+    rc=bash_history_rc()
+    return [command[0],"--rcfile",rc,"-i"] if rc else command
+def history_guarded_environment(shell_id,env):
+    if not str(shell_id or "").startswith(_WSL_PREFIX):return env
+    merged=dict(env or {})
+    shared=[part for part in str(merged.get("WSLENV",os.environ.get("WSLENV",""))).split(":") if part and part.split("/")[0]!="HISTCONTROL"]
+    merged["WSLENV"]=":".join(shared+["HISTCONTROL/u"])
+    merged.setdefault("HISTCONTROL","ignorespace")
+    return merged
 def elevation_available():
     if _IS_WINDOWS:return {"platform":"windows","method":"uac"}
     if shutil.which("sudo"):return {"platform":"linux","method":"sudo"}
@@ -246,6 +291,8 @@ class TerminalSession:
         self._line_redraw_to_cr=not _IS_WINDOWS and shell_id=="pwsh" and command is None
         self._last_line=b""
         self._edit_buf=None
+        self._sent_line=None
+        self._cursor_row=1
         self.shell_id=shell_id
         self._buf=bytearray()
         self._buf_lock=threading.Lock()
@@ -269,13 +316,16 @@ class TerminalSession:
         self.project_color=""
         self._initial_size=_clean_size(*size) if size else None
         self.cols,self.rows=self._initial_size or (0,0)
-        self._start(command or _shell_command(shell_id),cwd,env)
+        self._history_guard=command is None and shell_id in ("powershell","pwsh")
+        if command is None:self._start(history_guarded_command(_shell_command(shell_id)),cwd,history_guarded_environment(shell_id,env))
+        else:self._start(command,cwd,env)
     def _try_conpty(self,cmd,workdir,environment):
         module=_conpty()
         if module is None:return False
         try:
             cols,rows=self._initial_size or (120,30)
-            session=module.ConptySession(cmd,cols,rows,workdir,environment)
+            factory=getattr(module,"HistoryGuardedSession",None) if getattr(self,"_history_guard",False) else None
+            session=(factory or module.ConptySession)(cmd,cols,rows,workdir,environment)
         except Exception:
             return False
         time.sleep(_CONPTY_PROBE_SECONDS)
@@ -354,16 +404,47 @@ class TerminalSession:
             self._edit_buf=line
             return b""
         self._edit_buf=None
-        # The last repaint is the last stretch after a cursor move that has visible text (later moves only park the cursor).
-        parts=[p for p in _CUP_RE.split(line)[::3] if _ANSI_ANY_RE.sub(b"",p).strip()]
-        typed=parts[-1] if parts else b""
+        sent,self._sent_line=getattr(self,"_sent_line",None),None
+        if sent is not None:typed=_JOB_ECHO_RE.sub("",sent).rstrip().encode("utf-8")
+        else:typed=_ECHO_MARKER_RE.sub(b"",_last_repaint(line))
         return typed+self._collapse_line_edit(rest) if rest else typed
+    def _track_rows(self,chunk):
+        rows=self._dsr_rows()
+        row=getattr(self,"_cursor_row",1)
+        for found in _ROW_MOVE_RE.finditer(chunk):
+            kind=found.group(2)
+            count=int(found.group(1) or 1) if kind else 1
+            if kind in (b"H",b"f"):row=count
+            elif kind==b"A":row-=count
+            else:row+=count
+            row=max(1,min(rows,row))
+        self._cursor_row=row
+    def _answer_raw_cursor_query(self,chunk):
+        pieces=chunk.split(_DSR_QUERY)
+        line=self._last_line
+        for piece in pieces[:-1]:
+            self._track_rows(piece)
+            cut=piece.rfind(b"\n")
+            line=piece[cut+1:] if cut>=0 else line+piece
+            moves=list(_CUP_RE.finditer(line))
+            start=int(moves[-1].group(2)) if moves else 1
+            shown=line[moves[-1].end():] if moves else line
+            shown=_ANSI_ANY_RE.sub(b"",shown)
+            shown=shown[shown.rfind(b"\r")+1:]
+            column=start+len(shown.decode("utf-8","replace"))
+            try:os.write(self._master_fd,b"\x1b[%d;%dR"%(self._cursor_row,column))
+            except OSError:break
+        self._track_rows(pieces[-1])
     def _filter_and_append(self,chunk):
         # Linux pty output. Raw mode passes it through untouched (and releases a line held from before the switch).
         if self.raw:
             if self._edit_buf:chunk=self._edit_buf+chunk
             self._edit_buf=None
+            if self._line_redraw_to_cr:
+                if _DSR_QUERY in chunk:self._answer_raw_cursor_query(chunk)
+                else:self._track_rows(chunk)
         else:
+            if self._line_redraw_to_cr:self._track_rows(chunk)
             if self._line_redraw_to_cr:chunk=self._collapse_line_edit(chunk)
             if _DSR_QUERY in chunk:self._answer_cursor_query(chunk)
         if not chunk:return
@@ -425,6 +506,11 @@ class TerminalSession:
         self._last_output=time.monotonic()
         self._input_total=getattr(self,"_total_bytes",0)
         self._prompt_state=_tty_prompt(self)
+        if getattr(self,"_line_redraw_to_cr",False) and not self.raw and isinstance(data,str) and data.endswith(("\r","\n")):
+            with self._edit_lock:
+                if self._prompt_state is not None or self._edit_buf is not None:
+                    self._sent_line=re.split(r"[\r\n]",data,1)[0]
+                    if self._edit_buf is None:self._edit_buf=b""
         b=data.encode("utf-8",errors="ignore") if isinstance(data,str) else data
         try:
             if self._pty is not None:return self._pty.write(b)
@@ -1147,6 +1233,20 @@ def known_secret_values():
         from Cores.Services import mcp_local_service as _mcp_local
         return _mcp_local.live_secret_values()
     except Exception:return []
+def command_secret_values(command,secrets=None):
+    body=str(command or "")
+    found=[secret for secret in (known_secret_values() if secrets is None else secrets) if secret and secret in body]
+    captured=[]
+    redact_secrets(body,captured)
+    for label,match in captured:
+        end=match.start(2) if label=="private key" else match.start(3) if label=="connection string" else match.end()
+        value=body[match.end(1):end].strip().strip("'\"")
+        if value and value!=_REDACTION:found.append(value)
+    return sorted(set(found),key=lambda value:(-len(value),value))
+def history_hidden_line(shell_id,command,line,secrets=None):
+    text=str(line or "")
+    if shell_id=="cmd" or text[:1] in (" ","\t") or not command_secret_values(command,secrets):return text
+    return " "+text
 def scrub_known_secrets(text,secrets=None):
     for secret in known_secret_values() if secrets is None else secrets:text=text.replace(secret,_REDACTION)
     return text
@@ -1415,6 +1515,30 @@ def _one_shot_command(shell_id,text):
         return ["cmd.exe","/c",text]
     if shell_id=="pwsh" and shutil.which("pwsh"):return [shutil.which("pwsh"),"-NoLogo","-NoProfile","-Command",text]
     return [_posix_shell_path(shell_id),"-lc",text]
+_POSIX_STDIN_SHELLS=frozenset(("bash","zsh","sh","dash","ksh","mksh","ash","yash","busybox"))
+POSIX_STDIN_SCRIPT='eval "$(cat)" </dev/null'
+POWERSHELL_STDIN_SCRIPT="Invoke-Expression ((New-Object System.IO.StreamReader([Console]::OpenStandardInput(),(New-Object System.Text.UTF8Encoding($false)))).ReadToEnd()+[char]10+'if(-not $?){exit 1}')"
+CMD_STDIN_COMMAND=["cmd.exe","/q","/k","@echo off"]
+def _oem_codec():
+    try:
+        import ctypes
+        return "cp"+str(int(ctypes.windll.kernel32.GetOEMCP()))
+    except Exception:return "cp437"
+def _cmd_stdin_bytes(text):
+    lines=str(text).replace("\r\n","\n").replace("\r","\n")
+    try:return (lines.replace("\n","\r\n")+"\r\nexit\r\n").encode(_oem_codec())
+    except (UnicodeError,LookupError):return None
+def one_shot_spec(shell_id,text):
+    text=str(text)
+    if _IS_WINDOWS:
+        if shell_id in ("pwsh","powershell"):return [shell_id+".exe","-NoLogo","-NoProfile","-Command",POWERSHELL_STDIN_SCRIPT],text.encode("utf-8")
+        data=_cmd_stdin_bytes(text)
+        if data is None:return _one_shot_command(shell_id,text),None
+        return list(CMD_STDIN_COMMAND),data
+    if shell_id=="pwsh" and shutil.which("pwsh"):return [shutil.which("pwsh"),"-NoLogo","-NoProfile","-Command",POWERSHELL_STDIN_SCRIPT],text.encode("utf-8")
+    path=_posix_shell_path(shell_id)
+    if os.path.basename(path).lower() in _POSIX_STDIN_SHELLS:return [path,"-lc",POSIX_STDIN_SCRIPT],text.encode("utf-8")
+    return _one_shot_command(shell_id,text),None
 _SPILL_DIR_NAME="job_output"
 _SPILL_THRESHOLD=_BATCH_MAX_OUTPUT
 def _spill_dir():
@@ -1456,17 +1580,19 @@ def runner_paths(job_key):
     return base+".log",base+".json"
 def runner_command_path(result_path):
     return os.path.splitext(str(result_path))[0]+".command.json"
-def _write_runner_command(command_path,command_argv):
+def _write_runner_command(command_path,command_argv,command_input=None):
+    argv=[str(part) for part in command_argv]
+    body=argv if command_input is None else {"argv":argv,"input":base64.b64encode(bytes(command_input)).decode("ascii")}
     descriptor=os.open(command_path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|getattr(os,"O_BINARY",0),0o600)
-    with os.fdopen(descriptor,"wb") as handle:handle.write(json.dumps([str(part) for part in command_argv]).encode("utf-8"))
+    with os.fdopen(descriptor,"wb") as handle:handle.write(json.dumps(body).encode("utf-8"))
 def _runner_argv(log_path,result_path,command_path):
     return [sys.executable,"-I",_RUNNER_SCRIPT,"--log",log_path,"--result",result_path,"--command-file",command_path]
-def spawn_runner(log_path,result_path,command_argv):
+def spawn_runner(log_path,result_path,command_argv,command_input=None):
     command_path=runner_command_path(result_path)
     for path in (log_path,result_path,command_path):
         try:os.remove(path)
         except FileNotFoundError:pass
-    try:_write_runner_command(command_path,command_argv)
+    try:_write_runner_command(command_path,command_argv,command_input)
     except OSError:pass
     argv=_runner_argv(log_path,result_path,command_path)
     quiet={"stdin":subprocess.DEVNULL,"stdout":subprocess.DEVNULL,"stderr":subprocess.DEVNULL,"close_fds":True}
@@ -1610,7 +1736,7 @@ def collect_runner_job(job_key,log_path,result_path):
     return started,result.get("exit_code"),text
 def _execute_detached(shell_id,job_key,command):
     log_path,result_path=runner_paths(job_key)
-    try:proc=spawn_runner(log_path,result_path,_one_shot_command(shell_id,command))
+    try:proc=spawn_runner(log_path,result_path,*one_shot_spec(shell_id,command))
     except Exception as exc:return False,None,str(exc)
     with _batch_lock:
         _batch_procs[job_key]=proc
@@ -1623,13 +1749,14 @@ def _execute_detached(shell_id,job_key,command):
         with _batch_lock:_batch_procs.pop(job_key,None)
     return collect_runner_job(job_key,log_path,result_path)
 def _execute_in_process(shell_id,job_key,command):
+    argv,command_input=one_shot_spec(shell_id,command)
     try:
-        proc=subprocess.Popen(_one_shot_command(shell_id,command),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
+        proc=subprocess.Popen(argv,stdin=subprocess.DEVNULL if command_input is None else subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0,start_new_session=not _IS_WINDOWS)
     except Exception as exc:
         return False,None,str(exc)
     with _batch_lock:_batch_procs[job_key]=proc
     try:
-        raw=proc.communicate()[0] or b""
+        raw=proc.communicate(command_input)[0] or b""
     except Exception:
         raw=b""
     finally:
@@ -2129,7 +2256,10 @@ def list_ai_requests(pending_only=False):
         rows=[dict(record) for record in _ai_requests.values()]
     rows.sort(key=lambda r:r["requested_at"])
     if pending_only:rows=[r for r in rows if r["state"]=="pending"]
-    return [_ai_request_row(r) for r in rows]
+    shown=[_ai_request_row(r) for r in rows]
+    secrets=known_secret_values() if shown else []
+    for row in shown:row["secret_values"]=command_secret_values(row.get("command"),secrets)
+    return shown
 def resolve_ai_request(request_id,approved):
     with _ai_lock:
         _expire_ai_requests_locked()

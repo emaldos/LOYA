@@ -174,7 +174,7 @@ check("new tabs follow the setting (termState.emuDefault)",/termEmuWants\(\{rawI
 check("the setting is read from terminal settings",/termState\.emuDefault=!!s\.full_terminal_default/.test(TERMINAL))
 check("output of an emulator tab goes to xterm",/if\(tab\.emulator&&typeof termEmuWrite==="function"&&termEmuWrite\(tab,text\)\)/.test(TERMINAL))
 check("size sync fits emulator tabs instead of measuring cells",/if\(tab\.emulator\)\{if\(termIsEmu\(tab\)\)termEmuFit\(tab\)/.test(TERMINAL))
-check("runs into an emulator tab are typed raw (no job markers)",/if\(runTab&&runTab\.emulator\)return bridgeCall\("terminal\.write",\[id,text\+"\\r"\]\)/.test(TERMINAL))
+check("runs into an emulator tab are typed raw (no job markers)",/if\(runTab&&runTab\.emulator\)return bridgeCall\("terminal\.write",\[id,termHistoryGuard\(runTab\.shellId,text,text\)\+"\\r"\]\)/.test(TERMINAL))
 check("focus goes to the emulator when the tab has one",/function termFocusInput\(\)\{[\s\S]*?termEmuFocus\(tab\)/.test(TERMINAL)&&TERMINAL.split('getElementById("terminalInput").focus()').length-1===TERMINAL.split('if(typeof termFocusInput==="function")termFocusInput();else document.getElementById("terminalInput").focus()').length-1)
 check("the tab menu has the Full terminal mode toggle",/label:"Full terminal mode"/.test(TERMINAL))
 check("the right-click Session submenu has the toggle",/id:"full_terminal",label:"Full terminal mode"/.test(MENU))
