@@ -21,7 +21,7 @@ Data handling:
   "format": "loya-profiles",
   "version": 2,
   "exported_at": "",
-  "app_version": "2.0.2",
+  "app_version": "3.0.0",
   "catalog_schema": 1,
   "elements": [],
   "port_statuses": [],

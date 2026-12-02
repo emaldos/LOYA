@@ -8,7 +8,7 @@
 
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
-[![Version](https://img.shields.io/badge/version-2.0.1-blueviolet.svg)](Cores/Update/CurrentVersion.info)
+[![Version](https://img.shields.io/badge/version-3.0.0-blueviolet.svg)](Cores/Update/CurrentVersion.info)
 [![License](https://img.shields.io/badge/license-LOYA%20Community%20%28honor--based%29-green.svg)](LICENSE)
 
 </div>
@@ -68,7 +68,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </tr>
 <tr>
 <td width="50%" align="center"><a href="Docs/screenshots/focus-mode.png"><img src="Docs/screenshots/focus-mode.png" alt="Note editor in Focus mode with a command block and a finding"></a><br>Focus mode in the note editor</td>
-<td width="50%" align="center"><a href="Docs/screenshots/targets.png"><img src="Docs/screenshots/targets.png" alt="Targets page of 2.0.1 with statuses, the live target and the page bar"></a><br>Targets (2.0.1 layout, before the Profiles tab)</td>
+<td width="50%" align="center"><a href="Docs/screenshots/targets.png"><img src="Docs/screenshots/targets.png" alt="Profiles tab of the Targets page with engagement statuses, the live profile and the page bar"></a><br>Targets, the Profiles tab</td>
 </tr>
 <tr>
 <td width="50%" align="center"><a href="Docs/screenshots/cve-news.png"><img src="Docs/screenshots/cve-news.png" alt="CVE details in a card over the CVE News list"></a><br>CVE News, a CVE in its card</td>
@@ -90,6 +90,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - **Host graph** and **credential reuse matrix** in the Data tab. See [Host graph](#host-graph) and [Credential reuse matrix](#credential-reuse-matrix).
 - **Scheduled runs** of chains, diagrams and rescans. See [Scheduled runs](#scheduled-runs).
 - **Team sync** of one project through an encrypted folder or a git working copy you own. See [Team sync](#team-sync).
+- **Team chat** on the local network, off by default: rooms per project, direct messages, profile shares and files between paired LOYA installs, over TLS 1.3 with pinned device keys and an end to end layer. See [Team chat](#team-chat).
 - **Reporting**: reports for a project, evidence hashes, findings linked to evidence both ways, and **Start retest**. See [Reporting](#reporting).
 - **Dashboard and notifications**: Active Projects and Tools cards, project reminders, and a notification when a long job ends. See [Search and notifications](#search-and-notifications).
 - **Profile export and import**, list and CSV import, and scan import into one profile. A CSV export leaves secrets out unless you ask, Replace keeps the secrets the file left out, and the Recycle Bin restores a profile under a new name when the old one is taken.
@@ -192,6 +193,8 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 - **Profiles**: each target is a profile with a name, a kind and an engagement status (Not Started, In Progress, Compromised, Reported). Profiles belong to a **Workspace** (one per engagement; called "target profiles" before 3.0.0). The **Workspace** button switches, creates, archives and deletes them. A workspace holds its own profiles, elements and loot.
 - **Elements** are the placeholders such as `{IPv4}`, `{Port}` or `{Wordlist}` in your commands. The values of the live profile fill them in Notes, Commands, the terminal, Chains and the Mini Window.
 - One profile is **live**: the title-bar badge (**Live: name**) and the Dashboard card show it.
+
+<p align="center"><a href="Docs/screenshots/profile-editor.png"><img src="Docs/screenshots/profile-editor.png" alt="Profile editor of an organization with its sections, record counts and overview fields, demo data" width="900"></a></p>
 
 <details>
 <summary><b>Profiles: what a profile holds</b></summary>
@@ -348,6 +351,9 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 ### Tools
 
 The **Tools** page (bottom nav, after Targets) keeps your Kali tools in one place and starts them with a click, a hot key or `@alias` in the terminal.
+
+<p align="center"><a href="Docs/screenshots/tools.png"><img src="Docs/screenshots/tools.png" alt="Tools page with favourite tools, a hot key, installed and missing tools by category" width="900"></a></p>
+
 - **40 built-in tools** in Recon, Web, Passwords, Wireless, Exploitation, Sniffing, Forensics and Reporting (Nmap, Burp Suite, ffuf, sqlmap, Hydra, hashcat, Metasploit, NetExec, Wireshark, Responder and more), plus **My tools** for your own. Each card shows its alias, hot key, kind (CLI or GUI), whether it is installed and whether it needs root.
 - **Detect installed tools** asks Kali which binaries exist and lists the tools of the Kali menu that are not in your library yet, so you can add them in one step. A tool that is not installed shows the `sudo apt install <package>` command to copy or type into a Kali terminal; LOYA never installs anything itself.
 - **Add tool**, edit, duplicate, favourite, hide a built-in (bring it back with **Show hidden built-in tools**) or delete your own (Recycle Bin). **Reset to default** undoes your changes to a built-in and keeps its favourite and hot key. Search covers name, alias, binary, description and category; filters for kind, installed and favourites.
@@ -384,7 +390,10 @@ The **Tools** page (bottom nav, after Targets) keeps your Kali tools in one plac
 
 ### Projects
 
-The **Projects** page (bottom nav, right after the Terminal button) gathers one client engagement: its target profiles, reports, notes, chains, saved terminal sessions and evidence. Nothing moves: every item stays in its own tab, and archiving or deleting a project never touches a linked item.
+The **Projects** page (bottom nav, right before Chains) gathers one client engagement: its target profiles, reports, notes, chains, saved terminal sessions and evidence. Nothing moves: every item stays in its own tab, and archiving or deleting a project never touches a linked item.
+
+<p align="center"><a href="Docs/screenshots/projects.png"><img src="Docs/screenshots/projects.png" alt="Project overview with its targets, report, findings by severity, open tasks, notes and loot" width="900"></a></p>
+
 - A project has a name, client, code (a PO or SOW reference), status (Planned, Active, On hold, Done), colour, start and end date, a **scope reminder**, description, contacts, tasks and a timeline. It lives in the workspace that was active when you made it; projects of other workspaces are listed in a folded group.
 - **Overview** shows the targets with their engagement status, the default report with its findings by severity, recent runs, open tasks, notes (linked directly or through a target), open bound terminal tabs, and Loot and evidence counts. **Items** lists every link (a deleted or archived item stays greyed with Not found or Archived), **Timeline** merges milestones, status changes, runs and evidence, and **Details** edits the fields.
 - **Terminal binding**: bind a tab from its menu (**Bind to project...**) or open one from the project page. In a bound tab `{Element}` values fill from the project's target instead of the live one, the scope reminder shows before a run, runs and recordings carry the project, and **Save for report** goes to the project's report. Unbound tabs work as before.
@@ -426,6 +435,9 @@ One set of tags for notes, commands, findings, profiles, projects, reports, chai
 ### Host graph
 
 **Graph** in the Data tab (the workspace) and on the project page (the project's profiles). Hosts, their services, credentials (user and kind, never the secret), findings, segments and domains as a graph drawn locally in SVG.
+
+<p align="center"><a href="Docs/screenshots/host-graph.png"><img src="Docs/screenshots/host-graph.png" alt="Host graph of a project with hosts, owned hosts, credentials that work on them, findings, segments and a domain" width="900"></a></p>
+
 - Edges: host has service, finding affects host, credential found on host, credential works on host (from the reuse matrix), host in segment, host in domain. Hosts from host records and port addresses are merged by IP and name.
 - **Attack paths**: pick a start (a credential, a host or "anything we own", the hosts with an admin check or a Compromised status) and an end, and the shortest paths are listed as steps.
 - Pan, zoom, drag, pin, focus a node, filter by kind and severity, search, and the arrow keys move between neighbours. Above 600 nodes hosts cluster by /24; the cap is 2000 nodes.
@@ -457,6 +469,25 @@ Share one project with your team, local first and opt in. LOYA NG runs no servic
 - Devices can be removed; change the passphrase afterwards so a removed device cannot read new bundles. Leaving keeps the project.
 - Turning Loot or secret values on later applies to new changes; to get older ones, leave and join again with the opt in.
 - How the bundles are protected: [Docs/SECURITY-AUDIT.md](Docs/SECURITY-AUDIT.md#23-300-security-review-2026-12-03).
+
+### Team chat
+
+Chat with your team on the same local network, for a real pentest or a CTF. Paired LOYA installs talk to each other directly: no server, no account, no internet. Rooms per project (the project's **Team chat** tab), your own rooms and direct messages, with replies, search, unread badges, an offline queue, shares and file transfers.
+- **Turn it on:** off by default. Settings > Extensions > **Team chat** (needs encryption at rest). Pick the address it listens on, the chat port (47820 by default; pairing uses the port plus 1, 47821) and whether discovery is on, then switch it on and read what it opens.
+- **Pair a device:** once per teammate. Both screens show the same 8 digit code; click **Codes match** only when every digit is equal. Compare side by side or over the phone, never through the chat.
+- **Share:** profiles, notes, commands, chains, findings and Loot go into the room as an offer. Nothing is imported until the receiver opens **Preview import** and applies it. Files need **Accept**; LOYA never opens or runs them.
+- **Panic:** Ctrl+Shift+F12, or the button in the drawer and the card, closes every port and session at once and turns Team chat off.
+
+How it is protected:
+
+- TLS 1.3 only at security level 3, with AES-256-GCM, ChaCha20-Poly1305 or AES-128-GCM, checked again after every handshake. No session tickets, no resumption, no key log. The hybrid post quantum key exchange X25519MLKEM768 is used when OpenSSL offers it.
+- Pinned Ed25519 device certificates on both sides: only paired devices get a session.
+- An end to end layer inside TLS: X25519 and HKDF give fresh AES-256-GCM keys per session, with frame counters, rekeying and replay protection.
+- Pairing by an 8 digit code with a commitment, so a device in the middle cannot pick the code.
+- It binds to one private or link local address, never to all interfaces. VPN, tunnel and CGNAT adapters need a typed confirm, and only the same subnet is accepted by default. Beacons between paired devices carry no name or identity.
+- History, shares and received files stay in the encrypted database. Loot and secret values travel only when you and every member of the room allowed them. The AI sees counts and times only.
+- LOYA never changes your firewall. **Firewall help** shows rules for Windows and Linux to copy.
+- Not covered: a paired device that is compromised, who talks to whom and when on the LAN, and your OS firewall. Details: [Docs/SECURITY-AUDIT.md](Docs/SECURITY-AUDIT.md#team-chat).
 
 ### Search and notifications
 
@@ -936,7 +967,7 @@ A WSL pass is not a Linux pass. It covers the kernel-level behaviour above, but 
 Issues and pull requests are welcome at [github.com/emaldos/LOYA](https://github.com/emaldos/LOYA). A few house rules:
 
 - **Windows and Linux both.** Every change must work on both platforms; gate platform-specific code and keep the other platform's behaviour unchanged.
-- **Version changes are deliberate.** The current version is 2.0.1; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
+- **Version changes are deliberate.** The current version is 3.0.0; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
 - **LF line endings.** Do not commit files whose only change is CRLF churn.
 - Add a regression test for every fix (Python in `tests/`, browser-side logic in `tests/js/`).
 
