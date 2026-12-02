@@ -88,7 +88,7 @@ CLASSIFICATION = {
     "db:CommandRuns": {"class": MACHINE, "note": "run log with target snapshots"},
     "db:RecycleBin": {"class": MACHINE, "note": "deleted items of this install"},
     "db:TargetLoot": {"class": MACHINE, "note": "collected credentials stay on this install"},
-    "db:TargetsV1Backup": {"class": MACHINE, "note": "copy of the targets from before the 2.0.2 upgrade"},
+    "db:TargetsV1Backup": {"class": MACHINE, "note": "copy of the targets from before the 3.0.0 upgrade"},
     "file:Note_LOYA_V1.key": {"class": MACHINE, "note": "PIN-wrapped data key"},
     "file:settings.json": {"class": MACHINE, "note": "whole file: PIN data, API key hints, paths, shells, window geometry"},
     "file:security_audit.jsonl": {"class": MACHINE},

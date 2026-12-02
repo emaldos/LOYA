@@ -1,4 +1,4 @@
-import asyncio,hashlib,hmac,json,os,secrets,socket,threading,time,urllib.request,urllib.error,uuid
+import asyncio,hashlib,hmac,html,json,os,secrets,socket,threading,time,urllib.request,urllib.error,uuid
 from urllib.parse import urlsplit
 from Cores.Services import ai_service as _ai_svc
 DEFAULT_PORT=8765
@@ -266,20 +266,23 @@ def _secret_masks():
         masks.update((_secret_keys.MASK,_app_tools.MASK,_profile_model.MASK))
     except Exception:pass
     return masks
-def _loot_fingerprint(workspace_id):
+def _workspace_ids():
+    from Cores import target_profiles as _target_profiles
+    return tuple(str(item.get("id")) for item in _target_profiles.list_profiles())
+def _loot_fingerprint():
     from Cores.Services import loot_service as _loot_service
     with _loot_service._db() as connection:
-        return tuple(connection.execute("SELECT COUNT(*),COALESCE(MAX(id),0),COALESCE(MAX(updated_at),'') FROM TargetLoot WHERE profile_id=?",(workspace_id,)).fetchone())
+        return tuple(connection.execute("SELECT COUNT(*),COALESCE(MAX(id),0),COALESCE(MAX(updated_at),'') FROM TargetLoot").fetchone())
 def _workspace_signature():
     from Cores import doc_store as _doc_store
     from Cores import target_profiles as _target_profiles
     from Cores.Services.profiles import element_config as _element_config
-    workspace_id=_target_profiles.active_profile_id()
-    paths=(_target_profiles.profile_target_values_path(workspace_id),_target_profiles.profile_targets_json_path(workspace_id))
-    return (workspace_id,paths,tuple(_doc_store.signature(path) for path in paths),_element_config.signature(),_loot_fingerprint(workspace_id))
+    workspace_ids=_workspace_ids()
+    paths=tuple(path for workspace_id in workspace_ids for path in (_target_profiles.profile_target_values_path(workspace_id),_target_profiles.profile_targets_json_path(workspace_id)))
+    return (workspace_ids,paths,tuple(_doc_store.signature(path) for path in paths),_element_config.signature(),_loot_fingerprint())
 def _loot_secrets():
     from Cores.Services import loot_service as _loot_service
-    return {str(item.get("secret")) for item in _loot_service.list_loot(None,None,None,"",True) if str(item.get("secret") or "").strip()}
+    return {str(item.get("secret")) for workspace_id in _workspace_ids() for item in _loot_service.list_loot(workspace_id,None,None,"",True) if str(item.get("secret") or "").strip()}
 def _profile_secrets():
     from Cores.Bridge import mcp_app_tools as _app_tools
     from Cores.Services.profiles import element_config as _element_config
@@ -289,7 +292,7 @@ def _profile_secrets():
     found=set()
     for definition in (config.get("elements") or {}).values():
         if definition.get("secret"):found.update(str(choice.get("value")) for choice in definition.get("choices") or [] if isinstance(choice,dict) and str(choice.get("value") or "").strip())
-    for row in _resolve.workspace_rows(None,config):
+    for row in (row for workspace_id in _workspace_ids() for row in _resolve.workspace_rows(workspace_id,config)):
         for values in _app_tools.secret_direct_values(row,config).values():found.update(values)
         found.update(str(value) for key,value in (row.get("values") or {}).items() if _app_tools.is_secret_name(key,names) and not isinstance(value,(dict,list)) and str(value or "").strip())
     return found
@@ -320,8 +323,11 @@ def secret_value_sets():
     try:found|=_live_map_secrets()
     except Exception:pass
     found-=_secret_masks()
+    found|={variant for value in found if len(value)>=SECRET_MIN_LENGTH for variant in secret_variants(value)}
     long_values=sorted((value for value in found if len(value)>=SECRET_MIN_LENGTH),key=len,reverse=True)
     return long_values,frozenset(value for value in found if len(value)<SECRET_MIN_LENGTH)
+def secret_variants(value):
+    return {json.dumps(value,ensure_ascii=False)[1:-1],json.dumps(value)[1:-1],html.escape(value,quote=False),html.escape(value)}-{value}
 def live_secret_values():
     try:return secret_value_sets()[0]
     except Exception:return []
@@ -344,6 +350,7 @@ def mask_live_secrets(obj,values=None,short=None):
     def scrub(text,key):
         for secret in values:
             if secret in text:text=text.replace(secret,mask)
+        if text.startswith(ELLIPSES) or text.endswith(ELLIPSES):text=_hide_cut_edges(text,values,mask)
         if short and key not in STRUCTURE_KEYS and text.strip() in short:return mask
         return text
     def walk(value,key=None):
@@ -353,12 +360,31 @@ def mask_live_secrets(obj,values=None,short=None):
         if isinstance(value,dict):return {name:walk(item,name) for name,item in value.items()}
         return value
     return walk(obj)
+ELLIPSES=("...","\u2026")
+SECRET_EDGE_MIN=4
+def _cut_size(text,values,at_start):
+    best=0
+    for secret in values:
+        for size in range(min(len(secret)-1,len(text)),max(best,SECRET_EDGE_MIN-1),-1):
+            if (secret.endswith(text[:size]) if at_start else secret.startswith(text[len(text)-size:])):
+                best=size
+                break
+    return best
+def _hide_cut_edges(text,values,mask):
+    head=next((mark for mark in ELLIPSES if text.startswith(mark)),"")
+    if head:
+        size=_cut_size(text[len(head):],values,True)
+        if size:text=head+mask+text[len(head)+size:]
+    tail=next((mark for mark in ELLIPSES if text.endswith(mark)),"")
+    if tail:
+        body=text[:len(text)-len(tail)]
+        size=_cut_size(body,values,False)
+        if size:text=body[:len(body)-size]+mask+tail
+    return text
 def _masked_text(text,values,short):
-    text=mask_live_secrets(text,values,())
-    if not short:return text
     try:parsed=json.loads(text)
-    except Exception:return mask_live_secrets(text,(),short)
-    masked=mask_live_secrets(parsed,(),short)
+    except Exception:return mask_live_secrets(text,values,short)
+    masked=mask_live_secrets(parsed,values,short)
     return text if masked==parsed else json.dumps(masked,ensure_ascii=False,indent=2)
 def _mask_result(result,values,short=frozenset()):
     try:

@@ -1,6 +1,6 @@
 # MCP coverage
 
-This file maps what a LOYA NG user can do to the MCP tools that an AI client can use. It covers the in-app LOYA AI, the External Agents (Claude Agent, OpenAI Codex), your own Claude Code / Codex CLI connected under Settings > AI > Agents > Connections, and any MCP client you connect with the bearer token.
+This file maps what a LOYA NG user can do to the MCP tools that an AI client can use. It covers the in-app LOYA AI, the External Agents (Claude Agent, OpenAI Codex), your own Claude Code / Codex / Hermes Agent CLI connected under Settings > AI > Agents > Connections, and any MCP client you connect with the bearer token.
 
 How the tools are gated:
 - Every tool calls `ai_service.authorize` after the lock check.

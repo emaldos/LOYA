@@ -1,4 +1,4 @@
-"""AI panel > Agents > "Claude Code (your CLI)" / "Codex CLI (your CLI)": open the operator's OWN official CLI, interactively,
+"""AI panel > Agents > "Claude Code (your CLI)" / "Codex CLI (your CLI)" / "Hermes Agent (your CLI)": open the operator's OWN official CLI, interactively,
 in a LOYA NG terminal tab (the same thing VS Code's integrated terminal does).
 
 Policy (Anthropic Agent SDK docs): third party products may not offer claude.ai login or rate limits. So LOYA NG never
@@ -11,7 +11,7 @@ this module only maps it and builds the launch line. It never runs the CLI itsel
 """
 import os,shlex,subprocess
 from Cores.Services import ext_connections_service as _conn
-LAUNCH_ARGS={"claude_code":[],"codex_cli":[]}  # the bare interactive CLI: never -p / --print / exec
+LAUNCH_ARGS={"claude_code":[],"codex_cli":[],"hermes_agent":[]}  # the bare interactive CLI: never -p / --print / exec
 STATES=("not_installed","not_signed_in","not_connected","signin_unknown","ready")
 LAUNCHABLE=("signin_unknown","ready")
 _IS_WINDOWS=os.name=="nt"
@@ -28,7 +28,7 @@ def cli_state(st):
     if not st.get("installed"):return "not_installed"
     if ((st.get("signin") or {}).get("state"))=="signed_out":return "not_signed_in"
     if not st.get("connected"):return "not_connected"
-    if ((st.get("signin") or {}).get("state"))!="signed_in":return "signin_unknown"
+    if ((st.get("signin") or {}).get("state")) not in ("signed_in","self_managed"):return "signin_unknown"
     return "ready"
 def _inside_git_repo(path):
     p=os.path.abspath(path)

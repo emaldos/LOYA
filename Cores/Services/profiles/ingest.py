@@ -179,7 +179,7 @@ def _resolve_refs(section_id,fields,report,index):
             if isinstance(item,dict) and isinstance(item.get("match"),dict):
                 ref=_catalog.section(spec.get("ref",""))
                 record=index.find(ref,item["match"]) if ref else None
-                if record is None:report.bad(spec["path"],str(item["match"]),"No matching record to link")
+                if record is None:report.bad(spec["path"],", ".join(str(value) for value in item["match"].values()),"No matching record to link")
                 else:resolved.append(record["id"])
             elif _norm(item):resolved.append(_norm(item))
         if spec["type"]=="record_ref":out[field_id]=resolved[-1] if resolved else None

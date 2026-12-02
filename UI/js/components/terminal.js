@@ -808,11 +808,13 @@ termRenderSession(tab.sessionId)
 }
 function termRecordJobStart(tab,job,source){
 if(!tab||!job)return
-bridgeCall("terminal.job_start",[job.jobId,tab.sessionId,job.command,source||"terminal"]).catch(()=>{})
+const recording=bridgeCall("terminal.job_start",[job.jobId,tab.sessionId,job.command,source||"terminal"]).catch(()=>{}).then(()=>{if(job.recording===recording)job.recording=null})
+job.recording=recording
 }
 function termRecordJobFinish(tab,job,result){
 const bytes=job&&job.startIdx!==null&&job.endIdx!==null?Math.max(0,job.endIdx-job.startIdx):0
-bridgeCall("terminal.job_finish",[result.jobId,result.exitCode,result.cwd||"",bytes,""]).catch(()=>{})
+const finish=()=>bridgeCall("terminal.job_finish",[result.jobId,result.exitCode,result.cwd||"",bytes,""]).catch(()=>{})
+return job&&job.recording?job.recording.then(finish):finish()
 }
 function termResolveJob(tab,result){
 if(tab.continuation&&tab.continuation.jobId===result.jobId)tab.continuation=null
@@ -824,16 +826,16 @@ job.exitCode=result.exitCode
 job.endedAt=Date.now()
 job.endIdx=tab.buffer.length
 tab.activeJob=null
-termRecordJobFinish(tab,job,result)
+const recorded=termRecordJobFinish(tab,job,result)
 termCloseJobOffset(tab,job.jobId,job.endIdx,result.exitCode)
-if(termState.jobsOpen)termRefreshJobs()
+recorded.then(()=>{if(termState.jobsOpen)termRefreshJobs()})
 termRenderTabs()
 termFinalizeCapture(tab,job.jobId)
 termScanJobCredentials(tab,job.jobId)
 }else{
 const replaced=termJobBlockAt(tab,result.jobId)
-termRecordJobFinish(tab,replaced&&replaced.superseded?replaced:null,result)
-if(replaced&&replaced.superseded){replaced.superseded=false;replaced.exitCode=result.exitCode;termInvalidateRender(tab);if(termState.jobsOpen)termRefreshJobs()}
+const recorded=termRecordJobFinish(tab,replaced&&replaced.superseded?replaced:null,result)
+if(replaced&&replaced.superseded){replaced.superseded=false;replaced.exitCode=result.exitCode;termInvalidateRender(tab);recorded.then(()=>{if(termState.jobsOpen)termRefreshJobs()})}
 }
 if(tab.sessionId===termState.activeId)termUpdateStatusBar()
 }
@@ -2893,7 +2895,7 @@ const risks=items.map((item)=>termCommandRisks(item.command,Object.assign({},met
 const risky=risks.filter((list)=>list.length).length
 const unsafe=[]
 risks.forEach((list,index)=>list.filter((risk)=>termHasUnsafeRisk([risk])).forEach((risk)=>unsafe.push(items[index].label+": "+risk)))
-const proceed=()=>termStartFanout(items.map((item)=>({label:item.label,command:item.command})),limit).then((started)=>{
+const proceed=()=>termStartFanout(items.map((item)=>({label:item.label,command:item.command,profile:{target_id:item.targetId,name:item.label}})),limit).then((started)=>{
 if(started)termFanoutRecord(items,meta)
 return started
 })
@@ -3076,7 +3078,7 @@ function termStartJobsWatch(){
 if(termState.jobsWatch)return
 termState.jobsWatch=setInterval(()=>{
 termRefreshJobs().then(()=>{
-if(!termRunningJobCount()){clearInterval(termState.jobsWatch);termState.jobsWatch=null;showStatusIsland("All jobs finished");if(typeof toastAddHistory==="function")toastAddHistory("All jobs finished","success",null,{kind:"jobs"})}
+if(!(termState.jobs||[]).some((j)=>j.state==="running"||j.state==="pending")){clearInterval(termState.jobsWatch);termState.jobsWatch=null;showStatusIsland("All jobs finished");if(typeof toastAddHistory==="function")toastAddHistory("All jobs finished","success",null,{kind:"jobs"})}
 })
 },1200)
 }

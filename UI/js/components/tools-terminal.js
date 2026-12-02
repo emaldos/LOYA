@@ -30,6 +30,12 @@ const alias=tool?tool.alias:String((entry&&entry.toolAlias)||"")
 const stored=tool?String(tool.arguments||"").trim():""
 termApplyStagedCommand("@"+alias+" "+stored,null,[])
 }
+function toolsTerminalKeepAtLast(tab,original){
+if(!tab||!Array.isArray(tab.history)||tab.history[tab.history.length-1]===original)return
+const at=tab.history.lastIndexOf(original)
+if(at>=0)tab.history.splice(at,1)
+termRecordCommandHistory(tab,original)
+}
 function toolsTerminalEnter(value,tab){
 if(!tab||tab.rawInput||tab.emulator||tab.continuation||!toolsTerminalHasTools())return false
 const runtime=toolsTerminalRuntime()
@@ -44,6 +50,6 @@ if(Array.isArray(tab.history)&&tab.history[tab.history.length-1]===hit.text)tab.
 return true
 }
 termRecordCommandHistory(tab,original)
-runtime.launch(hit.tool,{via:"at",arguments:hit.args,tab})
+Promise.resolve(runtime.launch(hit.tool,{via:"at",arguments:hit.args,tab})).then(()=>toolsTerminalKeepAtLast(tab,original))
 return true
 }

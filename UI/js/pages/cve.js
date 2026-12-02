@@ -59,7 +59,7 @@ const ixCount=CveCore.indexCount(cveState.searchIndex,st.index)
 if(ixCount)parts.push("offline index: "+CveCore.fmtCount(ixCount)+" CVEs")
 if(st.kev_count)parts.push("KEV catalog: "+st.kev_count+" entries"+(st.kev_updated?", updated "+CveCore.relTime(st.kev_updated):""))
 cveEl("cveHeadStatus").textContent=parts.join(" · ")
-cveEl("cveNotice").textContent=st.notice||""
+cveEl("cveNotice").textContent=st.notice||"";cveEl("cveNotice").title=st.notice||""
 const rb=cveEl("cveRefreshBtn")
 if(rb)rb.title=st.can_fetch?"Fetch the newest CVEs now":"Online lookups are off - nothing can be fetched"
 }

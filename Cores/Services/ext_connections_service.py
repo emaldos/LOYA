@@ -1,4 +1,4 @@
-"""Connections (Settings > AI > Agents): hook the operator's OWN official Claude Code / Codex CLI up to LOYA.
+"""Connections (Settings > AI > Agents): hook the operator's OWN official Claude Code / Codex / Hermes Agent CLI up to LOYA.
 
 This is the same model the VS Code extensions use: the operator installs the official CLI and signs in to it themselves
 (their own subscription or key, the vendor's own browser flow). LOYA only
@@ -21,12 +21,19 @@ CLI commands used (from the vendors' CLI references, read 2026-11-24; the CLIs w
   claude mcp add --scope user --transport stdio <name> -- <cmd> [args] | claude mcp remove --scope user <name> | claude mcp get <name>
   codex --version | codex login status (exit 0 when signed in) | codex login
   codex mcp add <name> -- <cmd> [args] | codex mcp remove <name> | codex mcp get <name> --json
+Hermes Agent (Nous Research, github.com/NousResearch/hermes-agent hermes_cli/subcommands/mcp.py and mcp_config.py, read
+2026-12-02; not installed on the dev machine):
+  hermes --version | hermes setup (its own model and provider setup; there is no vendor sign-in to check)
+  hermes mcp add <name> --command <cmd> --args [args] (--args takes the rest of the line; add first connects and lists the
+  tools, then asks "Enable all N tools? [Y/n/select]"; it has no --yes, so LOYA sends Enter: the default answers)
+  hermes mcp remove <name> (asks "Remove server?", default Yes) | hermes mcp test <name> (exit 0 connected, 1 failed, 3 not in the config)
+  Config and skills live in $HERMES_HOME, by default ~/.hermes (Windows: %LOCALAPPDATA%\\hermes).
 Older CLIs without one of these answer with an error; that, a timeout or any answer LOYA cannot read is reported as
 "unknown" with the reason, never guessed as "not signed in".
 """
 import os,sys,re,json,glob,shlex,shutil,secrets,hmac,hashlib,signal,tempfile,threading,time,subprocess,uuid
 from datetime import datetime,timezone
-TOOLS=("claude_code","codex_cli")
+TOOLS=("claude_code","codex_cli","hermes_agent")
 SERVER_NAME="loya-note"
 TOOL_INFO={
     "claude_code":{"label":"Claude Code","vendor":"Anthropic","exe":"claude","client_label":"Claude Code (your CLI)",
@@ -35,7 +42,11 @@ TOOL_INFO={
     "codex_cli":{"label":"Codex CLI","vendor":"OpenAI","exe":"codex","client_label":"Codex CLI (your CLI)",
                  "docs":"https://developers.openai.com/codex/cli",
                  "login":["login"],"status":["login","status"]},
+    "hermes_agent":{"label":"Hermes Agent","vendor":"Nous Research","exe":"hermes","client_label":"Hermes Agent (your CLI)",
+                    "docs":"https://hermes-agent.nousresearch.com/docs/",
+                    "login":["setup"],"status":None},
 }
+SELF_MANAGED=("hermes_agent",)
 CLI_TIMEOUT=20
 _IS_WINDOWS=os.name=="nt"
 _lock=threading.Lock()
@@ -123,7 +134,11 @@ def _candidate_dirs(exe):
               os.path.join(home,"scoop","shims"),os.path.join(home,".bun","bin"),os.path.join(home,".volta","bin")]
         if exe=="claude":dirs.append(os.path.join(home,".claude","local"))
         if exe=="codex":dirs=_codex_dirs(home,os.path.join(local,"Programs","OpenAI","Codex","bin"))+dirs
+        if exe=="hermes":dirs=[os.path.join(hermes_home(),"bin"),os.path.join(hermes_home(),"hermes-agent","venv","Scripts"),os.path.join(hermes_home(),"hermes-agent",".venv","Scripts")]+dirs
         return dirs
+    if exe=="hermes":
+        return [os.path.join(home,".local","bin"),os.path.join(hermes_home(),"bin"),os.path.join(hermes_home(),"hermes-agent","venv","bin"),
+                os.path.join(hermes_home(),"hermes-agent",".venv","bin"),"/usr/local/bin","/usr/bin","/opt/homebrew/bin"]
     if exe=="codex":
         return _codex_dirs(home,os.path.join(home,".local","bin"))+[os.path.join(home,".npm-global","bin"),os.path.join(home,".bun","bin"),os.path.join(home,".volta","bin"),
                "/usr/local/bin","/usr/bin","/opt/homebrew/bin","/snap/bin"]+sorted(glob.glob(os.path.join(home,".nvm","versions","node","*","bin")),reverse=True)
@@ -132,6 +147,12 @@ def _candidate_dirs(exe):
     if exe=="claude":dirs.append(os.path.join(home,".claude","local"))
     dirs+=sorted(glob.glob(os.path.join(home,".nvm","versions","node","*","bin")),reverse=True)
     return dirs
+def hermes_home():
+    """Hermes Agent's home folder: $HERMES_HOME, else ~/.hermes (Windows: %LOCALAPPDATA%\\hermes), as hermes_constants.get_hermes_home."""
+    custom=(os.environ.get("HERMES_HOME") or "").strip()
+    if custom:return os.path.expanduser(custom)
+    if _IS_WINDOWS:return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(_home(),"AppData","Local"),"hermes")
+    return os.path.join(_home(),".hermes")
 def _codex_dirs(home,visible_default):
     """Where Codex's standalone installer puts the command (read from install.sh / install.ps1, 2026-11-25):
     the visible command in $CODEX_INSTALL_DIR, else ~/.local/bin (install.sh line 16) or
@@ -182,15 +203,17 @@ def _kill_tree(proc):
     try:proc.wait(timeout=5)
     except Exception:pass
 def _decode(b):return (b or b"").decode("utf-8","replace").replace("\r\n","\n")
-def _run(argv,timeout=CLI_TIMEOUT,env=None):
+def _run(argv,timeout=CLI_TIMEOUT,env=None,input_text=None):
     """(rc, stdout, stderr). Never waits longer than `timeout` (rc 124) and never blocks on stdin (DEVNULL): the output goes
     to temp files, not pipes, so a helper the CLI leaves running cannot keep this call waiting for the pipe to close.
     In a connection job, Cancel stops the CLI at once (raises Cancelled)."""
     job=_current_job()
     if job is not None and job.cancelled:raise Cancelled()
-    with tempfile.TemporaryFile() as out,tempfile.TemporaryFile() as err:
+    with tempfile.TemporaryFile() as out,tempfile.TemporaryFile() as err,tempfile.TemporaryFile() as feed:
+        if input_text is not None:
+            feed.write(str(input_text).encode("utf-8"));feed.seek(0)
         try:
-            proc=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=out,stderr=err,env=_cli_env() if env is None else env,**_popen_kw())
+            proc=subprocess.Popen(argv,stdin=subprocess.DEVNULL if input_text is None else feed,stdout=out,stderr=err,env=_cli_env() if env is None else env,**_popen_kw())
         except OSError as e:
             return 127,"",str(e)
         if job is not None:job.procs.add(proc)
@@ -247,6 +270,7 @@ def supports_status(tool,path):return _group_has(tool,path,"status")
 def login_args(tool,path):
     """The CLI's own sign-in command. Claude Code before `claude auth login` existed: start `claude` and type /login.
     When the help probe itself failed, the current command is shown (an unanswered probe says nothing about the version)."""
+    if tool in SELF_MANAGED:return list(TOOL_INFO[tool]["login"])
     if tool=="claude_code" and _group_help(tool,path) is not None and not _group_has(tool,path,"login"):return []
     return list(TOOL_INFO[tool]["login"])
 _UNKNOWN_RX=re.compile(r"unknown (command|subcommand|option)|unrecognized|unexpected argument|invalid choice|no such command|not a valid",re.I)
@@ -300,6 +324,7 @@ def signin_status(tool,path=None):
     tool=_tool(tool)
     path=path or find_cli(tool)[0]
     if not path:return {"state":"unknown","detail":"Not installed."}
+    if tool in SELF_MANAGED:return {"state":"self_managed","detail":"Hermes Agent runs on the model provider you pick in its own setup (hermes setup). LOYA NG does not check it."}
     cmd=" ".join([TOOL_INFO[tool]["exe"]]+TOOL_INFO[tool]["status"])
     if _group_help(tool,path) is None:
         return _unknown(tool,"'"+" ".join([TOOL_INFO[tool]["exe"]]+TOOL_INFO[tool]["status"][:-1])+" --help' did not answer. Press Refresh to try again.")
@@ -325,6 +350,7 @@ def skills_dir(tool):
     if _tool(tool)=="claude_code":
         base=os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(_home(),".claude")
         return os.path.join(base,"skills")
+    if tool=="hermes_agent":return os.path.join(hermes_home(),"skills")
     return os.path.join(_home(),".agents","skills")  # Codex: user skills in $HOME/.agents/skills (OpenAI Codex "Build skills")
 def _remove_installed_skills(dest_root,names):
     """Remove the LOYA skills this connection installed - only copies still exactly as LOYA wrote them."""
@@ -359,13 +385,19 @@ def bridge_argv(tool):
 def add_argv(tool,cli):
     cmd=bridge_argv(tool)
     if tool=="claude_code":return [cli,"mcp","add","--scope","user","--transport","stdio",SERVER_NAME,"--"]+cmd
+    if tool=="hermes_agent":return [cli,"mcp","add",SERVER_NAME,"--connect-timeout","60","--command",cmd[0],"--args"]+cmd[1:]
     return [cli,"mcp","add",SERVER_NAME,"--"]+cmd
 def remove_argv(tool,cli):
     if tool=="claude_code":return [cli,"mcp","remove","--scope","user",SERVER_NAME]
     return [cli,"mcp","remove",SERVER_NAME]
 def get_argv(tool,cli):
     if tool=="claude_code":return [cli,"mcp","get",SERVER_NAME]
+    if tool=="hermes_agent":return [cli,"mcp","test",SERVER_NAME]
     return [cli,"mcp","get",SERVER_NAME,"--json"]
+ANSWER_DEFAULTS="\n"*8
+def cli_input(tool):
+    """What the CLI reads on stdin for an mcp step: Hermes Agent asks questions there (no --yes); Enter takes its defaults."""
+    return ANSWER_DEFAULTS if tool=="hermes_agent" else None
 # ---------------------------------------------------------------- MCP server
 def _mcp():
     from Cores.Services import mcp_local_service as m
@@ -429,8 +461,13 @@ def connect(tool):
     prev=_read_conn(tool)
     _write_conn(tool,{"tool":tool,"token":secrets.token_urlsafe(32),"port":port,"connected_at":_now_iso(),"cli_path":cli,"skills":(prev or {}).get("skills",[])})
     try:
-        _run(remove_argv(tool,cli))  # an older registration (e.g. another LOYA folder) is replaced
-        rc,out,err=_run(add_argv(tool,cli))
+        _run(remove_argv(tool,cli),input_text=cli_input(tool))  # an older registration (e.g. another LOYA folder) is replaced
+        rc,out,err=_run(add_argv(tool,cli),timeout=90 if tool=="hermes_agent" else CLI_TIMEOUT,input_text=cli_input(tool))
+        if rc==0 and tool=="hermes_agent":
+            rc,tout,terr=_run(get_argv(tool,cli),timeout=90)
+            if rc!=0:
+                _run(remove_argv(tool,cli),input_text=cli_input(tool))
+                out,err=out+"\n"+tout,(terr or _hermes_add_reason(out+"\n"+err)) or "hermes mcp test "+SERVER_NAME+" did not connect"
     except Cancelled:
         # Stopped half way: put the connection file back the way it was (the CLI may or may not have the new entry;
         # its bridge then reads the old token, or none, so nothing new is reachable).
@@ -451,10 +488,13 @@ def connect(tool):
     conn["skills"]=sorted(k for k,v in res.items() if v in ("installed","updated","current"))
     _write_conn(tool,conn)
     kept=[k for k,v in res.items() if v=="kept_user_copy"]
-    _audit("ext_connection",f"{label} connected to LOYA NG's MCP server as '{SERVER_NAME}' (user scope); skills in {dest}: "+", ".join(f"{k} {v}" for k,v in sorted(res.items())),True)
+    _audit("ext_connection",f"{label} connected to LOYA NG's MCP server as '{SERVER_NAME}' ({'its config.yaml' if tool=='hermes_agent' else 'user scope'}); skills in {dest}: "+", ".join(f"{k} {v}" for k,v in sorted(res.items())),True)
     out=status(tool)
-    out["message"]=f"{label} is connected. Start it (or run /mcp in it) to pick up LOYA NG's tools."+(f" Kept your edited copy of: {', '.join(kept)}." if kept else "")
+    out["message"]=f"{label} is connected. Start it (or run {'/reload mcp' if tool=='hermes_agent' else '/mcp'} in it) to pick up LOYA NG's tools."+(f" Kept your edited copy of: {', '.join(kept)}." if kept else "")
     return out
+def _hermes_add_reason(text):
+    m=re.search(r"Failed to connect:?\s*(.+)",text or "")
+    return m.group(1).strip() if m else ""
 def disconnect(tool):
     tool=_tool(tool)
     label=TOOL_INFO[tool]["label"]
@@ -462,7 +502,7 @@ def disconnect(tool):
     cli,_how=find_cli(tool)
     note=""
     if cli:
-        rc,out,err=_run(remove_argv(tool,cli))
+        rc,out,err=_run(remove_argv(tool,cli),input_text=cli_input(tool))
         if rc!=0 and not re.search(r"not found|no .*server|does not exist|no mcp server",(out+err),re.I):note=" The CLI did not confirm the removal: "+_clean(err or out,200)
     else:note=f" {label} was not found, so remove '{SERVER_NAME}' from its MCP servers yourself if it is still listed."
     _delete_conn(tool)  # revokes the token at once, whatever the CLI did
@@ -482,7 +522,7 @@ def test_connection(tool):
     conn=_read_conn(tool)
     steps.append({"name":"Connected in LOYA NG","ok":bool(conn),"detail":"connection token present" if conn else "not connected"})
     if cli:
-        rc,out,err=_run(get_argv(tool,cli))
+        rc,out,err=_run(get_argv(tool,cli),timeout=90 if tool=="hermes_agent" else CLI_TIMEOUT)
         steps.append({"name":f"Registered in {label}","ok":rc==0,"detail":f"'{SERVER_NAME}' found" if rc==0 else _clean(err or out,160) or f"exit code {rc}"})
     running=False
     try:running=_mcp().is_running()
@@ -529,6 +569,9 @@ def sign_in_os_terminal(tool):
 #                "Do NOT use sudo npm install -g")
 #   Codex CLI:   https://github.com/openai/codex (README "Installing and running Codex CLI") and
 #                https://developers.openai.com/codex/cli (Quickstart "Install Codex")
+#   Hermes Agent: https://github.com/NousResearch/hermes-agent (README "Quick Install", read 2026-12-02) and its install.sh,
+#                whose --skip-setup sets NON_INTERACTIVE: no setup wizard and no sudo prompt (the libatomic step is skipped);
+#                the model setup is then the Sign in step (hermes setup).
 # "lines" gives the line to type per shell family: posix (bash/zsh/sh/fish on Linux), ps (PowerShell 5/7), cmd (Windows cmd).
 # "os_lines" (optional) replaces it in the OS terminal, which LOYA cannot read or answer: the installer's own switch that skips
 # its questions. Codex: CODEX_NON_INTERACTIVE=1 (install.sh lines 6, 100 and 1014-1018; install.ps1 lines 14 and 46-48) makes
@@ -579,11 +622,25 @@ INSTALL_METHODS={
              "note":"Installs into %APPDATA%\\npm for your user."},
         ],
     },
+    "hermes_agent":{
+        "linux":[
+            {"id":"native","label":"Install script (recommended)","source":"https://hermes-agent.nousresearch.com/install.sh","docs":"https://github.com/NousResearch/hermes-agent",
+             "lines":{"posix":"curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --skip-setup"},"requires":["curl","bash","git"],"auto":True,
+             "note":"Nous Research's installer, for your user, into ~/.hermes. --skip-setup leaves the model setup to the next step (hermes setup). No sudo."},
+        ],
+        "windows":[
+            {"id":"native","label":"Install script, PowerShell (recommended)","source":"https://hermes-agent.nousresearch.com/install.ps1","docs":"https://github.com/NousResearch/hermes-agent",
+             "lines":{"ps":"iex (irm https://hermes-agent.nousresearch.com/install.ps1)","cmd":'powershell -ExecutionPolicy ByPass -c "iex (irm https://hermes-agent.nousresearch.com/install.ps1)"'},
+             "requires":["powershell"],"auto":True,
+             "note":"Nous Research's installer, for your user, into %LOCALAPPDATA%\\hermes. If it starts its setup, answer it there or run hermes setup later."},
+        ],
+    },
 }
 _PREREQ_HELP={"npm":("Node.js and npm",NODE_URL),"node":("Node.js",NODE_URL),"curl":("curl (install it with your distribution's package manager)","https://curl.se/download.html"),
               "bash":("bash","https://www.gnu.org/software/bash/"),"sh":("a POSIX sh","https://pubs.opengroup.org/onlinepubs/9699919799/utilities/sh.html"),
               "powershell":("Windows PowerShell","https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows"),
-              "winget":("WinGet (App Installer)","https://learn.microsoft.com/windows/package-manager/winget/")}
+              "winget":("WinGet (App Installer)","https://learn.microsoft.com/windows/package-manager/winget/"),
+              "git":("git (install it with your distribution's package manager)","https://git-scm.com/downloads")}
 def _platform():return "windows" if _IS_WINDOWS else "linux"
 def _which(name):
     if name=="powershell" and _IS_WINDOWS:return shutil.which("powershell.exe") or shutil.which("pwsh.exe")

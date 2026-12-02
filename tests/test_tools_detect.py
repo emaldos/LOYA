@@ -22,6 +22,16 @@ class ParseTests(unittest.TestCase):
         expected={"01-info-gathering":"recon","03-webapp-analysis":"web","05-password-attacks":"passwords","06-wireless-attacks":"wireless","08-exploitation-tools":"exploitation","09-sniffing-spoofing":"sniffing","11-forensics":"forensics","12-reporting-tools":"reporting"}
         self.assertEqual(expected,detect.KALI_MENU_CATEGORIES)
         self.assertEqual("other",detect._category(["02-vulnerability-analysis"]))
+    def test_current_kali_menu_categories(self):
+        self.assertEqual("recon",detect._category(["kali-network-information","kali-vulnerability-scanning","kali-reconnaissance"]))
+        self.assertEqual("web",detect._category(["kali-web-vulnerability-scanning","kali-reconnaissance"]))
+        self.assertEqual("passwords",detect._category(["kali-password-cracking"]))
+        self.assertEqual("wireless",detect._category(["kali-wifi-credential-access"]))
+        self.assertEqual("exploitation",detect._category(["kali-initial-access"]))
+        self.assertEqual("sniffing",detect._category(["kali-network-sniffing"]))
+        self.assertEqual("forensics",detect._category(["kali-sleuth-kit-suite"]))
+        self.assertEqual("reporting",detect._category(["kali-reporting-tools"]))
+        self.assertEqual("other",detect._category(["kali-vulnerability-scanning","Utility"]))
 class ArgvTests(unittest.TestCase):
     def test_bad_binary_names_never_reach_argv(self):
         hostile=["nmap","bad;rm -rf /","$(id)","-rf","a b","`id`","nmap","x"*65,"../x","/usr/bin/nmap",None,7]

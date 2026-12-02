@@ -135,7 +135,7 @@ drop.addEventListener("keydown",(event)=>{if(event.key==="Enter"||event.key===" 
 input.addEventListener("change",()=>profilesImportFile(input.files&&input.files[0]))
 drop.addEventListener("dragover",(event)=>{event.preventDefault();drop.classList.add("drag-over")})
 drop.addEventListener("dragleave",()=>drop.classList.remove("drag-over"))
-drop.addEventListener("drop",(event)=>{event.preventDefault();event.stopPropagation();drop.classList.remove("drag-over");const files=event.dataTransfer&&event.dataTransfer.files;profilesImportFile(files&&files[0])})
+drop.addEventListener("drop",(event)=>{event.preventDefault();event.stopPropagation();drop.classList.remove("drag-over");loyaDroppedFiles(event).then((files)=>profilesImportFile(files[0])).catch((err)=>showToast(err&&err.message?err.message:"Could not read the dropped file.","error"))})
 card.body.querySelector("#pfImportDialog").addEventListener("click",()=>{profilesImportState.fileName="";profilesImportPreview("")})
 }
 function profilesImportRenderReview(){

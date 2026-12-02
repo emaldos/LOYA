@@ -1074,8 +1074,16 @@ def _job_row(row):
     job["kept"]=job["job_key"] in _kept_jobs
     job["needs_secret"]=_REDACTION in str(job.get("command") or "")
     return job
+def known_secret_values():
+    try:
+        from Cores.Services import mcp_local_service as _mcp_local
+        return _mcp_local.live_secret_values()
+    except Exception:return []
+def scrub_known_secrets(text,secrets=None):
+    for secret in known_secret_values() if secrets is None else secrets:text=text.replace(secret,_REDACTION)
+    return text
 def stored_job_command(command):
-    return redact_secrets(str(command or ""))[0]
+    return scrub_known_secrets(redact_secrets(str(command or ""))[0])
 def _job_label(command):
     text=str(command or "").strip()
     if not text:return "command"
@@ -1494,7 +1502,7 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch"):
         command=str(item.get("command","") or "").strip()
         if not command:continue
         job_key=str(item.get("job_key") or "").strip() or ("b"+uuid.uuid4().hex[:11])
-        prepared.append({"job_key":job_key,"command":command,"label":str(item.get("label","") or "")})
+        prepared.append({"job_key":job_key,"command":command,"label":str(item.get("label","") or ""),"profile":run_profile_of(item.get("profile"))})
     if not prepared:raise ValueError("No commands to run.")
     try:limit=_BATCH_DEFAULT_CONCURRENCY if max_concurrent is None or max_concurrent=="" else int(max_concurrent)
     except (TypeError,ValueError):limit=_BATCH_DEFAULT_CONCURRENCY
@@ -1503,6 +1511,7 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch"):
         with _batch_lock:_owned_jobs.add(item["job_key"])
         start_job(item["job_key"],"batch:"+shell_id,item["command"],source)
         if item["label"]:_set_job_label(item["job_key"],item["label"])
+        if item["profile"]:_set_job_profile(item["job_key"],item["profile"])
     semaphore=threading.Semaphore(limit)
     for item in prepared:
         threading.Thread(target=_run_batch_item,args=(shell_id,item,semaphore),daemon=True).start()
@@ -1511,6 +1520,13 @@ def _set_job_label(job_key,label):
     con=_job_con()
     try:
         con.execute("UPDATE TerminalJobs SET label=? WHERE job_key=?",(stored_job_command(label)[:80],str(job_key)))
+        con.commit()
+    finally:
+        con.close()
+def _set_job_profile(job_key,profile):
+    con=_job_con()
+    try:
+        con.execute("UPDATE TerminalJobs SET target_id=?,profile=? WHERE job_key=?",(profile.get("target_id") or None,profile.get("name") or None,str(job_key)))
         con.commit()
     finally:
         con.close()
@@ -2027,12 +2043,21 @@ def detect_credentials(text,command=""):
             found=_hash_identify.identify(token,hint)
             if found and found[0]["score"]>=_hash_identify.HIGH:keep("hash",found[0].get("username") or _hash_username(token),token,"hash")
     return {"items":items,"count":len(items)}
+def _mask_known_secrets(text):
+    try:
+        from Cores.Services import mcp_local_service as _mcp_local
+        for value in _mcp_local.live_secret_values():
+            if value in text:text=text.replace(value,_REDACTION)
+    except Exception:pass
+    return text
 def audit_command(command,source="terminal",session_id="",exit_code=None):
     try:
         from Cores.Services import security_service as _security
     except Exception:
         return False
     safe,found=redact_secrets(command)
+    known=_mask_known_secrets(safe)
+    if known!=safe:safe,found=known,found+[{"kind":"workspace secret","count":1}]
     detail=safe if not found else safe+"  [redacted: "+", ".join(f["kind"] for f in found)+"]"
     try:
         _security.log_audit_event("terminal_command",f"{source}:{session_id or '-'} {detail}"[:1000],exit_code in (None,0))
