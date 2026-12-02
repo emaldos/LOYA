@@ -241,7 +241,44 @@ def notify_ui(kind):
 _CONTEXT_JS=("(function(){try{const a=document.querySelector('.page.active');const o={page:a?a.dataset.page:''};"
     "if(typeof notesState!=='undefined'&&notesState.selectedId){const n=notesState.selectedNote||{};o.note={id:notesState.selectedId,name:n.name||n.title||''};o.note_editing=!!notesState.editId}"
     "if(typeof rpgS!=='undefined'&&rpgS.report){o.report={id:rpgS.report.id,title:rpgS.report.title||'',section:rpgS.entry||''}}"
+    "if(typeof projectsState!=='undefined'&&projectsState.current){const p=projectsState.current;o.project={id:p.id,uid:p.uid||'',name:p.name||'',tab:projectsState.tab||''}}"
+    "if(typeof pfEd!=='undefined'&&pfEd.open&&pfEd.targetId){o.profile={id:pfEd.targetId,name:(pfEd.view&&pfEd.view.name)||'',section:pfEd.section||''}}"
+    "if(typeof termState!=='undefined'&&termState.activeId){const t=(termState.tabs||[]).find((x)=>x.sessionId===termState.activeId)||{};const b=typeof termActiveBinding==='function'?termActiveBinding():null;"
+    "o.terminal={session_id:termState.activeId,label:t.label||'',open:!!termState.open,project:b?{uid:b.uid||'',name:b.name||'',target_id:b.targetId||'',target_name:b.targetName||'',report_uid:b.reportUid||''}:null}}"
     "return JSON.stringify(o)}catch(e){return '{}'}})()")
+CONTEXT_TEXT_MAX=300
+def _context_text(value):return str(value if value is not None else "").replace("\x00","").strip()[:CONTEXT_TEXT_MAX]
+def _context_id(value):
+    if isinstance(value,bool):return None
+    if isinstance(value,int):return value
+    text=_context_text(value)
+    return int(text) if text.isdigit() else None
+def _project_by_uid(uid):
+    try:
+        from Cores.Services.projects import store as _project_store
+        from Cores import target_profiles as _workspaces
+        found=_project_store.by_uid(uid)
+        return found if isinstance(found,dict) and str(found.get("workspace_id") or "")==str(_workspaces.active_profile_id() or "") else None
+    except Exception:return None
+def clean_context(raw):
+    raw=raw if isinstance(raw,dict) else {}
+    out={"page":_context_text(raw.get("page"))}
+    note=raw.get("note") if isinstance(raw.get("note"),dict) else None
+    if note:out["note"]={"id":_context_id(note.get("id")),"name":_context_text(note.get("name"))};out["note_editing"]=bool(raw.get("note_editing"))
+    report=raw.get("report") if isinstance(raw.get("report"),dict) else None
+    if report:out["report"]={"id":_context_id(report.get("id")),"title":_context_text(report.get("title")),"section":_context_text(report.get("section"))}
+    project=raw.get("project") if isinstance(raw.get("project"),dict) else None
+    if project and _context_id(project.get("id")) is not None:out["project"]={"id":_context_id(project.get("id")),"uid":_context_text(project.get("uid")),"name":_context_text(project.get("name")),"tab":_context_text(project.get("tab"))}
+    profile=raw.get("profile") if isinstance(raw.get("profile"),dict) else None
+    if profile and _context_text(profile.get("id")):out["profile"]={"target_id":_context_text(profile.get("id")),"name":_context_text(profile.get("name")),"section":_context_text(profile.get("section"))}
+    terminal=raw.get("terminal") if isinstance(raw.get("terminal"),dict) else None
+    if terminal and _context_text(terminal.get("session_id")):
+        tab={"session_id":_context_text(terminal.get("session_id")),"label":_context_text(terminal.get("label")),"open":bool(terminal.get("open")),"project":None}
+        bound=terminal.get("project") if isinstance(terminal.get("project"),dict) else None
+        found=_project_by_uid(_context_text(bound.get("uid"))) if bound and _context_text(bound.get("uid")) else None
+        if found:tab["project"]={"id":found.get("id"),"uid":found.get("uid"),"name":found.get("name") or "","target_id":_context_text(bound.get("target_id")),"target_name":_context_text(bound.get("target_name")),"report_uid":_context_text(bound.get("report_uid"))}
+        out["terminal"]=tab
+    return out
 def ui_state(timeout=2.0):
     """What the user is looking at, read from the main window (empty when there is no window, e.g. in tests)."""
     try:
@@ -255,8 +292,16 @@ def ui_state(timeout=2.0):
         try:box["v"]=main.evaluate_js(_CONTEXT_JS)
         except Exception:box["v"]=None
     t=threading.Thread(target=run,daemon=True);t.start();t.join(timeout)
-    try:return json.loads(box.get("v") or "{}")
+    try:return clean_context(json.loads(box.get("v") or "{}"))
     except Exception:return {}
+SEARCH_KIND_READ_TOOLS={"note":"notes_get","command":"commands_list","target":"targets_list","record":"targets_list","loot":"loot_list","project":"projects_list","report":"reports_list","finding":"reports_list","chain":"chains_list"}
+def search_kinds():
+    from Cores.Services import search_service as _search_svc
+    return [kind for kind in _search_svc.SEARCH_KINDS if kind not in SEARCH_KIND_READ_TOOLS or _ai.tool_decision(SEARCH_KIND_READ_TOOLS[kind])=="allow"]
+def evidence_project_uid(project_id):
+    if project_id in (None,"",0,"0"):return ""
+    from Cores.Bridge import mcp_project_tools as _project_tools
+    return str(_project_tools.active_project(project_id).get("uid") or "")
 def _api():
     from Cores.Bridge import api as a
     return a
@@ -273,7 +318,7 @@ def register(server,check):
     a=_api()
     notes_api=a.NotesAPI();commands_api=a.CommandsAPI();targets_api=a.TargetsAPI();search_api=a.SearchAPI()
     # ---- App
-    @server.tool(description="What the operator is looking at right now: the visible page, the selected note (id, name) and report (id, title), and the live target (name and values; secret-looking values are hidden). Call this first when a request says 'this note', 'this report' or 'the target'.")
+    @server.tool(description="What the operator is looking at right now: the visible page, the selected note (id, name) and report (id, title), the project open on the Projects page (id, uid, name), the profile open in the profile editor (target_id, name, section), the active terminal tab (session_id, label) with the project it is bound to (id, uid, name, target_id), and the live target (name and values; secret-looking values are hidden). Call this first when a request says 'this note', 'this report', 'this project', 'this profile', 'this tab' or 'the target'.")
     def app_context() -> dict:
         check("app_context",{})
         out=ui_state()
@@ -282,14 +327,16 @@ def register(server,check):
             out["live_target"]={"name":lt.get("name") or "","values":mask_values(lt.get("map") or {})}
         except Exception:out["live_target"]=None
         return out
-    @server.tool(description="Search the whole app at once (notes, commands, targets and the other things the search bar covers) and return the grouped results.")
+    @server.tool(description="Search the whole app at once, like the search bar: notes, commands, profiles (targets) and their records, projects, reports and findings, Action Chains, tools and Loot (names only, never a secret). Each result has kind (note, command, target, record, project, report, finding, chain, tool, loot), id, title and preview. A kind whose read permission is not Allow in AI Roles is left out.")
     def app_search(query: str,limit: int=30) -> dict:
         check("app_search",{"query":query})
         q=str(query or "").strip()
         if not q:raise ValueError("query is required.")
         from Cores.Services import search_service as _search_svc
-        res=_search_svc.global_search(q[:200],hide_secret_values=True)  # target secrets are neither matched nor shown
-        return _cap(res if not isinstance(res,list) else page(res,0,limit))
+        from Cores.Services import mcp_local_service as _mcp_local
+        allowed=set(search_kinds())
+        res=[row for row in _search_svc.global_search(q[:200],hide_secret_values=True) if row.get("kind") in allowed]
+        return _mcp_local.mask_live_secrets(_cap(page(res,0,limit)))
     @server.tool(description="The dashboard numbers: counts of notes, commands, targets, reports and findings, and recent activity.")
     def dashboard_stats() -> dict:
         check("dashboard_stats",{})
@@ -491,16 +538,18 @@ def register(server,check):
     def report_template_get(template_id: str) -> object:
         check("report_template_get",{"template_id":template_id})
         return _cap(_reports().template_get(template_id))
-    @server.tool(description="Save text as evidence (e.g. a command and its output) so it can be attached to findings. Secrets are redacted by the evidence store when its redaction setting is on.")
-    def report_evidence_add_text(content: str,title: str="",command: str="",notes: str="",tags: str="") -> dict:
-        check("report_evidence_add_text",{"title":title,"command":command,"size":len(content or "")})
-        r=_evidence().save_text({"content":content,"title":title,"command":command,"notes":notes,"tags":tags});notify_ui("reports")
+    @server.tool(description="Save text as evidence (e.g. a command and its output) so it can be attached to findings. project_id (from projects_list or app_context) files it under that project of the active workspace. Secrets are redacted by the evidence store when its redaction setting is on.")
+    def report_evidence_add_text(content: str,title: str="",command: str="",notes: str="",tags: str="",project_id: int=0) -> dict:
+        check("report_evidence_add_text",{"title":title,"command":command,"size":len(content or ""),"project_id":project_id})
+        project_uid=evidence_project_uid(project_id)
+        r=_evidence().save_text({"content":content,"title":title,"command":command,"notes":notes,"tags":tags,"project_uid":project_uid});notify_ui("reports")
         return _cap(r,2000) if isinstance(r,dict) else {"result":r}
-    @server.tool(description="Save an image (base64 PNG/JPEG, max 5 MB) as screenshot evidence.")
-    def report_evidence_add_image(name: str,data_base64: str,title: str="") -> dict:
-        check("report_evidence_add_image",{"name":name,"title":title,"size":len(data_base64 or "")})
+    @server.tool(description="Save an image (base64 PNG/JPEG, max 5 MB) as screenshot evidence. project_id (from projects_list or app_context) files it under that project of the active workspace.")
+    def report_evidence_add_image(name: str,data_base64: str,title: str="",project_id: int=0) -> dict:
+        check("report_evidence_add_image",{"name":name,"title":title,"size":len(data_base64 or ""),"project_id":project_id})
         if len(data_base64 or "")>7_000_000:raise ValueError("The image is larger than 5 MB.")
-        r=_evidence().save_image(name,data_base64,title);notify_ui("reports")
+        project_uid=evidence_project_uid(project_id)
+        r=_evidence().save_image(name,data_base64,title,project_uid);notify_ui("reports")
         return {k:v for k,v in (r or {}).items() if k not in ("data","data_url")} if isinstance(r,dict) else {"result":r}
     @server.tool(description="Add a reusable write-up to the Findings Library. entry has title (required), severity, cvss_vector, cwe, owasp, description, impact, remediation, references (list of URLs) and tags.")
     def findings_library_add(entry: dict) -> object:

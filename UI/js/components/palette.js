@@ -54,33 +54,63 @@ if(!q)return []
 const toolActions=typeof toolsPaletteActions==="function"?toolsPaletteActions():[]
 return PALETTE_ACTIONS.concat(Array.isArray(toolActions)?toolActions:[]).filter((a)=>(a.label+" "+(a.keywords||"")).toLowerCase().includes(q))
 }
-function paletteKindIcon(kind){
-if(kind==="note")return "icon-edit"
-if(kind==="command")return "icon-command-line"
-if(kind==="target")return "icon-target"
-return "icon-star"
+const PALETTE_KINDS={note:{icon:"icon-edit",label:"Note"},command:{icon:"icon-command-line",label:"Command"},target:{icon:"icon-target",label:"Profile"},record:{icon:"icon-list",label:"Record"},project:{icon:"icon-briefcase",label:"Project"},report:{icon:"icon-report",label:"Report"},finding:{icon:"icon-flow-finding",label:"Finding"},chain:{icon:"icon-chain",label:"Chain"},tool:{icon:"icon-wrench",label:"Tool"},loot:{icon:"icon-key",label:"Loot"}}
+const PALETTE_EMPTY_TEXT="Type to search notes, commands, profiles, projects, reports, chains, tools and actions"
+function paletteKindIcon(kind){return (PALETTE_KINDS[kind]&&PALETTE_KINDS[kind].icon)||"icon-star"}
+function paletteKindLabel(kind){return (PALETTE_KINDS[kind]&&PALETTE_KINDS[kind].label)||"Action"}
+function paletteOpenFinding(item){
+if(!window.Reporting||typeof Reporting.open!=="function")return Promise.resolve(goToPage("reporting"))
+return Promise.resolve(Reporting.open(item.report_id)).then(()=>{
+const report=typeof Reporting.current==="function"?Reporting.current():null
+const section=report&&Array.isArray(report.sections)?report.sections.find((entry)=>entry.kind==="findings"):null
+if(!section||typeof Reporting.openEntry!=="function")return null
+return Promise.resolve(Reporting.openEntry("sec:"+section.id)).then(()=>{if(typeof rpgS!=="undefined"&&rpgS.findings&&typeof rpgS.findings.openFinding==="function")rpgS.findings.openFinding(item.id)})
+})
 }
-function paletteKindLabel(kind){
-if(kind==="note")return "Note"
-if(kind==="command")return "Command"
-if(kind==="target")return "Target"
-return "Action"
+function paletteOpenLoot(item){
+return Promise.resolve(goToPage("targets")).then(()=>{
+if(typeof tgtSwitchTab==="function")tgtSwitchTab("loot")
+return typeof tgtLootRefresh==="function"?tgtLootRefresh():null
+}).then(()=>{if(typeof tgtLootShowItem==="function")tgtLootShowItem(item.id)})
+}
+function paletteOpenTool(item){
+return Promise.resolve(goToPage("tools")).then(()=>{
+const search=document.getElementById("toolsSearch")
+if(!search)return
+search.value=String(item.title||"")
+search.dispatchEvent(new Event("input"))
+})
+}
+const PALETTE_OPENERS={
+note:(item)=>goToPage("notes").then(()=>{if(typeof notesOpen==="function")notesOpen(item.id)}),
+command:(item)=>goToPage("commands").then(()=>{if(typeof cmdsOpenCommand==="function")return cmdsOpenCommand(item.id,item.src)}),
+target:(item)=>goToPage("targets").then(()=>{if(typeof tgtRevealTarget==="function")return tgtRevealTarget(item.id).catch(()=>{})}),
+record:(item)=>goToPage("targets").then(()=>{if(typeof profilesOpenFormFor==="function")return profilesOpenFormFor(String(item.id),{section:item.section})}),
+project:(item)=>goToPage("projects").then(()=>{if(typeof projectsSelect==="function")return projectsSelect(item.id,"overview")}),
+report:(item)=>window.Reporting&&typeof Reporting.open==="function"?Reporting.open(item.id):goToPage("reporting"),
+finding:paletteOpenFinding,
+chain:(item)=>typeof loyaOpenChain==="function"?loyaOpenChain(item.id):goToPage("chains"),
+tool:paletteOpenTool,
+loot:paletteOpenLoot
 }
 function paletteOpenResult(item){
 const q=document.getElementById("paletteInput").value.trim()
 if(q&&!item.__action)bridgeCall("search.record_recent_query",[q]).catch(()=>{})
 paletteClose()
 if(item.__action){item.run();return}
-if(item.kind==="note"){goToPage("notes").then(()=>{if(typeof notesOpen==="function")notesOpen(item.id)});return}
-if(item.kind==="command"){goToPage("commands").then(()=>{if(typeof cmdsOpenCommand==="function")return cmdsOpenCommand(item.id,item.src)});return}
-if(item.kind==="target"){goToPage("targets").then(()=>{if(typeof tgtRevealTarget==="function")tgtRevealTarget(item.id).catch(()=>{})});return}
+const open=PALETTE_OPENERS[item.kind]
+if(open)Promise.resolve(open(item)).catch(()=>{})
+}
+function paletteMergeResults(actions,rows){
+const launched=new Set(actions.map((action)=>String(action.id||"")).filter((id)=>id.indexOf("tool-launch-")===0).map((id)=>id.slice(12)))
+return actions.concat((rows||[]).filter((row)=>!(row&&row.kind==="tool"&&launched.has(String(row.id)))))
 }
 function paletteRenderResults(){
 const wrap=document.getElementById("paletteResults")
 wrap.innerHTML=""
 if(!paletteState.items.length){
 const q=document.getElementById("paletteInput").value.trim()
-wrap.innerHTML=`<div class="palette-empty">${q?"No matches":"Type to search notes, commands, targets and actions"}</div>`
+wrap.innerHTML=`<div class="palette-empty">${q?"No matches":PALETTE_EMPTY_TEXT}</div>`
 return
 }
 paletteState.items.forEach((item,i)=>{
@@ -108,7 +138,7 @@ function paletteRenderRecent(){
 bridgeCall("search.recent_queries").then((recent)=>{
 const wrap=document.getElementById("paletteResults")
 if(!recent.length){
-wrap.innerHTML='<div class="palette-empty">Type to search notes, commands, targets and actions</div>'
+wrap.innerHTML='<div class="palette-empty">'+PALETTE_EMPTY_TEXT+'</div>'
 return
 }
 wrap.innerHTML='<div class="palette-section-title">Recent Searches</div>'
@@ -136,7 +166,7 @@ return
 const actionMatches=paletteMatchActions(q).map((a)=>({...a,__action:true}))
 bridgeCall("search.global_search",[q]).then((rows)=>{
 if(paletteState.lastQuery!==q)return
-paletteState.items=[...actionMatches,...rows]
+paletteState.items=paletteMergeResults(actionMatches,rows)
 paletteState.selected=0
 paletteRenderResults()
 }).catch(()=>{

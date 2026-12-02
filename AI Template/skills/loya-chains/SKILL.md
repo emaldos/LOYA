@@ -2,7 +2,7 @@
 name: loya-chains
 description: Use and build LOYA Action Chains - multi-step flows of commands, HTTP requests, parsers, loops and branches - list and run existing chains with approval, build and validate chain diagrams for the operator to review, and read run results. Use for repeatable recon or post-exploitation workflows.
 ---
-<!-- loya-skill-version: 7 -->
+<!-- loya-skill-version: 8 -->
 # Action Chains
 
 An Action Chain is a saved flow of command steps that LOYA runs in the terminal. The operator can also start it from the AI panel by typing `/<caller>`.
@@ -11,7 +11,8 @@ An Action Chain is a saved flow of command steps that LOYA runs in the terminal.
 - `chains_list` shows each chain's id, name, caller and steps.
 - `chains_run(chain_id)` queues a run for approval. Then poll `chains_status`.
 - A run fills the elements from the live profile; pass another profile's id as the target id to run on it without making it live. When an element holds several values and no default, the run fails and lists the candidates: pass `values=`, e.g. `values={"IPv4": "10.0.0.5"}`, `values={"Ports": ["22", "80"]}` for a multi element (joined) or `values={"Password": {"ref": "loot:12"}}` for a secret (refs from `profile_run_candidates`). The same works for `chain_run` and `chain_dry_run`.
-- There is no run once per value over MCP. In a diagram, loop over the values with a foreach node; otherwise call the run once per value.
+- In the app the operator's value picker can run a chain once per value. There is no run once per value over MCP: in a diagram, loop over the values with a foreach node; otherwise call the run once per value.
+- Bound tabs: a chain the operator starts in a terminal tab bound to a project fills its elements from that project's target, and its run lands on the project's timeline. `app_context` shows the active tab and its project. A run you queue over MCP carries no project: when the run belongs to the project, ask the operator to start it from the bound tab, and link a chain the project uses with `project_link` (kind chain).
 - Explain what the chain will do before you queue it, especially any step that is destructive or noisy.
 
 ## Build a chain diagram

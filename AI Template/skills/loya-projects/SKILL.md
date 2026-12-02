@@ -1,0 +1,30 @@
+---
+name: loya-projects
+description: Work with LOYA projects, one per client engagement - find the project the operator means, read its overview and timeline, link profiles, reports, notes, chains and evidence to it, keep its tasks, and build its report. Use when a request names a client, an engagement or a project.
+---
+<!-- loya-skill-version: 1 -->
+# Projects in LOYA
+A project is one client engagement inside the active workspace. It links profiles (targets), reports, notes, chains, saved terminal sessions and evidence without moving them: every item stays in its own tab, and archiving or deleting a project never touches a linked item.
+## Find the project
+- `app_context` shows the project open on the Projects page and the project the active terminal tab is bound to. When the operator says "this project" or "this engagement", that is the one.
+- Otherwise `app_search` with the client or project name, or `projects_list`. Only the active workspace's projects can be read or changed; `projects_list` counts the ones in other workspaces, and only the operator switches workspace.
+## Read it
+- `projects_get`: fields (client, code, status, dates, scope reminder, contacts, default target and report) and links as kind, ref, label and state.
+- `project_overview`: linked profiles with their engagement status, reports with findings by severity, open tasks, notes, saved sessions, Loot and evidence counts and the latest runs.
+- `project_timeline` and `project_runs`: what happened, newest first. Run commands show only when the operator allows Terminal > Read.
+- `projects_of_item(kind, ref)`: which projects hold a profile, report, note, chain, session or evidence item.
+- A link gives you a reference, not the item: read the item with its own tools (`profile_get`, `reports_get`, `notes_get`), which need their own permissions.
+## Change it
+- `projects_create(name, client, code, status, start_date, end_date, scope_note)` with the target ids of the profiles to link; the first becomes the default target.
+- `projects_update(project_id, patch, revision)`: read the project first and send its revision. A conflict means it changed elsewhere: read it again.
+- `project_link(project_id, items)` and `project_unlink(project_id, kind, ref)` for profiles, reports, notes, chains, sessions and evidence. Moving a report from another project always asks the operator.
+- Tasks: `project_task_add`, `project_task_update`. Timeline entries: `project_event_add` with kind milestone or entry. Your entries are marked as written by the AI.
+- `projects_archive` / `projects_unarchive`. Deleting a project or a task needs Projects > Delete, which is off by default.
+## Reports and evidence for a project
+- `reports_create(title, template_id, project_id)` makes a project report in one call; pass the target ids of the profiles in scope and `fill_from` with one of them to fill client, scope and dates (see `loya-reporting`).
+- `report_evidence_add_text` and `report_evidence_add_image` take `project_id`, so the evidence shows on the project's timeline.
+## Terminal tabs and runs
+- The operator binds a terminal tab to a project. Commands and chains run in that tab fill from the project's target, and their runs and evidence carry the project. You cannot bind a tab, and `terminal_run`, `quickrun_run` and `chains_run` carry no project.
+- The scope reminder (`scope_note`) is shown on bound tabs. Stay inside it; when a request goes beyond it, ask the operator first.
+## Only the operator
+Binding terminal tabs, exporting and importing project files, purging projects from the Recycle Bin and switching workspace have no tool.
