@@ -20,7 +20,7 @@ const profile=(id,name,elements)=>({profile:{target_id:id,name,live:true},profil
 const TARGETS=[{id:"t1",name:"web",status:"live",values:{IPv4:"10.0.0.9"}},{id:"t2",name:"db",status:"live",values:{IPv4:"10.0.0.7"}}]
 function world(options){
 const opts=options||{}
-const log={calls:[],batch:[],records:[],confirms:[],toasts:[],picks:[],runs:[],modal:null}
+const log={calls:[],batch:[],records:[],confirms:[],toasts:[],picks:[],pickConfigs:[],runs:[],modal:null}
 const context={console,Promise,JSON,Math,Date,Set,Map,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},requestAnimationFrame:()=>0,
 window:{addEventListener(){}},navigator:{},
 document:{hidden:true,readyState:"loading",getElementById:()=>element(),createElement:element,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},body:element()},
@@ -36,7 +36,7 @@ if(name==="terminal.batch_start"){log.batch.push(args[1]);return Promise.resolve
 if(name==="commands.record_run"){log.records.push(args);return Promise.resolve(true)}
 return Promise.resolve(null)
 },
-LoyaValuePicker:{resolveForRun:(texts,config)=>{log.picks.push(config.targetId);const data=opts.data[config.targetId];if(!data||opts.cancel)return Promise.resolve(null);const selections={};data.elements.forEach((item)=>{selections[item.lower]={ids:[item.candidates[item.candidates.length-1].id]}});return Promise.resolve(context.LoyaValuePickerModel.buildResolution(data,selections,{mode:"command",allowEach:false}))}}}
+LoyaValuePicker:{resolveForRun:(texts,config)=>{log.picks.push(config.targetId);log.pickConfigs.push(config);const data=opts.data[config.targetId];if(!data||opts.cancel)return Promise.resolve(null);const selections={};data.elements.forEach((item)=>{selections[item.lower]={ids:[item.candidates[item.candidates.length-1].id]}});return Promise.resolve(context.LoyaValuePickerModel.buildResolution(data,selections,{mode:"command",allowEach:false}))}}}
 vm.createContext(context)
 vm.runInContext(JS("components","elements.js")+"\n"+JS("components","value-picker-model.js")+"\n"+JS("components","terminal.js")+"\n;this.LoyaValuePickerModel=LoyaValuePickerModel;this.LoyaElements=LoyaElements;this.T=termState",context)
 context.termToggleJobsDrawer=()=>{}
@@ -66,6 +66,7 @@ check("the resolved row shows its own value, not the projection",rows.includes("
 modal.parts["#termFanoutRun"].handlers.click()
 await turn()
 eq("the picker opens for the profile that needs a choice, with its id",many.log.picks,["t2"])
+check("the picker for a row has no Target dropdown, the row already names the target",many.log.pickConfigs.length===1&&many.log.pickConfigs[0].lockTarget===true,JSON.stringify(many.log.pickConfigs))
 eq("each profile runs with its resolved value",many.log.batch,[[{label:"web",command:"nmap 10.0.0.5",profile:{target_id:"t1",name:"web"}},{label:"db",command:"nmap 10.0.0.8",profile:{target_id:"t2",name:"db"}}]])
 eq("each run is recorded with its profile",many.log.records.map((args)=>[args[0],args[1],args[2],args[3].target_id,args[3].map]),[[7,"CommandsNotes","nmap 10.0.0.5","t1",{ipv4:"10.0.0.5"}],[7,"CommandsNotes","nmap 10.0.0.8","t2",{ipv4:"10.0.0.8"}]])
 eq("no question when nothing is risky",many.log.confirms.length,0)
@@ -123,6 +124,29 @@ check("a run per value with an unsafe value asks first",each.log.confirms.length
 await each.context.termRunEach([{label:"T [b`id`]",command:"ping b`id`",value:"b`id`"}],"T",{confirmMode:"never",resolution:eachResolution})
 check("with the resolution the element is named once",each.log.confirms.length===2&&each.log.confirms[1].body.includes("Value with shell characters from {Host}")&&!each.log.confirms[1].body.includes("{value}"),each.log.confirms[1]&&each.log.confirms[1].body)
 check("nothing started while declined",!each.log.calls.includes("terminal.chain_start"))
+const secretData={t1:profile("t1","web",[single("Password","S3cret!")]),t2:profile("t2","db",[single("Password","Hunter2!")])}
+const secret=world({data:secretData,snippetRunConfirm:"always"})
+const secretModal=await fanout(secret,"sudo login {Password}")
+const secretRows=secretModal.parts["#termFanoutList"].innerHTML||secretModal.innerHTML
+check("fan out rows never show a secret value",!secretRows.includes("S3cret!")&&!secretRows.includes("Hunter2!")&&secretRows.includes(secret.context.LoyaElements.MASK),secretRows)
+secretModal.parts["#termFanoutRun"].handlers.click()
+await turn()
+check("the fan out confirm shows secret values as dots",secret.log.confirms.length===1&&!secret.log.confirms[0].body.includes("S3cret!")&&secret.log.confirms[0].body.includes(secret.context.LoyaElements.MASK),secret.log.confirms[0]&&secret.log.confirms[0].body)
+const reveal=world({data:secretData,snippetRunConfirm:"always"})
+const revealed=[]
+reveal.context.LoyaValuePicker.secretHtml=(text,secrets)=>{revealed.push(secrets.slice());return "[secret html]"}
+const revealModal=await fanout(reveal,"sudo login {Password}")
+revealModal.parts["#termFanoutRun"].handlers.click()
+await turn()
+check("the fan out confirm hands each row its secrets for the reveal buttons",reveal.log.confirms.length===1&&reveal.log.confirms[0].body.includes("[secret html]")&&revealed.some((list)=>list.includes("S3cret!"))&&revealed.some((list)=>list.includes("Hunter2!")),JSON.stringify(revealed))
+const singleRun=world({data:{}})
+const singleSeen=[]
+singleRun.context.LoyaValuePicker.secretHtml=(text,secrets)=>{singleSeen.push(secrets.slice());return "[secret html]"}
+await singleRun.context.termDispatchRun("login pw9",{confirmMode:"always",resolution:{map:{password:"pw9"},selections:{},secretValues:["pw9"]}})
+check("a single run confirm shows its secrets through the reveal renderer",singleRun.log.confirms.length===1&&singleRun.log.confirms[0].body.includes("[secret html]")&&JSON.stringify(singleSeen)==='[["pw9"]]',JSON.stringify(singleSeen))
+const eachSecret=world({data:{},confirm:false})
+await eachSecret.context.termRunEach([{label:"T",command:"login aa1",value:"aa1"},{label:"T",command:"login bb2",value:"bb2"}],"T",{confirmMode:"always",resolution:{map:{password:"aa1"},each:{element:"password",values:["aa1","bb2"]},selections:{},secretValues:["aa1","bb2"]}})
+check("a run per value confirm hides every secret value",eachSecret.log.confirms.length===1&&!eachSecret.log.confirms[0].body.includes("aa1")&&!eachSecret.log.confirms[0].body.includes("bb2"),eachSecret.log.confirms[0]&&eachSecret.log.confirms[0].body)
 console.log("terminal_fanout: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
 }

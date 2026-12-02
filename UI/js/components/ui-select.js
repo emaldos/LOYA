@@ -15,15 +15,53 @@ window.removeEventListener("keydown",uiSelectKey,true)
 const open=document.querySelector(".ui-select-trigger.open")
 if(open)open.classList.remove("open")
 }
-// Escape closes the open list first (window capture runs before the modals' document handlers), so it never closes the
-// dialog underneath and leaves the list floating over the next page.
+function uiSelectItems(popover){
+return Array.from(popover.querySelectorAll(".ui-select-popover-item")).filter((item)=>!item.disabled)
+}
+function uiSelectSetActive(popover,item){
+popover.querySelectorAll(".ui-select-popover-item.is-active").forEach((other)=>other.classList.remove("is-active"))
+if(!item)return
+item.classList.add("is-active")
+if(typeof item.scrollIntoView==="function")item.scrollIntoView({block:"nearest"})
+}
+function uiSelectMoveActive(popover,key){
+const items=uiSelectItems(popover)
+if(!items.length)return
+const current=items.indexOf(popover.querySelector(".ui-select-popover-item.is-active"))
+let next
+if(key==="Home")next=0
+else if(key==="End")next=items.length-1
+else if(key==="ArrowDown")next=current<0?0:Math.min(current+1,items.length-1)
+else next=current<0?items.length-1:Math.max(current-1,0)
+uiSelectSetActive(popover,items[next])
+}
 function uiSelectKey(e){
-if(e.key!=="Escape")return
+const handled=["Escape","Tab","Enter","ArrowDown","ArrowUp","Home","End"]
+if(handled.indexOf(e.key)===-1)return
+const open=document.querySelector(".ui-select-trigger.open")
+const refocus=()=>{if(open&&typeof open.focus==="function")open.focus()}
+if(e.key==="Tab"){
+uiSelectClose()
+refocus()
+return
+}
 e.preventDefault()
 e.stopImmediatePropagation()
-const open=document.querySelector(".ui-select-trigger.open")
+if(e.key==="Escape"){
 uiSelectClose()
-if(open&&typeof open.focus==="function")open.focus()
+refocus()
+return
+}
+const popover=document.getElementById("uiSelectPopover")
+if(!popover)return
+if(e.key==="Enter"){
+const active=popover.querySelector(".ui-select-popover-item.is-active")
+if(active&&!active.disabled)active.click()
+else uiSelectClose()
+refocus()
+return
+}
+uiSelectMoveActive(popover,e.key)
 }
 function uiSelectOutsideClick(e){
 const pop=document.getElementById("uiSelectPopover")
@@ -44,7 +82,7 @@ pop.style.top="0px"
 Array.from(select.options).forEach((opt)=>{
 const item=document.createElement("button")
 item.type="button"
-item.className="ui-select-popover-item"+(opt.selected?" active":"")
+item.className="ui-select-popover-item"+(opt.selected?" active is-active":"")
 item.disabled=opt.disabled
 item.textContent=opt.textContent
 const status=opt.dataset&&opt.dataset.status
@@ -59,6 +97,7 @@ select.value=opt.value
 select.dispatchEvent(new Event("change",{bubbles:true}))
 uiSelectClose()
 })
+if(!opt.disabled)item.addEventListener("mouseenter",()=>uiSelectSetActive(pop,item))
 pop.appendChild(item)
 })
 document.body.appendChild(pop)
@@ -83,6 +122,9 @@ top=spaceBelow>=popH||spaceBelow>=spaceAbove?Math.round(rect.bottom+6):Math.roun
 top=Math.max(8,Math.min(top,window.innerHeight-popH-8))
 pop.style.top=top+"px"
 pop.style.visibility="visible"
+const selectedItem=pop.querySelector&&pop.querySelector(".ui-select-popover-item.is-active")
+if(selectedItem&&typeof selectedItem.scrollIntoView==="function")selectedItem.scrollIntoView({block:"nearest"})
+if(typeof trigger.focus==="function")trigger.focus({preventScroll:true})
 setTimeout(()=>document.addEventListener("mousedown",uiSelectOutsideClick,true),0)
 window.addEventListener("keydown",uiSelectKey,true)
 }
@@ -101,6 +143,12 @@ trigger.addEventListener("click",(e)=>{
 e.stopPropagation()
 if(select.disabled)return
 if(trigger.classList.contains("open")){uiSelectClose();return}
+uiSelectOpen(trigger,select)
+})
+trigger.addEventListener("keydown",(e)=>{
+if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return
+if(select.disabled||trigger.classList.contains("open"))return
+e.preventDefault()
 uiSelectOpen(trigger,select)
 })
 select.addEventListener("change",()=>uiSelectSyncTrigger(trigger,select))

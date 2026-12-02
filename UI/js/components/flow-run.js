@@ -125,6 +125,45 @@ counts:counts,percent:counts.total?Math.round(settled*100/counts.total):0,curren
 }
 // flows.plan -> what the confirmation dialog shows and whether Run may be pressed.
 function flowRunHide(text){return typeof liveBadgeHide==="function"?liveBadgeHide(text):String(text===undefined||text===null?"":text)}
+const FLOW_RUN_SUBCHAIN_DEPTH=3
+function flowRunMask(){return typeof LoyaElements!=="undefined"&&LoyaElements&&LoyaElements.MASK?LoyaElements.MASK:"\u2022\u2022\u2022\u2022\u2022\u2022"}
+function flowRunPicker(name){return typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker[name]==="function"?LoyaValuePicker:null}
+function flowRunPlanSecrets(plan,extra){
+const values=(plan&&plan.target&&plan.target.values)||{}
+const named=typeof LoyaElements!=="undefined"&&LoyaElements&&typeof LoyaElements.isSecret==="function"?Object.keys(values).filter((key)=>LoyaElements.isSecret(key)).map((key)=>values[key]):[]
+return Array.from(new Set(named.concat(extra||[]).map((value)=>value===undefined||value===null?"":String(value).trim()).filter(Boolean))).sort((a,b)=>b.length-a.length)
+}
+function flowRunSecretHtml(resolved,shown,secrets){
+const text=resolved===undefined||resolved===null?"":String(resolved)
+const plain=shown===undefined||shown===null?text:String(shown)
+const list=(secrets||[]).filter((value)=>text.includes(value))
+const mask=flowRunMask()
+const picker=flowRunPicker("secretHtml")
+if(!list.length)return flowEscape(plain)
+const masked=list.reduce((out,value)=>out.split(value).join(mask),text)
+if(!picker||(masked!==plain&&plain.includes(mask)))return flowEscape(plain.includes(mask)?plain:masked)
+return picker.secretHtml(text,list)
+}
+function flowRunSubchainCommands(plan,load,depth,seen){
+const level=depth||0
+const visited=seen||new Set()
+const rows=(plan&&Array.isArray(plan.subchains)?plan.subchains:[]).filter((row)=>row&&!row.error&&row.playbook_id!==null&&row.playbook_id!==undefined&&row.playbook_id!=="")
+const out={}
+if(!rows.length||typeof load!=="function")return Promise.resolve(out)
+return Promise.all(rows.map((row)=>{
+if(typeof row.commands==="number"){out[row.node]=row.commands;return null}
+const key=String(row.playbook_id)
+if(level>=FLOW_RUN_SUBCHAIN_DEPTH||visited.has(key)){out[row.node]=null;return null}
+visited.add(key)
+return Promise.resolve(load(row.playbook_id)).then((child)=>{
+const own=child&&Array.isArray(child.commands)?child.commands.length:0
+return flowRunSubchainCommands(child,load,level+1,visited).then((inner)=>{
+const counts=Object.keys(inner).map((node)=>inner[node])
+out[row.node]=counts.some((count)=>count===null)?null:own+counts.reduce((total,count)=>total+count,0)
+})
+}).catch(()=>{out[row.node]=null})
+})).then(()=>out)
+}
 function flowRunPlanModel(plan,opts){
 const p=plan&&typeof plan==="object"?plan:{}
 const o=opts||{}
@@ -156,13 +195,19 @@ if(!blockText&&errors.length)blockText="The diagram has errors: "+errors.slice(0
 if(!blockText&&missing.length)blockText="Fill these in on the live target first: "+missing.map((m)=>"{"+m+"}").join(", ")
 const destructive=commands.filter((c)=>c.destructive).length
 const box=p.sandbox&&typeof p.sandbox==="object"?{mode:text(p.sandbox.sandbox)||"none",networkIsolation:!!p.sandbox.network_isolation}:null
-const count=commands.length
-const bits=[count+" command"+(count===1?"":"s")]
+const subCounts=o.subchainCommands||{}
+const subchains=(Array.isArray(p.subchains)?p.subchains:[]).map((row)=>({node:text(row&&row.node),title:text(row&&row.title)||text(row&&row.node),name:text(row&&row.name),error:text(row&&row.error),commands:row&&typeof row.commands==="number"?row.commands:Object.prototype.hasOwnProperty.call(subCounts,text(row&&row.node))?subCounts[text(row&&row.node)]:null}))
+const subTotal=subchains.reduce((total,row)=>total+(typeof row.commands==="number"?row.commands:0),0)
+const subUnknown=subchains.some((row)=>!row.error&&typeof row.commands!=="number")
+const http=(Array.isArray(p.actions)?p.actions:[]).filter((action)=>action&&action.type==="http").map((action)=>({node:text(action.node),title:text(action.title)||text(action.node),summary:text(action.summary)}))
+const count=commands.length+subTotal
+const bits=[count+" command"+(count===1?"":"s")+(subTotal?" ("+subTotal+" in sub-chains)":"")+(subUnknown?", plus sub-chain commands not counted":"")]
+if(http.length)bits.push(http.length+" HTTP request"+(http.length===1?"":"s"))
 if(scripts.length)bits.push(scripts.length+" script"+(scripts.length===1?"":"s"))
 if(Number(p.approvals)>0)bits.push(Number(p.approvals)+" approval stop"+(Number(p.approvals)===1?"":"s"))
 return {name:text(o.name),fromNode:o.from_node?text(o.from_node):"",target:text(p.target&&p.target.name),commands:commands,groups:groups,scripts:scripts,approvals:Number(p.approvals)||0,
 missing:missing,inputs:inputs,errors:errors,warnings:warnings,blocked:!!blockText,blockText:blockText,aiMade:!!p.ai_made,needsReview:!!p.needs_review,destructive:destructive,
-lookalikes:Array.from(new Set(commands.flatMap((c)=>c.lookalikes))),sandbox:box,policy:policy,fingerprint:text(p.fingerprint),
+lookalikes:Array.from(new Set(commands.flatMap((c)=>c.lookalikes))),sandbox:box,subchains:subchains,http:http,secrets:flowRunPlanSecrets(p,o.secrets),policy:policy,fingerprint:text(p.fingerprint),
 summary:bits.join(", "),runLabel:o.from_node?"Run from this node":"Run chain"}
 }
 function flowRunCommandTexts(plan){
@@ -221,13 +266,19 @@ if(m.inputs&&m.inputs.length)html+='<ul class="term-risk-list fr-inputs">'+m.inp
 html+='<div class="fr-plan-summary">'+E(m.summary||"")+"</div>"
 html+='<div class="fr-plan">'
 ;(m.groups||[]).forEach((g)=>{
-html+='<div class="fr-plan-node"><div class="fr-plan-title">'+E(g.title)+'<span class="fr-plan-id">'+E(g.node)+"</span></div>"+g.commands.map((c)=>'<div class="fr-plan-cmd'+(c.destructive?" is-destructive":"")+(c.missing.length?" is-missing":"")+'"><pre class="fr-plan-text"'+(c.text&&c.text!==c.resolved?' title="'+E(c.text)+'"':"")+">"+E(c.shown)+"</pre>"+(c.destructive||c.missing.length||c.lookalikes.length?'<div class="fr-plan-flags">'+(c.destructive?'<span class="fr-flag fr-flag-danger">Destructive</span>':"")+c.missing.map((k)=>'<span class="fr-flag fr-flag-missing">Missing {'+E(k)+"}</span>").join("")+c.lookalikes.map((k)=>'<span class="fr-flag fr-flag-missing">Sent as text: '+E(k)+"</span>").join("")+"</div>":"")+"</div>").join("")+"</div>"
+html+='<div class="fr-plan-node"><div class="fr-plan-title">'+E(g.title)+'<span class="fr-plan-id">'+E(g.node)+"</span></div>"+g.commands.map((c)=>'<div class="fr-plan-cmd'+(c.destructive?" is-destructive":"")+(c.missing.length?" is-missing":"")+'"><pre class="fr-plan-text"'+(c.text&&c.text!==c.resolved?' title="'+E(c.text)+'"':"")+">"+flowRunSecretHtml(c.resolved,c.shown,m.secrets)+"</pre>"+(c.destructive||c.missing.length||c.lookalikes.length?'<div class="fr-plan-flags">'+(c.destructive?'<span class="fr-flag fr-flag-danger">Destructive</span>':"")+c.missing.map((k)=>'<span class="fr-flag fr-flag-missing">Missing {'+E(k)+"}</span>").join("")+c.lookalikes.map((k)=>'<span class="fr-flag fr-flag-missing">Sent as text: '+E(k)+"</span>").join("")+"</div>":"")+"</div>").join("")+"</div>"
+})
+;(m.subchains||[]).forEach((row)=>{
+html+='<div class="fr-plan-node"><div class="fr-plan-title">'+E(row.title)+'<span class="fr-plan-id">'+E(row.node)+'</span></div><div class="fr-plan-note">'+(row.error?E(row.error):"Runs the chain '"+E(row.name)+"'"+(typeof row.commands==="number"?", "+row.commands+" command"+(row.commands===1?"":"s"):""))+"</div></div>"
+})
+;(m.http||[]).forEach((action)=>{
+html+='<div class="fr-plan-node"><div class="fr-plan-title">'+E(action.title)+'<span class="fr-plan-id">'+E(action.node)+'</span></div><div class="fr-plan-cmd"><pre class="fr-plan-text">'+flowRunSecretHtml(action.summary,action.summary,m.secrets)+"</pre></div></div>"
 })
 ;(m.scripts||[]).forEach((s)=>{
 const body=Object.prototype.hasOwnProperty.call(code,s.node)?code[s.node]:null
 html+='<details class="fr-plan-node fr-plan-script"><summary><span class="fr-plan-title">'+E(s.title)+'</span><span class="fr-flag fr-flag-script">'+E(s.language)+" script, "+s.lines+" line"+(s.lines===1?"":"s")+"</span>"+(s.network===null||s.network===undefined?"":'<span class="fr-flag '+(s.network?"fr-flag-net-on":"fr-flag-net-off")+'">network '+(s.network?"on":"off")+"</span>")+"</summary>"+(body===null?'<div class="fr-plan-note">Open the node to read its code.</div>':'<pre class="fr-plan-text fr-plan-code">'+E(body)+"</pre>")+"</details>"
 })
-if(!(m.groups||[]).length&&!(m.scripts||[]).length)html+='<div class="fr-plan-note">No commands or scripts on this path.</div>'
+if(!(m.groups||[]).length&&!(m.scripts||[]).length&&!(m.subchains||[]).length&&!(m.http||[]).length)html+='<div class="fr-plan-note">No commands or scripts on this path.</div>'
 html+="</div>"
 if(m.approvals)html+='<div class="fr-plan-note">The run pauses '+m.approvals+" time"+(m.approvals===1?"":"s")+" to ask for your approval.</div>"
 if(m.warnings&&m.warnings.length)html+='<details class="fr-plan-warnings"><summary>'+m.warnings.length+" warning"+(m.warnings.length===1?"":"s")+"</summary><ul>"+m.warnings.map((w)=>"<li>"+E(w)+"</li>").join("")+"</ul></details>"
@@ -680,7 +731,11 @@ if(first&&typeof first.focus==="function")setTimeout(()=>{if(st.dialog===d)first
 function chooseValues(plan,o){
 const picker=typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker.resolveForRun==="function"?LoyaValuePicker:null
 if(!picker||!flowRunWantsValues(plan,!!o.chooseValues))return Promise.resolve({})
-return picker.resolveForRun(flowRunCommandTexts(plan),{title:o.name||(plan&&plan.name)||"",mode:"flow",force:!!o.chooseValues}).then((found)=>found?flowRunChosen(found):null)
+return picker.resolveForRun(flowRunCommandTexts(plan),{title:o.name||(plan&&plan.name)||"",mode:"flow",force:!!o.chooseValues}).then((found)=>{
+if(!found)return null
+const secretsPicker=flowRunPicker("secretsOf")
+return Object.assign(flowRunChosen(found),{secrets:secretsPicker?secretsPicker.secretsOf(found):[]})
+})
 }
 function confirmAndRun(playbookId,opts){
 const o=opts||{}
@@ -694,7 +749,9 @@ const picked=!!(chosen.selections||chosen.target_id)
 const values=picked?{selections:chosen.selections||undefined,target_id:chosen.target_id||undefined}:{}
 return (picked?bridge("flows.plan",[playbookId,null,fromNode,chosen.selections,chosen.target_id||null]):Promise.resolve(first)).then((plan)=>{
 if(st.destroyed)return null
-const model=flowRunPlanModel(plan,{from_node:fromNode,name:o.name||(plan&&plan.name)||""})
+return flowRunSubchainCommands(plan,(childId)=>bridge("flows.plan",[childId,null,null])).then((subchainCommands)=>{
+if(st.destroyed)return null
+const model=flowRunPlanModel(plan,{from_node:fromNode,name:o.name||(plan&&plan.name)||"",subchainCommands:subchainCommands,secrets:chosen.secrets||[]})
 return openConfirm(model,flowRunScriptCode((plan&&plan.graph)||graph())).then((choice)=>{
 if(choice==="dry")return dryRun(playbookId,null,Object.assign({from_node:fromNode},values))
 if(choice!=="run")return null
@@ -703,6 +760,7 @@ if(!res||!res.run_id)throw new Error("The run did not start")
 if(model.needsReview&&typeof deps.onReviewed==="function")deps.onReviewed(playbookId)
 attach(res.run_id,{playbookId:playbookId})
 return res.run_id
+})
 })
 })
 })
@@ -799,4 +857,4 @@ if(root.parentNode)root.parentNode.removeChild(root)
 return {confirmAndRun:confirmAndRun,dryRun:dryRun,attach:attach,stopWatching:stopWatching,showHistory:showHistory,showStored:showStored,selectNode:selectNode,clear:clear,destroy:destroy,
 isWatching:()=>st.watching,runId:()=>st.runId,status:()=>st.status,el:root}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_RUN_POLL_MS,FLOW_RUN_BACKOFF_MAX_MS,FLOW_RUN_MAX_EVENTS,FLOW_RUN_FINAL_STATES,FLOW_RUN_STATE_LABELS,FLOW_RUN_NODE_LABELS,flowRunIsFinal,flowRunBackoff,flowRunErrorText,flowRunDuration,flowRunClock,flowRunElapsedMs,flowRunLastSeq,flowRunMergeStatus,flowRunTitles,flowRunStatusView,flowRunPlanModel,flowRunCanStart,flowRunCommandTexts,flowRunWantsValues,flowRunChosen,flowRunPolicyBlockText,flowRunScriptCode,flowRunConfirmHtml,flowRunNodeView,flowRunTraceHtml,flowRunNodeHtml,flowRunDryReport,flowRunDryText,flowRunDryHtml,flowRunEventHtml,flowRunHistoryHtml,flowRunCreate}
+if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_RUN_POLL_MS,FLOW_RUN_BACKOFF_MAX_MS,FLOW_RUN_MAX_EVENTS,FLOW_RUN_FINAL_STATES,FLOW_RUN_STATE_LABELS,FLOW_RUN_NODE_LABELS,flowRunIsFinal,flowRunBackoff,flowRunErrorText,flowRunDuration,flowRunClock,flowRunElapsedMs,flowRunLastSeq,flowRunMergeStatus,flowRunTitles,flowRunStatusView,flowRunPlanModel,flowRunSubchainCommands,flowRunSecretHtml,flowRunPlanSecrets,flowRunCanStart,flowRunCommandTexts,flowRunWantsValues,flowRunChosen,flowRunPolicyBlockText,flowRunScriptCode,flowRunConfirmHtml,flowRunNodeView,flowRunTraceHtml,flowRunNodeHtml,flowRunDryReport,flowRunDryText,flowRunDryHtml,flowRunEventHtml,flowRunHistoryHtml,flowRunCreate}

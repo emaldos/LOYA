@@ -50,6 +50,24 @@ eq("texts: node and sub-chain texts from the plan come first when present",P.flo
 const needs=P.flowRunPlanModel(Object.assign({},PLAIN,{missing:["URL"],inputs:[{node:"s",title:"Call <child>",kind:"subchain",missing:["URL"]},{node:"h",title:"Fetch",kind:"node",missing:[]}]}),{})
 eq("plan: inputs that still need values are kept",needs.inputs,[{node:"s",title:"Call <child>",kind:"subchain",missing:["URL"]}])
 check("confirm: inputs are listed and escaped",/Sub-chain node 'Call &lt;child&gt;' needs \{URL\}/.test(P.flowRunConfirmHtml(needs,{})))
+const SUB={node:"s1",title:"Call child",playbook_id:9,name:"Child",needs_review:false,error:""}
+const withSub=Object.assign({},PLAIN,{subchains:[SUB,{node:"s2",title:"Broken",playbook_id:null,name:"",needs_review:false,error:"No chain is picked."}],actions:[{node:"h1",title:"Fetch",type:"http",summary:"GET https://api.example/x?key=tok-123"},{node:"w1",title:"Write",type:"file_write",summary:"Write a file"}]})
+const subModel=P.flowRunPlanModel(withSub,{subchainCommands:{s1:3}})
+eq("plan: sub-chain commands are counted in the summary",subModel.summary,"4 commands (3 in sub-chains), 1 HTTP request")
+eq("plan: HTTP nodes are listed with their URL",subModel.http,[{node:"h1",title:"Fetch",summary:"GET https://api.example/x?key=tok-123"}])
+const subHtml=P.flowRunConfirmHtml(subModel,{})
+check("confirm: the sub-chain is shown with its command count",subHtml.includes("Runs the chain 'Child', 3 commands")&&subHtml.includes("No chain is picked."),subHtml)
+check("confirm: the HTTP request URL is listed",subHtml.includes("GET https://api.example/x?key=tok-123"),subHtml)
+eq("plan: an uncounted sub-chain is said so",P.flowRunPlanModel(withSub,{}).summary,"1 command, plus sub-chain commands not counted, 1 HTTP request")
+const secretPlan=Object.assign({},PLAIN,{target:{name:"lab",values:{password:"Pw-77",ipv4:"10.0.0.5"},target_id:"t1"},commands:[{node:"n5",title:"Login",text:"login {Password}",resolved:"login Pw-77",shown:"login "+box.LoyaElements.MASK,missing:[]}],actions:[{node:"h2",title:"Post",type:"http",summary:"POST https://x.test/?p=Pw-77"}]})
+const secretHtml=P.flowRunConfirmHtml(P.flowRunPlanModel(secretPlan,{}),{})
+check("confirm: without the picker secret values stay dots in commands and URLs",!secretHtml.includes("Pw-77")&&secretHtml.includes("POST https://x.test/?p="+box.LoyaElements.MASK),secretHtml)
+box.LoyaValuePicker.secretHtml=(text,secrets)=>"[reveal "+secrets.join("|")+"]"
+const revealHtml=P.flowRunConfirmHtml(P.flowRunPlanModel(secretPlan,{secrets:["extra-1"]}),{})
+check("confirm: with the picker each secret gets the reveal renderer",(revealHtml.match(/\[reveal Pw-77\]/g)||[]).length===2&&!revealHtml.includes("login Pw-77"),revealHtml)
+eq("plan: picker secrets join the secret named values",P.flowRunPlanSecrets(secretPlan,["extra-1"]).sort(),["Pw-77","extra-1"])
+eq("confirm: a server mask that the client cannot match stays as the server sent it",P.flowRunSecretHtml("login Pw-77 other","login "+box.LoyaElements.MASK+" "+box.LoyaElements.MASK,["Pw-77"]),"login "+box.LoyaElements.MASK+" "+box.LoyaElements.MASK)
+delete box.LoyaValuePicker.secretHtml
 check("load: the picker is optional",/typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker\.resolveForRun==="function"/.test(RUN))
 const calls=[],handlers={}
 const bridge=(name,args)=>{calls.push([name,JSON.parse(JSON.stringify(args))]);return handlers[name]?Promise.resolve(handlers[name](args)):Promise.reject(new Error("bridge method missing: "+name))}
@@ -89,6 +107,15 @@ choose("dry");await settle()
 const dry=calls.filter((call)=>call[0]==="flows.run")[0][1]
 eq("run with values: a dry run from the dialog keeps the chosen values",[dry[1].mode,dry[1].selections,dry[1].target_id],["dry",{IPv4:{ids:[],values:["10.9.9.9"],mode:"join"}},"t2"])
 await started
+calls.length=0;pickerCalls.length=0
+const childPlans={9:{commands:[{node:"c1"},{node:"c2"}],subchains:[{node:"g1",title:"Grandchild",playbook_id:11,name:"Grand",error:""}]},11:{commands:[{node:"d1"}],subchains:[]}}
+handlers["flows.plan"]=(args)=>args[0]===5?JSON.parse(JSON.stringify(Object.assign({},PLAIN,{subchains:[SUB]}))):JSON.parse(JSON.stringify(childPlans[args[0]]))
+started=run.confirmAndRun(5,{name:"Recon"});await settle()
+check("sub-chains: the confirm counts the commands of nested sub-chains",dialog().innerHTML.includes("4 commands (3 in sub-chains)")&&dialog().innerHTML.includes("Runs the chain 'Child', 3 commands"),dialog().innerHTML)
+eq("sub-chains: each child plan is loaded once",calls.filter((call)=>call[0]==="flows.plan").map((call)=>call[1][0]),[5,9,11])
+choose("cancel");await settle()
+await started
+eq("sub-chains: a loop of chains is not followed twice",await P.flowRunSubchainCommands({subchains:[{node:"a",playbook_id:1}]},(id)=>({commands:[{}],subchains:[{node:"b",playbook_id:1}]})),{a:null})
 console.log("")
 console.log("flow_run: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
