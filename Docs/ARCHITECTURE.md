@@ -19,7 +19,7 @@ RunLOYA.py (system Python)            launcher: venv, deps, health check, recove
 ## Startup
 ### `RunLOYA.py`, the launcher
 It runs with whatever Python the user starts it with, and its job is to get a healthy environment and then step aside. `main()` does, in order:
-1. Parses `--skip-update`, `--verbose`, `--recovery`, `--version` and `--help`.
+1. Parses `--skip-update`, `--verbose`, `--recovery`, `--diagnostics`, `--version` and `--help`. `--diagnostics` prints the last start record and exit trace (`Cores/diagnostics.py report_text`, scrubbed) and exits.
 2. Makes sure the update runtime files exist and syncs the installed version.
 3. Opens `Logs/RunLOYA_YYYY-MM-DD.log` and prunes old logs (also the `RunNote_` logs of 2.0.1 and older) (`log_retention_days`, default 30), then prints the banner.
 4. Reads `Requirements.json` (pinned packages, plus `linux_extra` on Linux) and checks the Python version.
@@ -31,12 +31,12 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 10. Checks the web engine: the WebView2 registry key on Windows, `gi.require_version("WebKit2", ...)` on Linux.
 11. Starts `LOYA_NG.py` with the venv Python (`pythonw.exe` detached on Windows; on Linux with the WebKit rendering variables set), sends its output to `Logs/app_output.log`, writes the pid file and exits.
 ### `LOYA_NG.py`, the app
-1. Installs crash logging: uncaught exceptions to `Logs/Note_log.log`, faulthandler to `Logs/crash.log`.
-2. Runs the health check again; a fatal report reopens `RunLOYA.py --recovery`.
+1. Installs crash logging: uncaught exceptions to `Logs/Note_log.log`, faulthandler to `Logs/crash.log`, and the GTK message writer (`Cores/gtk_messages.py`) on Linux. `Cores/diagnostics.py` writes the start record and the session marker `Logs/exit_trace.json`, and turns a marker left unclean by the last run into an entry of `Logs/exit_trace.log`.
+2. Runs the health check again; a fatal report reopens `RunLOYA.py --recovery`. `backup_restore.recover_interrupted_restore()` finishes or rolls back a restore that was cut off, before the database opens.
 3. `security_service.sync_lock_state()`: hardens the permissions of `Data/`, `Logs/` and `Backups/`, finishes or rolls back an interrupted storage migration, and locks the bridge if a PIN or encryption is set.
 4. Starts the MCP server if a CLI is connected (`ext_connections_service.autostart()`).
 5. `Cores/Bridge/api.create_main_window()` regenerates the theme files, restores the window geometry and binds the `Api` object, then `webview.start()`.
-6. After the window shows: the GTK overwrite confirmation patch, auto backup, audit log pruning and the `loya-scheduler` thread, which ticks every 600 seconds for backups, report reminders, update checks and background update downloads.
+6. After the window shows: the GTK overwrite confirmation patch, auto backup, audit log pruning, the `loya-scheduler` thread, which ticks every 600 seconds for backups, report and project reminders, update checks and background update downloads, the diagnostics heartbeat (60 seconds), signal and web process logging, and the `loya-run-scheduler` thread of scheduled runs (`Cores/Services/run_scheduler.py`, 30 second tick, idle while locked). Clean exits mark the session marker with their reason (window closed, SIGTERM, update restart, recovery).
 7. A launch only counts as good when the UI calls `update.launch_ready`. The updater relies on this to roll back a broken release.
 8. On close: when something is still running (`terminal_service.running_tasks()`: terminal commands, batch jobs, chains, chain diagram runs, external agent runs), `WindowAPI._on_closing` cancels the close and the page opens the Running tasks card (`UI/js/components/running-tasks.js`). Each task gets Stop, plus Keep running when it runs in the detached job runner. Close LOYA sends `{keep,stop}` to `window.close_with_tasks`, which applies them and closes for real. A quit from the Mini window opens the main window with the same card (`MiniWindowAPI._offer_task_card`). A locked app and a restart for an update close without the card; runner jobs then keep running. If the page never answers, the next close goes through. Then window geometry is saved, terminal sessions are closed, the MCP server stops, the encrypted database is checkpointed and the session key is wiped.
 ## Windows
@@ -45,7 +45,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - Navigation is locked to the app's own files twice: `UI/js/components/nav-guard.js` blocks link clicks, form submits and drops in the page, and `_install_nav_guard` cancels any navigation outside `UI/` at the engine level.
 - Platform specific code is gated with `_IS_LINUX` and friends: rounded corners (DWM on Windows, a transparent window only when a Linux compositor runs), GTK main thread dispatch, the Linux work area, and file dialog behaviour.
 ## The bridge
-- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`, `projects`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles` is `Cores/Bridge/profiles_api.py`, `tools` is `Cores/Bridge/tools_api.py`, `projects` is `Cores/Bridge/projects_api.py`).
+- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`, `projects`, `alerts`, and the namespaces of the 3.0.0 wave B features: `scope`, `graph`, `schedules`, `diagnostics` and `sync`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles_api.py`, `tools_api.py`, `projects_api.py`, `tags_api.py`, `scope_api.py`, `graph_api.py`, `schedules_api.py`, `diagnostics_api.py`, `sync_api.py`). The Mini Window gets `scope.check` and `scope.override` only.
 - Namespaces are camelCase, methods snake_case. JS calls `bridgeCall("terminal.get_settings")` or `bridgeCall("notes.save",[payload])`.
 - Bridge methods are thin. They validate input and call a service function.
 - Errors are raised as `ValueError("text for the user")`. The JS promise rejects and the caller shows `err.message` in a toast.
@@ -56,7 +56,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 ## The UI
 - `UI/windows/main.html` is the whole shell: titlebar, AI panel, `#workArea` with one empty `<section class="page" data-page="...">` per page, the terminal panel, the bottom nav, lock screen and command palette.
 - Pages load lazily. `goToPage(key)` in `UI/js/app.js` calls the page's loader from `PAGE_LOADERS` once (`initNotes`, `initChains`, ...), which fetches `UI/pages/<page>.html` into its section, then fires `loya:page-shown` with `{page, first}` every time the page is shown.
-- `UI/js/components/` holds shared pieces: `toast.js` (`showToast`), `context-menu.js` (`openContextMenu`), `modal.js`, `confirm-dialog.js`, `ui-select.js`, `panel-dock.js` (docking the Terminal and AI panels left, right or bottom), `palette.js`, `lock-screen.js`, `titlebar.js`, `resize.js`, `pager.js` (`LoyaPager`, the page bar of every table), `elements.js` (`LoyaElements`, the element rule), `command-editor.js` and `command-form.js` (`LoyaCommandForm`, the one command form), `value-picker.js` and `value-picker-model.js` (`LoyaValuePicker`, the card that asks which value of an element to run with), `profile-card.js` and `profile-values.js` (the card shell and the value checks of the Targets page), `tools-model.js`, `tools-launch.js` (`LoyaTools`), `tools-hotkeys.js` and `tools-terminal.js` (the Tools runtime: launch, hot keys and `@alias`, see [Tools](#tools)), plus the terminal and AI panels.
+- `UI/js/components/` holds shared pieces: `toast.js` (`showToast`), `context-menu.js` (`openContextMenu`), `modal.js`, `confirm-dialog.js`, `ui-select.js`, `panel-dock.js` (docking the Terminal and AI panels left, right or bottom), `palette.js`, `lock-screen.js`, `titlebar.js`, `resize.js`, `pager.js` (`LoyaPager`, the page bar of every table), `elements.js` (`LoyaElements`, the element rule), `command-editor.js` and `command-form.js` (`LoyaCommandForm`, the one command form), `value-picker.js` and `value-picker-model.js` (`LoyaValuePicker`, the card that asks which value of an element to run with), `profile-card.js` and `profile-values.js` (the card shell and the value checks of the Targets page), `tools-model.js`, `tools-launch.js` (`LoyaTools`), `tools-hotkeys.js`, `tools-terminal.js` and `tools-mini.js` (the Tools runtime: launch, hot keys, `@alias` and the Mini Window tab, see [Tools](#tools)), `extension-points.js` (`LoyaExtensions`, see [Extension points](#extension-points)), `scope-guard.js` and `scope-editor.js` (scope checks and the Scope tab), `tag-chips.js`, `tag-picker.js`, `tag-tagged.js` and `tag-settings.js` (`LoyaTags`), `host-graph.js` and `host-graph-layout.js` (the graph view and its pure layout), `run-schedules.js` and `run-schedule-editor.js`, `sync-panel.js` and `sync-conflicts.js`, `diagnostics-card.js`, plus the terminal and AI panels.
 - `UI/js/pages/` holds page logic. Big pages split their helpers into `*_core.js` files that load first.
 - **One global scope.** Every script is a classic script tag, so load order in `main.html` matters (`bridge.js`, `nav-guard.js`, components, vendor, pages, `app.js` last) and globals carry an area prefix: `term*`, `ai*`, `notes*`, `rpg*` (reporting), `set*` (settings), `dash*`, `cve*`, `chh*`, `panelDock*`, `mini*`. Python reads `notesState` and `rpgS` by name, so do not rename them.
 - **Commands is one page.** `snippets` (the old Quick Run) is an alias in `PAGE_ALIASES` of `app.js` that opens Commands with the fill on; `UI/js/pages/snippets.js` only holds the helpers both share. Tables use `.data-card`, `.data-scroll` and `.data-bar` from `UI/css/pager.css`: only the middle scrolls.
@@ -72,8 +72,12 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 - Each area logs to its own logger and file in `Logs/`.
 | Area | Main files |
 |---|---|
-| Notes, commands, targets | `notes_service.py`, `note_merge.py`, `commands_service.py`, `targets_service.py`, `profiles/` (see [Target profiles](#target-profiles)), `scan_import.py`, `loot_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py`, `archive_service.py` |
-| Settings, backups, notifications | `settings_service.py`, `dashboard_service.py` |
+| Notes, commands, targets | `notes_service.py`, `note_merge.py`, `commands_service.py`, `targets_service.py`, `profiles/` (see [Target profiles](#target-profiles)), `scan_import.py`, `parsers/` (scanner parsers), `loot_service.py`, `loot_checks.py` (credential reuse), `graph_service.py` (host graph), `tags_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py`, `archive_service.py` |
+| Settings, backups, notifications | `settings_service.py`, `dashboard_service.py`, `alerts_service.py` (long job and project date notifications) |
+| Scope guard | `scope/` (extract, check, windows, store, gate); see [Scope guard](#scope-guard) |
+| Scheduled runs | `run_schedules.py` (store, specs, approvals), `run_scheduler.py` (the thread) |
+| Team sync | `sync/` (crypto, bundle, folder, git_transport, payload, merge, store, service); see [Team sync](#team-sync) |
+| Diagnostics | `Cores/diagnostics.py`, `Cores/gtk_messages.py` (outside `Services/`, they start before the app) |
 | Security | `security_service.py` |
 | Terminal | `terminal_service.py`, `conpty.py`, `wsl_kali_service.py` |
 | Tools | `tools/` (model, catalog, store, launch, detect, registry); see [Tools](#tools) below |
@@ -134,21 +138,27 @@ Cores/Bridge/api.py (TargetsAPI)                        workspaces, element regi
    |
 Cores/Services/targets_service.py (Store)               loads a workspace, upgrades old rows, routes old style writes into the model
 Cores/Services/profiles/
-   profile_catalog.json, catalog.py    32 sections, 449 fields with help and placeholders, kinds, groups and option sets
+   profile_catalog.json, catalog.py    32 sections, 453 fields with help and placeholders, kinds, groups and option sets
    builtin_elements.json, known_ports.json, element_config.py    38 built-in elements, 112 known ports, profile_config.json
    values.py                           field and element value checks, dedupe keys, bulk parsing
    model.py                            the profile document: values, records, ports, pins, last used, projections, size caps
    resolve.py                          candidates per element, states, RunContext
    migrate.py                          schema 1 to 2 upgrade, TargetsV1Backup, restore
-   ingest.py, list_import.py           scan, OSINT, list and CSV record batches into one profile, stale ports
+   ingest.py, list_import.py           scan, OSINT, list and CSV record batches into one profile, stale ports, import log and undo
    importers/                          nmap_xml.py (defusedxml), recon.py (httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe), csv_records.py
    transfer.py, transfer_merge.py      loya-profiles export and import with Merge, Replace, Skip and Copy
+   drafts.py                           encrypted editor drafts (ProfileDrafts)
+   shards.py                           one document per profile behind a manifest for big workspaces
 Cores/Services/scan_import.py                           format detection, nmap text, masscan, nuclei, ffuf, the per host plan and the profile batch
+Cores/Services/parsers/                                 nessus, openvas, burp, zap, nikto, testssl, sslscan, gobuster, feroxbuster, nmap_nse; common.py and tls.py shared
+Cores/Services/loot_checks.py, UI/js/pages/targets_loot_matrix.js    LootChecks and the Reuse view (targets.data_views)
+Cores/Services/graph_service.py, UI/js/components/host-graph*.js     host graph and attack paths (targets.data_views and projects.tabs)
 ```
 - What each importer writes where: [IMPORT-FORMATS.md](IMPORT-FORMATS.md).
 - Runs that fill elements record the profile: `CommandRuns` and `TerminalJobs` have `target_id` and `profile` (schema step 33), chain runs keep `target_id`, the profile name and the masked `selections`.
 - Old target groups ("target profiles") are called Workspaces in the UI only. Files (`profiles.json`, `Profiles/<id>/`), database columns (`profile_id`) and the old bridge and MCP names keep their names. New code calls a profile id `target_id` and a workspace id `workspace_id`; `targets.list_workspaces`, `create_workspace`, `switch_workspace` and friends are aliases of the old methods.
-- `tgtSwitchTab("targets")` still opens Profiles and `tgtSwitchTab("loot")` opens Data with the Loot area.
+- `tgtSwitchTab("targets")` still opens Profiles and `tgtSwitchTab("loot")` opens Data with the Loot area. The Data tab renders the views registered on `targets.data_views` (Loot, Reuse, Graph).
+- Big workspaces: above 200 profiles or 2 MB, `doc_store` stores `Profiles/<ws>/Targets.json` as a manifest and one document per profile (`profiles/shards.py`). Every reader still gets the full list from `doc_store.read_json`; `Store.save_targets` writes only the changed profiles. See [SUBSYSTEMS.md](SUBSYSTEMS.md#target-profiles).
 ## Tools
 The Tools page (v3.0.0) keeps a library of Kali tools (and, on Windows, the user's own Windows programs) and starts them from a card, a hot key, the palette or `@alias` in the terminal. Behaviour and security rules are in [SUBSYSTEMS.md](SUBSYSTEMS.md#tools).
 ```text
@@ -166,8 +176,12 @@ Cores/Services/tools/
    store.py                    Data/tools.json through doc_store, overrides of built-ins, hidden ids, detection, export and import, Recycle Bin
    launch.py                   environment, availability, CLI line per shell, GUI argv and spawn
    detect.py                   one constant detect script, Kali menu parsing
-   registry.py                 integration slot, nothing registered in v3.0.0
+   registry.py                 loads the shipped integrations and checks them against the contract
+   integrations/               CONTRACT.md and the shipped modules (nmap.py)
+   output.py                   tool output into a profile through the import preview
+UI/js/components/tools-mini.js                           the Tools tab of the Mini Window
 ```
+- Integrations: [`Cores/Services/tools/integrations/CONTRACT.md`](../Cores/Services/tools/integrations/CONTRACT.md) is the contract (version 1). Only modules listed in `registry.SHIPPED_MODULES` load; nothing comes from the data folder, an import or the network.
 - `terminal.js` only calls guarded hooks (`toolsTerminalAtActive`, `toolsTerminalSuggestItems`, `toolsTerminalAccept`, `toolsTerminalEnter`), the same pattern as the `/caller` hooks of `action-chains.js`. Jobs started by a tool have the source `tool` (label Tools, wrench icon).
 - `shortcuts.js` adds a Tools section to the shortcut sheet through `toolsShortcutSheetItems`, and `palette.js` asks `toolsPaletteActions` for one Launch entry per tool.
 ## Projects
@@ -185,12 +199,64 @@ Cores/Bridge/mcp_project_tools.py                        18 MCP tools under the 
 Cores/Services/projects/
    model.py        statuses, colours, link kinds, event kinds, limits, normalize_project, contacts, links
    store.py        Projects, ProjectLinks, ProjectTasks, ProjectEvents: CRUD, links with state, tasks, events, Recycle Bin
-   overview.py     overview cards, timeline merge, runs tagged with the project
+   overview.py     overview cards, timeline merge, runs tagged with the project, finalize offer
    binding.py      binding_options and binding_state for terminal tabs
    transfer.py     loya-project export and import with a preview token
+   schema.py       the three Projects schema steps of wave B
+   templates.py, task_templates.json    checklist templates (built in JSON, user templates in ProjectTaskTemplates)
+   time_store.py   ProjectTime: timer, entries, suggestions, totals, report placeholders
+   activity.py     one time ordered activity view and its CSV and Markdown export
+   elements.py     ProjectElementValues: per project element values
+   move.py         Move to workspace preview and apply
+UI/js/pages/projects_extensions.js                       renders projects.tabs and projects.actions
+UI/js/pages/projects_templates.js, projects_time.js, projects_activity.js, projects_elements.js, projects_move.js, projects_finalize.js
 Cores/Services/report_profile_fill.py                    Fill from profile, profile findings into a report
 Cores/Services/terminal_service.py                       bind_session, unbind_session, session_binding, job_project
 ```
 - Ids: bridge methods and the archive use the integer `Projects.id`; every other table and store refers to a project by its `uid` (`pj_` plus 16 hex), so export, import and Recycle Bin restore never remap.
 - A project lives in one workspace, fixed at creation. Target links are profile ids of that workspace.
 - The bottom nav centre reads Tools, AI, Terminal, Projects.
+## Extension points
+`UI/js/components/extension-points.js` (`LoyaExtensions`) lets a package add a tab, card, view or action to a page it does not own. A package registers into a named point from its own file and never edits the host page.
+| Point | Rendered by | Spec |
+|---|---|---|
+| `projects.tabs` | the project page (`projects_extensions.js`) | `{id,label,icon,order,mount(container,project)}` |
+| `projects.actions` | the project header | `{id,label,icon,run(project)}` |
+| `targets.data_views` | the Data tab (`targets_data.js`) | `{id,label,order,mount(container,context)}` |
+| `settings.cards` | Settings, per section (`settings.js`) | `{id,section,title,order,mount(container)}` |
+| `chains.toolbar`, `chains.row_actions` | the Chains page | `{id,label,icon,order,run(context)}` |
+- `register(point,spec)`, `list(point)` (sorted by `order`), `mount(point,container,context)` and `run`. A mount may return a cleanup function. Hosts call `mount` inside a try block, so one broken extension never breaks the page.
+- Users: Scope (project tab, Settings > Extensions card), Reuse and Graph (Data views), Graph, Time, Activity, Elements, Schedules and Team sync (project tabs), Schedules (Chains toolbar and row action), Tags, Scheduled runs, Diagnostics and Team sync (Settings cards).
+## Scope guard
+```text
+UI/js/components/scope-guard.js (ScopeGuard)     check before every run, the confirm lines, the override flow, typed line checks
+UI/js/components/scope-editor.js                 projects.tabs "Scope" and settings.cards "Scope checks"
+   |  bridgeCall("scope.check|override|get|save|defaults|set_defaults")
+Cores/Bridge/scope_api.py, mcp_scope_tools.py    scope_get and scope_check (read only)
+Cores/Services/scope/
+   extract.py   hosts out of a filled command (secrets masked first, 200 hosts at most)
+   check.py     verdict per host against project rules and the scope section of linked profiles
+   windows.py   test windows, time zones, project dates
+   store.py     ScopeRules, ScopeWindows, ScopeSettings, ScopeOverrides
+   gate.py      evaluate, override (one time token, 120 seconds), require, unattended
+```
+- Python run paths call `gate.require` (`terminal_service.start_chain` and `start_batch`, `flow_engine` per command node, `tools/launch.launch_gui`, the MCP run tools). JS run paths ask `ScopeGuard` first and pass the override token. Schedules use `gate.unattended`, which never overrides.
+## Scheduled runs
+`Cores/Services/run_schedules.py` keeps `RunSchedules` and `RunScheduleLog`, the specs, the approval fingerprint and the plan. `run_scheduler.py` is the `loya-run-scheduler` thread: every 30 seconds it starts due schedules through `terminal_service.start_chain` or `flow_service` with the source `schedule`, at most 2 at a time, and imports rescan output through the scan import. The UI is `run-schedules.js` and `run-schedule-editor.js` on `chains.toolbar`, `chains.row_actions`, `projects.tabs` and `settings.cards`; the bridge is `schedules_api.py`, and MCP has `schedules_list` only.
+## Team sync
+```text
+UI/js/components/sync-panel.js, sync-conflicts.js     projects.tabs "Team sync", settings.cards "Team sync", the conflicts list
+   |  bridgeCall("sync.<method>")                     main window only, no MCP tool
+Cores/Bridge/sync_api.py
+Cores/Services/sync/
+   crypto.py         Argon2id space key, HKDF purpose keys, AES-256-GCM, Ed25519 device keys
+   bundle.py         bundle and roster format, caps, signature then AEAD then JSON
+   folder.py         <folder>/loya-sync/<space uid>/ layout
+   git_transport.py  the operator's git on Sync now only
+   payload.py        project, profiles, notes, reports, scope, tags, time and element values in and out
+   merge.py          three way merge per record, profile merge per section
+   store.py          SyncSpaces, SyncPeers, SyncRecords, SyncConflicts
+   service.py        create, join, sync now, conflicts, devices, rotate, leave
+```
+## Diagnostics
+`Cores/diagnostics.py` writes the start record, keeps the session marker and heartbeat, reads kernel OOM lines with a 2 second limit and builds the report for `RunLOYA.py --diagnostics` and the Settings > Update card (`diagnostics-card.js`, bridge `diagnostics_api.py`). `Cores/gtk_messages.py` chains a GLib log writer that copies critical and warning messages of Gtk, Gdk, GLib, GLib-GObject and WebKit to `Logs/gtk_messages.log`, scrubbed and rate limited.
