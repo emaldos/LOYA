@@ -212,18 +212,20 @@ def profile_view(row,config,sections=None,provenance=False,offset=0,limit=200):
     if provenance:out["imports"]=profile["imports"][-50:]
     if truncated:out["truncated_fields"]=truncated
     return _app_tools._cap(out)
-def _compact_field(field):return {key:field[key] for key in ("id","label","type","options","ref","max","min","elements","option_set") if key in field and field[key] not in (None,"",[])}
+SECTION_LIST_KEYS=("id","label","group","repeatable","title_field","match_fields","type","description")
 def catalog_view(section=""):
     config=_element_config.load()
     data=_catalog.public_catalog(config)
     sections=data.get("sections") or []
-    if _norm(section):
-        chosen=[item for item in sections if item.get("id")==_norm(section).lower()]
-        if not chosen:raise ValueError("Unknown section. Call profile_catalog without section for the list.")
-        sections=chosen
-    else:sections=[{key:item[key] for key in ("id","label","group","repeatable","title_field","match_fields","type","elements","description") if key in item}|{"fields":[_compact_field(field) for field in item.get("fields") or []]} for item in sections]
-    ports=_element_config.known_ports()
-    return {"kinds":data.get("kinds") or [],"default_kind":data.get("default_kind",""),"groups":data.get("groups") or [],"sections":sections,"port_statuses":_element_config.port_statuses(),"known_ports":ports[:KNOWN_PORTS_SHOWN],"known_ports_total":len(ports)}
+    statuses=_element_config.port_statuses()
+    if not _norm(section):return {"kinds":data.get("kinds") or [],"default_kind":data.get("default_kind",""),"groups":data.get("groups") or [],"sections":[{key:item[key] for key in SECTION_LIST_KEYS if key in item}|{"fields_total":len(item.get("fields") or [])} for item in sections],"port_statuses":statuses,"next":"Pass section=<id> for the fields of one section, section=ports for the known ports."}
+    chosen=[item for item in sections if item.get("id")==_norm(section).lower()]
+    if not chosen:raise ValueError("Unknown section. Call profile_catalog without section for the list.")
+    out={"sections":chosen,"port_statuses":statuses}
+    if chosen[0].get("id")=="ports":
+        ports=_element_config.known_ports()
+        out.update(known_ports=ports[:KNOWN_PORTS_SHOWN],known_ports_total=len(ports))
+    return out
 def _locate_entries(profile,field,record_id):
     text=_norm(field)
     if text.lower().startswith("element:"):
@@ -270,7 +272,35 @@ def create_rows(fields,records,ports):
     for port in (ports if isinstance(ports,list) else []):
         if isinstance(port,dict):rows.append(("ports",f"{port.get('port')}/{port.get('protocol') or 'tcp'} {port.get('status') or 'open'} {_norm(port.get('service'))}".strip()))
     return rows
-def ingest_rows(planned):return [(row.get("path") or row.get("label") or "",row.get("value")) for row in planned.get("rows") or [] if isinstance(row,dict)]
+def create_errors(name,kind,document):
+    if not _norm(name):return [{"path":"name","record_id":"","index":-1,"message":"Give the profile a name"}]
+    if not document:return []
+    scratch={"id":"","name":_norm(name),"kind":_catalog.normalize_kind(kind),"values":{},"schema":_model.SCHEMA_VERSION,"profile":_model.empty_profile()}
+    errors=_model.apply_document(scratch,copy.deepcopy(document),"ai",_element_config.load())
+    if errors:return errors
+    size=_model.check_size(scratch)
+    return [{"path":"","record_id":"","index":-1,"message":size}] if size else []
+def record_rows(section_id,record):
+    section=_catalog.section(section_id) or {}
+    rows=[]
+    for field_id,stored in (record.get("fields") or {}).items():
+        if field_id==section.get("title_field"):continue
+        plain=_plain(stored)
+        rows+=[(f"{section_id}.{field_id}",value) for value in (plain if isinstance(plain,list) else [plain]) if _norm(value)]
+    rows+=[(f"{section_id}.extra",f"{_norm(item.get('label'))}: {_norm(item.get('value'))}") for item in record.get("extra") or [] if isinstance(item,dict)]
+    return rows
+def new_records(before,after):
+    old={section_id:{record.get("id") for record in records if isinstance(record,dict)} for section_id,records in _model.ensure_profile(before)["records"].items()}
+    return {section_id:[record for record in records if isinstance(record,dict) and record.get("id") not in old.get(section_id,set())] for section_id,records in _model.ensure_profile(after)["records"].items()}
+def ingest_rows(result,before,after):
+    waiting={section_id:[record_rows(section_id,record) for record in records] for section_id,records in new_records(before,after).items() if records}
+    extra=sum(len(fields) for queue in waiting.values() for fields in queue)
+    rows=[]
+    for row in result.get("rows") or []:
+        if not isinstance(row,dict):continue
+        rows.append((row.get("path") or row.get("label") or "",row.get("value")))
+        if row.get("action")=="add" and waiting.get(row.get("path")):rows+=waiting[row.get("path")].pop(0)
+    return rows,extra
 def _shown_values(values,hidden):return [_app_tools.MASK if hidden else _norm(item.get("value") if isinstance(item,dict) else item)[:200] for item in _items(values)[:SHOWN_IN_APPROVAL]]
 def register(server,check):
     from Cores.Bridge.profiles_api import ProfilesAPI,element_view,set_element_config
@@ -298,7 +328,7 @@ def register(server,check):
         row=store().get_target(_norm(target_id))
         if row is None:raise ValueError(NOT_FOUND)
         return row
-    @server.tool(description="The profile field catalog: kinds (which sections a kind of profile shows), groups, sections and their fields with id, label, type, options and the elements each field feeds (badges such as {IPv4}), the port statuses and the known ports. Pass section (an id such as hosts) for one section in full. Use the field ids it lists with profile_values_add, profile_record_upsert, profile_create and profile_ingest.")
+    @server.tool(description="The profile field catalog. Without section: kinds (which sections a kind of profile shows), groups, the list of sections with fields_total each, and the port statuses. With section (an id such as hosts): that section in full, its fields with id, label, type, options and the elements each field feeds (badges such as {IPv4}); section=ports adds the known ports. Use the field ids it lists with profile_values_add, profile_record_upsert, profile_create and profile_ingest.")
     def profile_catalog(section: str="") -> dict:
         check("profile_catalog",{"section":section})
         return catalog_view(section)
@@ -323,6 +353,8 @@ def register(server,check):
         if isinstance(fields,dict) and fields:document["fields"]=fields
         if isinstance(records,dict) and records:document["records"]={section:[item if isinstance(item,dict) and "fields" in item else {"fields":item} for item in _items(items)] for section,items in records.items()}
         if isinstance(ports,list) and ports:document["ports"]=ports
+        errors=create_errors(name,kind or "host",document)
+        if errors:return {"created":False,"errors":errors[:50]}
         rows=create_rows(fields,records,ports)
         check("profile_create",{"name":name,"kind":kind,"fields":sorted(str(path) for path in (fields or {}))[:30] if isinstance(fields,dict) else [],"records":{str(section):len(_items(items)) for section,items in (records or {}).items()} if isinstance(records,dict) else {},"ports":len(ports or []) if isinstance(ports,list) else 0},shown=[("Values",approval_text(rows))])
         ok,message,row=store().create_profile_target(name,kind or "host",document or None,None,"ai")
@@ -351,7 +383,7 @@ def register(server,check):
             return {"record":record,"created":created}
         result=mutate(target_id,change)
         return {"created":result["created"],"record":_record_view(_catalog.section(_norm(section)),result["record"],False)}
-    @server.tool(description='Add ports to a profile or update them (matched by host, port and protocol). ports is a list like [{"port": 22, "protocol": "tcp", "status": "open", "service": "ssh", "product": "OpenSSH", "version": "9.6"}]; status is one of the port statuses of profile_catalog (default open). host_id is a hosts record id for every port that has none (empty: the profile itself). Returns added and updated port ids and invalid entries.')
+    @server.tool(description='Add ports to a profile or update them (matched by host, port and protocol). ports is a list like [{"port": 22, "protocol": "tcp", "status": "open", "service": "ssh", "product": "OpenSSH", "version": "9.6"}]; status is one of the port statuses of profile_catalog (default open). host_id is a hosts record id for every port that has none (empty: the profile itself). Returns added and updated ports as {port, protocol, id} and invalid entries.')
     def profile_ports_set(target_id: str,ports: list,host_id: str="") -> dict:
         precheck("profile_ports_set",{"target_id":target_id})
         items=[dict(item) for item in _items(ports) if isinstance(item,dict)]
@@ -362,8 +394,12 @@ def register(server,check):
         for item in items:
             if _norm(host_id) and not _norm(item.get("host_id")):item["host_id"]=_norm(host_id)
         gate("profile_ports_set",{"ports":[f"{item.get('port')}/{item.get('protocol') or 'tcp'} {item.get('status') or 'open'}" for item in items[:SHOWN_IN_APPROVAL]],"host_id":host_id},target_id)
-        result=mutate(target_id,lambda work:_model.merge_ports(work,items,"ai"))
-        return {"added":result["added"],"updated":result["updated"],"invalid":result["invalid"]}
+        def change(work):
+            result=_model.merge_ports(work,items,"ai")
+            by_id={entry.get("id"):entry for entry in _model.ensure_profile(work)["ports"] if isinstance(entry,dict)}
+            def listed(port_ids):return [{"port":by_id.get(port_id,{}).get("port"),"protocol":by_id.get(port_id,{}).get("protocol"),"id":port_id} for port_id in port_ids]
+            return {"added":listed(result["added"]),"updated":listed(result["updated"]),"invalid":result["invalid"]}
+        return mutate(target_id,change)
     @server.tool(description="Pin the default value of an element on a profile, so runs use it without asking. Give the value as text or its ref from profile_run_candidates or profile_get; the value must already be on the profile (add it with profile_values_add first). value and ref both empty clear the pin.")
     def profile_set_default(target_id: str,element: str,value: str="",ref: str="") -> dict:
         precheck("profile_set_default",{"target_id":target_id,"element":element})
@@ -396,11 +432,16 @@ def register(server,check):
             planned=_ingest.preview(_norm(target_id),clean,"ai",store())
             _ingest.forget(planned.pop("plan_id",""))
             return _app_tools._cap(dict(planned,rows=planned["rows"][:_app_tools.MAX_PAGE],rows_total=len(planned["rows"])),20_000)
-        planned=_ingest.preview(_norm(target_id),clean,"ai",store())
-        _ingest.forget(planned.pop("plan_id",""))
+        row=_ingest._row_of(store(),_norm(target_id))
+        work=copy.deepcopy(row)
+        config=_element_config.load()
+        planned=_ingest.run(work,clean,"",config)
+        size=_model.check_size(work)
+        if size:raise ValueError(size)
         counts=planned.get("counts",{}) or {}
         changes=sum(int(counts.get(key) or 0) for key in ("values_new","records_new","records_updated","ports_new","ports_updated"))
-        check("profile_ingest",{"target":planned.get("target_name",""),"label":clean.get("label",""),"counts":counts},shown=[("Changes",approval_text(ingest_rows(planned),total=max(changes,len(planned.get("rows") or []))))])
+        rows,record_fields=ingest_rows(planned,row,work)
+        check("profile_ingest",{"target":row.get("name",""),"label":clean.get("label",""),"counts":counts},shown=[("Changes",approval_text(rows,config,total=max(changes+record_fields,len(rows))))])
         summary=_ingest.apply_batch(_norm(target_id),clean,"ai",store())
         _app_tools.notify_ui("targets")
         return summary

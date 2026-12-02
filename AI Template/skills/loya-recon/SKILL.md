@@ -2,14 +2,14 @@
 name: loya-recon
 description: Run reconnaissance through LOYA with human approval - pick commands from Quick Run or the command library, queue them on the terminal, read the results, and turn them into notes, targets and findings. Use for scanning and enumeration tasks.
 ---
-<!-- loya-skill-version: 7 -->
+<!-- loya-skill-version: 8 -->
 # Recon with approval
 
 You cannot run anything directly. Every command is a request that the operator approves in LOYA. Plan so each approval is worth it.
 
 ## 1. Know the target
 - `targets_live_get`: the live profile, its values (secret values are hidden) and `choices`, the elements that hold several values and no default.
-- `profile_get` reads a whole profile: fields, records such as hosts and employees, ports and where each value came from. `profile_catalog` lists the sections and field ids.
+- `profile_get` reads a whole profile: fields, records such as hosts and employees, ports and where each value came from. `profile_catalog` lists the sections, and with `section=<id>` the field ids of one section.
 - If the operator names another target, use `targets_list` and then `targets_set_live`, or pass its id as the target id of a run.
 - Add a new profile with `profile_create` (kind host, organization, web_application, network or custom) or `targets_add` with values (e.g. `{"IPv4":"10.0.0.7"}`), using element names from `parameter_list`.
 - Mark progress with `targets_set_engagement_status`.
