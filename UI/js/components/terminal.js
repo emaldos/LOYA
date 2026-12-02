@@ -116,6 +116,8 @@ add.addEventListener("click",()=>termNewTab().catch(termNewTabFailed))
 add.addEventListener("contextmenu",(e)=>{e.preventDefault();termOpenNewSessionMenu(e.clientX,e.clientY)})
 add.title="New session (right-click to pick a shell)"
 wrap.appendChild(add)
+const current=wrap.querySelector(".terminal-tab.active")
+if(current&&typeof current.scrollIntoView==="function")current.scrollIntoView({block:"nearest",inline:"nearest"})
 termRenderPaneHeads()
 }
 function termOpenTabMenu(tab,x,y){
@@ -1189,6 +1191,8 @@ return el
 function termHandleOutputClick(e){
 const triage=e.target.closest(".term-job-block-ai")
 if(triage){e.stopPropagation();termTriageBlock(triage.dataset.jobAi);return}
+const importChip=e.target.closest(".term-job-block-import")
+if(importChip){e.stopPropagation();termImportBlock(importChip.dataset.jobImport).catch((error)=>showToast(error&&error.message?error.message:"Could not open the import","error"));return}
 const lootChip=e.target.closest(".term-job-block-loot")
 if(lootChip){e.stopPropagation();termOpenLootReview(lootChip.dataset.jobLoot);return}
 const rptJob=typeof ReportEvidence!=="undefined"&&e.target.closest(".rpt-ev-jobbtn")
@@ -1370,13 +1374,13 @@ const id=termEscapeHtml(record.jobId)
 if(record.lootSaved)return '<span class="term-job-block-loot saved" data-job-loot="'+id+'" title="Saved to loot. Click to review again">Saved '+record.lootSaved+' to loot</span>'
 return '<span class="term-job-block-loot" data-job-loot="'+id+'" title="Review the credentials found in this output before saving them to loot">Found '+count+' credential'+(count===1?"":"s")+': save to loot?</span>'
 }
-function termJobBlockOpenHtml(record){
+function termJobBlockOpenHtml(record,tab){
 const state=termJobBlockState(record)
 const exit=state==="running"?"running":state==="orphaned"?"no exit code":state==="superseded"?"replaced":termExitLabel(record.exitCode)
 const seconds=record.endedAt&&record.startedAt?Math.max(0,Math.round((record.endedAt-record.startedAt)/1000)):null
 const duration=seconds===null?"":(seconds<60?seconds+"s":Math.floor(seconds/60)+"m "+(seconds%60)+"s")
 const triage=state==="failed"?'<span class="term-job-block-ai" data-job-ai="'+termEscapeHtml(record.jobId)+'" title="Ask the AI why this failed">Why?</span>':""
-return '<span class="term-job-block '+state+(record.folded?" folded":"")+'" data-job-block="'+termEscapeHtml(record.jobId)+'"><span class="term-job-block-head"><span class="term-job-block-toggle"><i class="icon icon-arrow-down"></i></span><span class="term-job-block-cmd" title="'+termEscapeHtml(record.command||"")+'">'+termCommandSummaryHtml(record.command||"")+'</span>'+(duration?'<span class="term-job-block-time">'+termEscapeHtml(duration)+'</span>':"")+termJobLootChipHtml(record)+triage+(typeof ReportEvidence!=="undefined"?ReportEvidence.jobButtonHtml(record.jobId):"")+'<span class="term-job-block-exit">'+termEscapeHtml(exit)+'</span></span><span class="term-job-block-body">'
+return '<span class="term-job-block '+state+(record.folded?" folded":"")+'" data-job-block="'+termEscapeHtml(record.jobId)+'"><span class="term-job-block-head"><span class="term-job-block-toggle"><i class="icon icon-arrow-down"></i></span><span class="term-job-block-cmd" title="'+termEscapeHtml(record.command||"")+'">'+termCommandSummaryHtml(record.command||"")+'</span>'+(duration?'<span class="term-job-block-time">'+termEscapeHtml(duration)+'</span>':"")+termJobLootChipHtml(record)+termJobImportChipHtml(record,tab,state)+triage+(typeof ReportEvidence!=="undefined"?ReportEvidence.jobButtonHtml(record.jobId):"")+'<span class="term-job-block-exit">'+termEscapeHtml(exit)+'</span></span><span class="term-job-block-body">'
 }
 const TERM_JOB_BLOCK_CLOSE="</span></span>"
 function termVisibleJobBlocks(tab){
@@ -1435,7 +1439,7 @@ const at=Math.min(point.at,commitEnd)
 emitText(at)
 if(point.kind==="job"){
 if(blockOpen){html+=TERM_JOB_BLOCK_CLOSE;blockOpen=false}
-html+=termJobBlockOpenHtml(point.data)
+html+=termJobBlockOpenHtml(point.data,tab)
 blockOpen=true
 return
 }
@@ -2087,15 +2091,15 @@ termActivateTab(id)
 termFocusInput()
 termRecordCommandHistory(termFindTab(id),text)
 const runTab=termFindTab(id)
-// Full terminal mode: the command is typed as is plus Enter, with no job markers (the program on screen would read them).
-if(runTab&&runTab.emulator)return bridgeCall("terminal.write",[id,text+"\r"]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
+termRememberSecrets(termRunSecrets(meta))
+if(runTab&&runTab.emulator)return bridgeCall("terminal.write",[id,termHistoryGuard(runTab.shellId,text,text)+"\r"]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
 const runJobId=termNewJobId()
 if(runTab)termSupersedeActiveJob(runTab)
 if(runTab)runTab.activeJob={jobId:runJobId,command:text,startIdx:runTab.buffer.length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
 if(runTab&&meta&&meta.resolution)runTab.activeJob.storedCommand=termStoredCommand(text,meta.resolution)
 if(runTab)termRecordJobStart(runTab,runTab.activeJob,(meta&&meta.source)||"snippet")
 if(runTab)termRecordJobOffset(runTab,runTab.activeJob)
-return bridgeCall("terminal.write",[id,(runTab?termJobPayload(runTab,text,runJobId):text)+termSubmitNewline(runTab?runTab.shellId:(termFindTab(id)||{}).shellId)+termPowerShellBlockEnd(runTab,text)]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
+return bridgeCall("terminal.write",[id,termHistoryGuard(runTab?runTab.shellId:(termFindTab(id)||{}).shellId,text,runTab?termJobPayload(runTab,text,runJobId):text)+termSubmitNewline(runTab?runTab.shellId:(termFindTab(id)||{}).shellId)+termPowerShellBlockEnd(runTab,text)]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
 }).catch(termNullWhenCancelled)
 }
 const TERM_DESTRUCTIVE_RULES=[
@@ -2126,6 +2130,30 @@ if(typeof LoyaValuePicker!=="undefined"&&LoyaValuePicker&&typeof LoyaValuePicker
 const base=shown!==undefined&&shown!==null?shown:text
 const list=(secrets||[]).map((value)=>String(value===undefined||value===null?"":value).trim()).filter(Boolean).sort((a,b)=>b.length-a.length)
 return termEscapeHtml(list.reduce((out,secret)=>out.split(secret).join(LoyaElements.MASK),String(base===undefined||base===null?"":base)))
+}
+const TERM_HISTORY_SECRETS_MAX=500
+const termHistorySecrets=new Set()
+function termRunSecrets(meta){
+const found=meta||{}
+return termSecretList(found.resolution).concat(Array.isArray(found.secrets)?found.secrets:[])
+}
+function termRememberSecrets(list){
+(list||[]).forEach((value)=>{
+const text=String(value===undefined||value===null?"":value).trim()
+if(text.length<3||termHistorySecrets.has(text))return
+if(termHistorySecrets.size>=TERM_HISTORY_SECRETS_MAX)termHistorySecrets.delete(termHistorySecrets.values().next().value)
+termHistorySecrets.add(text)
+})
+}
+function termLineHoldsSecret(text){
+const line=String(text||"")
+for(const secret of termHistorySecrets)if(line.indexOf(secret)!==-1)return true
+return false
+}
+function termHistoryGuard(shellId,text,payload){
+const line=String(payload===undefined||payload===null?"":payload)
+if(termShellFamily(shellId)==="cmd"||/^[ \t]/.test(line)||!termLineHoldsSecret(text))return line
+return " "+line
 }
 function termSecretList(resolution){
 const found=resolution||{},map=found.map||{}
@@ -2799,6 +2827,7 @@ const items=[
 {label:"View output",icon:"list",fn:()=>termShowJobOutput(job)},
 {label:"Send output to a note",icon:"edit",fn:()=>termSendJobToNote(job)},
 {label:"Save for report",icon:"report",disabled:typeof ReportEvidence==="undefined",fn:()=>ReportEvidence.saveJobFromList(job,termJobOutput(job))},
+{label:"Import output to profile",icon:"flow-scan",disabled:!termImportAvailable()||job.state==="running"||job.state==="pending",fn:()=>termImportJob(job).catch((error)=>showToast(error&&error.message?error.message:"Could not open the import","error"))},
 {label:"Copy output",icon:"copy",disabled:!termJobOutput(job),fn:()=>{const text=termJobOutput(job);if(text&&navigator.clipboard)navigator.clipboard.writeText(text).then(()=>showToast("Copied output")).catch(()=>{})}},
 {sep:true},
 {label:job.state==="failed"||job.state==="killed"?"Ask the AI why this failed":"Explain this output with AI",icon:"brain",fn:()=>job.state==="failed"||job.state==="killed"?termAiTriageJob(job):termAiExplainJob(job)},
@@ -2806,6 +2835,84 @@ const items=[
 {label:job.state==="running"?"Interrupt":"Dismiss",icon:job.state==="running"?"stop":"trash",fn:()=>job.state==="running"?termKillJob(job):termDismissJob(job)}
 ]
 openContextMenu(items,x,y)
+}
+const TERM_IMPORT_TOOLS={nmap:"nmap",masscan:"masscan",nuclei:"nuclei",ffuf:"ffuf",httpx:"httpx",subfinder:"subfinder",amass:"amass",assetfinder:"assetfinder",dnsx:"dnsx",naabu:"naabu",theharvester:"theHarvester"}
+const TERM_IMPORT_MAX=8*1024*1024
+function termImportToolOf(command){
+const words=String(command||"").trim().replace(/^(?:sudo|doas)\s+(?:-\S+\s+)*/,"").split(/\s+/)
+const name=String(words[0]||"").split(/[\\/]/).pop().toLowerCase().replace(/\.(?:exe|py)$/,"")
+return TERM_IMPORT_TOOLS[name]||""
+}
+function termJsonScanKind(head){
+let first=null
+try{const parsed=JSON.parse(head.split("\n")[0].trim());first=Array.isArray(parsed)?parsed[0]:parsed}catch(error){return ""}
+if(!first||typeof first!=="object")return ""
+if(Array.isArray(first.results)&&("commandline" in first||"config" in first))return "ffuf"
+if("template-id" in first||"templateID" in first||"matched-at" in first)return "nuclei"
+if("ip" in first&&Array.isArray(first.ports))return "masscan"
+if("url" in first&&("status_code" in first||"status-code" in first||"webserver" in first||"tech" in first||"title" in first))return "httpx"
+if("port" in first&&("ip" in first||"host" in first))return "naabu"
+return ""
+}
+function termScanOutputKind(command,text){
+const head=String(text||"").replace(/^\s+/,"").slice(0,20000)
+if(!head)return ""
+if(/^<\?xml|<nmaprun/.test(head))return /<nmaprun[^>]*scanner="masscan"/.test(head)?"masscan":"nmap"
+if(/^Host:[ \t]+\S+[ \t]+\([^)\n]*\)[ \t]*(?:Status|Ports):/m.test(head)||/Nmap scan report for|^PORT\s+STATE\s+SERVICE/mi.test(head))return "nmap"
+if(/^(?:Discovered\s+open\s+port\s+\d{1,5}\/(?:tcp|udp|sctp)\s+on\s+\S+|(?:open|closed)\s+(?:tcp|udp|sctp)\s+\d{1,5}\s+\S+)/mi.test(head))return "masscan"
+if(/^\S+ \(FQDN\) --> \w+ --> /m.test(head))return "amass"
+return (/^[\[{]/.test(head)?termJsonScanKind(head):"")||termImportToolOf(command)
+}
+function termImportText(command,output){
+const text=String(output||"").replace(TERM_ANSI_OTHER_RE,"").replace(TERM_ANSI_SGR_RE,"").replace(/\r\n?/g,"\n").replace(TERM_JOB_RESULT_RE,"")
+const first=String(command||"").split("\n")[0].trim().slice(0,60)
+const lines=text.split("\n")
+const echo=first?lines.slice(0,3).findIndex((line)=>line.indexOf(first)!==-1):-1
+return (echo>=0?lines.slice(echo+1):lines).join("\n").trim()
+}
+function termImportAvailable(){return typeof tgtImpOpen==="function"}
+function termImportTargetId(job,tab){
+const profile=job&&job.profile
+if(profile&&profile.target_id)return Promise.resolve(String(profile.target_id))
+const bound=typeof termBindingFor==="function"?termBindingFor(tab):null
+if(bound&&bound.targetId)return Promise.resolve(String(bound.targetId))
+return bridgeCall("search.live_target").then((live)=>live&&live.target_id?String(live.target_id):"").catch(()=>"")
+}
+function termImportProfiles(){
+if(typeof tgtState==="undefined"||(tgtState.profiles||[]).length)return Promise.resolve()
+return bridgeCall("profiles.list",[false]).then((list)=>{if(Array.isArray(list)&&!(tgtState.profiles||[]).length)tgtState.profiles=list}).catch(()=>{})
+}
+function termImportOutput(command,output,job,tab){
+if(!termImportAvailable()){showToast("Open LOYA's main window to import scan output","error");return Promise.resolve(null)}
+const text=termImportText(command,output)
+if(!text){showToast("This job has no output to import","error");return Promise.resolve(null)}
+if(text.length>TERM_IMPORT_MAX){showToast("The output is larger than 8 MB, save it to a file and import that","error");return Promise.resolve(null)}
+const kind=termScanOutputKind(command,text)||"scan"
+return Promise.all([termImportTargetId(job,tab),termImportProfiles()]).then(([targetId])=>{
+const file=new File([text],kind.toLowerCase()+"-"+String((job&&job.job_key)||"job").replace(/[^A-Za-z0-9_-]/g,"")+".txt",{type:"text/plain"})
+tgtImpOpen(file,{destination:"profile",targetId})
+return targetId
+})
+}
+function termImportJob(job){
+if(!job)return Promise.resolve(null)
+const tab=termFindTab(job.session_id)
+const local=termJobOutput(job)
+const output=local&&local.trim()?Promise.resolve(local):bridgeCall("terminal.batch_output",[job.job_key,true]).catch(()=>"")
+return output.then((text)=>termImportOutput(job.command,text,job,tab))
+}
+function termImportBlock(jobId){
+const tab=termState.tabs.find((candidate)=>termJobBlockAt(candidate,jobId))
+const record=tab?termJobBlockAt(tab,jobId):null
+if(!record)return Promise.resolve(null)
+const job=termFindJob(jobId)||{job_key:jobId,command:record.command,session_id:tab.sessionId}
+return termImportOutput(record.command,tab.buffer.slice(record.startIdx,record.endIdx===null||record.endIdx===undefined?tab.buffer.length:record.endIdx),job,tab)
+}
+function termJobImportChipHtml(record,tab,state){
+if(!termImportAvailable()||!record||!tab||(state!=="done"&&state!=="failed")||record.endIdx===null||record.endIdx===undefined)return ""
+if(record.importKind===undefined)record.importKind=termScanOutputKind(record.command,termImportText(record.command,tab.buffer.slice(record.startIdx,record.endIdx)))
+if(!record.importKind)return ""
+return '<span class="term-job-block-import" data-job-import="'+termEscapeHtml(record.jobId)+'" title="Open the import preview for this output">Import '+termEscapeHtml(record.importKind)+" output</span>"
 }
 function termJobOutput(job){
 const tab=termFindTab(job.session_id)
@@ -3149,10 +3256,11 @@ return choice?"stop":null
 })
 }
 function termAiRequestBodyHtml(request){
+const secrets=Array.isArray(request.secret_values)?request.secret_values:[]
 const risk=request.destructive?'<ul class="term-risk-list"><li>This command matches a destructive pattern.</li></ul>':""
-const reason=request.reason?'<div class="term-run-destination">The AI says: '+termEscapeHtml(request.reason)+"</div>":""
+const reason=request.reason?'<div class="term-run-destination">The AI says: '+termSecretHtml(request.reason,secrets)+"</div>":""
 const client=request.client?'<div class="term-run-destination">Requested by '+termEscapeHtml(request.client)+"</div>":""
-return risk+'<pre class="term-run-preview">'+termEscapeHtml(request.command)+"</pre>"+client+reason+'<div class="term-run-destination">It will run in the background as a job, not in your session.</div>'
+return risk+'<pre class="term-run-preview">'+termSecretHtml(request.command,secrets)+"</pre>"+client+reason+'<div class="term-run-destination">It will run in the background as a job, not in your session.</div>'
 }
 function termPromptAiRequest(request){
 termState.aiPrompting=true
@@ -3355,7 +3463,7 @@ if(!termState.activeId)return
 const tab=termFindTab(termState.activeId)
 // A tab running an interactive program (tab.rawInput, set by ext-cli-launch.js for the operator's own CLI) gets the line as typed
 // plus Enter (CR, what a real terminal sends): no job markers, which that program would read as text.
-if(tab&&(tab.rawInput||tab.emulator)){bridgeCall("terminal.write",[termState.activeId,val+"\r"]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err));return}
+if(tab&&(tab.rawInput||tab.emulator)){bridgeCall("terminal.write",[termState.activeId,(tab.rawInput?val:termHistoryGuard(tab.shellId,val,val))+"\r"]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err));return}
 let payload=null
 if(tab&&val.trim()){
 if(tab.history[tab.history.length-1]!==val){
@@ -3393,7 +3501,7 @@ tab.activeJob={jobId,command:val,startIdx:tab.buffer.length,startedAt:Date.now()
 tab.pendingCapture={command:val,jobId,kind:listingCmd?listingCmd.kind:null,long:listingCmd?listingCmd.long:false,startIdx:tab.buffer.length}
 termRecordJobStart(tab,tab.activeJob,"terminal")
 termRecordJobOffset(tab,tab.activeJob)
-payload=termJobPayload(tab,val,jobId)
+payload=termHistoryGuard(tab.shellId,val,termJobPayload(tab,val,jobId))
 if(tab.continuation)showStatusIsland("The shell waits for more lines - Ctrl+C cancels")
 }
 bridgeCall("terminal.write",[termState.activeId,(payload===null?val:payload)+termSubmitNewline(tab?tab.shellId:null)+(payload===null?"":termPowerShellBlockEnd(tab,val))]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))

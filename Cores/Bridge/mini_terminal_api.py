@@ -126,7 +126,7 @@ class MiniTerminalAPI:
         while len(self._jobs)>=_JOB_MEMORY:self._jobs.pop(next(iter(self._jobs)))
         self._jobs[key]=session_id
         self._tell_main("termMiniJobStarted",info,{"job_key":key,"command":command})
-        if not _terminal_svc.write_input(session_id,line):
+        if not _terminal_svc.write_input(session_id,_terminal_svc.history_hidden_line(info["shell_id"],command,line)):
             _terminal_svc.mark_job(key,"orphaned")
             raise ValueError("This session has ended.")
         return True

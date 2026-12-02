@@ -112,7 +112,7 @@ class RawFilterTests(unittest.TestCase):
         with mock.patch.object(terminal.os,"write",side_effect=lambda fd,data:written.append(data)):
             sess._filter_and_append(b"i\x1b[6n")
         self.assertEqual("i\x1b[6n",sess.read())
-        self.assertEqual([b"\x1b[30;5R"],written,"only the query from before the switch was answered")
+        self.assertEqual([b"\x1b[30;5R",b"\x1b[30;8R"],written,"full terminal pwsh on Linux is answered at once, where the line really is")
     def test_raw_set_directly_still_releases_the_held_line(self):
         sess=self.make();sess._edit_buf=b"held";sess.raw=True
         sess._filter_and_append(b"+next")

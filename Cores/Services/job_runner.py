@@ -1,4 +1,4 @@
-import os,sys,json,signal,subprocess
+import os,sys,json,base64,signal,subprocess,threading
 from datetime import datetime,timezone
 _IS_WINDOWS=os.name=="nt"
 USAGE="usage: job_runner.py --log PATH --result PATH (--command-file PATH | -- COMMAND [ARGS...])"
@@ -22,8 +22,24 @@ def read_command_file(path):
     finally:
         try:os.remove(path)
         except OSError:pass
+    if isinstance(command,dict):return {"argv":_checked_argv(command.get("argv")),"input":_decoded_input(command.get("input"))}
+    return _checked_argv(command)
+def _checked_argv(command):
     if not isinstance(command,list) or not command or not all(isinstance(part,str) for part in command):raise CommandFileError("The command file holds no command.")
     return command
+def _decoded_input(value):
+    if value is None:return None
+    try:return base64.b64decode(str(value),validate=True)
+    except (ValueError,TypeError):raise CommandFileError("The command file holds no command.")
+def command_parts(command):
+    if isinstance(command,dict):return command["argv"],command.get("input")
+    return command,None
+def _feed(stream,data):
+    try:stream.write(data)
+    except OSError:pass
+    finally:
+        try:stream.close()
+        except OSError:pass
 def parse_arguments(arguments):
     split=arguments.index("--") if "--" in arguments else len(arguments)
     options=arguments[:split]
@@ -51,15 +67,17 @@ def run(log_path,result_path,command):
     stop_requested=[]
     if not _IS_WINDOWS:signal.signal(signal.SIGTERM,lambda signum,frame:stop_requested.append(signum))
     status={"runner_pid":os.getpid(),"started_at":now_iso(),"state":"running","exit_code":None}
+    argv,command_input=command_parts(command)
     descriptor=os.open(log_path,os.O_WRONLY|os.O_CREAT|os.O_APPEND|getattr(os,"O_BINARY",0),0o600)
     with os.fdopen(descriptor,"ab",buffering=0) as log:
         try:
-            process=subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0)
+            process=subprocess.Popen(argv,stdin=subprocess.DEVNULL if command_input is None else subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0)
         except Exception as error:
             log.write(str(error).encode("utf-8",errors="replace"))
             write_json(result_path,dict(status,state="failed",error=str(error)[:300],ended_at=now_iso()))
             return 127
         status["child_pid"]=process.pid
+        if command_input is not None:threading.Thread(target=_feed,args=(process.stdin,command_input),daemon=True).start()
         write_json(result_path,status)
         code=process.wait()
     write_json(result_path,dict(status,state="finished",exit_code=code,stopped=bool(stop_requested),ended_at=now_iso()))

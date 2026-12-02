@@ -54,7 +54,20 @@ def _env_block(env):
     if not env:return None
     items="".join(f"{key}={value}\0" for key,value in env.items())
     return ctypes.create_unicode_buffer(items+"\0")
+POWERSHELL_HISTORY_GUARD="if(Get-Module PSReadLine){$LoyaPreviousHandler=(Get-PSReadLineOption).AddToHistoryHandler;Set-PSReadLineOption -AddToHistoryHandler ({param([string]$line) if($line -match '^\\s'){return $false};if($LoyaPreviousHandler){return $LoyaPreviousHandler.Invoke($line)};return $true}.GetNewClosure());Remove-Variable LoyaPreviousHandler}"
+_POWERSHELL_NAMES=("powershell","powershell.exe","pwsh","pwsh.exe")
+_POWERSHELL_ONE_SHOT=("-c","-f","-e","-enc","-ec","/c","/f")
+def history_guarded(cmd):
+    if not isinstance(cmd,(list,tuple)) or not cmd or os.path.basename(str(cmd[0])).lower() not in _POWERSHELL_NAMES:return cmd
+    parts=list(cmd)
+    if POWERSHELL_HISTORY_GUARD in parts:return parts
+    if len(parts)>=4 and [str(part).lower() for part in parts[-3:-1]]==["-noexit","-command"]:return parts[:-1]+[str(parts[-1])+";"+POWERSHELL_HISTORY_GUARD]
+    for part in parts[1:]:
+        option=str(part).lower()
+        if option in _POWERSHELL_ONE_SHOT or option.startswith(("-com","-fi","-enco")):return parts
+    return parts+["-NoExit","-Command",POWERSHELL_HISTORY_GUARD]
 class ConptySession:
+    history_guard=False
     def __init__(self,cmd,cols=120,rows=30,cwd=None,env=None):
         self._closed=False
         self._pc=HPCON()
@@ -64,6 +77,7 @@ class ConptySession:
         self._writer=None
         self._start(cmd,cols,rows,cwd,env)
     def _start(self,cmd,cols,rows,cwd,env):
+        if self.history_guard:cmd=history_guarded(cmd)
         sa=SECURITY_ATTRIBUTES()
         sa.nLength=ctypes.sizeof(SECURITY_ATTRIBUTES)
         sa.bInheritHandle=False
@@ -163,3 +177,5 @@ class ConptySession:
             except OSError:pass
         self._thread=None
         self._process=None
+class HistoryGuardedSession(ConptySession):
+    history_guard=True
