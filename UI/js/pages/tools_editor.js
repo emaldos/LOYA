@@ -6,8 +6,10 @@ const TOOLS_WINDOWS_SCRIPT_RX=/\.(bat|cmd|ps1|vbs|js|lnk)$/i
 const TOOLS_CONTROL_RX=/[\u0000-\u001f\u007f]/
 const TOOLS_HOTKEY_HINT="Try Alt+Shift+letter or Ctrl+Alt+Shift+letter."
 const TOOLS_VIEW_ONLY_KEYS=["builtin","modified","hidden","installed","available","unavailable_reason","install_command","shell_id"]
-const TOOLS_FORM_KEYS=["name","alias","kind","target","binary","package","arguments","terminal_mode","needs_root","working_dir","hotkey","icon","category","favorite","description","docs_url"]
-const TOOLS_NEW_PRESET={name:"",alias:"",kind:"cli",target:"kali",binary:"",package:"",arguments:"",terminal_mode:"line",needs_root:false,working_dir:"",hotkey:"",icon:"wrench",category:"custom",favorite:false,description:"",docs_url:""}
+const TOOLS_FORM_KEYS=["name","alias","kind","target","binary","package","arguments","terminal_mode","needs_root","working_dir","distro","hotkey","icon","category","favorite","description","docs_url"]
+const TOOLS_NEW_PRESET={name:"",alias:"",kind:"cli",target:"kali",binary:"",package:"",arguments:"",terminal_mode:"line",needs_root:false,working_dir:"",distro:"",hotkey:"",icon:"wrench",category:"custom",favorite:false,description:"",docs_url:""}
+const TOOLS_DISTRO_RX=/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+const TOOLS_DEFAULT_DISTRO="kali-linux"
 let toolsEditorCounter=0
 function toolsEditorEscape(value){return typeof toolsEscape==="function"?toolsEscape(value):String(value===undefined||value===null?"":value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function toolsKnownTools(){
@@ -61,6 +63,11 @@ if(TOOLS_CONTROL_RX.test(value))return "The folder has a control character."
 if(target==="windows")return /^[A-Za-z]:\\/.test(value)?"":"Use a full Windows folder like C:\\Work."
 return value.charAt(0)==="/"||value.indexOf("~/")===0?"":"Use a full folder like /home/kali/work, or ~ for home."
 }
+function toolsCheckDistro(distro,target){
+const value=String(distro||"").trim()
+if(!value||target==="windows")return ""
+return TOOLS_DISTRO_RX.test(value)?"":"Use a WSL distro name like kali-linux or Ubuntu-24.04."
+}
 function toolsCheckDocsUrl(url){
 const value=String(url||"").trim()
 if(!value)return ""
@@ -87,9 +94,10 @@ function toolsPreviewDestination(form,environment){
 const linux=toolsIsLinux(environment)
 if(form.kind==="gui"){
 if(form.target==="windows")return "starts as a Windows app"
-return linux?"opens as a window on your desktop":"opens as a window through WSLg"
+return (linux?"opens as a window on your desktop":"opens as a window through WSLg")+(form.needs_root?", as root after you confirm":"")
 }
-const where=form.target==="windows"?"a Windows shell":linux?"your shell":"Kali Linux (WSL)"
+const distro=String(form.distro||"").trim()
+const where=form.target==="windows"?"a Windows shell":linux?"your shell":distro&&distro!==TOOLS_DEFAULT_DISTRO?distro+" (WSL)":"Kali Linux (WSL)"
 return "runs in "+where+", new tab"+(form.terminal_mode==="full"?", full terminal":"")
 }
 function toolsHotkeyCheck(combo,toolId,tools){
@@ -113,6 +121,7 @@ form.favorite=!!form.favorite
 if(form.kind!=="gui")form.kind="cli"
 if(form.target!=="windows")form.target="kali"
 if(form.terminal_mode!=="full")form.terminal_mode="line"
+if(form.target==="windows"||form.distro===TOOLS_DEFAULT_DISTRO)form.distro=""
 return form
 }
 function toolsRecordFromForm(base,form){
@@ -133,6 +142,7 @@ put("binary",toolsCheckBinary(form.binary,form.target,form.kind))
 put("package",toolsCheckPackage(form.package))
 put("arguments",toolsCheckArguments(form.arguments))
 put("working_dir",toolsCheckWorkingDir(form.working_dir,form.target))
+put("distro",toolsCheckDistro(form.distro,form.target))
 put("docs_url",toolsCheckDocsUrl(form.docs_url))
 put("description",toolsCheckDescription(form.description))
 const hotkey=toolsHotkeyCheck(form.hotkey,toolId,tools)
@@ -146,8 +156,24 @@ if(at<0)return null
 try{const list=JSON.parse(message.slice(at+7).trim());return Array.isArray(list)?list:null}catch(_){return null}
 }
 function toolsIsConflict(error){const message=error&&error.message?String(error.message):String(error||"");return /(^|\W)conflict:/i.test(message)}
-function toolsSegHtml(field,value,options,label){return '<div class="tl-seg" role="radiogroup" aria-label="'+toolsEditorEscape(label)+'" data-seg="'+field+'">'+options.map((option)=>'<button type="button" class="tl-seg-option'+(option.value===value?" is-on":"")+'" role="radio" aria-checked="'+(option.value===value?"true":"false")+'" data-value="'+toolsEditorEscape(option.value)+'"'+(option.hidden?" hidden":"")+'>'+toolsEditorEscape(option.label)+'</button>').join("")+'</div>'}
-function toolsHotkeyHtml(value){return '<div class="tl-hk"><input type="text" class="tl-input tl-hk-input" readonly value="'+toolsEditorEscape(value)+'" placeholder="Not set" aria-label="Hot key, press the keys" data-field="hotkey"><button type="button" class="tl-btn tl-hk-clear">Clear</button><span class="tl-hk-msg" aria-live="polite">'+toolsEditorEscape(TOOLS_HOTKEY_HINT)+'</span></div>'}
+function toolsSegHtml(field,value,options,label){return '<div class="tl-seg" role="radiogroup" aria-label="'+toolsEditorEscape(label)+'" data-seg="'+field+'">'+options.map((option)=>'<button type="button" class="tl-seg-option'+(option.value===value?" is-on":"")+'" role="radio" aria-checked="'+(option.value===value?"true":"false")+'" tabindex="'+(option.value===value?"0":"-1")+'" data-value="'+toolsEditorEscape(option.value)+'"'+(option.hidden?" hidden":"")+'>'+toolsEditorEscape(option.label)+'</button>').join("")+'</div>'}
+function toolsSegChoose(option){
+const seg=option.closest(".tl-seg")
+seg.querySelectorAll(".tl-seg-option").forEach((button)=>{const on=button===option;button.classList.toggle("is-on",on);button.setAttribute("aria-checked",on?"true":"false");button.tabIndex=on?0:-1})
+return seg
+}
+function toolsSegKeyTarget(option,key){
+const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[key]
+const options=Array.from(option.closest(".tl-seg").querySelectorAll(".tl-seg-option")).filter((button)=>!button.hidden)
+if(!options.length)return null
+if(key==="Home")return options[0]
+if(key==="End")return options[options.length-1]
+if(!step)return null
+const at=options.indexOf(option)
+return options[(at+step+options.length)%options.length]
+}
+let toolsHotkeyCounter=0
+function toolsHotkeyHtml(value){const id="tlHkMsg"+(++toolsHotkeyCounter);return '<div class="tl-hk"><input type="text" class="tl-input tl-hk-input" readonly value="'+toolsEditorEscape(value)+'" placeholder="Not set" aria-label="Hot key, press the keys" aria-describedby="'+id+'" data-field="hotkey"><button type="button" class="tl-btn tl-hk-clear" aria-label="Clear the hot key">Clear</button><span class="tl-hk-msg" id="'+id+'" role="status" aria-live="polite">'+toolsEditorEscape(TOOLS_HOTKEY_HINT)+'</span></div>'}
 function toolsBindHotkeyRecorder(wrap,options){
 const input=wrap.querySelector(".tl-hk-input"),clear=wrap.querySelector(".tl-hk-clear"),message=wrap.querySelector(".tl-hk-msg")
 const settings=Object.assign({value:"",toolId:"",tools:()=>[],onChange:()=>{}},options||{})
@@ -200,7 +226,8 @@ return '<div class="tl-ed-grid">'
 +field("package","Package",text("package",form.package,{mono:true,max:64,placeholder:"nmap"}),false,"Only used to show the install command.")
 +field("arguments","Arguments",text("arguments",form.arguments,{mono:true,max:2000,placeholder:"-sV -Pn {IPv4}"}),true,toolsArgumentsHint(toolsPlaceholders(form.arguments)))
 +'<div class="tl-field tl-field-wide tl-ed-run" data-for="terminal_mode"><span class="tl-field-label">Terminal</span><div class="tl-ed-inline">'+toolsSegHtml("terminal_mode",form.terminal_mode,[{value:"line",label:"Line mode"},{value:"full",label:"Full terminal, for interactive programs"}],"Terminal")+'<label class="tl-check"><input type="checkbox" data-field="needs_root"'+(form.needs_root?" checked":"")+'><span>Needs root</span></label></div><span class="tl-field-hint" data-hint="needs_root"></span></div>'
-+field("working_dir","Working folder",text("working_dir",form.working_dir,{mono:true,placeholder:form.target==="windows"?"C:\\Work":"~"}),true)
++field("working_dir","Working folder",text("working_dir",form.working_dir,{mono:true,placeholder:form.target==="windows"?"C:\\Work":"~"}),linux)
++(linux?"":field("distro","WSL distro",text("distro",form.distro,{mono:true,max:64,placeholder:TOOLS_DEFAULT_DISTRO}),false,"Empty means kali-linux. Another distro runs the tool there."))
 +field("category","Category",select("category",form.category,categoryOptions),false)
 +'<div class="tl-field" data-for="icon"><label class="tl-field-label" for="'+prefix+'icon">Icon</label><div class="tl-ed-inline"><i class="icon icon-'+toolsEditorEscape(form.icon)+' tl-icon-preview" data-icon-preview></i>'+select("icon",form.icon,iconOptions)+'</div></div>'
 +'<div class="tl-field tl-field-wide" data-for="favorite"><label class="tl-check"><input type="checkbox" data-field="favorite"'+(form.favorite?" checked":"")+'><span>Favourite, keep it at the top</span></label></div>'
@@ -235,7 +262,7 @@ const gui=form.kind==="gui"
 const run=root.querySelector(".tl-ed-run")
 const seg=run.querySelector('.tl-seg[data-seg="terminal_mode"]')
 seg.classList.toggle("is-hidden",gui)
-run.querySelector('[data-hint="needs_root"]').textContent=gui&&form.needs_root?"GUI apps cannot start as root. LOYA offers a sudo line in a Kali terminal instead.":form.needs_root&&form.target!=="windows"?"The line starts with sudo; you type the password in the terminal.":""
+run.querySelector('[data-hint="needs_root"]').textContent=gui&&form.needs_root?(form.target==="windows"?"LOYA does not start Windows programs as administrator.":"GUI apps start as root only after you confirm each launch."):form.needs_root&&form.target!=="windows"?"The line starts with sudo; you type the password in the terminal.":""
 const argsHint=root.querySelector('[data-hint="arguments"]')
 if(argsHint)argsHint.textContent=toolsArgumentsHint(toolsPlaceholders(form.arguments))
 const preview=root.querySelector("[data-icon-preview]")
@@ -244,6 +271,8 @@ root.querySelector("[data-preview-line]").textContent=toolsPreviewLine(form)
 root.querySelector("[data-preview-dest]").textContent="("+toolsPreviewDestination(form,environment)+")"
 const folder=root.querySelector('[data-field="working_dir"]')
 if(folder)folder.placeholder=form.target==="windows"?"C:\\Work":"~"
+const distro=root.querySelector('[data-for="distro"]')
+if(distro)distro.classList.toggle("is-hidden",form.target==="windows")
 }
 function toolsEditorSnapshot(form){return JSON.stringify(TOOLS_FORM_KEYS.map((key)=>form[key]))}
 function toolsOpenEditor(toolId,preset){
@@ -303,6 +332,7 @@ card.setStatus(typeof toolsErrorText==="function"?toolsErrorText(error,"Could no
 })
 }
 const card=LoyaProfileCard.open({
+onClose:()=>{if(typeof toolsReturnFocus==="function")toolsReturnFocus(toolId)},
 title:isNew?"Add a tool":"Edit "+(tool.name||"tool"),
 subtitle:isNew?"":(tool.builtin?"Built-in tool"+(tool.modified?", edited":""):tool.source==="detected"?"Found by Detect":"Your tool"),
 icon:"wrench",size:"lg",className:"tl-ed",body,
@@ -327,8 +357,7 @@ body.addEventListener("change",(event)=>{const key=event.target.dataset&&event.t
 body.addEventListener("click",(event)=>{
 const option=event.target.closest(".tl-seg-option")
 if(option){
-const seg=option.closest(".tl-seg")
-seg.querySelectorAll(".tl-seg-option").forEach((button)=>{const on=button===option;button.classList.toggle("is-on",on);button.setAttribute("aria-checked",on?"true":"false")})
+const seg=toolsSegChoose(option)
 touched.add(seg.dataset.seg)
 refresh()
 return
@@ -336,6 +365,11 @@ return
 if(event.target.closest("[data-copy-docs]")){const value=String(form.docs_url||"").trim();if(value)toolsCopyText(value,"Link copied")}
 })
 body.addEventListener("keydown",(event)=>{
+const segOption=event.target.closest?event.target.closest(".tl-seg-option"):null
+if(segOption&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
+const next=toolsSegKeyTarget(segOption,event.key)
+if(next){event.preventDefault();const seg=toolsSegChoose(next);next.focus();touched.add(seg.dataset.seg);refresh();return}
+}
 if(event.key==="Enter"&&(event.ctrlKey||event.metaKey)){event.preventDefault();save(false);return}
 if(event.key==="Enter"&&event.target.tagName==="INPUT"&&!event.target.classList.contains("tl-hk-input")&&event.target.type!=="checkbox"){event.preventDefault();save(false)}
 })
@@ -367,6 +401,7 @@ body.innerHTML='<p class="tl-field-hint">Press the keys for @'+toolsEditorEscape
 let combo=tool.hotkey||""
 const recorder=toolsBindHotkeyRecorder(body.querySelector(".tl-hk"),{value:combo,toolId:tool.id,tools:toolsKnownTools,onChange:(value)=>{combo=value}})
 const card=LoyaProfileCard.open({
+onClose:()=>{if(typeof toolsReturnFocus==="function")toolsReturnFocus(tool.id)},
 title:"Hot key for "+tool.name,icon:"keyboard",size:"sm",className:"tl-ed tl-hk-dialog",body,
 initialFocus:".tl-hk-input",
 actions:[{id:"cancel",label:"Cancel"},{id:"save",label:"Save",kind:"primary",icon:"save"}],
@@ -384,4 +419,4 @@ if(typeof toolsAfterWrite==="function")toolsAfterWrite()
 card.recorder=recorder
 return card
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={TOOLS_ALIAS_RX,TOOLS_RESERVED_ALIASES,TOOLS_FORM_KEYS,TOOLS_NEW_PRESET,TOOLS_HOTKEY_HINT,toolsCheckName,toolsCheckAlias,toolsCheckBinary,toolsCheckPackage,toolsCheckArguments,toolsCheckWorkingDir,toolsCheckDocsUrl,toolsPlaceholders,toolsArgumentsHint,toolsPreviewLine,toolsPreviewDestination,toolsHotkeyCheck,toolsFormFromTool,toolsRecordFromForm,toolsFormErrors,toolsParseSaveErrors,toolsIsConflict,toolsSuggestAlias,toolsEditorBodyHtml}
+if(typeof module!=="undefined"&&module.exports)module.exports={TOOLS_ALIAS_RX,TOOLS_RESERVED_ALIASES,TOOLS_FORM_KEYS,TOOLS_NEW_PRESET,TOOLS_HOTKEY_HINT,toolsCheckName,toolsCheckDistro,toolsSegKeyTarget,toolsCheckAlias,toolsCheckBinary,toolsCheckPackage,toolsCheckArguments,toolsCheckWorkingDir,toolsCheckDocsUrl,toolsPlaceholders,toolsArgumentsHint,toolsPreviewLine,toolsPreviewDestination,toolsHotkeyCheck,toolsFormFromTool,toolsRecordFromForm,toolsFormErrors,toolsParseSaveErrors,toolsIsConflict,toolsSuggestAlias,toolsEditorBodyHtml}

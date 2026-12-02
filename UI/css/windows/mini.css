@@ -85,4 +85,18 @@ body.mini-collapsed .mini-lock-overlay{display:none}
 .mini-controls{gap:2px;margin-left:4px}
 .mini-ctrl-btn{width:24px}
 }
+.mini-tool-row{cursor:pointer}
+.mini-tool-row:hover{background:var(--glass-bg)}
+.mini-tool-row td{padding:6px 8px;border-top:1px solid var(--glass-border);vertical-align:middle;color:var(--text)}
+.mini-tool-row:focus-visible{outline:2px solid var(--accent-a);outline-offset:-2px}
+.mini-tool-row.is-off .mini-tool-title{color:var(--text-dim)}
+.mini-tool-fav{width:22px;text-align:center;color:#f5c542}
+.mini-tool-fav .icon{width:11px;height:11px}
+.mini-tool-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini-tool-title{font-weight:600}
+.mini-tool-alias{margin-left:6px;font-family:var(--font-mono);font-size:10.5px;color:var(--accent-a)}
+.mini-tool-kind{width:38px;text-align:center;font-size:9.5px;font-weight:700;color:var(--text-dim)}
+.mini-tool-kind.is-gui{color:var(--accent-b)}
+.mini-tool-go{width:30px}
+.mini-tool-status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hidden{display:none!important}

@@ -86,7 +86,7 @@ class IntegrationTests(unittest.TestCase):
         big={"key":"owner.parser","version":1,"config":{"data":"x"*model.INTEGRATION_MAX_BYTES}}
         for bad in (big,"text",["x"],{"version":1},{"key":"k","version":0},{"key":"k","version":1,"config":[]}):
             with self.subTest(value=str(bad)[:40]):self.assertIn("integration",fields(model.normalize_record(base(integration=bad))[1]))
-        self.assertEqual([],registry.list_integrations())
+        self.assertEqual(["nmap"],[entry["key"] for entry in registry.list_integrations()])
     def test_before_launch_returns_the_plan_without_an_integration(self):
         plan={"line":"nmap"}
         self.assertIs(plan,registry.before_launch({"integration":None},plan))

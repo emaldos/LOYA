@@ -13,6 +13,7 @@ MISSING_MESSAGE="This tool no longer exists. Reload the page."
 BUILTIN_LOCKED=("id","source","schema")
 OVERRIDE_META=("favorite","hotkey","revision","updated_at","created_at","integration")
 ADD_DETECTED_MAX=200
+PUBLIC_KEYS=("id","name","alias","kind","category","description","favorite","installed","available","needs_root","terminal_mode","builtin")
 _LOCK=threading.RLock()
 def path():return os.path.join(_common_db.data_dir(),DOC_NAME)
 def _read_file(file_path):
@@ -76,7 +77,7 @@ def _require(library,tool_id):
     return entry
 def _installed(record,detection):
     binary=str(record.get("binary") or "")
-    if record.get("target")!="kali" or not _model.BINARY_NAME_RX.match(binary) or not isinstance(detection,dict):return None
+    if record.get("target")!="kali" or record.get("distro") or not _model.BINARY_NAME_RX.match(binary) or not isinstance(detection,dict):return None
     if binary in (detection.get("binaries") or {}):return True
     if binary in (detection.get("missing") or []):return False
     return None
@@ -89,8 +90,9 @@ def _view(entry,library,environment_state,windows_shell):
     view["hidden"]=builtin and record.get("id") in library["hidden"]
     view["installed"]=_installed(record,library["detection"])
     view["install_command"]=_launch.install_command(view)
-    view["shell_id"]=environment_state["kali"]["shell_id"] if record.get("target")=="kali" else windows_shell
+    view["shell_id"]=_launch.kali_shell_id(record,environment_state) if record.get("target")=="kali" else windows_shell
     error=_launch.availability(view,environment_state)
+    if error is not None and error.code=="needs_root_gui" and error.confirm:error=None
     view["available"]=error is None
     view["unavailable_reason"]=error.message if error else ""
     return view
@@ -385,3 +387,5 @@ def restore_from_bin(payload):
         _write(library)
     _audit("tool_saved","%s: %s (restored)"%(record["alias"],record["name"]))
     return get(record["id"])
+def public_list():
+    return [{key:view.get(key) for key in PUBLIC_KEYS} for view in views(False)]

@@ -1,7 +1,7 @@
 const LoyaTools=(function(){
 const MUTATING=["save","delete","set_hidden","reset_builtin","set_favorite","set_hotkey","duplicate","set_settings","detect","add_detected","import_apply"]
 const ERROR_TITLES={not_installed:"Not installed",kali_missing:"Kali Linux is not set up",gui_unsupported:"GUI apps are not available",needs_root_gui:"Needs root"}
-const state={overview:null,tools:[],loading:null,listeners:[],integrations:{},launching:{}}
+const state={overview:null,tools:[],loading:null,listeners:[],integrations:{},launching:{},backend:null}
 function text(value){return value===undefined||value===null?"":String(value)}
 function call(name,args){return bridgeCall("tools."+name,args||[])}
 function toast(message,kind){if(typeof showToast==="function")showToast(message,kind)}
@@ -18,8 +18,23 @@ function load(force){
 if(state.loading)return force?state.loading.catch(()=>null).then(()=>load(true)):state.loading
 if(!force&&state.overview)return Promise.resolve(state.overview)
 if(typeof bridgeCall!=="function")return Promise.resolve(state.overview)
-state.loading=call("overview").then((overview)=>{state.loading=null;return apply(overview)},(error)=>{state.loading=null;throw error})
+state.loading=call("overview").then((overview)=>{state.loading=null;syncBackendIntegrations();return apply(overview)},(error)=>{state.loading=null;throw error})
 return state.loading
+}
+function outputAction(spec){
+return (tool)=>{
+const slot=tool&&tool.integration
+if(!slot||slot.key!==spec.key||(Number(slot.version)||1)>(Number(spec.version)||1))return []
+return [{id:"import-output",label:"Import output into a profile",icon:"upload",run:(view)=>typeof toolsOpenOutputImport==="function"?toolsOpenOutputImport(view||tool,spec):toast("The output import is not available here.","error")}]
+}
+}
+function syncBackendIntegrations(){
+if(state.backend)return state.backend
+state.backend=Promise.resolve(call("integrations")).then((list)=>{
+;(Array.isArray(list)?list:[]).forEach((spec)=>{if(spec&&spec.parses_output&&/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(text(spec.key))&&!state.integrations[spec.key])registerIntegration(spec.key,{label:text(spec.label),version:Number(spec.version)||1,formats:Array.isArray(spec.formats)?spec.formats.slice():[],backend:true,cardActions:outputAction(spec)})})
+return list
+}).catch(()=>{state.backend=null;return []})
+return state.backend
 }
 function loaded(){return !!state.overview}
 function list(){return state.tools}
@@ -102,8 +117,8 @@ function launchGui(tool,options){
 const override=options.arguments===undefined?null:options.arguments
 const template=override===null?text(tool.arguments):text(override)
 const keys=typeof LoyaElements!=="undefined"&&LoyaElements?LoyaElements.keys(template):[]
-const start=(values)=>call("launch_gui",[tool.id,values||{},override]).then((result)=>{
-const line="Started "+text(tool.name)+" (GUI)"
+const start=(values)=>call("launch_gui",[tool.id,values||{},override,!!options.asRoot]).then((result)=>{
+const line="Started "+text(tool.name)+(result&&result.as_root?" as root":"")+" (GUI)"
 if(options.via==="at"&&options.tab)printNotice(options.tab,line,"info")
 else toast(line)
 return Object.assign({started:true},result||{})
@@ -113,7 +128,7 @@ if(!keys.length||tool.available===false)return start({}).catch((error)=>{const p
 return pick()
 }
 function launch(tool,options){
-const opts=Object.assign({via:"card",arguments:null,tab:null,stage:false},options||{})
+const opts=Object.assign({via:"card",arguments:null,tab:null,stage:false,asRoot:false},options||{})
 const view=resolveTool(tool)
 if(!view||!view.id)return Promise.resolve(null)
 if(state.launching[view.id])return Promise.resolve(null)
@@ -163,6 +178,7 @@ const command=parsed.install_command||parsed.staged
 const linux=terminalEnvironment().platform==="linux"
 const out=[]
 if(command)out.push({id:"copy",label:parsed.code==="not_installed"?"Copy install command":"Copy command",icon:"copy",kind:"ghost"})
+if(parsed.code==="needs_root_gui"&&parsed.confirm==="root"&&tool)out.push({id:"root",label:"Start as root",icon:"shield",kind:"ghost"})
 if(command&&(parsed.code==="not_installed"||parsed.code==="needs_root_gui"))out.push({id:"type",label:"Type it in a Kali terminal",icon:"command-line",kind:"ghost"})
 if(!linux&&(parsed.code==="kali_missing"||parsed.code==="gui_unsupported"))out.push({id:"settings",label:"Open Kali Linux on WSL settings",icon:"settings",kind:"ghost"})
 if(parsed.code==="exited"&&tool)out.push({id:"terminal",label:"Open in terminal",icon:"command-line",kind:"ghost"})
@@ -192,8 +208,14 @@ if(id==="copy")copyText(command,"Copied command")
 if(id==="type")typeInKali(command,view)
 if(id==="settings")openKaliSettings()
 if(id==="terminal")openInTerminal(parsed.staged||commandOf(Object.assign({},view,{arguments:""})),view)
+if(id==="root")confirmRoot(view)
 return true
 }})
+}
+function confirmRoot(tool){
+if(!tool)return Promise.resolve(null)
+const ask=typeof appConfirm==="function"?appConfirm("Start "+text(tool.name)+" as root?",{okLabel:"Start as root",cancelLabel:"Cancel",danger:true,bodyHtml:"<p>The program gets full control of "+(terminalEnvironment().platform==="linux"?"this computer. Your system asks for your password.":"the Kali Linux system in WSL.")+"</p>"}):Promise.resolve(false)
+return Promise.resolve(ask).then((yes)=>yes?launch(tool,{via:"card",asRoot:true}):null)
 }
 function registerIntegration(key,spec){
 const name=text(key)
@@ -210,7 +232,7 @@ integrations().forEach((spec)=>{if(typeof spec.cardActions!=="function")return;t
 return out
 }
 if(typeof document!=="undefined"&&document.addEventListener)document.addEventListener("loya:tools-changed",()=>{load(true).catch(()=>null)})
-return {load,loaded,list,byId,byAlias,settings,environment,categories,onChange,call:mutate,launch,runInNewTab,stage,copyCommand,commandOf,showError,errorOf:toolsErrorOf,openKaliSettings,registerIntegration,integrations,cardActions}
+return {load,loaded,list,byId,byAlias,settings,environment,categories,onChange,call:mutate,launch,runInNewTab,stage,copyCommand,commandOf,showError,errorOf:toolsErrorOf,openKaliSettings,registerIntegration,integrations,cardActions,syncBackendIntegrations,confirmRoot}
 })()
 function toolsPaletteActions(){
 if(typeof LoyaTools==="undefined"||!LoyaTools)return []

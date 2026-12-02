@@ -1,6 +1,7 @@
 import json,os,secrets,threading,time
 from Cores.Services.tools import detect as _detect
 from Cores.Services.tools import launch as _launch
+from Cores.Services.tools import output as _output
 from Cores.Services.tools import registry as _registry
 from Cores.Services.tools import store as _store
 IMPORT_MAX_BYTES=2*1024*1024
@@ -8,6 +9,8 @@ IMPORT_TOKEN_SECONDS=600
 EXPORT_LABEL="LOYA tool library"
 EXPORT_EXTENSION="loyatools"
 EXPORT_DEFAULT_NAME="LOYA tools.loyatools"
+OUTPUT_LABEL="Tool output"
+OUTPUT_EXTENSIONS=("xml","gnmap","nmap","txt","log","json","jsonl","csv")
 def _text(value,limit=200):return ("" if value is None else str(value)).strip()[:limit]
 def _flag(value):return value is True or (not isinstance(value,bool) and str(value).strip().lower() in ("true","1","yes","on"))
 def _optional_text(value):return None if value is None else str(value)
@@ -41,7 +44,7 @@ class ToolsAPI:
         if not isinstance(patch,dict):raise ValueError("The tool settings are not valid.")
         return _store.set_settings(patch)
     def prepare_cli(self,tool_id,arguments=None,shell_id=""):return _launch.cli_plan(_text(tool_id),_optional_text(arguments),_text(shell_id,120))
-    def launch_gui(self,tool_id,values=None,arguments=None):return _launch.launch_gui(_text(tool_id),_values(values),_optional_text(arguments))
+    def launch_gui(self,tool_id,values=None,arguments=None,as_root=False):return _launch.launch_gui(_text(tool_id),_values(values),_optional_text(arguments),_flag(as_root))
     def detect(self):return _detect.run_detect()
     def add_detected(self,items):
         if not isinstance(items,list):raise ValueError("Choose the tools to add.")
@@ -81,3 +84,30 @@ class ToolsAPI:
         if not found or time.monotonic()-found[0]>IMPORT_TOKEN_SECONDS:raise ValueError("This import has expired. Choose the file again.")
         return _store.import_apply(found[1])
     def integrations(self):return _registry.list_integrations()
+    def expand_at(self,text,shell_id=""):return _launch.expand_at_line(_optional_text(text) or "",_text(shell_id,120))
+    def _output_file(self):
+        from Cores.Bridge import api as _api
+        from Cores.Services import scan_import as _scan_import
+        paths=_api._open_dialog(self._window,OUTPUT_LABEL,OUTPUT_EXTENSIONS[0],OUTPUT_EXTENSIONS[1:])
+        if not paths:return None,""
+        path=paths if isinstance(paths,str) else paths[0]
+        if not path or not os.path.isfile(path):raise ValueError("The file could not be found.")
+        return _scan_import.read_file(path),os.path.basename(path)
+    def output_preview(self,tool_id,target_id,text="",from_file=False):
+        label=""
+        if _flag(from_file):
+            text,label=self._output_file()
+            if text is None:return {"cancelled":True}
+        result=_output.preview(_text(tool_id),_text(target_id),"" if text is None else str(text),None,label)
+        if label:result["file"]=label
+        return result
+    def output_targets(self):return _output.targets()
+    def output_apply(self,plan_id,choices=None,tool_id=""):return _output.apply(_text(plan_id,64),choices if isinstance(choices,dict) else {},None,_text(tool_id))
+class MiniToolsAPI:
+    def __init__(self):self._full=ToolsAPI()
+    def overview(self):return self._full.overview()
+    def environment(self,refresh=False):return self._full.environment(refresh)
+    def get(self,tool_id):return self._full.get(tool_id)
+    def prepare_cli(self,tool_id,arguments=None,shell_id=""):return self._full.prepare_cli(tool_id,arguments,shell_id)
+    def launch_gui(self,tool_id,values=None,arguments=None,as_root=False):return self._full.launch_gui(tool_id,values,arguments,as_root)
+    def set_favorite(self,tool_id,favorite):return self._full.set_favorite(tool_id,favorite)

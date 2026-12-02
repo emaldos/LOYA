@@ -108,3 +108,4 @@
 .tl-empty-actions{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 html[data-motion="reduce"] :is(.tl-card,.tl-skel){transition:none;animation:none}
 @media (prefers-reduced-motion:reduce){.tl-card,.tl-skel{transition:none;animation:none}}
+.tl-sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

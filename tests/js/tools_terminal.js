@@ -141,7 +141,7 @@ eq("error: errorOf is exposed",w.run("LoyaTools.errorOf('tool_error: {\"code\":\
 w=world({picker:{map:{url:"http://a b;c"},names:["URL"]},bridge:{"tools.overview":overview,"tools.launch_gui":(args)=>({started:true,pid:42,preview:"x"})}})
 await w.run("LoyaTools.load()")
 result=await w.run("LoyaTools.launch('b_burpsuite',{via:'at',arguments:'{URL} --x',tab:termFindTab('s1')})")
-eq("gui: sends the values map and the override, never filled text",w.log.bridge.find((call)=>call[0]==="tools.launch_gui")[1],["b_burpsuite",{url:"http://a b;c"},"{URL} --x"])
+eq("gui: sends the values map and the override, never filled text",w.log.bridge.find((call)=>call[0]==="tools.launch_gui")[1],["b_burpsuite",{url:"http://a b;c"},"{URL} --x",false])
 eq("gui: at prints a started notice",w.log.notices,[["s1",["Started Burp Suite (GUI)"],"info"]])
 eq("gui: no terminal tab and no run",[w.log.tabs.length,w.log.runs.length,result.started,result.pid],[0,0,true,42])
 const offline=JSON.parse(JSON.stringify(overview))

@@ -5,7 +5,7 @@ from Cores import common_db
 from Cores.Bridge import api,tools_api
 from Cores.Services.tools import launch,store
 ENVIRONMENT={"platform":"windows","kali":{"available":True,"reason":"","shell_id":"wsl:kali-linux","setup_finished":True,"gui":None,"gui_reason":""},"windows":{"available":True}}
-TABLE={"overview":[],"environment":["refresh"],"get":["tool_id"],"save":["record","revision"],"delete":["tool_id"],"set_hidden":["tool_id","hidden"],"reset_builtin":["tool_id"],"set_favorite":["tool_id","favorite"],"set_hotkey":["tool_id","combo"],"duplicate":["tool_id"],"set_settings":["patch"],"prepare_cli":["tool_id","arguments","shell_id"],"launch_gui":["tool_id","values","arguments"],"detect":[],"add_detected":["items"],"export_file":[],"import_file":[],"import_apply":["token"],"integrations":[]}
+TABLE={"overview":[],"environment":["refresh"],"get":["tool_id"],"save":["record","revision"],"delete":["tool_id"],"set_hidden":["tool_id","hidden"],"reset_builtin":["tool_id"],"set_favorite":["tool_id","favorite"],"set_hotkey":["tool_id","combo"],"duplicate":["tool_id"],"set_settings":["patch"],"prepare_cli":["tool_id","arguments","shell_id"],"launch_gui":["tool_id","values","arguments","as_root"],"detect":[],"add_detected":["items"],"export_file":[],"import_file":[],"import_apply":["token"],"integrations":[],"expand_at":["text","shell_id"],"output_preview":["tool_id","target_id","text","from_file"],"output_apply":["plan_id","choices","tool_id"],"output_targets":[]}
 class _Bridge(unittest.TestCase):
     def setUp(self):
         self.iso=IsolatedData();self.dir=self.iso.start()
@@ -30,7 +30,7 @@ class WiringTests(_Bridge):
     def test_method_list_matches_the_plan(self):
         public={name:[parameter for parameter in inspect.signature(member).parameters if parameter!="self"] for name,member in inspect.getmembers(tools_api.ToolsAPI,inspect.isfunction) if not name.startswith("_") and name!="bind"}
         self.assertEqual(TABLE,public)
-        self.assertEqual([],self.tools.integrations())
+        self.assertEqual(["nmap"],[entry["key"] for entry in self.tools.integrations()])
 class CoercionTests(_Bridge):
     def test_types_are_coerced(self):
         self.assertTrue(self.tools.set_favorite("b_nmap","true")["favorite"])

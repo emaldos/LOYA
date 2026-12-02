@@ -86,7 +86,7 @@ if(!tab||tab.dead||tab.rawInput||tab.emulator)return false
 const platform=toolsModelText(environment&&environment.platform)
 const shellId=toolsModelText(tab.shellId)
 if(tool.target==="windows")return platform!=="linux"&&TOOLS_WINDOWS_SHELLS.includes(shellId)
-if(platform==="windows")return shellId===TOOLS_KALI_SHELL
+if(platform==="windows")return shellId===(toolsModelText(tool.shell_id).startsWith("wsl:")?toolsModelText(tool.shell_id):TOOLS_KALI_SHELL)
 return toolsShellFamily(shellId)==="posix"&&!shellId.startsWith("profile:")&&!shellId.startsWith("cli:")
 }
 function toolsTerminalPlan(tool,tab,environment){
@@ -196,7 +196,7 @@ function toolsCardBadges(tool){
 const out=[]
 if(!tool)return out
 if(tool.installed===false)out.push({kind:"missing",label:"Not installed",title:toolsModelText(tool.install_command)})
-if(tool.needs_root)out.push({kind:"root",label:"needs root",title:tool.kind==="gui"?"GUI tools cannot start as root":"Runs with sudo"})
+if(tool.needs_root)out.push({kind:"root",label:"needs root",title:tool.kind==="gui"?"Starts as root only after you confirm":"Runs with sudo"})
 if(tool.kind!=="gui"&&tool.terminal_mode==="full")out.push({kind:"full",label:"full terminal",title:"Opens in full terminal mode for interactive programs"})
 if(tool.modified)out.push({kind:"modified",label:"modified",title:"Changed from the built-in default"})
 return out
@@ -209,7 +209,7 @@ if(at<0)return null
 try{
 const data=JSON.parse(message.slice(at+"tool_error:".length).trim())
 if(!data||typeof data!=="object")return null
-return {code:toolsModelText(data.code),message:toolsModelText(data.message),install_command:toolsModelText(data.install_command),staged:toolsModelText(data.staged)}
+return {code:toolsModelText(data.code),message:toolsModelText(data.message),install_command:toolsModelText(data.install_command),staged:toolsModelText(data.staged),confirm:toolsModelText(data.confirm)}
 }catch(_){return null}
 }
 if(typeof module!=="undefined"&&module.exports)module.exports={TOOLS_EXTRA_RESERVED,TOOLS_DESKTOP_KEYS,TOOLS_CATEGORIES,TOOLS_KALI_SHELL,toolsParseAtLine,toolsAtActive,toolsSuggestMatches,toolsShellFamily,toolsTabCompatible,toolsTerminalPlan,toolsKeysCombos,toolsAppCombos,toolsHotkeyContext,toolsHotkeyConflict,toolsFilterAndGroup,toolsCardBadges,toolsErrorOf,toolsCategoryInfo,toolsCategoryList,toolsCompareByName}

@@ -53,3 +53,8 @@ termRecordCommandHistory(tab,original)
 Promise.resolve(runtime.launch(hit.tool,{via:"at",arguments:hit.args,tab})).then(()=>toolsTerminalKeepAtLast(tab,original))
 return true
 }
+function toolsChainStepLine(text,shellId){
+const value=String(text||"")
+if(!/^\s*@[A-Za-z0-9]/.test(value)||/[\r\n]/.test(value)||typeof bridgeCall!=="function")return Promise.resolve(null)
+return bridgeCall("tools.expand_at",[value,String(shellId||"")]).then((plan)=>plan&&plan.line?plan:null)
+}

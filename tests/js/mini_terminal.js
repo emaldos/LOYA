@@ -65,7 +65,7 @@ return {context,get,calls,named,confirms,menus,toasts,copied,timers,pending,docu
 }
 const keyEvent=(key,extra)=>Object.assign({key,ctrlKey:false,altKey:false,metaKey:false,shiftKey:false,isComposing:false,prevented:false,preventDefault(){this.prevented=true}},extra||{})
 async function main(){
-check("html: the tabs are Commands, Targets, Quick Space and Terminal",JSON.stringify([...MINI_HTML.matchAll(/class="mini-tab[^>]*data-tab="(\w+)" title="([^"]+)">([^<]+)</g)].map((m)=>m.slice(1)))===JSON.stringify([["commands","Commands","Commands"],["targets","Targets","Targets"],["quick","Quick Space","Quick Space"],["terminal","Terminal","Terminal"]]))
+check("html: the tabs are Commands, Targets, Tools, Quick Space and Terminal",JSON.stringify([...MINI_HTML.matchAll(/class="mini-tab[^>]*data-tab="(\w+)" title="([^"]+)">([^<]+)</g)].map((m)=>m.slice(1)))===JSON.stringify([["commands","Commands","Commands"],["targets","Targets","Targets"],["tools","Tools","Tools"],["quick","Quick Space","Quick Space"],["terminal","Terminal","Terminal"]]))
 check("html: nothing in the mini window is called Quick Run",!/quick\s*run/i.test(MINI_HTML+MINI+MINI_TERMINAL+MINI_CSS))
 check("html: terminal.js is loaded before the mini scripts and confirm-dialog before it",MINI_HTML.indexOf("confirm-dialog.js")<MINI_HTML.indexOf("components/terminal.js")&&MINI_HTML.indexOf("components/terminal.js")<MINI_HTML.indexOf("mini-terminal.js")&&MINI_HTML.indexOf("mini-terminal.js\"")<MINI_HTML.indexOf("windows/mini.js"))
 check("html: the main window loads the hand over script after the terminal",MAIN_HTML.indexOf("components/terminal.js")<MAIN_HTML.indexOf("components/terminal-mini.js"))

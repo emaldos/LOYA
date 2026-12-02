@@ -1,4 +1,4 @@
-import json,os,shlex,shutil,subprocess,threading,time
+import json,os,re,shlex,shutil,subprocess,threading,time
 from Cores import elements as _elements
 from Cores.hidden_process import hidden_process_flags
 from Cores.Services.tools import model as _model
@@ -17,6 +17,9 @@ KALI_MISSING="Kali tools need Kali Linux on WSL. Set it up in Settings > Extensi
 WSL_MISSING="Kali tools need WSL with Kali Linux. Install WSL, then set up Kali in Settings > Extensions > Kali Linux on WSL."
 GUI_REASON="Linux GUI apps need WSLg (Windows 11 with WSL 2). Update WSL with wsl --update."
 LINUX_GUI_REASON="No desktop session was found: DISPLAY and WAYLAND_DISPLAY are empty."
+ROOT_PROMPT_PROGRAM="pkexec"
+ROOT_DISPLAY_KEYS=("DISPLAY","WAYLAND_DISPLAY","XAUTHORITY","XDG_RUNTIME_DIR")
+AT_LINE_RX=re.compile(r"^\s*@([A-Za-z0-9][A-Za-z0-9_.-]{0,31})(?=\s|$)")
 CHECK_ORDER=("platform","kali_missing","gui_unsupported","needs_root_gui","not_installed")
 CLI_CHECKS=("platform","kali_missing","not_installed")
 POWERSHELL_QUOTES=("'","‘","’","‚","‛")
@@ -24,13 +27,14 @@ SHELL_LABELS={"cmd":"CMD","powershell":"PowerShell","pwsh":"PowerShell 7","bash"
 _STATE={"gui":None,"gui_reason":"","presence":{}}
 _LOCK=threading.Lock()
 class ToolError(ValueError):
-    def __init__(self,code,message,install_command="",staged=""):
+    def __init__(self,code,message,install_command="",staged="",confirm=""):
         self.code=code
         self.message=message
         self.install_command=install_command
         self.staged=staged
+        self.confirm=confirm
         super().__init__(self.__str__())
-    def payload(self):return {"code":self.code,"message":self.message,"install_command":self.install_command,"staged":self.staged}
+    def payload(self):return {"code":self.code,"message":self.message,"install_command":self.install_command,"staged":self.staged,"confirm":self.confirm}
     def __str__(self):return "tool_error: "+json.dumps(self.payload(),ensure_ascii=False)
 def platform():return "windows" if _IS_WINDOWS else "linux"
 def _child_env():
@@ -46,7 +50,11 @@ def _run(argv,timeout):
     except subprocess.TimeoutExpired:return None,"timed out"
     except OSError as error:return None,str(error)
     return result.returncode,_decode(result.stdout)
-def _wsl_argv(*command):return ["wsl.exe","-d",DISTRO,"--exec",*command]
+def distro_of(view):return str((view or {}).get("distro") or DISTRO)
+def _wsl_argv(*command,distro=DISTRO):return ["wsl.exe","-d",distro,"--exec",*command]
+def kali_shell_id(view,environment_state):
+    if environment_state.get("platform")=="windows":return "wsl:"+distro_of(view)
+    return (environment_state.get("kali") or {}).get("shell_id") or LINUX_SHELL_ID
 def environment(refresh=False):
     from Cores.Services import terminal_service as _terminal
     if refresh:
@@ -64,7 +72,7 @@ def environment(refresh=False):
         setup_finished=bool(available and _wsl_kali.is_ready_for_sessions())
     except Exception:setup_finished=False
     with _LOCK:gui,gui_reason=_STATE["gui"],_STATE["gui_reason"]
-    return {"platform":"windows","kali":{"available":available,"reason":reason,"shell_id":KALI_SHELL_ID,"setup_finished":setup_finished,"gui":gui,"gui_reason":gui_reason},"windows":{"available":True}}
+    return {"platform":"windows","kali":{"available":available,"reason":reason,"shell_id":KALI_SHELL_ID,"setup_finished":setup_finished,"gui":gui,"gui_reason":gui_reason},"windows":{"available":True},"distros":list(distros)}
 def probe_gui(refresh=False):
     if not _IS_WINDOWS:return environment()["kali"]["gui"]
     with _LOCK:
@@ -92,15 +100,30 @@ def quote_binary(binary,family):
         return "& '"+binary+"'"
     if family=="cmd":return '"'+binary+'"' if _is_path(binary) else binary
     return shlex.quote(binary)
-def _check(view,environment_state,codes):
+def root_gui_supported(view,environment_state):
+    if view.get("target")!="kali":return False
+    if environment_state.get("platform")=="windows":return True
+    return shutil.which(ROOT_PROMPT_PROGRAM) is not None
+def _distro_missing(view,environment_state):
+    distro=distro_of(view)
+    if environment_state.get("platform")!="windows" or distro==DISTRO:return None
+    if distro in (environment_state.get("distros") or []):return None
+    return ToolError("kali_missing","This tool runs in the WSL distro %s, which is not installed. Install it with wsl --install -d %s, or pick another distro in the tool."%(distro,distro))
+def _check(view,environment_state,codes,as_root=False):
     name=view.get("name") or "This tool"
     target=view.get("target");kind=view.get("kind")
     kali=environment_state.get("kali") or {}
     if "platform" in codes and target=="windows" and environment_state.get("platform")!="windows":return ToolError("platform","This tool runs on Windows only.")
-    if "kali_missing" in codes and target=="kali" and not kali.get("available"):return ToolError("kali_missing",kali.get("reason") or KALI_MISSING)
+    if "kali_missing" in codes and target=="kali":
+        if distro_of(view)==DISTRO and not kali.get("available"):return ToolError("kali_missing",kali.get("reason") or KALI_MISSING)
+        missing=_distro_missing(view,environment_state)
+        if missing:return missing
     if "gui_unsupported" in codes and kind=="gui" and target=="kali" and kali.get("gui") is False:return ToolError("gui_unsupported",kali.get("gui_reason") or GUI_REASON)
-    if "needs_root_gui" in codes and kind=="gui" and view.get("needs_root"):
-        if target=="kali":return ToolError("needs_root_gui","%s needs root. LOYA NG does not start GUI tools as root: type it in a Kali terminal and run it with sudo."%name,staged="sudo "+quote_binary(view.get("binary"),"posix"))
+    if "needs_root_gui" in codes and kind=="gui" and view.get("needs_root") and not (as_root and root_gui_supported(view,environment_state)):
+        if target=="kali":
+            confirm="root" if root_gui_supported(view,environment_state) else ""
+            how="start it as root after you confirm, or type it in a Kali terminal and run it with sudo" if confirm else "type it in a Kali terminal and run it with sudo"
+            return ToolError("needs_root_gui","%s needs root. LOYA NG starts GUI tools as root only after you confirm: %s."%(name,how),staged="sudo "+quote_binary(view.get("binary"),"posix"),confirm=confirm)
         return ToolError("needs_root_gui","%s needs administrator rights. LOYA NG does not start programs as administrator."%name)
     if "not_installed" in codes and view.get("installed") is False:return _not_installed(view)
     return None
@@ -109,7 +132,7 @@ def _not_installed(view):
     command=install_command(view)
     if view.get("target")=="windows":return ToolError("not_installed","%s was not found on this computer."%name)
     return ToolError("not_installed","%s is not installed in Kali."%name,install_command=command,staged=command)
-def availability(view,environment_state):return _check(view,environment_state,CHECK_ORDER)
+def availability(view,environment_state,as_root=False):return _check(view,environment_state,CHECK_ORDER,as_root)
 def default_windows_shell():
     if not _IS_WINDOWS:return ""
     from Cores.Services import terminal_service as _terminal
@@ -117,7 +140,7 @@ def default_windows_shell():
     return shells[0] if shells else "powershell"
 def own_shell(view,environment_state):
     if view.get("target")=="windows":return default_windows_shell()
-    return (environment_state.get("kali") or {}).get("shell_id") or (KALI_SHELL_ID if _IS_WINDOWS else LINUX_SHELL_ID)
+    return kali_shell_id(view,environment_state)
 def shell_label(shell_id):
     if shell_id in SHELL_LABELS:return SHELL_LABELS[shell_id]
     if shell_id==LINUX_SHELL_ID:
@@ -187,7 +210,8 @@ def resolve_windows_exe(binary):
         candidate=os.path.join(folder,name)
         if os.path.isfile(candidate):return candidate
     return None
-def gui_argv(view,values,arguments=None,env=None):
+def _root_display_env():return ["%s=%s"%(key,os.environ[key]) for key in ROOT_DISPLAY_KEYS if os.environ.get(key) and not any(character in os.environ[key] for character in "\x00\r\n")]
+def gui_argv(view,values,arguments=None,env=None,as_root=False):
     environment_state=env or environment()
     name=view.get("name") or "This tool"
     template=(view.get("arguments") or "") if arguments is None else arguments
@@ -201,10 +225,15 @@ def gui_argv(view,values,arguments=None,env=None):
         program=resolve_windows_exe(binary)
         if not program:raise _not_installed(view)
         return [program,*args],_existing_dir(working_dir) or os.path.dirname(program)
-    if environment_state["platform"]=="windows":return ["wsl.exe","-d",DISTRO,"--cd",working_dir or "~","--exec",binary,*args],None
+    if environment_state["platform"]=="windows":return ["wsl.exe","-d",distro_of(view)]+(["-u","root"] if as_root else [])+["--cd",working_dir or "~","--exec",binary,*args],None
     program=binary if binary.startswith("/") else shutil.which(binary)
     if not program:raise _not_installed(view)
-    return [program,*args],_existing_dir(working_dir) or os.path.expanduser("~")
+    cwd=_existing_dir(working_dir) or os.path.expanduser("~")
+    if as_root:
+        prompt=shutil.which(ROOT_PROMPT_PROGRAM)
+        if not prompt:raise ToolError("needs_root_gui","%s needs root, and pkexec was not found to ask for the password."%name,staged="sudo "+quote_binary(binary,"posix"))
+        return [prompt,"env",*_root_display_env(),program,*args],cwd
+    return [program,*args],cwd
 def binary_present(view,env):
     binary=str(view.get("binary") or "")
     if view.get("target")=="windows":return resolve_windows_exe(binary) is not None if env["platform"]=="windows" else False
@@ -212,18 +241,20 @@ def binary_present(view,env):
         if binary.startswith("/"):return os.path.isfile(binary) and os.access(binary,os.X_OK)
         return shutil.which(binary) is not None
     if not (_model.BINARY_NAME_RX.match(binary) or binary.startswith("/")):return None
+    distro=distro_of(view)
+    key=binary if distro==DISTRO else distro+":"+binary
     with _LOCK:
-        cached=_STATE["presence"].get(binary)
+        cached=_STATE["presence"].get(key)
         if cached and time.monotonic()-cached[1]<PRESENCE_CACHE_SECONDS:return cached[0]
-    code,_output=_run(_wsl_argv("sh","-c",PRESENCE_SCRIPT,"sh",binary),PROBE_TIMEOUT)
+    code,_output=_run(_wsl_argv("sh","-c",PRESENCE_SCRIPT,"sh",binary,distro=distro),PROBE_TIMEOUT)
     result=True if code==0 else (False if code in (1,127) else None)
     if result is not None:
-        with _LOCK:_STATE["presence"][binary]=(result,time.monotonic())
+        with _LOCK:_STATE["presence"][key]=(result,time.monotonic())
     return result
-def _audit(view,detail,success):
+def _audit(view,detail,success,as_root=False):
     try:
         from Cores.Services import security_service as _security
-        _security.log_audit_event("tool_launch_gui",("%s: %s"%(view.get("alias") or view.get("id"),detail))[:600],success)
+        _security.log_audit_event("tool_launch_gui",("%s%s: %s"%(view.get("alias") or view.get("id")," as root" if as_root else "",detail))[:600],success)
     except Exception:pass
 def _spawn(argv,cwd):
     options={"cwd":cwd or None,"env":_child_env(),"stdin":subprocess.DEVNULL,"stdout":subprocess.DEVNULL,"stderr":subprocess.DEVNULL,"close_fds":True}
@@ -246,31 +277,47 @@ def _wait_exit(process):
         code=process.poll()
         if code is not None or time.monotonic()>=deadline:return code
         time.sleep(EXIT_POLL_SECONDS)
-def launch_gui(tool_id,values=None,arguments=None):
+def launch_gui(tool_id,values=None,arguments=None,as_root=False):
     from Cores.Services.tools import store as _store
     view=_store.get(tool_id)
+    as_root=bool(as_root and view.get("needs_root"))
     name=view.get("name") or "This tool"
     if view.get("kind")!="gui":raise ValueError("%s is a CLI tool: it starts in a terminal."%name)
     environment_state=environment()
     if environment_state["platform"]=="windows" and view.get("target")=="kali" and environment_state["kali"]["available"] and environment_state["kali"]["gui"] is None:
         probe_gui()
         environment_state=environment()
-    error=availability(view,environment_state)
+    error=availability(view,environment_state,as_root)
     if error is None and binary_present(view,environment_state) is False:error=_not_installed(view)
     if error:
-        _audit(view,error.message,False)
+        _audit(view,error.message,False,as_root)
         raise error
-    argv,cwd=gui_argv(view,values,arguments,environment_state)
+    argv,cwd=gui_argv(view,values,arguments,environment_state,as_root)
     plan=_registry.before_launch(view,{"argv":argv,"cwd":cwd})
     argv=list(plan.get("argv") or argv);cwd=plan.get("cwd",cwd)
     preview=subprocess.list2cmdline(argv) if environment_state["platform"]=="windows" else shlex.join(argv)
     try:process=_spawn(argv,cwd)
     except OSError as failure:
-        _audit(view,preview,False)
+        _audit(view,preview,False,as_root)
         raise ToolError("exited","%s could not start: %s"%(name,failure.strerror or failure),staged=terminal_line(view,values,arguments,environment_state))
     code=_wait_exit(process)
     if code not in (None,0):
-        _audit(view,preview,False)
+        _audit(view,preview,False,as_root)
         raise ToolError("exited","%s closed right away (exit %d). Open it in a terminal to see why."%(name,code),staged=terminal_line(view,values,arguments,environment_state))
-    _audit(view,preview,True)
-    return {"started":True,"pid":process.pid,"preview":preview}
+    _audit(view,preview,True,as_root)
+    return {"started":True,"pid":process.pid,"preview":preview,"as_root":as_root}
+def parse_at_line(text):
+    text=str(text or "")
+    if "\n" in text or "\r" in text or text.lstrip().startswith("@@"):return None
+    match=AT_LINE_RX.match(text)
+    if not match:return None
+    rest=text[match.end():].strip()
+    return {"alias":match.group(1).lower(),"arguments":rest or None}
+def expand_at_line(text,shell_id=""):
+    from Cores.Services.tools import store as _store
+    found=parse_at_line(text)
+    if not found:return None
+    view=_store.by_alias(found["alias"])
+    if not view:return None
+    if view.get("kind")=="gui":raise ValueError("@%s is a GUI tool. A step can only run CLI tools."%view["alias"])
+    return cli_plan(view["id"],found["arguments"],shell_id)
