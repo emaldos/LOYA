@@ -8,7 +8,7 @@ const SEARCH_FROM=8
 const PAGE_SIZE=50
 const HOST_ELEMENTS=["ipv4","ipv6","host","dc_ip"]
 const PORT_ELEMENTS=["port","ports"]
-const SOURCE_LABELS={manual:"Manual",migrated:"Migrated",import:"Import",nmap:"nmap",masscan:"masscan",nuclei:"nuclei",ffuf:"ffuf",osint:"OSINT",list_import:"List",ai:"AI",chain:"Chain",api:"API",loot:"Loot",choice:"Choice"}
+const SOURCE_LABELS={manual:"Manual",migrated:"Migrated",import:"Import",nmap:"nmap",masscan:"masscan",nuclei:"nuclei",ffuf:"ffuf",osint:"OSINT",list_import:"List",ai:"AI",chain:"Chain",api:"API",loot:"Loot",choice:"Choice",httpx:"httpx",subfinder:"subfinder",amass:"amass",assetfinder:"assetfinder",dnsx:"dnsx",naabu:"naabu",theharvester:"theHarvester",crtsh:"crt.sh",holehe:"holehe"}
 const UNSAFE_VALUE=/[\x00-\x1f\x7f;&|`$<>()'"]|^\s*-/
 const URL_SCHEMES=["http","https","ftp","ftps","ws","wss","ssh","smb","ldap","ldaps","rdp"]
 const asText=(value)=>value===undefined||value===null?"":String(value)
