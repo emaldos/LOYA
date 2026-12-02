@@ -1148,7 +1148,7 @@ class MiniApi:
         self.notes=NotesAPI()
         self.commands=CommandsAPI()
         self.search=SearchAPI()
-        self.profiles=ProfilesAPI()
+        self.profiles=MiniProfilesAPI()
         self.security=SecurityAPI()
         self.miniTerminal=MiniTerminalAPI(self.window)
         _watch_operator(self)
@@ -2213,7 +2213,7 @@ from Cores.Bridge.archive_api import ArchiveAPI
 from Cores.Bridge.ai_futures_api import AiFuturesAPI
 from Cores.Bridge.mini_terminal_api import MiniTerminalAPI
 from Cores.Bridge import profiles_api as _profiles_api
-from Cores.Bridge.profiles_api import ProfilesAPI
+from Cores.Bridge.profiles_api import ProfilesAPI,MiniProfilesAPI
 from Cores.Bridge.tools_api import ToolsAPI
 from Cores.Services.profiles import element_config as _profile_element_config
 class Api:

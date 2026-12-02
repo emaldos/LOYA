@@ -47,7 +47,7 @@ const menu=document.createElement("div")
 menu.className="pf-el-menu"
 menu.setAttribute("role","menu")
 menu.setAttribute("aria-label","Element tools")
-menu.innerHTML=`<button type="button" class="pf-el-menu-item" role="menuitem" data-menu="audit"><i class="icon icon-search"></i><span><b>Audit elements...</b><small>Unused elements and undefined placeholders</small></span></button><button type="button" class="pf-el-menu-item" role="menuitem" data-menu="merge"><i class="icon icon-link"></i><span><b>Merge elements...</b><small>Fold several elements into one</small></span></button><div class="pf-el-menu-sep" role="separator"></div><button type="button" class="pf-el-menu-item" role="menuitem" data-menu="restore"><i class="icon icon-restore"></i><span><b>Restore targets from before 2.0.2...</b><small>Put back the targets and values saved before the upgrade</small></span></button><div class="pf-el-menu-sep" role="separator"></div>${elementsTabPatternToggleHtml(elementsTabUid("pfElPattern"))}`
+menu.innerHTML=`<button type="button" class="pf-el-menu-item" role="menuitem" data-menu="audit"><i class="icon icon-search"></i><span><b>Audit elements...</b><small>Unused elements and undefined placeholders</small></span></button><button type="button" class="pf-el-menu-item" role="menuitem" data-menu="merge"><i class="icon icon-link"></i><span><b>Merge elements...</b><small>Fold several elements into one</small></span></button><div class="pf-el-menu-sep" role="separator"></div><button type="button" class="pf-el-menu-item" role="menuitem" data-menu="restore"><i class="icon icon-restore"></i><span><b>Restore targets from before 3.0.0...</b><small>Put back the targets and values saved before the upgrade</small></span></button><div class="pf-el-menu-sep" role="separator"></div>${elementsTabPatternToggleHtml(elementsTabUid("pfElPattern"))}`
 document.body.appendChild(menu)
 const rect=button.getBoundingClientRect()
 const width=menu.offsetWidth||320
@@ -195,12 +195,12 @@ status.classList.add("is-error")
 })
 }
 function elementsTabRestoreBackup(){
-const message="Restore the targets of this workspace from the copy saved before the 2.0.2 upgrade? The current profiles go to the Recycle Bin first, so nothing is lost. Commands and notes do not change."
+const message="Restore the targets of this workspace from the copy saved before the 3.0.0 upgrade? The current profiles go to the Recycle Bin first, so nothing is lost. Commands and notes do not change."
 return appConfirm(message,{okLabel:"Restore",danger:true}).then((yes)=>{
 if(!yes)return false
 return bridgeCall("targets.restore_targets_backup").then((result)=>{
 const count=result&&(result.restored!==undefined?result.restored:result.count)
-showToast(result&&result.message?String(result.message):count!==undefined?`Restored ${count} target${count===1?"":"s"} from before 2.0.2`:"Targets restored from before 2.0.2")
+showToast(result&&result.message?String(result.message):count!==undefined?`Restored ${count} target${count===1?"":"s"} from before 3.0.0`:"Targets restored from before 3.0.0")
 return elementsTabChanged("restore").then(()=>true)
 }).catch((error)=>{showToast(elementsTabError(error,"Could not restore the targets"),"error");return false})
 })

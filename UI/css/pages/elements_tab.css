@@ -88,7 +88,7 @@
 .pf-el-link{align-self:flex-start;padding:0;border:none;background:transparent;color:var(--accent-a);font-size:12px;font-weight:600;cursor:pointer}
 .pf-el-link:hover{text-decoration:underline}
 :is(.pf-el-chip,.pf-el-tools-btn,.pf-el-add-btn,.pf-el-seg-btn,.pf-el-from,.pf-el-links,.pf-el-step,.pf-el-icon-btn,.pf-el-button,.pf-el-link,.pf-el-menu-item):focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
-.pf-el-menu{position:fixed;z-index:90;width:320px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:6px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--glass-border);border-radius:12px;box-shadow:var(--glass-shadow);background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);color:var(--text);font-family:var(--font-ui)}
+.pf-el-menu{position:fixed;z-index:90;width:320px;max-width:calc(100vw*var(--ui-vu) - 16px);box-sizing:border-box;padding:6px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--glass-border);border-radius:12px;box-shadow:var(--glass-shadow);background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);color:var(--text);font-family:var(--font-ui)}
 .pf-el-menu-item{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border:none;border-radius:8px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
 .pf-el-menu-item:hover,.pf-el-menu-item:focus-visible{background:var(--glass-bg)}
 .pf-el-menu-item .icon{width:14px;height:14px;margin-top:1px;flex:0 0 auto;color:var(--text-dim)}

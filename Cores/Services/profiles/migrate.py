@@ -171,7 +171,7 @@ def ensure_backup(workspace_id,documents=None):
             stored=con.execute(f"SELECT doc_name FROM {BACKUP_TABLE} WHERE workspace_id=?",(workspace,)).fetchall()
         return any(row[0]=="Targets.json" for row in stored) or all(text is None for name,text in documents if name=="Targets.json")
     except Exception as error:
-        _LOG.info(f"[!] Targets backup before the 2.0.2 upgrade failed for {workspace} ({error})")
+        _LOG.info(f"[!] Targets backup before the 3.0.0 upgrade failed for {workspace} ({error})")
         return False
 def drop_backup(workspace_id):
     workspace=_norm(workspace_id)
@@ -198,10 +198,10 @@ def restore_backup(workspace_id):
     with _common_db.connection(_common_db.db_path(),timeout=5) as con:
         _common_db.ensure_schema(con)
         stored={row[0]:row[1] for row in con.execute(f"SELECT doc_name,data FROM {BACKUP_TABLE} WHERE workspace_id=?",(workspace,)).fetchall()}
-    if "Targets.json" not in stored:raise ValueError("There is no copy of this workspace from before 2.0.2.")
+    if "Targets.json" not in stored:raise ValueError("There is no copy of this workspace from before 3.0.0.")
     try:old_rows=json.loads(stored["Targets.json"])
-    except ValueError:raise ValueError("The copy from before 2.0.2 cannot be read.") from None
-    if not isinstance(old_rows,list):raise ValueError("The copy from before 2.0.2 cannot be read.")
+    except ValueError:raise ValueError("The copy from before 3.0.0 cannot be read.") from None
+    if not isinstance(old_rows,list):raise ValueError("The copy from before 3.0.0 cannot be read.")
     old_values=None
     if "target_values.json" in stored:
         try:old_values=json.loads(stored["target_values.json"])

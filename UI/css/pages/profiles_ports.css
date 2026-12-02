@@ -12,7 +12,7 @@
 .pf-ports-selbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 10px;border:1px solid var(--accent-a);border-radius:10px;background:var(--accent-a-soft)}
 .pf-ports-selbar .pf-button{height:28px}
 .pf-selbar-count{margin-right:auto;font-size:12px;font-weight:700}
-.pf-ports .pf-table-wrap{max-height:var(--pf-ports-fit,min(62vh,640px))}
+.pf-ports .pf-table-wrap{max-height:var(--pf-ports-fit,min(62vh*var(--ui-vu),640px))}
 .pf-ports.is-embedded .pf-table-wrap{max-height:360px}
 .pf-th-sort{padding:0;border:none;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
 .pf-th-sort:hover{color:var(--text)}

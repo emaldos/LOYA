@@ -148,6 +148,8 @@ class ConcurrencyTest(LimitsCase):
             for thread in threads:thread.start()
             deadline=time.time()+15
             while time.time()<deadline and len(outcomes)<6:time.sleep(0.05)
+            approvals_deadline=time.time()+15
+            while time.time()<approvals_deadline and len(ai_service.pending_approvals())<mcp_local_service.MAX_CALLS_PER_CLIENT:time.sleep(0.05)
             self.assertEqual(mcp_local_service.MAX_CALLS_PER_CLIENT,len(ai_service.pending_approvals()))
             self.assertTrue(all("Too many tool calls at once" in outcome for outcome in outcomes[:6]),outcomes[:6])
             started=time.perf_counter()
