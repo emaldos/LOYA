@@ -12,7 +12,7 @@ eq("escape null",api.rpgEsc(null),"")
 eq("escape number",api.rpgEsc(0),"0")
 
 // section kinds
-eq("every contract kind is offered",api.RPG_SECTION_KINDS.map((k)=>k.kind).sort(),["appendix_commands","appendix_evidence","appendix_timeline","appendix_tools","attack_narrative","conclusion","custom","document_control","executive_summary","findings","findings_summary","methodology","project_timeline","remediation_roadmap","risk_matrix","scope"])
+eq("every contract kind is offered",api.RPG_SECTION_KINDS.map((k)=>k.kind).sort(),["appendix_commands","appendix_evidence","appendix_timeline","appendix_tools","attack_narrative","conclusion","custom","document_control","executive_summary","findings","findings_summary","methodology","project_timeline","remediation_roadmap","retest_results","risk_matrix","scope"])
 check("every kind has an icon and a description for the picker",api.RPG_SECTION_KINDS.every((k)=>api.RPG_KIND_META[k.kind]&&api.RPG_KIND_META[k.kind].icon&&api.RPG_KIND_META[k.kind].desc.length>20))
 check("quick-add kinds exist",api.RPG_QUICK_KINDS.length===6&&api.RPG_QUICK_KINDS.every((k)=>api.RPG_SECTION_KINDS.some((x)=>x.kind===k)))
 eq("new kinds: auto flags",["risk_matrix","attack_narrative","project_timeline"].map((k)=>api.rpgKindInfo(k).auto),[true,false,true])

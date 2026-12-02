@@ -52,6 +52,21 @@ function statusLabel(id){
 const s=STATUSES.find((x)=>x.id===id)
 return s?s.label:"Open"
 }
+const RETEST_RESULTS=[{id:"",label:"Not retested"},{id:"fixed",label:"Fixed",status:"fixed"},{id:"partially_fixed",label:"Partially fixed",status:"open"},{id:"not_fixed",label:"Not fixed",status:"open"},{id:"not_tested",label:"Not tested",status:"retest"}]
+function retestLabel(id){
+const r=RETEST_RESULTS.find((x)=>x.id===String(id||""))
+return r?r.label:"Not retested"
+}
+function retestStatusOf(id){
+const r=RETEST_RESULTS.find((x)=>x.id===String(id||""))
+return r&&r.status?r.status:""
+}
+function findingRef(finding,prefix,index){return finding&&/^[A-Za-z0-9_.-]{1,20}$/.test(String(finding.original_number||""))?String(finding.original_number):findingNumber(prefix,index)}
+function evidenceHash(ev){
+const digest=String(ev&&ev.meta&&ev.meta.sha256||"").toLowerCase()
+return /^[0-9a-f]{64}$/.test(digest)?digest:""
+}
+function integrityLabel(state){return {ok:"Unchanged since capture",changed:"Changed since capture",missing:"No hash recorded",recording:"Still recording"}[String(state||"")]||"Not checked"}
 function sevFromScore(score){
 const n=Number(score)
 if(score===null||score===undefined||score===""||!isFinite(n)||n<=0)return "info"
@@ -1106,7 +1121,7 @@ return sanDecode(shownHtml(sanitizeHtml(html)).replace(/<(?:br|hr)>|<\/(?:p|h3|h
 }
 return {
 SEVERITIES:SEVERITIES,STATUSES:STATUSES,LIKELIHOODS:LIKELIHOODS,OWASP_TOP10:OWASP_TOP10,COMMON_CWES:COMMON_CWES,CVSS_METRICS:CVSS_METRICS,CVSS_ORDER:CVSS_ORDER,
-sevLabel:sevLabel,sevRank:sevRank,statusLabel:statusLabel,sevFromScore:sevFromScore,
+sevLabel:sevLabel,sevRank:sevRank,statusLabel:statusLabel,sevFromScore:sevFromScore,RETEST_RESULTS:RETEST_RESULTS,retestLabel:retestLabel,retestStatusOf:retestStatusOf,findingRef:findingRef,evidenceHash:evidenceHash,integrityLabel:integrityLabel,
 cvssParse:cvssParse,cvssScore:cvssScore,cvssBuild:cvssBuild,cvssVersion:cvssVersion,CVSS4_VALUES:CVSS4_VALUES,CVSS4_METRICS:CVSS4_METRICS,CVSS4_GROUPS:CVSS4_GROUPS,CVSS4_BASE:CVSS4_BASE,CVSS4_ORDER:CVSS4_ORDER,cvss4Parse:cvss4Parse,cvss4Score:cvss4Score,cvss4Build:cvss4Build,cvss4MacroVector:cvss4MacroVector,cvss4Nomenclature:cvss4Nomenclature,
 sanitizeHtml:sanitizeHtml,escapeHtml:escapeHtml,shownHtml:shownHtml,htmlToText:htmlToText,
 mdShortcut:mdShortcut,markdownToHtml:markdownToHtml,htmlToMarkdown:htmlToMarkdown,

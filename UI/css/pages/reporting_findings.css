@@ -481,3 +481,28 @@ span.rpt-chip:not(:has(.rpt-chip-x)){padding-right:10px}
 .rpt-fe-head{flex-wrap:wrap}
 .rpt-fe-title{flex:1 1 100%;order:3}
 }
+.rpt-ev-hash { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.rpt-ev-hash.changed { color: var(--danger); }
+.rpt-retest-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.rpt-retest-date { min-width: 0; }
+.rpt-retest-original { font-size: 11px; color: var(--text-dim); }
+.rpt-ev-capture { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--glass-border); }
+.rpt-ev-cap-row { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+.rpt-ev-cap-key { flex: 0 0 120px; font-size: 11px; color: var(--text-dim); }
+.rpt-ev-cap-val { flex: 1 1 auto; min-width: 0; font-size: 11.5px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.rpt-ev-cap-hash { font-family: var(--font-mono); font-size: 10.5px; }
+.rpt-ev-cap-bad { color: var(--danger); font-weight: 600; }
+.rpt-ev-used { display: flex; flex-direction: column; gap: 5px; }
+.rpt-ev-used:empty { display: none; }
+.rpt-ev-used-title { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.rpt-ev-used-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--glass-border); }
+.rpt-ev-used-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.rpt-ev-used-row .rpt-ev-dim { flex: 1 1 auto; min-width: 0; font-size: 11px; }
+.rpt-ev-used-row .rpt-ev-btn { padding: 3px 9px; font-size: 11px; }
+.rpt-ev-link { display: flex; flex-direction: column; gap: 10px; }
+.rpt-ev-check-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.rpg-retest-result[data-result="fixed"] { color: var(--pal-success); font-weight: 600; }
+.rpg-retest-result[data-result="not_fixed"] { color: var(--danger); font-weight: 600; }
+.rpg-retest-result[data-result="partially_fixed"] { color: var(--pal-warn-text); font-weight: 600; }
+.rpt-ev-list.rpt-retest-ev { flex: 0 0 auto; min-height: 0; overflow: visible; }
+.rpt-ev-check-row span { color: var(--text); }

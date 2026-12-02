@@ -124,7 +124,7 @@ class ExportTests(unittest.TestCase):
         self.assertIn("[CVE-2021-44228](<https://nvd.nist.gov/vuln/detail/CVE-2021-44228>)",md);self.assertIn("**CVE**",md);self.assertIn("Known exploited",md);self.assertIn("**CVE Details**",md)
         self.assertNotIn("<script>alert(1)</script>",md.replace(fx.XSS,""))
     def test_csv_and_xlsx_have_a_cve_column(self):
-        self.assertEqual("CVE",rx.FINDING_COLUMNS[-1])
+        self.assertEqual("CVE",rx.FINDING_COLUMNS[17])
         p=rx.render(report_with_cves(),"csv",self.out("f.csv"))
         with open(p,encoding="utf-8-sig",newline="") as f:rows=list(csv.reader(f))
         at=rows[0].index("CVE")

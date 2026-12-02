@@ -10,6 +10,9 @@ from Cores import html_guard as _html_guard
 SEV_RANK={s:i for i,s in enumerate(SEVERITIES)}
 STATUSES=("open","retest","fixed","accepted")
 STATUS_LABELS={"open":"Open","retest":"Retest","fixed":"Fixed","accepted":"Risk Accepted"}
+RETEST_LABELS={"not_tested":"Not tested","fixed":"Fixed","partially_fixed":"Partially fixed","not_fixed":"Not fixed"}
+INTEGRITY_LABELS={"ok":"Matches","changed":"Changed since capture","missing":"Not recorded","recording":"Recording"}
+_NUMBER_RX=re.compile(r"^[A-Za-z0-9_.-]{1,20}$")
 REPORT_STATUS_LABELS={"draft":"Draft","review":"In Review","final":"Final"}
 DEFAULT_ACCENT="#1f4e79"
 DEFAULT_SECONDARY="#475569"
@@ -24,7 +27,7 @@ FORMATS=[
     {"id":"sarif","label":"SARIF","ext":"sarif","description":"SARIF 2.1.0 findings for code-scanning dashboards and CI pipelines."},
 ]
 FORMAT_BY_ID={f["id"]:f for f in FORMATS}
-AUTO_KINDS=("findings_summary","findings","remediation_roadmap","document_control","risk_matrix","project_timeline","appendix_tools","appendix_commands","appendix_evidence","appendix_timeline")
+AUTO_KINDS=("findings_summary","findings","remediation_roadmap","document_control","risk_matrix","project_timeline","retest_results","appendix_tools","appendix_commands","appendix_evidence","appendix_timeline")
 CALLOUT_LABELS={"finding":"Finding","vuln":"Vulnerability","info":"Info","warning":"Warning","credential":"Credential","evidence":"Evidence"}
 WIDGETS=("risk_matrix","severity_summary","findings_table","commands_run","scope_targets")
 FIGURE_LINES=40
@@ -670,6 +673,8 @@ _ADDRESS_KEY_RX=re.compile(r"ip|url|uri|domain|host|fqdn|address|cidr|subnet|net
 _TV_RX=re.compile(r'<span class="rpt-tv" data-target="([A-Za-z0-9_-]{1,64})" data-key="([^"<>]{1,480})">([^<]*)</span>')
 TV_WITHHELD="[withheld]"
 def is_secret_key(key):return bool(_SECRET_KEY_RX.search(_s(key)))
+def _link_secret_names(snapshot):return {_s(k).strip().lower() for k in (snapshot.get("secret_names") if isinstance(snapshot,dict) and isinstance(snapshot.get("secret_names"),list) else []) if isinstance(k,str) and k.strip()}
+def is_protected_key(key,secret_names=()):return is_secret_key(key) or _s(key).strip().lower() in set(secret_names or ())
 def report_links(report):
     """The report's linked targets as the writers may show them: a protected value only where its key was explicitly allowed on that link."""
     out=[]
@@ -677,12 +682,13 @@ def report_links(report):
         if not isinstance(l,dict) or not _s(l.get("uid")).strip():continue
         snap=l.get("snapshot") if isinstance(l.get("snapshot"),dict) else {}
         allow={_s(k).lower() for k in l.get("allowed_secret_keys") or [] if isinstance(k,str)}
+        names=_link_secret_names(snap)
         vals={}
         for k,v in (snap.get("values").items() if isinstance(snap.get("values"),dict) else ()):
             k=_s(k).strip();v=_s(v).strip()
-            if k and v and (not is_secret_key(k) or k.lower() in allow):vals[k]=v
+            if k and v and (not is_protected_key(k,names) or k.lower() in allow):vals[k]=v
         eng=_s(snap.get("engagement_status")).strip().lower()
-        out.append({"uid":_s(l["uid"]).strip(),"name":_s(l.get("name")).strip() or "Target","values":vals,"status":eng if eng in ENGAGEMENT_LABELS else "not_started","state":_s(l.get("state"))})
+        out.append({"uid":_s(l["uid"]).strip(),"name":_s(l.get("name")).strip() or "Target","values":vals,"status":eng if eng in ENGAGEMENT_LABELS else "not_started","state":_s(l.get("state")),"secret_names":sorted(names)})
     return out
 def link_value(link,key):
     key=_s(key)
@@ -699,7 +705,7 @@ def resolve_target_values(markup,by_uid):
     def one(m):
         key=html.unescape(m.group(2));l=by_uid.get(m.group(1))
         v=link_value(l,key) if l else None
-        if v is None:return html.escape(TV_WITHHELD) if is_secret_key(key) else m.group(3)
+        if v is None:return html.escape(TV_WITHHELD) if is_protected_key(key,(l or {}).get("secret_names")) else m.group(3)
         return html.escape(v,quote=False)
     return _TV_RX.sub(one,markup)
 def scope_columns(links,chosen=None):
@@ -713,7 +719,7 @@ def scope_columns(links,chosen=None):
     keys=[]
     for l in links:
         for k in l["values"]:
-            if k not in keys and not is_secret_key(k):keys.append(k)
+            if k not in keys and not is_protected_key(k,l.get("secret_names")):keys.append(k)
     addr=[k for k in keys if _ADDRESS_KEY_RX.search(k)]
     return (addr or keys)[:3]+["@status"]
 def _scope_table(links,chosen=None):
@@ -920,11 +926,45 @@ def _finding_blocks(ctx,f,vals):
     if f["references"]:
         out.append({"t":"label","text":"References"})
         out.append({"t":"list","ordered":False,"items":[{"runs":[{"text":r,"href":r} if _safe_href(r) else {"text":r}],"blocks":[]} for r in f["references"]]})
+    if f["retest_status"] or f["original_status"]:
+        out.append({"t":"label","text":"Retest"})
+        out.append(_table([[_hc("Original status"),_c(STATUS_LABELS.get(f["original_status"] or f["status"],"-")),_hc("Retest result"),_c(RETEST_LABELS.get(f["retest_status"],"Not retested"),bold=bool(f["retest_status"]))],[_hc("Retest date"),_c(nice_date(f["retest_date"]) if f["retest_date"] else "-",colspan=3),None,None]],[0.17,0.33,0.17,0.33],header=False,kv=True))
     if f["retest_notes"]:
         out.append({"t":"label","text":"Retest Notes"})
         out.extend(_p(p) for p in f["retest_notes"].split("\n") if p.strip())
+    if f["retest_evidence_blocks"]:
+        out.append({"t":"label","text":"Retest Evidence"});out.extend(f["retest_evidence_blocks"])
     out.append({"t":"finding_end"})
     return out
+def _finding_evidence(ctx,entries):
+    ev=[]
+    for e in entries or []:
+        if not isinstance(e,dict):continue
+        cap=_s(e.get("caption")).strip()
+        if e.get("asset_uid"):
+            ev.append({"t":"image","uid":_s(e["asset_uid"]),"alt":cap,"width":0,"asset":ctx.asset(e["asset_uid"]),"caption":cap})
+        elif e.get("evidence_uid"):
+            ent=ctx.use(e["evidence_uid"])
+            if ent and (ent["row"] or ent["snapshot"]):ev.append(_evidence_figure(ctx,ent,cap))
+            else:ev.append(_p(f"[Evidence {cap or e['evidence_uid']} is no longer available]",i=True))
+    return ev
+def evidence_hash(row):
+    meta=(row or {}).get("meta") if isinstance((row or {}).get("meta"),dict) else {}
+    digest=_s(meta.get("sha256")).strip().lower()
+    return digest if re.fullmatch(r"[0-9a-f]{64}",digest) else ""
+def evidence_integrity(row):
+    if not row:return ""
+    state=_s((row.get("integrity") or {}).get("state")) if isinstance(row.get("integrity"),dict) else ""
+    if state in INTEGRITY_LABELS:return state
+    return "recorded" if evidence_hash(row) else "missing"
+def _retest_blocks(findings):
+    rows=[[_hc("ID"),_hc("Finding"),_hc("Severity",align="C"),_hc("Original status"),_hc("Retest result"),_hc("Retest date")]]
+    for f in findings:rows.append([_c(f["number"],bold=True),_c(f["title"]),_sev_cell(f["severity"]),_c(STATUS_LABELS.get(f["original_status"] or f["status"],"-")),_c(RETEST_LABELS.get(f["retest_status"],"Not retested"),bold=bool(f["retest_status"])),_c(f["retest_date"] or "-")])
+    if len(rows)==1:return [_p("No findings are included in this report.",i=True)]
+    counts={}
+    for f in findings:counts[f["retest_status"]]=counts.get(f["retest_status"],0)+1
+    line=", ".join(f"{counts[k]} {RETEST_LABELS.get(k,'not retested').lower()}" for k in ("fixed","partially_fixed","not_fixed","not_tested","") if counts.get(k))
+    return [_p(f"{len(findings)} finding{'s' if len(findings)!=1 else ''} retested: {line}."),_table(rows,[0.09,0.37,0.12,0.15,0.15,0.12])]
 def prepare(report,options=None):
     """Report dict (contract shape) -> ordered document every writer consumes. Pure apart from asset/evidence lookups."""
     if not isinstance(report,dict):raise ValueError("Report not found.")
@@ -954,6 +994,8 @@ def prepare(report,options=None):
         status=_s(f.get("status")).strip().lower() or "open"
         if opts["findings_status"] and status not in opts["findings_status"]:continue
         number=finding_number(opts["finding_id_prefix"],i+1,len(raw))
+        kept=_s(f.get("original_number")).strip()
+        if _NUMBER_RX.match(kept):number=kept
         # Linked targets come first in "Affected": the target's name with the values chosen for this finding.
         flinks=_finding_links(f,by_link)
         typed=[a for a in f.get("affected") or [] if isinstance(a,(dict,str))]
@@ -962,21 +1004,14 @@ def prepare(report,options=None):
         pf={"number":number,"index":i+1,"uid":_s(f.get("uid")),"title":substitute(_s(f.get("title")).strip() or "Untitled finding",vals),"severity":sev(f.get("severity")),"status":status,
             "cvss":_cvss_text(f),"cvss_vector":_s(f.get("cvss_vector")).strip(),"cwe":_s(f.get("cwe")).strip(),"owasp":_s(f.get("owasp")).strip(),"likelihood":_s(f.get("likelihood")).strip().lower(),
             "references":[_s(r).strip() for r in f.get("references") or [] if _s(r).strip()],"affected_text":_affected_text(f),"affected_list":[x for x in _affected_text(f,"\n").split("\n") if x],"affected_names":_affected_names(f),
-            "tags":[_s(t) for t in f.get("tags") or [] if _s(t).strip()],"retest_notes":_s(f.get("retest_notes")).strip(),"anchor":f"finding-{i+1}","raw":f,"cves":cve_list(f.get("cves")),"attack":attack_list(f.get("attack")),"affected_items":aff_items,"targets":[l["name"] for l,_v in flinks]}
+            "tags":[_s(t) for t in f.get("tags") or [] if _s(t).strip()],"retest_notes":_s(f.get("retest_notes")).strip(),"anchor":f"finding-{i+1}","raw":f,"cves":cve_list(f.get("cves")),"attack":attack_list(f.get("attack")),"affected_items":aff_items,"targets":[l["name"] for l,_v in flinks],
+            "original_status":_s(f.get("original_status")).strip().lower() if _s(f.get("original_status")).strip().lower() in STATUSES else "","retest_status":_s(f.get("retest_status")).strip().lower() if _s(f.get("retest_status")).strip().lower() in RETEST_LABELS else "","retest_date":_s(f.get("retest_date")).strip()[:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2}",_s(f.get("retest_date")).strip()[:10]) else ""}
         ver,vec=cvss_rating(f,pf["cves"])
         pf["cvss_version"]=ver;pf["cvss_vector_any"]=vec;pf["cvss_label"]="CVSS v"+ver if ver else "CVSS"
         for key in ("description","impact","steps","remediation"):pf[key]=parse_rich(tv(substitute(f.get(key),vals,True)),ctx)
-        ev=[]
-        for e in f.get("evidence") or []:
-            if not isinstance(e,dict):continue
-            cap=_s(e.get("caption")).strip()
-            if e.get("asset_uid"):
-                ev.append({"t":"image","uid":_s(e["asset_uid"]),"alt":cap,"width":0,"asset":ctx.asset(e["asset_uid"]),"caption":cap})
-            elif e.get("evidence_uid"):
-                ent=ctx.use(e["evidence_uid"])
-                if ent and (ent["row"] or ent["snapshot"]):ev.append(_evidence_figure(ctx,ent,cap))
-                else:ev.append(_p(f"[Evidence {cap or e['evidence_uid']} is no longer available]",i=True))
-        pf["evidence_blocks"]=ev
+        pf["evidence_blocks"]=_finding_evidence(ctx,f.get("evidence"))
+        pf["retest_evidence_blocks"]=_finding_evidence(ctx,f.get("retest_evidence"))
+        pf["evidence_hashes"]=[h for h in (evidence_hash(ctx.evidence(e.get("evidence_uid"))) for e in list(f.get("evidence") or [])+list(f.get("retest_evidence") or []) if isinstance(e,dict) and e.get("evidence_uid")) if h]
         findings.append(pf)
     counts=severity_counts(findings)
     by_status={s:{x:0 for x in SEVERITIES} for s in STATUSES}
@@ -1007,6 +1042,7 @@ def prepare(report,options=None):
         elif kind=="findings_summary":blocks.extend(_summary_blocks(findings,counts,by_status,matrix=not has_matrix))
         elif kind=="risk_matrix" and _auto_on(s,intro,True):blocks.extend(_matrix_blocks(findings))
         elif kind=="project_timeline" and _auto_on(s,intro,True):blocks.extend(_timeline_blocks(meta))
+        elif kind=="retest_results" and _auto_on(s,intro,True):blocks.extend(_retest_blocks(findings))
         elif kind=="findings":
             if not findings:blocks.append(_p("No findings are included in this report.",i=True))
             for f in findings:blocks.extend(_finding_blocks(ctx,f,vals))
@@ -1330,16 +1366,21 @@ def _appendix_tools(ctx):
 def _appendix_evidence(ctx):
     if not ctx.used:return [_p("No evidence is referenced by this report.",i=True)]
     out=[];index=[[_hc("ID"),_hc("Evidence"),_hc("Type"),_hc("Captured (UTC)"),_hc("Target")]]
+    hashes=[[_hc("ID"),_hc("SHA-256"),_hc("Recorded (UTC)"),_hc("Check")]]
     kinds={"command":"Command output","recording":"Session recording","text":"Note","image":"Screenshot"}
+    checks={"ok":"Matches","changed":"Changed since capture","missing":"Not recorded","recording":"Still recording","recorded":"Recorded"}
     for i,e in enumerate(ctx.used):
         if not e.get("row") and not e.get("snapshot"):continue
         blk=_evidence_figure(ctx,e,"",APPENDIX_LINES)
         blk=dict(blk);eid=f"E-{i+1:02d}";row=e.get("row") or {}
         index.append([_c(eid,bold=True),_c(blk.get("caption") or "Evidence"),_c(kinds.get(row.get("kind"),"Snapshot" if not row else "Evidence")),_c(nice_ts(_ev_time(row)).replace(" UTC","") or "-"),_c(_s(row.get("target")) or "-")])
+        digest=evidence_hash(row);meta=row.get("meta") if isinstance(row.get("meta"),dict) else {}
+        hashes.append([_c(eid,bold=True),_c(digest or "-",mono=bool(digest)),_c(nice_ts(_s(meta.get("hashed_at"))).replace(" UTC","") or "-"),_c(checks.get(evidence_integrity(row),"-") if row else "-")])
+        if digest:blk["info"]=" · ".join(x for x in (_s(blk.get("info")),"SHA-256 "+digest) if x)
         blk["caption"]=f"{eid}  {blk.get('caption') or 'Evidence'}"
         out.append(blk)
     if not out:return [_p("No evidence is referenced by this report.",i=True)]
-    return [{"t":"label","text":"Evidence index"},_table(index,[0.09,0.45,0.16,0.16,0.14]),{"t":"label","text":"Evidence detail"}]+out
+    return [{"t":"label","text":"Evidence index"},_table(index,[0.09,0.45,0.16,0.16,0.14]),{"t":"label","text":"Evidence integrity"},_p("SHA-256 of each item, recorded when it was captured: the stored text for command output, notes and recordings, the image file for screenshots."),_table(hashes,[0.09,0.55,0.18,0.18]),{"t":"label","text":"Evidence detail"}]+out
 # ---- chart (raster fallback for writers without vector drawing) ----
 def chart_png(counts,total,font_path=None,scale=2):
     """Severity bar chart as PNG bytes for Word and Markdown; returns b"" when Pillow cannot draw it."""
@@ -1522,7 +1563,7 @@ def referenced(report):
     for f in report.get("findings") or []:
         if not isinstance(f,dict):continue
         for k in ("description","impact","steps","remediation"):scan(f.get(k))
-        for ev in f.get("evidence") or []:
+        for ev in list(f.get("evidence") or [])+list(f.get("retest_evidence") or []):
             if isinstance(ev,dict):a(ev.get("asset_uid"));e(ev.get("evidence_uid"))
     return assets,evid
 def _json_safe(o):
@@ -1539,7 +1580,7 @@ def collect(report,assets=None,evidence=None):
         if uid in have:continue
         row=ctx.evidence(uid)
         if not row:continue
-        row=_json_safe({k:v for k,v in row.items() if k not in ("id","preview","size","event_count")})
+        row=_json_safe({k:v for k,v in row.items() if k not in ("id","preview","size","event_count","integrity")})
         evidence.append(row);have.add(uid)
         au=(row.get("meta") or {}).get("asset_uid") if isinstance(row.get("meta"),dict) else ""
         if au and au not in a_uids:a_uids.append(au)
@@ -1569,12 +1610,13 @@ def build_bundle(reports):
     for r in reports:collect(r,assets,evidence)
     return {"format":BUNDLE_FORMAT,"version":1,"app":"LOYA NG","exported_at":datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),"reports":[_report_payload(r) for r in reports],"assets":assets,"evidence":evidence}
 # ---- findings tables: CSV / XLSX rows / SARIF ----
-FINDING_COLUMNS=("ID","Title","Severity","CVSS Score","CVSS Vector","Status","CWE","OWASP","Affected","Likelihood","Description","Impact","Steps to Reproduce","Remediation","References","Tags","ATT&CK","CVE")
+FINDING_COLUMNS=("ID","Title","Severity","CVSS Score","CVSS Vector","Status","CWE","OWASP","Affected","Likelihood","Description","Impact","Steps to Reproduce","Remediation","References","Tags","ATT&CK","CVE","Original Status","Retest Result","Retest Date","Evidence SHA-256")
 def finding_rows(doc):
     rows=[]
     for f in doc["findings"]:
         rows.append([f["number"],f["title"],SEV_LABELS[f["severity"]],f["cvss"],f["cvss_vector_any"],STATUS_LABELS.get(f["status"],f["status"].title()),f["cwe"],f["owasp"],"\n".join(f["affected_list"]),f["likelihood"].title(),
-            blocks_text(f["description"]),blocks_text(f["impact"]),blocks_text(f["steps"]),blocks_text(f["remediation"]),"\n".join(f["references"]),", ".join(f["tags"]),"\n".join(t["label"] for t in f["attack"]),", ".join(c["id"] for c in f["cves"])])
+            blocks_text(f["description"]),blocks_text(f["impact"]),blocks_text(f["steps"]),blocks_text(f["remediation"]),"\n".join(f["references"]),", ".join(f["tags"]),"\n".join(t["label"] for t in f["attack"]),", ".join(c["id"] for c in f["cves"]),
+            STATUS_LABELS.get(f.get("original_status") or f["status"],"") if f.get("original_status") or f.get("retest_status") else "",RETEST_LABELS.get(f.get("retest_status"),""),f.get("retest_date") or "","\n".join(f.get("evidence_hashes") or [])])
     return rows
 def csv_safe(v):
     """Spreadsheet formula injection: a cell that starts like a formula is stored as text behind an apostrophe."""

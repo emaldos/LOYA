@@ -258,7 +258,7 @@ class SectionKindTests(Base):
         self.assertEqual("custom",self.api.section_boilerplate("no_such_kind")["kind"])
     def test_auto_flags(self):
         auto={k for k in reports.SECTION_KINDS if self.api.section_boilerplate(k)["auto"]}
-        self.assertEqual({"findings_summary","findings","remediation_roadmap","risk_matrix","project_timeline","document_control","appendix_commands","appendix_evidence","appendix_timeline"},auto)
+        self.assertEqual({"findings_summary","findings","remediation_roadmap","risk_matrix","project_timeline","retest_results","document_control","appendix_commands","appendix_evidence","appendix_timeline"},auto)
         self.assertEqual(set(sections.AUTO_KINDS),auto)
     def test_section_add_without_content_uses_the_boilerplate(self):
         rep=self.report()

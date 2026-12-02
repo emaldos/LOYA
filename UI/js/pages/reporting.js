@@ -14,6 +14,7 @@ const RPG_SECTION_KINDS=[
 {kind:"risk_matrix",label:"Risk matrix",auto:true},
 {kind:"attack_narrative",label:"Attack narrative",auto:false},
 {kind:"project_timeline",label:"Project timeline",auto:true},
+{kind:"retest_results",label:"Retest results",auto:true},
 {kind:"conclusion",label:"Conclusion",auto:false},
 {kind:"document_control",label:"Document control",auto:true},
 {kind:"appendix_tools",label:"Appendix: Tools used",auto:false},
@@ -33,6 +34,7 @@ remediation_roadmap:{icon:"icon-settings",desc:"A prioritised table of the remed
 risk_matrix:{icon:"rpg-ic-matrix",desc:"Likelihood against impact: where every finding sits and what to fix first."},
 attack_narrative:{icon:"icon-link",desc:"The kill chain as a story: initial access, execution, privilege escalation, lateral movement, objectives."},
 project_timeline:{icon:"rpg-ic-flag",desc:"The milestones of the engagement, taken from the report's Timeline."},
+retest_results:{icon:"icon-refresh",desc:"Original status against retest result and date for every finding."},
 conclusion:{icon:"icon-marker",desc:"The overall result, the next steps and the limitations and disclaimer."},
 document_control:{icon:"icon-file",desc:"Version history, authors, reviewers, distribution list and the testing team."},
 appendix_tools:{icon:"icon-commands",desc:"The tools used during the engagement and what each was used for."},
@@ -49,6 +51,7 @@ findings:"Generated on export: one detailed block per finding (severity, CVSS, a
 remediation_roadmap:"Generated on export: a prioritised table built from the remediation text of every finding, most severe first. The text below is printed before it.",
 risk_matrix:"Generated on export: a likelihood against impact matrix that places every finding, built from each finding's severity and likelihood. The text below is printed before it.",
 project_timeline:"Generated on export: the milestones of the engagement with their dates and status, taken from the Timeline of this report. The text below is printed before it.",
+retest_results:"Generated on export: a table of every finding with its original status, the retest result and the retest date. The text below is printed before it.",
 document_control:"Generated on export: document version, authors, reviewers, distribution list and the testing team, taken from Details.",
 appendix_commands:"Generated on export: the commands that were run, taken from the evidence used in this report. Text you write below is printed before the list.",
 appendix_evidence:"Generated on export: every piece of evidence used in this report, in full.",
@@ -224,7 +227,7 @@ const scan=(html)=>{const rx=/data-evidence="([^"]+)"/g;let m;while((m=rx.exec(S
 ;((report&&report.sections)||[]).forEach((s)=>scan(s.content))
 ;((report&&report.findings)||[]).forEach((f)=>{
 ["description","impact","steps","remediation"].forEach((k)=>scan(f[k]))
-;(f.evidence||[]).forEach((e)=>{if(e&&(e.evidence_uid||e.asset_uid))out.add(e.evidence_uid||("asset:"+e.asset_uid))})
+;(f.evidence||[]).concat(f.retest_evidence||[]).forEach((e)=>{if(e&&(e.evidence_uid||e.asset_uid))out.add(e.evidence_uid||("asset:"+e.asset_uid))})
 })
 return Array.from(out)
 }
@@ -1010,7 +1013,7 @@ const card=document.querySelector(`.rpg-card[data-id="${Number(id)}"]`)
 if(!card)return
 const r=card.getBoundingClientRect()
 if(kbd)rpgS.menuKbdAt=Date.now()
-rpgOpenMenu(at||{x:Math.round(r.left+14),y:Math.round(r.top+44)},[{label:"Open",icon:"icon-edit",note:"Enter",fn:()=>rpgListAction("open",id)},{label:"Rename",icon:"icon-marker",note:"F2",fn:()=>rpgListAction("rename",id)},{label:"Duplicate",icon:"icon-copy",fn:()=>rpgListAction("duplicate",id)},{label:"Export...",icon:"rpg-ic-export",fn:()=>rpgListAction("export",id)},{sep:true},rpgArchiveMenuItem(rpgS.list.find((r)=>r.id===id)),{label:"Delete",icon:"icon-trash",note:"Del",danger:true,fn:()=>rpgListAction("delete",id)}],{kbd:!!kbd})
+rpgOpenMenu(at||{x:Math.round(r.left+14),y:Math.round(r.top+44)},[{label:"Open",icon:"icon-edit",note:"Enter",fn:()=>rpgListAction("open",id)},{label:"Rename",icon:"icon-marker",note:"F2",fn:()=>rpgListAction("rename",id)},{label:"Duplicate",icon:"icon-copy",fn:()=>rpgListAction("duplicate",id)},{label:"Start retest...",icon:"icon-refresh",fn:()=>rpgListAction("retest",id)},{label:"Export...",icon:"rpg-ic-export",fn:()=>rpgListAction("export",id)},{sep:true},rpgArchiveMenuItem(rpgS.list.find((r)=>r.id===id)),{label:"Delete",icon:"icon-trash",note:"Del",danger:true,fn:()=>rpgListAction("delete",id)}],{kbd:!!kbd})
 }
 // Keys on a focused card: arrows, Home/End and PageUp/PageDown move through the grid (loading further chunks when needed),
 // Enter opens, F2 renames, Delete asks to delete, the menu key or Shift+F10 opens the card menu.
@@ -1046,6 +1049,22 @@ else go()
 }
 function rpgDuplicate(id){
 return bridgeCall("reports.duplicate",[id]).then((rep)=>{rpgToast("Report duplicated");return rpgLoadList().then(()=>rep)}).catch((err)=>rpgToast(rpgErr(err,"Could not duplicate the report"),true))
+}
+function rpgStartRetest(id){
+const asked=appConfirm("Start a retest of this report?",{okLabel:"Start retest",bodyHtml:'<div class="rpg-confirm-note">A new report from the Retest template gets every finding that is not fixed or accepted. Each keeps its ID and its original status; record the retest result, date, notes and evidence on each finding.</div>'})
+return Promise.resolve(asked).then((ok)=>{
+if(!ok)return null
+const flush=rpgS.report&&rpgS.report.id===id?rpgFlush():Promise.resolve()
+return flush.then(()=>bridgeCall("reports.start_retest",[id])).then((rep)=>{rpgToast("Retest report created with "+rep.findings.length+" finding"+(rep.findings.length===1?"":"s"));return rpgOpen(rep.id)})
+}).catch((err)=>rpgToast(rpgErr(err,"Could not start the retest"),true))
+}
+function rpgOpenFinding(reportId,findingId){
+return rpgOpen(reportId).then((rep)=>{
+if(!rep||!rpgS.report)return rep
+const sec=rpgS.report.sections.find((s)=>s.kind==="findings")
+if(!sec)return rep
+return rpgSelectEntry("sec:"+sec.id,true).then(()=>{if(rpgS.findings&&typeof rpgS.findings.openFinding==="function")rpgS.findings.openFinding(findingId);return rep})
+})
 }
 // A delete question about something the user named: the name goes in the dialog body, where a long one without spaces can
 // wrap and is cut after three lines.
@@ -1114,6 +1133,7 @@ if(act==="project"){if(row.project&&window.ReportingProject)ReportingProject.ope
 if(act==="open")return rpgOpen(id)
 if(act==="rename")return rpgRenameReportInline(id)
 if(act==="duplicate")return rpgDuplicate(id)
+if(act==="retest")return rpgStartRetest(id)
 if(act==="export")return rpgExport(id)
 if(act==="delete"){
 // After the delete the focus lands on the neighbouring card, so a keyboard user can carry on from there.
@@ -1925,6 +1945,8 @@ bridgeCall("reports.placeholders").then((rows)=>{rpgS.placeholders=(rows||[]).fi
 }
 function rpgFindingNumber(i){
 const prefix=rpgS.report.options.finding_id_prefix
+const kept=rpgS.report.findings[i]&&rpgS.report.findings[i].original_number
+if(kept&&/^[A-Za-z0-9_.-]{1,20}$/.test(String(kept)))return String(kept)
 if(window.ReportCore&&typeof ReportCore.findingNumber==="function")return ReportCore.findingNumber(prefix||"",i)
 return (prefix||"")+String(i+1).padStart(2,"0")
 }
@@ -1978,6 +2000,11 @@ const today=rpgTodayStr(),ms=rpgMsSorted(rpgMilestones())
 host.innerHTML=`<div class="rpg-gen-title">Generated from the Timeline of this report</div><div class="rpg-tl-host" id="rpgTlView"></div>${ms.length?`<div class="rpg-table-wrap"><table class="rpg-table"><thead><tr><th>Milestone</th><th>Date</th><th>Status</th><th>Notes</th></tr></thead><tbody>${ms.map((m)=>`<tr><td>${rpgEsc(m.label)}</td><td class="rpg-mono">${rpgEsc(m.date||"-")}${m.time?" "+rpgEsc(m.time):""}</td><td><span class="rpg-ms-state ${rpgMsState(m,today)}">${rpgEsc(rpgMsStateText(m,today))}</span></td><td class="rpg-dim-cell">${rpgEsc(m.notes)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="rpg-none">The timeline has no milestones yet.</div>'}<button type="button" class="rpg-btn rpg-btn-sm" data-act="goto-timeline"><i class="icon rpg-ic-flag"></i><span>Edit the timeline</span></button>`
 rpgPaintTimeline()
 rpgWatchTimeline()
+return
+}
+if(kind==="retest_results"){
+const order=rep.findings
+host.innerHTML=`<div class="rpg-gen-title">Generated from the findings <span class="rpg-dim">(original status against retest result)</span></div>${order.length?`<div class="rpg-table-wrap"><table class="rpg-table"><thead><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Original status</th><th>Retest result</th><th>Retest date</th></tr></thead><tbody>${order.map((f,i)=>`<tr><td class="rpg-mono">${rpgEsc(rpgFindingNumber(i))}</td><td>${rpgEsc(f.title||"Untitled finding")}</td><td>${rpgSevBadge(f.severity)}</td><td>${rpgEsc(rpgFindingStatusLabel(f.original_status||f.status))}</td><td><span class="rpg-retest-result" data-result="${rpgEsc(f.retest_status||"none")}">${rpgEsc(window.ReportCore&&ReportCore.retestLabel?ReportCore.retestLabel(f.retest_status):(f.retest_status||"Not retested"))}</span></td><td class="rpg-mono">${rpgEsc(f.retest_date||"-")}</td></tr>`).join("")}</tbody></table></div>`:'<div class="rpg-none">No findings yet. Add them in the Detailed findings section.</div>'}<div class="rpg-hint">Record the retest result, date, notes and evidence in each finding's Retest block.</div>`
 return
 }
 if(kind==="document_control"){
@@ -3064,6 +3091,8 @@ return rpgReadyPromise
 if(typeof window!=="undefined"){
 window.Reporting={
 open:(reportId,opts)=>rpgOpen(reportId,opts),
+openFinding:(reportId,findingId)=>rpgOpenFinding(reportId,findingId),
+startRetest:(reportId)=>rpgStartRetest(reportId),
 newReport:(opts)=>{
 const nav=rpgPageActive()||typeof goToPage!=="function"?Promise.resolve():Promise.resolve(goToPage("reporting"))
 return nav.then(()=>initReporting()).then(()=>rpgNewReport(opts))

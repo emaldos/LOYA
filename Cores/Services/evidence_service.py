@@ -1,6 +1,6 @@
 """Evidence store for Reporting: saved command output, pasted text, screenshots and terminal session recordings.
 Everything lives in the SQLite DB (ReportEvidence, ReportEvidenceEvents, ReportAssets) so the at-rest encryption covers it."""
-import base64,hashlib,json,os,re,threading,uuid
+import base64,hashlib,html,json,os,re,threading,uuid
 from datetime import datetime,timezone
 from Cores import common_db
 from Cores import db_driver as _db_driver
@@ -171,6 +171,39 @@ def project_stamp(session_id="",job_key="",project_uid=""):
         except Exception:uid=""
         if uid:return uid[:_PROJECT_UID_MAX],""
     return _known_project(project_uid),""
+HASH_SCOPES={"content":"the stored text of the capture, UTF-8","image":"the image file as captured"}
+def digest_text(text):return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
+def _seal(meta,digest,scope="content"):
+    meta["sha256"]=digest;meta["sha256_of"]=scope;meta["hashed_at"]=_now()
+    return meta
+def _asset_bytes(cur,uid):
+    if not uid:return None
+    row=cur.execute("SELECT data FROM ReportAssets WHERE uid=?",(uid,)).fetchone()
+    return bytes(row[0]) if row and row[0] is not None else None
+def _current_digest(cur,data):
+    if data["kind"]=="image":
+        raw=_asset_bytes(cur,_norm(data["meta"].get("asset_uid")))
+        return hashlib.sha256(raw).hexdigest() if raw is not None else ""
+    return digest_text(data.get("content"))
+def _integrity(cur,data):
+    meta=data["meta"];stored=_norm(meta.get("sha256")).lower()
+    out={"sha256":stored,"sha256_of":_norm(meta.get("sha256_of")) or ("image" if data["kind"]=="image" else "content"),"hashed_at":_norm(meta.get("hashed_at")),"current":"","state":"missing"}
+    if data["kind"]=="recording" and meta.get("state")=="recording":
+        out["state"]="recording";return out
+    if not stored:return out
+    out["current"]=_current_digest(cur,data)
+    out["state"]="ok" if out["current"]==stored else "changed"
+    return out
+def verify(ident):
+    con=_con()
+    try:
+        cur=con.cursor()
+        row=_find(cur,ident)
+        if not row:raise ValueError("Evidence not found.")
+        data=_row(row)
+        return dict(_integrity(cur,data),uid=data["uid"])
+    finally:
+        con.close()
 def _row(row,full=True):
     data=dict(zip(_COLS.split(","),row))
     data["meta"]=_meta(data.get("meta"))
@@ -217,6 +250,7 @@ def get(ident,con=None):
         row=_find(cur,ident)
         if not row:raise ValueError("Evidence not found.")
         data=_row(row)
+        data["integrity"]=_integrity(cur,data)
         if data["kind"]=="recording":
             data["events"]=_events(cur,data["id"])
             if data["meta"].get("state")=="recording":data["content"]=render_transcript(data,data["events"])
@@ -239,6 +273,7 @@ def save_job(info):
     label=_norm(info.get("session_label"))[:120]
     if label:meta["session_label"]=label
     if truncated:meta["truncated"]=True
+    _seal(meta,digest_text(content))
     title=_norm(info.get("title")) or (command.splitlines()[0][:200] if command else "Terminal output")
     started=_iso(info.get("started_at"));ended=_iso(info.get("ended_at"))
     con=_con()
@@ -273,6 +308,7 @@ def save_text(info):
         count+=cmd_count
     meta={"redacted":count,"notes":_norm(info.get("notes"))[:4000],"tags":_tags(info.get("tags"))}
     if truncated:meta["truncated"]=True
+    _seal(meta,digest_text(content))
     title=_norm(info.get("title")) or (command[:200] if command else (content.strip().splitlines() or ["Text evidence"])[0][:120])
     con=_con()
     try:
@@ -333,6 +369,7 @@ def save_image(name,data_b64,title="",project_uid=""):
     clean_name=os.path.basename(_norm(name).replace("\\","/"))[:200] or "screenshot"
     asset=_store_asset(clean_name,raw)
     meta={"redacted":0,"asset_uid":asset["uid"],"mime":asset.get("mime",""),"width":int(asset.get("width",0) or 0),"height":int(asset.get("height",0) or 0),"file_name":clean_name,"bytes":len(raw),"notes":"","tags":[]}
+    _seal(meta,hashlib.sha256(raw).hexdigest(),"image")
     con=_con()
     try:
         cur=con.cursor()
@@ -685,6 +722,7 @@ def _stop(cur,data,reason=""):
     content,truncated=cap_text(render_transcript(data,events),MAX_RECORDING+64*1024)
     if truncated:meta["truncated"]=True
     meta["commands"]=sum(1 for event in events if event["kind"]=="cmd")
+    _seal(meta,digest_text(content))
     cur.execute("UPDATE ReportEvidence SET ended_at=?,content=?,meta=? WHERE id=?",(ended,content,json.dumps(meta,ensure_ascii=False),evidence_id))
     return True
 def recording_stop(ident):
@@ -739,3 +777,77 @@ def recordings_active():
         return out
     finally:
         con.close()
+_FINDING_RICH=("description","impact","steps","remediation")
+def _reports():
+    from Cores.Services import reports_service
+    return reports_service
+def _evidence_uid(ident):
+    con=_con()
+    try:
+        row=_find(con.cursor(),ident)
+        if not row:raise ValueError("Evidence not found.")
+        return _row(row)
+    finally:
+        con.close()
+def _roles(data,uid):
+    roles=[]
+    if any(isinstance(entry,dict) and entry.get("evidence_uid")==uid for entry in data.get("evidence") or []):roles.append("evidence")
+    if any(isinstance(entry,dict) and entry.get("evidence_uid")==uid for entry in data.get("retest_evidence") or []):roles.append("retest")
+    marker='data-evidence="'+uid+'"'
+    if any(marker in str(data.get(key) or "") for key in _FINDING_RICH):roles.append("inline")
+    return roles
+def findings_for(ident):
+    item=_evidence_uid(ident);uid=item["uid"]
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}",uid):return []
+    con=_con()
+    try:
+        rows=con.execute("SELECT f.id,f.uid,f.title,f.severity,f.status,f.data,r.id,r.uid,r.title,r.archived_at FROM ReportFindings f JOIN Reports r ON r.id=f.report_id WHERE f.data LIKE ? ORDER BY r.updated_at DESC,f.position,f.id",("%"+uid+"%",)).fetchall()
+    finally:
+        con.close()
+    out=[]
+    for row in rows:
+        roles=_roles(_meta(row[5]),uid)
+        if roles:out.append({"finding_id":int(row[0]),"finding_uid":row[1] or "","title":row[2] or "Untitled finding","severity":row[3] or "info","status":row[4] or "open","report_id":int(row[6]),"report_uid":row[7] or "","report_title":row[8] or "Untitled report","report_archived":bool(row[9]),"roles":roles})
+    return out
+def link_finding(ident,finding_id,caption="",retest=False):
+    item=_evidence_uid(ident);reports=_reports()
+    finding=reports.get_finding(finding_id)
+    key="retest_evidence" if retest else "evidence"
+    entries=[dict(entry) for entry in finding.get(key) or [] if isinstance(entry,dict)]
+    if any(entry.get("evidence_uid")==item["uid"] for entry in entries):return finding
+    entries.append({"evidence_uid":item["uid"],"asset_uid":"","caption":_norm(caption)[:500] or item["title"]})
+    return reports.update_finding(finding["id"],{key:entries})
+def unlink_finding(ident,finding_id,retest=False):
+    item=_evidence_uid(ident);reports=_reports()
+    finding=reports.get_finding(finding_id)
+    key="retest_evidence" if retest else "evidence"
+    entries=[entry for entry in finding.get(key) or [] if isinstance(entry,dict) and entry.get("evidence_uid")!=item["uid"]]
+    if len(entries)==len(finding.get(key) or []):return finding
+    return reports.update_finding(finding["id"],{key:entries})
+def default_report_for(item):
+    uid=_norm((item or {}).get("project_uid"))
+    if not uid:return None
+    try:
+        from Cores.Services.projects import store as _project_store
+        project=_project_store.by_uid(uid)
+    except Exception:return None
+    report_uid=_norm((project or {}).get("default_report_uid"))
+    if not report_uid:return None
+    con=_con()
+    try:row=con.execute("SELECT id FROM Reports WHERE uid=?",(report_uid,)).fetchone()
+    finally:con.close()
+    return int(row[0]) if row else None
+def finding_from_evidence(ident,report_id=None,fields=None):
+    item=_evidence_uid(ident);reports=_reports()
+    rid=report_id if report_id not in (None,"",0,"0") else default_report_for(item)
+    if not rid:raise ValueError("Choose a report: this evidence has no project with a default report.")
+    report=reports.get_report(rid)
+    target=_norm(item.get("target"))
+    links=[{"uid":link["uid"],"keys":[]} for link in report.get("targets") or [] if target and _norm(link.get("name")).lower()==target.lower()][:1]
+    title=_norm(item["title"])[:300] or "New finding"
+    patch={"title":title,"severity":"info","status":"open","affected":[] if links or not target else [{"name":target}],"targets":links,"evidence":[{"evidence_uid":item["uid"],"asset_uid":"","caption":title}],"source":{"kind":"evidence","ref":item["uid"]}}
+    command=_norm(item.get("command"))
+    if command:patch["steps"]="<p>The command below was run against "+html.escape(target or "the target",quote=False)+":</p><pre>"+html.escape(command,quote=False)+"</pre>"
+    if isinstance(fields,dict):patch.update({key:value for key,value in fields.items() if key in ("title","severity","status","description","impact","remediation")})
+    finding=reports.add_finding(report["id"],patch)
+    return {"finding":finding,"report_id":report["id"],"report_uid":report["uid"],"report_title":report["title"]}

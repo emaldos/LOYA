@@ -125,11 +125,30 @@ const tail=n?" ("+n+" secret"+(n===1?"":"s")+" redacted)":""
 if(report&&report.title)return "Saved for report: "+report.title+tail
 return "Saved for the report"+tail
 }
+const REV_INTEGRITY={ok:"Unchanged since capture",changed:"Changed since capture",missing:"No hash recorded",recording:"Still recording, hashed when it stops"}
+const REV_ROLES={evidence:"evidence",retest:"retest evidence",inline:"in the text"}
+function revCaptureRows(ev,full){
+const item=full||ev||{}
+const meta=item.meta||{}
+const integrity=item.integrity||{}
+const rows=[["Captured",revWhen(item.started_at||item.created_at)]]
+if(item.ended_at)rows.push(["Ended",revWhen(item.ended_at)])
+if(item.target)rows.push(["Target",String(item.target)])
+if(item.source)rows.push(["Source",String(item.source)+(meta.session_label?" · "+meta.session_label:"")])
+if(item.cwd)rows.push(["Working directory",String(item.cwd)])
+if(item.exit_code!==null&&item.exit_code!==undefined&&item.exit_code!=="")rows.push(["Exit code",String(item.exit_code)])
+const digest=String(meta.sha256||"").toLowerCase()
+rows.push(["SHA-256",/^[0-9a-f]{64}$/.test(digest)?digest:"Not recorded (captured before hashing)"])
+if(meta.hashed_at)rows.push(["Hashed",revWhen(meta.hashed_at)])
+rows.push(["Integrity",REV_INTEGRITY[integrity.state]||"Not checked"])
+return rows
+}
+function revRoleText(roles){return (roles||[]).map((r)=>REV_ROLES[r]||r).join(", ")}
 function revDefaultTitle(profileName,date){
 const d=date||new Date()
 return "Penetration test report"+(profileName&&profileName!=="Default"?" - "+profileName:"")+" - "+d.getFullYear()+"-"+revPad(d.getMonth()+1)+"-"+revPad(d.getDate())
 }
-const pure={esc:revEsc,elapsed:revElapsed,size:revSize,when:revWhen,kindLabel:revKindLabel,sevLabel:revSevLabel,sessionsOf:revSessionsOf,filter:revFilter,jobInfo:revJobInfo,Queue:RevQueue,summary:revToolSummary,defaultAccepted:revDefaultAccepted,defaultTitle:revDefaultTitle,scopeFilter:revScopeFilter,savedMessage:revSavedMessage,QUEUE_MAX:REV_QUEUE_MAX}
+const pure={esc:revEsc,elapsed:revElapsed,size:revSize,when:revWhen,kindLabel:revKindLabel,sevLabel:revSevLabel,sessionsOf:revSessionsOf,filter:revFilter,jobInfo:revJobInfo,Queue:RevQueue,summary:revToolSummary,defaultAccepted:revDefaultAccepted,defaultTitle:revDefaultTitle,captureRows:revCaptureRows,roleText:revRoleText,scopeFilter:revScopeFilter,savedMessage:revSavedMessage,QUEUE_MAX:REV_QUEUE_MAX}
 if(typeof module!=="undefined"&&module.exports)module.exports=pure
 if(typeof document==="undefined")return
 // ---- shared UI plumbing
@@ -214,6 +233,60 @@ if(ev.meta&&ev.meta.session_label)parts.push(ev.meta.session_label)
 parts.push(revWhen(ev.started_at||ev.created_at))
 if(ev.kind!=="image"&&ev.size!==undefined)parts.push(revSize(ev.size))
 return parts.filter(Boolean).join(" · ")
+}
+function revCurrentReport(){return window.Reporting&&typeof window.Reporting.current==="function"?window.Reporting.current():null}
+function revErrorText(err){return String(err&&err.message||err||"")}
+function revNewFinding(ev,onDone){
+const current=revCurrentReport()
+return revCall("new_finding",[ev.id,null]).catch((err)=>{
+if(current&&current.id&&/Choose a report/.test(revErrorText(err)))return revCall("new_finding",[ev.id,current.id])
+throw err
+}).then((res)=>{
+revToast("Finding added to "+(res.report_title||"the report"))
+if(typeof onDone==="function")onDone(res)
+if(window.Reporting&&typeof window.Reporting.openFinding==="function")window.Reporting.openFinding(res.report_id,res.finding.id)
+return res
+}).catch(revFail("Could not create the finding"))
+}
+function revLinkTarget(ev){
+const current=revCurrentReport()
+if(current&&current.id)return Promise.resolve(current)
+return revCall("default_report",[ev.id]).then((id)=>id?bridgeCall("reports.get",[id]):null)
+}
+function revLinkFinding(ev,onDone){
+return revLinkTarget(ev).then((report)=>{
+if(!report){revToast("Open a report first, or set a default report for the project of this evidence.",true);return}
+const findings=(report.findings||[]).filter((f)=>f&&f.id)
+if(!findings.length){revToast("The report "+(report.title||"")+" has no findings yet. Use New finding from this.",true);return}
+const ov=revOverlay({title:"Link to a finding",size:"narrow"})
+ov.body.innerHTML='<div class="rpt-ev-link"><div class="rpt-ev-dim">'+revEsc(report.title||"Untitled report")+'</div><label class="rpt-ev-label">Finding<select class="rpt-ev-select" data-f="finding">'+findings.map((f)=>'<option value="'+revEsc(f.id)+'">'+revEsc(f.title||"Untitled finding")+'</option>').join("")+'</select></label><label class="rpt-ev-label">Caption<input type="text" class="rpt-ev-input" data-f="caption" maxlength="500" value="'+revEsc(ev.title||"")+'"></label><label class="rpt-ev-check-row"><input type="checkbox" data-f="retest"><span>Retest evidence (shown under the retest result)</span></label></div>'
+const link=revButton("Link","rpt-ev-primary",()=>{
+link.disabled=true
+const fid=Number(ov.body.querySelector('[data-f="finding"]').value)
+revCall("link_finding",[ev.id,fid,ov.body.querySelector('[data-f="caption"]').value,ov.body.querySelector('[data-f="retest"]').checked]).then(()=>{
+ov.close();revToast("Evidence linked to the finding")
+if(window.Reporting&&typeof window.Reporting.refresh==="function"&&current(report))window.Reporting.refresh()
+if(typeof onDone==="function")onDone()
+}).catch((err)=>{link.disabled=false;revFail("Could not link the evidence")(err)})
+})
+function current(rep){const now=revCurrentReport();return !!(now&&rep&&now.id===rep.id)}
+ov.foot.appendChild(revButton("Cancel","",()=>ov.close()))
+ov.foot.appendChild(link)
+}).catch(revFail("Could not load the report"))
+}
+function revRenderUsed(host,ev,refresh){
+host.innerHTML='<div class="rpt-ev-used-title">Used by findings</div><div class="rpt-ev-dim">Loading...</div>'
+return revCall("findings",[ev.id]).then((rows)=>{
+rows=Array.isArray(rows)?rows:[]
+host.innerHTML='<div class="rpt-ev-used-title">Used by findings</div>'+(rows.length?rows.map((r,i)=>'<div class="rpt-ev-used-row"><span class="rpt-ev-used-name">'+revEsc(r.title)+'</span><span class="rpt-ev-dim">'+revEsc(r.report_title+" · "+revRoleText(r.roles))+'</span><button type="button" class="rpt-ev-btn" data-open="'+i+'">Open</button>'+(r.roles.some((x)=>x!=="inline")?'<button type="button" class="rpt-ev-btn" data-unlink="'+i+'">Unlink</button>':"")+'</div>').join(""):'<div class="rpt-ev-dim">Not linked to any finding yet.</div>')
+host.querySelectorAll("[data-open]").forEach((b)=>b.addEventListener("click",()=>{const r=rows[Number(b.dataset.open)];if(window.Reporting&&typeof window.Reporting.openFinding==="function")window.Reporting.openFinding(r.report_id,r.finding_id)}))
+host.querySelectorAll("[data-unlink]").forEach((b)=>b.addEventListener("click",()=>{
+const r=rows[Number(b.dataset.unlink)]
+b.disabled=true
+const steps=r.roles.filter((x)=>x!=="inline").map((x)=>()=>revCall("unlink_finding",[ev.id,r.finding_id,x==="retest"]))
+steps.reduce((p,step)=>p.then(step),Promise.resolve()).then(()=>{revToast("Evidence unlinked from the finding");refresh()}).catch((err)=>{b.disabled=false;revFail("Could not unlink the evidence")(err)})
+}))
+}).catch(()=>{host.innerHTML=""})
 }
 // ---- evidence browser (shared by the picker and the manager)
 function revBrowser(host,opts){
@@ -439,13 +512,21 @@ revOpenAutogen({evidenceIds:ids})
 function renderExtra(box,ev,full){
 const meta=ev.meta||{}
 const live=ev.kind==="recording"&&meta.state==="recording"
-box.innerHTML='<div class="rpt-ev-edit"><label class="rpt-ev-label">Title<input type="text" class="rpt-ev-input" data-f="title" maxlength="300" value="'+revEsc(ev.title||"")+'"></label><label class="rpt-ev-label">Tags<input type="text" class="rpt-ev-input" data-f="tags" placeholder="comma separated" value="'+revEsc((Array.isArray(meta.tags)?meta.tags:[]).join(", "))+'"></label><label class="rpt-ev-label rpt-ev-label-wide">Notes<textarea class="rpt-ev-input rpt-ev-notes" data-f="notes" placeholder="Context for the report: what this proves, where it was run">'+revEsc(meta.notes||"")+'</textarea></label></div><div class="rpt-ev-actions"></div><div class="rpt-ev-ai hidden"></div>'
+box.innerHTML='<div class="rpt-ev-edit"><label class="rpt-ev-label">Title<input type="text" class="rpt-ev-input" data-f="title" maxlength="300" value="'+revEsc(ev.title||"")+'"></label><label class="rpt-ev-label">Tags<input type="text" class="rpt-ev-input" data-f="tags" placeholder="comma separated" value="'+revEsc((Array.isArray(meta.tags)?meta.tags:[]).join(", "))+'"></label><label class="rpt-ev-label rpt-ev-label-wide">Notes<textarea class="rpt-ev-input rpt-ev-notes" data-f="notes" placeholder="Context for the report: what this proves, where it was run">'+revEsc(meta.notes||"")+'</textarea></label></div><div class="rpt-ev-capture"></div><div class="rpt-ev-actions"></div><div class="rpt-ev-used"></div><div class="rpt-ev-ai hidden"></div>'
+box.querySelector(".rpt-ev-capture").innerHTML=revCaptureRows(ev,full).map((r)=>'<div class="rpt-ev-cap-row"><span class="rpt-ev-cap-key">'+revEsc(r[0])+'</span><span class="rpt-ev-cap-val'+(r[0]==="SHA-256"?" rpt-ev-cap-hash":"")+(r[0]==="Integrity"&&full&&full.integrity&&full.integrity.state==="changed"?" rpt-ev-cap-bad":"")+'">'+revEsc(r[1])+'</span></div>').join("")
+const usedEl=box.querySelector(".rpt-ev-used")
+const paintUsed=()=>revRenderUsed(usedEl,ev,paintUsed)
+if(!live)paintUsed()
 const actions=box.querySelector(".rpt-ev-actions")
 actions.appendChild(revButton("Save details","rpt-ev-primary",()=>{
 const patch={title:box.querySelector('[data-f="title"]').value,notes:box.querySelector('[data-f="notes"]').value,tags:box.querySelector('[data-f="tags"]').value.split(",").map((t)=>t.trim()).filter(Boolean)}
 revCall("update",[ev.id,patch]).then(()=>{revToast("Evidence updated");browser.forget(ev.id);browser.reload(true)}).catch(revFail("Could not update the evidence"))
 }))
 if(live)actions.appendChild(revButton("Stop recording","",()=>{revStopByEvidence(ev.id).then(()=>{browser.forget(ev.id);browser.reload(true)})}))
+if(!live){
+actions.appendChild(revButton("New finding from this","",()=>revNewFinding(ev,()=>ov.close())))
+actions.appendChild(revButton("Link to a finding...","",()=>revLinkFinding(ev,paintUsed)))
+}
 if(full&&ev.kind!=="image"){
 actions.appendChild(revButton("Copy text","",()=>{if(navigator.clipboard)navigator.clipboard.writeText(full.content||"").then(()=>revToast("Copied")).catch(()=>{})}))
 actions.appendChild(revButton("Save to a note","",()=>revSaveToNote(ev,full)))
@@ -832,5 +913,5 @@ window.addEventListener("pagehide",()=>{revFlushAll()})
 window.addEventListener("beforeunload",()=>{revFlushAll()})
 if(window.pywebview&&window.pywebview.api)revAdoptOrphans()
 else window.addEventListener("pywebviewready",revAdoptOrphans,{once:true})
-root.ReportEvidence={savedToast:revSavedToast,pick:revPick,openManager:revOpenManager,openAutogen:revOpenAutogen,addText:revAddText,addScreenshot:revAddImage,saveJob:revSaveJob,saveJobRecord:revSaveJobRecord,saveJobFromList:revSaveJobFromList,jobButtonHtml:revJobButtonHtml,toggleRecording:revToggleRecording,isRecording:revIsRecording,recordAll:revRecordAll,stopAll:revStopAll,recordingBadgeHtml:revRecordingBadgeHtml,tabMenuItems:revTabMenuItems,onSessionOutput:revOnSessionOutput,onJobStart:revOnJobStart,onJobFinish:revOnJobFinish,onSessionClosed:revOnSessionClosed,flush:revFlushAll,activeRecordings:()=>Object.keys(revRecs),_pure:pure}
+root.ReportEvidence={newFinding:revNewFinding,linkFinding:revLinkFinding,savedToast:revSavedToast,pick:revPick,openManager:revOpenManager,openAutogen:revOpenAutogen,addText:revAddText,addScreenshot:revAddImage,saveJob:revSaveJob,saveJobRecord:revSaveJobRecord,saveJobFromList:revSaveJobFromList,jobButtonHtml:revJobButtonHtml,toggleRecording:revToggleRecording,isRecording:revIsRecording,recordAll:revRecordAll,stopAll:revStopAll,recordingBadgeHtml:revRecordingBadgeHtml,tabMenuItems:revTabMenuItems,onSessionOutput:revOnSessionOutput,onJobStart:revOnJobStart,onJobFinish:revOnJobFinish,onSessionClosed:revOnSessionClosed,flush:revFlushAll,activeRecordings:()=>Object.keys(revRecs),_pure:pure}
 })(typeof window!=="undefined"?window:globalThis)
