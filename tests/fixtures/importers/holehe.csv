@@ -1,0 +1,4 @@
+name,domain,method,frequent_rate_limit,rateLimit,exists,emailrecovery,phoneNumber,others
+github,github.com,register,False,False,True,,,
+twitter,twitter.com,other,False,False,False,,,
+wordpress,wordpress.com,login,False,False,True,a*****@example.com,,

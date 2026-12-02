@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -sV -O -sC -oX rich.xml 192.0.2.10" start="1764316800" version="7.95" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="1000" services="1-1000"/>
+<host><status state="up" reason="arp-response"/>
+<address addr="192.0.2.10" addrtype="ipv4"/>
+<address addr="00:11:22:AA:BB:CC" addrtype="mac" vendor="Example Devices"/>
+<hostnames><hostname name="dc01.corp.example.com" type="PTR"/><hostname name="ldap.corp.example.com" type="user"/></hostnames>
+<ports>
+<port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/><service name="ssh" product="OpenSSH" version="9.6p1" extrainfo="Ubuntu 3" method="probed" conf="10"><cpe>cpe:/a:openbsd:openssh:9.6p1</cpe></service></port>
+<port protocol="tcp" portid="443"><state state="open" reason="syn-ack"/><service name="https" product="nginx" version="1.24.0" tunnel="ssl" method="probed" conf="10"><cpe>cpe:/a:igor_sysoev:nginx:1.24.0</cpe></service>
+<script id="ssl-cert" output="Subject: commonName=dc01.corp.example.com&#xa;Subject Alternative Name: DNS:dc01.corp.example.com, DNS:portal.example.com&#xa;Issuer: commonName=Example Issuing CA/organizationName=Example CA&#xa;Not valid before: 2026-01-01T00:00:00&#xa;Not valid after:  2027-01-01T00:00:00&#xa;SHA-256: 0123 4567 89ab cdef 0123 4567 89ab cdef 0123 4567 89ab cdef 0123 4567 89ab cdef">
+<table key="subject"><elem key="commonName">dc01.corp.example.com</elem><elem key="organizationName">Example Corp</elem></table>
+<table key="issuer"><elem key="commonName">Example Issuing CA</elem><elem key="organizationName">Example CA</elem></table>
+<table key="extensions"><table><elem key="name">X509v3 Subject Alternative Name</elem><elem key="value">DNS:dc01.corp.example.com, DNS:portal.example.com</elem></table></table>
+<table key="validity"><elem key="notBefore">2026-01-01T00:00:00</elem><elem key="notAfter">2027-01-01T00:00:00</elem></table>
+<elem key="sha256">0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef</elem>
+</script></port>
+<port protocol="tcp" portid="445"><state state="open" reason="syn-ack"/><service name="microsoft-ds" method="table" conf="3"/></port>
+</ports>
+<os><osmatch name="Linux 5.0 - 6.2" accuracy="90"><osclass type="general purpose" vendor="Linux" osfamily="Linux" osgen="5.X" accuracy="90"><cpe>cpe:/o:linux:linux_kernel:5</cpe></osclass></osmatch><osmatch name="Microsoft Windows Server 2019" accuracy="96"><osclass type="general purpose" vendor="Microsoft" osfamily="Windows" osgen="2019" accuracy="96"><cpe>cpe:/o:microsoft:windows_server_2019</cpe></osclass></osmatch></os>
+<hostscript><script id="smb-os-discovery" output="&#xa;  OS: Windows Server 2019 Standard 17763 (Windows Server 2019 Standard 6.3)&#xa;  Computer name: DC01&#xa;  NetBIOS computer name: DC01\x00&#xa;  Domain name: corp.example.com&#xa;  FQDN: dc01.corp.example.com">
+<elem key="os">Windows Server 2019 Standard 17763</elem><elem key="lanmanager">Windows Server 2019 Standard 6.3</elem><elem key="server">DC01\x00</elem><elem key="domain">CORP</elem><elem key="domain_dns">corp.example.com</elem><elem key="forest_dns">corp.example.com</elem><elem key="fqdn">dc01.corp.example.com</elem>
+</script></hostscript>
+</host>
+</nmaprun>

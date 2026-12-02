@@ -200,7 +200,7 @@ class TargetsApiTests(_Isolated):
         with open(os.path.join(ROOT,"tests","fixtures","scans","nmap.xml"),encoding="utf-8") as handle:text=handle.read()
         targets=api.TargetsAPI()
         plan=targets.scan_preview(text,"auto",{"destination":"profile","target_id":self.target_id},"","")
-        self.assertEqual({"plan_id","target_id","target_name","source","format","label","counts","rows","invalid","destination","format_label","host_count","port_count","finding_count"},set(plan))
+        self.assertEqual({"plan_id","target_id","target_name","source","format","label","counts","rows","invalid","warnings","destination","format_label","host_count","port_count","finding_count","record_count"},set(plan))
         summary=targets.scan_apply(plan["plan_id"],{"destination":"profile","target_id":self.target_id})
         self.assertEqual(3,summary["counts"]["records_new"])
         self.assertEqual(3,len(self.api.get(self.target_id)["document"]["records"]["hosts"]))
@@ -267,6 +267,31 @@ class RunValueTests(_Isolated):
         self.api.set_last_used(self.target_id,"IPv4",[])
         self.assertNotIn("ipv4",self.api._get_store().get_target(self.target_id)["profile"]["last_used"])
         with self.assertRaises(ValueError):self.api.set_last_used("nope","IPv4",["c_1"])
+    def test_last_used_after_a_run_keeps_the_open_editor_revision(self):
+        self.api.add_values(self.target_id,"network.ipv4_addresses",["10.0.0.5","10.0.0.6"])
+        editor=profiles_api.ProfilesAPI()
+        opened=editor.get(self.target_id)
+        candidate_id=self.api.run_candidates(["nmap {IPv4}"],self.target_id)["elements"][0]["candidates"][1]["id"]
+        self.api.set_last_used(self.target_id,"IPv4",[candidate_id])
+        after=self.api.get(self.target_id)
+        self.assertEqual((opened["revision"],opened["updated"]),(after["revision"],after["updated"]))
+        document=opened["document"]
+        document["fields"]["network.hostnames"]=[{"value":"web01"}]
+        saved=editor.save(self.target_id,{"document":document},opened["revision"])
+        self.assertEqual(opened["revision"]+1,saved["revision"])
+        row=self.api._get_store().get_target(self.target_id)
+        self.assertEqual([candidate_id],row["profile"]["last_used"]["ipv4"]["ids"])
+        self.assertIn("web01",[entry["value"] for entry in row["profile"]["fields"]["network.hostnames"]])
+    def test_store_mutate_without_bump_still_saves(self):
+        store=targets_service.Store()
+        before=store.get_target(self.target_id)
+        ok,message,result=store.mutate(self.target_id,lambda work:work["profile"].setdefault("last_used",{}).update({"ipv4":{"ids":[],"at":"x"}}) or "done",bump=False)
+        self.assertEqual((True,"done"),(ok,result))
+        fresh=targets_service.Store().get_target(self.target_id)
+        self.assertEqual((before["revision"],before["updated"]),(fresh["revision"],fresh["updated"]))
+        self.assertIn("ipv4",fresh["profile"]["last_used"])
+        ok,_message,_result=store.mutate(self.target_id,lambda work:None)
+        self.assertEqual(before["revision"]+1,targets_service.Store().get_target(self.target_id)["revision"])
     def test_asset_candidates_list_every_address_but_no_secret(self):
         self.api.add_values(self.target_id,"network.ipv4_addresses",["10.0.0.5","10.0.0.6"])
         self.api.add_values(self.target_id,"online.domains",["acme.example","shop.acme.example"])

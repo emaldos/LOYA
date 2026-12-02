@@ -1,0 +1,4 @@
+portal.example.com (FQDN) --> a_record --> 203.0.113.7 (IPAddress)
+alias.example.com (FQDN) --> cname_record --> portal.example.com (FQDN)
+example.com (FQDN) --> ns_record --> ns1.example.net (FQDN)
+203.0.113.0/24 (Netblock) --> contains --> 203.0.113.7 (IPAddress)

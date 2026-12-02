@@ -1,0 +1,2 @@
+{"host":"www.example.com","resolver":["192.0.2.53:53"],"a":["198.51.100.21"],"aaaa":["2001:db8::21"],"status_code":"NOERROR","timestamp":"2026-11-28T10:00:00Z"}
+{"host":"shop.example.com","a":["198.51.100.21"],"status_code":"NOERROR"}

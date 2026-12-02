@@ -1,0 +1,4 @@
+Name,IP,OS,Owner,Tags
+web01,192.0.2.10,Ubuntu 24.04,Ada Lovelace,dmz;public
+db01,192.0.2.11,Debian 12,,
+,,,,

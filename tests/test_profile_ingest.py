@@ -71,8 +71,12 @@ class BatchTests(_Isolated):
         self.assertEqual(2,plan["counts"]["invalid"])
 class ListImportTests(_Isolated):
     def test_kinds_build_batches(self):
-        batch=list_import.batch("cidr","10.0.0.0/24\n2001:db8::/48 bad")
+        batch=list_import.batch("cidr","10.0.0.0/24\n2001:db8::/48\nbad")
         self.assertEqual({"network.ipv4_ranges":["10.0.0.0/24","bad"],"network.ipv6_ranges":["2001:db8::/48"]},batch["fields"])
+        self.assertEqual(["bad domain","c.example.com"],list_import.batch("subdomains","bad domain\n*.c.example.com\nc.example.com")["fields"]["network.subdomains"])
+        plan=ingest.preview(self.target_id,list_import.batch("subdomains","bad domain\n*.c.example.com\nc.example.com"),"operator")
+        self.assertEqual((1,1,1),(plan["counts"]["values_new"],plan["counts"]["invalid"],plan["counts"]["warnings"]))
+        self.assertEqual(("bad domain","*.c.example.com"),(plan["invalid"][0]["value"],plan["warnings"][0]["value"]))
         self.assertEqual(["a.example","b.example"],list_import.batch("domains","a.example, b.example")["fields"]["online.domains"])
         with self.assertRaises(ValueError):list_import.batch("nope","x")
         with self.assertRaises(ValueError):list_import.batch("ipv4","  ")
