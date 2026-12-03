@@ -13,6 +13,7 @@ SCANNED_PATHS=("Cores","tools","LOYA_NG.py","RunLOYA.py")
 PROCESS_FUNCTIONS={"subprocess":{"Popen","run","call","check_call","check_output","getoutput","getstatusoutput"},"asyncio":{"create_subprocess_exec","create_subprocess_shell"},"os":{"system","popen","startfile","posix_spawn","posix_spawnp","spawnl","spawnle","spawnlp","spawnlpe","spawnv","spawnve","spawnvp","spawnvpe","execl","execle","execlp","execlpe","execv","execve","execvp","execvpe"}}
 VISIBLE_ALLOWED={
     ("Cores/Bridge/api.py","UpdateAPI._open_path"):"shell open of a file or folder, no console program",
+    ("Cores/diagnostics.py","open_logs"):"shell open of the Logs folder (os.startfile on Windows, xdg-open or open elsewhere), no console program",
     ("Cores/os_toast.py","_dbus_call"):"Linux only: gdbus",
     ("Cores/os_toast.py","_send_linux"):"Linux only: notify-send",
     ("Cores/Services/ext_connections_service.py","_open_os_terminal"):"intentional console: the CLI sign in terminal (CREATE_NEW_CONSOLE)",
