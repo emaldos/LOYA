@@ -98,6 +98,7 @@
 .set-ie-grid>.set-ie-card:nth-child(n+4){grid-column:span 3}
 @media (max-width:1100px){.set-ie-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.set-ie-grid>.set-ie-card,.set-ie-grid>.set-ie-card:nth-child(n+4){grid-column:span 1}.set-ie-grid>.set-ie-card:last-child{grid-column:1/-1}}
 @media (max-width:700px){.set-ie-grid{grid-template-columns:minmax(0,1fr)}.set-ie-grid>.set-ie-card:last-child{grid-column:auto}}
+@media (max-width:900px){.set-panel .tchat-set-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"device" "view" "network" "messages" "history" "peers"}}
 .set-ie-card{padding:16px;gap:10px}
 #setIeDropStatus:empty{display:none}
 .set-panel .set-ie-grid .set-box+.set-box{margin-top:0}

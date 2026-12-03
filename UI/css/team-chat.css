@@ -188,7 +188,13 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-set-top .tchat-check { font-weight: 700; font-size: 13px; }
 .tchat-set-status { flex: 1 1 200px; min-width: 0; color: var(--text-dim); overflow-wrap: anywhere; }
 .tchat-set-section { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--glass-border); border-radius: 10px; }
-.tchat-set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; align-items: start; }
+.tchat-set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "device view" "network messages" "network history" "peers peers"; gap: 12px; align-items: stretch; }
+.tchat-set-area-device { grid-area: device; }
+.tchat-set-area-view { grid-area: view; }
+.tchat-set-area-network { grid-area: network; }
+.tchat-set-area-messages { grid-area: messages; }
+.tchat-set-area-history { grid-area: history; }
+.tchat-set-area-peers { grid-area: peers; }
 .tchat-set-wide { grid-column: 1 / -1; }
 .tchat-set-section > .tchat-actions { margin-top: 2px; }
 .tchat-problem-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
