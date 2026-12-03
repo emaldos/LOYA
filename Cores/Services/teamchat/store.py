@@ -2,6 +2,7 @@ import asyncio,concurrent.futures,json,queue,threading
 from contextlib import contextmanager
 from datetime import datetime,timedelta,timezone
 from Cores import common_db as _common_db
+from Cores.Services.teamchat import audit as _audit
 TABLES=(
     "CREATE TABLE IF NOT EXISTS TeamChatSettings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS TeamChatPeers(device_id TEXT PRIMARY KEY,label TEXT NOT NULL DEFAULT '',public_key TEXT NOT NULL,spki_sha256 TEXT NOT NULL UNIQUE,cert_pem TEXT NOT NULL,beacon_key TEXT NOT NULL DEFAULT '',address TEXT NOT NULL DEFAULT '',port INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT 'active',allow_secrets INTEGER NOT NULL DEFAULT 0,peer_allows_secrets INTEGER NOT NULL DEFAULT 0,paired_at TEXT NOT NULL,paired_method TEXT NOT NULL DEFAULT 'sas',revoked_at TEXT NOT NULL DEFAULT '',last_seen_at TEXT NOT NULL DEFAULT '')",
@@ -22,7 +23,9 @@ SECRET_DEVICE_KEY="teamchat:device_key"
 SECRET_BEACON_KEY="teamchat:beacon_key"
 SECRET_NAMES=(SECRET_DEVICE_KEY,SECRET_BEACON_KEY)
 SETTINGS_DEFAULTS={"enabled":"0","bind_address":"","bind_interface":"","port":"47820","pair_port":"47821","same_subnet":"1","discovery":"off","notify_text":"0","read_receipts":"0","outbox":"1","resume":"1","retention_hours":"2160","retention_unit":"days","view_mode":"sidebar","file_max_mb":"50","label":"","presence":"online"}
-PRIVATE_SETTINGS=("cert_pem","install_marker")
+PRIVATE_SETTINGS=("cert_pem","install_marker","past_device_ids")
+PAST_DEVICES_KEY="past_device_ids"
+PAST_DEVICES_MAX=50
 LEGACY_RETENTION_KEY="retention_days"
 RETENTION_UNITS=("hours","days")
 RETENTION_HOURS_MAX=3650*24
@@ -65,7 +68,8 @@ class Database:
             ensure_tables(con.cursor())
             yield con
     def run(self,function,*arguments):
-        with self.connection() as con:return function(con.cursor(),*arguments)
+        with _audit.held():
+            with self.connection() as con:return function(con.cursor(),*arguments)
 class StorageWorker:
     def __init__(self,database,size=WORKER_QUEUE_MAX):
         self.database=database
@@ -126,6 +130,14 @@ def setting(cur,key):
     return row[0] if row else SETTINGS_DEFAULTS.get(key,"")
 def put_setting(cur,key,value):cur.execute("INSERT INTO TeamChatSettings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",(str(key),str(value if value is not None else ""),now()))
 def delete_setting(cur,key):cur.execute("DELETE FROM TeamChatSettings WHERE key=?",(str(key),))
+def past_devices(cur):return [str(item) for item in loads(setting(cur,PAST_DEVICES_KEY),[]) if isinstance(item,str) and item]
+def remember_device(cur,device_id):
+    device_id=str(device_id or "")
+    known=past_devices(cur)
+    if not device_id or device_id in known:return known
+    known=(known+[device_id])[-PAST_DEVICES_MAX:]
+    put_setting(cur,PAST_DEVICES_KEY,json.dumps(known))
+    return known
 def get_secret(cur,name):
     row=cur.execute("SELECT value FROM Secrets WHERE name=?",(name,)).fetchone()
     return row[0] if row else None
@@ -209,7 +221,8 @@ def delete_message(cur,uid):
     cur.execute("DELETE FROM TeamChatReceipts WHERE message_uid=?",(uid,))
 def unread(cur,own_device):
     out={}
-    for room_uid,count in cur.execute("SELECT m.room_uid,COUNT(*) FROM TeamChatMessages m JOIN TeamChatRooms r ON r.uid=m.room_uid WHERE m.id>r.last_read_id AND m.sender_device<>? AND r.muted=0 GROUP BY m.room_uid",(own_device,)).fetchall():out[room_uid]=int(count)
+    own=[own_device]+[item for item in past_devices(cur) if item!=own_device]
+    for room_uid,count in cur.execute("SELECT m.room_uid,COUNT(*) FROM TeamChatMessages m JOIN TeamChatRooms r ON r.uid=m.room_uid WHERE m.id>r.last_read_id AND m.sender_device NOT IN ("+",".join("?"*len(own))+") AND r.muted=0 GROUP BY m.room_uid",own).fetchall():out[room_uid]=int(count)
     return out
 def last_activity(cur):return {room_uid:stamp for room_uid,stamp in cur.execute("SELECT room_uid,MAX(received_at) FROM TeamChatMessages GROUP BY room_uid").fetchall()}
 def put_receipt(cur,message_uid,device_id):cur.execute("INSERT OR IGNORE INTO TeamChatReceipts(message_uid,device_id) VALUES(?,?)",(message_uid,device_id))

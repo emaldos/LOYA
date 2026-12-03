@@ -227,7 +227,7 @@ view.ready=true
 }
 function markOpen(roomUid){
 const chat=core()
-if(!view.root||!chat||!chat.state.enabled)return false
+if(!view.root||!chat||!chat.state.enabled||chat.locked())return false
 if(!view.ready)build()
 view.open=true
 view.root.classList.remove("hidden")
@@ -249,7 +249,7 @@ syncButton()
 }
 function open(roomUid){
 const chat=core()
-if(!view.root||!chat||!chat.state.enabled)return false
+if(!view.root||!chat||!chat.state.enabled||chat.locked())return false
 if(view.mode!=="tab")return markOpen(roomUid)
 const page=currentPage()
 if(page===PAGE)return markOpen(roomUid)
@@ -333,6 +333,14 @@ view.modeButton=null
 view.modeIcon=null
 if(view.root)view.root.textContent=""
 }
+function onLock(isLocked){
+if(!isLocked)return
+const room=view.room
+if(view.open)markClosed()
+if(view.root&&view.mode==="sidebar")view.root.classList.add("hidden")
+reset()
+view.room=room
+}
 function onKey(event){
 if(!view.open||view.mode!=="sidebar"||event.key!=="Escape")return
 if(core().modalOpen())return
@@ -366,6 +374,7 @@ chat.on("disabled",()=>{if(view.open)markClosed();if(view.root)view.root.classLi
 chat.on("unread",syncButton)
 chat.on("rooms",()=>{syncButton();if(view.open&&view.room&&!chat.roomByUid(view.room))selectRoom(firstRoom())})
 chat.on("open-room",(uid)=>open(uid))
+chat.on("lock",onLock)
 chat.on("own-presence",(value)=>{if(view.presence)view.presence.value=value})
 chat.on("settings",(settings)=>{if(settings&&typeof settings==="object"&&settings.view_mode)applyMode(settings.view_mode)})
 document.addEventListener("keydown",onViewKey)
@@ -375,7 +384,7 @@ syncButton()
 return true
 }
 if(typeof window!=="undefined"&&window.addEventListener)window.addEventListener("load",()=>init())
-return {MIN_WIDTH,MAX_WIDTH,DEFAULT_WIDTH,MODES,DEFAULT_MODE,PAGE,VIEW_KEY,clampWidth,loadWidth,saveWidth,badgeState,normalizeMode,otherMode,buttonLook,isViewKey,modeButtonText,init,open,close,toggle,selectRoom,applyMode,setMode,onViewKey,pageShown:onPageShown,mode:()=>view.mode,isOpen:()=>view.open,view}
+return {MIN_WIDTH,MAX_WIDTH,DEFAULT_WIDTH,MODES,DEFAULT_MODE,PAGE,VIEW_KEY,clampWidth,loadWidth,saveWidth,badgeState,normalizeMode,otherMode,buttonLook,isViewKey,modeButtonText,init,open,close,toggle,selectRoom,onLock,applyMode,setMode,onViewKey,pageShown:onPageShown,mode:()=>view.mode,isOpen:()=>view.open,view}
 })()
 if(typeof window!=="undefined")window.LoyaTeamChatDrawer=LoyaTeamChatDrawer
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaTeamChatDrawer}

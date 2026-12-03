@@ -1,4 +1,5 @@
 import threading,time
+from contextlib import contextmanager
 EVENT_FIELDS={
     "teamchat_enabled":("address","port","discovery"),
     "teamchat_disabled":("address","port","discovery"),
@@ -28,6 +29,7 @@ VALUE_MAX=120
 REFUSAL_WINDOW_SECONDS=60
 _lock=threading.Lock()
 _refusals={}
+_held=threading.local()
 def _sink(event,detail,success):
     from Cores.Services import security_service as _security
     _security.log_audit_event(event,detail,success)
@@ -39,10 +41,27 @@ def _value(value):
 def detail(event,fields):
     allowed=EVENT_FIELDS.get(event,())
     return "; ".join(f"{key} {_value(fields[key])}" for key in allowed if key in fields and fields[key] not in (None,""))
+def _write(event,text,success):
+    try:_sink(event,text,success)
+    except Exception:pass
 def log(event,success=True,**fields):
     if event not in EVENT_FIELDS:raise ValueError("Unknown team chat audit event.")
-    try:_sink(event,detail(event,fields),success)
-    except Exception:pass
+    text=detail(event,fields)
+    pending=getattr(_held,"pending",None)
+    if pending is not None:pending.append((event,text,success))
+    else:_write(event,text,success)
+@contextmanager
+def held():
+    if getattr(_held,"pending",None) is not None:
+        yield
+        return
+    _held.pending=[]
+    try:yield
+    except BaseException:
+        _held.pending=None
+        raise
+    pending,_held.pending=_held.pending,None
+    for event,text,success in pending:_write(event,text,success)
 def short_hash(value):return str(value or "")[:16]
 def refused(address,reason,clock=time.monotonic):
     stamp=clock()

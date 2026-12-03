@@ -37,13 +37,24 @@ const number=Number(value)
 const word=unit==="hours"?(number===1?"hour":"hours"):(number===1?"day":"days")
 return "Messages older than "+number+" "+word+" are deleted from this device. Other devices keep their own copy."
 }
+const BIND_CLASSES=["ok","confirm","refused"]
+function bindClass(item){
+if(!item)return {bind:"refused",reason:""}
+if(BIND_CLASSES.indexOf(item.bind)>=0)return {bind:item.bind,reason:String(item.bind_reason||"")}
+if(item.allowed===false)return {bind:"refused",reason:"public address"}
+if(item.vpn)return {bind:"confirm",reason:"VPN or tunnel"}
+if(item.cgnat)return {bind:"confirm",reason:"carrier grade NAT"}
+return {bind:"ok",reason:""}
+}
 function interfaceLabel(item){
 if(!item)return ""
 const name=[item.name,item.description].filter(Boolean).join(", ")
-return String(item.address||"")+(item.prefix!==undefined&&item.prefix!==null&&item.prefix!==""?"/"+item.prefix:"")+(name?"  ("+name+")":"")+(item.vpn?"  VPN or tunnel":"")
+const kind=bindClass(item)
+const note=kind.bind==="refused"?"  "+(kind.reason||"not allowed")+", cannot be used":(kind.reason?"  "+kind.reason:"")
+return String(item.address||"")+(item.prefix!==undefined&&item.prefix!==null&&item.prefix!==""?"/"+item.prefix:"")+(name?"  ("+name+")":"")+note
 }
 function findInterface(interfaces,address){return (interfaces||[]).find((item)=>item&&item.address===address)||null}
-function bindNeedsVpnConfirm(interfaces,address){const item=findInterface(interfaces,address);return !!(item&&item.vpn)}
+function bindNeedsVpnConfirm(interfaces,address){const item=findInterface(interfaces,address);return !!item&&bindClass(item).bind==="confirm"}
 function enablePlan(settings,interfaces){
 const port=Number(settings&&settings.port)||DEFAULT_PORT
 const address=String((settings&&settings.bind_address)||"")
@@ -52,7 +63,9 @@ const lines=["TCP port "+port+" on "+(address||"(no address picked)")+" for chat
 if(settings&&settings.discovery&&settings.discovery!=="off")lines.push("UDP port "+port+" for discovery beacons.")
 if(item)lines.push("Interface: "+interfaceLabel(item)+".")
 if(item&&item.profile==="Public")lines.push("Windows marks this network as Public. Allow LOYA NG on Private networks only.")
-return {ok:!!item,lines,vpn:!!(item&&item.vpn),message:item?"":"Pick the address Team chat listens on first."}
+const kind=bindClass(item)
+const refused=!!item&&kind.bind==="refused"
+return {ok:!!item&&!refused,lines,vpn:!!item&&kind.bind==="confirm",reason:item?kind.reason:"",message:!item?"Pick the address Team chat listens on first.":(refused?"This address cannot be used ("+(kind.reason||"not allowed")+"). Pick a private or link local address.":"")}
 }
 function statusText(status){
 if(!status||!status.enabled)return "Off. No port is open."
@@ -143,12 +156,15 @@ const address=chat.el("select","tchat-input")
 const none=chat.el("option","","Pick an address")
 none.value=""
 address.append(none)
-data.interfaces.forEach((item)=>{const option=chat.el("option","",interfaceLabel(item));option.value=item.address;if(item.address===settings.bind_address)option.selected=true;address.append(option)})
+data.interfaces.forEach((item)=>{const option=chat.el("option","",interfaceLabel(item));option.value=item.address;if(bindClass(item).bind==="refused")option.disabled=true;if(item.address===settings.bind_address)option.selected=true;address.append(option)})
 address.addEventListener("change",()=>{
 const item=findInterface(data.interfaces,address.value)
 if(!item)return
-const ask=item.vpn?chat.typedConfirm({title:"Bind to a VPN or tunnel",message:"This network may be hostile (CTF and lab VPNs are). Others on it can reach the port and try to pair while a pairing dialog is open.",word:"BIND VPN",okLabel:"Use it",danger:true}):Promise.resolve(true)
-ask.then((yes)=>{if(!yes){address.value=settings.bind_address||"";return}save({bind_address:item.address,bind_interface:item.name||"",confirm:item.vpn?"BIND VPN":""},enabled?"Saved. Team chat moves to the new address.":"Saved.")})
+const kind=bindClass(item)
+if(kind.bind==="refused"){address.value=settings.bind_address||"";chat.say("This address cannot be used ("+(kind.reason||"not allowed")+").","error");return}
+const confirmNeeded=kind.bind==="confirm"
+const ask=confirmNeeded?chat.typedConfirm({title:"Bind to a VPN, tunnel or CGNAT network",message:"This address is on a "+(kind.reason||"VPN or tunnel")+" network, which may be hostile (CTF and lab VPNs are). Others on it can reach the port and try to pair while a pairing dialog is open.",word:"BIND VPN",okLabel:"Use it",danger:true}):Promise.resolve(true)
+ask.then((yes)=>{if(!yes){address.value=settings.bind_address||"";return}save({bind_address:item.address,bind_interface:item.name||"",confirm:confirmNeeded?"BIND VPN":""},enabled?"Saved. Team chat moves to the new address.":"Saved.")})
 })
 const port=chat.el("input","tchat-input tchat-port")
 port.type="text"
@@ -172,7 +188,7 @@ row.append(chat.field("Address",address),chat.field("Chat port",port),chat.field
 box.append(row,portProblem)
 const item=findInterface(data.interfaces,settings.bind_address)
 if(item&&item.profile==="Public")box.append(chat.el("p","tchat-problem","Windows marks this network as Public. Allow LOYA NG on Private networks only."))
-if(item&&item.vpn)box.append(chat.el("p","tchat-problem","VPN or tunnel: this network may be hostile."))
+if(item&&bindClass(item).bind==="confirm")box.append(chat.el("p","tchat-problem",bindClass(item).reason+": this network may be hostile."))
 const subnet=chat.check("Same subnet only",settings.same_subnet!==false)
 subnet.input.addEventListener("change",()=>save({same_subnet:subnet.input.checked}))
 const discovery=select(chat,DISCOVERY,settings.discovery||"off","Discovery")
@@ -282,11 +298,11 @@ const list=chat.el("ul","tchat-plain-list")
 plan.lines.forEach((line)=>list.append(chat.el("li","",line)))
 body.append(list,chat.el("p","tchat-muted","Your firewall may ask about LOYA NG. Allow it on Private networks only. Firewall help shows ready rules."))
 let vpnInput=null
-if(plan.vpn){vpnInput=chat.el("input","tchat-input");vpnInput.type="text";vpnInput.autocomplete="off";body.append(chat.field("This is a VPN or tunnel adapter. Type BIND VPN",vpnInput))}
+if(plan.vpn){vpnInput=chat.el("input","tchat-input");vpnInput.type="text";vpnInput.autocomplete="off";body.append(chat.field("This is a "+(plan.reason||"VPN or tunnel")+" network. Type BIND VPN",vpnInput))}
 if(!plan.ok)body.append(chat.el("p","tchat-problem",plan.message))
 LoyaProfileCard.open({title:"Turn on Team chat",icon:"chat",size:"sm",className:"tchat-card-dialog",body,actions:[{id:"cancel",label:"Cancel",kind:"ghost"},{id:"on",label:"Turn on",kind:"primary",disabled:!plan.ok}],onAction:(id,card)=>{
 if(id!=="on")return
-if(vpnInput&&vpnInput.value.trim()!=="BIND VPN"){card.setStatus("Type BIND VPN to bind to this adapter.","error");vpnInput.focus();return}
+if(vpnInput&&vpnInput.value.trim()!=="BIND VPN"){card.setStatus("Type BIND VPN to bind to this network.","error");vpnInput.focus();return}
 card.setBusy(true)
 (vpnInput?chat.call("settings_set",[{bind_address:data.settings.bind_address,confirm:"BIND VPN"}]):Promise.resolve(null)).then(()=>chat.call("enable",[{confirm:true}])).then(()=>{card.close("action");chat.say("Team chat is on.","success");return chat.refresh()}).then(reload).catch((error)=>{card.setBusy(false);card.setStatus(chat.errorText(error,"Team chat could not start."),"error")})
 }})
@@ -323,7 +339,7 @@ registry.register("settings.cards",{id:"teamchat",section:"extensions",title:"Te
 return true
 }
 if(typeof window!=="undefined")register(window.LoyaExtensions)
-return {DEFAULT_PORT,RETENTION_DEFAULT_HOURS,RETENTION_MAX_HOURS,retentionView,retentionPatch,retentionHint,checkFileSize,interfaceLabel,findInterface,bindNeedsVpnConfirm,enablePlan,statusText,mount,register}
+return {DEFAULT_PORT,RETENTION_DEFAULT_HOURS,RETENTION_MAX_HOURS,retentionView,retentionPatch,retentionHint,checkFileSize,bindClass,interfaceLabel,findInterface,bindNeedsVpnConfirm,enablePlan,statusText,mount,register}
 })()
 if(typeof window!=="undefined")window.LoyaTeamChatSettings=LoyaTeamChatSettings
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaTeamChatSettings}

@@ -6,7 +6,7 @@ const MESSAGE_MAX=16000
 const PRESENCE_TEXT={online:"Online",away:"Away",busy:"Busy",offline:"Offline"}
 const KIND_TEXT={project:"Project room",adhoc:"Room",direct:"Direct message"}
 const ALLOWED_V4=[["10.0.0.0",8],["172.16.0.0",12],["192.168.0.0",16],["169.254.0.0",16]]
-const state={status:null,info:null,identity:null,settings:null,rooms:[],peers:[],unread:{},presence:{},cursor:"",enabled:false,timer:null,polling:false,active:new Set(),viewing:new Set(),manualPresence:"online",ownPresence:"online",activityPending:false,lastActivitySent:0,started:false}
+const state={status:null,info:null,identity:null,settings:null,rooms:[],peers:[],unread:{},presence:{},cursor:"",enabled:false,timer:null,polling:false,active:new Set(),viewing:new Set(),manualPresence:"online",ownPresence:"online",activityPending:false,lastActivitySent:0,started:false,wasLocked:false,lockDeferred:false}
 const listeners=new Map()
 function el(tag,className,text){
 const node=document.createElement(tag)
@@ -146,6 +146,29 @@ if(typeof document==="undefined")return false
 const overlay=document.getElementById("lockOverlay")
 return !!(overlay&&!overlay.classList.contains("hidden"))
 }
+function lockCheck(){
+const now=locked()
+if(now===state.wasLocked)return now
+state.wasLocked=now
+emit("lock",now)
+if(!now&&state.lockDeferred){
+state.lockDeferred=false
+const was=state.enabled
+refresh().then(()=>{if(was&&state.enabled){refreshIdentity();refreshSettings();refreshPeers();refreshRooms()}})
+}
+return now
+}
+function heldByLock(){
+if(!lockCheck())return false
+state.lockDeferred=true
+return true
+}
+function watchLock(){
+document.addEventListener("loya:page-shown",()=>lockCheck())
+const overlay=document.getElementById("lockOverlay")
+if(overlay&&typeof MutationObserver!=="undefined")new MutationObserver(()=>lockCheck()).observe(overlay,{attributes:true,attributeFilter:["class"]})
+lockCheck()
+}
 function focused(){
 if(typeof document==="undefined")return false
 if(typeof document.hasFocus!=="function")return !document.hidden
@@ -172,11 +195,11 @@ return Object.keys(map).reduce((total,uid)=>muted.has(uid)?total:total+Math.max(
 }
 function unreadFor(uid){return Math.max(0,Number(state.unread[uid])||0)}
 function refreshRooms(){
-if(!state.enabled)return Promise.resolve(state.rooms)
+if(!state.enabled||heldByLock())return Promise.resolve(state.rooms)
 return call("rooms").then((rooms)=>{state.rooms=Array.isArray(rooms)?rooms:[];rooms&&rooms.forEach((room)=>{if(room&&room.unread!==undefined&&state.unread[room.uid]===undefined)state.unread[room.uid]=room.unread});emit("rooms",state.rooms);emit("unread",state.unread);return state.rooms}).catch(()=>state.rooms)
 }
 function refreshRoom(uid){
-if(!uid||!has("room"))return refreshRooms()
+if(!uid||!has("room")||locked())return refreshRooms()
 return call("room",[uid]).then((room)=>{
 if(!room||!room.uid)return refreshRooms()
 const others=state.rooms.filter((item)=>item.uid!==room.uid)
@@ -189,12 +212,15 @@ return state.rooms
 }).catch(()=>refreshRooms())
 }
 function refreshPeers(){
+if(heldByLock())return Promise.resolve(state.peers)
 return call("peers").then((peers)=>{state.peers=Array.isArray(peers)?peers:[];emit("peers",state.peers);return state.peers}).catch(()=>state.peers)
 }
 function refreshIdentity(){
+if(heldByLock())return Promise.resolve(state.identity)
 return call("identity").then((identity)=>{state.identity=identity||null;emit("identity",state.identity);return state.identity}).catch(()=>state.identity)
 }
 function refreshSettings(){
+if(heldByLock())return Promise.resolve(state.settings)
 return call("settings_get").then((settings)=>{state.settings=settings||null;emit("settings",state.settings);return state.settings}).catch(()=>state.settings)
 }
 function stopPolling(){
@@ -218,6 +244,7 @@ if(state.enabled&&!state.timer&&!state.polling)schedule()
 }
 function refresh(){
 if(!bridgeReady())return Promise.resolve(null)
+if(heldByLock())return Promise.resolve(null)
 return call("status").then((status)=>{applyStatus(status);return status}).catch(()=>null)
 }
 function handleEvent(event){
@@ -240,7 +267,7 @@ if(result.reset){refreshRooms();emit("reset",result)}
 function pollOnce(){
 state.timer=null
 if(!state.enabled)return
-if(locked()||state.polling){schedule();return}
+if(lockCheck()||state.polling){schedule();return}
 state.polling=true
 call("poll",[state.cursor,focused()]).then(handlePoll).catch(()=>null).then(()=>{state.polling=false;schedule()})
 }
@@ -351,6 +378,7 @@ function start(){
 if(state.started||typeof document==="undefined")return false
 state.started=true
 document.addEventListener("keydown",onKey,true)
+watchLock()
 ;["keydown","pointerdown","wheel"].forEach((name)=>document.addEventListener(name,noteInput,{passive:true,capture:true}))
 if(!bridgeReady()){
 if(typeof window!=="undefined"&&window.addEventListener)window.addEventListener("pywebviewready",()=>refresh(),{once:true})
@@ -359,7 +387,7 @@ return true
 refresh()
 return true
 }
-const api={MESSAGE_MAX,FAST_POLL_MS,SLOW_POLL_MS,ACTIVITY_MS,state,el,icon,button,field,check,bridgeReady,has,call,errorText,say,on,emit,unreadText,fingerprintGroups,shortFingerprint,sasText,sasSpoken,timeText,sizeText,countdownText,pollDelay,nextCursor,availability,checkPort,checkAddress,presenceText,kindText,locked,focused,modalOpen,roomByUid,peerByDevice,peerLabel,roomName,totalUnread,unreadFor,refresh,refreshRooms,refreshRoom,refreshPeers,refreshIdentity,refreshSettings,applyStatus,handlePoll,handleEvent,pollOnce,setActive,setViewing,isViewing,noticeText,notify,openRoom,setPresence,ownPresence,activityDue,typedConfirm,panic,isPanicKey,start,stopPolling}
+const api={MESSAGE_MAX,FAST_POLL_MS,SLOW_POLL_MS,ACTIVITY_MS,state,el,icon,button,field,check,bridgeReady,has,call,errorText,say,on,emit,unreadText,fingerprintGroups,shortFingerprint,sasText,sasSpoken,timeText,sizeText,countdownText,pollDelay,nextCursor,availability,checkPort,checkAddress,presenceText,kindText,locked,lockCheck,focused,modalOpen,roomByUid,peerByDevice,peerLabel,roomName,totalUnread,unreadFor,refresh,refreshRooms,refreshRoom,refreshPeers,refreshIdentity,refreshSettings,applyStatus,handlePoll,handleEvent,pollOnce,setActive,setViewing,isViewing,noticeText,notify,openRoom,setPresence,ownPresence,activityDue,typedConfirm,panic,isPanicKey,start,stopPolling}
 return api
 })()
 if(typeof window!=="undefined"){window.LoyaTeamChat=LoyaTeamChat;if(window.addEventListener)window.addEventListener("load",()=>LoyaTeamChat.start())}

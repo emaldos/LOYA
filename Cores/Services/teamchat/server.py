@@ -541,14 +541,17 @@ class Runtime:
         await self._run_machine(pairing,reader,writer)
     async def _run_machine(self,pairing,reader,writer):
         machine=pairing.machine
+        try:peer_address=str((writer.get_extra_info("peername") or ("",))[0])
+        except Exception:peer_address=""
         try:
             if self.chat.test_auto_confirm:machine.confirm(True)
             record=await machine.run(reader,writer)
             if not record:raise Refused(machine.failure or "proof")
             record=dict(record)
-            if not record.get("address"):record["address"]=str((writer.get_extra_info("peername") or ("",))[0])
+            if not record.get("address"):record["address"]=peer_address
             stored=await self.loop.run_in_executor(None,self.chat.store_paired,record)
             pairing.state="paired";pairing.device=stored["device_id"]
+            self._forgive(stored.get("address"),peer_address)
             await self._reload_trust()
             self._ensure_dialer(stored["device_id"])
         except asyncio.CancelledError:raise
@@ -567,6 +570,10 @@ class Runtime:
                     pairing.machine=None
                     pairing.state="waiting"
             if pairing.timer is not None and pairing.state=="paired":pairing.timer.cancel()
+    def _forgive(self,*addresses):
+        if self.limiter is None:return
+        for address in addresses:
+            if address:self.limiter.forgive(str(address))
     async def _pair_confirm(self,pair_id,match):
         pairing=self.pairings.get(pair_id)
         if pairing is None or pairing.machine is None:raise ValueError("This pairing is no longer open.")

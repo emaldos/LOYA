@@ -77,6 +77,18 @@ def bind_check(address,prefix=None,interface=None,confirm=""):
     prefix=int(prefix)
     if prefix<0 or prefix>ip.max_prefixlen:raise BindRefused("Invalid prefix length.")
     return {"address":str(ip),"prefix":prefix,"scope":scope or (str(interface.get("scope") or "") if isinstance(interface,dict) else ""),"override":override,"allow_cgnat":cgnat}
+def refusal_reason(address):
+    try:ip,_scope=parse(address)
+    except NetPolicyError:return "not an IP address"
+    if ip.is_unspecified or ip.is_multicast:return "not a single address"
+    if is_loopback(ip):return "loopback"
+    return "public address"
+def bind_class(address,interface=None):
+    try:checked=bind_check(address,None,interface,CONFIRM_TEXT)
+    except NetPolicyError:return {"bind":"refused","bind_reason":refusal_reason(address)}
+    if checked["override"]=="vpn":return {"bind":"confirm","bind_reason":"VPN or tunnel"}
+    if checked["override"]=="cgnat":return {"bind":"confirm","bind_reason":"carrier grade NAT"}
+    return {"bind":"ok","bind_reason":""}
 def check_port(port):
     try:value=int(port)
     except (TypeError,ValueError):raise NetPolicyError("The port must be a number.") from None
@@ -160,6 +172,7 @@ class Limiter:
         record["connections"].append(now)
         self.unauthenticated+=1
         return ""
+    def forgive(self,address):return self.records.pop(address_key(address),None) is not None
     def release(self,address=None):self.unauthenticated=max(0,self.unauthenticated-1)
     def failed(self,address):
         now=self.clock()
