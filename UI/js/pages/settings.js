@@ -1059,10 +1059,33 @@ setRenderRb()
 })
 tbody.appendChild(tr)
 })
+setRbSyncSelectAll()
+}
+function setRbSyncSelectAll(){
+const shown=setFilteredRb()
+const picked=shown.filter((it)=>setState.rbSelected.has(it.id)).length
+const all=shown.length>0&&picked===shown.length
+const button=document.getElementById("setRbSelectAllBtn")
+const box=document.getElementById("setRbSelectAllBox")
+if(button){button.textContent=all?"Clear selection":"Select all";button.disabled=!shown.length}
+if(box){box.checked=all;box.indeterminate=picked>0&&!all;box.disabled=!shown.length}
+const count=setState.rbSelected.size
+const restore=document.getElementById("setRbRestoreBtn")
+const remove=document.getElementById("setRbDeleteBtn")
+if(restore){restore.textContent=count?"Restore Selected ("+count+")":"Restore Selected";restore.disabled=!count}
+if(remove){remove.textContent=count?"Delete Permanently ("+count+")":"Delete Permanently";remove.disabled=!count}
+}
+function setRbToggleAll(){
+const shown=setFilteredRb()
+const all=shown.length>0&&shown.every((it)=>setState.rbSelected.has(it.id))
+shown.forEach((it)=>{if(all)setState.rbSelected.delete(it.id);else setState.rbSelected.add(it.id)})
+setRenderRb()
 }
 function setRefreshRb(){
 return bridgeCall("recycleBin.list",[setState.rbType]).then((rows)=>{
 setState.rb=rows
+const liveIds=new Set(rows.map((row)=>row.id))
+setState.rbSelected=new Set(Array.from(setState.rbSelected).filter((id)=>liveIds.has(id)))
 setRenderRb()
 setStatus("setRbStatus",rows.length+" item(s) in Recycle Bin.",false)
 })
@@ -1797,6 +1820,8 @@ document.getElementById("setFocusModeToggle").addEventListener("change",setDoTog
 document.getElementById("setNoteSuggestTitle").addEventListener("change",(e)=>setDoToggleNoteSuggest("suggest_title",e.currentTarget))
 document.getElementById("setNoteAutoPairs").addEventListener("change",(e)=>{const el=e.currentTarget;bridgeCall("notes.set_editor_pref",["auto_pairs_off",!el.checked]).then((p)=>{if(typeof notesApplyPrefs==="function")notesApplyPrefs(p)}).catch((err)=>{el.checked=!el.checked;showToast(err&&err.message?err.message:"Failed","error")})})
 document.getElementById("setNoteSuggestTags").addEventListener("change",(e)=>setDoToggleNoteSuggest("suggest_tags",e.currentTarget))
+document.getElementById("setRbSelectAllBtn").addEventListener("click",setRbToggleAll)
+document.getElementById("setRbSelectAllBox").addEventListener("change",setRbToggleAll)
 document.getElementById("setRbRestoreBtn").addEventListener("click",setDoRestoreSelectedRb)
 document.getElementById("setRbDeleteBtn").addEventListener("click",setDoDeleteSelectedRb)
 document.getElementById("setRbRestoreAllBtn").addEventListener("click",setDoRestoreAllRb)
