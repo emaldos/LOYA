@@ -19,6 +19,7 @@ VISIBLE_ALLOWED={
     ("Cores/Services/ext_connections_service.py","_open_os_terminal"):"intentional console: the CLI sign in terminal (CREATE_NEW_CONSOLE)",
     ("Cores/Services/notes_service.py","_open_with_system"):"shell open of an attachment, runnable types are blocked",
     ("Cores/Services/report_pdf_native.py","_gtk_print_worker"):"Linux only: WebKitGTK print helper",
+    ("Cores/Services/teamchat/netif.py","linux_interfaces"):"Linux only: ip -j address show (interfaces() calls it only when os.name is not nt)",
     ("Cores/Update/recovery.py","open_with_desktop"):"Linux and macOS only: xdg-open and open",
     ("Cores/Update/recovery.py","_open_path"):"shell open of a file or folder, no console program",
     ("Cores/Update/recovery.py","_restart_launcher"):"intentional console: the launcher restarts in a new console (CREATE_NEW_CONSOLE)",
