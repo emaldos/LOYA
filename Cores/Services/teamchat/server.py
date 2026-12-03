@@ -371,7 +371,7 @@ class Runtime:
                 except Exception:pass
             if now-self.last_prune>=_messages.limit("PRUNE_EVERY_SECONDS"):
                 self.last_prune=now
-                try:await self.worker.call(_store.prune,int(self.settings.get("retention_days") or 0))
+                try:await self.worker.call(_store.prune,_store.retention_hours(self.settings))
                 except Exception:pass
     async def announce(self,devices=None):
         state=self.chat.presence.own_state()

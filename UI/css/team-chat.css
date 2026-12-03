@@ -23,7 +23,11 @@
 .tchat-icon-lock { -webkit-mask-image: url(../../Assets/icons/lock.svg); mask-image: url(../../Assets/icons/lock.svg); }
 .tchat-icon-panic { -webkit-mask-image: url(../../Assets/icons/panic.svg); mask-image: url(../../Assets/icons/panic.svg); }
 .tchat-icon-warning { -webkit-mask-image: url(../../Assets/icons/warning.svg); mask-image: url(../../Assets/icons/warning.svg); }
+.tchat-icon-maximize { -webkit-mask-image: url(../../Assets/icons/maximize.svg); mask-image: url(../../Assets/icons/maximize.svg); }
+.tchat-icon-restore { -webkit-mask-image: url(../../Assets/icons/restore.svg); mask-image: url(../../Assets/icons/restore.svg); }
 .tchat-dock-btn { position: relative; }
+.tchat-dock-label { pointer-events: none; }
+.tchat-dock-nav .tchat-dock-badge { top: 1px; right: calc(50% - 22px); }
 .tchat-dock-badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 999px; background: var(--danger); color: var(--bg); font-family: var(--font-ui); font-size: 10px; font-weight: 800; line-height: 18px; text-align: center; pointer-events: none; }
 .tchat-drawer-open .bottom-nav.expanded { z-index: 91; }
 .tchat-drawer { position: absolute; top: 60px; right: 12px; bottom: 34px; z-index: 89; width: 380px; max-width: calc(100% - 24px); box-sizing: border-box; display: flex; flex-direction: column; background: linear-gradient(var(--glass-bg), var(--glass-bg)), var(--bg); border: 1px solid var(--glass-border); border-radius: var(--radius); box-shadow: var(--glass-shadow); color: var(--text); font-family: var(--font-ui); font-size: 12px; overflow: hidden; }
@@ -186,6 +190,9 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-set-section { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--glass-border); border-radius: 10px; }
 .tchat-set-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
 .tchat-set-row > .tchat-field:first-child { flex: 1 1 260px; max-width: 560px; }
+.tchat-retention-row > .tchat-field:first-child { flex: 0 0 auto; }
+.tchat-view-mode { align-self: flex-start; min-width: 180px; }
+.tchat-retention-row .tchat-input:disabled { cursor: not-allowed; }
 .tchat-set-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .tchat-port { width: 96px; }
 .tchat-table-wrap { overflow-x: auto; }
@@ -198,3 +205,6 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-project { height: 100%; min-height: 320px; display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); color: var(--text); font-size: 12px; }
 .tchat-project .tchat-room-view { border: 1px solid var(--glass-border); border-radius: 10px; min-height: 360px; }
 .tchat-project > .tchat-primary { align-self: flex-start; }
+.tchat-drawer.tchat-in-page { position: relative; top: auto; right: auto; bottom: auto; z-index: auto; width: 100%; max-width: none; height: 100%; box-shadow: none; }
+.tchat-in-page .tchat-resize { display: none; }
+.tchat-in-page .tchat-drawer-rooms { flex-basis: clamp(150px, 26%, 260px); }

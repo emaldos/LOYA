@@ -21,8 +21,12 @@ TABLE_NAMES=("TeamChatSettings","TeamChatPeers","TeamChatRooms","TeamChatMembers
 SECRET_DEVICE_KEY="teamchat:device_key"
 SECRET_BEACON_KEY="teamchat:beacon_key"
 SECRET_NAMES=(SECRET_DEVICE_KEY,SECRET_BEACON_KEY)
-SETTINGS_DEFAULTS={"enabled":"0","bind_address":"","bind_interface":"","port":"47820","pair_port":"47821","same_subnet":"1","discovery":"off","notify_text":"0","read_receipts":"0","outbox":"1","resume":"1","retention_days":"90","file_max_mb":"50","label":"","presence":"online"}
+SETTINGS_DEFAULTS={"enabled":"0","bind_address":"","bind_interface":"","port":"47820","pair_port":"47821","same_subnet":"1","discovery":"off","notify_text":"0","read_receipts":"0","outbox":"1","resume":"1","retention_hours":"2160","retention_unit":"days","view_mode":"sidebar","file_max_mb":"50","label":"","presence":"online"}
 PRIVATE_SETTINGS=("cert_pem","install_marker")
+LEGACY_RETENTION_KEY="retention_days"
+RETENTION_UNITS=("hours","days")
+RETENTION_HOURS_MAX=3650*24
+VIEW_MODES=("sidebar","tab")
 PEER_COLUMNS=("device_id","label","public_key","spki_sha256","cert_pem","beacon_key","address","port","state","allow_secrets","peer_allows_secrets","paired_at","paired_method","revoked_at","last_seen_at")
 ROOM_COLUMNS=("id","uid","kind","name","project_uid","owner_device","version","state_sig","allow_secrets","muted","left_at","last_read_id","created_at","updated_at")
 MEMBER_COLUMNS=("room_uid","device_id","role","allows_secrets","joined_at","removed_at")
@@ -38,6 +42,7 @@ class EncryptionRequired(ValueError):pass
 def now():return datetime.now(timezone.utc).isoformat()
 def later(days=0,seconds=0):return (datetime.now(timezone.utc)+timedelta(days=days,seconds=seconds)).isoformat()
 def before(days):return (datetime.now(timezone.utc)-timedelta(days=days)).isoformat()
+def hours_before(hours,moment=None):return ((moment or datetime.now(timezone.utc))-timedelta(hours=hours)).isoformat()
 def encryption_ready():
     try:return bool(_common_db.encryption_configured()) and _common_db.session_key() is not None and not _common_db.is_locked()
     except Exception:return False
@@ -101,8 +106,21 @@ def loads(text,default):
     return value if isinstance(value,type(default)) else default
 def settings(cur):
     out=dict(SETTINGS_DEFAULTS)
-    for key,value in cur.execute("SELECT key,value FROM TeamChatSettings").fetchall():out[key]=value
+    stored=dict(cur.execute("SELECT key,value FROM TeamChatSettings").fetchall())
+    out.update(stored)
+    legacy=out.pop(LEGACY_RETENTION_KEY,None)
+    if "retention_hours" not in stored and legacy is not None:
+        out["retention_hours"]=str(migrated_retention_hours(legacy))
+        out["retention_unit"]="days"
     return out
+def migrated_retention_hours(days):
+    try:number=int(str(days).strip())
+    except (TypeError,ValueError):return int(SETTINGS_DEFAULTS["retention_hours"])
+    return min(RETENTION_HOURS_MAX,number*24) if number>0 else 0
+def retention_hours(values):
+    try:hours=int(str((values or {}).get("retention_hours",SETTINGS_DEFAULTS["retention_hours"])).strip())
+    except (TypeError,ValueError):return int(SETTINGS_DEFAULTS["retention_hours"])
+    return min(RETENTION_HOURS_MAX,hours) if hours>0 else 0
 def setting(cur,key):
     row=cur.execute("SELECT value FROM TeamChatSettings WHERE key=?",(key,)).fetchone()
     return row[0] if row else SETTINGS_DEFAULTS.get(key,"")
@@ -259,10 +277,10 @@ def outbox_delete(cur,row_id):cur.execute("DELETE FROM TeamChatOutbox WHERE id=?
 def outbox_clear(cur,device_id):
     cur.execute("DELETE FROM TeamChatOutbox WHERE device_id=?",(device_id,))
     return cur.rowcount
-def prune(cur,retention_days):
+def prune(cur,retention_hours,moment=None):
     removed={"messages":0,"shares":0,"files":0}
-    if not retention_days:return removed
-    cutoff=before(int(retention_days))
+    if not retention_hours or int(retention_hours)<=0:return removed
+    cutoff=hours_before(int(retention_hours),moment)
     old=[row[0] for row in cur.execute("SELECT uid FROM TeamChatMessages WHERE received_at<?",(cutoff,)).fetchall()]
     for uid in old:
         cur.execute("DELETE FROM TeamChatReceipts WHERE message_uid=?",(uid,))

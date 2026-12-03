@@ -5,8 +5,20 @@ const MAX_WIDTH=560
 const DEFAULT_WIDTH=380
 const WIDE_FROM=520
 const STEP=16
-const view={open:false,root:null,toggle:null,badge:null,room:"",rooms:null,messages:null,roomsBox:null,mainBox:null,width:DEFAULT_WIDTH,ready:false,showRooms:true,presence:null,statusLine:null}
+const MODES=["sidebar","tab"]
+const DEFAULT_MODE="sidebar"
+const PAGE="chat"
+const VIEW_KEY="Ctrl+Shift+O"
+const VIEW_KEY_ARIA="Control+Shift+O"
+const KEY_BLOCKING_FOCUS=".xterm,.tl-hk-input"
+const LOOKS={sidebar:{className:"ai-toggle-btn tchat-dock-btn",page:""},tab:{className:"nav-btn tchat-dock-btn tchat-dock-nav",page:PAGE}}
+const view={open:false,root:null,toggle:null,badge:null,room:"",rooms:null,messages:null,roomsBox:null,mainBox:null,width:DEFAULT_WIDTH,ready:false,showRooms:true,presence:null,statusLine:null,mode:DEFAULT_MODE,page:null,home:null,homeNext:null,centre:null,right:null,terminalButton:null,returnPage:"",pendingRoom:"",refocus:null,scrolls:null,modeButton:null,modeIcon:null}
 function core(){return typeof LoyaTeamChat!=="undefined"?LoyaTeamChat:null}
+function normalizeMode(value){return MODES.indexOf(value)>=0?value:DEFAULT_MODE}
+function otherMode(mode){return normalizeMode(mode)==="tab"?"sidebar":"tab"}
+function buttonLook(mode){return Object.assign({},LOOKS[normalizeMode(mode)])}
+function isViewKey(event){return !!(event&&event.ctrlKey&&event.shiftKey&&!event.altKey&&!event.metaKey&&(event.code==="KeyO"||String(event.key||"").toLowerCase()==="o"))}
+function modeButtonText(mode){return normalizeMode(mode)==="tab"?"Show Team chat as a sidebar ("+VIEW_KEY+")":"Open Team chat as a full tab ("+VIEW_KEY+")"}
 function clampWidth(value){
 const number=Math.round(Number(value))
 if(!isFinite(number)||number<=0)return DEFAULT_WIDTH
@@ -28,9 +40,65 @@ const badge=badgeState(chat?chat.totalUnread(chat.state.rooms,chat.state.unread)
 if(view.badge){view.badge.textContent=badge.text;view.badge.classList.toggle("hidden",badge.hidden)}
 view.toggle.setAttribute("aria-label",badge.label)
 view.toggle.title=badge.label
+if(view.mode==="tab"){
+view.toggle.removeAttribute("aria-expanded")
+view.toggle.removeAttribute("aria-controls")
+if(view.open)view.toggle.setAttribute("aria-current","page");else view.toggle.removeAttribute("aria-current")
+}else{
+view.toggle.removeAttribute("aria-current")
+view.toggle.setAttribute("aria-controls","teamChatRoot")
 view.toggle.setAttribute("aria-expanded",view.open?"true":"false")
+}
 view.toggle.classList.toggle("active",view.open)
 }
+function placeButton(){
+if(!view.toggle)return
+const look=buttonLook(view.mode)
+const hidden=view.toggle.classList.contains("hidden")
+const active=view.toggle.classList.contains("active")
+view.toggle.className=look.className+(hidden?" hidden":"")+(active?" active":"")
+if(look.page){view.toggle.setAttribute("data-page",look.page);if(view.toggle.dataset)view.toggle.dataset.page=look.page}
+else{view.toggle.removeAttribute("data-page");if(view.toggle.dataset)delete view.toggle.dataset.page}
+if(view.mode==="tab"&&view.right){if(view.right.children[0]!==view.toggle)view.right.insertBefore(view.toggle,view.right.children[0]||null);return}
+if(!view.centre)return
+const before=view.terminalButton&&view.terminalButton.parentNode===view.centre?view.terminalButton:null
+const list=Array.from(view.centre.children)
+const placed=view.toggle.parentNode===view.centre&&(before?list[list.indexOf(view.toggle)+1]===before:list[list.length-1]===view.toggle)
+if(!placed)view.centre.insertBefore(view.toggle,before)
+}
+function placeRoot(){
+if(!view.root)return
+const tab=view.mode==="tab"&&!!view.page
+const target=tab?view.page:view.home
+if(target&&view.root.parentNode!==target){if(tab)target.append(view.root);else target.insertBefore(view.root,view.homeNext&&view.homeNext.parentNode===target?view.homeNext:null)}
+view.root.classList.toggle("tchat-in-page",tab)
+}
+function restoreScroll(){(view.scrolls||[]).forEach(([node,top,gap])=>{node.scrollTop=gap<80?node.scrollHeight:top})}
+function keepView(run){
+view.scrolls=view.root?Array.from(view.root.querySelectorAll("*")).filter((node)=>node.scrollTop>0||node.scrollHeight>node.clientHeight).map((node)=>[node,node.scrollTop,node.scrollHeight-node.clientHeight-node.scrollTop]):[]
+const active=typeof document!=="undefined"?document.activeElement:null
+const focused=!!(active&&view.root&&view.root.contains(active))
+run()
+restoreScroll()
+if(focused){view.refocus=active;try{active.focus()}catch(_){}}
+}
+function updateModeButton(){
+if(!view.modeButton)return
+const text=modeButtonText(view.mode)
+view.modeButton.title=text
+view.modeButton.setAttribute("aria-label",text)
+if(view.modeIcon)view.modeIcon.className="tchat-icon tchat-icon-"+(view.mode==="tab"?"restore":"maximize")
+}
+function currentPage(){
+if(typeof document==="undefined")return ""
+const active=document.querySelector(".page.active")
+return active&&active.dataset?String(active.dataset.page||""):""
+}
+function navigate(page){
+if(typeof goToPage!=="function")return null
+try{return goToPage(page)}catch(_){return null}
+}
+function leavePage(){if(currentPage()===PAGE)navigate(view.returnPage&&view.returnPage!==PAGE?view.returnPage:"dashboard")}
 function statusLine(){
 const chat=core()
 const status=chat.state.status||{}
@@ -40,8 +108,9 @@ return "Not listening"+(status.last_error?": "+status.last_error:"")
 }
 function applyWidth(){
 if(!view.root)return
-view.root.style.width=view.width+"px"
-const wide=view.width>=WIDE_FROM
+const tab=view.mode==="tab"
+view.root.style.width=tab?"":view.width+"px"
+const wide=tab||view.width>=WIDE_FROM
 view.root.classList.toggle("tchat-wide",wide)
 view.root.classList.toggle("tchat-narrow",!wide)
 view.root.classList.toggle("tchat-show-rooms",!wide&&view.showRooms)
@@ -54,7 +123,7 @@ if(view.resize)view.resize.setAttribute("aria-valuenow",String(view.width))
 }
 function bindResize(handle){
 handle.addEventListener("pointerdown",(event)=>{
-if(event.button!==0)return
+if(event.button!==0||view.mode!=="sidebar")return
 event.preventDefault()
 const startX=event.clientX
 const startWidth=view.width
@@ -136,8 +205,13 @@ tools.append(presence)
 }
 const panic=chat.button("Panic","tchat-danger tchat-panic",()=>chat.panic(),{icon:"panic",title:"Close every port and session now (Ctrl+Shift+F12)"})
 panic.setAttribute("aria-keyshortcuts","Control+Shift+F12")
+const modeButton=chat.button("","tchat-icon-button tchat-mode-btn",()=>setMode(otherMode(view.mode)),{icon:"maximize",label:modeButtonText(view.mode)})
+modeButton.setAttribute("aria-keyshortcuts",VIEW_KEY_ARIA)
+view.modeButton=modeButton
+view.modeIcon=modeButton.querySelector(".tchat-icon")
+updateModeButton()
 const closeButton=chat.button("","tchat-icon-button",()=>close(),{icon:"close",label:"Close Team chat"})
-tools.append(panic,closeButton)
+tools.append(panic,modeButton,closeButton)
 head.append(titles,tools)
 const body=chat.el("div","tchat-drawer-body")
 const roomsBox=chat.el("div","tchat-drawer-rooms")
@@ -151,42 +225,116 @@ view.messages=null
 setWidth(view.width,false)
 view.ready=true
 }
-function open(roomUid){
+function markOpen(roomUid){
 const chat=core()
 if(!view.root||!chat||!chat.state.enabled)return false
 if(!view.ready)build()
 view.open=true
 view.root.classList.remove("hidden")
-shellClass(true)
+shellClass(view.mode==="sidebar")
 chat.setActive("drawer",true)
 const wanted=roomUid||view.room||firstRoom()
 if(wanted)selectRoom(wanted);else{view.showRooms=true;applyWidth();const first=view.root.querySelector(".tchat-room,.tchat-rooms-actions .tchat-button");if(first)first.focus()}
 syncButton()
 return true
 }
-function close(){
+function markClosed(){
 const chat=core()
-if(!view.root||!view.open)return false
 view.open=false
-view.root.classList.add("hidden")
+if(view.mode==="sidebar"&&view.root)view.root.classList.add("hidden")
 shellClass(false)
 if(chat){chat.setActive("drawer",false);if(view.room)chat.setViewing(view.room,false)}
 if(typeof LoyaTeamChatShare!=="undefined")LoyaTeamChatShare.closeMenus()
 syncButton()
+}
+function open(roomUid){
+const chat=core()
+if(!view.root||!chat||!chat.state.enabled)return false
+if(view.mode!=="tab")return markOpen(roomUid)
+const page=currentPage()
+if(page===PAGE)return markOpen(roomUid)
+if(page)view.returnPage=page
+view.pendingRoom=roomUid||""
+navigate(PAGE)
+return true
+}
+function close(){
+if(!view.root||!view.open)return false
+markClosed()
+if(view.mode==="tab")leavePage()
 if(view.toggle&&!view.toggle.classList.contains("hidden"))try{view.toggle.focus()}catch(_){}
 return true
 }
-function shellClass(flag){const shell=view.root&&view.root.parentElement;if(shell)shell.classList.toggle("tchat-drawer-open",!!flag)}
-function toggle(){return view.open?close():open()}
+function shellClass(flag){const shell=view.home||(view.root&&view.root.parentNode);if(shell&&shell.classList)shell.classList.toggle("tchat-drawer-open",!!flag)}
+function toggle(){return view.mode==="tab"?open():view.open?close():open()}
+function applyMode(mode){
+const next=normalizeMode(mode)
+if(next===view.mode)return false
+const chat=core()
+const wasOpen=view.open
+keepView(()=>{view.mode=next;placeRoot();placeButton()})
+if(wasOpen&&next==="tab"){
+shellClass(false)
+view.root.classList.remove("hidden")
+const page=currentPage()
+if(page&&page!==PAGE)view.returnPage=page
+if(page!==PAGE)navigate(PAGE)
+}else if(wasOpen){
+view.root.classList.remove("hidden")
+shellClass(true)
+leavePage()
+}else if(next==="sidebar"&&view.root)view.root.classList.add("hidden")
+applyWidth()
+updateModeButton()
+syncButton()
+if(chat)chat.emit("view-mode",next)
+return true
+}
+function setMode(mode){
+const chat=core()
+const next=normalizeMode(mode)
+const before=view.mode
+applyMode(next)
+if(!chat||!chat.has("settings_set"))return Promise.resolve(false)
+return chat.call("settings_set",[{view_mode:next}]).then((settings)=>{if(settings&&typeof settings==="object"){chat.state.settings=Object.assign({},chat.state.settings||{},settings);if(settings.view_mode)applyMode(settings.view_mode)}return true}).catch((error)=>{chat.say(chat.errorText(error,"The chat view was not saved."),"error");applyMode(before);return false})
+}
+function keyBlocked(event){
+const inside=(node)=>!!(node&&typeof node.closest==="function"&&node.closest(KEY_BLOCKING_FOCUS))
+return inside(typeof document!=="undefined"?document.activeElement:null)||inside(event.target)
+}
+function onViewKey(event){
+if(!isViewKey(event)||event.repeat||event.isComposing||event.defaultPrevented)return false
+const chat=core()
+if(!chat||!chat.state.enabled||chat.locked()||chat.modalOpen()||keyBlocked(event))return false
+event.preventDefault()
+const next=otherMode(view.mode)
+setMode(next)
+if(!view.open)chat.say(next==="tab"?"Team chat now opens as a full tab.":"Team chat now opens as a sidebar.","info")
+return true
+}
+function onPageShown(page){
+if(view.mode!=="tab")return
+if(page===PAGE){
+if(view.open){restoreScroll();view.scrolls=null;if(view.refocus){try{view.refocus.focus()}catch(_){}view.refocus=null}return}
+const room=view.pendingRoom
+view.pendingRoom=""
+if(!markOpen(room))leavePage()
+return
+}
+if(page)view.returnPage=page
+if(view.open)markClosed()
+}
 function reset(){
 if(view.messages){view.messages.destroy();view.messages=null}
 if(view.rooms){view.rooms.destroy();view.rooms=null}
 view.ready=false
 view.room=""
+view.modeButton=null
+view.modeIcon=null
 if(view.root)view.root.textContent=""
 }
 function onKey(event){
-if(!view.open||event.key!=="Escape")return
+if(!view.open||view.mode!=="sidebar"||event.key!=="Escape")return
 if(core().modalOpen())return
 event.preventDefault()
 event.stopPropagation()
@@ -199,6 +347,13 @@ view.root=document.getElementById("teamChatRoot")
 view.toggle=document.getElementById("teamChatToggleBtn")
 view.badge=document.getElementById("teamChatBadge")
 if(!view.root||!view.toggle)return false
+view.home=view.root.parentNode
+const siblings=view.home?Array.from(view.home.children):[]
+view.homeNext=siblings[siblings.indexOf(view.root)+1]||null
+view.page=document.querySelector('.page[data-page="'+PAGE+'"]')
+view.centre=document.getElementById("bottomNavCenter")
+view.right=document.getElementById("bottomNavRight")
+view.terminalButton=document.getElementById("dockTerminalBtn")
 view.width=loadWidth()
 view.toggle.setAttribute("aria-controls","teamChatRoot")
 view.toggle.setAttribute("aria-expanded","false")
@@ -207,16 +362,20 @@ view.toggle.addEventListener("click",()=>toggle())
 view.root.addEventListener("keydown",onKey)
 view.toggle.addEventListener("keydown",onKey)
 chat.on("status",()=>{if(view.statusLine)view.statusLine.textContent=statusLine();syncButton()})
-chat.on("disabled",()=>{close();reset();syncButton()})
+chat.on("disabled",()=>{if(view.open)markClosed();if(view.root)view.root.classList.add("hidden");leavePage();reset();syncButton()})
 chat.on("unread",syncButton)
 chat.on("rooms",()=>{syncButton();if(view.open&&view.room&&!chat.roomByUid(view.room))selectRoom(firstRoom())})
 chat.on("open-room",(uid)=>open(uid))
 chat.on("own-presence",(value)=>{if(view.presence)view.presence.value=value})
+chat.on("settings",(settings)=>{if(settings&&typeof settings==="object"&&settings.view_mode)applyMode(settings.view_mode)})
+document.addEventListener("keydown",onViewKey)
+document.addEventListener("loya:page-shown",(event)=>onPageShown(event&&event.detail?event.detail.page:""))
+placeButton()
 syncButton()
 return true
 }
 if(typeof window!=="undefined"&&window.addEventListener)window.addEventListener("load",()=>init())
-return {MIN_WIDTH,MAX_WIDTH,DEFAULT_WIDTH,clampWidth,loadWidth,saveWidth,badgeState,init,open,close,toggle,selectRoom,isOpen:()=>view.open,view}
+return {MIN_WIDTH,MAX_WIDTH,DEFAULT_WIDTH,MODES,DEFAULT_MODE,PAGE,VIEW_KEY,clampWidth,loadWidth,saveWidth,badgeState,normalizeMode,otherMode,buttonLook,isViewKey,modeButtonText,init,open,close,toggle,selectRoom,applyMode,setMode,onViewKey,pageShown:onPageShown,mode:()=>view.mode,isOpen:()=>view.open,view}
 })()
 if(typeof window!=="undefined")window.LoyaTeamChatDrawer=LoyaTeamChatDrawer
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaTeamChatDrawer}

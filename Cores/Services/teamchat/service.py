@@ -14,7 +14,10 @@ VPN_CONFIRM="BIND VPN"
 IDENTITY_CONFIRM="NEW IDENTITY"
 HISTORY_CONFIRM="DELETE CHAT"
 DISCOVERY_MODES=("off","paired","paired_and_pairing")
-RETENTION_CHOICES=(30,90,365,0)
+RETENTION_UNITS=_store.RETENTION_UNITS
+RETENTION_HOURS_MAX=_store.RETENTION_HOURS_MAX
+RETENTION_RANGE_TEXT="Pick a history length from 1 hour to 3650 days."
+VIEW_MODES=_store.VIEW_MODES
 PORT_MIN=1024
 PORT_MAX=65534
 BOOL_SETTINGS=("same_subnet","notify_text","read_receipts","outbox","resume")
@@ -54,6 +57,12 @@ def fingerprint(spki_hex):
     return " ".join(text[index:index+4] for index in range(0,len(text),4))
 def short_fingerprint(spki_hex):return " ".join(fingerprint(spki_hex).split(" ")[:4])
 def _bool(value):return value in (True,1,"1","true","yes","on")
+def _whole_number(value):
+    if isinstance(value,bool):return None
+    if isinstance(value,int):return value
+    if isinstance(value,float):return int(value) if value.is_integer() else None
+    text=str(value if value is not None else "").strip()
+    return int(text) if text.isdigit() else None
 def _text(value,cap=200):return " ".join(str(value if value is not None else "").replace("\x00","").split())[:cap]
 def _maybe_call(function,*arguments):
     try:return function(*arguments)
@@ -160,12 +169,17 @@ class TeamChat:
         current=self.settings()
         out={key:value for key,value in current.items() if key not in _store.PRIVATE_SETTINGS}
         for key in BOOL_SETTINGS+("enabled",):out[key]=_bool(current.get(key))
-        for key in ("port","pair_port","retention_days","file_max_mb"):
+        for key in ("port","pair_port","file_max_mb"):
             try:out[key]=int(current.get(key) or 0)
             except (TypeError,ValueError):out[key]=int(_store.SETTINGS_DEFAULTS[key])
         out["pair_port"]=out["port"]+1
+        out["retention_hours"]=_store.retention_hours(current)
+        out["retention_unit"]=current.get("retention_unit") if current.get("retention_unit") in RETENTION_UNITS else _store.SETTINGS_DEFAULTS["retention_unit"]
+        out["retention_units"]=list(RETENTION_UNITS)
+        out["retention_hours_max"]=RETENTION_HOURS_MAX
+        out["view_mode"]=current.get("view_mode") if current.get("view_mode") in VIEW_MODES else _store.SETTINGS_DEFAULTS["view_mode"]
+        out["view_modes"]=list(VIEW_MODES)
         out["discovery_modes"]=list(DISCOVERY_MODES)
-        out["retention_choices"]=list(RETENTION_CHOICES)
         out["file_max_mb_limit"]=_messages.limit("FILE_MAX_MB")
         out["mcp_port"]=min(self._mcp_port())
         out["mcp_ports"]=sorted(self._mcp_port())
@@ -209,11 +223,18 @@ class TeamChat:
             clean["discovery"]=patch["discovery"]
         for key in BOOL_SETTINGS:
             if key in patch:clean[key]="1" if _bool(patch[key]) else "0"
-        if "retention_days" in patch:
-            try:days=int(patch["retention_days"])
-            except (TypeError,ValueError):raise ValueError("Pick a history length.") from None
-            if days not in RETENTION_CHOICES:raise ValueError("Pick a history length.")
-            clean["retention_days"]=str(days)
+        if "retention_unit" in patch:
+            if patch["retention_unit"] not in RETENTION_UNITS:raise ValueError("Pick hours or days for the history length.")
+            clean["retention_unit"]=patch["retention_unit"]
+        if "retention_hours" in patch:
+            hours=_whole_number(patch["retention_hours"])
+            if hours is None or hours<0 or hours>RETENTION_HOURS_MAX:raise ValueError(RETENTION_RANGE_TEXT)
+            unit=clean.get("retention_unit") or current.get("retention_unit")
+            if hours and unit=="days" and hours%24:raise ValueError("A history length in days must be whole days.")
+            clean["retention_hours"]=str(hours)
+        if "view_mode" in patch:
+            if patch["view_mode"] not in VIEW_MODES:raise ValueError("Pick sidebar or full tab for the chat view.")
+            clean["view_mode"]=patch["view_mode"]
         if "file_max_mb" in patch:
             try:size=int(patch["file_max_mb"])
             except (TypeError,ValueError):raise ValueError("Type a file size in MB.") from None
@@ -221,7 +242,9 @@ class TeamChat:
             clean["file_max_mb"]=str(size)
         def write(cur):
             for key,value in clean.items():_store.put_setting(cur,key,value)
+            if "retention_hours" in clean:_store.delete_setting(cur,_store.LEGACY_RETENTION_KEY)
         self.db(write)
+        if "retention_hours" in clean:self.prune_history()
         if self.running() and any(key in clean and clean[key]!=current.get(key) for key in NETWORK_SETTINGS):
             self.stop("restart",audit=False)
             self.start_if_enabled()
@@ -261,7 +284,10 @@ class TeamChat:
         with self.lock:
             if not _store.encryption_ready():return False
             current=self.settings()
-            if not _bool(current.get("enabled")) or self.running():return self.running()
+            if not _bool(current.get("enabled")):
+                self.prune_history()
+                return False
+            if self.running():return True
             try:
                 if not self.platform_check().get("ok"):raise ValueError(self.platform_check().get("message") or "The TLS check failed.")
                 self.load_identity(create=True)
@@ -298,9 +324,13 @@ class TeamChat:
     def panic(self,options=None):
         from Cores.Services.teamchat import panic as _panic
         return _panic.run(self,options if isinstance(options,dict) else {})
+    def prune_history(self,moment=None):
+        if not _store.encryption_ready():return {"messages":0,"shares":0,"files":0}
+        try:removed=self.db(_store.prune,_store.retention_hours(self.settings()),moment)
+        except Exception:return {"messages":0,"shares":0,"files":0}
+        return removed
     def prune(self):
-        retention=int(self.settings().get("retention_days") or 0)
-        removed=self.db(_store.prune,retention)
+        removed=self.db(_store.prune,_store.retention_hours(self.settings()))
         failed=self.db(_outbox.expire)
         for uid in failed:self.push("message_state",uid=uid,state="failed")
         return removed

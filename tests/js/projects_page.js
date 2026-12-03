@@ -14,6 +14,7 @@ const CSS=CSS_FILES.map((parts)=>read(...parts))
 const right=MAIN.slice(MAIN.indexOf('id="bottomNavRight"'),MAIN.indexOf("</nav>"))
 const button='<button class="nav-btn" data-page="projects" title="Projects: one place for a client\'s targets, reports, notes and terminal work"><i class="icon icon-briefcase"></i><span>Projects</span></button>'
 check("main: Projects button opens the right group, right before Chains",right.indexOf(button)===right.indexOf("\n")+1&&right.indexOf(button)<right.indexOf('data-page="chains"'))
+check("main: in the full tab chat mode the Chat button goes right before Projects",/view\.right\.insertBefore\(view\.toggle,view\.right\.children\[0\]\|\|null\)/.test(read("UI","js","components","team-chat-drawer.js")))
 check("main: one Projects button and one section",MAIN.split('data-page="projects"').length===3)
 check("main: section right after tools",MAIN.includes('<section class="page" data-page="tools"></section>\n<section class="page" data-page="projects"></section>\n'))
 const links=MAIN.match(/<link rel="stylesheet"[^>]*>/g)||[]
