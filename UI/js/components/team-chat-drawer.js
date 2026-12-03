@@ -11,8 +11,9 @@ const PAGE="chat"
 const VIEW_KEY="Ctrl+Shift+O"
 const VIEW_KEY_ARIA="Control+Shift+O"
 const KEY_BLOCKING_FOCUS=".xterm,.tl-hk-input"
+const OFF_LABEL="Team chat (off)"
 const LOOKS={sidebar:{className:"ai-toggle-btn tchat-dock-btn",page:""},tab:{className:"nav-btn tchat-dock-btn tchat-dock-nav",page:PAGE}}
-const view={open:false,root:null,toggle:null,badge:null,room:"",rooms:null,messages:null,roomsBox:null,mainBox:null,width:DEFAULT_WIDTH,ready:false,showRooms:true,presence:null,statusLine:null,mode:DEFAULT_MODE,page:null,home:null,homeNext:null,centre:null,right:null,terminalButton:null,returnPage:"",pendingRoom:"",refocus:null,scrolls:null,modeButton:null,modeIcon:null}
+const view={open:false,root:null,toggle:null,badge:null,room:"",rooms:null,messages:null,roomsBox:null,mainBox:null,width:DEFAULT_WIDTH,ready:false,showRooms:true,presence:null,statusLine:null,mode:DEFAULT_MODE,page:null,home:null,homeNext:null,centre:null,right:null,terminalButton:null,returnPage:"",pendingRoom:"",refocus:null,scrolls:null,modeButton:null,modeIcon:null,offline:false,offlineBody:null,settingsAsked:false}
 function core(){return typeof LoyaTeamChat!=="undefined"?LoyaTeamChat:null}
 function normalizeMode(value){return MODES.indexOf(value)>=0?value:DEFAULT_MODE}
 function otherMode(mode){return normalizeMode(mode)==="tab"?"sidebar":"tab"}
@@ -35,11 +36,12 @@ function syncButton(){
 const chat=core()
 if(!view.toggle)return
 const enabled=!!(chat&&chat.state.enabled)
-view.toggle.classList.toggle("hidden",!enabled)
-const badge=badgeState(chat?chat.totalUnread(chat.state.rooms,chat.state.unread):0)
+view.toggle.classList.remove("hidden")
+const badge=badgeState(enabled?chat.totalUnread(chat.state.rooms,chat.state.unread):0)
 if(view.badge){view.badge.textContent=badge.text;view.badge.classList.toggle("hidden",badge.hidden)}
-view.toggle.setAttribute("aria-label",badge.label)
-view.toggle.title=badge.label
+const label=enabled?badge.label:OFF_LABEL
+view.toggle.setAttribute("aria-label",label)
+view.toggle.title=label
 if(view.mode==="tab"){
 view.toggle.removeAttribute("aria-expanded")
 view.toggle.removeAttribute("aria-controls")
@@ -171,12 +173,7 @@ const unread=groups.rooms.concat(groups.direct).find((room)=>chat.unreadFor(room
 const first=unread||groups.rooms[0]||groups.direct[0]
 return first?first.uid:""
 }
-function build(){
-const chat=core()
-const root=view.root
-root.textContent=""
-root.classList.add("tchat-drawer")
-root.setAttribute("aria-label","Team chat")
+function resizeHandle(chat){
 const resize=chat.el("div","tchat-resize")
 resize.setAttribute("role","separator")
 resize.setAttribute("aria-orientation","vertical")
@@ -186,15 +183,21 @@ resize.setAttribute("aria-valuemax",String(MAX_WIDTH))
 resize.tabIndex=0
 bindResize(resize)
 view.resize=resize
+return resize
+}
+function header(chat,online){
 const head=chat.el("header","tchat-drawer-head")
 const title=chat.el("h2","tchat-drawer-title")
 title.append(chat.icon("chat"),chat.el("span","","Team chat"))
-const line=chat.el("span","tchat-muted tchat-drawer-status",statusLine())
+const line=chat.el("span","tchat-muted tchat-drawer-status",online?statusLine():"Off")
 line.setAttribute("aria-live","polite")
 view.statusLine=line
 const titles=chat.el("div","tchat-drawer-titles")
 titles.append(title,line)
 const tools=chat.el("div","tchat-drawer-tools")
+const closeButton=chat.button("","tchat-icon-button",()=>close(),{icon:"close",label:"Close Team chat"})
+head.append(titles,tools)
+if(!online){view.presence=null;tools.append(closeButton);return head}
 if(chat.has("presence_set")){
 const presence=chat.el("select","tchat-input tchat-presence")
 presence.setAttribute("aria-label","Your presence")
@@ -210,9 +213,64 @@ modeButton.setAttribute("aria-keyshortcuts",VIEW_KEY_ARIA)
 view.modeButton=modeButton
 view.modeIcon=modeButton.querySelector(".tchat-icon")
 updateModeButton()
-const closeButton=chat.button("","tchat-icon-button",()=>close(),{icon:"close",label:"Close Team chat"})
 tools.append(panic,modeButton,closeButton)
-head.append(titles,tools)
+return head
+}
+function prepare(chat,root){
+root.textContent=""
+root.classList.add("tchat-drawer")
+root.setAttribute("aria-label","Team chat")
+}
+function leaveTo(run){
+if(view.open)markClosed()
+return run()
+}
+function fillOffline(){
+const chat=core()
+const box=view.offlineBody
+if(!chat||!box)return
+const active=typeof document!=="undefined"?document.activeElement:null
+const hadFocus=!!(active&&box.contains(active))
+box.textContent=""
+const icon=chat.icon("chat")
+icon.classList.add("tchat-offline-icon")
+box.append(icon,chat.el("p","tchat-offline-text",chat.OFFLINE_TEXT))
+const usable=chat.bridgeReady()?(chat.state.info?chat.availability(chat.state.info):{ok:true}):chat.availability(null)
+const actions=chat.el("div","tchat-actions tchat-offline-actions")
+if(chat.bridgeReady())actions.append(chat.button("Open Team chat settings","tchat-primary",()=>leaveTo(()=>chat.openSettings()),{icon:"settings"}))
+if(usable.need==="encryption")actions.append(chat.button("Open encryption settings","",()=>leaveTo(()=>chat.openEncryptionSettings()),{icon:"lock"}))
+if(!usable.ok)box.append(chat.el("p","tchat-problem",usable.reason))
+box.append(actions)
+const first=actions.querySelector(".tchat-button")
+if(hadFocus&&first)first.focus()
+}
+function buildOffline(){
+const chat=core()
+reset()
+const root=view.root
+prepare(chat,root)
+const body=chat.el("div","tchat-drawer-body tchat-offline-body")
+const box=chat.el("div","tchat-offline")
+box.setAttribute("role","status")
+body.append(box)
+root.append(resizeHandle(chat),header(chat,false),body)
+view.offlineBody=box
+view.offline=true
+view.ready=true
+setWidth(view.width,false)
+fillOffline()
+}
+function refreshOffline(){
+const chat=core()
+if(!chat||!chat.bridgeReady())return Promise.resolve(null)
+return chat.loadInfo().then(()=>{if(view.open&&view.offline)fillOffline()})
+}
+function build(){
+const chat=core()
+const root=view.root
+prepare(chat,root)
+const resize=resizeHandle(chat)
+const head=header(chat,true)
 const body=chat.el("div","tchat-drawer-body")
 const roomsBox=chat.el("div","tchat-drawer-rooms")
 const mainBox=chat.el("div","tchat-drawer-main")
@@ -227,8 +285,19 @@ view.ready=true
 }
 function markOpen(roomUid){
 const chat=core()
-if(!view.root||!chat||!chat.state.enabled||chat.locked())return false
-if(!view.ready)build()
+if(!view.root||!chat||chat.locked())return false
+if(!chat.state.enabled){
+if(!view.ready||!view.offline)buildOffline()
+view.open=true
+view.root.classList.remove("hidden")
+shellClass(view.mode==="sidebar")
+syncButton()
+const first=view.root.querySelector(".tchat-offline-actions .tchat-button")
+if(first)first.focus()
+refreshOffline()
+return true
+}
+if(!view.ready||view.offline){reset();build()}
 view.open=true
 view.root.classList.remove("hidden")
 shellClass(view.mode==="sidebar")
@@ -245,11 +314,12 @@ if(view.mode==="sidebar"&&view.root)view.root.classList.add("hidden")
 shellClass(false)
 if(chat){chat.setActive("drawer",false);if(view.room)chat.setViewing(view.room,false)}
 if(typeof LoyaTeamChatShare!=="undefined")LoyaTeamChatShare.closeMenus()
+if(view.offline)reset()
 syncButton()
 }
 function open(roomUid){
 const chat=core()
-if(!view.root||!chat||!chat.state.enabled||chat.locked())return false
+if(!view.root||!chat||chat.locked())return false
 if(view.mode!=="tab")return markOpen(roomUid)
 const page=currentPage()
 if(page===PAGE)return markOpen(roomUid)
@@ -331,6 +401,10 @@ view.ready=false
 view.room=""
 view.modeButton=null
 view.modeIcon=null
+view.offline=false
+view.offlineBody=null
+view.presence=null
+view.statusLine=null
 if(view.root)view.root.textContent=""
 }
 function onLock(isLocked){
@@ -369,7 +443,12 @@ if(view.badge)view.badge.setAttribute("aria-hidden","true")
 view.toggle.addEventListener("click",()=>toggle())
 view.root.addEventListener("keydown",onKey)
 view.toggle.addEventListener("keydown",onKey)
-chat.on("status",()=>{if(view.statusLine)view.statusLine.textContent=statusLine();syncButton()})
+chat.on("status",()=>{
+if(view.statusLine&&!view.offline)view.statusLine.textContent=statusLine()
+if(chat.state.enabled&&view.offline){const wasOpen=view.open;reset();if(wasOpen)markOpen()}
+if(!chat.state.enabled&&!view.settingsAsked&&chat.bridgeReady()&&!chat.state.settings&&chat.has("settings_get")){view.settingsAsked=true;chat.refreshSettings()}
+syncButton()
+})
 chat.on("disabled",()=>{if(view.open)markClosed();if(view.root)view.root.classList.add("hidden");leavePage();reset();syncButton()})
 chat.on("unread",syncButton)
 chat.on("rooms",()=>{syncButton();if(view.open&&view.room&&!chat.roomByUid(view.room))selectRoom(firstRoom())})

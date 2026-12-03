@@ -102,7 +102,7 @@ return {setSelected(uid){selected=uid||"";draw(false)},redraw:()=>draw(true),des
 function peerChecks(chat,peers,picked){
 const box=chat.el("div","tchat-peer-checks")
 const inputs=[]
-if(!peers.length)box.append(chat.el("p","tchat-muted","No paired devices yet. Pair one in Settings, Extensions, Team chat."))
+if(!peers.length)box.append(chat.el("p","tchat-muted","No paired devices yet. Pair one in Settings, Team chat."))
 peers.forEach((peer)=>{
 const online=(chat.state.presence[peer.device_id]||"offline")!=="offline"
 const item=chat.check((peer.label||peer.device_id)+"  "+(peer.short_fingerprint||chat.shortFingerprint(peer.fingerprint||peer.spki_sha256||""))+(online?"":"  (offline)"),picked&&picked.indexOf(peer.device_id)>=0)
@@ -149,7 +149,7 @@ const peers=activePeers(chat.state.peers)
 const list=chat.el("ul","tchat-peer-pick")
 let done=null
 let card=null
-if(!peers.length)body.append(chat.el("p","tchat-muted","No paired devices yet. Pair one in Settings, Extensions, Team chat."))
+if(!peers.length)body.append(chat.el("p","tchat-muted","No paired devices yet. Pair one in Settings, Team chat."))
 peers.forEach((peer)=>{
 const item=chat.el("li")
 item.append(chat.button(peer.label||peer.device_id,"tchat-peer-button",()=>{

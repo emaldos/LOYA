@@ -36,7 +36,7 @@ const shell=doc.createElement("div")
 shell.append(toggle,root)
 doc.body.append(shell)
 check("init finds the markup",LoyaTeamChatDrawer.init()===true)
-check("button hidden while off",toggle.classList.contains("hidden"))
+check("button visible while off, without a badge",!toggle.classList.contains("hidden")&&badge.classList.contains("hidden")&&toggle.getAttribute("aria-label")==="Team chat (off)")
 check("button controls the drawer",toggle.getAttribute("aria-controls")==="teamChatRoot"&&toggle.getAttribute("aria-expanded")==="false")
 check("badge hidden from screen readers (label carries the count)",badge.getAttribute("aria-hidden")==="true")
 LoyaTeamChat.state.enabled=true
@@ -52,9 +52,12 @@ check("badge caps at 99+",badge.textContent==="99+")
 LoyaTeamChat.state.unread={}
 LoyaTeamChat.emit("unread",LoyaTeamChat.state.unread)
 check("badge hidden at zero",badge.classList.contains("hidden")&&badge.textContent==="")
+LoyaTeamChat.state.unread={a:7}
+LoyaTeamChat.emit("unread",LoyaTeamChat.state.unread)
 LoyaTeamChat.state.enabled=false
 LoyaTeamChat.emit("disabled",{enabled:false})
-check("button hidden again when switched off",toggle.classList.contains("hidden"))
-check("drawer does not open while off",LoyaTeamChatDrawer.open()===false&&root.classList.contains("hidden"))
+check("button stays when switched off, the badge hides",!toggle.classList.contains("hidden")&&badge.classList.contains("hidden")&&toggle.getAttribute("aria-label")==="Team chat (off)")
+check("drawer opens the offline state while off",LoyaTeamChatDrawer.open()===true&&!root.classList.contains("hidden")&&!!root.querySelector(".tchat-offline"))
+check("without the bridge the offline state says so and offers no settings button",/not part of this build/.test(root.querySelector(".tchat-problem").textContent)&&!root.querySelector(".tchat-primary"))
 console.log((failed?"FAIL":"PASS")+" team_chat_badge: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)

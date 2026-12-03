@@ -6,7 +6,7 @@ const APP_SHORTCUTS=[
 {keys:"Ctrl+=  /  Ctrl+-",desc:"Zoom the whole app in or out (80% to 150%); in full terminal mode the keys go to the program"},
 {keys:"Ctrl+0",desc:"Reset the zoom to 100%"},
 {keys:"Ctrl+Shift+F12",desc:"Team chat panic: close every chat port and session now"},
-{keys:"Ctrl+Shift+O",desc:"Team chat: switch between the sidebar and the full tab (Settings, Extensions, Team chat)"}
+{keys:"Ctrl+Shift+O",desc:"Team chat: switch between the sidebar and the full tab (Settings, Team chat)"}
 ]},
 {scope:"Dashboard",items:[
 {keys:"Alt+N",desc:"Add Note"},

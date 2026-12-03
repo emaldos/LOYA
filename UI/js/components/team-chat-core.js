@@ -5,6 +5,9 @@ const ACTIVITY_MS=30000
 const MESSAGE_MAX=16000
 const PRESENCE_TEXT={online:"Online",away:"Away",busy:"Busy",offline:"Offline"}
 const KIND_TEXT={project:"Project room",adhoc:"Room",direct:"Direct message"}
+const SETTINGS_TAB="teamchat"
+const ENCRYPTION_TARGET="#setEncToggle"
+const OFFLINE_TEXT="Team chat is off. Turn it on to chat with paired devices on your network."
 const ALLOWED_V4=[["10.0.0.0",8],["172.16.0.0",12],["192.168.0.0",16],["169.254.0.0",16]]
 const state={status:null,info:null,identity:null,settings:null,rooms:[],peers:[],unread:{},presence:{},cursor:"",enabled:false,timer:null,polling:false,active:new Set(),viewing:new Set(),manualPresence:"online",ownPresence:"online",activityPending:false,lastActivitySent:0,started:false,wasLocked:false,lockDeferred:false}
 const listeners=new Map()
@@ -101,11 +104,26 @@ function pollDelay(enabled,activeCount){return !enabled?0:activeCount>0?FAST_POL
 function nextCursor(current,result){return result&&result.cursor!==undefined&&result.cursor!==null&&result.cursor!==""?result.cursor:current}
 function availability(info){
 if(!info)return {ok:false,reason:"Team chat is not part of this build."}
-if(!info.encryption)return {ok:false,reason:"Team chat needs encryption at rest. Turn it on in Settings, Security, then come back."}
+if(!info.encryption)return {ok:false,need:"encryption",reason:"Team chat needs encryption at rest. Turn it on in Settings, Security, then come back."}
 const tls=info.tls&&typeof info.tls==="object"?info.tls:{}
 const tlsOk=info.tls_ok!==undefined?!!info.tls_ok:tls.ok!==false
 if(!tlsOk)return {ok:false,reason:String(tls.message||info.tls_message||"The TLS check of this system failed, so Team chat cannot start.")}
 return {ok:true,reason:""}
+}
+function openSettingsPage(tab,focus){
+if(typeof openSettingsTab==="function")return Promise.resolve(openSettingsTab(tab,focus?{focus}:{}))
+const go=typeof goToPage==="function"?Promise.resolve(goToPage("settings")):Promise.resolve()
+return go.then(()=>{if(typeof setSwitchTab==="function")setSwitchTab(tab);return true}).catch(()=>false)
+}
+function openSettings(){return openSettingsPage(SETTINGS_TAB)}
+function openEncryptionSettings(){return openSettingsPage("security",ENCRYPTION_TARGET)}
+function settingsButton(className){return button("Open Team chat settings",className||"tchat-small",()=>openSettings(),{icon:"settings"})}
+function encryptionButton(className){return button("Open encryption settings",className||"tchat-small",()=>openEncryptionSettings(),{icon:"lock"})}
+function problemBox(usable){
+const box=el("div","tchat-problem-box")
+box.append(el("p","tchat-problem",usable&&usable.reason?usable.reason:"Team chat is not available."))
+if(usable&&usable.need==="encryption")box.append(encryptionButton())
+return box
 }
 function checkPort(value,options){
 options=options||{}
@@ -210,6 +228,10 @@ else state.rooms=state.rooms.map((item)=>item.uid===room.uid?room:item)
 emit("rooms",state.rooms)
 return state.rooms
 }).catch(()=>refreshRooms())
+}
+function loadInfo(){
+if(!has("available")||heldByLock())return Promise.resolve(state.info)
+return call("available").then((info)=>{state.info=info||null;emit("info",state.info);return state.info}).catch(()=>state.info)
 }
 function refreshPeers(){
 if(heldByLock())return Promise.resolve(state.peers)
@@ -339,7 +361,7 @@ input.addEventListener("keydown",(event)=>{if(event.key==="Enter"&&input.value.t
 function panicFollowUp(){
 if(typeof LoyaProfileCard==="undefined")return
 const body=el("div","tchat-dialog")
-body.append(el("p","tchat-text-block","Team chat is off. Ports are closed, sessions ended and session keys wiped. Turn it on again in Settings, Extensions."))
+body.append(el("p","tchat-text-block","Team chat is off. Ports are closed, sessions ended and session keys wiped. Turn it on again in Settings, Team chat."))
 const forget=check("Also forget this device identity (every pairing becomes void)")
 const wipe=check("Also delete the chat history on this device")
 const confirm=el("input","tchat-input")
@@ -387,7 +409,7 @@ return true
 refresh()
 return true
 }
-const api={MESSAGE_MAX,FAST_POLL_MS,SLOW_POLL_MS,ACTIVITY_MS,state,el,icon,button,field,check,bridgeReady,has,call,errorText,say,on,emit,unreadText,fingerprintGroups,shortFingerprint,sasText,sasSpoken,timeText,sizeText,countdownText,pollDelay,nextCursor,availability,checkPort,checkAddress,presenceText,kindText,locked,lockCheck,focused,modalOpen,roomByUid,peerByDevice,peerLabel,roomName,totalUnread,unreadFor,refresh,refreshRooms,refreshRoom,refreshPeers,refreshIdentity,refreshSettings,applyStatus,handlePoll,handleEvent,pollOnce,setActive,setViewing,isViewing,noticeText,notify,openRoom,setPresence,ownPresence,activityDue,typedConfirm,panic,isPanicKey,start,stopPolling}
+const api={MESSAGE_MAX,SETTINGS_TAB,ENCRYPTION_TARGET,OFFLINE_TEXT,FAST_POLL_MS,SLOW_POLL_MS,ACTIVITY_MS,state,el,icon,button,field,check,bridgeReady,has,call,errorText,say,on,emit,unreadText,fingerprintGroups,shortFingerprint,sasText,sasSpoken,timeText,sizeText,countdownText,pollDelay,nextCursor,availability,openSettingsPage,openSettings,openEncryptionSettings,settingsButton,encryptionButton,problemBox,loadInfo,checkPort,checkAddress,presenceText,kindText,locked,lockCheck,focused,modalOpen,roomByUid,peerByDevice,peerLabel,roomName,totalUnread,unreadFor,refresh,refreshRooms,refreshRoom,refreshPeers,refreshIdentity,refreshSettings,applyStatus,handlePoll,handleEvent,pollOnce,setActive,setViewing,isViewing,noticeText,notify,openRoom,setPresence,ownPresence,activityDue,typedConfirm,panic,isPanicKey,start,stopPolling}
 return api
 })()
 if(typeof window!=="undefined"){window.LoyaTeamChat=LoyaTeamChat;if(window.addEventListener)window.addEventListener("load",()=>LoyaTeamChat.start())}

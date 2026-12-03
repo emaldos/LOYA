@@ -42,35 +42,41 @@ check("dock: Terminal is a round toggle like AI Assistant, not a page button",/<
 check("dock: Chains button has its icon, label and a tooltip",/<button class="nav-btn" data-page="chains" title="[^"]+"><i class="icon icon-chain"><\/i><span>Chains<\/span><\/button>/.test(MAIN))
 check("icon: chain.svg exists, 24x24 stroke-2 round caps",(()=>{const s=read("Assets","icons","chain.svg");return /viewBox="0 0 24 24"/.test(s)&&/stroke-width="2"/.test(s)&&/stroke-linecap="round"/.test(s)})())
 check("icon: .icon-chain rule with the -webkit- mask twin",/\.icon-chain\{-webkit-mask-image:url\(\.\.\/\.\.\/Assets\/icons\/chain\.svg\);mask-image:url\(\.\.\/\.\.\/Assets\/icons\/chain\.svg\)\}/.test(COMPONENTS))
-const dockNeeded=(nav,toggle,groupGap,centreGap,centreMargin,rowGap)=>10*nav+2*4*groupGap+2*toggle+centreGap+2*centreMargin+2*rowGap+12+2
+check("dock: the Team chat toggle is always visible, the AI Assistant toggle stays hidden until AI is on",/<button type="button" class="ai-toggle-btn tchat-dock-btn" id="teamChatToggleBtn"/.test(MAIN)&&/<button type="button" class="ai-toggle-btn hidden" id="aiToggleBtn"/.test(MAIN))
+const TOGGLES=3
+const dockNeeded=(nav,toggle,groupGap,centreGap,centreMargin,rowGap,toggles)=>10*nav+2*4*groupGap+(toggles||TOGGLES)*toggle+((toggles||TOGGLES)-1)*centreGap+2*centreMargin+2*rowGap+12+2
 const tier=(width)=>LAYOUT.split(/\r?\n/).find((text)=>text.startsWith("@media (max-width:"+width+"px){"))||""
 const px=(text,pattern)=>{const m=pattern.exec(text);return m?Number(m[1]):NaN}
+const navBase=px(LAYOUT.split(/\r?\n/).find((text)=>text.startsWith(".bottom-nav .nav-btn{"))||"",/\.nav-btn\{width:(\d+)px/)
+const centreGapIn=(text)=>{const value=px(text,/\.bottom-nav-center\{gap:(\d+)px/);return value>0?value:8}
+check("dock: the slot width is set for the dock itself",navBase>0)
 const maxW=/\.bottom-nav\.expanded\{[^}]*max-width:min\((\d+)px/.exec(LAYOUT)
-const wide=dockNeeded(78,42,4,8,14,4)
-check("dock: expanded max-width holds every slot",maxW&&Number(maxW[1])>=wide,(maxW&&maxW[1])+" < "+wide)
-check("dock: full size labels fit just above the first narrow step",wide<=1001-16,String(wide))
+const wide=dockNeeded(navBase,42,4,8,14,4)
+check("dock: expanded max-width holds every slot with AI Assistant, Team chat and Terminal shown",maxW&&Number(maxW[1])>=wide,(maxW&&maxW[1])+" < "+wide)
+check("dock: full size labels fit just above the first narrow step with three round toggles",wide<=1001-16,String(wide))
+check("dock: the default two round toggles (Team chat and Terminal) fit too",dockNeeded(navBase,42,4,8,14,4,2)<wide)
 check("dock: narrow windows shrink the slots instead of clipping",!!tier(1000)&&!!tier(800)&&!!tier(620))
-const step1000=dockNeeded(px(tier(1000),/\.nav-btn\{width:(\d+)px/),42,4,8,14,4)
+const step1000=dockNeeded(px(tier(1000),/\.nav-btn\{width:(\d+)px/),42,4,centreGapIn(tier(1000)),14,4)
 check("dock: the 1000px step fits an 801px window",step1000<=801-16,String(step1000))
-const step800=dockNeeded(px(tier(800),/\.nav-btn\{width:(\d+)px/),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),8,14,4)
+const step800=dockNeeded(px(tier(800),/\.nav-btn\{width:(\d+)px/),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),centreGapIn(tier(800)),14,4)
 check("dock: the 800px step fits a 621px window",step800<=621-16,String(step800))
 const t620=tier(620)
 const narrow=dockNeeded(px(t620,/\.nav-btn\{width:(\d+)px/),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/),px(t620,/\.bottom-nav-center\{gap:\d+px;margin:0 (\d+)px/),px(t620,/\.bottom-nav-row\{gap:(\d+)px/))
 check("dock: the narrowest layout fits the 460px minimum window",narrow<=460-16,String(narrow))
-const dockNeededTab=(nav,chatSlot,toggle,groupGap,centreMargin,rowGap)=>10*nav+chatSlot+9*groupGap+toggle+2*centreMargin+2*rowGap+12+2
+const dockNeededTab=(nav,chatSlot,toggle,groupGap,centreGap,centreMargin,rowGap)=>10*nav+chatSlot+9*groupGap+2*toggle+centreGap+2*centreMargin+2*rowGap+12+2
 const chatSlot=(text)=>px(text,/\.bottom-nav \.nav-btn\.tchat-dock-nav\{width:(\d+)px/)
 const chatBase=chatSlot(LAYOUT.split(/\r?\n/).find((text)=>text.startsWith(".bottom-nav .nav-btn.tchat-dock-nav{"))||"")
 const chatIn=(text)=>chatSlot(text)>0?chatSlot(text):chatBase
 check("dock tab mode: the Chat nav slot has its own width",chatBase>0&&chatSlot(tier(800))>0&&chatSlot(tier(620))>0)
-const tabSteps=[[78,chatBase,42,4,8],[px(tier(1000),/\.nav-btn\{width:(\d+)px/),chatIn(tier(1000)),42,4,8],[px(tier(800),/\.nav-btn\{width:(\d+)px/),chatIn(tier(800)),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),8],[px(t620,/\.nav-btn\{width:(\d+)px/),chatIn(t620),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/)]]
+const tabSteps=[[navBase,chatBase,42,4,8],[px(tier(1000),/\.nav-btn\{width:(\d+)px/),chatIn(tier(1000)),42,4,centreGapIn(tier(1000))],[px(tier(800),/\.nav-btn\{width:(\d+)px/),chatIn(tier(800)),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),centreGapIn(tier(800))],[px(t620,/\.nav-btn\{width:(\d+)px/),chatIn(t620),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/)]]
 check("dock tab mode: the Chat slot is never wider than the round toggle it replaces, so the tab look fits wherever the sidebar look fits",tabSteps.every(([nav,chat,toggle,groupGap,centreGap])=>chat<=nav&&chat+groupGap<=toggle+centreGap),tabSteps)
-const tabWide=dockNeededTab(78,chatBase,42,4,14,4)
+const tabWide=dockNeededTab(navBase,chatBase,42,4,8,14,4)
 check("dock tab mode: full size labels fit just above the first narrow step",tabWide<=1001-16&&maxW&&Number(maxW[1])>=tabWide,String(tabWide))
-const tab1000=dockNeededTab(px(tier(1000),/\.nav-btn\{width:(\d+)px/),chatIn(tier(1000)),42,4,14,4)
+const tab1000=dockNeededTab(px(tier(1000),/\.nav-btn\{width:(\d+)px/),chatIn(tier(1000)),42,4,centreGapIn(tier(1000)),14,4)
 check("dock tab mode: the 1000px step fits an 801px window",tab1000<=801-16,String(tab1000))
-const tab800=dockNeededTab(px(tier(800),/\.nav-btn\{width:(\d+)px/),chatIn(tier(800)),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),14,4)
+const tab800=dockNeededTab(px(tier(800),/\.nav-btn\{width:(\d+)px/),chatIn(tier(800)),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),centreGapIn(tier(800)),14,4)
 check("dock tab mode: the 800px step fits a 621px window",tab800<=621-16,String(tab800))
-const tabNarrow=dockNeededTab(px(t620,/\.nav-btn\{width:(\d+)px/),chatIn(t620),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:\d+px;margin:0 (\d+)px/),px(t620,/\.bottom-nav-row\{gap:(\d+)px/))
+const tabNarrow=dockNeededTab(px(t620,/\.nav-btn\{width:(\d+)px/),chatIn(t620),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/),px(t620,/\.bottom-nav-center\{gap:\d+px;margin:0 (\d+)px/),px(t620,/\.bottom-nav-row\{gap:(\d+)px/))
 check("dock tab mode: the narrowest layout fits the 460px minimum window",tabNarrow<=460-16,String(tabNarrow))
 check("dock tab mode: the unread badge stays visible when the labels hide",/\.bottom-nav \.nav-btn>\.tchat-dock-badge\{position:absolute;width:auto;height:18px;overflow:visible;clip:auto/.test(LAYOUT))
 // ---- page registration

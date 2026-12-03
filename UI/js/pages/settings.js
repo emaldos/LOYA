@@ -13,11 +13,28 @@ if(tab==="ai")setSwitchAiTab(sub||setState.aiTab||"agents")
 if(tab==="importexport")setSwitchIeTab(sub||setState.ieTab||"work")
 setRefreshTabData(tab)
 }
+function openSettingsTab(tab,options){
+options=options||{}
+const go=typeof goToPage==="function"?Promise.resolve(goToPage("settings")):Promise.resolve()
+return go.then(()=>{
+if(!document.querySelector('.set-tab[data-tab="'+tab+'"]'))return false
+setSwitchTab(tab,options.sub)
+const target=options.focus?document.querySelector(options.focus):null
+if(!target)return true
+const row=target.closest(".set-row")||target
+if(row.scrollIntoView)row.scrollIntoView({block:"center"})
+try{target.focus({preventScroll:true})}catch(_){}
+row.classList.add("set-target-flash")
+setTimeout(()=>row.classList.remove("set-target-flash"),1800)
+return true
+}).catch(()=>false)
+}
 function setRefreshTabData(tab){
 if(!document.getElementById("setRbTableBody"))return
 if(tab==="recycle"){setRefreshRb().catch(()=>{});setRefreshRbRetention();setRefreshArchive()}
 else if(tab==="backup"){setRefreshBackups().catch(()=>{});setRefreshBackupPassword().catch(()=>{})}
 else if(tab==="update")setLoadUpdate()
+else if(tab==="teamchat"&&typeof LoyaTeamChat!=="undefined")LoyaTeamChat.emit("settings-shown",tab)
 else if(tab==="cve"&&typeof cveMountSettings==="function")cveMountSettings(document.getElementById("setCveRoot"))
 else if(tab==="importexport"&&setState.ieTab==="aifutures"&&typeof aifMount==="function")aifMount(document.getElementById("setAiFuturesRoot"))
 }
@@ -1778,6 +1795,7 @@ document.querySelectorAll(".set-tab").forEach((t)=>t.addEventListener("click",()
 document.querySelectorAll(".set-subtab[data-ai-tab]").forEach((b)=>b.addEventListener("click",()=>setSwitchAiTab(b.dataset.aiTab)))
 document.querySelectorAll(".set-subtab[data-ie-tab]").forEach((b)=>{b.addEventListener("click",()=>{setSwitchIeTab(b.dataset.ieTab);setRefreshTabData("importexport")});b.addEventListener("keydown",setOnIeSubtabKey)})
 document.querySelectorAll("[data-goto-ai]").forEach((b)=>b.addEventListener("click",()=>setSwitchTab("ai",b.dataset.gotoAi)))
+document.querySelectorAll("[data-goto-tab]").forEach((b)=>b.addEventListener("click",()=>setSwitchTab(b.dataset.gotoTab)))
 document.getElementById("setPinBtn").addEventListener("click",setDoSetPin)
 document.getElementById("setLockToggle").addEventListener("change",setDoToggleLock)
 document.getElementById("setEncToggle").addEventListener("change",setDoToggleEnc)
