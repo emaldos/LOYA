@@ -1,13 +1,19 @@
 let toastHistory=[]
 const TOAST_HISTORY_MAX=50
 const TOAST_REPEAT_MS=10000
-const TOAST_SHOW_MS=3200
+const TOAST_SHOW_MS=2500
+const TOAST_ERROR_SHOW_MS=5000
 const TOAST_ACTION_SHOW_MS=8000
+const TOAST_HOVER_RESUME_MS=1600
+const TOAST_HOVER_LIMIT_MS=12000
 let toastLastId=0
+function toastShowMs(type,hasAction){return hasAction?TOAST_ACTION_SHOW_MS:type==="error"?TOAST_ERROR_SHOW_MS:TOAST_SHOW_MS}
 function toastHoldTimer(el,close,showMs){
 let timer=setTimeout(close,showMs||TOAST_SHOW_MS)
+const limit=setTimeout(close,Math.max(showMs||TOAST_SHOW_MS,TOAST_HOVER_LIMIT_MS))
 el.addEventListener("mouseenter",()=>clearTimeout(timer))
-el.addEventListener("mouseleave",()=>{clearTimeout(timer);timer=setTimeout(close,1600)})
+el.addEventListener("mouseleave",()=>{clearTimeout(timer);timer=setTimeout(close,TOAST_HOVER_RESUME_MS)})
+return ()=>{clearTimeout(timer);clearTimeout(limit)}
 }
 function toastAction(options){
 const action=options&&options.action
@@ -26,7 +32,12 @@ const el=document.createElement("div")
 const action=toastAction(options)
 el.className="toast"+(type==="error"?" toast-error":"")+(typeof LoyaNotify==="undefined"?"":" toast-click")+(action?" toast-with-action":"")
 el.title=toastCanGo(entry)?toastGoLabel(entry):typeof LoyaNotify==="undefined"?"":"Show details"
+let stopTimers=()=>{}
+let closed=false
 const close=()=>{
+if(closed)return
+closed=true
+stopTimers()
 el.classList.remove("show")
 setTimeout(()=>el.remove(),200)
 }
@@ -41,11 +52,24 @@ button.textContent=action.label
 button.addEventListener("click",(event)=>{event.stopPropagation();close();action.onClick()})
 el.appendChild(text)
 el.appendChild(button)
-}else el.textContent=message
+}else{
+const text=document.createElement("span")
+text.className="toast-text"
+text.textContent=message
+el.appendChild(text)
+}
+const closeButton=document.createElement("button")
+closeButton.type="button"
+closeButton.className="toast-close"
+closeButton.setAttribute("aria-label","Close notification")
+closeButton.title="Close"
+closeButton.innerHTML='<i class="icon icon-close" aria-hidden="true"></i>'
+closeButton.addEventListener("click",(event)=>{event.stopPropagation();close()})
+el.appendChild(closeButton)
 host.appendChild(el)
 el.addEventListener("click",()=>{close();toastActivate(entry)})
 requestAnimationFrame(()=>el.classList.add("show"))
-toastHoldTimer(el,close,action?TOAST_ACTION_SHOW_MS:TOAST_SHOW_MS)
+stopTimers=toastHoldTimer(el,close,toastShowMs(type,!!action))
 }
 // A bell entry without a toast; onClick (optional) runs when the entry is clicked in the history popover.
 function toastAddHistory(message,type,onClick,place){
