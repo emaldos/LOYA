@@ -477,6 +477,8 @@ Chat with your team on the same local network, for a real pentest or a CTF. Pair
 - **Pair a device:** once per teammate. Both screens show the same 8 digit code; click **Codes match** only when every digit is equal. Compare side by side or over the phone, never through the chat.
 - **Share:** profiles, notes, commands, chains, findings and Loot go into the room as an offer. Nothing is imported until the receiver opens **Preview import** and applies it. Files need **Accept**; LOYA never opens or runs them.
 - **Panic:** Ctrl+Shift+F12, or the button in the drawer and the card, closes every port and session at once and turns Team chat off.
+- **Sidebar or full tab:** **Open Team chat as** in the card picks a drawer on the right (the round button between AI Assistant and Terminal) or a full page (a **Chat** button before Projects). Ctrl+Shift+O or the button in the chat header switches; the open room and your unsent text stay.
+- **History:** **Delete old chat history automatically** is on by default and removes messages, with their files and shares, older than 90 days. Pick any number of hours or days (1 hour to 3650 days) or turn it off. It only deletes from this device; the others keep their own copy.
 
 How it is protected:
 
