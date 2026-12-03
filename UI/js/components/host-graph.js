@@ -76,7 +76,7 @@ return parts.join(", ")
 }
 function createView(container,context){
 const uid="hg"+(++counter)
-const state={uid,container,context:context||{},graph:null,layout:null,positions:{},byId:new Map(),nodeEls:new Map(),edgeEls:[],edgesByNode:new Map(),neighbours:new Map(),clusterOf:new Map(),filters:{kinds:new Set(KINDS.map((item)=>item[0])),minSeverity:""},servicesShown:false,expand:[],transform:{x:0,y:0,scale:1},userMoved:false,focus:null,pathStart:"",pathEnd:"",paths:[],activePath:-1,frame:0,saveTimer:0,searchTimer:0,pins:{},drag:null,destroyed:false,loading:false}
+const state={uid,container,context:context||{},graph:null,layout:null,positions:{},byId:new Map(),nodeEls:new Map(),edgeEls:[],edgesByNode:new Map(),neighbours:new Map(),clusterOf:new Map(),filters:{kinds:new Set(KINDS.map((item)=>item[0])),minSeverity:""},servicesShown:false,expand:[],transform:{x:0,y:0,scale:1},userMoved:false,focus:null,pathStart:"",pathEnd:"",paths:[],activePath:-1,frame:0,saveTimer:0,searchTimer:0,pins:{},drag:null,destroyed:false,loading:false,labelFrame:0,labelKey:"",labelMode:"none",labelSize:11,labelEls:new Map(),labelWidths:new Map(),labelDrawn:new Map(),labelPlacement:{},hover:null,measure:undefined}
 container.innerHTML=template(uid,state.context.project_name||"")
 const root=container.querySelector("[data-hg-root]")
 const stage=root.querySelector("[data-hg-stage]"),svg=root.querySelector("[data-hg-svg]"),viewport=root.querySelector("[data-hg-viewport]")
@@ -90,10 +90,78 @@ function applyTransform(){
 const t=state.transform
 viewport.setAttribute("transform","translate("+t.x.toFixed(2)+" "+t.y.toFixed(2)+") scale("+t.scale.toFixed(4)+")")
 const count=state.graph?state.graph.nodes.length:0
-svg.style.setProperty("--hg-label-size",(11/Math.max(0.6,Math.min(1.6,t.scale))).toFixed(2)+"px")
-svg.classList.toggle("hg-labels-all",(count<=ALWAYS_LABEL_LIMIT&&t.scale>=0.85)||t.scale>=1.4)
-svg.classList.toggle("hg-labels-hosts",(count<=ALWAYS_LABEL_LIMIT&&t.scale>=0.45)||t.scale>=0.75)
+const labelsAll=(count<=ALWAYS_LABEL_LIMIT&&t.scale>=0.85)||t.scale>=1.4
+const labelsHosts=(count<=ALWAYS_LABEL_LIMIT&&t.scale>=0.45)||t.scale>=0.75
+state.labelSize=Number((11/Math.max(0.6,Math.min(1.6,t.scale))).toFixed(2))
+state.labelMode=labelsAll?"all":labelsHosts?"hosts":"none"
+svg.style.setProperty("--hg-label-size",state.labelSize.toFixed(2)+"px")
+svg.classList.toggle("hg-labels-all",labelsAll)
+svg.classList.toggle("hg-labels-hosts",labelsHosts)
+const labelKey=state.labelSize+"|"+state.labelMode
+if(labelKey!==state.labelKey){state.labelKey=labelKey;refreshLabels()}
 }
+function refreshLabels(){
+if(state.labelFrame||state.destroyed)return
+state.labelFrame=requestAnimationFrame(()=>{state.labelFrame=0;layoutLabels()})
+}
+function measureContext(){
+if(state.measure!==undefined)return state.measure
+let context2d=null
+try{context2d=document.createElement("canvas").getContext("2d");if(context2d)context2d.font="11px "+(getComputedStyle(svg).fontFamily||"sans-serif")}catch(_){context2d=null}
+state.measure=context2d
+return context2d
+}
+function labelWidth(id){
+if(state.labelWidths.has(id))return state.labelWidths.get(id)
+const text=state.labelEls.get(id)?state.labelEls.get(id).textContent:""
+const context2d=measureContext()
+let width=0
+try{width=context2d?context2d.measureText(text).width:0}catch(_){width=0}
+if(!(width>0))width=HostGraphLayout.estimateTextWidth(text,11)
+state.labelWidths.set(id,width)
+return width
+}
+function shownByMode(node){return state.labelMode==="all"||(state.labelMode==="hosts"&&(node.kind==="host"||node.kind==="cluster"))}
+function layoutLabels(){
+if(!state.graph||state.destroyed)return
+const size=state.labelSize||11,ratio=size/11
+const forced=[state.focus,state.hover].filter(Boolean)
+const items=[],obstacles=[]
+state.nodeEls.forEach((element,id)=>{
+if(element.classList.contains("is-hidden"))return
+const node=state.byId.get(id),point=state.positions[id]
+if(!node||!point)return
+const radius=HostGraphLayout.labelRadius(node)
+obstacles.push({id,x:point[0],y:point[1],radius})
+const boosted=element.classList.contains("is-near")||element.classList.contains("is-path")
+if(!boosted&&forced.indexOf(id)<0&&!shownByMode(node))return
+items.push({id,x:point[0],y:point[1],radius,width:labelWidth(id)*ratio,priority:HostGraphLayout.labelPriority(node)-(boosted?100:0)})
+})
+const placed=HostGraphLayout.placeLabels(items,{fontSize:size,forced,obstacles})
+state.labelPlacement=placed
+state.labelEls.forEach((label,id)=>{
+let spot=placed[id]
+if(!spot){const node=state.byId.get(id);spot={hidden:false,anchor:"middle",x:0,y:HostGraphLayout.labelRadius(node)+size*0.27+size*0.92}}
+const drawn=spot.x.toFixed(1)+"|"+spot.y.toFixed(1)+"|"+spot.anchor+"|"+(spot.hidden?1:0)
+if(state.labelDrawn.get(id)===drawn)return
+state.labelDrawn.set(id,drawn)
+label.setAttribute("x",spot.x.toFixed(1))
+label.setAttribute("y",spot.y.toFixed(1))
+label.setAttribute("text-anchor",spot.anchor)
+state.nodeEls.get(id).classList.toggle("is-label-hidden",!!spot.hidden)
+})
+}
+function onHover(event){
+const element=event.target&&event.target.closest?event.target.closest(".hg-node"):null
+const id=element?element.getAttribute("data-id"):null
+if(id&&id===state.hover)return
+const spot=id?state.labelPlacement[id]:null
+const wanted=id&&(!spot||spot.hidden)?id:null
+if(wanted===state.hover)return
+state.hover=wanted
+refreshLabels()
+}
+function onLeave(){if(state.hover){state.hover=null;refreshLabels()}}
 function size(){const box=stage.getBoundingClientRect();return {width:Math.max(200,box.width),height:Math.max(200,box.height)}}
 function visibleIds(){return Array.from(state.nodeEls.keys()).filter((id)=>!state.nodeEls.get(id).classList.contains("is-hidden"))}
 function fitView(){
@@ -131,8 +199,8 @@ if(!from||!to)return
 item.element.setAttribute("x1",from[0].toFixed(1));item.element.setAttribute("y1",from[1].toFixed(1))
 item.element.setAttribute("x2",to[0].toFixed(1));item.element.setAttribute("y2",to[1].toFixed(1))
 }
-function placeAll(){state.nodeEls.forEach((_element,id)=>placeNode(id));state.edgeEls.forEach(placeEdge)}
-function placeAround(id){placeNode(id);(state.edgesByNode.get(id)||[]).forEach((position)=>placeEdge(state.edgeEls[position]))}
+function placeAll(){state.nodeEls.forEach((_element,id)=>placeNode(id));state.edgeEls.forEach(placeEdge);refreshLabels()}
+function placeAround(id){placeNode(id);(state.edgesByNode.get(id)||[]).forEach((position)=>placeEdge(state.edgeEls[position]));refreshLabels()}
 function nodeClass(node){
 let name="hg-node hg-kind-"+node.kind
 if(node.owned)name+=" is-owned"
@@ -144,6 +212,7 @@ return name
 function drawGraph(){
 nodeLayer.textContent="";edgeLayer.textContent=""
 state.nodeEls=new Map();state.edgeEls=[];state.edgesByNode=new Map();state.byId=new Map();state.clusterOf=new Map()
+state.labelEls=new Map();state.labelWidths=new Map();state.labelDrawn=new Map();state.labelPlacement={};state.hover=null
 const graph=state.graph
 state.neighbours=HostGraphLayout.neighbours(graph.edges)
 graph.nodes.forEach((node)=>{
@@ -182,9 +251,9 @@ const label=document.createElementNS(NS,"text")
 label.setAttribute("class","hg-label")
 label.setAttribute("y",String(Math.round(nodeSize/2+13)))
 label.setAttribute("text-anchor","middle")
-const text=String(node.label||"")
-label.textContent=text.length>32?text.slice(0,31)+"...":text
+label.textContent=HostGraphLayout.labelText(node.label)
 group.appendChild(label)
+state.labelEls.set(node.id,label)
 const title=document.createElementNS(NS,"title")
 title.textContent=[node.label,node.sub].filter(Boolean).join(" | ")
 group.appendChild(title)
@@ -202,6 +271,7 @@ const ids=new Set(shown.nodes.map((node)=>node.id))
 state.nodeEls.forEach((element,id)=>element.classList.toggle("is-hidden",!ids.has(id)))
 state.edgeEls.forEach((item)=>item.element.classList.toggle("is-hidden",!(ids.has(item.edge.source)&&ids.has(item.edge.target))))
 if(state.focus&&!ids.has(state.focus))setFocus(null)
+refreshLabels()
 if(announce)say(plural(ids.size,"node")+" shown")
 }
 function infoText(){
@@ -326,6 +396,7 @@ stage.setAttribute("aria-activedescendant",element.id)
 centreOn(state.focus)
 if(announce!==false)say(speech(state.byId.get(state.focus),state))
 }else stage.removeAttribute("aria-activedescendant")
+refreshLabels()
 renderDetails()
 }
 function firstNode(){
@@ -391,6 +462,7 @@ const path=state.paths[position]
 svg.classList.toggle("hg-pathing",!!path)
 svg.classList.toggle("hg-focusing",!path&&!!state.focus)
 pathList.querySelectorAll("[data-hg-path]").forEach((element)=>element.classList.toggle("is-active",Number(element.getAttribute("data-hg-path"))===position))
+refreshLabels()
 if(!path)return
 const ids=path.nodes.map(shownId)
 ids.forEach((id)=>{if(id&&state.nodeEls.get(id))state.nodeEls.get(id).classList.add("is-path")})
@@ -595,6 +667,8 @@ stage.addEventListener("pointermove",onPointerMove)
 stage.addEventListener("pointerup",onPointerUp)
 stage.addEventListener("pointercancel",onPointerUp)
 stage.addEventListener("dblclick",onDoubleClick)
+stage.addEventListener("pointerover",onHover)
+stage.addEventListener("pointerleave",onLeave)
 stage.addEventListener("wheel",onWheel,{passive:false})
 let resizeWatcher=null
 if(typeof ResizeObserver!=="undefined"){
@@ -616,6 +690,7 @@ focus:(id)=>setFocus(id),
 destroy(){
 state.destroyed=true
 if(state.frame)cancelAnimationFrame(state.frame)
+if(state.labelFrame)cancelAnimationFrame(state.labelFrame)
 if(resizeWatcher)resizeWatcher.disconnect()
 clearTimeout(state.saveTimer);clearTimeout(state.searchTimer)
 container.innerHTML=""

@@ -103,6 +103,8 @@
 .hg-node.is-focus .hg-shape { stroke: var(--hg-text); stroke-width: 3px; }
 .hg-node:hover .hg-shape { stroke: var(--hg-text); }
 .hg-node:hover .hg-label { display: inline; }
+.hg-node.is-label-hidden .hg-label { display: none; }
+.hg-node.is-label-hidden.is-focus .hg-label, .hg-node.is-label-hidden:hover .hg-label { display: inline; }
 .hg-edge { stroke: var(--hg-edge); stroke-width: 1px; opacity: 0.55; vector-effect: non-scaling-stroke; }
 .hg-edge-found_on { stroke-dasharray: 2 4; }
 .hg-edge-works_on { stroke: var(--hg-credential); stroke-dasharray: 7 4; opacity: 0.85; }

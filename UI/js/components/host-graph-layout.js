@@ -3,6 +3,11 @@ const DEFAULTS={spacing:70,gravity:0.04,iterations:0,pinned:null}
 const SEVERITY_RANK={critical:0,high:1,medium:2,low:3,info:4}
 const KIND_ORDER=["cluster","host","service","credential","finding","segment","domain"]
 const DIRECTIONS={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1]}
+const LABEL_LIMIT=32
+const LABEL_PLACES=["below","above","right","left"]
+const NARROW_CHARACTERS=".,:;'|!ilIj()[]{}"
+const SLIM_CHARACTERS="frt-/\""
+const WIDE_CHARACTERS="mwMW@%"
 function hashText(text){
 let hash=2166136261
 const value=String(text)
@@ -201,6 +206,103 @@ if(node.kind==="host")return 14+Math.min(10,Math.sqrt(Number(node.service_count)
 if(node.kind==="service")return 9
 return 12
 }
+function labelText(label,limit){
+const most=limit||LABEL_LIMIT
+const text=String(label===undefined||label===null?"":label)
+return text.length>most?text.slice(0,most-1)+"...":text
+}
+function estimateTextWidth(text,fontSize){
+const size=Number(fontSize)||11
+let units=0
+for(const character of String(text||"")){
+if(character===" ")units+=0.28
+else if(NARROW_CHARACTERS.indexOf(character)>=0)units+=0.27
+else if(SLIM_CHARACTERS.indexOf(character)>=0)units+=0.37
+else if(WIDE_CHARACTERS.indexOf(character)>=0)units+=0.86
+else if(/[0-9]/.test(character))units+=0.56
+else if(/[A-Z]/.test(character))units+=0.64
+else units+=0.52
+}
+return units*size
+}
+function labelPriority(node){
+const kind=node&&node.kind
+if(kind==="host"||kind==="cluster")return node.owned?0:1
+if(kind==="finding")return 10+severityRank(node.severity)
+if(kind==="credential")return 20
+if(kind==="service")return 25
+if(kind==="segment")return 30
+if(kind==="domain")return 40
+return 50
+}
+function labelRadius(node){
+const half=sizeOf(node||{})/2
+return (node&&node.kind==="cluster"?half*1.5:half)+(node&&node.owned?5:0)
+}
+function overlaps(first,second,padding){return first.left<second.right+padding&&second.left<first.right+padding&&first.top<second.bottom+padding&&second.top<first.bottom+padding}
+function boxGrid(cell,padding){
+const cells=new Map()
+function visit(box,callback){
+const startX=Math.floor((box.left-padding)/cell),endX=Math.floor((box.right+padding)/cell),startY=Math.floor((box.top-padding)/cell),endY=Math.floor((box.bottom+padding)/cell)
+for(let column=startX;column<=endX;column++)for(let row=startY;row<=endY;row++)if(callback(column*1000003+row))return true
+return false
+}
+function add(box){visit(box,(key)=>{const bucket=cells.get(key);if(bucket)bucket.push(box);else cells.set(key,[box]);return false})}
+function hits(box,skipId){
+return visit(box,(key)=>{
+const bucket=cells.get(key)
+if(!bucket)return false
+for(let item=0;item<bucket.length;item++)if(bucket[item].id!==skipId&&overlaps(box,bucket[item],padding))return true
+return false
+})
+}
+return {add,hits}
+}
+function labelSpot(item,place,fontSize,gap){
+const radius=item.radius,width=item.width,height=item.height
+let left=-width/2,top=radius+gap,anchor="middle",textX=0
+if(place==="above")top=-radius-gap-height
+else if(place==="right"){left=radius+gap*1.5;top=-height/2;anchor="start";textX=left}
+else if(place==="left"){left=-radius-gap*1.5-width;top=-height/2;anchor="end";textX=-radius-gap*1.5}
+return {id:item.id,place,anchor,x:textX,y:top+fontSize*0.92,left:item.x+left,top:item.y+top,right:item.x+left+width,bottom:item.y+top+height}
+}
+function placeLabels(items,options){
+const settings=options||{}
+const fontSize=Number(settings.fontSize)||11
+const gap=settings.gap===undefined?fontSize*0.27:Number(settings.gap)
+const padding=settings.padding===undefined?fontSize*0.15:Number(settings.padding)
+const height=fontSize*1.2
+const forced=new Set((settings.forced||[]).filter((id)=>id!==null&&id!==undefined).map(String))
+const list=[]
+;(items||[]).forEach((item)=>{
+if(!item||!isFinite(item.x)||!isFinite(item.y))return
+const id=String(item.id)
+list.push({id,x:Number(item.x),y:Number(item.y),radius:Number(item.radius)||0,width:Math.max(1,Number(item.width)||estimateTextWidth(item.text,fontSize)),height,priority:Number(item.priority)||0,forced:forced.has(id)?1:0})
+})
+list.sort((left,right)=>(right.forced-left.forced)||(left.priority-right.priority)||(left.id<right.id?-1:left.id>right.id?1:0))
+const cell=Math.max(16,height*3)
+const labels=boxGrid(cell,padding),shapes=boxGrid(cell,0)
+;(settings.obstacles||list).forEach((shape)=>{
+if(!shape||!isFinite(shape.x)||!isFinite(shape.y))return
+const radius=Number(shape.radius)||0
+shapes.add({id:String(shape.id),left:shape.x-radius,top:shape.y-radius,right:shape.x+radius,bottom:shape.y+radius})
+})
+const result={}
+list.forEach((item)=>{
+let chosen=null,fallback=null
+for(let place=0;place<LABEL_PLACES.length;place++){
+const spot=labelSpot(item,LABEL_PLACES[place],fontSize,gap)
+if(labels.hits(spot,null))continue
+if(!shapes.hits(spot,item.id)){chosen=spot;break}
+if(!fallback)fallback=spot
+}
+chosen=chosen||fallback
+if(!chosen&&item.forced)chosen=labelSpot(item,"below",fontSize,gap)
+if(chosen){labels.add(chosen);result[item.id]={hidden:false,place:chosen.place,anchor:chosen.anchor,x:chosen.x,y:chosen.y,box:{left:chosen.left,top:chosen.top,right:chosen.right,bottom:chosen.bottom}}}
+else{const spot=labelSpot(item,"below",fontSize,gap);result[item.id]={hidden:true,place:"below",anchor:spot.anchor,x:spot.x,y:spot.y,box:null}}
+})
+return result
+}
 function escapeXml(text){return String(text===undefined||text===null?"":text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function safeColor(value,fallback){
 const text=String(value||"").trim()
@@ -221,6 +323,7 @@ const parts=['<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="
 parts.push('<rect width="100%" height="100%" fill="'+color("background","#ffffff")+'"/>')
 parts.push('<text x="'+pad+'" y="24" font-size="14" font-weight="600" fill="'+color("text","#111111")+'">'+escapeXml(graph.title||"Host graph")+"</text>")
 const shown=new Set(ids)
+const placed=placeLabels(nodes.map((node)=>({id:node.id,x:positions[node.id][0],y:positions[node.id][1],radius:labelRadius(node),text:labelText(node.label,60),priority:labelPriority(node)})),{fontSize:11})
 ;(graph.edges||[]).forEach((edge)=>{
 if(!shown.has(edge.source)||!shown.has(edge.target))return
 const from=positions[edge.source],to=positions[edge.target]
@@ -233,13 +336,15 @@ const point=positions[node.id]
 const fill=node.kind==="finding"?color("severity_"+String(node.severity||"info"),color("finding","#d33")):color(node.kind,"#3b82f6")
 const ring=node.owned?' stroke="'+color("owned","#e11d48")+'" stroke-width="3"':' stroke="'+color("background","#ffffff")+'" stroke-width="1"'
 const size=sizeOf(node)
-parts.push('<g transform="translate('+(point[0]+offsetX).toFixed(1)+" "+(point[1]+offsetY).toFixed(1)+')"><path d="'+shapePath(node.kind,size)+'" fill="'+fill+'"'+ring+'/><text y="'+(size/2+12).toFixed(1)+'" text-anchor="middle" fill="'+color("text","#111111")+'">'+escapeXml(String(node.label||"").slice(0,60))+"</text></g>")
+const spot=placed[String(node.id)]
+const label=spot&&!spot.hidden?'<text x="'+spot.x.toFixed(1)+'" y="'+spot.y.toFixed(1)+'" text-anchor="'+spot.anchor+'" fill="'+color("text","#111111")+'">'+escapeXml(labelText(node.label,60))+"</text>":""
+parts.push('<g transform="translate('+(point[0]+offsetX).toFixed(1)+" "+(point[1]+offsetY).toFixed(1)+')"><path d="'+shapePath(node.kind,size)+'" fill="'+fill+'"'+ring+"/>"+label+"</g>")
 })
 parts.push("</svg>")
 return parts.join("")
 }
 function stepsText(path){return (path&&path.steps||[]).map((step,position)=>(position+1)+". "+String(step.text||"")).join("\n")}
-return {DEFAULTS,KIND_ORDER,hashText,iterationsFor,create,run,bounds,fit,neighbours,pick,severityRank,visible,shapePath,sizeOf,escapeXml,safeColor,exportSvg,stepsText}
+return {DEFAULTS,KIND_ORDER,LABEL_LIMIT,hashText,iterationsFor,create,run,bounds,fit,neighbours,pick,severityRank,visible,shapePath,sizeOf,labelText,estimateTextWidth,labelPriority,labelRadius,placeLabels,escapeXml,safeColor,exportSvg,stepsText}
 })()
 if(typeof window!=="undefined")window.HostGraphLayout=HostGraphLayout
 if(typeof module!=="undefined"&&module.exports)module.exports={HostGraphLayout}
