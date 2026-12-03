@@ -7,8 +7,8 @@
 .toast-history-list{display:flex;flex-direction:column;gap:5px;min-height:0;overflow-x:hidden;overflow-y:auto}
 .toast-history-row{flex:0 0 auto;display:flex;align-items:stretch;border-radius:9px;background:var(--glass-bg);border:1px solid transparent;font-size:12px;color:var(--text)}
 .toast-history-row:hover{border-color:var(--accent-a)}
-.toast-history-row.unread{box-shadow:inset 3px 0 0 var(--accent-a)}
-.toast-history-row.unread.error{box-shadow:inset 3px 0 0 var(--danger)}
+.toast-history-row.unread{border-color:var(--accent-a)}
+.toast-history-row.unread.error{border-color:var(--danger)}
 .toast-history-main{flex:1;min-width:0;display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border:none;border-radius:9px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .toast-history-main>.icon{flex:0 0 auto;width:14px;height:14px;margin-top:1px;color:var(--accent-a)}
 .toast-history-row.error .toast-history-main>.icon{color:var(--danger)}

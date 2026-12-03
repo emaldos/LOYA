@@ -60,14 +60,18 @@
 .icon-folder{-webkit-mask-image:url(../../Assets/icons/folder.svg);mask-image:url(../../Assets/icons/folder.svg)}
 .icon-report{-webkit-mask-image:url(../../Assets/icons/report.svg);mask-image:url(../../Assets/icons/report.svg)}
 .icon-file{-webkit-mask-image:url(../../Assets/icons/file.svg);mask-image:url(../../Assets/icons/file.svg)}
-.toast-host{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
-.toast{padding:10px 18px;border-radius:10px;background:var(--glass-bg);border:1px solid var(--glass-border);backdrop-filter:blur(var(--glass-blur));-webkit-backdrop-filter:blur(var(--glass-blur));box-shadow:var(--glass-shadow);color:var(--text);font-size:12px;font-weight:600;opacity:0;transform:translateY(10px);transition:opacity 180ms ease,transform 180ms ease;pointer-events:auto}
+.toast-host{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{padding:10px 18px;border-radius:10px;background:var(--glass-bg);border:1px solid var(--glass-border);backdrop-filter:blur(var(--glass-blur));-webkit-backdrop-filter:blur(var(--glass-blur));box-shadow:var(--glass-shadow);color:var(--text);font-size:12px;font-weight:600;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100vw*var(--ui-vu) - 32px));opacity:0;transform:translateY(-10px);transition:opacity 180ms ease,transform 180ms ease;pointer-events:auto}
 .toast.show{opacity:1;transform:translateY(0)}
 .toast-click.show{pointer-events:auto;cursor:pointer}
 .toast-click.show:hover{border-color:var(--accent-a)}
 .toast-error{border-color:var(--danger);color:var(--danger)}
 .toast-with-action{display:flex;align-items:center;gap:12px;max-width:560px}
 .toast-text{min-width:0;overflow-wrap:anywhere}
+.toast-close{flex:0 0 auto;width:22px;height:22px;margin-right:-8px;display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:6px;background:transparent;color:var(--text-dim);cursor:pointer}
+.toast-close:hover{background:var(--glass-bg);color:var(--text)}
+.toast-close:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
+.toast-close .icon{width:12px;height:12px}
 .toast-action{flex:0 0 auto;padding:5px 10px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--accent-a);background:transparent;color:var(--text);font-family:inherit}
 .toast-action:hover{background:var(--accent-a-soft)}
 .toast-action:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
