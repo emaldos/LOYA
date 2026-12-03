@@ -78,8 +78,8 @@ if(label)node.setAttribute("aria-label",label)
 options.forEach(([key,text])=>{const option=chat.el("option","",text);option.value=key;if(String(key)===String(value))option.selected=true;node.append(option)})
 return node
 }
-function section(chat,title){
-const box=chat.el("div","tchat-set-section")
+function section(chat,title,className){
+const box=chat.el("section","tchat-set-section"+(className?" "+className:""))
 box.append(chat.el("h4","tchat-subtitle",title))
 return box
 }
@@ -107,7 +107,8 @@ const draw=()=>{
 host.textContent=""
 const usable=chat.availability(data.info)
 const enabled=!!(data.status&&data.status.enabled)
-host.append(chat.el("p","tchat-muted","Chat, share and pair with teammates on the same local network. Off by default. TLS 1.3 with pinned device keys, an end to end layer on top, no server and no internet."))
+const status=section(chat,"Status","tchat-set-wide")
+status.append(chat.el("p","tchat-muted","Chat, share and pair with teammates on the same local network. Off by default. TLS 1.3 with pinned device keys, an end to end layer on top, no server and no internet."))
 const top=chat.el("div","tchat-set-top")
 const toggle=chat.check("Team chat",enabled,"switch")
 toggle.input.disabled=!usable.ok
@@ -119,12 +120,12 @@ if(wanted)openEnable();else chat.call("disable").then(()=>{chat.say("Team chat i
 const panicButton=chat.button("Panic","tchat-danger tchat-panic",()=>chat.panic().then(reload),{icon:"panic",title:"Close every port and session now (Ctrl+Shift+F12)"})
 panicButton.setAttribute("aria-keyshortcuts","Control+Shift+F12")
 top.append(toggle.box,chat.el("span","tchat-set-status",statusText(data.status)),panicButton)
-host.append(top)
-if(!usable.ok){host.append(chat.el("p","tchat-problem",usable.reason));return}
-host.append(viewSection(),identitySection(),networkSection(enabled),messagesSection(),peersSection())
-const actions=chat.el("div","tchat-actions")
-actions.append(chat.button("Pair a device","tchat-primary",()=>{if(!enabled){chat.say("Turn Team chat on first.","info");return}if(typeof LoyaTeamChatPairing!=="undefined")LoyaTeamChatPairing.open({onClose:()=>reload()})},{icon:"shield"}),chat.button("Firewall help","",()=>openFirewall(),{icon:"lock"}))
-host.append(actions)
+status.append(top,chat.el("small","tchat-muted","Panic (Ctrl+Shift+F12, anywhere in LOYA NG) closes every port and session at once and turns Team chat off."))
+host.append(status)
+if(!usable.ok){host.append(chat.problemBox(usable));return}
+const grid=chat.el("div","tchat-set-grid")
+grid.append(identitySection(),networkSection(enabled),viewSection(),messagesSection(),historySection(),peersSection(enabled))
+host.append(grid)
 }
 const viewSection=()=>{
 const box=section(chat,"Chat view")
@@ -196,6 +197,9 @@ discovery.addEventListener("change",()=>save({discovery:discovery.value}))
 const second=chat.el("div","tchat-set-row")
 second.append(chat.field("Discovery",discovery,"Paired beacons carry no name or fingerprint."),subnet.box)
 box.append(second)
+const actions=chat.el("div","tchat-actions")
+actions.append(chat.button("Firewall help","",()=>openFirewall(),{icon:"lock"}))
+box.append(chat.el("small","tchat-muted","LOYA NG never changes your firewall. Firewall help shows ready rules you can run yourself."),actions)
 return box
 }
 const messagesSection=()=>{
@@ -211,6 +215,21 @@ const resume=chat.check("Resume interrupted file transfers",settings.resume!==fa
 resume.input.addEventListener("change",()=>save({resume:resume.input.checked}))
 const checks=chat.el("div","tchat-set-checks")
 checks.append(receipts.box,outbox.box,notifyText.box,resume.box)
+const size=chat.el("input","tchat-input tchat-port")
+size.type="text"
+size.inputMode="numeric"
+size.value=String(settings.file_max_mb||50)
+const sizeProblem=chat.el("small","tchat-problem-text")
+sizeProblem.setAttribute("role","alert")
+size.addEventListener("change",()=>{const checked=checkFileSize(size.value,settings.file_max_mb_limit);sizeProblem.textContent=checked.message;if(checked.ok)save({file_max_mb:checked.value})})
+const row=chat.el("div","tchat-set-row")
+row.append(chat.field("Max file size (MB)",size))
+box.append(checks,row,sizeProblem)
+return box
+}
+const historySection=()=>{
+const box=section(chat,"Chat history")
+const settings=data.settings
 const kept=retentionView(settings)
 const auto=chat.check("Delete old chat history automatically",kept.on,"switch")
 const amount=chat.el("input","tchat-input tchat-port")
@@ -237,21 +256,14 @@ unit.addEventListener("change",applyRetention)
 syncRetention()
 const keep=chat.el("div","tchat-set-row tchat-retention-row")
 keep.append(chat.field("Delete messages older than",amount),chat.field("Unit",unit))
-const size=chat.el("input","tchat-input tchat-port")
-size.type="text"
-size.inputMode="numeric"
-size.value=String(settings.file_max_mb||50)
-const sizeProblem=chat.el("small","tchat-problem-text")
-sizeProblem.setAttribute("role","alert")
-size.addEventListener("change",()=>{const checked=checkFileSize(size.value,settings.file_max_mb_limit);sizeProblem.textContent=checked.message;if(checked.ok)save({file_max_mb:checked.value})})
-const row=chat.el("div","tchat-set-row")
-row.append(chat.field("Max file size (MB)",size))
-box.append(checks,auto.box,keep,hint,retentionProblem,row,sizeProblem)
+box.append(auto.box,keep,hint,retentionProblem)
 return box
 }
-const peersSection=()=>{
-const box=section(chat,"Paired devices")
-if(!data.peers.length){box.append(chat.el("p","tchat-muted","No paired devices yet."));return box}
+const peersSection=(enabled)=>{
+const box=section(chat,"Paired devices","tchat-set-wide")
+const actions=chat.el("div","tchat-actions")
+actions.append(chat.button("Pair a device","tchat-primary",()=>{if(!enabled){chat.say("Turn Team chat on first.","info");return}if(typeof LoyaTeamChatPairing!=="undefined")LoyaTeamChatPairing.open({onClose:()=>reload()})},{icon:"shield",title:enabled?"Pair a device on your network":"Turn Team chat on first"}))
+if(!data.peers.length){box.append(chat.el("p","tchat-muted","No paired devices yet. Turn Team chat on, then pair a device that runs LOYA NG on the same network."),actions);return box}
 const table=chat.el("table","tchat-peers")
 const head=chat.el("tr")
 ;["Device","Fingerprint","State","Last seen","Address","Loot and secrets",""].forEach((text)=>{const cell=chat.el("th","",text);cell.scope="col";head.append(cell)})
@@ -286,7 +298,7 @@ tbody.append(row)
 table.append(thead,tbody)
 const wrap=chat.el("div","tchat-table-wrap")
 wrap.append(table)
-box.append(wrap)
+box.append(wrap,actions)
 return box
 }
 const openEnable=()=>{
@@ -329,13 +341,13 @@ body.append(figure)
 })
 }).catch((error)=>{body.textContent="";body.append(chat.el("p","tchat-problem",chat.errorText(error,"No firewall help.")))})
 }
-const offs=[chat.on("view-mode",(mode)=>{const node=alive?host.querySelector(".tchat-view-mode"):null;if(node)node.value=mode}),chat.on("status",(status)=>{if(!alive)return;const was=!!(data.status&&data.status.enabled);data.status=status;if(was!==!!(status&&status.enabled))reload();else{const line=host.querySelector(".tchat-set-status");if(line)line.textContent=statusText(status)}}),chat.on("identity",(identity)=>{if(alive&&identity===null)reload()})]
+const offs=[chat.on("view-mode",(mode)=>{const node=alive?host.querySelector(".tchat-view-mode"):null;if(node)node.value=mode}),chat.on("status",(status)=>{if(!alive)return;const was=!!(data.status&&data.status.enabled);data.status=status;if(was!==!!(status&&status.enabled))reload();else{const line=host.querySelector(".tchat-set-status");if(line)line.textContent=statusText(status)}}),chat.on("identity",(identity)=>{if(alive&&identity===null)reload()}),chat.on("settings-shown",()=>{if(alive&&!chat.locked())reload()})]
 reload()
 return ()=>{alive=false;offs.forEach((off)=>off());host.remove()}
 }
 function register(registry){
 if(!registry||typeof registry.register!=="function")return false
-registry.register("settings.cards",{id:"teamchat",section:"extensions",title:"Team chat",order:60,mount})
+registry.register("settings.cards",{id:"teamchat",section:"teamchat",title:"Team chat",order:60,mount})
 return true
 }
 if(typeof window!=="undefined")register(window.LoyaExtensions)

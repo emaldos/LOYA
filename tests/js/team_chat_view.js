@@ -56,7 +56,7 @@ check("button look per mode",LoyaTeamChatDrawer.buttonLook("sidebar").className=
 check("hot key is Ctrl+Shift+O only",LoyaTeamChatDrawer.VIEW_KEY==="Ctrl+Shift+O"&&LoyaTeamChatDrawer.isViewKey(key())&&LoyaTeamChatDrawer.isViewKey(key({key:"o"}))&&!LoyaTeamChatDrawer.isViewKey(key({altKey:true}))&&!LoyaTeamChatDrawer.isViewKey(key({shiftKey:false}))&&!LoyaTeamChatDrawer.isViewKey(key({ctrlKey:false}))&&!LoyaTeamChatDrawer.isViewKey(key({key:"P",code:"KeyP"})))
 check("init finds the markup",LoyaTeamChatDrawer.init()===true)
 check("sidebar: the round toggle sits between AI Assistant and Terminal",JSON.stringify(order(centre))===JSON.stringify(["aiToggleBtn","teamChatToggleBtn","dockTerminalBtn"]))
-check("button stays hidden while chat is off",toggle.classList.contains("hidden"))
+check("button is visible while chat is off, without a badge",!toggle.classList.contains("hidden")&&badge.classList.contains("hidden"))
 check("hot key does nothing while chat is off",LoyaTeamChatDrawer.onViewKey(key())===false&&LoyaTeamChatDrawer.mode()==="sidebar")
 LoyaTeamChat.state.enabled=true
 LoyaTeamChat.state.rooms=[{uid:"rm_a",name:"Alpha"},{uid:"rm_b",name:"Bravo"}]
@@ -122,8 +122,9 @@ toggle.click()
 check("tab mode open before panic",LoyaTeamChatDrawer.isOpen()&&pages.chat.classList.contains("active"))
 LoyaTeamChat.state.enabled=false
 LoyaTeamChat.emit("disabled",{enabled:false})
-check("panic or off hides the page view and the button",!LoyaTeamChatDrawer.isOpen()&&!pages.chat.classList.contains("active")&&root.children.length===0&&root.classList.contains("hidden")&&toggle.classList.contains("hidden"))
-check("the chat page does not open while off",(goToPage("chat"),!LoyaTeamChatDrawer.isOpen()&&!pages.chat.classList.contains("active")))
+check("panic or off hides the page view and keeps the button",!LoyaTeamChatDrawer.isOpen()&&!pages.chat.classList.contains("active")&&root.children.length===0&&root.classList.contains("hidden")&&!toggle.classList.contains("hidden")&&badge.classList.contains("hidden"))
+check("the chat page opens in the offline state while off",(goToPage("chat"),LoyaTeamChatDrawer.isOpen()&&pages.chat.classList.contains("active")&&!!root.querySelector(".tchat-offline")&&!root.querySelector(".tchat-rooms")))
+LoyaTeamChatDrawer.close()
 LoyaTeamChat.emit("settings",{view_mode:"sidebar"})
 check("panic in sidebar mode keeps the drawer hidden",root.classList.contains("hidden")&&root.parentNode===shell)
 LoyaTeamChat.state.enabled=true

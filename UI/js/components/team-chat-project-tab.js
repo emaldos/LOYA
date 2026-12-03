@@ -1,8 +1,8 @@
 const LoyaTeamChatProjectTab=(()=>{
 function core(){return typeof LoyaTeamChat!=="undefined"?LoyaTeamChat:null}
 function openSettings(){
-const go=typeof goToPage==="function"?Promise.resolve(goToPage("settings")):Promise.resolve()
-return go.then(()=>{if(typeof setSwitchTab==="function")setSwitchTab("extensions")}).catch(()=>null)
+const chat=core()
+return chat?chat.openSettings():Promise.resolve(false)
 }
 function mount(container,project){
 const chat=core()
@@ -16,7 +16,7 @@ const unmountRoom=()=>{if(messages){messages.destroy();messages=null}chat.setAct
 const notice=(text,withButton)=>{
 host.textContent=""
 host.append(chat.el("p","tchat-muted",text))
-if(withButton)host.append(chat.button("Open Team chat settings","tchat-small",()=>openSettings(),{icon:"settings"}))
+if(withButton){const actions=chat.el("div","tchat-actions");actions.append(chat.settingsButton());if(chat.state.info&&!chat.state.info.encryption)actions.append(chat.encryptionButton());host.append(actions)}
 }
 const createForm=()=>{
 host.textContent=""
@@ -35,7 +35,7 @@ chat.setActive("project-tab",true)
 const draw=()=>{
 if(!alive)return Promise.resolve()
 if(!chat.bridgeReady()){unmountRoom();notice("Team chat is not part of this build.",false);return Promise.resolve()}
-if(!chat.state.enabled){unmountRoom();roomUid="";notice("Team chat is off. Turn it on in Settings, Extensions, Team chat to talk with your team about this project.",true);return Promise.resolve()}
+if(!chat.state.enabled){unmountRoom();roomUid="";const offText="Team chat is off. Turn it on in Settings, Team chat to talk with your team about this project.";notice(offText,true);return chat.loadInfo().then(()=>{if(alive&&!chat.state.enabled&&!messages)notice(offText,true)})}
 return chat.call("room_for_project",[String(project.uid||"")]).then((room)=>{
 if(!alive)return
 if(room&&room.uid){if(!chat.roomByUid(room.uid))chat.state.rooms=chat.state.rooms.concat([room]);showRoom(room)}

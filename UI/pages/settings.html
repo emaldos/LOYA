@@ -1,6 +1,7 @@
 <div class="set-tabs">
 <button type="button" class="set-tab" data-tab="appearance">Appearance</button>
 <button type="button" class="set-tab active" data-tab="security">Security</button>
+<button type="button" class="set-tab" data-tab="teamchat">Team chat</button>
 <button type="button" class="set-tab" data-tab="backup">Backup</button>
 <button type="button" class="set-tab" data-tab="tags">Tags</button>
 <button type="button" class="set-tab" data-tab="recycle">Recycle Bin</button>
@@ -76,6 +77,7 @@
 <div class="set-status" id="setAuditVerifyStatus"></div>
 </div>
 </div>
+<div class="set-panel" data-tab-panel="teamchat"></div>
 <div class="set-panel" data-tab-panel="backup">
 <div class="set-box glass-panel">
 <div class="set-box-title">Full backup of this install</div>
@@ -253,6 +255,10 @@
 <div class="set-row"><input type="text" id="setProfileEnv" class="set-input" placeholder="Environment: KEY=value, KEY2=value2"><input type="hidden" id="setProfileId" value=""><button type="button" class="set-btn" id="setProfileSaveBtn">Save Profile</button><button type="button" class="set-btn" id="setProfileResetBtn">Clear</button></div>
 </div>
 <div class="set-status" id="setProfileStatus"></div>
+</div>
+<div class="set-box glass-panel">
+<div class="set-box-title">Team chat</div>
+<p class="set-info set-moved-note">Team chat now has its own tab: <button type="button" class="set-link-btn" data-goto-tab="teamchat">Settings &gt; Team chat</button>.</p>
 </div>
 <div class="set-box glass-panel">
 <div class="set-box-title">AI</div>
