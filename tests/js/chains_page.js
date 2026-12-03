@@ -35,7 +35,7 @@ eq("filter: null-safe",[C.chainsFilterItems(null,"x"),C.chainsFilterItems([{id:9
 const group=(id)=>{const m=new RegExp('<div class="bottom-nav-(?:group|center)" id="'+id+'">([\\s\\S]*?)</div>').exec(MAIN);return m?m[1]:""}
 const slots=(html)=>(html.match(/<button[^>]*>/g)||[]).map((b)=>{const p=/data-page="([^"]+)"/.exec(b);return p?p[1]:(/id="dockTerminalBtn"/.test(b)?"terminal":/id="aiToggleBtn"/.test(b)?"ai":/id="teamChatToggleBtn"/.test(b)?"teamchat":"?")})
 eq("dock: left group order",slots(group("bottomNavLeft")),["dashboard","notes","commands","targets","tools"])
-eq("dock: centre is AI Assistant, Terminal, then Team chat",slots(group("bottomNavCenter")),["ai","terminal","teamchat"])
+eq("dock: centre is AI Assistant, Team chat, then Terminal",slots(group("bottomNavCenter")),["ai","teamchat","terminal"])
 eq("dock: right group order",slots(group("bottomNavRight")),["projects","chains","reporting","cve","settings"])
 check("dock: the centre sits between the groups",MAIN.indexOf('id="bottomNavLeft"')<MAIN.indexOf('id="bottomNavCenter"')&&MAIN.indexOf('id="bottomNavCenter"')<MAIN.indexOf('id="bottomNavRight"'))
 check("dock: Terminal is a round toggle like AI Assistant, not a page button",/<button type="button" class="ai-toggle-btn dock-terminal-btn" id="dockTerminalBtn"/.test(MAIN))
@@ -57,6 +57,22 @@ check("dock: the 800px step fits a 621px window",step800<=621-16,String(step800)
 const t620=tier(620)
 const narrow=dockNeeded(px(t620,/\.nav-btn\{width:(\d+)px/),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/),px(t620,/\.bottom-nav-center\{gap:\d+px;margin:0 (\d+)px/),px(t620,/\.bottom-nav-row\{gap:(\d+)px/))
 check("dock: the narrowest layout fits the 460px minimum window",narrow<=460-16,String(narrow))
+const dockNeededTab=(nav,chatSlot,toggle,groupGap,centreMargin,rowGap)=>10*nav+chatSlot+9*groupGap+toggle+2*centreMargin+2*rowGap+12+2
+const chatSlot=(text)=>px(text,/\.bottom-nav \.nav-btn\.tchat-dock-nav\{width:(\d+)px/)
+const chatBase=chatSlot(LAYOUT.split(/\r?\n/).find((text)=>text.startsWith(".bottom-nav .nav-btn.tchat-dock-nav{"))||"")
+const chatIn=(text)=>chatSlot(text)>0?chatSlot(text):chatBase
+check("dock tab mode: the Chat nav slot has its own width",chatBase>0&&chatSlot(tier(800))>0&&chatSlot(tier(620))>0)
+const tabSteps=[[78,chatBase,42,4,8],[px(tier(1000),/\.nav-btn\{width:(\d+)px/),chatIn(tier(1000)),42,4,8],[px(tier(800),/\.nav-btn\{width:(\d+)px/),chatIn(tier(800)),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),8],[px(t620,/\.nav-btn\{width:(\d+)px/),chatIn(t620),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/)]]
+check("dock tab mode: the Chat slot is never wider than the round toggle it replaces, so the tab look fits wherever the sidebar look fits",tabSteps.every(([nav,chat,toggle,groupGap,centreGap])=>chat<=nav&&chat+groupGap<=toggle+centreGap),tabSteps)
+const tabWide=dockNeededTab(78,chatBase,42,4,14,4)
+check("dock tab mode: full size labels fit just above the first narrow step",tabWide<=1001-16&&maxW&&Number(maxW[1])>=tabWide,String(tabWide))
+const tab1000=dockNeededTab(px(tier(1000),/\.nav-btn\{width:(\d+)px/),chatIn(tier(1000)),42,4,14,4)
+check("dock tab mode: the 1000px step fits an 801px window",tab1000<=801-16,String(tab1000))
+const tab800=dockNeededTab(px(tier(800),/\.nav-btn\{width:(\d+)px/),chatIn(tier(800)),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),14,4)
+check("dock tab mode: the 800px step fits a 621px window",tab800<=621-16,String(tab800))
+const tabNarrow=dockNeededTab(px(t620,/\.nav-btn\{width:(\d+)px/),chatIn(t620),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:\d+px;margin:0 (\d+)px/),px(t620,/\.bottom-nav-row\{gap:(\d+)px/))
+check("dock tab mode: the narrowest layout fits the 460px minimum window",tabNarrow<=460-16,String(tabNarrow))
+check("dock tab mode: the unread badge stays visible when the labels hide",/\.bottom-nav \.nav-btn>\.tchat-dock-badge\{position:absolute;width:auto;height:18px;overflow:visible;clip:auto/.test(LAYOUT))
 // ---- page registration
 check("main: page section after Commands",MAIN.indexOf('<section class="page" data-page="commands"></section>\n<section class="page" data-page="chains"></section>')>0)
 check("main: chains.js loads after commands.js and before app.js",MAIN.indexOf("pages/commands.js")>0&&MAIN.indexOf("pages/commands.js")<MAIN.indexOf("pages/chains.js")&&MAIN.indexOf("pages/chains.js")<MAIN.indexOf("js/app.js"))

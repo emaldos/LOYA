@@ -105,7 +105,7 @@ const icons=[...css.matchAll(/Assets\/icons\/([a-z0-9-]+\.svg)/g)].map((match)=>
 check("css: every icon is a local file",icons.length>10&&icons.every((name)=>fs.existsSync(path.join(ROOT,"Assets","icons",name))))
 const used=[...sources.join("\n").matchAll(/icon:"([a-z-]+)"|chat\.icon\("([a-z-]+)"\)/g)].map((match)=>match[1]||match[2])
 check("every icon used in code has a css rule",used.length>10&&used.every((name)=>css.indexOf(".tchat-icon-"+name+" ")>=0))
-check("ids use the teamChat prefix",sources.every((source)=>[...source.matchAll(/getElementById\("([^"]+)"\)/g)].every((match)=>match[1].indexOf("teamChat")===0||match[1]==="lockOverlay")))
+check("ids use the teamChat prefix, plus the dock slots the chat button moves between",sources.every((source)=>[...source.matchAll(/getElementById\("([^"]+)"\)/g)].every((match)=>match[1].indexOf("teamChat")===0||["lockOverlay","bottomNavCenter","bottomNavRight","dockTerminalBtn"].indexOf(match[1])>=0)))
 console.log((failed?"FAIL":"PASS")+" team_chat_render: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
 })().catch((error)=>{console.log("FAIL team_chat_render: "+(error&&error.stack||error));process.exit(1)})

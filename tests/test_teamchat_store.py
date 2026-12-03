@@ -39,7 +39,7 @@ class LazyTableTests(TeamChatCase):
             store.put_chunk(cur,old,0,b"abc")
             store.put_receipt(cur,old,"tc_b")
         database.run(seed)
-        removed=database.run(store.prune,90)
+        removed=database.run(store.prune,90*24)
         self.assertEqual(1,removed["messages"]);self.assertEqual(1,removed["files"])
         self.assertIsNone(database.run(store.message,old))
         self.assertIsNotNone(database.run(store.message,fresh))

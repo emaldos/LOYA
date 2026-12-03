@@ -1,6 +1,9 @@
 const LoyaTeamChatSettings=(()=>{
 const DEFAULT_PORT=47820
-const RETENTION=[["30","30 days"],["90","90 days"],["365","365 days"],["0","Keep everything"]]
+const RETENTION_UNITS=[["hours","Hours"],["days","Days"]]
+const RETENTION_DEFAULT_HOURS=2160
+const RETENTION_MAX_HOURS=87600
+const VIEW_MODES=[["sidebar","Sidebar"],["tab","Full tab"]]
 const DISCOVERY=[["off","Off"],["paired","Paired devices"],["paired_and_pairing","Paired devices and pairing announce"]]
 const PEER_STATE={active:"Active",revoked:"Revoked",needs_pairing:"Pair again"}
 function core(){return typeof LoyaTeamChat!=="undefined"?LoyaTeamChat:null}
@@ -11,6 +14,28 @@ if(!/^\d+$/.test(text))return {ok:false,message:"The size must be a whole number
 const size=Number(text)
 if(size<1||size>max)return {ok:false,message:"Pick a size from 1 to "+max+" MB."}
 return {ok:true,value:size,message:""}
+}
+function retentionView(settings){
+const unit=settings&&settings.retention_unit==="hours"?"hours":"days"
+const stored=settings&&settings.retention_hours!==undefined&&settings.retention_hours!==null&&settings.retention_hours!==""?Math.floor(Number(settings.retention_hours)):RETENTION_DEFAULT_HOURS
+const on=isFinite(stored)&&stored>0
+const hours=on?stored:RETENTION_DEFAULT_HOURS
+return {on,unit,value:unit==="days"?Math.max(1,Math.round(hours/24)):hours}
+}
+function retentionPatch(on,value,unit){
+const cleanUnit=unit==="hours"?"hours":"days"
+if(!on)return {ok:true,patch:{retention_hours:0,retention_unit:cleanUnit},message:""}
+const text=String(value===undefined||value===null?"":value).trim()
+if(!/^\d+$/.test(text))return {ok:false,message:"Type a whole number of "+cleanUnit+"."}
+const hours=Number(text)*(cleanUnit==="days"?24:1)
+if(hours<1||hours>RETENTION_MAX_HOURS)return {ok:false,message:"Pick from 1 hour to 3650 days."}
+return {ok:true,patch:{retention_hours:hours,retention_unit:cleanUnit},message:""}
+}
+function retentionHint(on,value,unit){
+if(!on)return "Chat history stays on this device until you delete it. Other devices keep their own copy."
+const number=Number(value)
+const word=unit==="hours"?(number===1?"hour":"hours"):(number===1?"day":"days")
+return "Messages older than "+number+" "+word+" are deleted from this device. Other devices keep their own copy."
 }
 function interfaceLabel(item){
 if(!item)return ""
@@ -83,10 +108,18 @@ panicButton.setAttribute("aria-keyshortcuts","Control+Shift+F12")
 top.append(toggle.box,chat.el("span","tchat-set-status",statusText(data.status)),panicButton)
 host.append(top)
 if(!usable.ok){host.append(chat.el("p","tchat-problem",usable.reason));return}
-host.append(identitySection(),networkSection(enabled),messagesSection(),peersSection())
+host.append(viewSection(),identitySection(),networkSection(enabled),messagesSection(),peersSection())
 const actions=chat.el("div","tchat-actions")
 actions.append(chat.button("Pair a device","tchat-primary",()=>{if(!enabled){chat.say("Turn Team chat on first.","info");return}if(typeof LoyaTeamChatPairing!=="undefined")LoyaTeamChatPairing.open({onClose:()=>reload()})},{icon:"shield"}),chat.button("Firewall help","",()=>openFirewall(),{icon:"lock"}))
 host.append(actions)
+}
+const viewSection=()=>{
+const box=section(chat,"Chat view")
+const mode=select(chat,VIEW_MODES,data.settings.view_mode==="tab"?"tab":"sidebar","Open Team chat as")
+mode.classList.add("tchat-view-mode")
+mode.addEventListener("change",()=>{if(typeof LoyaTeamChatDrawer!=="undefined"&&LoyaTeamChatDrawer.setMode)LoyaTeamChatDrawer.setMode(mode.value);else save({view_mode:mode.value})})
+box.append(chat.field("Open Team chat as",mode,"Ctrl+Shift+O or the button in the chat header switches it at any time."))
+return box
 }
 const identitySection=()=>{
 const box=section(chat,"This device")
@@ -162,8 +195,32 @@ const resume=chat.check("Resume interrupted file transfers",settings.resume!==fa
 resume.input.addEventListener("change",()=>save({resume:resume.input.checked}))
 const checks=chat.el("div","tchat-set-checks")
 checks.append(receipts.box,outbox.box,notifyText.box,resume.box)
-const retention=select(chat,RETENTION,String(settings.retention_days===undefined?90:settings.retention_days),"History")
-retention.addEventListener("change",()=>save({retention_days:Number(retention.value)}))
+const kept=retentionView(settings)
+const auto=chat.check("Delete old chat history automatically",kept.on,"switch")
+const amount=chat.el("input","tchat-input tchat-port")
+amount.type="text"
+amount.inputMode="numeric"
+amount.value=String(kept.value)
+amount.setAttribute("aria-label","Delete messages older than")
+const unit=select(chat,RETENTION_UNITS,kept.unit,"Unit")
+const hint=chat.el("small","tchat-muted tchat-retention-hint",retentionHint(kept.on,kept.value,kept.unit))
+const retentionProblem=chat.el("small","tchat-problem-text")
+retentionProblem.setAttribute("role","alert")
+const syncRetention=()=>{amount.disabled=!auto.input.checked;unit.disabled=!auto.input.checked}
+const applyRetention=()=>{
+syncRetention()
+const checked=retentionPatch(auto.input.checked,amount.value,unit.value)
+retentionProblem.textContent=checked.message
+if(!checked.ok)return
+hint.textContent=retentionHint(auto.input.checked,amount.value.trim(),unit.value)
+save(checked.patch,"History setting saved.")
+}
+auto.input.addEventListener("change",applyRetention)
+amount.addEventListener("change",applyRetention)
+unit.addEventListener("change",applyRetention)
+syncRetention()
+const keep=chat.el("div","tchat-set-row tchat-retention-row")
+keep.append(chat.field("Delete messages older than",amount),chat.field("Unit",unit))
 const size=chat.el("input","tchat-input tchat-port")
 size.type="text"
 size.inputMode="numeric"
@@ -172,8 +229,8 @@ const sizeProblem=chat.el("small","tchat-problem-text")
 sizeProblem.setAttribute("role","alert")
 size.addEventListener("change",()=>{const checked=checkFileSize(size.value,settings.file_max_mb_limit);sizeProblem.textContent=checked.message;if(checked.ok)save({file_max_mb:checked.value})})
 const row=chat.el("div","tchat-set-row")
-row.append(chat.field("History",retention),chat.field("Max file size (MB)",size))
-box.append(checks,row,sizeProblem)
+row.append(chat.field("Max file size (MB)",size))
+box.append(checks,auto.box,keep,hint,retentionProblem,row,sizeProblem)
 return box
 }
 const peersSection=()=>{
@@ -256,7 +313,7 @@ body.append(figure)
 })
 }).catch((error)=>{body.textContent="";body.append(chat.el("p","tchat-problem",chat.errorText(error,"No firewall help.")))})
 }
-const offs=[chat.on("status",(status)=>{if(!alive)return;const was=!!(data.status&&data.status.enabled);data.status=status;if(was!==!!(status&&status.enabled))reload();else{const line=host.querySelector(".tchat-set-status");if(line)line.textContent=statusText(status)}}),chat.on("identity",(identity)=>{if(alive&&identity===null)reload()})]
+const offs=[chat.on("view-mode",(mode)=>{const node=alive?host.querySelector(".tchat-view-mode"):null;if(node)node.value=mode}),chat.on("status",(status)=>{if(!alive)return;const was=!!(data.status&&data.status.enabled);data.status=status;if(was!==!!(status&&status.enabled))reload();else{const line=host.querySelector(".tchat-set-status");if(line)line.textContent=statusText(status)}}),chat.on("identity",(identity)=>{if(alive&&identity===null)reload()})]
 reload()
 return ()=>{alive=false;offs.forEach((off)=>off());host.remove()}
 }
@@ -266,7 +323,7 @@ registry.register("settings.cards",{id:"teamchat",section:"extensions",title:"Te
 return true
 }
 if(typeof window!=="undefined")register(window.LoyaExtensions)
-return {DEFAULT_PORT,checkFileSize,interfaceLabel,findInterface,bindNeedsVpnConfirm,enablePlan,statusText,mount,register}
+return {DEFAULT_PORT,RETENTION_DEFAULT_HOURS,RETENTION_MAX_HOURS,retentionView,retentionPatch,retentionHint,checkFileSize,interfaceLabel,findInterface,bindNeedsVpnConfirm,enablePlan,statusText,mount,register}
 })()
 if(typeof window!=="undefined")window.LoyaTeamChatSettings=LoyaTeamChatSettings
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaTeamChatSettings}
