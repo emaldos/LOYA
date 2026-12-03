@@ -128,7 +128,7 @@ grid.append(identitySection(),networkSection(enabled),viewSection(),messagesSect
 host.append(grid)
 }
 const viewSection=()=>{
-const box=section(chat,"Chat view")
+const box=section(chat,"Chat view","tchat-set-area-view")
 const mode=select(chat,VIEW_MODES,data.settings.view_mode==="tab"?"tab":"sidebar","Open Team chat as")
 mode.classList.add("tchat-view-mode")
 mode.addEventListener("change",()=>{if(typeof LoyaTeamChatDrawer!=="undefined"&&LoyaTeamChatDrawer.setMode)LoyaTeamChatDrawer.setMode(mode.value);else save({view_mode:mode.value})})
@@ -136,7 +136,7 @@ box.append(chat.field("Open Team chat as",mode,"Ctrl+Shift+O or the button in th
 return box
 }
 const identitySection=()=>{
-const box=section(chat,"This device")
+const box=section(chat,"This device","tchat-set-area-device")
 const identity=data.identity
 if(!identity){box.append(chat.el("p","tchat-muted","The device identity is made when you turn Team chat on for the first time."));return box}
 const label=chat.el("input","tchat-input")
@@ -151,7 +151,7 @@ box.append(print)
 return box
 }
 const networkSection=(enabled)=>{
-const box=section(chat,"Network")
+const box=section(chat,"Network","tchat-set-area-network")
 const settings=data.settings
 const address=chat.el("select","tchat-input")
 const none=chat.el("option","","Pick an address")
@@ -203,7 +203,7 @@ box.append(chat.el("small","tchat-muted","LOYA NG never changes your firewall. F
 return box
 }
 const messagesSection=()=>{
-const box=section(chat,"Messages and files")
+const box=section(chat,"Messages and files","tchat-set-area-messages")
 const settings=data.settings
 const receipts=chat.check("Read receipts",!!settings.read_receipts)
 receipts.input.addEventListener("change",()=>save({read_receipts:receipts.input.checked}))
@@ -228,7 +228,7 @@ box.append(checks,row,sizeProblem)
 return box
 }
 const historySection=()=>{
-const box=section(chat,"Chat history")
+const box=section(chat,"Chat history","tchat-set-area-history")
 const settings=data.settings
 const kept=retentionView(settings)
 const auto=chat.check("Delete old chat history automatically",kept.on,"switch")
@@ -260,7 +260,7 @@ box.append(auto.box,keep,hint,retentionProblem)
 return box
 }
 const peersSection=(enabled)=>{
-const box=section(chat,"Paired devices","tchat-set-wide")
+const box=section(chat,"Paired devices","tchat-set-wide tchat-set-area-peers")
 const actions=chat.el("div","tchat-actions")
 actions.append(chat.button("Pair a device","tchat-primary",()=>{if(!enabled){chat.say("Turn Team chat on first.","info");return}if(typeof LoyaTeamChatPairing!=="undefined")LoyaTeamChatPairing.open({onClose:()=>reload()})},{icon:"shield",title:enabled?"Pair a device on your network":"Turn Team chat on first"}))
 if(!data.peers.length){box.append(chat.el("p","tchat-muted","No paired devices yet. Turn Team chat on, then pair a device that runs LOYA NG on the same network."),actions);return box}
@@ -316,7 +316,9 @@ LoyaProfileCard.open({title:"Turn on Team chat",icon:"chat",size:"sm",className:
 if(id!=="on")return
 if(vpnInput&&vpnInput.value.trim()!=="BIND VPN"){card.setStatus("Type BIND VPN to bind to this network.","error");vpnInput.focus();return}
 card.setBusy(true)
-(vpnInput?chat.call("settings_set",[{bind_address:data.settings.bind_address,confirm:"BIND VPN"}]):Promise.resolve(null)).then(()=>chat.call("enable",[{confirm:true}])).then(()=>{card.close("action");chat.say("Team chat is on.","success");return chat.refresh()}).then(reload).catch((error)=>{card.setBusy(false);card.setStatus(chat.errorText(error,"Team chat could not start."),"error")})
+card.setStatus("Starting Team chat: checking TLS, making this device's keys and opening the ports. This takes a few seconds.","")
+const bound=vpnInput?chat.call("settings_set",[{bind_address:data.settings.bind_address,confirm:"BIND VPN"}]):Promise.resolve(null)
+bound.then(()=>chat.call("enable",[{confirm:true}])).then(()=>{card.close("action");chat.say("Team chat is on.","success");return chat.refresh()}).then(reload).catch((error)=>{card.setBusy(false);card.setStatus(chat.errorText(error,"Team chat could not start."),"error")})
 }})
 }
 const openFirewall=()=>{
