@@ -107,7 +107,17 @@ doc.body.append(lock)
 const before=pollCalls().length
 await runNext()
 check("no poll while the app is locked",pollCalls().length===before&&pending().length===1)
+const statusCalls=()=>calls.filter((call)=>call[0]==="teamchat.status").length
+const roomCalls=()=>calls.filter((call)=>call[0]==="teamchat.rooms").length
+const lockedStatus=statusCalls(),lockedRooms=roomCalls()
+await LoyaTeamChat.refresh()
+await LoyaTeamChat.refreshRooms()
+await flush()
+check("while the UI is locked no status, rooms or history is read",statusCalls()===lockedStatus&&roomCalls()===lockedRooms)
 lock.remove()
+;(doc.listeners["loya:page-shown"]||[]).forEach((handler)=>handler(dom.makeEvent("loya:page-shown",{detail:{page:"dashboard"}})))
+await flush()
+check("unlocking reads the status and the rooms again",statusCalls()===lockedStatus+1&&roomCalls()>lockedRooms)
 let disabled=0
 LoyaTeamChat.on("disabled",()=>disabled++)
 pollResults.push({cursor:"10",events:[{type:"status",status:{enabled:false}}]})

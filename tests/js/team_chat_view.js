@@ -126,6 +126,18 @@ check("panic or off hides the page view and the button",!LoyaTeamChatDrawer.isOp
 check("the chat page does not open while off",(goToPage("chat"),!LoyaTeamChatDrawer.isOpen()&&!pages.chat.classList.contains("active")))
 LoyaTeamChat.emit("settings",{view_mode:"sidebar"})
 check("panic in sidebar mode keeps the drawer hidden",root.classList.contains("hidden")&&root.parentNode===shell)
+LoyaTeamChat.state.enabled=true
+const lockNode=node("div","lockOverlay","lock-overlay")
+doc.body.append(lockNode)
+check("locked: the drawer does not open and nothing is rendered",LoyaTeamChatDrawer.open("rm_a")===false&&!LoyaTeamChatDrawer.isOpen()&&root.children.length===0)
+lockNode.remove()
+const openedUnlocked=LoyaTeamChatDrawer.open("rm_a")&&LoyaTeamChatDrawer.isOpen()&&root.children.length>0
+doc.body.append(lockNode)
+LoyaTeamChat.lockCheck()
+check("locking closes the drawer and drops the rendered history",openedUnlocked&&!LoyaTeamChatDrawer.isOpen()&&root.children.length===0&&root.classList.contains("hidden")&&LoyaTeamChatDrawer.view.room==="rm_a")
+lockNode.remove()
+LoyaTeamChat.lockCheck()
+LoyaTeamChat.state.enabled=false
 check("nothing ever written through innerHTML",dom.htmlWrites.length===0)
 const S=LoyaTeamChatSettings
 check("retention default is 90 days and on",JSON.stringify(S.retentionView({}))===JSON.stringify({on:true,unit:"days",value:90})&&JSON.stringify(S.retentionView({retention_hours:2160,retention_unit:"days"}))===JSON.stringify({on:true,unit:"days",value:90}))

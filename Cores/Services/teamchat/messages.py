@@ -73,7 +73,7 @@ def check_ack(data):
 def check_read(data):return {"room":text_field(data,"room",64),"up_to":uid_field(data,"up_to")}
 def view(row,own_device,labels):
     item=dict(row)
-    item["own"]=row["sender_device"]==own_device
+    item["own"]=row["sender_device"]==own_device if isinstance(own_device,str) else row["sender_device"] in own_device
     item["sender_label"]="You" if item["own"] else labels.get(row["sender_device"],row["sender_device"])
     return item
 def send_text(cur,own_device,room,text,reply_to,recipients):

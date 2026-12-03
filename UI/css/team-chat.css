@@ -208,3 +208,6 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-drawer.tchat-in-page { position: relative; top: auto; right: auto; bottom: auto; z-index: auto; width: 100%; max-width: none; height: 100%; box-shadow: none; }
 .tchat-in-page .tchat-resize { display: none; }
 .tchat-in-page .tchat-drawer-rooms { flex-basis: clamp(150px, 26%, 260px); }
+.tchat-in-page .tchat-msg { max-width: min(70%, 720px); }
+.tchat-in-page .tchat-msg-card { width: 560px; max-width: 86%; }
+.tchat-in-page .tchat-msg-system { max-width: 100%; }

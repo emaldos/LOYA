@@ -93,6 +93,7 @@ class TeamChat:
     def settings(self):return self.db(_store.settings) if _store.encryption_ready() else dict(_store.SETTINGS_DEFAULTS)
     def running(self):return self.runtime is not None and self.runtime.alive()
     def online(self):return self.runtime.online() if self.running() else set()
+    def own_devices(self,cur,identity):return {identity.device_id,*_store.past_devices(cur)}
     def labels(self,cur):return {peer["device_id"]:peer["label"] or short_fingerprint(peer["spki_sha256"]) for peer in _store.peers(cur)}
     def require_identity(self):
         if self.identity is None:
@@ -189,7 +190,8 @@ class TeamChat:
         except Unavailable:return []
         except Exception as error:raise ValueError(f"The network adapters could not be read: {error}") from None
         keys=("name","description","address","prefix","family","scope","vpn","cgnat","allowed","profile","assumed_prefix")
-        return [{key:entry.get(key) for key in keys} for entry in raw]
+        policy=self.module("netpolicy")
+        return [dict({key:entry.get(key) for key in keys},**policy.bind_class(str(entry.get("address") or ""),entry)) for entry in raw]
     def bind_allowed(self,entry):
         try:return bool(self.module("netpolicy").allowed(str(entry.get("address") or "")))
         except Unavailable:return False
@@ -349,6 +351,7 @@ class TeamChat:
         was_running=self.running()
         self.stop("restart",audit=False)
         identity_module=self.module("identity")
+        self.db(_store.remember_device,self.settings().get("device_id"))
         view=SettingsView(self.database,self.settings())
         rotate=getattr(identity_module,"rotate",None)
         self.forget_secret_cache()
@@ -369,6 +372,7 @@ class TeamChat:
         return self.db(write)
     def forget_identity(self):
         def write(cur):
+            _store.remember_device(cur,_store.setting(cur,"device_id"))
             _store.delete_secrets(cur)
             for key in ("device_id","cert_pem","created_at","install_marker"):_store.delete_setting(cur,key)
         self.db(write)
@@ -617,15 +621,15 @@ class TeamChat:
     def message_row(self,cur,uid):
         row=_store.message(cur,uid)
         if row is None or self.identity is None:return None
-        return self._message_extras(cur,_messages.view(row,self.identity.device_id,self.labels(cur)))
+        return self._message_extras(cur,_messages.view(row,self.own_devices(cur,self.identity),self.labels(cur)))
     def messages(self,room_uid,before_id=None,limit=50):
         identity=self.require_identity()
         try:limit=max(1,min(_messages.limit("PAGE_MAX"),int(limit or 50)))
         except (TypeError,ValueError):limit=50
         def read(cur):
             if _store.room(cur,room_uid) is None:raise ValueError("Room not found.")
-            labels=self.labels(cur)
-            return [self._message_extras(cur,_messages.view(row,identity.device_id,labels)) for row in _store.messages(cur,room_uid,before_id,limit)]
+            labels=self.labels(cur);own=self.own_devices(cur,identity)
+            return [self._message_extras(cur,_messages.view(row,own,labels)) for row in _store.messages(cur,room_uid,before_id,limit)]
         return self.db(read)
     def _sendable_room(self,cur,room_uid):
         identity=self.identity
@@ -649,7 +653,7 @@ class TeamChat:
         self.kick(queued)
         self.push("message",room=room_uid,uid=uid,own=True,message=self.db(self.message_row,uid))
         row=self.db(_store.message,uid)
-        out=self.db(lambda cur:self._message_extras(cur,_messages.view(row,identity.device_id,self.labels(cur))))
+        out=self.db(lambda cur:self._message_extras(cur,_messages.view(row,self.own_devices(cur,identity),self.labels(cur))))
         out["unreachable"]=len(dropped)
         return out
     def mark_read(self,room_uid,up_to_id):
@@ -677,8 +681,8 @@ class TeamChat:
         if len(query)>200:raise ValueError("Search for at most 200 characters.")
         def read(cur):
             if _store.room(cur,room_uid) is None:raise ValueError("Room not found.")
-            labels=self.labels(cur)
-            return [_messages.view(row,identity.device_id,labels) for row in _store.search_messages(cur,room_uid,query,_messages.limit("SEARCH_RESULTS_MAX"))]
+            labels=self.labels(cur);own=self.own_devices(cur,identity)
+            return [_messages.view(row,own,labels) for row in _store.search_messages(cur,room_uid,query,_messages.limit("SEARCH_RESULTS_MAX"))]
         return self.db(read)
     def delete_local(self,message_uid):
         def write(cur):

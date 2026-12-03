@@ -473,6 +473,9 @@ Share one project with your team, local first and opt in. LOYA NG runs no servic
 ### Team chat
 
 Chat with your team on the same local network, for a real pentest or a CTF. Paired LOYA installs talk to each other directly: no server, no account, no internet. Rooms per project (the project's **Team chat** tab), your own rooms and direct messages, with replies, search, unread badges, an offline queue, shares and file transfers.
+
+<p align="center"><a href="Docs/screenshots/team-chat.png"><img src="Docs/screenshots/team-chat.png" alt="Team chat drawer on a project room with a profile share, received files and a queued message, demo data" width="900"></a></p>
+
 - **Turn it on:** off by default. Settings > Extensions > **Team chat** (needs encryption at rest). Pick the address it listens on, the chat port (47820 by default; pairing uses the port plus 1, 47821) and whether discovery is on, then switch it on and read what it opens.
 - **Pair a device:** once per teammate. Both screens show the same 8 digit code; click **Codes match** only when every digit is equal. Compare side by side or over the phone, never through the chat.
 - **Share:** profiles, notes, commands, chains, findings and Loot go into the room as an offer. Nothing is imported until the receiver opens **Preview import** and applies it. Files need **Accept**; LOYA never opens or runs them.

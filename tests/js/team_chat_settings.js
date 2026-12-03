@@ -32,6 +32,10 @@ const discovery=LoyaTeamChatSettings.enablePlan({port:50000,bind_address:"192.16
 check("UDP line when discovery is on",discovery.lines.some((line)=>line==="UDP port 50000 for discovery beacons."))
 const vpn=LoyaTeamChatSettings.enablePlan({port:47820,bind_address:"10.8.0.6"},interfaces)
 check("VPN bind needs the typed confirm",vpn.vpn===true&&LoyaTeamChatSettings.bindNeedsVpnConfirm(interfaces,"10.8.0.6")&&!LoyaTeamChatSettings.bindNeedsVpnConfirm(interfaces,"192.168.56.20"))
+const bridged=[{name:"eth0",address:"192.168.56.20",prefix:24,vpn:false,cgnat:false,allowed:true,bind:"ok",bind_reason:""},{name:"Ethernet 3",description:"Carrier",address:"100.72.4.9",prefix:10,vpn:false,cgnat:true,allowed:true,bind:"confirm",bind_reason:"carrier grade NAT"},{name:"wan",address:"8.8.4.4",prefix:24,vpn:false,cgnat:false,allowed:false,bind:"refused",bind_reason:"public address"}]
+check("CGNAT from the bridge needs the typed confirm",LoyaTeamChatSettings.bindNeedsVpnConfirm(bridged,"100.72.4.9")&&LoyaTeamChatSettings.enablePlan({port:47820,bind_address:"100.72.4.9"},bridged).vpn===true&&!LoyaTeamChatSettings.bindNeedsVpnConfirm(bridged,"192.168.56.20"))
+check("CGNAT without the bridge field still needs the typed confirm",LoyaTeamChatSettings.bindNeedsVpnConfirm([{address:"100.64.0.7",cgnat:true,vpn:false,allowed:true}],"100.64.0.7"))
+check("public address cannot be enabled and says why",!LoyaTeamChatSettings.enablePlan({port:47820,bind_address:"8.8.4.4"},bridged).ok&&/public address/.test(LoyaTeamChatSettings.enablePlan({port:47820,bind_address:"8.8.4.4"},bridged).message)&&/public address, cannot be used/.test(LoyaTeamChatSettings.interfaceLabel(bridged[2]))&&LoyaTeamChatSettings.bindClass({address:"8.8.8.8",allowed:false}).bind==="refused")
 check("Public network warned",vpn.lines.some((line)=>/Public/.test(line)))
 check("no address picked blocks enabling",!LoyaTeamChatSettings.enablePlan({port:47820,bind_address:""},interfaces).ok)
 check("all interfaces never offered",!LoyaTeamChatSettings.enablePlan({bind_address:"0.0.0.0"},interfaces).ok)
