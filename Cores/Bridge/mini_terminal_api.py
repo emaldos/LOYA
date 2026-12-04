@@ -63,10 +63,56 @@ def _posix_job_line(command,epilogue):
     alone=not bare or "\n" in line[len(bare):]
     background=line.endswith("&") and line[-2:-1] not in ("\\","&","|",">")
     return line+(" " if alone or background else " ;")+epilogue
+def _powershell_here_string_opener(line):
+    quote=None
+    index=0
+    while index<len(line):
+        character=line[index]
+        if quote:
+            if quote=='"' and character=="`":
+                index+=2
+                continue
+            if character!=quote:
+                index+=1
+                continue
+            if line[index+1:index+2]==quote:
+                index+=2
+                continue
+            quote=None
+            index+=1
+            continue
+        if character=="`":
+            index+=2
+            continue
+        if character=="#":return None
+        if character=="@" and line[index+1:index+2] in ("'",'"') and not line[index+2:].strip(" \t"):return line[index+1]
+        if character in ("'",'"'):quote=character
+        index+=1
+    return None
+def _powershell_open(command):
+    closer=None
+    for line in command.replace("\r\n","\n").replace("\r","\n").split("\n"):
+        if closer:
+            if not line.startswith(closer):continue
+            closer=None
+        opener=_powershell_here_string_opener(line)
+        if opener:closer=opener+"@"
+    return closer is not None
+def _powershell_line_matches(command,line,epilogues):
+    if line in (command+epilogue+newline for epilogue in epilogues for newline in ("\r\n","\r")):return True
+    still_open=_powershell_open(command)
+    for newline in ("\r\n","\r"):
+        if not line.endswith(newline):continue
+        body=line[:-len(newline)]
+        segments=[body] if still_open else [body[:-len(epilogue)] for epilogue in epilogues if epilogue and body.endswith(epilogue)]
+        for segment in segments:
+            if "\n" in segment or "\r" in segment:continue
+            if command==segment or command.endswith("\n"+segment):return True
+    return False
 def line_matches_command(command,line,job_key,shell_id):
     if shell_id=="cmd":return line.endswith("\r\n") and line[:-2] in _terminal_svc.cmd_job_lines(command,job_key)
     powershell,posix=_epilogues(job_key)
-    if shell_id in ("powershell","pwsh"):return line in (command+epilogue+newline for epilogue in (powershell,_terminal_svc.pwsh_short_epilogue(job_key)) for newline in ("\r\n","\r"))
+    if shell_id in ("powershell","pwsh"):return _powershell_line_matches(command,line,(powershell,_terminal_svc.pwsh_short_epilogue(job_key)))
     if not line.endswith("\n"):return False
     text=line[:-1]
     full=_posix_job_line(command,posix)
