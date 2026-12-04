@@ -92,12 +92,12 @@ check("counter quiet under 15000",LoyaTeamChatMessages.counterText(100)===""&&/l
 view.destroy()
 check("destroy removes the view",!doc.body.contains(host.querySelector(".tchat-room-view"))&&host.children.length===0)
 check("nothing ever written through innerHTML",dom.htmlWrites.length===0)
-const names=["team-chat-core","team-chat-drawer","team-chat-rooms","team-chat-messages","team-chat-share","team-chat-pairing","team-chat-settings","team-chat-project-tab"]
+const names=["team-chat-core","team-chat-drawer","team-chat-rooms","team-chat-messages","team-chat-share","team-chat-pairing","team-chat-settings","team-chat-project-tab","team-chat-drop"]
 const sources=names.map((name)=>fs.readFileSync(path.join(ROOT,"UI","js","components",name+".js"),"utf8"))
 const css=fs.readFileSync(path.join(ROOT,"UI","css","team-chat.css"),"utf8")
 check("style: no blank lines, no comments, no long dashes",sources.concat([css]).every((source)=>!/\n\s*\n/.test(source)&&!/(^|[^:])\/\/|\/\*/.test(source)&&!new RegExp("["+String.fromCharCode(8211,8212)+"]").test(source)))
 check("no HTML sinks in team chat code",sources.every((source)=>!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/.test(source)))
-check("no href and the only src is the checked image",sources.every((source)=>!/\.href\s*=/.test(source))&&sources.join("\n").split(/\.src\s*=/).length===2&&/image\.src=url/.test(sources[4]))
+check("no href and the only src values are checked images",sources.every((source)=>!/\.href\s*=/.test(source))&&sources.join("\n").split(/\.src\s*=/).length===3&&/image\.src=url/.test(sources[4])&&/const url=typeof LoyaTeamChatShare!=="undefined"\?LoyaTeamChatShare\.safeImageUrl\(item\.preview\):null[\s\S]{0,120}preview\.src=url/.test(sources[8]))
 check("css: one rule per line",css.split("\n").filter(Boolean).every((line)=>/^[^{}]+\{[^{}]*\}$/.test(line)))
 check("css: WebKitGTK safe",!/:has\(|color-mix|@container|backdrop-filter/.test(css))
 check("css: classes use the tchat prefix",css.split("\n").filter(Boolean).every((line)=>(line.split("{")[0].match(/\.[A-Za-z][A-Za-z0-9_-]*/g)||[]).every((name)=>name.indexOf(".tchat-")===0||name===".bottom-nav"||name===".expanded")))

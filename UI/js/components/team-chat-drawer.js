@@ -13,7 +13,7 @@ const VIEW_KEY_ARIA="Control+Shift+O"
 const KEY_BLOCKING_FOCUS=".xterm,.tl-hk-input"
 const OFF_LABEL="Team chat (off)"
 const LOOKS={sidebar:{className:"ai-toggle-btn tchat-dock-btn",page:""},tab:{className:"nav-btn tchat-dock-btn tchat-dock-nav",page:PAGE}}
-const view={open:false,root:null,toggle:null,badge:null,room:"",rooms:null,messages:null,roomsBox:null,mainBox:null,width:DEFAULT_WIDTH,ready:false,showRooms:true,presence:null,statusLine:null,mode:DEFAULT_MODE,page:null,home:null,homeNext:null,centre:null,terminalButton:null,returnPage:"",pendingRoom:"",refocus:null,scrolls:null,modeButton:null,modeIcon:null,offline:false,offlineBody:null,settingsAsked:false}
+const view={open:false,root:null,toggle:null,badge:null,room:"",rooms:null,messages:null,roomsBox:null,mainBox:null,width:DEFAULT_WIDTH,ready:false,showRooms:true,presence:null,statusLine:null,mode:DEFAULT_MODE,page:null,home:null,homeNext:null,centre:null,terminalButton:null,returnPage:"",pendingRoom:"",refocus:null,scrolls:null,modeButton:null,modeIcon:null,offline:false,offlineBody:null,settingsAsked:false,drop:null}
 function core(){return typeof LoyaTeamChat!=="undefined"?LoyaTeamChat:null}
 function normalizeMode(value){return MODES.indexOf(value)>=0?value:DEFAULT_MODE}
 function otherMode(mode){return normalizeMode(mode)==="tab"?"sidebar":"tab"}
@@ -440,6 +440,7 @@ view.toggle.setAttribute("aria-expanded","false")
 if(view.badge)view.badge.setAttribute("aria-hidden","true")
 view.toggle.addEventListener("click",()=>toggle())
 view.root.addEventListener("keydown",onKey)
+if(typeof LoyaTeamChatDrop!=="undefined")view.drop=LoyaTeamChatDrop.attach(view.root,{room:()=>view.open&&!view.offline?view.room:""})
 view.toggle.addEventListener("keydown",onKey)
 chat.on("status",()=>{
 if(view.statusLine&&!view.offline)view.statusLine.textContent=statusLine()

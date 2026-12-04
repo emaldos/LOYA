@@ -249,7 +249,7 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-peer-revoked td { color: var(--text-dim); }
 .tchat-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .tchat-plain-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; line-height: 1.45; }
-.tchat-project { height: 100%; min-height: 320px; display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); color: var(--text); font-size: 12px; }
+.tchat-project { position: relative; height: 100%; min-height: 320px; display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); color: var(--text); font-size: 12px; }
 .tchat-project .tchat-room-view { border: 1px solid var(--glass-border); border-radius: 10px; min-height: 360px; }
 .tchat-project > .tchat-primary { align-self: flex-start; }
 .tchat-drawer.tchat-in-page { position: relative; top: auto; right: auto; bottom: auto; z-index: auto; width: 100%; max-width: none; height: 100%; box-shadow: none; }
@@ -258,3 +258,20 @@ select.tchat-input option { background: var(--bg); color: var(--text); }
 .tchat-in-page .tchat-msg { max-width: min(70%, 720px); }
 .tchat-in-page .tchat-msg-card { width: 560px; max-width: 86%; }
 .tchat-in-page .tchat-msg-system { max-width: 100%; }
+.tchat-drop { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; margin: 8px; padding: 18px; box-sizing: border-box; border: 2px dashed var(--accent-a); border-radius: var(--radius); background: linear-gradient(var(--accent-a-soft), var(--accent-a-soft)), var(--bg); color: var(--text); text-align: center; pointer-events: none; }
+.tchat-drop > .tchat-icon { width: 34px; height: 34px; color: var(--accent-a); }
+.tchat-drop-text { margin: 0; max-width: 340px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.tchat-drop-room { color: var(--accent-a); }
+.tchat-drop-blocked { border-color: var(--danger); background: linear-gradient(var(--glass-bg), var(--glass-bg)), var(--bg); }
+.tchat-drop-blocked > .tchat-icon { color: var(--danger); }
+.tchat-drop-busy { border-style: solid; }
+.tchat-send-to { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.tchat-send-room { font-weight: 700; color: var(--text); }
+.tchat-send-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: calc(52vh*var(--ui-vu)); overflow-y: auto; }
+.tchat-send-item { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 8px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--glass-bg); }
+.tchat-send-refused { border-color: var(--danger); }
+.tchat-send-preview { flex: 0 0 auto; width: 96px; height: 72px; object-fit: contain; border-radius: 6px; background: var(--bg); border: 1px solid var(--glass-border); }
+.tchat-send-icon { width: 20px; height: 20px; color: var(--text-dim); }
+.tchat-send-refused .tchat-send-icon { color: var(--danger); }
+.tchat-send-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tchat-send-name { min-width: 0; overflow-wrap: anywhere; }

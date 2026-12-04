@@ -12,6 +12,7 @@ container.append(host)
 let alive=true
 let messages=null
 let roomUid=""
+const drop=typeof LoyaTeamChatDrop!=="undefined"?LoyaTeamChatDrop.attach(host,{room:()=>messages?roomUid:""}):null
 const unmountRoom=()=>{if(messages){messages.destroy();messages=null}chat.setActive("project-tab",false)}
 const notice=(text,withButton)=>{
 host.textContent=""
@@ -44,7 +45,7 @@ else{unmountRoom();roomUid="";createForm()}
 }
 const offs=[chat.on("status",()=>{const on=!!chat.state.enabled;if(on!==!!messages||!on)draw()}),chat.on("rooms",()=>{if(!messages)draw();else if(roomUid&&!chat.roomByUid(roomUid))draw()})]
 if(chat.bridgeReady()&&!chat.state.status)chat.refresh().then(draw);else draw()
-return ()=>{alive=false;offs.forEach((off)=>off());unmountRoom();host.remove()}
+return ()=>{alive=false;offs.forEach((off)=>off());unmountRoom();if(drop)drop.detach();host.remove()}
 }
 function register(registry){
 if(!registry||typeof registry.register!=="function")return false
