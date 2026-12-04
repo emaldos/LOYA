@@ -1028,7 +1028,15 @@ loyaDroppedFiles(e).then((files)=>{if(files.length)notesAttachmentAccept(files,r
 }
 function notesDropCarriesFiles(e){
 const types=Array.from((e&&e.dataTransfer&&e.dataTransfer.types)||[])
-return loyaDropHasFiles(e)&&(types.indexOf("Files")>=0||types.indexOf("text/html")<0)
+if(!loyaDropHasFiles(e))return false
+return types.indexOf("Files")>=0||types.indexOf("text/html")<0||notesDropIsFileUris(e)
+}
+function notesDropIsFileUris(e){
+if(!e||e.type!=="drop"||!e.dataTransfer||typeof e.dataTransfer.getData!=="function")return false
+const listed=String(e.dataTransfer.getData("text/uri-list")||"")
+const shown=listed?"":String(e.dataTransfer.getData("text/html")||"").replace(/<[^>]*>/g,"\n")
+const uris=(listed||shown).split(/\r?\n/).map((line)=>line.trim()).filter((line)=>line&&line[0]!=="#")
+return uris.length>0&&uris.every((uri)=>/^file:\/\//i.test(uri))
 }
 function notesMarkDirty(){
 notesProFoldSync()

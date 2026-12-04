@@ -69,6 +69,8 @@ return tab
 }
 const named=(name)=>calls.filter((call)=>call[0]===name)
 async function main(){
+const chipRule=(fs.readFileSync(path.join(ROOT,"UI","css","terminal-project.css"),"utf8").match(/^\.pj-tab-chip,\.pj-pane-chip,\.pj-job-chip\{[^}]*\}/m)||[""])[0]
+check("css: project chips are block boxes so a long name ends in an ellipsis (a flex box clips it without one)",/display:inline-block/.test(chipRule)&&/text-overflow:ellipsis/.test(chipRule)&&!/display:inline-flex/.test(chipRule),chipRule)
 let tab=reset()
 eq("an unbound tab has no binding",termActiveBinding(),null)
 eq("an unbound tab has no chip",termProjectChipHtml(tab),"")
