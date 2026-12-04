@@ -5,7 +5,7 @@ from Cores import common_db,crypto_store,db_driver
 from Cores.Services import security_service as security
 from Cores.Services import terminal_service as terminal
 SECRET="Wint3r-Harbor-9931"
-ENCRYPTION_PIN="482193"
+ENCRYPTION_PIN="4821937650"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 class ChainCase(unittest.TestCase):
     def setUp(self):

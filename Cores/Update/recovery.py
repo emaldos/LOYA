@@ -139,7 +139,7 @@ def _restore_backup_interactive(context,output=print):
     import getpass
     try:
         if info.get("protect")=="password":pw=getpass.getpass("Backup password: ")
-        elif info.get("protect")=="pin":pin=getpass.getpass("PIN for this backup: ")
+        elif info.get("protect")=="pin":pin=getpass.getpass("Password for this backup: ")
     except (EOFError,KeyboardInterrupt):return False,"Backup restore cancelled."
     ok,msg=_backup_restore.restore_data_backup(row["path"],mode=mode,root_dir=context.get("root_dir",""),pin=pin,password=pw)
     return ok,msg

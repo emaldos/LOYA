@@ -16,7 +16,7 @@ except Exception:
 _PIN_ITERS=200000  # v1 PBKDF2 iterations, for verifying a legacy pin_hash once
 _KDF=None  # crypto_store KDF parameters for new key files (None = crypto_store.default_kdf()); tests lower it
 MIN_PIN=4
-ENC_MIN_PIN=6  # encryption at rest makes the PIN the only thing between a copied Data/ folder and the notes
+ENC_MIN_PIN=10
 _SESSION_OK=False  # the PIN was entered this session (app lock); the DEK itself lives in common_db.session_key()
 _MCP_RESUME_PORT=None
 _UNLOCK_LOCK=threading.Lock()
@@ -513,7 +513,7 @@ def _suspend_agents():
 def lock_now(reason="manual"):
     cfg=get_security_settings()
     if not pin_is_set(cfg):
-        log_audit_event("lock",f"{reason} (no PIN set)",False)
+        log_audit_event("lock",f"{reason} (no password set)",False)
         return False
     # Block DB access and the bridge first; then drop the key. The DB file is always encrypted on disk, so there is nothing to
     # re-encrypt and no plaintext copy to remove.
@@ -641,7 +641,7 @@ def harden_data_permissions(root=None):
             for n in files:fix(os.path.join(d,n),0o600)
     return changed
 def sync_lock_state():
-    """Call once at startup: finish or roll back an interrupted storage migration, then lock DB access until the PIN is entered
+    """Call once at startup: finish or roll back an interrupted storage migration, then lock DB access until the password is entered
     when app lock or encryption is on."""
     try:harden_data_permissions()
     except Exception:pass
@@ -693,7 +693,7 @@ def verify_pin(pin,cfg=None):
     if dek is not None:dek.wipe()
     return kind is not None
 def _new_keyfile(pin):
-    """A fresh DEK wrapped by this PIN, written atomically; the v1 hash is removed from settings.json."""
+    """A fresh DEK wrapped by this password, written atomically; the v1 hash is removed from settings.json."""
     dek,_kf=_cs.create_keyfile(pin,_key_path(),kdf=_KDF)
     try:
         if os.name!="nt":os.chmod(_key_path(),0o600)
@@ -709,12 +709,12 @@ def _upgrade_kdf(pin):
     except Exception as e:
         log_audit_event("pin_kdf_upgraded",f"{type(e).__name__}: {e}",False)
 def hash_pin(pin):
-    """v1 helper kept for tools/tests that build legacy settings; new PINs never use it."""
+    """v1 helper kept for tools/tests that build legacy settings; new passwords never use it."""
     salt=os.urandom(16)
     dk=hashlib.pbkdf2_hmac("sha256",pin.encode("utf-8"),salt,_PIN_ITERS)
     return base64.b64encode(salt).decode("ascii"),base64.b64encode(dk).decode("ascii")
 def clear_session_pin():
-    """Forget this session's unlock (kept name; there is no PIN in memory any more)."""
+    """Forget this session's unlock (kept name; there is no password in memory any more)."""
     _forget_session()
 def _enc_path():return _db_path()+".enc"
 def encrypted_file_exists():
@@ -795,22 +795,22 @@ def unlock(pin,now=None):
         if not _lock_requested(cfg) and not (_common_db.is_locked() and pin_is_set(cfg)):
             _mark_unlocked()
             return True,"Not required."
-        if not pin_is_set(cfg):return False,"PIN is not set."
+        if not pin_is_set(cfg):return False,"Password is not set."
         if not _HAS_CRYPTO:return False,"cryptography is not installed."
         now=time.time() if now is None else now
         wait=lockout_remaining(now,cfg)
         if wait:
-            log_audit_event("unlock","refused: wrong-PIN delay active",False)
-            return False,f"Too many wrong PINs. Try again in {_fmt_wait(wait)}."
+            log_audit_event("unlock","refused: wrong-password delay active",False)
+            return False,f"Too many wrong passwords. Try again in {_fmt_wait(wait)}."
         pin=_clean_pin(pin)
         kind,dek=_check_pin(pin,cfg)
         if kind is None:
             failed=cfg.get("failed_attempts",0)+1;delay=lockout_delay(failed)
             save_security_settings({"failed_attempts":failed,"lockout_until":now+delay if delay else 0})
-            log_audit_event("unlock",f"pin (wrong attempt {failed})",False)
-            if delay:return False,f"Wrong PIN. Too many wrong PINs. Try again in {_fmt_wait(delay)}."
+            log_audit_event("unlock",f"password (wrong attempt {failed})",False)
+            if delay:return False,f"Wrong password. Too many wrong passwords. Try again in {_fmt_wait(delay)}."
             left=LOCKOUT_FREE_ATTEMPTS-failed
-            return False,f"Wrong PIN. {left} more attempt{'s' if left!=1 else ''} before a delay." if left>0 else "Wrong PIN."
+            return False,f"Wrong password. {left} more attempt{'s' if left!=1 else ''} before a delay." if left>0 else "Wrong password."
         try:
             if cfg.get("failed_attempts") or cfg.get("lockout_until"):save_security_settings({"failed_attempts":0,"lockout_until":0})
             if kind=="legacy":
@@ -840,7 +840,7 @@ def unlock(pin,now=None):
                     except Exception as e:
                         dek.wipe()
                         log_audit_event("unlock",f"database key check failed: {type(e).__name__}",False)
-                        return False,"The PIN is right, but the database does not open with its key. Restore a backup."
+                        return False,"The password is right, but the database does not open with its key. Restore a backup."
             else:
                 dek.wipe()
         except Exception:
@@ -848,12 +848,12 @@ def unlock(pin,now=None):
             raise
         _SESSION_OK=True
         _mark_unlocked()
-        log_audit_event("unlock","pin",True)
+        log_audit_event("unlock","password",True)
         return True,"Unlocked."
 def _pin_rule(pin,cfg):
-    if not pin:return "PIN is required."
-    if len(pin)<MIN_PIN:return f"PIN should be at least {MIN_PIN} characters."
-    if cfg.get("enc_enabled") and len(pin)<ENC_MIN_PIN:return f"With encryption at rest on, the PIN should be at least {ENC_MIN_PIN} characters."
+    if not pin:return "Password is required."
+    if len(pin)<MIN_PIN:return f"Password should be at least {MIN_PIN} characters."
+    if cfg.get("enc_enabled") and len(pin)<ENC_MIN_PIN:return f"With encryption at rest on, the password should be at least {ENC_MIN_PIN} characters."
     return ""
 @_needs_settings
 def set_pin(new_pin,current_pin=None):
@@ -868,19 +868,19 @@ def set_pin(new_pin,current_pin=None):
         kind,dek=_check_pin(cur,cfg)
         if kind is None:
             log_audit_event("pin_change","",False)
-            return False,"Wrong current PIN."
+            return False,"Wrong current password."
         if kind=="v2":
             dek.wipe()
             # Only the 48-byte wrap changes; the data key and every encrypted byte stay as they are.
             _cs.rewrap(cur,new_pin,_key_path(),kdf=_KDF)
         else:
-            if cfg.get("enc_enabled") and not _enc_v2(cfg):return False,"Unlock once with the current PIN to upgrade the encrypted database first."
+            if cfg.get("enc_enabled") and not _enc_v2(cfg):return False,"Unlock once with the current password to upgrade the encrypted database first."
             _new_keyfile(new_pin).wipe()
     else:
         _new_keyfile(new_pin).wipe()
     _SESSION_OK=True
     log_audit_event("pin_change","",True)
-    return True,"PIN updated."
+    return True,"Password updated."
 @_needs_settings
 def set_app_lock(enabled,new_pin=None):
     global _SESSION_OK
@@ -888,7 +888,7 @@ def set_app_lock(enabled,new_pin=None):
     if enabled:
         if not pin_is_set(cfg):
             np=_clean_pin(new_pin)
-            if not np:return False,"PIN is required to enable app lock."
+            if not np:return False,"Password is required to enable app lock."
             bad=_pin_rule(np,cfg)
             if bad:return False,bad
             if not _HAS_CRYPTO:return False,"cryptography is not installed."
@@ -900,7 +900,7 @@ def set_app_lock(enabled,new_pin=None):
     # Turning the lock off is persistent, so it needs the current PIN typed now, as turning encryption off does (S20).
     # new_pin carries that PIN here; the session's unlock is never accepted instead.
     if pin_is_set(cfg) and cfg.get("app_lock_enabled") and not _verify_typed_pin(new_pin,cfg,"app_lock_toggle"):
-        return False,"Wrong PIN."
+        return False,"Wrong password."
     save_security_settings({"app_lock_enabled":False})
     log_audit_event("app_lock_toggle","disabled",True)
     return True,"App lock disabled."
@@ -908,20 +908,20 @@ def _verify_typed_pin(pin,cfg,event):
     # S20: the dialog asks for the PIN, so check what was typed - never fall back to this session's unlock.
     typed=_clean_pin(pin)
     if not typed or not verify_pin(typed,cfg):
-        log_audit_event(event,"wrong PIN",False)
+        log_audit_event(event,"wrong password",False)
         return None
     return typed
 PLAIN_EXPORT_WARNING="This export is NOT encrypted: anyone who gets the file can read everything in it."
 def plain_export_allowed(pin,what,log_success=True):
-    """Encryption at rest on: writing a plaintext copy of the data needs the PIN typed now (S20 - never this session's unlock),
+    """Encryption at rest on: writing a plaintext copy of the data needs the password typed now (S20 - never this session's unlock),
     checked against the key file, and is audited. Off: nothing to check. Returns (ok, message)."""
     if not _common_db.encryption_configured():return True,""
     typed=_clean_pin(pin)
-    if not typed:return False,PLAIN_EXPORT_WARNING+" Enter your PIN to confirm."
+    if not typed:return False,PLAIN_EXPORT_WARNING+" Enter your LOYA password to confirm."
     if not verify_pin(typed):
-        log_audit_event("plain_export",f"{what}: refused (wrong PIN)",False)
-        return False,"Wrong PIN. The unencrypted export was not written."
-    if log_success:log_audit_event("plain_export",f"{what}: unencrypted export confirmed with the PIN",True)
+        log_audit_event("plain_export",f"{what}: refused (wrong password)",False)
+        return False,"Wrong password. The unencrypted export was not written."
+    if log_success:log_audit_event("plain_export",f"{what}: unencrypted export confirmed with the password",True)
     return True,""
 @_needs_settings
 def set_encryption(enabled,pin=None,new_pin=None):
@@ -935,7 +935,7 @@ def set_encryption(enabled,pin=None,new_pin=None):
         if _enc_v2(cfg) and _drv.file_kind(_db_path())!="plain":return True,"Encryption is already on."
         if not pin_is_set(cfg):
             np=_clean_pin(new_pin)
-            if not np:return False,"PIN is required for encryption."
+            if not np:return False,"Password is required for encryption."
             bad=_pin_rule(np,dict(cfg,enc_enabled=True))
             if bad:return False,bad
             dek=_new_keyfile(np)
@@ -943,11 +943,11 @@ def set_encryption(enabled,pin=None,new_pin=None):
             typed=_clean_pin(pin)
             kind,dek=_check_pin(typed,cfg)
             if kind is None:
-                log_audit_event("encryption_toggle","wrong PIN",False)
-                return False,"Wrong PIN."
+                log_audit_event("encryption_toggle","wrong password",False)
+                return False,"Wrong password."
             if len(typed)<ENC_MIN_PIN:
                 if dek is not None:dek.wipe()
-                return False,f"Choose a PIN of at least {ENC_MIN_PIN} characters (Change PIN) before turning encryption on."
+                return False,f"Choose a password of at least {ENC_MIN_PIN} characters (Change password) before turning encryption on."
             if kind=="legacy":dek=_new_keyfile(typed)
         try:
             _mig.recover()
@@ -964,10 +964,10 @@ def set_encryption(enabled,pin=None,new_pin=None):
     typed=_clean_pin(pin)
     kind,dek=_check_pin(typed,cfg)
     if kind is None:
-        log_audit_event("encryption_toggle","wrong PIN",False)
-        return False,"Wrong PIN."
+        log_audit_event("encryption_toggle","wrong password",False)
+        return False,"Wrong password."
     if kind!="v2":
-        return False,"Unlock once with the current PIN to upgrade the encrypted database first."
+        return False,"Unlock once with the current password to upgrade the encrypted database first."
     try:
         _mig.recover()
         report=_exclusive(lambda:_mig.disable(dek,_cs.load_keyfile(_key_path())))
@@ -996,7 +996,19 @@ def _drop_encrypted_key_refs():
         if _cve._stored().get("key_store")=="encrypted":_cve._save_private(key_store="",key_hint="",key_enc="")
     except Exception:pass
 PROTECTION_LEVELS=("off","pin","encrypted")
-PROTECTION_DONE={"off":"Protection is off: LOYA opens without a PIN.","pin":"PIN lock is on: LOYA asks for the PIN at start.","encrypted":"PIN + encryption is on: LOYA asks for the PIN at start and the database is encrypted at rest."}
+_SHORT_PASSWORD_WARNING={"pending":False,"shown":False}
+def note_unlock_password(pin):
+    if _SHORT_PASSWORD_WARNING["shown"]:return False
+    try:encrypted=bool(get_security_settings().get("enc_enabled"))
+    except Exception:encrypted=False
+    short=encrypted and len(_clean_pin(pin))<ENC_MIN_PIN
+    _SHORT_PASSWORD_WARNING["pending"]=short
+    return short
+def take_short_password_warning():
+    if _SHORT_PASSWORD_WARNING["shown"] or not _SHORT_PASSWORD_WARNING["pending"]:return False
+    _SHORT_PASSWORD_WARNING.update(pending=False,shown=True)
+    return True
+PROTECTION_DONE={"off":"Protection is off: LOYA opens without a password.","pin":"Password lock is on: LOYA asks for the password at start.","encrypted":"Password + encryption is on: LOYA asks for the password at start and the database is encrypted at rest."}
 def protection_level(cfg=None):
     settings=cfg or get_security_settings()
     if settings.get("enc_enabled"):return "encrypted"
@@ -1005,7 +1017,7 @@ def adopt_protection_level():
     settings=_stored_security()
     if pin_is_set(settings) and not settings.get("app_lock_enabled"):
         save_security_settings({"app_lock_enabled":True})
-        log_audit_event("app_lock_toggle","enabled: a set PIN always means PIN lock",True)
+        log_audit_event("app_lock_toggle","enabled: a set password always means password lock",True)
 def _keep_lock_on():
     if _stored_security().get("app_lock_enabled"):return
     save_security_settings({"app_lock_enabled":True})
@@ -1018,34 +1030,34 @@ def _drop_unused_new_pin():
     try:
         _forget_session()
         if _has_keyfile():os.remove(_key_path())
-        log_audit_event("pin_change","new PIN removed again: the protection change failed",True)
+        log_audit_event("pin_change","new password removed again: the protection change failed",True)
     except Exception as error:
-        log_audit_event("pin_change",f"new PIN could not be removed: {type(error).__name__}",False)
+        log_audit_event("pin_change",f"new password could not be removed: {type(error).__name__}",False)
 def _turn_off_protection():
     try:_remove_pin()
     except Exception as error:
         log_audit_event("pin_change",f"remove failed: {type(error).__name__}: {error}",False)
-        return False,f"The PIN could not be removed: {error}"
+        return False,f"The password could not be removed: {error}"
     log_audit_event("app_lock_toggle","disabled",True)
-    log_audit_event("pin_change","PIN removed: protection off",True)
+    log_audit_event("pin_change","Password removed: protection off",True)
     return True,PROTECTION_DONE["off"]
 def _pin_to_encrypted(typed,new_pin,cfg):
     if not new_pin:return set_encryption(True,typed,None)
     bad=_pin_rule(new_pin,dict(cfg,enc_enabled=True))
     if bad:return False,bad
     if not verify_pin(typed,cfg):
-        log_audit_event("encryption_toggle","wrong PIN",False)
-        return False,"Wrong PIN."
+        log_audit_event("encryption_toggle","wrong password",False)
+        return False,"Wrong password."
     ok,message=set_pin(new_pin,typed)
     if not ok:return False,message
     ok,message=set_encryption(True,new_pin,None)
     if ok:return True,message
     try:
         _cs.rewrap(new_pin,typed,_key_path(),kdf=_KDF)
-        log_audit_event("pin_change","previous PIN restored: encryption could not be turned on",True)
+        log_audit_event("pin_change","previous password restored: encryption could not be turned on",True)
     except Exception as error:
-        log_audit_event("pin_change",f"previous PIN could not be restored: {type(error).__name__}",False)
-        return False,message+" The new PIN stays in use."
+        log_audit_event("pin_change",f"previous password could not be restored: {type(error).__name__}",False)
+        return False,message+" The new password stays in use."
     return False,message
 @_needs_settings
 def set_protection(level,pin=None,new_pin=None):
@@ -1059,17 +1071,17 @@ def set_protection(level,pin=None,new_pin=None):
         if level!="off":_keep_lock_on()
         return True,PROTECTION_DONE[level]
     if current=="off":
-        if not fresh:return False,"Choose a PIN first."
+        if not fresh:return False,"Choose a password first."
         if level=="pin":
             ok,message=set_app_lock(True,fresh)
             if not ok:return False,message
-            log_audit_event("pin_change","PIN set",True)
+            log_audit_event("pin_change","Password set",True)
             return True,PROTECTION_DONE["pin"]
         ok,message=set_encryption(True,None,fresh)
         if not ok:
             if pin_is_set():_drop_unused_new_pin()
             return False,message
-        log_audit_event("pin_change","PIN set",True)
+        log_audit_event("pin_change","Password set",True)
         _keep_lock_on()
         return True,message
     if current=="pin":
@@ -1077,21 +1089,21 @@ def set_protection(level,pin=None,new_pin=None):
             ok,message=_pin_to_encrypted(typed,fresh,cfg)
             if ok:_keep_lock_on()
             return ok,message
-        if not _verify_typed_pin(typed,cfg,"app_lock_toggle"):return False,"Wrong PIN."
+        if not _verify_typed_pin(typed,cfg,"app_lock_toggle"):return False,"Wrong password."
         return _turn_off_protection()
     ok,message=set_encryption(False,typed,None)
     if not ok:return False,message
     if level=="pin":
         _keep_lock_on()
-        return True,message+" PIN lock stays on."
+        return True,message+" Password lock stays on."
     done,off_message=_turn_off_protection()
     if not done:
         _keep_lock_on()
-        return False,"Encryption is off, but "+off_message[0].lower()+off_message[1:]+" PIN lock stays on."
+        return False,"Encryption is off, but "+off_message[0].lower()+off_message[1:]+" Password lock stays on."
     return True,"Encryption disabled. "+off_message
 @_needs_settings
 def reset_pin():
-    """resetPIN.py: forget the PIN. Refused while encryption at rest is on: without the PIN the data key cannot be recovered,
+    """resetPIN.py: forget the password. Refused while encryption at rest is on: without the password the data key cannot be recovered,
     so a reset would only make the encrypted data unreadable."""
     cfg=_stored_security()
     dbp=_db_path()
@@ -1100,13 +1112,13 @@ def reset_pin():
         encrypted=_drv.file_kind(dbp)=="encrypted"
     except Exception:encrypted=False
     if cfg.get("enc_enabled") or encrypted or os.path.isfile(_enc_path()):
-        return False,"PIN reset refused: the database is encrypted with this PIN. Without the PIN it cannot be decrypted; restore a backup taken with a PIN you know, or turn encryption off first (it needs the PIN)."
+        return False,"Password reset refused: the database is encrypted with this password. Without the password it cannot be decrypted; restore a backup taken with a password you know, or turn encryption off first (it needs the password)."
     updates={"app_lock_enabled":False,"pin_salt":"","pin_hash":"","failed_attempts":0,"lockout_until":0,"enc_salt":""}
     _forget_session()
     try:
         if _has_keyfile():os.remove(_key_path())
     except Exception as e:
-        return False,f"PIN reset failed while removing the key file: {e}"
-    if not save_security_settings(updates):return False,"PIN reset failed while writing settings."
+        return False,f"Password reset failed while removing the key file: {e}"
+    if not save_security_settings(updates):return False,"Password reset failed while writing settings."
     log_audit_event("pin_reset","",True)
-    return True,"PIN reset complete."
+    return True,"Password reset complete."

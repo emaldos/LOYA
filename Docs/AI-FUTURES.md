@@ -72,7 +72,7 @@ What the processors do before anything is shown: classify the source, remove sec
 | ZIP file | One readable `.zip` | A ZIP is not encrypted |
 | Encrypted package | One `.loyaai` file (AES-256-GCM in the LOYA backup container) | Opened only with the password you set (at least 8 characters). LOYA does not keep it |
 - **Choose output folder...** opens the folder picker. The folder must exist and lie outside the LOYA data folder, and a package with the same name and version must not already be there.
-- With encryption at rest on, a readable folder or ZIP needs your **PIN** now. It is checked against the key file, written to the audit log and never stored.
+- With encryption at rest on, a readable folder or ZIP needs your **LOYA password** now. It is checked against the key file, written to the audit log and never stored.
 - **Check settings** runs the same checks as the export and lists errors and warnings (for example "No selected source feeds the Evaluation profile", or a missing optional package).
 - **Start export** runs the job in the background. The progress bar shows the stage (read and review, convert, split, quality, write, finalize). **Cancel export** stops it.
 - One export runs at a time. When the job is cancelled, fails or LOYA is locked, every partial file is removed, also a package that was already published while the lock happened.
@@ -81,7 +81,7 @@ Counts always add up: `source = approved + skipped + quarantined`. `skipped` hol
 When a complete or evaluation export also writes training or RAG profiles, rows that share a source record or the answer text with an evaluation question are left out of training and RAG (`benchmark_rows_removed` in the issues). A RAG document can therefore keep only some of its chunks, and `knowledge/index.json` is rebuilt from the documents and chunks that remain. Export the evaluation profile on its own when you want every row in training and RAG.
 ## Saved profiles and history
 **Saved profiles and history** keeps export settings for repeated exports.
-- **Save current settings as a profile** stores the settings (never the PIN or password) under a name of 1 to 80 characters, unique without regard to case, up to 200 profiles. Save the profile before you review: a profile has its own review scope, so approvals made for `adhoc` do not carry over.
+- **Save current settings as a profile** stores the settings (never a password) under a name of 1 to 80 characters, unique without regard to case, up to 200 profiles. Save the profile before you review: a profile has its own review scope, so approvals made for `adhoc` do not carry over.
 - Each profile has its own pseudonym key, kept in the encrypted database when encryption at rest is on, else in the OS keyring, else only for the session. With a stored key, record ids, target pseudonyms and split assignments stay the same across exports. The profile list shows whether pseudonyms are stable.
 - **Export from this profile...** asks for the new dataset version (the next free one is suggested), the base version, incremental or full, and the output mode and folder.
 - **Incremental** compares the new export with a finished export of the base version: every record is `added`, `changed` or `unchanged` in `metadata/provenance.jsonl`, records that are gone are listed in `metadata/deletions.jsonl`, and the result shows the four totals. A full export has no base version but still keeps the stored splits.

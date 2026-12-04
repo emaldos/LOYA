@@ -5,7 +5,7 @@ from Cores import common_db,crypto_store,db_driver,doc_store,settings_lock
 from Cores.Services import security_service as sec
 from Cores.Services.profiles import shards
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
-EPIN="482193"
+EPIN="4821937650"
 def host(index,note=""):
     return {"id":"t%05d"%index,"name":"host-%d"%index,"status":"not_used","engagement_status":"not_started","values":{},"created":"2026-12-01T00:00:00+00:00","updated":"2026-12-01T00:00:00+00:00","schema":2,"kind":"host","revision":1,"profile":{"fields":{"network.ipv4_addresses":[{"id":"v_%012x"%index,"value":"10.0.%d.%d"%(index//250,index%250),"note":note}]},"records":{},"ports":[],"element_values":{},"defaults":{},"extra":[],"imports":[]}}
 def hosts(count):return [host(index) for index in range(count)]

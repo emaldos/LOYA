@@ -173,7 +173,7 @@ def _legacy_decrypt_db(fernet, enc_path, dst):
     try:
         plain = fernet.decrypt(blob)
     except InvalidToken:
-        raise MigrationError("The legacy encrypted database does not open with this PIN.")
+        raise MigrationError("The legacy encrypted database does not open with this password.")
     fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
     with os.fdopen(fd, "wb") as out:
         out.write(plain)

@@ -461,7 +461,7 @@ def build_server():
         _check("cve_lookup",locals())
         from Cores.Services import cve_service as _cve_svc
         return _cve_svc.ai_lookup(cve_id)
-    @server.tool(description="Read the app's non-secret settings: theme, terminal behaviour, AI panel and Recycle Bin retention. API keys, PINs and AI permissions are never included.")
+    @server.tool(description="Read the app's non-secret settings: theme, terminal behaviour, AI panel and Recycle Bin retention. API keys, passwords and AI permissions are never included.")
     def settings_get() -> dict:
         _check("settings_get",locals())
         out={"ai":{"panel_enabled":_ai_svc.get_settings()["enabled"],"default_provider":_ai_svc.get_default_provider(),"terminal_approval":_ai_svc.terminal_approval_mode()}}

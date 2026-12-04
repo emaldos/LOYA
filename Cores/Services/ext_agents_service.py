@@ -4,7 +4,7 @@ AI panel, connected to LOYA's own MCP server so every tool call goes through AI 
 Security model (see README "External Agents"):
 - off by default; enabling needs an explicit consent that is recorded (settings + audit log) and asked again when
   permissions are widened
-- API keys live in the OS keyring, else encrypted with the app PIN (encryption at rest), else in memory for this
+- API keys live in the OS keyring, else encrypted with the app password (encryption at rest), else in memory for this
   session only - never in settings.json in plain text, never sent back to the UI, never on a command line
 - each agent runs as a child process with a minimal environment, its own per-run MCP bearer token, a per-session
   workspace under Data/, turn/budget/time limits and a daily budget, and is killed (whole process tree) on Stop,
@@ -155,7 +155,7 @@ def consent_points(provider):
         f"Usage is billed to your own {vendor} API key{' (or your Amazon Bedrock / Google Vertex account)' if provider=='claude' else ''}. LOYA never uses a {'claude.ai' if provider=='claude' else 'ChatGPT'} sign-in for this.",
         f"{label} can take actions inside LOYA - add, edit or delete data, ask to run commands - but only within what Settings > AI Roles grants. Anything set to Ask stops for your approval in the app.",
         "Prompt injection: scan output, web pages, notes and files can contain instructions aimed at the model. Treat its output as untrusted and review every action and command before you approve it.",
-        "Secrets that LOYA can recognise are redacted before anything is sent (you can turn this off, which is not recommended). Keys are stored in your OS keyring, or encrypted with your PIN, or kept only until LOYA closes.",
+        "Secrets that LOYA can recognise are redacted before anything is sent (you can turn this off, which is not recommended). Keys are stored in your OS keyring, or encrypted with your password, or kept only until LOYA closes.",
         "LOYA NG is open-source software provided as is, without warranty. Read DISCLAIMER.md (section 4 covers AI features and external agents).",
     ]
     if provider=="claude":pts.append(f"Enabling installs the optional Python package {CLAUDE_SDK_PACKAGE}=={CLAUDE_SDK_VERSION} from PyPI into LOYA's own environment, if it is not installed yet. Nothing is installed without this consent.")
@@ -273,7 +273,7 @@ def _keyring():
         return None
 def _secrets():
     """Cores.secret_store when it can hold a key now (encryption at rest on and unlocked), else None. Replaces the old
-    PIN-derived Fernet: the key lives in the Secrets table of the encrypted DB, never in settings.json."""
+    Password-derived Fernet: the key lives in the Secrets table of the encrypted DB, never in settings.json."""
     try:
         from Cores import secret_store
         return secret_store if secret_store.available() else None

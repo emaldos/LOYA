@@ -27,7 +27,7 @@ def export_allowed(pin):
 def audit_export(count):
     if not encryption_on():return
     from Cores.Services import security_service as _security
-    _security.log_audit_event("plain_export",f"project export: {count} link(s), unencrypted export confirmed with the PIN",True)
+    _security.log_audit_event("plain_export",f"project export: {count} link(s), unencrypted export confirmed with the password",True)
 def bundle_kinds(options):
     options=options if isinstance(options,dict) else {}
     chosen=options.get("bundle")

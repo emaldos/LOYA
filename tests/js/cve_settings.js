@@ -95,7 +95,7 @@ check("the field is cleared before the bridge call",saveKey.indexOf('input.value
 check("the typed key only goes to set_api_key",(saveKey.match(/\bvalue\b(?!=)/g)||[]).length>=1&&/bridgeCall\("cve\.set_api_key",\[value\]\)/.test(saveKey)&&!/(innerHTML|textContent|title|console\.[a-z]+|cveSetMsg\([^)]*)\s*[=(,][^\n]*\bvalue\b/.test(saveKey.replace(/input\.value/g,"")))
 check("the key input is read in one place only",(SRC.match(/cveSetKeyInput"\)/g)||[]).length===2&&!/cveSetKeyInput[^\n]*\.value\s*=\s*[^"\n]/.test(SRC))
 check("the key is never logged or stored by the page",!/console\.(log|info|debug|warn|error)/.test(SRC)&&!/localStorage|sessionStorage/.test(SRC))
-check("key note shows only the masked hint",S.cveSetKeyNote({set:true,masked:"…abcd",store:"encrypted"})==="Key …abcd - encrypted with your PIN.")
+check("key note shows only the masked hint",S.cveSetKeyNote({set:true,masked:"…abcd",store:"encrypted"})==="Key …abcd - encrypted with your password.")
 check("key note: session only",/this session only/.test(S.cveSetKeyNote({set:true,masked:"set",store:"session"})))
 check("key note: locked",/cannot be read now/.test(S.cveSetKeyNote({set:false,stored_but_locked:true})))
 check("key note: none",/No key set/.test(S.cveSetKeyNote({}))&&/No key set/.test(S.cveSetKeyNote(null)))

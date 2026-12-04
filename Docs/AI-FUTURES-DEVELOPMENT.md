@@ -62,7 +62,7 @@ Add a thin method to `AiFuturesAPI` that calls a service function. It is refused
 | Method | Used by | What it does |
 |---|---|---|
 | `aiFutures.catalog` | settings page | Sources, excluded sources, profiles, output modes, licenses, defaults and limit bounds |
-| `aiFutures.validate` | settings page, profiles panel | Normalizes and checks settings, says whether a PIN or password is needed |
+| `aiFutures.validate` | settings page, profiles panel | Normalizes and checks settings, says whether the LOYA password or an export password is needed |
 | `aiFutures.preview` | settings page | A sanitized sample of each selected source |
 | `aiFutures.review_queue` | settings page, drafting panel | A page of records waiting, approved or all |
 | `aiFutures.decide` | settings page, drafting panel | Approve, reject or move records back to waiting |

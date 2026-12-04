@@ -14,7 +14,7 @@ EVIDENCE_PASSWORD="FakeEvidencePass-test-3"
 QUEUED_PASSWORD="FakeQueuedPass-test-4"
 TARGET_UPDATE_PASSWORD="FakeUpdatePass-test-5"
 LOOT_ADDED_SECRET="fake-loot-added-secret-test-6"
-ENCRYPTION_PIN="482193"
+ENCRYPTION_PIN="4821937650"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 def read_source(*parts):
     with open(os.path.join(ROOT,*parts),encoding="utf-8") as handle:return handle.read()

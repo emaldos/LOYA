@@ -6,7 +6,7 @@
 <button type="button" class="set-btn primary" id="aifpCreateBtn"><i class="icon icon-save" aria-hidden="true"></i><span>Save current settings as a profile</span></button>
 <button type="button" class="set-btn" id="aifpRefreshBtn"><i class="icon icon-refresh" aria-hidden="true"></i><span>Refresh</span></button>
 </div>
-<span class="aif-hint" id="aifpNewNameHint">1 to 80 characters, unique. The settings below are stored without the PIN or password.</span>
+<span class="aif-hint" id="aifpNewNameHint">1 to 80 characters, unique. The settings below are stored without any password.</span>
 <div class="aif-status" id="aifpStatus" role="status" aria-live="polite"></div>
 <div class="aif-table-wrap" id="aifpList"></div>
 <div class="aifp-active hidden" id="aifpActive" role="region" aria-labelledby="aifpActiveTitle">
@@ -44,8 +44,8 @@
 </div>
 <div class="set-row"><button type="button" class="set-btn" id="aifpPickFolderBtn"><i class="icon icon-folder" aria-hidden="true"></i><span>Choose another folder...</span></button><span class="aif-folder" id="aifpFolderName" aria-live="polite"></span></div>
 <div class="aif-secret hidden" id="aifpPinRow">
-<div class="aif-field"><label class="aif-label" for="aifpPin">PIN</label><input type="password" class="set-input" id="aifpPin" autocomplete="off" aria-describedby="aifpPinHint"></div>
-<p class="set-info" id="aifpPinHint">Encryption at rest is on, so a readable copy needs your PIN now. It is checked and audited, and never stored.</p>
+<div class="aif-field"><label class="aif-label" for="aifpPin">LOYA password</label><input type="password" class="set-input" id="aifpPin" autocomplete="off" aria-describedby="aifpPinHint"></div>
+<p class="set-info" id="aifpPinHint">Encryption at rest is on, so a readable copy needs your LOYA password now. It is checked and audited, and never stored.</p>
 </div>
 <div class="aif-secret hidden" id="aifpPasswordRow">
 <div class="aif-grid">

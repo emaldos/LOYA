@@ -138,7 +138,7 @@ class EncryptedStoreTests(Case):
         security_service._KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
         security_service.clear_session_pin()
         with common_db.connection() as connection:common_db.ensure_schema(connection)
-        ok,message=security_service.set_encryption(True,new_pin="482193")
+        ok,message=security_service.set_encryption(True,new_pin="4821937650")
         self.assertTrue(ok,message)
     def tearDown(self):
         self.security.clear_session_pin();self.security._KDF=self._kdf

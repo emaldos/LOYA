@@ -5,7 +5,7 @@ How to set up, change, test and ship the code. Read [ARCHITECTURE.md](ARCHITECTU
 2. Clone `https://github.com/emaldos/LOYA.git` and run `python RunLOYA.py` (`python3` on Linux). The first run builds `.venv_windows` or `.venv_linux` and installs the pinned packages from `Requirements.json`.
 3. Optional: build the offline CVE index with `python tools/build_cve_index.py --install-seed`. It is not in git; releases carry it.
 4. Install Node.js if you want to run the browser side tests.
-Your data goes to `Data/`, `Logs/` and `Backups/` next to the code. They are git ignored and must never be committed. Use `python RunLOYA.py --recovery` to restore a backup or open logs when startup fails, and `python resetPIN.py` for a forgotten PIN.
+Your data goes to `Data/`, `Logs/` and `Backups/` next to the code. They are git ignored and must never be committed. Use `python RunLOYA.py --recovery` to restore a backup or open logs when startup fails, and `python resetPIN.py` for a forgotten password.
 ## Running the tests
 ```bash
 python -m unittest discover -s tests -p "test_*.py"
@@ -170,6 +170,7 @@ Security checks before every release, with the release venv (run them again afte
 | `AI Template/skills/` | Skills LOYA installs into the user's Claude Code or Codex when they connect it |
 | `tools/build_cve_index.py` | Builds the offline CVE index for releases |
 | `tools/build_attack_index.py` | Rebuilds `Assets/attack/attack-enterprise.json` (technique id, name, tactics, URL) from MITRE's Enterprise ATT&CK STIX bundle; the result is small and lives in git |
+| `tools/build_password_filter.py` | Builds `Assets/wordlists/rockyou-top1m.bloom`, the leaked password filter behind the set and change password dialogs: `python tools/build_password_filter.py <rockyou.txt>` reads the top 1,000,000 lines (latin-1, line endings stripped), hashes each with SHA-256 into a Bloom filter at 0.1% false positives (about 1.8 MB) and writes a one line JSON header (format, version, bit count, hash count, entry count) before the bits. Never commit the wordlist itself; keep it in a temp folder and delete it after the build |
 | `tools/gen_flow_catalog.py` | Regenerates `flow-catalog.js` from `flow_nodes.py` |
 | `tools/sbom.py` | Builds the CycloneDX SBOM `Docs/SBOM.json` from `Requirements.json`, the venv it runs in (transitive packages and the native libraries inside the wheels), `UI/vendor/`, the bundled data and the runtimes; `--check` fails when the SBOM no longer covers them. It imports only the standard library at module level and asks the installed packages for the versions of their bundled native libraries; run it with the LOYA venv's Python |
 | `tools/vuln_scan.py` | Scans an SBOM against OSV (PyPI, npm, Maven) and fails on an untriaged high or critical advisory; accepted risks live in `Docs/ACCEPTED-RISKS.json`; `--nvd` adds a report only NVD lookup for the runtime and native library CPEs |

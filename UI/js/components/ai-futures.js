@@ -36,9 +36,9 @@ const AIF_CHANGE_LABELS={added:"Added",changed:"Changed",unchanged:"Unchanged",d
 const AIF_LIMIT_LABELS={max_records:"Records read at most",max_rows:"Rows held at most",max_memory_mb:"Memory for held rows"}
 const AIF_FORMAT_PACKAGES={parquet:"pyarrow",yaml:"PyYAML"}
 const AIF_FIELDS=["profiles","sources","dataset","scope","split","chunk","cve","formats","training","licenses","evidence","limits","output","pin","password","general"]
-const AIF_FIELD_NAMES={profiles:"Profiles",sources:"Sources",dataset:"Dataset",scope:"Review scope",split:"Splits",chunk:"RAG chunking",cve:"CVE scope",formats:"Formats and layouts",training:"Training text",licenses:"Licenses",evidence:"Evidence",limits:"Limits",output:"Output",pin:"PIN",password:"Password",general:"Settings"}
+const AIF_FIELD_NAMES={profiles:"Profiles",sources:"Sources",dataset:"Dataset",scope:"Review scope",split:"Splits",chunk:"RAG chunking",cve:"CVE scope",formats:"Formats and layouts",training:"Training text",licenses:"Licenses",evidence:"Evidence",limits:"Limits",output:"Output",pin:"LOYA password",password:"Password",general:"Settings"}
 const AIF_FIELD_FOCUS={output:"aifPickFolderBtn",pin:"aifPin",password:"aifPassword",dataset:"aifDatasetVersion",scope:"aifDatasetKey"}
-const AIF_FIELD_RULES=[[/\bPIN\b/,"pin"],[/password/i,"password"],[/output folder|folder the dataset|LOYA data folder|a ZIP file or an encrypted/i,"output"],[/dataset key|review scope/i,"scope"],[/CVE|cve_/,"cve"],[/licen[cs]e/i,"licenses"],[/evidence text/i,"evidence"],[/optional (format|package)|parquet|yaml|layout|framework/i,"formats"],[/split/i,"split"],[/chunk/i,"chunk"],[/max_records|max_rows|max_memory|export limits|at most/i,"limits"],[/system (prompt|message)|CPT|markdown or plain|SFT/i,"training"],[/dataset version|base version|dataset name|package name/i,"dataset"],[/Command cards/i,"sources"],[/profile/i,"profiles"],[/source|never reads|review/i,"sources"]]
+const AIF_FIELD_RULES=[[/\bPIN\b|\bLOYA password\b|unencrypted export was not written/,"pin"],[/password/i,"password"],[/output folder|folder the dataset|LOYA data folder|a ZIP file or an encrypted/i,"output"],[/dataset key|review scope/i,"scope"],[/CVE|cve_/,"cve"],[/licen[cs]e/i,"licenses"],[/evidence text/i,"evidence"],[/optional (format|package)|parquet|yaml|layout|framework/i,"formats"],[/split/i,"split"],[/chunk/i,"chunk"],[/max_records|max_rows|max_memory|export limits|at most/i,"limits"],[/system (prompt|message)|CPT|markdown or plain|SFT/i,"training"],[/dataset version|base version|dataset name|package name/i,"dataset"],[/Command cards/i,"sources"],[/profile/i,"profiles"],[/source|never reads|review/i,"sources"]]
 let aifState={root:null,mounted:false,token:0,catalog:null,form:null,folderName:"",validation:null,validateTimer:null,validateToken:0,job:null,pollTimer:null,finishedJob:null,focusOnFinish:false,announced:"",review:{status:"pending",offset:0,total:0,truncated:false,items:[],selected:new Set(),token:0}}
 function aifEsc(value){
 return String(value===undefined||value===null?"":value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
@@ -300,7 +300,7 @@ const password=aifText(check.password)
 if(!password)add("password","Set a password for the encrypted package.")
 else if(password.length<AIF_PASSWORD_MIN)add("password","The export password must be at least "+AIF_PASSWORD_MIN+" characters.")
 else if(password!==aifText(check.confirm))add("password","The two passwords do not match.")
-}else if(check.needsPin&&!aifText(check.pin))add("pin","Encryption at rest is on, so a readable package needs your PIN.")
+}else if(check.needsPin&&!aifText(check.pin))add("pin","Encryption at rest is on, so a readable package needs your LOYA password.")
 }
 return problems
 }
@@ -785,7 +785,7 @@ aifState.validation=check||{}
 const merged=aifMergeProblems([],aifList(check&&check.errors),aifList(check&&check.warnings))
 aifShowProblems(merged,true)
 if(!check||!check.valid){aifSetBusy("aifStartBtn",false);aifSync();const field=aifFirstInvalidField(merged);if(field)aifFocusField(field);return null}
-if(check.needs_pin&&!secrets.pin){const pinProblem=aifMergeProblems([{field:"pin",message:"Encryption at rest is on, so a readable package needs your PIN."}],[],[]);aifShowProblems(pinProblem,true);aifSetBusy("aifStartBtn",false);aifSync();aifFocusField("pin");return null}
+if(check.needs_pin&&!secrets.pin){const pinProblem=aifMergeProblems([{field:"pin",message:"Encryption at rest is on, so a readable package needs your LOYA password."}],[],[]);aifShowProblems(pinProblem,true);aifSetBusy("aifStartBtn",false);aifSync();aifFocusField("pin");return null}
 const spec=aifStartCall(form,aifState.catalog,Object.assign({},secrets,{needsPin:!!check.needs_pin}))
 aifClearSecrets()
 aifState.focusOnFinish=true

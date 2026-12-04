@@ -5,8 +5,8 @@ from Cores import common_db,db_driver,crypto_store,storage_migration
 from Cores.Update import health_check
 from Cores.Services import security_service as sec
 PIN="4821"
-EPIN="482193"
-OTHER="907315"
+EPIN="4821937650"
+OTHER="9073154826"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 class ProtectionCase(unittest.TestCase):
     def setUp(self):
@@ -51,7 +51,7 @@ class LevelTests(ProtectionCase):
         self.assertFalse(sec.get_security_settings()["app_lock_enabled"])
         self.assertEqual("pin",sec.protection_level())
         sec.clear_session_pin()
-        self.assertTrue(sec.sync_lock_state(),"a set PIN now asks at start")
+        self.assertTrue(sec.sync_lock_state(),"a set password now asks at start")
         self.assertTrue(sec.get_security_settings()["app_lock_enabled"])
         self.assertTrue(any(event.get("success") for event in self.events("app_lock_toggle")))
         self.assertTrue(sec.unlock(PIN)[0])
@@ -65,7 +65,7 @@ class LevelTests(ProtectionCase):
         api=SecurityAPI()
         self.assertEqual("off",api.status()["protection_level"])
         with self.assertRaises(ValueError):api.set_protection("pin",None,"12")
-        self.assertEqual("PIN lock is on: LOYA asks for the PIN at start.",api.set_protection("pin",None,PIN))
+        self.assertEqual("Password lock is on: LOYA asks for the password at start.",api.set_protection("pin",None,PIN))
         self.assertEqual("pin",api.status()["protection_level"])
 class PinLockTests(ProtectionCase):
     def test_off_to_pin_lock_sets_the_pin_and_the_lock(self):
@@ -82,8 +82,8 @@ class PinLockTests(ProtectionCase):
         self.assertFalse(os.path.isfile(common_db.key_path()))
     def test_pin_lock_to_off_needs_the_pin_and_removes_it(self):
         self.go("pin",new_pin=PIN)
-        self.assertEqual("Wrong PIN.",self.refused("off","0000"))
-        self.assertEqual("Wrong PIN.",self.refused("off"))
+        self.assertEqual("Wrong password.",self.refused("off","0000"))
+        self.assertEqual("Wrong password.",self.refused("off"))
         self.assertTrue(any(not event.get("success") for event in self.events("app_lock_toggle")))
         self.go("off",PIN)
         cfg=sec.get_security_settings()
@@ -133,7 +133,7 @@ class EncryptionTests(ProtectionCase):
         self.assertEqual(3,self.rows())
     def test_pin_lock_to_encryption_needs_the_pin(self):
         self.go("pin",new_pin=EPIN)
-        self.assertEqual("Wrong PIN.",self.refused("encrypted","000000"))
+        self.assertEqual("Wrong password.",self.refused("encrypted","000000"))
         self.go("encrypted",EPIN)
         self.assertEqual("encrypted",sec.protection_level())
         self.assertEqual("encrypted",self.kind())
@@ -141,7 +141,7 @@ class EncryptionTests(ProtectionCase):
     def test_short_pin_is_replaced_when_turning_encryption_on(self):
         self.go("pin",new_pin=PIN)
         self.assertIn(str(sec.ENC_MIN_PIN),self.refused("encrypted",PIN))
-        self.assertEqual("Wrong PIN.",self.refused("encrypted","9999",EPIN))
+        self.assertEqual("Wrong password.",self.refused("encrypted","9999",EPIN))
         self.go("encrypted",PIN,EPIN)
         self.assertEqual("encrypted",sec.protection_level())
         self.assertTrue(sec.verify_pin(EPIN));self.assertFalse(sec.verify_pin(PIN))
@@ -155,7 +155,7 @@ class EncryptionTests(ProtectionCase):
         self.assertTrue(sec.verify_pin(PIN));self.assertFalse(sec.verify_pin(EPIN))
     def test_encryption_to_pin_lock_decrypts_and_keeps_the_pin(self):
         self.go("encrypted",new_pin=EPIN)
-        self.assertEqual("Wrong PIN.",self.refused("pin",OTHER))
+        self.assertEqual("Wrong password.",self.refused("pin",OTHER))
         backups=set(os.listdir(common_db.backups_dir())) if os.path.isdir(common_db.backups_dir()) else set()
         self.go("pin",EPIN)
         cfg=sec.get_security_settings()
@@ -168,7 +168,7 @@ class EncryptionTests(ProtectionCase):
         self.assertTrue(backups<=set(os.listdir(common_db.backups_dir())))
     def test_encryption_to_off_in_one_step(self):
         self.go("encrypted",new_pin=EPIN)
-        self.assertEqual("Wrong PIN.",self.refused("off",OTHER))
+        self.assertEqual("Wrong password.",self.refused("off",OTHER))
         self.go("off",EPIN)
         cfg=sec.get_security_settings()
         self.assertEqual("off",sec.protection_level(cfg))

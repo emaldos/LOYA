@@ -58,19 +58,21 @@
 <div class="set-panel active" data-tab-panel="security">
 <div class="set-box glass-panel">
 <div class="set-box-title">Protection</div>
-<p class="set-info">One PIN protects LOYA. Pick how much it does.</p>
+<p class="set-info">One password protects LOYA. Pick how much it does.</p>
 <div class="set-protection" id="setProtectionChoice" role="radiogroup" aria-label="Protection">
 <label class="set-protection-option" data-level="off"><input type="radio" name="setProtectionLevel" value="off"><span class="set-protection-body"><span class="set-protection-name">Off</span><span class="set-protection-text">Opens directly, no auto-lock. Data is not encrypted, so anyone at your screen or with your files can read it.</span></span></label>
-<label class="set-protection-option" data-level="pin"><input type="radio" name="setProtectionLevel" value="pin"><span class="set-protection-body"><span class="set-protection-name">PIN lock</span><span class="set-protection-text">Asks for the PIN at start and after auto-lock. It stops someone at your screen, not someone who copies the files: data is not encrypted.</span></span></label>
-<label class="set-protection-option" data-level="encrypted"><input type="radio" name="setProtectionLevel" value="encrypted"><span class="set-protection-body"><span class="set-protection-name">PIN + encryption<span class="set-protection-badge">Recommended</span></span><span class="set-protection-text">Asks for the PIN at start and after auto-lock, and the database is encrypted at rest. A copied Data folder or a stolen disk cannot be read.</span></span></label>
+<label class="set-protection-option" data-level="pin"><input type="radio" name="setProtectionLevel" value="pin"><span class="set-protection-body"><span class="set-protection-name">Password lock</span><span class="set-protection-text">Asks for the password at start and after auto-lock. It stops someone at your screen, not someone who copies the files: data is not encrypted.</span></span></label>
+<label class="set-protection-option" data-level="encrypted"><input type="radio" name="setProtectionLevel" value="encrypted"><span class="set-protection-body"><span class="set-protection-name">Password + encryption<span class="set-protection-badge">Recommended</span></span><span class="set-protection-text">Asks for the password at start and after auto-lock, and the database is encrypted at rest. A copied Data folder or a stolen disk cannot be read.</span></span></label>
 </div>
-<div class="set-row"><span class="set-status" id="setProtectionState"></span><button type="button" class="set-btn" id="setPinBtn">Change PIN</button></div>
+<div class="set-row"><span class="set-status" id="setProtectionState"></span><button type="button" class="set-btn" id="setPinBtn">Change password</button></div>
 <div class="set-row" id="setAutoLockRow"><span>Auto-lock after</span><select id="setAutoLockSelect" class="set-select"><option value="0">Never</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select><span>of inactivity</span></div>
+<div class="set-row set-leak-list" id="setLeakListRow"><span>Leaked password list (optional)</span><span class="set-leak-list-path" id="setLeakListPath">Built-in list only.</span><button type="button" class="set-btn" id="setLeakListPickBtn">Choose file...</button><button type="button" class="set-btn hidden" id="setLeakListClearBtn">Clear</button></div>
+<p class="set-info">New passwords are checked against the 1 million most common rockyou passwords, built in. Pick a full wordlist such as rockyou.txt to check against all of it. Only the file path is stored, never what you type.</p>
 <div class="set-status" id="setSecStatus"></div>
 </div>
 <div class="set-box glass-panel">
 <div class="set-box-title">Security Audit Log</div>
-<p class="set-info">A read-only record of unlock attempts, PIN changes, and encryption/lock toggles. Not editable - this is an audit trail.</p>
+<p class="set-info">A read-only record of unlock attempts, password changes, and encryption/lock toggles. Not editable - this is an audit trail.</p>
 <div class="set-row set-audit-expiry"><label class="set-check"><input type="checkbox" id="setAuditExpiryToggle"><span>Expire old entries</span></label><span>older than</span><input type="text" id="setAuditExpiryAmount" class="set-input set-input-sm" inputmode="numeric" maxlength="3" value="90" aria-label="Expire after"><select id="setAuditExpiryUnit" class="set-select" aria-label="Expiry unit"><option value="days">Days</option><option value="months">Months</option><option value="years">Years</option></select><button type="button" class="set-btn" id="setAuditExpirySaveBtn">Save</button></div>
 <div class="set-status" id="setAuditExpiryStatus"></div>
 <div class="set-table-wrap"><table class="set-table"><thead><tr><th>When</th><th>Event</th><th>Detail</th><th>Result</th></tr></thead><tbody id="setAuditTableBody"></tbody></table></div>
@@ -83,7 +85,7 @@
 <div class="set-panel" data-tab-panel="backup">
 <div class="set-box glass-panel">
 <div class="set-box-title">Full backup of this install</div>
-<p class="set-info">A full, always encrypted copy of this install's Data folder (settings and database included; CLI connection tokens are left out), to bring this install back. To move your work to another install or person, use Import &amp; Export > Export my work. Select a backup then Restore, or Restore with nothing selected to pick a backup file from disk. Restore always asks for the backup's password or PIN.</p>
+<p class="set-info">A full, always encrypted copy of this install's Data folder (settings and database included; CLI connection tokens are left out), to bring this install back. To move your work to another install or person, use Import &amp; Export > Export my work. Select a backup then Restore, or Restore with nothing selected to pick a backup file from disk. Restore always asks for the backup password.</p>
 <div class="set-row">
 <label class="set-check"><input type="checkbox" id="setBkAutoToggle"><span>Enable auto backup (needs a remembered backup password, or encryption at rest)</span></label>
 <select id="setBkFreq" class="set-select"><option value="6">Every 6 hours</option><option value="24">Daily</option><option value="168">Weekly</option><option value="720">Monthly</option></select>

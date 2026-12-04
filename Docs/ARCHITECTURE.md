@@ -33,7 +33,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 ### `LOYA_NG.py`, the app
 1. Installs crash logging: uncaught exceptions to `Logs/Note_log.log`, faulthandler to `Logs/crash.log`, and the GTK message writer (`Cores/gtk_messages.py`) on Linux. `Cores/diagnostics.py` writes the start record and the session marker `Logs/exit_trace.json`, and turns a marker left unclean by the last run into an entry of `Logs/exit_trace.log`.
 2. Runs the health check again; a fatal report reopens `RunLOYA.py --recovery`. `backup_restore.recover_interrupted_restore()` finishes or rolls back a restore that was cut off, before the database opens.
-3. `security_service.sync_lock_state()`: hardens the permissions of `Data/`, `Logs/` and `Backups/`, finishes or rolls back an interrupted storage migration, and locks the bridge if a PIN or encryption is set.
+3. `security_service.sync_lock_state()`: hardens the permissions of `Data/`, `Logs/` and `Backups/`, finishes or rolls back an interrupted storage migration, and locks the bridge if a password or encryption is set.
 4. Starts the MCP server if a CLI is connected (`ext_connections_service.autostart()`).
 5. `Cores/Bridge/api.create_main_window()` regenerates the theme files, restores the window geometry and binds the `Api` object, then `webview.start()`.
 6. After the window shows: the GTK overwrite confirmation patch, auto backup, audit log pruning, the `loya-scheduler` thread, which ticks every 600 seconds for backups, report and project reminders, update checks and background update downloads, the diagnostics heartbeat (60 seconds), signal and web process logging, and the `loya-run-scheduler` thread of scheduled runs (`Cores/Services/run_scheduler.py`, 30 second tick, idle while locked). Clean exits mark the session marker with their reason (window closed, SIGTERM, update restart, recovery).
@@ -100,7 +100,7 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 ## Runtime folders
 - `Data/`: database, key file, settings, JSON stores, attachments, external agent workspaces, CVE index. Hardened to the current user at every start.
 - `Logs/`: launcher, app, crash, update and per feature logs.
-- `Backups/`: data backups, always encrypted `.loyabak` (PIN-wrapped data key with encryption at rest on, else a backup password kept only in the OS keyring when remembered). Older plain zips still restore.
+- `Backups/`: data backups, always encrypted `.loyabak` (password-wrapped data key with encryption at rest on, else a backup password kept only in the OS keyring when remembered). Older plain zips still restore.
 - `Cores/Update/OldVersions/` and `Cores/Update/state.json`: code snapshots and updater state.
 None of these are in git. The root [README](../README.md#reference) lists every runtime path.
 ## AI Futures

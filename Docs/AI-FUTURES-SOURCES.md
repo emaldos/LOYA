@@ -158,8 +158,8 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `file:Note_LOYA_V1.db` | excluded | The raw application database is never copied into a dataset. |  |  |  |
 | `file:Note_LOYA_V1.db-wal` | excluded | Raw database journal. |  |  |  |
 | `file:Note_LOYA_V1.db-shm` | excluded | Raw database journal. |  |  |  |
-| `file:Note_LOYA_V1.key` | excluded | PIN wrapped data key. |  |  |  |
-| `file:settings.json` | excluded | Full settings: PIN data, API key hints, provider configs, paths, shells, window geometry, the teamchat_install_marker key. |  |  |  |
+| `file:Note_LOYA_V1.key` | excluded | Password wrapped data key. |  |  |  |
+| `file:settings.json` | excluded | Full settings: password data, API key hints, provider configs, paths, shells, window geometry, the teamchat_install_marker key. |  |  |  |
 | `file:security_audit.jsonl` | excluded | Security audit log. |  |  |  |
 | `file:deps_state.json` | excluded | Dependency state of this machine. |  |  |  |
 | `file:loya.pid` | excluded | Process id file. |  |  |  |

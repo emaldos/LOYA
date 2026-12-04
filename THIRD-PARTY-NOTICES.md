@@ -10,6 +10,7 @@ LOYA NG itself is under the [LOYA NG Community License](LICENSE). The parts belo
 | CVSS v4.0 lookup data from the FIRST reference calculator | `Assets/cvss/`, `UI/js/pages/reporting_cvss4_data.js` | BSD 2-Clause, see [Assets/cvss/LICENSE.txt](Assets/cvss/LICENSE.txt) |
 | Report fonts: subsets of Lato 2.0, Noto Sans, Noto Serif and DejaVu Sans Mono, renamed as their licenses require | `Assets/fonts/` | SIL Open Font License 1.1 and the DejaVu and Bitstream Vera license, see [Assets/fonts/LICENSE.txt](Assets/fonts/LICENSE.txt) |
 | xterm.js and its fit, search, unicode11 and web-links addons | `UI/vendor/xterm/` | MIT, see the `LICENSE-*.txt` files and [VENDOR.md](UI/vendor/xterm/VENDOR.md) in that folder |
+| Leaked password filter: a Bloom filter of SHA-256 digests of the 1 million most common entries of the public rockyou wordlist. It holds no readable passwords and the list itself is not shipped | `Assets/wordlists/` | Derived from the public rockyou wordlist, built with `tools/build_password_filter.py` |
 | Icons from Lucide (some changed), the base of most icons in the app | `Assets/icons/` | ISC (Lucide) and MIT (Feather), see [Assets/icons/LICENSE-lucide.txt](Assets/icons/LICENSE-lucide.txt) |
 
 ## CVE index in the release package

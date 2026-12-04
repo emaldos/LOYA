@@ -11,7 +11,7 @@ from Cores.Update import health_check,recovery,update_service
 REFUSED=getattr(settings_lock,"SettingsUnreadable",LookupError)
 FIXTURE=os.path.join(ROOT,"tests","fixtures","settings_2_0_0.json")
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
-PIN="482193"
+PIN="4821937650"
 LOCKED={"security":{"app_lock_enabled":True,"enc_enabled":False,"failed_attempts":2},"theme_note":"kept"}
 DAMAGED={"empty":b"","cut off":b'{"security":{"app_lock_enabled":true},"theme',"zeros":b"\x00"*512,"a list":b'[{"security":1}]',"a text":b'"settings"',"null":b"null","not utf-8":b'{"a":"\xff\xfe"}',"deep":b"["*200000}
 class Case(unittest.TestCase):

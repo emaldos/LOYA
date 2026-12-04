@@ -40,7 +40,7 @@ def export_allowed(pin):
 def audit_export(count,fmt):
     if not encryption_on():return
     from Cores.Services import security_service as _security
-    _security.log_audit_event("plain_export",f"profiles export: {count} profile(s) to {fmt}, unencrypted export confirmed with the PIN",True)
+    _security.log_audit_event("plain_export",f"profiles export: {count} profile(s) to {fmt}, unencrypted export confirmed with the password",True)
 def write_text(path,text,bom=False):
     from Cores import crypto_store as _crypto_store
     with _crypto_store.atomic_write(path) as handle:handle.write(text.encode("utf-8-sig" if bom else "utf-8"))

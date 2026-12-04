@@ -1,4 +1,4 @@
-"""A data restore never silently brings back an old PIN, and never rolls back the security audit log (E2E issues 3 and 5)."""
+"""A data restore never silently brings back an old password, and never rolls back the security audit log (E2E issues 3 and 5)."""
 import json
 import os
 import shutil
@@ -10,8 +10,8 @@ from Cores import common_db, crypto_store, db_driver
 from Cores.Update import backup_restore
 from Cores.Services import security_service as sec
 
-EPIN = "482193"
-NEW_PIN = "731905"
+EPIN = "4821937650"
+NEW_PIN = "7319052864"
 FAST_KDF = {"name": "argon2id", "m_kib": 8192, "t": 1, "p": 1} if crypto_store.has_argon2() else {"name": "scrypt", "n": 2 ** 14, "r": 8, "p": 1}
 BKPW = "test-backup-pw"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,11 +110,11 @@ class EncryptedRestoreTests(Case):
         with common_db.connection() as con:
             con.execute("DELETE FROM Notes")
         self.assertFalse(backup_restore.backup_needs_pin(out)["needs_pin"])
-        self.assertEqual("pin", backup_restore.backup_needs_pin(out)["protect"], "a PIN backup still asks for the PIN")
+        self.assertEqual("pin", backup_restore.backup_needs_pin(out)["protect"], "a password backup still asks for the password")
         ok, msg = backup_restore.restore_data_backup(out, mode="replace")
-        self.assertFalse(ok, "no PIN typed: nothing is restored")
+        self.assertFalse(ok, "no password typed: nothing is restored")
         ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin="000000")
-        self.assertEqual((False, "Restore failed: Wrong PIN."), (ok, msg))
+        self.assertEqual((False, "Restore failed: Wrong password."), (ok, msg))
         self.assertEqual(0, self.notes())
         ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin=EPIN)
         self.assertTrue(ok, msg)
@@ -127,11 +127,11 @@ class EncryptedRestoreTests(Case):
         out = backup_restore.create_data_backup(out_dir=self.bk)
         ok, msg = sec.set_pin(NEW_PIN, EPIN)
         self.assertTrue(ok, msg)
-        self.assertFalse(backup_restore.backup_needs_pin(out)["needs_pin"], "same data key: no foreign-PIN prompt")
+        self.assertFalse(backup_restore.backup_needs_pin(out)["needs_pin"], "same data key: no foreign-password prompt")
         ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin=NEW_PIN)
         self.assertTrue(ok, msg)
         self.assertTrue(sec.verify_pin(NEW_PIN))
-        self.assertFalse(sec.verify_pin(EPIN), "the backup's old PIN must not come back")
+        self.assertFalse(sec.verify_pin(EPIN), "the backup's old password must not come back")
         ok, msg = self.relock_unlock(NEW_PIN)
         self.assertTrue(ok, msg)
         self.assertEqual(1, self.notes())
@@ -157,7 +157,7 @@ class EncryptedRestoreTests(Case):
         ok, msg = self.relock_unlock(NEW_PIN)
         self.assertTrue(ok, msg)
         self.assertEqual(2, self.notes())
-        self.assertFalse(self.relock_unlock(EPIN)[0], "the backup's PIN does not unlock")
+        self.assertFalse(self.relock_unlock(EPIN)[0], "the backup's password does not unlock")
 
     def test_wrong_pins_are_refused_with_data_untouched(self):
         out = self._foreign_backup()
@@ -165,7 +165,7 @@ class EncryptedRestoreTests(Case):
         for pin, cur in (("000000", NEW_PIN), (EPIN, "999999")):
             ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin=pin, current_pin=cur)
             self.assertFalse(ok, (pin, cur))
-            self.assertIn("PIN", msg)
+            self.assertIn("password", msg.lower())
             self.assertEqual(db0, self.read("Note_LOYA_V1.db"))
             self.assertEqual(key0, self.read("Note_LOYA_V1.key"))
             self.assertFalse(common_db.is_locked())
@@ -177,11 +177,11 @@ class EncryptedRestoreTests(Case):
         out = self._foreign_backup()
         ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin=EPIN)
         self.assertTrue(ok, msg)
-        self.assertTrue(sec.verify_pin(EPIN), "fallback: the backup's PIN comes back")
-        self.assertIn("backup's PIN restored", " ".join(d for e, d in self.events() if e == "backup_restored"))
+        self.assertTrue(sec.verify_pin(EPIN), "fallback: the backup's password comes back")
+        self.assertIn("backup's password restored", " ".join(d for e, d in self.events() if e == "backup_restored"))
         with open(os.path.join(ROOT, "UI", "js", "pages", "settings.js"), encoding="utf-8") as f:
             js = f.read()
-        self.assertIn("This backup uses the PIN that was set when it was made. After restore, unlock with that PIN.", js)
+        self.assertIn("This backup uses the password that was set when it was made. After restore, unlock with that password.", js)
 
     def test_encrypted_audit_events_survive_restore(self):
         self.enable()
@@ -198,7 +198,7 @@ class EncryptedRestoreTests(Case):
         self.assertEqual(["before-backup", "after-backup"], rows, "kept, not duplicated")
         ev = self.events()
         self.assertIn(("unlock", "plain-after-backup"), ev)
-        self.assertTrue([d for e, d in ev if e == "backup_restored" and "current PIN kept" in d])
+        self.assertTrue([d for e, d in ev if e == "backup_restored" and "current password kept" in d])
 
     def test_encrypted_audit_events_survive_other_key_restore(self):
         out = self._foreign_backup()

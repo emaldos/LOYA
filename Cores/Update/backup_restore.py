@@ -214,7 +214,7 @@ def _create_password_backup(prefix,bdir,data_dir,password):
         shutil.rmtree(tmp,ignore_errors=True)
     return out
 def create_data_backup(progress=None,prefix="Backup",root_dir=None,out_dir=None,password=None):
-    """Every data backup is an encrypted .loyabak, never a plaintext zip. Encryption at rest on and unlocked: the PIN-wrapped
+    """Every data backup is an encrypted .loyabak, never a plaintext zip. Encryption at rest on and unlocked: the password-wrapped
     data key protects it (as before). Otherwise the backup password (given, or remembered in the OS keyring) does; without one
     this raises backup_password.PasswordRequired and writes nothing."""
     from Cores import backup_password as _bp
@@ -291,8 +291,8 @@ def _safe_extract_backup(zip_path,dst):
 def _open_loyabak(path,tmp,pin=None,password=None,trusted=False):
     """Decrypt a .loyabak into tmp/backup.zip. Returns (zip_path, data_key of the DB inside or None).
     protect "password": the backup password opens it (wrong -> "Wrong password."); the container key is not the DB's key.
-    protect "pin" (encryption at rest): the PIN is always asked for. A backup of this installation (same data key) accepts the
-    current PIN or the one set when it was made; another PIN-era backup needs the PIN that was current when it was made.
+    protect "pin" (encryption at rest): the password is always asked for. A backup of this installation (same data key) accepts the
+    current password or the one set when it was made; another password-era backup needs the password that was current when it was made.
     trusted: an internal caller (the recovery console after its own prompt is not one) may use the session key / remembered password."""
     from Cores import common_db as _cdb,loyabak as _lb,crypto_store as _cs
     header=_lb.read_header(path)
@@ -313,25 +313,25 @@ def _open_loyabak(path,tmp,pin=None,password=None,trusted=False):
     dek=None
     if key is not None and _cs.verify_dek(key,header["keyfile"]):
         if not trusted:
-            if not pin:raise ValueError("Enter your PIN to restore this backup.")
+            if not pin:raise ValueError("Enter your password to restore this backup.")
             ok=_cs.verify_pin(str(pin),header["keyfile"])
             if not ok:
                 try:ok=_cs.verify_pin(str(pin),_cdb.key_path())
                 except _cs.KeyFileError:ok=False
-            if not ok:raise ValueError("Wrong PIN.")
+            if not ok:raise ValueError("Wrong password.")
         dek=key.copy()
     elif pin:
         try:dek=_cs.unwrap(str(pin),header["keyfile"])
-        except _cs.WrongPin:raise ValueError("Wrong PIN for this backup.")
-    if dek is None:raise ValueError("This encrypted backup was made with another PIN: enter the PIN that was set when it was made.")
+        except _cs.WrongPin:raise ValueError("Wrong password for this backup.")
+    if dek is None:raise ValueError("This encrypted backup was made with another password: enter the password that was set when it was made.")
     _lb.decrypt_to(path,zp,dek)
     return zp,dek
 LEGACY_PLAIN_WARNING="This backup was not encrypted. Make an encrypted backup, then delete this old one."
 def backup_needs_pin(path):
     """What a restore of this file has to ask for: {"encrypted", "protect": "password"|"pin"|"none", "needs_password",
-    "needs_pin", "legacy_plain", "created_at"}. needs_pin: a PIN-protected backup whose key file does not wrap this session's
-    data key (another PIN / installation): the restore needs that backup's PIN (and can re-wrap it under the current one).
-    A PIN-protected backup of this installation still asks for the PIN (protect "pin"); needs_pin is then False."""
+    "needs_pin", "legacy_plain", "created_at"}. needs_pin: a password-protected backup whose key file does not wrap this session's
+    data key (another password / installation): the restore needs that backup's password (and can re-wrap it under the current one).
+    A password-protected backup of this installation still asks for the password (protect "pin"); needs_pin is then False."""
     from Cores import common_db as _cdb,loyabak as _lb,crypto_store as _cs
     if not path or not _lb.is_loyabak(path):
         out={"encrypted":False,"protect":"none","needs_password":False,"needs_pin":False,"legacy_plain":True,"created_at":""}
@@ -556,7 +556,7 @@ def verify_data_backup(path,pin=None,password=None,trusted=False):
                 state,problem=_check_backup_database(database[1],dek)
                 result["database"]=state
                 if problem:result["problems"].append(problem)
-                if state=="not_opened":result["notes"].append("The database is encrypted with the PIN that was set when the backup was made, so it was not opened.")
+                if state=="not_opened":result["notes"].append("The database is encrypted with the password that was set when the backup was made, so it was not opened.")
             else:result["notes"].append("The backup holds no database.")
             key_file=members.get(prefix+"note_loya_v1.key")
             if key_file is not None:
@@ -587,9 +587,9 @@ def verify_data_backup(path,pin=None,password=None,trusted=False):
     return result
 def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=None,current_pin=None,password=None,trusted=False):
     """Restore Data/ from a backup. Never rolls back the security audit log (security_audit.jsonl and the AuditEvents table keep
-    every live entry; the backup's copy only adds what is missing) and never silently brings back an old PIN: when the backup's
+    every live entry; the backup's copy only adds what is missing) and never silently brings back an old password: when the backup's
     data key is this session's, the live key file is kept; when it is another key, current_pin (verified first) re-wraps it so the
-    current PIN keeps working; without current_pin the backup's key file - and so its PIN - comes back (the UI warns)."""
+    current password keeps working; without current_pin the backup's key file - and so its password - comes back (the UI warns)."""
     if not zip_path or not os.path.isfile(zip_path):return False,"Backup not found"
     if mode not in ("merge","replace"):return False,"Invalid mode"
     tmp=tempfile.mkdtemp(prefix="loya_restore_")
@@ -631,7 +631,7 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
             if enc_now and bkind=="plain":
                 return False,"This backup is not encrypted. Turn encryption at rest off, restore it, then turn encryption on again."
             if not enc_now and bkind=="encrypted":
-                return False,"This backup is encrypted. Turn encryption at rest on first (with the backup's PIN), then restore it."
+                return False,"This backup is encrypted. Turn encryption at rest on first (with the backup's password), then restore it."
             bkf=None
             if bkind=="encrypted" and os.path.isfile(src_key):
                 try:bkf=_cs.load_keyfile(src_key)
@@ -639,11 +639,11 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
             sess=_cdb.session_key()
             if bkf is not None and dek is None and sess is not None and not _cs.verify_dek(sess,bkf):
                 # A plain zip made while locked, under another data key: its PIN opens it (as a .loyabak's would).
-                if not pin:return False,"This encrypted backup was made with another PIN: enter the PIN that was set when it was made."
+                if not pin:return False,"This encrypted backup was made with another password: enter the password that was set when it was made."
                 try:dek=_cs.unwrap(str(pin),bkf)
                 except _cs.WrongPin:
-                    _audit_restore(src_name,mode,False,"wrong PIN for this backup")
-                    return False,"Wrong PIN for this backup."
+                    _audit_restore(src_name,mode,False,"wrong password for this backup")
+                    return False,"Wrong password for this backup."
             if bkf is not None and mode=="replace" and os.path.isfile(dst_key):
                 if sess is not None and _cs.verify_dek(sess,bkf):
                     keep_key=True  # same data key (e.g. the PIN changed since the backup): the current key file, and PIN, stay
@@ -652,8 +652,8 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
                     try:live_kf=_cs.load_keyfile(dst_key)
                     except _cs.KeyFileError:return False,"The current key file cannot be read."
                     if not _cs.verify_pin(str(current_pin),live_kf):
-                        _audit_restore(src_name,mode,False,"wrong current PIN")
-                        return False,"Wrong current PIN."
+                        _audit_restore(src_name,mode,False,"wrong current password")
+                        return False,"Wrong current password."
                     new_kf=_cs.wrap_dek(dek,str(current_pin),{k:v for k,v in live_kf["kdf"].items() if k!="salt"})
                     new_kf["created_at"]=live_kf.get("created_at",new_kf["created_at"])
             if mode=="replace" and os.path.isfile(bdb):audit_rows=_read_live_audit_rows(os.path.join(dst,"Note_LOYA_V1.db"))
@@ -733,7 +733,7 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
             merged=_merge_chain_history(bdb,bkind,dek,prev_lock,root_dir) if db_kept and os.path.isfile(bdb) else None
             _mark_chains_unreviewed()
             if not db_kept:_orphan_restored_jobs()
-            _audit_restore(src_name,mode,True,"current PIN kept" if (keep_key or new_kf is not None) else ("backup's PIN restored" if bkind=="encrypted" and mode=="replace" else ""))
+            _audit_restore(src_name,mode,True,"current password kept" if (keep_key or new_kf is not None) else ("backup's password restored" if bkind=="encrypted" and mode=="replace" else ""))
             if not prev_lock:
                 _cdb.set_locked(False)
                 try:
@@ -883,7 +883,7 @@ def restore_code_snapshot(zip_path,root_dir=None,progress=None,replace=True):
         try:shutil.rmtree(tmp,ignore_errors=True)
         except Exception:pass
 def prepare_update_backups(current_version="",reason="update",keep_code_versions=2,progress=None,root_dir=None,data_backup_dir=None,code_backup_dir=None):
-    """Safety copies before an update. The data copy is always encrypted: under the remembered backup password, or the PIN-wrapped
+    """Safety copies before an update. The data copy is always encrypted: under the remembered backup password, or the password-wrapped
     data key while encryption at rest is on and unlocked. With neither, the data copy is skipped (logged, data_backup_skipped
     says why) rather than written unencrypted; the code snapshot holds no user data and is always made."""
     from Cores import backup_password as _bp

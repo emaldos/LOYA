@@ -487,7 +487,7 @@ class ReviewTests(shared.ElementCase):
         path=os.path.join(common_db.data_dir(),"ai_command_review.json")
         try:
             first=self.changed()
-            self.assertEqual((True,True),(security.set_encryption(True,new_pin="482193")[0],doc_store.active(path)))
+            self.assertEqual((True,True),(security.set_encryption(True,new_pin="4821937650")[0],doc_store.active(path)))
             self.assertFalse(os.path.isfile(path))
             self.assertEqual("pending",self.run_state(first))
             second=self.command("jq '{name}' {IPv4} second")
@@ -496,7 +496,7 @@ class ReviewTests(shared.ElementCase):
             call("command_elements_save",command_id=self.block_id(note_id),source="Commands",make="not_element",words=["name"])
             self.assertFalse(os.path.isfile(path))
             self.assertEqual(["pending"]*2,[self.run_state(second),self.run_state(self.block_id(note_id),"Commands")])
-            self.assertTrue(security.set_encryption(False,pin="482193")[0])
+            self.assertTrue(security.set_encryption(False,pin="4821937650")[0])
             self.assertEqual(["pending"]*3,[self.run_state(first),self.run_state(second),self.run_state(self.block_id(note_id),"Commands")])
         finally:
             security.clear_session_pin();security._KDF=real
