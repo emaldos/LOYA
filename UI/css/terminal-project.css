@@ -1,4 +1,4 @@
-.pj-tab-chip,.pj-pane-chip,.pj-job-chip{--pj-chip:var(--accent-a);display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;max-width:140px;padding:0 6px;border-radius:999px;border:1px solid var(--pj-chip);color:var(--pj-chip);font-size:10px;font-weight:700;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pj-tab-chip,.pj-pane-chip,.pj-job-chip{--pj-chip:var(--accent-a);display:inline-block;vertical-align:middle;flex:0 1 auto;min-width:0;max-width:140px;padding:0 6px;border-radius:999px;border:1px solid var(--pj-chip);color:var(--pj-chip);font-size:10px;font-weight:700;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pj-pane-chip{max-width:220px}
 .pj-job-chip{margin-left:6px}
 .pj-tab-chip.pj-color-blue,.pj-pane-chip.pj-color-blue,.pj-job-chip.pj-color-blue{--pj-chip:var(--ansi-blue)}

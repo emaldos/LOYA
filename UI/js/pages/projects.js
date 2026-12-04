@@ -76,7 +76,7 @@ if(!projectsPageVisible()||!projectsFocusLost()||document.querySelector(".confir
 const target=document.querySelector('#projectsList [aria-current="true"]')||document.querySelector("#projectsList [data-project-id]")||document.getElementById("projectsSearch")
 if(target)target.focus()
 }
-function projectsIconHtml(name){return '<i class="icon icon-'+projectsEscape(String(name||"").replace(/[^a-z0-9-]/gi,""))+'"></i>'}
+function projectsIconHtml(name){return '<i class="icon icon-'+projectsEscape(String(name||"").replace(/^icon-/i,"").replace(/[^a-z0-9-]/gi,""))+'"></i>'}
 function projectsButtonHtml(action,label,icon,extra){return '<button type="button" class="pj-btn'+(extra&&extra.primary?" pj-btn-primary":"")+(extra&&extra.small?" pj-btn-small":"")+'" data-pj-act="'+projectsEscape(action)+'"'+(extra&&extra.disabled?" disabled":"")+(extra&&extra.title?' title="'+projectsEscape(extra.title)+'"':"")+'>'+(icon?projectsIconHtml(icon):"")+'<span>'+projectsEscape(label)+'</span></button>'}
 function projectsEmptyHtml(text,buttons){return '<div class="pj-empty-box"><p>'+projectsEscape(text)+'</p>'+(buttons&&buttons.length?'<div class="pj-empty-actions">'+buttons.join("")+'</div>':"")+'</div>'}
 function projectsWorkspaceNames(){const names={};projectsState.workspaces.forEach((workspace)=>{names[String(workspace.id)]=workspace.name||String(workspace.id)});return names}

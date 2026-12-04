@@ -27,12 +27,16 @@ const direct=await chromium.loyaDroppedFiles(dragEvent(["Files"],[own]))
 check("chromium: page files are used as they are",direct.length===1&&direct[0]===own&&chromium.calls.length===0)
 check("chromium: a uri list alone is not a file drop",chromium.loyaDropHasFiles(dragEvent(["text/uri-list"]))===false)
 const notesSource=read("UI","js","pages","notes.js")
-const carries=notesSource.match(/function notesDropCarriesFiles\(e\)\{[\s\S]*?\n\}/)
+const carries=notesSource.match(/function notesDropCarriesFiles\(e\)\{[\s\S]*?\n\}\nfunction notesDropIsFileUris\(e\)\{[\s\S]*?\n\}/)
 check("notes: the drop helper exists",!!carries)
 if(carries){
 vm.runInContext(carries[0],linux)
 check("notes: a file manager drag carries files",linux.notesDropCarriesFiles(dragEvent(["text/uri-list"]))===true&&linux.notesDropCarriesFiles(dragEvent(["Files","text/uri-list"]))===true)
 check("notes: a link dragged inside the page is left to the editor",linux.notesDropCarriesFiles(dragEvent(["text/uri-list","text/html"]))===false)
+const dropEvent=(types,uris,html)=>({type:"drop",dataTransfer:{types,files:[],getData:(kind)=>kind==="text/uri-list"?uris:kind==="text/html"?(html||""):""}})
+check("notes: a Thunar drop on WebKitGTK (uri list plus html, file uris) carries files",linux.notesDropCarriesFiles(dropEvent(["text/uri-list","text/html"],"file:///tmp/a.txt\r\nfile:///tmp/b.png"))===true)
+check("notes: WebKitGTK hides the file uri list from the page, the file shows only as link text in the html",linux.notesDropCarriesFiles(dropEvent(["text/uri-list","text/html"],"",'<a style="color: red;">file:///tmp/loya-audit/p3-drop-note.txt</a>'))===true&&linux.notesDropCarriesFiles(dropEvent(["text/uri-list","text/html"],"",'<a href="https://example.com">https://example.com</a>'))===false)
+check("notes: a dropped web link with html is still left to the editor",linux.notesDropCarriesFiles(dropEvent(["text/uri-list","text/html"],"https://example.com/a"))===false&&linux.notesDropCarriesFiles(dropEvent(["text/uri-list","text/html"],"file:///tmp/a.txt\nhttps://example.com/a"))===false)
 }
 const zones=[["UI","js","pages","notes.js"],["UI","js","components","report-evidence.js"],["UI","js","pages","reporting.js"],["UI","js","pages","reporting_widgets.js"],["UI","js","pages","reporting_export.js"],["UI","js","pages","settings.js"],["UI","js","pages","chains_flow.js"],["UI","js","pages","targets_import.js"],["UI","js","pages","profiles_transfer.js"]]
 zones.forEach((parts)=>{

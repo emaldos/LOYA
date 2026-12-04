@@ -80,7 +80,7 @@
 .rpg-list-view{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0}
 /* One bar, three zones: Create (left) - Find (middle, grows) - Library (right). */
 .rpg-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.rpg-filterbar{display:flex;align-items:center;gap:8px;flex:1 1 360px;min-width:0}
+.rpg-filterbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:1 1 360px;min-width:0}
 .rpg-filterbar .rpg-search{max-width:none}
 .rpg-create{display:inline-flex;flex:0 0 auto}
 .rpg-create .rpg-btn[data-act="new"]{border-top-right-radius:0;border-bottom-right-radius:0}
@@ -351,7 +351,7 @@
 .rpg-modal-foot{flex:0 0 auto;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 20px 16px;border-top:1px solid var(--glass-border)}
 .rpg-grid-modal{margin-top:2px}
 .rpg-grid-modal .rpg-field{cursor:default}
-.rpg-tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));grid-auto-columns:minmax(0,1fr);gap:8px;max-height:min(calc(44vh*var(--ui-vu)),350px);overflow:auto;padding:2px;flex:0 0 auto}
+.rpg-tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));grid-auto-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:8px;max-height:min(calc(44vh*var(--ui-vu)),350px);overflow:auto;padding:2px;flex:0 0 auto}
 .rpg-tpl-grid>.rpg-none{grid-column:1/-1}
 .rpg-tpl{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:10px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--text);cursor:pointer;text-align:left;min-width:0;overflow:hidden}
 .rpg-tpl:hover{border-color:var(--accent-a)}
