@@ -200,6 +200,7 @@ def port_open(port,address=HOST):
         return probe.connect_ex((address,port))==0
 def port_bindable(port,address=HOST):
     with socket.socket() as probe:
+        if os.name!="nt":probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         try:probe.bind((address,port))
         except OSError:return False
         return True

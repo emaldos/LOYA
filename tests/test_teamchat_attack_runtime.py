@@ -42,18 +42,20 @@ class Panic(RuntimeAttackBase):
             await client.send(frames.MSG,{"text":attack.MARKER})
             harness.runtime.pair_listen_start()
             self.assertTrue(attack.port_open(harness.port+1))
+            listening=(attack.port_bindable(harness.port),attack.port_bindable(harness.port+1))
             started=time.monotonic()
             result=await asyncio.to_thread(panic.run,harness.chat,{})
             elapsed=time.monotonic()-started
-            closed_ports=(attack.port_bindable(harness.port),attack.port_bindable(harness.port+1))
+            closed_ports=(attack.port_bindable(harness.port),attack.port_bindable(harness.port+1),attack.port_open(harness.port),attack.port_open(harness.port+1))
             try:
                 await asyncio.wait_for(client.recv(),3)
                 client_state="open"
             except Exception as error:client_state=type(error).__name__
-            return result,elapsed,closed_ports,link,client_state
-        result,elapsed,closed_ports,link,client_state=testing.run(scenario())
+            return result,elapsed,listening,closed_ports,link,client_state
+        result,elapsed,listening,closed_ports,link,client_state=testing.run(scenario())
         self.assertLess(elapsed,0.2)
-        self.assertEqual(closed_ports,(True,True))
+        self.assertEqual(listening,(False,False))
+        self.assertEqual(closed_ports,(True,True,False,False))
         self.assertEqual(result["sessions"],1)
         self.assertTrue(link.closed)
         self.assertTrue(attack.wiped(link.session))

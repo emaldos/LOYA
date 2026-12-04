@@ -5,10 +5,15 @@ from Cores import common_db
 from Cores.Services.teamchat import store
 def bindable(port):
     with socket.socket() as probe:
+        if os.name!="nt":probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         try:
             probe.bind((HOST,port))
             return True
         except OSError:return False
+def accepts_connections(port):
+    with socket.socket() as probe:
+        probe.settimeout(0.5)
+        return probe.connect_ex((HOST,port))==0
 class PanicTests(TeamChatCase):
     def paired(self):
         alpha=self.chat();bravo=self.chat(second=True)
@@ -24,10 +29,12 @@ class PanicTests(TeamChatCase):
         sessions=[link.session for link in alpha.runtime.links.values()]
         keys=[material for session in sessions for material in session.key_material()]
         self.assertTrue(all(any(material) for material in keys))
+        self.assertFalse(bindable(self.alpha_port),"the probe must see the live listener")
         started=time.monotonic()
         result=alpha.panic({})
         self.assertLess(result["closed_ms"],200)
         self.assertTrue(bindable(self.alpha_port),"the chat port is still bound")
+        self.assertFalse(accepts_connections(self.alpha_port),"a socket still accepts on the chat port")
         self.assertLess(time.monotonic()-started,5)
         self.assertEqual(1,result["sessions"])
         self.assertTrue(all(session.closed for session in sessions))
