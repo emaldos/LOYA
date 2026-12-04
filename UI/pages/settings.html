@@ -57,13 +57,15 @@
 </div>
 <div class="set-panel active" data-tab-panel="security">
 <div class="set-box glass-panel">
-<div class="set-box-title">App Lock &amp; Encryption</div>
-<p class="set-info">Protect access and encrypt the database at rest.</p>
-<div class="set-row"><label class="set-check"><input type="checkbox" id="setLockToggle"><span>Enable app lock on start</span></label><button type="button" class="set-btn" id="setPinBtn">Set / Change PIN</button></div>
-<div class="set-status" id="setPinStatus"></div>
-<div class="set-row"><label class="set-check"><input type="checkbox" id="setEncToggle"><span>Enable database encryption (at rest)</span></label></div>
-<div class="set-status" id="setEncStatus"></div>
-<div class="set-row"><span>Auto-lock after</span><select id="setAutoLockSelect" class="set-select"><option value="0">Never</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select><span>of inactivity</span></div>
+<div class="set-box-title">Protection</div>
+<p class="set-info">One PIN protects LOYA. Pick how much it does.</p>
+<div class="set-protection" id="setProtectionChoice" role="radiogroup" aria-label="Protection">
+<label class="set-protection-option" data-level="off"><input type="radio" name="setProtectionLevel" value="off"><span class="set-protection-body"><span class="set-protection-name">Off</span><span class="set-protection-text">Opens directly, no auto-lock. Data is not encrypted, so anyone at your screen or with your files can read it.</span></span></label>
+<label class="set-protection-option" data-level="pin"><input type="radio" name="setProtectionLevel" value="pin"><span class="set-protection-body"><span class="set-protection-name">PIN lock</span><span class="set-protection-text">Asks for the PIN at start and after auto-lock. It stops someone at your screen, not someone who copies the files: data is not encrypted.</span></span></label>
+<label class="set-protection-option" data-level="encrypted"><input type="radio" name="setProtectionLevel" value="encrypted"><span class="set-protection-body"><span class="set-protection-name">PIN + encryption<span class="set-protection-badge">Recommended</span></span><span class="set-protection-text">Asks for the PIN at start and after auto-lock, and the database is encrypted at rest. A copied Data folder or a stolen disk cannot be read.</span></span></label>
+</div>
+<div class="set-row"><span class="set-status" id="setProtectionState"></span><button type="button" class="set-btn" id="setPinBtn">Change PIN</button></div>
+<div class="set-row" id="setAutoLockRow"><span>Auto-lock after</span><select id="setAutoLockSelect" class="set-select"><option value="0">Never</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select><span>of inactivity</span></div>
 <div class="set-status" id="setSecStatus"></div>
 </div>
 <div class="set-box glass-panel">

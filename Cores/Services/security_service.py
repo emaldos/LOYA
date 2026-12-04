@@ -645,6 +645,8 @@ def sync_lock_state():
     when app lock or encryption is on."""
     try:harden_data_permissions()
     except Exception:pass
+    try:adopt_protection_level()
+    except Exception:pass
     try:
         from Cores import storage_migration as _mig
         _mig.recover()
@@ -992,6 +994,100 @@ def _drop_encrypted_key_refs():
         from Cores.Services import cve_service as _cve
         if _cve._stored().get("key_store")=="encrypted":_cve._save_private(key_store="",key_hint="",key_enc="")
     except Exception:pass
+PROTECTION_LEVELS=("off","pin","encrypted")
+PROTECTION_DONE={"off":"Protection is off: LOYA opens without a PIN.","pin":"PIN lock is on: LOYA asks for the PIN at start.","encrypted":"PIN + encryption is on: LOYA asks for the PIN at start and the database is encrypted at rest."}
+def protection_level(cfg=None):
+    settings=cfg or get_security_settings()
+    if settings.get("enc_enabled"):return "encrypted"
+    return "pin" if pin_is_set(settings) else "off"
+def adopt_protection_level():
+    settings=_stored_security()
+    if pin_is_set(settings) and not settings.get("app_lock_enabled"):
+        save_security_settings({"app_lock_enabled":True})
+        log_audit_event("app_lock_toggle","enabled: a set PIN always means PIN lock",True)
+def _keep_lock_on():
+    if _stored_security().get("app_lock_enabled"):return
+    save_security_settings({"app_lock_enabled":True})
+    log_audit_event("app_lock_toggle","enabled",True)
+def _remove_pin():
+    _forget_session()
+    if _has_keyfile():os.remove(_key_path())
+    if not save_security_settings({"app_lock_enabled":False,"pin_salt":"","pin_hash":"","failed_attempts":0,"lockout_until":0,"enc_salt":""}):raise OSError("settings could not be written")
+def _drop_unused_new_pin():
+    try:
+        _forget_session()
+        if _has_keyfile():os.remove(_key_path())
+        log_audit_event("pin_change","new PIN removed again: the protection change failed",True)
+    except Exception as error:
+        log_audit_event("pin_change",f"new PIN could not be removed: {type(error).__name__}",False)
+def _turn_off_protection():
+    try:_remove_pin()
+    except Exception as error:
+        log_audit_event("pin_change",f"remove failed: {type(error).__name__}: {error}",False)
+        return False,f"The PIN could not be removed: {error}"
+    log_audit_event("app_lock_toggle","disabled",True)
+    log_audit_event("pin_change","PIN removed: protection off",True)
+    return True,PROTECTION_DONE["off"]
+def _pin_to_encrypted(typed,new_pin,cfg):
+    if not new_pin:return set_encryption(True,typed,None)
+    bad=_pin_rule(new_pin,dict(cfg,enc_enabled=True))
+    if bad:return False,bad
+    if not verify_pin(typed,cfg):
+        log_audit_event("encryption_toggle","wrong PIN",False)
+        return False,"Wrong PIN."
+    ok,message=set_pin(new_pin,typed)
+    if not ok:return False,message
+    ok,message=set_encryption(True,new_pin,None)
+    if ok:return True,message
+    try:
+        _cs.rewrap(new_pin,typed,_key_path(),kdf=_KDF)
+        log_audit_event("pin_change","previous PIN restored: encryption could not be turned on",True)
+    except Exception as error:
+        log_audit_event("pin_change",f"previous PIN could not be restored: {type(error).__name__}",False)
+        return False,message+" The new PIN stays in use."
+    return False,message
+@_needs_settings
+def set_protection(level,pin=None,new_pin=None):
+    level=str(level or "").strip().lower()
+    if level not in PROTECTION_LEVELS:return False,"Unknown protection level."
+    cfg=_stored_security()
+    current=protection_level(cfg)
+    typed=_clean_pin(pin)
+    fresh=_clean_pin(new_pin)
+    if level==current:
+        if level!="off":_keep_lock_on()
+        return True,PROTECTION_DONE[level]
+    if current=="off":
+        if not fresh:return False,"Choose a PIN first."
+        if level=="pin":
+            ok,message=set_app_lock(True,fresh)
+            if not ok:return False,message
+            log_audit_event("pin_change","PIN set",True)
+            return True,PROTECTION_DONE["pin"]
+        ok,message=set_encryption(True,None,fresh)
+        if not ok:
+            if pin_is_set():_drop_unused_new_pin()
+            return False,message
+        log_audit_event("pin_change","PIN set",True)
+        _keep_lock_on()
+        return True,message
+    if current=="pin":
+        if level=="encrypted":
+            ok,message=_pin_to_encrypted(typed,fresh,cfg)
+            if ok:_keep_lock_on()
+            return ok,message
+        if not _verify_typed_pin(typed,cfg,"app_lock_toggle"):return False,"Wrong PIN."
+        return _turn_off_protection()
+    ok,message=set_encryption(False,typed,None)
+    if not ok:return False,message
+    if level=="pin":
+        _keep_lock_on()
+        return True,message+" PIN lock stays on."
+    done,off_message=_turn_off_protection()
+    if not done:
+        _keep_lock_on()
+        return False,"Encryption is off, but "+off_message[0].lower()+off_message[1:]+" PIN lock stays on."
+    return True,"Encryption disabled. "+off_message
 @_needs_settings
 def reset_pin():
     """resetPIN.py: forget the PIN. Refused while encryption at rest is on: without the PIN the data key cannot be recovered,

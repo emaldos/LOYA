@@ -157,7 +157,7 @@ execution as the user.
 
 | ID | Sev | Owner file(s) | Finding | Suggested fix |
 |---|---|---|---|---|
-| H-01 | Medium | `settings.js` and `security_service.set_app_lock` | Turning app lock off needs no PIN (SA-11). | **Done (1b):** backend requires the typed PIN; Settings prompts for it (`settings.js` setDoToggleLock). |
+| H-01 | Medium | `settings.js` and `security_service.set_app_lock` | Turning app lock off needs no PIN (SA-11). | **Done (1b):** backend requires the typed PIN; Settings prompts for it (`settings.js` setDoToggleLock). Since 3.0.0 the Protection choice asks for it when moving to Off (section 23). |
 | H-02 | Medium | `common_db.py` | `data_dir()` and the DB are created with the umask (SA-04 is mitigated at start-up only). A Data folder restored or recreated mid-session is 0775 until the next start. | Routed to the storage phase 2 rewrite. |
 | H-03 | Low | `terminal.js` / `api.py` `_LOCK_OPEN` | `terminal.read` is callable while locked (SA-13). | Routed to the terminal/WSL agent. |
 | H-04 | Low | `UI/js/windows/mini.js:234,349` | Quick Space HTML is loaded with `innerHTML` unsanitised. It is local data, but a restored or imported backup can carry it. | **Done (1b):** SA-20. |
@@ -912,6 +912,14 @@ Code: `Cores/Services/teamchat/`, the bridge `Cores/Bridge/teamchat_api.py` (nam
   - Key copies held by Python and OpenSSL cannot be wiped with certainty. OpenSSL, Pillow decoder and sanitizer bugs stay residual. A saved file opened outside LOYA is the operator's call. An unlocked stolen laptop is a full compromise until the teammates revoke it.
 ### Diagnostics
 - The start record and exit traces use a fixed list of keys: no environment dump, no command lines, no terminal output. Copy diagnostics and `RunLOYA.py --diagnostics` replace the home folder with `~` and pass `scrub_known_secrets`; GTK messages are scrubbed the same way (they can hold URIs). Kernel logs are read only when readable without sudo, with a 2 second limit.
+### One Protection choice (replaces the two switches)
+- Settings > Security had an **Enable app lock on start** switch and an **Enable database encryption (at rest)** switch (`setLockToggle`, `setEncToggle`). Both used the same PIN, so with encryption on the PIN was asked at every start while app lock looked off. They are replaced by one **Protection** choice: **Off**, **PIN lock** and **PIN + encryption** (recommended), one PIN and one **Change PIN** button. **Auto-lock after** shows only for the two PIN levels.
+- Why the PIN is asked at start with encryption on: the database key is wrapped by the PIN, so nothing can open the database before the PIN is typed. Auto-lock is separate: it locks a running session after the idle time.
+- Backend: `security_service.set_protection(level, pin, new_pin)` (bridge `security.set_protection`) and `protection_level()` (in `security.status` as `protection_level`). It reuses `set_app_lock`, `set_encryption` and `set_pin`, so the PIN rules (4 characters, 6 with encryption), Argon2id key files and every audit event stay (`encryption_toggle`, `app_lock_toggle`, `pin_change`). Moving down needs the typed PIN, never the session's unlock. Off removes the key file and the legacy hash and writes `pin_change` "PIN removed".
+- Atomic steps: Off to PIN + encryption sets the PIN and encrypts in one call, and removes the new key file again when encryption fails. PIN lock to PIN + encryption with a PIN shorter than 6 changes the PIN first and rewraps the key back to the old PIN when encryption fails. Encryption to PIN lock or Off decrypts through `storage_migration.disable` (backup first, journalled), as turning encryption off did before; a failed decryption changes nothing.
+- Mapping at the first start: a set PIN without the old app lock switch now means PIN lock (`adopt_protection_level` in `sync_lock_state` turns `app_lock_enabled` on and logs `app_lock_toggle`). PIN with encryption is PIN + encryption, nothing set is Off.
+- The team chat link to the encryption control (`#setEncToggle`) is mapped to the Protection control in `openSettingsTab`.
+- Tests: `tests/test_security_protection.py` (every transition on isolated data, failed transitions leave the state unchanged) and `tests/js/settings_protection.js`.
 ### Other 3.0.0 changes with a security side
 - Tools: GUI tools start from argv lists, never a shell string; root only after an operator confirm (`pkexec` or `wsl.exe -u root`); integrations load only from modules shipped in the repository and are checked against the contract.
 - Profiles: editor drafts in the encrypted `ProfileDrafts` table instead of memory; CSV exports leave secrets out unless asked and write formula cells as text; secret typed elements stay withheld in report links until the operator allows them.

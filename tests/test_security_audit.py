@@ -228,7 +228,8 @@ class AppLockPinTests(unittest.TestCase):
         self.assertTrue(any(e.get("event")=="app_lock_toggle" and not e.get("success") for e in sec.list_audit_events(50)))
     def test_settings_ui_asks_for_the_pin(self):
         with open(os.path.join(ROOT,"UI","js","pages","settings.js"),encoding="utf-8") as f:src=f.read()
-        self.assertIn('bridgeCall("security.set_app_lock",[false,pin])',src)
+        self.assertIn('bridgeCall("security.set_protection",[target,answer.pin,answer.newPin])',src)
+        self.assertIn('return {ask:"current",title:"Turn protection off"',src)
         self.assertNotIn('bridgeCall("security.set_app_lock",[false])',src)
 class WindowsAclTests(unittest.TestCase):
     """Windows counterpart of SA-04: owner-only ACL through icacls (mocked), idempotent, never without the user's SID."""

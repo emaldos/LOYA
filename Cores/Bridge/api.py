@@ -1216,7 +1216,7 @@ class MiniApi:
 class SecurityAPI:
     def status(self):
         cfg=_security_svc.get_security_settings()
-        return {"app_lock_enabled":cfg["app_lock_enabled"],"pin_set":_security_svc.pin_is_set(cfg),"enc_enabled":cfg["enc_enabled"],"enc_file_exists":_security_svc.encrypted_file_exists() if cfg["enc_enabled"] else False,"enc_version":cfg.get("enc_version",0),"enc_min_pin":_security_svc.ENC_MIN_PIN,"crypto_available":_security_svc._HAS_CRYPTO,"auto_lock_minutes":cfg["auto_lock_minutes"],"locked":_security_svc.is_locked(),"lockout_seconds":_security_svc.lockout_remaining(cfg=cfg),"audit_expiry":cfg["audit_expiry"]}
+        return {"app_lock_enabled":cfg["app_lock_enabled"],"pin_set":_security_svc.pin_is_set(cfg),"enc_enabled":cfg["enc_enabled"],"enc_file_exists":_security_svc.encrypted_file_exists() if cfg["enc_enabled"] else False,"enc_version":cfg.get("enc_version",0),"enc_min_pin":_security_svc.ENC_MIN_PIN,"crypto_available":_security_svc._HAS_CRYPTO,"auto_lock_minutes":cfg["auto_lock_minutes"],"protection_level":_security_svc.protection_level(cfg),"locked":_security_svc.is_locked(),"lockout_seconds":_security_svc.lockout_remaining(cfg=cfg),"audit_expiry":cfg["audit_expiry"]}
     def is_locked(self):
         return _security_svc.is_locked()
     def needs_unlock(self):
@@ -1247,6 +1247,10 @@ class SecurityAPI:
         return msg
     def set_encryption(self,enabled,pin=None,new_pin=None):
         ok,msg=_security_svc.set_encryption(enabled,pin,new_pin)
+        if not ok:raise ValueError(msg)
+        return msg
+    def set_protection(self,level,pin=None,new_pin=None):
+        ok,msg=_security_svc.set_protection(level,pin,new_pin)
         if not ok:raise ValueError(msg)
         return msg
     def lock(self,reason="manual"):

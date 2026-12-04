@@ -101,7 +101,7 @@ const flash=new Set()
 const row={classList:{add:(name)=>flash.add(name),remove:(name)=>flash.delete(name)},scrolled:false,scrollIntoView(){this.scrolled=true}}
 const encToggle={focused:false,closest:()=>row,focus(){this.focused=true}}
 const tabs={teamchat:true,security:true}
-const sandbox={goToPage:(key)=>{switched.push("page:"+key);return Promise.resolve()},setSwitchTab:(tab,sub)=>switched.push(tab+(sub?"/"+sub:"")),setTimeout:(run)=>run,document:{querySelector:(selector)=>{const tab=/data-tab="([a-z]+)"/.exec(selector);if(tab)return tabs[tab[1]]?{}:null;return selector==="#setEncToggle"?encToggle:null}}}
+const sandbox={goToPage:(key)=>{switched.push("page:"+key);return Promise.resolve()},setSwitchTab:(tab,sub)=>switched.push(tab+(sub?"/"+sub:"")),setTimeout:(run)=>run,document:{querySelector:(selector)=>{const tab=/data-tab="([a-z]+)"/.exec(selector);if(tab)return tabs[tab[1]]?{}:null;return selector==="#setProtectionChoice"?encToggle:null}}}
 vm.createContext(sandbox)
 vm.runInContext(pick("openSettingsTab")+"\nthis.openSettingsTab=openSettingsTab",sandbox)
 check("deep link: the helper exists next to setSwitchTab",/function openSettingsTab\(tab,options\)/.test(source))
@@ -112,7 +112,7 @@ switched.length=0
 check("deep link: an unknown tab is refused",await sandbox.openSettingsTab("nope")===false&&switched.join(",")==="page:settings")
 check("settings tab refresh tells the card to reload",/else if\(tab==="teamchat"&&typeof LoyaTeamChat!=="undefined"\)LoyaTeamChat\.emit\("settings-shown",tab\)/.test(source))
 const html=fs.readFileSync(path.join(ROOT,"UI","pages","settings.html"),"utf8")
-check("the encryption control the link targets exists in Security",html.split('data-tab-panel="security"')[1].split('data-tab-panel="backup"')[0].indexOf('id="setEncToggle"')>=0)
+check("the Protection control the encryption link maps to exists in Security",html.split('data-tab-panel="security"')[1].split('data-tab-panel="backup"')[0].indexOf('id="setProtectionChoice"')>=0)
 check("nothing ever written through innerHTML",dom.htmlWrites.length===0)
 console.log((failed?"FAIL":"PASS")+" team_chat_offline: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
