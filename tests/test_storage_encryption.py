@@ -264,6 +264,17 @@ class EncryptedModeTests(Case):
         self.assertIn("corp-dc01.globex.local", text, "with encryption off they come back to the file")
         self.assertIn("files01.globex", text)
 
+    def test_turning_encryption_off_writes_a_verified_backup_first(self):
+        from Cores import loyabak
+        self.enable()
+        backups = common_db.backups_dir()
+        before = set(os.listdir(backups)) if os.path.isdir(backups) else set()
+        ok, message = sec.set_encryption(False, pin=EPIN)
+        self.assertTrue(ok, message)
+        made = [n for n in os.listdir(backups) if n not in before and n.startswith("pre-decryption-") and n.endswith(loyabak.EXT)]
+        self.assertEqual(1, len(made), os.listdir(backups))
+        self.assertIn(made[0], message)
+        self.assertTrue(os.path.normcase(os.path.realpath(backups)).startswith(os.path.normcase(os.path.realpath(self.dir))), "the backup stays in the test folder")
     def test_plain_db_export_needs_the_typed_pin(self):
         import sqlite3
         from Cores.Services import notes_service as ns
