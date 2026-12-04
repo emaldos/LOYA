@@ -310,8 +310,8 @@ if(from===to)return null
 if(from==="off"&&to==="encrypted")return {ask:"new",title:"Set a PIN",message:`The PIN unlocks the encryption key, so LOYA asks for it at every start. At least ${encMin} characters. Without it the data cannot be read, so keep it safe.`,minLength:encMin,working:"Encrypting the database..."}
 if(from==="off")return {ask:"new",title:"Set a PIN",message:"LOYA asks for this PIN at start and after auto-lock. At least 4 characters.",minLength:4,working:"Setting the PIN..."}
 if(to==="encrypted")return {ask:"current",title:"Turn on encryption",message:"Enter your PIN. LOYA makes a backup, then encrypts the database with a key wrapped by this PIN.",upgradeBelow:encMin,working:"Encrypting the database..."}
-if(from==="encrypted"&&to==="pin")return {ask:"current",title:"Turn off encryption",message:"Enter your PIN. LOYA makes a backup, then decrypts the database. PIN lock stays on.",working:"Decrypting the database..."}
-if(from==="encrypted")return {ask:"current",title:"Turn protection off",message:"Enter your PIN. LOYA makes a backup, decrypts the database and removes the PIN.",working:"Decrypting the database..."}
+if(from==="encrypted"&&to==="pin")return {ask:"current",title:"Turn off encryption",message:"Enter your PIN. LOYA makes an encrypted backup, then decrypts the database. PIN lock stays on. Saved API keys are not kept in a plain database: enter them again afterwards.",working:"Decrypting the database..."}
+if(from==="encrypted")return {ask:"current",title:"Turn protection off",message:"Enter your PIN. LOYA makes an encrypted backup, decrypts the database and removes the PIN. Saved API keys are not kept in a plain database: enter them again afterwards.",working:"Decrypting the database..."}
 return {ask:"current",title:"Turn protection off",message:"Enter your PIN. LOYA removes it and opens without a PIN.",working:"Removing the PIN..."}
 }
 function setProtectionAsk(plan){

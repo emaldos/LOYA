@@ -970,7 +970,7 @@ def set_encryption(enabled,pin=None,new_pin=None):
         return False,"Unlock once with the current PIN to upgrade the encrypted database first."
     try:
         _mig.recover()
-        _exclusive(lambda:_mig.disable(dek))
+        report=_exclusive(lambda:_mig.disable(dek,_cs.load_keyfile(_key_path())))
     except Exception as e:
         dek.wipe()
         log_audit_event("encryption_toggle",f"disable failed: {e}",False)
@@ -980,7 +980,8 @@ def set_encryption(enabled,pin=None,new_pin=None):
     _drop_encrypted_key_refs()
     _SESSION_OK=True
     log_audit_event("encryption_toggle","disabled",True)
-    return True,"Encryption disabled."
+    backup=os.path.basename((report or {}).get("backup","")) if isinstance(report,dict) else ""
+    return True,"Encryption disabled."+(" A backup of the encrypted data is in Backups/ ("+backup+")." if backup else "")
 def _drop_encrypted_key_refs():
     """API keys that lived in the Secrets table are gone with encryption off: the operator enters them again."""
     try:

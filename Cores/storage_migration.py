@@ -464,7 +464,7 @@ def _finish_enable():
 
 # ---------------------------------------------------------------- disable
 
-def disable(dek):
+def disable(dek, keyfile=None):
     """Encrypted -> plain. Rows of Secrets are dropped (an API key never sits in a plain DB); stores go back to JSON files."""
     with _RUN_LOCK:
         j = read_journal()
@@ -477,6 +477,9 @@ def disable(dek):
         j = _write_journal({"v": 1, "op": "disable", "step": "prepared", "started_at": _now()})
         report = {"op": "disable"}
         try:
+            if keyfile is not None:
+                report["backup"] = make_loyabak(dek, keyfile, "pre-decryption")
+                j = _write_journal(dict(j, step="backed_up", backup=report["backup"]))
             kind = _drv.file_kind(dbp)
             docs = {}
             if kind == "encrypted":
