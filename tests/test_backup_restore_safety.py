@@ -7,7 +7,7 @@ from Cores.Services import security_service as security
 from Cores.Services import terminal_service as terminal
 SECRET="Wint3r-Harbor-9931"
 BACKUP_PASSWORD="test-backup-pw"
-ENCRYPTION_PIN="482193"
+ENCRYPTION_PIN="4821937650"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 class SafetyCase(unittest.TestCase):
     def setUp(self):
@@ -69,7 +69,7 @@ class VerifyBackupTests(SafetyCase):
         succeeded,message=security.set_encryption(True,new_pin=ENCRYPTION_PIN)
         self.assertTrue(succeeded,message)
         out=backup_restore.create_data_backup(out_dir=self.backups)
-        self.assertIn("Enter your PIN",backup_restore.verify_data_backup(out)["problems"][0])
+        self.assertIn("Enter your password",backup_restore.verify_data_backup(out)["problems"][0])
         result=backup_restore.verify_data_backup(out,pin=ENCRYPTION_PIN)
         self.assertTrue(result["ok"],result)
         self.assertEqual(("ok","pin","ok"),(result["database"],result["protect"],result["key_file"]))

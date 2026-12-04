@@ -82,7 +82,7 @@ const password=aifpText(check.password)
 if(!password)problems.push("Set a password for the encrypted package.")
 else if(password.length<AIFP_PASSWORD_MIN)problems.push("The export password must be at least "+AIFP_PASSWORD_MIN+" characters.")
 else if(password!==aifpText(check.confirm))problems.push("The two passwords do not match.")
-}else if(check.needsPin&&!aifpText(check.pin))problems.push("Encryption at rest is on, so a readable package needs your PIN.")
+}else if(check.needsPin&&!aifpText(check.pin))problems.push("Encryption at rest is on, so a readable package needs your LOYA password.")
 return problems
 }
 function aifpProfilesListCall(){return aifpCall("profiles_list",[])}
@@ -346,7 +346,7 @@ aifpBusy("aifpExportStartBtn",true)
 aifpSetText("aifpExportMsg","Checking the settings before the export starts...")
 aifpInvoke(aifpValidateCall(aifpEffectiveSettings(box.settings,overrides,box.defaultFolder,box.suggested))).then((check)=>{
 if(!check||!check.valid){aifpSetText("aifpExportMsg",aifpList(check&&check.errors).join(" ")||"These settings cannot be exported.","error");return null}
-if(check.needs_pin&&!secrets.pin){box.needsPin=true;aifpRenderBox();aifpSetText("aifpExportMsg","Encryption at rest is on, so a readable package needs your PIN.","error");const pin=aifpEl("aifpPin");if(pin)pin.focus();return null}
+if(check.needs_pin&&!secrets.pin){box.needsPin=true;aifpRenderBox();aifpSetText("aifpExportMsg","Encryption at rest is on, so a readable package needs your LOYA password.","error");const pin=aifpEl("aifpPin");if(pin)pin.focus();return null}
 const spec=box.kind==="profile"?aifpStartFromProfileCall(box.id,overrides,Object.assign({},secrets,{needsPin:!!check.needs_pin})):aifpHistoryRepeatCall(box.id,overrides,Object.assign({},secrets,{needsPin:!!check.needs_pin}))
 aifpClearSecrets()
 return aifpInvoke(spec).then((poll)=>{

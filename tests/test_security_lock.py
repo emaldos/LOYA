@@ -6,7 +6,7 @@ from Cores import common_db,settings_lock,db_driver,crypto_store
 from Cores.Update import health_check
 from Cores.Services import security_service as sec
 PIN="4821"
-EPIN="482193"  # encryption at rest needs 6+ characters
+EPIN="4821937650"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 class SecurityCase(unittest.TestCase):
     def setUp(self):
@@ -104,19 +104,19 @@ class EncryptionAtRestTests(SecurityCase):
         self.make_db(2)
         sec.set_encryption(True,new_pin=EPIN)
         kf=crypto_store.load_keyfile(common_db.key_path())
-        self.assertEqual((False,"Wrong current PIN."),sec.set_pin("newpin99","000000"))
-        self.assertEqual((True,"PIN updated."),sec.set_pin("newpin99",EPIN))
+        self.assertEqual((False,"Wrong current password."),sec.set_pin("newpin9900","000000"))
+        self.assertEqual((True,"Password updated."),sec.set_pin("newpin9900",EPIN))
         self.assertEqual(kf["key_id"],crypto_store.load_keyfile(common_db.key_path())["key_id"],"the data key is re-wrapped, not replaced")
         sec.lock_now("t")
         self.assertFalse(sec.unlock(EPIN)[0])
-        self.assertTrue(sec.unlock("newpin99")[0])
+        self.assertTrue(sec.unlock("newpin9900")[0])
         self.assertEqual(2,self.rows())
     def test_short_pin_refused_with_encryption(self):
         self.make_db(1)
         self.assertFalse(sec.set_encryption(True,new_pin="1234")[0])
         sec.set_app_lock(True,PIN)
         ok,msg=sec.set_encryption(True,pin=PIN)
-        self.assertFalse(ok);self.assertIn("6",msg)
+        self.assertFalse(ok);self.assertIn("10",msg)
         self.assertEqual("plain",db_driver.file_kind(common_db.db_path()))
     def test_settings_hold_no_pin_hash(self):
         # SA-12: the PIN is verified by unwrapping the Argon2id key file; settings.json keeps no PBKDF2 hash.
@@ -225,7 +225,7 @@ class EncryptionAtRestTests(SecurityCase):
         self.assertEqual("plain",db_driver.file_kind(common_db.db_path()))
         self.assertEqual({"pinned":[1]},json.load(open(os.path.join(self.dir,"notes_meta.json"))))
         self.assertEqual(2,self.rows())
-        self.assertTrue(sec.verify_pin(EPIN),"the PIN stays")
+        self.assertTrue(sec.verify_pin(EPIN),"the password stays")
     def test_reset_pin_refused_while_encrypted(self):
         self.make_db(1)
         sec.set_encryption(True,new_pin=EPIN)
@@ -281,7 +281,7 @@ class BridgeGateTests(SecurityCase):
         common_db.set_locked(True)
         with self.assertRaises(ValueError):mcp_server._check("notes_list")
 class WrongPinBackoffTests(SecurityCase):
-    """S6: ORIG exits after 3 wrong PINs; NG backs off exponentially, persisted so a restart does not reset it."""
+    """S6: ORIG exits after 3 wrong passwords; NG backs off exponentially, persisted so a restart does not reset it."""
     def setUp(self):
         super().setUp()
         sec.set_app_lock(True,PIN);sec.clear_session_pin();common_db.set_locked(True)
@@ -313,18 +313,18 @@ class WrongPinBackoffTests(SecurityCase):
         self.assertEqual(0,sec.get_security_settings()["failed_attempts"])
 @unittest.skipUnless(_NEED,"sqlcipher3/cryptography not installed")
 class EncryptionPinTests(SecurityCase):
-    """S20: the dialog's PIN must be the one checked, never this session's unlock."""
+    """S20: the dialog's password must be the one checked, never this session's unlock."""
     def test_enable_requires_the_typed_pin(self):
         self.make_db(1)
         sec.set_app_lock(True,EPIN)
-        self.assertEqual((False,"Wrong PIN."),sec.set_encryption(True,pin="999999"))
-        self.assertEqual((False,"Wrong PIN."),sec.set_encryption(True,pin=""))
+        self.assertEqual((False,"Wrong password."),sec.set_encryption(True,pin="999999"))
+        self.assertEqual((False,"Wrong password."),sec.set_encryption(True,pin=""))
         self.assertFalse(sec.get_security_settings()["enc_enabled"])
         self.assertTrue(sec.set_encryption(True,pin=EPIN)[0])
     def test_disable_requires_the_typed_pin(self):
         self.make_db(1)
         sec.set_encryption(True,new_pin=EPIN)
-        self.assertEqual((False,"Wrong PIN."),sec.set_encryption(False,pin="999999"))
+        self.assertEqual((False,"Wrong password."),sec.set_encryption(False,pin="999999"))
         self.assertTrue(sec.get_security_settings()["enc_enabled"])
         self.assertTrue(sec.set_encryption(False,pin=EPIN)[0])
 class SettingsLockTests(SecurityCase):

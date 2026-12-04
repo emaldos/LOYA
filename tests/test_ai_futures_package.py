@@ -246,7 +246,7 @@ class PinTests(PackageTestCase):
         with mock.patch.object(common_db,"encryption_configured",return_value=True),mock.patch.object(security_service,"verify_pin",side_effect=lambda pin:pin=="246810"),mock.patch.object(security_service,"log_audit_event") as audit:
             for mode in (package.MODE_FOLDER,package.MODE_ZIP):
                 with self.assertRaises(ValueError) as caught:package.PackageWriter(self.output,mode).begin(context())
-                self.assertIn("PIN",str(caught.exception))
+                self.assertIn("LOYA password",str(caught.exception))
                 with self.assertRaises(ValueError):package.PackageWriter(self.output,mode,pin="000000").begin(context())
             self.assertEqual([],self.staging_left());self.assertEqual([],os.listdir(self.output))
             result=self.build(package.MODE_ZIP,pin="246810")

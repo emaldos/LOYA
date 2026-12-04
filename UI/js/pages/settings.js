@@ -162,21 +162,33 @@ return pop
 function setPromptPin(title,message,needConfirm,skipLabel,minLength){
 return new Promise((resolve)=>{
 const pop=setOpenPopover(340)
-pop.innerHTML=`<div class="set-popover-title">${setEscapeHtml(title)}</div>${message?`<p class="set-info">${setEscapeHtml(message)}</p>`:""}<div class="set-popover-field"><label>PIN</label><input type="password" id="setPinInput1"></div>${needConfirm?'<div class="set-popover-field"><label>Confirm PIN</label><input type="password" id="setPinInput2"></div>':""}<div class="set-popover-error hidden" id="setPinErr"></div><div class="set-popover-actions"><button type="button" id="setPinCancel">Cancel</button>${skipLabel?`<button type="button" id="setPinSkip">${setEscapeHtml(skipLabel)}</button>`:""}<button type="button" class="set-popover-confirm" id="setPinOk">OK</button></div>`
+const strengthHint=needConfirm&&typeof passwordHintMarkup==="function"?passwordHintMarkup("setPin"):""
+pop.innerHTML=`<div class="set-popover-title">${setEscapeHtml(title)}</div>${message?`<p class="set-info">${setEscapeHtml(message)}</p>`:""}<div class="set-popover-field"><label for="setPinInput1">Password</label><input type="password" id="setPinInput1" autocomplete="${needConfirm?"new-password":"current-password"}"></div>${strengthHint}${needConfirm?'<div class="set-popover-field"><label for="setPinInput2">Confirm password</label><input type="password" id="setPinInput2" autocomplete="new-password"></div>':""}<div class="set-popover-error hidden" id="setPinErr"></div><div class="set-popover-actions"><button type="button" id="setPinCancel">Cancel</button>${skipLabel?`<button type="button" id="setPinSkip">${setEscapeHtml(skipLabel)}</button>`:""}<button type="button" class="set-popover-confirm" id="setPinOk">OK</button></div>`
 const input1=pop.querySelector("#setPinInput1")
+const okButton=pop.querySelector("#setPinOk")
+const watcher=strengthHint?passwordHintWatch(input1,pop,"setPin"):null
+let leakAcknowledged=false
+input1.addEventListener("input",()=>{leakAcknowledged=false;okButton.textContent="OK"})
 input1.focus()
-function finish(val){setClosePopover();resolve(val)}
+function finish(val){if(watcher)watcher.stop();setClosePopover();resolve(val)}
 pop.querySelector("#setPinCancel").addEventListener("click",()=>finish(null))
 if(skipLabel)pop.querySelector("#setPinSkip").addEventListener("click",()=>finish(""))
 pop.addEventListener("keydown",(e)=>{if(e.key==="Enter"){e.preventDefault();pop.querySelector("#setPinOk").click()}else if(e.key==="Escape"){e.preventDefault();finish(null)}})
-pop.querySelector("#setPinOk").addEventListener("click",()=>{
+okButton.addEventListener("click",()=>{
 const p1=input1.value
 const p2=needConfirm?pop.querySelector("#setPinInput2").value:p1
 const errEl=pop.querySelector("#setPinErr")
-if(!p1){errEl.textContent="PIN is required.";errEl.classList.remove("hidden");return}
-if(minLength&&p1.length<minLength){errEl.textContent=`PIN should be at least ${minLength} characters.`;errEl.classList.remove("hidden");return}
-if(needConfirm&&p1!==p2){errEl.textContent="PINs do not match.";errEl.classList.remove("hidden");return}
-finish(p1)
+if(!p1){errEl.textContent="Password is required.";errEl.classList.remove("hidden");return}
+if(minLength&&p1.length<minLength){errEl.textContent=`Password should be at least ${minLength} characters.`;errEl.classList.remove("hidden");return}
+if(needConfirm&&p1!==p2){errEl.textContent="Passwords do not match.";errEl.classList.remove("hidden");return}
+if(!watcher||leakAcknowledged||watcher.isLeakShown()){finish(p1);return}
+okButton.disabled=true
+watcher.check().then((leaked)=>{
+okButton.disabled=false
+if(!leaked){finish(p1);return}
+leakAcknowledged=true
+okButton.textContent="Use anyway"
+})
 })
 })
 }
@@ -190,9 +202,9 @@ return cfg.pin_set?"pin":"off"
 function setProtectionShowsAutoLock(level){return level==="pin"||level==="encrypted"}
 function setProtectionStateText(cfg){
 const level=setProtectionLevelOf(cfg)
-if(level==="off")return "No PIN is set."
-if(level==="pin")return "PIN set. The database is not encrypted."
-return cfg.enc_file_exists?"PIN set. Database encrypted (SQLCipher, AES-256).":"PIN set. The database is created encrypted."
+if(level==="off")return "No password is set."
+if(level==="pin")return "Password set. The database is not encrypted."
+return cfg.enc_file_exists?"Password set. Database encrypted (SQLCipher, AES-256).":"Password set. The database is created encrypted."
 }
 function setApplyProtection(level,cfg){
 setState.protectionLevel=level
@@ -202,7 +214,26 @@ document.getElementById("setAutoLockRow").classList.toggle("hidden",!setProtecti
 document.getElementById("setPinBtn").classList.toggle("hidden",level==="off")
 if(cfg)document.getElementById("setProtectionState").textContent=setProtectionStateText(cfg)
 }
+function setLeakListText(info){
+if(info&&info.list_path)return info.list_path
+if(info&&info.full_list)return "Found "+info.full_list
+return info&&info.built_in===false?"No list available.":"Built-in list only."
+}
+function setApplyLeakList(info){
+document.getElementById("setLeakListPath").textContent=setLeakListText(info)
+document.getElementById("setLeakListClearBtn").classList.toggle("hidden",!(info&&info.list_path))
+}
+function setLoadLeakList(){
+return bridgeCall("security.leak_list_settings").then(setApplyLeakList).catch(()=>{})
+}
+function setDoPickLeakList(){
+return bridgeCall("security.pick_leak_list").then((info)=>{if(info)setApplyLeakList(info)}).catch((err)=>setStatus("setSecStatus",err&&err.message?err.message:"Failed",true))
+}
+function setDoClearLeakList(){
+return bridgeCall("security.clear_leak_list").then(setApplyLeakList).catch((err)=>setStatus("setSecStatus",err&&err.message?err.message:"Failed",true))
+}
 function setLoadSecurity(){
+if(typeof setLoadLeakList==="function")setLoadLeakList()
 const loaded=bridgeCall("security.status").then((cfg)=>{
 setApplyProtection(setProtectionLevelOf(cfg),cfg)
 document.getElementById("setAutoLockSelect").value=String(cfg.auto_lock_minutes||0)
@@ -292,12 +323,12 @@ setLoadAuditLog()
 }
 function setDoSetPin(){
 return bridgeCall("security.status").then((cfg)=>{
-if(!cfg.pin_set){setStatus("setSecStatus","Pick PIN lock or PIN + encryption to set a PIN.",false);return}
+if(!cfg.pin_set){setStatus("setSecStatus","Pick password lock or password + encryption to set a password.",false);return}
 const encrypted=setProtectionLevelOf(cfg)==="encrypted"
-const minLength=encrypted?(cfg.enc_min_pin||6):4
-return setPromptPin("Change PIN","Enter your current PIN.",false).then((current)=>{
+const minLength=encrypted?(cfg.enc_min_pin||10):4
+return setPromptPin("Change password","Enter your current password.",false).then((current)=>{
 if(current===null)return
-return setPromptPin("New PIN",`Enter a new PIN of at least ${minLength} characters.${encrypted?" Only the key wrap changes, the data stays encrypted as it is.":""}`,true,null,minLength).then((next)=>{
+return setPromptPin("New password",`Enter a new password of at least ${minLength} characters.${encrypted?" Only the key wrap changes, the data stays encrypted as it is.":""}`,true,null,minLength).then((next)=>{
 if(next===null)return
 return bridgeCall("security.set_pin",[next,current]).then((msg)=>{setStatus("setSecStatus",msg,false);setLoadSecurity()})
 })
@@ -305,21 +336,21 @@ return bridgeCall("security.set_pin",[next,current]).then((msg)=>{setStatus("set
 }).catch((err)=>setStatus("setSecStatus",err&&err.message?err.message:"Failed",true))
 }
 function setProtectionPlan(from,to,encMinPin){
-const encMin=encMinPin||6
+const encMin=encMinPin||10
 if(from===to)return null
-if(from==="off"&&to==="encrypted")return {ask:"new",title:"Set a PIN",message:`The PIN unlocks the encryption key, so LOYA asks for it at every start. At least ${encMin} characters. Without it the data cannot be read, so keep it safe.`,minLength:encMin,working:"Encrypting the database..."}
-if(from==="off")return {ask:"new",title:"Set a PIN",message:"LOYA asks for this PIN at start and after auto-lock. At least 4 characters.",minLength:4,working:"Setting the PIN..."}
-if(to==="encrypted")return {ask:"current",title:"Turn on encryption",message:"Enter your PIN. LOYA makes a backup, then encrypts the database with a key wrapped by this PIN.",upgradeBelow:encMin,working:"Encrypting the database..."}
-if(from==="encrypted"&&to==="pin")return {ask:"current",title:"Turn off encryption",message:"Enter your PIN. LOYA makes an encrypted backup, then decrypts the database. PIN lock stays on. Saved API keys are not kept in a plain database: enter them again afterwards.",working:"Decrypting the database..."}
-if(from==="encrypted")return {ask:"current",title:"Turn protection off",message:"Enter your PIN. LOYA makes an encrypted backup, decrypts the database and removes the PIN. Saved API keys are not kept in a plain database: enter them again afterwards.",working:"Decrypting the database..."}
-return {ask:"current",title:"Turn protection off",message:"Enter your PIN. LOYA removes it and opens without a PIN.",working:"Removing the PIN..."}
+if(from==="off"&&to==="encrypted")return {ask:"new",title:"Set a password",message:`The password unlocks the encryption key, so LOYA asks for it at every start. At least ${encMin} characters. Without it the data cannot be read, so keep it safe.`,minLength:encMin,working:"Encrypting the database..."}
+if(from==="off")return {ask:"new",title:"Set a password",message:"LOYA asks for this password at start and after auto-lock. At least 4 characters.",minLength:4,working:"Setting the password..."}
+if(to==="encrypted")return {ask:"current",title:"Turn on encryption",message:"Enter your password. LOYA makes a backup, then encrypts the database with a key wrapped by this password.",upgradeBelow:encMin,working:"Encrypting the database..."}
+if(from==="encrypted"&&to==="pin")return {ask:"current",title:"Turn off encryption",message:"Enter your password. LOYA makes an encrypted backup, then decrypts the database. Password lock stays on. Saved API keys are not kept in a plain database: enter them again afterwards.",working:"Decrypting the database..."}
+if(from==="encrypted")return {ask:"current",title:"Turn protection off",message:"Enter your password. LOYA makes an encrypted backup, decrypts the database and removes the password. Saved API keys are not kept in a plain database: enter them again afterwards.",working:"Decrypting the database..."}
+return {ask:"current",title:"Turn protection off",message:"Enter your password. LOYA removes it and opens without a password.",working:"Removing the password..."}
 }
 function setProtectionAsk(plan){
 if(plan.ask==="new")return setPromptPin(plan.title,plan.message,true,null,plan.minLength).then((newPin)=>newPin===null?null:{pin:null,newPin})
 return setPromptPin(plan.title,plan.message,false).then((pin)=>{
 if(pin===null)return null
 if(!plan.upgradeBelow||pin.length>=plan.upgradeBelow)return {pin,newPin:null}
-return setPromptPin("Choose a longer PIN",`Encryption needs a PIN of at least ${plan.upgradeBelow} characters. The new PIN replaces the current one.`,true,null,plan.upgradeBelow).then((newPin)=>newPin===null?null:{pin,newPin})
+return setPromptPin("Choose a longer password",`Encryption needs a password of at least ${plan.upgradeBelow} characters. The new password replaces the current one.`,true,null,plan.upgradeBelow).then((newPin)=>newPin===null?null:{pin,newPin})
 })
 }
 function setProtectionChosen(){
@@ -339,7 +370,7 @@ setState.protectionBusy=true
 return bridgeCall("security.status").then((cfg)=>{
 const current=setProtectionLevelOf(cfg)
 if(target===current){setState.protectionBusy=false;setApplyProtection(current,cfg);return false}
-if(target!=="off"&&!cfg.crypto_available)throw new Error("cryptography is not installed, so a PIN cannot be set.")
+if(target!=="off"&&!cfg.crypto_available)throw new Error("cryptography is not installed, so a password cannot be set.")
 const plan=setProtectionPlan(current,target,cfg.enc_min_pin)
 return setProtectionAsk(plan).then((answer)=>{
 if(!answer){setState.protectionBusy=false;return setProtectionSnapBack(current,null).then(()=>false)}
@@ -908,7 +939,7 @@ function setRefreshBackupPassword(){
 return Promise.all([bridgeCall("backup.password_status").catch(()=>({})),bridgeCall("backup.notice").catch(()=>"")]).then(([st,notice])=>{
 st=st||{}
 const el=document.getElementById("setBkPwState")
-if(el)el.textContent=st.at_rest?"Backups are encrypted with your PIN (encryption at rest is on).":st.remembered?"A backup password is remembered in the OS keyring for automatic backups.":"No backup password is remembered. Automatic backups need one: make a backup and tick Remember for automatic backups."
+if(el)el.textContent=st.at_rest?"Backups are encrypted with your password (encryption at rest is on).":st.remembered?"A backup password is remembered in the OS keyring for automatic backups.":"No backup password is remembered. Automatic backups need one: make a backup and tick Remember for automatic backups."
 const forget=document.getElementById("setBkForgetPwBtn")
 if(forget)forget.classList.toggle("hidden",!st.remembered)
 const auto=document.getElementById("setBkAutoNotice")
@@ -937,7 +968,7 @@ pop.querySelector("#setModeReplace").addEventListener("click",()=>{setClosePopov
 // encryption at rest on). A backup made under another PIN asks for that PIN; Replace then offers to keep the current PIN (it
 // re-wraps the backup's key), and skipping that brings the backup's PIN back after a clear warning. An old plain .zip restores
 // after a one-line warning that it was not encrypted.
-const SET_BACKUP_PIN_WARNING="This backup uses the PIN that was set when it was made. After restore, unlock with that PIN."
+const SET_BACKUP_PIN_WARNING="This backup uses the password that was set when it was made. After restore, unlock with that password."
 const SET_BACKUP_PLAIN_WARNING="This old backup was not encrypted. Restore it anyway? Afterwards, make an encrypted backup and delete this one."
 function setBackupPin(inspectFn,path,mode){
 return bridgeCall(inspectFn,[path]).then((chk)=>{
@@ -950,11 +981,11 @@ if(protect==="none"){
 if(!chk.legacy_plain&&!chk.needs_pin)return {pin:null,current_pin:null,password:null}
 if(!chk.needs_pin)return appConfirm(SET_BACKUP_PLAIN_WARNING,{okLabel:"Restore anyway"}).then((yes)=>yes?{pin:null,current_pin:null,password:null}:null)
 }
-const msg=chk.needs_pin?"This encrypted backup was made under a different PIN. Enter the PIN that was set when it was made.":"Enter your PIN to restore this encrypted backup."
-return setPromptPin("Backup PIN",msg,false).then((pin)=>{
+const msg=chk.needs_pin?"This encrypted backup was made under a different password. Enter the password that was set when it was made.":"Enter your password to restore this encrypted backup."
+return setPromptPin("Backup password",msg,false).then((pin)=>{
 if(pin===null)return null
 if(mode!=="replace"||!chk.needs_pin)return {pin,current_pin:null,password:null}
-return setPromptPin("Keep your current PIN","Enter your current PIN to keep using it after the restore. Skip to switch to the backup's PIN.",false,"Skip").then((cur)=>{
+return setPromptPin("Keep your current password","Enter your current password to keep using it after the restore. Skip to switch to the backup's password.",false,"Skip").then((cur)=>{
 if(cur===null)return null
 if(cur)return {pin,current_pin:cur,password:null}
 return appConfirm(SET_BACKUP_PIN_WARNING,{okLabel:"Restore anyway",danger:true}).then((yes)=>yes?{pin,current_pin:null,password:null}:null)
@@ -983,8 +1014,8 @@ check=check||{}
 const protect=check.protect||(check.encrypted?"pin":"none")
 if(protect==="password"||check.needs_password)return setPromptBackupPassword("Backup password","Enter the password this backup was made with to check it.",{}).then((answer)=>answer?{pin:null,password:answer.password}:null)
 if(protect==="none"&&!check.needs_pin)return {pin:null,password:null}
-const message=check.needs_pin?"This backup was made under a different PIN. Enter the PIN that was set when it was made to check it.":"Enter your PIN to check this encrypted backup."
-return setPromptPin("Backup PIN",message,false).then((pin)=>pin===null?null:{pin,password:null})
+const message=check.needs_pin?"This backup was made under a different password. Enter the password that was set when it was made to check it.":"Enter your password to check this encrypted backup."
+return setPromptPin("Backup password",message,false).then((pin)=>pin===null?null:{pin,password:null})
 })
 }
 function setBackupVerifyText(result){
@@ -1232,7 +1263,7 @@ return Object.keys(SET_IE_ENTITIES).filter((k)=>!drop||setIeDropFormats(k,drop).
 // machine state. Run history is on by default (its run variables are stripped); settings and AI chats are opt-in.
 const SET_IE_KIND_LABELS={notes:"Notes",note_versions:"Note versions",attachments:"Attachments",commands:"Commands",command_notes:"Command notes",quick_space:"Quick Space items",target_profiles:"Workspaces",targets:"Profiles",target_values:"Element values",reports:"Reports",report_templates:"Report templates",findings_library:"Findings library",evidence:"Evidence",chains:"Chains / diagrams",chain_runs:"Chain runs",chain_files:"Chain files",tag_colors:"Tag colours",tags:"Tags",notes_meta:"Notes layout",note_templates:"Note templates",command_versions:"Command versions",projects:"Projects",quick_run:"Quick Run favourites",saved_searches:"Saved searches",settings:"Settings",ai_chats:"AI chats"}
 function setIeAllOptsHtml(){
-return `<div class="set-ie-field set-ie-all-opts hidden" id="setIeExpAllOpts"><p class="set-info">Only your work goes in the file. API keys, PIN data, CLI connection tokens, the audit log, logs and other machine state never do.</p><label class="set-check"><input type="checkbox" id="setIeExpRunHistory" checked><span>Include chain run history (run variables are removed)</span></label><label class="set-check"><input type="checkbox" id="setIeExpSettings"><span>Include settings (theme, appearance, AI Roles, CVE options; no keys)</span></label><label class="set-check"><input type="checkbox" id="setIeExpAiChats"><span>Include AI chats (they can hold pasted secrets)</span></label><label class="set-check"><input type="checkbox" id="setIeExpProtect"><span>Protect the export with a password</span></label><div class="set-ie-pw hidden" id="setIeExpPwWrap"><div class="set-popover-field"><label>Password</label><input type="password" id="setIeExpPw1" autocomplete="new-password"></div><div class="set-popover-field"><label>Confirm password</label><input type="password" id="setIeExpPw2" autocomplete="new-password"></div><div class="set-info" id="setIeExpPwHint"></div></div></div>`
+return `<div class="set-ie-field set-ie-all-opts hidden" id="setIeExpAllOpts"><p class="set-info">Only your work goes in the file. API keys, password data, CLI connection tokens, the audit log, logs and other machine state never do.</p><label class="set-check"><input type="checkbox" id="setIeExpRunHistory" checked><span>Include chain run history (run variables are removed)</span></label><label class="set-check"><input type="checkbox" id="setIeExpSettings"><span>Include settings (theme, appearance, AI Roles, CVE options; no keys)</span></label><label class="set-check"><input type="checkbox" id="setIeExpAiChats"><span>Include AI chats (they can hold pasted secrets)</span></label><label class="set-check"><input type="checkbox" id="setIeExpProtect"><span>Protect the export with a password</span></label><div class="set-ie-pw hidden" id="setIeExpPwWrap"><div class="set-popover-field"><label>Password</label><input type="password" id="setIeExpPw1" autocomplete="new-password"></div><div class="set-popover-field"><label>Confirm password</label><input type="password" id="setIeExpPw2" autocomplete="new-password"></div><div class="set-info" id="setIeExpPwHint"></div></div></div>`
 }
 // The export options from the dialog, checked; {error} when the password entries are not usable.
 function setIeExportAllOpts(root,minLen){
@@ -1254,7 +1285,7 @@ info=info||{}
 const opts=setIeExportAllOpts(root,info.min_len)
 if(opts.error){statusEl.textContent=opts.error;statusEl.classList.add("error");return}
 // Encryption at rest on and no password: the file would be readable by anyone, so the PIN is typed again (and audited).
-const pinStep=(!opts.password&&info.at_rest)?setPromptPin("Unprotected export",(info.warning||"This export is not encrypted.")+" Enter your PIN to continue, or cancel and tick Protect the export with a password.",false):Promise.resolve("")
+const pinStep=(!opts.password&&info.at_rest)?setPromptPin("Unprotected export",(info.warning||"This export is not encrypted.")+" Enter your password to continue, or cancel and tick Protect the export with a password.",false):Promise.resolve("")
 return pinStep.then((pin)=>{
 if(pin===null){statusEl.textContent="Cancelled.";return}
 if(pin)opts.pin=pin
@@ -1271,7 +1302,7 @@ function setIeImportPreviewHtml(pv){
 const counts=pv.counts||{},clashes=pv.clashes||{}
 const rows=Object.keys(counts).filter((k)=>counts[k]).map((k)=>{const c=(clashes[k]||[]).length;return `<tr><td>${setEscapeHtml(SET_IE_KIND_LABELS[k]||k)}</td><td>${counts[k]|0}</td><td>${c?c+" already here":""}</td></tr>`}).join("")
 const nClash=Object.values(clashes).reduce((a,b)=>a+((b||[]).length),0)
-return `<div class="set-popover-title">Import my work</div><p class="set-info">${pv.format==="legacy"?"Old full-data export: only your work is read from it; keys, tokens, logs and machine files in it are ignored.":"LOYA work export"}${pv.app_version?" from LOYA NG "+setEscapeHtml(pv.app_version):""}.</p><div class="set-table-wrap"><table class="set-table" id="setIeImpPreview"><thead><tr><th>Item</th><th>In file</th><th>Clashes</th></tr></thead><tbody>${rows||'<tr><td colspan="3">Nothing to import.</td></tr>'}</tbody></table></div>${(pv.ignored||[]).length?`<p class="set-info">Ignored ${pv.ignored.length} secret or machine file(s).</p>`:""}<div class="set-ie-field"><label class="set-check"><input type="radio" name="setIeImpMode" value="merge" checked><span>Merge: add what is missing</span></label><label class="set-check"><input type="radio" name="setIeImpMode" value="replace"><span>Replace my content with the file's</span></label></div>${nClash?`<div class="set-ie-field" id="setIeImpClashWrap"><div class="set-info">${nClash} item(s) have the same name as one here:</div><label class="set-check"><input type="radio" name="setIeImpClash" value="rename" checked><span>Import as a copy (adds "(imported)")</span></label><label class="set-check"><input type="radio" name="setIeImpClash" value="skip"><span>Skip it, keep mine</span></label></div>`:""}${pv.has_settings?'<label class="set-check"><input type="checkbox" id="setIeImpApplySettings"><span>Apply the settings in this file</span></label>':""}<p class="set-info">Imported chains must be reviewed again before they run. Your keys, PIN, tokens and settings stay as they are${pv.has_settings?" unless you tick Apply settings":""}.</p><div class="set-popover-actions"><button type="button" id="setIeImpPvCancel">Cancel</button><button type="button" class="set-popover-confirm" id="setIeImpPvOk">Import</button></div>`
+return `<div class="set-popover-title">Import my work</div><p class="set-info">${pv.format==="legacy"?"Old full-data export: only your work is read from it; keys, tokens, logs and machine files in it are ignored.":"LOYA work export"}${pv.app_version?" from LOYA NG "+setEscapeHtml(pv.app_version):""}.</p><div class="set-table-wrap"><table class="set-table" id="setIeImpPreview"><thead><tr><th>Item</th><th>In file</th><th>Clashes</th></tr></thead><tbody>${rows||'<tr><td colspan="3">Nothing to import.</td></tr>'}</tbody></table></div>${(pv.ignored||[]).length?`<p class="set-info">Ignored ${pv.ignored.length} secret or machine file(s).</p>`:""}<div class="set-ie-field"><label class="set-check"><input type="radio" name="setIeImpMode" value="merge" checked><span>Merge: add what is missing</span></label><label class="set-check"><input type="radio" name="setIeImpMode" value="replace"><span>Replace my content with the file's</span></label></div>${nClash?`<div class="set-ie-field" id="setIeImpClashWrap"><div class="set-info">${nClash} item(s) have the same name as one here:</div><label class="set-check"><input type="radio" name="setIeImpClash" value="rename" checked><span>Import as a copy (adds "(imported)")</span></label><label class="set-check"><input type="radio" name="setIeImpClash" value="skip"><span>Skip it, keep mine</span></label></div>`:""}${pv.has_settings?'<label class="set-check"><input type="checkbox" id="setIeImpApplySettings"><span>Apply the settings in this file</span></label>':""}<p class="set-info">Imported chains must be reviewed again before they run. Your keys, password, tokens and settings stay as they are${pv.has_settings?" unless you tick Apply settings":""}.</p><div class="set-popover-actions"><button type="button" id="setIeImpPvCancel">Cancel</button><button type="button" class="set-popover-confirm" id="setIeImpPvOk">Import</button></div>`
 }
 function setIeChooseImportAll(pv){
 return new Promise((resolve)=>{
@@ -1297,7 +1328,7 @@ return bridgeCall("importExport.preview_import_all",[src.path,password||null,nul
 statusEl.textContent=""
 return setIeChooseImportAll(pv||{}).then((opts)=>{
 if(!opts){statusEl.textContent="Import cancelled.";return}
-const sure=opts.mode==="replace"?appConfirm("Replace your notes, commands, profiles, projects, reports and diagrams with the file's content? Your keys, PIN and settings stay.",{okLabel:"Replace",danger:true}):Promise.resolve(true)
+const sure=opts.mode==="replace"?appConfirm("Replace your notes, commands, profiles, projects, reports and diagrams with the file's content? Your keys, password and settings stay.",{okLabel:"Replace",danger:true}):Promise.resolve(true)
 return sure.then((yes)=>{
 if(!yes){statusEl.textContent="Import cancelled.";return}
 opts.password=password||null
@@ -1337,7 +1368,7 @@ const fmt=document.getElementById("setIeExpFormat").value
 // Encryption at rest on: a full plain copy (SQLite DB) is written only after the PIN is typed again, with an explicit warning.
 bridgeCall("importExport.export_needs_pin",[what,fmt]).then((chk)=>{
 if(!chk||!chk.needs_pin)return [fmt]
-return setPromptPin("Unencrypted export",chk.warning+" Enter your PIN to continue.",false).then((pin)=>pin===null?null:[fmt,pin])
+return setPromptPin("Unencrypted export",chk.warning+" Enter your password to continue.",false).then((pin)=>pin===null?null:[fmt,pin])
 }).then((args)=>{
 if(!args){statusEl.textContent="Cancelled.";return}
 return bridgeCall(`importExport.${SET_IE_ENTITIES[what].exportFn}`,args).then((path)=>{statusEl.textContent=path?(args.length>1?"Exported (NOT encrypted) to ":"Exported to ")+path:"Cancelled."})
@@ -1817,6 +1848,8 @@ document.querySelectorAll(".set-subtab[data-ie-tab]").forEach((b)=>{b.addEventLi
 document.querySelectorAll("[data-goto-ai]").forEach((b)=>b.addEventListener("click",()=>setSwitchTab("ai",b.dataset.gotoAi)))
 document.querySelectorAll("[data-goto-tab]").forEach((b)=>b.addEventListener("click",()=>setSwitchTab(b.dataset.gotoTab)))
 document.getElementById("setPinBtn").addEventListener("click",setDoSetPin)
+document.getElementById("setLeakListPickBtn").addEventListener("click",setDoPickLeakList)
+document.getElementById("setLeakListClearBtn").addEventListener("click",setDoClearLeakList)
 document.querySelectorAll('input[name="setProtectionLevel"]').forEach((radio)=>radio.addEventListener("change",setDoChangeProtection))
 document.getElementById("setAutoLockSelect").addEventListener("change",setDoChangeAutoLock)
 document.getElementById("setAuditExpiryToggle").addEventListener("change",()=>{setSyncAuditExpiryInputs();setDoSaveAuditExpiry()})

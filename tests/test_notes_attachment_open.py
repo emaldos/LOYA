@@ -12,7 +12,7 @@ from Cores import common_db, crypto_store, db_driver
 from Cores.Services import notes_service as ns
 from Cores.Services import security_service as sec
 
-EPIN = "482193"
+EPIN = "4821937650"
 FAST_KDF = {"name": "argon2id", "m_kib": 8192, "t": 1, "p": 1} if crypto_store.has_argon2() else {"name": "scrypt", "n": 2 ** 14, "r": 8, "p": 1}
 BLOB = os.urandom(200_000) + b"tail-marker"
 

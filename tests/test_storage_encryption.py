@@ -12,7 +12,7 @@ from Cores import common_db, crypto_store, db_driver, doc_store, loyabak, secret
 from Cores.Update import backup_restore, health_check
 from Cores.Services import security_service as sec
 
-EPIN = "482193"
+EPIN = "4821937650"
 FAST_KDF = {"name": "argon2id", "m_kib": 8192, "t": 1, "p": 1} if crypto_store.has_argon2() else {"name": "scrypt", "n": 2 ** 14, "r": 8, "p": 1}
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 
@@ -223,7 +223,7 @@ class EncryptedModeTests(Case):
         try:
             ok, msg = backup_restore.restore_data_backup(out, mode="replace")
             self.assertFalse(ok)
-            self.assertIn("PIN", msg)
+            self.assertIn("password", msg.lower())
             ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin="000000")
             self.assertFalse(ok)
             ok, msg = backup_restore.restore_data_backup(out, mode="replace", pin=EPIN)
@@ -289,7 +289,7 @@ class EncryptedModeTests(Case):
         self.assertIn("NOT encrypted", str(ctx.exception))
         with self.assertRaises(ValueError) as ctx:
             ne.export_db(out, pin="000000")
-        self.assertIn("Wrong PIN", str(ctx.exception))
+        self.assertIn("Wrong password", str(ctx.exception))
         self.assertFalse(os.path.exists(out))
         ne.export_db(out, pin=EPIN)
         c = sqlite3.connect(out)
@@ -320,14 +320,14 @@ class EncryptedModeTests(Case):
         mine = common_db.session_key()
         common_db.set_session_key(other)
         try:
-            self.assertTrue(backup_restore.backup_needs_pin(own)["needs_pin"], "made under another key: ask for its PIN")
+            self.assertTrue(backup_restore.backup_needs_pin(own)["needs_pin"], "made under another key: ask for its password")
             api._remember_pick(own)
             self.assertTrue(ie.import_needs_pin(own)["needs_pin"])
             # A full backup is restored under Settings > Backup (Import & Export takes work exports only).
             bk = api.BackupAPI()
             with self.assertRaises(ValueError) as ctx:
                 bk.restore(own, "replace", "000000")
-            self.assertIn("Wrong PIN", str(ctx.exception))
+            self.assertIn("Wrong password", str(ctx.exception))
             self.assertEqual("Restore done. Restart app if needed.", bk.restore(own, "replace", EPIN))
         finally:
             other.wipe()

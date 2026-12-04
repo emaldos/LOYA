@@ -145,7 +145,7 @@ function extProviderBox(p,ov){
 const st=ov.providers[p].status
 const cfg=ov.providers[p].config
 const pill=extStatusPill(st)
-const keyNote=st.key.set?`Key ${extEsc(st.key.masked)} - ${st.key.store==="keyring"?"stored in your OS keyring":st.key.store==="encrypted"?"encrypted with your PIN":"kept for this session only"}`:(st.key.stored_but_locked?"A key was saved but cannot be read now (OS keyring unavailable, or encrypted and the app is locked). Unlock, or enter it again.":"No key set.")
+const keyNote=st.key.set?`Key ${extEsc(st.key.masked)} - ${st.key.store==="keyring"?"stored in your OS keyring":st.key.store==="encrypted"?"encrypted with your password":"kept for this session only"}`:(st.key.stored_but_locked?"A key was saved but cannot be read now (OS keyring unavailable, or encrypted and the app is locked). Unlock, or enter it again.":"No key set.")
 const efforts=ov.efforts[p].map((e)=>`<option value="${e}"${cfg.effort===e?" selected":""}>${e}</option>`).join("")
 const lim=(k,label,step)=>cfg[k]===undefined?"":`<label class="ext-lim"><span>${label}</span><input type="number" class="set-input ext-field" data-provider="${p}" data-field="${k}" value="${extEsc(cfg[k])}"${step?` step="${step}"`:""}></label>`
 let auth=""
@@ -188,7 +188,7 @@ ${["claude","codex"].map((p)=>extProviderBox(p,ov)).join("")}
 <div class="ai-provider-head"><span>Safety</span></div>
 <label class="set-check"><input type="checkbox" id="extRedactToggle"${ov.redact?" checked":""}><span>Redact secrets before anything is sent to an external agent (recommended)</span></label>
 <p class="set-info">Masks note secrets, credential callouts and the terminal's secret patterns (passwords, tokens, keys, connection strings) in your prompts and in every tool result an agent receives.</p>
-<div class="ext-line">Key storage: ${ov.key_storage.keyring?"OS keyring available":"no OS keyring"}${ov.key_storage.encrypted?" · PIN encryption available":""}. Without either, keys are kept only until LOYA closes.</div>
+<div class="ext-line">Key storage: ${ov.key_storage.keyring?"OS keyring available":"no OS keyring"}${ov.key_storage.encrypted?" · password encryption available":""}. Without either, keys are kept only until LOYA closes.</div>
 <div class="ext-mcp-token"><span>LOYA MCP server access token</span><code id="extMcpTokenMasked">-</code><button type="button" class="set-btn" id="extMcpTokenCopy">Copy</button></div>
 <p class="set-info">Only for an MCP client you connect yourself: it must send <code>Authorization: Bearer &lt;token&gt;</code>. A new token is made every time the server starts; LOYA's agents get their own.</p>
 </div>`

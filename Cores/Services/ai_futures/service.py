@@ -721,7 +721,7 @@ def validate_config(config):
         except ValueError as error:errors.append(str(error))
     mode=settings["output"]["mode"]
     needs_pin=mode!=_package.MODE_ENCRYPTED and _common_db.encryption_configured()
-    if needs_pin:warnings.append("Encryption at rest is on, so a readable package needs your PIN.")
+    if needs_pin:warnings.append("Encryption at rest is on, so a readable package needs your LOYA password.")
     return {"valid":not errors,"errors":errors,"warnings":warnings,"needs_pin":needs_pin,"needs_password":mode==_package.MODE_ENCRYPTED,"settings":public_settings(settings),"package_name":_layout.package_name(settings["dataset_name"],settings["dataset_version"])+_package.extension(mode)}
 def _inspection(config,sample_size=None):
     settings=normalize_config(config,require_output=False)

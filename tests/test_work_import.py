@@ -258,7 +258,7 @@ class WorkImportTest(unittest.TestCase):
         kdf=sec._KDF;sec._KDF=FAST_KDF
         try:
             os.remove(os.path.join(self.dst.dir,"Note_LOYA_V1.key"))
-            ok,msg=sec.set_encryption(True,new_pin="482193");self.assertTrue(ok,msg)
+            ok,msg=sec.set_encryption(True,new_pin="4821937650");self.assertTrue(ok,msg)
             wi.apply(self.work,"merge")
             self.assertEqual(["Box notes"],[r[0] for r in self.rows("SELECT note_name FROM Notes")])
             self.assertEqual("web01",doc_store.read_json(os.path.join(self.dst.dir,"Targets.json"),[])[0]["name"])

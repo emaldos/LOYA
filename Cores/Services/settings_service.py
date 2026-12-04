@@ -439,7 +439,7 @@ def import_all_info(path):
 AUTO_BACKUP_SKIPPED="Automatic backup skipped: set a backup password first."
 def backup_password_status():
     """What the Backup card shows: is a password remembered (OS keyring), is a keyring there at all, the minimum length, and
-    whether encryption at rest protects backups with the PIN instead."""
+    whether encryption at rest protects backups with the password instead."""
     from Cores import backup_password as _bp
     return {"remembered":_bp.has(),"keyring":_bp.available(),"min_len":_bp.MIN_LEN,"at_rest":bool(_common_db.encryption_configured())}
 def get_backup_notice():

@@ -90,7 +90,7 @@ class BridgeExposureTests(unittest.TestCase):
         finally:api._common_db.set_locked(False)
 @unittest.skipIf(os.name=="nt","POSIX permissions")
 class DataPermissionTests(unittest.TestCase):
-    """SA-04: Data/ (DB, settings with the PIN hash), Backups/ and Logs/ were readable - the DB even writable - by other local users."""
+    """SA-04: Data/ (DB, settings with the password hash), Backups/ and Logs/ were readable - the DB even writable - by other local users."""
     def test_private_folders_become_0700_and_files_0600(self):
         root=tempfile.mkdtemp(prefix="loya_perm_")
         try:
@@ -210,7 +210,7 @@ import json,io,urllib.parse
 from Cores import common_db as _cdb,settings_lock as _slock
 from Cores.Update import health_check as _hc
 class AppLockPinTests(unittest.TestCase):
-    """SA-11 / H-01: turning app lock off needs the current PIN."""
+    """SA-11 / H-01: turning app lock off needs the current password."""
     def setUp(self):
         self.iso=IsolatedData();self.dir=self.iso.start()
         self._sp=_hc.settings_path;_hc.settings_path=lambda:os.path.join(self.dir,"settings.json")
@@ -220,8 +220,8 @@ class AppLockPinTests(unittest.TestCase):
         sec.clear_session_pin();_cdb.set_locked(False);sec._PIN_ITERS=self._it;_hc.settings_path=self._sp;self.iso.stop()
     def test_disable_requires_the_typed_pin(self):
         self.assertTrue(sec.set_app_lock(True,"4821")[0])
-        self.assertEqual((False,"Wrong PIN."),sec.set_app_lock(False))
-        self.assertEqual((False,"Wrong PIN."),sec.set_app_lock(False,"0000"))
+        self.assertEqual((False,"Wrong password."),sec.set_app_lock(False))
+        self.assertEqual((False,"Wrong password."),sec.set_app_lock(False,"0000"))
         self.assertTrue(sec.get_security_settings()["app_lock_enabled"])
         self.assertTrue(sec.set_app_lock(False,"4821")[0])
         self.assertFalse(sec.get_security_settings()["app_lock_enabled"])

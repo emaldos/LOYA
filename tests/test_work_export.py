@@ -4,7 +4,7 @@ from _isolate import IsolatedData
 from Cores import common_db,crypto_store,db_driver,loyabak
 from Cores.Services import work_export as we
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
-EPIN="482193"
+EPIN="4821937650"
 # Planted markers: none of them may appear anywhere in the export.
 SECRETS=("MARK-SECRETS-ROW","MARK-AUDIT-ROW","MARK-CONN-TOKEN","MARK-SETTINGS-APIKEY","MARK-AUDIT-JSONL","MARK-DEPS-STATE",
          "MARK-SEARCH-INDEX","MARK-TERMINAL-SESSION","MARK-KEYFILE","MARK-RUN-VAR","MARK-PID","MARK-RECYCLE","MARK-CMDRUN",

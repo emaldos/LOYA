@@ -13,7 +13,7 @@ from Cores.Services import flow_store as store
 from Cores.Services import playbooks_service as chains
 from Cores.Services import security_service as sec
 from test_chain_history import GRAPH,status,add_log
-EPIN="482193"
+EPIN="4821937650"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 SETTINGS={"cve":{"nvd_api_key_set":True,"watchlist":["openssl"],"feed":{"kev":True}},"ai":{"permissions":{"notes_read":"allow","chain_history_delete":"deny"}},"extensions":{"flows":{"script_isolation":"sandboxed"}}}
 BKPW="test-backup-pw"

@@ -9,7 +9,7 @@ from Cores.Services.ai_futures import contracts,models,profiles,registry
 from Cores.Services.ai_futures.adapters import ai_chats,attachments,base,builtin,chains,commands,cve,evidence,notes,quick_space,reports,targets
 KEY=b"fake-test-pseudonym-key-0001"
 OTHER_KEY=b"fake-test-pseudonym-key-0002"
-PIN="482193"
+PIN="4821937650"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 TARGET_NAME="fake-target-web01.example.com"
 TARGET_VALUE="192.0.2.45"

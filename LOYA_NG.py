@@ -421,7 +421,7 @@ def main():
     if startup_report.has_notice():
         _log("[*]",startup_report.notice_text().replace("\n"," | "))
     try:
-        if _security.sync_lock_state():_log("[*]","Locked until the PIN is entered")
+        if _security.sync_lock_state():_log("[*]","Locked until the password is entered")
     except Exception as e:_log("[!]",f"Lock state init failed ({e})")
     try:
         # A Claude Code / Codex CLI connected under Settings > AI > Agents reaches LOYA through the local MCP server.

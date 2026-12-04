@@ -4,7 +4,7 @@ from _isolate import IsolatedData
 from Cores import common_db,crypto_store,db_driver
 from Cores.Services import security_service
 from Cores.Services.teamchat import netpolicy,service,store
-PIN="482193"
+PIN="4821937650"
 HOST="127.0.0.1"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 LOOPBACK={"name":"lo","description":"Loopback for tests","address":HOST,"prefix":8,"family":"ipv4","scope":"","vpn":False,"cgnat":False,"allowed":True,"profile":"","assumed_prefix":False}

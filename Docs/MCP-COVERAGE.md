@@ -95,7 +95,7 @@ Coverage, before and after S31:
 | Profiles | Create a profile, add values, add or update records, add or update ports (each returned as port, protocol and id), pin a default, ingest a validated batch (source ai, import log) | `profile_create`, `profile_values_add`, `profile_record_upsert`, `profile_ports_set`, `profile_set_default`, `profile_ingest` | `targets_add`, `targets_edit` | new (3.0.0) |
 | Profiles | Remove values, records and ports | `profile_values_remove`, `profile_record_remove`, `profile_ports_remove` | `targets_delete` (Deny) | new (3.0.0) |
 | Profiles | Import log: what one import added and still holds, and undo it (the approval lists what will be removed, secret values masked) | `profile_import_detail`, `profile_import_undo` | `targets_read`, `targets_edit` | new (3.0.0) |
-| Profiles | Export and import of profile files, the profile form, Restore targets from before 3.0.0 | - | - | operator only (they write and read files, PIN gate) |
+| Profiles | Export and import of profile files, the profile form, Restore targets from before 3.0.0 | - | - | operator only (they write and read files, password gate) |
 | Parameters | List / add / rename / remove (rows carry builtin_id, value_type, multi and hidden; built-in elements can be renamed but not removed) | `parameter_*` | `parameter_*` | yes |
 | Parameters | Element settings: read, change (multi, mode, separator, choices, feeds, value type, hidden, port statuses), reset (choices of secret elements masked) | `element_config_get`, `element_config_set`, `element_config_reset` | `parameter_read`, `parameter_edit` | new (3.0.0) |
 | Parameters | Elements by meaning: `parameter_list` adds a `meaning` to each element, `parameter_match` maps planned names (IP, Ports, wordlist) onto existing elements such as `{RHOST}`, and the note and command write tools return `elements` (used, new, hard-coded values to replace) | `parameter_list`, `parameter_match`, `notes_create`, `notes_update`, `notes_append`, `commands_create`, `commands_update` | `parameter_read` | new (the element rule text lives in `Cores/Services/ai_element_rules.py`) |
@@ -155,7 +155,7 @@ Coverage, before and after S31:
 | Team chat | Overview only: on or off, listening, paired device count, each room's name, kind, project uid, member count, unread count and last activity time, pending share counts per kind. No message text, share labels, file names, addresses or fingerprints | `teamchat_summary` | `teamchat_read` (Deny, sensitive; the Full preset gives Ask at most) | summary only, by design (3.0.0) |
 | Team chat | Read or send messages, shares, files, pairing, settings, panic | - | - | operator only (teammate text is untrusted input; secrets typed in chat never reach a model) |
 | Security | Audit log (redacted) | `audit_log_read` | `audit_read` (Deny, sensitive) | new |
-| Security | PIN, lock, encryption, AI Roles, keys, backups, updates, import/export | - | - | operator only (security boundary) |
+| Security | Password, lock, encryption, AI Roles, keys, backups, updates, import/export | - | - | operator only (security boundary) |
 
 ## MCP prompts
 - `loya-note-from-output`: turns pasted tool output into a structured LOYA note.

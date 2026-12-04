@@ -15,6 +15,7 @@ from Cores.Services import settings_service as _settings_svc
 from Cores.Services import templates_service as _templates_svc
 from Cores.Services import report_service as _report_svc
 from Cores.Services import security_service as _security_svc
+from Cores.Services import password_leak_service as _password_leak_svc
 from Cores.Services import terminal_service as _terminal_svc
 from Cores.Services import ai_service as _ai_svc
 from Cores.Services import ai_chat_service as _ai_chat_svc
@@ -1213,7 +1214,7 @@ class MiniApi:
         return True
     def ping(self):
         return {"pong":True,"ts":time.time()}
-class SecurityAPI:
+class SecurityAPI(BridgeModule):
     def status(self):
         cfg=_security_svc.get_security_settings()
         return {"app_lock_enabled":cfg["app_lock_enabled"],"pin_set":_security_svc.pin_is_set(cfg),"enc_enabled":cfg["enc_enabled"],"enc_file_exists":_security_svc.encrypted_file_exists() if cfg["enc_enabled"] else False,"enc_version":cfg.get("enc_version",0),"enc_min_pin":_security_svc.ENC_MIN_PIN,"crypto_available":_security_svc._HAS_CRYPTO,"auto_lock_minutes":cfg["auto_lock_minutes"],"protection_level":_security_svc.protection_level(cfg),"locked":_security_svc.is_locked(),"lockout_seconds":_security_svc.lockout_remaining(cfg=cfg),"audit_expiry":cfg["audit_expiry"]}
@@ -1231,6 +1232,7 @@ class SecurityAPI:
     def unlock(self,pin):
         ok,msg=_security_svc.unlock(pin)
         if not ok:raise ValueError(msg)
+        _security_svc.note_unlock_password(pin)
         try:
             rep=_health_check.run_health_check(after_security=True)
             if rep.fatal:raise ValueError(rep.fatal_text())
@@ -1263,6 +1265,19 @@ class SecurityAPI:
         return _security_svc.set_audit_expiry(enabled,amount,unit)
     def verify_audit_chain(self):
         return _security_svc.verify_audit_chain()
+    def short_password_warning(self):
+        return _security_svc.take_short_password_warning()
+    def password_leak_check(self,password):
+        return _password_leak_svc.check_password(password)
+    def leak_list_settings(self):
+        return _password_leak_svc.list_settings()
+    def pick_leak_list(self):
+        if not self._window:raise ValueError("Picking a file is not available in this window.")
+        path=_first_path(self._window.create_file_dialog(webview.FileDialog.OPEN,directory=_dialog_dir()))
+        if not path:return None
+        return _password_leak_svc.set_list_path(path)
+    def clear_leak_list(self):
+        return _password_leak_svc.set_list_path("")
 class BackupAPI(BridgeModule):
     def __init__(self):
         super().__init__()
@@ -2288,6 +2303,7 @@ class Api:
         threading.Thread(target=_notes_svc.sweep_stale_attachment_copies,daemon=True,name="loya-att-sweep").start()
     def bind(self,window,maximized=False,pre_geo=None):
         self.window.bind(window,maximized,pre_geo)
+        self.security.bind(window)
         self.dashboard.bind(window)
         self.notes.bind(window)
         self.backup.bind(window)

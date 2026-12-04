@@ -4,7 +4,7 @@ from Cores import common_db,crypto_store
 from Cores.Services import security_service
 from Cores.Services.sync import crypto as sync_crypto
 from Cores.Services.sync import service as sync_service
-PIN="482193"
+PIN="4821937650"
 PASSPHRASE="correct horse battery staple"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 class Device:

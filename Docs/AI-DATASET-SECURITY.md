@@ -47,7 +47,7 @@ The RAG and technical converters clean once more on their own (credential markup
 ## Output protection
 | Mode | Protection | Gate |
 |---|---|---|
-| Folder | None, readable files | With encryption at rest on, the PIN typed now (`security_service.plain_export_allowed`), checked against the key file and audited |
+| Folder | None, readable files | With encryption at rest on, the LOYA password typed now (`security_service.plain_export_allowed`), checked against the key file and audited |
 | ZIP | None. A ZIP is not encryption | Same as a folder |
 | `.loyaai` | AES-256-GCM in the LOYA backup container (`Cores/loyabak.py`), key derived from the package password | A password of at least 8 characters, never stored |
 - The output folder must be picked in the file dialog of this session (or be a saved profile's stored folder), must exist and must lie outside the data folder. The package name keeps `[a-z0-9-]` only, every member path passes `layout.is_safe_relative_path`, and an existing package of the same name is never overwritten.

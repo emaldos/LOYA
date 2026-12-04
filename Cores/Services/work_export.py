@@ -15,7 +15,7 @@ Format "loya-work-export" v2: a zip with
 With a password the zip is wrapped in a .loyabak container (Cores/loyabak.py, header kind "work", protect "password"): a fresh
 data key, wrapped under the password with Argon2id (crypto_store.wrap_dek), encrypts the zip with AES-256-GCM. Extension
 .loyawork. Encryption at rest on: the content is read with the session key and written out readable (or under the password);
-a readable copy without a password needs the PIN typed now (security_service.plain_export_allowed, audited).
+a readable copy without a password needs the password typed now (security_service.plain_export_allowed, audited).
 """
 import json
 import os
@@ -124,8 +124,8 @@ CLASSIFICATION = {
     "db:TeamChatFiles": {"class": MACHINE, "note": "team chat stays on this install"},
     "db:TeamChatFileChunks": {"class": MACHINE, "note": "team chat stays on this install"},
     "db:TeamChatOutbox": {"class": MACHINE, "note": "team chat stays on this install"},
-    "file:Note_LOYA_V1.key": {"class": MACHINE, "note": "PIN-wrapped data key"},
-    "file:settings.json": {"class": MACHINE, "note": "whole file: PIN data, API key hints, paths, shells, window geometry, the teamchat_install_marker key"},
+    "file:Note_LOYA_V1.key": {"class": MACHINE, "note": "Password-wrapped data key"},
+    "file:settings.json": {"class": MACHINE, "note": "whole file: password data, API key hints, paths, shells, window geometry, the teamchat_install_marker key"},
     "file:security_audit.jsonl": {"class": MACHINE},
     "file:deps_state.json": {"class": MACHINE},
     "file:loya.pid": {"class": MACHINE},
@@ -225,7 +225,7 @@ def _clean_value(v):
 
 
 def portable_settings(settings):
-    """The PORTABLE_SETTINGS subset of a settings dict: no PIN data, keys, tokens, paths, shells or window geometry."""
+    """The PORTABLE_SETTINGS subset of a settings dict: no password data, keys, tokens, paths, shells or window geometry."""
     out = {}
     if not isinstance(settings, dict):
         return out
