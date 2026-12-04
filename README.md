@@ -45,7 +45,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
 | [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
 | [AI](#ai-claude-code-codex-hermes-agent-and-mcp) | Local MCP server for Claude Code / Codex / Hermes Agent and other clients, gated by AI Roles with approvals and audit |
-| [Security](#security-and-encryption-at-rest) | App lock, SQLCipher database with an Argon2id-derived key, encrypted backups, audit log |
+| [Security](#security-and-encryption-at-rest) | One Protection choice (Off, PIN lock, PIN + encryption), SQLCipher database with an Argon2id-derived key, encrypted backups, audit log |
 | [Backups](#backups-import-and-export) | Always encrypted full backups and restore, Export my work / import it, per-type import and export |
 | [AI Futures](#ai-futures-dataset-export) | Offline export of your approved knowledge as datasets for RAG, fine tuning, pentest knowledge and evaluation, with review, pseudonyms and validation |
 
@@ -767,8 +767,12 @@ Settings > AI > Agents lets the AI panel host two external coding agents (consen
 
 ### Security and encryption at rest
 
-- Optional **app lock** on startup with a PIN; locking stops chain runs and agent runs and pauses the MCP server.
-- Optional **encryption at rest**: the database is a **SQLCipher** database (encrypted WAL included). Its key is wrapped in `Data/Note_LOYA_V1.key` under a key derived from your PIN with **Argon2id** (64 MiB, 3 passes, 4 lanes) and checked with AES-GCM, so no PIN verifier sits in `settings.json`. A PIN of at least 6 characters is required when encryption is on.
+- One **Protection** choice in Settings > Security, with one PIN and one **Change PIN** button:
+  - **Off**: LOYA opens directly, no auto-lock, the data is not encrypted.
+  - **PIN lock**: the PIN is asked at start and after auto-lock. It stops someone at your screen, not someone who copies the files: the data is not encrypted.
+  - **PIN + encryption** (recommended): the PIN is asked at start and after auto-lock, and the database is encrypted at rest, so a copied `Data` folder or a stolen disk cannot be read.
+- Moving up asks you to set a PIN (at least 6 characters for encryption) or to type the one you have. Moving down asks for the PIN: from encryption the database is decrypted after a backup, and Off removes the PIN. A change that fails (wrong PIN, `sqlcipher3` or `cryptography` missing) leaves the level as it was. Locking stops chain runs and agent runs and pauses the MCP server.
+- **Encryption at rest**: the database is a **SQLCipher** database (encrypted WAL included). Its key is wrapped in `Data/Note_LOYA_V1.key` under a key derived from your PIN with **Argon2id** (64 MiB, 3 passes, 4 lanes) and checked with AES-GCM, so no PIN verifier sits in `settings.json`. Because the key is wrapped by the PIN, the PIN is asked at every start while encryption is on. **Auto-lock after** is a separate setting: it locks a running session after the chosen idle time.
 - Note stores, API keys and terminal / tool audit events stay inside the encrypted database; data files are created owner-only (0700 / 0600) on Linux.
 - A **security audit log** records lock, PIN, encryption, AI tool calls, chain runs, scope overrides, sync actions and setting changes, with secrets redacted. Since 3.0.0 every entry carries the hash of the one before it, and **Verify audit log** (Settings > Security) finds an entry that was changed, removed or moved.
 - **Signed updates** (3.0.0): the updater installs only a package with a valid Ed25519 signature over its name and SHA-256, checked against the public key built into the app.

@@ -19,11 +19,13 @@ const go=typeof goToPage==="function"?Promise.resolve(goToPage("settings")):Prom
 return go.then(()=>{
 if(!document.querySelector('.set-tab[data-tab="'+tab+'"]'))return false
 setSwitchTab(tab,options.sub)
-const target=options.focus?document.querySelector(options.focus):null
+const focus=options.focus==="#setEncToggle"||options.focus==="#setLockToggle"?"#setProtectionChoice":options.focus
+const target=focus?document.querySelector(focus):null
 if(!target)return true
 const row=target.closest(".set-row")||target
+const control=(target.querySelector&&target.querySelector("input:checked"))||target
 if(row.scrollIntoView)row.scrollIntoView({block:"center"})
-try{target.focus({preventScroll:true})}catch(_){}
+try{control.focus({preventScroll:true})}catch(_){}
 row.classList.add("set-target-flash")
 setTimeout(()=>row.classList.remove("set-target-flash"),1800)
 return true
@@ -157,7 +159,7 @@ pop.style.left=Math.round((window.innerWidth-(widthPx||420))/2)+"px"
 document.body.appendChild(pop)
 return pop
 }
-function setPromptPin(title,message,needConfirm,skipLabel){
+function setPromptPin(title,message,needConfirm,skipLabel,minLength){
 return new Promise((resolve)=>{
 const pop=setOpenPopover(340)
 pop.innerHTML=`<div class="set-popover-title">${setEscapeHtml(title)}</div>${message?`<p class="set-info">${setEscapeHtml(message)}</p>`:""}<div class="set-popover-field"><label>PIN</label><input type="password" id="setPinInput1"></div>${needConfirm?'<div class="set-popover-field"><label>Confirm PIN</label><input type="password" id="setPinInput2"></div>':""}<div class="set-popover-error hidden" id="setPinErr"></div><div class="set-popover-actions"><button type="button" id="setPinCancel">Cancel</button>${skipLabel?`<button type="button" id="setPinSkip">${setEscapeHtml(skipLabel)}</button>`:""}<button type="button" class="set-popover-confirm" id="setPinOk">OK</button></div>`
@@ -165,29 +167,49 @@ const input1=pop.querySelector("#setPinInput1")
 input1.focus()
 function finish(val){setClosePopover();resolve(val)}
 pop.querySelector("#setPinCancel").addEventListener("click",()=>finish(null))
-if(skipLabel)pop.querySelector("#setPinSkip").addEventListener("click",()=>finish(""))  // "" = skipped, null = cancelled
-// Enter submits and Escape cancels, as in the lock screen; before, typing a PIN and pressing Enter did nothing.
+if(skipLabel)pop.querySelector("#setPinSkip").addEventListener("click",()=>finish(""))
 pop.addEventListener("keydown",(e)=>{if(e.key==="Enter"){e.preventDefault();pop.querySelector("#setPinOk").click()}else if(e.key==="Escape"){e.preventDefault();finish(null)}})
 pop.querySelector("#setPinOk").addEventListener("click",()=>{
 const p1=input1.value
 const p2=needConfirm?pop.querySelector("#setPinInput2").value:p1
 const errEl=pop.querySelector("#setPinErr")
 if(!p1){errEl.textContent="PIN is required.";errEl.classList.remove("hidden");return}
+if(minLength&&p1.length<minLength){errEl.textContent=`PIN should be at least ${minLength} characters.`;errEl.classList.remove("hidden");return}
 if(needConfirm&&p1!==p2){errEl.textContent="PINs do not match.";errEl.classList.remove("hidden");return}
 finish(p1)
 })
 })
 }
+const SET_PROTECTION_LEVELS=["off","pin","encrypted"]
+function setProtectionLevelOf(cfg){
+if(!cfg)return "off"
+if(SET_PROTECTION_LEVELS.includes(cfg.protection_level))return cfg.protection_level
+if(cfg.enc_enabled)return "encrypted"
+return cfg.pin_set?"pin":"off"
+}
+function setProtectionShowsAutoLock(level){return level==="pin"||level==="encrypted"}
+function setProtectionStateText(cfg){
+const level=setProtectionLevelOf(cfg)
+if(level==="off")return "No PIN is set."
+if(level==="pin")return "PIN set. The database is not encrypted."
+return cfg.enc_file_exists?"PIN set. Database encrypted (SQLCipher, AES-256).":"PIN set. The database is created encrypted."
+}
+function setApplyProtection(level,cfg){
+setState.protectionLevel=level
+document.querySelectorAll('input[name="setProtectionLevel"]').forEach((radio)=>{radio.checked=radio.value===level;radio.disabled=!!setState.protectionBusy})
+document.querySelectorAll(".set-protection-option").forEach((option)=>option.classList.toggle("active",option.dataset.level===level))
+document.getElementById("setAutoLockRow").classList.toggle("hidden",!setProtectionShowsAutoLock(level))
+document.getElementById("setPinBtn").classList.toggle("hidden",level==="off")
+if(cfg)document.getElementById("setProtectionState").textContent=setProtectionStateText(cfg)
+}
 function setLoadSecurity(){
-bridgeCall("security.status").then((cfg)=>{
-document.getElementById("setLockToggle").checked=cfg.app_lock_enabled
-document.getElementById("setEncToggle").checked=cfg.enc_enabled
-document.getElementById("setPinStatus").textContent="PIN: "+(cfg.pin_set?"Set":"Not set")
-document.getElementById("setEncStatus").textContent=cfg.enc_enabled?(cfg.enc_file_exists?"Database encrypted (SQLCipher, AES-256)":"Encryption on: the database is created encrypted"):"Encryption: Off"
+const loaded=bridgeCall("security.status").then((cfg)=>{
+setApplyProtection(setProtectionLevelOf(cfg),cfg)
 document.getElementById("setAutoLockSelect").value=String(cfg.auto_lock_minutes||0)
 setApplyAuditExpiry(cfg.audit_expiry)
 }).catch((err)=>console.error("security status failed",err))
 setLoadAuditLog()
+return loaded
 }
 function setDoChangeAutoLock(){
 const minutes=parseInt(document.getElementById("setAutoLockSelect").value,10)||0
@@ -269,73 +291,71 @@ setLoadAuditLog()
 }).catch((err)=>setStatus("setAuditVerifyStatus",err&&err.message?err.message:"Failed",true))
 }
 function setDoSetPin(){
-bridgeCall("security.status").then((cfg)=>{
-const flow=cfg.pin_set?setPromptPin("Verify current PIN","Enter your current PIN.",false).then((cur)=>{
-if(cur===null)return null
-return setPromptPin("Set New PIN","Enter a new PIN (min 4 characters; 6 or more with encryption at rest).",true).then((np)=>np===null?null:{cur,np})
-}):setPromptPin("Set PIN","Enter a new PIN (min 4 characters).",true).then((np)=>np===null?null:{cur:null,np})
-flow.then((res)=>{
-if(!res)return
-bridgeCall("security.set_pin",[res.np,res.cur]).then((msg)=>{
-setStatus("setSecStatus",msg,false)
-setLoadSecurity()
+return bridgeCall("security.status").then((cfg)=>{
+if(!cfg.pin_set){setStatus("setSecStatus","Pick PIN lock or PIN + encryption to set a PIN.",false);return}
+const encrypted=setProtectionLevelOf(cfg)==="encrypted"
+const minLength=encrypted?(cfg.enc_min_pin||6):4
+return setPromptPin("Change PIN","Enter your current PIN.",false).then((current)=>{
+if(current===null)return
+return setPromptPin("New PIN",`Enter a new PIN of at least ${minLength} characters.${encrypted?" Only the key wrap changes, the data stays encrypted as it is.":""}`,true,null,minLength).then((next)=>{
+if(next===null)return
+return bridgeCall("security.set_pin",[next,current]).then((msg)=>{setStatus("setSecStatus",msg,false);setLoadSecurity()})
+})
+})
 }).catch((err)=>setStatus("setSecStatus",err&&err.message?err.message:"Failed",true))
-})
+}
+function setProtectionPlan(from,to,encMinPin){
+const encMin=encMinPin||6
+if(from===to)return null
+if(from==="off"&&to==="encrypted")return {ask:"new",title:"Set a PIN",message:`The PIN unlocks the encryption key, so LOYA asks for it at every start. At least ${encMin} characters. Without it the data cannot be read, so keep it safe.`,minLength:encMin,working:"Encrypting the database..."}
+if(from==="off")return {ask:"new",title:"Set a PIN",message:"LOYA asks for this PIN at start and after auto-lock. At least 4 characters.",minLength:4,working:"Setting the PIN..."}
+if(to==="encrypted")return {ask:"current",title:"Turn on encryption",message:"Enter your PIN. LOYA makes a backup, then encrypts the database with a key wrapped by this PIN.",upgradeBelow:encMin,working:"Encrypting the database..."}
+if(from==="encrypted"&&to==="pin")return {ask:"current",title:"Turn off encryption",message:"Enter your PIN. LOYA makes a backup, then decrypts the database. PIN lock stays on.",working:"Decrypting the database..."}
+if(from==="encrypted")return {ask:"current",title:"Turn protection off",message:"Enter your PIN. LOYA makes a backup, decrypts the database and removes the PIN.",working:"Decrypting the database..."}
+return {ask:"current",title:"Turn protection off",message:"Enter your PIN. LOYA removes it and opens without a PIN.",working:"Removing the PIN..."}
+}
+function setProtectionAsk(plan){
+if(plan.ask==="new")return setPromptPin(plan.title,plan.message,true,null,plan.minLength).then((newPin)=>newPin===null?null:{pin:null,newPin})
+return setPromptPin(plan.title,plan.message,false).then((pin)=>{
+if(pin===null)return null
+if(!plan.upgradeBelow||pin.length>=plan.upgradeBelow)return {pin,newPin:null}
+return setPromptPin("Choose a longer PIN",`Encryption needs a PIN of at least ${plan.upgradeBelow} characters. The new PIN replaces the current one.`,true,null,plan.upgradeBelow).then((newPin)=>newPin===null?null:{pin,newPin})
 })
 }
-function setDoToggleLock(){
-const checked=document.getElementById("setLockToggle").checked
-if(checked){
-bridgeCall("security.status").then((cfg)=>{
-const p=cfg.pin_set?Promise.resolve(""):setPromptPin("Set PIN","PIN is required to enable app lock.",true)
-p.then((newPin)=>{
-if(newPin===null){document.getElementById("setLockToggle").checked=false;return}
-bridgeCall("security.set_app_lock",[true,newPin]).then((msg)=>{setStatus("setSecStatus",msg,false);setLoadSecurity()}).catch((err)=>{
-setStatus("setSecStatus",err&&err.message?err.message:"Failed",true)
-document.getElementById("setLockToggle").checked=false
-})
-})
-})
-}else{
-// Turning the lock off needs the current PIN (the backend refuses without it).
-bridgeCall("security.status").then((cfg)=>{
-const p=cfg.pin_set?setPromptPin("Disable App Lock","Enter your PIN to turn app lock off.",false):Promise.resolve("")
-p.then((pin)=>{
-if(pin===null){document.getElementById("setLockToggle").checked=true;return}
-bridgeCall("security.set_app_lock",[false,pin]).then((msg)=>{setStatus("setSecStatus",msg,false);setLoadSecurity()}).catch((err)=>{
-setStatus("setSecStatus",err&&err.message?err.message:"Failed",true)
-document.getElementById("setLockToggle").checked=true
-})
-})
-})
+function setProtectionChosen(){
+const picked=document.querySelector('input[name="setProtectionLevel"]:checked')
+return picked?picked.value:null
 }
+function setProtectionSnapBack(level,message){
+setApplyProtection(level)
+if(message)setStatus("setSecStatus",message,true)
+return setLoadSecurity()
 }
-function setDoToggleEnc(){
-const checked=document.getElementById("setEncToggle").checked
-if(checked){
-bridgeCall("security.status").then((cfg)=>{
-if(!cfg.crypto_available){setStatus("setSecStatus","cryptography is not installed.",true);document.getElementById("setEncToggle").checked=false;return}
-const p=cfg.pin_set?setPromptPin("Enable Encryption","Enter PIN to enable encryption.",false).then((pin)=>pin===null?null:{pin,newPin:null}):setPromptPin("Set PIN","PIN is required for encryption (at least 6 characters).",true).then((np)=>np===null?null:{pin:null,newPin:np})
-p.then((res)=>{
-if(!res){document.getElementById("setEncToggle").checked=false;return}
-bridgeCall("security.set_encryption",[true,res.pin,res.newPin]).then((msg)=>{setStatus("setSecStatus",msg,false);setLoadSecurity()}).catch((err)=>{
-setStatus("setSecStatus",err&&err.message?err.message:"Failed",true)
-document.getElementById("setEncToggle").checked=false
+function setDoChangeProtection(){
+const target=setProtectionChosen()
+const before=setState.protectionLevel||"off"
+if(!target||target===before||setState.protectionBusy)return Promise.resolve(false)
+setState.protectionBusy=true
+return bridgeCall("security.status").then((cfg)=>{
+const current=setProtectionLevelOf(cfg)
+if(target===current){setState.protectionBusy=false;setApplyProtection(current,cfg);return false}
+if(target!=="off"&&!cfg.crypto_available)throw new Error("cryptography is not installed, so a PIN cannot be set.")
+const plan=setProtectionPlan(current,target,cfg.enc_min_pin)
+return setProtectionAsk(plan).then((answer)=>{
+if(!answer){setState.protectionBusy=false;return setProtectionSnapBack(current,null).then(()=>false)}
+setApplyProtection(target)
+setStatus("setSecStatus",plan.working,false)
+return bridgeCall("security.set_protection",[target,answer.pin,answer.newPin]).then((message)=>{
+setState.protectionBusy=false
+setStatus("setSecStatus",message,false)
+if(typeof idleRefreshSetting==="function")idleRefreshSetting()
+return setLoadSecurity().then(()=>true)
 })
 })
+}).catch((err)=>{
+setState.protectionBusy=false
+return setProtectionSnapBack(before,err&&err.message?err.message:"Failed").then(()=>false)
 })
-}else{
-bridgeCall("security.status").then((cfg)=>{
-const p=cfg.enc_enabled?setPromptPin("Disable Encryption","Enter PIN to disable encryption.",false):Promise.resolve("")
-p.then((pin)=>{
-if(pin===null){document.getElementById("setEncToggle").checked=true;return}
-bridgeCall("security.set_encryption",[false,pin,null]).then((msg)=>{setStatus("setSecStatus",msg,false);setLoadSecurity()}).catch((err)=>{
-setStatus("setSecStatus",err&&err.message?err.message:"Failed",true)
-document.getElementById("setEncToggle").checked=true
-})
-})
-})
-}
 }
 const SET_RUN_BEHAVIOUR_FIELDS={setCmdClickAction:"command_click_action",setCmdRunConfirm:"command_run_confirm",setRunDestination:"run_destination"}
 let setRunBehaviourQueue=Promise.resolve(),setRunBehaviourTurn=0,setRunBehaviourApplied=0,setRunBehaviourStored=null
@@ -1797,8 +1817,7 @@ document.querySelectorAll(".set-subtab[data-ie-tab]").forEach((b)=>{b.addEventLi
 document.querySelectorAll("[data-goto-ai]").forEach((b)=>b.addEventListener("click",()=>setSwitchTab("ai",b.dataset.gotoAi)))
 document.querySelectorAll("[data-goto-tab]").forEach((b)=>b.addEventListener("click",()=>setSwitchTab(b.dataset.gotoTab)))
 document.getElementById("setPinBtn").addEventListener("click",setDoSetPin)
-document.getElementById("setLockToggle").addEventListener("change",setDoToggleLock)
-document.getElementById("setEncToggle").addEventListener("change",setDoToggleEnc)
+document.querySelectorAll('input[name="setProtectionLevel"]').forEach((radio)=>radio.addEventListener("change",setDoChangeProtection))
 document.getElementById("setAutoLockSelect").addEventListener("change",setDoChangeAutoLock)
 document.getElementById("setAuditExpiryToggle").addEventListener("change",()=>{setSyncAuditExpiryInputs();setDoSaveAuditExpiry()})
 document.getElementById("setAuditExpirySaveBtn").addEventListener("click",setDoSaveAuditExpiry)
