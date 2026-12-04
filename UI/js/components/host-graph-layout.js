@@ -8,6 +8,24 @@ const LABEL_PLACES=["below","above","right","left"]
 const NARROW_CHARACTERS=".,:;'|!ilIj()[]{}"
 const SLIM_CHARACTERS="frt-/\""
 const WIDE_CHARACTERS="mwMW@%"
+const ICON_ATTRIBUTES='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
+const ICONS={
+host:{file:"server",body:'<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>'},
+service:{file:"plug",body:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>'},
+credential:{file:"key",body:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M16 7l3 3"/><path d="M19 4l2 2"/>'},
+finding:{file:"bug",body:'<rect x="8" y="7" width="8" height="13" rx="4"/><path d="M9.5 7a2.5 2.5 0 0 1 5 0"/><path d="M4 13h4"/><path d="M16 13h4"/><path d="M5 7l3 2.5"/><path d="M19 7l-3 2.5"/><path d="M5 20l3-2.5"/><path d="M19 20l-3-2.5"/><path d="M12 11v9"/>'},
+segment:{file:"network",body:'<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4"/><path d="M6 16v-4h12v4"/>'},
+domain:{file:"globe",body:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>'},
+cluster:{file:"layers",body:'<path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/>'},
+owned:{file:"crown",body:'<path d="M3 7l4.5 4.5L12 4l4.5 7.5L21 7l-2 10H5z" fill="currentColor"/><path d="M5 21h14"/>'}
+}
+const SYMBOL_NAMES=KIND_ORDER.concat(["owned"])
+const EXPORT_PREFIX="hg-"
+const GLYPH_SCALE=1.4
+const RING_GAP=3.5
+const RING_WIDTH=3
+const GLYPH_DARK="#0f172a"
+const GLYPH_LIGHT="#ffffff"
 function hashText(text){
 let hash=2166136261
 const value=String(text)
@@ -188,23 +206,45 @@ const shown=new Set(nodes.map((node)=>node.id))
 const edges=(graph&&graph.edges||[]).filter((edge)=>shown.has(edge.source)&&shown.has(edge.target))
 return {nodes,edges}
 }
-function shapePath(kind,size){
-const s=Number(size)||10,h=s/2
-if(kind==="host")return "M "+(-h)+" 0 A "+h+" "+h+" 0 1 0 "+h+" 0 A "+h+" "+h+" 0 1 0 "+(-h)+" 0 Z"
-if(kind==="cluster"){const r=h*1.5;return "M "+(-r)+" 0 A "+r+" "+r+" 0 1 0 "+r+" 0 A "+r+" "+r+" 0 1 0 "+(-r)+" 0 Z"}
-if(kind==="service")return "M "+(-h*0.7)+" "+(-h*0.7)+" H "+(h*0.7)+" V "+(h*0.7)+" H "+(-h*0.7)+" Z"
-if(kind==="credential")return "M 0 "+(-h)+" L "+h+" 0 L 0 "+h+" L "+(-h)+" 0 Z"
-if(kind==="finding")return "M 0 "+(-h)+" L "+h+" "+(h*0.8)+" L "+(-h)+" "+(h*0.8)+" Z"
-if(kind==="segment")return "M "+(-h)+" "+(-h*0.6)+" H "+h+" V "+(h*0.6)+" H "+(-h)+" Z"
-const points=[]
-for(let corner=0;corner<6;corner++){const angle=Math.PI/3*corner;points.push((Math.cos(angle)*h).toFixed(2)+" "+(Math.sin(angle)*h).toFixed(2))}
-return "M "+points.join(" L ")+" Z"
+function symbolId(prefix,name){return String(prefix||"")+"icon-"+name}
+function symbolsMarkup(prefix){return SYMBOL_NAMES.map((name)=>'<symbol id="'+symbolId(prefix,name)+'" '+ICON_ATTRIBUTES+">"+ICONS[name].body+"</symbol>").join("")}
+function iconName(kind){return ICONS[kind]&&kind!=="owned"?kind:"host"}
+function nodeRadius(node){
+const kind=node&&node.kind
+if(kind==="cluster")return 15+Math.min(10,Math.sqrt(Number(node.count)||1)*1.2)
+if(kind==="host")return 11+Math.min(5,Math.sqrt(Number(node.service_count)||0))
+if(kind==="service")return 8
+return 9.5
 }
-function sizeOf(node){
-if(node.kind==="cluster")return 22+Math.min(18,Math.sqrt(Number(node.count)||1)*1.5)
-if(node.kind==="host")return 14+Math.min(10,Math.sqrt(Number(node.service_count)||0)*2)
-if(node.kind==="service")return 9
-return 12
+function sizeOf(node){return nodeRadius(node)*2}
+function rounded(value){return Math.round(value*100)/100}
+function glyphBox(radius,centreX,centreY){const size=rounded(radius*GLYPH_SCALE);return {x:rounded((centreX||0)-size/2),y:rounded((centreY||0)-size/2),size}}
+function ringRadius(radius){return rounded(radius+RING_GAP)}
+function ownedMark(radius){
+const offset=rounded(ringRadius(radius)*Math.SQRT1_2),size=rounded(Math.max(5.5,radius*0.5))
+return {x:offset,y:-offset,radius:size,glyph:glyphBox(size,offset,-offset)}
+}
+function colorChannels(value){
+const text=String(value||"").trim()
+const hex=/^#([0-9a-fA-F]{3,8})$/.exec(text)
+if(hex){
+let digits=hex[1]
+if(digits.length===3||digits.length===4)digits=digits.split("").map((digit)=>digit+digit).join("")
+if(digits.length!==6&&digits.length!==8)return null
+return [0,2,4].map((start)=>parseInt(digits.slice(start,start+2),16))
+}
+const functional=/^rgba?\(\s*([0-9.]+)[\s,]+([0-9.]+)[\s,]+([0-9.]+)/i.exec(text)
+return functional?[functional[1],functional[2],functional[3]].map((channel)=>Math.max(0,Math.min(255,Number(channel)))):null
+}
+function luminance(channels){
+const linear=channels.map((channel)=>{const value=channel/255;return value<=0.04045?value/12.92:Math.pow((value+0.055)/1.055,2.4)})
+return 0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2]
+}
+function contrastColor(value){
+const channels=colorChannels(value)
+if(!channels)return GLYPH_LIGHT
+const fill=luminance(channels),dark=luminance(colorChannels(GLYPH_DARK))
+return 1.05/(fill+0.05)>=(fill+0.05)/(dark+0.05)?GLYPH_LIGHT:GLYPH_DARK
 }
 function labelText(label,limit){
 const most=limit||LABEL_LIMIT
@@ -236,8 +276,8 @@ if(kind==="domain")return 40
 return 50
 }
 function labelRadius(node){
-const half=sizeOf(node||{})/2
-return (node&&node.kind==="cluster"?half*1.5:half)+(node&&node.owned?5:0)
+const radius=nodeRadius(node||{})
+return radius+(node&&node.owned?RING_GAP+RING_WIDTH/2:0)
 }
 function overlaps(first,second,padding){return first.left<second.right+padding&&second.left<first.right+padding&&first.top<second.bottom+padding&&second.top<first.bottom+padding}
 function boxGrid(cell,padding){
@@ -308,22 +348,34 @@ function safeColor(value,fallback){
 const text=String(value||"").trim()
 return /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,\s%]+\)|hsla?\([0-9.,\s%deg]+\)|[a-zA-Z]{3,20})$/.test(text)?text:fallback
 }
+function contentBounds(nodes,positions,placed){
+let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity
+nodes.forEach((node)=>{
+const point=positions[node.id],reach=labelRadius(node)+(node.owned?4:0),spot=placed[String(node.id)]
+minX=Math.min(minX,point[0]-reach);minY=Math.min(minY,point[1]-reach);maxX=Math.max(maxX,point[0]+reach);maxY=Math.max(maxY,point[1]+reach)
+if(spot&&spot.box){minX=Math.min(minX,spot.box.left);minY=Math.min(minY,spot.box.top);maxX=Math.max(maxX,spot.box.right);maxY=Math.max(maxY,spot.box.bottom)}
+})
+if(minX===Infinity)return {minX:0,minY:0,maxX:0,maxY:0,width:0,height:0}
+return {minX,minY,maxX,maxY,width:maxX-minX,height:maxY-minY}
+}
+function useMarkup(id,box,glyphColor){return '<use href="#'+id+'" xlink:href="#'+id+'" x="'+box.x+'" y="'+box.y+'" width="'+box.size+'" height="'+box.size+'" color="'+glyphColor+'"/>'}
 function exportSvg(input){
 const graph=input||{}
 const positions=graph.positions||{}
 const palette=graph.palette||{}
 const nodes=(graph.nodes||[]).filter((node)=>positions[node.id])
 const ids=nodes.map((node)=>node.id)
-const box=bounds(positions,ids)
-const pad=60
+const placed=placeLabels(nodes.map((node)=>({id:node.id,x:positions[node.id][0],y:positions[node.id][1],radius:labelRadius(node),text:labelText(node.label,60),priority:labelPriority(node)})),{fontSize:11})
+const box=contentBounds(nodes,positions,placed)
+const pad=32
 const width=Math.max(200,Math.ceil(box.width+pad*2)),height=Math.max(160,Math.ceil(box.height+pad*2+28))
 const offsetX=pad-box.minX,offsetY=pad+28-box.minY
 const color=(name,fallback)=>safeColor(palette[name],fallback)
-const parts=['<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+" "+height+'" font-family="Segoe UI, Ubuntu, Cantarell, sans-serif" font-size="11">']
+const parts=['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+" "+height+'" font-family="Segoe UI, Ubuntu, Cantarell, sans-serif" font-size="11">']
+parts.push("<defs>"+symbolsMarkup(EXPORT_PREFIX)+"</defs>")
 parts.push('<rect width="100%" height="100%" fill="'+color("background","#ffffff")+'"/>')
 parts.push('<text x="'+pad+'" y="24" font-size="14" font-weight="600" fill="'+color("text","#111111")+'">'+escapeXml(graph.title||"Host graph")+"</text>")
 const shown=new Set(ids)
-const placed=placeLabels(nodes.map((node)=>({id:node.id,x:positions[node.id][0],y:positions[node.id][1],radius:labelRadius(node),text:labelText(node.label,60),priority:labelPriority(node)})),{fontSize:11})
 ;(graph.edges||[]).forEach((edge)=>{
 if(!shown.has(edge.source)||!shown.has(edge.target))return
 const from=positions[edge.source],to=positions[edge.target]
@@ -334,17 +386,20 @@ parts.push('<line x1="'+(from[0]+offsetX).toFixed(1)+'" y1="'+(from[1]+offsetY).
 nodes.forEach((node)=>{
 const point=positions[node.id]
 const fill=node.kind==="finding"?color("severity_"+String(node.severity||"info"),color("finding","#d33")):color(node.kind,"#3b82f6")
-const ring=node.owned?' stroke="'+color("owned","#e11d48")+'" stroke-width="3"':' stroke="'+color("background","#ffffff")+'" stroke-width="1"'
-const size=sizeOf(node)
+const owned=color("owned","#e11d48"),background=color("background","#ffffff")
+const radius=nodeRadius(node)
+let body=node.owned?'<circle r="'+ringRadius(radius)+'" fill="none" stroke="'+owned+'" stroke-width="'+RING_WIDTH+'"/>':""
+body+='<circle r="'+rounded(radius)+'" fill="'+fill+'" stroke="'+background+'" stroke-width="1.5"/>'+useMarkup(symbolId(EXPORT_PREFIX,iconName(node.kind)),glyphBox(radius),contrastColor(fill))
+if(node.owned){const mark=ownedMark(radius);body+='<circle cx="'+mark.x+'" cy="'+mark.y+'" r="'+mark.radius+'" fill="'+owned+'" stroke="'+background+'" stroke-width="1"/>'+useMarkup(symbolId(EXPORT_PREFIX,"owned"),mark.glyph,contrastColor(owned))}
 const spot=placed[String(node.id)]
 const label=spot&&!spot.hidden?'<text x="'+spot.x.toFixed(1)+'" y="'+spot.y.toFixed(1)+'" text-anchor="'+spot.anchor+'" fill="'+color("text","#111111")+'">'+escapeXml(labelText(node.label,60))+"</text>":""
-parts.push('<g transform="translate('+(point[0]+offsetX).toFixed(1)+" "+(point[1]+offsetY).toFixed(1)+')"><path d="'+shapePath(node.kind,size)+'" fill="'+fill+'"'+ring+"/>"+label+"</g>")
+parts.push('<g transform="translate('+(point[0]+offsetX).toFixed(1)+" "+(point[1]+offsetY).toFixed(1)+')">'+body+label+"</g>")
 })
 parts.push("</svg>")
 return parts.join("")
 }
 function stepsText(path){return (path&&path.steps||[]).map((step,position)=>(position+1)+". "+String(step.text||"")).join("\n")}
-return {DEFAULTS,KIND_ORDER,LABEL_LIMIT,hashText,iterationsFor,create,run,bounds,fit,neighbours,pick,severityRank,visible,shapePath,sizeOf,labelText,estimateTextWidth,labelPriority,labelRadius,placeLabels,escapeXml,safeColor,exportSvg,stepsText}
+return {DEFAULTS,KIND_ORDER,LABEL_LIMIT,ICONS,ICON_ATTRIBUTES,SYMBOL_NAMES,EXPORT_PREFIX,hashText,iterationsFor,create,run,bounds,fit,neighbours,pick,severityRank,visible,symbolId,symbolsMarkup,iconName,nodeRadius,sizeOf,glyphBox,ringRadius,ownedMark,colorChannels,contrastColor,labelText,estimateTextWidth,labelPriority,labelRadius,placeLabels,escapeXml,safeColor,exportSvg,stepsText}
 })()
 if(typeof window!=="undefined")window.HostGraphLayout=HostGraphLayout
 if(typeof module!=="undefined"&&module.exports)module.exports={HostGraphLayout}

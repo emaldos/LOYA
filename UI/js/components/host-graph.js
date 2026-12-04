@@ -9,6 +9,9 @@ const LIVE_LIMIT=800
 const ALWAYS_LABEL_LIMIT=250
 const FRAME_BUDGET=14
 const NEAR_SHOWN=12
+const GLYPH_NAMES=["host","service","credential","finding","segment","domain","cluster","owned","severity_critical","severity_high","severity_medium","severity_low","severity_info"]
+const GLYPH_ZOOM=0.4
+const PROBE_COLOR="#010203"
 let counter=0
 function esc(text){return HostGraphLayout.escapeXml(text)}
 function call(method,args){return bridgeCall("graph."+method,args||[])}
@@ -16,12 +19,52 @@ function toast(message,isError){if(typeof showToast==="function")showToast(messa
 function errorText(error,fallback){return error&&error.message?error.message:fallback}
 function icon(name){return '<i class="icon hg-icon hg-icon-'+name+'" aria-hidden="true"></i>'}
 function button(action,label,iconName,iconOnly,extra){return '<button type="button" class="hg-btn'+(iconOnly?" hg-btn-icon":"")+(extra?" "+extra:"")+'" data-hg-act="'+action+'" title="'+esc(label)+'"'+(iconOnly?' aria-label="'+esc(label)+'"':"")+">"+(iconName?icon(iconName):"")+(iconOnly?"":"<span>"+esc(label)+"</span>")+"</button>"}
-function swatch(kind){return '<svg class="hg-swatch hg-kind-'+kind+'" viewBox="-11 -11 22 22" aria-hidden="true" focusable="false"><path class="hg-shape" d="'+HostGraphLayout.shapePath(kind,kind==="cluster"?12:16)+'"/></svg>'}
+function iconHref(uid,name){return "#"+HostGraphLayout.symbolId(uid+"-",name)}
+function useTag(className,href,box){return '<use class="'+className+'" href="'+href+'" x="'+box.x+'" y="'+box.y+'" width="'+box.size+'" height="'+box.size+'"/>'}
+function swatch(uid,kind){return '<svg class="hg-swatch hg-kind-'+kind+'" viewBox="-12 -12 24 24" aria-hidden="true" focusable="false"><circle class="hg-shape" r="11"/>'+useTag("hg-glyph",iconHref(uid,HostGraphLayout.iconName(kind)),HostGraphLayout.glyphBox(11))+"</svg>"}
+function ownedSwatch(uid){
+const radius=9,mark=HostGraphLayout.ownedMark(radius)
+return '<svg class="hg-swatch hg-swatch-owned hg-kind-host" viewBox="-15 -15 30 30" aria-hidden="true" focusable="false"><circle class="hg-ring-shape" r="'+HostGraphLayout.ringRadius(radius)+'"/><circle class="hg-shape" r="'+radius+'"/>'+useTag("hg-glyph",iconHref(uid,"host"),HostGraphLayout.glyphBox(radius))+'<circle class="hg-owned-dot" cx="'+mark.x+'" cy="'+mark.y+'" r="'+mark.radius+'"/>'+useTag("hg-owned-glyph",iconHref(uid,"owned"),mark.glyph)+"</svg>"
+}
 function plural(count,word){return count+" "+word+(count===1?"":"s")}
+function nodeClass(node){
+let name="hg-node hg-kind-"+node.kind
+if(node.owned)name+=" is-owned"
+if(node.kind==="finding")name+=" hg-sev-"+(node.severity||"info")
+if((node.kind==="host"||node.kind==="cluster")&&node.severity)name+=" hg-has-"+node.severity
+if(node.stale)name+=" is-stale"
+return name
+}
+function svgElement(tag,attributes){
+const element=document.createElementNS(NS,tag)
+Object.keys(attributes).forEach((name)=>element.setAttribute(name,String(attributes[name])))
+return element
+}
+function glyphElement(className,href,box){return svgElement("use",{class:className,href,x:box.x,y:box.y,width:box.size,height:box.size})}
+function nodeElement(node,uid,position,spoken){
+const group=svgElement("g",{class:nodeClass(node),id:uid+"-n"+position,role:"img","aria-label":spoken,"data-id":node.id})
+const radius=HostGraphLayout.nodeRadius(node)
+if(node.owned)group.appendChild(svgElement("circle",{class:"hg-ring-shape",r:HostGraphLayout.ringRadius(radius)}))
+group.appendChild(svgElement("circle",{class:"hg-shape",r:Math.round(radius*100)/100}))
+group.appendChild(glyphElement("hg-glyph",iconHref(uid,HostGraphLayout.iconName(node.kind)),HostGraphLayout.glyphBox(radius)))
+if(node.owned){
+const mark=HostGraphLayout.ownedMark(radius)
+group.appendChild(svgElement("circle",{class:"hg-owned-dot",cx:mark.x,cy:mark.y,r:mark.radius}))
+group.appendChild(glyphElement("hg-owned-glyph",iconHref(uid,"owned"),mark.glyph))
+}
+const label=svgElement("text",{class:"hg-label",y:Math.round(radius+13),"text-anchor":"middle"})
+label.textContent=HostGraphLayout.labelText(node.label)
+group.appendChild(label)
+const title=svgElement("title",{})
+title.textContent=[node.label,node.sub].filter(Boolean).join(" | ")
+group.appendChild(title)
+return {group,label}
+}
 function template(uid,scopeLabel){
-const kinds=KINDS.map(([kind,label])=>'<label class="hg-kind"><input type="checkbox" data-hg-kind="'+kind+'" checked>'+swatch(kind)+"<span>"+label+"</span></label>").join("")
+const kinds=KINDS.map(([kind,label])=>'<label class="hg-kind"><input type="checkbox" data-hg-kind="'+kind+'" checked>'+swatch(uid,kind)+"<span>"+label+"</span></label>").join("")
 const severities=SEVERITY_OPTIONS.map(([value,label])=>'<option value="'+value+'">'+esc(label)+"</option>").join("")
-const legend=KINDS.map(([kind,label])=>'<li class="hg-legend-item">'+swatch(kind)+"<span>"+esc(label)+"</span></li>").join("")
+const legend=KINDS.map(([kind,label])=>'<li class="hg-legend-item">'+swatch(uid,kind)+"<span>"+esc(label)+"</span></li>").join("")
+const lines='<li class="hg-legend-item"><span class="hg-line hg-line-found"></span><span>Found on</span></li><li class="hg-legend-item"><span class="hg-line hg-line-works"></span><span>Works on</span></li><li class="hg-legend-item"><span class="hg-line hg-line-works hg-line-admin"></span><span>Works on as admin (thick)</span></li><li class="hg-legend-item">'+ownedSwatch(uid)+"<span>Owned</span></li>"
 return '<div class="hg-root" data-hg-root>'
 +'<div class="hg-toolbar" role="toolbar" aria-label="Graph tools">'
 +'<fieldset class="hg-kinds"><legend class="hg-sr">Kinds to show</legend>'+kinds+"</fieldset>"
@@ -35,7 +78,7 @@ return '<div class="hg-root" data-hg-root>'
 +'<div class="hg-info" data-hg-info aria-live="polite"></div>'
 +'<div class="hg-body">'
 +'<div class="hg-stage" data-hg-stage tabindex="0" role="application" aria-roledescription="graph" aria-label="'+esc("Host and attack path graph"+(scopeLabel?" of "+scopeLabel:""))+'" aria-describedby="'+uid+'-help">'
-+'<svg class="hg-svg" data-hg-svg xmlns="http://www.w3.org/2000/svg"><g class="hg-viewport" data-hg-viewport><g class="hg-edges" data-hg-edges></g><g class="hg-nodes" data-hg-nodes></g></g></svg>'
++'<svg class="hg-svg" data-hg-svg xmlns="http://www.w3.org/2000/svg"><defs data-hg-defs>'+HostGraphLayout.symbolsMarkup(uid+"-")+'</defs><g class="hg-viewport" data-hg-viewport><g class="hg-edges" data-hg-edges></g><g class="hg-nodes" data-hg-nodes></g></g></svg>'
 +'<div class="hg-overlay" data-hg-overlay>Loading the graph...</div>'
 +'<p class="hg-sr" id="'+uid+'-help">Arrow keys move to the connected node in that direction, Enter opens the item, Escape clears the focus. Plus and minus zoom, 0 fits the graph, P pins or unpins the focused node.</p>'
 +"</div>"
@@ -49,7 +92,7 @@ return '<div class="hg-root" data-hg-root>'
 +'<label class="hg-form-row"><span>Title</span><input type="text" class="hg-input" data-hg-report-title maxlength="200"></label>'
 +'<label class="hg-form-row"><span>Attach to finding</span><select class="hg-select" data-hg-report-finding></select></label>'
 +'<div class="hg-form-actions">'+button("report-save","Save figure","save",false,"hg-btn-primary")+button("report-cancel","Cancel","",false)+"</div></section>"
-+'<section class="hg-card"><h3 class="hg-card-title">Legend</h3><ul class="hg-legend">'+legend+'<li class="hg-legend-item"><span class="hg-line hg-line-found"></span><span>Found on</span></li><li class="hg-legend-item"><span class="hg-line hg-line-works"></span><span>Works on (thick: admin)</span></li><li class="hg-legend-item"><span class="hg-ring"></span><span>Owned</span></li></ul></section>'
++'<section class="hg-card"><h3 class="hg-card-title">Legend</h3><ul class="hg-legend" data-hg-legend>'+legend+'</ul><ul class="hg-legend hg-legend-lines">'+lines+"</ul></section>"
 +"</aside></div>"
 +'<div class="hg-sr" aria-live="polite" data-hg-live></div>'
 +"</div>"
@@ -76,7 +119,7 @@ return parts.join(", ")
 }
 function createView(container,context){
 const uid="hg"+(++counter)
-const state={uid,container,context:context||{},graph:null,layout:null,positions:{},byId:new Map(),nodeEls:new Map(),edgeEls:[],edgesByNode:new Map(),neighbours:new Map(),clusterOf:new Map(),filters:{kinds:new Set(KINDS.map((item)=>item[0])),minSeverity:""},servicesShown:false,expand:[],transform:{x:0,y:0,scale:1},userMoved:false,focus:null,pathStart:"",pathEnd:"",paths:[],activePath:-1,frame:0,saveTimer:0,searchTimer:0,pins:{},drag:null,destroyed:false,loading:false,labelFrame:0,labelKey:"",labelMode:"none",labelSize:11,labelEls:new Map(),labelWidths:new Map(),labelDrawn:new Map(),labelPlacement:{},hover:null,measure:undefined}
+const state={uid,container,context:context||{},graph:null,layout:null,positions:{},byId:new Map(),nodeEls:new Map(),edgeEls:[],edgesByNode:new Map(),neighbours:new Map(),clusterOf:new Map(),filters:{kinds:new Set(KINDS.map((item)=>item[0])),minSeverity:""},servicesShown:false,expand:[],transform:{x:0,y:0,scale:1},userMoved:false,focus:null,pathStart:"",pathEnd:"",paths:[],activePath:-1,frame:0,saveTimer:0,searchTimer:0,pins:{},drag:null,destroyed:false,loading:false,labelFrame:0,labelKey:"",labelMode:"none",labelSize:11,labelEls:new Map(),labelWidths:new Map(),labelDrawn:new Map(),labelPlacement:{},hover:null,measure:undefined,glyphFrame:0}
 container.innerHTML=template(uid,state.context.project_name||"")
 const root=container.querySelector("[data-hg-root]")
 const stage=root.querySelector("[data-hg-stage]"),svg=root.querySelector("[data-hg-svg]"),viewport=root.querySelector("[data-hg-viewport]")
@@ -97,6 +140,7 @@ state.labelMode=labelsAll?"all":labelsHosts?"hosts":"none"
 svg.style.setProperty("--hg-label-size",state.labelSize.toFixed(2)+"px")
 svg.classList.toggle("hg-labels-all",labelsAll)
 svg.classList.toggle("hg-labels-hosts",labelsHosts)
+svg.classList.toggle("hg-glyphs-off",t.scale<GLYPH_ZOOM)
 const labelKey=state.labelSize+"|"+state.labelMode
 if(labelKey!==state.labelKey){state.labelKey=labelKey;refreshLabels()}
 }
@@ -201,15 +245,8 @@ item.element.setAttribute("x2",to[0].toFixed(1));item.element.setAttribute("y2",
 }
 function placeAll(){state.nodeEls.forEach((_element,id)=>placeNode(id));state.edgeEls.forEach(placeEdge);refreshLabels()}
 function placeAround(id){placeNode(id);(state.edgesByNode.get(id)||[]).forEach((position)=>placeEdge(state.edgeEls[position]));refreshLabels()}
-function nodeClass(node){
-let name="hg-node hg-kind-"+node.kind
-if(node.owned)name+=" is-owned"
-if(node.kind==="finding")name+=" hg-sev-"+(node.severity||"info")
-if((node.kind==="host"||node.kind==="cluster")&&node.severity)name+=" hg-has-"+node.severity
-if(node.stale)name+=" is-stale"
-return name
-}
 function drawGraph(){
+paintGlyphs()
 nodeLayer.textContent="";edgeLayer.textContent=""
 state.nodeEls=new Map();state.edgeEls=[];state.edgesByNode=new Map();state.byId=new Map();state.clusterOf=new Map()
 state.labelEls=new Map();state.labelWidths=new Map();state.labelDrawn=new Map();state.labelPlacement={};state.hover=null
@@ -230,33 +267,8 @@ edgeFragment.appendChild(line)
 })
 const nodeFragment=document.createDocumentFragment()
 graph.nodes.forEach((node,position)=>{
-const group=document.createElementNS(NS,"g")
-group.setAttribute("class",nodeClass(node))
-group.setAttribute("id",uid+"-n"+position)
-group.setAttribute("role","img")
-group.setAttribute("aria-label",speech(node,state))
-group.setAttribute("data-id",node.id)
-const nodeSize=HostGraphLayout.sizeOf(node)
-if(node.owned){
-const ring=document.createElementNS(NS,"path")
-ring.setAttribute("class","hg-ring-shape")
-ring.setAttribute("d",HostGraphLayout.shapePath(node.kind,nodeSize+8))
-group.appendChild(ring)
-}
-const shape=document.createElementNS(NS,"path")
-shape.setAttribute("class","hg-shape")
-shape.setAttribute("d",HostGraphLayout.shapePath(node.kind,nodeSize))
-group.appendChild(shape)
-const label=document.createElementNS(NS,"text")
-label.setAttribute("class","hg-label")
-label.setAttribute("y",String(Math.round(nodeSize/2+13)))
-label.setAttribute("text-anchor","middle")
-label.textContent=HostGraphLayout.labelText(node.label)
-group.appendChild(label)
+const {group,label}=nodeElement(node,uid,position,speech(node,state))
 state.labelEls.set(node.id,label)
-const title=document.createElementNS(NS,"title")
-title.textContent=[node.label,node.sub].filter(Boolean).join(" | ")
-group.appendChild(title)
 state.nodeEls.set(node.id,group)
 nodeFragment.appendChild(group)
 })
@@ -356,7 +368,7 @@ function row(label,value){return value?'<div class="hg-row"><span class="hg-row-
 function renderDetails(){
 const node=state.focus?state.byId.get(state.focus):null
 if(!node){details.innerHTML='<h3 class="hg-card-title">Details</h3><p class="hg-muted">Pick a node with a click, or focus the graph and use the arrow keys.</p>';return}
-let body='<h3 class="hg-card-title">'+esc(KIND_NAMES[node.kind]||node.kind)+'</h3><div class="hg-detail-head">'+swatch(node.kind)+'<strong class="hg-detail-name">'+esc(node.label)+"</strong></div>"
+let body='<h3 class="hg-card-title">'+esc(KIND_NAMES[node.kind]||node.kind)+'</h3><div class="hg-detail-head">'+swatch(uid,node.kind)+'<strong class="hg-detail-name">'+esc(node.label)+"</strong></div>"
 if(node.owned)body+='<span class="hg-badge hg-badge-owned">Owned'+(node.admin?", admin login":"")+"</span>"
 if(node.kind==="finding")body+='<span class="hg-badge hg-sev-badge hg-sev-'+esc(node.severity||"info")+'">'+esc(node.severity||"info")+"</span>"
 if(node.sub)body+='<p class="hg-muted hg-sub">'+esc(node.sub)+"</p>"
@@ -487,8 +499,27 @@ call("paths",[scope(),state.pathStart||"owned",state.pathEnd,5]).then(renderPath
 function palette(){
 const style=getComputedStyle(root)
 const out={}
-PALETTE_NAMES.forEach((name)=>{out[name]=style.getPropertyValue("--hg-"+name.replace(/_/g,"-")).trim()})
+PALETTE_NAMES.forEach((name)=>{out[name]=normalColor(style.getPropertyValue("--hg-"+name.replace(/_/g,"-")).trim())})
 return out
+}
+function normalColor(value){
+const context2d=measureContext()
+if(!context2d||!value)return value
+try{
+context2d.fillStyle=PROBE_COLOR
+context2d.fillStyle=value
+const normal=String(context2d.fillStyle)
+return normal===PROBE_COLOR&&value.toLowerCase()!==PROBE_COLOR?value:normal
+}catch(_){return value}
+}
+function paintGlyphs(){
+if(state.destroyed)return
+const colours=palette()
+GLYPH_NAMES.forEach((name)=>root.style.setProperty("--hg-on-"+name.replace(/_/g,"-"),HostGraphLayout.contrastColor(colours[name])))
+}
+function queueGlyphs(){
+if(state.glyphFrame||state.destroyed)return
+state.glyphFrame=requestAnimationFrame(()=>{state.glyphFrame=0;paintGlyphs()})
 }
 function exportText(){
 const shown=HostGraphLayout.visible(state.graph,state.filters)
@@ -681,6 +712,12 @@ if(!state.userMoved&&state.layout)fitView()
 })
 resizeWatcher.observe(stage)
 }
+let themeWatcher=null
+if(typeof MutationObserver!=="undefined"){
+themeWatcher=new MutationObserver(queueGlyphs)
+themeWatcher.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme","style"]})
+}
+paintGlyphs()
 renderEnds()
 load()
 return {
@@ -691,7 +728,9 @@ destroy(){
 state.destroyed=true
 if(state.frame)cancelAnimationFrame(state.frame)
 if(state.labelFrame)cancelAnimationFrame(state.labelFrame)
+if(state.glyphFrame)cancelAnimationFrame(state.glyphFrame)
 if(resizeWatcher)resizeWatcher.disconnect()
+if(themeWatcher)themeWatcher.disconnect()
 clearTimeout(state.saveTimer);clearTimeout(state.searchTimer)
 container.innerHTML=""
 }
@@ -713,7 +752,7 @@ LoyaExtensions.register("projects.tabs",{id:"graph",label:"Graph",icon:"icon-net
 return true
 }
 register()
-return {mount,register,views,workspaceContext,projectContext}
+return {mount,register,views,workspaceContext,projectContext,template,nodeElement}
 })()
 if(typeof window!=="undefined")window.HostGraph=HostGraph
 if(typeof module!=="undefined"&&module.exports)module.exports={HostGraph}
