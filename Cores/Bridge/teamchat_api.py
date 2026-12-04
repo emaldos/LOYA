@@ -1,15 +1,25 @@
-import os
+import os,time
+from Cores.Services.teamchat import files as _files
 from Cores.Services.teamchat import service as _service
+from Cores.Services.teamchat import staging as _staging
 def _bridge():
     from Cores.Bridge import api as _api
     return _api
 def _dict(value):return value if isinstance(value,dict) else {}
 def _list(value):return value if isinstance(value,list) else []
 def _text(value):return str(value if value is not None else "").strip()
+def _native_drop_paths():
+    api=_bridge()
+    state=api._dropped_state
+    fresh=time.monotonic()-state["at"]<=api.DROP_KEEP_SECONDS
+    paths=list(state["paths"]) if fresh else []
+    state["paths"]=[]
+    return paths
 class TeamChatAPI:
     def __init__(self,chat=None):
         self._window=None
         self._chat=chat
+        self._staging=_staging.Staging()
     def bind(self,window):self._window=window
     def _service(self):return self._chat if self._chat is not None else _service.default()
     def available(self):return self._service().available()
@@ -20,8 +30,12 @@ class TeamChatAPI:
     def interfaces(self):return self._service().interfaces()
     def firewall_help(self):return self._service().firewall_help()
     def enable(self,options=None):return self._service().enable(_dict(options))
-    def disable(self):return self._service().disable()
-    def panic(self,options=None):return self._service().panic(_dict(options))
+    def disable(self):
+        self._staging.clear()
+        return self._service().disable()
+    def panic(self,options=None):
+        self._staging.clear()
+        return self._service().panic(_dict(options))
     def identity(self):return self._service().identity_view()
     def set_label(self,label):return self._service().set_label(_text(label))
     def rotate_identity(self,confirm):return self._service().rotate_identity(_text(confirm))
@@ -60,6 +74,47 @@ class TeamChatAPI:
         if not path:return None
         api._remember_dialog_dir(os.path.dirname(path))
         return self._service().file_offer(_text(room_uid),path)
+    def _drop_target(self,room_uid):
+        service=self._service()
+        if not (service.status() or {}).get("enabled"):raise ValueError("Team chat is off. Turn it on to send files.")
+        uid=_text(room_uid)
+        if not uid:raise ValueError("Open a room first.")
+        room=service.room_view(uid)
+        if not isinstance(room,dict) or room.get("left") or room.get("left_at"):raise ValueError("You are no longer in this room.")
+        return uid,_files.max_bytes(service.settings_get() or {})
+    def file_stage_open(self,room_uid,name,size):
+        uid,cap=self._drop_target(room_uid)
+        return self._staging.open(uid,_text(name),size,cap)
+    def file_stage_write(self,token,b64):return self._staging.write(_text(token),b64)
+    def file_stage_close(self,token):return self._staging.close(_text(token))
+    def file_stage_dropped(self,room_uid):
+        uid,cap=self._drop_target(room_uid)
+        items=[];refused=[]
+        for path in _native_drop_paths():
+            try:items.append(self._staging.stage_path(uid,path,cap))
+            except _staging.StagingError as error:refused.append({"name":_files.clean_name(path),"reason":str(error)})
+        return {"items":items,"refused":refused}
+    def file_stage_paste(self,room_uid,b64):
+        uid,cap=self._drop_target(room_uid)
+        data=_staging.decode(b64,cap)
+        _staging.check_png(data)
+        return self._staging.stage_bytes(uid,_staging.paste_name(),data,cap)
+    def file_send_staged(self,room_uid,tokens):
+        wanted=[token for token in _list(tokens) if isinstance(token,str)]
+        if not wanted:raise ValueError("Nothing to send.")
+        uid,_cap=self._drop_target(room_uid)
+        sent=[];failed=[]
+        for token in wanted:
+            try:entry=self._staging.take(token,uid)
+            except _staging.StagingError as error:
+                failed.append({"name":"","reason":str(error)})
+                continue
+            try:sent.append(self._service().file_offer(uid,entry["path"]))
+            except Exception as error:failed.append({"name":entry["name"],"reason":str(error) or "The file was not offered."})
+            finally:self._staging.release(entry)
+        if failed and not sent:raise ValueError(failed[0]["reason"])
+        return {"sent":sent,"failed":failed}
+    def file_discard_staged(self,tokens):return {"removed":self._staging.discard(_list(tokens))}
     def file_accept(self,uid):return self._service().file_accept(_text(uid))
     def file_cancel(self,uid):return self._service().file_cancel(_text(uid))
     def file_save(self,uid):

@@ -277,6 +277,7 @@ if(sent&&sent.uid)upsert(Object.assign({own:true},sent))
 }
 composer.addEventListener("submit",(event)=>{event.preventDefault();send()})
 input.addEventListener("input",syncComposer)
+input.addEventListener("paste",(event)=>{if(typeof LoyaTeamChatDrop!=="undefined")LoyaTeamChatDrop.onPaste(roomUid,event)})
 input.addEventListener("keydown",(event)=>{
 if(event.key==="Enter"&&!event.shiftKey&&!event.isComposing){event.preventDefault();send();return}
 if(event.key==="Escape"&&replyTo){event.preventDefault();event.stopPropagation();setReply(null)}
