@@ -19,8 +19,7 @@
 .content{flex:1;min-width:0;min-height:0;position:relative;overflow:hidden;border-radius:var(--radius)}
 .page{position:absolute;inset:0;padding:14px 22px 22px;display:none;overflow:auto}
 .page.active{display:block}
-.page[data-page="notes"],.page[data-page="commands"],.page[data-page="targets"],.page[data-page="chains"],.page[data-page="cve"],.page[data-page="projects"]{padding-bottom:8px}
-.page[data-page="chat"]{padding-bottom:48px}
+.page[data-page="notes"],.page[data-page="commands"],.page[data-page="targets"],.page[data-page="chains"],.page[data-page="cve"],.page[data-page="projects"],.page[data-page="chat"]{padding-bottom:8px}
 .page-placeholder{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
 .page-placeholder h1{margin:0;font-size:22px;font-weight:700;background:linear-gradient(90deg,var(--accent-a),var(--accent-b));-webkit-background-clip:text;background-clip:text;color:transparent}
 .page-placeholder p{margin:0;font-size:13px;color:var(--text-dim)}
@@ -37,10 +36,10 @@
 .bottom-nav.expanded .bottom-nav-row{opacity:1}
 .ai-toggle-btn .tchat-dock-label{display:none}
 .bottom-nav .nav-btn{width:76px}
-.bottom-nav .nav-btn.tchat-dock-nav{width:46px}
+.bottom-nav .nav-btn.tchat-dock-nav{width:42px}
 .bottom-nav .nav-btn>.tchat-dock-badge{position:absolute;width:auto;height:18px;overflow:visible;clip:auto;white-space:nowrap}
 .bottom-nav .tchat-dock-nav>.tchat-dock-badge{top:1px;right:calc(50% - 22px)}
-@media (max-width:1000px){.bottom-nav .nav-btn{width:56px;font-size:10px}}
+@media (max-width:1000px){.bottom-nav .nav-btn{width:56px;font-size:10px}.bottom-nav .nav-btn.tchat-dock-nav{width:42px}}
 @media (max-width:800px){.bottom-nav .nav-btn{width:40px;height:44px}.bottom-nav .nav-btn>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.bottom-nav .bottom-nav-group{gap:2px}.bottom-nav .bottom-nav-center{gap:4px}.bottom-nav .nav-btn.tchat-dock-nav{width:40px}.bottom-nav .tchat-dock-nav>.tchat-dock-badge{top:-2px;right:-4px}}
 @media (max-width:620px){.bottom-nav .nav-btn{width:30px;height:40px}.bottom-nav .nav-btn.tchat-dock-nav{width:30px}.bottom-nav .bottom-nav-row{gap:2px}.bottom-nav .bottom-nav-row .ai-toggle-btn{width:32px;height:32px}.bottom-nav .bottom-nav-row .bottom-nav-center,.bottom-nav .bottom-nav-row.ai-open .bottom-nav-center{gap:2px;margin:0 2px}}
 [data-theme="light"] .bottom-nav{box-shadow:0 10px 30px rgba(20,20,40,0.18),inset 0 1px 0 rgba(255,255,255,0.6)}

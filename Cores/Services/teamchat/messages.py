@@ -84,6 +84,10 @@ def send_text(cur,own_device,room,text,reply_to,recipients):
     _store.insert_message(cur,uid,room["uid"],own_device,"text",body,"",reply_to,sent_at,"queued")
     for device in recipients:_store.put_receipt(cur,uid,device)
     return uid,msg_body(uid,room["uid"],body,reply_to,sent_at)
+def system_line(cur,own_device,room_uid,text):
+    uid=new_uid()
+    _store.insert_message(cur,uid,room_uid,own_device,"system",str(text or "")[:limit("MESSAGE_CHARS_MAX")],"","",_store.now(),"local")
+    return uid
 def delivered(cur,message_uid,device_id):
     if not _store.mark_delivered(cur,message_uid,device_id):return False
     pending=[item for item in _store.receipts(cur,message_uid) if not item["delivered_at"]]

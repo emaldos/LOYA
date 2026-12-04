@@ -105,10 +105,10 @@ const icons=[...css.matchAll(/Assets\/icons\/([a-z0-9-]+\.svg)/g)].map((match)=>
 check("css: every icon is a local file",icons.length>10&&icons.every((name)=>fs.existsSync(path.join(ROOT,"Assets","icons",name))))
 const used=[...sources.join("\n").matchAll(/icon:"([a-z-]+)"|chat\.icon\("([a-z-]+)"\)/g)].map((match)=>match[1]||match[2])
 check("every icon used in code has a css rule",used.length>10&&used.every((name)=>css.indexOf(".tchat-icon-"+name+" ")>=0))
-check("ids use the teamChat prefix, plus the dock slots the chat button moves between",sources.every((source)=>[...source.matchAll(/getElementById\("([^"]+)"\)/g)].every((match)=>match[1].indexOf("teamChat")===0||["lockOverlay","bottomNavCenter","bottomNavRight","dockTerminalBtn"].indexOf(match[1])>=0)))
+check("ids use the teamChat prefix, plus the dock slots the chat button moves between",sources.every((source)=>[...source.matchAll(/getElementById\("([^"]+)"\)/g)].every((match)=>match[1].indexOf("teamChat")===0||["lockOverlay","bottomNavCenter","dockTerminalBtn"].indexOf(match[1])>=0)))
 const layoutCss=fs.readFileSync(path.join(ROOT,"UI","css","layout.css"),"utf8")
-const chatClearance=/\.page\[data-page="chat"\]\{padding-bottom:(\d+)px\}/.exec(layoutCss)
-check("tab mode: the chat page clears the open dock",!!chatClearance&&Number(chatClearance[1])>=48)
+const fillRule=layoutCss.split(/\r?\n/).find((line)=>line.indexOf('.page[data-page="projects"]')>=0&&/padding-bottom:\d+px\}$/.test(line))||""
+check("tab mode: the chat page fills the page area like Projects",fillRule.indexOf('.page[data-page="chat"]')>=0&&!/\.page\[data-page="chat"\]\{padding-bottom:48px\}/.test(layoutCss))
 check("tab mode: bubbles are capped, the sidebar keeps its widths",/\.tchat-in-page \.tchat-msg \{ max-width: min\(70%, 720px\); \}/.test(css)&&/\.tchat-in-page \.tchat-msg-card \{ width: 560px; max-width: 86%; \}/.test(css)&&/\.tchat-msg \{[^}]*max-width: 86%;/.test(css))
 console.log((failed?"FAIL":"PASS")+" team_chat_render: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)

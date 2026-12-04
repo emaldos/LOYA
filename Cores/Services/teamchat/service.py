@@ -517,14 +517,18 @@ class TeamChat:
             _store.insert_room(cur,uid,kind,name,project_uid if kind=="project" else "",identity.device_id)
             _store.put_member(cur,uid,identity.device_id,"owner")
             for device in others:_store.put_member(cur,uid,device,"member")
-            queued=self.broadcast_state(cur,_store.room(cur,uid))
+            room=_store.room(cur,uid)
+            queued=self.broadcast_state(cur,room)
             labels=self.labels(cur)
-            return queued,[labels.get(device,device) for device in others]
-        queued,labels=self.db(write)
+            return queued,[labels.get(device,device) for device in others],_rooms.member_lines(cur,identity,room,others,[],labels)
+        queued,labels,lines=self.db(write)
         _audit.log("teamchat_room",action="created",room=name,labels=labels)
         self.kick(queued)
         self.push("room",room=uid,action="created")
+        self.push_lines(lines)
         return self.room_view(uid)
+    def push_lines(self,lines):
+        for room_uid,uid in lines:self.push("message",room=room_uid,uid=uid,own=True,message=self.db(self.message_row,uid))
     def direct_room(self,device_id):
         identity=self.require_identity()
         def write(cur):
@@ -582,12 +586,15 @@ class TeamChat:
             for device in added:_store.put_member(cur,room_uid,device,"member")
             for device in removed:_store.remove_member(cur,room_uid,device)
             queued=self.broadcast_state(cur,_rooms.bump(cur,room_uid),[device for device in removed if device in current])
-            return room,queued,[labels.get(device,device) for device in added],[labels.get(device,device) for device in removed]
-        room,queued,added,removed=self.db(write)
+            fresh=[device for device in added if device not in current]
+            gone=[device for device in removed if device in current]
+            return room,queued,[labels.get(device,device) for device in added],[labels.get(device,device) for device in removed],_rooms.member_lines(cur,identity,room,fresh,gone,labels)
+        room,queued,added,removed,lines=self.db(write)
         if added:_audit.log("teamchat_room",action="member added",room=room["name"],labels=added)
         if removed:_audit.log("teamchat_room",action="member removed",room=room["name"],labels=removed)
         self.kick(queued)
         self.push("room",room=room_uid,action="members")
+        self.push_lines(lines)
         return self.room_view(room_uid)
     def room_leave(self,room_uid):
         identity=self.require_identity()

@@ -101,6 +101,18 @@ def ensure_direct(cur,identity,peer):
         room=_store.room(cur,uid)
     elif room["left_at"]:_store.update_room(cur,uid,left_at="")
     return _store.room(cur,uid)
+def open_direct(cur,identity,device_id):
+    room=_store.room(cur,direct_uid(identity.device_id,device_id))
+    return room if room and not room["left_at"] else None
+def member_lines(cur,identity,room,added,removed,labels):
+    title="# "+room["name"]
+    lines=[]
+    if added:lines.append((room["uid"],"You added "+", ".join(labels.get(device,device) for device in added)+" to "+title))
+    if removed:lines.append((room["uid"],"You removed "+", ".join(labels.get(device,device) for device in removed)+" from "+title))
+    for device in added:
+        direct=open_direct(cur,identity,device)
+        if direct:lines.append((direct["uid"],"You added "+labels.get(device,device)+" to "+title))
+    return [(room_uid,_messages.system_line(cur,identity.device_id,room_uid,text)) for room_uid,text in lines]
 def direct_peer(room,own_device,cur):
     for item in _store.members(cur,room["uid"]):
         if item["device_id"]!=own_device:return item["device_id"]
