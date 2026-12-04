@@ -202,7 +202,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | Id | Applies to | Notice the package must carry |
 |---|---|---|
 | `user-content` | Everything the user wrote | The user decides who may receive it |
-| `loya-community` | Built in templates, library, element meanings, demo chains | LOYA Note Community License, repository `LICENSE` |
+| `loya-community` | Built in templates, library, element meanings, demo chains | LOYA NG Community License, repository `LICENSE` |
 | `mitre-attack` | ATT&CK techniques | The MITRE copyright line and license from `Assets/attack/LICENSE.txt` |
 | `cve-terms` | CVE records (cache and offline index) | CVE Terms of Use |
 | `nvd-terms` | CVE records fetched from NVD | "This product uses data from the NVD API but is not endorsed or certified by the NVD." |
