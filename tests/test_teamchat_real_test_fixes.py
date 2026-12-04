@@ -1,4 +1,4 @@
-import os,sys,time,types,unittest
+import asyncio,os,sys,time,types,unittest
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _teamchat_devices import HOST,TeamChatCase,audit_text,wait_for
 import teamchat_testing as testing
@@ -75,6 +75,30 @@ class BanClearedByPairing(TeamChatCase):
         self.assertTrue(wait_for(lambda:bravo.pair_state(good["pair_id"])["state"]=="paired"))
         self.assertTrue(wait_for(lambda:len(alpha.online())==1 and len(bravo.online())==1,limits.BAN_SECONDS/30))
         self.assertFalse(alpha.runtime.limiter.banned(HOST))
+    def test_re_pair_restarts_a_dialer_that_sleeps_in_backoff(self):
+        alpha=self.chat();bravo=self.chat(second=True)
+        self.configure(alpha,"Alpha");self.configure(bravo,"Bravo")
+        alpha.enable({"confirm":True});bravo.enable({"confirm":True})
+        alpha.test_auto_confirm=bravo.test_auto_confirm=True
+        first=bravo.pair_connect(HOST,alpha.pair_listen_start()["port"])
+        self.assertTrue(wait_for(lambda:bravo.pair_state(first["pair_id"])["state"]=="paired"))
+        self.assertTrue(wait_for(lambda:len(alpha.online())==1 and len(bravo.online())==1))
+        alpha.runtime._ensure_dialer=lambda device:None
+        alpha.revoke(bravo.identity.device_id)
+        self.assertTrue(wait_for(lambda:not bravo.online()))
+        device=alpha.identity.device_id
+        runtime=bravo.runtime
+        async def backoff():await asyncio.sleep(limits.RECONNECT_MAX_SECONDS)
+        async def install():
+            old=runtime.dialers.get(device)
+            if old is not None:old.cancel()
+            runtime.dialers[device]=runtime.spawn(backoff())
+        runtime._threadsafe(install(),5)
+        second=bravo.pair_connect(HOST,alpha.pair_listen_start()["port"])
+        self.assertTrue(wait_for(lambda:bravo.pair_state(second["pair_id"])["state"]=="paired"))
+        started=time.monotonic()
+        self.assertTrue(wait_for(lambda:len(alpha.online())==1 and len(bravo.online())==1,limits.RECONNECT_MAX_SECONDS/3))
+        self.assertLess(time.monotonic()-started,limits.RECONNECT_MAX_SECONDS/3)
 class OwnMessagesAfterNewIdentity(TeamChatCase):
     def test_messages_from_older_identities_stay_own(self):
         chat=self.chat()

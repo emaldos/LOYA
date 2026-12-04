@@ -219,6 +219,11 @@ class Runtime:
         current=self.dialers.get(device)
         if current is not None and not current.done():return
         self.dialers[device]=self.spawn(self._dial_loop(device))
+    def _redial(self,device):
+        if device in self.links:return
+        current=self.dialers.pop(device,None)
+        if current is not None and not current.done():current.cancel()
+        self._ensure_dialer(device)
     async def _dial_loop(self,device):
         delay=_messages.limit("RECONNECT_MIN_SECONDS")
         while not self.stopping and device in self.peer_cache:
@@ -553,7 +558,7 @@ class Runtime:
             pairing.state="paired";pairing.device=stored["device_id"]
             self._forgive(stored.get("address"),peer_address)
             await self._reload_trust()
-            self._ensure_dialer(stored["device_id"])
+            self._redial(stored["device_id"])
         except asyncio.CancelledError:raise
         except Exception as error:
             reason=_reason(error,"proof")
