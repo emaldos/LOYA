@@ -1089,7 +1089,9 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 
 ## License
 
-LOYA NG is released under the **LOYA Note Community License (Honor-Based)**, a permissive MIT-style license with a non-binding community request: if you sell or commercially distribute a copy, please notify the creator (emaldos), agree on a fair share, and keep the creator credited. See [LICENSE](LICENSE) for the full text.
+LOYA NG is released under the **LOYA NG Community License (Honor-Based)**, a permissive MIT-style license with a non-binding community request: if you sell or commercially distribute a copy, please notify the creator (emaldos), agree on a fair share, and keep the creator credited. See [LICENSE](LICENSE) for the full text.
+
+Use LOYA NG only against systems you own or have written permission to test; you are responsible for how you use it. Bundled data, fonts, icons and libraries keep their own licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 "LOYA" stands for "Language Of Your Attack".
 

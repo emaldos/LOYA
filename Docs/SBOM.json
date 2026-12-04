@@ -3,7 +3,7 @@
  "specVersion": "1.6",
  "version": 1,
  "metadata": {
-  "timestamp": "2026-12-02T23:23:26Z",
+  "timestamp": "2026-12-04T22:35:27Z",
   "tools": {
    "components": [
     {
@@ -21,7 +21,7 @@
    "licenses": [
     {
      "license": {
-      "name": "LOYA Note Community License (Honor-Based)"
+      "name": "LOYA NG Community License (Honor-Based)"
      }
     }
    ],

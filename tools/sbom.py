@@ -400,7 +400,7 @@ def build_sbom(requirements=None,timestamp=None):
         if component["bom-ref"] in nested:component["components"]=nested[component["bom-ref"]]
     components=python_list+optional_components(requirements)+vendored_components()+data_components()+runtime_components(requirements,versions)
     version=application_version()
-    root={"type":"application","bom-ref":"loya-ng","name":"LOYA NG","version":version,"licenses":[{"license":{"name":"LOYA Note Community License (Honor-Based)"}}],"externalReferences":[{"type":"vcs","url":"https://github.com/emaldos/LOYA"}]}
+    root={"type":"application","bom-ref":"loya-ng","name":"LOYA NG","version":version,"licenses":[{"license":{"name":"LOYA NG Community License (Honor-Based)"}}],"externalReferences":[{"type":"vcs","url":"https://github.com/emaldos/LOYA"}]}
     direct=["pypi:"+normalize_name(package["name"]) for package in pinned_packages(requirements)]
     top=sorted(set(direct+[component["bom-ref"] for component in components if component["bom-ref"].startswith(("npm:","data:","runtime:"))]))
     dependencies=[{"ref":"loya-ng","dependsOn":top}]+dependencies

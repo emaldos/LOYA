@@ -15,7 +15,7 @@ UNREGISTERED_REASON="Not in the AI Futures source registry, so it is denied by d
 ADAPTER_PACKAGE="Cores.Services.ai_futures.adapters"
 LICENSES={
     "user-content":{"name":"Content written in this LOYA install","url":"","notice":"Written by the LOYA user. The user decides who may receive it."},
-    "loya-community":{"name":"LOYA Note Community License","url":"LICENSE","notice":"Built in LOYA content, under the LOYA Note Community License in the repository LICENSE file."},
+    "loya-community":{"name":"LOYA NG Community License","url":"LICENSE","notice":"Built in LOYA content, under the LOYA NG Community License in the repository LICENSE file."},
     "mitre-attack":{"name":"MITRE ATT&CK Terms of Use","url":"https://attack.mitre.org/resources/legal-and-branding/terms-of-use/","notice":"(c) The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation. See Assets/attack/LICENSE.txt."},
     "cve-terms":{"name":"CVE Terms of Use","url":"https://www.cve.org/Legal/TermsOfUse","notice":"CVE records are from the CVE List, used under the CVE Terms of Use."},
     "nvd-terms":{"name":"NVD Terms of Use","url":"https://nvd.nist.gov/developers/terms-of-use","notice":"This product uses data from the NVD API but is not endorsed or certified by the NVD."},

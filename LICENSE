@@ -1,4 +1,4 @@
-LOYA Note Community License (Honor-Based)
+LOYA NG Community License (Honor-Based)
 
 Copyright (c) 2026 emaldos
 
@@ -12,6 +12,18 @@ the following conditions:
 
 The above copyright notice and this permission notice shall be included in
 all copies or substantial portions of the Software.
+
+Third-party parts that ship with the Software (data sets, fonts and libraries)
+keep their own licenses. They are listed in THIRD-PARTY-NOTICES.md, and their
+notices must stay with any copy that includes them.
+
+Authorized use:
+LOYA NG is a tool for penetration testing and security assessment. Use it only
+against systems, networks and data that you own or that you have explicit
+written permission to test. You alone are responsible for how you use the
+Software and for following the laws and contracts that apply to you. The
+copyright holder does not support, and is not responsible for, any unlawful
+or unauthorized use.
 
 Community request (non-binding, honor-based):
 If you sell or commercially distribute a modified or unmodified copy, please:
