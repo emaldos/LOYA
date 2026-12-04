@@ -53,7 +53,7 @@ class PanicTests(TeamChatCase):
         result=alpha.panic({"forget_identity":True,"delete_history":True,"confirm":"WRONG"})
         self.assertTrue(result["identity_forgotten"]);self.assertFalse(result["history_deleted"])
         self.assertTrue(result["messages"])
-        self.assertEqual(1,alpha.db(lambda cur:cur.execute("SELECT COUNT(*) FROM TeamChatMessages").fetchone()[0]))
+        self.assertEqual(1,alpha.db(lambda cur:cur.execute("SELECT COUNT(*) FROM TeamChatMessages WHERE kind='text'").fetchone()[0]))
         self.assertEqual(["needs_pairing"],[peer["state"] for peer in alpha.peers()])
         self.assertIsNone(alpha.db(store.get_secret,store.SECRET_DEVICE_KEY))
         alpha.panic({"delete_history":True,"confirm":"DELETE CHAT"})

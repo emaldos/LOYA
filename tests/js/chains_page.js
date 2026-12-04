@@ -63,13 +63,14 @@ check("dock: the 800px step fits a 621px window",step800<=621-16,String(step800)
 const t620=tier(620)
 const narrow=dockNeeded(px(t620,/\.nav-btn\{width:(\d+)px/),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/),px(t620,/\.bottom-nav-center\{gap:\d+px;margin:0 (\d+)px/),px(t620,/\.bottom-nav-row\{gap:(\d+)px/))
 check("dock: the narrowest layout fits the 460px minimum window",narrow<=460-16,String(narrow))
-const dockNeededTab=(nav,chatSlot,toggle,groupGap,centreGap,centreMargin,rowGap)=>10*nav+chatSlot+9*groupGap+2*toggle+centreGap+2*centreMargin+2*rowGap+12+2
+const dockNeededTab=(nav,chatSlot,toggle,groupGap,centreGap,centreMargin,rowGap)=>10*nav+8*groupGap+2*toggle+chatSlot+2*centreGap+2*centreMargin+2*rowGap+12+2
 const chatSlot=(text)=>px(text,/\.bottom-nav \.nav-btn\.tchat-dock-nav\{width:(\d+)px/)
 const chatBase=chatSlot(LAYOUT.split(/\r?\n/).find((text)=>text.startsWith(".bottom-nav .nav-btn.tchat-dock-nav{"))||"")
 const chatIn=(text)=>chatSlot(text)>0?chatSlot(text):chatBase
-check("dock tab mode: the Chat nav slot has its own width",chatBase>0&&chatSlot(tier(800))>0&&chatSlot(tier(620))>0)
+check("dock tab mode: the Chat nav slot has its own width in every tier",chatBase>0&&chatSlot(tier(1000))>0&&chatSlot(tier(800))>0&&chatSlot(tier(620))>0)
 const tabSteps=[[navBase,chatBase,42,4,8],[px(tier(1000),/\.nav-btn\{width:(\d+)px/),chatIn(tier(1000)),42,4,centreGapIn(tier(1000))],[px(tier(800),/\.nav-btn\{width:(\d+)px/),chatIn(tier(800)),42,px(tier(800),/\.bottom-nav-group\{gap:(\d+)px/),centreGapIn(tier(800))],[px(t620,/\.nav-btn\{width:(\d+)px/),chatIn(t620),px(t620,/\.ai-toggle-btn\{width:(\d+)px/),2,px(t620,/\.bottom-nav-center\{gap:(\d+)px/)]]
-check("dock tab mode: the Chat slot is never wider than the round toggle it replaces, so the tab look fits wherever the sidebar look fits",tabSteps.every(([nav,chat,toggle,groupGap,centreGap])=>chat<=nav&&chat+groupGap<=toggle+centreGap),tabSteps)
+check("dock tab mode: the Chat slot stays in the centre and is never wider than the round toggle, so the tab look fits wherever the sidebar look fits",tabSteps.every(([nav,chat,toggle])=>chat<=nav&&chat<=toggle),tabSteps)
+check("dock tab mode: the drawer keeps the Chat button in the centre group in both looks",!/bottomNavRight/.test(read("UI","js","components","team-chat-drawer.js"))&&/view\.centre\.insertBefore\(view\.toggle,before\)/.test(read("UI","js","components","team-chat-drawer.js")))
 const tabWide=dockNeededTab(navBase,chatBase,42,4,8,14,4)
 check("dock tab mode: full size labels fit just above the first narrow step",tabWide<=1001-16&&maxW&&Number(maxW[1])>=tabWide,String(tabWide))
 const tab1000=dockNeededTab(px(tier(1000),/\.nav-btn\{width:(\d+)px/),chatIn(tier(1000)),42,4,centreGapIn(tier(1000)),14,4)

@@ -13,7 +13,7 @@ const VIEW_KEY_ARIA="Control+Shift+O"
 const KEY_BLOCKING_FOCUS=".xterm,.tl-hk-input"
 const OFF_LABEL="Team chat (off)"
 const LOOKS={sidebar:{className:"ai-toggle-btn tchat-dock-btn",page:""},tab:{className:"nav-btn tchat-dock-btn tchat-dock-nav",page:PAGE}}
-const view={open:false,root:null,toggle:null,badge:null,room:"",rooms:null,messages:null,roomsBox:null,mainBox:null,width:DEFAULT_WIDTH,ready:false,showRooms:true,presence:null,statusLine:null,mode:DEFAULT_MODE,page:null,home:null,homeNext:null,centre:null,right:null,terminalButton:null,returnPage:"",pendingRoom:"",refocus:null,scrolls:null,modeButton:null,modeIcon:null,offline:false,offlineBody:null,settingsAsked:false}
+const view={open:false,root:null,toggle:null,badge:null,room:"",rooms:null,messages:null,roomsBox:null,mainBox:null,width:DEFAULT_WIDTH,ready:false,showRooms:true,presence:null,statusLine:null,mode:DEFAULT_MODE,page:null,home:null,homeNext:null,centre:null,terminalButton:null,returnPage:"",pendingRoom:"",refocus:null,scrolls:null,modeButton:null,modeIcon:null,offline:false,offlineBody:null,settingsAsked:false}
 function core(){return typeof LoyaTeamChat!=="undefined"?LoyaTeamChat:null}
 function normalizeMode(value){return MODES.indexOf(value)>=0?value:DEFAULT_MODE}
 function otherMode(mode){return normalizeMode(mode)==="tab"?"sidebar":"tab"}
@@ -61,7 +61,6 @@ const active=view.toggle.classList.contains("active")
 view.toggle.className=look.className+(hidden?" hidden":"")+(active?" active":"")
 if(look.page){view.toggle.setAttribute("data-page",look.page);if(view.toggle.dataset)view.toggle.dataset.page=look.page}
 else{view.toggle.removeAttribute("data-page");if(view.toggle.dataset)delete view.toggle.dataset.page}
-if(view.mode==="tab"&&view.right){if(view.right.children[0]!==view.toggle)view.right.insertBefore(view.toggle,view.right.children[0]||null);return}
 if(!view.centre)return
 const before=view.terminalButton&&view.terminalButton.parentNode===view.centre?view.terminalButton:null
 const list=Array.from(view.centre.children)
@@ -303,7 +302,7 @@ view.root.classList.remove("hidden")
 shellClass(view.mode==="sidebar")
 chat.setActive("drawer",true)
 const wanted=roomUid||view.room||firstRoom()
-if(wanted)selectRoom(wanted);else{view.showRooms=true;applyWidth();const first=view.root.querySelector(".tchat-room,.tchat-rooms-actions .tchat-button");if(first)first.focus()}
+if(wanted)selectRoom(wanted);else{view.showRooms=true;applyWidth();const first=view.root.querySelector(".tchat-room,.tchat-rooms-welcome .tchat-button,.tchat-find");if(first)first.focus()}
 syncButton()
 return true
 }
@@ -434,7 +433,6 @@ const siblings=view.home?Array.from(view.home.children):[]
 view.homeNext=siblings[siblings.indexOf(view.root)+1]||null
 view.page=document.querySelector('.page[data-page="'+PAGE+'"]')
 view.centre=document.getElementById("bottomNavCenter")
-view.right=document.getElementById("bottomNavRight")
 view.terminalButton=document.getElementById("dockTerminalBtn")
 view.width=loadWidth()
 view.toggle.setAttribute("aria-controls","teamChatRoot")

@@ -79,7 +79,9 @@ const back=chat.button("","tchat-icon-button tchat-back",()=>{if(typeof options.
 if(typeof options.onBack!=="function")back.classList.add("hidden")
 const searchButton=chat.button("","tchat-icon-button",()=>toggleSearch(),{icon:"search",label:"Search in this room"})
 const settingsButton=chat.button("","tchat-icon-button",()=>{const room=chat.roomByUid(roomUid);if(room&&typeof LoyaTeamChatRooms!=="undefined")LoyaTeamChatRooms.openSettings(room)},{icon:"settings",label:"Room settings"})
-tools.append(searchButton,settingsButton)
+const inviteButton=chat.button("Invite","tchat-small tchat-invite hidden",()=>{const room=chat.roomByUid(roomUid);if(room&&typeof LoyaTeamChatRooms!=="undefined"&&LoyaTeamChatRooms.openInvite)LoyaTeamChatRooms.openInvite(room)},{icon:"users"})
+inviteButton.setAttribute("aria-haspopup","dialog")
+tools.append(inviteButton,searchButton,settingsButton)
 head.append(back,titleBox,tools)
 const members=chat.el("ul","tchat-members")
 members.setAttribute("aria-label","Room members")
@@ -129,6 +131,11 @@ if(room&&room.kind==="direct")parts.push(chat.presenceText(chat.state.presence[r
 else if(count)parts.push(count+" member"+(count===1?"":"s"))
 if(room&&room.allow_secrets)parts.push("secrets allowed")
 sub.textContent=parts.filter(Boolean).join(", ")
+const direct=!!(room&&room.kind==="direct")
+inviteButton.classList.toggle("hidden",!direct)
+const inviteText=direct?"Invite "+chat.roomName(room)+" to a room":"Invite to a room"
+inviteButton.title=inviteText
+inviteButton.setAttribute("aria-label",inviteText)
 members.textContent=""
 ;((room&&room.members)||[]).filter((member)=>!member.removed_at).forEach((member)=>{
 const presence=chat.state.presence[member.device_id]||(chat.state.identity&&member.device_id===chat.state.identity.device_id?"online":"offline")

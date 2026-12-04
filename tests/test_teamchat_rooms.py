@@ -1,8 +1,9 @@
 import os,sys,unittest
+from unittest import mock
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _teamchat_devices import TeamChatCase
 from Cores.Services.sync import crypto as sync_crypto
-from Cores.Services.teamchat import messages,rooms,store
+from Cores.Services.teamchat import limits,messages,rooms,store
 FRAME=messages.FRAME
 def record(chat):
     identity=chat.identity
@@ -21,6 +22,7 @@ class RoomTests(TeamChatCase):
         return receiver.db(receiver.handle_frame,sender.identity.device_id,frame_type,messages.encode(body) if isinstance(body,dict) else body)
     def queued(self,chat,device,frame_type):
         return [messages.decode(row["frame_type"],row["body"]) for row in chat.db(store.outbox_rows,device) if row["frame_type"]==frame_type]
+    def texts(self,chat,room_uid,kind="text"):return [item["body"] for item in chat.messages(room_uid) if item["kind"]==kind]
     def test_owner_signed_room_state_is_accepted_and_bad_ones_refused(self):
         room=self.alpha.room_create("adhoc","Recon",members=[self.bravo.identity.device_id])
         state=self.queued(self.alpha,self.bravo.identity.device_id,FRAME["ROOM_STATE"])[0]
@@ -47,13 +49,13 @@ class RoomTests(TeamChatCase):
         room=self.alpha.room_create("adhoc","Recon",members=[self.bravo.identity.device_id])
         body=messages.msg_body(messages.new_uid(),room["uid"],"hello from outside","",store.now())
         with self.assertRaises(messages.Malformed):self.deliver(self.alpha,self.charlie,FRAME["MSG"],body)
-        self.assertEqual([],self.alpha.messages(room["uid"]))
+        self.assertEqual([],self.texts(self.alpha,room["uid"]))
         inside=messages.msg_body(messages.new_uid(),room["uid"],"hello from inside","",store.now())
         self.deliver(self.alpha,self.bravo,FRAME["MSG"],inside)
-        self.assertEqual(["hello from inside"],[item["body"] for item in self.alpha.messages(room["uid"])])
+        self.assertEqual(["hello from inside"],self.texts(self.alpha,room["uid"]))
         replay=self.deliver(self.alpha,self.bravo,FRAME["MSG"],inside)
         self.assertEqual(FRAME["ACK"],replay[0][2])
-        self.assertEqual(1,len(self.alpha.messages(room["uid"])))
+        self.assertEqual(1,len(self.texts(self.alpha,room["uid"])))
     def test_direct_room_uid_is_stable_on_both_sides(self):
         mine=self.alpha.direct_room(self.bravo.identity.device_id)
         theirs=self.bravo.direct_room(self.alpha.identity.device_id)
@@ -92,4 +94,39 @@ class RoomTests(TeamChatCase):
         self.assertEqual(room["uid"],self.alpha.room_for_project(project["uid"])["uid"])
         with self.assertRaises(ValueError):self.alpha.room_create("project","Again",project["uid"],[])
         with self.assertRaises(ValueError):self.alpha.room_create("adhoc","Bad",members=["tc_00000000000000000000"])
+    def test_invite_from_a_direct_chat_uses_the_signed_member_change(self):
+        bravo=self.bravo.identity.device_id;charlie=self.charlie.identity.device_id
+        direct=self.alpha.direct_room(bravo)
+        room=self.alpha.room_create("adhoc","ACME external",members=[charlie])
+        self.assertEqual(["You added Charlie to # ACME external"],self.texts(self.alpha,room["uid"],"system"))
+        self.alpha.room_members(room["uid"],add=[bravo])
+        state=self.queued(self.alpha,bravo,FRAME["ROOM_STATE"])[-1]
+        self.assertEqual(2,state["version"])
+        self.assertTrue(self.deliver(self.bravo,self.alpha,FRAME["ROOM_STATE"],state))
+        self.assertEqual("ACME external",self.bravo.room_view(room["uid"])["name"])
+        self.assertFalse(self.bravo.room_view(room["uid"])["is_owner"])
+        self.assertIn(bravo,[item["device_id"] for item in self.alpha.room_view(room["uid"])["members"]])
+        line="You added Bravo to # ACME external"
+        self.assertEqual(["You added Charlie to # ACME external",line],self.texts(self.alpha,room["uid"],"system"))
+        self.assertEqual([line],self.texts(self.alpha,direct["uid"],"system"))
+        self.assertEqual("local",self.alpha.messages(direct["uid"])[-1]["state"])
+        self.assertEqual(0,self.alpha.room_view(direct["uid"])["unread"])
+        self.assertEqual([],[row for row in self.alpha.db(store.outbox_rows,bravo) if row["frame_type"]==FRAME["MSG"]])
+        self.assertEqual([],self.texts(self.bravo,room["uid"],"system"))
+        with self.assertRaises(ValueError):self.bravo.room_members(room["uid"],add=[charlie])
+        with self.assertRaises(ValueError):self.alpha.room_members(direct["uid"],add=[charlie])
+        self.alpha.room_members(room["uid"],add=[bravo])
+        self.assertEqual(2,len(self.texts(self.alpha,room["uid"],"system")))
+        self.alpha.room_members(room["uid"],remove=[bravo])
+        self.assertEqual("You removed Bravo from # ACME external",self.texts(self.alpha,room["uid"],"system")[-1])
+        self.assertEqual([line],self.texts(self.alpha,direct["uid"],"system"))
+    def test_invite_respects_the_member_limit(self):
+        bravo=self.bravo.identity.device_id;charlie=self.charlie.identity.device_id
+        room=self.alpha.room_create("adhoc","Small",members=[charlie])
+        before=len(self.queued(self.alpha,bravo,FRAME["ROOM_STATE"]))
+        with mock.patch.object(limits,"MEMBERS_MAX",2):
+            with self.assertRaises(ValueError):self.alpha.room_members(room["uid"],add=[bravo])
+        self.assertEqual(before,len(self.queued(self.alpha,bravo,FRAME["ROOM_STATE"])))
+        self.assertNotIn(bravo,[item["device_id"] for item in self.alpha.room_view(room["uid"])["members"]])
+        self.assertEqual(1,len(self.texts(self.alpha,room["uid"],"system")))
 if __name__=="__main__":unittest.main()
