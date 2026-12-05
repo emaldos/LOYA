@@ -176,6 +176,13 @@ class BatchTests(PlacementCase):
         self.assertEqual(["Active Directory","LLMNR"],command["placement"]["scattered"]["categories"])
         cleared=call("commands_update",cmd_id=command["id"],note_name="responder",category="Active Directory",sub_category="LLMNR",command="responder -I {Interface}")
         self.assertNotIn("scattered",cleared["placement"])
+    def test_archived_items_are_left_out_of_the_batch_report(self):
+        hidden=self.note("Secret merger","Mergers")
+        archive.archive("notes",[hidden["id"]],"manual")
+        self.note("Kerberoasting","Active Directory")
+        report=self.note("NTLM relay","Relay attacks")["placement"]["scattered"]
+        self.assertEqual(["Active Directory","Relay attacks"],report["categories"])
+        self.assertNotIn("Secret merger",str(report))
     def test_a_note_without_a_category_counts_as_scattered(self):
         self.note("Kerberoasting","Active Directory")
         self.assertEqual(["Active Directory",placement.UNGROUPED],self.note("Loose")["placement"]["scattered"]["categories"])

@@ -466,10 +466,10 @@ class FlowRun:
         """Run to the end on the calling thread (start() calls this on a new thread; a sub-chain calls it inline)."""
         is_root=self is self.root
         if is_root:
-            self._deadline=time.monotonic()+self.run_timeout
             _audit("chain_run_start",f"{self.job_source} {'dry run' if self.mode=='dry' else 'run'} {self.run_id} chain {self.playbook_id} '{self.name}' target '{self.target_name}'"+(f" from node {self.from_node}" if self.from_node else ""))
             threading.Thread(target=self._watchdog,name="flow-watch-"+self.run_id,daemon=True).start()
         self._event(None,"info",("Dry run" if self.mode=="dry" else "Run")+" started"+(f" from node {self.from_node}" if self.from_node else ""),"run_start",{"run_id":self.run_id,"chain":self.name,"playbook_id":self.playbook_id,"mode":self.mode,"source":self.source,"target":self.target_name,"from_node":self.from_node,"scripts_sandboxed":self.script_sandboxed,"nodes":len(self.data["nodes"])})
+        if is_root:self._deadline=time.monotonic()+self.run_timeout
         try:
             start=self.from_node or next((node_id for node_id,node in self.nodes.items() if node.get("type")=="start"),None)
             if start is None or start not in self.nodes:

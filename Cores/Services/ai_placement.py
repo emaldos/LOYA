@@ -138,7 +138,13 @@ def _recent(owner):
     entries=[entry for entry in _batches.get(owner,[]) if _now()-entry["time"]<=BATCH_SECONDS]
     if not entries:_batches.pop(owner,None)
     return entries
+def _archived_by_kind():
+    from Cores.Services import archive_service as _archive
+    return {"note":_archive.archived_note_ids(),"command":{identifier for _table,identifier in _archive.archived_ids("commands")}}
 def _scattered(entries):
+    try:archived=_archived_by_kind()
+    except Exception:return None
+    entries=[entry for entry in entries if entry["id"] not in archived.get(entry["kind"],set())]
     tops={}
     for entry in entries:tops.setdefault(meaning_key(entry["category"]) if entry["category"] else "",entry["category"] or UNGROUPED)
     if len(tops)<2:return None

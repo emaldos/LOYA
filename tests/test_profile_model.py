@@ -143,6 +143,11 @@ class SourceAndSpeedTests(_Isolated):
         _record,_created,errors=model.upsert_record(self.row,"certificates",{"common_name":"three","linked_host":"r_00000000abcd"},"manual")
         self.assertEqual([],errors)
         self.assertEqual(29,len(records))
+class ClockTests(unittest.TestCase):
+    def test_timestamps_always_move_forward_even_on_a_coarse_clock(self):
+        stamps=[model._now() for _ in range(2000)]
+        self.assertEqual(stamps,sorted(set(stamps)))
+        self.assertTrue(all(len(stamp)==len(stamps[0]) for stamp in stamps))
 class ElementWriteTests(_Isolated):
     def test_add_element_value_goes_to_the_first_single_feed(self):
         found=model.add_element_value(self.row,"IPv4","10.0.0.5","manual",self.config)

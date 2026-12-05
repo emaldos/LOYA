@@ -1,5 +1,5 @@
 import copy,json,re,secrets,threading
-from datetime import datetime,timezone
+from datetime import datetime,timedelta,timezone
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import values as _values
 SCHEMA_VERSION=2
@@ -31,7 +31,13 @@ MASK="•"*6
 _position_cache={}
 _position_lock=threading.Lock()
 _ID_RX={"v":re.compile(r"^v_[0-9a-f]{12}$"),"r":re.compile(r"^r_[0-9a-f]{12}$"),"p":re.compile(r"^p_[0-9a-f]{12}$"),"x":re.compile(r"^x_[0-9a-f]{12}$"),"i":re.compile(r"^i_[0-9a-f]{12}$")}
-def _now():return datetime.now(timezone.utc).isoformat()
+_clock_lock=threading.Lock()
+_last_moment=[datetime.min.replace(tzinfo=timezone.utc)]
+def _now():
+    with _clock_lock:
+        moment=max(datetime.now(timezone.utc),_last_moment[0]+timedelta(microseconds=1))
+        _last_moment[0]=moment
+    return moment.isoformat(timespec="microseconds")
 def _norm(value):return (str(value) if value is not None else "").strip()
 def new_id(prefix):return prefix+"_"+secrets.token_hex(6)
 def _id_of(item):

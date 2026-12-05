@@ -49,7 +49,7 @@ class DropBridgeTests(unittest.TestCase):
         for start in range(0,len(data),part):self.api.file_stage_write(opened["token"],encode(data[start:start+part]))
         return self.api.file_stage_close(opened["token"])
     def test_a_plain_path_string_from_the_page_is_refused(self):
-        for value in (self.secret,"file:///"+self.secret.replace("\\","/"),os.path.relpath(self.secret)):
+        for value in (self.secret,"file:///"+self.secret.replace("\\","/"),os.path.join("..",os.path.basename(self.dir),"secret.txt")):
             with self.assertRaises(ValueError):self.api.file_send_staged("room_a",[value])
             with self.assertRaises(ValueError):self.api.file_stage_write(value,encode(b"x"))
             with self.assertRaises(ValueError):self.api.file_stage_close(value)

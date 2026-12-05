@@ -336,6 +336,17 @@ class TimeoutTests(Base):
         self.assertEqual("timeout",status["state"])
         self.assertEqual("skipped",status["nodes"]["b"]["state"])
         self.assertEqual("killed",jobs_of(status["run_id"])[0]["state"])
+    def test_slow_start_up_bookkeeping_does_not_count(self):
+        from unittest import mock
+        original=engine._audit
+        def slow_audit(event,*args,**kwargs):
+            if event=="chain_run_start":time.sleep(1.5)
+            return original(event,*args,**kwargs)
+        g=graph([node("a","set",assign=[{"var":"after","value":"yes"}])],["start.out>a"])
+        g["settings"]["run_timeout"]=1
+        with mock.patch.object(engine,"_audit",slow_audit):status=self.run_graph(g)
+        self.assertEqual("done",status["state"])
+        self.assertEqual("success",status["nodes"]["a"]["state"])
     def test_time_spent_waiting_for_an_approval_does_not_count(self):
         g=graph([node("ask","approval",message="ok?"),node("a","set",assign=[{"var":"after","value":"yes"}])],["start.out>ask","ask.approved>a"])
         g["settings"]["run_timeout"]=1
