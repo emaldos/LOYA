@@ -630,7 +630,7 @@ def cleanup(path):
         now=time.time()
         for name in _names(rel):
             if name in referenced:continue
-            try:age=now-os.path.getmtime(_full(name))
+            try:age=max(0.0,now-os.path.getmtime(_full(name)))
             except OSError:continue
             if age>=GRACE_SECONDS and _remove_file(_full(name)):removed+=1
     return removed

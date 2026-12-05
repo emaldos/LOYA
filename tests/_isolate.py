@@ -99,11 +99,21 @@ def isolate_process():
     sys.meta_path.insert(0,LauncherLogs())
     os.environ["HISTFILE"]=os.path.join(SESSION_DIR,"shell_history")
 isolate_process()
+def forget_unsaved_from_other_data():
+    engine=sys.modules.get("Cores.Services.flow_engine")
+    if engine is not None:
+        with engine._runs_lock:
+            del engine._unsaved[:]
+            del engine._unsaved_logs[:]
+    history=sys.modules.get("Cores.Services.ai_futures.history")
+    if history is not None:
+        with history._unsaved_lock:del history._unsaved[:]
 class IsolatedData:
     def __init__(self):
         self.dir=None
         self._original=None
     def start(self):
+        forget_unsaved_from_other_data()
         self.dir=tempfile.mkdtemp(prefix="loya_test_")
         self._original=common_db.data_dir
         common_db.data_dir=lambda:self.dir
@@ -140,6 +150,7 @@ class IsolatedData:
             from Cores.Services import cve_index
             cve_index.seed_dir=self._seed_dir;cve_index._state["checked"]=None
             self._seed_dir=None
+        forget_unsaved_from_other_data()
         if self.dir:shutil.rmtree(self.dir,ignore_errors=True)
         self.dir=None
         self._original=None
