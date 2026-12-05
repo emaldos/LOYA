@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [ubuntu-latest]
         python: ["3.12", "3.13", "3.14"]
     steps:
       - name: Keep LF on checkout
@@ -73,7 +73,6 @@ jobs:
         with:
           node-version: "22"
       - name: Linux packages (poppler-utils, bubblewrap, xvfb; the GTK tests run in linux-system-gi)
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends poppler-utils bubblewrap xvfb
@@ -82,12 +81,39 @@ jobs:
           python -m pip install --upgrade pip
           python tools/ci_install.py
       - name: Python tests (Linux, under xvfb)
-        if: runner.os == 'Linux'
         run: xvfb-run -a python -m unittest discover -s tests -p "test_*.py"
-      - name: Python tests (Windows)
-        if: runner.os == 'Windows'
-        run: python -m unittest discover -s tests -p "test_*.py"
       - name: Node tests
+        run: node tests/js/run_all.js
+  windows-tests:
+    name: Tests (windows-latest, Python ${{ matrix.python }}, part ${{ matrix.part }} of 4)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+        part: [1, 2, 3, 4]
+    steps:
+      - name: Keep LF on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: Requirements.json
+      - uses: actions/setup-node@v4
+        if: matrix.part == 1
+        with:
+          node-version: "22"
+      - name: Python packages from Requirements.json
+        run: |
+          python -m pip install --upgrade pip
+          python tools/ci_install.py
+      - name: Python tests, part ${{ matrix.part }} of 4
+        run: python tools/ci_shard_tests.py ${{ matrix.part }} 4
+      - name: Node tests
+        if: matrix.part == 1
         run: node tests/js/run_all.js
   linux-system-gi:
     name: Tests (ubuntu-latest, distro Python with system PyGObject)
