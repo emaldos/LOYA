@@ -10,6 +10,7 @@ SHORT="48219376"
 LONG="blue-otter-harbor"
 FAST_KDF={"name":"argon2id","m_kib":8192,"t":1,"p":1} if crypto_store.has_argon2() else {"name":"scrypt","n":2**14,"r":8,"p":1}
 FAKE_WORDS=["123456","password","iloveyou","princess","rockyou","abc123","nicole","daniel","babygirl","monkey"]
+NOT_LISTED="Fixed-Test-Phrase-LOYA-7q!Vr2@zT6"
 def random_password(length=20):
     alphabet=string.ascii_letters+string.digits+string.punctuation
     return "".join(secrets.choice(alphabet) for _ in range(length))
@@ -123,7 +124,7 @@ class LeakFilterTests(unittest.TestCase):
         with mock.patch.object(leak,"FILTER_PATH",self.filter),mock.patch.dict(leak._filter_state,{"loaded":False,"filter":None}),mock.patch.object(leak,"full_list_path",return_value=""):
             for word in ("123456","password","iloveyou"):self.assertEqual({"in_list":True,"source":"built-in"},leak.check_password(word))
             self.assertTrue(leak.check_password("caf\xe9")["in_list"],"a latin-1 line matches")
-            self.assertEqual({"in_list":False,"source":"built-in"},leak.check_password(random_password()))
+            self.assertEqual({"in_list":False,"source":"built-in"},leak.check_password(NOT_LISTED))
             self.assertEqual({"in_list":False,"source":"built-in"},leak.check_password(""))
     def test_full_list_is_used_when_configured(self):
         with mock.patch.object(leak,"FILTER_PATH",os.path.join(self.folder,"missing.bloom")),mock.patch.dict(leak._filter_state,{"loaded":False,"filter":None}),mock.patch.object(leak,"configured_list_path",return_value=self.wordlist):
@@ -138,7 +139,7 @@ class LeakFilterTests(unittest.TestCase):
         found,finished=leak.full_list_contains(self.wordlist,random_password(),seconds=-1)
         self.assertEqual((False,False),(found,finished))
         with mock.patch.object(leak,"FILTER_PATH",os.path.join(self.folder,"missing.bloom")),mock.patch.dict(leak._filter_state,{"loaded":False,"filter":None}),mock.patch.object(leak,"configured_list_path",return_value=self.wordlist),mock.patch.object(leak,"FULL_LIST_SECONDS",-1):
-            self.assertEqual({"in_list":False,"source":"built-in"},leak.check_password(random_password()))
+            self.assertEqual({"in_list":False,"source":"built-in"},leak.check_password(NOT_LISTED))
     def test_the_kali_paths_are_checked(self):
         self.assertEqual(("/usr/share/wordlists/rockyou.txt","/usr/share/wordlists/rockyou.txt.gz"),leak.SYSTEM_LIST_PATHS)
 @unittest.skipUnless(os.path.isfile(leak.FILTER_PATH),"the built-in rockyou filter is not built yet (tools/build_password_filter.py)")
@@ -150,7 +151,7 @@ class BuiltInFilterTests(unittest.TestCase):
     def test_common_passwords_are_in_it(self):
         bloom=leak.read_filter(leak.FILTER_PATH)
         for word in ("123456","password","iloveyou"):self.assertTrue(bloom.contains(word.encode("utf-8")),word)
-        self.assertFalse(bloom.contains(random_password().encode("utf-8")))
+        self.assertFalse(bloom.contains(NOT_LISTED.encode("utf-8")))
 class LeakBridgeTests(DataCase):
     def test_the_bridge_returns_only_the_boolean_and_source_and_writes_nothing(self):
         folder=tempfile.mkdtemp(prefix="loya_leak_list_",dir=self.dir)

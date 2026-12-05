@@ -32,6 +32,7 @@ VISIBLE_ALLOWED={
     ("RunLOYA.py","_venv_imports_ok"):"the launcher runs in the user's console and shares it",
     ("tools/ci_checks.py","crlf_files"):"developer tool run from a console",
     ("tools/ci_install.py","main"):"developer tool run from a console",
+    ("tools/ci_shard_tests.py","main"):"developer tool run from a console: runs one part of the test suite in CI",
     ("tools/secret_scan.py","run_git"):"developer tool run from a console",
 }
 DETACHED_ALLOWED={("RunLOYA.py","_spawn_app"):"DETACHED_PROCESS only for pythonw.exe, which never has a console"}
@@ -41,6 +42,7 @@ PYTHON_CHILD_ALLOWED={
     ("Cores/Services/report_pdf_native.py","_gtk_print_worker"):"Linux only: WebKitGTK print helper",
     ("RunLOYA.py","_ensure_venv"):"the launcher runs in the user's console and shares it",
     ("tools/ci_install.py","install_command"):"developer tool run from a console",
+    ("tools/ci_shard_tests.py","main"):"developer tool run from a console: runs one part of the test suite in CI",
 }
 WINDOWS_TESTS={"_IS_WINDOWS","_is_win()","_is_windows()","os.name == 'nt'","sys.platform == 'win32'","sys.platform.startswith('win')"}
 POSIX_TESTS={"os.name != 'nt'","sys.platform.startswith('linux')","sys.platform == 'darwin'"}
