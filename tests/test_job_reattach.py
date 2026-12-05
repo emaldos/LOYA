@@ -71,7 +71,8 @@ class ReattachTests(unittest.TestCase):
         self.assertEqual("orphaned",terminal.get_job("kgone2")["state"])
     def test_a_live_runner_is_reattached_and_its_result_read_later(self):
         log_path,result_path=terminal.runner_paths("klive1")
-        argv=[sys.executable,"-c","import time;print('before',flush=True);time.sleep(3);print('after');raise SystemExit(0)"]
+        release=os.path.join(self.dir,"release_klive1")
+        argv=[sys.executable,"-c","import os,sys,time\nprint('before',flush=True)\ndeadline=time.monotonic()+120\nwhile not os.path.exists(sys.argv[1]) and time.monotonic()<deadline:time.sleep(0.05)\nprint('after')\nraise SystemExit(0)",release]
         spawner=os.path.join(self.dir,"spawner.py")
         self.write(spawner,SPAWNER)
         parent=subprocess.run([sys.executable,spawner,ROOT,json.dumps({"log":log_path,"result":result_path,"argv":argv})],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
@@ -88,6 +89,7 @@ class ReattachTests(unittest.TestCase):
         self.assertIn("before",terminal.batch_output("klive1"))
         self.assertEqual(0,terminal.reap_running_jobs())
         self.assertEqual(1,len(terminal._reattach_watchers()))
+        self.write(release,"go")
         job=self.settled("klive1")
         self.assertEqual("done",job["state"])
         self.assertEqual(0,job["exit_code"])

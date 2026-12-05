@@ -80,13 +80,13 @@ class WorkflowTests(unittest.TestCase):
         for job in jobs:
             self.assertIn("actions/checkout",job)
             self.assertLess(job.index("core.autocrlf false"),job.index("actions/checkout"))
-    def test_windows_suite_runs_in_four_parallel_parts(self):
+    def test_windows_suite_runs_in_five_parallel_parts(self):
         self.assertIn("  windows-tests:\n",self.text)
-        self.assertIn("part: [1, 2, 3, 4]",self.text)
-        self.assertIn("run: python tools/ci_shard_tests.py ${{ matrix.part }} 4",self.text)
+        self.assertIn("part: [1, 2, 3, 4, 5]",self.text)
+        self.assertIn("run: python tools/ci_shard_tests.py ${{ matrix.part }} 5",self.text)
     def test_shards_cover_every_test_module_once(self):
         import ci_shard_tests
-        parts=ci_shard_tests.shards(4)
+        parts=ci_shard_tests.shards(5)
         flat=[module for part in parts for module in part]
         self.assertEqual(sorted(flat),ci_shard_tests.test_modules())
         self.assertEqual(len(flat),len(set(flat)))
