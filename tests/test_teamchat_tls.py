@@ -184,4 +184,13 @@ class LiveTls(unittest.TestCase):
             with self.assertRaises(handshake.HandshakeRefused) as caught:await testing.session_pair(self.alpha,self.bravo,client_peer=wrong)
             return caught.exception.reason
         self.assertEqual(testing.run(scenario()),"pin_mismatch")
+class StartTlsWithoutWaiting(unittest.TestCase):
+    def test_listeners_start_tls_before_anything_can_read_the_client_hello(self):
+        import inspect
+        from Cores.Services.teamchat import server
+        for function in (server.Runtime._pair_accept,server.Runtime._authenticate_inbound):
+            source=inspect.getsource(function)
+            before=source.split("tls.accept_tls(",1)[0]
+            self.assertEqual(1,before.count("await "),function.__name__)
+            self.assertTrue(before.rstrip().endswith("await"),function.__name__)
 if __name__=="__main__":unittest.main()

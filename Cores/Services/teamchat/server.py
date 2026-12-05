@@ -43,6 +43,7 @@ class Pairing:
         self.state="waiting"
         self.machine=None
         self.server=None
+        self.tls_context=None
         self.task=None
         self.timer=None
         self.device=""
@@ -498,6 +499,7 @@ class Runtime:
         return pairing
     async def _pair_listen(self):
         for item in [item for item in self.pairings.values() if item.role=="responder" and item.state=="waiting"]:await self._pair_stop(item.pair_id,"cancelled")
+        tls_context=await self.loop.run_in_executor(None,self.module("tls").pairing_server_context,self.chat.identity)
         pairing_module=self.module("pairing")
         window=pairing_module.PairingWindow()
         window.open()
@@ -505,6 +507,7 @@ class Runtime:
         address=self.bound["address"]
         port=self._chat_port()+1
         pairing=self._new_pairing("responder",address,port,window)
+        pairing.tls_context=tls_context
         host=address+("%"+self.bound["scope"] if self.bound.get("scope") else "")
         pairing.server=await asyncio.start_server(lambda reader,writer:self._pair_accept(pairing,reader,writer),host=host,port=port,backlog=4)
         self.audit_log("teamchat_pair_started",role="responder",address=address,port=port)
@@ -517,8 +520,7 @@ class Runtime:
         self.writers.add(writer)
         tls=self.module("tls")
         try:
-            context=await self.loop.run_in_executor(None,tls.pairing_server_context,self.chat.identity)
-            await tls.accept_tls(reader,writer,context)
+            await tls.accept_tls(reader,writer,pairing.tls_context)
         except Exception as error:
             pairing.window.finish()
             self._abort_writer(writer)
