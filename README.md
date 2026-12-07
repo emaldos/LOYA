@@ -8,7 +8,7 @@
 
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
-[![Version](https://img.shields.io/badge/version-3.0.0-blueviolet.svg)](Cores/Update/CurrentVersion.info)
+[![Version](https://img.shields.io/badge/version-3.0.1-blueviolet.svg)](Cores/Update/CurrentVersion.info)
 [![License](https://img.shields.io/badge/license-LOYA%20Community%20%28honor--based%29-green.svg)](LICENSE)
 
 </div>
@@ -988,7 +988,7 @@ A WSL pass is not a Linux pass. It covers the kernel-level behaviour above, but 
 Issues and pull requests are welcome at [github.com/emaldos/LOYA](https://github.com/emaldos/LOYA). A few house rules:
 
 - **Windows and Linux both.** Every change must work on both platforms; gate platform-specific code and keep the other platform's behaviour unchanged.
-- **Version changes are deliberate.** The current version is 3.0.0; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
+- **Version changes are deliberate.** The current version is 3.0.1; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
 - **LF line endings.** Do not commit files whose only change is CRLF churn.
 - Add a regression test for every fix (Python in `tests/`, browser-side logic in `tests/js/`).
 
@@ -1074,6 +1074,7 @@ Never include: `Data/`, `Logs/`, `Backups/`, `.venv_windows/`, `.venv_linux/`, `
 <details>
 <summary><b>Version history</b></summary>
 
+- **3.0.1**: the same code as 3.0.0, published again under a new number after a cleanup of the git history (GitHub does not let an immutable release tag be used twice). Updating from 2.0.0 or 2.0.1 still needs the one manual step
 - **3.0.0**: the entry files are `RunLOYA.py` and `LOYA_NG.py` (2.0.0 and 2.0.1 update by hand once), targets become profiles with the Profiles, Elements and Data tabs, the value picker, 26 import formats with Nessus, OpenVAS, Burp, ZAP, nikto, testssl.sh, sslscan, gobuster and feroxbuster, the Tools page, Projects with checklists, time and per project values, a scope guard, tags across every kind, a host graph, a credential reuse matrix, scheduled runs, diagnostics, team sync, LAN team chat, one Protection choice, big workspaces, signed updates, an audit log hash chain and atomic restore. See [Docs/HISTORY.md](Docs/HISTORY.md#300).
 - **2.0.1**: Quick Run merged into Commands with a centred card, page bars on Commands, Targets and CVE News, one rule for elements with Ignore and Element, a new command form, the heading fold fix, Focus mode, drag to order categories and notes, Delete Group with a typed confirmation, saves that cannot overwrite each other, secrets shown as dots, short terminal session names and side choice, a terminal in the Mini Window, CVE News cards, AI index notes with link buttons, category and element tools, CMD jobs that end with their exit code, tests that keep to a temporary folder, and a new logo. See [Docs/HISTORY.md](Docs/HISTORY.md#201).
 - **2.0.0**: terminal jobs keep running after LOYA closes or crashes and are attached again on the next start, scan import into Targets (nmap, masscan, nuclei, ffuf), a Loot store with hash identification, `[[` note links and notes tied to targets, CVSS 4.0, ATT&CK and EPSS on findings, report version compare, UI zoom and reduce motion, AI Futures dataset export, the Archive, no console windows on Windows, and a full security audit. See [Docs/HISTORY.md](Docs/HISTORY.md#200).

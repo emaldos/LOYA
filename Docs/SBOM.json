@@ -9,7 +9,7 @@
     {
      "type": "application",
      "name": "tools/sbom.py",
-     "version": "3.0.0"
+     "version": "3.0.1"
     }
    ]
   },
@@ -17,7 +17,7 @@
    "type": "application",
    "bom-ref": "loya-ng",
    "name": "LOYA NG",
-   "version": "3.0.0",
+   "version": "3.0.1",
    "licenses": [
     {
      "license": {
