@@ -9,7 +9,7 @@ const dataView=LoyaExtensions.list("targets.workspace_views").find((spec)=>spec.
 const profileView=LoyaExtensions.list("targets.profile_views").find((spec)=>spec.id==="graph")
 const projectTab=LoyaExtensions.list("projects.tabs").find((spec)=>spec.id==="graph")
 check("registered as a workspace view named Graph",!!dataView&&dataView.label==="Graph"&&dataView.icon==="network"&&typeof dataView.mount==="function")
-check("registered as a per profile view named Graph with a count",!!profileView&&profileView.label==="Graph"&&profileView.order===40&&typeof profileView.mount==="function"&&typeof profileView.count==="function"&&profileView.count({target_id:"t1"})===null)
+check("not a per profile view any more: the target graph lives in the OSINT tab",!profileView)
 const refresh=()=>{}
 check("target context carries the workspace, the target and the count hook only",JSON.stringify(HostGraph.targetContext({workspace_id:"ws1",target_id:"t1",target_name:"dc01",secret:"x",refreshCounts:refresh}))==='{"workspace_id":"ws1","target_id":"t1","target_name":"dc01"}'&&HostGraph.targetContext({refreshCounts:refresh}).refreshCounts===refresh&&HostGraph.targetContext(null).target_id==="")
 const graphSource=require("fs").readFileSync(path.join(ROOT,"UI","js","components","host-graph.js"),"utf8")

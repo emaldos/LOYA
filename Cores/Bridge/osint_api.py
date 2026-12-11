@@ -3,6 +3,7 @@ from Cores.Services.osint import actions as _actions
 from Cores.Services.osint import erase as _erase
 from Cores.Services.osint import graph as _graph
 from Cores.Services.osint import held as _held
+from Cores.Services.osint import merged as _merged
 from Cores.Services.osint import model as _model
 from Cores.Services.osint import policy as _policy
 from Cores.Services.osint import quick as _quick
@@ -27,6 +28,9 @@ class OsintAPI:
     def graph(self,target_id,options=None):
         store,target_id,row=self._context(target_id)
         return _graph.graph(store.profile_id,row,options)
+    def target_graph(self,target_id,options=None):
+        store,target_id,row=self._context(target_id)
+        return _merged.target_graph(store.profile_id,row,options)
     def paths(self,target_id,start_ref,end_ref,max_hops=4,relations=None,include_derived=True):
         store,target_id,row=self._context(target_id)
         return _graph.paths(store.profile_id,row,start_ref,end_ref,max_hops,relations,include_derived is not False)

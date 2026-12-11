@@ -757,7 +757,6 @@ function projectContext(project){return {project_uid:project&&project.uid?String
 function register(){
 if(typeof LoyaExtensions==="undefined")return false
 LoyaExtensions.register("targets.workspace_views",{id:"graph",label:"Graph",icon:"network",order:40,mount:(container,context)=>mount(container,workspaceContext(context))})
-LoyaExtensions.register("targets.profile_views",{id:"graph",label:"Graph",icon:"network",order:40,mount:(container,context)=>mount(container,targetContext(context)),count:targetCount})
 LoyaExtensions.register("projects.tabs",{id:"graph",label:"Graph",icon:"icon-network",order:60,mount:(container,project)=>mount(container,projectContext(project))})
 return true
 }

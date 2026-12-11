@@ -36,7 +36,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 |---|---|
 | [Notes](#notes) | Rich-text editor with Markdown-as-you-type, command blocks, findings, callouts, drawings, IOC and encoding tools |
 | [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 41 scanner, web, TLS, recon and OSINT formats, a host graph, a credential reuse matrix, and profile export and import; one live profile drives the whole app |
-| [OSINT profile](#osint-profile) | Public-source view of a target (people, emails, accounts, domains, hosts, ASNs, documents, breaches) as cards, a table, a graph and a timeline, with authorization, review of held items, masking and erase |
+| [OSINT profile](#osint-profile) | One graph and one table per target: public-source data (people, emails, accounts, domains, hosts, ASNs, documents, breaches) joined with its hosts, loot and findings, with authorization, review of held items, masking and erase |
 | [Commands and Terminal](#commands-and-terminal) | Command library filled in for the live target, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
 | [Tools](#tools) | Your Kali tools in one place: 40 built in, detection of what is installed, your own tools, hot keys, `@alias` in the terminal and chains, and tool output into a profile |
 | [Projects](#projects) | One page per client engagement: its target profiles, reports, notes, chains, terminal sessions and evidence linked in one place, with checklists, time, activity, per project values, a scope guard, schedules, team sync, a pivot profile and a close-out wizard |
@@ -79,7 +79,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </table>
 
 ### New since 3.0.1
-- **OSINT profile**: a **Form | OSINT** switch on every profile and an **OSINT** area in Workspace data: Cards, Table, Graph and Timeline, Quick Add, a review drawer for held items, masking and erase. It needs a recorded authorization per profile; OSINT data is stored with the target data and is encrypted when encryption at rest is on. See [OSINT profile](#osint-profile) and [Docs/OSINT.md](Docs/OSINT.md).
+- **OSINT profile**: an **OSINT** view on every profile and an **OSINT** area in Workspace data: a Graph of the target (OSINT entities joined with its hosts, loot and findings) and a Table of the same items, Quick Add, a review drawer for held items, masking and erase. It needs a recorded authorization per profile; OSINT data is stored with the target data and is encrypted when encryption at rest is on. See [OSINT profile](#osint-profile) and [Docs/OSINT.md](Docs/OSINT.md).
 - **41 import formats**: sherlock, maigret, SpiderFoot, recon-ng, exiftool, metagoofil, whois, dnsrecon, asnmap, h8mail, theHarvester and holehe terminal output, and gowitness, aquatone and EyeWitness reports with their screenshots as sealed evidence.
 - **Monitoring**: a **Schedule trigger** node, a **Compare / Diff** node, step mode, four watch demos, a **What changed** feed, certificate and domain expiry alerts, and alert channels for ntfy, Gotify and Matrix (off by default). See [Monitoring](#monitoring).
 - **Notes Desktop**: the Notes page opens as a desktop of folders and notes with a path bar, Back and Forward, icons or details, rename with F2, multi select, drag, Copy, Cut and Paste and Export to Markdown or zip. **Classic** brings back the sidebar.
@@ -101,7 +101,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - **Projects**: a new page for each client engagement. A project links target profiles, reports, notes, chains, saved terminal sessions and evidence, shows runs, findings, tasks and a timeline, and a terminal tab bound to it fills commands from the project's target. Checklist templates, a timer, an activity log, per project element values and **Move to workspace** come with it. See [Projects](#projects).
 - **Scope guard**: every run is checked against the scope and test windows of its project or profile before it starts. See [Scope guard](#scope-guard).
 - **Tags** across notes, commands, findings, profiles, projects, reports, chains and Loot. See [Tags](#tags).
-- **Host graph** (labels that never overlap) and **credential reuse matrix** inside each profile (the **Graph** and **Reuse** views), and for the whole workspace under **Workspace data**. See [Host graph](#host-graph) and [Credential reuse matrix](#credential-reuse-matrix).
+- **Host graph** (labels that never overlap) for the whole workspace under **Workspace data** and per project, and a **credential reuse matrix** inside each profile (the **Reuse** view) and for the workspace. The graph of one target is part of its **OSINT** view. See [Host graph](#host-graph) and [Credential reuse matrix](#credential-reuse-matrix).
 - **Scheduled runs** of chains, diagrams and rescans. See [Scheduled runs](#scheduled-runs).
 - **Team sync** of one project through an encrypted folder or a git working copy you own. See [Team sync](#team-sync).
 - **Team chat** on the local network, off by default: rooms per project, direct messages, profile shares and files between paired LOYA installs, over TLS 1.3 with pinned device keys and an end to end layer. It has its own Settings tab, a dock button that is always there, **Find or create a room** and **Invite** from a direct chat. See [Team chat](#team-chat).
@@ -300,7 +300,7 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 ### OSINT profile
 
 The OSINT view shows what public sources say about a target, built from the profile and the OSINT tools you run in LOYA. Full guide: [Docs/OSINT.md](Docs/OSINT.md).
-- Open a profile and switch **Form | OSINT**. **Cards**, **Table**, **Graph** and **Timeline** show people, work emails, usernames, accounts, phones, domains, hosts, ASNs, certificates, documents and breaches with their sources, confidence and links. Targets > **Workspace data** > **OSINT** lists every profile of the workspace.
+- Open a profile and pick **OSINT** (**Form | Loot | Reuse | OSINT**). **Graph** (the default) draws the target in the middle with one group per type around it: people, work emails, usernames, accounts, phones, domains, hosts, ASNs, certificates, documents and breaches, joined with the hosts, services, Loot credentials and findings of the same target. **Table** lists the same items with their sources, confidence and review state. Targets > **Workspace data** > **OSINT** lists every profile of the workspace.
 - **Before you collect**: encryption at rest must be on, and each profile needs **Record authorization** (a project, a reference and a valid until date). A legal notice is shown once per workspace.
 - **Fill it** from the Tools tab, a finished terminal job (**Import output to profile**), Targets > Import > Scan output, a chain diagram (**Add to profile**), a schedule or the AI. **Quick Add** takes one line such as `person "Jane Example" has_email email "jane@example.com"`.
 - **Review**: personal mailboxes, accounts on non-work platforms, GPS, addresses and values outside the target's domains are **held** for your decision; everything else lands unchecked until you check it. Credentials go to Loot, the raw tool output is kept as sealed evidence.
@@ -473,7 +473,7 @@ One set of tags for notes, commands, findings, profiles, projects, reports, chai
 
 ### Host graph
 
-**Graph** inside a profile (that target and what it connects to directly), in Targets > **Workspace data** (the workspace) and on the project page (the project's profiles). Hosts, their services, credentials (user and kind, never the secret), findings, segments and domains as a graph drawn locally in SVG.
+**Graph** in Targets > **Workspace data** (the workspace) and on the project page (the project's profiles). The graph of one target is the **Graph** view of its **OSINT** tab, joined with the OSINT entities. Hosts, their services, credentials (user and kind, never the secret), findings, segments and domains as a graph drawn locally in SVG.
 
 <p align="center"><a href="Docs/screenshots/host-graph.png"><img src="Docs/screenshots/host-graph.png" alt="Host graph of a project with hosts, owned hosts, credentials that work on them, findings, segments and a domain" width="900"></a></p>
 

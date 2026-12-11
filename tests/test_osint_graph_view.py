@@ -42,25 +42,26 @@ class OsintGraphViewTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"),"needs node")
     def test_the_graph_speaks_the_words_of_the_service(self):
         try:
-            from Cores.Services.osint import model,graph,view
+            from Cores.Services.osint import model,graph,view,merged
         except ImportError:self.skipTest("the osint service is not in this tree")
         refs=["rec:employees:r_0123456789ab","val:employees.work_emails:v_0123456789ab","tgt:t-1.x","loot:12","ev:abc","fnd:a:b","note:5","rec:Employees:r_0123456789ab","cluster:person","rec:employees:r_1","","tgt:"+"a"*121,"x"]
-        script="const g=require('./UI/js/components/osint-graph-core.js'),t=require('./UI/js/pages/osint_timeline_core.js');console.log(JSON.stringify({nodesDefault:g.OGC_NODES_DEFAULT,nodesMax:g.OGC_NODES_MAX,cluster:g.OGC_CLUSTER_THRESHOLD,expand:g.OGC_EXPAND_STEP,hops:g.OGC_HOPS_MAX,depth:g.OGC_DEPTH_MAX,pins:g.OGC_PINS_MAX,kinds:Object.keys(g.OGC_KINDS),origins:Object.keys(g.OGC_ORIGIN_STYLES),statuses:Object.keys(g.OGC_PATH_MESSAGES),options:Object.keys(g.ogcOptions({type:'person',focus:'tgt:t1',hideDerived:true})).concat(Object.keys(g.ogcOptions({expand:'tgt:t1'}))),refs:JSON.parse(process.argv[1]).map((ref)=>g.OGC_REF_PATTERN.test(ref)),timelineMax:t.OTC_ITEMS_MAX,changes:Object.keys(t.OTC_CHANGES)}))"
+        script="const g=require('./UI/js/components/osint-graph-core.js'),t=require('./UI/js/pages/osint_timeline_core.js');console.log(JSON.stringify({nodesDefault:g.OGC_NODES_DEFAULT,nodesMax:g.OGC_NODES_MAX,hops:g.OGC_HOPS_MAX,pins:g.OGC_PINS_MAX,hostRelations:g.OGC_HOST_RELATIONS,kinds:Object.keys(g.OGC_KINDS),origins:Object.keys(g.OGC_ORIGIN_STYLES),statuses:Object.keys(g.OGC_PATH_MESSAGES),options:Object.keys(g.ogcRequest({reveal:true,maxNodes:10})),refs:JSON.parse(process.argv[1]).map((ref)=>g.OGC_REF_PATTERN.test(ref)),timelineMax:t.OTC_ITEMS_MAX,changes:Object.keys(t.OTC_CHANGES)}))"
         done=subprocess.run(["node","-e",script,json.dumps(refs)],cwd=ROOT,capture_output=True,text=True,encoding="utf-8",timeout=60)
         self.assertEqual(done.returncode,0,done.stderr)
         mine=json.loads(done.stdout)
         self.assertEqual(mine["nodesDefault"],graph.NODES_MAX)
         self.assertEqual(mine["nodesMax"],graph.NODES_HARD_MAX)
-        self.assertEqual(mine["cluster"],graph.CLUSTER_THRESHOLD)
-        self.assertEqual(mine["expand"],graph.EXPAND_MAX)
         self.assertEqual(mine["hops"],graph.HOPS_MAX)
-        self.assertEqual(mine["depth"],graph.DEPTH_MAX)
         self.assertEqual(mine["pins"],graph.LAYOUT_PINS_MAX)
         self.assertEqual(set(model.ENTITY_TYPES)-set(mine["kinds"]),set())
         self.assertEqual(set(model.ORIGINS)-set(mine["origins"]),set())
+        self.assertIn(merged.HOST_ORIGIN,mine["origins"])
+        self.assertEqual(set(merged.HOST_RELATIONS.values()),set(mine["hostRelations"]))
+        self.assertEqual({relation:merged.RELATION_LABELS[relation] for relation in merged.HOST_RELATIONS.values()},mine["hostRelations"])
+        self.assertEqual(set(merged.HOST_TYPES.values())-set(mine["kinds"]),set())
         self.assertEqual(set(mine["statuses"]),{"found","no_match","limit_reached"})
-        self.assertEqual(set(mine["options"])-set(graph.OPTION_KEYS),set())
-        self.assertEqual(mine["refs"],[bool(model.REF_RX.match(ref)) for ref in refs])
+        self.assertEqual(set(mine["options"])-set(merged.OPTION_KEYS),set())
+        self.assertEqual(mine["refs"],[graph.pin_ref(ref) for ref in refs])
         self.assertEqual(mine["timelineMax"],view.TIMELINE_MAX)
         try:
             from Cores.Services.osint import history

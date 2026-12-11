@@ -22,6 +22,8 @@ function osvDetailLoad(){
 const ref=osvState.detailRef
 if(!ref)return Promise.resolve(false)
 const token=++osvState.detailToken
+const known=osvState.byRef.get(ref)
+if(known&&known.extra){osvState.detail=oscNormalizeDetail({},known);osvState.detail.loaded=true;osvDetailRender();return Promise.resolve(true)}
 return osvCall("entity",[osvState.targetId,ref]).then((raw)=>{
 if(token!==osvState.detailToken||ref!==osvState.detailRef)return false
 osvState.detail=oscNormalizeDetail(raw,osvState.byRef.get(ref))
@@ -52,6 +54,65 @@ button.appendChild(osvIcon(entity?osvTypeIcon(entity.type):outside?osvTypeIcon(o
 button.appendChild(osvEl("span","osv-entity-chip-text",entity?oscDisplayLabel(entity,osvState.reveal)||oscType(entity.type).label:outside?outside.label:ref))
 return button
 }
+function osvDetailLinks(ref,list,manage){
+const groups=oscLinksFor(ref,list,osvState.byRef)
+const total=groups.reduce((sum,group)=>sum+group.items.length,0)
+const links=osvDetailSection("Links",total)
+if(!total)links.appendChild(osvEl("p","osv-detail-empty","Not linked to anything yet."))
+groups.forEach((group)=>{
+const block=osvEl("div","osv-link-group")
+block.appendChild(osvEl("div","osv-link-relation",group.label))
+group.items.slice(0,60).forEach((item)=>{
+const row=osvEl("div","osv-link-row")
+row.appendChild(osvEntityChip(item.ref,item.other))
+row.appendChild(osvEl("span","osv-origin is-"+item.link.origin,oscOriginLabel(item.link.origin),{title:item.link.rule?"Rule: "+item.link.rule:false}))
+if(item.link.origin==="stored"&&/^\d+$/.test(String(item.link.id))){const remove=osvButton("pf-icon-button is-danger osv-link-remove","","close",{"aria-label":"Remove this link","data-unlink":String(item.link.id),disabled:manage?true:false,title:manage||"Remove this link"});row.appendChild(remove)}
+block.appendChild(row)
+})
+if(group.items.length>60)block.appendChild(osvEl("p","osv-field-more","and "+(group.items.length-60)+" more"))
+links.appendChild(block)
+})
+return links
+}
+function osvDetailExtra(side,ref,entity){
+const reveal=osvState.reveal
+const detail=entity.detail||{}
+const label=oscDisplayLabel(entity,reveal)||oscType(entity.type).label
+const head=osvEl("header","osv-side-head")
+const mark=osvEl("span","osv-card-mark osv-type-"+oscType(entity.type).icon)
+mark.appendChild(osvIcon(osvTypeIcon(entity.type)))
+head.appendChild(mark)
+const titles=osvEl("div","osv-side-titles")
+titles.appendChild(osvEl("h3","osv-side-title",label,{id:"osvSideTitle"}))
+const where=entity.type==="credential"?"kept in Loot":entity.type==="finding"?(detail.source==="report"?"from a report":"from the profile"):entity.type==="service"?"from a scan":"from the profile"
+titles.appendChild(osvEl("div","osv-side-sub",oscType(entity.type).label+", "+where))
+head.appendChild(titles)
+const close=osvButton("pf-icon-button osv-side-close","","close",{"aria-label":"Close details",title:"Close (Esc)","data-keep":"close"})
+close.addEventListener("click",()=>osvDetailClose())
+head.appendChild(close)
+side.appendChild(head)
+side.setAttribute("aria-labelledby","osvSideTitle")
+const chips=osvEl("div","osv-side-chips")
+if(entity.personal){const chip=osvEl("span","osv-chip is-personal","",{title:reveal&&!entity.masked?"Shown in full":"Masked on screen"});chip.appendChild(osvIcon(reveal&&!entity.masked?"osint-reveal":"osint-masked"));chip.appendChild(osvEl("span","",reveal&&!entity.masked?"Shown in full":"Masked"));chips.appendChild(chip)}
+if(typeof osvHostChips==="function")osvHostChips(entity).forEach((chip)=>chips.appendChild(chip))
+if(chips.firstChild)side.appendChild(chips)
+const actions=osvEl("div","osv-side-actions","",{role:"toolbar","aria-label":"Actions for this item"})
+const jump=entity.type==="credential"?{id:"loot",label:"Open in Loot",icon:"key"}:entity.type==="segment"?{id:"form",section:"segments",label:"Open in the profile form",icon:"edit"}:entity.type==="host"&&ref.indexOf("hg:")!==0?{id:"form",section:"hosts",label:"Open in the profile form",icon:"edit"}:null
+if(jump){const button=osvButton("pf-button",jump.label,jump.icon,{"data-keep":"jump"});button.addEventListener("click",()=>{if(jump.id==="loot"&&typeof osvState.options.onView==="function")osvState.options.onView("loot");else if(jump.id==="form")osvGoForm(jump.section)});actions.appendChild(button)}
+if(actions.firstChild)side.appendChild(actions)
+side.appendChild(osvEl("p","osv-detail-note",entity.type==="credential"?"The secret stays in Loot. Review, confidence and delete are done there.":"This item comes from the host data of this target. It is changed where it lives, not in OSINT."))
+const rows=oscAllFields(entity,reveal)
+const fields=osvDetailSection("Fields",rows.length)
+if(rows.length){
+const list=osvEl("dl","osv-fields")
+rows.forEach((row)=>{list.appendChild(osvEl("dt","osv-field-key",row.label));const value=osvEl("dd","osv-field-values");row.values.slice(0,40).forEach((text)=>value.appendChild(osvEl("span","osv-field-value",text)));list.appendChild(value)})
+fields.appendChild(list)
+}else fields.appendChild(osvEl("p","osv-detail-empty","Nothing else is stored for this item."))
+side.appendChild(fields)
+side.appendChild(osvDetailLinks(ref,osvState.links,"Links of host data are made by Loot checks and findings"))
+side.appendChild(osvEl("div","osv-side-ref",ref,{title:"Reference of this item"}))
+side.onclick=(event)=>{const open=event.target.closest("[data-open]");if(open&&!open.disabled){osvSelectOnly(open.dataset.open);osvDetailOpen(open.dataset.open,true)}}
+}
 function osvDetailRender(){
 const side=osvState.dom&&osvState.dom.side
 if(!side)return
@@ -66,6 +127,7 @@ if(!ref)return
 const detail=osvState.detail
 const entity=osvState.byRef.get(ref)||(detail&&detail.entity)
 if(!entity){osvState.detailRef="";side.classList.add("is-hidden");return}
+if(entity.extra){osvDetailExtra(side,ref,entity);side.scrollTop=keepScroll;return}
 const reveal=osvState.reveal,access=osvState.access
 const reason=oscWriteReason(access),manage=oscManageReason(access)
 const label=oscDisplayLabel(entity,reveal)||oscType(entity.type).label
@@ -86,6 +148,7 @@ const chips=osvEl("div","osv-side-chips")
 if(entity.review){const chip=osvEl("span","osv-chip is-review");chip.appendChild(osvIcon("osint-review"));chip.appendChild(osvEl("span","","Needs review"));chips.appendChild(chip)}
 if(entity.personal){const chip=osvEl("span","osv-chip is-personal","",{title:reveal?"Personal data, shown in full":"Personal data, masked on screen"});chip.appendChild(osvIcon(reveal?"osint-reveal":"osint-masked"));chip.appendChild(osvEl("span","",reveal?"Personal data":"Personal data, masked"));chips.appendChild(chip)}
 if(entity.loot){const chip=osvEl("span","osv-chip is-loot");chip.appendChild(osvIcon("lock"));chip.appendChild(osvEl("span","",oscPlural(entity.loot,"credential")+" in Loot"));chips.appendChild(chip)}
+if(typeof osvHostChips==="function")osvHostChips(entity).forEach((chip)=>chips.appendChild(chip))
 if(chips.firstChild)side.appendChild(chips)
 const actions=osvEl("div","osv-side-actions","",{role:"toolbar","aria-label":"Actions for this entity"})
 const action=(id,text,icon,extra,disabled,title)=>{const button=osvButton("pf-button "+(extra||""),text,icon,{"data-detail":id,"data-keep":id,disabled:disabled?true:false,title:title||false});actions.appendChild(button)}
@@ -128,24 +191,7 @@ sourceList.appendChild(item)
 })
 sources.appendChild(sourceList)
 side.appendChild(sources)
-const groups=oscLinksFor(ref,detail&&detail.links?detail.links:osvState.view.links,osvState.byRef)
-const total=groups.reduce((sum,group)=>sum+group.items.length,0)
-const links=osvDetailSection("Links",total)
-if(!total)links.appendChild(osvEl("p","osv-detail-empty","Not linked to anything yet."))
-groups.forEach((group)=>{
-const block=osvEl("div","osv-link-group")
-block.appendChild(osvEl("div","osv-link-relation",group.label))
-group.items.slice(0,60).forEach((item)=>{
-const row=osvEl("div","osv-link-row")
-row.appendChild(osvEntityChip(item.ref,item.other))
-row.appendChild(osvEl("span","osv-origin is-"+item.link.origin,oscOriginLabel(item.link.origin),{title:item.link.rule?"Rule: "+item.link.rule:false}))
-if(item.link.origin==="stored"&&/^\d+$/.test(String(item.link.id))){const remove=osvButton("pf-icon-button is-danger osv-link-remove","","close",{"aria-label":"Remove this link","data-unlink":String(item.link.id),disabled:manage?true:false,title:manage||"Remove this link"});row.appendChild(remove)}
-block.appendChild(row)
-})
-if(group.items.length>60)block.appendChild(osvEl("p","osv-field-more","and "+(group.items.length-60)+" more"))
-links.appendChild(block)
-})
-side.appendChild(links)
+side.appendChild(osvDetailLinks(ref,(detail&&detail.links?detail.links:osvState.view.links).concat(osvState.links.filter((link)=>link.origin==="host")),manage))
 const history=osvDetailSection("History",detail&&detail.loaded?detail.history.length:null)
 if(!detail||!detail.loaded)history.appendChild(osvEl("div","pf-skeleton osv-skeleton-row"))
 else if(detail.error)history.appendChild(osvEl("p","osv-detail-empty",detail.error))
@@ -195,6 +241,7 @@ const reason=oscWriteReason(osvState.access),manage=oscManageReason(osvState.acc
 const needs=refs.filter((item)=>{const found=osvState.byRef.get(item);return found&&found.review})
 const items=[{title:many?refs.length+" selected":oscDisplayLabel(entity,osvState.reveal)||oscType(entity.type).label}]
 if(!many)items.push({id:"open",label:"Open details",icon:"info",hint:"Enter"})
+if(!osvReal(refs).length){osvMenu(anchor,items,"Item actions",(id)=>{if(id==="open")osvDetailOpen(ref,true)});return}
 if(needs.length)items.push({id:"keep",label:many?"Keep ("+needs.length+")":"Keep",icon:"check",disabled:!!reason,reason})
 items.push({id:"confidence",label:"Set confidence...",icon:"gauge",disabled:!!reason,reason})
 if(!many)items.push({id:"link",label:"Link to...",icon:"osint-link",disabled:!!reason,reason})

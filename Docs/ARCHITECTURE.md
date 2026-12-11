@@ -253,10 +253,11 @@ Cores/Services/scope/
 ## OSINT profile
 The OSINT view of a profile and the OSINT area of the workspace data panel (3.1). User guide: [OSINT.md](OSINT.md); behaviour and rules: [SUBSYSTEMS.md](SUBSYSTEMS.md#osint-profile).
 ```text
-UI/js/pages/profiles_form_shell.js                     the Form | OSINT switch of the profile editor
+UI/js/pages/profiles_form_shell.js                     the Form, Loot, Reuse, OSINT switch of the profile editor
 UI/js/pages/osint_view.js + osint_core.js               view shell, access banners, legal notice, erase and CSV export
-   osint_cards.js, osint_table.js, osint_timeline*.js   Cards, Table and Timeline modes
-UI/js/components/osint-graph*.js                        Graph mode (local SVG)
+   osint_table.js                                       Table view (OSINT rows and host data rows)
+   osint_timeline*.js                                   History card (More > History)
+UI/js/components/osint-graph*.js                        Graph view of the target (canvas, grouped by type), fed by osint.target_graph (Cores/Services/osint/merged.py)
    osint_detail.js, osint_review*.js, osint_quick_add*.js   detail drawer, review drawer, Quick Add
    osint_data_area.js                                   targets.workspace_views "OSINT"
    osint_glue*.js                                       Add to finding, Add to note, External footprint

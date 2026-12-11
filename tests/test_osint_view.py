@@ -4,7 +4,7 @@ import _isolate
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:sys.path.insert(1,ROOT)
 RUNNERS=("osint_view.js","osint_review.js","osint_quick_add.js")
-PAGES=("osint_core.js","osint_review_core.js","osint_quick_add_core.js","osint_view.js","osint_cards.js","osint_table.js","osint_detail.js","osint_review.js","osint_quick_add.js","osint_data_area.js")
+PAGES=("osint_core.js","osint_review_core.js","osint_quick_add_core.js","osint_view.js","osint_table.js","osint_detail.js","osint_review.js","osint_quick_add.js","osint_data_area.js")
 class OsintViewTest(unittest.TestCase):
     def _run(self,name):
         done=subprocess.run(["node",os.path.join(ROOT,"tests","js",name)],cwd=ROOT,capture_output=True,text=True,encoding="utf-8",timeout=120)
@@ -38,7 +38,7 @@ class OsintViewTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"),"needs node")
     def test_the_view_speaks_the_words_of_the_service(self):
         try:
-            from Cores.Services.osint import model,held,policy,quick
+            from Cores.Services.osint import model,held,policy,quick,merged
         except ImportError:self.skipTest("the osint service is not in this tree")
         extra=["person Jane Example works-for company Example Corp","account github:jexample","person \"Jane \\ O'Neil\"","person 'Jane \"JJ\" Example'","host 2001:db8::1","leak Example2024"]
         script="const c=require('./UI/js/pages/osint_core.js'),r=require('./UI/js/pages/osint_review_core.js'),q=require('./UI/js/pages/osint_quick_add_core.js');const lines=q.OQC_EXAMPLES.concat(JSON.parse(process.argv[1]));console.log(JSON.stringify({types:c.OSC_TYPES.map((t)=>t.id),personal:c.OSC_TYPES.filter((t)=>t.personal).map((t)=>t.id),relations:c.OSC_RELATIONS,symmetric:c.OSC_SYMMETRIC,confidence:c.OSC_CONFIDENCE.map((l)=>l.id),origins:c.OSC_ORIGINS.map((o)=>o.id),held:Object.keys(r.ORC_REASONS),keep:r.ORC_KEEP_REASONS.map((k)=>k.id),quickRelations:q.OQC_RELATIONS,wireKinds:Object.values(q.OQC_WIRE),aliases:Object.keys(q.OQC_KINDS),lineMax:q.OQC_LINE_MAX,lines:lines.map((line)=>[q.oqcParse(line).parts.map((part)=>part.value),q.oqcWireLine(line)])}))"
@@ -51,7 +51,7 @@ class OsintViewTest(unittest.TestCase):
         self.assertEqual(mine["quickRelations"],list(model.RELATIONS))
         self.assertEqual(mine["symmetric"],list(model.SYMMETRIC_RELATIONS))
         self.assertEqual(mine["confidence"],list(model.CONFIDENCE_LEVELS))
-        self.assertEqual(mine["origins"],list(model.ORIGINS))
+        self.assertEqual(mine["origins"],list(model.ORIGINS)+[merged.HOST_ORIGIN])
         self.assertEqual(set(mine["held"])-{"unchecked"},set(held.REASONS))
         self.assertEqual(mine["keep"],list(policy.KEEP_REASONS))
         self.assertEqual(mine["lineMax"],quick.LINE_MAX)

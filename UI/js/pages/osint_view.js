@@ -1,4 +1,4 @@
-const osvState={root:null,host:null,dom:null,targetId:"",options:{},view:null,access:null,loading:false,error:"",mode:"cards",filters:oscEmptyFilters(),filtered:[],byRef:new Map(),selected:new Set(),anchor:"",focusRef:"",detailRef:"",detail:null,detailToken:0,reveal:false,shown:{},sort:{key:"label",direction:"asc"},page:0,pageSize:50,columns:oscNormalizeColumns(null),nodes:new Map(),review:{open:false,tab:"held",held:[],heldLoaded:false,selected:new Set(),loading:false,error:"",busy:false,reveal:false},quick:{open:false,line:"",server:null,token:0,timer:0,busy:false},railOpen:false,changed:false,observer:null,token:0,paneHosts:{},paneMounted:{},searchTimer:0}
+const osvState={root:null,host:null,dom:null,targetId:"",options:{},view:null,access:null,loading:false,error:"",mode:"graph",merged:null,items:[],links:[],shown:[],matches:null,maxNodes:1500,filters:oscEmptyFilters(),filtered:[],byRef:new Map(),selected:new Set(),anchor:"",focusRef:"",detailRef:"",detail:null,detailToken:0,reveal:false,shown:{},sort:{key:"label",direction:"asc"},page:0,pageSize:50,columns:oscNormalizeColumns(null),nodes:new Map(),review:{open:false,tab:"held",held:[],heldLoaded:false,selected:new Set(),loading:false,error:"",busy:false,reveal:false},quick:{open:false,line:"",server:null,token:0,timer:0,busy:false},railOpen:false,changed:false,observer:null,token:0,paneHosts:{},paneMounted:{},searchTimer:0}
 const osvNoticeSeen=new Set()
 const osvPanes={}
 function osvEl(tag,className,text,attributes){
@@ -74,6 +74,12 @@ return pop
 function osvWorkspaceId(){return String(osvState.options.workspaceId||"")}
 function osvResetState(){
 osvState.view=null
+osvState.merged=null
+osvState.items=[]
+osvState.links=[]
+osvState.shown=[]
+osvState.matches=null
+osvState.maxNodes=1500
 osvState.access=null
 osvState.error=""
 osvState.filters=oscEmptyFilters()
@@ -100,6 +106,7 @@ if(!same)osvResetState()
 osvState.host=host
 osvState.options=settings
 osvState.targetId=targetId
+if(OSC_MODES.some((mode)=>mode.id===settings.mode))osvState.mode=settings.mode
 osvBuild()
 window.addEventListener("keydown",osvKeydown,true)
 document.addEventListener("loya:profiles-changed",osvOnProfilesChanged)
@@ -140,7 +147,7 @@ dom.tabbar=osvEl("div","osv-tabbar")
 dom.tabs=osvEl("div","osv-tabs","",{role:"tablist","aria-label":"OSINT views"})
 dom.result=osvEl("span","osv-result","",{"aria-live":"polite"})
 dom.tools=osvEl("div","osv-tools")
-dom.tabbar.append(dom.tabs,dom.result,dom.tools)
+dom.tabbar.append(dom.result,dom.tools)
 dom.bulk=osvEl("div","osv-bulk is-hidden","",{role:"toolbar","aria-label":"Actions for the selection"})
 dom.panes=osvEl("div","osv-panes")
 dom.center.append(dom.tabbar,dom.bulk,dom.panes)
@@ -156,7 +163,10 @@ const width=osvState.root.getBoundingClientRect().width,height=osvState.root.get
 osvState.root.classList.toggle("is-narrow",width>0&&width<1100)
 osvState.root.classList.toggle("is-sheet",width>0&&width<860)
 osvState.root.classList.toggle("is-short",height>0&&height<480)
-if(!(width>0&&width<1100)&&osvState.railOpen){osvState.railOpen=false;osvState.root.classList.remove("is-rail-open")}
+const compact=height>0&&(height<620||(typeof window!=="undefined"&&window.innerHeight>0&&window.innerHeight<760))
+const was=osvState.root.classList.contains("is-compact")
+osvState.root.classList.toggle("is-compact",compact)
+if(was!==compact&&osvState.view&&osvState.dom)osvRenderHead()
 }
 function osvRenderLoading(){
 const dom=osvState.dom
@@ -168,10 +178,10 @@ osvClear(dom.panes)
 osvClear(dom.tabs)
 osvClear(dom.tools)
 dom.result.textContent=""
-dom.head.appendChild(osvEl("div","osv-loading-text","Opening the OSINT view..."))
-for(let index=0;index<6;index++)dom.rail.appendChild(osvEl("div","pf-skeleton osv-skeleton-row"))
-const box=osvEl("div","osv-skeleton-grid","",{"aria-hidden":"true"})
-for(let index=0;index<8;index++)box.appendChild(osvEl("div","pf-skeleton osv-skeleton-card"))
+dom.tabbar.classList.add("is-hidden")
+dom.head.appendChild(osvEl("div","osv-loading-text","Opening OSINT..."))
+const box=osvEl("div","osv-skeleton-stage","",{"aria-hidden":"true"})
+for(let index=0;index<7;index++)box.appendChild(osvEl("div","pf-skeleton osv-skeleton-dot"))
 dom.panes.appendChild(box)
 }
 function osvRenderError(){
@@ -185,28 +195,33 @@ osvClear(dom.tools)
 osvClear(dom.panes)
 dom.result.textContent=""
 dom.bulk.classList.add("is-hidden")
-dom.panes.appendChild(osvEmpty("warning","Could not open the OSINT view",osvState.error,[{label:"Try again",icon:"refresh",primary:true,run:()=>{osvRenderLoading();osvLoad()}},{label:"Back to the form",icon:"arrow-left",run:()=>osvGoForm("")}]))
+dom.tabbar.classList.add("is-hidden")
+dom.panes.appendChild(osvEmpty("warning","Could not open OSINT",osvState.error,[{label:"Try again",icon:"refresh",primary:true,run:()=>{osvRenderLoading();osvLoad()}},{label:"Back to the form",icon:"arrow-left",run:()=>osvGoForm("")}]))
 }
 function osvLoad(){
 if(!osvState.targetId)return Promise.resolve(false)
 const token=++osvState.token
 osvState.loading=true
-return osvCall("view",[osvState.targetId,{}]).then((raw)=>{
+const reveal=osvState.reveal
+const merged=osvCall("target_graph",[osvState.targetId,ogcRequest({reveal,maxNodes:osvState.maxNodes})]).catch(()=>null)
+return Promise.all([osvCall("view",[osvState.targetId,{}]),merged]).then((answers)=>{
 if(token!==osvState.token||!osvState.dom)return false
 osvState.loading=false
 osvState.error=""
-osvState.view=oscNormalizeView(raw)
+osvState.view=oscNormalizeView(answers[0])
 if(!osvState.view.target.name)osvState.view.target.name=String(osvState.options.name||"")
 if(!osvState.view.target.kind)osvState.view.target.kind=String(osvState.options.kind||"")
 osvState.access=oscAccess(osvState.view,{readOnly:osvState.options.readOnly===true},Date.now())
-osvState.byRef=new Map(osvState.view.entities.map((entity)=>[entity.ref,entity]))
+osvAdopt(answers[1],reveal)
 osvState.owners=oscOwners(osvState.view.links)
-osvState.selected=oscPrune(osvState.selected,osvState.view.entities)
+osvState.selected=oscPrune(osvState.selected,osvState.items)
 if(osvState.detailRef&&!osvState.byRef.has(osvState.detailRef)){osvState.detailRef="";osvState.detail=null}
 osvRenderAll()
 osvNoticeCheck()
 if(osvState.review.open&&typeof osvReviewLoad==="function")osvReviewLoad()
 if(osvState.detailRef&&typeof osvDetailLoad==="function")osvDetailLoad()
+if(typeof osvState.options.onCount==="function")osvState.options.onCount(Math.max(osvState.items.length,oscCount(osvState.merged&&osvState.merged.total_nodes)))
+if(reveal!==osvState.reveal)osvLoad()
 return true
 }).catch((error)=>{
 if(token!==osvState.token||!osvState.dom)return false
@@ -218,6 +233,26 @@ else osvRenderError()
 return false
 })
 }
+function osvAdopt(merged,reveal){
+const view=osvState.view
+const raw=merged&&typeof merged==="object"?merged:null
+const known=new Map(view.entities.map((entity)=>[entity.ref,entity]))
+const extras=raw?ogcExtraEntities(raw,known):[]
+if(raw)ogcHostDetails(raw).forEach((detail,ref)=>{const entity=known.get(ref);if(entity)entity.host=detail})
+osvState.merged=raw?Object.assign({},raw,{revealed:reveal===true}):{nodes:view.entities.map((entity)=>({id:entity.ref,type:entity.type,label:entity.label,confidence:entity.confidence,review:entity.review,sources:entity.sources,loot:entity.loot,personal:entity.personal})),edges:view.links,root:(view.entities.find((entity)=>entity.root)||{}).ref||"",total_nodes:view.entities.length,layout:{pins:{},storable:false},warning:"the service did not answer",revealed:true}
+osvState.items=view.entities.concat(extras)
+osvState.links=raw?oscList(raw.edges).map(oscNormalizeLink).filter((link)=>link.from&&link.to):view.links
+oscLinkOrigins(osvState.items,osvState.links)
+osvState.byRef=new Map(osvState.items.map((entity)=>[entity.ref,entity]))
+}
+function osvCompute(){
+const now=Date.now(),filters=osvState.filters
+osvState.filtered=oscFilter(osvState.items,filters,now)
+const text=filters.text.trim()
+osvState.shown=text?oscFilter(osvState.items,Object.assign({},filters,{text:""}),now):osvState.filtered
+osvState.matches=text?new Set(osvState.filtered.map((entity)=>entity.ref)):null
+}
+function osvReal(refs){return refs.filter((ref)=>{const entity=osvState.byRef.get(ref);return entity&&!entity.extra})}
 function osvReload(changed){
 if(changed)osvState.changed=true
 return osvLoad()
@@ -231,7 +266,7 @@ osvLoad()
 }
 function osvRenderAll(){
 if(!osvState.dom||!osvState.view)return
-osvState.filtered=oscFilter(osvState.view.entities,osvState.filters,Date.now())
+osvCompute()
 osvRenderHead()
 osvRenderBanners()
 osvRenderRail()
@@ -244,7 +279,8 @@ if(typeof osvReviewRender==="function")osvReviewRender()
 }
 function osvApplyFilters(keepPage){
 if(!osvState.view)return
-osvState.filtered=oscFilter(osvState.view.entities,osvState.filters,Date.now())
+osvCompute()
+osvState.selected=oscPrune(osvState.selected,osvState.filtered)
 if(!keepPage)osvState.page=0
 osvRenderCounts()
 osvRenderRail()
@@ -275,14 +311,18 @@ const dom=osvState.dom,view=osvState.view,access=osvState.access
 osvClear(dom.head)
 const status=osvEl("div","osv-status")
 const authorization=access.authorization
-status.appendChild(osvBadge(authorization.tone,authorization.state==="authorized"?"osint-authorized":"osint-unauthorized",authorization.label,authorization.detail))
+const compact=osvState.root.classList.contains("is-compact")
+const badge=osvBadge(authorization.tone,authorization.state==="authorized"?"osint-authorized":"osint-unauthorized",authorization.label,compact?authorization.label+(authorization.detail?". "+authorization.detail:"")+(access.canManage?". Click to change.":""):authorization.detail)
+badge.classList.add("osv-authorization")
+badge.addEventListener("click",()=>{if(osvState.root.classList.contains("is-compact")&&access.canManage)osvAuthorizeOpen()})
+status.appendChild(badge)
 const authorize=osvButton("pf-link osv-authorize",authorization.state==="authorized"?"Change":"Record authorization","",{disabled:access.canManage?false:true,title:access.canManage?false:oscManageReason(access)})
 authorize.addEventListener("click",()=>osvAuthorizeOpen())
 status.appendChild(authorize)
 status.appendChild(osvBadge(access.scope.tone,"osint-scope",access.scope.label,access.scope.status==="no_scope"?"No scope rules cover this target":""))
 status.appendChild(osvEl("span","osv-spacer"))
 const reveal=osvButton("pf-chip osv-reveal"+(osvState.reveal?" is-on":""),osvState.reveal?"Personal data shown":"Personal data masked",osvState.reveal?"osint-reveal":"osint-masked",{"aria-pressed":String(osvState.reveal),title:osvState.reveal?"Mask names, emails, phones and handles again":"Show names, emails, phones and handles in full on this screen"})
-reveal.addEventListener("click",()=>{osvState.reveal=!osvState.reveal;osvRenderAll();const again=osvState.dom.head.querySelector(".osv-reveal");if(again)again.focus()})
+reveal.addEventListener("click",()=>{osvState.reveal=!osvState.reveal;osvRenderAll();const again=osvState.dom.head.querySelector(".osv-reveal");if(again)again.focus();osvLoad()})
 status.appendChild(reveal)
 const waiting=view.review.held+view.review.unchecked
 const review=osvButton("pf-button osv-review-button"+(waiting?" has-items":""),"Review","osint-review",{"aria-haspopup":"dialog","aria-expanded":String(osvState.review.open),title:"Review held and unchecked results (R)"})
@@ -290,23 +330,25 @@ review.appendChild(osvEl("span","osv-review-count",String(waiting),{"aria-label"
 review.addEventListener("click",()=>osvReviewToggle())
 status.appendChild(review)
 const refresh=osvButton("pf-icon-button osv-refresh","","refresh",{"aria-label":"Refresh",title:"Refresh"})
-refresh.addEventListener("click",()=>osvLoad().then((done)=>{if(done)osvToast("OSINT view refreshed")}))
+refresh.addEventListener("click",()=>osvLoad().then((done)=>{if(done)osvToast("OSINT refreshed")}))
 status.appendChild(refresh)
-dom.head.appendChild(status)
-dom.counts=osvEl("div","osv-counts","",{role:"group","aria-label":"Entity types"})
-dom.head.appendChild(dom.counts)
-osvRenderCounts()
+const notice=osvButton("pf-icon-button osv-notice-button","","info",{"aria-label":"Rules for collecting public-source data","aria-haspopup":"dialog",title:OSC_NOTICE})
+notice.addEventListener("click",()=>{if(typeof LoyaProfileValues==="undefined")return;const body=osvEl("div","osv-notice-pop");body.appendChild(osvEl("p","osv-notice-pop-text",OSC_NOTICE));LoyaProfileValues.openPopover(notice,body,{role:"dialog",label:"Rules for collecting public-source data",className:"pf-menu-pop"})})
+status.appendChild(notice)
+if(compact)status.classList.add("is-inline")
+else dom.head.appendChild(status)
 const actions=osvEl("div","osv-actions")
+actions.appendChild(dom.tabs)
 const writeReason=oscWriteReason(access),collectReason=oscCollectReason(access)
 const add=osvButton("pf-button pf-button-primary osv-add","Add","add",{"aria-haspopup":"menu",disabled:writeReason?true:false,title:writeReason||"Add an entity (A)"})
 add.addEventListener("click",()=>osvMenu(add,[{id:"quick",label:"Quick add",icon:"osint-quick-add",hint:"A"},{id:"paste",label:"Paste text...",icon:"paste"},{id:"form",label:"Add in the profile form",icon:"edit"}],"Add",(id)=>{if(id==="quick")osvQuickOpen();else if(id==="paste"){if(typeof osvPasteOpen==="function")osvPasteOpen()}else osvGoForm("employees")}))
 actions.appendChild(add)
-const runTool=osvButton("pf-button osv-run-tool","Run tool","play",{"aria-haspopup":"menu",disabled:collectReason?true:false,title:collectReason||"Stage an OSINT tool in the terminal for a domain of this profile"})
-runTool.addEventListener("click",()=>osvRunToolOpen(runTool,null))
-actions.appendChild(runTool)
 const importButton=osvButton("pf-button osv-import","Import output","upload",{disabled:collectReason||typeof tgtImpOpen!=="function"?true:false,title:collectReason||"Import the output of an OSINT tool into this profile"})
 importButton.addEventListener("click",()=>osvImportOpen())
 actions.appendChild(importButton)
+const runTool=osvButton("pf-button osv-run-tool","Run tool","play",{"aria-haspopup":"menu",disabled:collectReason?true:false,title:collectReason||"Stage an OSINT tool in the terminal for a domain of this profile"})
+runTool.addEventListener("click",()=>osvRunToolOpen(runTool,null))
+actions.appendChild(runTool)
 const monitor=osvButton("pf-button osv-monitor","Monitor","monitor",{"aria-haspopup":"menu",title:"Schedules that feed this profile"})
 monitor.addEventListener("click",()=>osvMonitorOpen(monitor))
 actions.appendChild(monitor)
@@ -314,24 +356,29 @@ const exportButton=osvButton("pf-button osv-export","Export","download",{"aria-h
 exportButton.addEventListener("click",()=>osvMenu(exportButton,[{title:"Copy as CSV"},{id:"masked",label:"Personal data masked",icon:"osint-masked"},{id:"full",label:"Personal data in full...",icon:"osint-reveal"}],"Export",(id)=>osvExport(id)))
 actions.appendChild(exportButton)
 const more=osvButton("pf-icon-button osv-more-button","","dots",{"aria-label":"More actions","aria-haspopup":"menu",title:"More actions"})
-more.addEventListener("click",()=>{const manage=oscManageReason(access);osvMenu(more,[{id:"erase",label:"Erase OSINT data...",icon:"trash",danger:true,disabled:!!manage,reason:manage}],"More actions",(id)=>{if(id==="erase")osvEraseOpen()})})
+more.addEventListener("click",()=>{const manage=oscManageReason(access);osvMenu(more,[{id:"history",label:"History",icon:"clock",disabled:typeof LoyaOsintTimeline==="undefined"},{separator:true},{id:"erase",label:"Erase OSINT data...",icon:"trash",danger:true,disabled:!!manage,reason:manage}],"More actions",(id)=>{if(id==="erase")osvEraseOpen();if(id==="history")osvHistoryOpen()})})
 actions.appendChild(more)
-actions.appendChild(osvEl("span","osv-spacer"))
+if(compact)actions.appendChild(status)
+dom.head.appendChild(actions)
+const narrow=osvEl("div","osv-narrow")
+dom.counts=osvEl("div","osv-counts","",{role:"group","aria-label":"Types"})
+narrow.appendChild(dom.counts)
 dom.filterButton=osvButton("pf-chip osv-filter-button","Filters","osint-filter",{"aria-haspopup":"true","aria-expanded":String(osvState.railOpen)})
 dom.filterButton.addEventListener("click",()=>osvRailToggle())
-actions.appendChild(dom.filterButton)
+narrow.appendChild(dom.filterButton)
 const search=osvEl("div","pf-search osv-search","",{role:"search"})
 search.appendChild(osvIcon("search"))
-const input=osvEl("input","","",{type:"text",placeholder:"Filter entities...  ( / )","aria-label":"Filter entities",autocomplete:"off",spellcheck:"false",maxlength:"200"})
+const input=osvEl("input","","",{type:"text",placeholder:osvSearchHint(),"aria-label":osvState.mode==="graph"?"Find in the graph":"Filter the table",autocomplete:"off",spellcheck:"false",maxlength:"200"})
 input.value=osvState.filters.text
 input.addEventListener("input",()=>{osvSyncSearchClear();clearTimeout(osvState.searchTimer);osvState.searchTimer=setTimeout(()=>osvSetFilter({text:input.value}),140)})
-input.addEventListener("keydown",(event)=>{if(event.key==="Escape"&&input.value){event.preventDefault();event.stopPropagation();input.value="";osvSyncSearchClear();osvSetFilter({text:""})}else if(event.key==="ArrowDown"||event.key==="Enter"){event.preventDefault();osvFocusFirst()}})
+input.addEventListener("keydown",(event)=>{if(event.key==="Escape"&&input.value){event.preventDefault();event.stopPropagation();input.value="";osvSyncSearchClear();osvSetFilter({text:""})}else if(event.key==="Enter"&&osvState.mode==="graph"){event.preventDefault();clearTimeout(osvState.searchTimer);if(osvState.filters.text!==input.value)osvSetFilter({text:input.value});if(typeof LoyaOsintGraph!=="undefined")LoyaOsintGraph.findNext(event.shiftKey?-1:1)}else if(event.key==="ArrowDown"||event.key==="Enter"){event.preventDefault();osvFocusFirst()}})
 search.appendChild(input)
 const clear=osvButton("pf-icon-button osv-search-clear is-hidden","","close",{"aria-label":"Clear the filter text"})
 clear.addEventListener("click",()=>{input.value="";osvSyncSearchClear();osvSetFilter({text:""});input.focus()})
 search.appendChild(clear)
-actions.appendChild(search)
-dom.head.appendChild(actions)
+narrow.appendChild(search)
+dom.head.appendChild(narrow)
+osvRenderCounts()
 osvSyncSearchClear()
 osvRenderFilterButton()
 }
@@ -348,18 +395,27 @@ button.lastChild.textContent=count?"Filters ("+count+")":"Filters"
 button.classList.toggle("is-on",count>0)
 button.setAttribute("aria-expanded",String(osvState.railOpen))
 }
+function osvSearchHint(){return osvState.mode==="graph"?"Find in the graph...  ( / )":"Filter the table...  ( / )"}
+function osvSyncSearchMode(){
+const input=osvState.dom&&osvState.dom.head.querySelector(".osv-search input")
+if(!input)return
+input.placeholder=osvSearchHint()
+input.setAttribute("aria-label",osvState.mode==="graph"?"Find in the graph":"Filter the table")
+}
 function osvRenderCounts(){
 const box=osvState.dom&&osvState.dom.counts
 if(!box||!osvState.view)return
 osvClear(box)
-const rows=oscTypeRows(osvState.view.entities,oscEmptyFilters(),Date.now())
+const rows=oscTypeRows(osvState.items,osvState.filters,Date.now())
+const chosen=osvState.filters.types
 rows.forEach((row)=>{
-const on=osvState.filters.type===row.id
-const chip=osvButton("pf-chip osv-count"+(on?" is-on":""),row.label,row.id?"osint-"+row.icon:"osint-radar",{"aria-pressed":String(on),"data-type":row.id})
-chip.appendChild(osvEl("span","osv-count-number",String(row.total)))
+const on=row.id?chosen.indexOf(row.id)>=0:!chosen.length
+const chip=osvButton("pf-chip osv-count"+(on?" is-on":"")+(row.id&&!row.count?" is-empty":""),row.label,row.id?"osint-"+row.icon:"osint-radar",{"aria-pressed":String(on),"data-type":row.id,title:row.id?(on?"Hide ":"Show only ")+row.label.toLowerCase()+". Click more types to combine them.":"Show every type"})
+if(row.id)chip.firstChild.classList.add("osg-ink-"+row.id)
+chip.appendChild(osvEl("span","osv-count-number",String(row.id?row.total:row.total)))
 box.appendChild(chip)
 })
-box.onclick=(event)=>{const chip=event.target.closest("[data-type]");if(chip)osvSetFilter({type:osvState.filters.type===chip.dataset.type?"":chip.dataset.type})}
+box.onclick=(event)=>{const chip=event.target.closest("[data-type]");if(!chip)return;const type=chip.dataset.type;osvSetFilter({type:"",types:type?osvToggleIn(osvState.filters.types,type):[]});const again=osvState.dom.counts.querySelector('[data-type="'+type+'"]');if(again)again.focus()}
 }
 function osvRenderBanners(){
 const dom=osvState.dom
@@ -416,10 +472,7 @@ const close=osvButton("pf-icon-button osv-rail-close","","close",{"aria-label":"
 close.addEventListener("click",()=>osvRailToggle(false))
 head.appendChild(close)
 rail.appendChild(head)
-const types=osvRailSection("Types")
-oscTypeRows(osvState.view.entities,filters,now).forEach((row)=>types.appendChild(osvRailItem(row.label,row.count,filters.type===row.id,{"data-filter":"type","data-value":row.id},osvIcon(row.id?"osint-"+row.icon:"osint-radar"))))
-rail.appendChild(types)
-const facets=oscFacets(osvState.view.entities,filters,now)
+const facets=oscFacets(osvState.items,filters,now)
 if(facets.sources.length){
 const sources=osvRailSection("Source")
 facets.sources.forEach((row)=>{const lead=osvEl("span","pf-src-dot "+oscSourceClass(row.id),"",{"aria-hidden":"true"});sources.appendChild(osvRailItem(row.label,row.count,filters.sources.indexOf(row.id)>=0,{"data-filter":"sources","data-value":row.id},lead))})
@@ -430,7 +483,7 @@ facets.confidence.forEach((row)=>{const lead=osvEl("span","osv-conf is-"+row.id)
 rail.appendChild(confidence)
 if(facets.origins.some((row)=>row.count)||filters.origins.length){
 const origins=osvRailSection("Origin of links")
-facets.origins.forEach((row)=>{const lead=osvEl("i","osg-line osg-line-"+row.id,"",{"aria-hidden":"true"});origins.appendChild(osvRailItem(row.label,row.count,filters.origins.indexOf(row.id)>=0,{"data-filter":"origins","data-value":row.id,title:"Entities that have a link of this origin. The graph shows only these links."},lead))})
+facets.origins.forEach((row)=>{const lead=osvEl("i","osg-line osg-line-"+row.id,"",{"aria-hidden":"true"});origins.appendChild(osvRailItem(row.label,row.count,filters.origins.indexOf(row.id)>=0,{"data-filter":"origins","data-value":row.id,title:"Items that have a link of this kind. The graph shows only these links."},lead))})
 rail.appendChild(origins)
 }
 const review=osvRailSection("Review state")
@@ -449,8 +502,7 @@ rail.onclick=(event)=>{
 const item=event.target.closest("[data-filter]")
 if(!item)return
 const kind=item.dataset.filter,value=item.dataset.value
-if(kind==="type")osvSetFilter({type:value})
-else if(kind==="sources")osvSetFilter({sources:osvToggleIn(osvState.filters.sources,value)})
+if(kind==="sources")osvSetFilter({sources:osvToggleIn(osvState.filters.sources,value)})
 else if(kind==="confidence")osvSetFilter({confidence:osvToggleIn(osvState.filters.confidence,value)})
 else if(kind==="origins")osvSetFilter({origins:osvToggleIn(osvState.filters.origins,value)})
 else if(kind==="review")osvSetFilter({review:value})
@@ -472,14 +524,14 @@ if(!osvState.root)return
 osvState.root.classList.toggle("is-rail-open",osvState.railOpen)
 osvRenderFilterButton()
 if(osvState.railOpen){const first=osvState.dom.rail.querySelector(".osv-rail-item.is-on,.osv-rail-item");if(first)first.focus()}
-else if(osvState.dom.filterButton&&osvState.root.classList.contains("is-narrow"))osvState.dom.filterButton.focus()
+else if(osvState.dom.filterButton)osvState.dom.filterButton.focus()
 }
 function osvModes(){return OSC_MODES.filter((mode)=>mode.builtIn||osvPanes[mode.id])}
 function osvRenderTabs(){
 const dom=osvState.dom
 osvClear(dom.tabs)
 const modes=osvModes()
-if(!modes.some((mode)=>mode.id===osvState.mode))osvState.mode="cards"
+if(!modes.some((mode)=>mode.id===osvState.mode))osvState.mode=modes.length?modes[0].id:"table"
 modes.forEach((mode)=>{
 const on=mode.id===osvState.mode
 const key=OSC_MODES.findIndex((item)=>item.id===mode.id)+1
@@ -497,32 +549,37 @@ osvSetMode(next,true)
 }
 function osvSetMode(mode,focus){
 if(!osvModes().some((item)=>item.id===mode))return false
+const changed=osvState.mode!==mode
 osvState.mode=mode
+if(changed&&!osvState.detailRef)osvState.selected=new Set()
 osvRenderTabs()
+osvSyncSearchMode()
 osvRenderBulk()
 osvRenderPane()
+if(changed&&typeof osvState.options.onMode==="function")osvState.options.onMode(mode)
 if(focus){const tab=osvState.dom.tabs.querySelector('[data-mode="'+mode+'"]');if(tab)tab.focus()}
 return true
 }
 function osvPaneContext(){
-return {targetId:osvState.targetId,view:osvState.view,entities:osvState.filtered,filters:osvState.filters,reveal:osvState.reveal,access:osvState.access,selected:Array.from(osvState.selected),call:osvCall,reload:osvReload,openDetail:(ref)=>osvDetailOpen(ref),select:(ref)=>osvSelectOnly(ref),element:osvEl,icon:osvIcon}
+const narrowed=oscActiveFilterCount(Object.assign({},osvState.filters,{text:""}))>0
+return {targetId:osvState.targetId,view:osvState.view,merged:osvState.merged,byRef:osvState.byRef,entities:osvState.filtered,allowed:narrowed?new Set(osvState.shown.map((entity)=>entity.ref)):null,matches:osvState.matches,filters:osvState.filters,reveal:osvState.reveal,access:osvState.access,selected:Array.from(osvState.selected),maxNodes:osvState.maxNodes,call:osvCall,reload:osvReload,loadMore:(count)=>{osvState.maxNodes=count;return osvLoad()},clearFilters:()=>osvClearFilters(),openDetail:(ref)=>osvDetailOpen(ref),closeDetail:()=>{if(osvState.detailRef)osvDetailClose()},select:(ref)=>osvSelectOnly(ref),element:osvEl,icon:osvIcon}
 }
 function osvRenderPane(){
 const dom=osvState.dom
 if(!dom||!osvState.view)return
 osvState.nodes=new Map()
-const mode=osvState.mode,total=osvState.view.entities.length,shown=osvState.filtered.length
-dom.result.textContent=total?(shown===total?oscPlural(total,"entity","entities"):shown+" of "+oscPlural(total,"entity","entities"))+(osvState.view.truncated?", the profile holds more than are shown":""):""
+const mode=osvState.mode,total=osvState.items.length,shown=osvState.filtered.length
+dom.tabbar.classList.toggle("is-hidden",mode!=="table")
+dom.result.textContent=total?(shown===total?oscPlural(total,"item"):shown+" of "+oscPlural(total,"item"))+(osvState.view.truncated?", the profile holds more than are shown":""):""
 osvClear(dom.tools)
 Array.from(dom.panes.children).forEach((child)=>{if(!child.dataset.pane||!osvPanes[child.dataset.pane])child.remove();else child.classList.add("is-hidden")})
-const builtIn=mode==="cards"||mode==="table"
-if(builtIn){
+const empty=!oscHasData(osvState.items)&&!oscActiveFilterCount(osvState.filters)
+if(mode==="table"||empty){
 const pane=osvEl("div","osv-pane osv-pane-"+mode,"",{role:"tabpanel",id:"osvPane-"+mode,"aria-labelledby":"osvTab-"+mode})
 dom.panes.appendChild(pane)
-if(!oscHasData(osvState.view.entities)&&!oscActiveFilterCount(osvState.filters)){pane.appendChild(osvEmptyNoData());return}
-if(!shown){pane.appendChild(osvEmpty("osint-filter","No entities match these filters","Change or clear the filters to see the "+oscPlural(total,"entity","entities")+" in this profile.",[{label:"Clear filters",primary:true,run:()=>{osvClearFilters();osvFocusSearch()}}]));return}
-if(mode==="cards"&&typeof osvCardsRender==="function")osvCardsRender(pane)
-if(mode==="table"&&typeof osvTableRender==="function")osvTableRender(pane,dom.tools)
+if(empty){dom.tabbar.classList.add("is-hidden");pane.appendChild(osvEmptyNoData());return}
+if(!shown){pane.appendChild(osvEmpty("osint-filter","Nothing matches these filters","Change or clear the filters to see the "+oscPlural(total,"item")+" of this target.",[{label:"Clear filters",primary:true,run:()=>{osvClearFilters();osvFocusSearch()}}]));return}
+if(typeof osvTableRender==="function")osvTableRender(pane,dom.tools)
 return
 }
 const spec=osvPanes[mode]
@@ -545,10 +602,14 @@ host.appendChild(osvEmpty("warning","This view could not be shown","",[]))
 }
 function osvEmptyNoData(){
 const view=osvState.view,access=osvState.access
-const name=view.target.name||"this profile"
+const name=view.target.name||"this target"
 const writeReason=oscWriteReason(access),collectReason=oscCollectReason(access)
 const hint=view.target.kind==="host"?" This profile is a host. OSINT fits an organization best: change the type in the profile header if this target is a company.":""
-return osvEmpty("osint-radar","No OSINT data for "+name+" yet","Import the output of a tool you ran, or add what you know by hand. Every tool result waits for your review."+hint,[{label:"Import output",icon:"upload",primary:true,disabled:!!collectReason||typeof tgtImpOpen!=="function",title:collectReason,run:osvImportOpen},{label:"Add manually",icon:"osint-quick-add",disabled:!!writeReason,title:writeReason,run:()=>osvQuickOpen()}])
+const box=osvEmpty("osint-graph","Nothing to map for "+name+" yet","People, emails, domains, hosts, loot and findings of this target appear here as one graph."+hint,[{label:"Quick add",icon:"osint-quick-add",primary:true,disabled:!!writeReason,title:writeReason||"Type what you know, one line at a time (A)",run:()=>osvQuickOpen()},{label:"Import output",icon:"upload",disabled:!!collectReason||typeof tgtImpOpen!=="function",title:collectReason||"Import the output of a tool you ran",run:osvImportOpen},{label:"Run tool",icon:"play",disabled:!!collectReason,title:collectReason||"Stage an OSINT tool in the terminal",run:()=>{const button=osvState.dom.panes.querySelector(".osv-empty-actions button:last-child");osvRunToolOpen(button||osvState.dom.head,null)}}])
+const steps=osvEl("ol","osv-empty-steps")
+;[["Quick add","type a name, an email or a domain and press Enter"],["Import output","load the result file of theHarvester, subfinder, Nmap and other tools"],["Run tool","stage a tool in the terminal, then import what it found"]].forEach((pair)=>{const item=osvEl("li","osv-empty-step");item.append(osvEl("strong","",pair[0]),osvEl("span","",pair[1]));steps.appendChild(item)})
+box.insertBefore(steps,box.querySelector(".osv-empty-actions"))
+return box
 }
 function osvRegisterNode(ref,node){osvState.nodes.set(ref,node)}
 function osvSyncSelection(){
@@ -591,7 +652,7 @@ osvState.selected=new Set()
 osvSyncSelection()
 }
 function osvSelectAll(){
-osvState.selected=new Set(osvState.filtered.map((entity)=>entity.ref))
+osvState.selected=new Set(osvState.filtered.filter((entity)=>!entity.root).map((entity)=>entity.ref))
 osvSyncSelection()
 }
 function osvFocusRef(ref){
@@ -614,32 +675,42 @@ function osvRenderBulk(){
 const bar=osvState.dom&&osvState.dom.bulk
 if(!bar||!osvState.view)return
 const refs=Array.from(osvState.selected)
-const builtIn=osvState.mode==="cards"||osvState.mode==="table"
-bar.classList.toggle("is-hidden",refs.length<2&&!(refs.length===1&&osvState.mode==="table")||!builtIn)
+bar.classList.toggle("is-hidden",!refs.length||osvState.mode!=="table")
 if(bar.classList.contains("is-hidden")){osvClear(bar);return}
 const held=document.activeElement&&bar.contains(document.activeElement)?document.activeElement.dataset.bulk:""
 osvClear(bar)
 const reason=oscWriteReason(osvState.access),manage=oscManageReason(osvState.access)
-const needs=refs.filter((ref)=>{const entity=osvState.byRef.get(ref);return entity&&entity.review}).length
+const real=osvReal(refs)
+const needs=real.filter((ref)=>osvState.byRef.get(ref).review).length
+const none=real.length?"":"Loot, services and report findings are changed where they live, not here"
 bar.appendChild(osvEl("span","osv-bulk-count",refs.length+" selected"))
 const make=(id,label,icon,extra,disabled,title)=>{const button=osvButton("pf-button "+(extra||""),label,icon,{"data-bulk":id,disabled:disabled?true:false,title:title||false});bar.appendChild(button);return button}
 make("keep",needs?"Keep ("+needs+")":"Keep","check","",!!reason||!needs,reason||(needs?"Mark the selected results as checked":"Nothing in the selection needs review"))
-make("confidence","Set confidence","gauge","",!!reason,reason)
-make("delete","Delete","trash","pf-button-danger",!!manage,manage)
+make("confidence",real.length&&real.length<refs.length?"Set confidence ("+real.length+")":"Set confidence","gauge","",!!reason||!real.length,reason||none)
+make("delete",real.length&&real.length<refs.length?"Delete ("+real.length+")":"Delete","trash","pf-button-danger",!!manage||!real.length,manage||none)
 bar.appendChild(osvEl("span","osv-spacer"))
 if(refs.length<osvState.filtered.length)make("all","Select all "+osvState.filtered.length,"","pf-button-ghost",false,"")
 make("clear","Clear selection","close","pf-button-ghost",false,"")
 bar.onclick=(event)=>{
 const button=event.target.closest("[data-bulk]")
 if(!button||button.disabled)return
-const id=button.dataset.bulk,picked=Array.from(osvState.selected)
-if(id==="keep")osvKeep(picked.filter((ref)=>{const entity=osvState.byRef.get(ref);return entity&&entity.review}))
+const id=button.dataset.bulk,picked=osvReal(Array.from(osvState.selected))
+if(id==="keep")osvKeep(picked.filter((ref)=>osvState.byRef.get(ref).review))
 if(id==="confidence")osvConfidenceMenu(button,picked)
 if(id==="delete")osvDelete(picked)
 if(id==="all")osvSelectAll()
 if(id==="clear")osvClearSelection()
 }
 if(held){const again=bar.querySelector('[data-bulk="'+held+'"]');if(again&&!again.disabled)again.focus()}
+}
+function osvHistoryOpen(){
+if(typeof LoyaProfileCard==="undefined"||typeof LoyaOsintTimeline==="undefined"||!osvState.view)return null
+const body=osvEl("div","osv-history-card")
+const context=Object.assign(osvPaneContext(),{openDetail:(ref)=>{card.close("api");return osvDetailOpen(ref)},select:(ref)=>osvSelectOnly(ref)})
+const card=LoyaProfileCard.open({title:"History",subtitle:osvState.view.target.name,icon:"clock",size:"lg",body,actions:[{id:"close",label:"Close",kind:"primary"}],onAction:(id,opened)=>{opened.close("api")},onClose:()=>LoyaOsintTimeline.unmount()})
+LoyaOsintTimeline.mount(body,context)
+LoyaOsintTimeline.refresh(body,context)
+return card
 }
 function osvImportOpen(){
 const reason=oscCollectReason(osvState.access)
@@ -847,13 +918,15 @@ if(command&&!event.shiftKey&&(key==="s"||key==="S")){take();return}
 if(event.altKey&&!command&&(key==="ArrowDown"||key==="ArrowUp"||/^[1-8]$/.test(key))){event.stopPropagation();return}
 if(key==="F2"){event.stopPropagation();return}
 if(key==="Escape"){if(event.defaultPrevented)return;osvEscape();take();return}
-if(command&&(key==="a"||key==="A")&&!typing&&(osvState.mode==="cards"||osvState.mode==="table")){take();osvSelectAll();return}
+if(command&&(key==="a"||key==="A")&&!typing&&osvState.mode==="table"){take();osvSelectAll();return}
 if(typing||command||event.altKey)return
 if(key==="/"){take();osvFocusSearch();return}
-if(/^[1-4]$/.test(key)){const mode=OSC_MODES[Number(key)-1];if(mode&&osvSetMode(mode.id,true))take();return}
+if(/^[1-2]$/.test(key)){const mode=OSC_MODES[Number(key)-1];if(mode&&osvSetMode(mode.id,true))take();return}
+if(key==="g"||key==="G"){if(osvSetMode("graph",true))take();return}
+if(key==="t"||key==="T"){if(osvSetMode("table",true))take();return}
 if(key==="a"||key==="A"){take();osvQuickOpen();return}
 if(key==="r"||key==="R"){take();osvReviewToggle();return}
-if(key==="Delete"&&osvState.selected.size&&!oscManageReason(osvState.access)){take();osvDelete(Array.from(osvState.selected))}
+if(key==="Delete"&&osvState.mode==="table"&&osvReal(Array.from(osvState.selected)).length&&!oscManageReason(osvState.access)){take();osvDelete(osvReal(Array.from(osvState.selected)))}
 }
 function osvRegisterPane(id,spec){
 if(!OSC_MODES.some((mode)=>mode.id===id&&!mode.builtIn)||!spec||typeof spec!=="object")return false
@@ -861,5 +934,5 @@ osvPanes[id]=spec
 if(osvIsMounted()&&osvState.view){osvRenderTabs();if(osvState.mode===id)osvRenderPane()}
 return true
 }
-const LoyaOsintView={mount:osvMount,unmount:()=>osvUnmount(false),hide:()=>osvUnmount(true),refresh:()=>osvLoad(),registerPane:osvRegisterPane,takeChanged:osvTakeChanged,isMounted:osvIsMounted,setMode:(mode)=>osvSetMode(mode,false),openDetail:(ref)=>osvDetailOpen(ref),state:osvState,element:osvEl,icon:osvIcon}
+const LoyaOsintView={mount:osvMount,unmount:()=>osvUnmount(false),hide:()=>osvUnmount(true),refresh:()=>osvLoad(),registerPane:osvRegisterPane,takeChanged:osvTakeChanged,isMounted:osvIsMounted,setMode:(mode)=>osvSetMode(mode,false),mode:()=>osvState.mode,openHistory:osvHistoryOpen,openDetail:(ref)=>osvDetailOpen(ref),state:osvState,element:osvEl,icon:osvIcon}
 if(typeof window!=="undefined")window.LoyaOsintView=LoyaOsintView

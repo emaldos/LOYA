@@ -1,15 +1,25 @@
 const osvTable={rows:[],pager:null,pickAll:null}
+function osvHostChips(entity){
+const detail=entity.host||entity.detail||null
+const chips=[]
+if(!detail)return chips
+const make=(tone,text,title)=>{const chip=osvEl("span","osv-chip is-"+tone,"",{title:title||false});chip.appendChild(osvEl("span","",text));chips.push(chip)}
+if(detail.owned)make("owned",detail.admin?"Owned, admin":"Owned","A credential works on this host")
+if(detail.severity)make("severity-"+String(detail.severity).replace(/[^a-z]/g,""),String(detail.severity),entity.type==="finding"?"Severity":"Worst finding on this host")
+if(entity.type==="credential"&&detail.verified)make("ok","Verified","")
+return chips
+}
 function osvTableRefs(){return osvTable.rows.map((entity)=>entity.ref)}
 function osvTableCell(entity,column){
 const cell=osvEl("td","osv-td osv-td-"+column.id)
 const reveal=osvState.reveal
 if(column.id==="type"){const box=osvEl("span","osv-type-tag");box.appendChild(osvIcon(osvTypeIcon(entity.type)));box.appendChild(osvEl("span","",oscType(entity.type).label));cell.appendChild(box)}
-else if(column.id==="label"){const text=oscDisplayLabel(entity,reveal)||oscType(entity.type).label;const button=osvEl("button","osv-td-open",text,{type:"button",title:text,tabindex:"-1"});cell.appendChild(button);if(entity.loot){const chip=osvEl("span","osv-chip is-loot","",{title:oscPlural(entity.loot,"credential")+" in Loot"});chip.appendChild(osvIcon("lock"));chip.appendChild(osvEl("span","",String(entity.loot)));cell.appendChild(chip)}}
+else if(column.id==="label"){const text=oscDisplayLabel(entity,reveal)||oscType(entity.type).label;const button=osvEl("button","osv-td-open",text,{type:"button",title:text,tabindex:"-1"});cell.appendChild(button);if(entity.loot){const chip=osvEl("span","osv-chip is-loot","",{title:oscPlural(entity.loot,"credential")+" in Loot"});chip.appendChild(osvIcon("lock"));chip.appendChild(osvEl("span","",String(entity.loot)));cell.appendChild(chip)}osvHostChips(entity).forEach((chip)=>cell.appendChild(chip))}
 else if(column.id==="key"){const fields=osvKeyFields(entity,1);if(fields.length){cell.appendChild(osvEl("span","osv-td-key",fields[0].label));cell.appendChild(osvEl("span","osv-td-value",fields[0].value,{title:fields[0].value}))}}
 else if(column.id==="sources")cell.appendChild(osvSourceBadges(entity.sources,2))
-else if(column.id==="confidence")cell.appendChild(osvConfidenceDot(entity.confidence,true))
+else if(column.id==="confidence"){if(entity.extra)cell.appendChild(osvEl("span","osv-td-checked","Not rated",{title:"Confidence is kept for OSINT data only"}));else cell.appendChild(osvConfidenceDot(entity.confidence,true))}
 else if(column.id==="first_seen"||column.id==="last_seen")cell.textContent=oscFormatDate(entity[column.id],Date.now())
-else if(column.id==="review"){if(entity.review){const chip=osvEl("span","osv-chip is-review");chip.appendChild(osvIcon("osint-review"));chip.appendChild(osvEl("span","","Review"));cell.appendChild(chip)}else cell.appendChild(osvEl("span","osv-td-checked","Checked"))}
+else if(column.id==="review"){if(entity.extra)cell.appendChild(osvEl("span","osv-td-checked",""));else if(entity.review){const chip=osvEl("span","osv-chip is-review");chip.appendChild(osvIcon("osint-review"));chip.appendChild(osvEl("span","","Review"));cell.appendChild(chip)}else cell.appendChild(osvEl("span","osv-td-checked","Checked"))}
 return cell
 }
 function osvTableRender(host,tools){
@@ -25,7 +35,7 @@ const wrap=osvEl("div","osv-table-wrap")
 const table=osvEl("table","osv-table","",{role:"grid","aria-label":"Entities","aria-multiselectable":"true","aria-rowcount":String(sorted.length)})
 const headRow=osvEl("tr")
 const pickCell=osvEl("th","osv-th osv-th-pick","",{scope:"col"})
-const pickAll=osvEl("input","osv-pick-all","",{type:"checkbox","aria-label":"Select every entity on this page"})
+const pickAll=osvEl("input","osv-pick-all","",{type:"checkbox","aria-label":"Select every item on this page"})
 pickCell.appendChild(pickAll)
 headRow.appendChild(pickCell)
 osvTable.pickAll=pickAll
@@ -60,7 +70,7 @@ const pagerHost=osvEl("div","osv-pager")
 host.appendChild(pagerHost)
 if(typeof LoyaPager!=="undefined"){
 osvTable.pager=LoyaPager.create(pagerHost,{size:osvState.pageSize,sizes:[25,50,100,200],onPage:(page)=>{osvState.page=page;osvRenderPane();osvFocusFirst()},onSize:(size)=>{osvState.pageSize=size;osvState.page=0;osvRenderPane()}})
-osvTable.pager.update({page:slice.page,pages:slice.pages,size:osvState.pageSize,label:oscPlural(sorted.length,"entity","entities")})
+osvTable.pager.update({page:slice.page,pages:slice.pages,size:osvState.pageSize,label:oscPlural(sorted.length,"item")})
 }
 const first=osvState.focusRef&&osvState.nodes.has(osvState.focusRef)?osvState.nodes.get(osvState.focusRef):osvState.nodes.values().next().value
 if(first)first.tabIndex=0

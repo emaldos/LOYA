@@ -123,6 +123,29 @@ class ReadTests(Base):
         self.assert_clean(graph);self.assertTrue(graph["nodes"])
         paths=self.call("osint_paths",target_id=self.target_id,start_ref=person,end_ref="tgt:"+self.target_id)
         self.assert_clean(paths);self.assertEqual("found",paths["status"])
+    def test_graph_and_paths_cover_loot_and_hosts_without_secrets(self):
+        from Cores.Services import loot_checks,loot_service
+        loot_id=loot_service.add({"kind":"password","username":"alice.loot","secret":"Corp-Pass-2026","target_id":self.target_id,"source":"secretsdump"})["item"]["id"]
+        loot_checks.add_check({"loot_id":loot_id,"host":"198.51.100.7","service":"ssh","port":22,"result":"admin"})
+        graph=self.call("osint_graph",target_id=self.target_id)
+        text=self.assert_clean(graph)
+        self.assertNotIn("Corp-Pass-2026",text);self.assertNotIn("alice.loot",text)
+        credential=next(node for node in graph["nodes"] if node["type"]=="credential")
+        self.assertEqual("loot:%d"%loot_id,credential["id"]);self.assertEqual("Password",credential["detail"]["loot_kind"])
+        host=next(node for node in graph["nodes"] if node["id"].startswith("hg:h:"))
+        self.assertIn(("works_on","host"),{(edge["relation"],edge["origin"]) for edge in graph["edges"] if edge["from"]==credential["id"] and edge["to"]==host["id"]})
+        near=self.call("osint_graph",target_id=self.target_id,focus=credential["id"],depth=1)
+        self.assertEqual({credential["id"],host["id"]},{node["id"] for node in near["nodes"]})
+        only=self.call("osint_graph",target_id=self.target_id,types=["credential"])
+        self.assertEqual({"credential"},{node["type"] for node in only["nodes"] if node["id"]!=only["root"]})
+        self.assertLessEqual(len(self.call("osint_graph",target_id=self.target_id,max_nodes=2)["nodes"]),2)
+        paths=self.call("osint_paths",target_id=self.target_id,start_ref=credential["id"],end_ref=host["id"],max_hops=2,relations=["works_on"])
+        self.assert_clean(paths);self.assertEqual(("found",1),(paths["status"],paths["hops"]))
+        self.assertNotIn("alice.loot",json.dumps(paths))
+        self.assertEqual("no_match",self.call("osint_paths",target_id=self.target_id,start_ref=credential["id"],end_ref=host["id"],relations=["has_email"])["status"])
+        for bad in ({"start_ref":"../x","end_ref":host["id"]},{"start_ref":credential["id"],"end_ref":"hg:h:000000000000"},{"start_ref":credential["id"],"end_ref":host["id"],"max_hops":9},{"start_ref":credential["id"],"end_ref":host["id"],"relations":["knows"]}):
+            with self.assertRaises(ValueError):self.call("osint_paths",target_id=self.target_id,**bad)
+        with self.assertRaises(ValueError):self.call("osint_graph",target_id=self.target_id,focus="hg:h:../../etc")
     def test_held_items_are_masked(self):
         found=self.call("osint_held_list",target_id=self.target_id)
         text=self.assert_clean(found)

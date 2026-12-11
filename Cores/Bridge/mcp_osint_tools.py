@@ -138,26 +138,26 @@ def timeline_result(target_id,since="",until="",types=None,sources=None,offset=0
     return _app_tools._cap({"items":items,"total":len(found["items"]),"offset":offset,"limit":limit,"more":offset+limit<len(found["items"]),"truncated":found["truncated"],"personal":masker.notice()})
 def _mask_node(masker,node):
     out=dict(node)
-    kind=_osint_ai.TYPE_KINDS.get(out.get("type"))
+    kind="handle" if out.get("type")=="credential" else _osint_ai.TYPE_KINDS.get(out.get("type"))
     if kind and out.get("label"):out["label"]=masker.replace(out["label"],kind)
+    out.pop("masked",None)
     return masker.scrub(out)
 def graph_result(target_id,focus="",depth=2,types=None,include_derived=True,max_nodes=GRAPH_NODES_MAX):
-    from Cores.Services.osint import graph as _graph
+    from Cores.Services.osint import graph as _graph,merged as _merged
     store,target,row=_context(target_id)
     try:max_nodes=max(1,min(GRAPH_NODES_MAX,int(max_nodes)))
     except (TypeError,ValueError):max_nodes=GRAPH_NODES_MAX
-    options={"include_derived":include_derived is not False,"depth":depth,"max_nodes":max_nodes,"types":_list(types)}
-    if _text(focus):options["focus"]=_text(focus)
-    found=_graph.graph(store.profile_id,row,options)
+    whole=_merged.target_graph(store.profile_id,row,{"include_derived":include_derived is not False,"max_nodes":_graph.NODES_HARD_MAX,"reveal":True})
+    found=_merged.subgraph(whole,_text(focus),depth,_list(types),max_nodes)
     masker=_osint_ai.masker_for(row)
     nodes=[_mask_node(masker,node) for node in found["nodes"]]
     edges=[masker.scrub(edge) for edge in found["edges"]]
     _osint_ai.audit_read(target,masker,dict(_type_counts(nodes),link=len(edges)))
     return _app_tools._cap({"nodes":nodes,"edges":edges,"root":found["root"],"total_nodes":found["total_nodes"],"counts":found["counts"],"truncated":found["truncated"],"personal":masker.notice()})
 def paths_result(target_id,start_ref,end_ref,max_hops=4,relations=None):
-    from Cores.Services.osint import graph as _graph
+    from Cores.Services.osint import merged as _merged
     store,target,row=_context(target_id)
-    found=_graph.paths(store.profile_id,row,start_ref,end_ref,max_hops,_list(relations))
+    found=_merged.paths(store.profile_id,row,start_ref,end_ref,max_hops,_list(relations))
     masker=_osint_ai.masker_for(row)
     out=dict(found,nodes=[_mask_node(masker,node) for node in found.get("nodes") or []])
     _osint_ai.audit_read(target,masker,{"total":len(out["nodes"]),"link":sum(len(path.get("edges") or []) for path in found.get("paths") or [])})
@@ -220,11 +220,11 @@ def register(server,check):
     def osint_timeline(target_id: str,since: str="",until: str="",types: list|None=None,sources: list|None=None,offset: int=0,limit: int=100) -> dict:
         check("osint_timeline",{"target_id":target_id,"since":since,"until":until,"types":types})
         return timeline_result(target_id,since,until,types,sources,offset,limit)
-    @server.tool(description="The OSINT graph of one profile: nodes (entities) and edges (relations with origin structural, stored or derived). focus (a ref) with depth (1 to 6) shows the neighbourhood of one entity; types narrows the node types; max_nodes is at most 300. Personal values follow personal.mode. Needs OSINT > Read.")
+    @server.tool(description="The graph of one profile: OSINT entities joined with its hosts, services, Loot credentials (user and kind, never the secret), findings and segments. Edges have an origin: structural, stored, derived or host. focus (a node id) with depth (1 to 6) gives a neighbourhood; types narrows the node types; max_nodes is at most 300. Personal values follow personal.mode. Needs OSINT > Read.")
     def osint_graph(target_id: str,focus: str="",depth: int=2,types: list|None=None,include_derived: bool=True,max_nodes: int=GRAPH_NODES_MAX) -> dict:
         check("osint_graph",{"target_id":target_id,"focus":focus,"depth":depth,"types":types})
         return graph_result(target_id,focus,depth,types,include_derived,max_nodes)
-    @server.tool(description="Shortest paths between two OSINT entities (start_ref and end_ref from osint_entities) over at most max_hops (1 to 6) relations, optionally only over the given relations: status found, no_match or limit_reached, the paths as refs and edge ids, and the nodes on them. Personal values follow personal.mode. Needs OSINT > Read.")
+    @server.tool(description="Shortest paths between two nodes of osint_graph (start_ref, end_ref) over at most max_hops (1 to 6) links, optionally only over the given relations: status found, no_match or limit_reached, the paths as refs and edge ids, and the nodes on them. Personal values follow personal.mode. Needs OSINT > Read.")
     def osint_paths(target_id: str,start_ref: str,end_ref: str,max_hops: int=4,relations: list|None=None) -> dict:
         check("osint_paths",{"target_id":target_id,"start_ref":start_ref,"end_ref":end_ref,"max_hops":max_hops})
         return paths_result(target_id,start_ref,end_ref,max_hops,relations)

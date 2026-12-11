@@ -1,4 +1,4 @@
-import os
+import os,re
 from collections import deque
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
@@ -19,6 +19,8 @@ LAYOUT_PINS_MAX=2000
 LAYOUT_COORDINATE_MAX=1000000
 OPTION_KEYS=("include_derived","focus","depth","expand","expand_offset","types","max_nodes","origins")
 EXPAND_OFFSET_MAX=100000
+HOST_REF_RX=re.compile(r"^hg:[a-z]:[0-9a-f]{12}\Z")
+def pin_ref(value):return isinstance(value,str) and len(value)<=_model.REF_MAX and "\n" not in value and bool(_model.REF_RX.match(value) or HOST_REF_RX.match(value))
 def _layout_path():return os.path.join(_common_db.data_dir(),LAYOUT_NAME)
 def layout_key(workspace_id,target_id):return "osint:"+workspace_id+":"+target_id
 def layout_storable():return _doc_store.is_doc_path(_layout_path()) or not _common_db.encryption_configured()
@@ -29,7 +31,7 @@ def _layout_doc():
 def _clean_pins(pins):
     out={}
     for node_id,point in (pins.items() if isinstance(pins,dict) else []):
-        if not isinstance(node_id,str) or not _model.REF_RX.match(node_id) or not isinstance(point,(list,tuple)) or len(point)!=2:continue
+        if not pin_ref(node_id) or not isinstance(point,(list,tuple)) or len(point)!=2:continue
         try:x,y=float(point[0]),float(point[1])
         except (TypeError,ValueError):continue
         if x!=x or y!=y or abs(x)>LAYOUT_COORDINATE_MAX or abs(y)>LAYOUT_COORDINATE_MAX:continue

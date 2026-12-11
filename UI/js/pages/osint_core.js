@@ -8,12 +8,14 @@ const OSC_TYPES=[
 {id:"phone",label:"Phone",plural:"Phones",icon:"phone",personal:true,keys:[]},
 {id:"domain",label:"Domain",plural:"Domains",icon:"domain",personal:false,keys:["registrar","expiry_date","name_servers"]},
 {id:"host",label:"Host",plural:"Hosts",icon:"host",personal:false,keys:["ipv4_addresses","hostnames","ipv6_addresses"]},
+{id:"service",label:"Service",plural:"Services",icon:"service",personal:false,keys:["product","status"]},
+{id:"segment",label:"Segment",plural:"Segments",icon:"segment",personal:false,keys:["ranges"]},
 {id:"asn",label:"ASN",plural:"ASNs",icon:"asn",personal:false,keys:["holder","country","ranges","registry"]},
 {id:"certificate",label:"Certificate",plural:"Certificates",icon:"certificate",personal:false,keys:["issuer","valid_until","subject_alternative_names"]},
 {id:"document",label:"Document",plural:"Documents",icon:"document",personal:false,keys:["document_type","publisher","authors","software"]},
 {id:"image",label:"Image",plural:"Images",icon:"image",personal:false,keys:["document_type","software","camera"]},
 {id:"breach",label:"Breach",plural:"Breaches",icon:"breach",personal:false,keys:["breach_date","data_classes","verification"]},
-{id:"credential",label:"Credential",plural:"Credentials",icon:"credential",personal:true,keys:["kind","username"]},
+{id:"credential",label:"Credential",plural:"Credentials",icon:"credential",personal:true,keys:["kind","hash_type","verified"]},
 {id:"finding",label:"Finding",plural:"Findings",icon:"finding",personal:false,keys:["severity","status"]}
 ]
 const OSC_TYPE_ALIASES={org:"organization",company:"organization",employee:"person",people:"person",mail:"email",email_address:"email",handle:"username",user:"username",social_account:"account",social:"account",profile:"account",tel:"phone",phone_number:"phone",subdomain:"domain",hostname:"host",ip:"host",ip_address:"host",netblock:"asn",cert:"certificate",doc:"document",photo:"image",leak:"breach",loot:"credential"}
@@ -21,12 +23,12 @@ const OSC_OTHER={id:"other",label:"Other",plural:"Other",icon:"other",personal:f
 const OSC_CONFIDENCE=[{id:"unrated",label:"Unrated",rank:0},{id:"low",label:"Low",rank:1},{id:"medium",label:"Medium",rank:2},{id:"high",label:"High",rank:3},{id:"confirmed",label:"Confirmed",rank:4}]
 const OSC_RELATIONS=["works_for","member_of","has_email","has_phone","has_account","uses_username","owns_domain","registered_to","resolves_to","announced_by","issued_for","authored","appears_in","mentions","same_as","related_to"]
 const OSC_SYMMETRIC=["same_as","related_to"]
-const OSC_ORIGINS=[{id:"structural",label:"From the profile"},{id:"stored",label:"Saved link"},{id:"derived",label:"Derived"}]
+const OSC_ORIGINS=[{id:"structural",label:"From the profile"},{id:"stored",label:"Saved link"},{id:"derived",label:"Derived"},{id:"host",label:"Hosts and loot"}]
 const OSC_SEEN=[{id:"any",label:"Any time",hours:0},{id:"24h",label:"Last 24 hours",hours:24},{id:"7d",label:"Last 7 days",hours:168},{id:"30d",label:"Last 30 days",hours:720}]
 const OSC_REVIEW=[{id:"all",label:"All"},{id:"needs",label:"Needs review"},{id:"checked",label:"Checked"}]
-const OSC_MODES=[{id:"cards",label:"Cards",icon:"cards",builtIn:true},{id:"graph",label:"Graph",icon:"graph",builtIn:false},{id:"timeline",label:"Timeline",icon:"timeline",builtIn:false},{id:"table",label:"Table",icon:"table",builtIn:true}]
+const OSC_MODES=[{id:"graph",label:"Graph",icon:"graph",builtIn:false},{id:"table",label:"Table",icon:"table",builtIn:true}]
 const OSC_COLUMNS=[{id:"type",label:"Type",locked:false,shown:true},{id:"label",label:"Name",locked:true,shown:true},{id:"key",label:"Key field",locked:false,shown:true},{id:"sources",label:"Sources",locked:false,shown:true},{id:"confidence",label:"Confidence",locked:false,shown:true},{id:"first_seen",label:"First seen",locked:false,shown:false},{id:"last_seen",label:"Last seen",locked:false,shown:true},{id:"review",label:"Review",locked:false,shown:true}]
-const OSC_SOURCE_LABELS={manual:"Manual",theharvester:"theHarvester",amass:"Amass",subfinder:"subfinder",dnsx:"dnsx",crtsh:"crt.sh",holehe:"holehe",sherlock:"Sherlock",maigret:"Maigret",spiderfoot:"SpiderFoot","recon-ng":"recon-ng",recon_ng:"recon-ng",assetfinder:"assetfinder",review:"Review",quick_add:"Quick add",exiftool:"ExifTool",metagoofil:"metagoofil",whois:"whois",dnsrecon:"DNSRecon",asnmap:"asnmap",h8mail:"h8mail",nmap:"Nmap",osint:"OSINT",ai:"AI",chain:"Chain",mcp:"MCP",import:"Import"}
+const OSC_SOURCE_LABELS={manual:"Manual",theharvester:"theHarvester",amass:"Amass",subfinder:"subfinder",dnsx:"dnsx",crtsh:"crt.sh",holehe:"holehe",sherlock:"Sherlock",maigret:"Maigret",spiderfoot:"SpiderFoot","recon-ng":"recon-ng",recon_ng:"recon-ng",assetfinder:"assetfinder",review:"Review",quick_add:"Quick add",exiftool:"ExifTool",metagoofil:"metagoofil",whois:"whois",dnsrecon:"DNSRecon",asnmap:"asnmap",h8mail:"h8mail",nmap:"Nmap",osint:"OSINT",ai:"AI",chain:"Chain",mcp:"MCP",import:"Import",loot:"Loot",profile:"Profile",scan:"Scan",findings:"Findings"}
 const OSC_MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
 const OSC_CARD_STEP=48
 const OSC_NOTICE="Collect public-source data only for an engagement you are authorized to test. Store work contact data only. Do not profile private individuals. You are responsible for following the law and the rules of engagement where you and the target are."
@@ -218,13 +220,13 @@ if(first||last)return "Seen "+(first||last)
 return "Not dated"
 }
 function oscHasData(entities){return (entities||[]).some((entity)=>!entity.root)}
-function oscEmptyFilters(){return {type:"",sources:[],confidence:[],origins:[],review:"all",seen:"any",text:""}}
+function oscEmptyFilters(){return {type:"",types:[],sources:[],confidence:[],origins:[],review:"all",seen:"any",text:""}}
 function oscNormalizeFilters(filters){
 const source=filters&&typeof filters==="object"?filters:{}
 const levels=OSC_CONFIDENCE.map((level)=>level.id)
-return {type:source.type?oscTypeId(source.type):"",sources:oscList(source.sources).map(oscText).filter(Boolean),confidence:oscList(source.confidence).map((value)=>oscText(value).toLowerCase()).filter((value)=>levels.indexOf(value)>=0),origins:oscList(source.origins).map((value)=>oscText(value).toLowerCase()).filter((value,position,list)=>OSC_ORIGINS.some((item)=>item.id===value)&&list.indexOf(value)===position),review:OSC_REVIEW.some((item)=>item.id===source.review)?source.review:"all",seen:OSC_SEEN.some((item)=>item.id===source.seen)?source.seen:"any",text:oscText(source.text).slice(0,200)}
+return {type:source.type?oscTypeId(source.type):"",types:oscList(source.types).filter((value)=>oscText(value).trim()).map(oscTypeId).filter((value,position,list)=>value&&list.indexOf(value)===position),sources:oscList(source.sources).map(oscText).filter(Boolean),confidence:oscList(source.confidence).map((value)=>oscText(value).toLowerCase()).filter((value)=>levels.indexOf(value)>=0),origins:oscList(source.origins).map((value)=>oscText(value).toLowerCase()).filter((value,position,list)=>OSC_ORIGINS.some((item)=>item.id===value)&&list.indexOf(value)===position),review:OSC_REVIEW.some((item)=>item.id===source.review)?source.review:"all",seen:OSC_SEEN.some((item)=>item.id===source.seen)?source.seen:"any",text:oscText(source.text).slice(0,200)}
 }
-function oscActiveFilterCount(filters){const state=oscNormalizeFilters(filters);return (state.type?1:0)+state.sources.length+state.confidence.length+state.origins.length+(state.review!=="all"?1:0)+(state.seen!=="any"?1:0)+(state.text.trim()?1:0)}
+function oscActiveFilterCount(filters){const state=oscNormalizeFilters(filters);return (state.type?1:0)+state.types.length+state.sources.length+state.confidence.length+state.origins.length+(state.review!=="all"?1:0)+(state.seen!=="any"?1:0)+(state.text.trim()?1:0)}
 function oscHaystack(entity){
 if(entity._hay!==undefined)return entity._hay
 const parts=[entity.label,oscType(entity.type).label,entity.ref].concat(entity.sources.map(oscSourceLabel))
@@ -236,6 +238,7 @@ return hay
 function oscMatches(entity,filters,now,skip){
 const ignore=skip||""
 if(ignore!=="type"&&filters.type&&entity.type!==filters.type)return false
+if(ignore!=="type"&&filters.types&&filters.types.length&&filters.types.indexOf(entity.type)<0)return false
 if(ignore!=="sources"&&filters.sources.length&&!entity.sources.some((source)=>filters.sources.indexOf(source)>=0))return false
 if(ignore!=="confidence"&&filters.confidence.length&&filters.confidence.indexOf(entity.confidence)<0)return false
 if(ignore!=="origins"&&filters.origins&&filters.origins.length&&!(entity.origins||[]).some((origin)=>filters.origins.indexOf(origin)>=0))return false

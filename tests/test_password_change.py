@@ -165,7 +165,7 @@ class LeakBridgeTests(DataCase):
         before=self.data_files()
         result=api.password_leak_check("zq-loya-fake-entry-7731")
         self.assertEqual({"in_list":True,"source":"full list"},result)
-        self.assertEqual({"in_list":False,"source":"full list"},api.password_leak_check(random_password()))
+        self.assertEqual({"in_list":False,"source":"full list"},api.password_leak_check("zq-loya-not-listed-5521"))
         self.assertEqual(before,self.data_files(),"a check writes nothing to the Data folder")
         self.assertEqual(audit_before,sec.list_audit_events(500),"a check is never audited")
         with open(self.settings,"r",encoding="utf-8") as handle:stored=json.load(handle)

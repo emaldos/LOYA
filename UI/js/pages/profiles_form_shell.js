@@ -96,15 +96,21 @@ const number=Number(value)
 if(!isFinite(number)||number<0)return ""
 return number>999?"999+":String(Math.round(number))
 }
-function pfShellHashFor(targetId,mode){return "#targets/profile/"+encodeURIComponent(String(targetId))+"/"+encodeURIComponent(String(mode||"form"))}
+const PF_OSINT_SUBVIEWS=["graph","table"]
+const pfShellOsintSub=new Map()
+function pfShellHashFor(targetId,mode,sub){return "#targets/profile/"+encodeURIComponent(String(targetId))+"/"+encodeURIComponent(String(mode||"form"))+(mode==="osint"&&sub&&sub!==PF_OSINT_SUBVIEWS[0]&&PF_OSINT_SUBVIEWS.indexOf(sub)>=0?"/"+sub:"")}
 function pfShellParseHash(hash){
-const match=/^#targets\/profile\/([^/]+)(?:\/([a-z0-9_-]+))?$/i.exec(String(hash||""))
+const match=/^#targets\/profile\/([^/]+)(?:\/([a-z0-9_-]+))?(?:\/([a-z0-9_-]+))?$/i.exec(String(hash||""))
 if(!match)return null
-try{return {targetId:decodeURIComponent(match[1]),view:match[2]||"form"}}catch(_){return null}
+const named=(match[2]||"form").toLowerCase(),part=(match[3]||"").toLowerCase()
+const view=named==="graph"&&!pfShellViewSpecs().some((item)=>item.id==="graph")?"osint":named
+if(part&&view!=="osint")return null
+const sub=view==="osint"?(named==="graph"?"graph":PF_OSINT_SUBVIEWS.indexOf(part)>=0?part:PF_OSINT_SUBVIEWS[0]):""
+try{return {targetId:decodeURIComponent(match[1]),view,sub}}catch(_){return null}
 }
 function pfShellWriteHash(mode){
 if(typeof history==="undefined"||typeof location==="undefined"||typeof history.replaceState!=="function")return
-const wanted=mode&&pfEd.open&&pfEd.targetId&&!pfEd.isNew?pfShellHashFor(pfEd.targetId,mode):""
+const wanted=mode&&pfEd.open&&pfEd.targetId&&!pfEd.isNew?pfShellHashFor(pfEd.targetId,mode,pfShellOsintSub.get(pfShellWorkspace())):""
 const current=String(location.hash||"")
 if(current===wanted||(!wanted&&!pfShellParseHash(current)))return
 try{history.replaceState(history.state,"",wanted||String(location.pathname||"")+String(location.search||""))}catch(_){}
@@ -112,11 +118,13 @@ try{history.replaceState(history.state,"",wanted||String(location.pathname||"")+
 function pfShellOnHash(){
 const wanted=typeof location!=="undefined"?pfShellParseHash(location.hash):null
 if(!wanted||typeof profilesOpenForm!=="function")return
-if(pfEd.open&&!pfEd.isNew&&pfEd.targetId===wanted.targetId){if(pfShellViewMode()!==wanted.view)pfShellSetView(wanted.view);return}
+if(wanted.sub)pfShellOsintSub.set(pfShellWorkspace(),wanted.sub)
+if(pfEd.open&&!pfEd.isNew&&pfEd.targetId===wanted.targetId){if(pfShellViewMode()!==wanted.view)pfShellSetView(wanted.view);else if(wanted.view==="osint"&&typeof LoyaOsintView!=="undefined"&&LoyaOsintView.isMounted()&&LoyaOsintView.mode()!==wanted.sub)LoyaOsintView.setMode(wanted.sub);return}
 profilesOpenForm(wanted.targetId,{view:wanted.view})
 }
 function pfShellViewMode(){
-const wanted=pfShellViews.get(pfShellWorkspace())||"form"
+const stored=pfShellViews.get(pfShellWorkspace())||"form"
+const wanted=stored==="graph"&&!pfShellViewSpecs().some((view)=>view.id==="graph")?"osint":stored
 if(wanted==="form"||pfEd.isNew)return "form"
 return pfShellViewSpecs().some((view)=>view.id===wanted)?wanted:"form"
 }
@@ -171,11 +179,8 @@ if(button)button.setAttribute("aria-label",button.dataset.viewLabel+(text?", "+t
 })
 }
 function pfShellOsintCount(context){
-if(typeof osvCall!=="function"||typeof oscDataRows!=="function")return null
-return osvCall("overview",[]).then((overview)=>{
-const row=oscDataRows(overview,"",Date.now()).rows.find((item)=>String(item.id)===String(context.target_id))
-return row?row.total:0
-})
+if(typeof osvCall!=="function")return null
+return osvCall("target_graph",[context.target_id,{max_nodes:1}]).then((graph)=>{const total=Number(graph&&graph.total_nodes);return isFinite(total)&&total>0?Math.floor(total):0})
 }
 function pfShellRenderViewCounts(onlyId){
 const state=pfShellViewState
@@ -193,7 +198,7 @@ pfShellPaintViewCounts()
 }))
 }
 function pfShellSetView(mode,section){
-const view=pfShellViewSpecs().find((item)=>item.id===mode)||PF_VIEW_FORM
+const view=pfShellViewSpecs().find((item)=>item.id===mode)||pfShellViewSpecs().find((item)=>mode==="graph"&&item.id==="osint")||PF_VIEW_FORM
 const wanted=view.id
 if(wanted!=="form"&&pfEd.isNew){pfFormNotify("Save the profile first, the "+view.label+" view works on a saved profile","error");return}
 if(wanted==="osint"&&(pfFormDirty()||pfEd.invalid.size)){pfFormNotify("Save your changes first, the OSINT view works on the saved profile","error");return}
@@ -242,7 +247,7 @@ host.classList.toggle("is-hidden",mode!=="osint")
 extraHost.classList.toggle("is-hidden",!extra)
 root.querySelector(".pf-ed-title").disabled=pfEd.readOnly||mode!=="form"
 if(available){
-if(mode==="osint")LoyaOsintView.mount(host,{targetId:pfEd.targetId,name:pfFormTargetName(),kind:pfEd.current.kind,readOnly:pfEd.readOnly,workspaceId:pfShellWorkspace(),onForm:(section)=>pfShellSetView("form",section)})
+if(mode==="osint")LoyaOsintView.mount(host,{targetId:pfEd.targetId,name:pfFormTargetName(),kind:pfEd.current.kind,readOnly:pfEd.readOnly,workspaceId:pfShellWorkspace(),mode:pfShellOsintSub.get(pfShellWorkspace())||PF_OSINT_SUBVIEWS[0],onMode:(sub)=>{pfShellOsintSub.set(pfShellWorkspace(),sub);pfShellWriteHash("osint")},onView:(id)=>pfShellSetView(id),onCount:(total)=>{pfShellViewState.counts.set("osint",total);pfShellPaintViewCounts()},onForm:(section)=>pfShellSetView("form",section)})
 else if(LoyaOsintView.isMounted())LoyaOsintView.hide()
 }
 if(extra)pfShellShowExtraView(specs.find((view)=>view.id===mode))
