@@ -4,6 +4,8 @@ from Cores.Services import report_profile_fill as _fill
 from Cores.Services import report_schedule as _schedule
 from Cores.Services import attack_index as _attack
 from Cores.Services import archive_service as _archive
+from Cores.Services import report_board as _board
+from Cores.Services import report_dedupe as _dedupe
 class ReportsAPI:
     def __init__(self):self._window=None
     def bind(self,window):self._window=window
@@ -41,6 +43,11 @@ class ReportsAPI:
     def findings_epss_refresh(self,report_id,finding_ids=None):return _svc.refresh_epss(report_id,finding_ids)
     def findings_bulk(self,report_id,ids,patch):return _svc.findings_bulk(report_id,ids,patch)
     def findings_bulk_revert(self,report_id,changes):return _svc.findings_bulk_revert(report_id,changes)
+    def board(self,filters=None):return _board.board(filters)
+    def board_move(self,finding_ids,column,options=None):return _board.move(finding_ids,column,options)
+    def board_history(self,finding_id):return _board.history(finding_id)
+    def duplicates(self,scope=None):return _dedupe.duplicates(scope)
+    def merge_findings(self,keep_id,merge_ids,choices=None,options=None):return _dedupe.merge(keep_id,merge_ids,choices,options)
     def library_list(self):return _svc.library_list()
     def library_get(self,library_id):return _svc.library_get(library_id)
     def library_save(self,entry):return _svc.library_save(entry)

@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("aquatone","aquatone report","aquatone",("aquatone",),"Reads the aquatone session file: web applications per host. Choose the report folder to attach the screenshots as sealed evidence.","This is not an aquatone session file. Use aquatone_session.json or choose the report folder.","contacts_target",("The web servers of the target: each URL is opened in a headless browser.",),"The host names and URLs.",inputs=("url",),reads_folder=True)

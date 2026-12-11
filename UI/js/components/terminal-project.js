@@ -71,10 +71,11 @@ const warn=project.state==="other_workspace"||project.state==="target_missing"
 const target=project.targetName||"no target"
 const unchecked=!!(tab.emulator||tab.rawInput)
 const title="Project "+project.name+", target "+target+". Commands here fill from "+target+", not the live target."+(project.state==="archived"?" The project is archived.":"")+(unchecked?" "+TERM_PROJECT_SCOPE_OFF:"")
-return '<span class="pj-tab-chip pj-color-'+termProjectEscape(termProjectColor(project.color))+(project.state==="archived"?" pj-chip-archived":"")+(warn?" pj-chip-warn":"")+(unchecked?" sg-tab-unchecked":"")+'" title="'+termProjectEscape(title)+'">'+termProjectEscape(termProjectShortName(project.name))+"</span>"
+return '<span class="pj-tab-chip pj-color-'+termProjectEscape(termProjectColor(project.color))+(project.state==="archived"?" pj-chip-archived":"")+(warn?" pj-chip-warn":"")+(unchecked?" sg-tab-unchecked":"")+'" title="'+termProjectEscape(title)+'">'+termProjectEscape(termProjectShortName(project.name))+"</span>"+(typeof termPivotChipHtml==="function"?termPivotChipHtml(tab):"")
 }
 function termProjectPaneChip(head,tab){
 if(!head||typeof head.querySelector!=="function")return
+if(typeof termPivotPaneChip==="function")termPivotPaneChip(head,tab)
 let chip=head.querySelector(".pj-pane-chip")
 const project=termBindingFor(tab)
 if(!project){if(chip)chip.remove();return}
@@ -107,6 +108,7 @@ if(!project)return [{label:"Bind to project...",icon:"briefcase",fn:()=>termOpen
 return [
 {label:"Target: "+(project.targetName||"none")+"...",icon:"target",fn:()=>termOpenBindCard(tab)},
 {label:"New session in this project",icon:"add",fn:()=>termProjectNewSession(tab)},
+...(typeof termPivotMenuItems==="function"?termPivotMenuItems(tab):[]),
 {label:"Unbind from project",icon:"close",fn:()=>termUnbindTab(tab).then(()=>termProjectIsland("Tab unbound from "+project.name))}
 ]
 }

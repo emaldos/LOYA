@@ -1,4 +1,4 @@
-import hashlib,secrets
+import hashlib,json,secrets
 from Cores.Services.sync import crypto as _crypto
 from Cores.Services.teamchat import messages as _messages
 from Cores.Services.teamchat import store as _store
@@ -141,8 +141,14 @@ def everyone_allows_secrets(cur,identity,room):
         return bool(peer and peer["peer_allows_secrets"])
     flags={item["device_id"]:int(item["allows_secrets"]) for item in _store.members(cur,room["uid"])}
     return all(flags.get(device) for device in others)
+def personal_rooms(cur):return [str(item) for item in _store.loads(_store.setting(cur,_store.PERSONAL_ROOMS_KEY),[]) if isinstance(item,str) and item]
+def allows_personal(cur,room_uid):return bool(room_uid) and str(room_uid) in personal_rooms(cur)
+def set_allows_personal(cur,room_uid,wanted):
+    found=[item for item in personal_rooms(cur) if item!=str(room_uid)]
+    if wanted:found.append(str(room_uid))
+    _store.put_setting(cur,_store.PERSONAL_ROOMS_KEY,json.dumps(found))
 def view(cur,identity,room,unread,presence,labels,activity):
     member_list=_store.members(cur,room["uid"])
     others=[item["device_id"] for item in member_list if item["device_id"]!=identity.device_id]
     peer_device=others[0] if room["kind"]=="direct" and others else ""
-    return {"uid":room["uid"],"kind":room["kind"],"name":room["name"],"project_uid":room["project_uid"],"owner":room["owner_device"]==identity.device_id,"is_owner":room["owner_device"]==identity.device_id,"peer_device":peer_device,"peer_label":labels.get(peer_device,peer_device) if peer_device else "","last_activity_at":activity.get(room["uid"]) or room["updated_at"],"owner_label":"You" if room["owner_device"]==identity.device_id else labels.get(room["owner_device"],room["owner_device"]),"members":[{"device_id":item["device_id"],"label":"You" if item["device_id"]==identity.device_id else labels.get(item["device_id"],item["device_id"]),"role":item["role"],"presence":"online" if item["device_id"]==identity.device_id else presence.get(item["device_id"],"offline"),"allows_secrets":bool(item["allows_secrets"])} for item in member_list],"member_count":len(member_list),"online":sum(1 for device in others if presence.get(device,"offline")!="offline"),"allow_secrets":own_secret_flag(cur,identity,room),"everyone_allows_secrets":everyone_allows_secrets(cur,identity,room),"muted":room["muted"],"left":bool(room["left_at"]),"unread":int(unread.get(room["uid"],0)),"last_activity":activity.get(room["uid"]) or room["updated_at"],"version":room["version"]}
+    return {"uid":room["uid"],"kind":room["kind"],"name":room["name"],"project_uid":room["project_uid"],"owner":room["owner_device"]==identity.device_id,"is_owner":room["owner_device"]==identity.device_id,"peer_device":peer_device,"peer_label":labels.get(peer_device,peer_device) if peer_device else "","last_activity_at":activity.get(room["uid"]) or room["updated_at"],"owner_label":"You" if room["owner_device"]==identity.device_id else labels.get(room["owner_device"],room["owner_device"]),"members":[{"device_id":item["device_id"],"label":"You" if item["device_id"]==identity.device_id else labels.get(item["device_id"],item["device_id"]),"role":item["role"],"presence":"online" if item["device_id"]==identity.device_id else presence.get(item["device_id"],"offline"),"allows_secrets":bool(item["allows_secrets"])} for item in member_list],"member_count":len(member_list),"online":sum(1 for device in others if presence.get(device,"offline")!="offline"),"allow_secrets":own_secret_flag(cur,identity,room),"everyone_allows_secrets":everyone_allows_secrets(cur,identity,room),"allow_personal":allows_personal(cur,room["uid"]),"muted":room["muted"],"left":bool(room["left_at"]),"unread":int(unread.get(room["uid"],0)),"last_activity":activity.get(room["uid"]) or room["updated_at"],"version":room["version"]}

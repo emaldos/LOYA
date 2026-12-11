@@ -6,6 +6,7 @@ const VIEWS=["groups","tags","recent","targets"]
 const SORTS=["name","edited","created"]
 const DIRS=["asc","desc"]
 const DENSITIES=["comfortable","compact"]
+const DESKTOP_LAYOUTS=["icons","details"]
 const FILTERS=["pinned","findings","commands","untagged"]
 const SCOPES=["name","tags","content"]
 const SEVERITIES=["critical","high","medium","low","info"]
@@ -48,7 +49,7 @@ const color=normHex(st.color),icon=pick(st.icon,ICONS,"")
 if(k&&(color||icon))styles[String(k).toLowerCase()]={color,icon}
 })
 const scopes=Array.isArray(p.scopes)?pickList(p.scopes,SCOPES):["name","tags"]
-return {view:pick(p.view,VIEWS,"groups"),sort:pick(p.sort,SORTS,"name"),dir:pick(p.dir,DIRS,"asc"),density:pick(p.density,DENSITIES,"comfortable"),width:clampWidth(p.width,p.width_min,p.width_max),width_min:p.width_min||WIDTH_MIN,width_max:p.width_max||WIDTH_MAX,filters:pickList(p.filters,FILTERS),scopes:scopes.length?scopes:["name"],nested:p.nested!==false,show_recent:p.show_recent!==false,manual:p.manual===true,group_styles:styles}
+return {view:pick(p.view,VIEWS,"groups"),sort:pick(p.sort,SORTS,"name"),dir:pick(p.dir,DIRS,"asc"),density:pick(p.density,DENSITIES,"comfortable"),width:clampWidth(p.width,p.width_min,p.width_max),width_min:p.width_min||WIDTH_MIN,width_max:p.width_max||WIDTH_MAX,filters:pickList(p.filters,FILTERS),scopes:scopes.length?scopes:["name"],nested:p.nested!==false,show_recent:p.show_recent!==false,manual:p.manual===true,desktop:p.desktop!==false,desktop_layout:pick(p.desktop_layout,DESKTOP_LAYOUTS,"icons"),group_styles:styles}
 }
 function splitTags(s){
 const out=[],seen=new Set()
@@ -530,6 +531,6 @@ if(model.searching)return n+(n===1?" match":" matches")
 if(model.filtering)return n+" of "+t
 return t+(t===1?" note":" notes")
 }
-return {VIEWS,SORTS,DIRS,DENSITIES,FILTERS,SCOPES,SEVERITIES,ICONS,COLORS,UNGROUPED,PINNED,RECENT,HEIGHTS,BUCKETS,cmpText,norm,normHex,clampWidth,normPrefs,splitTags,sevRank,sevLabel,relTime,relTimeLong,dayBucket,searchWords,matchNote,matchRanges,highlight,noteHas,filterNotes,filterCounts,sortNotes,groupKey,pathParts,groupNames,groupTree,buildSections,flatten,layout,itemHeight,windowRange,rowIndex,sectionPath,sectionKeys,firstStop,reorder,moveBy,renamedPath,countLabel,manualNotes,manualOn,groupNoteIds,orderedGroups,siblingNames,moveName,subtreeEnd,dragOf,dropTarget,dropLine,itemAt,nudge}
+return {VIEWS,SORTS,DIRS,DENSITIES,DESKTOP_LAYOUTS,FILTERS,SCOPES,SEVERITIES,ICONS,COLORS,UNGROUPED,PINNED,RECENT,HEIGHTS,BUCKETS,cmpText,norm,normHex,clampWidth,normPrefs,splitTags,sevRank,sevLabel,relTime,relTimeLong,dayBucket,searchWords,matchNote,matchRanges,highlight,noteHas,filterNotes,filterCounts,sortNotes,groupKey,pathParts,groupNames,groupTree,buildSections,flatten,layout,itemHeight,windowRange,rowIndex,sectionPath,sectionKeys,firstStop,reorder,moveBy,renamedPath,countLabel,manualNotes,manualOn,groupNoteIds,orderedGroups,siblingNames,moveName,subtreeEnd,dragOf,dropTarget,dropLine,itemAt,nudge}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=NotesSidebar

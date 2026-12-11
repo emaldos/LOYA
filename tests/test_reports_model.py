@@ -146,7 +146,7 @@ class FindingTests(Base):
         self.rid=self.rep["id"]
     def test_add_shape_and_defaults(self):
         f=self.api.finding_add(self.rid,{})
-        self.assertEqual({"id","uid","report_id","position","title","severity","cvss_vector","cvss_score","status","cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack","epss","targets","created_at","updated_at","retest_status","retest_date","retest_evidence","original_status","original_number","retest_of"},set(f))
+        self.assertEqual({"id","uid","report_id","position","title","severity","cvss_vector","cvss_score","status","cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack","epss","targets","created_at","updated_at","retest_status","retest_date","retest_evidence","original_status","original_number","retest_of","workflow_stage","workflow_history","found_by","merged_from"},set(f))
         self.assertEqual(("Untitled finding","info","",None,"open",0),(f["title"],f["severity"],f["cvss_vector"],f["cvss_score"],f["status"],f["position"]))
         self.assertEqual({"kind":"","ref":""},f["source"])
         self.assertEqual(1,self.api.finding_add(self.rid,{"title":"b"})["position"])
@@ -345,7 +345,7 @@ class TemplateTests(Base):
 class LibraryTests(Base):
     def test_seeded_once_with_quality_entries(self):
         rows=self.api.library_list()
-        self.assertGreaterEqual(len(rows),25);self.assertEqual(len(report_templates.LIBRARY),len(rows))
+        self.assertGreaterEqual(len(rows),25);self.assertEqual(len(report_templates.LIBRARY)+len(__import__('Cores.Services.osint_findings',fromlist=['TEMPLATES']).TEMPLATES),len(rows))
         self.assertEqual({"id","uid","title","category","severity","cvss_vector","cvss_score","updated_at","builtin"},set(rows[0]))
         self.assertEqual(len(rows),len({r["uid"] for r in rows}))
         titles=" | ".join(r["title"] for r in rows).lower()

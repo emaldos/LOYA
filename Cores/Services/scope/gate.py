@@ -118,12 +118,12 @@ def evaluate(commands,context=None):
                 if key not in scopes:
                     scopes[key]=build_scope(context,key)
                     sources+=[source for source in scopes[key].sources if source not in sources]
-                found=_extract.extract([text],secrets)
+                found=_extract.extract([text],secrets,inputs=context.get("inputs"))
                 capped=capped or found["capped"]
                 items+=_check.check_items(found["items"],scopes[key])
             if any(not part.empty() for part in scopes.values()) and scope.empty():scope=next(part for part in scopes.values() if not part.empty())
         else:
-            found=_extract.extract(texts,secrets)
+            found=_extract.extract(texts,secrets,inputs=context.get("inputs"))
             capped=found["capped"]
             items=_check.check_items(found["items"],scope)
     window=_windows.check(scope.windows,scope.dates,context.get("when")) if enforcement!="off" else {"ok":True,"message":"","windows":0}
@@ -139,13 +139,22 @@ def _remember(evaluation,context):
         if len(_recent)>=RECENT_MAX:_recent.pop(next(iter(_recent)),None)
         _recent[evaluation["fingerprint"]]={"at":stamp,"evaluation":evaluation,"context":{"workspace_id":context.get("workspace_id"),"project_uid":_text(context.get("project_uid")),"target_id":_text(context.get("target_id")),"secrets":_secret_values(context)}}
 def out_hosts(evaluation):return [item["host"] for item in (evaluation or {}).get("items") or [] if item.get("verdict") in _check.OUT_VERDICTS]
+def _out_parts(evaluation):
+    items=[item for item in (evaluation or {}).get("items") or [] if item.get("verdict") in _check.OUT_VERDICTS]
+    return [item["host"] for item in items if item.get("kind") not in _extract.IDENTITY_KINDS],[item for item in items if item.get("kind") in _extract.IDENTITY_KINDS]
+def _masked_identity(item):
+    try:
+        from Cores.Services import osint_privacy as _privacy
+        return _privacy.mask_value(item.get("host"),"email" if item.get("kind")=="email" else "handle")
+    except Exception:return item.get("kind") or "identity"
 def needs_override(evaluation):return (evaluation or {}).get("status") in ("out_of_scope","outside_window","blocked")
 def summary(evaluation):
     evaluation=evaluation if isinstance(evaluation,dict) else {}
-    hosts=out_hosts(evaluation)
+    hosts,identities=_out_parts(evaluation)
     label=evaluation.get("scope_label") or "the scope"
     parts=[]
     if hosts:parts.append(("1 host is" if len(hosts)==1 else str(len(hosts))+" hosts are")+" out of scope of "+label+": "+", ".join(hosts[:8])+(" and more" if len(hosts)>8 else "")+".")
+    if identities:parts.append(("1 email or username is" if len(identities)==1 else str(len(identities))+" emails or usernames are")+" not in the scope of "+label+": "+", ".join(item["host"] for item in identities[:8])+(" and more" if len(identities)>8 else "")+". Add an email or username rule to the project scope.")
     window=evaluation.get("window") or {}
     if window.get("ok") is False:parts.append(window.get("message") or "Now is outside the test window.")
     if evaluation.get("status")=="blocked":parts.append("Runs out of scope are blocked for "+label+".")
@@ -179,8 +188,9 @@ def _audit(detail):
         from Cores.Services import security_service as _security
         _security.log_audit_event("scope_override",detail[:600],True)
     except Exception:pass
-def _project_event(project,hosts,window,path):
+def _project_event(project,hosts,window,path,identities=()):
     if not project or not project.get("id"):return
+    hosts=list(hosts)+[_masked_identity(item) for item in identities]
     try:
         from Cores.Services.projects import store as _projects
         title=("Ran "+str(len(hosts))+" host"+("" if len(hosts)==1 else "s")+" out of scope" if hosts else "Ran outside the test window")+" ("+path+")"
@@ -203,7 +213,7 @@ def override(fingerprint_value,path,reason="",by="user"):
     project=evaluation.get("project") or {}
     _store.log_override({"workspace_id":context.get("workspace_id"),"project_uid":context.get("project_uid") or project.get("uid") or "","target_id":context.get("target_id"),"path":path,"hosts":hosts,"reasons":reasons,"fingerprint":evaluation["fingerprint"],"reason":clean_reason,"by":"user"})
     _audit("Scope override on "+path+" for "+(evaluation.get("scope_label") or "a run")+": "+str(len(hosts))+" host(s) out of scope"+(", outside the test window" if "outside_window" in reasons else "")+(". Reason: "+clean_reason if clean_reason else ""))
-    _project_event(project,hosts,evaluation["window"],path)
+    _project_event(project,_out_parts(evaluation)[0],evaluation["window"],path,_out_parts(evaluation)[1])
     return {"token":token,"logged":True}
 def require(commands,context=None,token=None):
     evaluation=evaluate(commands,context)
@@ -222,6 +232,20 @@ def operator_override(evaluation,path,reason,context=None):
     with _LOCK:
         if evaluation["fingerprint"] not in _recent:_recent[evaluation["fingerprint"]]={"at":time.time(),"evaluation":evaluation,"context":{"workspace_id":context["workspace_id"],"project_uid":_text(context.get("project_uid")),"target_id":_text(context.get("target_id")),"secrets":[]}}
     return override(evaluation["fingerprint"],path,reason,"user")["token"]
+def check_values(values,context=None):
+    context=dict(context) if isinstance(context,dict) else {}
+    context["workspace_id"]=_text(context.get("workspace_id")) or _active_workspace()
+    items=[]
+    for entry in values if isinstance(values,(list,tuple)) else []:
+        kind=_text(entry.get("kind")).lower() if isinstance(entry,dict) else ""
+        value=_text(entry.get("value")) if isinstance(entry,dict) else _text(entry)
+        item=_extract.identity_item(value,kind) if kind in _extract.IDENTITY_KINDS else _extract.parse_token(value)
+        if item and not item.get("ignored"):items.append(item)
+    scope=build_scope(context)
+    enforcement=scope.enforcement if scope.enforcement in _store.ENFORCEMENTS else "warn"
+    if enforcement=="off" or scope.empty():return {"status":"no_scope","enforcement":enforcement,"items":[_check.public_item(item,"in",None) for item in items]}
+    checked=_check.check_items(items,scope)
+    return {"status":"out_of_scope" if any(item["verdict"] in _check.OUT_VERDICTS for item in checked) else "in_scope","enforcement":enforcement,"items":checked}
 def reset():
     with _LOCK:
         _tokens.clear();_recent.clear()

@@ -404,7 +404,14 @@ listEl.addEventListener("dblclick",(e)=>{
 const row=e.target.closest(".rpt-ev-row")
 if(row&&typeof opts.onOpen==="function")opts.onOpen(Number(row.dataset.id))
 })
-return {reload,selectedIds,activeId:()=>state.activeId,active:()=>state.all.find((x)=>x.id===state.activeId)||null,all:()=>state.all,loadFull,forget(id){delete state.cache[id]},clearSelection(){state.selected={}},select(ids,on){(ids||[]).forEach((id)=>{state.selected[id]=on!==false});renderList();emit()},selectVisible(on){visible().forEach((ev)=>{state.selected[ev.id]=!!on});renderList();emit()},refreshPreview:renderPreview,focusSearch(){searchEl.focus()}}
+return {reload,selectedIds,activeId:()=>state.activeId,active:()=>state.all.find((x)=>x.id===state.activeId)||null,all:()=>state.all,loadFull,forget(id){delete state.cache[id]},clearSelection(){state.selected={}},select(ids,on){(ids||[]).forEach((id)=>{state.selected[id]=on!==false});renderList();emit()},selectVisible(on){visible().forEach((ev)=>{state.selected[ev.id]=!!on});renderList();emit()},refreshPreview:renderPreview,focusSearch(){searchEl.focus()},show(id,title){
+const reveal=()=>{activate(id);const row=listEl.querySelector(".rpt-ev-row.active");if(row&&typeof row.scrollIntoView==="function")row.scrollIntoView({block:"nearest"});return true}
+if(visible().some((ev)=>ev.id===id))return Promise.resolve(reveal())
+if(!title)return Promise.resolve(false)
+searchEl.value=title
+state.query=title
+return reload(true).then(()=>visible().some((ev)=>ev.id===id)?reveal():false)
+}}
 }
 // ---- picker
 function revPick(opts){
@@ -562,8 +569,13 @@ ov.foot.appendChild(count)
 ov.foot.appendChild(del)
 ov.foot.appendChild(gen)
 ov.foot.appendChild(revButton("Close","",()=>ov.close()))
-revFlushAll().then(()=>browser.reload()).then(()=>browser.focusSearch())
+revFlushAll().then(()=>browser.reload()).then(()=>opts.showId===undefined?true:browser.show(opts.showId,opts.showTitle||"")).then((shown)=>{if(shown===false)revToast("This evidence item is not in the list",true);browser.focusSearch()})
 return ov
+}
+function revOpenItem(uid){
+const ident=String(uid===undefined||uid===null?"":uid).trim()
+if(!ident)return Promise.reject(new Error("No evidence item was given."))
+return revCall("get",[ident]).then((full)=>{revOpenManager({showId:full.id,showTitle:full.title||""});return true})
 }
 // ---- auto-generate wizard
 function revSevSelect(key,value){
@@ -916,5 +928,5 @@ window.addEventListener("pagehide",()=>{revFlushAll()})
 window.addEventListener("beforeunload",()=>{revFlushAll()})
 if(window.pywebview&&window.pywebview.api)revAdoptOrphans()
 else window.addEventListener("pywebviewready",revAdoptOrphans,{once:true})
-root.ReportEvidence={newFinding:revNewFinding,linkFinding:revLinkFinding,savedToast:revSavedToast,pick:revPick,openManager:revOpenManager,openAutogen:revOpenAutogen,addText:revAddText,addScreenshot:revAddImage,saveJob:revSaveJob,saveJobRecord:revSaveJobRecord,saveJobFromList:revSaveJobFromList,jobButtonHtml:revJobButtonHtml,toggleRecording:revToggleRecording,isRecording:revIsRecording,recordAll:revRecordAll,stopAll:revStopAll,recordingBadgeHtml:revRecordingBadgeHtml,tabMenuItems:revTabMenuItems,onSessionOutput:revOnSessionOutput,onJobStart:revOnJobStart,onJobFinish:revOnJobFinish,onSessionClosed:revOnSessionClosed,flush:revFlushAll,activeRecordings:()=>Object.keys(revRecs),_pure:pure}
+root.ReportEvidence={newFinding:revNewFinding,linkFinding:revLinkFinding,savedToast:revSavedToast,pick:revPick,openManager:revOpenManager,openItem:revOpenItem,openAutogen:revOpenAutogen,addText:revAddText,addScreenshot:revAddImage,saveJob:revSaveJob,saveJobRecord:revSaveJobRecord,saveJobFromList:revSaveJobFromList,jobButtonHtml:revJobButtonHtml,toggleRecording:revToggleRecording,isRecording:revIsRecording,recordAll:revRecordAll,stopAll:revStopAll,recordingBadgeHtml:revRecordingBadgeHtml,tabMenuItems:revTabMenuItems,onSessionOutput:revOnSessionOutput,onJobStart:revOnJobStart,onJobFinish:revOnJobFinish,onSessionClosed:revOnSessionClosed,flush:revFlushAll,activeRecordings:()=>Object.keys(revRecs),_pure:pure}
 })(typeof window!=="undefined"?window:globalThis)

@@ -1,10 +1,12 @@
-import json,re,ipaddress,uuid,threading,time,os
+import codecs,json,re,ipaddress,uuid,threading,time,os
 from datetime import datetime,timezone
 from urllib.parse import urlsplit
 from Cores.Services import flow_nodes as _flow_nodes
 from Cores.Services import ai_element_rules as _element_rules
 from Cores.Services.profiles.importers import nmap_xml as _nmap_xml
 from Cores.Services.profiles.importers import recon as _recon
+from Cores.Services.profiles.importers import osint as _osint
+from Cores.Services.profiles.importers import screenshots as _screenshots
 from Cores.Services import parsers as _parsers
 SCAN_MAX=_flow_nodes.SCAN_MAX
 HOSTS_MAX=_flow_nodes.ITEMS_MAX
@@ -14,11 +16,14 @@ HOST_FINDINGS_MAX=500
 HOST_NAMES_MAX=50
 PLAN_TTL_SECONDS=1800
 PLANS_MAX=8
-FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","gobuster","feroxbuster")
-FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV","nessus":"Nessus (.nessus v2)","openvas":"OpenVAS or Greenbone XML report","burp":"Burp Suite issues XML","zap":"OWASP ZAP report (XML or JSON)","nikto":"nikto (XML or JSON)","testssl":"testssl.sh JSON","sslscan":"sslscan XML","gobuster":"gobuster (dir or dns text)","feroxbuster":"feroxbuster (text or JSON)"}
+FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","gobuster","feroxbuster","theharvester_text","holehe_text","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail","gowitness","aquatone","eyewitness")
+FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV","nessus":"Nessus (.nessus v2)","openvas":"OpenVAS or Greenbone XML report","burp":"Burp Suite issues XML","zap":"OWASP ZAP report (XML or JSON)","nikto":"nikto (XML or JSON)","testssl":"testssl.sh JSON","sslscan":"sslscan XML","gobuster":"gobuster (dir or dns text)","feroxbuster":"feroxbuster (text or JSON)","theharvester_text":"theHarvester (terminal output)","holehe_text":"holehe (terminal output)","sherlock":"sherlock (CSV or terminal output)","maigret":"maigret JSON report","spiderfoot":"SpiderFoot export (JSON or CSV)","recon_ng":"recon-ng JSON report","exiftool":"exiftool JSON (-j)","metagoofil":"metagoofil output","whois":"whois (domain or network)","dnsrecon":"dnsrecon JSON","asnmap":"asnmap JSONL","h8mail":"h8mail (CSV or JSON)","gowitness":"gowitness (JSONL or SQLite)","aquatone":"aquatone session JSON","eyewitness":"EyeWitness HTML report"}
 ELEMENT_MEANINGS=("IPv4","IPv6","Host","Ports","Domain","URL")
-FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe","nessus":"nessus","openvas":"openvas","burp":"burp","zap":"zap","nikto":"nikto","testssl":"testssl","sslscan":"sslscan","gobuster":"gobuster","feroxbuster":"feroxbuster"}
+FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe","nessus":"nessus","openvas":"openvas","burp":"burp","zap":"zap","nikto":"nikto","testssl":"testssl","sslscan":"sslscan","gobuster":"gobuster","feroxbuster":"feroxbuster","theharvester_text":"theharvester","holehe_text":"holehe","sherlock":"sherlock","maigret":"maigret","spiderfoot":"spiderfoot","recon_ng":"recon_ng","exiftool":"exiftool","metagoofil":"metagoofil","whois":"whois","dnsrecon":"dnsrecon","asnmap":"asnmap","h8mail":"h8mail","gowitness":"gowitness","aquatone":"aquatone","eyewitness":"eyewitness"}
 RESCAN_FAMILIES=("nmap","masscan")
+OSINT_FAMILIES=("theharvester","holehe","amass","subfinder","dnsx","crtsh","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail")
+OSINT_INFRA_FAMILIES=("amass","subfinder","dnsx","crtsh")
+SCREENSHOT_FAMILIES=_screenshots.FORMATS
 FALLBACK_SOURCE="osint"
 HOST_STATUS={"up":"Up","down":"Down"}
 SEVERITY_LABELS={"info":"Informational","low":"Low","medium":"Medium","high":"High","critical":"Critical"}
@@ -91,13 +96,15 @@ def detect(text):
     if not head:raise ValueError("The scan output is empty.")
     found=_parsers.detect(head)
     if found:return found
+    found=_recon.detect_text(head) or _screenshots.detect(head,text) or _osint.detect(head,text)
+    if found:return found
     if head.startswith("<?xml") or "<nmaprun" in head:return "masscan_xml" if re.search(r"<nmaprun[^>]*scanner=\"masscan\"",head) else "nmap_xml"
     if head[0] in "[{":
         items=_json_objects(text)
         first=next((item for item in items if isinstance(item,dict)),None)
         found=_json_format(first) if isinstance(first,dict) else ""
         if found:return found
-        raise ValueError("This JSON is not output of a tool LOYA reads (masscan, nuclei, ffuf, httpx, subfinder, amass, dnsx, naabu, theHarvester, crt.sh, ZAP, nikto, testssl.sh, feroxbuster).")
+        raise ValueError("This JSON is not output of a tool LOYA reads (masscan, nuclei, ffuf, httpx, subfinder, amass, dnsx, naabu, theHarvester, crt.sh, ZAP, nikto, testssl.sh, feroxbuster, maigret, SpiderFoot, recon-ng, exiftool, dnsrecon, asnmap, h8mail, gowitness, aquatone).")
     first_line=head.splitlines()[0].strip().lower()
     columns={cell.strip() for cell in first_line.split(",")}
     if {"name","domain","exists"}<=columns:return "holehe"
@@ -194,13 +201,25 @@ def _from_nmap_xml(text,fmt):
     result.update(records=extras["records"],fields=extras["fields"],warnings=extras["warnings"])
     result["scanned"]=parsed["scanned"]
     return result
-def _from_recon(text,fmt,options):
-    collector=_Collector()
-    extras=_recon.parse(fmt,text,collector,options)
+def _with_extras(collector,fmt,extras):
     result=collector.result(fmt)
     result.update(records=extras["records"],fields=extras["fields"],warnings=extras["warnings"])
     result["record_count"]=sum(len(items) for items in extras["records"].values())
+    for key in ("held","credentials","screenshots"):
+        if extras.get(key):result[key]=list(extras[key])
     return result
+def _from_recon(text,fmt,options,module=_recon):
+    collector=_Collector()
+    return _with_extras(collector,fmt,module.parse(fmt,text,collector,options))
+def parse_folder(folder,fmt="auto",options=None):
+    collector=_Collector()
+    found,extras=_screenshots.parse_folder(folder,collector,fmt if fmt in SCREENSHOT_FAMILIES else "auto",options)
+    return _with_extras(collector,found,extras)
+def is_osint(fmt):return FAMILIES.get(str(fmt or "")) in OSINT_FAMILIES
+def without_secrets(parsed):
+    out=dict(parsed or {})
+    if out.get("credentials"):out["credentials"]=[dict(item,secret="[removed]") for item in out["credentials"] if isinstance(item,dict)]
+    return out
 def _from_parser(text,fmt,options):
     collector=_Collector()
     extras=_parsers.run(fmt,text,collector,options)
@@ -284,10 +303,13 @@ def _from_ffuf(text):
 def parse(text,fmt="auto",options=None):
     text=str(text or "").replace("\r\n","\n")
     _check_size(text)
+    if not text.strip() and isinstance(options,dict) and options.get("folder"):return parse_folder(options["folder"],fmt,options)
     if fmt not in FORMATS:fmt=detect(text)
     if fmt in ("nmap_xml","masscan_xml"):return _from_nmap_xml(text,fmt)
     if fmt in ("nmap","nmap_grep"):return _from_nmap(text,fmt)
     if fmt in _recon.PARSERS:return _from_recon(text,fmt,options)
+    if fmt in _osint.PARSERS:return _from_recon(text,fmt,options,_osint)
+    if fmt in _screenshots.PARSERS:return _from_recon(text,fmt,options,_screenshots)
     if fmt in _parsers.MODULES:return _from_parser(text,fmt,options)
     return {"masscan_list":_from_masscan_list,"masscan_json":_from_masscan_json,"nuclei":_from_nuclei,"ffuf":_from_ffuf}[fmt](text)
 def _norm_options(options):
@@ -391,11 +413,16 @@ def _recall(plan_id):
         if item is None or time.time()-item["at"]>PLAN_TTL_SECONDS:raise ValueError("This scan preview has expired. Load the scan again.")
         item["at"]=time.time()
         return item["parsed"]
+def plan_screenshots(plan_id):return [dict(item) for item in _recall(plan_id).get("screenshots") or []]
 def forget(plan_id):
     with _plans_lock:return _plans.pop(str(plan_id or ""),None) is not None
+def decode_text(raw):
+    if raw.startswith(codecs.BOM_UTF8):return raw[len(codecs.BOM_UTF8):].decode("utf-8","replace")
+    if raw.startswith(codecs.BOM_UTF16_LE) or raw.startswith(codecs.BOM_UTF16_BE):return raw.decode("utf-16","replace")
+    return raw.decode("utf-8","replace")
 def read_file(path):
     if os.path.getsize(path)>SCAN_MAX:raise ValueError("The scan file is larger than %d MB."%(SCAN_MAX//(1024*1024)))
-    with open(path,"rb") as handle:return handle.read().decode("utf-8","replace")
+    with open(path,"rb") as handle:return decode_text(handle.read())
 def preview(text,fmt,store,options=None,plan_id=""):
     if plan_id and not str(text or "").strip():parsed=_recall(plan_id)
     else:
@@ -493,13 +520,21 @@ def profile_batch(parsed,options=None,label=""):
     for section,items in (("hosts",hosts),("domains",list(domains.values())),("certificates",certificates),("findings",list(findings.values())),("applications",list(applications.values()))):_add_records(batch,section,items)
     _add_extras(batch,parsed)
     if FAMILIES.get(fmt) in RESCAN_FAMILIES and scanned_hosts:batch["rescan"]={"hosts":scanned_hosts,"scanned":parsed.get("scanned") or {}}
+    for key in ("held","credentials"):
+        if parsed.get(key):batch[key]=list(parsed[key])
+    if is_osint(fmt):
+        batch["confidence"]=_osint.TOOL_CONFIDENCE.get(FAMILIES[fmt],"unrated")
+        batch["unchecked"]=True
+        if FAMILIES[fmt] not in OSINT_INFRA_FAMILIES:batch["osint"]=True
+        raw=(options or {}).get("raw_output") if isinstance(options,dict) else None
+        if isinstance(raw,str) and raw.strip():batch["raw_output"]=raw[:SCAN_MAX]
     return batch
 def _profile_preview(parsed,store,options,plan_id):
     from Cores.Services.profiles import ingest as _ingest
     target_id=str(options.get("target_id") or "").strip()
     if not target_id:raise ValueError("Choose the profile the scan goes into.")
     result=_ingest.preview(target_id,profile_batch(parsed,options),"operator",store,plan_id)
-    result.update({"destination":"profile","format":parsed.get("format"),"format_label":FORMAT_LABELS.get(parsed.get("format"),parsed.get("format")),"host_count":parsed.get("host_count",0),"port_count":parsed.get("port_count",0),"finding_count":parsed.get("finding_count",0),"record_count":parsed.get("record_count",0)})
+    result.update({"destination":"profile","format":parsed.get("format"),"format_label":FORMAT_LABELS.get(parsed.get("format"),parsed.get("format")),"host_count":parsed.get("host_count",0),"port_count":parsed.get("port_count",0),"finding_count":parsed.get("finding_count",0),"record_count":parsed.get("record_count",0),"held_count":len(parsed.get("held") or []),"credential_count":len(parsed.get("credentials") or []),"screenshot_count":len(parsed.get("screenshots") or [])})
     return result
 def _profile_apply(plan_id,choices,store):
     from Cores.Services.profiles import ingest as _ingest

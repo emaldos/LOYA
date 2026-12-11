@@ -277,7 +277,7 @@ ph.slice(0,FLOW_FIELD_LIMITS.menuVars).forEach((p)=>items.push({group:"Live targ
 const nodes=graph&&Array.isArray(graph.nodes)?graph.nodes:[]
 // A node's own variable is not set yet while it runs, so only the other nodes' names are offered.
 flowFieldGraphVars({nodes:nodes.filter((n)=>n&&n.id!==nodeId)},o.catalog).slice(0,FLOW_FIELD_LIMITS.menuVars).forEach((v)=>{items.push({group:"Variables",value:"${"+v.name+"}",hint:"Set by "+v.title})})
-nodes.filter((n)=>n&&n.id!==nodeId&&n.type!=="comment"&&n.type!=="start"&&/^[A-Za-z0-9_-]{1,40}$/.test(String(n.id))).slice(0,FLOW_FIELD_LIMITS.menuNodes).forEach((n)=>items.push({group:"Output of a node",value:"${nodes."+n.id+".stdout}",hint:String(n.title||n.type||n.id)}))
+nodes.filter((n)=>n&&n.id!==nodeId&&n.type!=="comment"&&n.type!=="start"&&n.type!=="schedule"&&/^[A-Za-z0-9_-]{1,40}$/.test(String(n.id))).slice(0,FLOW_FIELD_LIMITS.menuNodes).forEach((n)=>items.push({group:"Output of a node",value:"${nodes."+n.id+".stdout}",hint:String(n.title||n.type||n.id)}))
 return items.map((i)=>({group:i.group,value:i.value,label:i.value,hint:i.hint}))
 }
 function flowFieldInsertMenuHtml(items){

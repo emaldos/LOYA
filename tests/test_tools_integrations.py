@@ -20,13 +20,14 @@ MASSCAN_LIST="open tcp 80 10.0.0.5 1700000000\n"
 class ContractTests(unittest.TestCase):
     def test_contract_version_and_shipped_modules_are_fixed(self):
         self.assertEqual(1,registry.CONTRACT_VERSION)
-        self.assertEqual(("nmap",),registry.SHIPPED_MODULES)
+        self.assertEqual("nmap",registry.SHIPPED_MODULES[0])
+        self.assertEqual(19,len(set(registry.SHIPPED_MODULES)))
         self.assertEqual("Cores.Services.tools.integrations",registry.PACKAGE)
     def test_only_the_repo_package_is_imported(self):
         names=[]
         real=importlib.import_module
         with mock.patch.object(registry.importlib,"import_module",side_effect=lambda name:names.append(name) or real(name)):registry.load_shipped(refresh=True)
-        self.assertEqual(["Cores.Services.tools.integrations.nmap"],names)
+        self.assertEqual(["Cores.Services.tools.integrations."+name for name in registry.SHIPPED_MODULES],names)
         self.assertFalse(any(os.sep in name or "/" in name for name in names))
     def test_a_bad_module_name_is_reported_not_imported(self):
         with mock.patch.object(registry,"SHIPPED_MODULES",("../evil","nmap")),mock.patch.object(registry.importlib,"import_module",wraps=importlib.import_module) as imported:

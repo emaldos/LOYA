@@ -1,0 +1,24 @@
+.notify-box .set-input,.notify-box .set-select,.notify-box .set-btn{font-family:inherit}
+.notify-privacy{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:10px;border:1px solid var(--accent-a);background:var(--glass-bg);font-size:12px;line-height:1.5;color:var(--text)}
+.notify-privacy span{color:var(--text-dim)}
+.notify-list{display:flex;flex-direction:column;gap:8px}
+.notify-empty{padding:10px 12px;border:1px dashed var(--glass-border);border-radius:10px;font-size:12px;color:var(--text-dim)}
+.notify-row{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--glass-border);border-radius:10px;background:var(--glass-bg);font-size:12px;color:var(--text)}
+.notify-row.is-on{border-color:var(--accent-a)}
+.notify-row-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.notify-row-name{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.notify-row-type,.notify-row-state{padding:1px 8px;border:1px solid var(--glass-border);border-radius:999px;font-size:11px;color:var(--text-dim)}
+.notify-row-state.is-on{border-color:var(--accent-a);color:var(--text)}
+.notify-row-destination,.notify-destination{font-size:12px;color:var(--text);overflow-wrap:anywhere}
+.notify-host{font-weight:700;-webkit-user-select:text;user-select:text}
+.notify-row-topic,.notify-row-token,.notify-row-last{color:var(--text-dim);overflow-wrap:anywhere}
+.notify-row-last.is-bad{color:var(--danger)}
+.notify-warning{padding:6px 10px;border:1px solid var(--danger);border-radius:8px;font-size:12px;line-height:1.4;color:var(--danger)}
+.notify-form{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--glass-border);border-radius:10px}
+.notify-form-title{font-size:13px;font-weight:700;color:var(--text)}
+.notify-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 14px}
+.notify-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.notify-field .set-input,.notify-field .set-select{flex:none;width:100%;box-sizing:border-box}
+.notify-field-label{font-size:11px;font-weight:700;color:var(--text-dim)}
+.notify-token-state{font-size:12px;color:var(--text-dim)}
+.notify-events{display:flex;flex-direction:column;gap:6px}

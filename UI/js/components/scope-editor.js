@@ -1,6 +1,6 @@
 const LoyaScopeEditor=(()=>{
 const MODES=[["include","Include"],["exclude","Exclude"]]
-const TYPES=[["auto","Auto"],["ip","IP"],["cidr","CIDR"],["range","Range"],["domain","Domain"],["url","URL"],["host","Host"]]
+const TYPES=[["auto","Auto"],["ip","IP"],["cidr","CIDR"],["range","Range"],["domain","Domain"],["url","URL"],["host","Host"],["email","Email"],["username","Username"]]
 const ENFORCEMENTS=[["","Default"],["off","Off"],["warn","Warn and ask"],["block","Block"]]
 const GLOBAL_ENFORCEMENTS=[["off","Off"],["warn","Warn and ask"],["block","Block"]]
 const DAY_TEXT="mon,tue,wed,thu,fri,sat,sun"

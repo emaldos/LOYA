@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("metagoofil","metagoofil output","metagoofil",("metagoofil",),"Reads metagoofil output: the documents it found and downloaded, with users, software and paths.","This is not metagoofil output. Use what it printed in the terminal.","contacts_target",("Search engines, to find documents of the domain.","The web servers of the target, to download them."),"The domain.",inputs=("domain",))

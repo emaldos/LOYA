@@ -15,7 +15,9 @@ RECORDS_MAX=20000
 PORTS_MAX=_model.PORTS_MAX
 RESCAN_HOSTS_MAX=5000
 RESCAN_RANGES_MAX=2000
-SECTION_ORDER=("locations","departments","employees","vendors","segments","hosts","domains","applications","repositories","cloud","identity")
+SECTION_ORDER=("locations","departments","employees","vendors","segments","hosts","domains","applications","repositories","cloud","identity","asns","breaches")
+OSINT_LIST_MAX=5000
+RAW_OUTPUT_MAX=8*1024*1024
 COUNT_KEYS=("values_new","values_dup","records_new","records_updated","ports_new","ports_updated","ports_stale","invalid","warnings")
 _plans={}
 _plans_lock=threading.Lock()
@@ -71,7 +73,16 @@ def normalize_batch(batch):
     out={"source":_source(batch.get("source")),"format":_norm(batch.get("format"))[:40],"label":_norm(batch.get("label"))[:200],"collected_at":_norm(batch.get("collected_at"))[:40],"fields":fields,"records":records,"ports":ports,"warnings":_clean_warnings(batch.get("warnings"))}
     rescan=_clean_rescan(batch.get("rescan"))
     if rescan is not None:out["rescan"]=rescan
+    for key in ("credentials","held"):
+        if isinstance(batch.get(key),list) and batch[key]:out[key]=[item for item in batch[key][:OSINT_LIST_MAX] if isinstance(item,dict)]
+    if isinstance(batch.get("raw_output"),str) and batch["raw_output"].strip():out["raw_output"]=batch["raw_output"][:RAW_OUTPUT_MAX]
+    if _norm(batch.get("confidence")).lower() in _model.CONFIDENCE_LEVELS:out["confidence"]=_norm(batch.get("confidence")).lower()
+    if batch.get("osint") is True:out["osint"]=True
+    if batch.get("unchecked") is True:out["unchecked"]=True
     return out
+def _osint_policy():
+    from Cores.Services.osint import policy as _policy
+    return _policy
 class _Report:
     def __init__(self):
         self.counts={key:0 for key in COUNT_KEYS}
@@ -361,27 +372,45 @@ def preview(target_id,batch,by="operator",store=None,plan_id=None):
     store=store or _store()
     row=_row_of(store,target_id)
     clean=normalize_batch(batch)
+    policy=_osint_policy()
+    screened=policy.prepare(store.profile_id,row,clean) if policy.applies(clean) else None
     work=copy.deepcopy(row)
-    result=run(work,clean,"",_element_config.load())
+    result=run(work,screened["batch"] if screened is not None else clean,"",_element_config.load())
     size=_model.check_size(work)
     if size:raise ValueError(size)
     plan_id=_remember({"target_id":row["id"],"workspace_id":store.profile_id,"batch":clean,"by":by if by in _model.IMPORT_BY else "operator"},plan_id)
-    return {"plan_id":plan_id,"target_id":row["id"],"target_name":row.get("name",""),"source":clean["source"],"format":clean["format"],"label":clean["label"],"counts":result["counts"],"rows":result["rows"],"invalid":result["invalid"],"warnings":result["warnings"]}
+    out={"plan_id":plan_id,"target_id":row["id"],"target_name":row.get("name",""),"source":clean["source"],"format":clean["format"],"label":clean["label"],"counts":result["counts"],"rows":result["rows"],"invalid":result["invalid"],"warnings":result["warnings"]}
+    if screened is not None:out["osint"]=policy.preview_summary(screened,store.profile_id,row["id"])
+    return out
 def _import_counts(counts):return {"values":counts["values_new"],"records":counts["records_new"]+counts["records_updated"],"ports":counts["ports_new"]+counts["ports_updated"],"skipped":counts["invalid"]}
+def _keep_raw_output(policy,store,target_id,clean):
+    if not isinstance(clean.get("raw_output"),str) or not clean["raw_output"].strip():return ""
+    try:state=policy.authorization(store.profile_id,target_id)
+    except Exception:state={}
+    try:return policy._store_raw(clean,state if isinstance(state,dict) else {},policy.batch_secrets(clean))
+    except Exception:return ""
 def commit(store,target_id,batch,by="operator"):
     clean=normalize_batch(batch)
+    policy=_osint_policy()
+    if policy.applies(clean):return policy.commit(store,target_id,clean,by)
     config=_element_config.load()
     _row_of(store,target_id)
+    evidence_uid=_keep_raw_output(policy,store,target_id,clean)
     def change(work):
         import_id=_model.add_import(work,clean["source"],clean["format"],clean["label"],by)
         result=run(work,clean,import_id,config)
+        meta=_import_log.find(work,import_id)
+        if evidence_uid and meta is not None:meta["evidence_uid"]=evidence_uid
+        if clean.get("confidence") or clean.get("unchecked"):policy.decorate(work,import_id,clean.get("confidence") or _model.CONFIDENCE_DEFAULT,policy.review_wanted(clean))
         _model.set_import_counts(work,import_id,_import_counts(result["counts"]))
         _import_log.remember_stale(work,import_id,result["stale_ids"])
         result["import_id"]=import_id
         return result
     ok,message,result=store.mutate(target_id,change,clean["source"])
-    if not ok:raise ValueError(message)
-    return {"target_id":target_id,"import_id":result["import_id"],"source":clean["source"],"format":clean["format"],"counts":result["counts"],"invalid":result["invalid"][:50],"warnings":result["warnings"][:50]}
+    if not ok:
+        policy._undo_side_stores([],evidence_uid)
+        raise ValueError(message)
+    return {"target_id":target_id,"import_id":result["import_id"],"source":clean["source"],"format":clean["format"],"counts":result["counts"],"invalid":result["invalid"][:50],"warnings":result["warnings"][:50],"evidence_uid":evidence_uid}
 def apply(plan_id,choices=None,store=None):
     item=_recall(plan_id)
     if store is None or store.profile_id!=item["workspace_id"]:store=_store(item["workspace_id"])

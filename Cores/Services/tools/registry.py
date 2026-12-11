@@ -1,13 +1,17 @@
-import importlib,json,logging,re,threading
+import importlib,inspect,json,logging,re,threading
 from Cores.Services.tools import model as _model
 CONTRACT_VERSION=1
 PACKAGE="Cores.Services.tools.integrations"
-SHIPPED_MODULES=("nmap",)
+SHIPPED_MODULES=("nmap","theharvester","amass","subfinder","dnsx","sherlock","maigret","holehe","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail","gowitness","aquatone","eyewitness")
 KEY_RX=re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 MODULE_RX=re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 HOOKS=("before_launch","parse_output")
 LABEL_MAX=60
 DESCRIPTION_MAX=300
+TOUCHES=("local","passive","contacts_target","contacts_third_parties")
+INPUT_KINDS=("username","email","domain","url","file")
+CONTACTS_MAX=8
+TEXT_MAX=300
 _INTEGRATIONS={}
 _SHIPPED={"loaded":False,"errors":[]}
 _LOCK=threading.RLock()
@@ -33,8 +37,14 @@ def validate_spec(key,spec):
         unknown=[item for item in formats if item not in known]
         if unknown:raise ValueError("The integration %s lists formats the importer does not read: %s."%(key,", ".join(unknown)))
     if callable(spec.get("parse_output")) and not formats:raise ValueError("The integration %s parses output, so it must list its formats."%key)
+    touches=spec.get("touches","")
+    if touches and touches not in TOUCHES:raise ValueError("The integration %s has an unknown touches value."%key)
+    inputs=spec.get("inputs",())
+    if not isinstance(inputs,(list,tuple)) or not all(item in INPUT_KINDS for item in inputs):raise ValueError("The inputs of %s must be a list of %s."%(key,", ".join(INPUT_KINDS)))
+    contacts=spec.get("contacts",())
+    if not isinstance(contacts,(list,tuple)) or not all(isinstance(item,str) for item in contacts):raise ValueError("The contacts of %s must be a list of text."%key)
     clean=dict(spec)
-    clean.update(key=key,contract=CONTRACT_VERSION,version=version,label=str(spec.get("label") or key)[:LABEL_MAX],description=str(spec.get("description") or "")[:DESCRIPTION_MAX],formats=tuple(formats))
+    clean.update(key=key,contract=CONTRACT_VERSION,version=version,label=str(spec.get("label") or key)[:LABEL_MAX],description=str(spec.get("description") or "")[:DESCRIPTION_MAX],formats=tuple(formats),touches=touches,inputs=tuple(inputs),contacts=tuple(item[:TEXT_MAX] for item in contacts[:CONTACTS_MAX]),sends=str(spec.get("sends") or "")[:TEXT_MAX],key_note=str(spec.get("key_note") or "")[:TEXT_MAX],key_tool=str(spec.get("key_tool") or ""),reads_folder=bool(spec.get("reads_folder")))
     return clean
 def register(key,spec):
     clean=validate_spec(key,spec)
@@ -61,7 +71,10 @@ def load_shipped(refresh=False):
 def get(key):
     load_shipped()
     with _LOCK:return _INTEGRATIONS.get(str(key or ""))
-def _summary(spec):return {"key":spec["key"],"label":spec["label"],"version":spec["version"],"contract":spec["contract"],"description":spec["description"],"formats":list(spec["formats"]),"parses_output":callable(spec.get("parse_output")),"changes_launch":callable(spec.get("before_launch"))}
+def _summary(spec):
+    from Cores.Services.tools import osint_keys as _osint_keys
+    key_tool=spec.get("key_tool") or ""
+    return {"key":spec["key"],"label":spec["label"],"version":spec["version"],"contract":spec["contract"],"description":spec["description"],"formats":list(spec["formats"]),"parses_output":callable(spec.get("parse_output")),"changes_launch":callable(spec.get("before_launch")),"touches":spec.get("touches") or "","inputs":list(spec.get("inputs") or ()),"contacts":list(spec.get("contacts") or ()),"sends":spec.get("sends") or "","key_note":spec.get("key_note") or "","providers":list(_osint_keys.TOOLS[key_tool]["providers"]) if key_tool in _osint_keys.TOOLS else [],"key_flag":_osint_keys.TOOLS[key_tool]["flag"] if key_tool in _osint_keys.TOOLS else "","reads_folder":bool(spec.get("reads_folder"))}
 def list_integrations():
     load_shipped()
     with _LOCK:items=sorted(_INTEGRATIONS.items())
@@ -95,16 +108,22 @@ def before_launch(view,plan):
     if not callable(hook):return plan
     result=hook(view,dict(plan))
     return result if isinstance(result,dict) else plan
-def parse_output(view,text):
+def _takes_options(hook):
+    try:parameters=list(inspect.signature(hook).parameters.values())
+    except (TypeError,ValueError):return False
+    return len(parameters)>=3 or any(parameter.kind==parameter.VAR_POSITIONAL for parameter in parameters)
+def parse_output(view,text,options=None):
     spec=spec_for(view)
     hook=spec.get("parse_output") if spec else None
     name=(view or {}).get("name") or "This tool"
     if not callable(hook):raise ValueError("%s has no output parser."%name)
     text=str(text or "")
-    if not text.strip():raise ValueError("Paste the output of %s or choose its output file."%name)
+    options=dict(options) if isinstance(options,dict) else {}
+    folder=bool(options.get("folder")) and spec.get("reads_folder")
+    if not text.strip() and not folder:raise ValueError("Paste the output of %s or choose its output file."%name)
     from Cores.Services import scan_import as _scan_import
     if len(text)>_scan_import.SCAN_MAX:raise ValueError("The output is larger than %d MB."%(_scan_import.SCAN_MAX//(1024*1024)))
-    parsed=hook(text,slot_config(view))
+    parsed=hook(text,slot_config(view),options) if _takes_options(hook) else hook(text,slot_config(view))
     if not isinstance(parsed,dict) or not isinstance(parsed.get("hosts"),list):raise ValueError("The %s parser returned no hosts list."%spec["key"])
     if parsed.get("format") not in spec["formats"]:raise ValueError("The %s parser returned the format %r, which it does not list."%(spec["key"],parsed.get("format")))
     return parsed

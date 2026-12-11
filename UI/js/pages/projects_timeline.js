@@ -1,6 +1,6 @@
 const PROJECTS_TIMELINE_PAGE=100
 const PROJECTS_TIMELINE_ICONS={runs:"command-line",evidence:"image",reports:"report",milestones:"star"}
-const PROJECTS_TIMELINE_KIND_ICONS={created:"add",status:"refresh",link:"link",unlink:"close",entry:"edit",report_status:"report",milestone:"star"}
+const PROJECTS_TIMELINE_KIND_ICONS={created:"add",status:"refresh",link:"link",unlink:"close",entry:"edit",report_status:"report",milestone:"star",closeout:"checklist",osint_import:"globe",osint_review:"check"}
 const projectsTimelineState={projectId:null,entries:[],filter:"all",loading:false,more:false,error:""}
 function projectsTimelineIcon(entry){return PROJECTS_TIMELINE_KIND_ICONS[entry.kind]||PROJECTS_TIMELINE_ICONS[projectsTimelineGroup(entry)]||"clock"}
 function projectsTimelineCanDelete(entry){return !!(entry&&entry.id&&(entry.kind==="milestone"||entry.kind==="entry"))}

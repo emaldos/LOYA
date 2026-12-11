@@ -642,10 +642,42 @@ miniQuickLoad()
 }
 function miniSwitchTab(tab){
 miniState.tab=tab
-document.querySelectorAll(".mini-tab").forEach((t)=>t.classList.toggle("active",t.dataset.tab===tab))
+document.querySelectorAll(".mini-tab").forEach((t)=>{const on=t.dataset.tab===tab;t.classList.toggle("active",on);t.setAttribute("aria-pressed",on?"true":"false")})
 document.querySelectorAll(".mini-page").forEach((p)=>p.classList.toggle("active",p.dataset.page===tab))
 if(tab==="tools"&&typeof miniToolsShown==="function")miniToolsShown()
 miniTermShown()
+}
+function miniTabsMeasure(bar,tabs){
+const widths=()=>tabs.map((tab)=>tab.getBoundingClientRect().width)
+const shown=bar.dataset.mode
+bar.dataset.measure="on"
+bar.dataset.mode="full"
+const fullWidths=widths()
+bar.dataset.mode="icons"
+const iconWidths=widths()
+const gap=parseFloat(getComputedStyle(bar).columnGap)||0
+if(shown)bar.dataset.mode=shown
+else delete bar.dataset.mode
+delete bar.dataset.measure
+return MiniTabsCore.neededWidths(fullWidths,iconWidths,gap)
+}
+function miniTabsFit(){
+const bar=document.getElementById("miniTabs")
+if(!bar||typeof MiniTabsCore==="undefined"||typeof bar.getBoundingClientRect!=="function")return
+const available=Math.floor(bar.getBoundingClientRect().width)
+if(!available)return
+const tabs=Array.from(bar.querySelectorAll(".mini-tab"))
+if(!tabs.length)return
+const mode=MiniTabsCore.modeFor(available,miniTabsMeasure(bar,tabs),bar.dataset.mode)
+if(bar.dataset.mode!==mode)bar.dataset.mode=mode
+}
+function miniTabsWatch(){
+const bar=document.getElementById("miniTabs")
+if(!bar)return
+miniTabsFit()
+if(typeof ResizeObserver==="function")new ResizeObserver(miniTabsFit).observe(bar)
+else window.addEventListener("resize",miniTabsFit)
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(miniTabsFit).catch(()=>{})
 }
 function miniWireChrome(){
 const topbar=document.getElementById("miniTopbar")
@@ -678,6 +710,7 @@ window.addEventListener("mouseup",()=>{
 if(resizing){resizing=false;bridgeCall("window.save_geometry").catch(()=>{})}
 })
 document.querySelectorAll(".mini-tab").forEach((t)=>t.addEventListener("click",()=>miniSwitchTab(t.dataset.tab)))
+miniTabsWatch()
 document.getElementById("miniCloseBtn").addEventListener("click",miniCloseApp)
 document.getElementById("miniRestoreBtn").addEventListener("click",()=>{miniQuickSaveNow().then(()=>bridgeCall("window.restore")).then(()=>miniTermAway()).catch(()=>{})})
 document.getElementById("miniCollapseBtn").addEventListener("click",()=>miniSetCollapsed(!miniState.collapsed))

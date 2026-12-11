@@ -97,7 +97,9 @@ def _pause_schedules(uid):
     try:
         from Cores.Services import run_schedules as _schedules
         pause=getattr(_schedules,"pause_project",None)
-        return int(pause(uid) or 0) if callable(pause) else 0
+        if not callable(pause):return 0
+        result=pause(uid)
+        return int(result.get("paused") or 0) if isinstance(result,dict) else int(result or 0)
     except Exception:return 0
 def move_apply(token,revision=None,confirm=""):
     plan=_recall(token)

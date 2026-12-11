@@ -46,6 +46,12 @@ Coverage, before and after S31:
 - Host graph (3.0.0): `graph_paths` (Targets > Read, also needs Loot > Read for credential steps) returns the shortest attack paths with labels and loot ids only. Total: **197** (196 + 1).
 - Scheduled runs (3.0.0): `schedules_list` (Action Chains > Read) is read only. An AI can never create, edit, approve, enable or start a schedule, start team sync or move a project. Total: **198** (197 + 1).
 - Team chat (3.0.0): `teamchat_summary` under the new AI Roles entity Team chat (Team chat > Read, sensitive: Deny by default, the Full preset gives Ask at most). Summary only, by design: counts and times, never message text, share labels, file names, addresses or fingerprints. No tool reads or sends chat, pairs a device or changes Team chat settings. Total: **199** (198 + 1).
+- Workspace health (3.1): `workspace_health` (App > Read) returns the health checks of the workspace (state, title, short detail, where to fix it). No paths, no secrets, no navigation. Total: **200** (199 + 1).
+- Engagement close-out (3.1): `project_closeout_status` (Projects > Read) reports close-out progress and open cleanup items (counts, states and short descriptions, passwords masked). Read only: an AI cannot change items, archive or erase. Total: **201** (200 + 1).
+- Evidence manifest (3.1): `evidence_manifest_preview` (what a manifest would list, nothing written), `evidence_manifest_list` (stored manifests: title, counts, fingerprint) and `evidence_manifest_verify` (check a stored manifest) under Reports > Read. An AI can never sign, export, rotate or read the signing key. Total: **204** (201 + 3).
+- Chain from history (3.1): `terminal_history_list` (Terminal > Read, denied by default) lists past commands with secrets redacted, and `chain_from_history` (Chain Diagrams > Add) builds a diagram from picked commands with target values turned back into placeholders. The diagram is always marked AI-made and unreviewed, so the operator reviews it before its first run; nothing is executed. Total: **206** (204 + 2).
+- OSINT profile (3.1): `osint_summary` (Targets > Read, counts only); `osint_entities`, `osint_entity`, `osint_timeline`, `osint_graph`, `osint_paths`, `osint_held_list` under the new sensitive AI Roles entity OSINT > Read (Deny by default); `osint_quick_add`, `osint_link_add`, `osint_review_decide`, `osint_ingest` under OSINT > Edit (Deny by default; when allowed, every write still asks the operator). Personal values are masked for AI by `osint.ai_personal` (never by default, pseudonymized, or real values only for a local model in the app). Writes need encryption at rest and an authorization record, land unchecked with low confidence and are audited with counts only. Total: **217** (206 + 11).
+- What changed (3.1): `monitor_changes` (Projects > Read) returns the change feed of a project or the workspace (new and removed ports, subdomains, certificates, accounts, leaks, header changes), personal values always masked. Read only. Total: **218** (217 + 1).
 - Search, context and reports (3.0.0): `app_search` covers ten kinds (notes, commands, profiles and their records, projects, reports, findings, Action Chains, tools and Loot names) and leaves out every kind whose read permission is not Allow. `app_context` also returns the open project, the profile open in the editor and the active terminal tab with its bound project. `reports_create` takes `project_id`, `target_ids` and `fill_from`; `report_evidence_add_text` and `report_evidence_add_image` take `project_id`. A new skill `loya-projects` sits in `AI Template/skills/`. No tool or permission was added.
 - Evidence and retests (3.0.0): the evidence bridge gained `verify` (hash check), `findings`, `link_finding`, `unlink_finding`, `new_finding` and `default_report`, and the reports bridge `start_retest`. They are operator only for now: an AI reads evidence through `evidence_list` and `evidence_get` and writes findings through `findings_*`.
 - MCP resources: 0 → 3.
@@ -174,12 +180,14 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `app_context` | `app_read` | App > Read | Allow | yes |
 | `app_search` | `app_read` | App > Read | Allow | yes |
 | `dashboard_stats` | `app_read` | App > Read | Allow | yes |
+| `workspace_health` | `app_read` | App > Read | Allow |  |
 | `audit_log_read` | `audit_read` | Audit Log > Read | Deny | yes |
 | `cve_feed` | `cve_read` | CVE Intel > Read | Allow | yes |
 | `cve_lookup` | `cve_read` | CVE Intel > Read | Allow |  |
 | `cve_search` | `cve_read` | CVE Intel > Read | Allow | yes |
 | `chain_connect` | `chain_diagrams_edit` | Chain Diagrams > Edit | Allow |  |
 | `chain_create` | `chain_diagrams_add` | Chain Diagrams > Add | Allow |  |
+| `chain_from_history` | `chain_diagrams_add` | Chain Diagrams > Add | Allow |  |
 | `chain_dry_run` | `chain_diagrams_read` | Chain Diagrams > Read | Allow |  |
 | `chain_get` | `chain_diagrams_read` | Chain Diagrams > Read | Allow |  |
 | `chain_node_add` | `chain_diagrams_edit` | Chain Diagrams > Edit | Allow |  |
@@ -243,6 +251,9 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `recycle_purge` | `recycle_delete` | Recycle Bin > Delete | Deny |  |
 | `recycle_restore` | `recycle_restore` | Recycle Bin > Restore | Allow |  |
 | `evidence_get` | `reports_read` | Reports > Read | Allow |  |
+| `evidence_manifest_preview` | `reports_read` | Reports > Read | Allow |  |
+| `evidence_manifest_list` | `reports_read` | Reports > Read | Allow |  |
+| `evidence_manifest_verify` | `reports_read` | Reports > Read | Allow |  |
 | `evidence_list` | `reports_read` | Reports > Read | Allow |  |
 | `finding_targets_set` | `reports_edit` | Reports > Edit | Allow | yes |
 | `findings_add` | `reports_add` | Reports > Add | Allow |  |
@@ -308,6 +319,7 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `terminal_kill` | `terminal_kill` | Terminal > Kill | Deny |  |
 | `terminal_list_sessions` | `terminal_read` | Terminal > Read | Deny |  |
 | `terminal_read` | `terminal_read` | Terminal > Read | Deny |  |
+| `terminal_history_list` | `terminal_read` | Terminal > Read | Deny |  |
 | `terminal_run` | `terminal_run` | Terminal > Run | Deny |  |
 | `terminal_run_status` | `terminal_read` | Terminal > Read | Deny |  |
 | `notes_archive` | `notes_edit` | Notes > Edit | Allow |  |
@@ -327,6 +339,17 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `chains_archived_list` | `chains_read` | Action Chains > Read | Allow |  |
 | `profile_catalog` | `targets_read` | Targets > Read | Allow |  |
 | `profile_get` | `targets_read` | Targets > Read | Allow |  |
+| `osint_summary` | `targets_read` | Targets > Read | Allow |  |
+| `osint_entities` | `osint_read` | OSINT > Read | Deny |  |
+| `osint_entity` | `osint_read` | OSINT > Read | Deny |  |
+| `osint_timeline` | `osint_read` | OSINT > Read | Deny |  |
+| `osint_graph` | `osint_read` | OSINT > Read | Deny |  |
+| `osint_paths` | `osint_read` | OSINT > Read | Deny |  |
+| `osint_held_list` | `osint_read` | OSINT > Read | Deny |  |
+| `osint_quick_add` | `osint_write` | OSINT > Edit | Deny |  |
+| `osint_link_add` | `osint_write` | OSINT > Edit | Deny |  |
+| `osint_review_decide` | `osint_write` | OSINT > Edit | Deny |  |
+| `osint_ingest` | `osint_write` | OSINT > Edit | Deny |  |
 | `profile_run_candidates` | `targets_read` | Targets > Read | Allow |  |
 | `profile_import_detail` | `targets_read` | Targets > Read | Allow |  |
 | `profile_create` | `targets_add` | Targets > Add | Allow |  |
@@ -345,6 +368,8 @@ The Default column is the out-of-the-box level for a fresh install. A preset or 
 | `projects_list` | `projects_read` | Projects > Read | Allow |  |
 | `projects_get` | `projects_read` | Projects > Read | Allow |  |
 | `project_overview` | `projects_read` | Projects > Read | Allow |  |
+| `project_closeout_status` | `projects_read` | Projects > Read | Allow |  |
+| `monitor_changes` | `projects_read` | Projects > Read | Allow |  |
 | `project_timeline` | `projects_read` | Projects > Read | Allow |  |
 | `project_runs` | `projects_read` | Projects > Read | Allow |  |
 | `projects_of_item` | `projects_read` | Projects > Read | Allow |  |

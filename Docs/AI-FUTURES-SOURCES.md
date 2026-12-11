@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-149 registered sources: 18 eligible, 20 review, 111 excluded.
+157 registered sources: 18 eligible, 20 review, 119 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -52,6 +52,14 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:ChainGraphs` | review | Chain diagrams. Script and command nodes are reduced to declarative metadata, nothing is executed. |  | user-content | read with db:Playbooks |
 | `db:ChainRuns` | excluded | Chain run history holds run variables, approvals, live targets and raw step output. |  |  |  |
 | `db:ChainRunLogs` | excluded | Raw chain run logs and step output. |  |  |  |
+| `db:ChainDiffBaselines` | excluded | Diff node baselines: copies of run output kept to compare the next run. |  |  |  |
+| `db:OsintLinks` | excluded | OSINT personal data. |  |  |  |
+| `db:OsintHistory` | excluded | OSINT personal data. |  |  |  |
+| `db:OsintHeld` | excluded | OSINT personal data. |  |  |  |
+| `db:OsintAuthorizations` | excluded | OSINT personal data. |  |  |  |
+| `db:ProjectCloseout` | excluded | Engagement close-out progress per project. |  |  |  |
+| `db:ProjectCloseoutItems` | excluded | Cleanup items left on client systems, with targets and commands. |  |  |  |
+| `db:EvidenceManifests` | excluded | Signed evidence manifests: hashes and signatures, no content. |  |  |  |
 | `db:TerminalJobs` | excluded | Terminal jobs: raw command lines, working folders and runner state of this machine. |  |  |  |
 | `db:RecycleBin` | excluded | Deleted items. The user removed them, so they never reach a dataset. |  |  |  |
 | `db:Reports` | review | Reports describe one engagement. Client, contact, authors and rules of engagement never leave. | report | user-content | pseudonymized: profile_id |

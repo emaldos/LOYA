@@ -109,7 +109,9 @@ const project=boundProject()
 const projectUid=found.projectUid!==undefined?String(found.projectUid||""):typeof termProjectRunUid==="function"?termProjectRunUid(found):(project?project.uid:"")
 const targetId=String(resolution.targetId||found.targetId||(project&&projectUid===project.uid?project.targetId||"":"")||"")
 const secrets=Array.isArray(resolution.secretValues)?resolution.secretValues.filter((value)=>value!==undefined&&value!==null&&String(value).trim()).map(String):[]
-return {project_uid:projectUid,target_id:targetId,path:path||"run",secrets}
+const out={project_uid:projectUid,target_id:targetId,path:path||"run",secrets}
+if(found.scopeInputs&&typeof found.scopeInputs==="object")out.inputs=found.scopeInputs
+return out
 }
 function defaults(){
 const now=Date.now()

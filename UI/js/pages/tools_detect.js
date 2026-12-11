@@ -229,10 +229,24 @@ const parts=TOOLS_OUTPUT_COUNT_PARTS.filter((part)=>(Number(counts&&counts[part[
 return parts.length?parts.join(", ")+".":"Nothing new for this profile."
 }
 function toolsOutputHasChanges(counts){return TOOLS_OUTPUT_COUNT_PARTS.some((part)=>part[0]!=="invalid"&&(Number(counts&&counts[part[0]])||0)>0)}
+function toolsOutputOsintNotes(plan){
+if(!plan)return []
+const notes=[]
+const held=Number(plan.osint&&plan.osint.held!==undefined?plan.osint.held:plan.held_count)||0
+const credentials=Number(plan.osint&&plan.osint.credentials!==undefined?plan.osint.credentials:plan.credential_count)||0
+const shots=Number(plan.screenshot_count)||0
+if(held)notes.push(toolsDetectPlural(held,"result")+" held for your review (personal, out of scope or in conflict).")
+if(credentials)notes.push(toolsDetectPlural(credentials,"credential")+(credentials===1?" goes":" go")+" to Loot, never into the profile.")
+if(shots)notes.push(toolsDetectPlural(shots,"screenshot")+" will be attached as sealed evidence.")
+if(plan.raw_kept)notes.push("The raw output is kept as sealed evidence, with secrets removed.")
+if(plan.osint_review)notes.push("New results wait unchecked in the OSINT review of the profile.")
+return notes
+}
 function toolsOutputPreviewHtml(plan){
 const counts=plan&&plan.counts||{}
 const rows=(plan&&plan.rows||[]).slice(0,TOOLS_OUTPUT_ROWS_MAX)
-const head='<p class="tl-out-summary" role="status">'+toolsDetectEscape(String(plan&&plan.format_label||"Output")+": "+toolsDetectPlural(Number(plan&&plan.host_count)||0,"host")+", "+toolsDetectPlural(Number(plan&&plan.port_count)||0,"port")+". "+toolsOutputCountsText(counts))+'</p>'
+const notes=toolsOutputOsintNotes(plan)
+const head='<p class="tl-out-summary" role="status">'+toolsDetectEscape(String(plan&&plan.format_label||"Output")+": "+toolsDetectPlural(Number(plan&&plan.host_count)||0,"host")+", "+toolsDetectPlural(Number(plan&&plan.port_count)||0,"port")+". "+toolsOutputCountsText(counts))+'</p>'+(notes.length?'<ul class="tl-out-notes">'+notes.map((note)=>'<li>'+toolsDetectEscape(note)+'</li>').join("")+'</ul>':"")
 if(!rows.length)return head
 return head+'<table class="tl-out-table"><caption class="tl-out-caption">Changes for '+toolsDetectEscape(plan.target_name||"the profile")+'</caption><thead><tr><th scope="col">Change</th><th scope="col">Where</th><th scope="col">Value</th></tr></thead><tbody>'+rows.map((row)=>'<tr><td>'+toolsDetectEscape(String(row.action||row.change||row.kind||""))+'</td><td>'+toolsDetectEscape(String(row.label||row.path||row.section||row.field||""))+'</td><td class="tl-out-value">'+toolsDetectEscape(row.value!==undefined?String(row.value):String(row.display||row.title||""))+'</td></tr>').join("")+'</tbody></table>'+((plan.rows||[]).length>rows.length?'<p class="tl-det-note">'+toolsDetectEscape("+"+((plan.rows||[]).length-rows.length)+" more")+'</p>':"")
 }
@@ -245,16 +259,24 @@ const formats=(spec&&spec.formats||[]).join(", ")
 return '<div class="tl-out">'
 +'<p class="tl-field-hint">'+toolsDetectEscape("Paste what "+(tool&&tool.name||"the tool")+" printed, or choose its output file. Hosts, ports and services go into the profile through the normal import, with a preview first."+(formats?" Formats: "+formats+".":""))+'</p>'
 +'<div class="tl-field"><label class="tl-field-label" for="tlOutTarget">Profile</label><select class="tl-input tl-select" id="tlOutTarget" data-out="target"></select></div>'
++toolsOutputInputHtml(spec)
 +'<div class="tl-field"><label class="tl-field-label" for="tlOutText">Output</label><textarea class="tl-input tl-textarea tl-out-text" id="tlOutText" data-out="text" rows="8" spellcheck="false" autocomplete="off" placeholder="Nmap scan report for ..."></textarea></div>'
 +'<div class="tl-out-preview" data-out="preview" aria-live="polite"></div>'
 +'</div>'
 }
+function toolsOutputInputKind(spec){const inputs=spec&&Array.isArray(spec.inputs)?spec.inputs:[];return inputs.indexOf("email")>=0?"email":inputs.indexOf("username")>=0?"username":""}
+function toolsOutputInputHtml(spec){
+const kind=toolsOutputInputKind(spec)
+if(!kind)return ""
+return '<div class="tl-field"><label class="tl-field-label" for="tlOutInput">'+(kind==="email"?"Email the tool checked":"Username the tool checked")+'</label><input type="'+(kind==="email"?"email":"text")+'" class="tl-input is-mono" id="tlOutInput" data-out="input" autocomplete="off" spellcheck="false" placeholder="'+(kind==="email"?"name@example.com":"jexample")+'"><span class="tl-field-hint">Only needed when the output does not name it.</span></div>'
+}
+function toolsOutputOptions(spec,input){const kind=toolsOutputInputKind(spec);const value=input?String(input.value||"").trim():"";const options={};if(kind&&value)options[kind]=value;return options}
 function toolsOutputLiveTarget(targets){const live=targets.find((target)=>String(target.status||"").toLowerCase()==="live");return live?live.id:(targets[0]?targets[0].id:"")}
 function toolsOpenOutputImport(tool,spec){
 if(!tool||typeof LoyaProfileCard==="undefined")return null
 const body=document.createElement("div")
 body.innerHTML=toolsOutputBodyHtml(tool,spec)
-const select=body.querySelector('[data-out="target"]'),area=body.querySelector('[data-out="text"]'),preview=body.querySelector('[data-out="preview"]')
+const select=body.querySelector('[data-out="target"]'),area=body.querySelector('[data-out="text"]'),preview=body.querySelector('[data-out="preview"]'),input=body.querySelector('[data-out="input"]')
 let plan=null
 const error=(value,fallback)=>typeof toolsErrorText==="function"?toolsErrorText(value,fallback):fallback
 const reset=()=>{if(!plan)return;plan=null;preview.innerHTML="";card.setAction("import",{disabled:true});card.setStatus("")}
@@ -270,31 +292,38 @@ const run=(fromFile)=>{
 if(!select.value){card.setStatus("Choose the profile first.","error");select.focus();return}
 if(!fromFile&&!area.value.trim()){card.setStatus("Paste the output first, or choose a file.","error");area.focus();return}
 card.setBusy(true)
-card.setStatus(fromFile?"Choose the output file...":"Reading the output...")
-bridgeCall("tools.output_preview",[tool.id,select.value,fromFile?"":area.value,!!fromFile]).then((result)=>{card.setBusy(false);if(result&&result.cancelled){card.setStatus("");return}show(result)}).catch((failure)=>{card.setBusy(false);plan=null;preview.innerHTML="";card.setAction("import",{disabled:true});card.setStatus(error(failure,"Could not read the output."),"error")})
+card.setStatus(fromFile==="folder"?"Choose the report folder...":fromFile?"Choose the output file...":"Reading the output...")
+bridgeCall("tools.output_preview",[tool.id,select.value,fromFile?"":area.value,fromFile==="folder"?"folder":!!fromFile,toolsOutputOptions(spec,input)]).then((result)=>{card.setBusy(false);if(result&&result.cancelled){card.setStatus("");return}show(result)}).catch((failure)=>{card.setBusy(false);plan=null;preview.innerHTML="";card.setAction("import",{disabled:true});card.setStatus(error(failure,"Could not read the output."),"error")})
 }
 const card=LoyaProfileCard.open({
 title:"Import "+(tool.name||"tool")+" output",icon:"upload",size:"lg",className:"tl-ed tl-out-card",body,initialFocus:'[data-out="text"]',
-actions:[{id:"cancel",label:"Cancel"},{id:"file",label:"Choose file...",icon:"folder"},{id:"preview",label:"Preview",icon:"search"},{id:"import",label:"Import into profile",kind:"primary",icon:"upload",disabled:true}],
+actions:[{id:"cancel",label:"Cancel"}].concat(spec&&spec.reads_folder?[{id:"folder",label:"Choose report folder...",icon:"folder"}]:[]).concat([{id:"file",label:"Choose file...",icon:"folder"},{id:"preview",label:"Preview",icon:"search"},{id:"import",label:"Import into profile",kind:"primary",icon:"upload",disabled:true}]),
 onAction:(actionId)=>{
+if(actionId==="folder"){run("folder");return}
 if(actionId==="file"){run(true);return}
 if(actionId==="preview"){run(false);return}
 if(actionId!=="import"||!plan)return
 card.setBusy(true)
 card.setStatus("Importing...")
-bridgeCall("tools.output_apply",[plan.plan_id,{},tool.id]).then((summary)=>{
+const done=plan
+bridgeCall("tools.output_apply",[plan.plan_id,{},tool.id].concat(plan.screenshots_token?[plan.screenshots_token]:[])).then((summary)=>{
 card.setBusy(false)
 card.close("saved")
-if(typeof toolsSay==="function")toolsSay("Imported into "+(plan.target_name||"the profile")+": "+toolsOutputCountsText(summary&&summary.counts||plan.counts),"success")
+const shots=summary&&summary.screenshots&&summary.screenshots.saved?" "+toolsDetectPlural(summary.screenshots.saved,"screenshot")+" attached as evidence.":""
+const message="Imported into "+(done.target_name||"the profile")+": "+toolsOutputCountsText(summary&&summary.counts||done.counts)+shots
+const review=done.osint_review&&typeof LoyaToolsOsint!=="undefined"&&LoyaToolsOsint?{action:{label:"Review in OSINT",onClick:()=>LoyaToolsOsint.openReview(done.target_id)}}:null
+if(review&&typeof showToast==="function")showToast(message,"success",undefined,review)
+else if(typeof toolsSay==="function")toolsSay(message,"success")
 }).catch((failure)=>{card.setBusy(false);card.setStatus(error(failure,"Could not import the output."),"error")})
 }
 })
 select.addEventListener("change",reset)
 area.addEventListener("input",reset)
+if(input)input.addEventListener("input",reset)
 bridgeCall("tools.output_targets").then((list)=>{
 const targets=(Array.isArray(list)?list:[]).filter((target)=>target&&target.id)
 select.innerHTML=toolsOutputTargetsHtml(targets,toolsOutputLiveTarget(targets))
 }).catch(()=>{select.innerHTML=toolsOutputTargetsHtml([],"")})
 return card
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={toolsOutputCountsText,toolsOutputHasChanges,toolsOutputPreviewHtml,toolsOutputTargetsHtml,toolsOutputBodyHtml,toolsOutputLiveTarget,TOOLS_KALI_MENU_CATEGORIES,TOOLS_DETECT_BUSY_TEXT,toolsGuessCategory,toolsMenuKind,toolsDetectSummary,toolsMissingTools,toolsInstallAllCommand,toolsDetectItems,toolsDetectResultHtml,toolsImportSummary,toolsImportBodyHtml,toolsSettingsHtml}
+if(typeof module!=="undefined"&&module.exports)module.exports={toolsOutputOsintNotes,toolsOutputInputKind,toolsOutputInputHtml,toolsOutputOptions,toolsOutputCountsText,toolsOutputHasChanges,toolsOutputPreviewHtml,toolsOutputTargetsHtml,toolsOutputBodyHtml,toolsOutputLiveTarget,TOOLS_KALI_MENU_CATEGORIES,TOOLS_DETECT_BUSY_TEXT,toolsGuessCategory,toolsMenuKind,toolsDetectSummary,toolsMissingTools,toolsInstallAllCommand,toolsDetectItems,toolsDetectResultHtml,toolsImportSummary,toolsImportBodyHtml,toolsSettingsHtml}

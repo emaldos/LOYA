@@ -16,6 +16,10 @@ NOT_RUNNING=("LOYA NG is not running, or its MCP server is off. Open LOYA NG (an
              "while a CLI is connected. Otherwise reconnect under Settings > AI > Agents > Connections.")
 MAX_CALLS_IN_FLIGHT=8
 TIMEOUT=600  # a tool call can wait for the operator's approval in the app (up to a few minutes)
+SESSION_ENV="LOYA_CLI_SESSION"
+def session_headers():
+    key=os.environ.get(SESSION_ENV,"")
+    return {"X-Loya-Cli-Session":key} if len(key)==36 and key.startswith("lcs_") and all(char in "0123456789abcdef" for char in key[4:]) else {}
 class Bridge:
     def __init__(self,token_file,port=None):
         self.token_file=token_file
@@ -48,6 +52,7 @@ class Bridge:
         tok=str(self.cfg.get("token") or "")
         if not tok:raise PermissionError("This CLI is not connected to LOYA NG any more (no connection token). Connect it again under Settings > AI > Agents > Connections.")
         headers={"Content-Type":"application/json","Accept":"application/json, text/event-stream","Authorization":"Bearer "+tok}
+        headers.update(session_headers())
         if self.session:headers["Mcp-Session-Id"]=self.session
         if self.protocol:headers["MCP-Protocol-Version"]=self.protocol
         req=urllib.request.Request(self.url,data=None if body is None else json.dumps(body).encode("utf-8"),method=method,headers=headers)

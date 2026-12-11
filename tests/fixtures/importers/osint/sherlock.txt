@@ -1,0 +1,7 @@
+[*] Checking username jexample on:
+
+[+] GitHub: https://www.github.com/jexample
+[+] Reddit: https://www.reddit.com/user/jexample
+[+] GitLab: https://gitlab.com/jexample
+
+[*] Search completed with 3 results

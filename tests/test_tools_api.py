@@ -3,9 +3,9 @@ from unittest import mock
 from _isolate import IsolatedData
 from Cores import common_db
 from Cores.Bridge import api,tools_api
-from Cores.Services.tools import launch,store
+from Cores.Services.tools import launch,registry,store
 ENVIRONMENT={"platform":"windows","kali":{"available":True,"reason":"","shell_id":"wsl:kali-linux","setup_finished":True,"gui":None,"gui_reason":""},"windows":{"available":True}}
-TABLE={"overview":[],"environment":["refresh"],"get":["tool_id"],"save":["record","revision"],"delete":["tool_id"],"set_hidden":["tool_id","hidden"],"reset_builtin":["tool_id"],"set_favorite":["tool_id","favorite"],"set_hotkey":["tool_id","combo"],"duplicate":["tool_id"],"set_settings":["patch"],"prepare_cli":["tool_id","arguments","shell_id"],"launch_gui":["tool_id","values","arguments","as_root","scope_context"],"detect":[],"add_detected":["items"],"export_file":[],"import_file":[],"import_apply":["token"],"integrations":[],"expand_at":["text","shell_id"],"output_preview":["tool_id","target_id","text","from_file"],"output_apply":["plan_id","choices","tool_id"],"output_targets":[]}
+TABLE={"overview":[],"environment":["refresh"],"get":["tool_id"],"save":["record","revision"],"delete":["tool_id"],"set_hidden":["tool_id","hidden"],"reset_builtin":["tool_id"],"set_favorite":["tool_id","favorite"],"set_hotkey":["tool_id","combo"],"duplicate":["tool_id"],"set_settings":["patch"],"prepare_cli":["tool_id","arguments","shell_id"],"launch_gui":["tool_id","values","arguments","as_root","scope_context"],"detect":[],"add_detected":["items"],"export_file":[],"import_file":[],"import_apply":["token"],"integrations":[],"expand_at":["text","shell_id"],"output_preview":["tool_id","target_id","text","from_file","options"],"output_apply":["plan_id","choices","tool_id","screenshots_token","project_uid"],"output_targets":[],"choose_folder":[],"screenshots_stage":["plan_id"],"screenshots_attach":["token","project_uid","label"],"osint_overview":[],"osint_privacy":[],"osint_key_set":["provider","values"],"osint_key_clear":["provider"],"osint_ack_state":["tool_id","target_id"],"osint_acknowledge":["tool_id","target_id"],"osint_set_result_toast":["tool_id","enabled"],"osint_release":["token"]}
 class _Bridge(unittest.TestCase):
     def setUp(self):
         self.iso=IsolatedData();self.dir=self.iso.start()
@@ -21,7 +21,7 @@ class WiringTests(_Bridge):
         bridge=api.Api()
         self.assertIsInstance(bridge.tools,tools_api.ToolsAPI)
         self.assertNotIn("tools",api._LOCK_OPEN)
-        self.assertEqual(40,len(bridge.tools.overview()["tools"]))
+        self.assertEqual(53,len(bridge.tools.overview()["tools"]))
         common_db.set_locked(True)
         for name in TABLE:
             with self.subTest(method=name):
@@ -30,7 +30,7 @@ class WiringTests(_Bridge):
     def test_method_list_matches_the_plan(self):
         public={name:[parameter for parameter in inspect.signature(member).parameters if parameter!="self"] for name,member in inspect.getmembers(tools_api.ToolsAPI,inspect.isfunction) if not name.startswith("_") and name!="bind"}
         self.assertEqual(TABLE,public)
-        self.assertEqual(["nmap"],[entry["key"] for entry in self.tools.integrations()])
+        self.assertEqual(sorted(registry.SHIPPED_MODULES),[entry["key"] for entry in self.tools.integrations()])
 class CoercionTests(_Bridge):
     def test_types_are_coerced(self):
         self.assertTrue(self.tools.set_favorite("b_nmap","true")["favorite"])

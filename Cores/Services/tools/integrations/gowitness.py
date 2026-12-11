@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("gowitness","gowitness report","gowitness",("gowitness",),"Reads gowitness JSON lines or its SQLite database: web applications per host. Choose the report folder to attach the screenshots as sealed evidence.","This is not gowitness output. Use its JSON lines, its database, or choose its report folder.","contacts_target",("The web servers of the target: each URL is opened in a headless browser.",),"The URLs.",inputs=("url",),reads_folder=True)

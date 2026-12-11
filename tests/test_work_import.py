@@ -298,4 +298,51 @@ class WorkImportTest(unittest.TestCase):
     def test_locked_install_refuses(self):
         common_db.set_locked(True)
         with self.assertRaises(common_db.DatabaseLocked):wi.apply(self.work,"merge")
+class CloseoutRoundTrip(unittest.TestCase):
+    def setUp(self):self.out=tempfile.mkdtemp(prefix="loya_wi_closeout_")
+    def tearDown(self):shutil.rmtree(self.out,ignore_errors=True)
+    def test_closeout_progress_and_items_come_back(self):
+        from Cores.Services import work_export as we
+        from Cores.Services.projects import closeout,store as project_store
+        source=_Install()
+        try:
+            closeout.forget()
+            note_id,_count,_action=ns.save_note(common_db.db_path(),None,"Cleanup","G","<p>removed backdoor user</p>",None,"")
+            project=project_store.create({"name":"Acme close","end_date":"2026-12-01"})
+            closeout.open_wizard(project["id"])
+            view=closeout.item_add(project["id"],{"description":"CLOSEOUT-ITEM-MARK","target":"web01","category":"account","state":"client_informed","note":"told IT"})
+            closeout.step_set(project["id"],"schedules","skipped")
+            with common_db.connection() as con:
+                con.execute("INSERT INTO ProjectCloseoutItems(project_id,origin,origin_ref,category,description,target,evidence_kind,evidence_ref,evidence_label,state,note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(project["id"],"note","note:%d:x"%note_id,"note","CLOSEOUT-NOTE-MARK","web01","note",str(note_id),"Cleanup","todo","","2026","2026"))
+                con.execute("INSERT INTO ProjectCloseoutItems(project_id,origin,origin_ref,category,description,target,evidence_kind,evidence_ref,evidence_label,state,note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(project["id"],"loot","loot:5","account","CLOSEOUT-LOOT-MARK","web01","loot","5","admin","todo","","2026","2026"))
+                con.commit()
+            path=we.export_work_zip(os.path.join(self.out,"work.zip"))["path"]
+        finally:source.stop()
+        target=_Install()
+        try:
+            closeout.forget()
+            with common_db.connection() as con:con.execute("INSERT INTO Notes(note_name,group_name,content) VALUES('Other','G','<p>x</p>')");con.commit()
+            wi.apply(path,"merge")
+            imported=project_store.by_uid(project["uid"])
+            self.assertIsNotNone(imported)
+            view=closeout.status(imported["id"])
+            self.assertTrue(view["started"])
+            self.assertEqual("skipped",next(step for step in view["steps"] if step["id"]=="schedules")["status"])
+            items={item["description"]:item for item in view["items"]}
+            self.assertEqual({"CLOSEOUT-ITEM-MARK","CLOSEOUT-NOTE-MARK","CLOSEOUT-LOOT-MARK"},set(items))
+            self.assertEqual(("client_informed","told IT"),(items["CLOSEOUT-ITEM-MARK"]["state"],items["CLOSEOUT-ITEM-MARK"]["note"]))
+            new_note=self.rows_of("SELECT id FROM Notes WHERE note_name='Cleanup'")[0][0]
+            self.assertEqual(("note",str(new_note)),(items["CLOSEOUT-NOTE-MARK"]["evidence_kind"],items["CLOSEOUT-NOTE-MARK"]["evidence_ref"]))
+            self.assertEqual(("","","admin"),(items["CLOSEOUT-LOOT-MARK"]["evidence_kind"],items["CLOSEOUT-LOOT-MARK"]["evidence_ref"],items["CLOSEOUT-LOOT-MARK"]["evidence_label"]))
+            wi.apply(path,"merge")
+            self.assertEqual(3,len(closeout.status(imported["id"])["items"]))
+            wi.apply(path,"replace")
+            replaced=project_store.by_uid(project["uid"])
+            self.assertEqual(3,len(closeout.status(replaced["id"])["items"]))
+            self.assertEqual(3,self.rows_of("SELECT COUNT(*) FROM ProjectCloseoutItems")[0][0])
+        finally:
+            closeout.forget()
+            target.stop()
+    def rows_of(self,sql,*a):
+        with common_db.connection() as con:return con.execute(sql,a).fetchall()
 if __name__=="__main__":unittest.main()

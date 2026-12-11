@@ -8,6 +8,9 @@
 .rs-editor-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; flex: 0 0 auto; }
 .rs-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .rs-field-label { color: var(--text-dim); font-weight: 600; }
+.rs-entry { padding: 6px 10px; border: 1px solid var(--glass-border); border-left: 3px solid var(--flow-c-input, var(--accent-a)); border-radius: 8px; background: var(--glass-bg); font-size: 12px; overflow-wrap: anywhere; }
+.rs-entry-missing { border-color: var(--ansi-yellow); color: var(--ansi-yellow); }
+.rs-input:disabled { opacity: 0.6; cursor: default; }
 .rs-input { height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--glass-bg); color: var(--text); font-family: inherit; font-size: 12px; }
 .rs-input:focus { outline: none; border-color: var(--accent-a); }
 .rs-checks { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--glass-border); border-radius: 8px; }

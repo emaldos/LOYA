@@ -2,7 +2,7 @@
 name: loya-projects
 description: Work with LOYA projects, one per client engagement - find the project the operator means, read its overview and timeline, link profiles, reports, notes, chains and evidence to it, keep its tasks, and build its report. Use when a request names a client, an engagement or a project.
 ---
-<!-- loya-skill-version: 2 -->
+<!-- loya-skill-version: 3 -->
 # Projects in LOYA
 A project is one client engagement inside the active workspace. It links profiles (targets), reports, notes, chains, saved terminal sessions and evidence without moving them: every item stays in its own tab, and archiving or deleting a project never touches a linked item.
 ## Find the project
@@ -13,6 +13,9 @@ A project is one client engagement inside the active workspace. It links profile
 - `project_overview`: linked profiles with their engagement status, reports with findings by severity, open tasks, notes, saved sessions, Loot and evidence counts and the latest runs.
 - `project_timeline` and `project_runs`: what happened, newest first. Run commands show only when the operator allows Terminal > Read.
 - `projects_of_item(kind, ref)`: which projects hold a profile, report, note, chain, session or evidence item.
+- `monitor_changes(project_id)`: what changed since the last runs (new or closed ports, subdomains, OSINT values, diff results), personal values masked.
+- `project_closeout_status(project_id)`: the close-out wizard of a done engagement: each step (cleanup, schedules, report, manifest, osint, archive) and the cleanup items still to do (accounts, services, uploads, scheduled tasks left on client systems). Remind the operator of open items; only the operator marks them or finishes the close-out.
+- `evidence_manifest_preview(project_id)` shows what a signed evidence manifest of the project would hold, `evidence_manifest_list` the manifests already signed and `evidence_manifest_verify(manifest_id)` whether the evidence still matches one. Only the operator signs and exports one.
 - A link gives you a reference, not the item: read the item with its own tools (`profile_get`, `reports_get`, `notes_get`), which need their own permissions.
 ## Change it
 - `projects_create(name, client, code, status, start_date, end_date, scope_note)` with the target ids of the profiles to link; the first becomes the default target.
@@ -32,4 +35,4 @@ A project is one client engagement inside the active workspace. It links profile
 - Scope: `scope_get` reads the project's scope rules and test windows, `scope_check(command, project_id)` tells which hosts of a command are in scope. Call it before a run. A run against out of scope hosts or outside the test window always asks the operator, and with block enforcement it is refused. You can never change scope or override a warning.
 - The scope reminder (`scope_note`) is shown on bound tabs. Stay inside it; when a request goes beyond it, ask the operator first.
 ## Only the operator
-Binding terminal tabs, exporting and importing project files, purging projects from the Recycle Bin, switching workspace, moving a project to another workspace, the timer, scope rules and overrides, schedules and team sync have no tool.
+Binding terminal tabs, exporting and importing project files, purging projects from the Recycle Bin, switching workspace, moving a project to another workspace, the timer, scope rules and overrides, schedules, team sync, the pivot profile, the close-out wizard, OSINT authorizations and erase, and the findings board have no tool.

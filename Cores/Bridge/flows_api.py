@@ -91,6 +91,10 @@ class FlowsAPI:
     def create_from_demo(self,demo_id,name=None,caller=None):
         res=_flows.create_from_demo(demo_id,name,caller)
         return {"playbook_id":res["playbook_id"],"demo_id":res["demo_id"]}
+    def diff_baselines(self,playbook_id):
+        return _flows.diff_baselines(playbook_id)
+    def forget_baseline(self,playbook_id,node_id):
+        return _flows.forget_baseline(playbook_id,node_id)
     def plan(self,playbook_id,graph=None,from_node=None,selections=None,target_id=None,project_uid=None):
         out=_flows.plan(playbook_id,graph,from_node,selections if isinstance(selections,dict) else None,str(target_id or "").strip() or None)
         out["scope"]=_scope_of_plan(out,project_uid)
@@ -101,6 +105,7 @@ class FlowsAPI:
         opts["target_id"]=str(opts.get("target_id") or "").strip()
         # The page can never claim to be the AI: that source belongs to the MCP path and its approval gate.
         if opts.get("source") not in ("manual","caller","live"):opts["source"]="manual"
+        opts["step"]=opts.get("step") is True and opts["source"]=="manual" and opts.get("mode")!="dry"
         project_uid=_clean_uid(opts.pop("project_uid",""))
         allow=opts.pop("scope_allow",False) is True
         fingerprint=str(opts.pop("scope_fingerprint","") or "")
@@ -125,6 +130,10 @@ class FlowsAPI:
         return _flows.pause(run_id)
     def resume(self,run_id):
         return _flows.resume(run_id)
+    def step(self,run_id):
+        return _flows.step(run_id)
+    def run_to(self,run_id,node_id):
+        return _flows.run_to(run_id,node_id)
     def stop(self,run_id):
         return _flows.stop(run_id)
     def approve(self,run_id,node_id,approved):

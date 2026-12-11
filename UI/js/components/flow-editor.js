@@ -56,6 +56,8 @@ const FLOW_ICON_SHAPES={
 "stop":[["rect",{x:6,y:6,width:12,height:12,rx:2,fill:"currentColor"}]],
 "report":[["path",{d:"M9 4H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"}],["rect",{x:9,y:2,width:6,height:4,rx:1}],["path",{d:"M9 17v-2"}],["path",{d:"M12 17v-5"}],["path",{d:"M15 17v-3"}]],
 "text":[["path",{d:"M5 6V4h14v2"}],["path",{d:"M12 4v16"}],["path",{d:"M9 20h6"}]],
+"flow-schedule":[["rect",{x:3,y:5,width:18,height:16,rx:2}],["path",{d:"M3 10h18"}],["path",{d:"M8 3v4"}],["path",{d:"M16 3v4"}],["path",{d:"M12 13v3l2 1.5"}]],
+"flow-diff":[["rect",{x:3,y:3,width:8,height:18,rx:2}],["rect",{x:13,y:3,width:8,height:18,rx:2}],["path",{d:"M7 9v4"}],["path",{d:"M5 11h4"}],["path",{d:"M15 11h4"}]],
 "_":[["circle",{cx:12,cy:12,r:8}]]
 }
 // ---- pure helpers (no DOM)
@@ -367,6 +369,24 @@ placeEdgeTools()
 scheduleMini()
 }
 function place(el,n){el.style.left=r1(n.x)+"px";el.style.top=r1(n.y)+"px"}
+const NOTE_TONES=["warn","ok","off"]
+function nodeNote(n){
+let own=null
+if(typeof opts.nodeSummary==="function"){try{own=opts.nodeSummary(n)}catch(err){own=null}}
+if(own&&typeof own==="object"&&typeof own.text==="string"&&own.text)return {text:own.text,tone:NOTE_TONES.indexOf(own.tone)>=0?own.tone:""}
+return {text:flowNodeSummary(n),tone:""}
+}
+function refreshSummaries(){
+if(st.destroyed||!st.graph)return
+st.graph.nodes.forEach((n)=>{
+const el=st.nodeEls.get(n.id),sm=n.type!=="comment"&&el&&el.querySelector?el.querySelector(".flow-node-summary"):null
+if(!sm)return
+const note=nodeNote(n),t=FLOW_NODE_TYPES[n.type]
+if(sm.textContent!==note.text)sm.textContent=note.text
+NOTE_TONES.forEach((tone)=>sm.classList.toggle("is-"+tone,note.tone===tone))
+el.title=(n.title||(t?t.label:n.type))+(t?" ("+t.label+")":"")+"\n"+note.text
+})
+}
 function buildNode(n){
 const t=FLOW_NODE_TYPES[n.type],size=flowNodeSize(n),G=FLOW_GEOM
 const g=H("div","flow-node flow-type-"+css(n.type)+" flow-cat-"+css(t?t.color:"unknown"));g.setAttribute("data-id",n.id)
@@ -378,15 +398,15 @@ g.appendChild(H("div","flow-comment-text"+(text.trim()?"":" is-placeholder"),tex
 g.appendChild(H("span","flow-comment-resize"))
 return g
 }
-const ports=flowNodePorts(n),rowY=G.head+G.sum+G.row/2
-g.title=(n.title||(t?t.label:n.type))+(t?" ("+t.label+")":"")+"\n"+flowNodeSummary(n)
+const ports=flowNodePorts(n),rowY=G.head+G.sum+G.row/2,note=nodeNote(n)
+g.title=(n.title||(t?t.label:n.type))+(t?" ("+t.label+")":"")+"\n"+note.text
 const head=H("div","flow-node-head");head.style.height=G.head+"px"
 const tile=H("span","flow-node-tile");tile.appendChild(H("i","icon icon-"+css(t?t.icon:"_")));head.appendChild(tile)
 const titles=H("span","flow-node-titles")
 titles.appendChild(H("span","flow-node-title",n.title||(t?t.label:n.type)))
 titles.appendChild(H("span","flow-node-kind",t?t.label:n.type))
 head.appendChild(titles);g.appendChild(head)
-const sm=H("div","flow-node-summary"+(n.type==="command"||n.type==="http"||n.type==="math"||n.type==="regex"?" is-mono":""),flowNodeSummary(n));sm.style.height=G.sum+"px";g.appendChild(sm)
+const sm=H("div","flow-node-summary"+(n.type==="command"||n.type==="http"||n.type==="math"||n.type==="regex"?" is-mono":"")+(note.tone?" is-"+css(note.tone):""),note.text);sm.style.height=G.sum+"px";g.appendChild(sm)
 if(ports.in){const p=H("span","flow-port flow-port-in");p.style.top=rowY+"px";p.appendChild(H("span","flow-port-dot"));g.appendChild(p)}
 ports.out.forEach((name,i)=>{
 const y=rowY+i*G.row,tone=flowPortTone(name,n)
@@ -409,6 +429,7 @@ const rs=rec?String(rec.state||""):"",shown=flowRunBadgeState(rec,st.graph.edges
 FLOW_RUN_STATES.forEach((s)=>el.classList.toggle("is-"+s,rs===s))
 el.classList.toggle("is-warn",shown==="warn")
 el.classList.toggle("is-current",!!st.run&&st.run.current===id)
+el.classList.toggle("is-next",!!st.run&&st.run.state==="paused"&&!!st.run.step&&st.run.step.next===id)
 el.classList.toggle("is-editing",st.editing===id)
 const status=el.querySelector?el.querySelector(".flow-node-status"):null
 if(status){
@@ -712,11 +733,24 @@ commit()
 if(twin){const to=flowFindNode(st.graph,twin.to),from=flowFindNode(st.graph,twin.from);call("onAutoWire",{edge:flowClone(made),twin:flowClone(twin),from:from?from.title||from.id:twin.from,to:to?to.title||to.id:twin.to})}
 return flowClone(node)
 }
-function deleteSelection(){
+function deleteSelection(confirmed){
 if(st.readOnly)return false
 // the Start node stays: a diagram always has exactly one
 const ids=Array.from(st.sel).filter((id)=>{const n=flowFindNode(st.graph,id);return n&&n.type!=="start"}),edgeIds=Array.from(st.selEdges)
 if(!ids.length&&!edgeIds.length)return false
+if(confirmed!==true&&ids.length&&typeof opts.confirmDelete==="function"){
+let asked=null
+try{asked=opts.confirmDelete(ids.map((id)=>flowClone(flowFindNode(st.graph,id))))}catch(err){asked=null}
+if(asked&&typeof asked.then==="function"){
+asked.then((ok)=>{
+if(ok!==true||st.destroyed||st.readOnly)return
+st.sel=new Set(ids.filter((id)=>flowFindNode(st.graph,id)))
+st.selEdges=new Set(edgeIds.filter((id)=>flowFindEdge(st.graph,id)))
+deleteSelection(true)
+}).catch(()=>{})
+return false
+}
+}
 if(st.editing&&ids.indexOf(st.editing)>=0)stopNoteEdit(false)
 flowRemoveNodes(st.graph,ids);flowRemoveEdges(st.graph,edgeIds)
 const keep=Array.from(st.sel).filter((id)=>ids.indexOf(id)<0)
@@ -1159,6 +1193,6 @@ cleanup.forEach((fn)=>{try{fn()}catch(err){}})
 if(root.parentNode)root.parentNode.removeChild(root)
 }
 setGraph(opts.graph||flowNewGraph())
-return {el:root,getGraph,setGraph,getSelection,select,updateNode,addNodeAt,deleteSelection,copy,cut,paste,duplicate,selectAll,undo,redo,canUndo:()=>st.history.canUndo(),canRedo:()=>st.history.canRedo(),autoLayout,fit,zoomTo,getView:()=>flowClone(st.view),getPrefs,setPrefs:(p)=>{if(!p)return;if(p.snap!=null)st.prefs.snap=!!p.snap;if(Number(p.grid)>0)st.prefs.grid=Number(p.grid);if(p.minimap!=null)st.prefs.minimap=!!p.minimap;if(Array.isArray(p.hotbar)){st.prefs.hotbar=flowHotbarClean(p.hotbar);renderHotbar()}refreshChrome();applyView()},getRunState:()=>st.run,openPicker,closePicker,placeNew,togglePin,setReadOnly,isReadOnly:()=>st.readOnly,setRunState,setIssues,getSelectedEdges:()=>Array.from(st.selEdges),editNote:startNoteEdit,dismissHint:()=>dismissHint(false),isHintShown:()=>!emptyHint.hidden&&!st.hint.dismissed,focus,destroy}
+return {el:root,refreshSummaries,getGraph,setGraph,getSelection,select,updateNode,addNodeAt,deleteSelection,copy,cut,paste,duplicate,selectAll,undo,redo,canUndo:()=>st.history.canUndo(),canRedo:()=>st.history.canRedo(),autoLayout,fit,zoomTo,getView:()=>flowClone(st.view),getPrefs,setPrefs:(p)=>{if(!p)return;if(p.snap!=null)st.prefs.snap=!!p.snap;if(Number(p.grid)>0)st.prefs.grid=Number(p.grid);if(p.minimap!=null)st.prefs.minimap=!!p.minimap;if(Array.isArray(p.hotbar)){st.prefs.hotbar=flowHotbarClean(p.hotbar);renderHotbar()}refreshChrome();applyView()},getRunState:()=>st.run,openPicker,closePicker,placeNew,togglePin,setReadOnly,isReadOnly:()=>st.readOnly,setRunState,setIssues,getSelectedEdges:()=>Array.from(st.selEdges),editNote:startNoteEdit,dismissHint:()=>dismissHint(false),isHintShown:()=>!emptyHint.hidden&&!st.hint.dismissed,focus,destroy}
 }
 if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_HINT_MS,FLOW_HINT_FADE_MS,FLOW_RUN_BADGES,flowRunBadgeState,flowPillDuration,FLOW_EDITOR_SHORTCUTS,FLOW_ICON_SHAPES,flowClampZoom,flowViewToScreen,flowViewToWorld,flowViewZoomAt,flowViewPan,flowWheelAction,flowViewFit,flowViewSees,flowBoxRect,flowBoxHits,flowMiniMap,flowMiniToMini,flowMiniToWorld,flowWrapText,flowIssueMap,flowEditorCreate}

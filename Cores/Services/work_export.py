@@ -51,6 +51,14 @@ CLASSIFICATION = {
     "db:ChainGraphs": {"class": CONTENT, "kind": "chains"},
     "db:ChainRuns": {"class": CONTENT, "kind": "chain_runs", "opt_out": "run_history", "note": "run variables, approvals and job keys stripped"},
     "db:ChainRunLogs": {"class": CONTENT, "kind": "chain_runs", "opt_out": "run_history"},
+    "db:ChainDiffBaselines": {"class": MACHINE, "note": "Diff node baselines, rebuilt by the next run"},
+    "db:OsintLinks": {"class": MACHINE, "note": "OSINT relations, personal data stays on this install"},
+    "db:OsintHistory": {"class": MACHINE, "note": "OSINT value history, personal data stays on this install"},
+    "db:OsintHeld": {"class": MACHINE, "note": "OSINT results held for review, personal data stays on this install"},
+    "db:OsintAuthorizations": {"class": MACHINE, "note": "OSINT collection authorizations of this install"},
+    "db:ProjectCloseout": {"class": CONTENT, "kind": "projects"},
+    "db:ProjectCloseoutItems": {"class": CONTENT, "kind": "projects"},
+    "db:EvidenceManifests": {"class": MACHINE, "note": "signed evidence manifests of this install, tied to its signing key"},
     "db:Reports": {"class": CONTENT, "kind": "reports"},
     "db:ReportSections": {"class": CONTENT, "kind": "reports"},
     "db:ReportFindings": {"class": CONTENT, "kind": "reports"},
@@ -447,7 +455,21 @@ def check_password(password):
     return pw
 
 
-def build_zip(zip_path, include_settings=False, include_run_history=True, include_ai_chats=False, work=None):
+def strip_osint_personal(value):
+    if not isinstance(value, list):
+        return value, 0
+    from Cores.Services import osint_privacy as _privacy
+    out, removed = [], 0
+    for row in value:
+        if isinstance(row, dict) and isinstance(row.get("profile"), dict):
+            profile, count = _privacy.strip_profile(row["profile"])
+            row = dict(row, profile=profile)
+            removed += count
+        out.append(row)
+    return out, removed
+
+
+def build_zip(zip_path, include_settings=False, include_run_history=True, include_ai_chats=False, work=None, include_osint_personal=False):
     """Write the plain work-export zip. Returns (counts, entries)."""
     if _common_db.db_locked():
         raise _common_db.DatabaseLocked(_common_db.LOCKED_MESSAGE)
@@ -473,6 +495,8 @@ def build_zip(zip_path, include_settings=False, include_run_history=True, includ
                 if v is _MISSING:
                     continue
                 arc = ("ai_sessions/" + rel.split("/", 1)[1]) if rel.startswith("ai_sessions/") else "docs/" + rel
+                if not include_osint_personal and (classify(rel) or {}).get("kind") == "targets":
+                    v, _removed = strip_osint_personal(v)
                 z.writestr(arc, json.dumps(v, ensure_ascii=False, indent=2)); entries.append(arc)
                 kind = (classify(rel) or {}).get("kind")
                 if kind == "target_profiles":
@@ -497,7 +521,7 @@ def build_zip(zip_path, include_settings=False, include_run_history=True, includ
                     counts["settings"] = 1
             manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "created_at": _now(), "app_version": _app_version(),
                         "counts": counts, "included": {"settings": bool(include_settings), "run_history": bool(include_run_history),
-                                                       "ai_chats": bool(include_ai_chats)},
+                                                       "ai_chats": bool(include_ai_chats), "osint_personal": bool(include_osint_personal)},
                         "kinds": sorted(k for k, n in counts.items() if n), "entries": entries}
             z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         return counts, entries
@@ -521,7 +545,7 @@ def protect(zip_path, out_path, password, meta=None):
     return out_path
 
 
-def export_work_zip(out_path, include_settings=False, include_run_history=True, include_ai_chats=False, password=None, pin=None):
+def export_work_zip(out_path, include_settings=False, include_run_history=True, include_ai_chats=False, password=None, pin=None, include_osint_personal=False):
     """Write the work export to out_path. password: protect it (.loyawork container). Returns
     {"path","name","counts","protected","files"}."""
     out_abs = os.path.abspath(out_path)
@@ -541,7 +565,7 @@ def export_work_zip(out_path, include_settings=False, include_run_history=True, 
         pass
     try:
         zp = os.path.join(work, "export.zip")
-        counts, entries = build_zip(zp, include_settings, include_run_history, include_ai_chats, work=work)
+        counts, entries = build_zip(zp, include_settings, include_run_history, include_ai_chats, work=work, include_osint_personal=include_osint_personal is True)
         if password:
             protect(zp, out_abs, password)
         else:

@@ -193,6 +193,7 @@ class StoredTests(unittest.TestCase):
 READS_BRACES=re.compile(r"""\\\{[^"'/]{0,12}(?:\[|\\w|\\s|\(|\.)|(?:===?|!==?|\bin)\s*["']\{["']|(?:indexOf|lastIndexOf|find|split)\(\s*["']\{["']|charAt\([^)]*\)\s*===?\s*["']\{["']""")
 ALLOWED={
     "Cores/elements.py":"the rule itself",
+    "Cores/Services/history_chain.py":"history to chain: finds text already inside a placeholder, a ${value} or [redacted] so a typed value is never swapped inside it, and spots secret placeholders; resolves nothing",
     "UI/js/components/elements.js":"the rule itself",
     "Cores/Services/ai_futures/processors/restricted.py":"asks if a whole value is only a placeholder, reads no command",
     "Cores/Services/ext_connections_service.py":"finds JSON in the output of a program",

@@ -8,14 +8,28 @@ CERTIFICATES_MAX=2000
 EMAILS_MAX=2000
 ACCOUNTS_MAX=2000
 SECOND_LEVEL_LABELS=("co","com","net","org","gov","edu","ac","or","ne","go")
-PERSONAL_MAIL_DOMAINS=("gmail.com","googlemail.com","yahoo.com","hotmail.com","outlook.com","live.com","msn.com","icloud.com","me.com","aol.com","proton.me","protonmail.com","gmx.com","gmx.net","gmx.de","mail.ru","yandex.ru","yandex.com","qq.com","163.com","126.com","zoho.com")
+PERSONAL_MAIL_DOMAINS=("gmail.com","googlemail.com","yahoo.com","ymail.com","hotmail.com","outlook.com","live.com","msn.com","icloud.com","me.com","aol.com","proton.me","protonmail.com","tutanota.com","tuta.io","fastmail.com","hey.com","gmx.com","gmx.net","gmx.de","web.de","mail.com","mail.ru","yandex.ru","yandex.com","qq.com","163.com","126.com","zoho.com")
 PLATFORMS={"linkedin.com":"LinkedIn","facebook.com":"Facebook","twitter.com":"X","x.com":"X","instagram.com":"Instagram","youtube.com":"YouTube","tiktok.com":"TikTok","github.com":"GitHub","gitlab.com":"GitLab","bitbucket.org":"Bitbucket"}
 WILDCARD_REASON="A wildcard name, not a subdomain: it was not imported"
 WILDCARD_ON_CERTIFICATE_REASON="A wildcard name: kept on the certificate, not added as a subdomain"
 PERSONAL_REASON="A personal mailbox, not a work email: it was not imported"
+ROLE_MAILBOXES=("info","contact","contacts","sales","support","admin","administrator","office","hello","hr","jobs","careers","recruiting","press","media","pr","marketing","billing","accounts","accounting","finance","invoices","security","abuse","noc","soc","webmaster","postmaster","hostmaster","privacy","legal","compliance","help","helpdesk","service","services","enquiries","inquiries","team","mail","noreply","no-reply","dmarc","it","orders","feedback","partners")
+WORK_PLATFORMS=("LinkedIn","GitHub","GitLab","Bitbucket")
+HELD_PERSONAL="personal"
+HELD_LOW_CONFIDENCE="low_confidence"
+HELD_ITEMS_MAX=2000
 _AMASS_LINE_RX=re.compile(r"^(\S+)\s+\(FQDN\)\s+-->\s+(\w+)\s+-->\s+(\S+)\s+\((\w+)\)")
 _EMAIL_RX=re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _DATE_RX=re.compile(r"(\d{4}-\d{2}-\d{2})")
+_ANSI_RX=re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r")
+_ASN_RX=re.compile(r"\s*(?:AS)?\s*(\d{1,10})\s*",re.I)
+_HARVESTER_SECTION_RX=re.compile(r"^\[\*\]\s+(Emails|Hosts|IPs|ASNS|Interesting Urls|LinkedIn Users|LinkedIn Links|Twitter Users|Trello URLs|Vhosts)\s+found:\s*\d+\s*$",re.I)
+_HARVESTER_TARGET_RX=re.compile(r"^\[\*\]\s+Target:\s*\S+",re.M)
+_HARVESTER_KEYS={"emails":"emails","hosts":"hosts","ips":"ips","asns":"asns","linkedin users":"linkedin_people","vhosts":"vhosts"}
+_HOLEHE_LEGEND_RX=re.compile(r"\[\+\]\s*Email used,\s*\[-\]\s*Email not used")
+_HOLEHE_CHECKED_RX=re.compile(r"^\d+ websites checked in [\d.]+ seconds",re.M)
+_HOLEHE_LINE_RX=re.compile(r"^\[([+\-x!])\]\s+([a-z0-9][a-z0-9.-]{0,250}\.[a-z]{2,63})(?:\s+/\s+.*)?$",re.I)
+_HOLEHE_BOX_RX=re.compile(r"^\*{5,}\s*\n\s*([^\s@]{1,64}@[^\s@]{1,253})\s*\n\*{5,}\s*$",re.M)
 def _scan():
     from Cores.Services import scan_import
     return scan_import
@@ -30,10 +44,29 @@ def apex(name):
     if len(labels)>=3 and len(labels[-1])==2 and labels[-2] in SECOND_LEVEL_LABELS:return ".".join(labels[-3:])
     return ".".join(labels[-2:])
 def is_personal_email(email):return str(email or "").rpartition("@")[2].lower() in PERSONAL_MAIL_DOMAINS
+def is_role_email(email):return str(email or "").partition("@")[0].lower() in ROLE_MAILBOXES
+def email_kind(email):
+    if is_personal_email(email):return "personal"
+    return "role" if is_role_email(email) else "work"
+def clean_email(raw):
+    match=_EMAIL_RX.search(_text(raw,320))
+    if match is None:return ""
+    value,error,_warning=_values.normalize("email",match.group(0))
+    return "" if error else value.lower()
+def strip_ansi(text):return _ANSI_RX.sub("",str(text or ""))
+def asn(raw):
+    match=_ASN_RX.fullmatch(_text(raw,40))
+    if match is None or int(match.group(1))>4294967295 or int(match.group(1))==0:return ""
+    return "AS%d"%int(match.group(1))
+def held_item(reason,kind,label,batch=None,type_name="",detail=""):
+    item={"reason":reason,"kind":kind,"label":_text(label,300) or kind,"type":type_name,"batch":batch if isinstance(batch,dict) else {}}
+    if detail:item["detail"]=_text(detail,300)
+    return item
+def held_record(reason,section,record,label,type_name,detail=""):return held_item(reason,"record",label,{"records":{section:[record]}},type_name,detail)
 def _domain_value(raw):
     value,error,_warning=_values.normalize("domain_list",_text(raw,260).lower().rstrip("."))
     return (value,"") if not error else ("",error)
-def _extras(records=None,fields=None,warnings=None):return {"records":{section:items for section,items in (records or {}).items() if items},"fields":{path:items for path,items in (fields or {}).items() if items},"warnings":list(warnings or [])}
+def _extras(records=None,fields=None,warnings=None,held=None):return {"records":{section:items for section,items in (records or {}).items() if items},"fields":{path:items for path,items in (fields or {}).items() if items},"warnings":list(warnings or []),"held":list(held or [])[:HELD_ITEMS_MAX],"credentials":[]}
 class Names:
     def __init__(self,path="network.subdomains"):
         self.path=path
@@ -159,21 +192,35 @@ def naabu(text,collector,options=None):
         host=collector.host(ip or name,"" if scan._ip_or_empty(name) else name)
         collector.add_port(host,scan._port(port,protocol,"open"))
     return _extras()
-def _work_employee(email,warnings,path):
+def _work_employee(email,warnings,path,held=None):
+    record={"match":{"work_emails":email},"fields":{"work_emails":[email]}}
     if is_personal_email(email):
-        warnings.append({"path":path,"value":email,"reason":PERSONAL_REASON});return None
-    return {"match":{"work_emails":email},"fields":{"work_emails":[email]}}
-def theharvester(text,collector,options=None):
-    scan=_scan()
-    data=next((item for item in scan._json_objects(text) if isinstance(item,dict)),None)
-    if data is None:raise ValueError("This is not theHarvester JSON output.")
-    warnings=[];employees=[];seen=set()
+        warnings.append({"path":path,"value":email,"reason":PERSONAL_REASON})
+        if held is not None and len(held)<HELD_ITEMS_MAX:held.append(held_record(HELD_PERSONAL,"employees",record,email,"email"))
+        return None
+    return record
+def _harvester(data,collector):
+    warnings=[];employees=[];business=[];held=[];seen=set()
     for raw in _list(data.get("emails")):
         email=_text(raw,254).lower()
-        if not email or email in seen or len(employees)>=EMAILS_MAX:continue
+        if not email or email in seen or len(employees)+len(business)>=EMAILS_MAX:continue
         seen.add(email)
-        employee=_work_employee(email,warnings,"employees.work_emails")
+        if is_role_email(email) and not is_personal_email(email) and clean_email(email)==email:
+            business.append(email);continue
+        employee=_work_employee(email,warnings,"employees.work_emails",held)
         if employee:employees.append(employee)
+    numbers=[];asns=[]
+    for raw in _list(data.get("asns")):
+        number=asn(raw)
+        if number and number not in numbers and len(numbers)<NAMES_MAX:
+            numbers.append(number);asns.append({"match":{"asn":number},"fields":{"asn":number}})
+    for raw in _list(data.get("linkedin_people"))[:ACCOUNTS_MAX]:
+        if not isinstance(raw,str) or "://" in raw:continue
+        parts=[_text(part,300) for part in raw.split(" - ")]
+        if not parts[0]:continue
+        fields={"full_name":parts[0]}
+        if len(parts)>1 and parts[1]:fields["job_title"]=parts[1]
+        if len(held)<HELD_ITEMS_MAX:held.append(held_record(HELD_LOW_CONFIDENCE,"employees",{"match":{"full_name":parts[0]},"fields":fields},parts[0],"person","LinkedIn user listed by theHarvester"))
     hostnames=[]
     for raw in _list(data.get("hosts")):
         name,_separator,rest=_text(raw,1000).partition(":")
@@ -181,7 +228,29 @@ def theharvester(text,collector,options=None):
         if not name:continue
         if name not in hostnames and len(hostnames)<NAMES_MAX:hostnames.append(name)
         for address in re.split(r"[\s,]+",rest):_add_address(collector,address,name)
-    return _extras({"employees":employees},{"network.hostnames":hostnames},warnings)
+    return _extras({"employees":employees,"asns":asns},{"network.hostnames":hostnames,"company.business_emails":business,"network.asn":numbers},warnings,held)
+def theharvester(text,collector,options=None):
+    data=next((item for item in _scan()._json_objects(text) if isinstance(item,dict)),None)
+    if data is None:raise ValueError("This is not theHarvester JSON output.")
+    return _harvester(data,collector)
+def theharvester_text(text,collector,options=None):
+    data={key:[] for key in _HARVESTER_KEYS.values()}
+    current=None;found=False;section_items=0
+    for raw in strip_ansi(text).splitlines():
+        line=raw.strip()
+        match=_HARVESTER_SECTION_RX.match(line)
+        if match:
+            current=_HARVESTER_KEYS.get(match.group(1).lower());found=True;section_items=0;continue
+        if not line:
+            if section_items:current=None
+            continue
+        if set(line)<=set("-=*"):continue
+        if line.startswith("[") or line.startswith("*"):
+            current=None;continue
+        if current and len(data[current])<NAMES_MAX:
+            data[current].append(line[:1000]);section_items+=1
+    if not found:raise ValueError("This is not theHarvester output (no \"found:\" sections).")
+    return _harvester(data,collector)
 def crtsh(text,collector,options=None):
     items=[item for item in _scan()._json_objects(text) if isinstance(item,dict) and "name_value" in item]
     if not items:raise ValueError("This is not crt.sh JSON output (no name_value).")
@@ -230,29 +299,55 @@ def _option_email(options):
 def _csv_rows(text):
     try:return [row for row in csv.reader(io.StringIO(text)) if any(cell.strip() for cell in row)]
     except csv.Error as error:raise ValueError("The CSV file could not be read (%s)."%error) from None
-def holehe(text,collector,options=None):
-    rows=_csv_rows(text)
-    header=[cell.strip().lower() for cell in rows[0]] if rows else []
-    if "name" not in header or "exists" not in header:raise ValueError("This is not holehe CSV output (no name and exists columns).")
-    default_email=_option_email(options)
-    accounts=[];employees={};warnings=[]
-    for row in rows[1:]:
-        cells={header[position]:_text(cell,300) for position,cell in enumerate(row) if position<len(header)}
-        if cells.get("exists","").lower() not in ("true","1","yes"):continue
-        found=_EMAIL_RX.search(cells.get("email","")) or _EMAIL_RX.search(default_email)
-        if found is None:raise ValueError("The holehe CSV does not name the email it checked. Enter that email and load it again.")
-        email=found.group(0).lower()
-        site=cells.get("name") or cells.get("domain")
-        if not site or len(accounts)>=ACCOUNTS_MAX:continue
-        domain=cells.get("domain","").lower()
+def _holehe_extras(entries):
+    accounts=[];employees={};warnings=[];held=[]
+    for email,site,domain in entries:
+        if not site or len(accounts)+len(held)>=ACCOUNTS_MAX:continue
         domain=domain[4:] if domain.startswith("www.") else domain
         platform=PLATFORMS.get(domain) or PLATFORMS.get(apex(domain)) or "Other"
         account_name=("%s on %s"%(email,site))[:300]
         fields={"account_name":account_name,"platform":platform,"handle":email,"verification_status":"Unverified"}
         if platform=="Other":fields["other_platform"]=site[:300]
         if email not in employees:employees[email]=_work_employee(email,warnings,"social_accounts.employee")
+        record={"match":{"account_name":account_name},"fields":fields}
+        if is_personal_email(email):
+            held.append(held_record(HELD_PERSONAL,"social_accounts",record,account_name,"account"));continue
         if employees[email]:fields["employee"]={"match":{"work_emails":email}}
-        accounts.append({"match":{"account_name":account_name},"fields":fields})
-    return _extras({"employees":[item for item in employees.values() if item],"social_accounts":accounts},None,warnings)
-PARSERS={"httpx":httpx,"subfinder":subdomains,"amass":subdomains,"assetfinder":subdomains,"dnsx":dnsx,"naabu":naabu,"theharvester":theharvester,"crtsh":crtsh,"holehe":holehe}
+        accounts.append(record)
+    return _extras({"employees":[item for item in employees.values() if item],"social_accounts":accounts},None,warnings,held)
+def holehe(text,collector,options=None):
+    rows=_csv_rows(text)
+    header=[cell.strip().lower() for cell in rows[0]] if rows else []
+    if "name" not in header or "exists" not in header:raise ValueError("This is not holehe CSV output (no name and exists columns).")
+    default_email=_option_email(options)
+    entries=[]
+    for row in rows[1:]:
+        cells={header[position]:_text(cell,300) for position,cell in enumerate(row) if position<len(header)}
+        if cells.get("exists","").lower() not in ("true","1","yes"):continue
+        found=_EMAIL_RX.search(cells.get("email","")) or _EMAIL_RX.search(default_email)
+        if found is None:raise ValueError("The holehe CSV does not name the email it checked. Enter that email and load it again.")
+        entries.append((found.group(0).lower(),cells.get("name") or cells.get("domain"),cells.get("domain","").lower()))
+    return _holehe_extras(entries)
+def holehe_text(text,collector,options=None):
+    text=strip_ansi(text).replace("\r\n","\n")
+    box=_HOLEHE_BOX_RX.search(text)
+    email=clean_email(box.group(1)) if box else ""
+    email=email or _option_email(options)
+    sites=[];known=bool(_HOLEHE_LEGEND_RX.search(text) or _HOLEHE_CHECKED_RX.search(text))
+    for line in text.splitlines():
+        match=_HOLEHE_LINE_RX.match(line.strip())
+        if match is None:continue
+        known=True
+        domain=match.group(2).lower()
+        if match.group(1)=="+" and domain not in sites and len(sites)<ACCOUNTS_MAX:sites.append(domain)
+    if not known:raise ValueError("This is not holehe output.")
+    if not email:raise ValueError("The holehe output does not name the email it checked. Enter that email and load it again.")
+    return _holehe_extras([(email,(apex(domain) or domain).split(".")[0],domain) for domain in sites])
+def detect_text(head):
+    head=strip_ansi(head)
+    if any(_HARVESTER_SECTION_RX.match(line.strip()) for line in head.splitlines()[:2000]) or ("theharvester" in head.lower() and _HARVESTER_TARGET_RX.search(head)):return "theharvester_text"
+    if _HOLEHE_LEGEND_RX.search(head) or _HOLEHE_CHECKED_RX.search(head):return "holehe_text"
+    if _HOLEHE_BOX_RX.search(head.replace("\r\n","\n")) and any(_HOLEHE_LINE_RX.match(line.strip()) for line in head.splitlines()[:2000]):return "holehe_text"
+    return ""
+PARSERS={"httpx":httpx,"subfinder":subdomains,"amass":subdomains,"assetfinder":subdomains,"dnsx":dnsx,"naabu":naabu,"theharvester":theharvester,"theharvester_text":theharvester_text,"crtsh":crtsh,"holehe":holehe,"holehe_text":holehe_text}
 def parse(fmt,text,collector,options=None):return PARSERS[fmt](text,collector,options)

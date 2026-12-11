@@ -384,6 +384,9 @@ def evidence_for_ai(ident):
     events=ev.pop("events",None)
     content=_s(ev.get("content"))
     if ev.get("kind")=="recording" and not content.strip() and events:content=_evidence.render_transcript(ev,events)
+    from Cores.Services import osint_ai as _osint_ai
+    withheld=_osint_ai.is_osint_evidence(ev) and not _osint_ai.evidence_text_allowed()
+    if withheld:content=""
     content,n1=_redact(_evidence.strip_ansi(content))
     command,n2=_redact(ev.get("command"))
     title,n3=_redact(ev.get("title"))
@@ -396,13 +399,18 @@ def evidence_for_ai(ident):
     ev["meta"]=meta
     ev["redacted_for_ai"]=n1+n2+n3
     if events is not None:ev["event_count"]=len(events)
+    if withheld:ev["withheld"]=_osint_ai.EVIDENCE_NOTE
     return ev
 def evidence_list_for_ai(query="",kind="",limit=50):
     from Cores.Services import evidence_service as _evidence
     try:limit=max(1,min(200,int(limit)))
     except Exception:limit=50
     rows=_evidence.list_evidence({"query":query or "","kind":kind or "","limit":limit})
+    from Cores.Services import osint_ai as _osint_ai
+    allowed=_osint_ai.evidence_text_allowed()
     for r in rows:
+        if _osint_ai.is_osint_evidence(r) and not allowed:
+            r["preview"]="";r["withheld"]=_osint_ai.EVIDENCE_NOTE
         r["preview"]=_redact(r.get("preview"))[0]
         r["command"]=_redact(r.get("command"))[0]
         r["title"]=_redact(r.get("title"))[0]
@@ -424,6 +432,9 @@ def library_search(query="",limit=20):
         if len(out)>=limit:break
     return out
 _DATA_URI_RX=re.compile(r"data:image/[A-Za-z0-9.+\-]+;base64,[A-Za-z0-9+/=\s]+")
+def ai_personal_options(report):
+    from Cores.Services import report_export as _rx
+    return {"osint_personal":"omitted" if _rx.personal_mode(report)=="omitted" else "masked"}
 def export_text(report_id,fmt="markdown"):
     """Render a report to TEXT for an AI client: nothing is written to disk, images are left out and evidence output is passed through the secret redactor.
     Binary formats (pdf, docx, xlsx) are refused - those are exported by the operator from the app."""
@@ -434,7 +445,7 @@ def export_text(report_id,fmt="markdown"):
     if fmt not in EXPORT_TEXT_FORMATS:raise ValueError("Unsupported format. Use one of: "+", ".join(EXPORT_TEXT_FORMATS)+".")
     report=_rx.load_report(report_id)
     if fmt=="json":
-        payload=_rx.build_json(report)
+        payload=_rx.build_json(report,ai_personal_options(report))
         for section in payload["report"].get("sections") or []:
             if isinstance(section,dict) and "content" in section:section["content"]=_reports.shown_rich(section["content"])
         for finding in payload["report"].get("findings") or []:
@@ -451,7 +462,7 @@ def export_text(report_id,fmt="markdown"):
         payload["note"]="Image data and recording event streams are left out, and evidence output is redacted, in this AI copy. It is not a re-importable backup."
         content=json.dumps(payload,ensure_ascii=False,indent=1)
     else:
-        doc=_rx.prepare(report,{"redact":True})
+        doc=_rx.prepare(report,dict(ai_personal_options(report),redact=True))
         if fmt=="markdown":content=_rx.markdown_from_doc(doc)[0]
         elif fmt=="html":content=_DATA_URI_RX.sub("",_rx.html_from_doc(doc))
         elif fmt=="sarif":content=json.dumps(_rx.build_sarif(doc),ensure_ascii=False,indent=1)

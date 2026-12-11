@@ -17,6 +17,9 @@ def _context(context):
             secrets+=list(_resolve.RunContext(target_id=out["target_id"]).secret_values)
         except Exception:pass
     out["secrets"]=secrets
+    inputs=context.get("inputs")
+    if isinstance(inputs,(list,tuple)):out["inputs"]=[_text(item)[:20] for item in inputs[:10]]
+    elif isinstance(inputs,dict):out["inputs"]={"kinds":[_text(item)[:20] for item in (inputs.get("kinds") if isinstance(inputs.get("kinds"),(list,tuple)) else [])[:10]],"program":_text(inputs.get("program"))[:80]}
     return out
 def check(texts,context=None):return _gate.public(_gate.evaluate(_texts(texts),_context(context)))
 def override(fingerprint,path="run",reason=""):return _gate.override(_text(fingerprint),_text(path),str(reason or ""),"user")

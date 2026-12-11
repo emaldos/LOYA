@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("subfinder","subfinder output","subfinder",("subfinder",),"Reads subfinder output, one name per line or JSON lines (-oJ): subdomains and domain records.","This is not subfinder output. Use the names it printed or its JSON lines (-oJ).","passive",("Passive subdomain sources: certificate logs and DNS databases.","The API providers you add keys for here."),"The domain.",inputs=("domain",),key_tool="subfinder")

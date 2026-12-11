@@ -50,6 +50,8 @@ CONTRACT={
     "file_write":("output","flow-file-out",["out","error"],{"path":"","content":"${last.stdout}","mode":"overwrite"}),
     "result":("output","flow-result",["out"],{"label":"","value":"${last.stdout}"}),
     "log":("notify","flow-log",["out"],{"level":"info","message":""}),
+    "diff":("analysis","flow-diff",["changed","same","first"],{"mode":"previous","source":"${last.stdout}","other":"","compare":"auto","key":"","ci":False,"trim":True,"var":"diff"}),
+    "profile_ingest":("app","id-badge",["out","nothing_new","fail"],{"source":"${scan}","target":"live","name":"","mode":"review","label":"","var":"ingest"}),
 }
 LEGACY_CATEGORY={"start":"input","command":"action","script":"action","subchain":"action","decision":"logic","approval":"logic","foreach":"logic","wait":"logic","end":"logic",
                  "parse":"transform","set":"math","output":"output","comment":"note"}
@@ -105,9 +107,9 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(["Triggers & inputs","Actions","Logic","Calculations & variables","Data transform","Data analysis","App","Outputs","Notifications & log","Notes"],[c["label"] for c in nodes.CATEGORIES])
         for category in nodes.CATEGORIES:self.assertEqual({"id","label","hint"},set(category))
     def test_every_contract_type_has_its_ports_defaults_category_and_icon(self):
-        self.assertEqual(set(CONTRACT),set(nodes.FIELD_TYPES))
+        self.assertEqual(set(CONTRACT)|{"schedule"},set(nodes.FIELD_TYPES))
         self.assertEqual(set(LEGACY_CATEGORY),set(nodes.LEGACY_TYPES))
-        self.assertEqual(39,len(nodes.SPECS))
+        self.assertEqual(42,len(nodes.SPECS))
         for name,(category,icon,ports,defaults) in CONTRACT.items():
             spec=nodes.SPECS[name]
             self.assertEqual((category,category,icon,ports,defaults,True),(spec["category"],spec["color"],spec["icon"],spec["ports"],spec["defaults"],spec["input"]),name)
@@ -118,15 +120,15 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual((category,category),(spec["category"],spec["color"]),name)
             self.assertNotIn("fields",spec,"legacy types keep their hand-written forms")
             self.assertEqual({"label","category","icon","color","input","ports","defaults","description","keywords"},set(spec),name)
-        self.assertEqual({"start","comment"},{name for name,spec in nodes.SPECS.items() if not spec["input"]})
+        self.assertEqual({"start","comment","schedule"},{name for name,spec in nodes.SPECS.items() if not spec["input"]})
         self.assertEqual("dynamic",nodes.SPECS["script"]["ports"]);self.assertEqual("dynamic",nodes.SPECS["decision"]["ports"])
         self.assertEqual({"rows":"cases","name":"name","fixed_key":"default"},nodes.SPECS["switch"]["dynamic"])
     def test_tones_fail_ports_and_icons(self):
         known={os.path.splitext(name)[0] for name in os.listdir(os.path.join(ROOT,"Assets","icons"))}|NEW_ICONS
         tones={"input_target":{"missing":"neg"},"input_file":{"error":"neg"},"http":{"success":"pos","fail":"neg"},"switch":{"default":"alt"},"math":{"error":"neg"},
                "filter":{"empty":"neg"},"regex":{"nomatch":"neg"},"json":{"error":"neg"},"scan_parse":{"nomatch":"neg"},"target_update":{"missing":"neg"},
-               "cve_lookup":{"found":"pos","none":"neg"},"live_target":{"missing":"neg"},"file_write":{"error":"neg"}}
-        fail={"input_file":"error","http":"fail","math":"error","json":"error","file_write":"error"}
+               "cve_lookup":{"found":"pos","none":"neg"},"live_target":{"missing":"neg"},"file_write":{"error":"neg"},"diff":{"changed":"alt","first":"alt"},"profile_ingest":{"nothing_new":"alt","fail":"neg"}}
+        fail={"input_file":"error","http":"fail","math":"error","json":"error","file_write":"error","profile_ingest":"fail"}
         for name,spec in nodes.SPECS.items():
             self.assertIn(spec["icon"],known,name)
             self.assertEqual(tones.get(name,{}),spec.get("tones",{}),name)
@@ -233,6 +235,7 @@ GOOD=[
     node("c","collection",op="sort",source="${xs}",field="port",order="desc",numeric=True),node("sc","scan_parse",format="nmap_xml"),node("n","note",note_name="N"),
     node("fd","finding",title="T",severity="high"),node("rc","report_create",name="R"),node("tu","target_update",key="Port",value="80"),node("cv","cve_lookup",query="openssh 8.2"),
     node("lt","live_target",name="web01"),node("fw","file_write",path="/tmp/out.txt",mode="append"),node("r","result",label="x"),node("lg","log",message="hi",level="warn"),
+    node("pi","profile_ingest",target="name",name="Example Corp",mode="apply"),node("df","diff",mode="values",other="${xs}",key="port"),
 ]
 class ValidationTests(unittest.TestCase):
     def one(self,node_type,**config):
@@ -240,7 +243,7 @@ class ValidationTests(unittest.TestCase):
     def cfg(self,node_type,**config):
         return self.one(node_type,**config)["graph"]["nodes"][1]["config"]
     def test_every_field_driven_type_in_one_valid_graph(self):
-        self.assertEqual(set(nodes.FIELD_TYPES),{n["type"] for n in GOOD})
+        self.assertEqual(set(nodes.FIELD_TYPES)-{"schedule"},{n["type"] for n in GOOD})
         edges=["start.out>"+GOOD[0]["id"]]
         for left,right in zip(GOOD,GOOD[1:]):
             for port in schema.node_ports(left)["out"]:edges.append("%s.%s>%s"%(left["id"],port,right["id"]))
@@ -1180,14 +1183,14 @@ class PlanAndAiTests(Base):
         for name in names:self.assertIsNotNone(ai.permission_key(name),name)
     def test_node_types_listing_is_compact_paged_and_filterable(self):
         first=self.ok("chain_node_types")
-        self.assertEqual((39,20,True,0),(first["total"],len(first["items"]),first["more"],first["offset"]))
+        self.assertEqual((42,20,True,0),(first["total"],len(first["items"]),first["more"],first["offset"]))
         self.assertLess(len(json.dumps(first)),6000,"the listing must not flood the context")
         self.assertEqual({"type","label","category","ports","description"},set(first["items"][0]))
-        self.assertEqual([c["id"] for c in nodes.CATEGORIES],[c["id"] for c in first["categories"]]);self.assertEqual(39,sum(c["types"] for c in first["categories"]))
+        self.assertEqual([c["id"] for c in nodes.CATEGORIES],[c["id"] for c in first["categories"]]);self.assertEqual(42,sum(c["types"] for c in first["categories"]))
         rest=self.ok("chain_node_types",offset=20,limit=60)
-        self.assertEqual((19,False),(len(rest["items"]),rest["more"]))
+        self.assertEqual((22,False),(len(rest["items"]),rest["more"]))
         self.assertEqual(list(nodes.SPECS),[r["type"] for r in first["items"]+rest["items"]])
-        self.assertEqual(["note","finding","report_create","target_update","cve_lookup","live_target"],[r["type"] for r in self.ok("chain_node_types",category="app")["items"]])
+        self.assertEqual(["note","finding","report_create","target_update","cve_lookup","live_target","profile_ingest"],[r["type"] for r in self.ok("chain_node_types",category="app")["items"]])
         self.assertEqual(["http"],[r["type"] for r in self.ok("chain_node_types",query="curl request")["items"]])
         self.assertEqual([],self.ok("chain_node_types",category="nope")["items"])
         one=self.ok("chain_node_types",type="http")["types"][0]
@@ -1209,7 +1212,7 @@ class PlanAndAiTests(Base):
         self.assertIn("nmap-xml-findings",[t["id"] for t in out["templates"]])
         spelled=[v["if"]["properties"]["type"]["const"] for v in out["graph_schema"]["$defs"]["node"]["allOf"]]
         self.assertEqual(list(nodes.LEGACY_TYPES),spelled);self.assertEqual(set(nodes.SPECS),set(out["graph_schema"]["$defs"]["node"]["properties"]["type"]["enum"]))
-        self.assertEqual(39,len(schema.JSON_SCHEMA["$defs"]["node"]["allOf"]),"the full schema is not changed by the slim copy")
+        self.assertEqual(42,len(schema.JSON_SCHEMA["$defs"]["node"]["allOf"]),"the full schema is not changed by the slim copy")
     def test_validate_does_not_save(self):
         from Cores.Services import playbooks_service as chains
         good=chain(node("m","math",expr="1+1"))
@@ -1333,5 +1336,144 @@ class PlanAndAiTests(Base):
         self.assertIn("300",guide);self.assertIn('stores its result in that variable',guide)
         text={t.name:t for t in chat._list_tools()}["chain_create"].description
         self.assertIn("chain_node_types",text);self.assertIn('"schema":2',text)
+SUBFINDER_TEXT="a.example.com\nb.example.com\n"
+def osint_fixture(name):
+    with open(os.path.join(ROOT,"tests","fixtures","importers","osint",name),encoding="utf-8") as handle:return handle.read()
+def ingest_graph(text,**config):
+    return graph([node("raw","input_text",text=text,var="raw"),node("p","scan_parse",source="${raw}",var="scan"),node("pi","profile_ingest",**config),
+                  node("o","log",message="out"),node("n","log",message="nothing new"),node("x","log",message="refused")],
+                 ["start.out>raw","raw.out>p","p.out>pi","pi.out>o","pi.nothing_new>n","pi.fail>x"])
+class OsintScanParseTests(Base):
+    def test_formats_follow_scan_import(self):
+        from Cores.Services import scan_import
+        self.assertEqual(list(scan_import.FORMATS),[value for value,_label in nodes.SCAN_FORMATS])
+        field=next(f for f in nodes.SPECS["scan_parse"]["fields"] if f["key"]=="format")
+        self.assertEqual(["auto"]+list(scan_import.FORMATS),[o["value"] for o in field["options"]])
+        for value,label in nodes.SCAN_FORMATS:
+            if value not in nodes.NMAP_FORMATS:self.assertEqual(scan_import.FORMAT_LABELS[value],label,value)
+    def test_osint_output_gives_entities_and_no_secrets(self):
+        g=graph([node("a","input_text",text=SUBFINDER_TEXT,var="names"),node("s","scan_parse",source="${names}",var="subs"),
+                 node("b","input_text",text=osint_fixture("h8mail.csv"),var="leak"),node("h","scan_parse",format="h8mail",source="${leak}",var="breach"),
+                 node("c","input_text",text=osint_fixture("theharvester.txt"),var="harvest"),node("t","scan_parse",format="theharvester_text",source="${harvest}",var="people")],
+                ["start.out>a","a.out>s","s.out>b","b.out>h","h.out>c","c.out>t"])
+        status=self.run_graph(g)
+        self.assertEqual("done",status["state"],status["reason"])
+        subs=status["vars"]["subs"]
+        self.assertEqual("subfinder",subs["format"])
+        self.assertLessEqual({("subdomain","a.example.com"),("subdomain","b.example.com"),("domain","example.com")},{(e["type"],e["label"]) for e in subs["entities"]})
+        self.assertTrue(all(e["key"]==e["type"]+":"+e["label"].lower() for e in subs["entities"]))
+        breach=status["vars"]["breach"]
+        self.assertTrue(breach["credentials"])
+        self.assertTrue(all(item["secret"]=="[removed]" for item in breach["credentials"]))
+        self.assertIn("breach",{e["type"] for e in breach["entities"]})
+        self.assertNotIn("FakePass",json.dumps(breach));self.assertNotIn("FakePass",json.dumps(status["nodes"]["h"]["output"]["parsed"]))
+        self.assertEqual("theharvester_text",status["vars"]["people"]["format"])
+        self.assertTrue(status["vars"]["people"]["entities"])
+    def test_nmap_keeps_its_shape_and_gains_entities(self):
+        result=nodes.parse_tool_output(NMAP_XML,"auto")
+        self.assertEqual("nmap_xml",result["format"])
+        self.assertEqual(nodes.parse_scan(NMAP_XML,"nmap_xml")["ports"],result["ports"])
+        self.assertIn("port:10.0.0.5:22/tcp",{e["key"] for e in result["entities"]})
+        self.assertIn("host",{e["type"] for e in result["entities"]})
+        self.assertEqual(([],[]),tuple(nodes.parse_tool_output("no scan here","auto")[k] for k in ("hosts","entities")))
+        with self.assertRaises(ValueError):nodes.parse_tool_output("x"*(nodes.SCAN_MAX+1),"auto")
+class EntityDiffTests(unittest.TestCase):
+    def test_counts_per_type_and_the_summary(self):
+        before=[nodes.make_entity("subdomain","a.example.com"),nodes.make_entity("account","jdoe")]
+        after=[nodes.make_entity("subdomain","A.example.com")]+[nodes.make_entity("subdomain",name+".example.com") for name in "bcd"]+[nodes.make_entity("account","jane")]
+        result=nodes.compute_diff(before,after,"entities")
+        self.assertEqual("3 new subdomains, 1 new account, 1 removed account",result["summary"])
+        self.assertEqual({"new":{"subdomain":3,"account":1},"removed":{"account":1},"changed":{}},result["by_type"])
+        self.assertEqual({"new":{"subdomain":3,"account":1},"removed":{"account":1},"changed":{},"total":5},nodes.entity_counts(result))
+        self.assertEqual((1,"entities",True),(result["unchanged"],result["compare"],result["changed"]))
+        self.assertEqual("No changes",nodes.compute_diff({"entities":after},after,"entities")["summary"])
+    def test_refs_report_renames_and_plurals(self):
+        result=nodes.compute_diff([{"ref":"rec:employees:1","type":"person","label":"Jane"}],[{"ref":"rec:employees:1","type":"person","label":"Jane Doe"}],"entities")
+        self.assertEqual(("1 changed person",["label"]),(result["summary"],result["changes"][0]["fields"]))
+        self.assertEqual("2 new ASNs, 2 new breaches, 2 new people, 1 new address",nodes.entity_summary({"new":{"person":2,"breach":2,"asn":2,"address":1}}))
+        self.assertEqual("1 new item, 1 removed item",nodes.compute_diff("a\nb","a\nc","entities")["summary"])
+class ProfileIngestTests(Base):
+    def setUp(self):
+        super().setUp()
+        import sqlite3
+        from datetime import date,timedelta
+        from Cores.Services import targets_service
+        from Cores.Services.osint import policy
+        from Cores.Services.projects import store as projects_store
+        con=sqlite3.connect(common_db.db_path());common_db.ensure_schema(con);con.close()
+        self.encrypted=True
+        patch=mock.patch.object(common_db,"encryption_configured",lambda:self.encrypted);patch.start();self.addCleanup(patch.stop)
+        ok,message,row=targets_service.Store().create_profile_target("Example Corp","organization")
+        self.assertTrue(ok,message)
+        self.target_id=row["id"];self.workspace=targets_service.Store().profile_id
+        future=lambda days:(date.today()+timedelta(days=days)).isoformat()
+        self.authorize=lambda:policy.authorize(self.workspace,self.target_id,projects_store.create({"name":"Atlas","end_date":future(60)})["uid"],"SOW-2026-014",future(30))
+    def profile(self):
+        from Cores.Services import targets_service
+        return targets_service.Store().get_target(self.target_id)["profile"]
+    def took(self,status):
+        return [key for key in ("o","n","x") if status["nodes"][key]["state"]=="success"]
+    def test_review_mode_lands_unchecked_and_reports_what_is_new(self):
+        self.authorize()
+        status=self.run_graph(ingest_graph(SUBFINDER_TEXT),target_id=self.target_id)
+        self.assertEqual(["o"],self.took(status),status["nodes"]["pi"].get("error"))
+        value=status["vars"]["ingest"]
+        self.assertEqual(("review","Example Corp",True),(value["mode"],value["target"],value["unchecked"]))
+        self.assertLessEqual({"subdomain:a.example.com","subdomain:b.example.com"},set(value["new"]))
+        self.assertEqual(2,value["new_by_type"]["subdomain"])
+        entries=self.profile()["fields"]["network.subdomains"]
+        self.assertEqual({"a.example.com","b.example.com"},{entry["value"] for entry in entries})
+        self.assertTrue(all(entry.get("unchecked") for entry in entries))
+        self.assertEqual("chain",self.profile()["imports"][-1]["by"])
+        self.assertTrue(self.audit("chain_profile_ingest"))
+        again=self.run_graph(ingest_graph(SUBFINDER_TEXT),target_id=self.target_id)
+        self.assertEqual(["n"],self.took(again))
+        self.assertEqual([],again["vars"]["ingest"]["new"])
+    def test_apply_mode_follows_the_osint_review_setting(self):
+        from Cores.Services.osint import model as osint_model
+        self.authorize()
+        settings=dict(osint_model.SETTINGS_DEFAULTS,review_tool_results="held_only")
+        with mock.patch.object(osint_model,"settings",lambda:dict(settings)):
+            status=self.run_graph(ingest_graph(SUBFINDER_TEXT,mode="apply",target="name",name="example corp"),target_id=self.target_id)
+        self.assertEqual(["o"],self.took(status),status["nodes"]["pi"].get("error"))
+        self.assertFalse(status["vars"]["ingest"]["unchecked"])
+        self.assertFalse(any(entry.get("unchecked") for entry in self.profile()["fields"]["network.subdomains"]))
+    def test_personal_items_are_held_and_secrets_never_reach_loot(self):
+        self.authorize()
+        status=self.run_graph(ingest_graph(osint_fixture("h8mail.csv"),source="${scan}"),target_id=self.target_id)
+        self.assertEqual("success",status["nodes"]["pi"]["state"],status["nodes"]["pi"].get("error"))
+        self.assertGreaterEqual(status["vars"]["ingest"]["held"],1)
+        self.assertTrue(any("credential(s) left out" in text for text in self.texts(status)))
+        self.assertNotIn("jane.home@gmail.com",json.dumps(self.profile()))
+        self.assertNotIn("FakePass",json.dumps(self.profile()))
+        from Cores.Services import loot_service
+        self.assertEqual({},loot_service.find_by_secret(self.workspace,["FakePass-0100","FakePass-0200","[removed]"]))
+    def test_refused_without_authorization_or_encryption(self):
+        status=self.run_graph(ingest_graph(SUBFINDER_TEXT),target_id=self.target_id)
+        self.assertEqual(["x"],self.took(status))
+        self.assertIn("No authorization recorded",status["nodes"]["pi"]["error"])
+        from Cores.Services.osint import model as osint_model
+        self.authorize()
+        with mock.patch.object(osint_model,"encryption_ready",lambda:False):status=self.run_graph(ingest_graph(SUBFINDER_TEXT),target_id=self.target_id)
+        self.assertEqual(["x"],self.took(status))
+        self.assertIn("encryption",status["nodes"]["pi"]["error"].lower())
+        self.assertNotIn("network.subdomains",self.profile()["fields"])
+    def test_bad_input_and_a_missing_profile_fail(self):
+        self.authorize()
+        status=self.run_graph(ingest_graph(SUBFINDER_TEXT,source="${raw}"),target_id=self.target_id)
+        self.assertIn("not parsed tool output",status["nodes"]["pi"]["error"])
+        status=self.run_graph(ingest_graph(SUBFINDER_TEXT,target="name",name="No such profile"),target_id=self.target_id)
+        self.assertIn("no profile named",status["nodes"]["pi"]["error"])
+    def test_plan_lists_it_and_ai_runs_always_ask(self):
+        item=node("pi","profile_ingest",target="name",name="Example Corp",mode="apply")
+        self.assertEqual("Add parsed results to profile 'Example Corp' (apply)",nodes.action_summary(item))
+        self.assertEqual("Would add parsed results to the run's profile (review first)",nodes.plan_line(node("pi","profile_ingest")))
+        self.assertEqual(["pi"],[a["node"] for a in nodes.plan_actions([item])])
+        self.assertIn("profile_ingest",nodes.FORCE_ASK_TYPES)
+        info=flows.ai_run_info(flows.create("Ingest",chain(node("p","scan_parse"),node("pi","profile_ingest")))["playbook_id"])
+        self.assertTrue(info["force_ask"])
+        dry=self.run_graph(ingest_graph(SUBFINDER_TEXT),target_id=self.target_id,mode="dry")
+        self.assertEqual("planned",dry["nodes"]["pi"]["state"])
+        self.assertNotIn("network.subdomains",self.profile()["fields"])
 if __name__=="__main__":
     unittest.main()

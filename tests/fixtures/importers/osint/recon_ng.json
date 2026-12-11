@@ -1,0 +1,11 @@
+{"domains":[{"domain":"example.com","notes":null,"module":"user_defined"}],
+"companies":[{"company":"Example Corp","description":null,"notes":null,"module":"user_defined"}],
+"netblocks":[{"netblock":"192.0.2.0/24","notes":null,"module":"user_defined"}],
+"locations":[{"latitude":"40.0001","longitude":"-75.0001","street_address":"1 Example Street","notes":null,"module":"geocode"}],
+"hosts":[{"host":"www.example.com","ip_address":"192.0.2.10","region":null,"country":null,"latitude":null,"longitude":null,"notes":null,"module":"hackertarget"}],
+"contacts":[{"first_name":"Jane","middle_name":null,"last_name":"Example","email":"jane.example@example.com","title":"IT Manager","region":null,"country":null,"phone":"+1 555 0100","notes":null,"module":"whois_pocs"},{"first_name":"Sam","middle_name":null,"last_name":"Sample","email":"sam.sample@gmail.com","title":null,"region":null,"country":null,"phone":null,"notes":null,"module":"whois_pocs"}],
+"credentials":[{"username":"jane.example@example.com","password":"FakePass-0100","hash":"0123456789abcdef0123456789abcdef","type":"MD5","leak":"example-leak","notes":null,"module":"hibp_breach"}],
+"leaks":[],"pushpins":[],"vulnerabilities":[],
+"profiles":[{"username":"jexample","resource":"GitHub","url":"https://github.com/jexample","category":"coding","notes":null,"module":"profiler"},{"username":"jexample","resource":"Reddit","url":"https://www.reddit.com/user/jexample","category":"social","notes":null,"module":"profiler"}],
+"repositories":[{"name":"example-tools","owner":"example-org","description":"Tools","resource":"GitHub","category":"repo","url":"https://github.com/example-org/example-tools","notes":null,"module":"github_repos"}],
+"ports":[{"ip_address":"192.0.2.10","host":"www.example.com","port":"443","protocol":"tcp","banner":null,"notes":null,"module":"shodan_ip"}]}

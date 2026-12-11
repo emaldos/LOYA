@@ -285,6 +285,8 @@ setLoadAuditLog()
 function setFmtAuditWhen(iso){
 try{return new Date(iso).toLocaleString()}catch(e){return iso||""}
 }
+const SET_AUDIT_LABELS={finding_board_move:"Finding moved on the board",finding_merge:"Duplicate findings merged",status_file_export:"Status file exported",osint_authorize:"OSINT authorization",osint_import:"OSINT import",osint_review:"OSINT review decision",osint_link:"OSINT link",osint_erase:"OSINT data erased",osint_export:"OSINT export",osint_ai_read:"OSINT read by AI",osint_notice_ack:"OSINT notice acknowledged",osint_third_party_ack:"Third-party OSINT tool confirmed",osint_keys_used:"OSINT API keys used",closeout_started:"Close-out started",closeout_step:"Close-out step",closeout_item_added:"Close-out item added",closeout_item_state:"Close-out item changed",closeout_item_deleted:"Close-out item deleted",closeout_schedules:"Close-out: schedules paused",closeout_reports:"Close-out: reports finalized",closeout_manifest:"Close-out: evidence manifest",closeout_osint_plan:"Close-out: OSINT erase planned",closeout_osint_erase:"Close-out: OSINT data erased",closeout_rescan:"Close-out: rescan",closeout_archive:"Close-out: project archived",closeout_record:"Close-out record",closeout_completed:"Close-out completed",evidence_manifest_exported:"Evidence manifest exported",evidence_manifest_signed:"Evidence manifest signed",evidence_manifest_verified:"Evidence manifest verified",evidence_manifest_key_created:"Manifest signing key created",evidence_manifest_key_rotated:"Manifest signing key rotated",evidence_manifest_key_lost:"Manifest signing key lost",evidence_manifest_public_key_exported:"Manifest public key exported",quick_capture_note:"Quick capture: note",quick_capture_screenshot:"Quick capture: screenshot",quick_capture_clipboard:"Quick capture: clipboard",quick_capture_hotkey:"Quick capture hot key changed",pivot_set:"Pivot set",pivot_changed:"Pivot changed",pivot_removed:"Pivot removed",pivot_test:"Pivot tested",notify_channel_added:"Alert channel added",notify_channel_changed:"Alert channel changed",notify_channel_enabled:"Alert channel switched",notify_channel_removed:"Alert channel removed",notify_channel_test:"Alert channel tested",notify_channel_tls_off:"Alert channel: TLS check off",chain_from_history:"Chain made from history",chain_profile_ingest:"Chain added results to a profile",ext_cli_session:"AI CLI session"}
+function setAuditLabel(event){const key=String(event===undefined||event===null?"":event);return Object.prototype.hasOwnProperty.call(SET_AUDIT_LABELS,key)?SET_AUDIT_LABELS[key]:key}
 function setLoadAuditLog(){
 bridgeCall("security.audit_log",[200]).then((rows)=>{
 const body=document.getElementById("setAuditTableBody")
@@ -296,7 +298,7 @@ return
 setStatus("setAuditStatus","",false)
 rows.forEach((r)=>{
 const tr=document.createElement("tr")
-tr.innerHTML=`<td>${setEscapeHtml(setFmtAuditWhen(r.ts))}</td><td>${setEscapeHtml(r.event)}</td><td>${setEscapeHtml(r.detail||"-")}</td><td>${r.success?"OK":"Failed"}</td>`
+tr.innerHTML=`<td>${setEscapeHtml(setFmtAuditWhen(r.ts))}</td><td title="${setEscapeHtml(r.event)}">${setEscapeHtml(setAuditLabel(r.event))}</td><td>${setEscapeHtml(r.detail||"-")}</td><td>${r.success?"OK":"Failed"}</td>`
 if(!r.success)tr.style.color="var(--danger)"
 body.appendChild(tr)
 })
@@ -1107,7 +1109,7 @@ if(days===0)return "Today"
 return days+"d"
 }catch(e){return "-"}
 }
-const RB_TYPE_LABELS={note:"Note",command:"Command",target:"Profile",report:"Report",report_finding:"Report finding",report_evidence:"Report evidence",loot:"Loot",note_group:"Note group",tool:"Tool",project:"Project"}
+const RB_TYPE_LABELS={note:"Note",command:"Command",target:"Profile",report:"Report",report_finding:"Report finding",report_evidence:"Report evidence",loot:"Loot",note_group:"Note group",tool:"Tool",project:"Project",osint_entity:"OSINT entity"}
 function setFilteredRb(){
 const q=setState.rbSearch.trim().toLowerCase()
 if(!q)return setState.rb
@@ -1263,12 +1265,12 @@ return Object.keys(SET_IE_ENTITIES).filter((k)=>!drop||setIeDropFormats(k,drop).
 // machine state. Run history is on by default (its run variables are stripped); settings and AI chats are opt-in.
 const SET_IE_KIND_LABELS={notes:"Notes",note_versions:"Note versions",attachments:"Attachments",commands:"Commands",command_notes:"Command notes",quick_space:"Quick Space items",target_profiles:"Workspaces",targets:"Profiles",target_values:"Element values",reports:"Reports",report_templates:"Report templates",findings_library:"Findings library",evidence:"Evidence",chains:"Chains / diagrams",chain_runs:"Chain runs",chain_files:"Chain files",tag_colors:"Tag colours",tags:"Tags",notes_meta:"Notes layout",note_templates:"Note templates",command_versions:"Command versions",projects:"Projects",quick_run:"Quick Run favourites",saved_searches:"Saved searches",settings:"Settings",ai_chats:"AI chats"}
 function setIeAllOptsHtml(){
-return `<div class="set-ie-field set-ie-all-opts hidden" id="setIeExpAllOpts"><p class="set-info">Only your work goes in the file. API keys, password data, CLI connection tokens, the audit log, logs and other machine state never do.</p><label class="set-check"><input type="checkbox" id="setIeExpRunHistory" checked><span>Include chain run history (run variables are removed)</span></label><label class="set-check"><input type="checkbox" id="setIeExpSettings"><span>Include settings (theme, appearance, AI Roles, CVE options; no keys)</span></label><label class="set-check"><input type="checkbox" id="setIeExpAiChats"><span>Include AI chats (they can hold pasted secrets)</span></label><label class="set-check"><input type="checkbox" id="setIeExpProtect"><span>Protect the export with a password</span></label><div class="set-ie-pw hidden" id="setIeExpPwWrap"><div class="set-popover-field"><label>Password</label><input type="password" id="setIeExpPw1" autocomplete="new-password"></div><div class="set-popover-field"><label>Confirm password</label><input type="password" id="setIeExpPw2" autocomplete="new-password"></div><div class="set-info" id="setIeExpPwHint"></div></div></div>`
+return `<div class="set-ie-field set-ie-all-opts hidden" id="setIeExpAllOpts"><p class="set-info">Only your work goes in the file. API keys, password data, CLI connection tokens, the audit log, logs and other machine state never do.</p><label class="set-check"><input type="checkbox" id="setIeExpRunHistory" checked><span>Include chain run history (run variables are removed)</span></label><label class="set-check"><input type="checkbox" id="setIeExpSettings"><span>Include settings (theme, appearance, AI Roles, CVE options; no keys)</span></label><label class="set-check"><input type="checkbox" id="setIeExpAiChats"><span>Include AI chats (they can hold pasted secrets)</span></label><label class="set-check"><input type="checkbox" id="setIeExpOsintPersonal"><span>Include OSINT personal data (employees, social accounts, identities, breaches). Anyone who opens the file can read these names, emails and handles, so keep it off unless the copy stays with you</span></label><label class="set-check"><input type="checkbox" id="setIeExpProtect"><span>Protect the export with a password</span></label><div class="set-ie-pw hidden" id="setIeExpPwWrap"><div class="set-popover-field"><label>Password</label><input type="password" id="setIeExpPw1" autocomplete="new-password"></div><div class="set-popover-field"><label>Confirm password</label><input type="password" id="setIeExpPw2" autocomplete="new-password"></div><div class="set-info" id="setIeExpPwHint"></div></div></div>`
 }
 // The export options from the dialog, checked; {error} when the password entries are not usable.
 function setIeExportAllOpts(root,minLen){
 const q=(id)=>root.querySelector("#"+id)
-const opts={include_run_history:!!q("setIeExpRunHistory").checked,include_settings:!!q("setIeExpSettings").checked,include_ai_chats:!!q("setIeExpAiChats").checked,password:null}
+const opts={include_run_history:!!q("setIeExpRunHistory").checked,include_settings:!!q("setIeExpSettings").checked,include_ai_chats:!!q("setIeExpAiChats").checked,include_osint_personal:!!q("setIeExpOsintPersonal").checked,password:null}
 if(q("setIeExpProtect").checked){
 const p1=q("setIeExpPw1").value,p2=q("setIeExpPw2").value
 minLen=minLen|0||8
@@ -1916,6 +1918,7 @@ document.getElementById("setUpLogsBtn").addEventListener("click",setDoOpenLogs)
 document.getElementById("setUpSnapsBtn").addEventListener("click",setDoOpenSnapshots)
 document.getElementById("setUpCloseNowBtn").addEventListener("click",()=>bridgeCall("window.close"))
 if(typeof flowSettingsMount==="function")flowSettingsMount(document.getElementById("setFlowBox"))
+if(typeof notifyChannelsMount==="function")notifyChannelsMount(document.getElementById("setChannelsBox"))
 document.getElementById("setProfileSaveBtn").addEventListener("click",setDoSaveProfile)
 document.getElementById("setProfileResetBtn").addEventListener("click",setResetProfileForm)
 document.getElementById("setProfileList").addEventListener("click",(e)=>{

@@ -1,0 +1,10 @@
+Target,Type,Data
+jane.example@example.com,HIBP,ExampleBreach2019
+jane.example@example.com,SNUS_SOURCE,example-leak-2020
+jane.example@example.com,SNUS_PASSWORD,FakePass-0100
+jane.example@example.com,SNUS_HASH,0123456789abcdef0123456789abcdef
+jane.example@example.com,SNUS_LASTIP,192.0.2.55
+jane.example@example.com,HUNTER_RELATED,sam.sample@example.com
+jane.home@gmail.com,HIBP,ExampleBreach2019
+jane.home@gmail.com,SNUS_SOURCE,example-leak-2020
+jane.home@gmail.com,SNUS_PASSWORD,FakePass-0200

@@ -10,6 +10,7 @@ from Cores.Services.teamchat import shares as _shares
 from Cores.Services.teamchat import store as _store
 FRAME=_messages.FRAME
 SHARE_CONFIRM="SHARE SECRETS"
+PERSONAL_CONFIRM="SHARE PERSONAL DATA"
 VPN_CONFIRM="BIND VPN"
 IDENTITY_CONFIRM="NEW IDENTITY"
 HISTORY_CONFIRM="DELETE CHAT"
@@ -547,7 +548,7 @@ class TeamChat:
     def room_update(self,room_uid,patch):
         identity=self.require_identity()
         if not isinstance(patch,dict):raise ValueError("Nothing to change.")
-        result={"queued":[],"optin":None,"room":None}
+        result={"queued":[],"optin":None,"personal":None,"room":None}
         def write(cur):
             room=_store.room(cur,room_uid)
             if room is None:raise ValueError("Room not found.")
@@ -560,6 +561,12 @@ class TeamChat:
                 if room["kind"]=="direct":_store.update_peer(cur,_rooms.direct_peer(room,identity.device_id,cur),allow_secrets=1 if wanted else 0)
                 else:_store.update_room(cur,room_uid,allow_secrets=1 if wanted else 0)
                 if wanted!=current:result["optin"]=wanted
+            if "allow_personal" in patch:
+                wanted=_bool(patch["allow_personal"])
+                current=_rooms.allows_personal(cur,room_uid)
+                if wanted and not current and str(patch.get("confirm_personal") or patch.get("confirm") or "").strip().upper()!=PERSONAL_CONFIRM:raise ValueError(f"To share OSINT personal data here, type {PERSONAL_CONFIRM} to confirm.")
+                _rooms.set_allows_personal(cur,room_uid,wanted)
+                if wanted!=current:result["personal"]=wanted
             if "name" in patch and room["kind"]!="direct":
                 owned=self._owned_room(cur,room_uid)
                 name=_rooms.clean_name(patch["name"])
@@ -571,6 +578,7 @@ class TeamChat:
         if result["optin"] is not None:
             _audit.log("teamchat_secrets_optin",scope="direct message" if room["kind"]=="direct" else "room",name=room["name"],state="on" if result["optin"] else "off")
             self.announce_presence(self.db(_rooms.recipients,identity,room_uid))
+        if result["personal"] is not None:_audit.log("teamchat_personal_optin",scope="direct message" if room["kind"]=="direct" else "room",name=room["name"],state="on" if result["personal"] else "off")
         self.kick(result["queued"])
         self.push("room",room=room_uid,action="updated")
         return self.room_view(room_uid)
@@ -723,14 +731,14 @@ class TeamChat:
         options=options if isinstance(options,dict) else {}
         def check(cur):
             room=self._sendable_room(cur,room_uid)
-            return room,_rooms.own_secret_flag(cur,identity,room),_rooms.everyone_allows_secrets(cur,identity,room)
-        room,own_flag,all_flag=self.db(check)
+            return room,_rooms.own_secret_flag(cur,identity,room),_rooms.everyone_allows_secrets(cur,identity,room),_rooms.allows_personal(cur,room_uid)
+        room,own_flag,all_flag,personal=self.db(check)
         wanted=_bool(options.get("include_secrets")) or kind=="loot"
         allowed=own_flag and all_flag
         reason=""
         if wanted and not allowed:reason="You have not allowed Loot and secrets here." if not own_flag else "Not every member allowed Loot and secrets here."
         if kind=="loot" and not allowed:raise ValueError("Loot is shared only when you and every member allowed Loot and secrets here. "+reason)
-        built=_shares.build(kind,refs,wanted and allowed)
+        built=_shares.build(kind,refs,wanted and allowed,personal)
         uid=_messages.new_uid();sent_at=_store.now()
         body=_shares.offer_body(uid,room_uid,kind,built,sent_at)
         def write(cur):
@@ -745,7 +753,7 @@ class TeamChat:
         _audit.log("teamchat_share_sent",kind=kind,label=built["label"],counts=built["counts"],secret=built["secret"])
         self.kick(queued)
         self.push("message",room=room_uid,uid=uid,own=True,message=self.db(self.message_row,uid))
-        return {"uid":uid,"label":built["label"],"counts":built["counts"],"secret":built["secret"],"size":built["size"],"secrets_left_out":reason}
+        return {"uid":uid,"label":built["label"],"counts":built["counts"],"secret":built["secret"],"size":built["size"],"secrets_left_out":reason,"personal_left_out":kind in ("profiles","notes","findings","loot") and not personal}
     def _share_and_sender(self,cur,share_uid):
         found=_store.share(cur,share_uid)
         if found is None:raise ValueError("Share not found.")
@@ -766,7 +774,7 @@ class TeamChat:
             self.push("share_state",uid=share_uid,state="requested")
             return {"state":"requested","share":self.db(_store.share,share_uid),"kind":found["kind"],"plan":None,"sender_label":self.db(self.labels).get(sender,"a teammate")}
         sender_label=self.db(self.labels).get(sender,"a teammate")
-        result=_shares.preview(found,payload,sender_label)
+        result=_shares.preview(found,payload,sender_label,self.db(_rooms.allows_personal,room_uid))
         return {"state":"ready","share":found,"kind":result["kind"],"plan":result["plan"],"sender_label":sender_label,"preview":result}
     def _check_secret_share(self,found,room_uid):
         if not found["secret"]:return
@@ -783,7 +791,7 @@ class TeamChat:
         payload=self.db(_store.share_payload,share_uid)
         if payload is None:raise ValueError("Open the preview first.")
         sender_label=self.db(self.labels).get(sender,"a teammate")
-        result=_shares.apply(found,payload,decisions,sender_label)
+        result=_shares.apply(found,payload,decisions,sender_label,self.db(_rooms.allows_personal,room_uid))
         self.db(lambda cur:_store.update_share(cur,share_uid,state="imported"))
         _audit.log("teamchat_share_imported",kind=found["kind"],label=found["label"],counts=found["counts"],secret=found["secret"])
         self.push("share_state",uid=share_uid,state="imported")

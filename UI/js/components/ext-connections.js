@@ -277,6 +277,43 @@ root.innerHTML=`<p class="set-info">Use your own Claude Code, Codex or Hermes Ag
 ${CONN_TOOLS.filter((t)=>ov.tools[t]).map((t)=>connBox(ov.tools[t],ov.platform)).join("")}
 <p class="set-info">LOYA NG never reads or stores the CLI's sign-in or keys. Connect runs the CLI's own <code>mcp add</code> (user scope, server name <code>loya-note</code>); Disconnect removes it and revokes the connection's token. The CLI reaches LOYA NG only while LOYA NG is open and unlocked.</p>`
 connWire(root)
+connMountSessionModes(root)
+}
+function connSessionModeRow(tool,label,modes,remembered){
+const row=document.createElement("label")
+row.className="conn-session-mode"
+const text=document.createElement("span")
+text.textContent="When it opens from the AI panel"
+const select=document.createElement("select")
+select.className="set-select conn-session-mode-select"
+select.dataset.tool=tool
+;[{id:"",label:"Ask me at every start"}].concat(modes).forEach((mode)=>{
+const option=document.createElement("option")
+option.value=mode.id
+option.textContent=mode.badge||mode.label
+option.selected=mode.id===(remembered||"")
+select.appendChild(option)
+})
+const note=document.createElement("span")
+note.className="conn-session-mode-note"
+note.textContent="Allow all starts "+label+" without its approval questions and keeps its sandbox. LOYA NG still asks in the app before deletes, runs, the terminal, secrets and every scope warning."
+select.addEventListener("change",()=>{
+bridgeCall("extAgents.cli_session_remember",[tool,select.value]).then(()=>connStatus(tool,select.value?"Saved. "+label+" starts in this mode.":"Saved. LOYA NG asks at every start.",false)).catch((err)=>connStatus(tool,connErr(err),true))
+})
+row.appendChild(text)
+row.appendChild(select)
+row.appendChild(note)
+return row
+}
+function connMountSessionModes(root){
+return bridgeCall("extAgents.cli_session_modes",[]).then((state)=>{
+Object.keys(state&&state.tools||{}).forEach((tool)=>{
+const box=root.querySelector(`.conn-box[data-tool="${tool}"]`)
+const st=connState.overview&&connState.overview.tools[tool]
+if(!box||!st||!st.installed||box.querySelector(".conn-session-mode"))return
+box.insertBefore(connSessionModeRow(tool,st.label,state.modes||[],state.tools[tool].remembered),box.querySelector(".conn-status"))
+})
+}).catch(()=>{})
 }
 function connBusy(tool,on){
 connState.busy[tool]=on

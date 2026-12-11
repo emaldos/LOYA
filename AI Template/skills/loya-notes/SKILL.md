@@ -2,7 +2,7 @@
 name: loya-notes
 description: Write and organise penetration-test notes in LOYA - one category with sub categories, index notes with link buttons, command blocks, callouts, attachments and history. Use when creating notes.
 ---
-<!-- loya-skill-version: 5 -->
+<!-- loya-skill-version: 6 -->
 # Pentest notes in LOYA
 
 ## Before writing
@@ -20,6 +20,8 @@ One note per host, service or phase. For example "web01 - 443 HTTPS" in the cate
 <!-- loya-organize-rule -->
 
 <!-- loya-link-rule -->
+
+<!-- loya-size-rule -->
 
 Example: "make notes about Active Directory attacks and an index" becomes `notes_create(name="Kerberoasting", category="Active Directory", sub_category="Kerberos", content=...)` and so on for each attack, all with `category="Active Directory"`, then `notes_index_create(name="Active Directory index", list_category="Active Directory")`. Check `placement` and `links` in every result and tell the operator the category and the index name.
 

@@ -11,6 +11,7 @@ USERNAME_MAX=512
 SECRET_MAX=65536
 SOURCE_MAX=500
 NOTE_MAX=4000
+OSINT_NOTE="OSINT import"
 HASH_TYPE_MAX=120
 LIST_MAX=5000
 ADD_MANY_MAX=200
@@ -137,7 +138,7 @@ def add_bulk(items,target_id="",source="",profile_id=None,import_id=""):
         except ValueError as error:
             cleaned.append(None)
             if len(errors)<BULK_ERRORS_MAX:errors.append({"index":position,"message":str(error)})
-    ids=[];added=0;duplicates=0
+    ids=[];new_ids=[];added=0;duplicates=0
     now=_now()
     with _db() as con:
         cur=con.cursor()
@@ -147,8 +148,9 @@ def add_bulk(items,target_id="",source="",profile_id=None,import_id=""):
             loot_id,duplicate=_store(cur,pid,clean,now,known)
             ids.append(loot_id)
             if duplicate:duplicates+=1
-            else:added+=1
-    return {"added":added,"duplicates":duplicates,"ids":ids,"invalid":sum(1 for clean in cleaned if clean is None),"errors":errors,"import_id":_text(import_id,80)}
+            else:
+                added+=1;new_ids.append(loot_id)
+    return {"added":added,"duplicates":duplicates,"ids":ids,"new_ids":new_ids,"invalid":sum(1 for clean in cleaned if clean is None),"errors":errors,"import_id":_text(import_id,80)}
 def _secret_variants(secret):
     variants={secret}
     if _HEX_RX.match(secret):variants.add(secret.lower())
@@ -234,6 +236,32 @@ def delete(loot_id):
         _recycle_bin.put_entry_cur(cur,_recycle_bin.TYPE_LOOT,label,{"loot":item,"checks":checks},source="Targets > Loot",entity_key=str(item["id"]))
         cur.execute("DELETE FROM TargetLoot WHERE id=?",(item["id"],))
     return True
+def _purge_rows(cur,ids):
+    from Cores.Services import loot_checks as _checks
+    removed=0
+    for loot_id in ids:
+        _checks.take_for_bin(cur,int(loot_id))
+        removed+=cur.execute("DELETE FROM TargetLoot WHERE id=?",(int(loot_id),)).rowcount
+    return removed
+def purge(ids):
+    wanted=[int(loot_id) for loot_id in ids or [] if str(loot_id).isdigit()]
+    if not wanted:return 0
+    with _db() as con:return _purge_rows(con.cursor(),wanted)
+def _osint_row(source,note,sources):return _text(note,NOTE_MAX)==OSINT_NOTE or _text(source,SOURCE_MAX).lower() in sources
+def erase_osint(profile_id,target_id,sources=()):
+    pid=_profile_id(profile_id)
+    target_id=_text(target_id,64)
+    sources={str(item).lower() for item in sources or ()}
+    if not target_id:return 0
+    with _db() as con:
+        cur=con.cursor()
+        ids=[int(row[0]) for row in cur.execute("SELECT id,source,note FROM TargetLoot WHERE profile_id=? AND target_id=?",(pid,target_id)).fetchall() if _osint_row(row[1],row[2],sources)]
+        removed=_purge_rows(cur,ids)
+        for entry_id,payload in cur.execute("SELECT id,payload FROM RecycleBin WHERE entity_type=?",(_recycle_bin.TYPE_LOOT,)).fetchall():
+            item=_recycle_bin._payload_obj(payload).get("loot")
+            if isinstance(item,dict) and str(item.get("profile_id") or "")==pid and str(item.get("target_id") or "")==target_id and _osint_row(item.get("source"),item.get("note"),sources):
+                cur.execute("DELETE FROM RecycleBin WHERE id=?",(int(entry_id),));removed+=1
+    return removed
 def restore_from_bin(cur,payload):
     item=payload.get("loot") if isinstance(payload,dict) else None
     if not isinstance(item,dict) or not item.get("profile_id") or item.get("kind") not in KINDS:raise ValueError("Recycle Bin loot payload is invalid.")

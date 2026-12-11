@@ -1,4 +1,4 @@
-import os,sys,json,subprocess,threading,time,re,datetime,shutil
+import os,sys,json,subprocess,threading,time,re,datetime,shutil,shlex
 from pathlib import Path
 try:
     from Cores.Update import APP_NAME as _UPDATE_APP_NAME
@@ -94,9 +94,11 @@ _USAGE="""Usage: RunLOYA.py [options]
   --wait-pid PID     wait for that LOYA NG process to close first (used by Restart)
   --version          print the app version and exit
   --diagnostics      print the last start record and exit trace for a bug report and exit
+  -ic, --install-cli add the loya command (and LOYA) to your terminal on Linux and macOS, then exit
+  --uninstall-cli    remove the loya command again and exit
   -h, --help         show this help and exit"""
 def _parse_args(argv):
-    out={"force_recovery":False,"recovery_reason":"","skip_update":False,"verbose":False,"version":False,"help":False,"diagnostics":False,"wait_pid":0,"unknown":[]}
+    out={"force_recovery":False,"recovery_reason":"","skip_update":False,"verbose":False,"version":False,"help":False,"diagnostics":False,"install_cli":False,"uninstall_cli":False,"wait_pid":0,"unknown":[]}
     i=0
     while i<len(argv):
         arg=str(argv[i] or "").strip()
@@ -116,12 +118,68 @@ def _parse_args(argv):
             out["version"]=True
         elif arg=="--diagnostics":
             out["diagnostics"]=True
+        elif arg in ("--install-cli","-ic"):
+            out["install_cli"]=True
+        elif arg=="--uninstall-cli":
+            out["uninstall_cli"]=True
         elif arg in ("-h","--help"):
             out["help"]=True
         elif arg:
             out["unknown"].append(arg)
         i+=1
     return out
+CLI_COMMAND_NAMES=("loya","LOYA")
+CLI_MARKER="LOYA_NG_LAUNCHER=1"
+CLI_PATH_LINE='export PATH="$HOME/.local/bin:$PATH"'
+def _cli_bin_dir(home=None):
+    return Path(home or Path.home())/".local"/"bin"
+def _cli_script():
+    return "#!/bin/sh\n"+CLI_MARKER+"\ncd "+shlex.quote(_abs())+" || exit 1\nexec "+shlex.quote(_console_python())+" "+shlex.quote(_abs("RunLOYA.py"))+' "$@"\n'
+def _cli_is_ours(path):
+    try:
+        if path.is_symlink() or not path.is_file():return False
+        with open(path,encoding="utf-8",errors="replace") as handle:return CLI_MARKER in handle.read(4096)
+    except OSError:return False
+def _cli_path_files(home):
+    found=[Path(home)/name for name in (".zshrc",".bashrc") if (Path(home)/name).exists()]
+    if found:return found
+    return [Path(home)/(".bashrc" if os.path.basename(os.environ.get("SHELL","")).startswith("bash") else ".zshrc")]
+def install_cli(home=None,path_env=None):
+    if _is_win():return False,["The loya command is for Linux and macOS. On Windows start LOYA NG with RunLOYA.vbs or a shortcut."]
+    home=Path(home or Path.home());bin_dir=_cli_bin_dir(home);lines=[]
+    bin_dir.mkdir(parents=True,exist_ok=True)
+    script=_cli_script()
+    for name in CLI_COMMAND_NAMES:
+        target=bin_dir/name
+        if (target.exists() or target.is_symlink()) and not _cli_is_ours(target):
+            return False,[f"{target} already exists and was not made by LOYA NG. Nothing was changed."]
+    for name in CLI_COMMAND_NAMES:
+        target=bin_dir/name;temporary=bin_dir/(name+".loya-tmp")
+        if any((bin_dir/done).exists() and target.exists() and os.path.samefile(bin_dir/done,target) for done in CLI_COMMAND_NAMES[:CLI_COMMAND_NAMES.index(name)]):continue
+        with open(temporary,"w",encoding="utf-8",newline="\n") as handle:handle.write(script)
+        os.chmod(temporary,0o755)
+        os.replace(temporary,target)
+        lines.append(f"Installed {target}")
+    searched=(path_env if path_env is not None else os.environ.get("PATH","")).split(os.pathsep)
+    if str(bin_dir) not in searched:
+        for rc_file in _cli_path_files(home):
+            try:current=rc_file.read_text(encoding="utf-8",errors="replace") if rc_file.exists() else ""
+            except OSError:continue
+            if CLI_PATH_LINE in current:continue
+            with open(rc_file,"a",encoding="utf-8",newline="\n") as handle:handle.write(("" if current.endswith("\n") or not current else "\n")+CLI_PATH_LINE+"\n")
+            lines.append(f"Added {bin_dir} to PATH in {rc_file}")
+        lines.append("Open a new terminal (or run: source ~/.zshrc) and type loya or LOYA to start LOYA NG.")
+    else:lines.append("Type loya or LOYA in any terminal to start LOYA NG.")
+    return True,lines
+def uninstall_cli(home=None):
+    if _is_win():return False,["The loya command is for Linux and macOS only."]
+    bin_dir=_cli_bin_dir(home);lines=[]
+    for name in CLI_COMMAND_NAMES:
+        target=bin_dir/name
+        if _cli_is_ours(target):
+            target.unlink();lines.append(f"Removed {target}")
+        elif target.exists() or target.is_symlink():lines.append(f"Kept {target}: it was not made by LOYA NG.")
+    return True,lines or ["The loya command was not installed."]
 def _diagnostics_text():
     try:
         from Cores import diagnostics as _diagnostics
@@ -727,6 +785,11 @@ def main():
         print(f"{_UPDATE_APP_NAME} v{_get_app_version()}");return 0
     if args.get("diagnostics"):
         print(_diagnostics_text());return 0
+    if args.get("install_cli") or args.get("uninstall_cli"):
+        try:ok,lines=install_cli() if args.get("install_cli") else uninstall_cli()
+        except OSError as exc:ok,lines=False,[f"The loya command could not be changed: {exc}"]
+        for line in lines:print(line)
+        return 0 if ok else 1
     for arg in args.get("unknown") or []:
         _ui_warning(f"unknown option {arg!r} ignored (see --help)")
     skip_update=bool(args.get("skip_update"))

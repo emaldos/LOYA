@@ -55,9 +55,12 @@ _CONTENT_TABLES = ("Notes", "NotesHistory", "CommandsNotes", "Commands", "Comman
                    "ReportVersions", "ReportEvidence", "ReportEvidenceEvents", "ReportAssets", "ReportTargets",
                    "ReportFindingTargets", "ReportTemplates", "FindingLibrary", "NoteOrder", "NoteGroupOrder", "Projects", "ProjectLinks",
                    "ProjectTasks", "ProjectEvents", "ProjectTaskTemplates", "ProjectTime", "ProjectElementValues", "ScopeRules",
-                   "ScopeWindows", "ScopeSettings", "ScopeOverrides", "Tags", "TagLinks")
+                   "ScopeWindows", "ScopeSettings", "ScopeOverrides", "Tags", "TagLinks", "ProjectCloseout", "ProjectCloseoutItems")
 _PROJECT_ID_TABLES = ("ProjectTasks", "ProjectEvents", "ProjectTime", "ProjectElementValues")
 _SCOPE_OWNER_TABLES = ("ScopeRules", "ScopeWindows", "ScopeSettings")
+_CLOSEOUT_TABLES = ("ProjectCloseout", "ProjectCloseoutItems")
+_CLOSEOUT_LOCAL_EVIDENCE = ("loot", "job", "command_run")
+_CLOSEOUT_NOTE_REF_RX = re.compile(r"^note:(\d{1,12}):(.{1,64})$")
 _TAG_LINK_KINDS = ("project", "report", "chain")
 _CONTENT_DOCS = ("profiles.json", "Targets.json", "Targes.json", "target_values.json", "notes_meta.json", "notes_templates.json",
                  "QuicSpace.json", "tag_colors.json", "saved_searches.json")
@@ -938,6 +941,37 @@ def _project_chain_ref(src, live_chains, source_names, old_ref):
         if playbook_id is not None and (_kci(created_name) == name or _kci(created_name).startswith(name + " (imported")):
             return str(playbook_id)
     return live_chains.get(name, "")
+def _closeout_state(raw, report_map):
+    try:
+        state = json.loads(raw or "{}")
+    except (TypeError, ValueError):
+        return "{}"
+    if not isinstance(state, dict):
+        return "{}"
+    for item in state.get("reports_final") or []:
+        if isinstance(item, dict) and _s(item.get("uid")):
+            item["uid"] = report_map.get(_s(item.get("uid")), _s(item.get("uid")))
+    return json.dumps(state, ensure_ascii=False)
+
+
+def _closeout_item(item, project_id, note_map):
+    item = dict(item, project_id=project_id)
+    kind, ref, origin, origin_ref = _s(item.get("evidence_kind")), _s(item.get("evidence_ref")), _s(item.get("origin")), _s(item.get("origin_ref"))
+    if kind == "note":
+        found = note_map.get(int(ref)) if ref.isdigit() else None
+        item["evidence_ref"] = str(found[0]) if found else ""
+        item["evidence_kind"] = "note" if found else ""
+    elif kind in _CLOSEOUT_LOCAL_EVIDENCE:
+        item["evidence_kind"], item["evidence_ref"] = "", ""
+    match = _CLOSEOUT_NOTE_REF_RX.match(origin_ref) if origin == "note" else None
+    if match:
+        found = note_map.get(int(match.group(1)))
+        item["origin_ref"] = "note:%d:%s" % (found[0], match.group(2)) if found else "imported:" + origin_ref
+    elif origin in ("loot", "command"):
+        item["origin_ref"] = "imported:" + origin_ref
+    return item
+
+
 def _import_projects(src, res, clash, note_map):
     if not src.db:
         return
@@ -952,6 +986,8 @@ def _import_projects(src, res, clash, note_map):
         scope_rows = {table: [row for row in _rows(con, table, have) if _s(row.get("owner_kind")) == "project"] for table in _SCOPE_OWNER_TABLES}
         overrides = _rows(con, "ScopeOverrides", have)
         task_templates = _rows(con, "ProjectTaskTemplates", have)
+        closeouts = _rows(con, "ProjectCloseout", have)
+        closeout_items = _rows(con, "ProjectCloseoutItems", have)
         source_names = {int(r[0]): _s(r[1]) for r in con.execute("SELECT id,name FROM Playbooks").fetchall()} if "Playbooks" in have else {}
     finally:
         con.close()
@@ -959,7 +995,7 @@ def _import_projects(src, res, clash, note_map):
     with _common_db.connection(timeout=10) as lc:
         _common_db.ensure_schema(lc)
         cur = lc.cursor()
-        live = {t: set(_cols(lc, t)) for t in ("Projects", "ProjectLinks", "ScopeOverrides", "ProjectTaskTemplates") + _PROJECT_ID_TABLES + _SCOPE_OWNER_TABLES}
+        live = {t: set(_cols(lc, t)) for t in ("Projects", "ProjectLinks", "ScopeOverrides", "ProjectTaskTemplates") + _PROJECT_ID_TABLES + _SCOPE_OWNER_TABLES + _CLOSEOUT_TABLES}
         imported_uids = src.project_uids = getattr(src, "project_uids", None) or {}
         for template in task_templates:
             if not _s(template.get("uid")) or _uid_taken(lc, "ProjectTaskTemplates", template.get("uid")):
@@ -1020,6 +1056,14 @@ def _import_projects(src, res, clash, note_map):
             for item in overrides:
                 if _s(item.get("project_uid")) == uid:
                     _insert(cur, "ScopeOverrides", item, live["ScopeOverrides"])
+            found = next((item for item in closeouts if int(item.get("project_id") or -1) == old and _s(item.get("project_uid")) == uid), None)
+            if found is not None and live["ProjectCloseout"] and live["ProjectCloseoutItems"]:
+                cur.execute("DELETE FROM ProjectCloseout WHERE project_id=?", (new,))
+                cur.execute("DELETE FROM ProjectCloseoutItems WHERE project_id=?", (new,))
+                _insert(cur, "ProjectCloseout", dict(found, project_id=new, project_uid=uid, state=_closeout_state(found.get("state"), report_map)), live["ProjectCloseout"], drop=())
+                for item in closeout_items:
+                    if int(item.get("project_id") or -1) == old:
+                        _insert(cur, "ProjectCloseoutItems", _closeout_item(item, new, note_map), live["ProjectCloseoutItems"])
 
 
 def _import_tags(src, res):

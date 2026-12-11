@@ -5,7 +5,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .mini-frame{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
 .mini-topbar{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;flex:0 0 auto;cursor:grab;-webkit-user-select:none;user-select:none}
 .mini-tabs{display:flex;gap:4px;flex:1 1 auto;min-width:0}
-.mini-tab{padding:6px 9px;border-radius:8px;border:none;background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.mini-tab{display:flex;align-items:center;justify-content:center;gap:5px;min-height:27px;padding:6px 9px;border-radius:8px;border:none;background:transparent;color:var(--text-dim);cursor:pointer;font-family:inherit;font-size:11px;font-weight:700;white-space:nowrap;min-width:0;overflow:hidden;flex:0 1 auto}
+.mini-tab .icon{width:13px;height:13px;flex:0 0 auto}
+.mini-tab-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mini-tab.active .icon{color:var(--accent-a)}
+.mini-tabs[data-mode="icons"] .mini-tab-label,.mini-tabs[data-mode="active"] .mini-tab:not(.active) .mini-tab-label{display:none}
+.mini-tabs[data-mode="icons"] .mini-tab,.mini-tabs[data-mode="active"] .mini-tab:not(.active){padding-left:7px;padding-right:7px}
+.mini-tabs[data-mode="icons"] .mini-tab.active,.mini-tabs[data-mode="active"] .mini-tab.active{box-shadow:inset 0 -2px 0 var(--accent-a)}
+.mini-tabs[data-measure] .mini-tab{flex:0 0 auto}
 .mini-tab:hover{color:var(--text)}
 .mini-tab.active{color:var(--text);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft))}
 .mini-controls{display:flex;gap:4px;flex:0 0 auto;margin-left:6px}
@@ -77,7 +84,6 @@ body.mini-collapsed .mini-collapsed-label{display:block}
 .mini-lock-btn{padding:7px 14px;border-radius:8px;border:1px solid var(--glass-border);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));color:var(--text);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
 body.mini-locked .mini-body,body.mini-locked .mini-tabs{visibility:hidden}
 body.mini-collapsed .mini-lock-overlay{display:none}
-/* Narrow windows: keep all four window buttons on screen; tabs shrink (ellipsis) first. */
 @media (max-width:400px){
 .mini-topbar{padding:6px}
 .mini-tabs{gap:2px}

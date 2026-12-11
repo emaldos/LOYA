@@ -246,9 +246,34 @@ class ProfilesAPI:
         return {"id":row.get("id",""),"name":row.get("name",""),"kind":summary["kind"],"status":summary["status"],"engagement_status":summary["engagement_status"],"archived":summary["archived"],"created":summary["created"],"updated":summary["updated"],"revision":summary["revision"],"workspace_id":store.profile_id,"document":profile,"elements":elements,"counts":summary["counts"],"headline":summary["headline"]}
     def _mutate(self,target_id,change,source="manual",bump=True):
         store=self._get_store()
+        before=self._osint_before(target_id)
         ok,message,result=store.mutate(_norm(target_id),change,source,bump)
         if not ok:_raise_for(message)
+        self._osint_after(target_id,before)
         return result
+    def _osint_before(self,target_id):
+        try:
+            row=self._get_store().get_target(_norm(target_id))
+            return copy.deepcopy(row) if row is not None else None
+        except Exception:return None
+    def _osint_after(self,target_id,before):
+        if before is None:return 0
+        try:
+            from Cores.Services.osint import history as _osint_history
+            from Cores.Services.osint import links as _osint_links
+            from Cores.Services.osint import model as _osint_model
+            from Cores.Services.osint import view as _osint_view
+            if not _osint_model.encryption_ready():return 0
+            store=self._get_store()
+            after=store.get_target(_norm(target_id))
+            if after is None:return 0
+            changes=_osint_history.diff(_osint_history.snapshot(before),_osint_history.snapshot(after))
+            if not changes:return 0
+            with _osint_model.connection() as con:
+                recorded=_osint_history.record(store.profile_id,_norm(target_id),changes,"manual","","operator",con)
+                if any(change["change"]=="removed" for change in changes):_osint_links.prune(store.profile_id,_norm(target_id),set(_osint_view.project(copy.deepcopy(after)).entities),con)
+            return recorded
+        except Exception:return 0
     def catalog(self):return _catalog.public_catalog(_element_config.load())
     def list(self,include_archived=False):return self._summaries(include_archived)
     def get(self,target_id):return self._view(self._row(target_id))
@@ -259,8 +284,10 @@ class ProfilesAPI:
         if not ok:_raise_for(message)
         return self._view(row)
     def save(self,target_id,payload,revision):
+        before=self._osint_before(target_id)
         ok,message,row=self._get_store().save_profile_document(_norm(target_id),payload if isinstance(payload,dict) else {},revision)
         if not ok:_raise_for(message)
+        self._osint_after(target_id,before)
         return self._view(row)
     def delete(self,target_id):
         ok,message=self._get_store().delete_target(_norm(target_id))

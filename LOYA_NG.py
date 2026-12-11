@@ -353,6 +353,10 @@ def _stop_team_chat():
     except Exception as e:_log("[-]",f"Team chat stop failed ({e})")
 def _after_window_shown():
     _reattach_kept_jobs()
+    try:
+        from Cores.Bridge import quick_capture_api as _quick_capture
+        _log("[*]","Quick capture hotkey: "+_quick_capture.start())
+    except Exception as e:_log("[-]",f"Quick capture hotkey not started ({e})")
     try:_log("[+]","Terminate handler: "+_install_terminate_handler())
     except Exception as e:_log("[-]",f"Terminate handler not installed ({e})")
     try:
@@ -447,6 +451,10 @@ def main():
     try:_diagnostics.mark_clean("window closed",keep=True)
     except Exception:pass
     _SCHED_STOP.set()
+    try:
+        from Cores.Bridge import quick_capture_api as _quick_capture
+        _quick_capture.stop()
+    except Exception:pass
     _stop_team_chat()
     _remove_pid_file()
     try:_health_check.mark_launch_completed(True)

@@ -1,8 +1,11 @@
-let tgtImpState={plan:null,excluded:new Set(),live:"",format:"auto",needEmail:false,needUrl:false,text:"",file:null,options:{mode:"merge",elements:["IPv4","IPv6","Host","Ports","Domain","URL"],scope:"",destination:"per_host",target_id:""},busy:false,timer:null}
+let tgtImpState={plan:null,excluded:new Set(),live:"",format:"auto",needEmail:false,needUrl:false,text:"",file:null,folder:"",shots:"",options:{mode:"merge",elements:["IPv4","IPv6","Host","Ports","Domain","URL"],scope:"",destination:"per_host",target_id:""},busy:false,timer:null}
 const tgtImpListState={card:null,plan:null,staged:"",targetId:"",columns:null,sections:[],section:"",sectionTouched:false,kindTouched:false,fields:[],mapping:{},columnsTimer:null,columnsToken:0}
-const TGT_IMP_FORMATS=[["auto","Detect automatically","LOYA reads the output and picks the tool",""],["nmap","nmap (normal)","Hosts, open ports, services and versions","network"],["nmap_xml","nmap XML (-oX)","Hosts, ports, versions, OS, MAC, certificates, the SMB domain, and findings from the vulners and ssl-enum-ciphers scripts","network"],["nmap_grep","nmap grepable (-oG)","Hosts and ports with their services","network"],["masscan_list","masscan list (-oL)","Hosts and open ports","network"],["masscan_json","masscan JSON (-oJ)","Hosts and open ports","network"],["masscan_xml","masscan XML (-oX)","Hosts and open ports","network"],["nuclei","nuclei JSONL","Hosts and findings with their severity","vuln"],["ffuf","ffuf JSON","Hosts and the paths found, as applications","web"],["httpx","httpx JSONL (-json)","Hosts, web ports and applications with title, server and tech","web"],["subfinder","subfinder (list or -oJ)","Subdomains and domain records","network"],["amass","amass (list, JSON or graph)","Subdomains, domain records and the addresses amass resolved","network"],["assetfinder","assetfinder list","Subdomains and domain records","network"],["dnsx","dnsx JSONL (-json)","Hosts with the addresses and names dnsx resolved","network"],["naabu","naabu JSONL (-json)","Hosts and open ports","network"],["theharvester","theHarvester JSON (-f)","Employees from work emails, and host names. Into one profile only","network"],["crtsh","crt.sh JSON","Certificates, subdomains and domain records. Into one profile only","tls"],["holehe","holehe CSV","Social accounts of the employee with the email you enter. Into one profile only","network"],["nessus","Nessus (.nessus v2)","Hosts, open ports, OS and vulnerabilities as findings with CVE ids","vuln"],["openvas","OpenVAS or Greenbone XML report","Hosts, open ports, OS and vulnerabilities as findings with CVE ids","vuln"],["burp","Burp Suite issues XML","Hosts, web paths as applications and issues as findings. Requests and responses are left out","web"],["zap","OWASP ZAP report (XML or JSON)","Sites, alert URLs as applications and alerts as findings","web"],["nikto","nikto (XML or JSON)","Hosts, the web server banner, paths as applications and each item as an informational finding","web"],["testssl","testssl.sh JSON (--json or --json-pretty)","Certificates and TLS weaknesses as findings with CVE ids","tls"],["sslscan","sslscan XML (--xml)","Certificates, old protocols, weak ciphers and certificate problems as findings","tls"],["gobuster","gobuster (dir or dns text)","Paths found as applications, or subdomains with their addresses. Paths need the URL gobuster scanned","web"],["feroxbuster","feroxbuster (text or JSON)","Paths found as applications with their HTTP status","web"]]
-const TGT_IMP_FORMAT_GROUPS=[["network","Network"],["web","Web"],["tls","TLS"],["vuln","Vulnerability"]]
-const TGT_IMP_PROFILE_ONLY=["theharvester","crtsh","holehe"]
+const TGT_IMP_FORMATS=[["auto","Detect automatically","LOYA reads the output and picks the tool",""],["nmap","nmap (normal)","Hosts, open ports, services and versions","network"],["nmap_xml","nmap XML (-oX)","Hosts, ports, versions, OS, MAC, certificates, the SMB domain, and findings from the vulners and ssl-enum-ciphers scripts","network"],["nmap_grep","nmap grepable (-oG)","Hosts and ports with their services","network"],["masscan_list","masscan list (-oL)","Hosts and open ports","network"],["masscan_json","masscan JSON (-oJ)","Hosts and open ports","network"],["masscan_xml","masscan XML (-oX)","Hosts and open ports","network"],["nuclei","nuclei JSONL","Hosts and findings with their severity","vuln"],["ffuf","ffuf JSON","Hosts and the paths found, as applications","web"],["httpx","httpx JSONL (-json)","Hosts, web ports and applications with title, server and tech","web"],["subfinder","subfinder (list or -oJ)","Subdomains and domain records","network"],["amass","amass (list, JSON or graph)","Subdomains, domain records and the addresses amass resolved","network"],["assetfinder","assetfinder list","Subdomains and domain records","network"],["dnsx","dnsx JSONL (-json)","Hosts with the addresses and names dnsx resolved","network"],["naabu","naabu JSONL (-json)","Hosts and open ports","network"],["theharvester","theHarvester JSON (-f)","Employees from work emails, and host names. Into one profile only","network"],["crtsh","crt.sh JSON","Certificates, subdomains and domain records. Into one profile only","tls"],["holehe","holehe CSV","Social accounts of the employee with the email you enter. Into one profile only","network"],["nessus","Nessus (.nessus v2)","Hosts, open ports, OS and vulnerabilities as findings with CVE ids","vuln"],["openvas","OpenVAS or Greenbone XML report","Hosts, open ports, OS and vulnerabilities as findings with CVE ids","vuln"],["burp","Burp Suite issues XML","Hosts, web paths as applications and issues as findings. Requests and responses are left out","web"],["zap","OWASP ZAP report (XML or JSON)","Sites, alert URLs as applications and alerts as findings","web"],["nikto","nikto (XML or JSON)","Hosts, the web server banner, paths as applications and each item as an informational finding","web"],["testssl","testssl.sh JSON (--json or --json-pretty)","Certificates and TLS weaknesses as findings with CVE ids","tls"],["sslscan","sslscan XML (--xml)","Certificates, old protocols, weak ciphers and certificate problems as findings","tls"],["gobuster","gobuster (dir or dns text)","Paths found as applications, or subdomains with their addresses. Paths need the URL gobuster scanned","web"],["feroxbuster","feroxbuster (text or JSON)","Paths found as applications with their HTTP status","web"],["theharvester_text","theHarvester (terminal output)","Employees from work emails, and host names, from what theHarvester printed. Into one profile only","osint"],["holehe_text","holehe (terminal output)","Social accounts of the email holehe checked, from what it printed. Into one profile only","osint"],["sherlock","sherlock (CSV or terminal output)","Accounts for the username, held for review unless the platform is a work platform. Into one profile only","osint"],["maigret","maigret JSON report (-J simple or ndjson)","Accounts for the username and the names maigret found, held for review. Into one profile only","osint"],["spiderfoot","SpiderFoot export (JSON or CSV)","Domains, addresses, emails, accounts, ASNs and breaches by event type. Into one profile only","osint"],["recon_ng","recon-ng JSON report","Domains, hosts, contacts, profiles and netblocks. Credentials go to Loot. Into one profile only","osint"],["exiftool","exiftool JSON (-j)","Document authors, software and internal paths. GPS positions are held for your review. Into one profile only","osint"],["metagoofil","metagoofil output","Documents found with their users, software and paths. Into one profile only","osint"],["whois","whois (domain or network)","Registrar, dates, name servers and ranges. Registrant person fields are dropped. Into one profile only","osint"],["dnsrecon","dnsrecon JSON (-j)","DNS records, SPF, DMARC and hosts. Into one profile only","osint"],["asnmap","asnmap JSONL (-json)","ASNs and their address ranges. Into one profile only","osint"],["h8mail","h8mail (CSV or JSON)","Breaches per email. Cleartext and hashes go to Loot, never into the profile. Into one profile only","osint"],["gowitness","gowitness (JSONL or SQLite)","Web applications per host. Choose the report folder to attach the screenshots as evidence","web"],["aquatone","aquatone session JSON","Web applications per host. Choose the report folder to attach the screenshots as evidence","web"],["eyewitness","EyeWitness HTML report","Web applications per host. Choose the report folder to attach the screenshots as evidence","web"]]
+const TGT_IMP_FORMAT_GROUPS=[["network","Network"],["web","Web"],["tls","TLS"],["vuln","Vulnerability"],["osint","OSINT"]]
+const TGT_IMP_PROFILE_ONLY=["theharvester","crtsh","holehe","theharvester_text","holehe_text","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail"]
+const TGT_IMP_OSINT_FORMATS=["theharvester","theharvester_text","holehe","holehe_text","amass","subfinder","dnsx","crtsh","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail"]
+const TGT_IMP_SCREEN_FORMATS=["gowitness","aquatone","eyewitness"]
+const TGT_IMP_TOOL_CSV=[["username","url_user","exists"],["target","type","data"],["type","data","module"],["name","domain","exists"]]
 const TGT_IMP_COUNT_PARTS=[["values_new","new value","new values"],["values_dup","value already there","values already there"],["records_new","new record","new records"],["records_updated","updated record","updated records"],["ports_new","new port","new ports"],["ports_updated","updated port","updated ports"],["ports_stale","stale port","stale ports"],["invalid","invalid line","invalid lines"],["warnings","warning","warnings"]]
 const TGT_IMP_CHANGE_KEYS=["values_new","records_new","records_updated","ports_new","ports_updated","ports_stale"]
 const TGT_IMP_ROW_ACTIONS={add:"Add",new:"Add",update:"Update",stale:"Stale"}
@@ -170,9 +173,12 @@ function tgtImpOpen(file,options){
 options=options||{}
 tgtImpState.plan=null;tgtImpState.excluded=new Set();tgtImpState.live="";tgtImpState.busy=false;tgtImpState.format="auto";tgtImpState.needEmail=false;tgtImpState.text="";tgtImpState.file=null
 tgtImpState.needUrl=false
-delete tgtImpState.options.email;delete tgtImpState.options.file_name;delete tgtImpState.options.base_url
+delete tgtImpState.options.email;delete tgtImpState.options.username;delete tgtImpState.options.file_name;delete tgtImpState.options.base_url;delete tgtImpState.options.folder;delete tgtImpState.options.raw_output;tgtImpState.folder="";tgtImpState.shots=""
 tgtImpState.options.destination=options.destination==="profile"?"profile":"per_host"
 tgtImpState.options.target_id=String(options.targetId||"")
+const inputs=options.inputs&&typeof options.inputs==="object"?options.inputs:{}
+if(typeof inputs.email==="string"&&inputs.email.trim())tgtImpState.options.email=inputs.email.trim().slice(0,254)
+if(typeof inputs.username==="string"&&inputs.username.trim())tgtImpState.options.username=inputs.username.trim().slice(0,100)
 const pop=document.createElement("div")
 pop.id="tgtPopover"
 pop.className="tgt-popover tgt-imp glass-panel"
@@ -205,7 +211,7 @@ function tgtImpRenderInput(pop){
 tgtImpState.plan=null
 const body=pop.querySelector("#tgtImpBody")
 const options=tgtImpFormatOptionsHtml(tgtImpState.format)
-body.innerHTML=`${tgtImpDestinationHtml(tgtImpState.options)}<div class="tgt-imp-drop" id="tgtImpDrop" tabindex="0" role="button" aria-label="Choose or drop a scan file"><i class="icon icon-flow-scan"></i><span><b>Drop a scan file here</b> or click to choose one</span><small>nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe, Nessus, OpenVAS, Burp, ZAP, nikto, testssl.sh, sslscan, gobuster, feroxbuster</small><small class="tgt-imp-hint" id="tgtImpFileName">${tgtImpEsc(tgtImpChosenFileText(tgtImpState.file))}</small><input type="file" id="tgtImpFile" class="hidden"></div><div class="tgt-popover-field"><label for="tgtImpText">Or paste the output</label><textarea id="tgtImpText" class="tgt-imp-text" spellcheck="false" placeholder="Nmap scan report for 192.0.2.10..."></textarea></div><div class="tgt-imp-format-row"><div class="tgt-popover-field"><label for="tgtImpFormat">Format</label><select id="tgtImpFormat">${options}</select><small class="tgt-imp-hint" id="tgtImpFormatHint"></small></div><div class="tgt-popover-field hidden" id="tgtImpEmailField"><label for="tgtImpEmail">Email holehe checked</label><input type="email" id="tgtImpEmail" value="${tgtImpEsc(tgtImpState.options.email||"")}" placeholder="name@example.com" autocomplete="off" spellcheck="false"></div><div class="tgt-popover-field hidden" id="tgtImpUrlField"><label for="tgtImpBaseUrl">URL gobuster scanned</label><input type="url" id="tgtImpBaseUrl" value="${tgtImpEsc(tgtImpState.options.base_url||"")}" placeholder="https://www.example.com" autocomplete="off" spellcheck="false"></div></div>`
+body.innerHTML=`${tgtImpDestinationHtml(tgtImpState.options)}<div class="tgt-imp-drop" id="tgtImpDrop" tabindex="0" role="button" aria-label="Choose or drop a scan file"><i class="icon icon-flow-scan"></i><span><b>Drop a scan file here</b> or click to choose one</span><small>nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, crt.sh, holehe, Nessus, OpenVAS, Burp, ZAP, nikto, testssl.sh, sslscan, gobuster, feroxbuster, sherlock, maigret, SpiderFoot, recon-ng, exiftool, metagoofil, whois, dnsrecon, asnmap, h8mail, gowitness, aquatone, EyeWitness</small><small class="tgt-imp-hint" id="tgtImpFileName">${tgtImpEsc(tgtImpChosenFileText(tgtImpState.file))}</small><input type="file" id="tgtImpFile" class="hidden"></div><div class="tgt-popover-field tgt-imp-folder"><button type="button" id="tgtImpFolder">Choose report folder...</button><small class="tgt-imp-hint">gowitness, aquatone and EyeWitness: the folder holds the report and the screenshots, which are attached as sealed evidence</small><span class="tgt-imp-folder-name" id="tgtImpFolderName"></span></div><div class="tgt-popover-field"><label for="tgtImpText">Or paste the output</label><textarea id="tgtImpText" class="tgt-imp-text" spellcheck="false" placeholder="Nmap scan report for 192.0.2.10..."></textarea></div><div class="tgt-imp-format-row"><div class="tgt-popover-field"><label for="tgtImpFormat">Format</label><select id="tgtImpFormat">${options}</select><small class="tgt-imp-hint" id="tgtImpFormatHint"></small></div><div class="tgt-popover-field hidden" id="tgtImpEmailField"><label for="tgtImpEmail">Email holehe checked</label><input type="email" id="tgtImpEmail" value="${tgtImpEsc(tgtImpState.options.email||"")}" placeholder="name@example.com" autocomplete="off" spellcheck="false"></div><div class="tgt-popover-field hidden" id="tgtImpUrlField"><label for="tgtImpBaseUrl">URL gobuster scanned</label><input type="url" id="tgtImpBaseUrl" value="${tgtImpEsc(tgtImpState.options.base_url||"")}" placeholder="https://www.example.com" autocomplete="off" spellcheck="false"></div></div>`
 pop.querySelector("#tgtImpBack").classList.add("hidden")
 tgtImpSetBusy(pop,false,"Preview")
 pop.classList.remove("tgt-imp-wide")
@@ -223,6 +229,8 @@ const drop=body.querySelector("#tgtImpDrop"),input=body.querySelector("#tgtImpFi
 drop.addEventListener("click",()=>{input.value="";input.click()})
 drop.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();input.value="";input.click()}})
 input.addEventListener("change",()=>{if(input.files&&input.files[0])tgtImpPickFile(pop,input.files[0])})
+body.querySelector("#tgtImpFolderName").textContent=tgtImpState.folder?"Folder: "+tgtImpState.folder:""
+body.querySelector("#tgtImpFolder").addEventListener("click",()=>tgtImpChooseFolder(pop))
 let depth=0
 drop.addEventListener("dragenter",(e)=>{e.preventDefault();depth++;drop.classList.add("drag-over")})
 drop.addEventListener("dragover",(e)=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect="copy"})
@@ -253,7 +261,6 @@ function tgtImpAskEmail(pop){
 const select=pop.querySelector("#tgtImpFormat")
 if(!select)return
 tgtImpState.needEmail=true
-select.value="holehe"
 tgtImpSyncFormat(pop)
 const input=pop.querySelector("#tgtImpEmail")
 if(input)input.focus()
@@ -284,8 +291,23 @@ else if(pick==="text"){tgtImpUseText(pop);tgtImpPreviewText(pop,text)}
 return pick
 })
 }
+function tgtImpChooseFolder(pop){
+return Promise.resolve(bridgeCall("tools.choose_folder",[])).then((found)=>{
+if(!found||found.cancelled||!found.path)return null
+tgtImpState.folder=String(found.path)
+tgtImpState.options.folder=tgtImpState.folder
+const name=pop.querySelector("#tgtImpFolderName")
+if(name)name.textContent="Folder: "+tgtImpState.folder
+if(!tgtImpState.file&&!tgtImpPastedText(pop).trim()){
+if(!tgtImpDestinationReady(pop))return null
+tgtImpRequest(pop,["",tgtImpFormat(pop),tgtImpState.options,"",""])
+}
+return tgtImpState.folder
+}).catch((err)=>{tgtImpError(pop,tgtErr(err,"Could not open the folder."));return null})
+}
 function tgtImpPreviewFromInput(pop){
 const text=tgtImpPastedText(pop)
+if(tgtImpState.folder&&!tgtImpState.file&&!text.trim()){if(tgtImpDestinationReady(pop))tgtImpRequest(pop,["",tgtImpFormat(pop),tgtImpState.options,"",""]);return}
 const choice=tgtImpSourceChoice(!!tgtImpState.file,!!text.trim())
 if(choice==="ask")return tgtImpPickFile(pop,tgtImpState.file)
 if(choice==="file"){tgtImpPreviewFile(pop,tgtImpState.file);return}
@@ -310,10 +332,30 @@ const fmt=tgtImpFormat(pop)
 tgtImpState.options.file_name=String(file.name||"")
 tgtImpReadB64(file).then((b64)=>bridgeCall("importExport.stage_upload",[file.name,b64])).then((up)=>tgtImpRequest(pop,["",fmt,tgtImpState.options,"",up.path])).catch((err)=>{tgtImpSetBusy(pop,false,"Preview");tgtImpError(pop,tgtErr(err,"Could not read the scan file."))})
 }
+function tgtImpIsOsint(plan){return !!plan&&(!!plan.osint||TGT_IMP_OSINT_FORMATS.indexOf(String(plan.format||""))>=0)}
+function tgtImpWantsRaw(plan,options){return !!plan&&!!plan.plan_id&&!!options&&options.destination==="profile"&&tgtImpIsOsint(plan)}
+function tgtImpWantsShots(plan){return !!plan&&!!plan.plan_id&&((Number(plan.screenshot_count)||0)>0||TGT_IMP_SCREEN_FORMATS.indexOf(String(plan.format||""))>=0)}
+function tgtImpReadText(file){return new Promise((resolve)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>resolve("");reader.readAsText(file)})}
+function tgtImpRawText(pop){
+if(tgtImpState.file)return tgtImpReadText(tgtImpState.file)
+return Promise.resolve(tgtImpState.text||tgtImpPastedText(pop))
+}
+function tgtImpKeepRaw(pop,plan){
+if(!tgtImpWantsRaw(plan,tgtImpState.options))return Promise.resolve(plan)
+return tgtImpRawText(pop).then((raw)=>{
+if(!String(raw||"").trim()||raw.length>TGT_IMP_TEXT_MAX)return plan
+return bridgeCall("targets.scan_preview",["","auto",Object.assign({},tgtImpState.options,{raw_output:raw}),plan.plan_id,""]).then((next)=>next&&next.plan_id?Object.assign(next,{raw_kept:true}):plan).catch(()=>plan)
+})
+}
+function tgtImpStageShots(plan){
+tgtImpState.shots=""
+if(!tgtImpWantsShots(plan))return Promise.resolve(plan)
+return Promise.resolve(bridgeCall("tools.screenshots_stage",[plan.plan_id])).then((staged)=>{tgtImpState.shots=staged&&staged.token?String(staged.token):"";if(staged&&staged.count!==undefined)plan.screenshot_count=staged.count;return plan}).catch(()=>plan)
+}
 function tgtImpRequest(pop,args){
 tgtImpError(pop,"")
 tgtImpSetBusy(pop,true,"Reading...")
-return bridgeCall("targets.scan_preview",args).then((plan)=>{
+return bridgeCall("targets.scan_preview",args).then((plan)=>tgtImpKeepRaw(pop,plan)).then((plan)=>tgtImpStageShots(plan)).then((plan)=>{
 tgtImpState.plan=plan
 tgtImpRenderPreview(pop)
 }).catch((err)=>{
@@ -331,10 +373,36 @@ tgtImpState.timer=setTimeout(()=>{if(tgtImpState.plan)tgtImpRequest(pop,["","aut
 function tgtImpRenderIngest(pop){
 const plan=tgtImpState.plan
 const name=tgtImpProfileName(tgtImpState.options.target_id)
-pop.querySelector("#tgtImpBody").innerHTML=`<div class="tgt-imp-summary"><span class="tgt-imp-format">${tgtImpEsc(plan.format_label||plan.format||plan.source||"scan")}</span><span>Into ${tgtImpEsc(name||"the profile")}: ${tgtImpEsc(tgtImpIngestSummary(plan.counts))}</span></div>${tgtImpIngestNotesHtml(plan.counts)}<div class="tgt-imp-table-wrap"><table class="tgt-imp-table"><thead><tr><th>Change</th><th>Where</th><th>Value</th></tr></thead><tbody>${tgtImpIngestRowsHtml(plan)}</tbody></table></div>`
+pop.querySelector("#tgtImpBody").innerHTML=`<div class="tgt-imp-summary"><span class="tgt-imp-format">${tgtImpEsc(plan.format_label||plan.format||plan.source||"scan")}</span><span>Into ${tgtImpEsc(name||"the profile")}: ${tgtImpEsc(tgtImpIngestSummary(plan.counts))}</span></div>${tgtImpIngestNotesHtml(plan.counts)}${tgtImpOsintNotesHtml(plan)}<div class="tgt-imp-table-wrap"><table class="tgt-imp-table"><thead><tr><th>Change</th><th>Where</th><th>Value</th></tr></thead><tbody>${tgtImpIngestRowsHtml(plan)}</tbody></table></div>`
 const ready=tgtImpIngestHasChanges(plan.counts)
 tgtImpSetBusy(pop,false,ready?"Import into "+(name||"profile"):"Nothing to import")
 pop.querySelector("#tgtImpGo").disabled=!ready
+}
+function tgtImpOsintNotes(plan){
+if(!plan)return []
+const notes=[]
+const osint=plan.osint||{}
+const plural=(count,one,many)=>count+" "+(count===1?one:many)
+const held=Number(osint.held!==undefined?osint.held:plan.held_count)||0
+const credentials=Number(osint.credentials!==undefined?osint.credentials:plan.credential_count)||0
+const shots=Number(plan.screenshot_count)||0
+if(held)notes.push(plural(held,"result","results")+" held for your review (personal, out of scope or in conflict)")
+if(credentials)notes.push(plural(credentials,"credential goes","credentials go")+" to Loot, never into the profile")
+if(shots)notes.push(plural(shots,"screenshot","screenshots")+" will be attached as sealed evidence")
+if(plan.raw_kept)notes.push("The raw output is kept as sealed evidence, with secrets removed")
+if(tgtImpIsOsint(plan)&&plan.destination==="profile")notes.push("New results wait unchecked in the OSINT review of the profile")
+return notes
+}
+function tgtImpOsintNotesHtml(plan){const notes=tgtImpOsintNotes(plan);return notes.length?`<ul class="tgt-imp-osint">${notes.map((note)=>`<li>${tgtImpEsc(note)}</li>`).join("")}</ul>`:""}
+function tgtImpAttachShots(label){
+const token=tgtImpState.shots
+tgtImpState.shots=""
+if(!token)return Promise.resolve(null)
+return Promise.resolve(bridgeCall("tools.screenshots_attach",[token,"",label||"Screenshot"])).then((result)=>{
+if(result&&result.saved)showToast(result.saved+" screenshot"+(result.saved===1?"":"s")+" attached as evidence"+(result.skipped?", "+result.skipped+" skipped":""))
+else if(result&&result.skipped)showToast("No screenshot could be attached: "+((result.problems||[])[0]||"the files changed"),"error")
+return result
+}).catch((err)=>{showToast(tgtErr(err,"Could not attach the screenshots"),"error");return null})
 }
 function tgtImpRenderPreview(pop){
 const plan=tgtImpState.plan
@@ -383,10 +451,14 @@ const intoProfile=tgtImpState.options.destination==="profile"
 const choices=tgtImpChoices(tgtImpState.plan,tgtImpState.excluded,tgtImpState.options,tgtImpState.live)
 if(!intoProfile&&!choices.include.length)return
 tgtImpSetBusy(pop,true,"Importing...")
+const label=tgtImpState.plan.format_label||tgtImpState.plan.format||"Screenshot"
+const osintTarget=intoProfile&&tgtImpIsOsint(tgtImpState.plan)?String(choices.target_id||""):""
 bridgeCall("targets.scan_apply",[tgtImpState.plan.plan_id,choices]).then((summary)=>{
 closeModal(true)
 tgtImpState.plan=null
 summary=summary||{}
+tgtImpAttachShots(label)
+if(osintTarget&&typeof LoyaToolsOsint!=="undefined"&&LoyaToolsOsint)showToast("New OSINT results wait for your review","success",undefined,{action:{label:"Review in OSINT",onClick:()=>LoyaToolsOsint.openReview(osintTarget)}})
 if(intoProfile){
 const targetId=choices.target_id
 showToast("Scan imported into "+(tgtImpProfileName(targetId)||"the profile")+": "+tgtImpIngestSummary(summary.counts||summary),undefined,{kind:"target",id:targetId,name:tgtImpProfileName(targetId)})
@@ -572,9 +644,13 @@ const lower=String(file.name||"").toLowerCase()
 if(!lower.endsWith(".json")&&!lower.endsWith(".csv"))return Promise.resolve(tgtImpOpen(file))
 return tgtImpReadHead(file).then((head)=>{
 if(tgtImpLooksLikeProfiles(file.name,head))return profilesOpenImport(file)
-if(lower.endsWith(".csv"))return tgtImpOpenList("",file)
+if(lower.endsWith(".csv")&&!tgtImpLooksLikeToolCsv(head))return tgtImpOpenList("",file)
 return tgtImpOpen(file)
 })
+}
+function tgtImpLooksLikeToolCsv(head){
+const columns=String(head||"").replace(/^\ufeff/,"").split(/\r?\n/)[0].toLowerCase().split(",").map((cell)=>cell.trim().replace(/^"|"$/g,""))
+return TGT_IMP_TOOL_CSV.some((wanted)=>wanted.every((name)=>columns.indexOf(name)>=0))
 }
 function tgtImpHasFiles(e){return loyaDropHasFiles(e)}
 function tgtImpBindPageDrop(page){
@@ -596,4 +672,4 @@ tgtImpRouteFile(files[0])
 }).catch((err)=>showToast(tgtErr(err,"Could not read the dropped file."),"error"))
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpSourceChoice,tgtImpChosenFileText,tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpFormatOptionsHtml,tgtImpNeedsUrl,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_FORMAT_GROUPS,TGT_IMP_PROFILE_ONLY}
+if(typeof module!=="undefined"&&module.exports)module.exports={tgtImpSourceChoice,tgtImpChosenFileText,tgtImpActionLabel,tgtImpIncluded,tgtImpRowsHtml,tgtImpSummaryText,tgtImpChoices,tgtImpToastText,tgtImpServicesHtml,tgtImpIngestSummary,tgtImpIngestHasChanges,tgtImpIngestActionLabel,tgtImpIngestRowsHtml,tgtImpIngestNotesHtml,tgtImpProfileOptions,tgtImpLooksLikeProfiles,tgtImpFormatHint,tgtImpFormatOptionsHtml,tgtImpNeedsUrl,tgtImpProfileOnly,tgtImpNameKey,tgtImpSingular,tgtImpMatchScore,tgtImpAutoMap,tgtImpRepeatableSections,tgtImpGuessSection,tgtImpMappingNamesRecord,tgtImpMapNoteText,tgtImpSectionOptions,tgtImpMapRowsHtml,TGT_IMP_ELEMENTS,TGT_IMP_LIST_KINDS,TGT_IMP_FORMATS,TGT_IMP_FORMAT_GROUPS,TGT_IMP_PROFILE_ONLY,TGT_IMP_OSINT_FORMATS,TGT_IMP_SCREEN_FORMATS,tgtImpIsOsint,tgtImpWantsRaw,tgtImpWantsShots,tgtImpOsintNotes,tgtImpOsintNotesHtml,tgtImpLooksLikeToolCsv}

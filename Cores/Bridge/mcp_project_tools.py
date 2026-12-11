@@ -37,6 +37,7 @@ DONE_HINT="The project is done. The operator is offered to mark its reports as F
 def register_permissions():
     for key,entity,action,tools in _PERMISSIONS:
         if key not in _ai.PERMISSION_TOOL_MAP:_ai.register_permission(key,entity,action,tools)
+        else:_ai.PERMISSION_TOOL_MAP[key].extend([tool for tool in tools if tool not in _ai.PERMISSION_TOOL_MAP[key]])
 def all_tool_names():return [tool for _key,_entity,_action,tools in _PERMISSIONS for tool in tools]
 register_permissions()
 def _store():

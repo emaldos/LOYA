@@ -202,8 +202,10 @@ def seed_from_status(graph,status,from_node):
     saved=status.get("vars")
     return {"vars":copy.deepcopy(saved) if isinstance(saved,dict) else {},"envs":envs,"last":last}
 # ---- the run -------------------------------------------------------------------------------------------------------
+_STEP_SKIP=("start","schedule","comment")
+STEP_PREVIEW=4000
 class FlowRun:
-    def __init__(self,graph,playbook_id=None,name="",mode="run",source="manual",from_node=None,seed=None,loader=None,parent=None,variables=None,on_finish=None,script_mode="allow",selections=None,target_id=None):
+    def __init__(self,graph,playbook_id=None,name="",mode="run",source="manual",from_node=None,seed=None,loader=None,parent=None,variables=None,on_finish=None,script_mode="allow",selections=None,target_id=None,step=False):
         self.graph=graph if isinstance(graph,dict) else {}
         self.playbook_id=playbook_id
         self.name=str(name or "")
@@ -264,6 +266,8 @@ class FlowRun:
         self._resume_evt=threading.Event()
         self._resume_evt.set()
         self._final=None
+        self._step_mode=bool(step) and parent is None and self.mode=="run"
+        self._break=None
         self._approval=None
         self._child=None
         self._parent_node=None
@@ -274,7 +278,7 @@ class FlowRun:
         self._deadline=None
         self._failed_nodes=0
         self.finished=threading.Event()
-        self.data={"run_id":self.run_id,"playbook_id":playbook_id,"name":self.name,"mode":self.mode,"state":"running","reason":"","source":self.source,"target":self.target_name,"target_id":self.target_id,"selections":masked_selections(self.selections,self.replacer) if self.selections else {},"values":masked_values(self.replacer),"started_at":_now(),"ended_at":"","current":None,"nodes":{node_id:self._blank_node() for node_id,node in self.nodes.items() if node.get("type")!="comment"},"edges_taken":[],"events":[],"approval":None,"vars":{},"notices":[],"results":[],"pausing":False,"seq":0}
+        self.data={"run_id":self.run_id,"playbook_id":playbook_id,"name":self.name,"mode":self.mode,"state":"running","reason":"","source":self.source,"target":self.target_name,"target_id":self.target_id,"selections":masked_selections(self.selections,self.replacer) if self.selections else {},"values":masked_values(self.replacer),"started_at":_now(),"ended_at":"","current":None,"nodes":{node_id:self._blank_node() for node_id,node in self.nodes.items() if node.get("type")!="comment"},"edges_taken":[],"events":[],"approval":None,"vars":{},"notices":[],"results":[],"pausing":False,"step":{"on":self._step_mode,"next":None,"until":None,"last":None},"seq":0}
     @staticmethod
     def _blank_node():
         return {"state":"pending","visits":0,"branch":"","started_at":"","ended_at":"","duration_ms":0,"error":"","job_keys":[],"output":{},"seq":0}
@@ -296,6 +300,7 @@ class FlowRun:
             out["approval"]=dict(self.data["approval"]) if self.data["approval"] else None
             out["notices"]=[dict(n) for n in self.data["notices"]]
             out["results"]=copy.deepcopy(self.data.get("results") or [])
+            out["step"]=copy.deepcopy(self.data.get("step") or {})
             out["vars"]=copy.deepcopy(self.vars)
             out["seq"]=self._seq
         return out
@@ -313,11 +318,57 @@ class FlowRun:
     def resume(self):
         with self._lock:
             if not self.active() or self._resume_evt.is_set():return False
+            self._step_mode=False
+            self._break=None
+            self.data["step"]={"on":False,"next":None,"until":None,"last":None}
             self._resume_evt.set()
             self.data["pausing"]=False
             if self.data["state"]=="paused":self.data["state"]="running"
         self._event(None,"info","Resumed")
         return True
+    def step(self):
+        with self._lock:
+            if not self.active() or self.mode!="run" or self is not self.root or self.data["state"]=="waiting_approval":return False
+            held=not self._resume_evt.is_set()
+            self._step_mode=True
+            self._break=None
+            self.data["step"]=dict(self.data.get("step") or {},on=True,until=None)
+            if held and not self.data["pausing"]:
+                self.data["step"]["next"]=None
+                self._resume_evt.set()
+                if self.data["state"]=="paused":self.data["state"]="running"
+        self._event(None,"info","Step: one node" if held else "Step mode on (pauses before the next node)")
+        return True
+    def run_to(self,node_id):
+        target=str(node_id or "")
+        with self._lock:
+            if not self.active() or self.mode!="run" or self is not self.root or self.data["state"]=="waiting_approval":return False
+            node=self.nodes.get(target)
+            if node is None or node.get("type") in _STEP_SKIP:raise ValueError("That node is not in the diagram.")
+            self._step_mode=False
+            self._break=target
+            self.data["step"]={"on":True,"next":None,"until":target,"last":None}
+            if not self._resume_evt.is_set() and not self.data["pausing"]:
+                self._resume_evt.set()
+                if self.data["state"]=="paused":self.data["state"]="running"
+        self._event(None,"info","Running to '"+(self._title(target) or target)+"'")
+        return True
+    def _step_hold(self,node_id,last):
+        if self is not self.root or self.mode!="run" or self._halted():return
+        node=self.nodes.get(node_id)
+        if node is None or node.get("type") in _STEP_SKIP:return
+        with self._lock:
+            if not (self._step_mode or self._break==node_id):return
+            self._step_mode=True
+            self._break=None
+            previous=last if isinstance(last,dict) else {}
+            shown={"node":previous.get("node"),"ok":previous.get("ok"),"branch":previous.get("branch") or "","exit_code":previous.get("exit_code"),"stdout":_redact(_tail(str(previous.get("stdout") or ""),STEP_PREVIEW)),"stderr":_redact(_tail(str(previous.get("stderr") or ""),STEP_PREVIEW)),"parsed":_redact(previous.get("parsed"))} if previous else None
+            self.data["step"]={"on":True,"next":node_id,"until":None,"last":shown}
+            self.data["vars"]=copy.deepcopy(self.vars)
+            self.data["pausing"]=False
+            self._resume_evt.clear()
+            if self.data["state"]=="running":self.data["state"]="paused"
+        self._event(node_id,"info","Step: waiting before '"+(self._title(node_id) or node_id)+"'")
     def stop(self,reason="stopped",state="cancelled"):
         """Ask the run to end now. The thread that is waiting on a process kills its whole tree and winds down."""
         if not self.active():return False
@@ -546,6 +597,7 @@ class FlowRun:
                 self._push_port(stack,node_id,"done",env)
                 continue
             _kind,node_id,last,edge_id=task
+            self._step_hold(node_id,last)
             if not self._gate():return
             node=self.nodes.get(node_id)
             if node is None or node.get("type")=="comment":continue
@@ -820,6 +872,8 @@ class FlowRun:
         if not lines:raise ValueError("This command node has no command to run")
         output["resolved"]=[l["text"] for l in lines]
         if self.mode=="run":self._scope_gate(node_id,[l["text"] for l in lines])
+        from Cores.Services import pivot_profiles as _pivot
+        _pivot.flow_lines(self,lines,shell,output)
         deadline=time.monotonic()+_num(cfg.get("timeout"),300,1,7200)
         results=[None]*len(lines)
         if cfg.get("mode")=="parallel" and len(lines)>1:
@@ -852,7 +906,7 @@ class FlowRun:
         try:evaluation=_scope_gate.evaluate(commands,context)
         except Exception:return
         if evaluation["status"] in ("no_scope","in_scope"):return
-        if evaluation["status"]!="blocked" and self.scope_context.get("allow"):
+        if evaluation["status"]!="blocked" and self.scope_context.get("allow") and self.root.source!="schedule":
             hosts=_scope_gate.out_hosts(evaluation)
             self._event(node_id,"warn","Out of scope, allowed for this run"+(": "+", ".join(hosts[:20]) if hosts else ""))
             return

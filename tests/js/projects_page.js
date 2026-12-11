@@ -65,7 +65,7 @@ const archiveUi=read("UI","js","components","archive-ui.js"),archivePage=read("U
 check("archive: projects area, label and plural",archiveUi.includes('projects:"Project"}')&&archiveUi.includes('projects:"projects"}'))
 check("archive: open action goes to the project",archivePage.includes('if(row.area==="projects")return window.LoyaProjects?LoyaProjects.open(row.id):goToPage("projects")'))
 check("archive: type filter lists projects",archiveHtml.includes('<option value="projects">Projects</option>'))
-check("settings: Recycle Bin label",read("UI","js","pages","settings.js").includes('project:"Project"}'))
+check("settings: Recycle Bin label",read("UI","js","pages","settings.js").includes('project:"Project"'))
 const events=[],calls=[],toasts=[],pages=[]
 const documentStub={listeners:{},addEventListener(type,handler){(this.listeners[type]=this.listeners[type]||[]).push(handler)},dispatchEvent(event){events.push(event);(this.listeners[event.type]||[]).forEach((handler)=>handler(event));return true},querySelector:()=>null,querySelectorAll:()=>[],getElementById:()=>null}
 const bridge={}

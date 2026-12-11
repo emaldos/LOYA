@@ -306,6 +306,8 @@ def save_text(info):
     if do_redact and command:
         command,cmd_count=redact(command)
         count+=cmd_count
+    try:count+=max(0,int(info.get("redacted") or 0))
+    except (TypeError,ValueError):pass
     meta={"redacted":count,"notes":_norm(info.get("notes"))[:4000],"tags":_tags(info.get("tags"))}
     if truncated:meta["truncated"]=True
     _seal(meta,digest_text(content))

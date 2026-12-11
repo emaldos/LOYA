@@ -807,6 +807,9 @@ LoyaTags.filterBar(tagSlot,"finding",(filter)=>{st.tagFilter=filter&&Array.isArr
 }
 const sort=textBtn("Sort","rpt-btn-small","Reorder the findings in the report")
 tools.appendChild(sort)
+const duplicates=textBtn("Duplicates","rpt-btn-small","Find findings that describe the same issue and merge them")
+tools.appendChild(duplicates)
+duplicates.addEventListener("click",()=>{if(window.FindingDuplicates)flush().then(()=>FindingDuplicates.open({reportId:reportId,onMerged:()=>{if(window.Reporting)Reporting.refresh()}}))})
 const epssRefresh=textBtn("Refresh EPSS","rpt-btn-small","Look up the current EPSS scores of the CVEs on every finding (uses CVE Intel online lookups)")
 tools.appendChild(epssRefresh)
 listPane.appendChild(tools)
@@ -1694,6 +1697,12 @@ E.cwe=textInput(f.cwe,"CWE-79","rptCweList")
 grid.appendChild(labelled("CWE",E.cwe))
 E.owasp=textInput(f.owasp,"A03:2021 Injection","rptOwaspList")
 grid.appendChild(labelled("OWASP Top 10",E.owasp,"rpt-field-wide"))
+const foundBy=arr(f.found_by).filter((name)=>typeof name==="string"&&name.trim()).slice(0,8)
+if(foundBy.length){
+const found=el("div","rpt-found-by",foundBy.join(", ")+(arr(f.found_by).length>foundBy.length?" and "+(arr(f.found_by).length-foundBy.length)+" more":""))
+found.title="The tools and sources this finding came from"+(arr(f.merged_from).length?". "+arr(f.merged_from).length+" merged duplicate"+(arr(f.merged_from).length===1?"":"s"):"")
+grid.appendChild(labelled("Found by",found,"rpt-field-wide"))
+}
 cls.appendChild(grid)
 if(CV){
 const cveField=el("div","rpt-field rpt-cve-field")

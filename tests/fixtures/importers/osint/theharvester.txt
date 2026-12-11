@@ -1,0 +1,37 @@
+*******************************************************************
+*  _   _                                            _             *
+* theHarvester 4.6.0                                              *
+*******************************************************************
+
+[*] Target: example.com
+
+[*] Searching Bing.
+Searching 0 results.
+
+[*] ASNS found: 1
+--------------------
+AS64500
+
+[*] Interesting Urls found: 1
+--------------------
+https://www.example.com/login
+
+[*] LinkedIn Users found: 1
+---------------------
+Jane Example - IT Manager - Example Corp
+
+[*] IPs found: 1
+-------------------
+192.0.2.10
+
+[*] Emails found: 3
+----------------------
+jane.example@example.com
+info@example.com
+someone@gmail.com
+
+[*] Hosts found: 3
+---------------------
+www.example.com:192.0.2.10
+mail.example.com:192.0.2.20
+dev.example.com

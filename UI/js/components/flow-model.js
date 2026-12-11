@@ -163,6 +163,10 @@ return ""
 }
 function flowDefaultConfig(type){const t=FLOW_NODE_TYPES[type];return t?flowClone(t.defaults):{}}
 function flowHasStart(graph){return ((graph&&graph.nodes)||[]).some((n)=>n.type==="start")}
+const FLOW_ENTRY_TYPES=["schedule"]
+function flowIsEntryType(type){return FLOW_ENTRY_TYPES.indexOf(type)>=0}
+function flowIsRootType(type){return type==="start"||flowIsEntryType(type)}
+function flowEntryNodes(graph){return ((graph&&graph.nodes)||[]).filter((n)=>flowIsObj(n)&&flowIsEntryType(n.type))}
 // Adds a node; returns it, or null (unknown type, node limit, or a second start).
 function flowAddNode(graph,type,x,y,config){
 const t=FLOW_NODE_TYPES[type]
@@ -270,6 +274,8 @@ case "output":return c.action==="note_append"?"Append to note"+(c.note_name?" "+
 case "subchain":return c.playbook_id==null||c.playbook_id===""?"No chain picked":(c.playbook_name?String(c.playbook_name):"Chain #"+c.playbook_id)
 case "end":return "Ends as "+(c.status==="fail"?"fail":"success")+(c.message?": "+c.message:"")
 case "comment":return String(c.text||"")
+case "schedule":return "Runs on a timetable"
+case "diff":return (c.mode==="values"?"Two values":"Since the last run")+(c.var?" -> "+c.var:"")
 }
 const spec=node&&FLOW_NODE_TYPES[node.type]
 if(spec&&spec.summary)return String(spec.summary).replace(/\{([A-Za-z0-9_]+)\}/g,(m,k)=>{const v=c[k];return Array.isArray(v)?String(v.length):v==null?"":String(v).split("\n")[0]}).replace(/\s+/g," ").trim()
@@ -320,9 +326,10 @@ if(!next.has(e.from))next.set(e.from,[]);next.get(e.from).push(e.to)
 // reachability from the start node
 const start=graph.nodes.find((n)=>flowIsObj(n)&&n.type==="start")
 if(start&&starts===1){
-const seen=new Set([start.id]),stack=[start.id]
+const roots=[start.id].concat(graph.nodes.filter((n)=>flowIsObj(n)&&typeof n.id==="string"&&flowIsEntryType(n.type)).map((n)=>n.id))
+const seen=new Set(roots),stack=roots.slice()
 while(stack.length){const id=stack.pop();(next.get(id)||[]).forEach((t)=>{if(!seen.has(t)){seen.add(t);stack.push(t)}})}
-byId.forEach((n,id)=>{if(n.type!=="comment"&&!seen.has(id))warn("unreachable","\""+(n.title||id)+"\" is not reachable from Start.",id)})
+byId.forEach((n,id)=>{if(n.type!=="comment"&&!seen.has(id))warn("unreachable","\""+(n.title||id)+"\" is not reachable from Start or a Schedule trigger.",id)})
 }
 byId.forEach((n,id)=>{
 if(!FLOW_NODE_TYPES[n.type])return
@@ -425,6 +432,7 @@ else{color.set(top.id,2);post.push(top.id);stack.pop()}
 const hasIn=new Set();out.forEach((list)=>list.forEach((x)=>hasIn.add(x.to)))
 const start=nodes.find((n)=>n.type==="start")
 if(start)walk(start.id)
+nodes.forEach((n)=>{if(flowIsEntryType(n.type))walk(n.id)})
 nodes.forEach((n)=>{if(!hasIn.has(n.id))walk(n.id)})
 nodes.forEach((n)=>walk(n.id))
 out.forEach((list,id)=>list.forEach((x)=>{if(!back.has(id+"\u0000"+x.to))inc.get(x.to).push({from:id,port:x.port})}))
@@ -571,4 +579,4 @@ let cur=start,port="out",count=1
 for(;;){const outs=graph.edges.filter((e)=>e.from===cur.id);if(!outs.length)break;if(outs.length!==1||outs[0].port!==port)return false;cur=flowFindNode(graph,outs[0].to);if(!cur||cur.type!=="command")return false;port="success";count++;if(count>ns.length)return false}
 return count===ns.length
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_CAT,FLOW_HOTBAR_DEFAULT,FLOW_HOTBAR_MAX,FLOW_TONE_NEG,FLOW_TONE_POS,flowCatalogItems,flowCatalogItem,flowCatalogSearch,flowHotbarClean,FLOW_SCHEMA_VERSION,FLOW_LIMITS,FLOW_ID_RE,FLOW_PORT_RE,FLOW_SETTINGS_DEFAULT,FLOW_CATEGORIES,FLOW_NODE_TYPES,FLOW_COMMENT_COLORS,FLOW_GEOM,flowClone,flowTruncate,flowSnap,flowFindNode,flowFindEdge,flowNewGraph,flowNewId,flowNodePorts,flowNodeSize,flowPortPos,flowEdgePath,flowGraphBounds,flowHitNode,flowPortTone,flowDefaultConfig,flowHasStart,flowAddNode,flowRemoveNodes,flowRemoveEdges,flowMoveNodes,flowConnectRefusal,flowConnect,flowAutoWireTwin,flowRenamePort,flowPruneEdges,flowReconcilePorts,flowNodeSummary,flowValidate,flowAutoLayout,flowHistoryCreate,flowCopy,flowPaste,flowNormalize,flowSerialize,flowParse,flowLinearToGraph,flowGraphIsLinear}
+if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_ENTRY_TYPES,flowIsEntryType,flowIsRootType,flowEntryNodes,FLOW_CAT,FLOW_HOTBAR_DEFAULT,FLOW_HOTBAR_MAX,FLOW_TONE_NEG,FLOW_TONE_POS,flowCatalogItems,flowCatalogItem,flowCatalogSearch,flowHotbarClean,FLOW_SCHEMA_VERSION,FLOW_LIMITS,FLOW_ID_RE,FLOW_PORT_RE,FLOW_SETTINGS_DEFAULT,FLOW_CATEGORIES,FLOW_NODE_TYPES,FLOW_COMMENT_COLORS,FLOW_GEOM,flowClone,flowTruncate,flowSnap,flowFindNode,flowFindEdge,flowNewGraph,flowNewId,flowNodePorts,flowNodeSize,flowPortPos,flowEdgePath,flowGraphBounds,flowHitNode,flowPortTone,flowDefaultConfig,flowHasStart,flowAddNode,flowRemoveNodes,flowRemoveEdges,flowMoveNodes,flowConnectRefusal,flowConnect,flowAutoWireTwin,flowRenamePort,flowPruneEdges,flowReconcilePorts,flowNodeSummary,flowValidate,flowAutoLayout,flowHistoryCreate,flowCopy,flowPaste,flowNormalize,flowSerialize,flowParse,flowLinearToGraph,flowGraphIsLinear}

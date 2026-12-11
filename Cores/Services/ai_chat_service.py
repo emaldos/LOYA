@@ -7,6 +7,7 @@ from Cores.Services import ai_element_rules as _element_rules
 from Cores.Services import ai_data_framing as _framing
 from Cores.Services import ai_workspace_rules as _workspace_rules
 from Cores.Services import ai_placement as _placement
+from Cores.Services import osint_ai as _osint_ai
 from Cores.Bridge import mcp_server as _mcp_server
 MAX_TOOL_ITERS=16
 ANTHROPIC_MAX_TOKENS=16000
@@ -342,6 +343,10 @@ def send_message(provider_kind,history,text,on_delta=None,on_status=None,user_me
     if provider_kind=="mcp":raise ValueError("An MCP server only provides tools, it cannot answer chat messages. Enable API, Ollama or LM Studio in Settings and pick it in the AI panel.")
     if not cfg or not cfg["enabled"]:raise ValueError("That AI provider is not enabled. Turn it on in Settings > Extensions > AI.")
     _placement.start_batch()
+    token=_osint_ai.use_provider(provider_kind,cfg)
+    try:return _send_to_provider(provider_kind,cfg,history,text,on_delta,on_status)
+    finally:_osint_ai.reset_provider(token)
+def _send_to_provider(provider_kind,cfg,history,text,on_delta=None,on_status=None):
     system_context=system_context_for(text)
     if provider_kind=="ollama":
         base_url=f"http://{cfg['host']}:{cfg['port']}"

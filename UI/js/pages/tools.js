@@ -1,4 +1,4 @@
-const TOOLS_CATEGORY_FALLBACK=[["recon","Recon","crosshair"],["web","Web","globe"],["passwords","Passwords","key"],["wireless","Wireless","wifi"],["exploitation","Exploitation","bug"],["sniffing","Sniffing","network"],["forensics","Forensics","search"],["reporting","Reporting","report"],["custom","My tools","wrench"],["other","Other","app-window"]]
+const TOOLS_CATEGORY_FALLBACK=[["recon","Recon","crosshair"],["osint","OSINT","eye"],["web","Web","globe"],["passwords","Passwords","key"],["wireless","Wireless","wifi"],["exploitation","Exploitation","bug"],["sniffing","Sniffing","network"],["forensics","Forensics","search"],["reporting","Reporting","report"],["custom","My tools","wrench"],["other","Other","app-window"]]
 const TOOLS_ICON_FALLBACK=["wrench","command-line","app-window","crosshair","globe","key","wifi","bug","network","search","report","shield","server","database","hash","lock","eye","target","scope","terminal-out"]
 const TOOLS_READ_ONLY_TEXT="This tool library was saved by a newer LOYA NG. Update LOYA NG to change it."
 const TOOLS_SKELETON_COUNT=6
@@ -90,6 +90,8 @@ if(tool.installed===false)badges.push({tone:"missing",label:"Not installed",titl
 else if(tool.available===false&&!(tool.target!=="windows"&&toolsKaliMissing(environment)))badges.push({tone:"missing",label:"Unavailable",title:tool.unavailable_reason||""})
 if(tool.needs_root)badges.push({tone:"root",label:"needs root",title:tool.kind==="gui"?(tool.target==="windows"?"LOYA does not start Windows programs as administrator.":"Starts as root only after you confirm."):"The command starts with sudo."})
 if(tool.kind!=="gui"&&tool.terminal_mode==="full")badges.push({tone:"full",label:"full terminal",title:"Opens in full terminal mode for interactive programs."})
+const osint=typeof LoyaToolsOsint!=="undefined"&&LoyaToolsOsint?LoyaToolsOsint.badge(tool):null
+if(osint)badges.push(osint)
 if(tool.target==="windows")badges.push({tone:"",label:"Windows",title:"A Windows program"})
 if(tool.modified)badges.push({tone:"modified",label:"edited",title:"Built-in tool with your changes"})
 return badges
@@ -367,6 +369,8 @@ openContextMenu([
 {label:"Export tools...",icon:"upload",fn:toolsExportLibrary},
 {sep:true},
 {label:state.settings.show_hidden?"Hide hidden built-ins":"Show hidden built-ins",icon:state.settings.show_hidden?"eye-off":"eye",disabled:readOnly,fn:()=>toolsSetShowHidden(!state.settings.show_hidden)},
+{label:"OSINT API keys...",icon:"key",disabled:typeof LoyaToolsOsint==="undefined",fn:()=>LoyaToolsOsint.openKeys(null)},
+{label:"What OSINT tools contact...",icon:"shield",disabled:typeof LoyaToolsOsint==="undefined",fn:()=>LoyaToolsOsint.openPrivacy()},
 {label:"Settings",icon:"settings",fn:()=>{if(typeof toolsOpenSettings==="function")toolsOpenSettings(anchor)}}
 ],rect.right-210,rect.bottom+4)
 }

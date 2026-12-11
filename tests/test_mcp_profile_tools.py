@@ -55,7 +55,7 @@ class RegistryTest(Base):
             self.assertEqual(key,ai.permission_key(name),name)
             self.assertEqual(1,sum(name in listed for listed in ai.PERMISSION_TOOL_MAP.values()),name)
         self.assertEqual("deny",ai.get_permission_levels()["targets_delete"])
-        self.assertEqual(199,len(names))
+        self.assertEqual(218,len(names))
     def test_every_tool_is_exercised_here(self):
         with open(__file__,encoding="utf-8") as handle:source=handle.read().split("class ToolsTest",1)[1]
         for name in tools.all_tool_names():self.assertIn('"'+name+'"',source,name)
@@ -139,8 +139,13 @@ class ToolsTest(Base):
     def test_ingest(self):
         self.seed()
         batch={"source":"osint","label":"crt.sh","fields":{"network.subdomains":["a.acme.example","b.acme.example","bad domain"]},"records":{"employees":[{"match":{"work_emails":"a@acme.example"},"fields":{"full_name":"A B","work_emails":["a@acme.example"],"job_title":"CFO"}}]},"ports":[{"host_match":{"ipv4_addresses":"10.0.0.7"},"port":3389,"protocol":"tcp","status":"open","service":"ms-wbt-server"}]}
+        self.assertIn("encryption",fails("profile_ingest",target_id=self.target_id,batch=batch,preview_only=True))
+        self.assertIn("encryption",fails("profile_ingest",target_id=self.target_id,batch=batch))
+        from _osint_fixture import allow_osint
+        allow_osint(self,self.target_id)
         plan=call("profile_ingest",target_id=self.target_id,batch=batch,preview_only=True)
-        self.assertEqual((1,1,1),(plan["counts"]["records_new"],plan["counts"]["ports_new"],plan["counts"]["invalid"]))
+        self.assertEqual((1,1),(plan["counts"]["records_new"],plan["counts"]["ports_new"]))
+        self.assertNotIn("bad domain",json.dumps(call("profile_get",target_id=self.target_id)))
         self.assertGreaterEqual(plan["counts"]["values_new"],2)
         self.assertNotIn("plan_id",plan)
         self.assertNotIn("network.subdomains",call("profile_get",target_id=self.target_id)["fields"])

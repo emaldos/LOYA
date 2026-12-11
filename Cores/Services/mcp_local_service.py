@@ -74,6 +74,15 @@ def resolve_token(presented):
             except Exception:c=None
             if c and hit is None:hit=c
     return dict(hit) if hit else None
+_client_scopers=[]
+def add_client_scoper(fn):
+    if fn not in _client_scopers:_client_scopers.append(fn)
+def scoped_client(client,headers):
+    presented=str((headers or {}).get("x-loya-cli-session") or "")[:64]
+    for fn in list(_client_scopers):
+        try:client=fn(client,presented) or client
+        except Exception:pass
+    return client
 _token_resolvers=[]
 def add_token_resolver(fn):
     """fn(presented) -> client dict or None, for tokens that outlive one server start: the operator's own CLI connected
@@ -113,7 +122,7 @@ def check_request(headers,locked=False):
     client=resolve_token(tok.strip()) if scheme.lower()=="bearer" else None
     if client is None:return 401,"Missing or wrong bearer token.",None
     if locked:return 423,"LOYA NG is locked. Unlock the app before using its tools.",None
-    return 200,"",client
+    return 200,"",scoped_client(client,headers)
 _CLIENT_HEADER=b"x-loya-client"
 _AUTHORIZATION_HEADER=b"authorization"
 def token_principal(presented):

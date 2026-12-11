@@ -2,10 +2,10 @@
 name: loya-basics
 description: How LOYA NG is organised and how to work in it safely through the loya MCP tools - what to call first, how permissions and approvals work, and how secrets are handled. Use at the start of any task inside LOYA.
 ---
-<!-- loya-skill-version: 12 -->
+<!-- loya-skill-version: 13 -->
 # Working inside LOYA NG
 
-LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **commands** (one Commands tab, Quick Run is part of it: the same commands filled from the live target, with favorites), **targets** (profiles) with scan import and **loot**, **Action Chains**, **reports** with findings and evidence, **projects** (one per client engagement, linking its targets, reports, notes and terminal work), **tools** (launchers for Kali and Windows tools), a **CVE** feed, an **archive** and a **terminal**. You reach all of it only through the tools of the `loya` MCP server.
+LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **commands** (one Commands tab, Quick Run is part of it: the same commands filled from the live target, with favorites), **targets** (profiles) with scan import, an **OSINT** view and **loot**, **Action Chains**, **reports** with findings and evidence, **projects** (one per client engagement, linking its targets, reports, notes and terminal work), **tools** (launchers for Kali and Windows tools), a **CVE** feed, an **archive** and a **terminal**. You reach all of it only through the tools of the `loya` MCP server.
 
 ## Start here
 1. Call `app_context` to see which page the operator is on, which note or report is selected, which project is open on the Projects page, which profile is open in the profile editor, which terminal tab is active and the project it is bound to, and which target is live. When they say "this note", "this report", "this project", "this profile", "this tab" or "the target", that is what they mean.
@@ -21,6 +21,7 @@ LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **
 - **Live**: the profile that fills the placeholders when nothing else is named. A run can name another profile of the workspace by its target id without making it live.
 - **Value picker**: when an element holds several values, the operator picks one, several (joined) or **run once per value** in the app. Over MCP there is no run once per value: pass `values=` and call the run once per value.
 - **Bound tab**: a terminal tab the operator bound to a project. Its commands and chains fill from the project's target, and its runs and evidence land on the project's timeline. Only the operator binds a tab.
+- **OSINT view**: the public-source side of a profile (people, work emails, accounts, domains, hosts, ASNs, documents, breaches) with links, history and **held** items that wait for the operator. Personal values reach you masked or pseudonymized; see `loya-recon`.
 - **Tool**: a launcher on the Tools tab (Nmap, Burp Suite, NetExec and the others) with an alias and a hot key. The operator launches tools; no MCP tool starts one.
 
 ## Permissions (AI Roles)
@@ -61,6 +62,10 @@ LOYA NG is a penetration tester's workspace: **notes** and index notes, saved **
 | Archive | `notes_archived_list`, `commands_archived_list`, `reports_archived_list`, `targets_archived_list`, `chains_archived_list` | `notes_archive`, `notes_unarchive`, and the same for commands, reports, targets and chains |
 | Tags, Recycle Bin | `tags_list`, `tags_items`, `recycle_list` | `tags_set`, `recycle_restore` |
 | Scope, Loot reuse, graph, schedules | `scope_get`, `scope_check`, `loot_reuse_matrix`, `graph_paths`, `schedules_list` | `loot_check_add` |
+| OSINT | `osint_summary`, `osint_entities`, `osint_entity`, `osint_timeline`, `osint_graph`, `osint_paths`, `osint_held_list` | `osint_quick_add`, `osint_link_add`, `osint_review_decide`, `osint_ingest` (always ask) |
+| Changes, health, close-out | `monitor_changes`, `workspace_health`, `project_closeout_status` | - |
+| Evidence manifest | `evidence_manifest_preview`, `evidence_manifest_list`, `evidence_manifest_verify` | - |
+| Terminal history | `terminal_history_list` | `chain_from_history` (an unreviewed diagram) |
 | Quick Run / Chains | `quickrun_list`, `quickrun_favorites`, `chains_list`, `chains_status` | `quickrun_favorite_set`, `quickrun_run`, `chains_run` |
 | Terminal | `terminal_list_sessions`, `terminal_read`, `terminal_jobs_list`, `terminal_job_get`, `terminal_run_status` | `terminal_run`, `terminal_kill` |
 

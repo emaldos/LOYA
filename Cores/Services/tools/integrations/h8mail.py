@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("h8mail","h8mail output","h8mail",("h8mail",),"Reads h8mail CSV or JSON output: breaches per email. Cleartext and hashes go to Loot, never into the profile.","This is not h8mail output. Use its CSV (-o) or JSON (-j) file.","contacts_third_parties",("Breach lookup services you add keys for: Have I Been Pwned, Hunter.io, EmailRep, Leak-Lookup, Intelligence X and Snusbase.",),"The email addresses, to every service with a key.",inputs=("email",),key_tool="h8mail")

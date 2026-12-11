@@ -23,7 +23,7 @@ def now():return datetime.now(timezone.utc).isoformat()
 def _text(value):return _project_model.text(value)
 def flags(space):
     include=space.get("include") if isinstance(space.get("include"),dict) else {}
-    return {"loot":bool(include.get("loot")),"secrets":bool(include.get("secrets"))}
+    return {"loot":bool(include.get("loot")),"secrets":bool(include.get("secrets")),"personal":bool(include.get("personal"))}
 def enabled(kind,space):
     if kind=="loot":return flags(space)["loot"]
     return kind in KINDS
@@ -67,20 +67,52 @@ def _profile_store(workspace_id):
 def _profile_config():
     from Cores.Services.profiles import element_config as _element_config
     return _element_config.load()
-def profile_data(row,config,secrets):
+def without_personal(profile):
+    from Cores.Services import osint_privacy as _privacy
+    return _privacy.strip_profile(profile)[0]
+def profile_data(row,config,secrets,personal=False):
     from Cores.Services.profiles import transfer as _profile_transfer
     exported=_profile_transfer.export_profile(row,config,include_secret_values=secrets)
-    return {"name":exported["name"],"kind":exported["kind"],"engagement_status":exported["engagement_status"],"profile":exported["profile"]}
+    return {"name":exported["name"],"kind":exported["kind"],"engagement_status":exported["engagement_status"],"profile":exported["profile"] if personal else without_personal(exported["profile"])}
 def report_data(report_uid):
     from Cores.Services import reports_service as _reports
     try:rep=_reports.get_report(report_uid)
     except ValueError:return None
     return _strip(_reports._report_snapshot(rep),REPORT_VOLATILE)
+def _personal():
+    from Cores.Services import personal_share as _personal_share
+    return _personal_share
+def mask_note(data,masker):
+    data=dict(data)
+    for key in ("name","group","tags"):
+        if isinstance(data.get(key),str):data[key]=masker.plain(data[key])
+    if isinstance(data.get("content"),str):data["content"]=masker.html(data["content"])
+    return data
+def mask_report(data,masker):
+    data=dict(data)
+    if isinstance(data.get("title"),str):data["title"]=masker.plain(data["title"])
+    for key in ("sections","findings"):
+        if isinstance(data.get(key),list):data[key]=masker.tree(data[key])
+    return data
+def mask_scope(data,masker):
+    data=dict(data)
+    if isinstance(data.get("value"),dict):data["value"]=_personal().scope_without_identities(data["value"],masker)[0]
+    return data
+def incoming_masker(records):
+    terms=_personal().workspace_terms()
+    for op in records or []:
+        data=op.get("data") if isinstance(op,dict) else None
+        if op.get("kind")=="profile" and isinstance(data,dict):terms.add_profile(data.get("profile"))
+    return _personal().Masker(terms)
+def drops_loot(data,personal,loot_ids=()):return not personal and _personal().is_osint_loot(data,loot_ids)
 def _record(kind,uid,local_ref,data):return {"kind":kind,"uid":str(uid),"local_ref":str(local_ref),"data":data}
 def collect(space):
     project=_project_store.by_uid(space["project_uid"]) if space.get("project_uid") else None
     if project is None:return None,{}
     secrets=flags(space)["secrets"]
+    personal=flags(space)["personal"]
+    terms=_personal().workspace_terms(project["workspace_id"]) if not personal else None
+    masker=_personal().Masker(terms) if not personal else None
     out={}
     def put(record):out[(record["kind"],record["uid"])]=record
     with _store.connection() as con:
@@ -99,7 +131,8 @@ def collect(space):
         put(_record("project",project["uid"],project["id"],data))
         if note_ids:
             for note_id,name,group,tags,content in cur.execute(f"SELECT id,note_name,group_name,tags,content FROM Notes WHERE id IN ({','.join('?'*len(note_ids))})",[int(value) for value in note_ids]).fetchall():
-                put(_record("note",refs.uid("note",note_id),note_id,{"name":_text(name),"group":_text(group),"tags":_text(tags),"content":content or ""}))
+                data={"name":_text(name),"group":_text(group),"tags":_text(tags),"content":content or ""}
+                put(_record("note",refs.uid("note",note_id),note_id,data if personal else mask_note(data,masker)))
         note_uids={str(record["local_ref"]):record["uid"] for record in out.values() if record["kind"]=="note"}
         task_columns=set(_common_db.table_cols(cur,"ProjectTasks"))
         extra=[name for name in TASK_EXTRA if name in task_columns]
@@ -126,19 +159,22 @@ def collect(space):
             rows=cur.execute(f"SELECT id,target_id,{','.join(LOOT_FIELDS)} FROM TargetLoot WHERE profile_id=? AND target_id IN ({','.join('?'*len(target_ids))}) ORDER BY id",[project["workspace_id"]]+target_ids).fetchall()
             for item in rows:
                 data=dict(zip(LOOT_FIELDS,item[2:]));data["verified"]=bool(data["verified"]);data["target_uid"]=profile_uids.get(item[1],item[1])
+                if drops_loot(dict(data,id=item[0]),personal,terms.loot_ids if terms else ()):continue
                 put(_record("loot",refs.uid("loot",item[0]),item[0],data))
     for report_uid in report_uids:
         data=report_data(report_uid)
-        if data is not None:put(_record("report",report_uid,report_uid,data))
+        if data is not None:put(_record("report",report_uid,report_uid,data if personal else mask_report(data,masker)))
     if target_ids:
         config=_profile_config()
         store=_profile_store(project["workspace_id"])
         for row in store.targets:
             target_id=_text(row.get("id"))
-            if target_id in profile_uids:put(_record("profile",profile_uids[target_id],target_id,profile_data(row,config,secrets)))
+            if target_id in profile_uids:put(_record("profile",profile_uids[target_id],target_id,profile_data(row,config,secrets,flags(space)["personal"])))
     scope=scope_module()
     if scope is not None:
-        try:put(_record("scope",project["uid"],project["uid"],{"value":scope.export_owner(project["uid"])}))
+        try:
+            data={"value":scope.export_owner(project["uid"])}
+            put(_record("scope",project["uid"],project["uid"],data if personal else mask_scope(data,masker)))
         except Exception:pass
     tags=tags_module()
     if tags is not None:
@@ -147,9 +183,13 @@ def collect(space):
             put(_record("tags",project["uid"],project["uid"],{"value":{"tags":value.get("tags") or [],"links":{key:labels for key,labels in (value.get("links") or {}).items() if key==project["uid"]}}}))
         except Exception:pass
     return project,out
-def sanitize_incoming(kind,data):
+def sanitize_incoming(kind,data,personal=False,masker=None):
     if not isinstance(data,dict):return data
     data=copy.deepcopy(data)
+    if kind=="profile" and not personal and isinstance(data.get("profile"),dict):data["profile"]=without_personal(data["profile"])
+    if not personal and kind in ("note","report","scope"):
+        masker=masker or _personal().masker()
+        data={"note":mask_note,"report":mask_report,"scope":mask_scope}[kind](data,masker)
     if kind=="note":
         from Cores.Services import notes_service as _notes
         data["content"]=_notes.sanitize_note_html(_html_guard.defuse_markup_declarations(str(data.get("content") or "")))
@@ -182,7 +222,8 @@ def _free_profile_name(store,name,skip_id=""):
         candidate=f"{name} (team)" if number==1 else f"{name} (team {number})"
         if candidate.lower() not in taken:return candidate
         number+=1
-def apply_profile(workspace_id,uid,data,local_ref,secrets):
+def apply_profile(workspace_id,uid,data,local_ref,secrets,personal=False):
+    from Cores.Services import osint_privacy as _privacy
     from Cores.Services import targets_service as _targets_service
     from Cores.Services.profiles import catalog as _catalog
     from Cores.Services.profiles import model as _profile_model
@@ -193,6 +234,7 @@ def apply_profile(workspace_id,uid,data,local_ref,secrets):
     name=" ".join(_text(data.get("name")).split())[:200] or "Team profile"
     clean=_transfer_merge.validated_profile(name,data.get("kind"),data.get("profile"),config,warnings)
     if clean is None:raise ValueError(f"The profile {name} from the team could not be read.")
+    if not personal:clean=without_personal(clean)
     if not secrets:
         from Cores.Services.profiles import element_config as _element_config
         for key in [key for key in clean.get("element_values") or {} if (_element_config.element_from(config,key) or {}).get("secret")]:clean["element_values"].pop(key,None)
@@ -206,6 +248,7 @@ def apply_profile(workspace_id,uid,data,local_ref,secrets):
             old=copy.deepcopy(work.get("profile") or {})
             work["profile"]=copy.deepcopy(clean)
             if not secrets:_transfer_merge.keep_secret_values(work["profile"],old,config)
+            if not personal:_privacy.keep_local_personal(work["profile"],old)
             work["kind"]=kind;work["engagement_status"]=status
             work["name"]=_free_profile_name(store,name,target_id)
             _profile_model.project(work,config)
@@ -233,11 +276,14 @@ def merged_profile(workspace_id,local_ref,remote):
     work=copy.deepcopy(found)
     _transfer_merge.merge_profile(work,clean,config)
     return {"name":_text(found.get("name")),"kind":found.get("kind"),"engagement_status":found.get("engagement_status"),"profile":work["profile"]}
-def apply_external(kind,project_uid,data):
+def apply_external(kind,project_uid,data,personal=True):
     value=(data or {}).get("value")
     if kind=="scope":
         module=scope_module()
         if module is None:return False
+        if not personal:
+            local=module.export_owner(project_uid)
+            value=_personal().scope_keep_local_identities(_personal().restore(value,local,_personal().masker()),local)
         module.import_owner(project_uid,value if isinstance(value,dict) else {})
         return True
     if kind=="tags":
@@ -256,6 +302,10 @@ class ApplyContext:
         self.workspace_id=project["workspace_id"] if project else _project_store.active_workspace_id()
         self.notes_touched=[]
         self.created_project=False
+        self.personal_masker=None
+    def masker(self):
+        if self.personal_masker is None:self.personal_masker=_personal().masker(self.workspace_id)
+        return self.personal_masker
     def local(self,kind,uid):
         state=_store.record(self.cur,self.space["id"],kind,uid)
         return state["local_ref"] if state else ""
@@ -365,6 +415,7 @@ def _apply_element(ctx,uid,data,local_ref):
 def _apply_loot(ctx,uid,data,local_ref):
     cur=ctx.cur
     if not flags(ctx.space)["loot"]:raise ValueError("Loot is not shared in this space.")
+    if drops_loot(data,flags(ctx.space)["personal"]):raise ValueError("Loot from OSINT is not shared in this space.")
     from Cores.Services import loot_service as _loot
     target_uid=_text(data.get("target_uid"))
     target_id=ctx.local("profile",target_uid) or target_uid
@@ -400,7 +451,11 @@ def _apply_note(ctx,uid,data,local_ref):
     content=str(data.get("content") or "")
     stamp=now()
     note_id=_int_ref(local_ref)
-    if note_id is not None and cur.execute("SELECT 1 FROM Notes WHERE id=?",(note_id,)).fetchone():
+    local=cur.execute("SELECT note_name,group_name,tags,content FROM Notes WHERE id=?",(note_id,)).fetchone() if note_id is not None else None
+    if local and not flags(ctx.space)["personal"]:
+        restored=_personal().restore({"name":name,"group":group,"tags":tags,"content":content},dict(zip(("name","group","tags","content"),local)),ctx.masker())
+        name,group,tags,content=restored["name"],restored["group"],restored["tags"],restored["content"]
+    if local:
         name=_free_note_name(cur,name,note_id)
         cur.execute("UPDATE Notes SET note_name=?,group_name=?,tags=?,content=?,updated_at=? WHERE id=?",(name,group,tags,content,stamp,note_id))
         _notes._insert_note_history(cur,note_id,name,group,content,"update",stamp)
@@ -419,6 +474,9 @@ def _apply_report(ctx,uid,data,local_ref):
     title=_reports._s(data.get("title"),_reports.TITLE_MAX) or "Untitled report"
     snap={"sections":data.get("sections") if isinstance(data.get("sections"),list) else [],"findings":[dict(item,targets=[]) for item in data.get("findings") or [] if isinstance(item,dict)]}
     row=cur.execute("SELECT id FROM Reports WHERE uid=?",(uid,)).fetchone()
+    if row and not flags(ctx.space)["personal"]:
+        restored=_personal().restore({"title":title,"snap":snap},{"snap":_reports._report_snapshot(_reports._load_report(cur,int(row[0])))},ctx.masker())
+        title,snap=restored["title"],restored["snap"]
     if row:
         rid=int(row[0])
         _reports._version_create(cur,rid,"Before a team sync change",stamp)

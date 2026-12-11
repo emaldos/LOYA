@@ -1,6 +1,7 @@
 import os
 from Cores.Services.projects import activity as _activity
 from Cores.Services.projects import binding as _binding
+from Cores.Services.projects import closeout as _closeout
 from Cores.Services.projects import elements as _elements
 from Cores.Services.projects import model as _model
 from Cores.Services.projects import move as _move
@@ -85,6 +86,21 @@ class ProjectsAPI:
     def move_apply(self,token,revision=None,confirm=""):return _move.move_apply(_text(token),revision,_text(confirm))
     def finalize_offer(self,project_id):return _overview.finalize_offer(project_id)
     def finalize_apply(self,project_id,payload=None):return _overview.finalize_apply(project_id,_dict(payload))
+    def closeout_status(self,project_id):return _closeout.status(project_id)
+    def closeout_open(self,project_id):return _closeout.open_wizard(project_id)
+    def closeout_rescan(self,project_id):return _closeout.rescan(project_id)
+    def closeout_set_step(self,project_id,step):return _closeout.set_step(project_id,_text(step))
+    def closeout_step(self,project_id,step,status,acknowledge=False):return _closeout.step_set(project_id,_text(step),_text(status),acknowledge is True)
+    def closeout_item_add(self,project_id,payload):return _closeout.item_add(project_id,_dict(payload))
+    def closeout_item_update(self,item_id,patch):return _closeout.item_update(item_id,_dict(patch))
+    def closeout_item_delete(self,item_id):return _closeout.item_delete(item_id)
+    def closeout_pause_schedules(self,project_id):return _closeout.pause_schedules(project_id)
+    def closeout_finalize_reports(self,project_id,report_uids=None):return _closeout.finalize_reports(project_id,report_uids if isinstance(report_uids,list) else [])
+    def closeout_manifest_build(self,project_id):return _closeout.manifest_build(project_id)
+    def closeout_osint_plan(self,project_id,target_id,erase_on=""):return _closeout.osint_plan(project_id,_text(target_id),_text(erase_on))
+    def closeout_osint_erase(self,project_id,target_id,confirm_name=""):return _closeout.osint_erase(project_id,_text(target_id),confirm_name)
+    def closeout_archive(self,project_id,confirm=False):return _closeout.archive(project_id,confirm is True)
+    def closeout_record_export(self,project_id):return self._save_text(_closeout.record(project_id),"Markdown","md")
     def timer_state(self):return _time.running()
     def timer_start(self,project_id,note=""):return _time.timer_start(project_id,note or "")
     def timer_stop(self,project_id=None):return _time.timer_stop(project_id)

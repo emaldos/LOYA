@@ -25,7 +25,7 @@ class CatalogShapeTests(unittest.TestCase):
                 self.assertTrue(title.get("required"),section["id"])
                 for name in section.get("match_fields",[])+section.get("subtitle_fields",[]):self.assertIn(name,names,section["id"])
     def test_the_plan_sections_are_all_there(self):
-        expected={"overview","company","online","social_accounts","locations","departments","employees","vendors","network","ports","segments","hosts","domains","certificates","wireless","ot_systems","applications","repositories","cloud","identity","identity_policy","mail_comms","data_holdings","research","backups","documents","physical_systems","scope","controls","findings","evidence","incidents"}
+        expected={"overview","company","online","social_accounts","locations","departments","employees","vendors","network","ports","segments","hosts","domains","certificates","wireless","ot_systems","applications","repositories","cloud","identity","identity_policy","mail_comms","data_holdings","research","backups","documents","physical_systems","scope","controls","findings","evidence","incidents","asns","breaches"}
         self.assertEqual(expected,set(catalog.section_ids()))
         self.assertEqual(5000,catalog.section("hosts")["max_records"])
         self.assertEqual(2000,catalog.section("employees")["max_records"])

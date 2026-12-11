@@ -36,7 +36,10 @@ def _int_refs(refs):
 def _profile_store():
     from Cores.Services import targets_service as _targets
     return _targets.Store(_targets.active_profile_id())
-def _profile_payload(refs,include_secrets):
+def strip_personal(document):
+    from Cores.Services import osint_privacy as _privacy
+    return _privacy.strip_document(document)
+def _profile_payload(refs,include_secrets,include_personal=False):
     from Cores.Services.profiles import element_config as _element_config
     from Cores.Services.profiles import transfer as _transfer
     store=_profile_store()
@@ -48,12 +51,34 @@ def _profile_payload(refs,include_secrets):
     document=_transfer.build_document(rows,config,True) if include_secrets else plain
     secret=bool(include_secrets) and _messages.encode({"p":document["profiles"],"e":document["elements"]})!=_messages.encode({"p":plain["profiles"],"e":plain["elements"]})
     if not secret:document=plain
+    if not include_personal:document,_removed=strip_personal(document)
     return document,{"profiles":len(document["profiles"])},label_for([item.get("name") for item in document["profiles"]],"profiles",len(document["profiles"])),secret
-def _notes_payload(refs):
+def _personal_masker():
+    from Cores.Services import personal_share as _personal
+    return _personal.masker()
+def mask_notes(data,masker=None):
+    masker=masker or _personal_masker()
+    data=copy.deepcopy(data)
+    for row in data.get("Notes") if isinstance(data.get("Notes"),list) else []:
+        if not isinstance(row,dict):continue
+        for key in ("note_name","group_name","tags"):
+            if isinstance(row.get(key),str):row[key]=masker.plain(row[key])
+        if isinstance(row.get("content"),str):row["content"]=masker.html(row["content"])
+    return data
+def mask_findings(data,masker=None):
+    masker=masker or _personal_masker()
+    data=copy.deepcopy(data)
+    if isinstance(data.get("entries"),list):data["entries"]=masker.tree(data["entries"])
+    return data
+def drop_osint_loot(items,loot_ids=()):
+    from Cores.Services import personal_share as _personal
+    return [item for item in items if not _personal.is_osint_loot(item,loot_ids)]
+def _notes_payload(refs,include_personal=False):
     from Cores.Services import notes_service as _notes
     wanted=set(_int_refs(refs))
     rows=[{key:row.get(key,"") for key in ("note_name","group_name","tags","content")} for row in _notes.NotesExport().load() if int(row.get("id") or 0) in wanted]
     if not rows:raise ShareError("There are no notes to share.")
+    if not include_personal:rows=mask_notes({"Notes":rows})["Notes"]
     return {"Notes":rows},{"notes":len(rows)},label_for([row["note_name"] for row in rows],"notes",len(rows)),False
 def _commands_payload(refs):
     from Cores.Services import commands_service as _commands
@@ -68,7 +93,7 @@ def _chains_payload(refs):
     chains=bundle.get("chains") if isinstance(bundle,dict) else None
     if not chains:raise ShareError("There are no chains to share.")
     return bundle,{"chains":len(chains)},label_for([item.get("name") for item in chains if isinstance(item,dict)],"chains",len(chains)),False
-def _findings_payload(refs):
+def _findings_payload(refs,include_personal=False):
     from Cores.Services import report_export as _report_export
     from Cores.Services import report_import as _report_import
     from Cores.Services import reports_service as _reports
@@ -78,25 +103,32 @@ def _findings_payload(refs):
         except (ValueError,TypeError):continue
         entries.append({key:entry.get(key) for key in ("title","category","severity","cvss_vector","cvss_score","cwe","owasp","references","description","impact","likelihood","steps","remediation","tags","cves")})
     if not entries:raise ShareError("There are no findings to share.")
+    if not include_personal:entries=mask_findings({"entries":entries})["entries"]
     try:assets=_report_import._assets_for(entry.get(key) for entry in entries for key in FINDING_HTML_FIELDS)
     except Exception:assets={}
     return {"format":_report_export.LIBRARY_FORMAT,"version":1,"app":"LOYA NG","entries":entries,"assets":assets},{"findings":len(entries)},label_for([entry["title"] for entry in entries],"findings",len(entries)),False
-def _loot_payload(refs):
+def _loot_payload(refs,include_personal=False):
     from Cores.Services import loot_service as _loot
+    from Cores.Services import personal_share as _personal
     from Cores.Services.sync import payload as _sync_payload
-    items=[{key:item.get(key) for key in _sync_payload.LOOT_FIELDS} for item in _loot.items_by_ids(_int_refs(refs),reveal=True)]
+    found=_loot.items_by_ids(_int_refs(refs),reveal=True)
+    if not include_personal:
+        kept=drop_osint_loot(found,_personal.workspace_terms().loot_ids)
+        if found and not kept:raise ShareError("Loot from OSINT is shared only in a room that allows OSINT personal data.")
+        found=kept
+    items=[{key:item.get(key) for key in _sync_payload.LOOT_FIELDS} for item in found]
     if not items:raise ShareError("There are no Loot items to share.")
     return {"format":FORMAT_LOOT,"version":1,"items":items},{"loot":len(items)},label_for([],"loot",len(items)),True
-def build(kind,refs,include_secrets):
+def build(kind,refs,include_secrets,include_personal=False):
     if kind not in KINDS:raise ShareError("This kind of item cannot be shared.")
-    if kind=="profiles":document,counts,label,secret=_profile_payload(refs,include_secrets)
-    elif kind=="notes":document,counts,label,secret=_notes_payload(refs)
+    if kind=="profiles":document,counts,label,secret=_profile_payload(refs,include_secrets,include_personal)
+    elif kind=="notes":document,counts,label,secret=_notes_payload(refs,include_personal)
     elif kind=="commands":document,counts,label,secret=_commands_payload(refs)
     elif kind=="chains":document,counts,label,secret=_chains_payload(refs)
-    elif kind=="findings":document,counts,label,secret=_findings_payload(refs)
+    elif kind=="findings":document,counts,label,secret=_findings_payload(refs,include_personal)
     else:
         if not include_secrets:raise ShareError("Loot is shared only when you and every member allowed Loot and secrets here.")
-        document,counts,label,secret=_loot_payload(refs)
+        document,counts,label,secret=_loot_payload(refs,include_personal)
     payload=_messages.encode(document)
     if len(payload)>_messages.limit("SHARE_BYTES_MAX"):raise ShareError(f"A share can hold at most {_messages.limit('SHARE_BYTES_MAX')//(1024*1024)} MB. Pick fewer items.")
     return {"payload":payload,"counts":counts,"label":label,"secret":bool(secret),"size":len(payload),"sha256":hashlib.sha256(payload).hexdigest()}
@@ -136,7 +168,7 @@ def verify_payload(share,payload):
     if len(payload)!=int(share["size"]) or len(payload)>_messages.limit("SHARE_BYTES_MAX"):raise ShareError("The shared data does not have the announced size.")
     if hashlib.sha256(payload).hexdigest()!=share["sha256"]:raise ShareError("The shared data does not match its checksum.")
     return payload
-def parse(share,payload):
+def parse(share,payload,allow_personal=False):
     payload=verify_payload(share,payload)
     try:data=json.loads(payload.decode("utf-8"))
     except (UnicodeDecodeError,ValueError,RecursionError):raise ShareError("The shared data is not valid.") from None
@@ -151,6 +183,10 @@ def parse(share,payload):
         items=data.get("items")
         if data.get("format")!=FORMAT_LOOT or not isinstance(items,list) or len(items)>LOOT_MAX:raise ShareError("The shared Loot is not valid.")
     if kind=="profiles" and not share["secret"]:data=strip_profile_secrets(data)
+    if kind=="profiles" and not allow_personal:data,_removed=strip_personal(data)
+    if kind=="notes" and not allow_personal:data=mask_notes(data)
+    if kind=="findings" and not allow_personal:data=mask_findings(data)
+    if kind=="loot" and not allow_personal:data=dict(data,items=drop_osint_loot([item for item in data["items"] if isinstance(item,dict)]))
     if kind=="loot" and not share["secret"]:raise ShareError("Loot needs both sides to allow Loot and secrets.")
     return data
 def strip_profile_secrets(document):
@@ -189,8 +225,8 @@ def _loot_items(data):
         if not isinstance(item,dict):continue
         out.append({key:item.get(key) for key in ("kind","username","secret","hash_type","hashcat_mode","note","verified")})
     return out
-def preview(share,payload,sender_label):
-    data=parse(share,payload)
+def preview(share,payload,sender_label,allow_personal=False):
+    data=parse(share,payload,allow_personal)
     kind=share["kind"]
     if kind=="profiles":
         from Cores.Services.profiles import transfer as _transfer
@@ -218,8 +254,8 @@ def preview(share,payload,sender_label):
         return {"kind":kind,"plan":{"entries":entries,"new":sum(1 for entry in entries if not entry["exists"]),"dups":sum(1 for entry in entries if entry["exists"])}}
     items=_loot_items(data)
     return {"kind":kind,"plan":{"items":[{key:_norm(item.get(key))[:200] for key in LOOT_PREVIEW_FIELDS} for item in items],"count":len(items)}}
-def apply(share,payload,decisions,sender_label):
-    data=parse(share,payload)
+def apply(share,payload,decisions,sender_label,allow_personal=False):
+    data=parse(share,payload,allow_personal)
     kind=share["kind"]
     decisions=decisions if isinstance(decisions,dict) else {}
     if kind=="profiles":

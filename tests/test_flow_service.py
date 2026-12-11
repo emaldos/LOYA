@@ -849,7 +849,7 @@ class BridgeTests(Base):
         bridge=Fake().flows
         self.assertEqual([],bridge.list())
         names=[n for n in dir(FlowsAPI) if not n.startswith("_") and n!="bind"]
-        self.assertEqual({"catalog","list","get","create","save","validate","revert_linear","export_json","import_json","template","demos","demo","create_from_demo","plan","run","run_status","active_runs","pause","resume","stop","approve","runs","run_get","run_delete","runs_clear","mark_reviewed","prefs_get","prefs_set","ai_guide","create_ai_draft","export_file","import_file","run_log","run_log_text","run_log_export","policy_get","policy_set"},set(names)-{"bind"})
+        self.assertEqual({"diff_baselines","forget_baseline","catalog","list","get","create","save","validate","revert_linear","export_json","import_json","template","demos","demo","create_from_demo","plan","run","run_status","active_runs","pause","resume","step","run_to","stop","approve","runs","run_get","run_delete","runs_clear","mark_reviewed","prefs_get","prefs_set","ai_guide","create_ai_draft","export_file","import_file","run_log","run_log_text","run_log_export","policy_get","policy_set"},set(names)-{"bind"})
         common_db.set_locked(True)
         for name in names:
             with self.assertRaises(ValueError,msg=name) as caught:getattr(bridge,name)()

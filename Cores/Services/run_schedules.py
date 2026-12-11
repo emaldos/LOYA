@@ -19,13 +19,17 @@ LOG_KEEP=200
 LOG_LIMIT_MAX=500
 MESSAGE_MAX=500
 NOISE_ORDER=("stealthy","normal","noisy","destructive")
+SUBCHAINS_MAX=50
+SUBCHAIN_DEPTH_MAX=8
+TLS_OFF_SUFFIX=" (TLS not verified)"
 OUTPUT_ELEMENT="Output_File"
 OUTPUT_KEY=OUTPUT_ELEMENT.lower()
 OUTPUT_SHOWN="<scan output file>"
-SCAN_TOOL_PATTERN=re.compile(r"(?i)(?:^|[\s/\\])(nmap|masscan|nuclei|ffuf|naabu|httpx|subfinder|dnsx|amass|assetfinder|theharvester)(?:\.exe)?(?=\s|$)")
+SCAN_TOOL_PATTERN=re.compile(r"(?i)(?:^|[\s/\\])(nmap|masscan|nuclei|ffuf|naabu|httpx|subfinder|dnsx|amass|assetfinder|theharvester|holehe|sherlock|maigret|spiderfoot|sfcli|recon-ng|recon-cli|exiftool|metagoofil|whois|dnsrecon|asnmap|h8mail)(?:\.exe|\.py)?(?=\s|$)")
 UID_PATTERN=re.compile(r"^rs_[0-9a-f]{16}$")
 PROJECT_UID_PATTERN=re.compile(r"^pj_[0-9a-f]{16}$")
 TIME_PATTERN=re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+ENTRY_NODE_PATTERN=re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 SCHEDULE_COLUMNS=("id","uid","name","kind","chain_id","command_id","project_uid","workspace_id","target_ids","spec","enabled","approval","state","last_run_at","next_run_at","created_at","updated_at")
 LOG_COLUMNS=("id","schedule_id","planned_at","started_at","ended_at","state","run_ref","summary","message")
 TABLES_SQL=(
@@ -194,6 +198,7 @@ def get(schedule_id):
         last=cur.execute("SELECT "+",".join(LOG_COLUMNS)+" FROM RunScheduleLog WHERE schedule_id=? ORDER BY id DESC LIMIT 1",(row["id"],)).fetchone()
     out=_public(row)
     out["last_log"]=_log_view(last) if last else None
+    out["approval_state"]=approval_state(row)
     return out
 def list_schedules(filters=None):
     filters=filters if isinstance(filters,dict) else {}
@@ -216,6 +221,7 @@ def list_schedules(filters=None):
     for row in rows:
         item=_public(row)
         item["last_log"]=lasts.get(row["id"])
+        item["approval_state"]=approval_state(row)
         out.append(item)
     return out
 def enabled_rows():
@@ -281,10 +287,16 @@ def source_of(kind,chain_id=None,command_id=None,command_src=""):
         if not book:raise ValueError("That Action Chain no longer exists.")
         if has_diagram(chain_id):
             from Cores.Services import flow_service as _flow_service
+            from Cores.Services import terminal_service as _terminal
             graph=_flow_service.get(int(chain_id))["graph"]
             from Cores.Services.flow_schema import graph_commands
-            texts=[line["text"] for line in graph_commands(graph)]
-            return {"kind":"diagram","name":book["name"],"texts":texts,"labels":[line.get("title") or "" for line in graph_commands(graph)],"body":json.dumps(graph,sort_keys=True,ensure_ascii=False,separators=(",",":")),"noise":"normal","approvals":sum(1 for node in graph.get("nodes") or [] if isinstance(node,dict) and node.get("type")=="approval"),"archived":bool(book.get("archived"))}
+            subchains=subchain_graphs(graph,chain_id)
+            inner=[item["graph"] for item in subchains if item["graph"]]
+            lines=graph_commands(graph)
+            inner_lines=[line for child in inner for line in graph_commands(child)]
+            nodes=[node for node in graph.get("nodes") or [] if isinstance(node,dict)]+[node for child in inner for node in child.get("nodes") or [] if isinstance(node,dict)]
+            body=graph if not subchains else {"graph":graph,"subchains":subchains}
+            return {"kind":"diagram","name":book["name"],"texts":[line["text"] for line in lines+inner_lines],"labels":[line.get("title") or "" for line in lines+inner_lines],"body":json.dumps(body,sort_keys=True,ensure_ascii=False,separators=(",",":")),"noise":"normal","approvals":sum(1 for node in nodes if node.get("type")=="approval"),"profile_apply":profile_apply_count(nodes),"subchains":subchains,"subchain_destructive":any(_terminal.command_is_destructive(line["text"]) for line in inner_lines),"archived":bool(book.get("archived"))}
         steps=_playbooks.playbook_commands(int(chain_id))
         if not steps:raise ValueError("That Action Chain has no steps.")
         texts=[step["command"] for step in steps]
@@ -296,13 +308,53 @@ def source_of(kind,chain_id=None,command_id=None,command_src=""):
         if not text:raise ValueError("That saved command is empty.")
         return {"kind":"rescan","name":_norm(command.get("title")) or _norm(command.get("category")) or "Rescan","texts":[text],"labels":[_norm(command.get("title")) or "rescan"],"body":json.dumps([text],ensure_ascii=False),"noise":_noise([command.get("noise_level")]),"approvals":0,"archived":bool(command.get("archived"))}
     raise ValueError("Choose an Action Chain or a saved scan command.")
+def subchain_graphs(graph,root_id=None):
+    from Cores.Services import flow_service as _flow_service
+    seen={int(root_id)} if str(root_id or "").isdigit() else set()
+    found=[]
+    pending=[(graph,0)]
+    while pending:
+        current,depth=pending.pop(0)
+        if depth>=SUBCHAIN_DEPTH_MAX or not isinstance(current,dict):continue
+        for node in current.get("nodes") or []:
+            if not isinstance(node,dict) or node.get("type")!="subchain":continue
+            try:child_id=int((node.get("config") or {}).get("playbook_id"))
+            except (TypeError,ValueError):continue
+            if child_id in seen:continue
+            seen.add(child_id)
+            if len(found)>=SUBCHAINS_MAX:raise ValueError(f"The chain runs more than {SUBCHAINS_MAX} sub-chains, too many to check for an unattended run.")
+            try:child=_flow_service.get(child_id)["graph"]
+            except ValueError:child=None
+            found.append({"playbook_id":child_id,"graph":child if isinstance(child,dict) else None})
+            if isinstance(child,dict):pending.append((child,depth+1))
+    return found
+def http_destinations(actions):
+    out=[]
+    for action in actions or []:
+        if not isinstance(action,dict) or action.get("type")!="http":continue
+        parts=_norm(action.get("summary")).split(" ",1)
+        if len(parts)==2 and parts[1].strip():out.append(parts[1].replace(TLS_OFF_SUFFIX,"").strip())
+    return out
+def profile_apply_count(nodes):return sum(1 for node in nodes or [] if isinstance(node,dict) and node.get("type")=="profile_ingest" and isinstance(node.get("config"),dict) and node["config"].get("mode")=="apply")
 def element_names(texts):
     try:
         from Cores.Services.profiles import resolve as _resolve
         return sorted({name.lower() for name in _resolve.elements_in_texts(list(texts))})
     except Exception:return []
-def fingerprint(source,target_ids):
+def entry_node_of(spec):
+    found=_norm((spec or {}).get("entry_node"))
+    return found if ENTRY_NODE_PATTERN.match(found) else ""
+def entry_problem(chain_id,entry):
+    if not entry:return ""
+    if not has_diagram(chain_id):return "The chain has no diagram, so it has no Schedule trigger."
+    from Cores.Services import flow_service as _flow_service
+    graph=_flow_service.get(int(chain_id))["graph"]
+    node=next((item for item in graph.get("nodes") or [] if isinstance(item,dict) and item.get("id")==entry),None)
+    if node is None or node.get("type")!="schedule":return "The Schedule trigger of this schedule is no longer in the diagram."
+    return ""
+def fingerprint(source,target_ids,entry=""):
     body={"kind":source["kind"],"body":source["body"],"targets":sorted(_norm(item) for item in target_ids),"elements":element_names(source["texts"])}
+    if entry:body["entry_node"]=entry
     return hashlib.sha256(json.dumps(body,sort_keys=True,ensure_ascii=False).encode("utf-8","replace")).hexdigest()[:32]
 def _clean_target_ids(raw):
     items=raw if isinstance(raw,(list,tuple)) else [raw] if raw else []
@@ -335,6 +387,11 @@ def clean_payload(payload,now=None):
         command_id=int(payload["command_id"]);command_src=_norm(payload.get("command_src"))[:40] or "Commands"
     spec=normalize_spec(payload.get("spec"),now)
     if command_src:spec["command_src"]=command_src
+    raw_spec=payload.get("spec") if isinstance(payload.get("spec"),dict) else {}
+    entry=_norm(payload.get("entry_node")) or _norm(raw_spec.get("entry_node"))
+    if entry:
+        if kind!="chain" or not ENTRY_NODE_PATTERN.match(entry):raise ValueError("That Schedule trigger is not valid.")
+        spec["entry_node"]=entry
     schedule_id=int(payload["id"]) if str(payload.get("id") or "").isdigit() else None
     return {"id":schedule_id,"name":name,"kind":kind,"chain_id":chain_id,"command_id":command_id,"command_src":command_src,"project_uid":project,"workspace_id":_norm(payload.get("workspace_id"))[:80] or _active_workspace(),"target_ids":_clean_target_ids(payload.get("target_ids")),"spec":spec,"enabled":payload.get("enabled") is not False}
 def _gate():
@@ -423,7 +480,7 @@ def _resolve_diagram(source,schedule,target_id,out,unattended,when):
     from Cores.Services import flow_service as _flow_service
     if _active_workspace()!=schedule["workspace_id"]:
         out.update(state="skipped",reasons=["A diagram runs only while its workspace is the active one."]);return out
-    try:info=_flow_service.plan(int(schedule["chain_id"]),target_id=target_id)
+    try:info=_flow_service.plan(int(schedule["chain_id"]),from_node=entry_node_of(schedule.get("spec")) or None,target_id=target_id)
     except ValueError as error:
         out.update(state="skipped",reasons=[str(error)]);return out
     out["commands"]=[line.get("shown") or "" for line in info.get("commands") or []]
@@ -439,8 +496,18 @@ def _resolve_diagram(source,schedule,target_id,out,unattended,when):
     if out["unsafe"]:out["reasons"].append("Unsafe characters in the value of "+", ".join("{"+name+"}" for name in out["unsafe"])+": an unattended run skips this profile.")
     if info.get("blocked") or info.get("needs_review") or out["unsafe"]:out["state"]="skipped"
     context_for_scope={"project_uid":schedule.get("project_uid",""),"target_id":target_id,"workspace_id":schedule["workspace_id"],"when":iso(when or utc_now()),"secrets":[],"path":"schedule"}
-    out["scope"]=scope_evaluation([item["command"] for item in out["items"]],context_for_scope,unattended)
+    checked=[item["command"] for item in out["items"]]+http_destinations(info.get("actions"))+_subchain_destinations(source,target_id)
+    out["scope"]=scope_evaluation([text for text in checked if text],context_for_scope,unattended)
     _scope_reason(out)
+    return out
+def _subchain_destinations(source,target_id):
+    from Cores.Services import flow_service as _flow_service
+    out=[]
+    for item in source.get("subchains") or []:
+        if not item.get("graph"):continue
+        try:info=_flow_service.plan(int(item["playbook_id"]),target_id=target_id)
+        except Exception:continue
+        out+=[line.get("resolved") or "" for line in info.get("commands") or []]+http_destinations(info.get("actions"))
     return out
 def _target_view(item):
     scope=item["scope"]
@@ -451,18 +518,20 @@ def plan(payload,now=None):
     clean["kind"]=source["kind"]
     targets=[resolve_target(source,clean,target_id,None,False,now) for target_id in clean["target_ids"]]
     views=[_target_view(item) for item in targets]
-    destructive=any(item["destructive"] for item in targets) or source["noise"]=="destructive"
+    destructive=any(item["destructive"] for item in targets) or source["noise"]=="destructive" or bool(source.get("subchain_destructive"))
     block=any(_norm(item["scope"].get("enforcement"))=="block" for item in targets)
-    risks={"destructive":destructive,"unsafe_values":sorted({name for item in targets for name in item["unsafe"]}),"new_values":sorted({name for item in targets for name in item["new_values"]}),"out_of_scope":sorted({item["name"] or item["target_id"] for item in targets if _norm(item["scope"].get("status")) in ("out_of_scope","blocked")}),"outside_window":sorted({item["name"] or item["target_id"] for item in targets if _norm(item["scope"].get("status"))=="outside_window"}),"secrets_used":sorted({name for item in targets for name in item["secrets_used"]}),"noise":source["noise"],"block_enforcement":block,"approval_steps":source.get("approvals",0),"scope_checked":all(item["scope"].get("checked") for item in targets) if targets else False}
-    risky=destructive or block
+    risks={"destructive":destructive,"unsafe_values":sorted({name for item in targets for name in item["unsafe"]}),"new_values":sorted({name for item in targets for name in item["new_values"]}),"out_of_scope":sorted({item["name"] or item["target_id"] for item in targets if _norm(item["scope"].get("status")) in ("out_of_scope","blocked")}),"outside_window":sorted({item["name"] or item["target_id"] for item in targets if _norm(item["scope"].get("status"))=="outside_window"}),"secrets_used":sorted({name for item in targets for name in item["secrets_used"]}),"noise":source["noise"],"block_enforcement":block,"approval_steps":source.get("approvals",0),"profile_apply":source.get("profile_apply",0),"scope_checked":all(item["scope"].get("checked") for item in targets) if targets else False}
+    risky=destructive or block or bool(source.get("profile_apply"))
     blocking=[]
     if source.get("archived"):blocking.append("The chosen item is archived. Unarchive it first.")
+    wrong_entry=entry_problem(clean["chain_id"],entry_node_of(clean["spec"]))
+    if wrong_entry:blocking.insert(0,wrong_entry)
     if not any(item["state"] in ("ready","waiting") for item in targets):blocking.append("No profile can run this as it stands: see the reasons per profile.")
     first=next_run(clean["spec"],now or utc_now())
     if first is None:blocking.append("That time is in the past.")
-    return {"name":clean["name"],"kind":source["kind"],"source_name":source["name"],"commands":list(source["texts"]),"labels":list(source["labels"]),"targets":views,"risks":risks,"risky":risky,"typed_name_required":risky,"fingerprint":fingerprint(source,clean["target_ids"]),"elements":element_names(source["texts"]),"blocking":blocking,"spec":{key:value for key,value in clean["spec"].items() if key!="command_src"},"spec_text":spec_text(clean["spec"]),"next_run_at":iso(first) if first else ""}
+    return {"name":clean["name"],"kind":source["kind"],"source_name":source["name"],"commands":list(source["texts"]),"labels":list(source["labels"]),"targets":views,"risks":risks,"risky":risky,"typed_name_required":risky,"fingerprint":fingerprint(source,clean["target_ids"],entry_node_of(clean["spec"])),"elements":element_names(source["texts"]),"blocking":blocking,"spec":{key:value for key,value in clean["spec"].items() if key!="command_src"},"spec_text":spec_text(clean["spec"]),"next_run_at":iso(first) if first else ""}
 def _approval_record(found,typed,now):
-    return {"fingerprint":found["fingerprint"],"approved_at":iso(now),"expires_at":iso(now+timedelta(days=APPROVAL_DAYS)),"elements":found["elements"],"risky":found["risky"],"typed":bool(typed),"by":"user","risks":{key:found["risks"][key] for key in ("destructive","noise","block_enforcement","secrets_used","out_of_scope","outside_window","unsafe_values","approval_steps")}}
+    return {"fingerprint":found["fingerprint"],"approved_at":iso(now),"expires_at":iso(now+timedelta(days=APPROVAL_DAYS)),"elements":found["elements"],"risky":found["risky"],"typed":bool(typed),"by":"user","risks":{key:found["risks"][key] for key in ("destructive","noise","block_enforcement","secrets_used","out_of_scope","outside_window","unsafe_values","approval_steps","profile_apply")}}
 def save(payload,approval,now=None):
     now=now or utc_now()
     approval=approval if isinstance(approval,dict) else {}
@@ -494,8 +563,15 @@ def approval_problem(row,now=None):
     if expires is None or expires<=(now or utc_now()):return "expired","The approval of this schedule expired. Check and approve it again."
     try:source=source_of(row["kind"] if row["kind"]!="diagram" else "chain",row.get("chain_id"),row.get("command_id"),row["spec"].get("command_src",""))
     except ValueError as error:return "needs_approval",str(error)
-    if source["kind"]!=row["kind"] or fingerprint(source,row["target_ids"])!=approval.get("fingerprint"):return "needs_approval","The "+("command" if row["kind"]=="rescan" else "chain")+" changed after it was approved. Check and approve the schedule again."
+    entry=entry_node_of(row.get("spec"))
+    wrong_entry=entry_problem(row.get("chain_id"),entry)
+    if wrong_entry:return "needs_approval",wrong_entry
+    if source["kind"]!=row["kind"] or fingerprint(source,row["target_ids"],entry)!=approval.get("fingerprint"):return "needs_approval","The "+("command" if row["kind"]=="rescan" else "chain")+" changed after it was approved. Check and approve the schedule again."
     return None
+def approval_state(row,now=None):
+    try:problem=approval_problem(row,now)
+    except Exception:problem=("needs_approval","The schedule could not be checked. Check and approve it again.")
+    return {"ok":True,"code":"ok","message":""} if problem is None else {"ok":False,"code":problem[0],"message":problem[1]}
 def enable(schedule_id,on,now=None):
     now=now or utc_now()
     row=raw(schedule_id)

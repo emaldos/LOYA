@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("exiftool","ExifTool metadata","ExifTool",("exiftool",),"Reads exiftool JSON (-j): document authors, software and internal paths. Author names are held for review, GPS is never stored.","This is not exiftool JSON output. Run exiftool with -j and import what it printed.","local",("Nothing: it reads local files only.",),"Nothing.",inputs=("file",))

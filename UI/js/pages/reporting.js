@@ -15,6 +15,7 @@ const RPG_SECTION_KINDS=[
 {kind:"attack_narrative",label:"Attack narrative",auto:false},
 {kind:"project_timeline",label:"Project timeline",auto:true},
 {kind:"retest_results",label:"Retest results",auto:true},
+{kind:"external_footprint",label:"External footprint",auto:false},
 {kind:"conclusion",label:"Conclusion",auto:false},
 {kind:"document_control",label:"Document control",auto:true},
 {kind:"appendix_tools",label:"Appendix: Tools used",auto:false},
@@ -35,6 +36,7 @@ risk_matrix:{icon:"rpg-ic-matrix",desc:"Likelihood against impact: where every f
 attack_narrative:{icon:"icon-link",desc:"The kill chain as a story: initial access, execution, privilege escalation, lateral movement, objectives."},
 project_timeline:{icon:"rpg-ic-flag",desc:"The milestones of the engagement, taken from the report's Timeline."},
 retest_results:{icon:"icon-refresh",desc:"Original status against retest result and date for every finding."},
+external_footprint:{icon:"icon-globe",desc:"What public sources show: entity counts, key domains, exposed accounts, breaches and notable changes of the linked profiles. Personal data is masked."},
 conclusion:{icon:"icon-marker",desc:"The overall result, the next steps and the limitations and disclaimer."},
 document_control:{icon:"icon-file",desc:"Version history, authors, reviewers, distribution list and the testing team."},
 appendix_tools:{icon:"icon-commands",desc:"The tools used during the engagement and what each was used for."},
@@ -1170,6 +1172,7 @@ if(act==="new")return rpgNewReport()
 if(act==="create-menu"){const b=document.querySelector(".rpg-create-more");const r=b?b.getBoundingClientRect():{left:0,bottom:0};return rpgOpenMenu({x:Math.round(r.left),y:Math.round(r.bottom+4)},[{label:"Blank or from a template...",icon:"icon-add",fn:()=>rpgNewReport()},{label:"Auto-generate from sessions...",icon:"icon-command-line",fn:()=>rpgListAction("autogen")},{label:"Import...",icon:"rpg-ic-import",fn:()=>rpgListAction("import")}])}
 if(act==="import")return rpgOptional("ReportExport","openImport","The import module",[{}])
 if(act==="autogen")return rpgOptional("ReportEvidence","openAutogen","Auto-generate",[{}])
+if(act==="board")return rpgOptional("FindingsBoard","open","The findings board")
 if(act==="library")return rpgOptional("ReportFindings","openLibrary","The findings library")
 if(act==="evidence")return rpgOptional("ReportEvidence","openManager","The evidence manager")
 if(act==="templates")return rpgOpenTemplates()
@@ -1526,6 +1529,35 @@ rpgOpenMenu(pos,[
 {label:"Delete section",icon:"icon-trash",danger:true,fn:()=>rpgDeleteSection(id)}
 ])
 }
+function rpgSectionCreate(rep,payload){
+if(payload.kind!=="external_footprint")return bridgeCall("reports.section_add",[rep.id,payload])
+return bridgeCall("osintGlue.report_section_add",[rep.id,"",payload.after_id]).then((result)=>result&&result.section).catch((error)=>{
+const text=String(error&&error.message?error.message:error||"")
+if(text.indexOf("Link a profile")<0)throw error
+rpgToast("No profile is linked to this report yet, so the section starts with its introduction only")
+return bridgeCall("reports.section_add",[rep.id,payload])
+})
+}
+function rpgFootprintRefresh(sec){
+const rep=rpgS.report
+if(!rep||!sec||typeof appConfirm!=="function")return Promise.resolve(null)
+return appConfirm("Refresh the External footprint?",{okLabel:"Refresh",bodyHtml:'<div class="rpg-confirm-note">The text of this section is replaced with the current figures of the linked profiles. Changes you made to the section are lost.</div>'}).then((ok)=>{
+if(!ok||rpgS.report!==rep)return null
+return rpgTeardownEntry().then(()=>{
+rpgDropSectionSaves(sec.id)
+return (rpgS.chains["sec:"+sec.id]||Promise.resolve()).then(()=>bridgeCall("osintGlue.report_section_refresh",[rep.id,sec.id]))
+}).then((result)=>{
+if(rpgS.report!==rep)return null
+if(result&&result.section){sec.content=result.section.content||"";sec.options=result.section.options||{};rpgToast("External footprint refreshed")}
+rpgS.entry=""
+return rpgSelectEntry("sec:"+sec.id,true)
+}).catch((error)=>{
+rpgToast(String(error&&error.message?error.message:error||"The section could not be refreshed").replace(/^Error:\s*/,""),true)
+rpgS.entry=""
+return rpgSelectEntry("sec:"+sec.id,true)
+})
+})
+}
 function rpgAddSection(k){
 const rep=rpgS.report
 if(!rep)return Promise.resolve(null)
@@ -1534,7 +1566,7 @@ const cur=rpgCurrentSection()
 const payload={kind:k.kind,title:k.kind==="custom"?"New section":k.label}
 const want=rpgInsertIndex(rep.sections,cur?cur.id:null,k.kind)
 payload.after_id=want>0?rep.sections[want-1].id:0
-return bridgeCall("reports.section_add",[rep.id,payload]).then((sec)=>{
+return rpgSectionCreate(rep,payload).then((sec)=>{
 if(rpgS.report!==rep||!sec)return null
 const prev=rep.sections.findIndex((s)=>s.id===payload.after_id)
 const at=payload.after_id?(prev>=0?prev+1:rep.sections.length):0
@@ -1653,6 +1685,7 @@ const sec=rpgCurrentSection()
 if(!sec){rpgS.entry="details";rpgRenderOutline();return rpgRenderDetails(main)}
 rpgRenderSection(main,sec)
 }
+const RPG_OSINT_PERSONAL=[["","As in Settings"],["masked","Masked"],["omitted","Left out"],["full","Full values (audited)"]]
 function rpgField(label,inner,cls){
 return `<div class="rpg-field${cls?" "+cls:""}"><span class="rpg-field-label">${label}</span>${inner}</div>`
 }
@@ -1724,6 +1757,7 @@ ${rpgField("Distribution list",rpgListEditor("meta.distribution",m.distribution,
 <div class="rpg-group"><div class="rpg-group-title">Export options</div><div class="rpg-grid">
 ${rpgField("Page size",`<select class="rpg-select" data-bind="options.page_size"><option value="A4"${o.page_size==="Letter"?"":" selected"}>A4</option><option value="Letter"${o.page_size==="Letter"?" selected":""}>Letter</option></select>`)}
 ${rpgField("Finding ID prefix",rpgText("options.finding_id_prefix",o.finding_id_prefix,"e.g. F-",'maxlength="12"'))}
+${rpgField("Personal data from OSINT",`<select class="rpg-select" data-bind="options.osint_personal">${RPG_OSINT_PERSONAL.map((choice)=>`<option value="${choice[0]}"${(o.osint_personal||"")===choice[0]?" selected":""}>${choice[1]}</option>`).join("")}</select>`)}
 </div><div class="rpg-checks">
 ${rpgCheck("options.include_toc",o.include_toc!==false,"Table of contents")}
 ${rpgCheck("options.include_appendices",o.include_appendices!==false,"Include appendices")}
@@ -1957,6 +1991,7 @@ destroy:()=>{host.innerHTML=""}
 function rpgRenderSection(main,sec){
 const rep=rpgS.report,info=rpgKindInfo(sec.kind)
 const isFindings=sec.kind==="findings"
+const footprint=sec.kind==="external_footprint"?'<button type="button" class="rpg-btn rpg-btn-sm" data-act="footprint-refresh" title="Replace the text of this section with the current figures of the linked profiles"><i class="icon icon-refresh"></i><span>Refresh figures</span></button>':""
 const ai=sec.kind==="executive_summary"&&window.ReportAI?'<button type="button" class="rpg-btn rpg-btn-sm" data-act="ai-draft" title="Draft the executive summary with the AI provider. Nothing is sent until you confirm."><i class="icon icon-brain"></i><span>AI: draft</span></button>':""
 main.classList.toggle("rpg-main-findings",isFindings)
 main.innerHTML=`<div class="rpg-pane rpg-pane-sec">
@@ -1968,7 +2003,7 @@ ${isFindings?'<button type="button" class="rpg-btn rpg-btn-sm" data-act="toggle-
 </div>
 <div class="rpg-intro${isFindings?" collapsed":""}" id="rpgIntro">
 ${info.auto?`<div class="rpg-auto-note"><i class="icon icon-info"></i><span>${rpgEsc(RPG_AUTO_INFO[sec.kind]||"Part of this section is generated on export.")}</span></div>`:""}
-<div class="rpg-sec-tools">${info.auto?'<span class="rpg-field-label rpg-intro-label">Introduction</span>':""}<div class="rpg-ph" id="rpgPlaceholders"></div><span class="rpg-spacer"></span><button type="button" class="rpg-btn rpg-btn-sm" data-act="insert-note" title="Insert the content of one of your notes"><i class="icon icon-edit"></i><span>Insert from note...</span></button>${ai}</div>
+<div class="rpg-sec-tools">${info.auto?'<span class="rpg-field-label rpg-intro-label">Introduction</span>':""}<div class="rpg-ph" id="rpgPlaceholders"></div><span class="rpg-spacer"></span><button type="button" class="rpg-btn rpg-btn-sm" data-act="insert-note" title="Insert the content of one of your notes"><i class="icon icon-edit"></i><span>Insert from note...</span></button>${footprint}${ai}</div>
 <div class="rpg-rich-host${info.auto?" compact":""}" id="rpgRichHost"></div>
 </div>
 ${info.auto?`<div class="rpg-gen${isFindings?" rpg-gen-findings":""}" id="rpgGen"></div>`:""}
@@ -2787,6 +2822,7 @@ if(act==="logo-remove"){rpgSetPath("branding.logo_asset","");rpgLoadLogo();retur
 if(act==="toggle-intro"){const box=rpgEl("rpgIntro");btn.classList.toggle("open",box.classList.toggle("collapsed")===false);return}
 if(act==="insert-note")return rpgInsertFromNote()
 if(act==="ai-draft")return rpgAiDraft(btn)
+if(act==="footprint-refresh")return rpgFootprintRefresh(rpgCurrentSection())
 if(act==="placeholder"){if(rpgS.rich){rpgS.rich.insertHTML(rpgEsc(btn.dataset.token));rpgSyncRich()}return}
 if(act==="goto-details")return rpgSelectEntry("details")
 if(act==="goto-timeline")return rpgSelectEntry("timeline")

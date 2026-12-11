@@ -47,7 +47,8 @@ const prompt=`You are summarizing a pentest engagement note titled "${note.note_
 ---
 ${plain}
 ---`
-aiOpenPanel().then(()=>aiSendExternalPrompt(prompt)).catch((err)=>showToast(err&&err.message?err.message:"Summarize failed","error"))
+const sized=typeof noteDetailApply==="function"?noteDetailApply(prompt,{title:"How large should the summary be?",okLabel:"Summarize",saving:false,lead:"Reply in the chat and save nothing. The size below wins over the structure above when they disagree."}):Promise.resolve(prompt)
+sized.then((full)=>full===null?null:aiOpenPanel().then(()=>aiSendExternalPrompt(full))).catch((err)=>showToast(err&&err.message?err.message:"Summarize failed","error"))
 }
 function notesRenderTagSuggestions(replyText){
 const wrap=document.getElementById("notesTagSuggestions")
@@ -565,6 +566,7 @@ notesState.openTabs.push(id)
 if(notesState.openTabs.length>NOTES_MAX_TABS)notesState.openTabs.shift()
 }
 notesState.selectedId=id
+if(typeof notesDeskCover==="function")notesDeskCover()
 notesRenderGroups()
 notesRenderTabStrip()
 bridgeCall("notes.touch_recent",[id]).catch(()=>{})
@@ -2813,6 +2815,7 @@ return fetch("../pages/notes.html").then((r)=>r.text()).then((html)=>{
 document.querySelector('.page[data-page="notes"]').innerHTML=html
 document.getElementById("content").appendChild(document.getElementById("notesEditor"))
 notesSbInit()
+if(typeof notesDeskInit==="function")notesDeskInit()
 document.getElementById("notesNewBtn").addEventListener("click",notesOpenNewNote)
 document.getElementById("notesTemplatesBtn").addEventListener("click",(e)=>notesOpenTemplatesPopover(e.currentTarget))
 document.getElementById("notesEditorSaveTemplate").addEventListener("click",(e)=>notesOpenSaveTemplatePopover(e.currentTarget))

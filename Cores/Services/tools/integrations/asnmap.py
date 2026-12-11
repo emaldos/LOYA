@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("asnmap","asnmap output","asnmap",("asnmap",),"Reads asnmap JSON lines (-json): ASNs and their ranges.","This is not asnmap output. Run asnmap with -json and import its JSON lines.","passive",("The ProjectDiscovery ASN API.",),"The domain, address or ASN.",inputs=("domain",),key_note="Keys are managed in asnmap: run asnmap -auth once in Kali.")

@@ -140,7 +140,7 @@ check("issues: an open fail port says what it means",C.chainsFlowIssuesHtml({err
 check("files: native export/import dialogs first, the old ways when the bridge lacks them",/bridgeCall\("flows\.export_file",\[open\.playbookId\]\)[\s\S]{0,200}chainsFlowBridgeMissing\(err\)[\s\S]{0,80}terminal\.save_output_to_file/.test(SRC)&&/bridgeCall\("flows\.import_file",\[\]\)[\s\S]{0,260}chainsFlowBridgeMissing\(e\)\)file\.click\(\)/.test(SRC))
 eq("error text",[C.chainsFlowErrorText(new Error("boom"),"x"),C.chainsFlowErrorText(null,"fallback"),C.chainsFlowErrorText("plain","x")],["boom","fallback","plain"])
 const viewHtml=C.chainsFlowViewHtml()
-eq("view: every header action is there",["back","save","run","runvalues","dry","history","settings","templates","import","export","revert","delete","issues"].filter((a)=>viewHtml.indexOf('data-cf="'+a+'"')<0),[])
+eq("view: every header action is there",["back","save","run","runvalues","step","dry","history","settings","templates","import","export","revert","delete","issues"].filter((a)=>viewHtml.indexOf('data-cf="'+a+'"')<0),[])
 check("view: editor, run panel and inspector hosts",/class="cf-main"><div class="cf-left"><div class="cf-editor"><\/div><div class="cf-run hidden"><\/div><\/div><div class="cf-side"><\/div>/.test(viewHtml)&&/class="cf-banner hidden"/.test(viewHtml))
 // ---- hooks and the mounted view
 T.handlers["flows.list"]=()=>LIST

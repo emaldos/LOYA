@@ -12,6 +12,7 @@ from Cores.Services import ai_data_framing as _framing
 from Cores.Services import ai_workspace_rules as _workspace_rules
 from Cores.Services import ai_placement as _placement
 from Cores.Services import ai_note_links as _note_links
+from Cores.Services import ai_note_detail as _note_detail
 from Cores.Bridge import mcp_scope_tools as _scope_tools
 def _lock_check():
     if _api._common_db.db_locked():raise ValueError("LOYA NG is locked. Unlock the app before using its tools.")
@@ -119,19 +120,21 @@ def build_server():
         note=notes_api.get(note_id)
         if note.get("archived"):raise ValueError("That note is archived. The operator can unarchive it in LOYA.")
         return _note_tools.masked_note(note)
-    @server.tool(description="Create a new note. content is HTML or Markdown (content_format auto, html or markdown; auto takes text without any HTML tag but with Markdown headings, lists, quotes or fences as Markdown). category and sub_category say where it goes (sub_category is optional; group=\"Category/Sub category\" does the same in one string); a category that already exists under the same meaning is reused. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). To include a runnable command block in content, call notes_command_block_html first and paste its returned snippet in - do not hand-write command block HTML. The result has elements: what LOYA understood in the commands (used, new, ignored, forced, plain), warnings, and any hard-coded value to replace; placement: where the note went; and links: what the [[...]] links point to. For an index of notes use notes_index_create. "+_workspace_rules.ORGANIZE_SHORT+" "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
-    def notes_create(name: str,content: str,group: str="",tags: str|list="",category: str="",sub_category: str="",content_format: str="auto") -> dict:
+    @server.tool(description="Create a new note. content is HTML or Markdown (content_format auto, html or markdown; auto takes text without any HTML tag but with Markdown headings, lists, quotes or fences as Markdown). category and sub_category say where it goes (sub_category is optional; group=\"Category/Sub category\" does the same in one string); a category that already exists under the same meaning is reused. tags is a comma-separated string, e.g. \"recon, web\" (a list of strings is also accepted). To include a runnable command block in content, call notes_command_block_html first and paste its returned snippet in - do not hand-write command block HTML. The result has elements: what LOYA understood in the commands (used, new, ignored, forced, plain), warnings, and any hard-coded value to replace; placement: where the note went; and links: what the [[...]] links point to. For an index of notes use notes_index_create. "+_workspace_rules.ORGANIZE_SHORT+" "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT+" "+_workspace_rules.SIZE_SHORT)
+    def notes_create(name: str,content: str,group: str="",tags: str|list="",category: str="",sub_category: str="",content_format: str="auto",detail: str="",areas: int|str|list="") -> dict:
         _check("notes_create",locals())
+        _note_detail.size_report(detail,areas,"")
         keys_before=_element_keys()
         placement=_note_tools.place_note(group,category,sub_category)
         resolver=_note_tools.new_resolver()
         content=resolver.resolve(_note_links.note_html(content,content_format))
         saved=notes_api.save(None,name,placement["group"],content,[],_norm_tags(tags))
-        result=dict(saved,placement=_placement.record("note",int(saved["id"]),name,placement))
+        result=_note_detail.with_size(dict(saved,placement=_placement.record("note",int(saved["id"]),name,placement)),detail,areas,content)
         return _with_elements(_note_tools.with_links(result,resolver,saved["id"],name),_element_rules.commands_in_note_html(content),keys_before)
-    @server.tool(description="REPLACE an existing note's entire name/content/group/tags with the values given - anything not repeated here is lost. To add new material to a note without erasing what's already there, use notes_append instead. Start from content_html of notes_get: its link buttons, index lists and command blocks can be sent back unchanged. content_format as in notes_create; what you send back unchanged stays as it is, and Markdown added before or after it is converted on its own. group (or category and sub_category) is where the note stays, so repeat its group_name. tags is a comma-separated string (a list of strings is also accepted). Element marks ({!word}, {=Name}) the operator set in command blocks stay when the block is the same one (sent back unchanged, or with the same title and text) and the text around the mark did not change: marks_kept lists them, marks_changed lists every other mark that went or came. The result has elements, placement and links, as for notes_create. "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
-    def notes_update(note_id: int,name: str,content: str,group: str="",tags: str|list="",category: str="",sub_category: str="",content_format: str="auto") -> dict:
+    @server.tool(description="REPLACE an existing note's entire name/content/group/tags with the values given - anything not repeated here is lost. To add new material to a note without erasing what's already there, use notes_append instead. Start from content_html of notes_get: its link buttons, index lists and command blocks can be sent back unchanged. content_format as in notes_create; what you send back unchanged stays as it is, and Markdown added before or after it is converted on its own. group (or category and sub_category) is where the note stays, so repeat its group_name. tags is a comma-separated string (a list of strings is also accepted). Element marks ({!word}, {=Name}) the operator set in command blocks stay when the block is the same one (sent back unchanged, or with the same title and text) and the text around the mark did not change: marks_kept lists them, marks_changed lists every other mark that went or came. The result has elements, placement and links, as for notes_create. "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT+" "+_workspace_rules.SIZE_SHORT)
+    def notes_update(note_id: int,name: str,content: str,group: str="",tags: str|list="",category: str="",sub_category: str="",content_format: str="auto",detail: str="",areas: int|str|list="") -> dict:
         def build():
+            _note_detail.size_report(detail,areas,"")
             note=notes_api.get(note_id)
             resolver=_note_tools.new_resolver()
             def final_content(stored):
@@ -142,7 +145,7 @@ def build_server():
         keys_before=_element_keys()
         _element_tools.remember_blocks(note_id,plan)
         saved=notes_api.save(note_id,name,plan["placement"]["group"],plan["content"],[],_norm_tags(tags))
-        result=_ai_elements.with_marks(dict(saved,placement=_placement.moved("note",int(saved["id"]),plan["placement"])),plan["kept"],plan["changed"])
+        result=_note_detail.with_size(_ai_elements.with_marks(dict(saved,placement=_placement.moved("note",int(saved["id"]),plan["placement"])),plan["kept"],plan["changed"]),detail,areas,plan["content"])
         return _with_elements(_note_tools.with_links(result,plan["resolver"],saved["id"],name),_element_rules.commands_in_note_html(plan["content"]),keys_before)
     @server.tool(description="Append new HTML content to the END of an existing note, keeping everything already in it (including any command blocks). Use this whenever the user asks to add/append something to a note they already have - do NOT use notes_update for that, it would erase the existing content. The result has elements and links, as for notes_create. "+_workspace_rules.LINK_SHORT+" "+_element_rules.ELEMENT_RULE_SHORT)
     def notes_append(note_id: int,content: str,content_format: str="auto") -> dict:
@@ -402,7 +405,7 @@ def build_server():
         'Condition = {"source","field","op","value"} about the previous node: source exit_code | stdout | stderr | output | var | parsed | line_count | match_count | port_open (value = port) | host_up; op contains | not_contains | equals | not_equals | starts_with | ends_with | regex | not_regex | eq | ne | gt | ge | lt | le | is_empty | not_empty | is_true | is_false (port_open and host_up take is_true / is_false). '
         'Command lines take {IPv4}-style target placeholders (filled from the live target) and ${name} / ${last.stdout} / ${nodes.n2.exit_code} / ${item} flow values (shell-quoted for you; never use ${raw:...}). '
         'Short example - ping, then nmap when the host answers, otherwise notify: nodes n1 start, n2 command (ping), n3 decision (alive / down as above), n4 command (nmap -Pn -sV {IPv4}), n5 output (notify); edges n1.out->n2, n2.success->n3, n2.fail->n3, n3.alive->n4, n3.down->n5. '
-        "More types (port out unless listed; chain_node_types gives their config): input_target (out, missing), input_text, input_file (out, error), http (success, fail), switch (case names + default), merge, math (out, error), template, fields, map, filter (out, empty), split, join, regex (out, nomatch), json (out, error), collection, scan_parse (out, nomatch), note, finding, report_create, target_update (out, missing), cve_lookup (found, none), live_target (out, missing), file_write (out, error), result, log. "
+        "More types (port out unless listed; chain_node_types gives their config): input_target (out, missing), input_text, input_file (out, error), http (success, fail), switch (case names + default), merge, math (out, error), template, fields, map, filter (out, empty), split, join, regex (out, nomatch), json (out, error), collection, scan_parse (out, nomatch), diff (changed, same, first), schedule (entry node like start, no input; the operator sets its timetable), note, finding, report_create, target_update (out, missing), cve_lookup (found, none), live_target (out, missing), profile_ingest (out, nothing_new, fail), file_write (out, error), result, log. "
         "Call chain_templates for every config key, the limits and complete example graphs. The graph must validate: the error lists what to fix. The chain is marked AI-made and unreviewed: the operator has to review and approve it before its first run, so tell them to open it in the diagram editor. Returns playbook_id (the new chain id) plus validation warnings.")
     def chain_create(name: str,graph: dict,caller: str="") -> dict:
         _check("chain_create",{"name":name,"caller":caller,"nodes":len((graph or {}).get("nodes") or []) if isinstance(graph,dict) else 0})
@@ -545,7 +548,7 @@ def build_server():
     def evidence_list(query: str="",kind: str="",limit: int=50) -> list:
         _check("evidence_list",locals())
         return _report_ai_svc.evidence_list_for_ai(query,kind,limit)
-    @server.tool(description="Get one evidence item by id or uid with its full text content (command output or the session transcript). Secrets are redacted before the text is returned and very long output is shortened in the middle. Screenshots return their details only, not the image.")
+    @server.tool(description="Get one evidence item by id or uid with its full text content (command output or the session transcript). Raw OSINT tool output is withheld unless personal data may be shown to a local AI. Secrets are redacted before the text is returned and very long output is shortened in the middle. Screenshots return their details only, not the image.")
     def evidence_get(evidence_id: str) -> dict:
         _check("evidence_get",locals())
         return _report_ai_svc.evidence_for_ai(evidence_id)
@@ -581,6 +584,18 @@ def build_server():
     _schedule_tools.register(server,_check)
     from Cores.Bridge import mcp_teamchat_tools as _teamchat_tools
     _teamchat_tools.register(server,_check)
+    from Cores.Bridge import mcp_health_tools as _health_tools
+    _health_tools.register(server,_check)
+    from Cores.Bridge import mcp_osint_tools as _osint_tools
+    _osint_tools.register(server,_check)
+    from Cores.Bridge import mcp_closeout_tools as _closeout_tools
+    _closeout_tools.register(server,_check)
+    from Cores.Bridge import mcp_monitor_tools as _monitor_tools
+    _monitor_tools.register(server,_check)
+    from Cores.Bridge import mcp_manifest_tools as _manifest_tools
+    _manifest_tools.register(server,_check)
+    from Cores.Bridge import mcp_history_chain_tools as _history_chain_tools
+    _history_chain_tools.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.
     from Cores.Services import mcp_local_service as _mcp_local
     return _mcp_local.passthrough_expected_errors(server)

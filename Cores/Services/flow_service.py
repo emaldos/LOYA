@@ -207,6 +207,16 @@ def chain_deleted(playbook_id):
         return True
     except Exception:
         return False
+def diff_baselines(playbook_id):
+    book=_book(playbook_id)
+    return _store.baseline_summary(book["id"])
+def forget_baseline(playbook_id,node_id):
+    book=_book(playbook_id)
+    node=str(node_id or "").strip()
+    if not _schema.ID_RE.match(node):raise ValueError("That node id is not valid.")
+    removed=_store.delete_baselines(book["id"],node_id=node)
+    _audit("chain_diff_baseline_forget",f"chain {book['id']} '{book['name'][:120]}' node {node}: {removed} baseline(s) removed")
+    return {"removed":removed}
 def mark_reviewed(playbook_id):
     book=_book(playbook_id)
     """The operator's explicit review: the chain becomes a normal chain (not AI-made, reviewed). A later AI edit or an
@@ -354,7 +364,7 @@ def _run_values(texts,replacer,target_id):
         try:elements=_resolve.run_candidates(texts,getattr(ctx,"target_id","") or "")["elements"]
         except Exception:elements=[]
     return {"choose":choose,"choose_errors":choose_errors,"selection_errors":selection_errors,"elements":elements,"new_values":list(getattr(ctx,"new_values",None) or []),"target_id":str(getattr(ctx,"target_id","") or "")}
-NODE_TEXT_KEYS={"input_target":("name",),"input_text":("text",),"input_file":("path",),"http":("url","headers","body"),"template":("template",),"fields":("ops",),"json":("path",),"note":("note_name","title","content"),"finding":("report","title","description"),"report_create":("name",),"target_update":("name","value"),"live_target":("name",),"cve_lookup":("query",),"file_write":("path","content"),"result":("value","label"),"log":("message",),"output":("note_name","title","content")}
+NODE_TEXT_KEYS={"input_target":("name",),"input_text":("text",),"input_file":("path",),"http":("url","headers","body"),"template":("template",),"fields":("ops",),"json":("path",),"note":("note_name","title","content"),"finding":("report","title","description"),"report_create":("name",),"target_update":("name","value"),"live_target":("name",),"cve_lookup":("query",),"file_write":("path","content"),"result":("value","label"),"log":("message",),"output":("note_name","title","content"),"profile_ingest":("name","label")}
 VALUE_TEXTS_MAX=2000
 SUBCHAINS_SCANNED_MAX=50
 def _config_texts(value,depth=0):
@@ -491,7 +501,8 @@ def _last_status(playbook_id):
         if snapshot.get("playbook_id")==playbook_id and snapshot.get("mode")=="run":return snapshot
     return None
 def run(playbook_id,opts=None):
-    """Start a run. opts={"mode":"run"|"dry","from_node","source":"manual"|"caller"|"live","confirmed","review_ack","graph"}.
+    """Start a run. opts={"mode":"run"|"dry","from_node","source":"manual"|"caller"|"live","confirmed","review_ack","graph","step"}.
+    step=True (a real run the operator started by hand, nothing else) pauses before every node; every check below still applies.
     A real run needs confirmed=True, a valid diagram, every {Placeholder} filled and - for an AI-made or imported chain
     that nobody has reviewed - review_ack=True (which records the review). opts["fingerprint"] (from plan) is optional:
     when given, the run is refused if the diagram changed since that plan was shown."""
@@ -513,6 +524,8 @@ def _start(loaded,opts):
     graph=info["graph"]
     if info["errors"]:raise ValueError("The diagram has errors: "+_issue_text(info["errors"]))
     if from_node and from_node not in {n["id"] for n in graph["nodes"]}:raise ValueError("That node is not in the diagram.")
+    entry=bool(from_node) and next((n["type"] for n in graph["nodes"] if n["id"]==from_node),"") in _schema.ENTRY_TYPES
+    if source=="schedule" and from_node and not entry:raise ValueError("A scheduled run can only start at a Schedule trigger node.")
     if opts.get("fingerprint") and str(opts["fingerprint"])!=info["fingerprint"]:raise ValueError("The diagram changed after it was checked. Look at it again before running.")
     seed=None
     if mode=="run":
@@ -530,9 +543,10 @@ def _start(loaded,opts):
             _store.set_reviewed(book["id"],True)
             _audit("chain_diagram_edit",f"chain {book['id']} '{book['name'][:120]}' "+("reviewed: the operator approved its first AI run" if source=="ai" else "reviewed by the operator before its first run"))
         if any(r["playbook_id"]==book["id"] and r["mode"]=="run" for r in _engine.active_runs()):raise ValueError("This chain is already running.")
-        if from_node:seed=_engine.seed_from_status(graph,_last_status(book["id"]),from_node)
+        if from_node and not entry:seed=_engine.seed_from_status(graph,_last_status(book["id"]),from_node)
+    step=opts.get("step") is True and mode=="run" and source=="manual"
     _engine.flush_pending()
-    started=_engine.start_run(graph,playbook_id=book["id"],name=book["name"],mode=mode,source=source,from_node=from_node,seed=seed,loader=_subchain_loader,script_mode=info["script_policy"]["mode"],selections=selections,target_id=target_id)
+    started=_engine.start_run(graph,playbook_id=book["id"],name=book["name"],mode=mode,source=source,from_node=from_node,seed=seed,loader=_subchain_loader,script_mode=info["script_policy"]["mode"],selections=selections,target_id=target_id,step=step)
     return {"run_id":started.run_id}
 def run_status(run_id,since=0):
     live=_engine.get_run(run_id)
@@ -552,6 +566,11 @@ def _live(run_id):
     return live
 def pause(run_id):return _live(run_id).pause()
 def resume(run_id):return _live(run_id).resume()
+def step(run_id):return _live(run_id).step()
+def run_to(run_id,node_id):
+    node=str(node_id or "").strip()
+    if not _schema.ID_RE.match(node):raise ValueError("That node id is not valid.")
+    return _live(run_id).run_to(node)
 def stop(run_id):return _live(run_id).stop("stopped by the operator")
 def approve(run_id,node_id,approved):
     return _live(run_id).approve(node_id,bool(approved))

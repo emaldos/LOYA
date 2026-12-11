@@ -29,6 +29,8 @@ WIDGET_CATALOG=[
     {"id":"recent_notes","label":"Recently Edited Notes","icon":"edit","kind":"list","default_size":"1x1","group":"Notes","description":"Notes you changed most recently."},
     {"id":"pinned_notes","label":"Pinned Notes","icon":"pin","kind":"list","default_size":"1x1","group":"Notes","description":"Your pinned notes, one click away."},
     {"id":"security_health","label":"Security & Backup","icon":"settings","kind":"status","default_size":"1x1","group":"System","description":"Last backup, app lock, encryption and audit-log expiry at a glance."},
+    {"id":"workspace_health","label":"Workspace Health","icon":"shield","kind":"health","default_size":"1x1.5","group":"System","description":"One place for encryption, app lock, backup age, storage, schedule approvals, held OSINT items, the Recycle Bin and AI access, with a button to the place that fixes each one."},
+    {"id":"monitor_changes","label":"What Changed","icon":"monitor","kind":"monitor","default_size":"1x1.5","group":"Targets","description":"New and removed ports, subdomains, certificates, accounts and leaks of the last 7 days in this workspace, with a severity for each. Personal values are masked."},
     {"id":"recycle_bin_count","label":"Recycle Bin","icon":"trash","kind":"stat","default_size":"0.25x1","group":"System","description":"Items waiting in the Recycle Bin."},
     {"id":"backup_status","label":"Backup Status","icon":"save","kind":"stat","default_size":"0.25x1","group":"System","description":"When the last backup was made."},
     {"id":"storage_usage","label":"Storage Usage","icon":"info","kind":"stat","default_size":"0.25x1","group":"System","description":"Database size on disk."},
@@ -51,6 +53,7 @@ DEFAULT_LAYOUT=[
     _card("engagements","1x1"),_card("notes_by_group","1x1"),
     _card("most_used_commands","1x1.5"),_card("missing_placeholders","1x1.5"),
     _card("recent_notes","1x1"),_card("security_health","1x1"),
+    _card("workspace_health","1x1.5"),_card("monitor_changes","1x1.5"),
 ]
 CLASSIC_LAYOUT=[
     _card("notes_by_group","1x2"),_card("notes_count","1x1"),_card("commands_count","1x1"),_card("targets_count","1x1"),
@@ -593,6 +596,12 @@ def _security_health(now=None):
     items.append({"id":"audit_expiry","label":"Audit log expiry","value":val,"level":"ok" if exp.get("enabled") else "info","tab":"security"})
     worst="bad" if any(i["level"]=="bad" for i in items) else ("warn" if any(i["level"]=="warn" for i in items) else "ok")
     return {"items":items,"overall":worst}
+def _workspace_health(fresh=False):
+    from Cores.Services import health_service as _health
+    return _health.summary(fresh is True)
+def _monitor_changes():
+    from Cores.Services import monitor_feed as _monitor_feed
+    return _monitor_feed.cached_summary()
 def _safe(errors,key,fn,default):
     try:
         return fn()
@@ -674,7 +683,7 @@ def _tools_launch(limit=8,recent_limit=5):
         recent.append(dict(_tool_view(record),relative=_relative_time(ts) if ts else ""))
         if len(recent)>=recent_limit:break
     return {"total":len(records),"favorites":favorites[:limit],"favorite_count":len(favorites),"recent":recent}
-def get_stats():
+def get_stats(fresh=False):
     errors=[]
     counts=_db_counts()
     feed=_safe(errors,"recent_activity",_activity_feed,[])
@@ -708,6 +717,9 @@ def get_stats():
         "missing_placeholders":_safe(errors,"missing_placeholders",_missing_placeholders,{"live":False,"live_id":"","live_name":"","used_keys":0,"missing_count":0,"missing":[]}),
         "activity_heat":_safe(errors,"activity_heat",_activity_heat,{"days":[],"total":0,"max":0,"active_days":0}),
         "security_health":_safe(errors,"security_health",_security_health,{"items":[],"overall":"ok"}),
+        "new_cards":_safe(errors,"new_cards",new_cards_hint,[]),
+        "workspace_health":_safe(errors,"workspace_health",lambda:_workspace_health(fresh is True),{"overall":"ok","counts":{"ok":0,"warn":0,"bad":0,"info":0},"total":0,"checks":[]}),
+        "monitor_changes":_safe(errors,"monitor_changes",_monitor_changes,{"total":0,"days":7,"severity":{"high":0,"medium":0,"low":0},"items":[],"profiles":0,"notes":[]}),
         "reports":_safe(errors,"reports",_reports,dict(_REPORTS_EMPTY)),
         "active_projects":_safe(errors,"active_projects",_active_projects,{"total":0,"open":0,"counts":{},"items":[],"overdue_tasks":0}),
         "tools_launch":_safe(errors,"tools_launch",_tools_launch,{"total":0,"favorites":[],"favorite_count":0,"recent":[]}),
@@ -925,6 +937,24 @@ def get_layout():
     cards=dash.get("cards")
     if isinstance(cards,list) and cards:return _clean_loaded(cards)
     return [dict(c) for c in DEFAULT_LAYOUT]
+NEW_CARDS=("workspace_health","monitor_changes")
+NEW_CARDS_KEY="dashboard_new_cards_seen"
+def new_cards_hint():
+    d=_read_settings()
+    dash=d.get("dashboard",{}) if isinstance(d.get("dashboard"),dict) else {}
+    cards=dash.get("cards")
+    if not isinstance(cards,list) or not cards:return []
+    have={str(card.get("widget") or "") for card in cards if isinstance(card,dict)}
+    seen=d.get(NEW_CARDS_KEY) if isinstance(d.get(NEW_CARDS_KEY),list) else []
+    widgets={widget["id"]:widget for widget in WIDGET_CATALOG}
+    return [{"id":name,"label":widgets[name]["label"],"size":widgets[name]["default_size"]} for name in NEW_CARDS if name in widgets and name not in have and name not in seen]
+def dismiss_new_cards():
+    with _settings_lock:
+        d=_load_settings()
+        seen=d.get(NEW_CARDS_KEY) if isinstance(d.get(NEW_CARDS_KEY),list) else []
+        d[NEW_CARDS_KEY]=sorted({str(name) for name in seen if str(name) in NEW_CARDS}|set(NEW_CARDS))
+        _write_settings(d)
+    return new_cards_hint()
 def list_presets():
     return [{"id":p["id"],"name":p["name"],"description":p["description"],"count":len(p["cards"])} for p in PRESETS]
 def apply_preset(preset_id):

@@ -313,7 +313,17 @@ aiRememberPrompt(text)
 if(promptText===undefined){input.value="";input.style.height="auto"}
 // "create a chain that ..." without /newchain: a chat provider gets the authoring guide too (an external agent has the chain_* tools).
 if(typeof aiChainIntent==="function"&&aiChainIntent(text)&&!(typeof extIsAgentKind==="function"&&extIsAgentKind(aiState.selectedKind))){aiChainRequest(text,text,aiTakeAttachments());return}
+if(typeof noteDetailIntent==="function"&&noteDetailIntent(text)){
+aiWithNoteDetail(text).then((prompt)=>{
+if(prompt===null){if(promptText===undefined&&!input.value){input.value=text}return null}
+return aiSendPrompt(prompt,text,aiTakeAttachments())
+}).catch(()=>{})
+return
+}
 aiSendPrompt(text,text,aiTakeAttachments())
+}
+function aiWithNoteDetail(prompt,options){
+return typeof noteDetailApply==="function"?noteDetailApply(prompt,options):Promise.resolve(prompt)
 }
 function aiNoProvider(){
 showStatusIsland("No AI provider is enabled - turn on API, Ollama or LM Studio in Settings > Extensions, or an agent in Settings > AI > Agents","error")
@@ -431,11 +441,14 @@ showStatusIsland("Nothing to explain - add a command after /explain, attach some
 if(name==="summarize-note"){
 return aiResolveArg(slash,["note"]).then((note)=>{
 if(!note){showStatusIsland(arg?"No note matches \""+arg+"\"":"Pick a note: /summarize-note <name> or attach one with @","error");return}
+return aiWithNoteDetail("Summarise the attached note \""+note.label+"\" for a pentest engagement. Keep the key findings, hosts, credentials-handling notes and commands; drop filler. Use short bullet points.",{title:"How large should the summary be?",okLabel:"Summarize",saving:false,lead:"Reply in the chat and save nothing unless I ask. The size below wins over the wording above when they disagree."}).then((prompt)=>{
+if(prompt===null)return null
 const rest=aiTakeAttachments().filter((a)=>!(a.kind===note.kind&&String(a.id)===String(note.id)))
-return aiSendPrompt("Summarise the attached note \""+note.label+"\" for a pentest engagement. Keep the key findings, hosts, credentials-handling notes and commands; drop filler. Use short bullet points.","/summarize-note "+note.label,[note].concat(rest))
+return aiSendPrompt(prompt,"/summarize-note "+note.label,[note].concat(rest))
+})
 }).catch((err)=>showStatusIsland(err&&err.message?err.message:"Lookup failed","error"))
 }
-if(name==="new-note")return aiSendPrompt("Create a new note in LOYA NG with the notes_create tool. What it should cover: "+(arg||"the attached item(s)")+"\nGive it a clear name and tags. Put it in one category with category and sub_category, reuse a category that means the same, and when you make several notes keep them all under that one category. Link to other notes with [[Note name]], and use notes_index_create for an index. For every runnable command, call notes_command_block_html and paste the snippet it returns into the content. Call parameter_list first and write every value that changes per target or per run (IP, host, domain, URL, ports, username, password, wordlist, interface, output file) as a {Name} element: reuse the existing element that means the same thing whatever its name, or use a clean new name such as {IPv4} or {Ports}. Write braces that are code and not a value as {!word} (jq, awk, PowerShell), and call command_elements when you are not sure how a command is read. Reply with the note's name and its category when it is saved.","/new-note "+arg,aiTakeAttachments())
+if(name==="new-note")return aiWithNoteDetail("Create a new note in LOYA NG with the notes_create tool. What it should cover: "+(arg||"the attached item(s)")+"\nGive it a clear name and tags. Put it in one category with category and sub_category, reuse a category that means the same, and when you make several notes keep them all under that one category. Link to other notes with [[Note name]], and use notes_index_create for an index. For every runnable command, call notes_command_block_html and paste the snippet it returns into the content. Call parameter_list first and write every value that changes per target or per run (IP, host, domain, URL, ports, username, password, wordlist, interface, output file) as a {Name} element: reuse the existing element that means the same thing whatever its name, or use a clean new name such as {IPv4} or {Ports}. Write braces that are code and not a value as {!word} (jq, awk, PowerShell), and call command_elements when you are not sure how a command is read. Reply with the note's name and its category when it is saved.").then((prompt)=>prompt===null?null:aiSendPrompt(prompt,"/new-note "+arg,aiTakeAttachments()))
 if(name==="new-command")return aiSendPrompt("Create a saved command in LOYA NG with the commands_create tool. What it should do: "+(arg||"see the attached item(s)")+"\nCall parameter_list first and write every value that changes per target or per run (IP, host, domain, URL, ports, username, password, wordlist, interface, output file) as a {Name} element: reuse the existing element that means the same thing whatever its name, or use a clean new name such as {IPv4} or {Ports}. Write braces that are code and not a value as {!word} (jq, awk, PowerShell), and call command_elements when you are not sure how a command is read. Pick one category and a sub category, reuse a category that means the same, and when you save several commands keep them all under that one category. Reply with the command you saved.","/new-command "+arg,aiTakeAttachments())
 if(name==="newchain"){
 if(typeof aiChainRequest!=="function"){showStatusIsland("Chain diagrams are not available","error");return}
@@ -736,6 +749,7 @@ aiState.complete.index=parseInt(opt.dataset.index,10)||0
 aiAcceptCompletion()
 })
 row.appendChild(pop)
+if(typeof noteDetailMountChip==="function")noteDetailMountChip()
 }
 function aiAttach(item){
 if(!item||aiState.attachments.some((a)=>a.kind===item.kind&&String(a.id)===String(item.id)))return

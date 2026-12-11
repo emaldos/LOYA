@@ -540,6 +540,20 @@ def revoke_session_grant(key=None):
         if key is None:_session_grants.clear()
         else:_session_grants.difference_update({grant for grant in _session_grants if grant[0]==key})
     return session_grants()
+def session_grant_keys():
+    levels=get_permission_levels()
+    return [key for key in PERMISSION_TOOL_MAP if levels.get(key)=="ask" and key not in _DELETE_PERMISSION_KEYS and key not in _SHELL_PERMISSION_KEYS and key not in _SENSITIVE_PERMISSION_KEYS]
+def grant_session_keys(keys,client):
+    allowed=set(session_grant_keys())
+    chosen=[key for key in keys if key in allowed]
+    owner=client_owner(client)
+    if not owner:raise ValueError("A session grant needs a client.")
+    with _grants_lock:_session_grants.update((key,owner) for key in chosen)
+    return chosen
+def revoke_client_grants(client):
+    owner=client_owner(client)
+    with _grants_lock:_session_grants.difference_update({grant for grant in _session_grants if grant[1]==owner})
+    return session_grants()
 def session_grants():
     with _grants_lock:keys=sorted({key for key,_owner in _session_grants})
     return [{"key":k,"entity":PERMISSION_LABELS[k][0],"action":PERMISSION_LABELS[k][1]} for k in keys if k in PERMISSION_LABELS]

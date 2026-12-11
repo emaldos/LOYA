@@ -592,18 +592,54 @@ box.innerHTML=`<i class="icon icon-archive"></i><span class="arch-dash-text">${a
 box.querySelector('[data-dash-arch="review"]').addEventListener("click",()=>goToPage("archive"))
 box.querySelector('[data-dash-arch="later"]').addEventListener("click",()=>bridgeCall("archive.dismiss",[(data.items||[]).map((row)=>row.area+":"+row.key)]).then(()=>dashRenderArchSuggest(null)).catch((err)=>showToast(archErr(err,"Could not hide the suggestion"),"error")))
 }
+function dashNewCardsButton(label,primary,run){
+const button=document.createElement("button")
+button.type="button"
+button.className="arch-btn"+(primary?" arch-primary":"")
+button.textContent=label
+button.addEventListener("click",run)
+return button
+}
+function dashRenderNewCards(list){
+const box=document.getElementById("dashNewCards")
+if(!box)return
+const cards=Array.isArray(list)?list.filter((card)=>card&&typeof card.id==="string"&&typeof card.label==="string"):[]
+box.textContent=""
+if(!cards.length){box.classList.add("hidden");return}
+box.classList.remove("hidden")
+const icon=document.createElement("i")
+icon.className="icon icon-add"
+icon.setAttribute("aria-hidden","true")
+const text=document.createElement("span")
+text.className="arch-dash-text"
+text.textContent="New cards are available for your saved layout: "+cards.map((card)=>card.label).join(", ")+"."
+box.append(icon,text,dashNewCardsButton("Dismiss",false,dashDismissNewCards),dashNewCardsButton("Add them",true,()=>dashAddNewCards(cards)))
+}
+function dashDismissNewCards(){
+if(dashState.stats)dashState.stats.new_cards=[]
+dashRenderNewCards([])
+return bridgeCall("dashboard.dismiss_new_cards",[]).catch(()=>null)
+}
+function dashAddNewCards(cards){
+const known=new Set(dashState.cards.map((card)=>card.widget))
+cards.filter((card)=>!known.has(card.id)).forEach((card)=>dashState.cards.push({id:card.id+"-"+Math.random().toString(36).slice(2,8),widget:card.id,size:card.size||"1x1.5"}))
+persistDashLayout()
+renderDashGrid()
+return dashDismissNewCards()
+}
 function dashRefreshArchSuggest(){
 return bridgeCall("archive.suggestions",[500]).then(dashRenderArchSuggest).catch(()=>dashRenderArchSuggest(null))
 }
-function dashRefresh(force){
+function dashRefresh(force,fresh){
 // force: the user asked for it (switch, retry, run), so re-render even if the live-target select still has focus.
 if(force)dashState.forceRender=true
 // One request at a time; a refresh asked for meanwhile runs once more afterwards so it sees the newest data.
-if(dashState.pending){dashState.again=true;return dashState.pending}
+if(dashState.pending){dashState.again=true;if(fresh)dashState.againFresh=true;return dashState.pending}
 dashState.loading=true
 dashRefreshArchSuggest()
-dashState.pending=bridgeCall("dashboard.stats").then((stats)=>{
+dashState.pending=(fresh?bridgeCall("dashboard.stats",[true]).catch(()=>bridgeCall("dashboard.stats")):bridgeCall("dashboard.stats")).then((stats)=>{
 dashState.stats=stats||{}
+dashRenderNewCards(dashState.stats.new_cards)
 }).catch((err)=>{
 console.error("dashboard stats failed",err)
 if(!dashState.stats||dashState.stats.__error)dashState.stats={__error:true}
@@ -615,7 +651,7 @@ dashState.pending=null
 const force=dashState.forceRender&&!dashState.again
 if(!dashState.again)dashState.forceRender=false
 if(!dashBusy(force))renderDashGrid()
-if(dashState.again){dashState.again=false;return dashRefresh()}
+if(dashState.again){const again=!!dashState.againFresh;dashState.again=false;dashState.againFresh=false;return dashRefresh(false,again)}
 })
 return dashState.pending
 }

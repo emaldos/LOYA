@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="__POLICY__">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>__TITLE__</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<main id="lockView" class="lock">
+<form id="lockForm" class="lock-card" autocomplete="off">
+<h1>Protected status file</h1>
+<p>This file is encrypted. Enter the password you received from your tester to see the findings and their retest progress. Nothing leaves this computer.</p>
+<label for="lockPassword">Password</label>
+<input type="password" id="lockPassword" autocomplete="off" spellcheck="false" required>
+<button type="submit" id="lockButton">Open</button>
+<p id="lockMessage" class="lock-message" role="alert"></p>
+</form>
+</main>
+<main id="statusView" class="status" hidden></main>
+<script type="application/json" id="statusData">__DATA__</script>
+<script>__SCRIPT__</script>
+</body>
+</html>

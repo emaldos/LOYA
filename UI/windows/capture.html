@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html data-theme="dark" data-style="glass">
+<head>
+<meta charset="utf-8">
+<title>LOYA NG Capture</title>
+<link rel="stylesheet" href="../css/theme.css">
+<link rel="stylesheet" href="../css/base.css">
+<link rel="stylesheet" href="../css/components.css">
+<link rel="stylesheet" href="../css/windows/capture.css">
+<link rel="stylesheet" href="../css/glass.css">
+<script src="../js/appearance-boot.js"></script>
+</head>
+<body>
+<div class="capture-shell">
+<div class="capture-frame glass-panel" id="captureFrame" data-mode="note">
+<div class="capture-topbar" id="captureTopbar">
+<span class="capture-title">Quick capture</span>
+<label class="capture-project-label" for="captureProject">Into</label>
+<select class="capture-project" id="captureProject" aria-label="Project that receives the capture"></select>
+<button type="button" class="capture-close" id="captureClose" title="Close (Esc)" aria-label="Close"><i class="capture-icon capture-icon-close" aria-hidden="true"></i></button>
+</div>
+<div class="capture-actions" role="group" aria-label="What to capture">
+<button type="button" class="capture-action active" data-action="note" aria-pressed="true"><i class="capture-icon capture-icon-note" aria-hidden="true"></i><span>Quick note</span></button>
+<button type="button" class="capture-action" data-action="clipboard" aria-pressed="false"><i class="capture-icon capture-icon-clipboard" aria-hidden="true"></i><span>Clipboard</span></button>
+<button type="button" class="capture-action" data-action="screenshot" aria-pressed="false"><i class="capture-icon capture-icon-screenshot" aria-hidden="true"></i><span>Screenshot</span></button>
+</div>
+<div class="capture-body">
+<textarea class="capture-text" id="captureText" placeholder="Type a note, then press Enter" aria-label="Note text" spellcheck="false"></textarea>
+<div class="capture-image" id="captureImage">
+<div class="capture-stage" id="captureStage">
+<img class="capture-preview" id="capturePreview" alt="Captured image" draggable="false">
+<div class="capture-selection hidden" id="captureSelection"></div>
+</div>
+<div class="capture-image-row">
+<input type="text" class="capture-image-title" id="captureTitle" maxlength="200" placeholder="Evidence title (optional)" aria-label="Evidence title">
+<span class="capture-area" id="captureArea">Whole image</span>
+</div>
+</div>
+</div>
+<div class="capture-footer">
+<span class="capture-status" id="captureStatus" role="status" aria-live="polite"></span>
+<span class="capture-hint" id="captureHint">Enter saves, Shift+Enter adds a line, Esc closes</span>
+<button type="button" class="capture-save" id="captureSave">Save</button>
+</div>
+<div class="capture-locked hidden" id="captureLocked">LOYA NG is locked. Unlock it in the main window.</div>
+</div>
+</div>
+<script src="../js/bridge.js"></script>
+<script src="../js/components/nav-guard.js"></script>
+<script src="../js/components/ui-zoom.js"></script>
+<script src="../js/components/theme.js"></script>
+<script src="../js/windows/capture.js"></script>
+</body>
+</html>

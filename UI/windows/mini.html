@@ -20,12 +20,12 @@
 <div class="mini-shell">
 <div class="mini-frame glass-panel">
 <div class="mini-topbar" id="miniTopbar">
-<div class="mini-tabs" id="miniTabs">
-<button type="button" class="mini-tab active" data-tab="commands" title="Commands">Commands</button>
-<button type="button" class="mini-tab" data-tab="targets" title="Targets">Targets</button>
-<button type="button" class="mini-tab" data-tab="tools" title="Tools">Tools</button>
-<button type="button" class="mini-tab" data-tab="quick" title="Quick Space">Quick Space</button>
-<button type="button" class="mini-tab" data-tab="terminal" title="Terminal">Terminal</button>
+<div class="mini-tabs" id="miniTabs" role="group" aria-label="Sections">
+<button type="button" class="mini-tab active" data-tab="commands" title="Commands" aria-label="Commands" aria-pressed="true"><i class="icon icon-commands" aria-hidden="true"></i><span class="mini-tab-label">Commands</span></button>
+<button type="button" class="mini-tab" data-tab="targets" title="Targets" aria-label="Targets" aria-pressed="false"><i class="icon icon-target" aria-hidden="true"></i><span class="mini-tab-label">Targets</span></button>
+<button type="button" class="mini-tab" data-tab="tools" title="Tools" aria-label="Tools" aria-pressed="false"><i class="icon icon-wrench" aria-hidden="true"></i><span class="mini-tab-label">Tools</span></button>
+<button type="button" class="mini-tab" data-tab="quick" title="Quick Space" aria-label="Quick Space" aria-pressed="false"><i class="icon icon-edit" aria-hidden="true"></i><span class="mini-tab-label">Quick Space</span></button>
+<button type="button" class="mini-tab" data-tab="terminal" title="Terminal" aria-label="Terminal" aria-pressed="false"><i class="icon icon-command-line" aria-hidden="true"></i><span class="mini-tab-label">Terminal</span></button>
 </div>
 <span class="mini-collapsed-label" id="miniCollapsedLabel">LOYA NG Mini</span>
 <div class="mini-controls">
@@ -121,6 +121,7 @@
 <script src="../js/components/terminal-project.js"></script>
 <script src="../js/components/tools-model.js"></script>
 <script src="../js/pages/notes_pro_core.js"></script>
+<script src="../js/windows/mini-tabs-core.js"></script>
 <script src="../js/windows/mini-terminal.js"></script>
 <script src="../js/components/tools-mini.js"></script>
 <script src="../js/windows/mini.js"></script>

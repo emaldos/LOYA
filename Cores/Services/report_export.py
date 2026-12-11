@@ -7,6 +7,7 @@ from Cores import elements as _elements
 from Cores.Services import report_design as design
 from Cores.Services.report_design import SEVERITIES,SEV_LABELS,SEV_COLORS,SEV_TINTS,SEV_ON,SEV_INK
 from Cores import html_guard as _html_guard
+from Cores.Services import osint_privacy as _privacy
 SEV_RANK={s:i for i,s in enumerate(SEVERITIES)}
 STATUSES=("open","retest","fixed","accepted")
 STATUS_LABELS={"open":"Open","retest":"Retest","fixed":"Fixed","accepted":"Risk Accepted"}
@@ -137,6 +138,7 @@ class _Ctx:
         self._ev_loaded=set(self._ev)
         self.used=[];self._used_idx={}
         self._redactor=None
+        self.personal="full";self._ev_masked={}
     def asset(self,uid):
         uid=_s(uid).strip()
         if not uid:return None
@@ -152,6 +154,13 @@ class _Ctx:
     def evidence(self,uid):
         uid=_s(uid).strip()
         if not uid:return None
+        if self.personal=="full":return self._evidence_row(uid)
+        if uid not in self._ev_masked:
+            from Cores.Services import osint_export_mask as _osint_mask
+            row=self._evidence_row(uid)
+            self._ev_masked[uid]=_osint_mask.evidence(row,self.personal) if row else row
+        return self._ev_masked[uid]
+    def _evidence_row(self,uid):
         if uid in self._ev_loaded:return self._ev.get(uid)
         self._ev_loaded.add(uid)
         row=load_evidence(uid)
@@ -675,20 +684,33 @@ TV_WITHHELD="[withheld]"
 def is_secret_key(key):return bool(_SECRET_KEY_RX.search(_s(key)))
 def _link_secret_names(snapshot):return {_s(k).strip().lower() for k in (snapshot.get("secret_names") if isinstance(snapshot,dict) and isinstance(snapshot.get("secret_names"),list) else []) if isinstance(k,str) and k.strip()}
 def is_protected_key(key,secret_names=()):return is_secret_key(key) or _s(key).strip().lower() in set(secret_names or ())
-def report_links(report):
+def personal_mode(report,options=None):
+    chosen=dict(report.get("options") if isinstance(report,dict) and isinstance(report.get("options"),dict) else {})
+    if isinstance(options,dict) and options.get("osint_personal") is not None:chosen["osint_personal"]=options["osint_personal"]
+    return _privacy.report_mode(chosen)
+def _personal_text(value,kind,mode):
+    if mode=="full":return value
+    return _privacy.mask_value(value,kind) if mode=="masked" else ""
+def report_links(report,mode=None):
     """The report's linked targets as the writers may show them: a protected value only where its key was explicitly allowed on that link."""
+    mode=mode or personal_mode(report)
+    classifier=_privacy.Classifier()
     out=[]
     for l in report.get("targets") or []:
         if not isinstance(l,dict) or not _s(l.get("uid")).strip():continue
         snap=l.get("snapshot") if isinstance(l.get("snapshot"),dict) else {}
         allow={_s(k).lower() for k in l.get("allowed_secret_keys") or [] if isinstance(k,str)}
         names=_link_secret_names(snap)
-        vals={}
+        vals={};personal=0
         for k,v in (snap.get("values").items() if isinstance(snap.get("values"),dict) else ()):
             k=_s(k).strip();v=_s(v).strip()
+            kind=classifier.kind(k) if k and v else None
+            if kind:
+                personal+=1
+                v=_personal_text(v,kind,mode)
             if k and v and (not is_protected_key(k,names) or k.lower() in allow):vals[k]=v
         eng=_s(snap.get("engagement_status")).strip().lower()
-        out.append({"uid":_s(l["uid"]).strip(),"name":_s(l.get("name")).strip() or "Target","values":vals,"status":eng if eng in ENGAGEMENT_LABELS else "not_started","state":_s(l.get("state")),"secret_names":sorted(names)})
+        out.append({"uid":_s(l["uid"]).strip(),"name":_s(l.get("name")).strip() or "Target","values":vals,"status":eng if eng in ENGAGEMENT_LABELS else "not_started","state":_s(l.get("state")),"secret_names":sorted(names),"personal_mode":mode,"personal_count":personal})
     return out
 def link_value(link,key):
     key=_s(key)
@@ -697,15 +719,21 @@ def link_value(link,key):
     for k,v in link["values"].items():
         if k==key or k.lower()==key.lower():return v
     return None
-def resolve_target_values(markup,by_uid):
+def resolve_target_values(markup,by_uid,mode=None):
     """Give every target-value reference its current text from the link snapshot. One that no longer resolves keeps its last text,
     unless its key is a protected one: that is never exported from stale text."""
     markup=_s(markup)
     if "rpt-tv" not in markup:return markup
+    classifier=_privacy.Classifier()
     def one(m):
         key=html.unescape(m.group(2));l=by_uid.get(m.group(1))
         v=link_value(l,key) if l else None
-        if v is None:return html.escape(TV_WITHHELD) if is_protected_key(key,(l or {}).get("secret_names")) else m.group(3)
+        if v is None:
+            if is_protected_key(key,(l or {}).get("secret_names")):return html.escape(TV_WITHHELD)
+            current=(l or {}).get("personal_mode") or mode
+            kind=classifier.kind(key) if current and current!="full" else None
+            if kind:return html.escape(_personal_text(html.unescape(m.group(3)),kind,current) or _privacy.OMITTED_TEXT,quote=False)
+            return m.group(3)
         return html.escape(v,quote=False)
     return _TV_RX.sub(one,markup)
 def scope_columns(links,chosen=None):
@@ -752,7 +780,7 @@ def _project_live_values(project_uid):
         found=_project_time.report_values(project_uid,_project_time.local_offset())
     except Exception:return {}
     return {"project."+key:_s(value).strip() for key,value in (found or {}).items()}
-def _placeholders(report,meta,branding,findings):
+def _placeholders(report,meta,branding,findings,mode="masked"):
     counts=severity_counts(findings)
     vals={k:_s(meta.get(k)) for k in ("client","client_contact","engagement","project_code","report_type","start_date","end_date","report_date","classification","version","authors","reviewers","methodology")}
     vals.update({"company":_s(branding.get("company")),"title":_s(report.get("title")),"report_title":_s(report.get("title")),"total_findings":str(len(findings)),"findings_total":str(len(findings)),
@@ -764,7 +792,9 @@ def _placeholders(report,meta,branding,findings):
     if _s(project.get("uid")).strip():vals.update({key:value for key,value in _project_live_values(_s(project.get("uid")).strip()).items() if value})
     fields=meta.get("profile_fields") if isinstance(meta.get("profile_fields"),dict) else {}
     for k,v in fields.items():
-        if isinstance(k,str) and isinstance(v,(str,int,float)) and not isinstance(v,bool):vals["profile."+k.lower()]=_s(v).strip()
+        if isinstance(k,str) and isinstance(v,(str,int,float)) and not isinstance(v,bool):
+            kind=_privacy.FIELD_KINDS.get(k.lower())
+            vals["profile."+k.lower()]=_personal_text(_s(v).strip(),kind,mode) if kind else _s(v).strip()
     return vals
 _PH_RX=re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,2})\s*\}\}")
 def substitute(text,vals,escape=False):
@@ -913,6 +943,17 @@ def _cve_details(f):
         rating=(c["cvss"]+(f" (v{c['cvss_version']})" if c["cvss_version"] else "")) if c["cvss"] else "-"
         rows.append([_c(c["id"],runs=[{"text":c["id"],"href":c["url"]}]),_c(rating+("\n"+c["cvss_vector"] if c["cvss_vector"] else "")),_c((c["title"] or "-")+(f" ({KEV_LABEL})" if c["kev"] else ""))])
     return [{"t":"label","text":"CVE Details"},_table(rows,[0.18,0.46,0.36])]
+FOUND_BY_SHOWN=6
+FOUND_BY_TEXT_MAX=200
+def found_by_text(finding):
+    from Cores.Services import osint_privacy as _privacy
+    from Cores.Services import report_workflow as _workflow
+    names=_workflow.found_by((finding or {}).get("found_by"))
+    if not names:return ""
+    shown=[_privacy._EMAIL.sub(lambda match:_privacy.mask_email(match.group(0)),name) for name in names[:FOUND_BY_SHOWN]]
+    tail=" and "+str(len(names)-FOUND_BY_SHOWN)+" more" if len(names)>FOUND_BY_SHOWN else ""
+    text=", ".join(shown)
+    return (text[:FOUND_BY_TEXT_MAX-len(tail)-3].rstrip(", ")+"..." if len(text)+len(tail)>FOUND_BY_TEXT_MAX else text)+tail
 def _finding_blocks(ctx,f,vals):
     s=f["severity"]
     out=[{"t":"finding","id":f["number"],"title":f["title"],"severity":s,"anchor":f["anchor"],"cvss":f["cvss"],"status":f["status"],"f":f}]
@@ -923,6 +964,7 @@ def _finding_blocks(ctx,f,vals):
     if f["attack"]:rows.append([_hc("ATT&CK"),_c(runs_text(_attack_runs(f["attack"])),runs=_attack_runs(f["attack"]),colspan=3),None,None])
     if f["cves"]:rows.append([_hc("CVE"),_c(runs_text(_cve_runs(f["cves"])),runs=_cve_runs(f["cves"]),colspan=3),None,None])
     if f["affected_text"]:rows.append([_hc("Affected"),_c(f["affected_text"],colspan=3),None,None])
+    if f.get("found_by"):rows.append([_hc("Found by"),_c(f["found_by"],colspan=3),None,None])
     out.append(_table(rows,[0.17,0.33,0.17,0.33],header=False,kv=True,fmeta=True))
     out.extend(_cve_details(f))
     for key,label in (("description","Description"),("impact","Impact"),("steps","Steps to Reproduce"),("remediation","Remediation")):
@@ -980,8 +1022,13 @@ def prepare(report,options=None):
     report["_assets"]=embedded_assets or {}
     opts=effective_options(report,options)
     ctx=_Ctx(report,opts["redact"])
-    links=report_links(report);by_link={l["uid"]:l for l in links}
-    tv=lambda markup:resolve_target_values(markup,by_link)
+    personal=personal_mode(report,options)
+    ctx.personal=personal
+    if personal!="full":
+        from Cores.Services import osint_export_mask as _osint_mask
+        report=_osint_mask.apply(report,personal)
+    links=report_links(report,personal);by_link={l["uid"]:l for l in links}
+    tv=lambda markup:resolve_target_values(markup,by_link,personal)
     meta=dict(report.get("meta") or {}) if isinstance(report.get("meta"),dict) else {}
     branding=dict(report.get("branding") or {}) if isinstance(report.get("branding"),dict) else {}
     for k in ("client","client_contact","engagement","project_code","report_type","start_date","end_date","report_date","rules_of_engagement","methodology","classification","version","authors","reviewers","approved_scope","authorization_reference","emergency_contact"):meta[k]=_s(meta.get(k)).strip()
@@ -994,7 +1041,7 @@ def prepare(report,options=None):
     # Finding numbers come from the full list so an export filtered to "open" keeps the IDs the client already knows.
     raw=[f for f in report.get("findings") or [] if isinstance(f,dict)]
     raw.sort(key=lambda f:(_int(f.get("position"),0,-10**9,10**9),_int(f.get("id"),0,0,10**12)))
-    vals=_placeholders(report,meta,branding,raw)
+    vals=_placeholders(report,meta,branding,raw,personal)
     title=substitute(title,vals)
     findings=[]
     for i,f in enumerate(raw):
@@ -1013,6 +1060,7 @@ def prepare(report,options=None):
             "references":[_s(r).strip() for r in f.get("references") or [] if _s(r).strip()],"affected_text":_affected_text(f),"affected_list":[x for x in _affected_text(f,"\n").split("\n") if x],"affected_names":_affected_names(f),
             "tags":[_s(t) for t in f.get("tags") or [] if _s(t).strip()],"retest_notes":_s(f.get("retest_notes")).strip(),"anchor":f"finding-{i+1}","raw":f,"cves":cve_list(f.get("cves")),"attack":attack_list(f.get("attack")),"affected_items":aff_items,"targets":[l["name"] for l,_v in flinks],
             "original_status":_s(f.get("original_status")).strip().lower() if _s(f.get("original_status")).strip().lower() in STATUSES else "","retest_status":_s(f.get("retest_status")).strip().lower() if _s(f.get("retest_status")).strip().lower() in RETEST_LABELS else "","retest_date":_s(f.get("retest_date")).strip()[:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2}",_s(f.get("retest_date")).strip()[:10]) else ""}
+        pf["found_by"]=found_by_text(f)
         ver,vec=cvss_rating(f,pf["cves"])
         pf["cvss_version"]=ver;pf["cvss_vector_any"]=vec;pf["cvss_label"]="CVSS v"+ver if ver else "CVSS"
         for key in ("description","impact","steps","remediation"):pf[key]=parse_rich(tv(substitute(f.get(key),vals,True)),ctx)
@@ -1578,10 +1626,11 @@ def _json_safe(o):
     if isinstance(o,dict):return {str(k):_json_safe(v) for k,v in o.items()}
     if isinstance(o,(list,tuple)):return [_json_safe(x) for x in o]
     return o
-def collect(report,assets=None,evidence=None):
+def collect(report,assets=None,evidence=None,options=None):
     """Gather the assets and evidence rows a report needs into the shared maps of an export payload."""
     assets={} if assets is None else assets;evidence=[] if evidence is None else evidence
     ctx=_Ctx(report,False,raw=True);have={_s(e.get("uid")) for e in evidence}
+    ctx.personal=personal_mode(report,options)
     a_uids,e_uids=referenced(report)
     for uid in e_uids:
         if uid in have:continue
@@ -1596,8 +1645,52 @@ def collect(report,assets=None,evidence=None):
         a=ctx.asset(uid)
         if a:assets[uid]={"mime":a["mime"],"name":a["name"],"width":a["width"],"height":a["height"],"data_b64":base64.b64encode(a["data"]).decode("ascii")}
     return assets,evidence
-def _report_payload(report):
+def _mask_payload_links(out,mode):
+    if mode=="full":return
+    classifier=_privacy.Classifier()
+    for link in out.get("targets") if isinstance(out.get("targets"),list) else []:
+        snap=link.get("snapshot") if isinstance(link,dict) and isinstance(link.get("snapshot"),dict) else {}
+        values=snap.get("values") if isinstance(snap.get("values"),dict) else {}
+        for key in list(values):
+            kind=classifier.kind(key)
+            if not kind:continue
+            text=_personal_text(_s(values[key]),kind,mode)
+            if text:values[key]=text
+            else:values.pop(key,None)
+    meta=out.get("meta") if isinstance(out.get("meta"),dict) else {}
+    fields=meta.get("profile_fields") if isinstance(meta.get("profile_fields"),dict) else {}
+    for key in list(fields):
+        kind=_privacy.FIELD_KINDS.get(_s(key).lower())
+        if not kind:continue
+        text=_personal_text(_s(fields[key]),kind,mode)
+        if text:fields[key]=text
+        else:fields.pop(key,None)
+def mask_reference_spans(markup,mode,classifier=None):
+    markup=_s(markup)
+    if mode=="full" or "rpt-tv" not in markup:return markup
+    classifier=classifier or _privacy.Classifier()
+    def one(m):
+        kind=classifier.kind(html.unescape(m.group(2)))
+        if not kind:return m.group(0)
+        text=_personal_text(html.unescape(m.group(3)),kind,mode) or _privacy.OMITTED_TEXT
+        return m.group(0)[:m.start(3)-m.start(0)]+html.escape(text,quote=False)+"</span>"
+    return _TV_RX.sub(one,markup)
+def _mask_payload_markup(out,mode):
+    if mode=="full":return
+    classifier=_privacy.Classifier()
+    for s in out.get("sections") or []:
+        if isinstance(s,dict) and isinstance(s.get("content"),str):s["content"]=mask_reference_spans(s["content"],mode,classifier)
+    for f in out.get("findings") or []:
+        if not isinstance(f,dict):continue
+        for k in ("description","impact","steps","remediation"):
+            if isinstance(f.get(k),str):f[k]=mask_reference_spans(f[k],mode,classifier)
+def _report_payload(report,options=None):
     out=_json_safe({k:v for k,v in report.items() if k not in ("_assets","_evidence","stats")})
+    mode=personal_mode(report,options)
+    if mode!="full":
+        from Cores.Services import osint_export_mask as _osint_mask
+        _osint_mask.apply(out,mode)
+    _mask_payload_links(out,mode)
     svc=_svc("reports_service")
     if svc is not None and hasattr(svc,"resolve_target_values"):
         # Stored reference text is brought in line with the link snapshots, so a backup never carries a stale protected value.
@@ -1608,14 +1701,15 @@ def _report_payload(report):
             if not isinstance(f,dict):continue
             for k in ("description","impact","steps","remediation"):
                 if isinstance(f.get(k),str):f[k]=svc.resolve_target_values(f[k],links)
+    _mask_payload_markup(out,mode)
     return out
-def build_json(report):
-    assets,evidence=collect(report)
-    return {"format":JSON_FORMAT,"version":1,"app":"LOYA NG","exported_at":datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),"report":_report_payload(report),"assets":assets,"evidence":evidence}
-def build_bundle(reports):
+def build_json(report,options=None):
+    assets,evidence=collect(report,None,None,options)
+    return {"format":JSON_FORMAT,"version":1,"app":"LOYA NG","exported_at":datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),"report":_report_payload(report,options),"assets":assets,"evidence":evidence}
+def build_bundle(reports,options=None):
     assets={};evidence=[]
-    for r in reports:collect(r,assets,evidence)
-    return {"format":BUNDLE_FORMAT,"version":1,"app":"LOYA NG","exported_at":datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),"reports":[_report_payload(r) for r in reports],"assets":assets,"evidence":evidence}
+    for r in reports:collect(r,assets,evidence,options)
+    return {"format":BUNDLE_FORMAT,"version":1,"app":"LOYA NG","exported_at":datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),"reports":[_report_payload(r,options) for r in reports],"assets":assets,"evidence":evidence}
 # ---- findings tables: CSV / XLSX rows / SARIF ----
 FINDING_COLUMNS=("ID","Title","Severity","CVSS Score","CVSS Vector","Status","CWE","OWASP","Affected","Likelihood","Description","Impact","Steps to Reproduce","Remediation","References","Tags","ATT&CK","CVE","Original Status","Retest Result","Retest Date","Evidence SHA-256")
 def finding_rows(doc):
@@ -1728,11 +1822,28 @@ def write_pdf(doc,out_path,result=None):
     result.update({"engine":"fallback","pages":0,"toc_numbers":True})
     result.setdefault("reason","")
     return result
+def personal_count(report,mode=None):return sum(link["personal_count"] for link in report_links(report,mode))
+def audit_personal_export(reports,fmt,options=None):
+    found={}
+    for report in reports:
+        mode=personal_mode(report,options)
+        count=personal_count(report,mode)
+        if count:
+            reports_count,values=found.get(mode,(0,0))
+            found[mode]=(reports_count+1,values+count)
+    logged=[]
+    for mode,(reports_count,values) in sorted(found.items()):
+        try:
+            from Cores.Services import security_service as _security
+            logged.append(_security.log_osint_event("osint_export",mode=mode,format=fmt,kind="report",reports=reports_count,values=values))
+        except Exception:pass
+    return logged
 def render(report,fmt,out_path,options=None):
     """Write `report` (the contract's Report dict) to out_path in the given format. Pure: no dialogs, no DB writes."""
     if fmt not in FORMAT_BY_ID:raise ValueError("Unsupported format.")
     if not isinstance(report,dict):raise ValueError("Report not found.")
-    if fmt=="json":return atomic_write(out_path,lambda p:_write_json(build_json(report),p))
+    if not (isinstance(options,dict) and options.get("_audited")):audit_personal_export([report],fmt,options)
+    if fmt=="json":return atomic_write(out_path,lambda p:_write_json(build_json(report,options),p))
     doc=prepare(report,options)
     # Callers that want to know how the file was made pass a dict under options["_result"]; it is filled in place.
     result=options.get("_result") if isinstance(options,dict) and isinstance(options.get("_result"),dict) else {}
@@ -1755,8 +1866,10 @@ def render_many(reports,fmt,out_path,options=None):
     """Several reports into one file: a JSON bundle, or a ZIP holding one export per report for every other format."""
     reports=[r for r in reports if isinstance(r,dict)]
     if not reports:raise ValueError("Select at least one report.")
-    if fmt=="json":return atomic_write(out_path,lambda p:_write_json(build_bundle(reports),p))
     if fmt not in FORMAT_BY_ID:raise ValueError("Unsupported format.")
+    audit_personal_export(reports,fmt,options)
+    if fmt=="json":return atomic_write(out_path,lambda p:_write_json(build_bundle(reports,options),p))
+    options=dict(options or {},_audited=True)
     import tempfile,shutil
     def w(p):
         tmp=tempfile.mkdtemp(prefix="loya_report_")

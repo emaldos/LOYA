@@ -124,6 +124,33 @@ approval:state==="waiting_approval"&&s.approval&&s.approval.node?{node:String(s.
 counts:counts,percent:counts.total?Math.round(settled*100/counts.total):0,current:s.current||null,elapsed:elapsed,reason:String(s.reason||"")}
 }
 // flows.plan -> what the confirmation dialog shows and whether Run may be pressed.
+const FLOW_RUN_STEP_VARS=12
+const FLOW_RUN_STEP_CHARS=240
+const FLOW_RUN_STEP_LINES=6
+const FLOW_RUN_STEP_SKIP=["start","schedule","comment"]
+function flowRunStepValue(value){
+let shown=""
+if(typeof value==="string")shown=value
+else{try{shown=JSON.stringify(value)}catch(_){shown=String(value)}}
+shown=flowRunHide(String(shown===undefined?"":shown)).replace(/\s+/g," ").trim()
+return shown.length>FLOW_RUN_STEP_CHARS?shown.slice(0,FLOW_RUN_STEP_CHARS-3)+"...":shown
+}
+function flowRunStepView(status,titles,selected){
+const s=status||{},step=s.step&&typeof s.step==="object"?s.step:{},known=titles||{}
+const live=!flowRunIsFinal(s.state)&&s.mode!=="dry"&&!!s.state
+const paused=live&&s.state==="paused"
+const held=paused&&typeof step.next==="string"&&!!step.next
+const title=(id)=>known[id]?String(known[id].title||id):String(id||"")
+const kind=(id)=>known[id]?String(known[id].type||""):""
+const raw=held&&step.last&&typeof step.last==="object"?step.last:null
+const tail=(text)=>{const lines=flowRunHide(String(text||"")).replace(/\s+$/,"").split("\n");return lines.slice(-FLOW_RUN_STEP_LINES).map((line)=>line.length>FLOW_RUN_STEP_CHARS?line.slice(0,FLOW_RUN_STEP_CHARS-3)+"...":line).join("\n")}
+const last=raw&&raw.node?{node:String(raw.node),title:title(raw.node),ok:raw.ok!==false,branch:String(raw.branch||""),exitCode:raw.exit_code===undefined||raw.exit_code===null?"":String(raw.exit_code),stdout:tail(raw.stdout),stderr:tail(raw.stderr),parsed:raw.parsed===undefined||raw.parsed===null?"":flowRunStepValue(raw.parsed)}:null
+const names=Object.keys(s.vars&&typeof s.vars==="object"?s.vars:{}).sort()
+const vars=held?names.slice(0,FLOW_RUN_STEP_VARS).map((name)=>({name:name,value:flowRunStepValue(s.vars[name])})):[]
+const record=selected&&s.nodes?s.nodes[selected]:null
+const runTo=held&&selected&&selected!==step.next&&known[selected]&&FLOW_RUN_STEP_SKIP.indexOf(kind(selected))<0&&(!record||record.state==="pending")?String(selected):""
+return {on:live&&step.on===true,held:held,canStep:paused&&!held,next:held?String(step.next):"",nextTitle:held?title(step.next):"",nextType:held?kind(step.next):"",until:live&&!held&&step.until?title(step.until):"",last:last,vars:vars,moreVars:held?Math.max(0,names.length-vars.length):0,runTo:runTo,runToTitle:runTo?title(runTo):""}
+}
 function flowRunHide(text){return typeof liveBadgeHide==="function"?liveBadgeHide(text):String(text===undefined||text===null?"":text)}
 const FLOW_RUN_SUBCHAIN_DEPTH=3
 function flowRunMask(){return typeof LoyaElements!=="undefined"&&LoyaElements&&LoyaElements.MASK?LoyaElements.MASK:"\u2022\u2022\u2022\u2022\u2022\u2022"}
@@ -208,7 +235,7 @@ if(Number(p.approvals)>0)bits.push(Number(p.approvals)+" approval stop"+(Number(
 return {name:text(o.name),fromNode:o.from_node?text(o.from_node):"",target:text(p.target&&p.target.name),commands:commands,groups:groups,scripts:scripts,approvals:Number(p.approvals)||0,
 missing:missing,inputs:inputs,errors:errors,warnings:warnings,blocked:!!blockText,blockText:blockText,aiMade:!!p.ai_made,needsReview:!!p.needs_review,destructive:destructive,
 lookalikes:Array.from(new Set(commands.flatMap((c)=>c.lookalikes))),sandbox:box,subchains:subchains,http:http,secrets:flowRunPlanSecrets(p,o.secrets),policy:policy,fingerprint:text(p.fingerprint),
-summary:bits.join(", "),runLabel:o.from_node?"Run from this node":"Run chain"}
+summary:bits.join(", "),step:o.step===true,runLabel:o.step===true?"Start step by step":o.from_node?"Run from this node":"Run chain"}
 }
 function flowRunCommandTexts(plan){
 if(plan&&Array.isArray(plan.value_texts)&&plan.value_texts.length)return plan.value_texts.map((text)=>String(text||"")).filter((text)=>text.trim())
@@ -364,7 +391,7 @@ nodes.forEach((n)=>{if(n&&n.id)byId[n.id]=n})
 const planned=(id)=>s.nodes&&s.nodes[id]&&s.nodes[id].state==="planned"
 const order=[],seen={}
 const start=nodes.filter((n)=>n&&n.type==="start")[0]
-const queue=start?[start.id]:[]
+const queue=(start?[start.id]:[]).concat(nodes.filter((n)=>n&&n.type==="schedule").map((n)=>n.id))
 while(queue.length){
 const id=queue.shift()
 if(seen[id]||!byId[id])continue
@@ -438,16 +465,17 @@ root.className="flow-run is-hidden"
 root.innerHTML='<div class="fr-bar"><span class="fr-icon"></span><div class="fr-titles"><div class="fr-name"></div><div class="fr-sub"></div></div><div class="fr-actions">'+
 '<button type="button" class="fr-btn" data-fr="pause" title="Pause after the current node"><span>Pause</span></button>'+
 '<button type="button" class="fr-btn" data-fr="resume" title="Continue the run"><i class="icon icon-play"></i><span>Resume</span></button>'+
+'<button type="button" class="fr-btn" data-fr="step" title="Run one node, then wait before the next one"><i class="icon icon-arrow-right"></i><span>Step</span></button>'+
 '<button type="button" class="fr-btn fr-btn-stop" data-fr="stop" title="Stop the run and kill what is running"><i class="icon icon-stop"></i><span>Stop</span></button>'+
 '<button type="button" class="fr-btn" data-fr="logs" title="Open the full log of this run: search, filters, copy, export"><i class="icon icon-list"></i><span>Open logs</span></button>'+
 '<button type="button" class="fr-btn" data-fr="history" title="Earlier runs of this chain"><i class="icon icon-clock"></i><span>History</span></button>'+
 '<button type="button" class="fr-icon-btn" data-fr="close" title="Close and clear the run from the canvas" aria-label="Close"><i class="icon icon-close"></i></button></div></div>'+
-'<div class="fr-progress"><span class="fr-progress-fill"></span></div><div class="fr-conn"></div><div class="fr-approval"></div>'+
+'<div class="fr-progress"><span class="fr-progress-fill"></span></div><div class="fr-conn"></div><div class="fr-approval"></div><div class="fr-step is-hidden"></div>'+
 '<div class="fr-tabs"><button type="button" class="fr-tab" data-fr="tab" data-tab="log">Log</button><button type="button" class="fr-tab" data-fr="tab" data-tab="node">Node output</button><button type="button" class="fr-tab" data-fr="tab" data-tab="dry">Dry-run report</button><button type="button" class="fr-tab" data-fr="tab" data-tab="history">History</button></div>'+
 '<div class="fr-pane fr-log" data-pane="log"></div><div class="fr-pane fr-node" data-pane="node"></div><div class="fr-pane fr-dry" data-pane="dry"></div><div class="fr-pane fr-history" data-pane="history"></div>'
 host.appendChild(root)
 const $=(sel)=>root.querySelector(sel)
-const ui={bar:$(".fr-bar"),name:$(".fr-name"),sub:$(".fr-sub"),fill:$(".fr-progress-fill"),conn:$(".fr-conn"),approval:$(".fr-approval"),log:$('[data-pane="log"]'),node:$('[data-pane="node"]'),dry:$('[data-pane="dry"]'),history:$('[data-pane="history"]')}
+const ui={bar:$(".fr-bar"),name:$(".fr-name"),sub:$(".fr-sub"),fill:$(".fr-progress-fill"),conn:$(".fr-conn"),approval:$(".fr-approval"),step:$(".fr-step"),log:$('[data-pane="log"]'),node:$('[data-pane="node"]'),dry:$('[data-pane="dry"]'),history:$('[data-pane="history"]')}
 const toast=(msg,kind)=>{if(typeof deps.toast==="function")deps.toast(msg,kind);else if(typeof showToast==="function")showToast(msg,kind)}
 const bridge=(path,args)=>{
 if(typeof deps.bridge==="function")return Promise.resolve().then(()=>deps.bridge(path,args||[]))
@@ -473,17 +501,66 @@ function setConn(text){
 if(ui.conn.textContent!==text)ui.conn.textContent=text
 setHidden(ui.conn,!text)
 }
+function stepPiece(tag,className,text){
+const node=document.createElement(tag)
+if(className)node.className=className
+if(text!==undefined&&text!==null)node.textContent=String(text)
+return node
+}
+function stepButton(action,label,className,title){
+const node=stepPiece("button","fr-btn"+(className?" "+className:""),label)
+node.type="button"
+node.dataset.fr=action
+if(title)node.title=title
+return node
+}
+function renderStep(view){
+const sig=view.held?JSON.stringify([view.next,view.nextTitle,view.last,view.vars,view.moreVars,view.runTo,view.runToTitle]):""
+if(sig===st.stepSig)return
+st.stepSig=sig
+ui.step.textContent=""
+setHidden(ui.step,!view.held)
+if(!view.held)return
+const main=stepPiece("div","fr-step-main")
+const head=stepPiece("div","fr-step-head")
+head.append(stepPiece("span","fr-step-tag","Next"),stepPiece("b","fr-step-title",view.nextTitle),stepPiece("span","fr-step-kind",typeof FLOW_NODE_TYPES!=="undefined"&&FLOW_NODE_TYPES[view.nextType]?FLOW_NODE_TYPES[view.nextType].label:view.nextType))
+main.append(head)
+if(view.last){
+const facts=["Receives the output of \""+view.last.title+"\""]
+if(view.last.branch)facts.push("it took '"+view.last.branch+"'")
+if(view.last.exitCode!=="")facts.push("exit code "+view.last.exitCode)
+if(!view.last.ok)facts.push("it failed")
+main.append(stepPiece("div","fr-step-line",facts.join(", ")))
+if(view.last.stdout)main.append(stepPiece("pre","fr-step-out",view.last.stdout))
+else if(view.last.parsed)main.append(stepPiece("pre","fr-step-out",view.last.parsed))
+if(view.last.stderr)main.append(stepPiece("pre","fr-step-out fr-step-err",view.last.stderr))
+}else main.append(stepPiece("div","fr-step-line","Receives nothing: it is the first node of this run."))
+const vars=stepPiece("div","fr-step-vars")
+if(!view.vars.length)vars.append(stepPiece("span","fr-step-novars","No variables yet"))
+view.vars.forEach((item)=>{const chip=stepPiece("span","fr-step-var");chip.append(stepPiece("span","fr-step-var-name","${"+item.name+"}"),stepPiece("span","fr-step-var-value",item.value===""?"(empty)":item.value));vars.append(chip)})
+if(view.moreVars)vars.append(stepPiece("span","fr-step-novars","+"+view.moreVars+" more"))
+main.append(vars)
+const actions=stepPiece("div","fr-step-actions")
+if(view.runTo)actions.append(stepButton("runto","Run to \""+view.runToTitle+"\"","","Run without stopping until the selected node, then wait before it"))
+else actions.append(stepPiece("span","fr-step-hint","Select a later node on the canvas to run to it"))
+actions.append(stepButton("resume","Continue","","Run to the end without stopping"),stepButton("step","Step","fr-btn-go","Run this node, then wait before the next one"))
+ui.step.append(main,actions)
+}
 function renderBar(){
-const view=flowRunStatusView(st.status,Date.now(),flowRunTitles(graph()))
+const titles=flowRunTitles(graph())
+const view=flowRunStatusView(st.status,Date.now(),titles)
+const stepView=flowRunStepView(st.status,titles,st.node)
 ui.name.textContent=view.name||"Chain run"
-ui.sub.textContent=view.label+(view.sub?" - "+view.sub:"")
+ui.sub.textContent=(stepView.held?"Step: waiting before \""+stepView.nextTitle+"\"":stepView.until?"Running to \""+stepView.until+"\"":view.label)+(view.sub?" - "+view.sub:"")
+renderStep(stepView)
 ui.fill.style.width=(view.final?100:view.percent)+"%"
-const sig=view.cls+"|"+view.canPause+view.canResume+view.canStop+view.dry
+const sig=view.cls+"|"+view.canPause+view.canResume+view.canStop+view.dry+stepView.held+stepView.canStep
 if(sig!==st.barSig){
 st.barSig=sig
 root.className="flow-run fr-run-"+view.cls+(view.dry?" fr-is-dry":"")
 setHidden($('[data-fr="pause"]'),!view.canPause)
-setHidden($('[data-fr="resume"]'),!view.canResume)
+setHidden($('[data-fr="resume"]'),!view.canResume||stepView.held)
+setHidden($('.fr-actions [data-fr="step"]'),!stepView.canStep)
 setHidden($('[data-fr="stop"]'),!view.canStop)
 setHidden($('[data-fr="logs"]'),false)
 setHidden($('.fr-tab[data-tab="dry"]'),!view.dry)
@@ -669,7 +746,7 @@ if(typeof deps.onShow==="function")deps.onShow(false)
 }
 function selectNode(nodeId){
 if(!st.status||!nodeId)return
-if(st.node!==nodeId){st.node=nodeId;st.nodeTab="";st.nodeSig=""}
+if(st.node!==nodeId){st.node=nodeId;st.nodeTab="";st.nodeSig="";if(st.status&&st.status.state==="paused")renderBar()}
 setTab("node")
 }
 // -- history
@@ -693,7 +770,8 @@ if(!st.status){
 ui.name.textContent="Run history"
 ui.sub.textContent=""
 root.className="flow-run fr-run-idle"
-;["pause","resume","stop","logs"].forEach((k)=>setHidden($('[data-fr="'+k+'"]'),true))
+;["pause","resume","step","stop","logs"].forEach((k)=>setHidden($('.fr-actions [data-fr="'+k+'"]'),true))
+setHidden(ui.step,true)
 setHidden($('.fr-tab[data-tab="dry"]'),true)
 setHidden(ui.approval,true)
 setHidden(ui.conn,true)
@@ -774,13 +852,13 @@ return (picked?bridge("flows.plan",[playbookId,null,fromNode,chosen.selections,c
 if(st.destroyed)return null
 return flowRunSubchainCommands(plan,(childId)=>bridge("flows.plan",[childId,null,null])).then((subchainCommands)=>{
 if(st.destroyed)return null
-const model=flowRunPlanModel(plan,{from_node:fromNode,name:o.name||(plan&&plan.name)||"",subchainCommands:subchainCommands,secrets:chosen.secrets||[]})
+const model=flowRunPlanModel(plan,{from_node:fromNode,step:o.step===true,name:o.name||(plan&&plan.name)||"",subchainCommands:subchainCommands,secrets:chosen.secrets||[]})
 model.scope=plan&&plan.scope&&typeof plan.scope==="object"?plan.scope:null
 return openConfirm(model,flowRunScriptCode((plan&&plan.graph)||graph())).then((choice)=>{
 if(choice==="dry")return dryRun(playbookId,null,Object.assign({from_node:fromNode},values))
 if(choice!=="run")return null
 const scopeOptions=Object.assign(projectUid?{project_uid:projectUid}:{},model.scopeAllow&&model.scope?{scope_allow:true,scope_fingerprint:model.scope.fingerprint,scope_reason:model.scopeReason||""}:{})
-return bridge("flows.run",[playbookId,Object.assign({mode:"run",from_node:fromNode,source:o.source||"manual",confirmed:true,review_ack:model.needsReview,fingerprint:model.fingerprint||undefined},values,scopeOptions)]).then((res)=>{
+return bridge("flows.run",[playbookId,Object.assign({mode:"run",from_node:fromNode,source:o.source||"manual",step:model.step||undefined,confirmed:true,review_ack:model.needsReview,fingerprint:model.fingerprint||undefined},values,scopeOptions)]).then((res)=>{
 if(!res||!res.run_id)throw new Error("The run did not start")
 if(model.needsReview&&typeof deps.onReviewed==="function")deps.onReviewed(playbookId)
 attach(res.run_id,{playbookId:playbookId})
@@ -830,6 +908,8 @@ return
 }
 if(what==="pause"){control("pause",[st.runId],"Could not pause the run");return}
 if(what==="resume"){control("resume",[st.runId],"Could not resume the run");return}
+if(what==="step"){control("step",[st.runId],"Could not step the run");return}
+if(what==="runto"){const target=flowRunStepView(st.status,flowRunTitles(graph()),st.node).runTo;if(target)control("run_to",[st.runId,target],"Could not run to that node");return}
 if(what==="stop"){control("stop",[st.runId],"Could not stop the run");return}
 if(what==="approve"||what==="reject"){
 const node=st.status&&st.status.approval&&st.status.approval.node
@@ -882,4 +962,4 @@ if(root.parentNode)root.parentNode.removeChild(root)
 return {confirmAndRun:confirmAndRun,dryRun:dryRun,attach:attach,stopWatching:stopWatching,showHistory:showHistory,showStored:showStored,selectNode:selectNode,clear:clear,destroy:destroy,
 isWatching:()=>st.watching,runId:()=>st.runId,status:()=>st.status,el:root}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_RUN_POLL_MS,FLOW_RUN_BACKOFF_MAX_MS,FLOW_RUN_MAX_EVENTS,FLOW_RUN_FINAL_STATES,FLOW_RUN_STATE_LABELS,FLOW_RUN_NODE_LABELS,flowRunIsFinal,flowRunBackoff,flowRunErrorText,flowRunDuration,flowRunClock,flowRunElapsedMs,flowRunLastSeq,flowRunMergeStatus,flowRunTitles,flowRunStatusView,flowRunPlanModel,flowRunSubchainCommands,flowRunSecretHtml,flowRunPlanSecrets,flowRunCanStart,flowRunCommandTexts,flowRunWantsValues,flowRunChosen,flowRunPolicyBlockText,flowRunScopeAllows,flowRunScopeHtml,flowRunScriptCode,flowRunConfirmHtml,flowRunNodeView,flowRunTraceHtml,flowRunNodeHtml,flowRunDryReport,flowRunDryText,flowRunDryHtml,flowRunEventHtml,flowRunHistoryHtml,flowRunCreate}
+if(typeof module!=="undefined"&&module.exports)module.exports={flowRunStepView,flowRunStepValue,FLOW_RUN_STEP_VARS,FLOW_RUN_POLL_MS,FLOW_RUN_BACKOFF_MAX_MS,FLOW_RUN_MAX_EVENTS,FLOW_RUN_FINAL_STATES,FLOW_RUN_STATE_LABELS,FLOW_RUN_NODE_LABELS,flowRunIsFinal,flowRunBackoff,flowRunErrorText,flowRunDuration,flowRunClock,flowRunElapsedMs,flowRunLastSeq,flowRunMergeStatus,flowRunTitles,flowRunStatusView,flowRunPlanModel,flowRunSubchainCommands,flowRunSecretHtml,flowRunPlanSecrets,flowRunCanStart,flowRunCommandTexts,flowRunWantsValues,flowRunChosen,flowRunPolicyBlockText,flowRunScopeAllows,flowRunScopeHtml,flowRunScriptCode,flowRunConfirmHtml,flowRunNodeView,flowRunTraceHtml,flowRunNodeHtml,flowRunDryReport,flowRunDryText,flowRunDryHtml,flowRunEventHtml,flowRunHistoryHtml,flowRunCreate}

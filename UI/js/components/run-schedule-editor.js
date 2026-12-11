@@ -4,6 +4,16 @@ const SPEC_TYPES=[["daily","Daily"],["weekly","Weekly"],["interval","Every N min
 const INTERVAL_MIN=15
 const STATUS_TEXT={no_scope:"No scope set",in_scope:"In scope",out_of_scope:"Out of scope",outside_window:"Outside the test window",blocked:"Blocked by scope"}
 const TARGET_STATE={ready:"Runs",waiting:"Waits for the test window",skipped:"Skipped"}
+const ENTRY_NODE_PATTERN=/^[A-Za-z0-9_-]{1,40}$/
+function entryNodeOf(preset){
+const source=preset||{},inner=source.spec&&typeof source.spec==="object"?source.spec:{}
+const found=String(source.entry_node||inner.entry_node||"").trim()
+return ENTRY_NODE_PATTERN.test(found)?found:""
+}
+function entryText(title,nodeId){
+const shown=String(title||"").trim()
+return "Starts at: Schedule trigger "+(shown&&shown!=="Schedule trigger"?"\""+shown+"\" ("+nodeId+")":nodeId)
+}
 function specFromForm(values){
 const type=String(values.type||"daily")
 if(type==="once")return {type,at:String(values.at||"")}
@@ -35,7 +45,11 @@ function payloadFromForm(values){
 const payload={name:String(values.name||"").trim(),kind:values.kind==="rescan"?"rescan":"chain",target_ids:(values.target_ids||[]).slice(),project_uid:String(values.project_uid||""),spec:specFromForm(values),enabled:values.enabled!==false}
 if(values.id)payload.id=values.id
 if(values.workspace_id)payload.workspace_id=values.workspace_id
-if(payload.kind==="chain")payload.chain_id=Number(values.chain_id)||0
+if(payload.kind==="chain"){
+payload.chain_id=Number(values.chain_id)||0
+const entry=entryNodeOf({entry_node:values.entry_node})
+if(entry)payload.entry_node=entry
+}
 else{const parts=String(values.command||"").split(":");payload.command_src=parts[0]||"";payload.command_id=Number(parts[1])||0}
 return payload
 }
@@ -50,6 +64,7 @@ return specProblem(payload.spec)
 function riskLines(plan){
 const risks=(plan&&plan.risks)||{},lines=[]
 if(risks.destructive)lines.push({level:"high",text:"Destructive commands: the run can delete or change data."})
+if(risks.profile_apply)lines.push({level:"high",text:"Add to profile in apply mode, "+risks.profile_apply+" node"+(risks.profile_apply===1?"":"s")+" in the diagram or its sub-chains: parsed results go straight onto the profiles with no review."})
 if(risks.block_enforcement)lines.push({level:"high",text:"The project blocks out of scope runs."})
 if((risks.out_of_scope||[]).length)lines.push({level:"high",text:"Out of scope, skipped at run time: "+risks.out_of_scope.join(", ")})
 if((risks.unsafe_values||[]).length)lines.push({level:"high",text:"Unsafe characters in "+risks.unsafe_values.map((name)=>"{"+name+"}").join(", ")+": those profiles are skipped."})
@@ -84,8 +99,10 @@ if(selected)node.selected=true
 return node
 }
 function call(name,args){return bridgeCall(name,args||[])}
-function open(preset,onSaved){
+function open(preset,onSaved,options){
 preset=preset||{}
+options=options||{}
+const entry=preset.kind==="rescan"?"":entryNodeOf(preset)
 const before=document.activeElement
 const overlay=el("div","confirm-overlay rs-overlay")
 const box=el("div","glass-panel rs-editor")
@@ -116,6 +133,18 @@ kind.append(option("chain","Action Chain or diagram",preset.kind!=="rescan"),opt
 const chain=el("select","rs-input")
 chain.append(option("","Choose a chain",!preset.chain_id))
 ;(choices.chains||[]).forEach((item)=>chain.append(option(item.id,item.name+(item.diagram?" (diagram)":""),Number(preset.chain_id)===item.id)))
+const entryLine=el("div","rs-entry",entry?entryText(preset.entry_title,entry):"")
+if(entry){
+if(preset.chain_id&&!(choices.chains||[]).some((item)=>Number(item.id)===Number(preset.chain_id)))chain.append(option(preset.chain_id,preset.chain_name||"Chain #"+Number(preset.chain_id),true))
+kind.disabled=true
+chain.disabled=true
+kind.title=chain.title="This schedule belongs to a Schedule trigger of this diagram."
+call("flows.get",[Number(preset.chain_id)||0]).then((flow)=>{
+const node=((flow&&flow.graph&&flow.graph.nodes)||[]).find((item)=>item&&item.id===entry)
+if(node&&node.type==="schedule")entryLine.textContent=entryText(node.title,entry)
+else{entryLine.textContent="The Schedule trigger "+entry+" is no longer in the saved diagram. Save the diagram with the trigger, or delete this schedule.";entryLine.classList.add("rs-entry-missing")}
+}).catch(()=>{})
+}
 const command=el("select","rs-input")
 command.append(option("","Choose a scan command",!preset.command_id))
 ;(choices.commands||[]).forEach((item)=>command.append(option(item.src+":"+item.id,item.title+(item.output_file?"":" (imports the output)"),Number(preset.command_id)===item.id&&(preset.command_src||item.src)===item.src)))
@@ -142,10 +171,11 @@ const enabled=el("input");enabled.type="checkbox";enabled.checked=preset.enabled
 const enabledLine=el("label","rs-check");enabledLine.append(enabled,el("span","","Enabled"))
 const chainField=field("Chain",chain),commandField=field("Scan command",command),atField=field("Date and time",at),minutesField=field("Minutes between runs",minutes),timeField=field("Time",time),daysField=field("Days",days)
 const planBox=el("div","rs-plan")
-body.append(field("Name",name),field("What runs",kind),chainField,commandField,field("Profiles",profiles),field("Project",project),field("When",type),atField,minutesField,timeField,daysField,enabledLine,planBox)
-const values=()=>({id:preset.id,workspace_id:choices.workspace_id,name:name.value,kind:kind.value,chain_id:chain.value,command:command.value,target_ids:Array.from(profiles.querySelectorAll("input:checked")).map((item)=>item.value),project_uid:project.value,type:type.value,at:at.value,minutes:minutes.value,time:time.value,days:Array.from(days.querySelectorAll("input:checked")).map((item)=>Number(item.value)),enabled:enabled.checked})
+body.append(field("Name",name),field("What runs",kind),chainField,entryLine,commandField,field("Profiles",profiles),field("Project",project),field("When",type),atField,minutesField,timeField,daysField,enabledLine,planBox)
+const values=()=>({id:preset.id,workspace_id:choices.workspace_id,name:name.value,kind:kind.value,entry_node:entry,chain_id:chain.value,command:command.value,target_ids:Array.from(profiles.querySelectorAll("input:checked")).map((item)=>item.value),project_uid:project.value,type:type.value,at:at.value,minutes:minutes.value,time:time.value,days:Array.from(days.querySelectorAll("input:checked")).map((item)=>Number(item.value)),enabled:enabled.checked})
 const layout=()=>{
 chainField.classList.toggle("hidden",kind.value!=="chain")
+entryLine.classList.toggle("hidden",!entry||kind.value!=="chain")
 commandField.classList.toggle("hidden",kind.value!=="rescan")
 atField.classList.toggle("hidden",type.value!=="once")
 minutesField.classList.toggle("hidden",type.value!=="interval")
@@ -177,6 +207,7 @@ call("schedules.save",[payloadFromForm(values()),{confirm:true,fingerprint:plan.
 })
 layout()
 name.focus()
+if(options.check&&!formProblem(values()))check.click()
 }
 }
 function renderPlan(plan,planBox,save){
@@ -208,7 +239,7 @@ planBox.addEventListener("input",(event)=>{event.stopPropagation();refresh()})
 planBox.addEventListener("change",(event)=>{event.stopPropagation();refresh()})
 refresh()
 }
-return {open,specFromForm,specText,specProblem,payloadFromForm,formProblem,riskLines,approvalReady,WEEKDAYS}
+return {open,entryNodeOf,entryText,specFromForm,specText,specProblem,payloadFromForm,formProblem,riskLines,approvalReady,WEEKDAYS}
 })()
 if(typeof window!=="undefined")window.LoyaScheduleEditor=LoyaScheduleEditor
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaScheduleEditor}

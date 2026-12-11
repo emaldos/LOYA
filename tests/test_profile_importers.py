@@ -1,5 +1,6 @@
 import os,sqlite3,time,unittest
 from _isolate import ROOT,IsolatedData
+from _osint_fixture import allow_osint
 from Cores import common_db
 from Cores.Services import scan_import,targets_service
 from Cores.Services.profiles import ingest,list_import
@@ -158,6 +159,7 @@ class ReconIntoProfileTests(_Isolated):
         ports=sorted((entry["port"],entry["host_id"]==www["id"]) for entry in self.profile()["ports"])
         self.assertEqual([(22,True),(443,True),(8080,False)],ports)
     def test_theharvester_emails_become_work_email_employees(self):
+        allow_osint(self,self.target_id)
         plan,_summary=self.scan("theharvester.json")
         self.assertEqual(["someone@gmail.com"],[item["value"] for item in plan["warnings"]])
         employees=self.records("employees")
@@ -177,6 +179,7 @@ class ReconIntoProfileTests(_Isolated):
         self.assertEqual([domain["id"]],value_of(certificates["vpn.example.com"],"linked_domain"))
         self.assertNotIn("*.example.com",values_of(self.profile()["fields"]["network.subdomains"]))
     def test_holehe_accounts_link_to_the_employee(self):
+        allow_osint(self,self.target_id)
         plan,_summary=self.scan("holehe.csv",email="ada@example.com")
         self.assertEqual(0,plan["counts"]["invalid"],plan["invalid"])
         employee=self.records("employees")[0]

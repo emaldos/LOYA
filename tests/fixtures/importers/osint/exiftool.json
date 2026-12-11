@@ -1,0 +1,43 @@
+[{
+  "SourceFile": "D:/work/downloads/report.pdf",
+  "ExifTool:ExifToolVersion": 12.76,
+  "File:FileName": "report.pdf",
+  "File:Directory": "D:/work/downloads",
+  "File:FileType": "PDF",
+  "File:MIMEType": "application/pdf",
+  "PDF:PageCount": 4,
+  "PDF:Author": "Jane Example",
+  "PDF:Creator": "Microsoft Word for Microsoft 365",
+  "PDF:Producer": "Example PDF Library 1.0",
+  "PDF:CreateDate": "2026:03:01 10:00:00+00:00",
+  "PDF:ModifyDate": "2026:03:02 11:00:00+00:00",
+  "PDF:Title": "Quarterly Network Review",
+  "XMP:CreatorTool": "Microsoft Word for Microsoft 365",
+  "XMP:DocumentID": "uuid:00000000-0000-0000-0000-000000000001"
+},
+{
+  "SourceFile": "D:/work/downloads/photo.jpg",
+  "File:FileName": "photo.jpg",
+  "File:FileType": "JPEG",
+  "File:MIMEType": "image/jpeg",
+  "EXIF:Make": "ExampleCam",
+  "EXIF:Model": "EC-100",
+  "EXIF:Software": "ExampleCam Firmware 1.2",
+  "EXIF:Artist": "Sam Sample",
+  "EXIF:OwnerName": "Sam Sample",
+  "EXIF:GPSLatitude": 40.0001,
+  "EXIF:GPSLongitude": -75.0001,
+  "Composite:GPSPosition": "40.0001 -75.0001"
+},
+{
+  "SourceFile": "D:/work/downloads/budget.docx",
+  "File:FileName": "budget.docx",
+  "File:FileType": "DOCX",
+  "File:MIMEType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "XML:Creator": "Jane Example",
+  "XML:LastModifiedBy": "admin.example",
+  "XML:Application": "Microsoft Office Word",
+  "XML:Template": "\\\\fileserver.example.com\\templates\\Example.dotm",
+  "XML:Company": "Example Corp",
+  "XML:Description": "Draft saved from C:\\Users\\jexample\\Documents\\budget.docx"
+}]

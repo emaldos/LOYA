@@ -2,7 +2,7 @@
 name: loya-reporting
 description: Build or extend a penetration-test report in LOYA - project reports, sections, findings with CVSS/CWE/CVE, evidence, remediation, versions and schedule - using the CVE, Findings Library, profile and project tools. Use when asked to write, fill or review a report.
 ---
-<!-- loya-skill-version: 4 -->
+<!-- loya-skill-version: 5 -->
 # Reports in LOYA
 
 ## Find or create the report
@@ -43,9 +43,13 @@ Rules:
 - Pass `project_id` when the work belongs to a project, so the evidence shows on the project's timeline. Output captured by the operator in a bound terminal tab carries the project already.
 - `evidence_list` / `evidence_get` find what is already captured from the terminal. Reference an evidence item from the finding's steps rather than pasting long output. Secrets are redacted by the evidence store.
 
+## OSINT in a report
+- The operator adds the External footprint section and starts findings from OSINT entities in the app. Personal data in a report is masked by default; never write a real personal value you were given masked or pseudonymized, and never ask for it.
+
 ## Narrative sections
 `reports_get` lists the sections. Fill `executive_summary`, `scope`, `methodology` and `conclusion` with `report_section_update`, based on the findings. Add custom ones with `report_section_add`. Write for the client: plain language in the summary, technical detail in the findings.
 
 ## Schedule and delivery
 - `report_schedule_get` / `report_schedule_set` handle milestones (kickoff, testing window, draft, final). `reports_deadlines` lists upcoming dates across all reports.
 - `report_export(report_id, "markdown")` returns the whole report as text, for a final read-through. Files (PDF/DOCX) are exported by the operator from the Reporting page.
+- Evidence integrity: `evidence_manifest_preview(report_id)` lists the evidence a signed manifest would cover (withheld items are only counted), `evidence_manifest_list` the manifests already signed, `evidence_manifest_verify` whether the evidence still matches one. Signing and export, the findings board, merging duplicates and the client status file are the operator's.

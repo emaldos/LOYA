@@ -35,7 +35,7 @@ class StorageTests(_Store):
     def test_overview_shape(self):
         overview=store.overview()
         self.assertEqual({"version","read_only","settings","categories","icons","tools","environment"},set(overview))
-        self.assertEqual((1,False,model.DEFAULT_SETTINGS,40,10),(overview["version"],overview["read_only"],overview["settings"],len(overview["tools"]),len(overview["categories"])))
+        self.assertEqual((1,False,model.DEFAULT_SETTINGS,53,11),(overview["version"],overview["read_only"],overview["settings"],len(overview["tools"]),len(overview["categories"])))
         nmap=next(view for view in overview["tools"] if view["id"]=="b_nmap")
         self.assertEqual((True,False,False,None,True,"","sudo apt install nmap","wsl:kali-linux"),(nmap["builtin"],nmap["modified"],nmap["hidden"],nmap["installed"],nmap["available"],nmap["unavailable_reason"],nmap["install_command"],nmap["shell_id"]))
         self.assertFalse(os.path.exists(store.path()))
@@ -93,7 +93,7 @@ class CrudTests(_Store):
         for show_hidden in (False,True):
             store.set_settings({"show_hidden":show_hidden})
             overview=store.overview()
-            self.assertEqual(40,len(overview["tools"]))
+            self.assertEqual(53,len(overview["tools"]))
             self.assertEqual(["b_kismet"],[view["id"] for view in overview["tools"] if view["hidden"]])
         self.assertFalse(store.set_hidden("b_kismet",False)["hidden"])
         with self.assertRaises(ValueError):store.set_hidden(store.save(user_tool())["id"],True)

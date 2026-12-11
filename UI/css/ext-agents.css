@@ -101,3 +101,19 @@
 .ai-cli-starter{padding:6px 10px;font-weight:500}
 .ai-cli-status{font-size:11px;color:var(--text-dim);min-height:1em;overflow-wrap:anywhere}
 .ai-cli-status.error{color:var(--danger)}
+.ai-cli-head{flex-wrap:wrap}
+.ai-cli-mode-section{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--glass-border)}
+.ai-cli-mode-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ai-cli-mode-text{flex:1 1 160px;min-width:0;font-size:11px;color:var(--text-dim);overflow-wrap:anywhere}
+.ai-cli-mode-row .set-btn{padding:4px 10px;font-size:11px}
+.ai-cli-mode-badge{flex:0 0 auto;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;border:1px solid var(--glass-border);color:var(--text)}
+.ai-cli-mode-badge.allow{border-color:var(--accent-a);color:var(--accent-a)}
+.ai-cli-mode-pick{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;border:1px solid var(--accent-a);background:var(--glass-bg)}
+.ai-cli-mode-question{font-weight:700}
+.ai-cli-mode-option{text-align:left;white-space:normal;overflow-wrap:anywhere}
+.ai-cli-mode-notes{margin:0 0 4px;padding-left:18px;font-size:11px;color:var(--text-dim)}
+.ai-cli-mode-remember{display:flex;align-items:flex-start;gap:6px;font-size:11px;color:var(--text)}
+.ai-cli-mode-cancel{align-self:flex-start;padding:4px 10px;font-size:11px}
+.conn-session-mode{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:12px}
+.conn-session-mode .set-select{min-width:220px}
+.conn-session-mode-note{flex:1 1 100%;font-size:11px;color:var(--text-dim)}

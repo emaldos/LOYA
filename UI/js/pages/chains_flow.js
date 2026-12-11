@@ -46,6 +46,15 @@ function chainsFlowIsBlank(graph){
 const nodes=graph&&Array.isArray(graph.nodes)?graph.nodes:[]
 return nodes.filter((n)=>n&&n.type!=="start").length===0
 }
+function chainsFlowNodeTypes(graph){
+const types={}
+;(graph&&Array.isArray(graph.nodes)?graph.nodes:[]).forEach((n)=>{if(n&&typeof n.id==="string")types[n.id]=String(n.type||"")})
+return types
+}
+function chainsFlowTriggerChain(open){
+const o=open||{},saved=!o.draft&&!o.derived&&o.playbookId!==null&&o.playbookId!==undefined
+return {id:saved?o.playbookId:null,name:String(o.name||""),saved:saved,dirty:!!o.dirty,savedTypes:saved&&o.savedTypes?o.savedTypes:{}}
+}
 function chainsFlowIssueSummary(issues){
 const e=issues&&Array.isArray(issues.errors)?issues.errors.length:0
 const w=issues&&Array.isArray(issues.warnings)?issues.warnings.length:0
@@ -140,6 +149,7 @@ const m=st.meta[String(open.playbookId)]
 open.steps=m.steps
 if(m.hasGraph){open.reviewed=m.reviewed;open.aiMade=m.aiMade;open.origin=m.origin}
 chainsFlowSyncHead()
+if(st.view&&st.view.triggers)st.view.triggers.repaint()
 }
 // A diagram chain that was opened as a step list before the index arrived belongs in the editor.
 if(!open&&typeof chainsState!=="undefined"&&chainsState.currentId!=null&&st.ids[String(chainsState.currentId)]&&chainsFlowPageActive())chainsFlowOpen(chainsState.currentId)
@@ -219,6 +229,7 @@ return '<div class="cf-view glass-panel"><div class="cf-head">'+
 btn("save","Save","save","Save this diagram (Ctrl+S)","cf-primary")+
 btn("run","Run","play","Run this chain on the live target (asks first). Shift+click to choose the values","cf-run-btn")+
 btn("runvalues","Run with values...","sliders","Run with values...: choose the profile and the element values first")+
+btn("step","Step","arrow-right","Run one node at a time: the same checks as Run, then it waits before every node. Shift+click to choose the values")+
 btn("dry","Dry run","eye-off","Walk the diagram without executing anything")+
 btn("history","History","clock","Earlier runs of this chain")+
 btn("settings","Settings","sliders","What happens when a node fails, time limits, the shell")+
@@ -272,6 +283,7 @@ st.view=null;st.open=null
 if(!v)return
 if(v.spaceWatch){try{v.spaceWatch.disconnect()}catch(_){}}
 try{v.run.destroy()}catch(_){}
+try{if(v.triggers)v.triggers.destroy()}catch(_){}
 try{v.inspector.destroy()}catch(_){}
 try{v.editor.destroy()}catch(_){}
 if(v.host)v.host.innerHTML=""
@@ -302,7 +314,8 @@ if(!host)return null
 host.innerHTML=chainsFlowViewHtml()
 chainsFlowSetShown(true)
 const prefs=Object.assign({},CHAINS_FLOW_PREFS,st.prefs||{})
-const open=st.open=Object.assign({playbookId:null,name:"",caller:"",derived:false,aiMade:false,reviewed:true,draft:false,flagged:false,steps:0,dirty:false,saving:false,sig:"",issues:{errors:[],warnings:[]},vTimer:null,vSeq:0},info)
+const open=st.open=Object.assign({playbookId:null,name:"",caller:"",derived:false,aiMade:false,reviewed:true,draft:false,flagged:false,steps:0,dirty:false,saving:false,sig:"",issues:{errors:[],warnings:[]},vTimer:null,vSeq:0,savedTypes:{}},info)
+if(!open.draft&&!open.derived)open.savedTypes=chainsFlowNodeTypes(graph)
 const root=host.querySelector(".cf-view"),side=host.querySelector(".cf-side"),runHost=host.querySelector(".cf-run")
 side.style.width=prefs.inspector_width+"px"
 side.style.flexBasis=prefs.inspector_width+"px"
@@ -310,7 +323,7 @@ root.style.setProperty("--cf-side-w",prefs.inspector_width+"px")
 // Narrow from the start: compact before the editor measures its canvas, so the first fit uses the real width.
 const mainEl=root.querySelector(".cf-main")
 if(mainEl)root.classList.toggle("cf-compact",chainsFlowIsCompact(mainEl.clientWidth))
-let inspector=null
+let inspector=null,triggers=null
 const editor=flowEditorCreate(host.querySelector(".cf-editor"),{graph:graph,prefs:{snap:prefs.snap,grid:prefs.grid,minimap:prefs.minimap,hotbar:prefs.hotbar},
 onChange:()=>chainsFlowChanged(open),
 onSelect:(ids)=>{if(inspector)inspector.show(ids&&ids.length===1?ids[0]:null);root.classList.toggle("cf-has-sel",!!(ids&&ids.length===1))},
@@ -325,8 +338,11 @@ if(first)setTimeout(()=>{try{first.focus()}catch(_){}},0)
 },
 onAutoWire:(info)=>chainsFlowToast("Both success and fail now lead to \""+info.to+"\". Delete either connection if you want them to differ."),
 onRunState:(status)=>{if(inspector&&typeof inspector.setRun==="function")inspector.setRun(status)},
-onPrefs:(p)=>chainsFlowSavePrefs(p)})
-inspector=flowInspectorCreate(side,editor,{catalog:st.catalog||{},playbookId:()=>open.playbookId,toast:chainsFlowToast,side:"right",onResize:(w)=>{root.style.setProperty("--cf-side-w",w+"px");st.prefs=Object.assign({},CHAINS_FLOW_PREFS,st.prefs||{},{inspector_width:w})}})
+onPrefs:(p)=>chainsFlowSavePrefs(p),
+nodeSummary:(node)=>triggers?triggers.summaryFor(node):null,
+confirmDelete:(nodes)=>triggers?triggers.confirmDelete(nodes):null})
+if(typeof LoyaFlowTriggers!=="undefined")triggers=LoyaFlowTriggers.create({chain:()=>chainsFlowTriggerChain(open),toast:chainsFlowToast,onUpdate:()=>{if(st.view&&st.view.editor===editor)editor.refreshSummaries()}})
+inspector=flowInspectorCreate(side,editor,{catalog:st.catalog||{},playbookId:()=>open.playbookId,toast:chainsFlowToast,side:"right",extras:triggers?(node,slot)=>triggers.extras(node,slot):null,onResize:(w)=>{root.style.setProperty("--cf-side-w",w+"px");st.prefs=Object.assign({},CHAINS_FLOW_PREFS,st.prefs||{},{inspector_width:w})}})
 const run=flowRunCreate(runHost,editor,{toast:chainsFlowToast,
 onShow:(on)=>{
 const was=!runHost.classList.contains("hidden")
@@ -335,10 +351,12 @@ runHost.parentNode.classList.toggle("cf-has-run",!!on)
 // The canvas just lost (or got back) a third of its height: show the whole diagram again.
 if(was!==!!on)requestAnimationFrame(()=>{if(st.view&&st.view.editor===editor)editor.fit()})
 },
-onFinish:()=>{chainsFlowRefreshIndex()},
+onFinish:()=>{chainsFlowRefreshIndex();if(triggers)triggers.reload()},
 onReviewed:()=>{open.reviewed=true;chainsFlowSyncHead();chainsFlowRefreshIndex()}})
 st.view={host:host,root:root,editor:editor,inspector:inspector,run:run}
 chainsFlowWatchSpace(st.view)
+st.view.triggers=triggers
+if(triggers)editor.refreshSummaries()
 open.sig=chainsFlowGraphSig(editor.getGraph())
 root.addEventListener("click",chainsFlowOnClick)
 chainsFlowApplyIssues(open,issues||flowValidate(editor.getGraph()))
@@ -437,8 +455,10 @@ if(st.open===open&&seq===open.vSeq)chainsFlowApplyIssues(open,res)
 function chainsFlowChanged(open){
 const st=chainsFlowState
 if(st.open!==open||!st.view)return
+const wasDirty=open.dirty
 open.dirty=open.draft||chainsFlowGraphSig(st.view.editor.getGraph())!==open.sig
 st.view.inspector.refresh()
+if(wasDirty!==open.dirty&&st.view.triggers)st.view.triggers.repaint()
 chainsFlowSyncHead()
 if(open.vTimer)clearTimeout(open.vTimer)
 open.vTimer=setTimeout(()=>{open.vTimer=null;chainsFlowValidateNow(open)},CHAINS_FLOW_VALIDATE_MS)
@@ -476,12 +496,14 @@ const wasDraft=open.draft
 if(wasDraft){open.draft=false;open.playbookId=res.playbook_id;open.reviewed=!open.flagged;open.aiMade=open.flagged&&!res.viaImport}
 open.derived=false
 open.sig=sig
+open.savedTypes=chainsFlowNodeTypes(graph)
 st.ids[String(open.playbookId)]=true
 if(st.open===open&&st.view){
 open.dirty=chainsFlowGraphSig(st.view.editor.getGraph())!==sig
 if(res&&Array.isArray(res.errors))chainsFlowApplyIssues(open,{errors:res.errors,warnings:res.warnings||[]})
 else chainsFlowValidateNow(open)
 chainsFlowSyncHead()
+if(st.view.triggers)st.view.triggers.afterSave()
 }
 const errors=res&&Array.isArray(res.errors)?res.errors.length:0
 chainsFlowToast(errors?"Saved as a draft - fix "+errors+" error"+(errors===1?"":"s")+" before it can run":"Diagram saved")
@@ -838,6 +860,7 @@ if(what==="back")chainsFlowLeave().then((ok)=>{if(ok&&typeof chainsRefreshList==
 else if(what==="save")chainsFlowSave()
 else if(what==="run")chainsFlowRun(e.shiftKey?{chooseValues:true}:undefined)
 else if(what==="runvalues")chainsFlowRun({chooseValues:true})
+else if(what==="step")chainsFlowRun(e.shiftKey?{step:true,chooseValues:true}:{step:true})
 else if(what==="dry")chainsFlowDryRun()
 else if(what==="history"){
 // The Run History tab of the Chains page (pages/chains.js) when it is there, else the run panel's own list.
@@ -1026,4 +1049,4 @@ const id=e.detail&&e.detail.id
 if(id!=null&&chainsFlowState.ids[String(id)]&&!chainsFlowState.open)chainsFlowOpen(id)
 })
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={CHAINS_FLOW_PREFS,chainsFlowState,chainsFlowIndex,chainsFlowOrigin,chainsFlowOriginText,chainsFlowFilterDemos,chainsFlowDemosHtml,chainsFlowBadges,chainsFlowBadgesHtml,chainsFlowGraphSig,chainsFlowIsBlank,chainsFlowIssueSummary,chainsFlowIssuesHtml,chainsFlowBundle,chainsFlowRunSource,chainsFlowFileName,chainsFlowTemplatesHtml,chainsFlowHeadState,chainsFlowErrorText,chainsFlowViewHtml,chainsFlowCleanSettings,chainsFlowOwnsSave,chainsFlowBridgeMissing,chainsFlowIsCompact,chainsFlowNeedsRefit,chainsFlowRunPath,chainsFlowRunSummary}
+if(typeof module!=="undefined"&&module.exports)module.exports={CHAINS_FLOW_PREFS,chainsFlowState,chainsFlowIndex,chainsFlowNodeTypes,chainsFlowTriggerChain,chainsFlowOrigin,chainsFlowOriginText,chainsFlowFilterDemos,chainsFlowDemosHtml,chainsFlowBadges,chainsFlowBadgesHtml,chainsFlowGraphSig,chainsFlowIsBlank,chainsFlowIssueSummary,chainsFlowIssuesHtml,chainsFlowBundle,chainsFlowRunSource,chainsFlowFileName,chainsFlowTemplatesHtml,chainsFlowHeadState,chainsFlowErrorText,chainsFlowViewHtml,chainsFlowCleanSettings,chainsFlowOwnsSave,chainsFlowBridgeMissing,chainsFlowIsCompact,chainsFlowNeedsRefit,chainsFlowRunPath,chainsFlowRunSummary}

@@ -131,6 +131,13 @@ class ReportsIOAPI:
         out=self._save("JSON","json",f"LOYA-Report-Templates-{time.strftime('%Y-%m-%d')}.json")
         if not out:return None
         return self._run(lambda:_rx.atomic_write(out,lambda p:_rx._write_json(payload,p)))
+    def export_status_file(self,scope,password):
+        from Cores.Services import report_status_file as _status
+        found=_status.plan(scope,password)
+        out=self._save("HTML","html",found["filename"])
+        if not out:return None
+        path=self._run(lambda:_rx.atomic_write(out,lambda part:_status.write(scope,password,part)))
+        return {"path":path,"findings":found["total"],"reports":found["reports"]}
     def export_library(self):
         from Cores.Services import report_import as _imp
         payload=_imp.build_library_export()

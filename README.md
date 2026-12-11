@@ -35,14 +35,16 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | Area | What you get |
 |---|---|
 | [Notes](#notes) | Rich-text editor with Markdown-as-you-type, command blocks, findings, callouts, drawings, IOC and encoding tools |
-| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 26 scanner, web, TLS and recon formats, a host graph, a credential reuse matrix, and profile export and import; one live profile drives the whole app |
+| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 41 scanner, web, TLS, recon and OSINT formats, a host graph, a credential reuse matrix, and profile export and import; one live profile drives the whole app |
+| [OSINT profile](#osint-profile) | Public-source view of a target (people, emails, accounts, domains, hosts, ASNs, documents, breaches) as cards, a table, a graph and a timeline, with authorization, review of held items, masking and erase |
 | [Commands and Terminal](#commands-and-terminal) | Command library filled in for the live target, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
 | [Tools](#tools) | Your Kali tools in one place: 40 built in, detection of what is installed, your own tools, hot keys, `@alias` in the terminal and chains, and tool output into a profile |
-| [Projects](#projects) | One page per client engagement: its target profiles, reports, notes, chains, terminal sessions and evidence linked in one place, with checklists, time, activity, per project values, a scope guard, schedules and team sync |
+| [Projects](#projects) | One page per client engagement: its target profiles, reports, notes, chains, terminal sessions and evidence linked in one place, with checklists, time, activity, per project values, a scope guard, schedules, team sync, a pivot profile and a close-out wizard |
+| [Monitoring](#monitoring) | Schedule trigger and Compare / Diff nodes, a What changed feed, expiry alerts and opt in alert channels |
 | [Scope guard](#scope-guard) | Every run checked against the project's scope and test windows before it starts |
 | [Tags](#tags) | One set of tags for notes, commands, findings, profiles, projects, reports, chains and Loot |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
-| [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, evidence and PDF / Word / HTML / SARIF export |
+| [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, a findings board, duplicate merge, evidence with a signed manifest, a client status file and PDF / Word / HTML / SARIF export |
 | [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
 | [AI](#ai-claude-code-codex-hermes-agent-and-mcp) | Local MCP server for Claude Code / Codex / Hermes Agent and other clients, gated by AI Roles with approvals and audit |
 | [Security](#security-and-encryption-at-rest) | One Protection choice (Off, password lock, password + encryption), SQLCipher database with an Argon2id-derived key, encrypted backups, audit log |
@@ -75,6 +77,18 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 <td width="50%" align="center"><a href="Docs/screenshots/reporting.png"><img src="Docs/screenshots/reporting.png" alt="Report editor with the list of findings and one finding open"></a><br>Reporting, findings</td>
 </tr>
 </table>
+
+### New since 3.0.1
+- **OSINT profile**: a **Form | OSINT** switch on every profile and an **OSINT** area in the Data tab: Cards, Table, Graph and Timeline, Quick Add, a review drawer for held items, masking and erase. It needs encryption at rest and a recorded authorization per profile. See [OSINT profile](#osint-profile) and [Docs/OSINT.md](Docs/OSINT.md).
+- **41 import formats**: sherlock, maigret, SpiderFoot, recon-ng, exiftool, metagoofil, whois, dnsrecon, asnmap, h8mail, theHarvester and holehe terminal output, and gowitness, aquatone and EyeWitness reports with their screenshots as sealed evidence.
+- **Monitoring**: a **Schedule trigger** node, a **Compare / Diff** node, step mode, four watch demos, a **What changed** feed, certificate and domain expiry alerts, and alert channels for ntfy, Gotify and Matrix (off by default). See [Monitoring](#monitoring).
+- **Notes Desktop**: the Notes page opens as a desktop of folders and notes with a path bar, Back and Forward, icons or details, rename with F2, multi select, drag, Copy, Cut and Paste and Export to Markdown or zip. **Classic** brings back the sidebar.
+- **Reporting**: a **findings board** (New, Confirmed, Reported, Retest, Fixed), **Duplicates** merge, an encrypted **client status file**, an **External footprint** section and a signed **evidence manifest**.
+- **Projects**: **Close out engagement...** walks through cleanup, schedules, the final report, the evidence manifest, OSINT retention and the archive; a **Pivot** tab sends the project's terminal, chains and tools through a SOCKS or HTTP proxy or proxychains.
+- **Make chain from history** turns commands you ran into a chain with `{Element}` placeholders and no secrets.
+- **Workspace health** on the Dashboard, a global **quick capture** hot key (off by default, Ctrl+Alt+L) and Mini Window tabs that turn into icons when narrow.
+- **AI**: one choice per Codex or Claude Code session (Allow all inside the sandbox, or Ask each), a **Note size** chip and new MCP tools for OSINT, What changed, workspace health, close-out, the evidence manifest and history to chain.
+- **`loya` command**: `python3 RunLOYA.py --install-cli` adds `loya` and `LOYA` to your shell on Linux and macOS. See [Install and run](#install-and-run).
 
 ### New in 3.0.0
 - **Renamed entry files**: start LOYA with `RunLOYA.py` (it was `RunNote.py`). Updating from 2.0.0 or 2.0.1 needs one manual step; see [Install and run](#install-and-run).
@@ -137,6 +151,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - Drawing and screenshot annotation (pixelate and redact are burned into exports), tables, checklists, foldable headings, outline, **Focus mode**.
 - Sidebar by **Groups** (nested `Parent/Child`), **Tags**, **Recent** or **Targets**, with filters, pinning, your own order by dragging, and full-text search.
 - Backlinks (`Linked from`), a note graph, note history, and an allow-list sanitiser for anything pasted, imported or restored.
+- **Desktop** view (the default, **Desktop | Classic** switch): folders and notes like a file manager, with a path bar, Back and Forward (mouse side buttons, Alt+Left and Alt+Right), icons or details, hover cards, rename with F2, multi select and rubber band, drag, Copy, Cut and Paste (a copy is named "(copy)"), and **Export** to Markdown or a zip that keeps the folders.
 
 <details>
 <summary><b>Notes: full reference</b></summary>
@@ -282,6 +297,17 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 - Values that look like passwords, hashes, tokens or keys are shown hidden to AI tools unless you allow **Targets > Secrets** in AI Roles.
 - On screen they are dots in filled commands (Commands, the card, the form, the Mini Window, the Dashboard, run plans, chain previews and the Live Target card). Copy, type and run use the real value. The real text still shows in the question before a run (one command, and the last question of Run against targets), in the terminal, in the output of a job and in the output viewer of a chain diagram. `/suggest-next` sends the values of the live target, or with an open terminal session the last commands you ran, to the AI provider.
 
+### OSINT profile
+
+The OSINT view shows what public sources say about a target, built from the profile and the OSINT tools you run in LOYA. Full guide: [Docs/OSINT.md](Docs/OSINT.md).
+- Open a profile and switch **Form | OSINT**. **Cards**, **Table**, **Graph** and **Timeline** show people, work emails, usernames, accounts, phones, domains, hosts, ASNs, certificates, documents and breaches with their sources, confidence and links. Targets > Data > **OSINT** lists every profile of the workspace.
+- **Before you collect**: encryption at rest must be on, and each profile needs **Record authorization** (a project, a reference and a valid until date). A legal notice is shown once per workspace.
+- **Fill it** from the Tools tab, a finished terminal job (**Import output to profile**), Targets > Import > Scan output, a chain diagram (**Add to profile**), a schedule or the AI. **Quick Add** takes one line such as `person "Jane Example" has_email email "jane@example.com"`.
+- **Review**: personal mailboxes, accounts on non-work platforms, GPS, addresses and values outside the target's domains are **held** for your decision; everything else lands unchecked until you check it. Credentials go to Loot, the raw tool output is kept as sealed evidence.
+- **Privacy**: personal data is masked on screen, in reports (unless a report asks for full values), for the AI and in exports; team sync and team chat leave it out unless you type `SHARE PERSONAL DATA`. Settings > Security > **OSINT and privacy** holds the choices.
+- **Retention**: keep the data until the project ends plus 90 days, then **Erase OSINT data** (type the profile name). The close-out wizard reminds you.
+- **Reports**: an **External footprint** section, **Add to finding** from five OSINT templates and **Add to note**.
+
 ### Commands and Terminal
 
 - **Commands**: standalone commands and commands linked from notes, with type, noise level, tags, Command Info, Open Related Note and Copy. Editing a note-linked command updates the notes that use it.
@@ -402,6 +428,8 @@ The **Projects** page (bottom nav, right before Chains) gathers one client engag
 - **Export and import** a project as a `.loyaproject` file, links only or with its reports, profiles (no secrets) and notes. Projects are stored in the encrypted database, in the Archive and the Recycle Bin like other items. An archived project is read only.
 - AI and MCP can read and edit projects (Settings > AI > Roles > Projects); deleting is off by default. Binding terminal tabs, moving a project and project export and import stay with you.
 - Notes and the Profiles list show small project chips; a click opens the project.
+- **Close out engagement...** (project menu): a cleanup checklist collected from Loot, terminal history and notes (accounts, services, uploads and scheduled tasks you left on client systems), pause the project's schedules, mark the reports Final, sign the evidence manifest, plan the OSINT retention, archive the project and save a Markdown record.
+- **Pivot** tab: send the project's terminal commands, chain commands, chain HTTP nodes and tools through a SOCKS5, SOCKS4 or HTTP proxy or a proxychains config. It fails closed (a pivot that cannot be used stops the run), the project header shows a badge and each terminal pane a chip. The proxy password stays in the OS keyring.
 
 <details>
 <summary><b>Checklists, time, activity, per project values and moving a project</b></summary>
@@ -415,6 +443,16 @@ The **Projects** page (bottom nav, right before Chains) gathers one client engag
 - Other tabs of a project: **Scope**, **Graph**, **Schedules** and **Team sync** (see the sections below).
 
 </details>
+
+### Monitoring
+
+Watch a target between test days. Full guide: [Docs/MONITORING.md](Docs/MONITORING.md).
+- **Schedule trigger**: add it to a chain diagram next to Start, then **New schedule** in its inspector. The approval covers the whole diagram, so any change needs a new one; a reminder comes 3 days before it expires.
+- **Compare / Diff**: compares a value with the node's last real run (ports `changed`, `same`, `first`) by lines, items, fields or entities, for example "3 new subdomains, 1 removed port". **Forget baseline** starts over.
+- **Demos**: Nightly port watch, Subdomain watch, Web header watch and OSINT domain watch.
+- **What changed**: OSINT history, Diff results, scheduled run logs and profile ports in one feed, on a project's **Changes** tab, in a dialog and on the Dashboard.
+- **Expiry alerts**: certificates and domains of your profiles 30, 7 and 1 days before they expire.
+- **Alert channels**: Settings > Extensions > **Channels** sends scheduled run results to your own ntfy, Gotify or Matrix server. Off by default, counts only unless you choose names, tokens in the OS keyring.
 
 ### Scope guard
 
@@ -508,6 +546,9 @@ How it is protected:
 - **Notification panel**: unread notifications have a full frame.
 - **Long jobs**: Settings > Backup > **Job Notifications** tells you when a terminal job or chain that ran longer than a threshold (120 seconds by default) ends, fails or is stopped. The OS notification only shows while LOYA is not focused. Secrets never reach a notification.
 - Scheduled runs and their rescans notify the same way.
+- **Expiry**: certificates and domains in your profiles remind 30, 7 and 1 days before they expire, and schedule approvals 3 days before.
+- **Workspace health** (Dashboard card): encryption, app lock, the last backup, disk space, database integrity, scheduled runs, held OSINT items, the Recycle Bin, MCP and team chat exposure and updates, with the problems first.
+- **Quick capture**: Settings > Extensions > **Quick capture hotkey** (off by default, Ctrl+Alt+L) opens a small box from anywhere on Windows and Linux X11 to save a note, the clipboard or a screenshot into the current project's Inbox note or evidence.
 
 ### Diagnostics
 
@@ -527,6 +568,8 @@ For exits without an error message, mostly on Linux.
 - Scripts run in a throw-away directory with a clean environment; on Linux they are sandboxed with bubblewrap when it is available.
 - **Run History**: every run of every chain with status, duration, node counts, trigger and target; search and filters, a per-node timeline and the full log, and export / import of chains and runs as a bundle (imported chains must be reviewed before they run).
 - AI-made and imported chains are marked for review and need an explicit "I reviewed this chain" before their first run.
+- **Schedule trigger**, **Compare / Diff**, **Parse scan** (all 41 import formats) and **Add to profile** nodes turn a diagram into a watch, see [Monitoring](#monitoring). **Start step by step** runs a manual run one node at a time with **Step**, **Continue** and **Run to**.
+- **Make chain from history** (terminal header): pick commands you already ran; values of the target turn back into `{Element}` placeholders and secrets are removed.
 
 <details>
 <summary><b>Action Chains: full reference</b></summary>
@@ -617,7 +660,11 @@ An Action Chain can also be a **diagram**: boxes joined by arrows on a canvas, s
 - **Evidence and findings (3.0.0)**: every capture gets a SHA-256 hash with a **Verify** check, evidence and findings link both ways, and **New finding from this** starts a finding from evidence (also in the toast after Save for report).
 - **Retest (3.0.0)**: **Start retest** on a report copies its open findings into a new Retest Report. Each finding carries a retest status, date and evidence, and the **Retest results** section and the exports show the original and the retest status side by side.
 - **Projects (3.0.0)**: create a report for a project and its profiles, **Fill from profile**, and project placeholders.
-- **Export** to PDF, Word, HTML, Markdown zip, JSON, CSV/XLSX and SARIF in three themes with per-report branding; credentials and secrets are masked by default.
+- **Export** to PDF, Word, HTML, Markdown zip, JSON, CSV/XLSX and SARIF in three themes with per-report branding; credentials and secrets are masked by default, and personal data from OSINT too.
+- **Findings board**: every finding of every report as New, Confirmed, Reported, Retest and Fixed; drag, **Move to** (also `M`) and bulk moves, with a history on each card.
+- **Duplicates**: finds findings that describe the same issue (title, CVE, plugin, CWE, target) and merges them into one, keeping every reference, evidence item and host; the others go to the Recycle Bin.
+- **Client status file** (from the board): one HTML file the client opens in a browser with a password you give them, holding counts and finding titles, severity, status and retest results, never evidence or descriptions.
+- **Evidence manifest** (report export menu or project action): a signed list of SHA-256 hashes of the evidence and delivered files, with the public key, `VERIFY.txt` and `verify_manifest.py`, so the client can check nothing changed. The signing key stays in the OS keyring.
 
 <details>
 <summary><b>Reporting: full reference</b></summary>
@@ -905,8 +952,12 @@ python RunLOYA.py
 | `--verbose` | Echo launcher log lines to the console |
 | `--recovery` | Open recovery: restore a data backup, downgrade to a code snapshot, open logs, diagnostics |
 | `--diagnostics` | Print the last start record and exit trace for a bug report, and exit |
+| `--install-cli`, `-ic` | Linux and macOS: add the `loya` and `LOYA` commands (`~/.local/bin`), so you can start LOYA from any folder |
+| `--uninstall-cli` | Remove the `loya` and `LOYA` commands again |
 | `--version`, `-V` | Print the version and exit |
 | `--help`, `-h` | Print the options and exit |
+
+`python3 RunLOYA.py --install-cli` writes two small launchers, `~/.local/bin/loya` and `~/.local/bin/LOYA`, that start this copy of LOYA with the options you give them (`loya --diagnostics`). When `~/.local/bin` is not on your `PATH` it adds one line to `.bashrc` or `.zshrc`; open a new terminal afterwards. It never replaces a file it did not write, and `--uninstall-cli` removes only its own launchers. On Windows both options print a message and exit.
 
 `python resetPIN.py` resets a forgotten app-lock password.
 
@@ -930,11 +981,12 @@ LOYA/
 │   ├── Bridge/              Python API exposed to the UI, and the MCP server and its tools
 │   ├── Services/            Feature logic: notes, targets, terminal, chains, reports, CVE, AI, agents...
 │   │   ├── profiles/        Target profiles: field catalog, built-in elements, known ports, values, resolve, upgrade, ingest, export and import
-│   │   │   └── importers/   nmap XML, the web and OSINT tool importers and CSV records
+│   │   │   └── importers/   nmap XML, the web and OSINT tool importers, screenshots and CSV records
 │   │   ├── projects/        Projects: model, store, overview, terminal binding state, export and import
 │   │   ├── tools/           Tools page: built-in tool catalog, library store, detection, launch, integrations/
 │   │   ├── parsers/         Scanner parsers: Nessus, OpenVAS, Burp, ZAP, nikto, testssl, sslscan, gobuster, feroxbuster, nmap NSE
-│   │   ├── scope/           Scope guard: host extraction, checks, test windows, store, run gate
+│   │   ├── osint/           OSINT profile: entities, privacy policy, review, links, history, erase
+│   │   ├── scope/           Scope guard: host and identity extraction, checks, test windows, store, run gate
 │   │   └── sync/            Team sync: crypto, bundles, folder and git transport, merge
 │   ├── Update/              Updater, backup / restore, recovery, health check, CurrentVersion.info
 │   ├── Theme/               Theme definitions
@@ -947,6 +999,7 @@ LOYA/
 ├── Assets/                  Icons, fonts, logo; cve/ holds the CVE index in releases
 ├── AI Template/             AI prompt templates and the bundled LOYA skills (skills/)
 ├── tools/build_cve_index.py Maintainer tool that builds the offline CVE index
+├── tools/verify_manifest.py Standalone checker for a signed evidence manifest
 ├── tests/                   Python (unittest) and Node (tests/js) suites
 ├── Docs/                    Developer guides, security audit, MCP coverage map and screenshots
 └── .claude/skills/          Claude Code skills for working on this repository

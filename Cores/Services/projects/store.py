@@ -13,6 +13,8 @@ EVENT_COLUMNS=("id","project_id","ts","kind","title","detail","ref_kind","ref","
 LINK_COLUMNS=("project_id","kind","ref","label","position","linked_at","linked_by")
 TIME_COLUMNS=("id","project_id","started_at","ended_at","seconds","source","operator","note","created_at")
 ELEMENT_COLUMNS=("project_id","element_key","element_name","value","secret","note","updated_at")
+CLOSEOUT_COLUMNS=("project_uid","state","started_at","updated_at","completed_at")
+CLOSEOUT_ITEM_COLUMNS=("origin","origin_ref","category","description","target","evidence_kind","evidence_ref","evidence_label","state","note","created_at","updated_at")
 CHIPS_REFS_MAX=2000
 NOT_FOUND="Project not found."
 CONFLICT="conflict: This project was changed elsewhere and was reloaded."
@@ -282,7 +284,27 @@ def _payload(cur,row):
         for item in group:
             item.pop("project_id",None)
             if group is time_rows:item.pop("id",None)
-    return {"project":dict(row),"links":links,"tasks":tasks,"events":events,"time":time_rows,"elements":elements}
+    out={"project":dict(row),"links":links,"tasks":tasks,"events":events,"time":time_rows,"elements":elements}
+    closeout=_closeout_payload(cur,row)
+    if closeout:out["closeout"]=closeout
+    return out
+def _closeout_payload(cur,row):
+    if not _common_db.table_cols(cur,"ProjectCloseout") or not _common_db.table_cols(cur,"ProjectCloseoutItems"):return None
+    found=cur.execute("SELECT "+",".join(CLOSEOUT_COLUMNS)+" FROM ProjectCloseout WHERE project_id=?",(int(row["id"]),)).fetchone()
+    if not found or _text(found[0])!=row["uid"]:return None
+    items=[dict(zip(CLOSEOUT_ITEM_COLUMNS,item)) for item in cur.execute("SELECT "+",".join(CLOSEOUT_ITEM_COLUMNS)+" FROM ProjectCloseoutItems WHERE project_id=? ORDER BY id",(int(row["id"]),)).fetchall()]
+    return {"row":dict(zip(CLOSEOUT_COLUMNS,found)),"items":items}
+def _restore_closeout(cur,project_id,uid,data):
+    if not isinstance(data,dict) or not isinstance(data.get("row"),dict):return
+    if not _common_db.table_cols(cur,"ProjectCloseout") or not _common_db.table_cols(cur,"ProjectCloseoutItems"):return
+    row=data["row"]
+    cur.execute("DELETE FROM ProjectCloseout WHERE project_id=?",(project_id,))
+    cur.execute("DELETE FROM ProjectCloseoutItems WHERE project_id=?",(project_id,))
+    stamp=now()
+    cur.execute("INSERT INTO ProjectCloseout(project_id,project_uid,state,started_at,updated_at,completed_at) VALUES(?,?,?,?,?,?)",(project_id,uid,str(row.get("state") or "{}"),_text(row.get("started_at")) or stamp,_text(row.get("updated_at")) or stamp,_text(row.get("completed_at"))))
+    for item in data.get("items") if isinstance(data.get("items"),list) else []:
+        if not isinstance(item,dict) or not _text(item.get("origin_ref")) or not _text(item.get("description")):continue
+        cur.execute("INSERT OR IGNORE INTO ProjectCloseoutItems(project_id,"+",".join(CLOSEOUT_ITEM_COLUMNS)+") VALUES(?"+",?"*len(CLOSEOUT_ITEM_COLUMNS)+")",(project_id,)+tuple(_text(item.get(name)) if name!="note" else str(item.get(name) or "") for name in CLOSEOUT_ITEM_COLUMNS))
 def external_export(uid,cur=None):
     out={}
     try:
@@ -292,6 +314,10 @@ def external_export(uid,cur=None):
     try:
         from Cores.Services import tags_service as _tags
         out["tags"]=_tags.export_links("project",[uid])
+    except Exception:pass
+    try:
+        from Cores.Services import pivot_profiles as _pivot
+        out.update(_pivot.export_payload(uid))
     except Exception:pass
     return out
 def _scope_delete(uid,cur=None):
@@ -305,6 +331,10 @@ def external_delete(uid,scope_done=False):
         from Cores.Services import tags_service as _tags
         _tags.set_tags("project",uid,[])
     except Exception:pass
+    try:
+        from Cores.Services import pivot_profiles as _pivot
+        _pivot.delete_owner(uid)
+    except Exception:pass
 def external_restore(uid,data):
     data=data if isinstance(data,dict) else {}
     if data.get("scope"):
@@ -316,6 +346,11 @@ def external_restore(uid,data):
         try:
             from Cores.Services import tags_service as _tags
             _tags.import_links("project",{uid:uid},data["tags"])
+        except Exception:pass
+    if data.get("pivot"):
+        try:
+            from Cores.Services import pivot_profiles as _pivot
+            _pivot.restore_owner(uid,data["pivot"])
         except Exception:pass
 _pending=[]
 _pending_lock=threading.Lock()
@@ -340,6 +375,8 @@ def wait_pending(timeout=15.0):
     for worker in workers:worker.join(timeout)
 def _delete_rows(cur,project_id):
     for table in ("ProjectLinks","ProjectTasks","ProjectEvents","ProjectTime","ProjectElementValues"):cur.execute(f"DELETE FROM {table} WHERE project_id=?",(int(project_id),))
+    for table in ("ProjectCloseout","ProjectCloseoutItems"):
+        if _common_db.table_cols(cur,table):cur.execute(f"DELETE FROM {table} WHERE project_id=?",(int(project_id),))
     cur.execute("DELETE FROM Projects WHERE id=?",(int(project_id),))
 def _recycle(cur,row,external=None):
     from Cores import recycle_bin as _recycle_bin
@@ -392,6 +429,7 @@ def restore_from_bin(cur,payload):
         if isinstance(entry,dict) and _text(entry.get("started_at")):cur.execute("INSERT INTO ProjectTime(project_id,started_at,ended_at,seconds,source,operator,note,created_at) VALUES(?,?,?,?,?,?,?,?)",(project_id,_text(entry.get("started_at")),_text(entry.get("ended_at")) or _text(entry.get("started_at")),max(0,int(entry.get("seconds") or 0)),_text(entry.get("source")) or "manual",_text(entry.get("operator")),_text(entry.get("note")),_text(entry.get("created_at")) or stamp))
     for item in payload.get("elements") or []:
         if isinstance(item,dict) and _text(item.get("element_key")):cur.execute("INSERT OR REPLACE INTO ProjectElementValues(project_id,element_key,element_name,value,secret,note,updated_at) VALUES(?,?,?,?,?,?,?)",(project_id,_text(item.get("element_key")),_text(item.get("element_name")) or _text(item.get("element_key")),str(item.get("value") if item.get("value") is not None else ""),1 if item.get("secret") else 0,_text(item.get("note")),_text(item.get("updated_at")) or stamp))
+    _restore_closeout(cur,project_id,uid,payload.get("closeout"))
     _after_commit(uid,payload.get("external") if isinstance(payload.get("external"),dict) else {})
     for event in payload.get("events") or []:
         if isinstance(event,dict) and _text(event.get("kind")) in _model.EVENT_KINDS and _text(event.get("title")):cur.execute("INSERT INTO ProjectEvents(project_id,ts,kind,title,detail,ref_kind,ref,source) VALUES(?,?,?,?,?,?,?,?)",(project_id,_text(event.get("ts")) or stamp,_text(event.get("kind")),_text(event.get("title")),_text(event.get("detail")),_text(event.get("ref_kind")),_text(event.get("ref")),_text(event.get("source")) or "user"))

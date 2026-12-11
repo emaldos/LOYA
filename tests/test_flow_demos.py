@@ -67,8 +67,8 @@ class FlowDemoTests(unittest.TestCase):
         for entry in demos.DEMOS:
             graph=entry["graph"]
             with self.subTest(demo=entry["id"]):
-                start=next(n["id"] for n in graph["nodes"] if n["type"]=="start")
-                seen={start};stack=[start]
+                roots=[n["id"] for n in graph["nodes"] if n["type"]=="start" or n["type"] in schema.ENTRY_TYPES]
+                seen=set(roots);stack=list(roots)
                 while stack:
                     current=stack.pop()
                     for edge in graph["edges"]:
@@ -148,7 +148,7 @@ class FlowDemoTests(unittest.TestCase):
                 for command in node["config"]["commands"]:
                     text=command["text"]
                     with self.subTest(demo=entry["id"],command=text):
-                        self.assertIn("{IPv4}",text)
+                        self.assertRegex(text,r"\{(?:IPv4|Domain|URL)\}")
                         self.assertIsNone(re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b",text))
                         for host in re.findall(r"https?://([^/\s:]+)",text):self.assertRegex(host,SAFE_HOST)
                         self.assertNotRegex(text,r"[;&|`]|\$\(")
@@ -224,4 +224,24 @@ class DemoServiceTests(unittest.TestCase):
         self.assertEqual("ai",flows._origin({"ai_made":True,"ai_reviewed":False,"ai_client":"x"}))
         self.assertEqual("import",flows._origin({"ai_made":False,"ai_reviewed":False,"ai_client":"import"}))
         self.assertEqual("",flows._origin({"ai_made":False,"ai_reviewed":True,"ai_client":"demo"}))
+class WebHeaderWatchTests(unittest.TestCase):
+    def setUp(self):
+        self.iso=IsolatedData();self.iso.start()
+    def tearDown(self):
+        self.iso.stop()
+    def kept(self,headers):
+        import json
+        from Cores.Services import flow_engine as engine
+        keep=next(node for node in demos.demo("web-header-watch")["nodes"] if node["type"]=="fields")
+        source={"id":"src","type":"input_text","config":{"text":json.dumps({"headers":headers}),"format":"json","var":"response"}}
+        graph={"schema":2,"nodes":[{"id":"start","type":"start","config":{}},source,keep],"edges":[{"id":"e1","from":"start","port":"out","to":"src"},{"id":"e2","from":"src","port":"out","to":keep["id"]}]}
+        run=engine.start_run(graph,name="Header watch test",mode="run")
+        self.assertTrue(run.finished.wait(30))
+        status=run.status()
+        self.assertEqual("done",status["state"],status.get("reason"))
+        return status["vars"]["headers"]
+    def test_the_keep_list_matches_the_header_names_a_server_sends(self):
+        self.assertEqual({"Server":"Apache/2.4.58","X-Powered-By":"PHP/8.3.1","X-AspNet-Version":"4.0.30319","Via":"1.1 proxy","X-Generator":"Drupal 10"},self.kept({"Date":"Fri, 11 Dec 2026 10:00:00 GMT","Server":"Apache/2.4.58","X-Powered-By":"PHP/8.3.1","X-AspNet-Version":"4.0.30319","Via":"1.1 proxy","X-Generator":"Drupal 10","Content-Length":"0"}))
+        self.assertEqual({"server":"nginx/1.25.3","x-powered-by":"Express"},self.kept({"date":"x","server":"nginx/1.25.3","x-powered-by":"Express"}))
+        self.assertEqual({},self.kept({"Date":"x","Content-Type":"text/html"}))
 if __name__=="__main__":unittest.main()

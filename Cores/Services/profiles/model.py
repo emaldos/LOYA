@@ -3,9 +3,11 @@ from datetime import datetime,timedelta,timezone
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import values as _values
 SCHEMA_VERSION=2
-TOOL_SOURCES=("nmap","masscan","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","netexec","enum4linux","bloodhound","gobuster","feroxbuster","wpscan","secretsdump","potfile","responder","kerbrute")
+TOOL_SOURCES=("nmap","masscan","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","netexec","enum4linux","bloodhound","gobuster","feroxbuster","wpscan","secretsdump","potfile","responder","kerbrute","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail","gowitness","aquatone","eyewitness")
 SOURCES=("manual","migrated","import")+TOOL_SOURCES+("osint","list_import","ai","chain","api")
 IMPORT_BY=("operator","ai","chain","schedule")
+CONFIDENCE_LEVELS=("unrated","low","medium","high","confirmed")
+CONFIDENCE_DEFAULT="unrated"
 LEGACY_CLEAR_SOURCES=("api","migrated")
 PORT_PROTOCOLS=("tcp","udp","sctp")
 BUILTIN_PORT_STATUSES=("open","filtered","closed","unknown","open|filtered","closed|filtered")
@@ -56,11 +58,25 @@ def ensure_profile(row):
         if not isinstance(profile.get(key),type(default)):profile[key]=default
     row["profile"]=profile
     return profile
-def new_entry(value,source,import_id="",note=""):
+def new_entry(value,source,import_id="",note="",confidence=""):
     now=_now();origin=_source(source)
     entry={"id":new_id("v"),"value":value,"source":origin,"added_at":now,"last_seen_at":now,"seen_by":[origin],"import_id":_norm(import_id)}
     if _norm(note):entry["note"]=_norm(note)[:NOTE_MAX]
+    set_confidence(entry,confidence)
     return entry
+def clean_confidence(level):
+    text=_norm(level).lower() or CONFIDENCE_DEFAULT
+    if text not in CONFIDENCE_LEVELS:raise ValueError("Confidence is one of: "+", ".join(CONFIDENCE_LEVELS)+".")
+    return text
+def confidence_of(item):
+    text=_norm(item.get("confidence")).lower() if isinstance(item,dict) else ""
+    return text if text in CONFIDENCE_LEVELS else CONFIDENCE_DEFAULT
+def set_confidence(item,level):
+    if not isinstance(item,dict):return CONFIDENCE_DEFAULT
+    text=clean_confidence(level)
+    if text==CONFIDENCE_DEFAULT:item.pop("confidence",None)
+    else:item["confidence"]=text
+    return text
 def _touch(entry,source):
     origin=_source(source)
     seen=entry.get("seen_by") if isinstance(entry.get("seen_by"),list) else []

@@ -1,0 +1,15 @@
+.ai-note-detail-row{flex:0 0 auto;display:flex;padding:6px 10px 0}
+.ai-panel-body.ai-cli-mode .ai-note-detail-row{display:none}
+.ai-note-detail-chip{max-width:100%;padding:3px 10px;border-radius:999px;border:1px solid var(--glass-border);background:transparent;color:var(--text-dim);font-family:inherit;font-size:11px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-note-detail-chip:hover,.ai-note-detail-chip:focus-visible{color:var(--text);border-color:var(--accent-a);outline:none}
+.note-detail-box{gap:12px}
+.note-detail-title{font-weight:700}
+.note-detail-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.note-detail-option{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--glass-border);cursor:pointer;font-size:12px;color:var(--text)}
+.note-detail-option:has(.note-detail-radio:checked){border-color:var(--accent-a)}
+.note-detail-option-label{font-weight:700}
+.note-detail-option-hint{grid-column:2;font-size:11px;color:var(--text-dim)}
+.note-detail-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text)}
+.note-detail-field .set-input{width:100%;box-sizing:border-box;font-family:inherit}
+.note-detail-error{min-height:1em;font-size:11px;color:var(--danger)}
+.note-detail-check{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--text);cursor:pointer}

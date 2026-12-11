@@ -1,0 +1,9 @@
+*****************************
+   jane.example@example.com
+*****************************
+[+] github.com
+[-] instagram.com
+[x] twitter.com
+[+] wordpress.com / Email: j*****@example.com
+[+] Email used, [-] Email not used, [x] Rate limit, [!] Error
+121 websites checked in 10.12 seconds

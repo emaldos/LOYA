@@ -1,0 +1,11 @@
+[{"arguments":"dnsrecon -d example.com -j out.json","date":"2026-12-01 10:00:00.000000","type":"ScanInfo"},
+{"domain":"example.com","mname":"ns1.example.com","address":"192.0.2.53","type":"SOA"},
+{"domain":"example.com","target":"ns1.example.com","address":"192.0.2.53","recursive":"False","type":"NS"},
+{"domain":"example.com","exchange":"mail.example.com","address":"192.0.2.25","type":"MX"},
+{"domain":"example.com","name":"example.com","address":"192.0.2.10","type":"A"},
+{"domain":"example.com","name":"www.example.com","address":"192.0.2.10","type":"A"},
+{"domain":"example.com","name":"example.com","address":"2001:db8::10","type":"AAAA"},
+{"domain":"example.com","name":"example.com","strings":"v=spf1 mx include:_spf.example.com -all","type":"TXT"},
+{"domain":"example.com","name":"_dmarc.example.com","strings":"v=DMARC1; p=reject; rua=mailto:dmarc@example.com","type":"TXT"},
+{"domain":"example.com","name":"_sip._tls.example.com","target":"sip.example.com","address":"192.0.2.30","port":"443","type":"SRV"},
+{"domain":"example.com","name":"ftp.example.com","target":"www.example.com","type":"CNAME"}]

@@ -4,7 +4,7 @@ the page, the generated UI/js/components/flow-catalog.js and the MCP parameter s
 type. The 13 legacy types keep their hand-written normalizers in flow_schema and their handlers in flow_engine.
 Nothing here evaluates user text as code: `math` has its own tokenizer and recursive-descent evaluator.
 Only the standard library is imported at module level (flow_schema imports this file); services are imported lazily."""
-import copy,csv,functools,http.client,io,ipaddress,json,math,ntpath,os,re,socket,ssl,threading,time,urllib.error,urllib.parse,urllib.request
+import copy,csv,functools,hashlib,http.client,io,ipaddress,json,math,ntpath,os,re,socket,ssl,threading,time,urllib.error,urllib.parse,urllib.request
 PORT_RE=re.compile(r"^[A-Za-z0-9_-]{1,24}$")
 VAR_RE=re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 OPS=("contains","not_contains","equals","not_equals","starts_with","ends_with","regex","not_regex",
@@ -21,8 +21,19 @@ SCAN_MAX=8*1024*1024
 FILE_KB_MAX=4096
 WRITE_MAX=4*1024*1024
 HTTP_METHODS=("GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS")
-ACTION_TYPES=("http","file_write","input_file","note","finding","report_create","target_update","live_target")   # act outside the run: listed in the plan
-FORCE_ASK_TYPES=("http","file_write","input_file")   # an AI run of a chain with one of these always asks the operator
+ACTION_TYPES=("http","file_write","input_file","note","finding","report_create","target_update","live_target","profile_ingest")
+FORCE_ASK_TYPES=("http","file_write","input_file","profile_ingest")
+NMAP_FORMATS=("nmap","nmap_xml","nmap_grep")
+SCAN_FORMATS=(("nmap","nmap normal output"),("nmap_xml","nmap XML (-oX)"),("nmap_grep","nmap grepable (-oG)"),("masscan_list","masscan list"),("masscan_json","masscan JSON"),("masscan_xml","masscan XML"),
+              ("nuclei","nuclei JSONL"),("ffuf","ffuf JSON"),("httpx","httpx JSONL"),("subfinder","subfinder (list or JSONL)"),("amass","amass (list, JSON or graph)"),("assetfinder","assetfinder list"),
+              ("dnsx","dnsx JSONL"),("naabu","naabu JSONL"),("theharvester","theHarvester JSON"),("crtsh","crt.sh JSON"),("holehe","holehe CSV"),("nessus","Nessus (.nessus v2)"),
+              ("openvas","OpenVAS or Greenbone XML report"),("burp","Burp Suite issues XML"),("zap","OWASP ZAP report (XML or JSON)"),("nikto","nikto (XML or JSON)"),("testssl","testssl.sh JSON"),
+              ("sslscan","sslscan XML"),("gobuster","gobuster (dir or dns text)"),("feroxbuster","feroxbuster (text or JSON)"),("theharvester_text","theHarvester (terminal output)"),
+              ("holehe_text","holehe (terminal output)"),("sherlock","sherlock (CSV or terminal output)"),("maigret","maigret JSON report"),("spiderfoot","SpiderFoot export (JSON or CSV)"),
+              ("recon_ng","recon-ng JSON report"),("exiftool","exiftool JSON (-j)"),("metagoofil","metagoofil output"),("whois","whois (domain or network)"),("dnsrecon","dnsrecon JSON"),
+              ("asnmap","asnmap JSONL"),("h8mail","h8mail (CSV or JSON)"),("gowitness","gowitness (JSONL or SQLite)"),("aquatone","aquatone session JSON"),("eyewitness","EyeWitness HTML report"))
+ENTITY_PLURALS={"person":"people","breach":"breaches","asn":"ASNs","address":"addresses"}
+INGEST_NEW_MAX=500
 CATEGORIES=[
     {"id":"input","label":"Triggers & inputs","hint":"Where a chain starts and the data it starts with."},
     {"id":"action","label":"Actions","hint":"Run commands, scripts, other chains and HTTP requests."},
@@ -53,8 +64,8 @@ _OP_OPTIONS=_opts(("contains","contains"),("not_contains","does not contain"),("
 _COND={"source":"output","field":"","op":"contains","value":"","ci":True}
 def _legacy(label,category,icon,ports,defaults,description,keywords,node_input=True):
     return {"label":label,"category":category,"icon":icon,"color":category,"input":node_input,"ports":ports,"defaults":defaults,"description":description,"keywords":keywords}
-def _spec(label,category,icon,ports,defaults,description,keywords,fields,summary="",tones=None,fail_port="",dynamic=None,guide=""):
-    spec={"label":label,"category":category,"icon":icon,"color":category,"input":True,"ports":ports}
+def _spec(label,category,icon,ports,defaults,description,keywords,fields,summary="",tones=None,fail_port="",dynamic=None,guide="",node_input=True):
+    spec={"label":label,"category":category,"icon":icon,"color":category,"input":node_input,"ports":ports}
     if dynamic:spec["dynamic"]=dynamic
     if tones:spec["tones"]=tones
     spec.update({"defaults":defaults,"description":description,"keywords":keywords})
@@ -107,6 +118,9 @@ SPECS={
          _f("max_kb","Size limit (KB)","number",min=1,max=FILE_KB_MAX,integer=True,help="A larger file is refused."),
          _var()],
         summary="{path}",tones={"error":"neg"},fail_port="error"),
+    "schedule":_spec("Schedule trigger","input","flow-schedule",["out"],{},
+        "Start this path on a timetable, approved by the operator before it runs unattended.",["schedule","timer","cron","daily","weekly","interval","recurring","monitor","trigger","unattended"],
+        [],node_input=False,guide="Entry node, no input; the operator sets its timetable."),
     "http":_spec("HTTP request","action","flow-globe",["success","fail"],
         {"method":"GET","url":"","headers":[],"body":"","timeout":30,"verify_tls":True,"follow_redirects":True,"max_kb":512,"var":"response"},
         "Send an HTTP(S) request and read the answer.",["http","https","request","get","post","api","web","url","curl","rest"],
@@ -120,7 +134,7 @@ SPECS={
          _f("max_kb","Read at most (KB)","number",min=1,max=FILE_KB_MAX,integer=True),
          _var("${response.status}, ${response.body}, ${response.headers.server}, ${response.json...}")],
         summary="{method} {url}",tones={"success":"pos","fail":"neg"},fail_port="fail",
-        guide="headers = [{\"name\":\"\",\"value\":\"\"}]. success = status below 400. The variable holds {status,headers,body,json,url,elapsed_ms}."),
+        guide="headers = [{\"name\":\"\",\"value\":\"\"}]. success = status below 400. Var: {status,headers,body,json,url,elapsed_ms}."),
     "switch":_spec("Switch","logic","flow-switch",[],{"value":"${last.stdout}","cases":[{"name":"case1","op":"equals","value":""}],"default":"default","ci":True},
         "Compare one value against several cases; the first that matches wins.",["switch","case","match","route","branch","select"],
         [_f("value","Value",help=_SOURCE_HELP,max_chars=TEXT_MAX),
@@ -128,20 +142,20 @@ SPECS={
          _f("default","Default port","port",help="Taken when no case matches."),
          _f("ci","Ignore case","bool")],
         summary="{cases} case(s)",tones={"default":"alt"},dynamic={"rows":"cases","name":"name","fixed_key":"default"},
-        guide="cases = [{\"name\":\"<port>\",\"op\":OP,\"value\":\"\"}] tested top to bottom (op = any condition OP); none -> the port named by default."),
+        guide="cases = [{\"name\":\"<port>\",\"op\":OP,\"value\":\"\"}] tested top to bottom; none -> the port named by default."),
     "merge":_spec("Merge","logic","flow-merge",["out"],{"mode":"any","collect":"parsed","var":"merged"},
         "Join branches again and collect what each one brought.",["merge","join","combine","collect","wait","gather","accumulate"],
         [_f("mode","Continue","select",options=_opts(("any","Every time a branch arrives"),("all","Once, when every incoming connection has arrived")),help="All: for several connections that leave the same port."),
          _f("collect","Collect","select",options=_opts(("parsed","The parsed value"),("stdout","The text output"),("none","Nothing"))),
          _var("The list of collected values, one per arrival.")],
-        summary="{mode} -> {var}",guide="any: passes every arrival on and keeps appending to the variable (collect loop results). all: waits for one arrival per incoming edge."),
+        summary="{mode} -> {var}",guide="any: every arrival goes on and is appended to the variable. all: waits for one arrival per incoming edge."),
     "math":_spec("Math","math","flow-math",["out","error"],{"expr":"","var":"result","decimals":-1},
         "Calculate a number from numbers and variables.",["math","calc","calculate","add","sum","number","formula","expression","count"],
         [_f("expr","Expression",help="+ - * / // % ** and ( ), variable names or ${values}, and min max abs round floor ceil sqrt len sum int float.",placeholder="(open_count * 100) / total",required=True,max_chars=2000),
          _var(),
          _f("decimals","Decimals","number",min=-1,max=12,integer=True,help="-1 keeps the result as it is.")],
         summary="{var} = {expr}",tones={"error":"neg"},fail_port="error",
-        guide="expr: + - * / // % ** ( ), numbers, variable names or ${values}, functions min max abs round floor ceil sqrt len sum int float. Division by zero -> error."),
+        guide="expr: + - * / // % ** ( ), numbers, names or ${values}; min max abs round floor ceil sqrt len sum int float. /0 -> error."),
     "template":_spec("Template text","transform","flow-template",["out"],{"template":"","var":"text"},
         "Build text from values.",["template","text","format","string","compose","message"],
         [_f("template","Text","textarea",help="{Placeholders} and ${values} are filled in.",max_chars=AREA_MAX,placeholder="Host ${tgt.ipv4} has ${count} open ports"),
@@ -166,7 +180,7 @@ SPECS={
          _f("conditions","Tests","rows",rows=[_f("field","Field",help="Empty = the item itself.",max_chars=200),_f("op","Test","select",options=_OP_OPTIONS),_f("value","Compare with",max_chars=TEXT_MAX)],max_rows=12,row_label="test",required=True),
          _f("ci","Ignore case","bool"),
          _var()],
-        summary="{conditions} test(s) -> {var}",tones={"empty":"neg"},guide="conditions = [{\"field\":\"\",\"op\":OP,\"value\":\"\"}] (field empty = the item itself; op = any condition OP). empty = nothing passed."),
+        summary="{conditions} test(s) -> {var}",tones={"empty":"neg"},guide="conditions = [{\"field\":\"\",\"op\":OP,\"value\":\"\"}] (empty field = the item). empty = nothing passed."),
     "split":_spec("Split","transform","flow-split",["out"],{"source":"${last.stdout}","mode":"lines","separator":"","trim":True,"drop_empty":True,"var":"items"},
         "Cut text into a list.",["split","lines","words","separate","tokenize","list"],
         [_f("source","Text",help=_SOURCE_HELP,max_chars=TEXT_MAX),
@@ -210,13 +224,25 @@ SPECS={
          _f("limit","N","number",min=1,max=ITEMS_MAX,integer=True,show_if={"op":["limit"]}),
          _var()],
         summary="{op} -> {var}"),
+    "diff":_spec("Compare / Diff","analysis","flow-diff",["changed","same","first"],{"mode":"previous","source":"${last.stdout}","other":"","compare":"auto","key":"","ci":False,"trim":True,"var":"diff"},
+        "Compare a value with this node's last run (or a second value): what was added, removed, changed.",["diff","compare","changes","changed","new","added","removed","delta","baseline","previous","last run","monitor"],
+        [_f("mode","Compare with","select",options=_opts(("previous","The last run of this node (per target)"),("values","A second value")),help="The last run: the first run stores a baseline and leaves on 'first'. Dry runs never change the baseline."),
+         _f("source","Value",help=_SOURCE_HELP,required=True,max_chars=TEXT_MAX),
+         _f("other","Compare with value",help="The older value. "+_SOURCE_HELP,required=True,max_chars=TEXT_MAX,show_if={"mode":["values"]}),
+         _f("compare","Compare as","select",options=_opts(("auto","Automatic"),("lines","Lines of text"),("items","List items"),("fields","Object fields"),("entities","OSINT entities (by type and name)")),help="Automatic: lists by item, objects by field, anything else by line. Entities: a parsed result or an entity list, counted per type."),
+         _f("key","Match items by field",help="Items with the same value in this field are the same item, so a change inside it is reported as changed. Empty = the whole item.",placeholder="port",max_chars=200,show_if={"compare":["auto","items"]}),
+         _f("ci","Ignore case","bool"),
+         _f("trim","Ignore blanks at line ends and empty lines","bool",show_if={"compare":["auto","lines"]}),
+         _var("${diff.added}, ${diff.removed}, ${diff.changes}, ${diff.count}, ${diff.summary}")],
+        summary="{mode} -> {var}",tones={"changed":"alt","first":"alt"},
+        guide="first = no baseline yet. Var: {changed,added,removed,changes,count,summary,by_type}."),
     "scan_parse":_spec("Parse scan output","analysis","flow-scan",["out","nomatch"],{"format":"auto","source":"${last.stdout}","var":"scan"},
-        "Read nmap output (normal, XML or grepable) into hosts and ports.",["nmap","scan","xml","grepable","ports","hosts","parse","services"],
-        [_f("format","Format","select",options=_opts(("auto","Detect"),("nmap","nmap normal output"),("nmap_xml","nmap XML (-oX)"),("nmap_grep","nmap grepable (-oG)"))),
+        "Read scan or OSINT tool output into hosts, ports and entities.",["nmap","scan","xml","grepable","ports","hosts","parse","services","osint","subfinder","theharvester","amass","entities"],
+        [_f("format","Format","select",options=_opts(("auto","Detect"),*SCAN_FORMATS)),
          _f("source","Text",help=_SOURCE_HELP,max_chars=TEXT_MAX),
-         _var("${scan.hosts}, ${scan.ports} (the open ones) and ${scan.open_ports} (numbers).")],
+         _var("${scan.hosts}, ${scan.ports} (the open ones), ${scan.open_ports} (numbers) and ${scan.entities} ({type,key,label}).")],
         summary="{format} -> {var}",tones={"nomatch":"neg"},
-        guide="The variable holds {\"hosts\":[{ip,hostname,state,ports:[{port,proto,state,service,version}]}],\"ports\":[open ports, each with host],\"open_ports\":[numbers]}."),
+        guide="Var: {hosts,ports,open_ports,entities:[{type,key,label}],records,fields}."),
     "note":_spec("Note","app","flow-note",["out"],{"action":"upsert","note_name":"","title":"","content":"${last.stdout}"},
         "Write to a note in this app.",["note","notes","write","append","save","document"],
         [_f("action","Do","select",options=_opts(("upsert","Append, or create the note"),("append","Append to an existing note"),("create","Create a new note"))),
@@ -254,6 +280,16 @@ SPECS={
         "Make a target the live target for the rest of the run.",["target","live","switch","select"],
         [_f("name","Target name",required=True,max_chars=200,suggest="targets")],
         summary="{name}",tones={"missing":"neg"}),
+    "profile_ingest":_spec("Add to profile","app","id-badge",["out","nothing_new","fail"],{"source":"${scan}","target":"live","name":"","mode":"review","label":"","var":"ingest"},
+        "Send parsed tool results to a profile, held for review by default.",["profile","osint","ingest","import","add","review","entities","recon"],
+        [_f("source","Parsed results",help="The variable a Parse scan output node stored, e.g. ${scan}.",required=True,max_chars=TEXT_MAX),
+         _f("target","Profile","select",options=_opts(("live","The run's profile"),("name","Profile by name")),help="The run's profile: the scheduled profile, else the live target."),
+         _f("name","Profile name",required=True,max_chars=200,show_if={"target":["name"]},suggest="targets"),
+         _f("mode","Mode","select",options=_opts(("review","Review first: results land unchecked, personal items are held"),("apply","Apply: follows the OSINT review setting")),help="In a schedule, Apply asks for the typed name when you approve it."),
+         _f("label","Import label",help="Shown in the profile's import log. Empty = the chain name.",max_chars=200),
+         _var("${ingest.new} (new entity keys), ${ingest.new_by_type}, ${ingest.counts}, ${ingest.held}.")],
+        summary="{mode} -> {target}",tones={"nothing_new":"alt","fail":"neg"},fail_port="fail",
+        guide="Needs encryption and an OSINT authorization. nothing_new = no new entity."),
     "file_write":_spec("Write file","output","flow-file-out",["out","error"],{"path":"","content":"${last.stdout}","mode":"overwrite"},
         "Write text to a file on this computer.",["file","write","save","export","append","output"],
         [_f("path","File path",help="Absolute path or ~/... Files inside the app's Data and Backups folders are refused.",placeholder="~/loot/${target.ipv4}.txt",required=True,max_chars=1024),
@@ -516,7 +552,7 @@ def guide_note(node_type):
     """One compact line for the AI authoring guide: the allowed option values plus the type's own hint."""
     spec=SPECS[node_type];parts=[]
     for field in spec.get("fields") or []:
-        if field["type"]=="select":parts.append("%s: %s."%(field["key"]," | ".join(str(option["value"]) for option in field["options"])))
+        if field["type"]=="select":parts.append("%s: %s."%(field["key"],("|" if len(field["options"])<=20 else ",").join(str(option["value"]) for option in field["options"])))
     if spec.get("guide"):parts.append(spec["guide"])
     return " ".join(parts)
 def param_schema(node_type):
@@ -1031,11 +1067,15 @@ def _url_origin(url):
     scheme=parts.scheme.lower()
     return scheme,(parts.hostname or "").lower(),parts.port or (443 if scheme=="https" else 80)
 class _HttpOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self,check=None):
+        super().__init__()
+        self.check=check
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         if urllib.parse.urlsplit(newurl).scheme.lower() not in("http","https"):raise urllib.error.URLError("redirect to a non-HTTP address refused")
         moved=_url_origin(newurl)!=_url_origin(req.full_url)
         host=_url_origin(newurl)[1]
         if moved and _literal_host(host) and address_refused("127.0.0.1" if host=="localhost" else host,True):raise DestinationRefused("refused: the redirect goes to %s, a loopback, link-local, private or cloud metadata address that the chain does not name"%host[:120])
+        if moved and self.check is not None:self.check(newurl)
         follow=super().redirect_request(req,fp,code,msg,headers,newurl)
         if follow is not None and moved:
             for name in [name for name in follow.headers if name.lower() in _CREDENTIAL_HEADERS]:del follow.headers[name]
@@ -1131,7 +1171,13 @@ def _http_fetch(opener,request,timeout,limit,stop,box,follow=True):
         try:
             if response is not None:response.close()
         except Exception:pass
-def http_request(method,url,headers=None,body="",timeout=30,verify_tls=True,follow_redirects=True,max_kb=512,stop=None,named=True):
+def _pivot_http():
+    from Cores.Services import pivot_http as _module
+    return _module
+def _pivot_profiles():
+    from Cores.Services import pivot_profiles as _module
+    return _module
+def http_request(method,url,headers=None,body="",timeout=30,verify_tls=True,follow_redirects=True,max_kb=512,stop=None,named=True,pivot=None,redirect_check=None):
     """One HTTP(S) request through urllib. -> {"status","headers","body","json"?,"url","elapsed_ms","truncated"}.
     Raises ValueError (bad URL, connection problem, timeout, stopped). `stop` is a threading.Event checked while waiting."""
     url=str(url or "").strip()
@@ -1154,7 +1200,7 @@ def http_request(method,url,headers=None,body="",timeout=30,verify_tls=True,foll
     if not verify_tls:
         context.check_hostname=False;context.verify_mode=ssl.CERT_NONE
     destination=HttpDestination(url,named)
-    opener=urllib.request.build_opener(_HttpOnlyRedirect() if follow_redirects else _NoRedirect(),_GuardedHTTPHandler(destination),_GuardedHTTPSHandler(destination,context))
+    opener=urllib.request.build_opener(_HttpOnlyRedirect(redirect_check) if follow_redirects else _NoRedirect(),*(_pivot_http().handlers(pivot,destination,context) if pivot else (_GuardedHTTPHandler(destination),_GuardedHTTPSHandler(destination,context))))
     timeout=max(1.0,min(300.0,float(timeout or 30)))
     limit=max(1,min(FILE_KB_MAX,int(max_kb or 512)))*1024
     stop=stop if stop is not None else threading.Event()
@@ -1192,10 +1238,14 @@ def _h_http(run,node,last,env,output):
     headers=[(_expand(run,node,last,row.get("name")).strip(),_expand(run,node,last,row.get("value"))) for row in cfg.get("headers") or [] if isinstance(row,dict)]
     body=_expand(run,node,last,cfg.get("body"))
     timeout=min(_number(cfg.get("timeout"),30,1,300,True),max(1.0,run._remaining()))
+    redirect_check=None
+    if run.mode=="run":
+        run._scope_gate(node["id"],[url])
+        redirect_check=lambda target:run._scope_gate(node["id"],[target])
     try:_engine()._terminal().audit_command("[http] "+method+" "+url[:800],run.job_source,"flow:"+run.root.run_id)
     except Exception:pass
     run._event(node["id"],"info",method+" "+url[:400],"http",{"method":method,"url":url[:800],"verify_tls":cfg.get("verify_tls") is not False,"follow_redirects":cfg.get("follow_redirects") is not False,"timeout":timeout})
-    result=http_request(method,url,headers,body,timeout,cfg.get("verify_tls") is not False,cfg.get("follow_redirects") is not False,cfg.get("max_kb"),run._halt_evt,url_host_is_named(cfg.get("url")))
+    result=http_request(method,url,headers,body,timeout,cfg.get("verify_tls") is not False,cfg.get("follow_redirects") is not False,cfg.get("max_kb"),run._halt_evt,url_host_is_named(cfg.get("url")),_pivot_profiles().flow_http_route(run,node),redirect_check)
     _emit(run,node,env,output,result,text=result["body"])
     env["exit_code"]=0 if result["status"]<400 else 1
     output["http"]={"status":result["status"],"url":result["url"],"elapsed_ms":result["elapsed_ms"],"headers":result["headers"]}
@@ -1450,15 +1500,257 @@ def _h_collection(run,node,last,env,output):
     _emit(run,node,env,output,value)
     _say(run,node,"%s: %s"%(op,rules.to_text(value)[:120] if not isinstance(value,(list,dict)) else "%d item(s)"%len(value)))
     return {"branch":"out"}
+ENTITY_FIELD_TYPES={"network.subdomains":"subdomain","network.hostnames":"host"}
+ENTITY_LABEL_FIELDS={"hosts":("ipv4_addresses","ipv6_addresses","hostnames"),"employees":("work_emails","work_account_names"),"social_accounts":("handle","profile_url"),"identity":("account_name",)}
+def _entity_types():
+    from Cores.Services.osint import view
+    return view.SECTION_TYPES,view.VALUE_TYPES
+def _first_text(raw):
+    if isinstance(raw,(list,tuple)):return next((text for text in (_first_text(item) for item in raw) if text),"")
+    if isinstance(raw,dict):raw=raw.get("value")
+    if isinstance(raw,bool) or not isinstance(raw,(str,int,float)):return ""
+    return " ".join(str(raw).split())[:300]
+def make_entity(type_name,label,ref=""):
+    type_name=" ".join(str(type_name or "item").split()).lower()[:40] or "item"
+    label=" ".join(str(label or "").split())[:300]
+    out={"type":type_name,"key":(type_name+":"+label.lower())[:400],"label":label}
+    if ref:out["ref"]=str(ref)[:200]
+    return out
+def _record_label(section_id,title_field,item):
+    fields=item.get("fields") if isinstance(item.get("fields"),dict) else {}
+    match=item.get("match") if isinstance(item.get("match"),dict) else {}
+    for raw in (fields.get(title_field),match.get(title_field)):
+        text=_first_text(raw)
+        if text:return text
+    for key in ENTITY_LABEL_FIELDS.get(section_id,()):
+        text=_first_text(fields.get(key)) or _first_text(match.get(key))
+        if text:return text
+    return next((text for text in (_first_text(value) for value in list(match.values())+list(fields.values())) if text),"")
+def entity_list(fields=None,records=None,ports=None):
+    from Cores.Services.profiles import catalog
+    section_types,value_types=_entity_types()
+    out={}
+    def add(type_name,label):
+        if label and len(out)<ITEMS_MAX:
+            entity=make_entity(type_name,label)
+            out.setdefault(entity["key"],entity)
+    for section_id,items in (records if isinstance(records,dict) else {}).items():
+        section=catalog.section(section_id) or {}
+        type_name=section_types.get(section_id) or str(section.get("record_label") or section_id).lower()
+        for item in items if isinstance(items,list) else []:
+            if isinstance(item,dict):add(type_name,_record_label(section_id,section.get("title_field"),item))
+    for path,raw in (fields if isinstance(fields,dict) else {}).items():
+        type_name=ENTITY_FIELD_TYPES.get(path) or value_types.get(path)
+        if not type_name:continue
+        for item in raw if isinstance(raw,list) else [raw]:add(type_name,_first_text(item))
+    for port in ports if isinstance(ports,list) else []:
+        if not isinstance(port,dict) or port.get("stale") or str(port.get("status") or port.get("state") or "").lower()!="open":continue
+        add("port","%s:%s/%s"%(port.get("host_address") or port.get("host") or "?",port.get("port"),str(port.get("protocol") or port.get("proto") or "tcp").lower()))
+    return list(out.values())
+def batch_entities(batch):
+    batch=batch if isinstance(batch,dict) else {}
+    return entity_list(batch.get("fields"),batch.get("records"),batch.get("ports"))
+def profile_entities(row):
+    profile=(row or {}).get("profile") if isinstance((row or {}).get("profile"),dict) else {}
+    return entity_list(profile.get("fields"),profile.get("records"),profile.get("ports"))
+def _entity_items(value):
+    if isinstance(value,dict) and isinstance(value.get("entities"),list):value=value["entities"]
+    if isinstance(value,str):value=_diff_lines(value,True)
+    if not isinstance(value,(list,tuple)):return []
+    out=[]
+    for item in list(value)[:ITEMS_MAX]:
+        if isinstance(item,dict):
+            label=_first_text(item.get("label")) or _first_text(item.get("key")) or _first_text(item.get("ref"))
+            if not label:continue
+            entity=make_entity(item.get("type") or "item",label,item.get("ref") or "")
+            if isinstance(item.get("key"),str) and item["key"].strip():entity["key"]=item["key"].strip().lower()[:400]
+            out.append(entity)
+        elif _first_text(item):out.append(make_entity("item",_first_text(item)))
+    return out
+def _entity_key(entity):return entity.get("ref") or entity["key"]
+def _plural(type_name,count):
+    if count==1:return type_name
+    if type_name in ENTITY_PLURALS:return ENTITY_PLURALS[type_name]
+    return type_name+("es" if type_name.endswith(("s","x","ch","sh")) else "s")
+def entity_summary(by_type):
+    by_type=by_type if isinstance(by_type,dict) else {}
+    parts=[]
+    for change in ("new","removed","changed"):
+        counts=by_type.get(change) if isinstance(by_type.get(change),dict) else {}
+        for type_name,count in sorted(counts.items(),key=lambda pair:(-int(pair[1] or 0),pair[0])):
+            if int(count or 0)>0:parts.append("%d %s %s"%(int(count),change,_plural(str(type_name),int(count))))
+    return ", ".join(parts)
+def _count_types(items):
+    counts={}
+    for item in items:counts[item["type"]]=counts.get(item["type"],0)+1
+    return counts
+def _diff_entities(before,after):
+    old={};new={}
+    for item in _entity_items(before):old.setdefault(_entity_key(item),item)
+    for item in _entity_items(after):new.setdefault(_entity_key(item),item)
+    added=[item for key,item in new.items() if key not in old]
+    removed=[item for key,item in old.items() if key not in new]
+    changes=[{"key":key,"before":old[key],"after":item,"fields":[name for name in ("type","label") if str(old[key].get(name)).lower()!=str(item.get(name)).lower()]} for key,item in new.items() if key in old and (old[key]["type"],old[key]["label"].lower())!=(item["type"],item["label"].lower())]
+    by_type={"new":_count_types(added),"removed":_count_types(removed),"changed":_count_types([change["after"] for change in changes])}
+    count=len(added)+len(removed)+len(changes)
+    return {"changed":count>0,"added":added,"removed":removed,"changes":changes,"unchanged":len(new)-len(added)-len(changes),"count":count,"summary":entity_summary(by_type) if count else "No changes","compare":"entities","first_run":False,"by_type":by_type}
+def entity_counts(result):
+    by_type=(result or {}).get("by_type") if isinstance((result or {}).get("by_type"),dict) else {}
+    out={change:{str(key):int(value) for key,value in (by_type.get(change) or {}).items() if isinstance(value,int) and value>0} for change in ("new","removed","changed")}
+    out["total"]=sum(sum(counts.values()) for counts in out.values())
+    return out
+DIFF_KINDS=("lines","items","fields","entities")
+BASELINE_MAX=2*1024*1024
+def _diff_kind(compare,before,after):
+    if compare in DIFF_KINDS:return compare
+    if isinstance(after,dict) and (before is None or isinstance(before,dict)):return "fields"
+    if isinstance(after,(list,tuple)) and (before is None or isinstance(before,(list,tuple))):return "items"
+    return "lines"
+def _diff_token(value,ci):
+    text=value if isinstance(value,str) else json.dumps(value,sort_keys=True,ensure_ascii=False,default=str)
+    return text.lower() if ci else text
+def _diff_lines(value,trim):
+    lines=_as_text(value).splitlines() if value is not None else []
+    if trim:lines=[line.strip() for line in lines if line.strip()]
+    return lines[:ITEMS_MAX]
+def _diff_unique(items,ci):
+    out={}
+    for item in items:out.setdefault(_diff_token(item,ci),item)
+    return out
+def _diff_keyed(items,key,ci):
+    rules=_rules();out={};loose=[]
+    for item in items:
+        found=rules.lookup(item,key) if isinstance(item,(dict,list)) else None
+        if found is None:loose.append(item);continue
+        out.setdefault(_diff_token(found,ci),item)
+    return out,loose
+def _diff_fields_changed(before,after,ci):
+    if not(isinstance(before,dict) and isinstance(after,dict)):return []
+    names=list(dict.fromkeys(list(before)+list(after)))
+    return [name for name in names if name not in before or name not in after or _diff_token(before[name],ci)!=_diff_token(after[name],ci)]
+def compute_diff(before,after,compare="auto",key="",ci=False,trim=True):
+    kind=_diff_kind(compare,before,after)
+    if kind=="entities":return _diff_entities(before,after)
+    added=[];removed=[];changes=[];unchanged=0
+    if kind=="fields":
+        old=before if isinstance(before,dict) else {};new=after if isinstance(after,dict) else {}
+        old_keys={_diff_token(name,ci):name for name in old};new_keys={_diff_token(name,ci):name for name in new}
+        for token,name in new_keys.items():
+            if token not in old_keys:added.append({"field":name,"value":new[name]})
+            elif _diff_token(old[old_keys[token]],ci)!=_diff_token(new[name],ci):changes.append({"field":name,"before":old[old_keys[token]],"after":new[name]})
+            else:unchanged+=1
+        removed=[{"field":name,"value":old[name]} for token,name in old_keys.items() if token not in new_keys]
+    elif kind=="items":
+        old=list(before) if isinstance(before,(list,tuple)) else _diff_lines(before,trim) if isinstance(before,str) else ([] if before is None else [before])
+        new=list(after) if isinstance(after,(list,tuple)) else _diff_lines(after,trim) if isinstance(after,str) else ([] if after is None else [after])
+        old=old[:ITEMS_MAX];new=new[:ITEMS_MAX]
+        field=str(key or "").strip()
+        if field:
+            old_map,old_loose=_diff_keyed(old,field,ci);new_map,new_loose=_diff_keyed(new,field,ci)
+            for token,item in new_map.items():
+                if token not in old_map:added.append(item)
+                elif _diff_token(old_map[token],ci)!=_diff_token(item,ci):changes.append({"key":_rules().lookup(item,field),"before":old_map[token],"after":item,"fields":_diff_fields_changed(old_map[token],item,ci)})
+                else:unchanged+=1
+            removed=[item for token,item in old_map.items() if token not in new_map]
+            old_rest=_diff_unique(old_loose,ci);new_rest=_diff_unique(new_loose,ci)
+        else:
+            old_rest=_diff_unique(old,ci);new_rest=_diff_unique(new,ci)
+        added+=[item for token,item in new_rest.items() if token not in old_rest]
+        removed+=[item for token,item in old_rest.items() if token not in new_rest]
+        unchanged+=sum(1 for token in new_rest if token in old_rest)
+    else:
+        old_rest=_diff_unique(_diff_lines(before,trim),ci);new_rest=_diff_unique(_diff_lines(after,trim),ci)
+        added=[line for token,line in new_rest.items() if token not in old_rest]
+        removed=[line for token,line in old_rest.items() if token not in new_rest]
+        unchanged=sum(1 for token in new_rest if token in old_rest)
+    count=len(added)+len(removed)+len(changes)
+    parts=["%d added"%len(added),"%d removed"%len(removed)]+(["%d changed"%len(changes)] if kind!="lines" else [])
+    return {"changed":count>0,"added":added,"removed":removed,"changes":changes,"unchanged":unchanged,"count":count,"summary":", ".join(parts) if count else "No changes","compare":kind,"first_run":False}
+def _diff_safe(value):
+    engine=_engine()
+    clean=engine._redact(value)
+    try:
+        secrets=engine._terminal().known_secret_values()
+        if secrets:clean=engine._scrub_known(clean,secrets)
+    except Exception:pass
+    return clean
+def _diff_owner(run):
+    try:return int(run.playbook_id)
+    except (TypeError,ValueError):return None
+def _h_diff(run,node,last,env,output):
+    cfg=_cfg(node)
+    current=_resolve(run,node,last,cfg.get("source"))
+    compare=str(cfg.get("compare") or "auto");key=str(cfg.get("key") or "");ci=cfg.get("ci") is True;trim=cfg.get("trim") is not False
+    if compare=="entities":current=_entity_items(current)
+    if cfg.get("mode")=="values":
+        result=compute_diff(_resolve(run,node,last,cfg.get("other")),current,compare,key,ci,trim)
+        _emit(run,node,env,output,result,text=result["summary"])
+        if compare=="entities" and result["changed"]:output["entity_diff"]=entity_counts(result)
+        _say(run,node,"Diff: "+result["summary"])
+        return {"branch":"changed" if result["changed"] else "same"}
+    from Cores.Services import flow_store
+    owner=_diff_owner(run);target=str(getattr(run,"target_id","") or "")
+    safe=_diff_safe(current)
+    signature=hashlib.sha256(json.dumps([cfg.get("source"),compare,key,ci,trim],ensure_ascii=False,default=str).encode("utf-8","replace")).hexdigest()[:16]
+    stored=flow_store.get_baseline(owner,node["id"],target) if owner is not None else None
+    stored=stored["value"] if stored and isinstance(stored["value"],dict) and stored["value"].get("sig")==signature and "value" in stored["value"] else None
+    if stored is None:
+        result=compute_diff(None,safe,compare,key,ci,trim)
+        result.update(changed=False,first_run=True,summary="First run: baseline stored ("+str(len(result["added"]))+" item(s))")
+    else:result=compute_diff(stored["value"],safe,compare,key,ci,trim)
+    if run.mode=="run" and owner is not None:
+        try:
+            if not flow_store.save_baseline(owner,node["id"],target,{"sig":signature,"value":safe},BASELINE_MAX):
+                run._event(node["id"],"warn","The value is larger than %d KB, so it is not kept as the baseline: the next run starts fresh"%(BASELINE_MAX//1024))
+        except Exception as exc:run._event(node["id"],"warn","The baseline could not be saved: "+str(exc)[:200])
+    elif owner is None:run._event(node["id"],"warn","This run is not tied to a saved chain, so there is no last run to compare with")
+    _emit(run,node,env,output,result,text=result["summary"])
+    if compare=="entities" and result["changed"]:output["entity_diff"]=entity_counts(result)
+    _say(run,node,"Diff: "+result["summary"]+(" (dry run: baseline not changed)" if run.mode!="run" else ""))
+    if result["first_run"]:return {"branch":"first"}
+    return {"branch":"changed" if result["changed"] else "same"}
+def _h_schedule(run,node,last,env,output):
+    value={"trigger":str(getattr(run,"source","") or "manual"),"started_at":time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    _emit(run,node,env,output,value,text=value["trigger"])
+    _say(run,node,"Started by "+("its schedule" if value["trigger"]=="schedule" else "a "+value["trigger"]+" run"))
+    return {"branch":"out"}
+def _tool_format(text,wanted):
+    if wanted in NMAP_FORMATS:return wanted
+    if wanted!="auto":return wanted
+    guess=detect_scan_format(text)
+    if guess!="nmap" or re.search(r"Nmap scan report for|^PORT\s+STATE\s+SERVICE",text,re.M|re.I):return guess
+    from Cores.Services import scan_import
+    try:found=scan_import.detect(text)
+    except ValueError:return "nmap"
+    return found if found not in("nmap_xml","masscan_xml") else guess
+def parse_tool_output(text,fmt="auto"):
+    text=str(text or "").replace("\r\n","\n")
+    if len(text)>SCAN_MAX:raise ValueError("The scan output is larger than %d MB."%(SCAN_MAX//(1024*1024)))
+    fmt=_tool_format(text,fmt if fmt in dict(SCAN_FORMATS) else "auto")
+    if fmt in NMAP_FORMATS:
+        result=parse_scan(text,fmt)
+        result["entities"]=entity_list(None,{"hosts":[{"match":{"host_name":host["hostname"] or host["ip"]}} for host in result["hosts"] if host["hostname"] or host["ip"]]},[dict(port,status=port["state"]) for port in result["ports"]])
+        return result
+    from Cores.Services import scan_import
+    parsed=scan_import.without_secrets(scan_import.parse(text,fmt))
+    ports=[];numbers=set()
+    for host in parsed.get("hosts") or []:
+        for port in host.get("ports") or []:
+            if port.get("state")!="open":continue
+            ports.append(dict(port,host=host.get("ip") or host.get("hostname"),ip=host.get("ip",""),hostname=host.get("hostname","")))
+            numbers.add(port["port"])
+    result=dict(parsed,ports=ports,open_ports=sorted(numbers))
+    result["entities"]=batch_entities(scan_import.profile_batch(parsed,{}))
+    return result
 def _h_scan_parse(run,node,last,env,output):
     cfg=_cfg(node)
     text=_as_text(_resolve(run,node,last,cfg.get("source")))
-    try:result=parse_scan(text,str(cfg.get("format") or "auto"))
+    try:result=parse_tool_output(text,str(cfg.get("format") or "auto"))
     except ValueError as exc:
         return {"branch":"nomatch","error":str(exc)[:300]}
     _emit(run,node,env,output,result,text=text)
-    found=bool(result["hosts"])
-    _say(run,node,"Scan (%s): %d host(s), %d open port(s)"%(result["format"],len(result["hosts"]),len(result["ports"])))
+    found=bool(result["hosts"] or result["entities"])
+    _say(run,node,"Scan (%s): %d host(s), %d open port(s), %d entit%s"%(result["format"],len(result["hosts"]),len(result["ports"]),len(result["entities"]),"y" if len(result["entities"])==1 else "ies"))
     return {"branch":"out" if found else "nomatch"}
 # ---------------------------------------------------------------- executors: app
 def _done(run,node,output,result):
@@ -1563,6 +1855,49 @@ def _h_cve_lookup(run,node,last,env,output):
     _emit(run,node,env,output,rows,text="\n".join("%s %s %s"%(row.get("id"),str(row.get("severity") or ""),str(row.get("title") or "")) for row in rows))
     _say(run,node,"CVE lookup: %d result(s) for '%s'"%(len(rows),query[:80]))
     return {"branch":"found" if rows else "none"}
+def _ingest_row(run,node,last,cfg,store):
+    if cfg.get("target")=="name":
+        wanted=_expand(run,node,last,cfg.get("name")).strip()
+        found=next((t for t in store.targets if isinstance(t,dict) and str(t.get("name") or "").strip().lower()==wanted.lower()),None) if wanted else None
+        if found is None:raise ValueError("There is no profile named '%s'"%wanted[:80])
+    else:
+        wanted=str(run.root.target_id or "")
+        found=next((t for t in store.targets if isinstance(t,dict) and (str(t.get("id") or "")==wanted if wanted else _is_live(t))),None)
+        if found is None:raise ValueError("This run has no profile: set a live target or pick a profile by name")
+    row=store.get_target(found["id"])
+    if row is None:raise ValueError("That profile is not in the active workspace")
+    return row
+def _ingest_batch(parsed,label):
+    from Cores.Services import scan_import
+    from Cores.Services.profiles import ingest
+    if not isinstance(parsed,dict) or not str(parsed.get("format") or "") or not any(key in parsed for key in("hosts","records","fields")):
+        raise ValueError("The results are not parsed tool output: use the variable of a Parse scan output node, e.g. ${scan}")
+    clean=dict(parsed)
+    credentials=[item for item in clean.get("credentials") or [] if isinstance(item,dict)]
+    clean["credentials"]=[{key:value for key,value in item.items() if key!="secret"} for item in credentials if item.get("held_reason")]
+    batch=ingest.normalize_batch(scan_import.profile_batch(clean,{},label))
+    return batch,len(credentials)-len(clean["credentials"])
+def _h_profile_ingest(run,node,last,env,output):
+    from Cores.Services import targets_service
+    from Cores.Services.osint import policy
+    cfg=_cfg(node);mode="apply" if cfg.get("mode")=="apply" else "review"
+    store=targets_service.Store()
+    row=_ingest_row(run,node,last,cfg,store)
+    label=_expand(run,node,last,cfg.get("label")).strip()[:200] or ("Chain: "+str(run.root.name or "chain"))[:200]
+    batch,dropped=_ingest_batch(_resolve(run,node,last,cfg.get("source")),label)
+    if dropped:run._event(node["id"],"warn","%d credential(s) left out: a chain never sends secrets to Loot, import the tool output by hand for them"%dropped)
+    before={entity["key"] for entity in profile_entities(row)}
+    by="schedule" if getattr(run,"source","")=="schedule" else "chain"
+    result=policy.commit(store,row["id"],batch,by,True,True if mode=="review" else None)
+    after=profile_entities(targets_service.Store(store.profile_id).get_target(row["id"]))
+    new=[entity for entity in after if entity["key"] not in before]
+    osint=result.get("osint") or {}
+    value={"import_id":result["import_id"],"target":str(row.get("name") or ""),"mode":mode,"counts":result["counts"],"new":[entity["key"] for entity in new[:INGEST_NEW_MAX]],"new_count":len(new),"new_by_type":_count_types(new),"held":int(osint.get("held") or 0),"unchecked":bool(osint.get("unchecked"))}
+    text="%s: %s, %d held%s"%(value["target"][:80],entity_summary({"new":value["new_by_type"]}) or "nothing new",value["held"],", waiting for review" if value["unchecked"] else "")
+    _emit(run,node,env,output,value,text=text)
+    _audit("chain_profile_ingest",f"run {run.root.run_id} chain {run.root.playbook_id} node {node['id']} {mode} into profile {row['id']}: {len(new)} new, {value['held']} held")
+    _done(run,node,output,{"action":"profile_ingest","import_id":result["import_id"],"target":value["target"],"text":"Added to profile "+text})
+    return {"branch":"out" if new else "nothing_new"}
 # ---------------------------------------------------------------- executors: outputs
 def _h_file_write(run,node,last,env,output):
     cfg=_cfg(node)
@@ -1601,10 +1936,10 @@ def _h_log(run,node,last,env,output):
     run._event(node["id"],level,message,"message",{"level":level})
     output["result"]={"action":"log","level":level,"text":message[:500]}
     return {"branch":"out"}
-HANDLERS={"input_target":_h_input_target,"input_text":_h_input_text,"input_file":_h_input_file,"http":_h_http,"switch":_h_switch,"merge":_h_merge,
+HANDLERS={"schedule":_h_schedule,"diff":_h_diff,"input_target":_h_input_target,"input_text":_h_input_text,"input_file":_h_input_file,"http":_h_http,"switch":_h_switch,"merge":_h_merge,
           "math":_h_math,"template":_h_template,"fields":_h_fields,"map":_h_map,"filter":_h_filter,"split":_h_split,"join":_h_join,"regex":_h_regex,
           "json":_h_json,"collection":_h_collection,"scan_parse":_h_scan_parse,"note":_h_note,"finding":_h_finding,"report_create":_h_report_create,
-          "target_update":_h_target_update,"cve_lookup":_h_cve_lookup,"live_target":_h_live_target,"file_write":_h_file_write,"result":_h_result,"log":_h_log}
+          "target_update":_h_target_update,"cve_lookup":_h_cve_lookup,"live_target":_h_live_target,"profile_ingest":_h_profile_ingest,"file_write":_h_file_write,"result":_h_result,"log":_h_log}
 def run_node(run,node,last,env,output):
     """Execute one field-driven node for flow_engine.FlowRun._run_node. -> {"branch","ok"?,"error"?}; raising = the node failed."""
     handler=HANDLERS.get(str(node.get("type") or ""))
@@ -1630,6 +1965,7 @@ def action_summary(node,replacer=None):
     if node_type=="target_update":return "Set %s on %s"%(shown("key",80),("target '%s'"%shown("name",120)) if cfg.get("target")=="name" else "the live target")
     if node_type=="live_target":return "Make '%s' the live target"%shown("name",120)
     if node_type=="cve_lookup":return "Search the offline CVE index for '%s'"%shown("query",120)
+    if node_type=="profile_ingest":return "Add parsed results to %s (%s)"%(("profile '%s'"%shown("name",120)) if cfg.get("target")=="name" else "the run's profile","apply" if cfg.get("mode")=="apply" else "review first")
     return ""
 def plan_line(node,replacer=None):
     """The dry-run log line of a field-driven node, or ""."""

@@ -117,8 +117,26 @@ class WorkExportTests(unittest.TestCase):
         with zipfile.ZipFile(p) as z:
             names=z.namelist();rows,tables,_=db_bytes_from(z);man=json.loads(z.read("manifest.json"))
         self.assertNotIn("settings.json",names);self.assertFalse(tables&{"ChainRuns","ChainRunLogs"})
-        self.assertEqual(man["included"],{"settings":False,"run_history":False,"ai_chats":False})
+        self.assertEqual(man["included"],{"settings":False,"run_history":False,"ai_chats":False,"osint_personal":False})
         self.assertNotIn("MARK-RUN-STDOUT",rows)
+    def test_osint_personal_data_is_opt_in(self):
+        row={"id":"t1","name":"ACME","profile":{"fields":{"network.ipv4_addresses":[{"id":"v_1","value":"10.0.0.5"}],"identity.account_name":[{"id":"v_2","value":"MARK-OSINT-HANDLE"}],"company.business_emails":[{"id":"v_3","value":"mark-osint-mail@example.com"}]},"records":{"employees":[{"id":"r_1","fields":{"full_name":[{"value":"MARK-OSINT-NAME"}]}}],"breaches":[{"id":"r_3","fields":{"breach_name":[{"value":"MARK-OSINT-BREACH"}]}}],"hosts":[{"id":"r_2","fields":{"host_name":[{"value":"MARK-OSINT-HOST"}]}}]}}}
+        with open(os.path.join(self.dir,"Profiles","abc123","Targets.json"),"w",encoding="utf-8") as f:json.dump([row],f)
+        with common_db.connection() as con:
+            con.execute("INSERT INTO OsintHistory(workspace_id,target_id,ref,path,change,old_value,new_value,at) VALUES('abc123','t1','r_1','employees.full_name','add','','MARK-OSINT-HISTORY','2026')");con.commit()
+        personal=("MARK-OSINT-HANDLE","mark-osint-mail@example.com","MARK-OSINT-NAME","MARK-OSINT-BREACH")
+        p,res=self.export()
+        with zipfile.ZipFile(p) as z:
+            hay=all_bytes(z).decode("utf-8","ignore")+db_bytes_from(z)[0];man=json.loads(z.read("manifest.json"))
+        for m in personal+("MARK-OSINT-HISTORY",):self.assertNotIn(m,hay,m)
+        self.assertIn("MARK-OSINT-HOST",hay);self.assertIn("10.0.0.5",hay)
+        self.assertFalse(man["included"]["osint_personal"])
+        p,res=self.export(include_osint_personal=True)
+        with zipfile.ZipFile(p) as z:
+            hay=all_bytes(z).decode("utf-8","ignore")+db_bytes_from(z)[0];man=json.loads(z.read("manifest.json"))
+        for m in personal:self.assertIn(m,hay,m)
+        self.assertNotIn("MARK-OSINT-HISTORY",hay)
+        self.assertTrue(man["included"]["osint_personal"])
     def test_run_vars_stripped(self):
         p,_=self.export()
         with zipfile.ZipFile(p) as z:rows,_,_=db_bytes_from(z)

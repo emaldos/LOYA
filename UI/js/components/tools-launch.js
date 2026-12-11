@@ -31,7 +31,7 @@ return [{id:"import-output",label:"Import output into a profile",icon:"upload",r
 function syncBackendIntegrations(){
 if(state.backend)return state.backend
 state.backend=Promise.resolve(call("integrations")).then((list)=>{
-;(Array.isArray(list)?list:[]).forEach((spec)=>{if(spec&&spec.parses_output&&/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(text(spec.key))&&!state.integrations[spec.key])registerIntegration(spec.key,{label:text(spec.label),version:Number(spec.version)||1,formats:Array.isArray(spec.formats)?spec.formats.slice():[],backend:true,cardActions:outputAction(spec)})})
+;(Array.isArray(list)?list:[]).forEach((spec)=>{if(spec&&spec.parses_output&&/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(text(spec.key))&&!state.integrations[spec.key])registerIntegration(spec.key,{label:text(spec.label),version:Number(spec.version)||1,formats:Array.isArray(spec.formats)?spec.formats.slice():[],backend:true,parses_output:true,touches:text(spec.touches),inputs:Array.isArray(spec.inputs)?spec.inputs.slice():[],contacts:Array.isArray(spec.contacts)?spec.contacts.slice():[],sends:text(spec.sends),providers:Array.isArray(spec.providers)?spec.providers.slice():[],key_flag:text(spec.key_flag),key_note:text(spec.key_note),reads_folder:!!spec.reads_folder,cardActions:outputAction(spec)})})
 return list
 }).catch(()=>{state.backend=null;return []})
 return state.backend
@@ -95,21 +95,40 @@ termApplyStagedCommand(filled.text,filled.open,filled.ignored)
 if(filled.open.length)status("Fill "+filled.open.map((span)=>"{"+span.key+"}").join(" ")+", then press Enter")
 return Promise.resolve({started:false,staged:true})
 }
-function runLine(line){return termDispatchRun(line,{destination:"active",source:"tool",confirmMode:settings().confirm_mode||"risky"})}
+function osint(){return typeof LoyaToolsOsint!=="undefined"&&LoyaToolsOsint?LoyaToolsOsint:null}
+function runLine(line,extra){return termDispatchRun(line,Object.assign({destination:"active",source:"tool",confirmMode:settings().confirm_mode||"risky"},extra||{}))}
+function runTarget(filled){
+const resolution=(filled&&filled.resolution)||{}
+const bound=typeof termActiveBinding==="function"?termActiveBinding():null
+const targetId=text(resolution.targetId||(bound&&bound.targetId)||"")
+return {targetId,targetName:text(resolution.targetName||(bound&&bound.targetName)||"")}
+}
+function thirdParty(tool,filled){
+const helper=osint()
+return helper?helper.confirmThirdParty(tool,runTarget(filled)):Promise.resolve(true)
+}
 function launchCli(tool,options){
 const tab=options.via==="at"&&options.tab?options.tab:null
 const destination=toolsTerminalPlan(tool,tab,terminalEnvironment())
 const argumentsText=options.arguments===undefined?null:options.arguments
 return call("prepare_cli",[tool.id,argumentsText,destination.shellId]).then((cli)=>{
 const keys=Array.isArray(cli&&cli.unresolved)?cli.unresolved:[]
+const drop=()=>{const helper=osint();if(helper)helper.release(cli);return null}
+const skipped=cli&&cli.osint_keys&&typeof cli.osint_keys.skipped==="string"?cli.osint_keys.skipped:""
+if(skipped)toast(skipped,"error")
 return fill(text(cli.line),tool,keys).then((filled)=>{
-if(!filled)return null
+if(!filled)return drop()
+return thirdParty(tool,filled).then((allowed)=>{
+if(!allowed)return drop()
 const target=Object.assign({},destination,{shellId:destination.destination==="current"?destination.shellId:text(cli.shell_id)||destination.shellId})
+const helper=osint()
+const inputs=helper?helper.scopeInputs(tool):null
 return openDestination(target,tool.name,cli).then((sessionId)=>{
 if(options.stage||filled.open.length)return stageLine(sessionId,filled)
-return runLine(filled.text).then((result)=>result?{started:true}:null)
+return runLine(filled.text,inputs?{scopeInputs:inputs}:null).then((result)=>result?{started:true}:result===null?drop():null)
 })
 })
+},(error)=>{drop();throw error})
 })
 }
 function printNotice(tab,line,kind){if(tab&&typeof termPrintNotice==="function")termPrintNotice(tab.sessionId,[line],kind)}

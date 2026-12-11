@@ -10,6 +10,7 @@ from Cores.Services.sync import merge as _merge
 from Cores.Services.sync import payload as _payload
 from Cores.Services.sync import store as _store
 CONFIRM_TEXT="SHARE SECRETS"
+PERSONAL_CONFIRM_TEXT="SHARE PERSONAL DATA"
 CHUNK_BYTES=32*1024*1024
 DEFAULT_LABEL="LOYA device"
 CHOICES=("mine","theirs","merge","copy")
@@ -31,10 +32,11 @@ def operator_label():
 def _label(value):return " ".join(_text(value).split())[:_bundle.LABEL_MAX]
 def _include(options,current=None):
     options=options if isinstance(options,dict) else {}
-    out={"loot":bool((current or {}).get("loot")),"secrets":bool((current or {}).get("secrets"))}
-    wanted={key:bool(options[key]) for key in ("loot","secrets") if key in options}
-    widening=any(value and not out[key] for key,value in wanted.items())
+    out={"loot":bool((current or {}).get("loot")),"secrets":bool((current or {}).get("secrets")),"personal":bool((current or {}).get("personal"))}
+    wanted={key:bool(options[key]) for key in ("loot","secrets","personal") if key in options}
+    widening=any(value and not out[key] for key,value in wanted.items() if key!="personal")
     if widening and _text(options.get("confirm")).upper()!=CONFIRM_TEXT:raise ValueError(f"To share Loot or secret element values, type {CONFIRM_TEXT} to confirm.")
+    if wanted.get("personal") and not out["personal"] and _text(options.get("confirm_personal")).upper()!=PERSONAL_CONFIRM_TEXT:raise ValueError(f"To share OSINT personal data, type {PERSONAL_CONFIRM_TEXT} to confirm.")
     out.update(wanted)
     return out
 def _transport(options):
@@ -65,7 +67,7 @@ def _event(project,title,detail,space_uid):
     except Exception:pass
 def _space_summary(space,conflicts=0):
     project=_project_view(space["project_uid"])
-    return {"id":space["id"],"uid":space["uid"],"project_uid":space["project_uid"],"project_id":project["id"] if project else None,"project_name":project["name"] if project else "","folder":space["folder"],"transport":space["transport"],"device_id":space["device_id"],"device_label":space["device_label"],"epoch":space["epoch"],"include":{"loot":bool(space["include"].get("loot")),"secrets":bool(space["include"].get("secrets"))},"last_sync_at":space["last_sync_at"],"last_export_seq":space["last_export_seq"],"conflicts":int(conflicts),"created_at":space["created_at"]}
+    return {"id":space["id"],"uid":space["uid"],"project_uid":space["project_uid"],"project_id":project["id"] if project else None,"project_name":project["name"] if project else "","folder":space["folder"],"transport":space["transport"],"device_id":space["device_id"],"device_label":space["device_label"],"epoch":space["epoch"],"include":{"loot":bool(space["include"].get("loot")),"secrets":bool(space["include"].get("secrets")),"personal":bool(space["include"].get("personal"))},"last_sync_at":space["last_sync_at"],"last_export_seq":space["last_export_seq"],"conflicts":int(conflicts),"created_at":space["created_at"]}
 def available():return {"encryption":_store.encryption_ready(),"git":_git.available(),"confirm_text":CONFIRM_TEXT,"default_label":operator_label()}
 def spaces():
     if not _store.encryption_ready():return []
@@ -194,9 +196,13 @@ def _order(op):
     except ValueError:return len(_payload.KINDS)
 def _plan(space,device,records,current,states):
     plans=[]
+    personal=_payload.flags(space)["personal"]
+    masker=None if personal else _payload.incoming_masker(records)
     for op in sorted(records,key=_order):
         kind=op["kind"]
         if not _payload.enabled(kind,space):
+            plans.append({"op":op,"decision":"skip"});continue
+        if kind=="loot" and isinstance(op["data"],dict) and _payload.drops_loot(op["data"],personal):
             plans.append({"op":op,"decision":"skip"});continue
         if kind=="element" and op["data"] and op["data"].get("secret") and not _payload.flags(space)["secrets"]:
             plans.append({"op":op,"decision":"skip"});continue
@@ -206,15 +212,15 @@ def _plan(space,device,records,current,states):
         record=current.get((kind,op["uid"]))
         current_hash=_merge.record_hash(kind,record["data"]) if record else ""
         decision=_merge.decide(state,current_hash,op,space["device_id"],device)
-        data=_payload.sanitize_incoming(kind,op["data"]) if op["data"] is not None else None
+        data=_payload.sanitize_incoming(kind,op["data"],personal,masker) if op["data"] is not None else None
         plans.append({"op":op,"decision":decision,"state":state,"record":record,"current_hash":current_hash,"data":data,"local_ref":(state or {}).get("local_ref") or (record or {}).get("local_ref","")})
     return plans
 def _apply_external(space,project,plan,secrets):
     op=plan["op"]
     if op["kind"]=="profile":
         workspace_id=project["workspace_id"] if project else _project_store.active_workspace_id()
-        return _payload.apply_profile(workspace_id,op["uid"],plan["data"],plan["local_ref"],secrets)
-    if not _payload.apply_external(op["kind"],space["project_uid"],plan["data"]):raise ValueError(f"{_payload.KIND_LABELS[op['kind']]} sharing is not on this install yet.")
+        return _payload.apply_profile(workspace_id,op["uid"],plan["data"],plan["local_ref"],secrets,_payload.flags(space)["personal"])
+    if not _payload.apply_external(op["kind"],space["project_uid"],plan["data"],_payload.flags(space)["personal"]):raise ValueError(f"{_payload.KIND_LABELS[op['kind']]} sharing is not on this install yet.")
     return space["project_uid"]
 def _apply_bundle(space,device,label,sequence,records):
     project,current=_payload.collect(space)
@@ -439,9 +445,10 @@ def _profile_catalog():
 def _note_preview(data):
     text=re.sub(r"<[^>]+>"," ",str((data or {}).get("content") or ""))
     return " ".join(text.split())[:300]
-def _conflict_view(item,labels):
+def _conflict_view(item,labels,personal=True):
     kind=item["kind"];local=item["local"] or {};remote=dict(item["remote"] or {})
     error=remote.pop("__error","")
+    if remote and not personal:remote=_payload.sanitize_incoming(kind,remote)
     view={"id":item["id"],"kind":kind,"kind_label":_payload.KIND_LABELS.get(kind,kind),"uid":item["uid"],"label":_merge.summary(kind,local or remote),"local_summary":_merge.summary(kind,local),"remote_summary":_merge.summary(kind,remote),"local_deleted":not local,"remote_deleted":not remote,"remote_device":labels.get(item["remote_device"]) or item["remote_device"],"detected_at":item["detected_at"],"error":error}
     choices=["mine","theirs"]
     if kind=="profile" and local and remote:
@@ -467,7 +474,8 @@ def conflicts(space_id):
         space=_store.space(cur,space_id)
         labels={peer["device_id"]:peer["label"] for peer in _store.peers(cur,space["id"])}
         items=_store.open_conflicts(cur,space["id"])
-    return [_conflict_view(item,labels) for item in items]
+    personal=_payload.flags(space)["personal"]
+    return [_conflict_view(item,labels,personal) for item in items]
 def _apply_choice(space,kind,uid,data,local_ref,op="upsert"):
     project=_project_view(space["project_uid"])
     if kind in _payload.EXTERNAL_KINDS and op=="upsert":
@@ -483,7 +491,7 @@ def _apply_choice(space,kind,uid,data,local_ref,op="upsert"):
     return ref
 def _copy_note(space,remote,device_label):
     from Cores.Services import notes_service as _notes
-    clean=_payload.sanitize_incoming("note",remote)
+    clean=_payload.sanitize_incoming("note",remote,_payload.flags(space)["personal"])
     name=f"{_text(clean.get('name'))[:150]} (from {device_label or 'team'})"
     with _store.connection() as con:name=_payload._free_note_name(con.cursor(),name)
     content=clean.get("content") or "<p></p>"
@@ -512,14 +520,14 @@ def resolve(conflict_id,choice,merged=None):
         if choice=="copy" and (kind!="note" or not remote):raise ValueError("Keep both works for notes only.")
         fields={}
         if choice=="theirs":
-            if remote:local_ref=_apply_choice(space,kind,uid,_payload.sanitize_incoming(kind,remote),local_ref) or local_ref
+            if remote:local_ref=_apply_choice(space,kind,uid,_payload.sanitize_incoming(kind,remote,_payload.flags(space)["personal"]),local_ref) or local_ref
             elif kind in _payload.DELETABLE:_apply_choice(space,kind,uid,None,local_ref,"delete")
             fields={"base_hash":remote_hash,"remote_hash":"","local_hash":remote_hash,"local_ref":local_ref}
         elif choice=="merge":
             if kind=="profile":data=_payload.merged_profile(_project_view(space["project_uid"])["workspace_id"] if _project_view(space["project_uid"]) else _project_store.active_workspace_id(),local_ref,remote)
             elif kind in _merge.FLAT_KINDS:data=_merge.pick_fields(local,remote,(merged or {}).get("fields") if isinstance(merged,dict) else {})
             else:raise ValueError("This kind cannot be merged. Keep mine or take theirs.")
-            local_ref=_apply_choice(space,kind,uid,_payload.sanitize_incoming(kind,data),local_ref) or local_ref
+            local_ref=_apply_choice(space,kind,uid,_payload.sanitize_incoming(kind,data,_payload.flags(space)["personal"]),local_ref) or local_ref
             fields={"base_hash":remote_hash,"remote_hash":"","local_hash":_merge.FORCE_EXPORT,"local_ref":local_ref}
         else:
             if choice=="copy":_copy_note(space,remote,labels.get(item["remote_device"],""))
@@ -598,7 +606,7 @@ def update_settings(space_id,patch):
             space=_store.space(cur,space_id)
             fields={}
             if "device_label" in patch:fields["device_label"]=_label(patch.get("device_label")) or operator_label()
-            if any(key in patch for key in ("loot","secrets")):fields["include"]=_include(patch,space["include"])
+            if any(key in patch for key in ("loot","secrets","personal")):fields["include"]=_include(patch,space["include"])
             _store.update_space(cur,space["id"],**fields)
-    if "include" in fields:_audit("sync_settings",f"Team sync space {space['uid']}: loot {'on' if fields['include']['loot'] else 'off'}, secret values {'on' if fields['include']['secrets'] else 'off'}")
+    if "include" in fields:_audit("sync_settings",f"Team sync space {space['uid']}: loot {'on' if fields['include']['loot'] else 'off'}, secret values {'on' if fields['include']['secrets'] else 'off'}, OSINT personal data {'on' if fields['include']['personal'] else 'off'}")
     return status(space_id)

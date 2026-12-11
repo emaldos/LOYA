@@ -1,6 +1,8 @@
 import json,os,secrets,threading,time
 from Cores.Services.tools import detect as _detect
 from Cores.Services.tools import launch as _launch
+from Cores.Services.tools import osint_keys as _osint_keys
+from Cores.Services.tools import osint_tools as _osint_tools
 from Cores.Services.tools import output as _output
 from Cores.Services.tools import registry as _registry
 from Cores.Services.tools import store as _store
@@ -93,16 +95,43 @@ class ToolsAPI:
         path=paths if isinstance(paths,str) else paths[0]
         if not path or not os.path.isfile(path):raise ValueError("The file could not be found.")
         return _scan_import.read_file(path),os.path.basename(path)
-    def output_preview(self,tool_id,target_id,text="",from_file=False):
+    def _folder(self):
+        from Cores.Bridge import api as _api
+        folder=_api._folder_dialog(self._window)
+        if not folder:return None
+        if not os.path.isdir(folder):raise ValueError("The folder could not be found.")
+        return folder
+    def output_preview(self,tool_id,target_id,text="",from_file=False,options=None):
         label=""
-        if _flag(from_file):
+        options=_output.clean_options(options)
+        options.pop("folder",None)
+        if from_file=="folder":
+            folder=self._folder()
+            if folder is None:return {"cancelled":True}
+            options["folder"]=folder;label=os.path.basename(os.path.normpath(folder));text=""
+        elif _flag(from_file):
             text,label=self._output_file()
             if text is None:return {"cancelled":True}
-        result=_output.preview(_text(tool_id),_text(target_id),"" if text is None else str(text),None,label)
+        result=_output.preview(_text(tool_id),_text(target_id),"" if text is None else str(text),None,label,options)
         if label:result["file"]=label
         return result
     def output_targets(self):return _output.targets()
-    def output_apply(self,plan_id,choices=None,tool_id=""):return _output.apply(_text(plan_id,64),choices if isinstance(choices,dict) else {},None,_text(tool_id))
+    def output_apply(self,plan_id,choices=None,tool_id="",screenshots_token="",project_uid=""):return _output.apply(_text(plan_id,64),choices if isinstance(choices,dict) else {},None,_text(tool_id),_text(screenshots_token,64),_text(project_uid,60))
+    def choose_folder(self):
+        folder=self._folder()
+        return {"cancelled":True} if folder is None else {"path":folder,"name":os.path.basename(os.path.normpath(folder))}
+    def screenshots_stage(self,plan_id):return _output.stage_screenshots(_text(plan_id,64))
+    def screenshots_attach(self,token,project_uid="",label=""):return _output.attach_screenshots(_text(token,64),_text(project_uid,60),_text(label,120))
+    def osint_overview(self):return _osint_tools.overview()
+    def osint_privacy(self):return _osint_tools.privacy_info()
+    def osint_key_set(self,provider,values):
+        if not isinstance(values,(dict,str)):raise ValueError("The key is not valid.")
+        return _osint_keys.set_key(_text(provider,40),values)
+    def osint_key_clear(self,provider):return _osint_keys.clear_key(_text(provider,40))
+    def osint_ack_state(self,tool_id,target_id=""):return _osint_tools.ack_state(_text(tool_id),_text(target_id,120))
+    def osint_acknowledge(self,tool_id,target_id=""):return _osint_tools.acknowledge(_text(tool_id),_text(target_id,120))
+    def osint_set_result_toast(self,tool_id,enabled):return _osint_tools.set_result_toast(_text(tool_id),_flag(enabled))
+    def osint_release(self,token):return {"released":_osint_keys.release(_text(token,32))}
 class MiniToolsAPI:
     def __init__(self):self._full=ToolsAPI()
     def overview(self):return self._full.overview()
@@ -111,3 +140,6 @@ class MiniToolsAPI:
     def prepare_cli(self,tool_id,arguments=None,shell_id=""):return self._full.prepare_cli(tool_id,arguments,shell_id)
     def launch_gui(self,tool_id,values=None,arguments=None,as_root=False,scope_context=None):return self._full.launch_gui(tool_id,values,arguments,as_root,scope_context)
     def set_favorite(self,tool_id,favorite):return self._full.set_favorite(tool_id,favorite)
+    def osint_ack_state(self,tool_id,target_id=""):return self._full.osint_ack_state(tool_id,target_id)
+    def osint_acknowledge(self,tool_id,target_id=""):return self._full.osint_acknowledge(tool_id,target_id)
+    def osint_release(self,token):return self._full.osint_release(token)

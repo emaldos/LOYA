@@ -21,6 +21,8 @@ _queued=set()
 _deferred={}
 _waiting={}
 _notices=[]
+_expiry_noticed=set()
+EXPIRY_NOTICE_DAYS=3
 _quiet_stop=threading.Event()
 def _norm(value):return (str(value) if value is not None else "").strip()
 def _log(tag,message):
@@ -87,9 +89,27 @@ def maintenance(now=None):
         return None
     _schedules.update_settings({"tags_pruned_at":_schedules.iso(now)})
     return result
+def expiry_reminders(now=None):
+    now=now or _schedules.utc_now()
+    if common_db.db_locked():return []
+    sent=[]
+    try:rows=_schedules.enabled_rows()
+    except Exception:return []
+    for row in rows:
+        expires=_schedules.parse_iso((row.get("approval") or {}).get("expires_at"))
+        if expires is None or expires<=now or expires-now>timedelta(days=EXPIRY_NOTICE_DAYS):continue
+        key=(row["id"],_schedules.iso(expires))
+        with _lock:
+            if key in _expiry_noticed:continue
+            _expiry_noticed.add(key)
+        days=max(1,-int(-(expires-now).total_seconds()//86400))
+        notify(f"The approval of schedule '{row['name'][:80]}' ends in {days} day{'s' if days!=1 else ''}. Check and approve it again so it keeps running.","info",{"kind":"page","page":"chains","schedule_id":row["id"]})
+        sent.append(row["id"])
+    return sent
 def tick(now=None,inline=False):
     now=now or _schedules.utc_now()
     maintenance(now)
+    expiry_reminders(now)
     report={"skipped":"","started":[],"missed":[],"deferred":[],"window_passed":[]}
     if common_db.db_locked():
         report["skipped"]="locked"
@@ -281,8 +301,11 @@ def _run_chain(row,item):
     if bad:return {"state":"failed","reason":"Step "+str(int(bad[0].get("chain_pos") or 0)+1)+" failed"+(" (exit code "+str(bad[0].get("exit_code"))+")" if bad[0].get("exit_code") is not None else "")+".","run_ref":chain_id}
     return {"state":"done","reason":"","run_ref":chain_id}
 def _run_diagram(row,item):
+    from Cores.Services import flow_engine as _flow_engine
     from Cores.Services import flow_service as _flow_service
-    started=_flow_service.run(int(row["chain_id"]),{"mode":"run","source":"schedule","confirmed":True,"target_id":item["target_id"],"fingerprint":(item.get("diagram") or {}).get("fingerprint")})
+    _flow_engine.prepare_scope(int(row["chain_id"]),{"project_uid":_norm(row.get("project_uid")),"allow":False,"path":"schedule"})
+    try:started=_flow_service.run(int(row["chain_id"]),{"mode":"run","source":"schedule","confirmed":True,"target_id":item["target_id"],"from_node":_schedules.entry_node_of(row.get("spec")) or None,"fingerprint":(item.get("diagram") or {}).get("fingerprint")})
+    finally:_flow_engine.drop_scope(int(row["chain_id"]))
     run_id=started["run_id"]
     def running():
         found=_flow_service.wait(run_id,POLL_SECONDS)
@@ -291,7 +314,10 @@ def _run_diagram(row,item):
     final=_flow_service.run_status(run_id)
     state=_norm(final.get("state"))
     if outcome!="ended":return {"state":"stopped" if outcome=="stopped" else "failed","reason":"LOYA closed while it ran." if outcome=="stopped" else "Timed out.","run_ref":run_id}
-    return {"state":"done" if state=="done" else "failed","reason":"" if state=="done" else (_norm(final.get("reason")) or state.capitalize()),"run_ref":run_id}
+    out={"state":"done" if state=="done" else "failed","reason":"" if state=="done" else (_norm(final.get("reason")) or state.capitalize()),"run_ref":run_id}
+    entities=diagram_entity_diff(final)
+    if entities["total"]:out["entity_diff"]=entities
+    return out
 def _run_rescan(row,item):
     from Cores.Services import terminal_service as _terminal
     from Cores.Services import scan_import as _scan_import
@@ -305,8 +331,11 @@ def _run_rescan(row,item):
     text=_scan_import.read_file(path) if path and os.path.isfile(path) else _terminal.batch_output(job_key,True)
     if not _norm(text):return {"state":"failed","reason":"The scan wrote no output"+(" (exit code "+str(finished.get("exit_code"))+")" if finished.get("exit_code") is not None else "")+".","run_ref":job_key}
     diff=import_rescan(row["workspace_id"],item["target_id"],text,row["name"])
+    entities=diff.pop("entity_diff",None)
     state="done" if finished.get("state")=="done" else "failed"
-    return {"state":state,"reason":"" if state=="done" else "The scan ended with exit code "+str(finished.get("exit_code"))+"; its output was imported.","run_ref":job_key,"diff":diff}
+    out={"state":state,"reason":"" if state=="done" else "The scan ended with exit code "+str(finished.get("exit_code"))+"; its output was imported.","run_ref":job_key,"diff":diff}
+    if entities and entities.get("total"):out["entity_diff"]=entities
+    return out
 def port_map(row):
     profile=(row or {}).get("profile") if isinstance((row or {}).get("profile"),dict) else {}
     out={}
@@ -325,6 +354,7 @@ def port_diff(before,after):
     lines=["+ "+_port_text(key,after[key]) for key in added]+["- "+_port_text(key,before[key]) for key in closed]+["~ "+_port_text(key,before[key])+" -> "+(after[key] or "unknown") for key in changed]
     return {"new":len(added),"closed":len(closed),"changed":len(changed),"lines":lines[:DIFF_LINES_MAX]}
 def import_rescan(workspace_id,target_id,text,label=""):
+    from Cores.Services import flow_nodes as _flow_nodes
     from Cores.Services import scan_import as _scan_import
     from Cores.Services import targets_service as _targets_service
     from Cores.Services.profiles import ingest as _ingest
@@ -332,14 +362,37 @@ def import_rescan(workspace_id,target_id,text,label=""):
     parsed=_scan_import.parse(text,"auto")
     batch=_scan_import.profile_batch(parsed,{},("Scheduled: "+_norm(label))[:200])
     store=_targets_service.Store(workspace_id)
-    before=port_map(store.get_target(target_id))
+    row=store.get_target(target_id)
+    before=port_map(row)
+    osint=_scan_import.is_osint(parsed.get("format"))
+    entities_before=_flow_nodes.profile_entities(row) if osint else []
     by="schedule" if "schedule" in _model.IMPORT_BY else "chain"
     result=_ingest.commit(store,target_id,batch,by)
-    after=port_map(_targets_service.Store(workspace_id).get_target(target_id))
+    fresh=_targets_service.Store(workspace_id).get_target(target_id)
+    after=port_map(fresh)
     diff=port_diff(before,after)
     diff["import_id"]=result.get("import_id","")
     diff["format"]=_norm(parsed.get("format"))
+    if osint:diff["entity_diff"]=_flow_nodes.entity_counts(_flow_nodes.compute_diff(entities_before,_flow_nodes.profile_entities(fresh),"entities"))
     return diff
+def diagram_entity_diff(status):
+    totals={"new":{},"removed":{},"changed":{}}
+    for record in ((status or {}).get("nodes") or {}).values():
+        counts=((record or {}).get("output") or {}).get("entity_diff") if isinstance(record,dict) else None
+        if not isinstance(counts,dict):continue
+        for change in totals:
+            for type_name,count in (counts.get(change) or {}).items():
+                if isinstance(count,int) and count>0:totals[change][str(type_name)[:40]]=totals[change].get(str(type_name)[:40],0)+count
+    totals["total"]=sum(sum(counts.values()) for counts in totals.values())
+    return totals
+def entity_text(results):
+    from Cores.Services import flow_nodes as _flow_nodes
+    parts=[]
+    for item in results:
+        counts=item.get("entity_diff") if isinstance(item.get("entity_diff"),dict) else None
+        text=_flow_nodes.entity_summary(counts) if counts else ""
+        if text:parts.append((_norm(item.get("name"))[:80] or _norm(item.get("target_id")) or "Profile")+": "+text)
+    return "; ".join(parts)
 def _overall(results):
     states=[item["state"] for item in results]
     if states and all(state=="done" for state in states):return "done"
@@ -354,6 +407,8 @@ def _message(row,state,results):
     text=f"Scheduled run '{row['name']}' {verb}: "+", ".join(parts)
     diffs=[item["diff"] for item in results if isinstance(item.get("diff"),dict)]
     if diffs:text+=". Ports: %d new, %d closed, %d changed"%(sum(d["new"] for d in diffs),sum(d["closed"] for d in diffs),sum(d["changed"] for d in diffs))
+    entities=entity_text(results)
+    if entities:text+=". "+entities
     reasons=[item["reason"] for item in results if item["state"]!="done" and item.get("reason")]
     if reasons and state!="done":text+=". "+reasons[0]
     return text
@@ -363,12 +418,20 @@ def _finish(row,log_id,results,trigger="schedule"):
     summary={"trigger":trigger,"targets":[{key:item.get(key) for key in ("target_id","name","state","reason","run_ref")} for item in results]}
     diffs=[dict(item["diff"],target_id=item["target_id"],name=item["name"]) for item in results if isinstance(item.get("diff"),dict)]
     if diffs:summary["diff"]=diffs
+    entity_diffs=[dict(item["entity_diff"],target_id=item["target_id"],name=item["name"]) for item in results if isinstance(item.get("entity_diff"),dict)]
+    if entity_diffs:summary["entity_diff"]=entity_diffs
     refs=",".join(item["run_ref"] for item in results if item.get("run_ref"))
     _schedules.update_log(log_id,state=state,ended_at=_schedules.iso(_schedules.utc_now()),run_ref=refs[:200],summary=summary,message=message)
     project=_project_of(row)
     if project:_project_event(project,row,state,message,diffs)
     notify(message,"success" if state=="done" else "error" if state in ("failed","partial") else "info",_place(row,project))
+    _send_to_channels(row,state,results)
     return {"state":state,"results":results,"message":message}
+def _send_to_channels(row,state,results):
+    try:
+        from Cores.Services import notify_channels as _channels
+        _channels.schedule_finished(row,state,results)
+    except Exception as error:_log("[-]",f"channel message not queued ({type(error).__name__})")
 def _project_event(project,row,state,message,diffs):
     try:
         from Cores.Services.projects import store as _projects

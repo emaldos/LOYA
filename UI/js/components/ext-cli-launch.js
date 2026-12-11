@@ -70,8 +70,23 @@ return {kind,label:CLI_ENTRY_KINDS[kind].name,category:"cli",state:catalogState,
 function cliLaunchPlan(terminalOn,shellId){
 return terminalOn&&shellId&&String(shellId).indexOf("wsl:")!==0?{via:"loya",shell:shellId}:{via:"os",shell:""}
 }
+const CLI_MODE_TOOLS=["claude_code","codex_cli"]
+const CLI_SESSION_MODES=[
+{id:"allow_all",label:"Allow all commands for this session (runs inside the sandbox)",badge:"Allow all (sandbox)"},
+{id:"ask",label:"Ask me for each command",badge:"Asks for each command"}]
+function cliHasModes(tool){return CLI_MODE_TOOLS.indexOf(String(tool||""))>=0}
+function cliModeView(mode){return CLI_SESSION_MODES.find((m)=>m.id===mode)||null}
+function cliModeNeedsChoice(tool,remembered){return cliHasModes(tool)&&!cliModeView(remembered)}
+function cliTabName(name,mode){
+const view=cliModeView(mode)
+return view?name+" - "+view.badge:name
+}
+function cliOpenedText(name,where,mode){
+const view=cliModeView(mode)
+return "Opened "+name+" in "+where+"."+(view?" Mode: "+view.badge+".":"")
+}
 // ---- cli pure end
-const cliState={states:{},checkedAt:0,job:null,tabs:{},via:{}}
+const cliState={states:{},checkedAt:0,job:null,tabs:{},via:{},modes:null,picking:null,watch:{}}
 function cliEsc(s){return String(s===undefined||s===null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function cliErr(err){return err&&err.message?err.message:String(err||"Failed")}
 function cliSelected(){return typeof aiState!=="undefined"&&cliIsEntryKind(aiState.selectedKind)?aiState.selectedKind:""}
@@ -104,6 +119,7 @@ if(!kind)return
 cliSetDot()
 const wrap=document.getElementById("aiChatMessages")
 if(wrap&&wrap.querySelector(".ai-cli-entry"))cliRenderEntry(wrap)
+if(!cliState.modes&&!cliState.modesAsked&&cliHasModes(cliToolOf(kind))){cliState.modesAsked=true;cliRefreshModes().then(()=>cliRenderAfterOpen())}
 }
 function cliSetDot(){
 const kind=cliSelected()
@@ -127,6 +143,114 @@ return true
 function cliTabAlive(tool){
 const id=cliState.tabs[tool]
 return !!(id&&typeof termFindTab==="function"&&termFindTab(id)&&!termFindTab(id).dead)
+}
+function cliElement(tag,cls,text){
+const el=document.createElement(tag)
+if(cls)el.className=cls
+if(text!==undefined)el.textContent=text
+return el
+}
+function cliModeInfo(tool){return cliState.modes&&cliState.modes.tools&&cliState.modes.tools[tool]||{}}
+function cliRememberedMode(tool){
+const mode=cliModeInfo(tool).remembered
+return cliModeView(mode)?mode:""
+}
+function cliRefreshModes(){
+return bridgeCall("extAgents.cli_session_modes",[]).then((modes)=>{cliState.modes=modes;return modes}).catch(()=>cliState.modes)
+}
+function cliEndSession(tool,quiet){
+return bridgeCall("extAgents.cli_session_end",[tool]).then((modes)=>{
+cliState.modes=modes
+if(!quiet){
+cliRenderAfterOpen()
+cliStatus("LOYA NG asks again for its tools. "+CLI_ENTRY_KINDS[cliKindOf(tool)].name+" keeps its own mode until you close it.",false)
+}
+}).catch((err)=>{if(!quiet)cliStatus(cliErr(err),true)})
+}
+function cliWatchSession(tool){
+if(cliState.watch[tool])clearInterval(cliState.watch[tool])
+cliState.watch[tool]=setInterval(()=>{
+if(cliTabAlive(tool))return
+clearInterval(cliState.watch[tool])
+cliState.watch[tool]=null
+cliEndSession(tool,true).then(()=>cliRenderAfterOpen())
+},3000)
+}
+function cliPickMode(tool,fresh,mode,remember){
+cliState.picking=null
+const save=remember?bridgeCall("extAgents.cli_session_remember",[tool,mode]).then((modes)=>{cliState.modes=modes}):Promise.resolve()
+return save.then(()=>cliOpen(tool,fresh,mode)).catch((err)=>{cliRenderAfterOpen();cliStatus(cliErr(err),true)})
+}
+function cliForgetMode(tool){
+return bridgeCall("extAgents.cli_session_remember",[tool,""]).then((modes)=>{
+cliState.modes=modes
+cliState.picking={tool,fresh:cliTabAlive(tool)}
+cliRenderAfterOpen()
+}).catch((err)=>cliStatus(cliErr(err),true))
+}
+function cliRenderModePicker(section,tool,k){
+const pick=cliElement("div","ai-cli-mode-pick")
+pick.setAttribute("role","group")
+pick.setAttribute("aria-label","Session mode for "+k.name)
+pick.appendChild(cliElement("div","ai-cli-mode-question","How should "+k.name+" run this session?"))
+const remember=cliElement("input","")
+remember.type="checkbox"
+remember.className="ai-cli-mode-remember-box"
+const notes=cliModeInfo(tool).notes||{}
+CLI_SESSION_MODES.forEach((mode)=>{
+const option=cliElement("button","set-btn ai-cli-mode-option"+(mode.id==="allow_all"?" primary":""),mode.label)
+option.type="button"
+option.dataset.mode=mode.id
+option.addEventListener("click",()=>cliPickMode(tool,cliState.picking&&cliState.picking.fresh,mode.id,remember.checked))
+pick.appendChild(option)
+const list=cliElement("ul","ai-cli-mode-notes")
+;(notes[mode.id]||[]).forEach((line)=>list.appendChild(cliElement("li","",line)))
+if(list.childNodes.length)pick.appendChild(list)
+})
+const label=cliElement("label","ai-cli-mode-remember")
+label.appendChild(remember)
+label.appendChild(cliElement("span","","Remember my choice for "+k.name+". Change it here or in Settings > AI > Agents > Connections."))
+pick.appendChild(label)
+const cancel=cliElement("button","set-btn ai-cli-mode-cancel","Cancel")
+cancel.type="button"
+cancel.addEventListener("click",()=>{cliState.picking=null;cliRenderAfterOpen()})
+pick.appendChild(cancel)
+section.appendChild(pick)
+}
+function cliRenderModeSection(box,tool,k){
+if(!cliHasModes(tool))return
+const info=cliModeInfo(tool)
+const active=info.active&&cliModeView(info.active.mode)?info.active:null
+const section=cliElement("div","ai-cli-mode-section")
+const head=box.querySelector(".ai-cli-head")
+if(active&&head){
+const badge=cliElement("span","ai-cli-mode-badge "+(active.mode==="allow_all"?"allow":"ask"),cliModeView(active.mode).badge)
+badge.title="The mode this "+k.name+" session was started with"
+head.appendChild(badge)
+}
+if(active){
+const row=cliElement("div","ai-cli-mode-row")
+row.appendChild(cliElement("span","ai-cli-mode-text","This session: "+cliModeView(active.mode).badge+(active.mode==="allow_all"?". LOYA NG tools allowed for it: "+(active.granted||0)+" permissions.":".")))
+if(active.mode==="allow_all"){
+const stop=cliElement("button","set-btn ai-cli-mode-stop","Stop allowing LOYA NG tools")
+stop.type="button"
+stop.addEventListener("click",()=>cliEndSession(tool,false))
+row.appendChild(stop)
+}
+section.appendChild(row)
+}
+const remembered=cliRememberedMode(tool)
+const start=cliElement("div","ai-cli-mode-row")
+start.appendChild(cliElement("span","ai-cli-mode-text",remembered?"Starts with: "+cliModeView(remembered).badge+" (remembered).":"You choose the mode at every start: allow all, or ask for each command."))
+if(remembered){
+const change=cliElement("button","set-btn ai-cli-mode-change","Change")
+change.type="button"
+change.addEventListener("click",()=>cliForgetMode(tool))
+start.appendChild(change)
+}
+section.appendChild(start)
+if(cliState.picking&&cliState.picking.tool===tool)cliRenderModePicker(section,tool,k)
+box.insertBefore(section,box.querySelector(".ai-cli-status"))
 }
 function cliRenderEntry(wrap){
 const kind=cliSelected()
@@ -153,6 +277,7 @@ ${starters}
 <div class="ai-cli-status" role="status"></div>
 </div>`
 const box=wrap.querySelector(".ai-cli-entry")
+cliRenderModeSection(box,tool,k)
 const on=(sel,fn)=>{const b=box.querySelector(sel);if(b)b.addEventListener("click",fn)}
 on(".ai-cli-open",()=>cliOpen(tool,false))
 on(".ai-cli-open-new",()=>cliOpen(tool,true))
@@ -179,30 +304,46 @@ const platform=(typeof termState!=="undefined"&&termState.platform)||(cliState.o
 const shell=on&&typeof connPickShell==="function"?connPickShell(termState.shells,platform==="windows"?"windows":"linux"):""
 return cliLaunchPlan(on,shell)
 }
-function cliOpen(tool,fresh){
+function cliOpen(tool,fresh,mode){
 const kind=cliKindOf(tool)
 const k=CLI_ENTRY_KINDS[kind]
 if(!fresh&&cliTabAlive(tool)){
 return termOpenForRun().then(()=>{termActivateTab(cliState.tabs[tool]);cliStatus("Showing the "+k.name+" terminal tab.",false)})
 }
-const plan=cliShellFor()
-const viaOs=()=>bridgeCall("extAgents.cli_launch_os",[tool]).then((r)=>{
-cliState.via[tool]="os"
-cliStatus("Opened "+k.name+" in "+(r&&r.terminal||"the system terminal")+".",false)
+if(cliHasModes(tool)&&!cliModeView(mode)){
+return cliRefreshModes().then(()=>{
+const remembered=cliRememberedMode(tool)
+if(!cliModeNeedsChoice(tool,remembered))return cliOpen(tool,fresh,remembered)
+cliState.picking={tool,fresh:!!fresh}
 cliRenderAfterOpen()
+cliStatus("Choose how "+k.name+" runs this session.",false)
+})
+}
+const chosen=cliModeView(mode)?mode:""
+const plan=cliShellFor()
+const viaOs=()=>bridgeCall("extAgents.cli_launch_os",[tool,chosen]).then((r)=>{
+cliState.via[tool]="os"
+return cliRefreshModes().then(()=>{
+cliRenderAfterOpen()
+cliStatus(cliOpenedText(k.name,r&&r.terminal||"the system terminal",r&&r.mode),false)
+})
 })
 let p
 if(plan.via!=="loya")p=viaOs()
-else p=bridgeCall("extAgents.cli_launch_command",[tool,plan.shell]).then((r)=>{
+else p=bridgeCall("extAgents.cli_launch_command",[tool,plan.shell,chosen]).then((r)=>{
 if(!r||!r.line)return viaOs()
-return termOpenForRun().then(()=>termNewTab(plan.shell,{name:r.name||k.label,cwd:r.cwd,startup:r.line,rawInput:true})).then((id)=>{
+return termOpenForRun().then(()=>termNewTab(plan.shell,{name:cliTabName(r.name||k.label,r.mode),cwd:r.cwd,startup:r.line,rawInput:true})).then((id)=>{
 cliState.tabs[tool]=id
+if(r.session)bridgeCall("extAgents.cli_session_tab",[r.session,id]).catch(()=>{})
 cliState.via[tool]="loya"
+if(r.mode)cliWatchSession(tool)
 // The CLI is a full-screen program: its tab is in full terminal mode (terminal-emu.js, xterm) for good, keys go to it raw.
 const tab=typeof termFindTab==="function"?termFindTab(id):null
 if(tab)tab.rawInput=true
-cliStatus("Opened "+k.name+" in a LOYA NG terminal tab. Talk to it there.",false)
+return cliRefreshModes().then(()=>{
 cliRenderAfterOpen()
+cliStatus(cliOpenedText(k.name,"a LOYA NG terminal tab",r.mode)+" Talk to it there.",false)
+})
 })
 })
 return p.catch((err)=>{cliStatus(cliErr(err),true);if(typeof showStatusIsland==="function")showStatusIsland(cliErr(err),"error")})

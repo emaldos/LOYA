@@ -19,7 +19,7 @@ RunLOYA.py (system Python)            launcher: venv, deps, health check, recove
 ## Startup
 ### `RunLOYA.py`, the launcher
 It runs with whatever Python the user starts it with, and its job is to get a healthy environment and then step aside. `main()` does, in order:
-1. Parses `--skip-update`, `--verbose`, `--recovery`, `--diagnostics`, `--version` and `--help`. `--diagnostics` prints the last start record and exit trace (`Cores/diagnostics.py report_text`, scrubbed) and exits.
+1. Parses `--skip-update`, `--verbose`, `--recovery`, `--reason`, `--wait-pid`, `--diagnostics`, `--install-cli` (`-ic`), `--uninstall-cli`, `--version` and `--help`; an unknown flag is warned about and ignored. `--diagnostics` prints the last start record and exit trace (`Cores/diagnostics.py report_text`, scrubbed) and exits. `--install-cli` writes the `#!/bin/sh` launchers `~/.local/bin/loya` and `~/.local/bin/LOYA` (mode 755, marked `LOYA_NG_LAUNCHER=1`, they run this `RunLOYA.py` with the arguments given), adds `~/.local/bin` to `PATH` in `.bashrc` or `.zshrc` when it is missing, and refuses to replace a file it did not write; `--uninstall-cli` removes only marked files. Both exit with code 1 on Windows.
 2. Makes sure the update runtime files exist and syncs the installed version.
 3. Opens `Logs/RunLOYA_YYYY-MM-DD.log` and prunes old logs (also the `RunNote_` logs of 2.0.1 and older) (`log_retention_days`, default 30), then prints the banner.
 4. Reads `Requirements.json` (pinned packages, plus `linux_extra` on Linux) and checks the Python version.
@@ -40,12 +40,12 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 7. A launch only counts as good when the UI calls `update.launch_ready`. The updater relies on this to roll back a broken release.
 8. On close: when something is still running (`terminal_service.running_tasks()`: terminal commands, batch jobs, chains, chain diagram runs, external agent runs), `WindowAPI._on_closing` cancels the close and the page opens the Running tasks card (`UI/js/components/running-tasks.js`). Each task gets Stop, plus Keep running when it runs in the detached job runner. Close LOYA sends `{keep,stop}` to `window.close_with_tasks`, which applies them and closes for real. A quit from the Mini window opens the main window with the same card (`MiniWindowAPI._offer_task_card`). A locked app and a restart for an update close without the card; runner jobs then keep running. If the page never answers, the next close goes through. Then window geometry is saved, terminal sessions are closed, the MCP server stops, the encrypted database is checkpointed and the session key is wiped.
 ## Windows
-- `create_main_window()` and `create_mini_window()` in `Cores/Bridge/api.py` are the only two `webview.create_window` calls. Both windows are frameless; the titlebar, dragging and resizing are done in JS through `WindowAPI`.
+- `create_main_window()` and `create_mini_window()` in `Cores/Bridge/api.py` and `_create_window()` in `Cores/Bridge/quick_capture_api.py` (the quick capture box, `UI/windows/capture.html`) are the only `webview.create_window` calls. Both windows are frameless; the titlebar, dragging and resizing are done in JS through `WindowAPI`.
 - The Mini Window is created on demand by `window.shrink()` and gets a smaller API (`MiniApi`: `window`, `theme`, `notes`, `commands`, `search`, `profiles`, `security`, `miniTerminal` and its own settings). Its tabs are Commands, Targets, Quick Space and Terminal. `profiles` lets its runs open the value picker card.
 - Navigation is locked to the app's own files twice: `UI/js/components/nav-guard.js` blocks link clicks, form submits and drops in the page, and `_install_nav_guard` cancels any navigation outside `UI/` at the engine level.
 - Platform specific code is gated with `_IS_LINUX` and friends: rounded corners (DWM on Windows, a transparent window only when a Linux compositor runs), GTK main thread dispatch, the Linux work area, and file dialog behaviour.
 ## The bridge
-- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`, `projects`, `alerts`, and the namespaces of the 3.0.0 wave B features: `scope`, `graph`, `schedules`, `diagnostics`, `sync` and `teamchat`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles_api.py`, `tools_api.py`, `projects_api.py`, `tags_api.py`, `scope_api.py`, `graph_api.py`, `schedules_api.py`, `diagnostics_api.py`, `sync_api.py`, `teamchat_api.py`). The Mini Window gets `scope.check` and `scope.override` only.
+- `class Api` in `Cores/Bridge/api.py` has one attribute per namespace: `window`, `theme`, `dashboard`, `notes`, `commands`, `playbooks`, `targets`, `search`, `security`, `backup`, `recycleBin`, `notifications`, `onboarding`, `focusMode`, `tags`, `importExport`, `templates`, `update`, `terminal`, `ai`, `reports`, `evidence`, `reportsIO`, `reportAI`, `extAgents`, `cve`, `wsl`, `flows`, `chainHistory`, `loot`, `archive`, `aiFutures`, `profiles`, `tools`, `projects`, `alerts`, and the namespaces of the 3.0.0 wave B features: `scope`, `graph`, `schedules`, `diagnostics`, `sync` and `teamchat`, and the 3.1 namespaces `osint`, `osintGlue`, `monitor`, `notifyChannels`, `manifest`, `historyChain`, `quickCapture` and `pivot`. Bigger namespaces live in their own `Cores/Bridge/*_api.py` file (`profiles_api.py`, `tools_api.py`, `projects_api.py`, `tags_api.py`, `scope_api.py`, `graph_api.py`, `schedules_api.py`, `diagnostics_api.py`, `sync_api.py`, `teamchat_api.py`, `osint_api.py`, `osint_glue_api.py`, `monitor_api.py`, `notify_channels_api.py`, `manifest_api.py`, `history_chain_api.py`, `quick_capture_api.py`, `pivot_api.py`). The Mini Window gets `scope.check` and `scope.override` only.
 - Namespaces are camelCase, methods snake_case. JS calls `bridgeCall("terminal.get_settings")` or `bridgeCall("notes.save",[payload])`.
 - Bridge methods are thin. They validate input and call a service function.
 - Errors are raised as `ValueError("text for the user")`. The JS promise rejects and the caller shows `err.message` in a toast.
@@ -73,7 +73,11 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 | Area | Main files |
 |---|---|
 | Notes, commands, targets | `notes_service.py`, `note_merge.py`, `commands_service.py`, `targets_service.py`, `profiles/` (see [Target profiles](#target-profiles)), `scan_import.py`, `parsers/` (scanner parsers), `loot_service.py`, `loot_checks.py` (credential reuse), `graph_service.py` (host graph), `tags_service.py`, `search_service.py`, `semantic_search_service.py`, `quick_space_service.py`, `templates_service.py`, `archive_service.py` |
-| Settings, backups, notifications | `settings_service.py`, `dashboard_service.py`, `alerts_service.py` (long job and project date notifications) |
+| Settings, backups, notifications | `settings_service.py`, `dashboard_service.py`, `alerts_service.py` (long job, project date, certificate, domain and OSINT retention notifications), `health_service.py` (workspace health) |
+| OSINT profile | `osint/` (model, policy, view, actions, quick, graph, links, history, held, erase, recycle), `osint_ai.py`, `osint_privacy.py`, `osint_glue.py`, `osint_findings.py`, `osint_report.py`, `profiles/importers/osint.py`, `profiles/importers/screenshots.py`, `tools/osint_tools.py`, `tools/osint_keys.py`; see [OSINT profile](#osint-profile) |
+| Monitoring | `monitor_feed.py` (What changed), `notify_channels.py` (ntfy, Gotify, Matrix) |
+| Quick capture | `quick_capture_service.py`, `Cores/global_hotkey.py` (outside `Services/`, it talks to the OS) |
+| Pivot | `pivot_profiles.py` (per project pivot, command plans), `pivot_http.py` (SOCKS and HTTP proxy handlers for chain HTTP nodes) |
 | Scope guard | `scope/` (extract, check, windows, store, gate); see [Scope guard](#scope-guard) |
 | Scheduled runs | `run_schedules.py` (store, specs, approvals), `run_scheduler.py` (the thread) |
 | Team sync | `sync/` (crypto, bundle, folder, git_transport, payload, merge, store, service); see [Team sync](#team-sync) |
@@ -82,11 +86,11 @@ It runs with whatever Python the user starts it with, and its job is to get a he
 | Security | `security_service.py` |
 | Terminal | `terminal_service.py`, `conpty.py`, `wsl_kali_service.py` |
 | Tools | `tools/` (model, catalog, store, launch, detect, registry); see [Tools](#tools) below |
-| Projects | `projects/` (model, store, overview, binding, transfer), `report_profile_fill.py`; see [Projects](#projects) below |
-| Chains | `playbooks_service.py`, `flow_service.py`, `flow_engine.py`, `flow_nodes.py`, `flow_rules.py`, `flow_schema.py`, `flow_scripts.py`, `flow_store.py`, `flow_demos.py`, `chain_history.py` |
-| AI | `ai_service.py`, `ai_chat_service.py`, `ai_sessions_service.py`, `ai_index_service.py`, `ai_element_rules.py`, `ai_elements.py`, `ai_element_store.py`, `ai_element_review.py`, `ai_note_links.py`, `ai_placement.py`, `ai_workspace_rules.py`, `ai_data_framing.py`, `mcp_local_service.py` |
+| Projects | `projects/` (model, store, overview, binding, transfer, closeout), `report_profile_fill.py`; see [Projects](#projects) below |
+| Chains | `playbooks_service.py`, `flow_service.py`, `flow_engine.py`, `flow_nodes.py`, `flow_rules.py`, `flow_schema.py`, `flow_scripts.py`, `flow_store.py`, `flow_demos.py`, `chain_history.py`, `history_chain.py` (terminal history to a chain) |
+| AI | `ai_service.py`, `ai_chat_service.py`, `ai_sessions_service.py`, `ai_index_service.py`, `ai_element_rules.py`, `ai_elements.py`, `ai_element_store.py`, `ai_element_review.py`, `ai_note_links.py`, `ai_placement.py`, `ai_workspace_rules.py`, `ai_note_detail.py` (note size), `ai_data_framing.py`, `mcp_local_service.py` |
 | External agents | `ext_agents_service.py`, `ext_agent_claude_runner.py`, `ext_connections_service.py`, `ext_cli_launch.py` |
-| Reporting | `reports_service.py`, `report_export*.py`, `report_pdf_*.py`, `report_xlsx.py`, `report_design.py`, `report_templates.py`, `report_sections.py`, `report_import.py`, `report_autogen.py`, `report_schedule.py`, `report_ai.py`, `evidence_service.py`, `report_service.py` |
+| Reporting | `reports_service.py`, `report_export*.py`, `report_pdf_*.py`, `report_xlsx.py`, `report_design.py`, `report_templates.py`, `report_sections.py`, `report_import.py`, `report_autogen.py`, `report_schedule.py`, `report_ai.py`, `evidence_service.py`, `report_service.py`, `report_workflow.py` and `report_board.py` (findings board), `report_dedupe.py` (duplicates), `report_status_file.py` and `status_file/` (client status file), `evidence_manifest.py` (signed manifest, verified by `tools/verify_manifest.py`) |
 | CVE Intel | `cve_service.py`, `cve_index.py`, `cve_index_updater.py`, `cve_guidance.py`, `cvss.py` |
 | AI Futures (dataset export) | `ai_futures/` (registry, adapters, processors, converters, quality, writers, `service.py`, `jobs.py`, history and drafting); see [AI Futures](#ai-futures) below |
 ## Settings and feature switches
@@ -178,7 +182,8 @@ Cores/Services/tools/
    launch.py                   environment, availability, CLI line per shell, GUI argv and spawn
    detect.py                   one constant detect script, Kali menu parsing
    registry.py                 loads the shipped integrations and checks them against the contract
-   integrations/               CONTRACT.md and the shipped modules (nmap.py)
+   integrations/               CONTRACT.md and the 19 shipped modules (nmap, the OSINT tools, gowitness, aquatone, EyeWitness) with osint_common.py
+   osint_tools.py, osint_keys.py    OSINT touch levels and third party confirms, API keys in the keyring and per run config files
    output.py                   tool output into a profile through the import preview
 UI/js/components/tools-mini.js                           the Tools tab of the Mini Window
 ```
@@ -209,8 +214,10 @@ Cores/Services/projects/
    activity.py     one time ordered activity view and its CSV and Markdown export
    elements.py     ProjectElementValues: per project element values
    move.py         Move to workspace preview and apply
+   closeout.py     close-out wizard: steps, cleanup items from Loot, terminal history and notes, Markdown record
 UI/js/pages/projects_extensions.js                       renders projects.tabs and projects.actions
-UI/js/pages/projects_templates.js, projects_time.js, projects_activity.js, projects_elements.js, projects_move.js, projects_finalize.js
+UI/js/pages/projects_templates.js, projects_time.js, projects_activity.js, projects_elements.js, projects_move.js, projects_finalize.js, projects_closeout.js
+UI/js/components/pivot-profile.js, terminal-pivot.js    projects.tabs "Pivot", the header badge, the terminal chip and prefix
 Cores/Services/report_profile_fill.py                    Fill from profile, profile findings into a report
 Cores/Services/terminal_service.py                       bind_session, unbind_session, session_binding, job_project
 ```
@@ -227,7 +234,7 @@ Cores/Services/terminal_service.py                       bind_session, unbind_se
 | `settings.cards` | Settings, per section (`settings.js`) | `{id,section,title,order,mount(container)}` |
 | `chains.toolbar`, `chains.row_actions` | the Chains page | `{id,label,icon,order,run(context)}` |
 - `register(point,spec)`, `list(point)` (sorted by `order`), `mount(point,container,context)` and `run`. A mount may return a cleanup function. Hosts call `mount` inside a try block, so one broken extension never breaks the page.
-- Users: Scope (project tab, Settings > Extensions card), Reuse and Graph (Data views), Graph, Time, Activity, Elements, Schedules, Team sync and Team chat (project tabs), Schedules (Chains toolbar and row action), Tags, Scheduled runs, Diagnostics, Team sync and Team chat (Settings cards).
+- Users: Scope (project tab, Settings > Extensions card), Reuse, Graph and OSINT (Data views), Graph, Time, Activity, Elements, Schedules, Team sync, Team chat, Changes and Pivot (project tabs), Findings board, Evidence manifest and the pivot badge (project actions), Schedules (Chains toolbar and row action), Tags, Scheduled runs, Diagnostics, Team sync, Team chat, Quick capture hotkey, OSINT and privacy and Evidence manifest signing key (Settings cards).
 ## Scope guard
 ```text
 UI/js/components/scope-guard.js (ScopeGuard)     check before every run, the confirm lines, the override flow, typed line checks
@@ -242,6 +249,72 @@ Cores/Services/scope/
    gate.py      evaluate, override (one time token, 120 seconds), require, unattended
 ```
 - Python run paths call `gate.require` (`terminal_service.start_chain` and `start_batch`, `flow_engine` per command node, `tools/launch.launch_gui`, the MCP run tools). JS run paths ask `ScopeGuard` first and pass the override token. Schedules use `gate.unattended`, which never overrides.
+## OSINT profile
+The OSINT view of a profile and the OSINT area of the Data tab (3.1). User guide: [OSINT.md](OSINT.md); behaviour and rules: [SUBSYSTEMS.md](SUBSYSTEMS.md#osint-profile).
+```text
+UI/js/pages/profiles_form_shell.js                     the Form | OSINT switch of the profile editor
+UI/js/pages/osint_view.js + osint_core.js               view shell, access banners, legal notice, erase and CSV export
+   osint_cards.js, osint_table.js, osint_timeline*.js   Cards, Table and Timeline modes
+UI/js/components/osint-graph*.js                        Graph mode (local SVG)
+   osint_detail.js, osint_review*.js, osint_quick_add*.js   detail drawer, review drawer, Quick Add
+   osint_data_area.js                                   targets.data_views "OSINT"
+   osint_glue*.js                                       Add to finding, Add to note, External footprint
+UI/js/components/osint-settings.js                      settings.cards "OSINT and privacy" (Security)
+UI/js/components/tools-osint.js                         OSINT touch levels, third party confirm and API keys on the Tools page
+   |  bridgeCall("osint.<method>"), bridgeCall("osintGlue.<method>")
+Cores/Bridge/osint_api.py, osint_glue_api.py
+Cores/Bridge/mcp_osint_tools.py                         osint_summary, 6 read tools (OSINT > Read), 4 write tools (OSINT > Edit)
+   |
+Cores/Services/osint/
+   model.py      sections, entity types, relations, settings, the four Osint* tables, encryption check
+   policy.py     authorization, legal notice, the screen (held, dropped, Loot, raw output evidence), commit
+   view.py       entities, cards, table, timeline and graph data
+   actions.py    Quick Add save, links, confidence, merge, review decisions, CSV export
+   quick.py, graph.py, links.py, history.py, held.py, erase.py, recycle.py
+Cores/Services/osint_ai.py        masking and pseudonyms for every AI reader
+Cores/Services/osint_privacy.py   masker for reports, exports and the feed; strip_profile for sync and team chat
+Cores/Services/osint_glue.py, osint_findings.py, osint_report.py   notes, findings, the External footprint section
+Cores/Services/profiles/importers/osint.py, screenshots.py        the 3.1 parsers
+```
+- Every OSINT write goes through `policy.commit` (imports, chains, schedules, MCP) or `actions.py` (the view). `profiles/ingest.py` hands OSINT batches to the policy (`policy.applies`).
+- Schema step 48 adds `OsintLinks`, `OsintHistory`, `OsintHeld` and `OsintAuthorizations`; all four are excluded from AI Futures, work export and global search.
+## Monitoring and chains (3.1)
+```text
+UI/js/components/flow-triggers.js            Schedule trigger inspector (linked schedules, delete warning), Diff Forget baseline
+UI/js/components/flow-run.js                 step mode: Step, Continue, Run to
+UI/js/components/monitor-feed*.js            projects.tabs "Changes", the What changed dialog, the Dashboard card
+UI/js/components/notify-channels.js          the Channels box of Settings > Extensions
+UI/js/components/history-chain*.js           Make chain from history (terminal header)
+   |  bridgeCall("monitor.*"), ("notifyChannels.*"), ("historyChain.*"), ("flows.*")
+Cores/Bridge/mcp_monitor_tools.py            monitor_changes
+Cores/Bridge/mcp_history_chain_tools.py      terminal_history_list, chain_from_history
+Cores/Services/flow_nodes.py                 schedule, diff, profile_ingest and the 41 format scan_parse
+Cores/Services/flow_engine.py                from_node for scheduled runs, step mode
+Cores/Services/flow_store.py                 ChainDiffBaselines (step 48), pruned on save and delete
+Cores/Services/run_schedules.py, run_scheduler.py   entry_node, approval_state, expiry notice, notify on finish
+Cores/Services/monitor_feed.py, notify_channels.py, history_chain.py
+```
+## Reports, close-out and evidence (3.1)
+```text
+UI/js/pages/findings_board*.js               the board (Reporting toolbar and project action), Move to, bulk
+UI/js/pages/finding_duplicates*.js           Duplicates in the findings list, merge dialog
+UI/js/pages/findings_status_file.js          Client status file (from the board)
+UI/js/pages/projects_closeout.js             Close out engagement... (project menu)
+UI/js/components/evidence-manifest.js        export dialog (report export menu, project action), settings.cards signing key
+   |  bridgeCall("reports.*"), ("reportsIO.*"), ("projects.*"), ("manifest.*")
+Cores/Bridge/mcp_closeout_tools.py           project_closeout_status
+Cores/Bridge/mcp_manifest_tools.py           evidence_manifest_preview, evidence_manifest_list, evidence_manifest_verify
+Cores/Services/report_workflow.py, report_board.py, report_dedupe.py, report_status_file.py, status_file/
+Cores/Services/projects/closeout.py          ProjectCloseout, ProjectCloseoutItems (step 48)
+Cores/Services/evidence_manifest.py          EvidenceManifests (step 48), keyring key, folder export
+tools/verify_manifest.py                     standalone checker copied into every exported folder
+```
+## App additions (3.1)
+- **Quick capture.** `Cores/global_hotkey.py` (Windows `RegisterHotKey`, X11 `XGrabKey`) runs its own thread and calls `quick_capture_api`, which opens the capture window; `quick_capture_service.py` writes notes, Quick Space and evidence. Card: `quick-capture-settings.js`.
+- **Workspace health.** `health_service.py`, the Dashboard card `workspace_health` (`UI/js/components/health.js`) and MCP `workspace_health` (`mcp_health_tools.py`).
+- **Notes Desktop.** `UI/js/pages/notes_desktop.js` and `notes_desktop_core.js` draw the Desktop view of the Notes page over the same notes and groups; rename, duplicate and export are in `notes_service.py`.
+- **Mini Window tabs.** `UI/js/windows/mini-tabs-core.js` picks `full`, `active` or `icons` for the tab bar from its width.
+- **CLI session modes and note size.** `ext_cli_launch.py` (`ext-cli-launch.js`) and `ai_note_detail.py` (`ai-note-detail.js`).
 ## Scheduled runs
 `Cores/Services/run_schedules.py` keeps `RunSchedules` and `RunScheduleLog`, the specs, the approval fingerprint and the plan. `run_scheduler.py` is the `loya-run-scheduler` thread: every 30 seconds it starts due schedules through `terminal_service.start_chain` or `flow_service` with the source `schedule`, at most 2 at a time, and imports rescan output through the scan import. The UI is `run-schedules.js` and `run-schedule-editor.js` on `chains.toolbar`, `chains.row_actions`, `projects.tabs` and `settings.cards`; the bridge is `schedules_api.py`, and MCP has `schedules_list` only.
 ## Team sync

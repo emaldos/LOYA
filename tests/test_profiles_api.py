@@ -1,6 +1,7 @@
 import base64,json,os,sqlite3,unittest
 from unittest import mock
 from _isolate import ROOT,IsolatedData
+from _osint_fixture import allow_osint
 from Cores import common_db
 from Cores.Bridge import api
 from Cores.Bridge import profiles_api
@@ -137,6 +138,7 @@ class ImportExportTests(_Isolated):
         self.assertEqual(["db01","web01"],sorted(record["fields"]["host_name"][0]["value"] if isinstance(record["fields"]["host_name"],list) else record["fields"]["host_name"]["value"] for record in self.api.get(self.target_id)["document"]["records"]["hosts"]))
         with self.assertRaises(ValueError):self.api.list_import_preview(self.target_id,"csv_records",text)
     def test_holehe_scan_takes_the_email_from_the_file_label(self):
+        allow_osint(self,self.target_id)
         with open(os.path.join(ROOT,"tests","fixtures","importers","holehe.csv"),encoding="utf-8") as handle:text=handle.read()
         targets=api.TargetsAPI()
         staged=self.stage("holehe_1764316800_ada@example.com_results.csv",text)
@@ -235,7 +237,7 @@ class TargetsApiTests(_Isolated):
         with open(os.path.join(ROOT,"tests","fixtures","scans","nmap.xml"),encoding="utf-8") as handle:text=handle.read()
         targets=api.TargetsAPI()
         plan=targets.scan_preview(text,"auto",{"destination":"profile","target_id":self.target_id},"","")
-        self.assertEqual({"plan_id","target_id","target_name","source","format","label","counts","rows","invalid","warnings","destination","format_label","host_count","port_count","finding_count","record_count"},set(plan))
+        self.assertEqual({"plan_id","target_id","target_name","source","format","label","counts","rows","invalid","warnings","destination","format_label","host_count","port_count","finding_count","record_count","held_count","credential_count","screenshot_count"},set(plan))
         summary=targets.scan_apply(plan["plan_id"],{"destination":"profile","target_id":self.target_id})
         self.assertEqual(3,summary["counts"]["records_new"])
         self.assertEqual(3,len(self.api.get(self.target_id)["document"]["records"]["hosts"]))

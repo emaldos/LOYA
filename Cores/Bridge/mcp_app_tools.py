@@ -43,6 +43,7 @@ _EXTRA_TOOLS={  # tools added to permission keys that already exist
 def register_permissions():
     for key,entity,action,tools,kw in _NEW_PERMISSIONS:
         if key not in _ai.PERMISSION_TOOL_MAP:_ai.register_permission(key,entity,action,tools,**kw)
+        else:_ai.PERMISSION_TOOL_MAP[key].extend([tool for tool in tools if tool not in _ai.PERMISSION_TOOL_MAP[key]])
     for key,tools in _EXTRA_TOOLS.items():
         if key not in _ai.PERMISSION_TOOL_MAP:continue
         for t in tools:

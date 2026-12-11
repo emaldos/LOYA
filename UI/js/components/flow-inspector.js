@@ -465,7 +465,7 @@ function fiParamsHtml(node,ctx){
 const c=ctx||{}
 const n=node||{}
 const spec=fiGenericSpec(n.type,c.catalog)
-return spec?flowFieldsHtml(spec.fields,n.config||{},fiFieldCtx(spec,c,(f)=>!fiIsSettingField(f))):fiLegacyBodyHtml(n,c,"params")
+return spec?flowFieldsHtml(spec.fields,n.config||{},fiFieldCtx(spec,c,(f)=>!fiIsSettingField(f),c.extras&&!spec.fields.length?"":undefined)):fiLegacyBodyHtml(n,c,"params")
 }
 // The Settings tab: the run settings of the node (timeouts, shell, network, TLS...) and what the node is.
 function fiSettingsHtml(node,ctx){
@@ -523,7 +523,7 @@ return null
 }
 const sigOf=(node)=>JSON.stringify([node.title===undefined?"":node.title,node.config||{}])
 function ctx(){
-return {catalog:deps.catalog||{},notes:st.notes,reports:st.reports,chains:st.chains,selfId:selfId(),test:st.tests[st.id]||{},testOpen:st.testOpen,menuOpen:st.menuOpen,readOnly:readOnly()}
+return {catalog:deps.catalog||{},notes:st.notes,reports:st.reports,chains:st.chains,selfId:selfId(),test:st.tests[st.id]||{},testOpen:st.testOpen,menuOpen:st.menuOpen,readOnly:readOnly(),extras:typeof deps.extras==="function"}
 }
 function readOnly(){
 return !!(deps.readOnly&&(typeof deps.readOnly==="function"?deps.readOnly():deps.readOnly))
@@ -645,6 +645,12 @@ st.outSig=outSig()
 root.classList.toggle("is-readonly",readOnly())
 // The Output tab only has view controls (copy, show more): they stay usable on a read-only diagram.
 if(readOnly()&&st.tab!=="output")body.querySelectorAll("input,textarea,select,button").forEach((el)=>{el.disabled=true})
+if(st.tab==="params"&&typeof deps.extras==="function"){
+const slot=document.createElement("div")
+slot.className="fi-extras"
+body.appendChild(slot)
+try{deps.extras(node,slot)}catch(err){slot.remove()}
+}
 body.scrollTop=top
 const ta=body.querySelector(".fi-code-area")
 if(ta)ta.addEventListener("scroll",()=>syncGutter(ta))

@@ -1,0 +1,4 @@
+.qcap-card{display:flex;flex-direction:column;gap:12px}
+.qcap-hotkey{flex:0 0 auto;min-width:0;width:190px;text-align:center;font-weight:700;cursor:pointer}
+.qcap-hotkey:focus{border-color:var(--accent-a)}
+.qcap-status.qcap-ok{color:var(--pal-success)}

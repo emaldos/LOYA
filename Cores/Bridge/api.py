@@ -422,8 +422,10 @@ class DashboardAPI(BridgeModule):
         return _dashboard.save_layout(cards)
     def catalog(self):
         return {"widgets":_dashboard.WIDGET_CATALOG,"sizes":_dashboard.SIZE_PRESETS}
-    def stats(self):
-        return _dashboard.get_stats()
+    def stats(self,fresh=False):
+        return _dashboard.get_stats(fresh is True)
+    def dismiss_new_cards(self):
+        return _dashboard.dismiss_new_cards()
     def list_layouts(self):
         return _dashboard.list_layouts()
     def save_layout_as(self,name):
@@ -485,6 +487,31 @@ class NotesAPI(BridgeModule):
         return changed
     def move_note(self,note_id,group_name):
         return _notes_svc.move_note_to_group(_notes_svc._db_path(),_note_id(note_id),group_name)
+    def rename_note(self,note_id,new_name,expected_updated_at=""):
+        result=_notes_svc.rename_note(_note_id(note_id),new_name,expected_updated_at)
+        content=result.pop("content","")
+        if result["action"]!="unchanged" and not _archive_svc.is_archived("notes",result["id"]):_semantic_svc.index_note(result["id"],result["note_name"],_notes_svc._strip_html(content))
+        _archive_svc.touch("notes",result["id"])
+        return result
+    def duplicate_note(self,note_id,target_group=None):
+        result=_notes_svc.duplicate_note(_note_id(note_id),target_group)
+        content=result.pop("content","")
+        _semantic_svc.index_note(result["id"],result["note_name"],_notes_svc._strip_html(content))
+        _archive_svc.touch("notes",result["id"])
+        _targets_svc.auto_add_target_values()
+        return result
+    def duplicate_group(self,group_name,target_parent=""):
+        result=_notes_svc.duplicate_group(group_name,target_parent)
+        for made in result.pop("created",[]):
+            _semantic_svc.index_note(made["id"],made["note_name"],_notes_svc._strip_html(made["content"]))
+            _archive_svc.touch("notes",made["id"])
+        _targets_svc.auto_add_target_values()
+        return result
+    def export_selection(self,note_ids=None,group_names=None,base_group=""):
+        plan=_notes_svc.export_selection_plan(note_ids,group_names,base_group)
+        out=_save_dialog(self._window,"Markdown" if plan["single"] else "Markdown ZIP","md" if plan["single"] else "zip",plan["default"])
+        if not out:return None
+        return _notes_svc.export_selection_write(out if isinstance(out,str) else out[0],plan)
     def delete_group_plan(self,group_name):
         return _notes_svc.group_delete_plan(group_name)
     def delete_group(self,group_name,confirm="",expected=""):
@@ -1656,7 +1683,7 @@ class ImportExportAPI(BridgeModule):
         if not paths:return None
         out=paths if isinstance(paths,str) else paths[0]
         res=_wx.export_work_zip(out,include_settings=bool(opts.get("include_settings")),include_run_history=opts.get("include_run_history",True) is not False,
-                                include_ai_chats=bool(opts.get("include_ai_chats")),password=password,pin=pin)
+                                include_ai_chats=bool(opts.get("include_ai_chats")),password=password,pin=pin,include_osint_personal=opts.get("include_osint_personal") is True)
         res=dict(res or {})
         res.setdefault("path",out);res.setdefault("name",os.path.basename(out))
         return res
@@ -2235,7 +2262,15 @@ from Cores.Bridge.ext_agents_api import ExternalAgentsAPI
 from Cores.Bridge.cve_api import CveAPI
 from Cores.Bridge.wsl_api import WslAPI
 from Cores.Bridge.flows_api import FlowsAPI
+from Cores.Bridge.notify_channels_api import NotifyChannelsAPI
+from Cores.Bridge.osint_api import OsintAPI
+from Cores.Bridge.manifest_api import EvidenceManifestAPI
+from Cores.Bridge.quick_capture_api import QuickCaptureAPI
+from Cores.Bridge.pivot_api import PivotAPI
+from Cores.Bridge.monitor_api import MonitorAPI
+from Cores.Bridge.osint_glue_api import OsintGlueAPI
 from Cores.Bridge.chain_history_api import ChainHistoryAPI
+from Cores.Bridge.history_chain_api import HistoryChainAPI
 from Cores.Bridge.loot_api import LootAPI
 from Cores.Bridge.archive_api import ArchiveAPI
 from Cores.Bridge.ai_futures_api import AiFuturesAPI
@@ -2259,6 +2294,8 @@ class Api:
         self.theme=ThemeAPI()
         self.dashboard=DashboardAPI()
         self.notes=NotesAPI()
+        self.monitor=MonitorAPI()
+        self.osintGlue=OsintGlueAPI(self.notes)
         self.commands=CommandsAPI()
         self.playbooks=PlaybooksAPI()
         self.targets=TargetsAPI()
@@ -2283,7 +2320,11 @@ class Api:
         self.cve=CveAPI()
         self.wsl=WslAPI()
         self.flows=FlowsAPI()
+        self.notifyChannels=NotifyChannelsAPI()
+        self.osint=OsintAPI()
+        self.manifest=EvidenceManifestAPI()
         self.chainHistory=ChainHistoryAPI()
+        self.historyChain=HistoryChainAPI()
         self.loot=LootAPI()
         self.archive=ArchiveAPI()
         self.aiFutures=AiFuturesAPI()
@@ -2297,15 +2338,21 @@ class Api:
         self.diagnostics=DiagnosticsAPI()
         self.sync=SyncAPI()
         self.teamchat=TeamChatAPI()
+        self.quickCapture=QuickCaptureAPI()
+        self.pivot=PivotAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
         threading.Thread(target=_notes_svc.sweep_stale_attachment_copies,daemon=True,name="loya-att-sweep").start()
+        from Cores.Services.tools import osint_keys as _osint_keys
+        threading.Thread(target=_osint_keys.startup_sweep,daemon=True,name="loya-osint-key-sweep").start()
     def bind(self,window,maximized=False,pre_geo=None):
         self.window.bind(window,maximized,pre_geo)
         self.security.bind(window)
         self.dashboard.bind(window)
         self.notes.bind(window)
+        self.manifest.bind(window)
+        self.osint.bind(window)
         self.backup.bind(window)
         self.importExport.bind(window)
         self.templates.bind(window)

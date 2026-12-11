@@ -1,0 +1,4 @@
+"Scan Name","Updated","Type","Module","Source","F/P","Data"
+"example","2026-12-01 10:00:00","Internet Name","sfp_dnsresolve","example.com","0","api.example.com"
+"example","2026-12-01 10:00:01","Email Address","sfp_email","https://www.example.com/","0","sam.sample@example.com"
+"example","2026-12-01 10:00:02","Internet Name","sfp_dnsresolve","example.com","1","wrong.example.com"

@@ -417,7 +417,8 @@ name.value=room.name||""
 name.disabled=!own||room.kind==="direct"
 const muted=chat.check("Mute this room (no alerts, not counted in the badge)",room.muted)
 const secrets=chat.check("Allow Loot and secret values here",room.allow_secrets,"switch")
-body.append(chat.field("Name",name,own?"":"Only the room owner can rename it."),muted.box,secrets.box,chat.el("p","tchat-muted","Secret bearing shares travel only when you and every member switched this on."))
+const personal=chat.check("Allow OSINT personal data here",room.allow_personal,"switch")
+body.append(chat.field("Name",name,own?"":"Only the room owner can rename it."),muted.box,secrets.box,chat.el("p","tchat-muted","Secret bearing shares travel only when you and every member switched this on."),personal.box,chat.el("p","tchat-muted","Without it, profiles shared here leave out employees, social accounts, identities and breaches."))
 const members=(room.members||[]).filter((member)=>!member.removed_at)
 const memberList=chat.el("ul","tchat-member-list")
 const removed=new Set()
@@ -444,10 +445,16 @@ const wantSecrets=secrets.input.checked!==!!room.allow_secrets
 const add=Array.from(addPicked)
 const remove=Array.from(removed)
 if(memberCount(room)+add.length-remove.length>MEMBERS_MAX){card.setStatus("A room holds up to "+MEMBERS_MAX+" members.","error");return}
+const wantPersonal=personal.input.checked!==!!room.allow_personal
 const ask=wantSecrets&&secrets.input.checked?chat.typedConfirm({title:"Allow secrets in this room",message:"Loot and secret values can then travel in this room when every member allows it too.",word:"SHARE SECRETS",okLabel:"Allow",danger:true}):Promise.resolve(true)
 ask.then((yes)=>{
-if(wantSecrets&&secrets.input.checked&&!yes){secrets.input.checked=false;return}
+if(wantSecrets&&secrets.input.checked&&!yes){secrets.input.checked=false;return "stop"}
 if(wantSecrets){patch.allow_secrets=secrets.input.checked;if(secrets.input.checked)patch.confirm="SHARE SECRETS"}
+return wantPersonal&&personal.input.checked?chat.typedConfirm({title:"Allow OSINT personal data in this room",message:"Names, work emails, phones, handles and breach records of OSINT profiles can then travel in this room.",word:"SHARE PERSONAL DATA",okLabel:"Allow",danger:true}):true
+}).then((yes)=>{
+if(yes==="stop")return
+if(wantPersonal&&personal.input.checked&&!yes){personal.input.checked=false;return}
+if(wantPersonal){patch.allow_personal=personal.input.checked;if(personal.input.checked)patch.confirm_personal="SHARE PERSONAL DATA"}
 card.setBusy(true)
 const steps=[]
 if(Object.keys(patch).length)steps.push(chat.call("room_update",[room.uid,patch]))

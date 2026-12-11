@@ -43,6 +43,7 @@ def _make_rule(rule_id,mode,kind,value,label):
         if kind in ("auto","host"):
             if "://" in value:kind="url"
             elif value.startswith("*."):kind="domain"
+            elif "@" in value and kind=="auto":kind="email"
             else:
                 name=_extract.hostname_of(value)
                 if name:return {"id":rule_id,"mode":mode,"type":"domain" if kind=="auto" and mode=="exclude" else "host","domain":name,"host":name,"wildcard":False,"label":label}
@@ -52,6 +53,14 @@ def _make_rule(rule_id,mode,kind,value,label):
         wildcard=text.startswith("*.")
         name=_extract.hostname_of(text[2:] if wildcard else text.lstrip("."))
         return {"id":rule_id,"mode":mode,"type":"domain","domain":name,"wildcard":wildcard,"label":label} if name else None
+    if kind=="email":
+        clean=_extract.email_rule(value)
+        if not clean:return None
+        if clean.startswith("*@"):return {"id":rule_id,"mode":mode,"type":"email","domain":clean[2:],"wildcard":True,"label":label}
+        return {"id":rule_id,"mode":mode,"type":"email","email":clean,"wildcard":False,"label":label}
+    if kind=="username":
+        clean=_extract.username_of(value)
+        return {"id":rule_id,"mode":mode,"type":"username","username":clean,"label":label} if clean else None
     if kind=="url":
         clean=_store._url(value)
         if not clean:return None
@@ -114,7 +123,16 @@ def _url_match(url,rule):
 def _names_networks(item,scope):
     name=item.get("hostname")
     return name,scope.host_map.get(name,[]) if name else []
+def _identity_hit(item,rule):
+    kind=rule["type"]
+    if item["kind"]=="username":return kind=="username" and item.get("username")==rule.get("username")
+    email=item.get("email") or "";domain=item.get("email_domain") or ""
+    if kind=="email":return domain==rule.get("domain") if rule.get("wildcard") else email==rule.get("email")
+    if kind=="domain":return _domain_match(domain,rule)
+    if kind=="host":return bool(domain) and domain==rule.get("host")
+    return False
 def _excluded(item,scope):
+    if item["kind"] in _extract.IDENTITY_KINDS:return next((rule for rule in scope.excludes() if _identity_hit(item,rule)),None)
     network=item.get("network")
     name,mapped=_names_networks(item,scope)
     for rule in scope.excludes():
@@ -127,6 +145,9 @@ def _excluded(item,scope):
         elif kind=="url" and item["kind"]=="url" and _url_match(item.get("url"),rule):return rule
     return None
 def _included(item,scope):
+    if item["kind"] in _extract.IDENTITY_KINDS:
+        rule=next((rule for rule in scope.includes() if _identity_hit(item,rule)),None)
+        return ("in",rule) if rule else (None,None)
     network=item.get("network")
     name,mapped=_names_networks(item,scope)
     partial=None

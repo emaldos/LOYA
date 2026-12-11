@@ -887,6 +887,7 @@ recorded.then(()=>{if(termState.jobsOpen)termRefreshJobs()})
 termRenderTabs()
 termFinalizeCapture(tab,job.jobId)
 termScanJobCredentials(tab,job.jobId)
+if(typeof toolsOsintJobEnded==="function")toolsOsintJobEnded(tab,job,result)
 }else{
 const replaced=termJobBlockAt(tab,result.jobId)
 const recorded=termRecordJobFinish(tab,replaced&&replaced.superseded?replaced:null,result)
@@ -2250,7 +2251,7 @@ const risks=termCommandRisks(text,meta)
 const mode=meta.confirmMode||"risky"
 const guard=termScopeGuard()
 const checked=guard&&!meta.scopeChecked?guard.check([text],guard.context(meta,"terminal")):Promise.resolve(null)
-return checked.then((scope)=>{
+return checked.then((scope)=>typeof termPivotWrap!=="function"||(guard&&guard.blocked(scope))?scope:termPivotWrap(text,meta).then((wrapped)=>{text=wrapped;return scope})).then((scope)=>{
 if(guard&&guard.blocked(scope))return guard.overrideFlow(scope,"terminal").then(()=>null)
 const outside=!!guard&&guard.needsConfirm(scope)
 if(!outside&&!termShouldConfirmRun(mode,risks))return termRunCommandText(text,meta)
@@ -2846,7 +2847,7 @@ const items=[
 ]
 openContextMenu(items,x,y)
 }
-const TERM_IMPORT_TOOLS={nmap:"nmap",masscan:"masscan",nuclei:"nuclei",ffuf:"ffuf",httpx:"httpx",subfinder:"subfinder",amass:"amass",assetfinder:"assetfinder",dnsx:"dnsx",naabu:"naabu",theharvester:"theHarvester"}
+const TERM_IMPORT_TOOLS={nmap:"nmap",masscan:"masscan",nuclei:"nuclei",ffuf:"ffuf",httpx:"httpx",subfinder:"subfinder",amass:"amass",assetfinder:"assetfinder",dnsx:"dnsx",naabu:"naabu",theharvester:"theHarvester",holehe:"holehe",sherlock:"sherlock",maigret:"maigret",spiderfoot:"SpiderFoot","recon-ng":"recon-ng","recon-cli":"recon-ng",exiftool:"exiftool",metagoofil:"metagoofil",whois:"whois",dnsrecon:"dnsrecon",asnmap:"asnmap",h8mail:"h8mail"}
 const TERM_IMPORT_MAX=8*1024*1024
 function termImportToolOf(command){
 const words=String(command||"").trim().replace(/^(?:sudo|doas)\s+(?:-\S+\s+)*/,"").split(/\s+/)
@@ -2892,6 +2893,23 @@ function termImportProfiles(){
 if(typeof tgtState==="undefined"||(tgtState.profiles||[]).length)return Promise.resolve()
 return bridgeCall("profiles.list",[false]).then((list)=>{if(Array.isArray(list)&&!(tgtState.profiles||[]).length)tgtState.profiles=list}).catch(()=>{})
 }
+const TERM_IMPORT_VALUE_FLAGS=["-o","--output","-fo","--folderoutput","-p","--proxy","--timeout","--site","-j","--json","--db","-J","--retries","-n","--max-connections","--tags","--id-type","-a","--parse","--csv-file"]
+function termImportInputs(command){
+const words=String(command||"").trim().split(/\s+/).map((word)=>word.replace(/^['"]|['"]$/g,""))
+const at=words.findIndex((word)=>/^(?:sherlock|maigret|holehe)$/i.test(word.split(/[\\/]/).pop()))
+if(at<0)return null
+const tool=words[at].split(/[\\/]/).pop().toLowerCase()
+let value=""
+for(let index=at+1;index<words.length;index++){
+const word=words[index]
+if(!word)continue
+if(word[0]==="-"){if(TERM_IMPORT_VALUE_FLAGS.indexOf(word)>=0)index++;continue}
+value=word
+break
+}
+if(tool==="holehe")return /^[^\s@<>"']{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$/.test(value)?{email:value}:null
+return /^[A-Za-z0-9._-]{1,100}$/.test(value)?{username:value}:null
+}
 function termImportOutput(command,output,job,tab){
 if(!termImportAvailable()){showToast("Open LOYA's main window to import scan output","error");return Promise.resolve(null)}
 const text=termImportText(command,output)
@@ -2900,7 +2918,8 @@ if(text.length>TERM_IMPORT_MAX){showToast("The output is larger than 8 MB, save 
 const kind=termScanOutputKind(command,text)||"scan"
 return Promise.all([termImportTargetId(job,tab),termImportProfiles()]).then(([targetId])=>{
 const file=new File([text],kind.toLowerCase()+"-"+String((job&&job.job_key)||"job").replace(/[^A-Za-z0-9_-]/g,"")+".txt",{type:"text/plain"})
-tgtImpOpen(file,{destination:"profile",targetId})
+const inputs=termImportInputs(command)
+tgtImpOpen(file,Object.assign({destination:"profile",targetId},inputs?{inputs}:{}))
 return targetId
 })
 }
@@ -3535,6 +3554,7 @@ termState.plainWords=[]
 termUpdateLiveEcho()
 const guard=termScopeGuard()
 const tab=termFindTab(termState.activeId)
+if(tab&&typeof termPivotTypedNotice==="function")termPivotTypedNotice(tab,val)
 if(!guard||!tab||!val.trim()){termSubmitCommand(val);return}
 const sessionId=tab.sessionId
 guard.gateTyped(tab,val).catch(()=>true).then((allowed)=>{

@@ -61,7 +61,7 @@ return {value:String(j.running||0),sub:j.total?"running, "+(j.failed||0)+" faile
 return {value:"-",sub:""}
 }
 // Which stats key feeds a widget: used to show a per-card error when the backend reports that part failed.
-const DASH_WIDGET_DATA={notes_count:"kpi",commands_count:"kpi",targets_count:"kpi",terminal_jobs:"kpi",recent_activity:"recent_activity",recent_jobs:"recent_jobs",engagements:"engagements",live_target:"live_target",most_used_commands:"most_used_commands",favorite_snippets:"favorite_snippets",recent_notes:"recent_notes",pinned_notes:"pinned_notes",missing_placeholders:"missing_placeholders",activity_heat:"activity_heat",security_health:"security_health",reports:"reports",active_projects:"active_projects",tools_launch:"tools_launch"}
+const DASH_WIDGET_DATA={notes_count:"kpi",commands_count:"kpi",targets_count:"kpi",terminal_jobs:"kpi",recent_activity:"recent_activity",recent_jobs:"recent_jobs",engagements:"engagements",live_target:"live_target",most_used_commands:"most_used_commands",favorite_snippets:"favorite_snippets",recent_notes:"recent_notes",pinned_notes:"pinned_notes",missing_placeholders:"missing_placeholders",activity_heat:"activity_heat",security_health:"security_health",workspace_health:"workspace_health",monitor_changes:"monitor_changes",reports:"reports",active_projects:"active_projects",tools_launch:"tools_launch"}
 function renderSparkline(series){
 const vals=(series||[]).map((v)=>Number(v)||0)
 if(vals.length<2)return ""
@@ -348,6 +348,8 @@ if(widget==="quick_actions")return renderActions()
 if(widget==="live_target")return renderLive(stats.live_target)
 if(widget==="missing_placeholders")return renderChips(stats.missing_placeholders)
 if(widget==="security_health")return renderStatus(stats.security_health)
+if(widget==="workspace_health")return typeof LoyaHealth==="undefined"?dashEmpty("Workspace health is not available."):LoyaHealth.cardHtml(stats.workspace_health)
+if(widget==="monitor_changes")return typeof LoyaMonitorFeed==="undefined"?dashEmpty("The changes feed is not available."):LoyaMonitorFeed.cardHtml(stats.monitor_changes)
 if(widget==="reports")return renderReports(stats.reports)
 if(widget==="active_projects")return renderProjects(stats.active_projects)
 if(widget==="tools_launch")return renderTools(stats.tools_launch)
@@ -364,6 +366,8 @@ if(widget==="recent_jobs"&&stats.recent_jobs&&stats.recent_jobs.running)return `
 if(widget==="missing_placeholders"&&stats.missing_placeholders&&stats.missing_placeholders.missing_count)return `<span class="dash-pill warn">${dashEsc(stats.missing_placeholders.missing_count)}</span>`
 if(widget==="active_projects"&&stats.active_projects&&stats.active_projects.overdue_tasks)return `<span class="dash-pill bad">${dashEsc(stats.active_projects.overdue_tasks)} overdue</span>`
 if(widget==="reports"&&stats.reports&&stats.reports.overdue)return `<span class="dash-pill bad">${dashEsc(stats.reports.overdue)} overdue</span>`
+if(widget==="workspace_health"&&typeof LoyaHealth!=="undefined")return LoyaHealth.badgeHtml(stats.workspace_health)
+if(widget==="monitor_changes"&&typeof LoyaMonitorFeed!=="undefined")return LoyaMonitorFeed.badgeHtml(stats.monitor_changes)
 if(widget==="security_health"&&stats.security_health&&stats.security_health.overall&&stats.security_health.overall!=="ok")return `<span class="dash-status-dot ${dashEsc(stats.security_health.overall)}" aria-label="Needs attention"></span>`
 return ""
 }

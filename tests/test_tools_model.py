@@ -86,7 +86,7 @@ class IntegrationTests(unittest.TestCase):
         big={"key":"owner.parser","version":1,"config":{"data":"x"*model.INTEGRATION_MAX_BYTES}}
         for bad in (big,"text",["x"],{"version":1},{"key":"k","version":0},{"key":"k","version":1,"config":[]}):
             with self.subTest(value=str(bad)[:40]):self.assertIn("integration",fields(model.normalize_record(base(integration=bad))[1]))
-        self.assertEqual(["nmap"],[entry["key"] for entry in registry.list_integrations()])
+        self.assertIn("nmap",[entry["key"] for entry in registry.list_integrations()])
     def test_before_launch_returns_the_plan_without_an_integration(self):
         plan={"line":"nmap"}
         self.assertIs(plan,registry.before_launch({"integration":None},plan))
@@ -116,7 +116,7 @@ class LibraryTests(unittest.TestCase):
 class CatalogTests(unittest.TestCase):
     def test_catalog_is_valid_and_complete(self):
         tools=catalog.builtin_tools()
-        self.assertEqual(40,len(tools))
+        self.assertEqual(53,len(tools))
         with open(catalog.BUILTIN_FILE,encoding="utf-8") as handle:self.assertEqual(catalog.CATALOG_VERSION,json.load(handle)["catalog_version"])
         for tool in tools:
             with self.subTest(tool=tool["id"]):

@@ -6,6 +6,7 @@ from Cores.Services import ai_index_service as _ai_index_svc
 from Cores.Services import mcp_local_service as _mcp_local_svc
 from Cores.Services import ext_connections_service as _conn
 from Cores.Services import ext_cli_launch as _cli_launch
+from Cores.Services import ai_note_detail as _note_detail
 def _provider(kind):
     kind=str(kind or "")
     if kind.startswith("ext:"):kind=kind[4:]
@@ -122,7 +123,21 @@ class ExternalAgentsAPI:
         return _conn.job_cancel(job_id)
     # ---- AI panel "Claude Code (your CLI)" / "Codex CLI (your CLI)": open the operator's own CLI interactively in a terminal
     # (ext_cli_launch). Nothing here sends chat-panel text to the CLI.
-    def cli_launch_command(self,tool,shell_id=""):
-        return _cli_launch.launch_command(tool,shell_id)
-    def cli_launch_os(self,tool):
-        return _cli_launch.launch_os_terminal(tool)
+    def cli_launch_command(self,tool,shell_id="",mode=""):
+        return _cli_launch.launch_command(tool,shell_id,mode)
+    def cli_launch_os(self,tool,mode=""):
+        return _cli_launch.launch_os_terminal(tool,mode)
+    def cli_session_modes(self):
+        return _cli_launch.session_modes()
+    def cli_session_remember(self,tool,mode=""):
+        return _cli_launch.set_remembered_mode(tool,mode)
+    def cli_session_end(self,tool):
+        return _cli_launch.end_session(tool)
+    def cli_session_tab(self,session_key,terminal_session_id):
+        return {"bound":_cli_launch.bind_terminal(str(session_key or "")[:64],str(terminal_session_id or "")[:120])}
+    def note_detail_state(self):
+        return _note_detail.state()
+    def note_detail_save(self,choice):
+        return _note_detail.save_preference(choice)
+    def note_detail_prompt(self,choice,remember=True,saving=True):
+        return _note_detail.prompt_for(choice,remember is not False,saving is not False)

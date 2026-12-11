@@ -19,11 +19,15 @@ CHAIN_STATES={"done":"finished","failed":"failed","cancelled":"was cancelled","s
 PROJECT_END_DAYS=(7,1,0)
 PROJECT_START_DAYS=(1,0)
 TASK_DUE_DAYS=(1,0)
+RETENTION_DAYS=(7,0)
+EXPIRY_DAYS=(30,7,1)
+EXPIRY_SECTIONS=(("certificates","common_name","valid_until","Certificate"),("domains","domain_name","expiry_date","Domain registration"))
 OVERDUE_LIMIT_DAYS=30
 MARKS_KEEP_DAYS=400
 MAX_NOTICES=20
 TASK_GROUP_MIN=3
 LABEL_LIMIT=60
+KIND_WORDS={"expiry":"expiry date","project":"project date","task":"task","osint_retention":"retention date","job":"finished job","chain":"finished chain","other":"other alert"}
 NAME_LIMIT=80
 MARKS_TABLE_SQL="CREATE TABLE IF NOT EXISTS AlertMarks(item_key TEXT NOT NULL,channel TEXT NOT NULL,fired_at TEXT NOT NULL,PRIMARY KEY(item_key,channel))"
 def _settings_path():return os.path.join(common_db.data_dir(),"settings.json")
@@ -128,9 +132,69 @@ def _project_notices(cur,today):
         notices.append({"keys":keys,"kind":"task","date":due_date.isoformat(),"days_left":left,"message":f"Task '{task}' in '{title}' {verb} {days_text(left)} ({due_date.isoformat()})","place":{"kind":"project","id":int(project_id),"name":title,"tab":"overview"}})
     notices.sort(key=lambda notice:(notice["date"],notice["message"]))
     return notices
-def _workspace_targets():
+def _retention_days():
     try:
-        data=_doc_store.read_json(_workspaces.profile_targets_json_path(),[])
+        from Cores.Services import osint_privacy as _privacy
+        return _privacy.settings()["retention_days_after_project"]
+    except Exception:return None
+def _holds_personal(workspace_id,target_ids,cache):
+    if not target_ids:return False
+    if workspace_id not in cache:cache[workspace_id]=_workspace_targets(workspace_id or None)
+    try:from Cores.Services import osint_privacy as _privacy
+    except Exception:return False
+    wanted=set(target_ids)
+    return any(str(row.get("id") or "") in wanted and _privacy.has_personal(row.get("profile")) for row in cache[workspace_id])
+def _authorized_targets(cur,project_uid):
+    if not common_db.table_cols(cur,"OsintAuthorizations"):return []
+    return [str(row[0]) for row in cur.execute("SELECT target_id FROM OsintAuthorizations WHERE project_uid=?",(str(project_uid or ""),)).fetchall()]
+def _retention_notices(cur,today):
+    days=_retention_days()
+    if days is None:return []
+    notices=[];cache={}
+    for project_id,uid,name,workspace_id,end in cur.execute("SELECT id,uid,name,workspace_id,end_date FROM Projects WHERE end_date IS NOT NULL AND end_date<>''").fetchall():
+        end_date=_to_date(end)
+        if not end_date:continue
+        due_date=end_date+timedelta(days=days)
+        left,keys=_due_keys(f"osint_retention:{uid}|{due_date.isoformat()}",due_date,RETENTION_DAYS,today,True)
+        if not keys:continue
+        targets=[str(row[0]) for row in cur.execute("SELECT ref FROM ProjectLinks WHERE project_id=? AND kind='target'",(int(project_id),)).fetchall()]+_authorized_targets(cur,uid)
+        if not _holds_personal(str(workspace_id or ""),targets,cache):continue
+        title=_os_toast.clean_text(name,NAME_LIMIT) or "Untitled project"
+        text=f"OSINT personal data of project '{title}' passed its retention date {days_text(left)} ({due_date.isoformat()}). Erase it or keep it on purpose" if left<0 else f"OSINT personal data of project '{title}' reaches its retention date {days_text(left)} ({due_date.isoformat()}). Erase it when it is no longer needed"
+        notices.append({"keys":keys,"kind":"osint_retention","date":due_date.isoformat(),"days_left":left,"message":text,"place":{"kind":"project","id":int(project_id),"name":title}})
+    return notices
+def _entry_text(stored):
+    entries=stored if isinstance(stored,list) else [stored]
+    for entry in entries:
+        if isinstance(entry,dict) and not entry.get("masked"):
+            value=entry.get("value")
+            if isinstance(value,(list,tuple)):value=next((item for item in value if str(item or "").strip()),"")
+            if str(value or "").strip():return str(value).strip()
+    return ""
+def _expiry_notices(today,targets=None):
+    notices=[]
+    for row in _workspace_targets() if targets is None else targets:
+        if row.get("archived_at"):continue
+        profile=row.get("profile") if isinstance(row.get("profile"),dict) else {}
+        records=profile.get("records") if isinstance(profile.get("records"),dict) else {}
+        target_id=str(row.get("id") or "")
+        profile_name=_os_toast.clean_text(row.get("name"),NAME_LIMIT) or "profile"
+        for section,label_field,date_field,what in EXPIRY_SECTIONS:
+            for record in records.get(section) or []:
+                fields=record.get("fields") if isinstance(record,dict) and isinstance(record.get("fields"),dict) else {}
+                when=_to_date(_entry_text(fields.get(date_field)))
+                if not when:continue
+                record_id=str(record.get("id") or "")
+                label=_os_toast.clean_text(_entry_text(fields.get(label_field)),NAME_LIMIT)
+                left,keys=_due_keys(f"expiry:{target_id}:{section}:{record_id or label}|{when.isoformat()}",when,EXPIRY_DAYS,today,False)
+                if not keys:continue
+                named=f"{what} {label}" if label else what
+                notices.append({"keys":keys,"kind":"expiry","date":when.isoformat(),"days_left":left,"message":f"{named} of '{profile_name}' expires {days_text(left)} ({when.isoformat()})","place":{"kind":"target","id":target_id,"name":profile_name}})
+    notices.sort(key=lambda notice:(notice["date"],notice["message"]))
+    return notices
+def _workspace_targets(workspace_id=None):
+    try:
+        data=_doc_store.read_json(_workspaces.profile_targets_json_path(workspace_id),[])
         return [row for row in data if isinstance(row,dict)] if isinstance(data,list) else []
     except Exception:return []
 def safe_label(text,targets=None):
@@ -173,7 +237,7 @@ def _prune(cur,now):
     cur.execute("DELETE FROM AlertMarks WHERE fired_at<?",((now-timedelta(days=MARKS_KEEP_DAYS)).isoformat(),))
 def _collect(cur,now,projects,jobs):
     settings=get_settings() if jobs else {"enabled":False,"threshold_seconds":THRESHOLD_DEFAULT}
-    notices=_project_notices(cur,_today(now)) if projects else []
+    notices=_project_notices(cur,_today(now))+_retention_notices(cur,_today(now))+_expiry_notices(_today(now)) if projects else []
     if jobs and settings["enabled"]:notices+=_job_notices(cur,settings["threshold_seconds"],_utc_now(now))
     return notices
 def _plural(count,word):return f"{count} {word}"+("" if count==1 else "s")
@@ -204,15 +268,28 @@ def due(channel="app",now=None,projects=True,jobs=True,mark=True):
             cur=con.cursor()
             notices=_collect(cur,now,projects,jobs)
             fired=_fired(cur,[key for notice in notices for key in notice["keys"]],channel)
-            out=_group_tasks([notice for notice in notices if not set(notice["keys"])<=fired])
+            out=_group_tasks([notice for notice in notices if not set(notice["keys"])<=fired])[:MAX_NOTICES]
             if mark and out:
                 _mark(cur,[key for notice in out for key in notice["keys"]],channel,moment.isoformat())
                 _prune(cur,moment)
-        return [_public(notice) for notice in out[:MAX_NOTICES]]
+        return [_public(notice) for notice in out]
     except (common_db.DatabaseLocked,_db_driver.Error):
         return []
+def kinds_label(notices):
+    counts={}
+    for notice in notices:
+        kind=notice.get("kind") if notice.get("kind") in KIND_WORDS else "other"
+        counts[kind]=counts.get(kind,0)+1
+    return ", ".join(_plural(counts[kind],KIND_WORDS[kind]) for kind in KIND_WORDS if counts.get(kind))
+def _publish_channels(notices):
+    if not notices:return 0
+    try:
+        from Cores.Services import notify_channels as _channels
+        return _channels.publish_alert(len(notices),kinds_label(notices))
+    except Exception:return 0
 def poll(focused=True,now=None,send=None):
     app=due("app",now)
+    _publish_channels(app)
     os_on=_os_enabled()
     reminders=due("os",now,projects=True,jobs=False,mark=os_on)
     jobs=due("os",now,projects=False,jobs=True)

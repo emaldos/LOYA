@@ -44,12 +44,12 @@ class ScheduleCase(unittest.TestCase):
         self.chain=playbooks.create_playbook("Nightly recon")
         playbooks.add_step(self.chain,self.ping,"CommandsNotes")
         playbooks.add_step(self.chain,self.login,"CommandsNotes")
-        scheduler._active.clear();scheduler._queued.clear();scheduler._deferred.clear();scheduler._waiting.clear();scheduler._notices.clear()
+        scheduler._active.clear();scheduler._queued.clear();scheduler._deferred.clear();scheduler._waiting.clear();scheduler._notices.clear();scheduler._expiry_noticed.clear()
         scheduler._state.update(thread=None,stop=None,started_at=None)
         schedules._ready.clear()
     def tearDown(self):
         scheduler._state.update(thread=None,stop=None,started_at=None)
-        scheduler._active.clear();scheduler._queued.clear();scheduler._deferred.clear();scheduler._waiting.clear();scheduler._notices.clear()
+        scheduler._active.clear();scheduler._queued.clear();scheduler._deferred.clear();scheduler._waiting.clear();scheduler._notices.clear();scheduler._expiry_noticed.clear()
         schedules._ready.clear()
         self.iso.stop()
     def payload(self,**changes):

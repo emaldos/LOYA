@@ -993,13 +993,14 @@ def rename_group(dbp,old_group,new_group):
     old=_norm(old_group);new=_norm(new_group)
     if not old:raise ValueError("Ungrouped notes cannot be renamed. Move a note into a named group instead.")
     if not new:raise ValueError("Group name is required.")
-    if _kci(old)==_kci(new):return 0
+    if old==new:return 0
+    case_only=_kci(old)==_kci(new)
     existing=_load_notes(dbp,True)
     notes=[n for n in existing if _kci(n["group_name"])==_kci(old)]
-    merging=any(_kci(n["group_name"])==_kci(new) for n in existing)
+    merging=not case_only and any(_kci(n["group_name"])==_kci(new) for n in existing)
     changed=apply_group_update(dbp,notes,new,"group_rename")[0] if notes else 0
     meta=_load_notes_meta()
-    groups=[g for g in meta["groups"] if _kci(g)!=_kci(old)]
+    groups=[new if case_only and _kci(g)==_kci(old) else g for g in meta["groups"] if case_only or _kci(g)!=_kci(old)]
     if not any(_kci(g)==_kci(new) for g in groups):groups.append(new)
     collapsed=[(new if _nav_group_key(c)==_kci(old) else c) for c in meta["nav_collapsed_groups"]]
     _store_meta(meta,groups=groups,collapsed=collapsed)
@@ -1253,7 +1254,8 @@ _SB_DENSITIES=("comfortable","compact")
 _SB_FILTERS=("pinned","findings","commands","untagged")
 _SB_SCOPES=("name","tags","content")
 _SB_ICONS=("folder","target","command-line","report","star","file","link","brain","search","list","home","info")
-_SB_BOOL_PREFS={"nested":True,"show_recent":True,"manual":False}
+_SB_BOOL_PREFS={"nested":True,"show_recent":True,"manual":False,"desktop":True}
+_SB_DESKTOP_LAYOUTS=("icons","details")
 _SB_W_MIN=220
 _SB_W_MAX=560
 _SB_W_DEFAULT=280
@@ -1287,8 +1289,9 @@ def _sb_dict():
 def sidebar_prefs():
     s=_sb_dict()
     scopes=_sb_list(s.get("scopes"),_SB_SCOPES) if "scopes" in s else ["name","tags"]
-    out={"view":_sb_pick(s.get("view"),_SB_VIEWS,"groups"),"sort":_sb_pick(s.get("sort"),_SB_SORTS,"name"),"dir":_sb_pick(s.get("dir"),_SB_DIRS,"asc"),"density":_sb_pick(s.get("density"),_SB_DENSITIES,"comfortable"),"width":_sb_width(s.get("width",_SB_W_DEFAULT)),"filters":_sb_list(s.get("filters"),_SB_FILTERS),"scopes":scopes or ["name"],"group_styles":_sb_group_styles(s.get("group_styles")),"width_min":_SB_W_MIN,"width_max":_SB_W_MAX}
+    out={"view":_sb_pick(s.get("view"),_SB_VIEWS,"groups"),"sort":_sb_pick(s.get("sort"),_SB_SORTS,"name"),"dir":_sb_pick(s.get("dir"),_SB_DIRS,"asc"),"density":_sb_pick(s.get("density"),_SB_DENSITIES,"comfortable"),"width":_sb_width(s.get("width",_SB_W_DEFAULT)),"filters":_sb_list(s.get("filters"),_SB_FILTERS),"scopes":scopes or ["name"],"group_styles":_sb_group_styles(s.get("group_styles")),"desktop_layout":_sb_pick(s.get("desktop_layout"),_SB_DESKTOP_LAYOUTS,"icons"),"width_min":_SB_W_MIN,"width_max":_SB_W_MAX}
     for k,d in _SB_BOOL_PREFS.items():out[k]=s.get(k) if isinstance(s.get(k),bool) else d
+    if s.get("desktop_chosen") is not True:out["desktop"]=_SB_BOOL_PREFS["desktop"]
     return out
 def _sb_update(mutate):
     global _SETTINGS_CACHE
@@ -1308,9 +1311,13 @@ def set_sidebar_pref(key,value):
     elif k=="width":v=_sb_width(value)
     elif k=="filters":v=_sb_list(value,_SB_FILTERS)
     elif k=="scopes":v=_sb_list(value,_SB_SCOPES) or ["name"]
+    elif k=="desktop_layout":v=_sb_pick(value,_SB_DESKTOP_LAYOUTS,"icons")
     elif k in _SB_BOOL_PREFS:v=value is True
     else:raise ValueError(f"Unknown sidebar preference: {k}")
-    return _sb_update(lambda sb:sb.__setitem__(k,v))
+    def store(sb):
+        sb[k]=v
+        if k=="desktop":sb["desktop_chosen"]=True
+    return _sb_update(store)
 def set_group_style(group_name,color="",icon=""):
     key=_nav_group_key(group_name if isinstance(group_name,str) else "")
     c=(_norm_hex_color(color) or "").lower();i=_sb_pick(icon,_SB_ICONS,"")
@@ -1348,6 +1355,9 @@ def note_sidebar_meta(content):
     sevs={s.lower() for s in _SB_SEV_RX.findall(t)}
     findings=sum(1 for k in kinds if k in ("finding","vuln"))
     return {"cmds":len(_SB_CMD_TOKEN_RX.findall(t)),"callouts":len(kinds),"findings":findings,"sev":next((s for s in _SB_SEVERITIES if s in sevs),"")}
+_SB_WORD_CACHE={}
+_SB_TAG_RX=re.compile(r"<[^>]*>")
+def note_word_count(content):return len(html.unescape(_SB_TAG_RX.sub(" ",content or "")).split())
 def _sb_cached(cache,note,build):
     key=(note.get("updated_at",""),len(note.get("content","")),note.get("note_name",""))
     hit=cache.get(note["id"])
@@ -1506,11 +1516,12 @@ def sidebar_data(dbp,targets=None,target_links=None,include_archived=False):
         m=_sb_cached(_SB_META_CACHE,n,lambda x:note_sidebar_meta(x.get("content","")))
         row={"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_fmt_note_time(n["updated_at"]),"updated_ts":note_epoch_ms(n["updated_at"]),"created_ts":note_epoch_ms(n["created_at"]),"pinned":int(n["id"]) in pset,"archived":bool(n.get("archived")),"position":positions.get(int(n["id"]))}
         row.update(m)
+        row["words"]=_sb_cached(_SB_WORD_CACHE,n,lambda x:note_word_count(x.get("content","")))
         if terms:row["targets"]=_sb_cached(_SB_TEXT_CACHE,{"id":("t",n["id"]),"updated_at":n["updated_at"],"content":n["content"],"note_name":n["note_name"]+"\0"+n["group_name"]+"\0"+n.get("tags","")+"\0"+sig},lambda x:note_targets(n,terms))
         linked=[target_names[t] for t in (target_links or {}).get(int(n["id"]),[]) if t in target_names]
         if linked:row["linked_targets"]=linked
         rows.append(row)
-    _sb_prune(_SB_META_CACHE,notes)
+    _sb_prune(_SB_META_CACHE,notes);_sb_prune(_SB_WORD_CACHE,notes)
     live_text=live|{("t",i) for i in live}
     for k in [k for k in _SB_TEXT_CACHE if k not in live_text]:_SB_TEXT_CACHE.pop(k,None)
     return {"notes":rows,"groups":_dedupe_ci(meta["groups"]),"collapsed":[_nav_group_key(c) for c in meta["nav_collapsed_groups"]],"pinned":pinned,"recent":recent_note_ids(live),"targets":[t["name"] for t in terms],"prefs":prefs,"group_order":group_order,"include_archived":bool(include_archived),"now":int(datetime.now(timezone.utc).timestamp()*1000)}
@@ -2142,6 +2153,102 @@ def save_note(dbp,note_id,name,group_name,htmls,cmds=None,tags="",fold_rev="",ex
         if nid:_prune_note_history(cur,nid)
         ncmd=_sync_commands(con,nid,name,cmds,now) if nid else 0
     return nid,ncmd,action
+NOTE_NAME_MAX=300
+def rename_note(note_id,new_name,expected_updated_at="",dbp=None):
+    if isinstance(note_id,bool) or not isinstance(note_id,int) or note_id<=0:raise ValueError("Note not found.")
+    name=_norm(new_name) if isinstance(new_name,str) else ""
+    if not name:raise ValueError("Note name is required.")
+    if len(name)>NOTE_NAME_MAX:raise ValueError(f"A note name can have at most {NOTE_NAME_MAX} characters.")
+    if any(ord(char)<32 or ord(char)==127 for char in name):raise ValueError("A note name cannot contain control characters.")
+    expected=expected_updated_at if isinstance(expected_updated_at,str) else ""
+    dbp=dbp or _db_path()
+    note=next(iter(_load_notes(dbp,True,note_id)),None)
+    if not note:raise ValueError("Note not found.")
+    if expected and expected!=note["updated_at"]:raise NoteChanged("The note was changed at the same time. Try again.")
+    content=note["content"] or ""
+    if note["note_name"]==name:return {"id":note_id,"note_name":name,"updated_at":note["updated_at"],"action":"unchanged","content":content}
+    action=save_note(dbp,note_id,name,note["group_name"],content,None,note.get("tags",""),note_fold_rev(content),(None,None,None,content,note["updated_at"]))[2]
+    saved=next(iter(_load_notes(dbp,True,note_id)),None)
+    return {"id":note_id,"note_name":name,"updated_at":saved["updated_at"] if saved else "","action":action,"content":content}
+NOTE_COPY_MAX=500
+def _numbered_copy(base,number,limit=NOTE_NAME_MAX):
+    suffix=" (copy)" if number==1 else f" (copy {number})"
+    cut=base[:limit-len(suffix)].rstrip() if limit>len(suffix) else ""
+    if not cut:raise ValueError(f"The copy would need a group name longer than {NOTE_NAME_MAX} characters. Copy it to a place with a shorter name.")
+    return cut+suffix
+def _copy_label(name,taken,limit=NOTE_NAME_MAX):
+    base=_norm(name) or "untitled";number=1
+    while True:
+        found=_numbered_copy(base,number,limit)
+        if _kci(found) not in taken:return found
+        number+=1
+def _copy_attachments(content):
+    text=content or "";made=[]
+    for old in dict.fromkeys(_ATTACHMENT_ID_RX.findall(text)):
+        source=_find_attachment(old) if _ATTACHMENT_ID_SAFE_RX.match(old) else None
+        if not source:continue
+        new=uuid.uuid4().hex[:16]
+        target=os.path.join(_attachments_pending_dir(),new+os.path.splitext(source)[1])
+        with open(source,"rb") as handle:blob=handle.read()
+        descriptor=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_BINARY",0),0o600)
+        with os.fdopen(descriptor,"wb") as handle:handle.write(blob)
+        made.append(new)
+        link=_file_url(target)
+        text=re.sub(r"file:///[^\"'<>\s]*?/"+re.escape(old)+r"(?:\.[A-Za-z0-9]+)?(?=[\"'<>\s]|$)",lambda _match:link,text)
+        text=text.replace(old,new)
+    return text,made
+def _check_group_text(group):
+    if len(group)>NOTE_NAME_MAX:raise ValueError(f"A group name can have at most {NOTE_NAME_MAX} characters.")
+    if any(ord(char)<32 or ord(char)==127 for char in group):raise ValueError("A group name cannot contain control characters.")
+    if _kci(group)==_NAV_UNGROUPED_KEY:raise ValueError("Choose a named group.")
+def duplicate_note(note_id,target_group=None,dbp=None):
+    if isinstance(note_id,bool) or not isinstance(note_id,int) or note_id<=0:raise ValueError("Note not found.")
+    if target_group is not None and not isinstance(target_group,str):raise ValueError("Choose a group to copy into.")
+    dbp=dbp or _db_path()
+    notes=_load_notes(dbp,True)
+    note=next((row for row in notes if int(row["id"])==note_id),None)
+    if not note:raise ValueError("Note not found.")
+    group=note["group_name"] if target_group is None else _norm(target_group)
+    _check_group_text(group)
+    if group:group=ensure_group_meta(group) or group
+    name=_copy_label(note["note_name"],{_kci(row["note_name"]) for row in notes})
+    content,made=_copy_attachments(note["content"])
+    try:new_id=save_note(dbp,None,name,group,content,None,note.get("tags",""))[0]
+    except Exception:
+        discard_pending_attachments(made);raise
+    moved=finalize_attachments(content,new_id)
+    if moved!=content:replace_saved_content(dbp,new_id,moved,content)
+    return {"id":new_id,"note_name":name,"group_name":group,"source_id":note_id,"content":moved}
+def duplicate_group(group_name,target_parent="",dbp=None):
+    if not isinstance(group_name,str) or not isinstance(target_parent,str):raise ValueError("Group not found.")
+    group=_norm(group_name);key=_kci(group);parent=_norm(target_parent)
+    if not key or key==_NAV_UNGROUPED_KEY:raise ValueError("Ungrouped notes are not a group. Choose a named group.")
+    _check_group_text(parent)
+    nested=sidebar_prefs()["nested"];dbp=dbp or _db_path()
+    notes=_load_notes(dbp,True)
+    names=_dedupe_ci(list(_load_notes_meta()["groups"])+[note["group_name"] for note in notes if note["group_name"]])
+    nodes=_note_order.tree_nodes(names,nested)
+    inside=[name for name in names if _group_is_inside(name,group,nested)]
+    if not inside:raise ValueError("Group not found.")
+    if parent and not nested:raise ValueError("Sub groups are switched off, so a group can only be copied to the top level.")
+    if parent and _kci(parent) not in nodes and _note_order.path_key(parent) not in nodes:raise ValueError("The group to copy into was not found.")
+    parts=_note_order.path_parts(group) if nested else [group]
+    above=_note_order.path_parts(parent)
+    deepest=max((len("/".join(_note_order.path_parts(name)[len(parts):]))+1 for name in inside if nested and len(_note_order.path_parts(name))>len(parts)),default=0)
+    room=NOTE_NAME_MAX-(len("/".join(above))+1 if above else 0)-deepest
+    number=1
+    while True:
+        target="/".join(above+[_numbered_copy(parts[-1],number,room)])
+        if _kci(target) not in nodes and _note_order.path_key(target) not in nodes:break
+        number+=1
+    _check_group_text(target)
+    def mapped(name):return target if _kci(name)==key or not nested else "/".join(_note_order.path_parts(target)+_note_order.path_parts(name)[len(parts):])
+    places={_kci(name):mapped(name) for name in inside}
+    rows=[note for note in notes if not note.get("archived") and _kci(note["group_name"]) in places]
+    if len(rows)>NOTE_COPY_MAX:raise ValueError(f"A group with more than {NOTE_COPY_MAX} notes cannot be copied in one go.")
+    for name in inside:ensure_group_meta(places[_kci(name)])
+    created=[duplicate_note(int(note["id"]),places[_kci(note["group_name"])],dbp) for note in rows]
+    return {"group":target,"notes":len(created),"note_ids":[made["id"] for made in created],"created":created}
 _NOTE_HISTORY_KEEP=20
 def _prune_note_history(cur,note_id,keep=_NOTE_HISTORY_KEEP):
     try:
@@ -2334,6 +2441,69 @@ def _read_bundle_tables(dbp):
             except Exception:out[t]=[]
     finally:con.close()
     return out
+def note_markdown(row,cache):
+    name=_norm(row.get("note_name","")) or "untitled"
+    group=_norm(row.get("group_name",""))
+    header=f"# {name}\n\n"+(f"_Group: {group}_\n\n" if group else "")
+    content=row.get("content","") or ""
+    if "note-index" in content:
+        if cache.get("notes") is None:cache["notes"]=_load_notes(_db_path(),True)
+        content=render_index_blocks(content,cache["notes"],row.get("id"),name)
+    return header+_strip_html(note_links_to_wiki(content))
+NOTE_EXPORT_MAX=5000
+_EXPORT_RESERVED=("CON","PRN","AUX","NUL")+tuple(f"COM{number}" for number in range(1,10))+tuple(f"LPT{number}" for number in range(1,10))
+def _export_segment(text):
+    safe=re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]',"_",_norm(text))[:80].strip(" .") or "untitled"
+    return "_"+safe if safe.split(".")[0].upper() in _EXPORT_RESERVED else safe
+def _id_list(values,limit,message):
+    if values is None:return []
+    if not isinstance(values,(list,tuple)) or len(values)>limit or any(isinstance(value,bool) or not isinstance(value,int) or value<=0 for value in values):raise ValueError(message)
+    return list(dict.fromkeys(values))
+def _name_list(values,limit,message):
+    if values is None:return []
+    if not isinstance(values,(list,tuple)) or len(values)>limit or any(not isinstance(value,str) or not _norm(value) or _kci(value)==_NAV_UNGROUPED_KEY for value in values):raise ValueError(message)
+    return _dedupe_ci([_norm(value) for value in values])
+def export_selection_plan(note_ids=None,group_names=None,base_group="",dbp=None):
+    ids=_id_list(note_ids,NOTE_EXPORT_MAX,"Choose the notes to export.")
+    groups=_name_list(group_names,NOTE_EXPORT_MAX,"Choose the groups to export.")
+    if not isinstance(base_group,str):raise ValueError("Choose the notes to export.")
+    nested=sidebar_prefs()["nested"]
+    notes=_load_notes(dbp or _db_path(),True)
+    by_id={int(note["id"]):note for note in notes}
+    chosen={}
+    for note_id in ids:
+        if note_id not in by_id:raise ValueError("Note not found.")
+        chosen[note_id]=by_id[note_id]
+    for group in groups:
+        for note in notes:
+            if not note.get("archived") and note["group_name"] and _group_is_inside(note["group_name"],group,nested):chosen[int(note["id"])]=note
+    if not chosen:raise ValueError("There are no notes to export.")
+    if len(chosen)>NOTE_EXPORT_MAX:raise ValueError(f"At most {NOTE_EXPORT_MAX} notes can be exported in one go.")
+    base=[part.lower() for part in _note_order.path_parts(base_group)] if nested else []
+    rows=[]
+    for note in chosen.values():
+        parts=_note_order.path_parts(note["group_name"]) if nested else ([note["group_name"]] if note["group_name"] else [])
+        if base and [part.lower() for part in parts[:len(base)]]==base:parts=parts[len(base):]
+        rows.append({"id":note["id"],"note_name":note["note_name"],"group_name":note["group_name"],"content":note["content"],"folder":parts})
+    single=len(rows)==1 and not groups
+    if single:default=_export_segment(rows[0]["note_name"])+".md"
+    else:default=(_export_segment(_note_order.path_parts(groups[0])[-1]) if len(groups)==1 and not ids else "notes")+".zip"
+    return {"rows":rows,"single":single,"default":default}
+def export_selection_write(out_path,plan):
+    cache={};rows=plan["rows"]
+    if plan["single"]:
+        with open(out_path,"w",encoding="utf-8",newline="\n") as handle:handle.write(note_markdown(rows[0],cache))
+    else:
+        used=set()
+        with zipfile.ZipFile(out_path,"w",zipfile.ZIP_DEFLATED) as archive:
+            for row in rows:
+                folder="/".join(_export_segment(part) for part in row["folder"])
+                base=_export_segment(row["note_name"]);name=base;number=1
+                while (folder+"/"+name).lower() in used:
+                    number+=1;name=f"{base}_{number}"
+                used.add((folder+"/"+name).lower())
+                archive.writestr((folder+"/" if folder else "")+name+".md",note_markdown(row,cache))
+    return {"notes":len(rows),"file":os.path.basename(out_path),"single":bool(plan["single"])}
 class NotesExport:
     def __init__(self):self.invalid=0;self.commands=[]
     def load(self):
@@ -2348,7 +2518,7 @@ class NotesExport:
             w=csv.DictWriter(f,fieldnames=_NOTE_EXPORT_FIELDS);w.writeheader()
             for r in (rows or []):w.writerow({k:r.get(k,"") for k in _NOTE_EXPORT_FIELDS})
     def export_markdown_zip(self,out_path,rows):
-        notes=None
+        cache={}
         with zipfile.ZipFile(out_path,"w",zipfile.ZIP_DEFLATED) as zf:
             used=set()
             for r in (rows or []):
@@ -2358,13 +2528,7 @@ class NotesExport:
                 while fname in used:
                     n+=1;fname=f"{safe}_{n}"
                 used.add(fname)
-                group=_norm(r.get("group_name",""))
-                header=f"# {name}\n\n"+(f"_Group: {group}_\n\n" if group else "")
-                content=r.get("content","") or ""
-                if "note-index" in content:
-                    if notes is None:notes=_load_notes(_db_path(),True)
-                    content=render_index_blocks(content,notes,r.get("id"),name)
-                zf.writestr(f"{fname}.md",header+_strip_html(note_links_to_wiki(content)))
+                zf.writestr(f"{fname}.md",note_markdown(r,cache))
     def parse_markdown_folder(self,folder):
         out=[]
         if not folder or not os.path.isdir(folder):return out

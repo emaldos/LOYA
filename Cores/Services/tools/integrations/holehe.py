@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("holehe","holehe output","holehe",("holehe","holehe_text"),"Reads holehe terminal output or its CSV (-C): sites where the email has an account.","This is not holehe output. Use what it printed in the terminal or its CSV (-C).","contacts_third_parties",("About 120 websites: their sign up, login or password reset forms are probed with the email address.",),"The email address, to every site it checks.",inputs=("email",))

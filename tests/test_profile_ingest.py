@@ -135,4 +135,18 @@ class ScanIntoProfileTests(_Isolated):
         plan=self.preview("nmap.xml",scope="192.0.2.16/28")
         self.assertEqual(1,plan["counts"]["records_new"])
         with self.assertRaises(ValueError):scan_import.preview(fixture("nmap.xml"),"auto",targets_service.Store(),{"destination":"profile"})
+class OsintHookTests(_Isolated):
+    def test_normalize_keeps_the_osint_keys(self):
+        clean=ingest.normalize_batch({"source":"h8mail","credentials":[{"secret":"x"},"junk"],"held":[{"reason":"personal"}],"raw_output":"raw","confidence":"HIGH","osint":True,"unchecked":True})
+        self.assertEqual(([{"secret":"x"}],[{"reason":"personal"}],"raw","high",True,True),(clean["credentials"],clean["held"],clean["raw_output"],clean["confidence"],clean["osint"],clean["unchecked"]))
+        plain=ingest.normalize_batch({"source":"osint","confidence":"sure","osint":"yes","raw_output":"  "})
+        self.assertFalse({"credentials","held","raw_output","confidence","osint","unchecked"}&set(plain))
+    def test_people_tools_need_the_osint_gate(self):
+        with self.assertRaises(ValueError):ingest.preview(self.target_id,{"source":"theharvester","records":{"employees":[{"match":{"work_emails":"a@acme.example"},"fields":{"full_name":"A B","work_emails":["a@acme.example"]}}]}},"operator")
+        with self.assertRaises(ValueError):ingest.commit(targets_service.Store(),self.target_id,{"source":"osint","osint":True,"fields":{"online.domains":["acme.example"]}})
+        self.assertEqual({},self.row()["profile"]["fields"])
+    def test_infra_tool_hints_mark_values_unchecked(self):
+        ingest.commit(targets_service.Store(),self.target_id,{"source":"subfinder","confidence":"high","unchecked":True,"fields":{"network.subdomains":["a.acme.example"]}})
+        entry=self.row()["profile"]["fields"]["network.subdomains"][0]
+        self.assertEqual((True,"high"),(entry["unchecked"],entry["confidence"]))
 if __name__=="__main__":unittest.main()

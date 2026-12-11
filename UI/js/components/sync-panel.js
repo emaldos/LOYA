@@ -13,6 +13,7 @@ if(title)node.title=title
 node.addEventListener("click",run)
 return node
 }
+const PERSONAL_CONFIRM_TEXT="SHARE PERSONAL DATA"
 function call(name,args){return bridgeCall("sync."+name,args||[])}
 function say(text,type){if(typeof showToast==="function")showToast(text,type||"info")}
 function errorText(error,fallback){return error&&error.message?error.message:fallback}
@@ -57,9 +58,35 @@ confirmField.classList.add("sync-hidden")
 const sync=()=>confirmField.classList.toggle("sync-hidden",!(loot.input.checked||secrets.input.checked))
 loot.input.addEventListener("change",sync)
 secrets.input.addEventListener("change",sync)
+const personal=personalFields(false)
 const box=el("div","sync-optin")
-box.append(el("span","sync-field-label","Sensitive data (off by default)"),loot.box,secrets.box,confirmField)
-return {box,values:()=>({loot:loot.input.checked,secrets:secrets.input.checked,confirm:confirm.value})}
+box.append(el("span","sync-field-label","Sensitive data (off by default)"),loot.box,secrets.box,confirmField,personal.box)
+return {box,values:()=>Object.assign({loot:loot.input.checked,secrets:secrets.input.checked,confirm:confirm.value},personal.values())}
+}
+function personalFields(current){
+const personal=check("Share OSINT personal data (employees, social accounts, identities, breaches)")
+personal.input.checked=!!current
+const confirm=input("text","Type "+PERSONAL_CONFIRM_TEXT)
+const confirmField=field("Confirm",confirm,"Without it, linked profiles travel without their personal sections, emails and OSINT names and handles in notes and reports are masked, and OSINT Loot and email or username scope rules stay on this device. Type "+PERSONAL_CONFIRM_TEXT+" to allow it.")
+const sync=()=>confirmField.classList.toggle("sync-hidden",!(personal.input.checked&&!current))
+sync()
+personal.input.addEventListener("change",sync)
+const box=el("div","sync-optin-personal")
+box.append(personal.box,confirmField)
+return {box,input:personal.input,values:()=>personal.input.checked?{personal:true,confirm_personal:confirm.value}:{personal:false}}
+}
+function personalSetting(space,reload){
+const include=space.include||{}
+const box=el("div","sync-optin")
+const fields=personalFields(include.personal)
+const save=button("Save","",()=>{
+const patch=fields.values()
+if(patch.personal===!!include.personal)return
+save.disabled=true
+call("settings",[space.id,patch]).then(()=>{say(patch.personal?"OSINT personal data is shared in this space.":"OSINT personal data is no longer shared in this space.","success");reload()}).catch((error)=>{save.disabled=false;say(errorText(error,"The setting could not be saved."),"error")})
+})
+box.append(el("span","sync-field-label","OSINT personal data"),fields.box,save)
+return box
 }
 function encryptionNotice(container){container.append(el("div","sync-problem","Team sync needs encryption at rest. Turn it on in Settings, Security, then come back."))}
 function shareForm(container,project,info,done){
@@ -136,7 +163,8 @@ ask.then((ok)=>{if(ok)call("leave",[space.id]).then(()=>{say("This device left t
 actions.append(now,leave)
 container.append(actions)
 const include=space.include||{}
-container.append(el("p","sync-muted","Shared: project fields, tasks, timeline, links, linked profiles, notes and reports, scope, tags, time and element values. Loot "+(include.loot?"on":"off")+", secret values "+(include.secrets?"on":"off")+". Never shared: Secrets, audit, settings, AI keys, schedules."))
+container.append(el("p","sync-muted","Shared: project fields, tasks, timeline, links, linked profiles, notes and reports, scope, tags, time and element values. Loot "+(include.loot?"on":"off")+", secret values "+(include.secrets?"on":"off")+", OSINT personal data "+(include.personal?"on":"off")+". Never shared: Secrets, audit, settings, AI keys, schedules."))
+container.append(personalSetting(space,reload))
 container.append(el("h4","sync-subtitle","Devices"),deviceList(space,reload),rotateForm(space,reload))
 if(typeof LoyaSyncConflicts!=="undefined")LoyaSyncConflicts.render(container,space.id,reload)
 }

@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-01T10:00:00Z","input":"example.com","as_number":"AS64500","as_name":"EXAMPLE-AS","as_country":"US","as_range":["192.0.2.0/24","2001:db8::/32"]}
+{"timestamp":"2026-12-01T10:00:00Z","input":"example.com","as_number":"AS64501","as_name":"EXAMPLE-AS-2","as_country":"US","as_range":["198.51.100.0/24"]}

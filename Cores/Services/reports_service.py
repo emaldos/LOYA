@@ -18,6 +18,7 @@ from Cores.Services import cvss as _cvss
 from Cores.Services import report_templates as _tpl
 from Cores.Services import report_schedule as _schedule
 from Cores.Services import report_sections as _sections
+from Cores.Services import report_workflow as _workflow
 from Cores import html_guard as _html_guard
 SEVERITIES=("critical","high","medium","low","info")
 SEVERITY_LABELS={"critical":"Critical","high":"High","medium":"Medium","low":"Low","info":"Informational"}
@@ -602,6 +603,7 @@ def _norm_meta(src,base=None):
                 elif len(_dump(v))<=_META_EXTRA_MAX:out[k]=json.loads(_dump(v))
             except Exception:pass
     return out
+OSINT_PERSONAL_MODES=("masked","full","omitted")
 def _norm_options(src,base=None):
     out=dict(base or _OPTIONS_DEFAULT)
     if not isinstance(src,dict):return out
@@ -623,6 +625,9 @@ def _norm_options(src,base=None):
             for k in _str_list(src["scope_columns"],12,80):
                 if _TV_KEY_RX.fullmatch(k) and k not in cols:cols.append(k)
             out["scope_columns"]=cols
+    if "osint_personal" in src:
+        if _s(src["osint_personal"]).strip().lower() in OSINT_PERSONAL_MODES:out["osint_personal"]=_s(src["osint_personal"]).strip().lower()
+        elif src["osint_personal"] is None or not _s(src["osint_personal"]).strip():out.pop("osint_personal",None)
     return out
 def _small_obj(v,limit=100000):
     if not isinstance(v,dict):return {}
@@ -790,12 +795,12 @@ _FINDING_COLS="id,report_id,uid,position,title,severity,cvss_vector,cvss_score,s
 _RICH_FIELDS=("description","impact","steps","remediation")
 _SOURCE_KINDS=("note","library","autogen","import","")
 def _finding_blank():
-    return {"title":"","severity":"info","cvss_vector":"","cvss_score":None,"status":"open","cwe":"","owasp":"","references":[],"affected":[],"description":"","impact":"","likelihood":"","steps":"","remediation":"","evidence":[],"tags":[],"retest_notes":"","source":{"kind":"","ref":""},"cves":[],"attack":[],"retest_status":"","retest_date":"","retest_evidence":[],"original_status":"","original_number":"","retest_of":""}
+    return {"title":"","severity":"info","cvss_vector":"","cvss_score":None,"status":"open","cwe":"","owasp":"","references":[],"affected":[],"description":"","impact":"","likelihood":"","steps":"","remediation":"","evidence":[],"tags":[],"retest_notes":"","source":{"kind":"","ref":""},"cves":[],"attack":[],"retest_status":"","retest_date":"","retest_evidence":[],"original_status":"","original_number":"","retest_of":"",**_workflow.blank()}
 _DATA_KEYS=("cwe","owasp","references","affected","description","impact","likelihood","steps","remediation","evidence","tags","retest_notes","source","cves","attack","retest_status","retest_date","retest_evidence","original_status","original_number","retest_of")
 def _finding_dict(r):
     f=_finding_blank()
     data=_json_obj(r[9])
-    for k in _DATA_KEYS:
+    for k in _DATA_KEYS+_workflow.DATA_KEYS:
         if k in data and type(data[k])==type(f[k]):f[k]=data[k]
     f.update({"id":int(r[0]),"report_id":int(r[1]),"uid":r[2] or "","position":int(r[3] or 0),"title":r[4] or "","severity":_sev(r[5],strict=False),"cvss_vector":r[6] or "","cvss_score":(float(r[7]) if r[7] is not None else None),"status":_status(r[8],strict=False),"created_at":r[10] or "","updated_at":r[11] or ""})
     f["targets"]=[]
@@ -943,8 +948,9 @@ def _apply_finding_patch(f,patch,creating=False,strict=True):
         s=patch["source"] if isinstance(patch["source"],dict) else {}
         f["source"]={"kind":_s(s.get("kind"),20).lower(),"ref":_s(s.get("ref"),300)}
     _apply_retest_patch(f,patch,before,strict)
+    _workflow.apply_patch(f,patch,before,creating)
     return f
-def _finding_data(f):return _dump({k:f[k] for k in _DATA_KEYS})
+def _finding_data(f):return _dump({k:f[k] for k in _DATA_KEYS+_workflow.DATA_KEYS})
 def _insert_finding(cur,rid,f,pos,now,uid="",created_at=""):
     cur.execute("INSERT INTO ReportFindings(report_id,uid,position,title,severity,cvss_vector,cvss_score,status,data,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(rid,uid if _UID_RX.match(uid or "") else _uid(),pos,f["title"] or "Untitled finding",f["severity"],f["cvss_vector"],f["cvss_score"],f["status"],_finding_data(f),created_at or now,now))
     return int(cur.lastrowid)
@@ -977,6 +983,7 @@ def add_finding(report_id,fields=None):
         cur=con.cursor()
         rid=_require_report(cur,report_id)
         f=_apply_finding_patch(_finding_blank(),fields or {},creating=True)
+        _workflow.start(f)
         pos=int(cur.execute("SELECT COUNT(*) FROM ReportFindings WHERE report_id=?",(rid,)).fetchone()[0])
         _tv_refresh_finding(cur,rid,f)
         fid=_insert_finding(cur,rid,f,pos,now)
@@ -1734,7 +1741,7 @@ def start_retest(report_id,options=None):
         for i,f in enumerate(src["findings"]):
             if not include_all and f["status"] in RETEST_SKIP:continue
             number=f["original_number"] or f"{prefix}{i+1:02d}"
-            copy={k:v for k,v in _finding_payload(f).items() if k not in ("uid","created_at","updated_at","epss","position")}
+            copy={k:v for k,v in _finding_payload(f).items() if k not in ("uid","created_at","updated_at","epss","position")+_workflow.DATA_KEYS}
             copy.update({"status":"retest","original_status":f["original_status"] or f["status"],"original_number":number if _NUMBER_RX.match(number) else "","retest_of":f["uid"],"retest_status":"","retest_date":"","retest_notes":"","retest_evidence":[]})
             picked.append(copy)
         if not picked:raise ValueError("Every finding of this report is fixed or accepted; there is nothing to retest.")
@@ -2049,8 +2056,14 @@ def _lib_dict(r):
     out.update({"builtin":(r[1] or "").startswith("builtin-"),"created_at":r[8] or "","updated_at":r[9] or ""})
     return out
 def _lib_data(f):return _dump({k:f[k] for k in _LIB_DATA_KEYS})
+def _seed_osint_library(cur):
+    try:
+        from Cores.Services import osint_findings as _osint_findings
+        _osint_findings.seed_library(cur)
+    except Exception:pass
 def _ensure_library(cur):
     """Seed the built-in entries once per data folder. The marker lives in settings.json; entries the user deleted are not brought back."""
+    _seed_osint_library(cur)
     try:seeded=int(_section_of(_settings_lock.known_settings(_settings_path())).get("library_seed",0) or 0)
     except _settings_lock.SettingsUnreadable:return
     except (TypeError,ValueError):seeded=0

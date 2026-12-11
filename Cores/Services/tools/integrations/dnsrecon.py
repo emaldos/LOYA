@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("dnsrecon","DNSRecon output","DNSRecon",("dnsrecon",),"Reads dnsrecon JSON (-j): DNS records, SPF and DMARC, hosts.","This is not dnsrecon JSON output. Run dnsrecon with -j and import the file.","contacts_target",("The name servers of the domain, including zone transfer tries.","Public DNS resolvers."),"The domain.",inputs=("domain",))

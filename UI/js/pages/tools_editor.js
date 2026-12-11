@@ -293,6 +293,7 @@ const touched=new Set(isNew?[]:TOOLS_FORM_KEYS)
 const body=document.createElement("div")
 body.className="tl-ed-body"
 body.innerHTML=toolsEditorBodyHtml(form,state)
+if(tool&&typeof LoyaToolsOsint!=="undefined"&&LoyaToolsOsint)LoyaToolsOsint.mountEditor(body,tool)
 let saving=false
 const refresh=()=>{toolsEditorRead(body,form);toolsEditorSync(body,form,environment);toolsEditorShowErrors(body,toolsFormErrors(form,toolId,toolsKnownTools()),touched)}
 const recorder=toolsBindHotkeyRecorder(body.querySelector(".tl-hk"),{value:form.hotkey,toolId,tools:toolsKnownTools,onChange:(combo)=>{form.hotkey=combo;touched.add("hotkey");refresh()}})

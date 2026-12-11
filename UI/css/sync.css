@@ -9,6 +9,7 @@
 .sync-input { height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--glass-bg); color: var(--text); font-family: inherit; font-size: 12px; }
 .sync-input:focus { outline: none; border-color: var(--accent-a); }
 .sync-optin { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px dashed var(--glass-border); border-radius: 8px; }
+.sync-optin-personal { display: flex; flex-direction: column; gap: 6px; }
 .sync-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .sync-check input { margin: 0; accent-color: var(--accent-a); }
 .sync-actions { display: flex; flex-wrap: wrap; gap: 8px; }

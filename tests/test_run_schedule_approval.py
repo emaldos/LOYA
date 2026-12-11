@@ -118,6 +118,26 @@ class ApprovalTests(ScheduleCase):
         self.assertEqual(result["state"],"done")
         self.assertEqual([opts["target_id"] for opts in runs],[self.web,self.db])
         self.assertTrue(all(opts["source"]=="schedule" and opts["confirmed"] and opts["fingerprint"]=="flowfp" for opts in runs))
+    def test_diagram_http_destinations_are_in_the_scope_check_and_the_run_carries_the_project(self):
+        from Cores.Services import flow_engine
+        from Cores.Services import flow_service
+        graph={"schema":2,"nodes":[{"id":"n1","type":"start"},{"id":"h1","type":"http","config":{"url":"http://{IPv4}/"}}],"edges":[]}
+        def plan(chain_id,graph=None,from_node=None,selections=None,target_id=None):
+            address="192.0.2.10" if target_id==self.web else "203.0.113.9"
+            return {"commands":[],"missing":[],"choose":[],"new_values":[],"blocked":"","needs_review":False,"approvals":0,"scripts":[],"actions":[{"node":"h1","title":"Fetch","type":"http","summary":"HEAD http://"+address+"/ (TLS not verified)"},{"node":"w1","title":"Write","type":"file_write","summary":"Write file out.txt (overwrite)"}],"fingerprint":"flowfp"}
+        gate=FakeGate();gate.verdicts[self.db]="out_of_scope"
+        project="pj_"+"b"*16
+        prepared=[]
+        with install_gate(gate),mock.patch.object(schedules,"has_diagram",lambda chain_id:True),mock.patch.object(flow_service,"get",lambda chain_id:{"graph":graph}),mock.patch.object(flow_service,"plan",plan):
+            found=schedules.plan(self.payload(project_uid=project),NOW)
+            self.assertIn((["http://192.0.2.10/"],self.web),[(commands_list,context["target_id"]) for commands_list,context in gate.calls])
+            self.assertIn((["http://203.0.113.9/"],self.db),[(commands_list,context["target_id"]) for commands_list,context in gate.calls])
+            self.assertEqual({item["name"]:item["state"] for item in found["targets"]},{"web01":"ready","db01":"skipped"})
+            saved=schedules.save(self.payload(project_uid=project),{"confirm":True,"fingerprint":found["fingerprint"]},NOW)
+            row=schedules.raw(saved["id"])
+            with mock.patch.object(flow_engine,"prepare_scope",lambda chain_id,context:prepared.append((chain_id,context))),mock.patch.object(flow_service,"run",lambda chain_id,opts:{"run_id":"run1"}),mock.patch.object(flow_service,"wait",lambda run_id,timeout=30:{"state":"done"}),mock.patch.object(flow_service,"run_status",lambda run_id,since=0:{"state":"done"}):
+                scheduler.execute(row,NOW,schedules.add_log(row["id"],schedules.iso(NOW),"running"),False,NOW)
+        self.assertEqual([(self.chain,{"project_uid":project,"allow":False,"path":"schedule"})],prepared)
     def test_pause_project_and_delete(self):
         payload=self.payload(project_uid="pj_"+"a"*16)
         saved=self.approve(payload)

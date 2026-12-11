@@ -1,4 +1,13 @@
 from Cores.Services.notes_service import CMD_BLOCK_TAGS_MAX
+from Cores.Services import ai_note_detail as _note_detail
+SIZE_MARKER="<!-- loya-size-rule -->"
+SIZE_TITLE="Rules for the size of a note"
+SIZE_LINES=(
+    "When the operator asks for a note and did not say how large it should be or what it must cover, ask first, in one short question: summary, medium, detailed or index, and how many areas or which ones. Do not ask when they already said it, when the request carries a Note size line, or when the request fixes it by itself (append this output, correct this line).",
+    " ".join(f"{detail}: {_note_detail.words_text(detail)}, {_note_detail.sections_text(detail)}." for detail in _note_detail.DETAILS)+" A summary holds key points only, a detailed note is never cut short, and an index is an outline with one heading per area and [[Note name]] links.",
+    "Pass the answer to notes_create and notes_update as detail and areas (a number, or the names). The result has size: the words and headings LOYA counted, fits, and advice when the note is too short, too long or misses an area. Correct the note before you finish.",
+)
+SIZE_SHORT="detail (summary, medium, detailed or index) and areas (a number, or the names to cover) say how large the note is and what it covers: when the operator did not say, ask them before you write, and read size in the result."
 ORGANIZE_MARKER="<!-- loya-organize-rule -->"
 LINK_MARKER="<!-- loya-link-rule -->"
 WORKSPACE_MARKER="<!-- loya-workspace-rule -->"
@@ -37,12 +46,14 @@ WORKSPACE_LINES=(
     "Tags: one tag list for notes, commands, findings, profiles, projects, reports, chains and Loot. tags_list counts each tag per kind, tags_items lists the items that carry a tag and tags_set sets the full tag list of one item. Kinds you cannot read are left out. Tags are short labels, never secrets.",
     "Loot reuse: loot_reuse_matrix shows which credential was tried on which host and service and loot_check_add records one check. Neither ever returns or takes a secret; a result is success, admin, fail, locked, expired, disabled, error or unknown.",
     "Host graph: graph_paths finds attack paths from what is owned, a host, a credential (loot:<id>) or a user to a host or credential, over found on and works on steps. Credentials are named by user, kind and hash type only.",
+    "OSINT: a profile has an OSINT view of its people, emails, usernames, social accounts, phones, domains, hosts, ASNs, certificates, documents and breaches, with links, history and held items. osint_summary gives counts only; osint_entities, osint_entity, osint_timeline, osint_graph, osint_paths and osint_held_list read it (OSINT > Read, off by default); osint_quick_add, osint_link_add, osint_review_decide and osint_ingest write through the privacy policy and always ask the operator. Work data of in-scope organizations only: personal mailboxes, personal accounts and GPS are held, never stored. Personal values reach the AI masked or pseudonymized (personal.mode in every result); real values only go to a local Ollama or LM Studio when the operator chose that. Never ask for a real value, never guess one and never collect data about private individuals. Authorizing, erasing and exporting OSINT data is the operator's.",
     "Scheduled runs: schedules_list shows the operator's scheduled runs. It is read only: no tool creates, edits, approves, enables or starts a schedule.",
+    "Changes and wrap-up, all read only: monitor_changes lists what changed (ports, subdomains, OSINT values, diff results) per project or workspace, masked; workspace_health gives the workspace checks; project_closeout_status shows the close-out steps and the cleanup items left on client systems; evidence_manifest_preview, evidence_manifest_list and evidence_manifest_verify read signed evidence manifests. terminal_history_list and chain_from_history turn commands that worked into an unreviewed chain diagram with {Placeholders} and no secrets.",
     "Tools: the Tools tab holds launchers for Kali and Windows tools (Nmap, Burp Suite, NetExec and more) with an alias and a hot key. Only the operator launches a tool; no tool here starts one.",
     "Search: app_search covers what the search bar covers: notes, commands, profiles and their records, projects, reports and findings, chains, tools and Loot names (never a secret). A kind whose read permission is not Allow is left out.",
     "Archive: archiving hides an item without deleting it (the *_archive, *_unarchive and *_archived_list tools). Archived items are left out of lists, search, links and indexes. Deletes go to the Recycle Bin and need their own permission. notes_group_delete deletes a whole category: use it only when the operator asks for exactly that, never to tidy up. When the category is not empty the operator is always asked, and only an approved call runs.",
     "Action Chains, chain diagrams and their Run History, and the terminal: every run needs its own permission, which is off until the operator turns it on. With encryption at rest off, batch jobs and chain steps run in a detached job runner and can go on after LOYA is closed; terminal_jobs_list shows them.",
-    "Only the operator, no tool: tying notes to targets, binding terminal tabs to projects, project export and import, moving a project to another workspace, scope rules and overrides, schedules, team sync, renaming, merging and deleting tags, the note editor (toolbar, Focus mode, folds, drawing), terminal sessions and split layouts, AI Futures dataset exports, report files (PDF, DOCX, XLSX), backups, settings, the password and AI Roles.",
+    "Only the operator, no tool: tying notes to targets, binding terminal tabs to projects, project export and import, moving a project to another workspace, scope rules and overrides, schedules and Schedule triggers, step mode, alert channels, the pivot profile, the close-out wizard, signing evidence manifests, the findings board and merging findings, the quick capture hot key, OSINT authorizations and erase, team sync, renaming, merging and deleting tags, the note editor (toolbar, Focus mode, folds, drawing), terminal sessions and split layouts, AI Futures dataset exports, report files (PDF, DOCX, XLSX), backups, settings, the password and AI Roles.",
 )
 def _text(title,lines):return title+":\n"+"\n".join("- "+line for line in lines)
 def _markdown(title,lines):return "## "+title+"\n"+"\n".join("- "+line for line in lines)
@@ -52,8 +63,10 @@ def workspace_text():return _text(WORKSPACE_TITLE,WORKSPACE_LINES)
 def organize_rule_markdown():return _markdown(ORGANIZE_TITLE,ORGANIZE_LINES)
 def link_rule_markdown():return _markdown(LINK_TITLE,LINK_LINES)
 def workspace_markdown():return _markdown(WORKSPACE_TITLE,WORKSPACE_LINES)
-def all_rules_text():return "\n\n".join((workspace_text(),organize_rule_text(),link_rule_text()))
+def size_rule_text():return _text(SIZE_TITLE,SIZE_LINES)
+def size_rule_markdown():return _markdown(SIZE_TITLE,SIZE_LINES)
+def all_rules_text():return "\n\n".join((workspace_text(),organize_rule_text(),link_rule_text(),size_rule_text()))
 def expand_markers(text):
-    for marker,build in ((ORGANIZE_MARKER,organize_rule_markdown),(LINK_MARKER,link_rule_markdown),(WORKSPACE_MARKER,workspace_markdown)):
+    for marker,build in ((ORGANIZE_MARKER,organize_rule_markdown),(LINK_MARKER,link_rule_markdown),(WORKSPACE_MARKER,workspace_markdown),(SIZE_MARKER,size_rule_markdown)):
         if marker in text:text=text.replace(marker,build())
     return text

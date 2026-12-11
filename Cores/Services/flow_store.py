@@ -85,6 +85,8 @@ def save_graph(playbook_id,graph,ai_made=None,ai_reviewed=None,ai_client=None,sc
         cur.execute("INSERT OR REPLACE INTO ChainGraphs(playbook_id,graph,schema_version,ai_made,ai_reviewed,ai_client,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",(pid,text,int(schema_version or 1),made,reviewed,client,(old[3] if old else None) or now,now))
         cur.execute("UPDATE Playbooks SET updated_at=? WHERE id=?",(now,pid))
         cur.execute("UPDATE ChainGraphs SET archived_at=(SELECT archived_at FROM Playbooks WHERE id=?),archived_reason=(SELECT archived_reason FROM Playbooks WHERE id=?),last_used_at=? WHERE playbook_id=?",(pid,pid,now,pid))
+        diff_nodes=[str(node.get("id")) for node in graph.get("nodes") or [] if isinstance(node,dict) and node.get("type")=="diff"]
+        cur.execute("DELETE FROM ChainDiffBaselines WHERE playbook_id=? AND node_id NOT IN ("+",".join("?"*len(diff_nodes))+")" if diff_nodes else "DELETE FROM ChainDiffBaselines WHERE playbook_id=?",(pid,*diff_nodes))
         con.commit()
     finally:
         con.close()
@@ -104,6 +106,7 @@ def delete_graph(playbook_id):
     con=_con()
     try:
         changed=con.execute("DELETE FROM ChainGraphs WHERE playbook_id=?",(_pid(playbook_id),)).rowcount
+        con.execute("DELETE FROM ChainDiffBaselines WHERE playbook_id=?",(_pid(playbook_id),))
         con.commit()
     finally:
         con.close()
@@ -241,3 +244,48 @@ def run_log_seq(run_id):
     finally:
         con.close()
     return int(row[0] or 0)
+def get_baseline(playbook_id,node_id,target_key=""):
+    con=_con()
+    try:
+        row=con.execute("SELECT value,updated_at FROM ChainDiffBaselines WHERE playbook_id=? AND node_id=? AND target_key=?",(_pid(playbook_id),str(node_id or "")[:40],str(target_key or "")[:80])).fetchone()
+    finally:
+        con.close()
+    if not row:return None
+    try:value=json.loads(row[0])
+    except ValueError:return None
+    return {"value":value,"updated_at":row[1] or ""}
+def save_baseline(playbook_id,node_id,target_key,value,limit):
+    text=json.dumps(value,ensure_ascii=False,separators=(",",":"),default=str)
+    con=_con()
+    try:
+        keys=(_pid(playbook_id),str(node_id or "")[:40],str(target_key or "")[:80])
+        if len(text.encode("utf-8","replace"))>limit:
+            con.execute("DELETE FROM ChainDiffBaselines WHERE playbook_id=? AND node_id=? AND target_key=?",keys)
+            con.commit()
+            return False
+        con.execute("INSERT OR REPLACE INTO ChainDiffBaselines(playbook_id,node_id,target_key,value,updated_at) VALUES(?,?,?,?,?)",keys+(text,_now()))
+        con.commit()
+        return True
+    finally:
+        con.close()
+def baseline_summary(playbook_id):
+    con=_con()
+    try:
+        rows=con.execute("SELECT node_id,COUNT(*),MAX(updated_at) FROM ChainDiffBaselines WHERE playbook_id=? GROUP BY node_id",(_pid(playbook_id),)).fetchall()
+    finally:
+        con.close()
+    return {row[0]:{"targets":int(row[1]),"updated_at":row[2] or ""} for row in rows}
+def delete_baselines(playbook_id,node_id=None,keep=None):
+    con=_con()
+    try:
+        pid=_pid(playbook_id)
+        if node_id is not None:changed=con.execute("DELETE FROM ChainDiffBaselines WHERE playbook_id=? AND node_id=?",(pid,str(node_id)[:40])).rowcount
+        elif keep is not None:
+            kept=set(str(item) for item in keep)
+            gone=[row[0] for row in con.execute("SELECT DISTINCT node_id FROM ChainDiffBaselines WHERE playbook_id=?",(pid,)).fetchall() if row[0] not in kept]
+            changed=sum(con.execute("DELETE FROM ChainDiffBaselines WHERE playbook_id=? AND node_id=?",(pid,node)).rowcount for node in gone)
+        else:changed=con.execute("DELETE FROM ChainDiffBaselines WHERE playbook_id=?",(pid,)).rowcount
+        con.commit()
+    finally:
+        con.close()
+    return int(changed or 0)

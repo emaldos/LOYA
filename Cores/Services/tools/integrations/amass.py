@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("amass","Amass output","Amass",("amass",),"Reads amass text, JSON or graph output: subdomains, addresses and ASN lines.","This is not amass output. Use the names it printed, its JSON output or its graph lines.","passive",("Public data sources: certificate logs, DNS databases and web archives.","DNS resolvers.","The API providers you add keys for here."),"The domain.",inputs=("domain",),key_tool="amass")

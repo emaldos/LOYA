@@ -261,6 +261,7 @@ const st=el("div","rpt-x-status")
 body.appendChild(st)
 let busy=false
 const m=modal({title:"Export Report",bodyEl:body,wide:true,className:"rpt-x-modal",buttons:[
+{label:"Evidence manifest...",left:true,keepOpen:true,onClick:()=>{if(window.LoyaEvidenceManifest)LoyaEvidenceManifest.open({reportId:report.id,title:report.title||"Untitled report"});else toast("The evidence manifest is not available in this build.",true);return false}},
 {label:"Close"},
 {label:"Export...",primary:true,keepOpen:true,onClick:()=>{run();return false}},
 ]})

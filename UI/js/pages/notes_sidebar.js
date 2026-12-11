@@ -101,6 +101,7 @@ notesSbRenderEmpty()
 notesSb.stickyKey="\0"
 notesSbWindow()
 notesSb.lastRenderMs=performance.now()-t0
+if(typeof notesDeskRender==="function")notesDeskRender()
 }
 function notesSbRenderChrome(){
 const m=notesSb.model

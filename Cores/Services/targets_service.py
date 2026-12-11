@@ -1346,12 +1346,25 @@ class Store:
         if not found:return False,"Not found"
         try:linked_notes=_target_note_ids(self.profile_id,tid)
         except Exception:linked_notes=[]
-        ok,recycle_id=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(found.get("name","")),{"target":found,"profile_id":self.profile_id,"notes":linked_notes},source="Targets",entity_key=_norm(found.get("id","")))
-        if not ok:return False,f"Recycle Bin failed: {recycle_id}"
+        try:
+            from Cores.Services.osint import target_rows as _osint_rows
+            osint_rows=_osint_rows.take(self.profile_id,tid)
+        except Exception as e:
+            osint_rows={}
+            _log("[!]",f"OSINT rows of the deleted target were not moved ({e})")
+        def keep_osint_rows():
+            if not osint_rows:return
+            try:_osint_rows.put_back(self.profile_id,tid,osint_rows)
+            except Exception as e:_log("[!]",f"OSINT rows could not be put back ({e})")
+        ok,recycle_id=_recycle_bin.put_entry(_recycle_bin.TYPE_TARGET,_norm(found.get("name","")),{"target":found,"profile_id":self.profile_id,"notes":linked_notes,"osint":osint_rows},source="Targets",entity_key=_norm(found.get("id","")))
+        if not ok:
+            keep_osint_rows()
+            return False,f"Recycle Bin failed: {recycle_id}"
         before=len(self.targets)
         self.targets=[t for t in self.targets if t["id"]!=tid]
         if len(self.targets)==before:
             _recycle_bin.delete_entry(recycle_id)
+            keep_osint_rows()
             return False,"Not found"
         if self.save_targets():
             try:_remove_target_links(self.profile_id,tid)
@@ -1359,6 +1372,7 @@ class Store:
             return True,"Moved to Recycle Bin"
         _recycle_bin.delete_entry(recycle_id)
         self.targets.append(found)
+        keep_osint_rows()
         return False,"Save failed"
     @_locked_writer
     def set_live_target(self,tid):

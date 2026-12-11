@@ -186,4 +186,92 @@ class TickTests(ScheduleCase):
             scheduler.maintenance(NOW+timedelta(days=1))
             scheduler.maintenance(NOW+timedelta(days=8))
         self.assertEqual(len(calls),2)
+DIAGRAM_STATUS={"state":"done","nodes":{"a":{"output":{"entity_diff":{"new":{"subdomain":2},"removed":{},"changed":{},"total":2}}},"b":{"output":{"entity_diff":{"new":{"subdomain":1,"email":1},"removed":{"host":1},"changed":{},"total":3}}},"c":{"output":{"parsed":"x"}}}}
+class EntityDiffTests(ScheduleCase):
+    def test_diagram_counts_add_up_and_reach_the_result(self):
+        from Cores.Services import flow_service as flows
+        self.assertEqual({"new":{"subdomain":3,"email":1},"removed":{"host":1},"changed":{},"total":5},scheduler.diagram_entity_diff(DIAGRAM_STATUS))
+        self.assertEqual(0,scheduler.diagram_entity_diff({"nodes":{}})["total"])
+        row=schedules.raw(self.approve()["id"])
+        with mock.patch.object(flows,"run",lambda chain_id,opts:{"run_id":"r1"}),mock.patch.object(flows,"wait",lambda run_id,timeout=30:{"state":"done"}),mock.patch.object(flows,"run_status",lambda run_id,since=0:DIAGRAM_STATUS):
+            out=scheduler._run_diagram(row,{"target_id":self.web,"diagram":{}})
+        self.assertEqual(("done",5),(out["state"],out["entity_diff"]["total"]))
+    def test_notice_and_log_name_the_profile_with_counts_only(self):
+        row=schedules.raw(self.approve()["id"])
+        log_id=schedules.add_log(row["id"],schedules.iso(NOW),"running")
+        counts={"new":{"subdomain":3,"account":1},"removed":{},"changed":{},"total":4}
+        results=[{"target_id":self.web,"name":"Example Corp","state":"done","reason":"","run_ref":"","entity_diff":counts},{"target_id":self.db,"name":"db01","state":"done","reason":"","run_ref":""}]
+        out=scheduler._finish(row,log_id,results,"schedule")
+        self.assertIn("Example Corp: 3 new subdomains, 1 new account",out["message"])
+        self.assertNotIn("db01:",out["message"])
+        self.assertEqual([dict(counts,target_id=self.web,name="Example Corp")],schedules.log(row["id"])[0]["summary"]["entity_diff"])
+        self.assertIn("3 new subdomains, 1 new account",scheduler.notices()["notices"][-1]["message"])
+    def test_osint_rescan_reports_new_entities(self):
+        first=scheduler.import_rescan(self.workspace,self.web,"a.example.com\nb.example.com\n","Subdomains")
+        self.assertEqual(("subfinder",{"subdomain":2,"domain":1},0),(first["format"],first["entity_diff"]["new"],first["new"]))
+        again=scheduler.import_rescan(self.workspace,self.web,"a.example.com\nb.example.com\nc.example.com\n","Subdomains")
+        self.assertEqual(({"subdomain":1},1),(again["entity_diff"]["new"],again["entity_diff"]["total"]))
+        self.assertEqual("web01: 1 new subdomain",scheduler.entity_text([{"name":"web01","target_id":self.web,"entity_diff":again["entity_diff"]}]))
+    def test_osint_tools_can_be_rescans(self):
+        for text in ("theHarvester -d {Domain} -b all","sherlock {Username}","recon-ng -r script.rc","h8mail -t {Email}","whois {Domain}","/opt/spiderfoot/sfcli.py -s x","maigret {Username} --json simple"):
+            self.assertTrue(schedules.is_scan_command(text),text)
+        self.assertFalse(schedules.is_scan_command("echo whoisx"))
+class ProfileApplyApprovalTests(ScheduleCase):
+    def patched(self,mode):
+        from Cores.Services import flow_service as flows
+        graph={"schema":2,"nodes":[{"id":"n1","type":"start"},{"id":"t1","type":"schedule"},{"id":"p1","type":"profile_ingest","config":{"mode":mode}}],"edges":[]}
+        fake=lambda chain_id,graph=None,from_node=None,selections=None,target_id=None:{"commands":[],"missing":[],"choose":[],"new_values":[],"blocked":"","needs_review":False,"approvals":0,"scripts":[],"actions":[],"fingerprint":"fp"}
+        return (mock.patch.object(schedules,"has_diagram",lambda chain_id:True),mock.patch.object(flows,"get",lambda chain_id:{"graph":graph}),mock.patch.object(flows,"plan",fake))
+    def test_apply_mode_needs_the_typed_name(self):
+        first,second,third=self.patched("review")
+        with first,second,third:review=schedules.plan(self.payload(entry_node="t1"),NOW)
+        self.assertEqual((False,0),(review["risky"],review["risks"]["profile_apply"]))
+        first,second,third=self.patched("apply")
+        with first,second,third:
+            found=schedules.plan(self.payload(entry_node="t1"),NOW)
+            self.assertEqual((True,True,1),(found["risky"],found["typed_name_required"],found["risks"]["profile_apply"]))
+            with self.assertRaisesRegex(ValueError,"type its name"):schedules.save(self.payload(entry_node="t1"),{"confirm":True,"fingerprint":found["fingerprint"]},NOW)
+            saved=schedules.save(self.payload(entry_node="t1"),{"confirm":True,"fingerprint":found["fingerprint"],"typed_name":"Nightly"},NOW)
+        self.assertEqual((True,1),(saved["approval"]["typed"],saved["approval"]["risks"]["profile_apply"]))
+    def sub_chains(self):
+        from Cores.Services import flow_store as store
+        from Cores.Services import playbooks_service as playbooks
+        child=playbooks.create_playbook("Ingest helper")
+        deep=playbooks.create_playbook("Deep helper")
+        store.save_graph(deep,{"schema":2,"nodes":[{"id":"n1","type":"start"},{"id":"l1","type":"log","config":{"message":"deep"}}],"edges":[{"id":"e1","from":"n1","port":"out","to":"l1"}]})
+        store.save_graph(child,{"schema":2,"nodes":[{"id":"n1","type":"start"},{"id":"s1","type":"subchain","config":{"playbook_id":deep}}],"edges":[{"id":"e1","from":"n1","port":"out","to":"s1"}]})
+        store.save_graph(self.chain,{"schema":2,"nodes":[{"id":"n1","type":"start"},{"id":"t1","type":"schedule"},{"id":"s1","type":"subchain","config":{"playbook_id":child}}],"edges":[{"id":"e1","from":"n1","port":"out","to":"s1"},{"id":"e2","from":"t1","port":"out","to":"s1"}]})
+        return child,deep
+    def fake_plan(self):
+        from Cores.Services import flow_service as flows
+        fake=lambda chain_id,graph=None,from_node=None,selections=None,target_id=None:{"commands":[],"missing":[],"choose":[],"new_values":[],"blocked":"","needs_review":False,"approvals":0,"scripts":[],"actions":[],"fingerprint":"fp"}
+        return mock.patch.object(flows,"plan",fake)
+    def test_a_sub_chain_edit_after_approval_needs_a_new_approval(self):
+        from Cores.Services import flow_store as store
+        _child,deep=self.sub_chains()
+        with self.fake_plan():
+            found=schedules.plan(self.payload(entry_node="t1"),NOW)
+            self.assertEqual((False,0),(found["risky"],found["risks"]["profile_apply"]))
+            saved=schedules.save(self.payload(entry_node="t1"),{"confirm":True,"fingerprint":found["fingerprint"]},NOW)
+            self.assertIsNone(schedules.approval_problem(schedules.raw(saved["id"]),NOW))
+            store.save_graph(deep,{"schema":2,"nodes":[{"id":"n1","type":"start"},{"id":"l1","type":"log","config":{"message":"deep"}},{"id":"p1","type":"profile_ingest","config":{"mode":"apply"}}],"edges":[{"id":"e1","from":"n1","port":"out","to":"l1"},{"id":"e2","from":"l1","port":"out","to":"p1"}]})
+            problem=schedules.approval_problem(schedules.raw(saved["id"]),NOW)
+            self.assertEqual("needs_approval",problem[0])
+            self.assertFalse(schedules.get(saved["id"])["approval_state"]["ok"])
+            again=schedules.plan(self.payload(entry_node="t1"),NOW)
+            self.assertNotEqual(found["fingerprint"],again["fingerprint"])
+            self.assertEqual((True,True,1),(again["risky"],again["typed_name_required"],again["risks"]["profile_apply"]))
+            with self.assertRaisesRegex(ValueError,"type its name"):schedules.save(self.payload(id=saved["id"],entry_node="t1"),{"confirm":True,"fingerprint":again["fingerprint"]},NOW)
+    def test_sub_chain_loops_and_missing_chains_end(self):
+        from Cores.Services import flow_store as store
+        child,deep=self.sub_chains()
+        store.save_graph(deep,{"schema":2,"nodes":[{"id":"n1","type":"start"},{"id":"s1","type":"subchain","config":{"playbook_id":child}},{"id":"s2","type":"subchain","config":{"playbook_id":self.chain}},{"id":"s3","type":"subchain","config":{"playbook_id":987654}}],"edges":[{"id":"e1","from":"n1","port":"out","to":"s1"}]})
+        found=schedules.subchain_graphs(store.get_graph_row(self.chain)["graph"],self.chain)
+        self.assertEqual([child,deep,987654],[item["playbook_id"] for item in found])
+        self.assertIsNone(found[-1]["graph"])
+        source=schedules.source_of("chain",self.chain)
+        self.assertEqual("diagram",source["kind"])
+        self.assertEqual(3,len(source["subchains"]))
+        with mock.patch.object(schedules,"SUBCHAINS_MAX",1):
+            with self.assertRaisesRegex(ValueError,"sub-chains"):schedules.subchain_graphs(store.get_graph_row(self.chain)["graph"],self.chain)
 if __name__=="__main__":unittest.main()

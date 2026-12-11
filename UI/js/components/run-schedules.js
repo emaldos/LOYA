@@ -38,7 +38,8 @@ if(row.state!=="ok"||(row.approval&&row.approval.expired))return "rs-chip-warn"
 return row.enabled?"rs-chip-ok":"rs-chip-off"
 }
 function rowSummary(row){
-const parts=[KIND_TEXT[row.kind]||row.kind,row.spec_text,(row.target_ids||[]).length+" profile"+((row.target_ids||[]).length===1?"":"s")]
+const entry=row.spec&&/^[A-Za-z0-9_-]{1,40}$/.test(String(row.spec.entry_node||""))?String(row.spec.entry_node):""
+const parts=[KIND_TEXT[row.kind]||row.kind,entry?"starts at Schedule trigger "+entry:"",row.spec_text,(row.target_ids||[]).length+" profile"+((row.target_ids||[]).length===1?"":"s")]
 if(row.enabled&&row.next_run_at)parts.push("next "+when(row.next_run_at))
 if(row.last_log)parts.push("last: "+(LOG_TEXT[row.last_log.state]||row.last_log.state))
 return parts.filter(Boolean).join(" | ")

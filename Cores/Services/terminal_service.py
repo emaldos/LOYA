@@ -1007,6 +1007,7 @@ def unbind_session(session_id):
     sess=_get(session_id)
     with _lock:
         for field in ("project_uid","project_target_id","project_target_name","project_name","project_color"):setattr(sess,field,"")
+    _pivot().release_session(sess.id)
     return {"session_id":sess.id,"project_uid":"","target_id":""}
 def session_binding(session_id):
     sess=_sessions.get(str(session_id or ""))
@@ -1145,9 +1146,19 @@ def session_exit_code(session_id):
     if not sess or sess.alive():return None
     proc=getattr(sess,"proc",None)
     return None if proc is None else proc.returncode
+def _pivot():
+    from Cores.Services import pivot_profiles as _pivot_profiles
+    return _pivot_profiles
+def _terminal_closed_hooks(session_id):
+    try:
+        from Cores.Services import ext_cli_launch as _cli_launch
+        return _cli_launch.terminal_closed(session_id)
+    except Exception:return 0
 def close_session(session_id):
     sess=_sessions.pop(session_id,None)
     if not sess:return False
+    _pivot().release_session(session_id)
+    _terminal_closed_hooks(session_id)
     sess.close()
     try:reap_running_jobs(session_id)
     except Exception:pass
@@ -1336,9 +1347,15 @@ def _job_label(command):
     text=str(command or "").strip()
     if not text:return "command"
     return text.splitlines()[0].strip()[:80]
+def _osint_key_files(command,started):
+    try:
+        from Cores.Services.tools import osint_keys as _osint_keys
+        return _osint_keys.job_started(command) if started else _osint_keys.job_ended(command)
+    except Exception:return 0
 def start_job(job_key,session_id,command,source="terminal",stored_command=""):
     key=str(job_key or "").strip()
     if not key:raise ValueError("A job key is required.")
+    _osint_key_files(command,True)
     audit_command(stored_command or command,source,session_id)
     _note_job_folder(session_id)
     stored=stored_job_command(stored_command or command)
@@ -1362,7 +1379,9 @@ def finish_job(job_key,exit_code=None,cwd="",bytes_out=0,state="",ended_at=None)
         con.commit()
     finally:
         con.close()
-    return get_job(key)
+    job=get_job(key)
+    if job and resolved not in ("running","pending"):_osint_key_files(job.get("command"),False)
+    return job
 def mark_job(job_key,state):
     if state not in JOB_STATES:raise ValueError("Unknown job state.")
     key=str(job_key or "").strip()
@@ -1374,7 +1393,9 @@ def mark_job(job_key,state):
         con.commit()
     finally:
         con.close()
-    return get_job(key)
+    job=get_job(key)
+    if job and state not in ("running","pending"):_osint_key_files(job.get("command"),False)
+    return job
 def get_job(job_key):
     con=_job_con()
     try:
@@ -1427,10 +1448,12 @@ def clear_finished_jobs(session_id=None):
 def _reap_session_jobs(session_id):
     con=_job_con()
     try:
+        commands=[row[0] for row in con.execute("SELECT command FROM TerminalJobs WHERE state IN ('running','pending') AND session_id=?",(str(session_id),)).fetchall()]
         changed=con.execute("UPDATE TerminalJobs SET state='orphaned',ended_at=? WHERE state IN ('running','pending') AND session_id=?",(_job_now(),str(session_id))).rowcount
         con.commit()
     finally:
         con.close()
+    for command in commands:_osint_key_files(command,False)
     return changed
 def reap_running_jobs(session_id=None):
     if session_id:return _reap_session_jobs(session_id)
@@ -1801,6 +1824,7 @@ def start_batch(shell_id,items,max_concurrent=None,source="batch",project_uid=""
     if not prepared:raise ValueError("No commands to run.")
     targets=[(item["profile"] or {}).get("target_id") or "" for item in prepared]
     scope_require([item["command"] for item in prepared],dict({"project_uid":clean_project_uid(project_uid),"path":"batch"},**({"target_ids":targets} if any(targets) else {})),scope_token)
+    _pivot().wrap_items(prepared,project_uid,shell_id)
     try:limit=_BATCH_DEFAULT_CONCURRENCY if max_concurrent is None or max_concurrent=="" else int(max_concurrent)
     except (TypeError,ValueError):limit=_BATCH_DEFAULT_CONCURRENCY
     limit=max(1,min(limit,_BATCH_MAX_CONCURRENCY))
@@ -2026,6 +2050,7 @@ def start_chain(shell_id,items,policy="stop",source="playbook",chain_name="",pro
     runnable=prepared if stop_at is None else prepared[:stop_at]
     run_profile=run_profile_of(profile)
     if runnable:scope_require([item["command"] for item in runnable],{"project_uid":clean_project_uid(project_uid),"target_id":(run_profile or {}).get("target_id") or "","path":"chain"},scope_token)
+    _pivot().wrap_items(runnable,project_uid,shell_id)
     chain_id="chain"+uuid.uuid4().hex[:10]
     typed=secret_value_placeholders(values if isinstance(values,dict) else (profile or {}).get("values") if isinstance(profile,dict) else {})
     for item in prepared:

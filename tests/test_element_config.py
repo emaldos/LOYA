@@ -13,7 +13,7 @@ class _Isolated(unittest.TestCase):
 class BuiltinTests(_Isolated):
     def test_builtins_match_the_plan(self):
         names=[item["name"] for item in config.builtin_definitions()]
-        self.assertEqual(["IPv4","IPv6","CIDR","Host","Domain","Subdomain","URL","Ports","Port","Email","Username","Password","Hash","Company","Employee","SSID","Repository","DC_IP","LHOST","LPORT","Interface","Wordlist","Userlist","Passlist","Output","Share","Domain_NetBIOS","Domain_FQDN","DC_FQDN","Base_DN","NT_Hash","Cookie","Token","SNMP_Community","User_Agent","Threads","Extensions","Proxy"],names)
+        self.assertEqual(["IPv4","IPv6","CIDR","Host","Domain","Subdomain","URL","Ports","Port","Email","Username","Password","Hash","Company","Employee","SSID","Repository","DC_IP","LHOST","LPORT","Interface","Wordlist","Userlist","Passlist","Output","Share","Domain_NetBIOS","Domain_FQDN","DC_FQDN","Base_DN","NT_Hash","Cookie","Token","SNMP_Community","User_Agent","Threads","Extensions","Proxy","ASN","File_Path","Output_Dir","Recon_Workspace"],names)
         merged=config.load()["elements"]
         self.assertEqual(",",merged["ports"]["separator"]);self.assertTrue(merged["ports"]["multi"]);self.assertEqual("join",merged["ports"]["multi_mode"])
         self.assertEqual(["open"],merged["port"]["port_statuses"])

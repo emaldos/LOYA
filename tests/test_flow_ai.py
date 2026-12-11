@@ -51,7 +51,7 @@ class PermissionRowsTest(Base):
     def test_the_four_rows_exist_with_their_tools(self):
         # mcp_flow_tools adds the node catalog, validate-without-saving and node output readers to Read and the node-by-node edits to Edit.
         self.assertEqual(["chain_get","chain_dry_run","chain_run_status","chain_templates","chain_node_types","chain_validate","chain_run_output"],ai.PERMISSION_TOOL_MAP["chain_diagrams_read"])
-        self.assertEqual(["chain_create"],ai.PERMISSION_TOOL_MAP["chain_diagrams_add"])
+        self.assertEqual(["chain_create","chain_from_history"],ai.PERMISSION_TOOL_MAP["chain_diagrams_add"])
         self.assertEqual(["chain_update","chains_archive","chains_unarchive","chain_node_add","chain_node_set","chain_node_delete","chain_connect"],ai.PERMISSION_TOOL_MAP["chain_diagrams_edit"])
         self.assertEqual(["chain_run","chain_run_stop"],ai.PERMISSION_TOOL_MAP["chain_diagrams_run"])
         for key,action in (("chain_diagrams_read","Read"),("chain_diagrams_add","Add"),("chain_diagrams_edit","Edit"),("chain_diagrams_run","Run")):

@@ -191,6 +191,8 @@ class ApprovalTextTest(Base):
         self.seed()
         ai.set_permission_levels({"targets_add":"ask","targets_edit":"ask"})
         seen=[]
+        from _osint_fixture import allow_osint
+        allow_osint(self,self.target_id)
         worker=self.approve_all(2,seen)
         call("profile_create",name="edge01",fields={"network.ipv4_addresses":["10.9.9.9"]},records={"hosts":[{"host_name":"edge-host","ipv4_addresses":["10.9.9.9"]}]},ports=[{"port":443,"protocol":"tcp","status":"open","service":"https"}])
         call("profile_ingest",target_id=self.target_id,batch={"label":"osint","fields":{"network.subdomains":["vpn.acme.example"],"element:Password":["Ingest-secret-test"]},"records":{"employees":[{"match":{"work_emails":"c.d@acme.example"},"fields":{"full_name":"C D","job_title":"CFO","work_emails":["c.d@acme.example"],"hr_data_custodian":"Winter2024!","retention_period":"y"*290}}]}})
@@ -214,6 +216,8 @@ class ApprovalTextTest(Base):
         self.seed()
         ai.set_permission_levels({"targets_edit":"ask"})
         seen=[]
+        from _osint_fixture import allow_osint
+        allow_osint(self,self.target_id)
         worker=self.approve_all(1,seen)
         employees=[{"match":{"work_emails":f"e{index}@acme.example"},"fields":{"full_name":f"E {index}","job_title":"Engineer","work_emails":[f"e{index}@acme.example"]}} for index in range(30)]
         call("profile_ingest",target_id=self.target_id,batch={"label":"osint","records":{"employees":employees}})

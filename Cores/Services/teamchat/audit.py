@@ -14,6 +14,7 @@ EVENT_FIELDS={
     "teamchat_identity_rotated":("device","peers_reset"),
     "teamchat_room":("action","room","labels"),
     "teamchat_secrets_optin":("scope","name","state"),
+    "teamchat_personal_optin":("scope","name","state"),
     "teamchat_share_sent":("kind","label","counts","secret"),
     "teamchat_share_received":("kind","label","counts","secret"),
     "teamchat_share_imported":("kind","label","counts","secret"),

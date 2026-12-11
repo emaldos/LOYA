@@ -18,6 +18,7 @@ _PERMISSIONS=(
 def register_permissions():
     for key,entity,action,tools,kw in _PERMISSIONS:
         if key not in _ai.PERMISSION_TOOL_MAP:_ai.register_permission(key,entity,action,tools,**kw)
+        else:_ai.PERMISSION_TOOL_MAP[key].extend([tool for tool in tools if tool not in _ai.PERMISSION_TOOL_MAP[key]])
 def all_tool_names():
     return [t for _k,_e,_a,tools,_kw in _PERMISSIONS for t in tools]
 register_permissions()

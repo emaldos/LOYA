@@ -15,7 +15,8 @@ TABLE_SQL=(
 TABLES=("ScopeRules","ScopeWindows","ScopeSettings","ScopeOverrides")
 OWNER_KINDS=("project","global")
 MODES=("include","exclude")
-RULE_TYPES=("ip","cidr","range","domain","url","host")
+RULE_TYPES=("ip","cidr","range","domain","url","host","email","username")
+IDENTITY_TYPES=("email","username")
 ENFORCEMENTS=("off","warn","block")
 RULES_MAX=2000
 VALUE_MAX=2048
@@ -74,7 +75,15 @@ def normalize_rule(raw):
         found=_extract.network_item(value)
         if found and not found.get("ignored"):return {"mode":mode,"type":found["kind"],"value":found["host"],"note":note}
         if kind!="auto":raise ValueError(value+" is not an IP address, a CIDR or a range.")
-        kind="url" if "://" in value else ("domain" if value.startswith("*.") else "host")
+        kind="url" if "://" in value else ("email" if "@" in value else ("domain" if value.startswith("*.") else "host"))
+    if kind=="email":
+        clean=_extract.email_rule(value)
+        if not clean:raise ValueError(value+" is not an email address or a *@domain pattern.")
+        return {"mode":mode,"type":"email","value":clean,"note":note}
+    if kind=="username":
+        clean=_extract.username_of(value)
+        if not clean:raise ValueError(value+" is not a username.")
+        return {"mode":mode,"type":"username","value":clean,"note":note}
     if kind=="domain":
         clean=_domain(value)
         if not clean:raise ValueError(value+" is not a domain.")
@@ -244,6 +253,10 @@ def log_override(entry):
         cur=con.cursor()
         cur.execute("INSERT INTO ScopeOverrides(ts,workspace_id,project_uid,target_id,path,hosts,reasons,fingerprint,reason,by) VALUES(?,?,?,?,?,?,?,?,?,?)",(now(),_text(entry.get("workspace_id"))[:120],_text(entry.get("project_uid"))[:60],_text(entry.get("target_id"))[:120],_text(entry.get("path"))[:40] or "run",json.dumps(list(entry.get("hosts") or [])[:_extract.HOSTS_MAX]),json.dumps(list(entry.get("reasons") or [])[:20]),_text(entry.get("fingerprint"))[:64],_text(entry.get("reason"))[:NOTE_MAX],_text(entry.get("by"))[:20] or "user"))
         return int(cur.lastrowid)
+def forget_target(workspace_id,target_id):
+    workspace_id=_text(workspace_id);target_id=_text(target_id)
+    if not workspace_id or not target_id:return 0
+    with _LOCK,connection() as con:return con.execute("DELETE FROM ScopeOverrides WHERE workspace_id=? AND target_id=?",(workspace_id,target_id)).rowcount
 def overrides(project_uid="",limit=OVERRIDES_SHOWN):
     try:limit=max(1,min(int(limit),500))
     except (TypeError,ValueError):limit=OVERRIDES_SHOWN

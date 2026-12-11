@@ -1,4 +1,4 @@
-import json,os,sys,threading,time,unittest
+import http.server,json,os,sys,threading,time,unittest
 from unittest import mock
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _isolate import IsolatedData
@@ -7,6 +7,7 @@ from Cores.Bridge import mcp_server
 from Cores.Services import ai_chat_service as chat
 from Cores.Services import ai_service as ai
 from Cores.Services import flow_engine
+from Cores.Services import flow_nodes
 from Cores.Services import playbooks_service as playbooks
 from Cores.Services import terminal_service as terminal
 from Cores.Services.projects import store as projects
@@ -39,6 +40,15 @@ class Operator:
                 self.seen.append(approval)
                 ai.resolve_approval(approval["id"],self.decision)
             time.sleep(0.01)
+class _ScopeHandler(http.server.BaseHTTPRequestHandler):
+    hits=[]
+    def log_message(self,*arguments):pass
+    def do_GET(self):
+        type(self).hits.append(self.path)
+        if self.path=="/away":
+            self.send_response(302);self.send_header("Location","http://out-of-scope.example.invalid/");self.send_header("Content-Length","0");self.end_headers()
+            return
+        self.send_response(200);self.send_header("Content-Length","2");self.end_headers();self.wfile.write(b"ok")
 class Base(unittest.TestCase):
     def setUp(self):
         self.isolated=IsolatedData();self.isolated.start()
@@ -88,6 +98,43 @@ class PythonRunPaths(Base):
         self.assertIsNone(flow_engine.take_scope(78))
         dry=flow_engine.FlowRun(graph,playbook_id=79,mode="dry")
         self.assertEqual({},dry.scope_context)
+    def http_run(self,url,allow,source="manual",follow=True):
+        chain=playbooks.create_playbook("Header watch "+source+str(allow))
+        graph={"schema":2,"nodes":[{"id":"n1","type":"start","config":{}},{"id":"h","type":"http","config":{"url":url,"timeout":5,"follow_redirects":follow}}],"edges":[{"id":"e1","from":"n1","port":"out","to":"h"}]}
+        flow_engine.prepare_scope(chain,{"project_uid":self.project["uid"],"allow":allow})
+        run=flow_engine.start_run(graph,playbook_id=chain,name="Header watch",source=source)
+        self.assertTrue(run.finished.wait(30))
+        return run.status()
+    def test_flow_http_node_is_scope_checked_and_a_schedule_never_overrides(self):
+        sent=[]
+        def request(method,url,*arguments,**keywords):
+            sent.append(url)
+            return {"status":200,"headers":{"Server":"lab"},"body":"ok","url":url,"elapsed_ms":1,"truncated":False}
+        with mock.patch.object(flow_nodes,"http_request",request):
+            refused=self.http_run("http://203.0.113.9/page",False)
+            self.assertEqual("failed",refused["state"])
+            self.assertIn("Out of scope",refused["nodes"]["h"]["error"])
+            self.assertEqual([],sent)
+            scheduled=self.http_run("http://203.0.113.9/page",True,"schedule")
+            self.assertIn("Out of scope",scheduled["nodes"]["h"]["error"])
+            self.assertEqual([],sent)
+            allowed=self.http_run("http://203.0.113.9/page",True)
+            self.assertEqual("done",allowed["state"],allowed.get("reason"))
+            self.assertEqual(["http://203.0.113.9/page"],sent)
+            self.assertEqual("done",self.http_run("http://192.0.2.9/page",False)["state"])
+            store.save("project",self.project["uid"],{"settings":{"enforcement":"block"}})
+            self.assertIn("Out of scope",self.http_run("http://203.0.113.9/page",True)["nodes"]["h"]["error"])
+            self.assertEqual(2,len(sent))
+    def test_flow_http_redirect_out_of_scope_is_refused(self):
+        server=http.server.ThreadingHTTPServer(("127.0.0.1",0),_ScopeHandler)
+        server.daemon_threads=True
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
+        del _ScopeHandler.hits[:]
+        moved=self.http_run("http://127.0.0.1:%d/away"%server.server_address[1],False)
+        self.assertEqual("failed",moved["state"])
+        self.assertIn("Out of scope",moved["nodes"]["h"]["error"])
+        self.assertEqual(["/away"],_ScopeHandler.hits)
     def test_launch_gui_is_checked_before_the_tool_starts(self):
         view={"id":"t_0123456789ab","name":"Burp Suite","alias":"burp","kind":"gui","target":"kali","binary":"burpsuite","arguments":"--host 203.0.113.9","needs_root":False,"working_dir":""}
         state={"platform":"linux","kali":{"available":True,"gui":True},"windows":{"available":False}}

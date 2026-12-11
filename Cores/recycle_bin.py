@@ -18,7 +18,8 @@ TYPE_LOOT="loot"
 TYPE_NOTE_GROUP="note_group"
 TYPE_TOOL="tool"
 TYPE_PROJECT="project"
-TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot",TYPE_NOTE_GROUP:"Note group",TYPE_TOOL:"Tool",TYPE_PROJECT:"Project"}
+TYPE_OSINT_ENTITY="osint_entity"
+TYPE_LABELS={TYPE_NOTE:"Note",TYPE_COMMAND:"Command",TYPE_TARGET:"Target",TYPE_REPORT:"Report",TYPE_REPORT_FINDING:"Report finding",TYPE_REPORT_EVIDENCE:"Report evidence",TYPE_LOOT:"Loot",TYPE_NOTE_GROUP:"Note group",TYPE_TOOL:"Tool",TYPE_PROJECT:"Project",TYPE_OSINT_ENTITY:"OSINT entity"}
 def _norm(v):return str(v or "").strip()
 def _utc_now():return datetime.now(timezone.utc)
 def _iso(dt):return dt.astimezone(timezone.utc).isoformat()
@@ -101,7 +102,14 @@ def purge_expired(dbp=None,now_value=""):
     except Exception:
         return 0
     if n:_purge_orphan_files(dbp)
+    purge_expired_osint_held(dbp)
     return n
+def purge_expired_osint_held(dbp=None):
+    try:
+        if dbp and os.path.normcase(os.path.abspath(dbp))!=os.path.normcase(os.path.abspath(common_db.db_path())):return 0
+        from Cores.Services.osint import held as _osint_held
+        return int(_osint_held.purge_expired() or 0)
+    except Exception:return 0
 def purge_all(dbp=None):
     with common_db.connection(dbp or common_db.db_path(),timeout=5) as con:
         common_db.ensure_schema(con)
@@ -233,6 +241,11 @@ def _restore_target(payload):
         restored.update({"schema":2,"kind":_norm(row.get("kind","")) or "host","revision":row.get("revision") if isinstance(row.get("revision"),int) and row.get("revision")>0 else 1,"profile":row["profile"]})
     targets.append(restored)
     if _write_json(path,targets) is False:raise ValueError("The profile could not be written back. It stays in the Recycle Bin.")
+    if isinstance(payload.get("osint"),dict) and payload["osint"]:
+        try:
+            from Cores.Services.osint import target_rows as _osint_rows
+            _osint_rows.put_back(pid or _target_profiles.active_profile_id(),tid,payload["osint"])
+        except Exception:pass
     return pid or _target_profiles.active_profile_id(),tid
 def restore_entry(entry_id,dbp=None):
     purge_expired(dbp)
@@ -266,6 +279,9 @@ def restore_entry(entry_id,dbp=None):
             elif entity_type==TYPE_PROJECT:
                 from Cores.Services.projects import store as _project_store
                 _project_store.restore_from_bin(cur,payload)
+            elif entity_type==TYPE_OSINT_ENTITY:
+                from Cores.Services.osint import recycle as _osint_recycle
+                _osint_recycle.restore_from_bin(payload)
             else:return False,"Unsupported Recycle Bin item."
             cur.execute("DELETE FROM RecycleBin WHERE id=?",(int(entry_id),))
             con.commit()

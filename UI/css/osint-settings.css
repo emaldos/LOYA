@@ -1,0 +1,7 @@
+.osp-card{display:flex;flex-direction:column;gap:10px}
+.osp-label{min-width:210px}
+.osp-number{width:80px}
+.osp-unit{font-size:12px;color:var(--text-dim)}
+.osp-select{flex:1;min-width:220px;max-width:460px}
+.osp-actions{gap:8px}
+.osp-warning{color:var(--pal-warn-text)}

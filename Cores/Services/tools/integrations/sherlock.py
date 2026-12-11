@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("sherlock","Sherlock output","Sherlock",("sherlock",),"Reads sherlock terminal output or its CSV: social accounts, held for review unless the platform is a work platform.","This is not sherlock output. Use what it printed in the terminal or its CSV (--csv).","contacts_third_parties",("About 400 social networks and websites: each gets a request for the profile page of the username.",),"The username, to every site it checks.",inputs=("username",))

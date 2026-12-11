@@ -28,6 +28,10 @@ idleResetActivity()
 const active=document.querySelector(".page.active")
 if(active&&active.dataset.page)document.dispatchEvent(new CustomEvent("loya:page-shown",{detail:{page:active.dataset.page,first:false}}))
 }
+function appBlockSideButtonNavigation(event){
+if(event.button===3||event.button===4)event.preventDefault()
+}
+;["mousedown","mouseup","auxclick"].forEach((type)=>window.addEventListener(type,appBlockSideButtonNavigation,true))
 function initAutoLock(){
 idleRefreshSetting()
 document.addEventListener("mousemove",idleResetActivity,{passive:true})

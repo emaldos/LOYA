@@ -145,4 +145,21 @@ class BridgeTests(_Isolated):
         self.assertEqual(1,summary["created"])
         self.assertEqual(["192.0.2.20"],[t["name"] for t in targets_api.targets()])
         with self.assertRaises(ValueError):targets_api.scan_preview("","auto",None,"",os.path.join(self.dir,"elsewhere.xml"))
+class OsintFormatTests(_Isolated):
+    OSINT=os.path.join(ROOT,"tests","fixtures","importers","osint")
+    def test_osint_formats_are_listed_and_detected(self):
+        for name,fmt in (("whois.txt","whois"),("asnmap.jsonl","asnmap"),("theharvester.txt","theharvester_text"),("holehe.txt","holehe_text")):
+            with open(os.path.join(self.OSINT,name),encoding="utf-8") as handle:self.assertEqual(fmt,si.detect(handle.read()),name)
+        from Cores.Services import parsers
+        listed={item["id"] for item in parsers.formats()}
+        self.assertTrue({"sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail","gowitness","aquatone","eyewitness"}<=listed)
+    def test_folder_preview_keeps_screenshots_for_the_plan(self):
+        preview=si.preview("","auto",ts.Store(),{"folder":os.path.join(self.OSINT,"gowitness")})
+        self.assertEqual("gowitness",preview["format"])
+        self.assertEqual({"192.0.2.10","192.0.2.20","evil.example.com"},{row["ip"] or row["hostname"] for row in preview["rows"]})
+        shots=si.plan_screenshots(preview["plan_id"])
+        self.assertEqual(2,len(shots))
+        self.assertEqual({"https://www.example.com/","http://192.0.2.20/"},{item["url"] for item in shots})
+        si.forget(preview["plan_id"])
+        with self.assertRaises(ValueError):si.plan_screenshots(preview["plan_id"])
 if __name__=="__main__":unittest.main()

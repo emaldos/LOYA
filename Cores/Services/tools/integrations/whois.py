@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("whois","whois output","whois",("whois",),"Reads whois text for a domain or a network: registrar, dates, name servers and ranges. Registrant person fields are dropped.","This is not whois output. Use what whois printed for a domain or an address.","passive",("WHOIS servers of the registry and the registrar.",),"The domain or the address.",inputs=("domain",))

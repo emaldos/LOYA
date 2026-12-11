@@ -2,7 +2,7 @@
 name: loya-chains
 description: Use and build LOYA Action Chains - multi-step flows of commands, HTTP requests, parsers, loops and branches - list and run existing chains with approval, build and validate chain diagrams for the operator to review, and read run results. Use for repeatable recon or post-exploitation workflows.
 ---
-<!-- loya-skill-version: 8 -->
+<!-- loya-skill-version: 9 -->
 # Action Chains
 
 An Action Chain is a saved flow of command steps that LOYA runs in the terminal. The operator can also start it from the AI panel by typing `/<caller>`.
@@ -30,13 +30,13 @@ A diagram is a graph of nodes joined by edges. The tool descriptions are the aut
 
 ### Node types by category
 Call `chain_node_types` for the list and `chain_node_types(type="http")` for one type's fields, options and limits. Ports are in brackets.
-- Triggers and inputs: start [out], input_target [out, missing], input_text [out], input_file [out, error]
+- Triggers and inputs: start [out], schedule [out] (Schedule trigger: an entry node for runs on a timetable, several allowed; only the operator creates and approves its schedule), input_target [out, missing], input_text [out], input_file [out, error]
 - Actions: command [success, fail], script [your branches + error], subchain [success, fail], http [success, fail]
 - Logic: decision [your branches + else], switch [your cases + default], approval [approved, rejected], foreach [item, done], merge [out], wait [out], end [none]
 - Calculations and variables: set [out], math [out, error]
 - Data transform: parse [out, nomatch], template, fields, map, split, join [out], filter [out, empty], regex [out, nomatch], json [out, error]
-- Data analysis: collection [out] (count, sum, min, max, avg, dedupe, sort, reverse, limit, first, last, group, group_count, flatten, pluck), scan_parse [out, nomatch] (nmap normal, XML and grepable output)
-- App: note [out], finding [out], report_create [out] (the three write to the operator's notes and reports), target_update [out, missing], live_target [out, missing], cve_lookup [found, none] (offline index only)
+- Data analysis: collection [out] (count, sum, min, max, avg, dedupe, sort, reverse, limit, first, last, group, group_count, flatten, pluck), scan_parse [out, nomatch] (all 41 import formats, with `entities`), diff [changed, same, first] (compares with this node's last real run per target, or with `other`; compare lines, items with a `key`, fields or entities; summaries like "3 new subdomains")
+- App: note [out], finding [out], report_create [out] (the three write to the operator's notes and reports), profile_ingest [out, nothing_new, fail] (Add to profile: scan_parse output into a profile; mode review by default, needs an OSINT authorization and encryption at rest, always asks), target_update [out, missing], live_target [out, missing], cve_lookup [found, none] (offline index only)
 - Outputs and log: output [out] (notify, note, finding draft, evidence), file_write [out, error], result [out] (adds a value to the run's results list), log [out]
 
 A node whose port is named fail or error takes that port when it fails. If nothing is connected there the run stops, unless `settings.on_error` is `"continue"`.
@@ -62,6 +62,15 @@ A node whose port is named fail or error takes that port when it fails. If nothi
 - `target-update-approval`: read the HTTP Server header and, after an approval node, store it on the target.
 - `scan-analysis-summary`: count hosts, ports and services in a saved nmap scan (or a built-in sample) and write a summary note.
 - `logic-math-tour`: no-network tour of loops, variables, math, merge, wait, JSON, decisions and error ports.
+- `nightly-port-watch`: nmap XML, a diff of the ports keyed on `port`, a notification and a note only when ports change.
+- `subdomain-watch`: subfinder, dedupe, a diff that ignores case, a note of new and gone names.
+- `web-header-watch`: an HTTP HEAD request, the interesting headers, a diff by fields.
+- `osint-domain-watch`: subfinder, scan_parse, an entity diff, profile_ingest in review mode, a notification.
+
+### Monitoring
+- A watch is a diagram with a schedule node, the scan, scan_parse and a diff node, with the notify and note nodes on the `changed` port. Only real runs keep the diff baseline; dry runs never change it.
+- The approval of a schedule covers the whole saved diagram: any change you make means the operator approves again. Say so when you edit a scheduled chain.
+- `monitor_changes` lists what changed (ports, subdomains, OSINT, diffs) per project or workspace, masked; read it before you plan a rescan.
 
 ### Layout
 - Lay the diagram out left to right: add about 300 to `x` for each step, and about 160 to `y` for each parallel branch. Keep the main path on one row (`y` 160), with failure paths below it.
@@ -83,6 +92,11 @@ Rules:
 - Put an `approval` node before anything intrusive.
 - Set `settings.run_timeout`, and keep `settings.on_error:"stop"` unless every failure path is handled.
 - File nodes take absolute paths or `~/...`. The app's own data and backup folders are refused.
+
+## From terminal history
+- `terminal_history_list` (Terminal > Read) shows past commands with their exit code; it runs nothing.
+- `chain_from_history(name, job_keys)` builds a diagram from them: values of the target (the live one, or the target id you pass) become `{Element}` placeholders and secrets become `{Password}`, `{Token}` or `{Hash}`. The chain is AI-made and unreviewed; check the steps with `chain_get` and tell the operator what to review.
+- Step mode (Step, Continue, Run to) is for the operator's manual runs only.
 
 ## Run history
 Every run of every chain (real runs and dry runs) is kept in the Run History, newest first, up to 300 runs. Newer LOYA builds add these tools; if they are not in your tool list, ask the operator to look at Chains > Run History instead.

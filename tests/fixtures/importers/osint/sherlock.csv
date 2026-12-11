@@ -1,0 +1,4 @@
+username,name,url_main,url_user,exists,http_status,response_time_s
+jexample,GitHub,https://www.github.com/,https://www.github.com/jexample,Claimed,200,0.41
+jexample,Reddit,https://www.reddit.com/,https://www.reddit.com/user/jexample,Claimed,200,0.52
+jexample,Twitter,https://twitter.com/,https://twitter.com/jexample,Available,404,0.30

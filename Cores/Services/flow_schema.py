@@ -32,6 +32,7 @@ _DEFAULT_COND={"source":"output","field":"","op":"contains","value":"","ci":True
 NODE_TYPES={name:{"label":spec["label"],"category":spec["category"],"ports":spec["ports"] if isinstance(spec["ports"],str) else list(spec["ports"]),
                   "defaults":copy.deepcopy(spec["defaults"]),"description":spec["description"]} for name,spec in _nodes.SPECS.items()}
 _NO_INPUT=tuple(name for name,spec in _nodes.SPECS.items() if not spec["input"])
+ENTRY_TYPES=("schedule",)
 _OPTIONAL_PORTS=("fail","error")   # a missing edge here is only worth a warning (plus a decision's else port)
 # ---------------------------------------------------------------- small helpers
 def _text(value,limit=None):
@@ -395,7 +396,8 @@ def _validate(graph,errors,warnings):
         edges.append({"id":edge_id,"from":source,"port":port,"to":target})
     used={(e["from"],e["port"]) for e in edges}
     if starts:
-        reachable={starts[0]["id"]};stack=[starts[0]["id"]]
+        roots=[starts[0]["id"]]+[n["id"] for n in nodes if n["type"] in ENTRY_TYPES]
+        reachable=set(roots);stack=list(roots)
         following={}
         for edge in edges:following.setdefault(edge["from"],[]).append(edge["to"])
         while stack:
@@ -404,7 +406,7 @@ def _validate(graph,errors,warnings):
                     reachable.add(nxt);stack.append(nxt)
         for node in nodes:
             if node["type"]!="comment" and node["id"] not in reachable:
-                warnings.append(_issue("unreachable","%s is not connected to the Start node and will never run."%node["title"],node=node["id"]))
+                warnings.append(_issue("unreachable","%s is not connected to the Start node or a Schedule trigger and will never run."%node["title"],node=node["id"]))
     for node in nodes:
         for port in ports[node["id"]]["out"]:
             if (node["id"],port) in used:continue

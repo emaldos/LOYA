@@ -183,6 +183,57 @@ def split_audit_lines(lines):
         else:keep.append(line if line.endswith("\n") else line+"\n")
     keep=[line+"\n" for line in _rechain_lines([line.rstrip("\r\n") for line in keep])]
     return keep,move
+OSINT_AUDIT_EVENTS={
+    "osint_authorize":("action","profile","project","valid_until"),
+    "osint_import":("tool","profile","source","counts"),
+    "osint_review":("action","profile","kept","skipped","reasons"),
+    "osint_link":("action","profile","relation","count"),
+    "osint_erase":("profile","counts"),
+    "osint_export":("mode","format","kind","reports","values"),
+    "osint_ai_read":("profile","mode","provider","counts"),
+    "osint_notice_ack":("version","profile"),
+}
+OSINT_AUDIT_WORDS={
+    "action":("recorded","changed","expired","removed","keep","skip","merge","add","remove","accept"),
+    "source":("manual","tool","terminal","import","file","chain","schedule","mcp","ai","paste","quick_add"),
+    "reasons":("personal","out_of_scope","low_confidence","conflict","gps","credential"),
+    "relation":("works_for","member_of","has_email","has_phone","has_account","uses_username","owns_domain","registered_to","resolves_to","announced_by","issued_for","authored","appears_in","mentions","same_as","related_to"),
+    "mode":("masked","full","omitted","never","pseudonymized","local_only"),
+    "format":("pdf","docx","html","markdown","csv","sarif","xlsx","json","txt","finding","note","section"),
+    "kind":("report","csv","work_export","view","note"),
+    "tool":("sherlock","maigret","holehe","h8mail","socialscan","whatsmyname","blackbird","ghunt","theharvester","amass","subfinder","dnsrecon","dnsenum","whois","crtsh","exiftool","metagoofil","recon-ng","spiderfoot","asnmap","nmap","fierce","manual","import","ai","mcp","chain","schedule"),
+    "provider":("ollama","lmstudio","openai","anthropic","gemini","mistral","openrouter","groq","deepseek","azure","local"),
+    "counts":("person","organization","email","username","social_account","phone","domain","host","asn","certificate","document","image","breach","credential","finding","link","history","held","records","values","evidence","kept","skipped","total"),
+}
+OSINT_AUDIT_ID_RX=re.compile(r"^(?:[a-z]{1,4}_)?[0-9a-f]{12,64}$")
+OSINT_AUDIT_DATE_RX=re.compile(r"^\d{4}-\d{2}-\d{2}$")
+OSINT_AUDIT_VERSION_RX=re.compile(r"^\d{1,3}(?:\.\d{1,3}){0,2}$")
+OSINT_AUDIT_NUMBERS=("kept","skipped","count","reports","values")
+OSINT_AUDIT_OTHER="other"
+def _osint_number(value):return str(value) if isinstance(value,int) and not isinstance(value,bool) and value>=0 else "0"
+def _osint_word(name,value):
+    text=str(value if value is not None else "").strip().lower()
+    return text if text in OSINT_AUDIT_WORDS[name] else OSINT_AUDIT_OTHER
+def _osint_field(name,value):
+    if name in OSINT_AUDIT_NUMBERS:return _osint_number(value)
+    if name in ("profile","project"):
+        text=str(value if value is not None else "").strip().lower()
+        return text if OSINT_AUDIT_ID_RX.match(text) else OSINT_AUDIT_OTHER
+    if name=="valid_until":return str(value) if OSINT_AUDIT_DATE_RX.match(str(value or "")) else "invalid"
+    if name=="version":return str(value) if OSINT_AUDIT_VERSION_RX.match(str(value or "")) else "invalid"
+    if name=="counts":
+        items=value.items() if isinstance(value,dict) else ()
+        return ",".join(sorted(_osint_word("counts",key)+":"+_osint_number(count) for key,count in items)[:30])
+    if name=="reasons":
+        items=value if isinstance(value,(list,tuple,set)) else [value]
+        return ",".join(sorted({_osint_word("reasons",item) for item in items})[:10])
+    return _osint_word(name,value)
+def osint_detail(event,fields):
+    allowed=OSINT_AUDIT_EVENTS.get(event)
+    if allowed is None:raise ValueError("Unknown OSINT audit event.")
+    fields=fields if isinstance(fields,dict) else {}
+    return "; ".join(name+"="+_osint_field(name,fields[name]) for name in allowed if name in fields and fields[name] is not None)
+def log_osint_event(event,success=True,**fields):return log_audit_event(event,osint_detail(event,fields),success)
 def log_audit_event(event,detail="",success=True):
     entry={"ts":datetime.now(timezone.utc).isoformat(),"event":event,"detail":_redact_detail(detail),"success":bool(success)}
     if _audit_to_db(entry):return entry  # when it returns False for a content event, entry carries a withheld detail instead

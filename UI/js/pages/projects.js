@@ -365,6 +365,7 @@ projectsMenuAt(anchor,[
 {label:"Duplicate settings",icon:"copy",fn:()=>projectsDuplicate(project)},
 {label:"Move to workspace...",icon:"folder",disabled:!!project.archived||typeof projectsMoveOpen!=="function",fn:()=>projectsMoveOpen(project)},
 {label:"Checklist templates...",icon:"checklist",disabled:!!project.archived||typeof projectsTemplatesOpen!=="function",fn:()=>projectsTemplatesOpen(project)},
+{label:"Close out engagement...",icon:"checklist",disabled:typeof projectsCloseoutOpen!=="function",fn:()=>projectsCloseoutOpen(project)},
 {label:project.archived?"Unarchive":"Archive",icon:project.archived?"restore":"archive",fn:()=>projectsArchive(project,!project.archived)},
 {sep:true},
 {label:"Export project...",icon:"upload",fn:()=>projectsTransferOpenExport(project)},

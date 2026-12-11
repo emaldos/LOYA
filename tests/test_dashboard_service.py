@@ -35,6 +35,37 @@ class DashboardStatsTests(unittest.TestCase):
         cur=self.con.execute("INSERT INTO Projects(uid,workspace_id,name,client,status,color,start_date,end_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",("pj_"+format(abs(hash(name))%(16**16),"016x"),workspace or target_profiles.active_profile_id(),name,"Client "+name,status,"red",start,end,_iso(1),updated or _iso(0)))
         self.con.commit()
         return cur.lastrowid
+    def test_a_saved_layout_is_told_about_new_cards_once(self):
+        self.assertEqual([],dash.new_cards_hint())
+        self.assertEqual([],dash.get_stats()["new_cards"])
+        dash.save_layout([{"id":"notes_count","widget":"notes_count","size":"1x1"},{"id":"wh","widget":"workspace_health","size":"1x1.5"}])
+        hint=dash.get_stats()["new_cards"]
+        self.assertEqual([{"id":"monitor_changes","label":"What Changed","size":"1x1.5"}],hint)
+        self.assertEqual(["notes_count","workspace_health"],[card["widget"] for card in dash.get_layout()])
+        dash.save_layout([{"id":"notes_count","widget":"notes_count","size":"1x1"}])
+        self.assertEqual(["workspace_health","monitor_changes"],[card["id"] for card in dash.new_cards_hint()])
+        self.assertEqual([],dash.dismiss_new_cards())
+        self.assertEqual([],dash.new_cards_hint())
+        dash.save_layout([{"id":"notes_count","widget":"notes_count","size":"1x1"}])
+        self.assertEqual([],dash.new_cards_hint())
+        self.assertEqual(["notes_count"],[card["widget"] for card in dash.get_layout()])
+    def test_a_damaged_seen_list_still_shows_the_hint(self):
+        dash.save_layout([{"id":"notes_count","widget":"notes_count","size":"1x1"}])
+        with open(os.path.join(self.dir,"settings.json"),encoding="utf-8") as handle:data=json.load(handle)
+        data[dash.NEW_CARDS_KEY]="workspace_health"
+        with open(os.path.join(self.dir,"settings.json"),"w",encoding="utf-8") as handle:json.dump(data,handle)
+        self.assertEqual(2,len(dash.new_cards_hint()))
+    def test_the_dashboard_offers_new_cards_as_text_only(self):
+        root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root,"UI","js","pages","dashboard.js"),encoding="utf-8") as handle:source=handle.read()
+        with open(os.path.join(root,"UI","pages","dashboard.html"),encoding="utf-8") as handle:page=handle.read()
+        self.assertIn('id="dashNewCards" role="status"',page)
+        start=source.index("function dashRenderNewCards(");end=source.index("\nfunction ",start+10)
+        body=source[start:end]
+        self.assertNotIn("innerHTML",body)
+        self.assertIn("textContent",body)
+        self.assertIn("dashRenderNewCards(dashState.stats.new_cards)",source)
+        self.assertIn('bridgeCall("dashboard.dismiss_new_cards",[])',source)
     def test_active_projects_show_status_dates_and_open_tasks(self):
         today=datetime.now().date()
         acme=self._project("ACME",end=(today+timedelta(days=2)).isoformat(),start=(today-timedelta(days=5)).isoformat())

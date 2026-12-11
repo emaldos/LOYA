@@ -1,0 +1,2 @@
+from Cores.Services.tools.integrations import osint_common as _common
+INTEGRATION=_common.integration("eyewitness","EyeWitness report","EyeWitness",("eyewitness",),"Reads the EyeWitness HTML report: web applications per host. Choose the report folder to attach the screenshots as sealed evidence.","This is not an EyeWitness report. Use report.html or choose the report folder.","contacts_target",("The web servers of the target: each URL is opened in a headless browser.",),"The URLs.",inputs=("url",),reads_folder=True)

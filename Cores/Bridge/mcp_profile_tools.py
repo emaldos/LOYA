@@ -22,6 +22,7 @@ APPROVAL_VALUE_MAX=200
 SECRET_TYPE_MESSAGE="{{{name}}} is a secret element. Only the operator can change it away from secret, in the app (Targets > Elements). Nothing was changed."
 EACH_MESSAGE="Run once per value is not available over MCP: call the tool once per value."
 NOT_FOUND="That profile is not in the active workspace."
+PERSONAL_CREATE_MESSAGE="A new profile has no OSINT authorization yet, so it cannot start with people, accounts, identities, breaches, documents or contact data. Create it without them, let the operator record the authorization in the app (Targets > the profile > OSINT), then add them."
 FIELD_HELP="field is section.field (network.ipv4_addresses), a record field with record_id (hosts.ipv4_addresses) or element:<Name> for a value typed straight onto an element."
 _EXTRA_TOOLS={
     "targets_read":["profile_catalog","profile_get","profile_run_candidates","profile_import_detail"],
@@ -56,6 +57,50 @@ def _paged(items,offset,limit):
     items=list(items)
     return {"items":items[offset:offset+limit],"total":len(items),"offset":offset,"limit":limit,"more":offset+limit<len(items)}
 def secret_element(definition,name=""):return bool((definition or {}).get("secret")) or _secret_keys.is_secret_key(name or (definition or {}).get("name"))
+def _osint_ai():
+    from Cores.Services import osint_ai as _found
+    return _found
+def personal_path(path):
+    from Cores.Services import osint_privacy as _privacy
+    from Cores.Services.osint import model as _osint_model
+    text=_norm(path)
+    if not text:return False
+    if text.lower().startswith("element:"):return bool(_privacy.personal_kind(bare_name(text.split(":",1)[1])))
+    return text in _osint_model.PERSONAL_FIELDS or text.split(".",1)[0] in _osint_model.PERSONAL_SECTIONS
+def personal_write(fields=None,records=None):
+    from Cores.Services.osint import model as _osint_model
+    if any(personal_path(path) and _items(raw) for path,raw in (fields.items() if isinstance(fields,dict) else ())):return True
+    return any(_norm(section) in _osint_model.PERSONAL_SECTIONS and _items(items) for section,items in (records.items() if isinstance(records,dict) else ()))
+def require_osint_write(workspace_id,target_id):
+    from Cores.Services.osint import policy as _osint_policy
+    return _osint_policy.require_write(workspace_id,_norm(target_id))
+def personal_scrub(value,row):
+    masker=_osint_ai().side_masker(row)
+    if masker.real:return value
+    out=masker.scrub(value)
+    if isinstance(out,dict):out["osint_personal"]=masker.notice()
+    return out
+def mask_candidate(masker,item,kind):
+    if item.get("secret"):return item
+    before=(item.get("display"),item.get("value"))
+    real=item.get("value") if isinstance(item.get("value"),str) else ""
+    shown=masker.replace(real,kind) if kind and real and item.get("origin")!="choice" else masker.text(real)
+    if isinstance(item.get("display"),str) and item["display"]:item["display"]=masker.text(item["display"].replace(real,shown) if real else item["display"])
+    if real:item["value"]=shown
+    if before!=(item.get("display"),item.get("value")):item["masked"]=True
+    return item
+def _batch_scrub(value,clean):
+    masker=_osint_ai().side_masker(None)
+    if masker.real:return value
+    def learn(path,raw):
+        kind=_osint_ai()._path_kind(path)
+        if kind:masker.learn([item.get("value") if isinstance(item,dict) else item for item in _items(raw)],kind)
+    for path,raw in (clean.get("fields") or {}).items():learn(_norm(path),raw)
+    for section,items in (clean.get("records") or {}).items():
+        for item in _items(items):
+            for part in ((item.get("fields"),item.get("match")) if isinstance(item,dict) else ()):
+                for field_id,raw in (part.items() if isinstance(part,dict) else ()):learn(_norm(section)+"."+_norm(field_id),raw)
+    return masker.scrub(value)
 def _hidden_label(candidate,index):
     if candidate.get("origin")=="loot":return _norm(candidate.get("display")) or "loot entry"
     where=_norm(candidate.get("record_title"))
@@ -313,8 +358,16 @@ def import_detail_view(row,import_id,config=None,target_id=""):
     for item in result["rows"][:_app_tools.MAX_PAGE]:
         secret=item["kind"]=="value" and _path_secret(item["path"],config)
         rows.append(dict(item,label=hide(item["label"]),value=_app_tools.MASK if secret else hide(item["value"])))
+    masker=_osint_ai().side_masker(row)
+    if not masker.real:
+        for item in rows:
+            kind=_osint_ai()._path_kind(item.get("path"))
+            if kind and isinstance(item.get("value"),str) and item["value"] and item["value"]!=_app_tools.MASK:item["value"]=masker.replace(item["value"],kind)
+            if item.get("kind")=="record" and _norm(item.get("path")).split(".",1)[0] in _osint_ai().PERSONAL_SECTIONS:
+                for key in ("label","value"):
+                    if isinstance(item.get(key),str) and item[key]:item[key]=masker.replace(item[key],"name" if _norm(item.get("path")).split(".",1)[0]=="employees" else "handle")
     meta=dict(result["import"],label=hide(result["import"]["label"]),source=hide(result["import"]["source"]))
-    return _app_tools._cap(dict(result,rows=rows,rows_shown=len(rows),**{"import":meta}))
+    return _app_tools._cap(personal_scrub(dict(result,rows=rows,rows_shown=len(rows),**{"import":meta}),row))
 def import_undo_text(view):
     lines=[f"{IMPORT_KIND_LABELS.get(item['kind'],item['kind'])} {item['label']}: {_approval_value(item['value'])}" for item in view["rows"][:SHOWN_IN_APPROVAL]]
     total=int(view.get("rows_total") or len(view["rows"]))
@@ -353,7 +406,8 @@ def register(server,check):
     @server.tool(description="Read one profile (a target of the active workspace) by target_id from targets_list: summary and counts, single section fields, records of repeatable sections (paged per section with offset and limit), ports (paged), values typed straight onto elements and, per element, how many values it has and which is the default. sections narrows it to some section ids (plus ports, element_values, extra). include_provenance=true adds source, dates and seen_by of every value and the import log. Values of secret elements are always hidden: use their refs from profile_run_candidates.")
     def profile_get(target_id: str,sections: list|None=None,include_provenance: bool=False,offset: int=0,limit: int=200) -> dict:
         row=read_row("profile_get",{"target_id":target_id,"sections":sections,"include_provenance":include_provenance},target_id)
-        return profile_view(row,_element_config.load(),sections,include_provenance,offset,limit)
+        from Cores.Services import osint_ai as _osint_ai
+        return _osint_ai.mask_profile_view(profile_view(row,_element_config.load(),sections,include_provenance,offset,limit),row)
     @server.tool(description='Which values the elements of some command texts would take on a profile (target_id, empty for the live one): per element its state (missing, single, default or choose) and its candidates with a ref, what to show and the value. Secret values are hidden and shown only by ref and label. Pass a ref in values= of quickrun_run, chains_run, chain_run or chain_dry_run, e.g. values={"Password": {"ref": "loot:12"}}.')
     def profile_run_candidates(texts: list,target_id: str="") -> dict:
         check("profile_run_candidates",{"texts":len(texts or []) if isinstance(texts,list) else 1,"target_id":target_id})
@@ -363,7 +417,17 @@ def register(server,check):
         for state in found["elements"]:
             candidates=state.get("candidates") or []
             elements.append({"name":state["name"],"builtin_id":state.get("builtin_id",""),"value_type":state["value_type"],"multi":state["multi"],"multi_mode":"join" if state["multi"] else "single","secret":secret_element(state,state["name"]),"state":state["state"],"default_refs":list(state.get("default_ids") or []),"steps":state.get("steps") or [],"candidates":public_candidates(state),"candidates_total":len(candidates)})
-        return {"profile":found["profile"],"profiles":found["profiles"][:_app_tools.MAX_PAGE],"elements":elements,"needs_values":[item["name"] for item in elements if item["state"]=="choose"]}
+        try:row=store().get_target(_norm(target_id) or _norm((found.get("profile") or {}).get("target_id")))
+        except Exception:row=None
+        masker=_osint_ai().side_masker(row)
+        if not masker.real:
+            from Cores.Services import osint_privacy as _privacy
+            for item in elements:
+                kind=_privacy.personal_kind(item["name"])
+                for candidate in item["candidates"]:mask_candidate(masker,candidate,kind)
+        out={"profile":found["profile"],"profiles":found["profiles"][:_app_tools.MAX_PAGE],"elements":elements,"needs_values":[item["name"] for item in elements if item["state"]=="choose"]}
+        if not masker.real:out["osint_personal"]=dict(masker.notice(),note=masker.notice()["note"]+" Pass a masked candidate by its ref.")
+        return out
     @server.tool(description='Create a new profile in the active workspace. kind is host (default), organization, web_application, network or custom. fields maps single section paths to values, e.g. {"network.ipv4_addresses": ["10.0.0.5"], "online.domains": ["acme.example"]}; records maps a repeatable section to a list of records, e.g. {"hosts": [{"fields": {"host_name": "web01", "ipv4_addresses": ["10.0.0.5"]}}]}; ports is a list like [{"port": 443, "protocol": "tcp", "status": "open", "service": "https"}]. profile_catalog lists every field. Nothing is created when a value is not valid: errors lists what to fix. Work contact data only, HR data as categories, never secrets (credentials go to loot_add).')
     def profile_create(name: str,kind: str="host",fields: dict|None=None,records: dict|None=None,ports: list|None=None) -> dict:
         precheck("profile_create",{"name":name})
@@ -371,6 +435,7 @@ def register(server,check):
         if isinstance(fields,dict) and fields:document["fields"]=fields
         if isinstance(records,dict) and records:document["records"]={section:[item if isinstance(item,dict) and "fields" in item else {"fields":item} for item in _items(items)] for section,items in records.items()}
         if isinstance(ports,list) and ports:document["ports"]=ports
+        if personal_write(document.get("fields"),document.get("records")):return {"created":False,"errors":[{"path":"","record_id":"","index":-1,"message":PERSONAL_CREATE_MESSAGE}]}
         errors=create_errors(name,kind or "host",document)
         if errors:return {"created":False,"errors":errors[:50]}
         rows=create_rows(fields,records,ports)
@@ -386,21 +451,30 @@ def register(server,check):
         hidden=_field_secret(field,config)
         items=_items(values)
         if len(items)>VALUES_MAX:raise ValueError(f"Add at most {VALUES_MAX} values at once.")
+        personal=personal_path(field)
+        if personal:require_osint_write(store().profile_id,target_id)
         gate("profile_values_add",{"field":field,"record_id":record_id,"values":_shown_values(items,hidden)},target_id)
         result=mutate(target_id,lambda work:_model.add_values(work,_norm(field),items,"ai",_norm(record_id),config=config))
+        if personal and not hidden:return personal_scrub({"added":[entry.get("value") for entry in result["added"]],"duplicates":result["duplicates"],"invalid":result["invalid"],"warnings":result.get("warnings",[])},store().get_target(_norm(target_id)))
         if hidden:return {"added":len(result["added"]),"duplicates":len(result["duplicates"]),"invalid":[{"value":_app_tools.MASK,"error":item.get("error","")} for item in result["invalid"]]}
         return {"added":[entry.get("value") for entry in result["added"]],"duplicates":result["duplicates"],"invalid":result["invalid"],"warnings":result.get("warnings",[])}
     @server.tool(description='Add or update one record of a repeatable section (hosts, employees, domains, applications ...). fields maps field ids to values, e.g. {"host_name": "web01", "ipv4_addresses": ["10.0.0.5"], "host_type": "Server"}. record_id updates that record; match (e.g. {"ipv4_addresses": "10.0.0.5"}) updates the record that already holds that value and merges the values; without both a new record is made. The title field of the section is required.')
     def profile_record_upsert(target_id: str,section: str,fields: dict,record_id: str="",match: dict|None=None) -> dict:
         precheck("profile_record_upsert",{"target_id":target_id,"section":section})
         if not isinstance(fields,dict):raise ValueError("fields must be an object of field ids and values.")
+        personal=personal_write(None,{section:[fields]})
+        if personal:require_osint_write(store().profile_id,target_id)
         gate("profile_record_upsert",{"section":section,"record_id":record_id,"fields":{str(key):value for key,value in list(fields.items())[:30]},"match":match or {}},target_id)
         def change(work):
             record,created,errors=_model.upsert_record(work,_norm(section),fields,"ai",_norm(record_id),match if isinstance(match,dict) and match else None)
             if errors:raise ValueError("Some fields need attention: "+json.dumps(errors[:20],ensure_ascii=False))
             return {"record":record,"created":created}
         result=mutate(target_id,change)
-        return {"created":result["created"],"record":_record_view(_catalog.section(_norm(section)),result["record"],False)}
+        out={"created":result["created"],"record":_record_view(_catalog.section(_norm(section)),result["record"],False)}
+        if not personal:return out
+        row=store().get_target(_norm(target_id))
+        masked=_osint_ai().mask_profile_view({"fields":{},"records":{_norm(section):{"items":[out["record"]]}}},row,_osint_ai().side_mode())
+        return {"created":out["created"],"record":masked["records"][_norm(section)]["items"][0],"osint_personal":masked.get("osint_personal")} if "osint_personal" in masked else out
     @server.tool(description='Add ports to a profile or update them (matched by host, port and protocol). ports is a list like [{"port": 22, "protocol": "tcp", "status": "open", "service": "ssh", "product": "OpenSSH", "version": "9.6"}]; status is one of the port statuses of profile_catalog (default open). host_id is a hosts record id for every port that has none (empty: the profile itself). Returns added and updated ports as {port, protocol, id} and invalid entries.')
     def profile_ports_set(target_id: str,ports: list,host_id: str="") -> dict:
         precheck("profile_ports_set",{"target_id":target_id})
@@ -439,17 +513,27 @@ def register(server,check):
             if not chosen:raise ValueError(f"That value is not on this profile for {{{name}}}. Add it with profile_values_add first.")
         mutate(target_id,lambda work:_model.set_default(work,definition["name"],[chosen[0]["id"]] if chosen else [],"user"))
         after=_resolve.candidates(store().get_target(_norm(target_id)),[name],config).get(definition["lower"]) or {"candidates":[],"name":name}
-        return {"element":definition["name"],"state":after.get("state","missing"),"default":[item for item in public_candidates(after) if item.get("default")]}
+        from Cores.Services import osint_privacy as _privacy
+        out={"element":definition["name"],"state":after.get("state","missing"),"default":[item for item in public_candidates(after) if item.get("default")]}
+        masker=_osint_ai().side_masker(store().get_target(_norm(target_id)))
+        kind=_privacy.personal_kind(definition["name"])
+        if not masker.real:
+            for item in out["default"]:mask_candidate(masker,item,kind)
+        return out
     @server.tool(description='Put structured findings into a profile in one validated step: batch is {"source":"osint","label":"what it came from","fields":{"network.subdomains":["a.acme.example"]},"records":{"employees":[{"match":{"work_emails":"a@acme.example"},"fields":{"full_name":"A B","job_title":"CFO"}}]},"ports":[{"host_match":{"ipv4_addresses":"10.0.0.5"},"port":22,"protocol":"tcp","status":"open","service":"ssh"}]}. Records are matched by their match values and merged, duplicates are skipped, every value is recorded as coming from the AI. preview_only=true returns the plan (counts, changes, invalid values) without saving.')
     def profile_ingest(target_id: str,batch: dict,preview_only: bool=False) -> dict:
         precheck("profile_ingest",{"target_id":target_id})
         if not isinstance(batch,dict):raise ValueError("batch must be an object with fields, records and ports.")
         clean=dict(_ingest.normalize_batch(batch),source="ai")
+        personal=personal_write(clean.get("fields"),clean.get("records")) or bool(clean.get("credentials") or clean.get("held"))
+        if personal:
+            clean["osint"]=True
+            require_osint_write(store().profile_id,target_id)
         if preview_only:
-            read_row("profile_ingest",{"target_id":target_id,"preview_only":True},target_id)
+            before=read_row("profile_ingest",{"target_id":target_id,"preview_only":True},target_id)
             planned=_ingest.preview(_norm(target_id),clean,"ai",store())
             _ingest.forget(planned.pop("plan_id",""))
-            return _app_tools._cap(dict(planned,rows=planned["rows"][:_app_tools.MAX_PAGE],rows_total=len(planned["rows"])),20_000)
+            return _app_tools._cap(personal_scrub(dict(planned,rows=planned["rows"][:_app_tools.MAX_PAGE],rows_total=len(planned["rows"])),before),20_000)
         row=_ingest._row_of(store(),_norm(target_id))
         work=copy.deepcopy(row)
         config=_element_config.load()
@@ -462,7 +546,7 @@ def register(server,check):
         check("profile_ingest",{"target":row.get("name",""),"label":clean.get("label",""),"counts":counts},shown=[("Changes",approval_text(rows,config,total=max(changes+record_fields,len(rows))))])
         summary=_ingest.apply_batch(_norm(target_id),clean,"ai",store())
         _app_tools.notify_ui("targets")
-        return summary
+        return personal_scrub(_batch_scrub(summary,clean),store().get_target(_norm(target_id)))
     @server.tool(description="What one import (by import_id from profile_get with include_provenance=true, under imports) added to a profile and still holds: the import (source, format, label, date, who, counts), remaining counts, and its rows (kind value, record, port or stale, a label, the value, the path and record_id). can_undo says whether profile_import_undo can take it out, undo_note says why not. Secret values are hidden.")
     def profile_import_detail(target_id: str,import_id: str) -> dict:
         row=read_row("profile_import_detail",{"target_id":target_id,"import_id":import_id},target_id)

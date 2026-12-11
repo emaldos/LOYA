@@ -5,6 +5,10 @@ const src=read("UI","js","pages","targets_import.js")
 const T=require(path.join(__dirname,"..","..","UI","js","pages","targets_import.js"))
 let passed=0,failed=0
 function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail?" - "+detail:""))}}
+check("asking for the email keeps the chosen format",/function tgtImpAskEmail\(pop\)\{\nconst select=pop\.querySelector\("#tgtImpFormat"\)\nif\(!select\)return\ntgtImpState\.needEmail=true\ntgtImpSyncFormat\(pop\)/.test(src)&&!/select\.value="holehe"/.test(src))
+check("a terminal import hands over the email or username it checked",/const inputs=options\.inputs&&typeof options\.inputs==="object"\?options\.inputs:\{\}/.test(src)&&/delete tgtImpState\.options\.username/.test(src)&&/tgtImpState\.options\.username=inputs\.username\.trim\(\)\.slice\(0,100\)/.test(src))
+check("the exiftool hint says GPS is held for review, not that it is never stored",!/GPS is never stored/.test(src)&&/GPS positions are held for your review/.test(src))
+check("the maigret label names both report kinds",/"maigret","maigret JSON report \(-J simple or ndjson\)"/.test(src))
 const plan={plan_id:"p1",format:"nmap_xml",rows:[
 {key:"192.0.2.10",ip:"192.0.2.10",hostname:"web01.example.com",action:"create",target_name:"web01.example.com",reason:"",changes:[{meaning:"IPv4",element:"IPv4",exists:false,before:"",after:"192.0.2.10"},{meaning:"Ports",element:"Ports",exists:true,before:"8443",after:"22,80,8443"}],services:[{port:22,proto:"tcp",service:"ssh",version:"OpenSSH 8.9p1"}],findings:[]},
 {key:"192.0.2.20",ip:"192.0.2.20",hostname:"",action:"update",target_name:"Known <b>box</b>",reason:"",changes:[],services:[],findings:[{name:"x"}]},
@@ -45,10 +49,10 @@ check("every format has a label and a hint",T.TGT_IMP_FORMATS.every((item)=>item
 check("record only formats go into one profile",T.tgtImpProfileOnly("holehe")&&T.tgtImpProfileOnly("crtsh")&&T.tgtImpProfileOnly("theharvester")&&!T.tgtImpProfileOnly("httpx")&&!T.tgtImpProfileOnly("nmap"))
 const groupKeys=T.TGT_IMP_FORMAT_GROUPS.map((group)=>group[0])
 check("every format but auto has a known group",T.TGT_IMP_FORMATS[0][0]==="auto"&&!T.TGT_IMP_FORMATS[0][3]&&T.TGT_IMP_FORMATS.slice(1).every((item)=>groupKeys.indexOf(item[3])>=0))
-check("group labels are Network, Web, TLS and Vulnerability",T.TGT_IMP_FORMAT_GROUPS.map((group)=>group[1]).join()==="Network,Web,TLS,Vulnerability")
+check("group labels are Network, Web, TLS, Vulnerability and OSINT",T.TGT_IMP_FORMAT_GROUPS.map((group)=>group[1]).join()==="Network,Web,TLS,Vulnerability,OSINT")
 const formatHtml=T.tgtImpFormatOptionsHtml("sslscan")
 check("format select starts with auto outside the groups",/^<option value="auto">Detect automatically<\/option><optgroup label="Network">/.test(formatHtml),formatHtml.slice(0,120))
-check("format select groups by kind",(formatHtml.match(/<optgroup /g)||[]).length===4&&/<optgroup label="TLS">[^]*?<option value="sslscan" selected>sslscan XML \(--xml\)<\/option>[^]*?<\/optgroup>/.test(formatHtml)&&/<optgroup label="Vulnerability">[^]*?value="openvas"[^]*?<\/optgroup>/.test(formatHtml))
+check("format select groups by kind",(formatHtml.match(/<optgroup /g)||[]).length===5&&/<optgroup label="TLS">[^]*?<option value="sslscan" selected>sslscan XML \(--xml\)<\/option>[^]*?<\/optgroup>/.test(formatHtml)&&/<optgroup label="Vulnerability">[^]*?value="openvas"[^]*?<\/optgroup>/.test(formatHtml))
 check("every format appears once in the select",T.TGT_IMP_FORMATS.every((item)=>formatHtml.split(`value="${item[0]}"`).length===2))
 check("new web formats are grouped as Web",["burp","zap","nikto","gobuster","feroxbuster"].every((id)=>T.TGT_IMP_FORMATS.find((item)=>item[0]===id)[3]==="web"))
 check("gobuster without the URL asks for it",T.tgtImpNeedsUrl("gobuster lists paths without the site. Enter the URL gobuster scanned (the -u value) and load it again.")&&!T.tgtImpNeedsUrl("Enter that email"))

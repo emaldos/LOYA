@@ -1,4 +1,5 @@
 const PF_SECTION_ICONS={overview:"info",company:"building",online:"globe",social_accounts:"users",locations:"map-pin",departments:"users",employees:"user",vendors:"truck",network:"network",segments:"network",hosts:"server",ports:"plug",domains:"globe",certificates:"certificate",wireless:"wifi",ot_systems:"sliders",applications:"app-window",repositories:"git-branch",cloud:"cloud",identity:"id-badge",identity_policy:"id-badge",mail_comms:"chat",data_holdings:"database",backups:"database",documents:"file",physical_systems:"door",scope:"scope",controls:"shield",findings:"bug",evidence:"clipboard-check",incidents:"warning",research:"brain",__elements:"commands",__extra:"list"}
+const pfShellViews=new Map()
 function pfEsc(value){return LoyaProfileValues.escape(value)}
 function pfShellIcon(sectionId){return PF_SECTION_ICONS[sectionId]||"list"}
 function pfShellRenderLoading(){
@@ -17,7 +18,7 @@ function pfShellChangeText(){const count=pfChanges(pfEd.saved,pfEd.current,pfEd.
 function pfShellRender(){
 if(!pfEd.root||!pfEd.current)return
 const kinds=pfEd.index.kinds.length?pfEd.index.kinds:[{id:PF_DEFAULT_KIND,label:"Host"}]
-pfEd.root.innerHTML='<header class="pf-ed-head"><button type="button" class="pf-button pf-ed-back" aria-label="Back to profiles"><i class="icon icon-arrow-left"></i><span>Profiles</span></button><div class="pf-ed-title-wrap"><input type="text" class="pf-ed-title" aria-label="Profile name" placeholder="Profile name" maxlength="200" autocomplete="off" spellcheck="false"><p class="pf-ed-title-error" role="alert"></p></div><select class="pf-select pf-ed-kind" aria-label="Profile type">'+kinds.map((kind)=>'<option value="'+pfEsc(kind.id)+'">'+pfEsc(kind.label)+'</option>').join("")+'</select><select class="pf-select pf-ed-engagement" aria-label="Engagement status">'+PF_ENGAGEMENT.map((item)=>'<option value="'+item[0]+'">'+item[1]+'</option>').join("")+'</select><button type="button" class="pf-ed-live"></button><span class="pf-ed-coverage"></span><button type="button" class="pf-button pf-ed-section-switch" aria-haspopup="true"><i class="icon icon-list"></i><span class="pf-ed-section-name"></span></button><div class="pf-ed-finder pf-search" role="search"><button type="button" class="pf-icon-button pf-ed-finder-toggle" aria-label="Find a field"><i class="icon icon-search"></i></button><i class="icon icon-search pf-ed-finder-icon"></i><input type="text" class="pf-ed-finder-input" placeholder="Find a field..." aria-label="Find a field" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="pfEdResults"><div class="pf-ed-results is-hidden" id="pfEdResults" role="listbox"></div></div><button type="button" class="pf-chip pf-ed-only-filled" aria-pressed="false">Only filled</button><button type="button" class="pf-icon-button pf-ed-more" aria-label="More actions" aria-haspopup="menu"><i class="icon icon-dots"></i></button></header><div class="pf-ed-banners"></div><div class="pf-ed-main"><nav class="pf-ed-rail" aria-label="Profile sections"></nav><div class="pf-ed-body"><div class="pf-ed-content"></div></div><aside class="pf-ed-aside is-hidden" aria-label="Your unsaved changes"></aside></div><footer class="pf-ed-bar"><span class="pf-ed-bar-dot" aria-hidden="true"></span><span class="pf-ed-bar-text" aria-live="polite"></span><button type="button" class="pf-link pf-ed-bar-link"></button><span class="pf-ed-bar-hint">Ctrl+S to save</span><button type="button" class="pf-button pf-ed-discard">Discard</button><button type="button" class="pf-button pf-button-primary pf-ed-save"><i class="icon icon-save"></i><span>Save</span></button></footer>'
+pfEd.root.innerHTML='<header class="pf-ed-head"><button type="button" class="pf-button pf-ed-back" aria-label="Back to profiles"><i class="icon icon-arrow-left"></i><span>Profiles</span></button><div class="pf-segment pf-ed-view" role="tablist" aria-label="Profile view"><button type="button" role="tab" data-view="form">Form</button><button type="button" role="tab" data-view="osint">OSINT</button></div><div class="pf-ed-title-wrap"><input type="text" class="pf-ed-title" aria-label="Profile name" placeholder="Profile name" maxlength="200" autocomplete="off" spellcheck="false"><p class="pf-ed-title-error" role="alert"></p></div><select class="pf-select pf-ed-kind" aria-label="Profile type">'+kinds.map((kind)=>'<option value="'+pfEsc(kind.id)+'">'+pfEsc(kind.label)+'</option>').join("")+'</select><select class="pf-select pf-ed-engagement" aria-label="Engagement status">'+PF_ENGAGEMENT.map((item)=>'<option value="'+item[0]+'">'+item[1]+'</option>').join("")+'</select><button type="button" class="pf-ed-live"></button><span class="pf-ed-coverage"></span><button type="button" class="pf-button pf-ed-section-switch" aria-haspopup="true"><i class="icon icon-list"></i><span class="pf-ed-section-name"></span></button><div class="pf-ed-finder pf-search" role="search"><button type="button" class="pf-icon-button pf-ed-finder-toggle" aria-label="Find a field"><i class="icon icon-search"></i></button><i class="icon icon-search pf-ed-finder-icon"></i><input type="text" class="pf-ed-finder-input" placeholder="Find a field..." aria-label="Find a field" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="pfEdResults"><div class="pf-ed-results is-hidden" id="pfEdResults" role="listbox"></div></div><button type="button" class="pf-chip pf-ed-only-filled" aria-pressed="false">Only filled</button><button type="button" class="pf-icon-button pf-ed-more" aria-label="More actions" aria-haspopup="menu"><i class="icon icon-dots"></i></button></header><div class="pf-ed-banners"></div><div class="pf-ed-main"><nav class="pf-ed-rail" aria-label="Profile sections"></nav><div class="pf-ed-body"><div class="pf-ed-content"></div></div><aside class="pf-ed-aside is-hidden" aria-label="Your unsaved changes"></aside></div><div class="pf-ed-osint is-hidden"></div><footer class="pf-ed-bar"><span class="pf-ed-bar-dot" aria-hidden="true"></span><span class="pf-ed-bar-text" aria-live="polite"></span><button type="button" class="pf-link pf-ed-bar-link"></button><span class="pf-ed-bar-hint">Ctrl+S to save</span><button type="button" class="pf-button pf-ed-discard">Discard</button><button type="button" class="pf-button pf-button-primary pf-ed-save"><i class="icon icon-save"></i><span>Save</span></button></footer>'
 const root=pfEd.root
 const title=root.querySelector(".pf-ed-title")
 title.value=pfEd.current.name
@@ -43,6 +44,9 @@ root.querySelector(".pf-ed-more").addEventListener("click",(event)=>pfShellMoreM
 root.querySelector(".pf-ed-save").addEventListener("click",()=>pfFormSave())
 root.querySelector(".pf-ed-discard").addEventListener("click",()=>pfFormDiscard())
 root.querySelector(".pf-ed-bar-link").addEventListener("click",pfShellBarLink)
+root.querySelector(".pf-ed-view").addEventListener("click",(event)=>{const button=event.target.closest("[data-view]");if(button)pfShellSetView(button.dataset.view)})
+root.querySelector(".pf-ed-view").addEventListener("keydown",(event)=>{if(event.key!=="ArrowRight"&&event.key!=="ArrowLeft")return;event.preventDefault();pfShellSetView(pfShellViewMode()==="osint"?"form":"osint");const active=root.querySelector(".pf-ed-view .is-on");if(active)active.focus()})
+if(pfEd.options.view){pfShellViews.set(pfShellWorkspace(),pfEd.options.view==="osint"?"osint":"form");delete pfEd.options.view}
 pfShellWireFinder()
 pfShellWireRail()
 pfShellRenderLive()
@@ -54,6 +58,36 @@ pfShellRenderBody()
 pfShellRenderAside()
 pfShellRenderBar()
 pfFormResize()
+pfShellApplyView()
+}
+function pfShellWorkspace(){const list=typeof tgtState!=="undefined"&&tgtState&&Array.isArray(tgtState.workspaces)?tgtState.workspaces:[];const active=list.find((workspace)=>workspace&&workspace.active);return active?String(active.id):""}
+function pfShellViewMode(){return pfShellViews.get(pfShellWorkspace())==="osint"&&!pfEd.isNew&&typeof LoyaOsintView!=="undefined"?"osint":"form"}
+function pfShellSetView(mode,section){
+const wanted=mode==="osint"?"osint":"form"
+if(wanted==="osint"){
+if(typeof LoyaOsintView==="undefined")return
+if(pfEd.isNew){pfFormNotify("Save the profile first, the OSINT view works on a saved profile","error");return}
+if(pfFormDirty()||pfEd.invalid.size){pfFormNotify("Save your changes first, the OSINT view works on the saved profile","error");return}
+}
+pfShellViews.set(pfShellWorkspace(),wanted)
+if(wanted==="form"&&typeof LoyaOsintView!=="undefined"&&LoyaOsintView.takeChanged()){LoyaOsintView.hide();pfFormLoad(pfEd.targetId,Object.assign({},pfEd.options,{section:section||pfEd.section}));return}
+pfShellApplyView()
+if(wanted==="form"&&section)pfFormGoSection(section)
+}
+function pfShellApplyView(){
+const root=pfEd.root
+if(!root||!pfEd.current)return
+const available=typeof LoyaOsintView!=="undefined",mode=pfShellViewMode()
+const host=root.querySelector(".pf-ed-osint"),box=root.querySelector(".pf-ed-view")
+if(!host||!box)return
+box.classList.toggle("is-hidden",!available)
+root.classList.toggle("is-osint",mode==="osint")
+box.querySelectorAll("[data-view]").forEach((button)=>{const on=button.dataset.view===mode;button.classList.toggle("is-on",on);button.setAttribute("aria-selected",String(on));button.tabIndex=on?0:-1;if(button.dataset.view==="osint")button.title=pfEd.isNew?"Save the profile first":"Public-source data about this target"})
+host.classList.toggle("is-hidden",mode!=="osint")
+root.querySelector(".pf-ed-title").disabled=pfEd.readOnly||mode==="osint"
+if(!available)return
+if(mode==="osint")LoyaOsintView.mount(host,{targetId:pfEd.targetId,name:pfFormTargetName(),kind:pfEd.current.kind,readOnly:pfEd.readOnly,workspaceId:pfShellWorkspace(),onForm:(section)=>pfShellSetView("form",section)})
+else if(LoyaOsintView.isMounted())LoyaOsintView.hide()
 }
 function pfShellRenderLive(){
 const button=pfEd.root&&pfEd.root.querySelector(".pf-ed-live")

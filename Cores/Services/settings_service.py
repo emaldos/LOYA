@@ -80,6 +80,49 @@ def set_notification_settings(enabled):
     d["notifications"]={"os_enabled":bool(enabled)}
     _write_settings(d)
     return get_notification_settings()
+OSINT_SETTING_LABELS={"held_days":"Held items expire after","retention_days_after_project":"Retention after the project ends","report_personal":"Personal data in reports","ai_personal":"Personal data sent to AI","keep_gps":"Keep GPS coordinates","review_tool_results":"Review tool results"}
+def get_osint_settings():
+    from Cores.Services import osint_privacy as _osint_privacy
+    stored=_read_settings()
+    return _osint_privacy.normalize_settings(stored.get("osint") if isinstance(stored,dict) else {})
+def clean_osint_settings(patch):
+    from Cores.Services import osint_privacy as _osint_privacy
+    if not isinstance(patch,dict) or not patch:raise ValueError("Send the OSINT settings to change.")
+    unknown=[key for key in patch if key not in _osint_privacy.DEFAULTS]
+    if unknown:raise ValueError("Unknown OSINT setting: "+_norm(unknown[0])[:40]+".")
+    clean={}
+    for key,value in patch.items():
+        if key in _osint_privacy.LIMITS:
+            low,high=_osint_privacy.LIMITS[key]
+            if isinstance(value,bool):raise ValueError(f"{OSINT_SETTING_LABELS[key]} is a whole number from {low} to {high}.")
+            try:number=int(_norm(value))
+            except (TypeError,ValueError):raise ValueError(f"{OSINT_SETTING_LABELS[key]} is a whole number from {low} to {high}.") from None
+            if not low<=number<=high:raise ValueError(f"{OSINT_SETTING_LABELS[key]} is a whole number from {low} to {high}.")
+            clean[key]=number
+        elif key in _osint_privacy.CHOICES:
+            choice=_l(value)
+            if choice not in _osint_privacy.CHOICES[key]:raise ValueError(f"{OSINT_SETTING_LABELS[key]} is one of: "+", ".join(_osint_privacy.CHOICES[key])+".")
+            clean[key]=choice
+        else:
+            if not isinstance(value,bool):raise ValueError(f"{OSINT_SETTING_LABELS[key]} is on or off.")
+            clean[key]=value
+    return clean
+@_settings_lock.serialized
+def set_osint_settings(patch):
+    from Cores.Services import osint_privacy as _osint_privacy
+    clean=clean_osint_settings(patch)
+    data=_load_settings()
+    current=_osint_privacy.normalize_settings(data.get("osint"))
+    changed=sorted(key for key,value in clean.items() if current.get(key)!=value)
+    current.update(clean)
+    data["osint"]=current
+    if not _write_settings(data):raise ValueError("The OSINT settings could not be saved.")
+    if changed:
+        try:
+            from Cores.Services import security_service as _security
+            _security.log_audit_event("settings_osint","changed="+",".join(changed)+"; report_personal="+current["report_personal"]+"; ai_personal="+current["ai_personal"]+"; keep_gps="+("on" if current["keep_gps"] else "off"),True)
+        except Exception:pass
+    return get_osint_settings()
 def get_onboarding_state():
     d=_read_settings()
     o=d.get("onboarding",{}) if isinstance(d,dict) else {}
