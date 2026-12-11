@@ -58,7 +58,7 @@ def _database_exists():
 def _table_exists(con,name):return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(name,)).fetchone() is not None
 def encryption_check():
     if common_db.encryption_configured():return [_check("encryption","Encryption","ok","Encryption at rest is on","The database is encrypted on disk and opens only after you unlock LOYA NG.","Open Security","settings:security")]
-    return [_check("encryption","Encryption","warn","Encryption at rest is off","The database is stored unencrypted on this computer. OSINT data stays read only until encryption is on.","Open Security","settings:security")]
+    return [_check("encryption","Encryption","warn","Encryption at rest is off","The database, with target and OSINT data, is stored unencrypted on this computer. Turn on encryption at rest to protect it.","Open Security","settings:security")]
 def lock_checks():
     from Cores.Services import security_service as _security
     settings=_security.get_security_settings()

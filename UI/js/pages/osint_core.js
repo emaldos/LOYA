@@ -72,7 +72,7 @@ const seen=new Set()
 const entities=oscList(source.entities).map(oscNormalizeEntity).filter((entity)=>{if(!entity.ref||seen.has(entity.ref))return false;seen.add(entity.ref);return true})
 const links=oscList(source.links).map(oscNormalizeLink).filter((link)=>link.from&&link.to)
 oscLinkOrigins(entities,links)
-return {target:{id:oscText(target.id),name:oscText(target.name),kind:oscText(target.kind),archived:target.archived===true,revision:Math.max(1,Math.floor(Number(target.revision)||1))},authorization:{state:oscText(authorization.state).toLowerCase(),project_uid:oscText(authorization.project_uid),project_name:oscText(authorization.project_name||authorization.project),reference:oscText(authorization.reference),valid_until:oscText(authorization.valid_until),project_end_date:oscText(authorization.project_end_date),retention_date:oscText(authorization.retention_date)},scope:{status:oscText(scope.status).toLowerCase()||"no_scope"},counts:source.counts&&typeof source.counts==="object"?source.counts:{},entities,links,review:{held:oscCount(review.held),unchecked:review.unchecked===undefined?entities.filter((entity)=>entity.review).length:oscCount(review.unchecked)},encryption:source.encryption===true,truncated:source.truncated===true,notice:{known:notice.acknowledged!==undefined||source.notice_acknowledged!==undefined,acknowledged:notice.acknowledged===true||source.notice_acknowledged===true}}
+return {target:{id:oscText(target.id),name:oscText(target.name),kind:oscText(target.kind),archived:target.archived===true,revision:Math.max(1,Math.floor(Number(target.revision)||1))},authorization:{state:oscText(authorization.state).toLowerCase(),project_uid:oscText(authorization.project_uid),project_name:oscText(authorization.project_name||authorization.project),reference:oscText(authorization.reference),valid_until:oscText(authorization.valid_until),project_end_date:oscText(authorization.project_end_date),retention_date:oscText(authorization.retention_date)},scope:{status:oscText(scope.status).toLowerCase()||"no_scope"},counts:source.counts&&typeof source.counts==="object"?source.counts:{},entities,links,review:{held:oscCount(review.held),unchecked:review.unchecked===undefined?entities.filter((entity)=>entity.review).length:oscCount(review.unchecked)},truncated:source.truncated===true,notice:{known:notice.acknowledged!==undefined||source.notice_acknowledged!==undefined,acknowledged:notice.acknowledged===true||source.notice_acknowledged===true}}
 }
 function oscAuthorization(authorization,now){
 const record=authorization&&typeof authorization==="object"?authorization:{state:authorization}
@@ -95,23 +95,20 @@ function oscAccess(view,options,now){
 const settings=options||{}
 const authorization=oscAuthorization(view&&view.authorization,now)
 const scope=oscScope(view&&view.scope)
-const encrypted=!!(view&&view.encryption)
 const archived=settings.readOnly===true||!!(view&&view.target&&view.target.archived)
 const blocks=[]
-if(!encrypted)blocks.push({id:"encryption",tone:"bad",icon:"osint-encryption",title:"OSINT data needs encryption at rest",text:"Turn it on in Settings > Security. Until then this view is read only and nothing can be added.",action:"security",actionLabel:"Open Security settings"})
 if(archived)blocks.push({id:"archived",tone:"dim",icon:"archive",title:"This profile is archived",text:"The OSINT view is read only.",action:"",actionLabel:""})
 if(authorization.state==="none")blocks.push({id:"authorization",tone:"warn",icon:"osint-unauthorized",title:"Record who authorized OSINT on this target before collecting",text:"Viewing stays possible. Adding, importing, linking and keeping results wait until an authorization is recorded.",action:"authorize",actionLabel:"Record authorization"})
 if(authorization.state==="expired")blocks.push({id:"authorization",tone:"bad",icon:"osint-unauthorized",title:"The authorization for this target has expired",text:"Record a new one before collecting more data.",action:"authorize",actionLabel:"Record authorization"})
 if(authorization.state==="ended")blocks.push({id:"authorization",tone:"bad",icon:"osint-unauthorized",title:"The project for this target has ended",text:"Collecting is stopped. Check the retention date and erase the OSINT data when it is no longer needed.",action:"authorize",actionLabel:"Record authorization"})
 if(authorization.state==="missing")blocks.push({id:"authorization",tone:"bad",icon:"osint-unauthorized",title:"The project of this authorization no longer exists",text:"Record a new authorization before collecting more data.",action:"authorize",actionLabel:"Record authorization"})
 if(scope.status==="out_of_scope")blocks.push({id:"scope",tone:"bad",icon:"osint-scope",title:"This target is outside the engagement scope",text:"Collecting is stopped. Change the scope rules if this target belongs to the engagement.",action:"scope",actionLabel:"Open scope"})
-const canManage=encrypted&&!archived
+const canManage=!archived
 const canWrite=canManage&&authorization.state==="authorized"
-return {authorization,scope,encrypted,archived,canManage,canWrite,canCollect:canWrite&&scope.status!=="out_of_scope",blocks}
+return {authorization,scope,archived,canManage,canWrite,canCollect:canWrite&&scope.status!=="out_of_scope",blocks}
 }
 function oscManageReason(access){
 if(!access)return "The view is loading"
-if(!access.encrypted)return "Turn on encryption at rest first"
 if(access.archived)return "This profile is archived"
 return ""
 }
@@ -400,7 +397,7 @@ function oscDataRows(overview,query,now){
 const source=overview&&typeof overview==="object"?overview:{}
 const words=oscText(query).trim().toLowerCase().split(/\s+/).filter(Boolean)
 const rows=oscList(source.items).map((item)=>oscDataRow(item,now)).filter((row)=>row.id&&words.every((word)=>(row.name+" "+row.kind).toLowerCase().indexOf(word)>=0)).sort((first,second)=>second.review-first.review||(second.authorization.state==="authorized"?1:0)-(first.authorization.state==="authorized"?1:0)||second.total-first.total||oscNatural(first.name,second.name))
-return {rows,encryption:source.encryption===true,entities:rows.reduce((sum,row)=>sum+row.total,0),review:rows.reduce((sum,row)=>sum+row.review,0)}
+return {rows,entities:rows.reduce((sum,row)=>sum+row.total,0),review:rows.reduce((sum,row)=>sum+row.review,0)}
 }
 function oscRemoveValue(document,path,valueId){
 const fields=document&&document.fields

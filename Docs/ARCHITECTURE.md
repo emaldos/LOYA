@@ -134,7 +134,7 @@ The Targets page (v3.0.0) has the tabs Profiles, Elements and Data. A profile is
 UI/pages/targets.html + UI/js/pages/targets.js          page shell, tab switch, workspace menu
    profiles_list.js, profiles_form*.js, profiles_ports*.js, profiles_transfer.js   Profiles tab, profile form, Ports card, export and import
    elements_tab*.js                                     Elements tab and element editor (the former Set Elements)
-   targets_data.js (TGT_DATA_AREAS), targets_loot.js    Data tab, one area per registry entry (Loot today)
+   targets_data.js (TGT_DATA_AREAS), targets_loot.js    workspace data panel and the per profile view registry
    targets_import.js                                    scan and list import preview
 UI/js/components/value-picker*.js                       run card for commands, chains, diagrams and the Mini Window
    |  bridgeCall("profiles.<method>"), bridgeCall("targets.<method>")
@@ -156,13 +156,13 @@ Cores/Services/profiles/
    shards.py                           one document per profile behind a manifest for big workspaces
 Cores/Services/scan_import.py                           format detection, nmap text, masscan, nuclei, ffuf, the per host plan and the profile batch
 Cores/Services/parsers/                                 nessus, openvas, burp, zap, nikto, testssl, sslscan, gobuster, feroxbuster, nmap_nse; common.py and tls.py shared
-Cores/Services/loot_checks.py, UI/js/pages/targets_loot_matrix.js    LootChecks and the Reuse view (targets.data_views)
-Cores/Services/graph_service.py, UI/js/components/host-graph*.js     host graph and attack paths (targets.data_views and projects.tabs)
+Cores/Services/loot_checks.py, UI/js/pages/targets_loot_matrix.js    LootChecks and the Reuse view (targets.profile_views, targets.workspace_views)
+Cores/Services/graph_service.py, UI/js/components/host-graph*.js     host graph and attack paths (targets.profile_views, targets.workspace_views and projects.tabs)
 ```
 - What each importer writes where: [IMPORT-FORMATS.md](IMPORT-FORMATS.md).
 - Runs that fill elements record the profile: `CommandRuns` and `TerminalJobs` have `target_id` and `profile` (schema step 33), chain runs keep `target_id`, the profile name and the masked `selections`.
 - Old target groups ("target profiles") are called Workspaces in the UI only. Files (`profiles.json`, `Profiles/<id>/`), database columns (`profile_id`) and the old bridge and MCP names keep their names. New code calls a profile id `target_id` and a workspace id `workspace_id`; `targets.list_workspaces`, `create_workspace`, `switch_workspace` and friends are aliases of the old methods.
-- `tgtSwitchTab("targets")` still opens Profiles and `tgtSwitchTab("loot")` opens Data with the Loot area. The Data tab renders the views registered on `targets.data_views` (Loot, Reuse, Graph).
+- `tgtSwitchTab("targets")` still opens Profiles and `tgtSwitchTab("loot")` opens the workspace data panel on its Loot area. The Targets page has two tabs, Profiles and Elements. Each profile editor has a view switch, Form, Loot, Reuse, OSINT and Graph, built from `targets.profile_views` and showing that target only (Loot and Reuse and Graph filter by target id on the server). The Workspace data button on the Profiles tab opens the same areas across every profile, registered on `targets.workspace_views`. The last view is kept per workspace for the session, the hash `#targets/profile/<id>/<view>` follows it, and Alt+Shift+1 to 9 or the arrow keys on the switch change it.
 - Big workspaces: above 200 profiles or 2 MB, `doc_store` stores `Profiles/<ws>/Targets.json` as a manifest and one document per profile (`profiles/shards.py`). Every reader still gets the full list from `doc_store.read_json`; `Store.save_targets` writes only the changed profiles. See [SUBSYSTEMS.md](SUBSYSTEMS.md#target-profiles).
 ## Tools
 The Tools page (v3.0.0) keeps a library of Kali tools (and, on Windows, the user's own Windows programs) and starts them from a card, a hot key, the palette or `@alias` in the terminal. Behaviour and security rules are in [SUBSYSTEMS.md](SUBSYSTEMS.md#tools).
@@ -230,7 +230,8 @@ Cores/Services/terminal_service.py                       bind_session, unbind_se
 |---|---|---|
 | `projects.tabs` | the project page (`projects_extensions.js`) | `{id,label,icon,order,mount(container,project)}` |
 | `projects.actions` | the project header | `{id,label,icon,run(project)}` |
-| `targets.data_views` | the Data tab (`targets_data.js`) | `{id,label,order,mount(container,context)}` |
+| `targets.profile_views` | the view switch of the profile editor (`profiles_form_shell.js`) | `{id,label,icon,order,mount(container,context),refresh(container,context),count(context)}`, context holds `target_id`, `target_name`, `kind`, `read_only`, `workspace_id`. `targets.data_views` is an alias |
+| `targets.workspace_views` | the workspace data panel (`targets_data.js`) | `{id,label,icon,order,mount(container,context),refresh,count}` |
 | `settings.cards` | Settings, per section (`settings.js`) | `{id,section,title,order,mount(container)}` |
 | `chains.toolbar`, `chains.row_actions` | the Chains page | `{id,label,icon,order,run(context)}` |
 - `register(point,spec)`, `list(point)` (sorted by `order`), `mount(point,container,context)` and `run`. A mount may return a cleanup function. Hosts call `mount` inside a try block, so one broken extension never breaks the page.
@@ -250,14 +251,14 @@ Cores/Services/scope/
 ```
 - Python run paths call `gate.require` (`terminal_service.start_chain` and `start_batch`, `flow_engine` per command node, `tools/launch.launch_gui`, the MCP run tools). JS run paths ask `ScopeGuard` first and pass the override token. Schedules use `gate.unattended`, which never overrides.
 ## OSINT profile
-The OSINT view of a profile and the OSINT area of the Data tab (3.1). User guide: [OSINT.md](OSINT.md); behaviour and rules: [SUBSYSTEMS.md](SUBSYSTEMS.md#osint-profile).
+The OSINT view of a profile and the OSINT area of the workspace data panel (3.1). User guide: [OSINT.md](OSINT.md); behaviour and rules: [SUBSYSTEMS.md](SUBSYSTEMS.md#osint-profile).
 ```text
 UI/js/pages/profiles_form_shell.js                     the Form | OSINT switch of the profile editor
 UI/js/pages/osint_view.js + osint_core.js               view shell, access banners, legal notice, erase and CSV export
    osint_cards.js, osint_table.js, osint_timeline*.js   Cards, Table and Timeline modes
 UI/js/components/osint-graph*.js                        Graph mode (local SVG)
    osint_detail.js, osint_review*.js, osint_quick_add*.js   detail drawer, review drawer, Quick Add
-   osint_data_area.js                                   targets.data_views "OSINT"
+   osint_data_area.js                                   targets.workspace_views "OSINT"
    osint_glue*.js                                       Add to finding, Add to note, External footprint
 UI/js/components/osint-settings.js                      settings.cards "OSINT and privacy" (Security)
 UI/js/components/tools-osint.js                         OSINT touch levels, third party confirm and API keys on the Tools page
@@ -266,7 +267,7 @@ Cores/Bridge/osint_api.py, osint_glue_api.py
 Cores/Bridge/mcp_osint_tools.py                         osint_summary, 6 read tools (OSINT > Read), 4 write tools (OSINT > Edit)
    |
 Cores/Services/osint/
-   model.py      sections, entity types, relations, settings, the four Osint* tables, encryption check
+   model.py      sections, entity types, relations, settings, the four Osint* tables, lock check
    policy.py     authorization, legal notice, the screen (held, dropped, Loot, raw output evidence), commit
    view.py       entities, cards, table, timeline and graph data
    actions.py    Quick Add save, links, confidence, merge, review decisions, CSV export

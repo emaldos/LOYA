@@ -1,9 +1,14 @@
 const path=require("path"),fs=require("fs")
 const ROOT=path.join(__dirname,"..","..")
-const {LoyaExtensions,LOYA_EXTENSION_POINTS}=require(path.join(ROOT,"UI","js","components","extension-points.js"))
+const {LoyaExtensions,LOYA_EXTENSION_POINTS,LOYA_EXTENSION_ALIASES}=require(path.join(ROOT,"UI","js","components","extension-points.js"))
 let passed=0,failed=0
 function check(name,ok){if(ok)passed++;else{failed++;console.log("    FAIL: "+name)}}
-check("points published",JSON.stringify(LOYA_EXTENSION_POINTS)===JSON.stringify(["projects.tabs","projects.actions","targets.data_views","settings.cards","chains.toolbar","chains.row_actions"]))
+check("points published",JSON.stringify(LOYA_EXTENSION_POINTS)===JSON.stringify(["projects.tabs","projects.actions","targets.profile_views","targets.workspace_views","settings.cards","chains.toolbar","chains.row_actions"]))
+check("the old Data tab point is an alias of the per profile views",LOYA_EXTENSION_ALIASES["targets.data_views"]==="targets.profile_views"&&LoyaExtensions.points.indexOf("targets.data_views")<0)
+LoyaExtensions.register("targets.data_views",{id:"old-name",mount:()=>{}})
+check("a registration under the old name lands in the profile views",LoyaExtensions.list("targets.profile_views").some((item)=>item.id==="old-name")&&LoyaExtensions.list("targets.data_views").some((item)=>item.id==="old-name")&&!LoyaExtensions.list("targets.workspace_views").length)
+LoyaExtensions.unregister("targets.data_views","old-name")
+check("unregister through the old name",!LoyaExtensions.list("targets.profile_views").length)
 let threw=false
 try{LoyaExtensions.register("nope.point",{id:"x"})}catch(_){threw=true}
 check("unknown point refused",threw)

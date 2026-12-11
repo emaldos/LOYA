@@ -1,5 +1,7 @@
 const TGT_DATA_AREAS=[{id:"loot",label:"Loot",icon:"key",mount:(host)=>lootMount(host),refresh:()=>lootRefresh(),count:()=>lootCount()}]
-const TGT_DATA_POINT="targets.data_views"
+const TGT_DATA_POINT="targets.workspace_views"
+const TGT_PROFILE_VIEW_POINT="targets.profile_views"
+const TGT_PROFILE_VIEW_RESERVED=["form","osint"]
 const tgtDataState={nav:null,body:null,active:"",hosts:{},cleanups:{}}
 function tgtDataEscape(text){return String(text===undefined||text===null?"":text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function tgtDataExtensionArea(spec,context){
@@ -11,6 +13,19 @@ const taken=new Set((builtIn||[]).map((area)=>area.id))
 const extra=(extensions||[]).filter((spec)=>spec&&spec.id&&typeof spec.mount==="function").map((spec)=>tgtDataExtensionArea(spec,context||(()=>({})))).filter((area)=>area.id&&!taken.has(area.id))
 return (builtIn||[]).concat(extra).sort((first,second)=>(Number(first.order)||0)-(Number(second.order)||0))
 }
+function tgtProfileViewsFrom(extensions,reserved){
+const taken=new Set(reserved||TGT_PROFILE_VIEW_RESERVED)
+const views=[]
+;(extensions||[]).forEach((spec)=>{
+if(!spec||!spec.id||typeof spec.mount!=="function")return
+const id=String(spec.id).replace(/[^a-z0-9_-]/gi,"")
+if(!id||taken.has(id))return
+taken.add(id)
+views.push({id,label:String(spec.label||spec.id),icon:String(spec.icon||"list").replace(/^icon-/,"").replace(/[^a-z0-9-]/gi,"")||"list",order:Number(spec.order)||100,spec})
+})
+return views.sort((first,second)=>first.order-second.order||first.id.localeCompare(second.id))
+}
+function tgtProfileViews(){return tgtProfileViewsFrom(typeof LoyaExtensions!=="undefined"?LoyaExtensions.list(TGT_PROFILE_VIEW_POINT):[])}
 function tgtDataContext(){
 const workspaces=typeof tgtState!=="undefined"&&Array.isArray(tgtState.workspaces)?tgtState.workspaces:[]
 const active=workspaces.find((workspace)=>workspace.active)
@@ -89,4 +104,4 @@ const area=tgtDataAreaById(tgtDataAreas(),tgtDataState.active)
 if(!area||!tgtDataState.hosts[area.id])return Promise.resolve()
 return tgtDataRunRefresh(area).then(()=>tgtDataRenderNav())
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={TGT_DATA_AREAS,TGT_DATA_POINT,tgtDataAreaById,tgtDataNavHtml,tgtDataCounts,tgtDataAreasFrom,tgtDataExtensionArea}
+if(typeof module!=="undefined"&&module.exports)module.exports={TGT_DATA_AREAS,TGT_DATA_POINT,TGT_PROFILE_VIEW_POINT,TGT_PROFILE_VIEW_RESERVED,tgtProfileViewsFrom,tgtDataAreaById,tgtDataNavHtml,tgtDataCounts,tgtDataAreasFrom,tgtDataExtensionArea}

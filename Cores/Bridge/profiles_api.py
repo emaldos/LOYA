@@ -263,7 +263,7 @@ class ProfilesAPI:
             from Cores.Services.osint import links as _osint_links
             from Cores.Services.osint import model as _osint_model
             from Cores.Services.osint import view as _osint_view
-            if not _osint_model.encryption_ready():return 0
+            if not _osint_model.tables_ready():return 0
             store=self._get_store()
             after=store.get_target(_norm(target_id))
             if after is None:return 0

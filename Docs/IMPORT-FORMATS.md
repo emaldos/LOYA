@@ -6,7 +6,7 @@ Which output of which tool LOYA NG reads, and where each value lands in a profil
 - Two destinations. **One profile per host** (from the toolbar, the 2.0.1 behaviour) matches existing profiles by IP, then host name, and fills elements only. **Into this profile** puts the whole file into one profile as records, fields and ports. crt.sh and every OSINT format (see [OSINT imports](#osint-imports)) go into one profile only.
 - Targets > Profiles > **Import** > **List or CSV**: plain lists, the employees CSV and records from any CSV.
 - Every import shows a preview first (new, updated, duplicate, stale, invalid and warning rows) and writes nothing until you apply it. Each applied import is logged in the profile (`imports`, newest 200); its detail card shows what it added and still holds, and **Undo this import** takes that out again.
-- Values keep their source: the tool name (`nmap`, `masscan`, `nuclei`, `ffuf`, `httpx`, `subfinder`, `amass`, `assetfinder`, `dnsx`, `naabu`, `theharvester`, `crtsh`, `holehe`, `nessus`, `openvas`, `burp`, `zap`, `nikto`, `testssl`, `sslscan`, `gobuster`, `feroxbuster`, `sherlock`, `maigret`, `spiderfoot`, `recon_ng`, `exiftool`, `metagoofil`, `whois`, `dnsrecon`, `asnmap`, `h8mail`, `gowitness`, `aquatone`, `eyewitness`) or `list_import`. The terminal output variants of theHarvester and holehe keep `theharvester` and `holehe`. A held item you keep later carries the source of its tool.
+- Values keep their source: the tool name (`nmap`, `masscan`, `nuclei`, `ffuf`, `httpx`, `subfinder`, `amass`, `assetfinder`, `dnsx`, `naabu`, `theharvester`, `crtsh`, `holehe`, `nessus`, `openvas`, `burp`, `zap`, `nikto`, `testssl`, `sslscan`, `gobuster`, `feroxbuster`, `sherlock`, `maigret`, `spiderfoot`, `recon_ng`, `exiftool`, `metagoofil`, `whois`, `dnsrecon`, `asnmap`, `h8mail`, `gowitness`, `aquatone`, `eyewitness`) or `list_import`. The terminal output variants of theHarvester and holehe and the theHarvester XML keep `theharvester` and `holehe`. A held item you keep later carries the source of its tool.
 ## Limits
 | What | Limit |
 |---|---|
@@ -271,7 +271,7 @@ Not imported: MX, NS, TXT, SOA and PTR answers and the resolver.
 | `port` and `protocol` | Ports and services (open) |
 ## OSINT imports
 - theHarvester, holehe, sherlock, maigret, SpiderFoot, recon-ng, exiftool, metagoofil, whois, dnsrecon, asnmap and h8mail are OSINT imports and go into one profile only. User guide: [OSINT.md](OSINT.md).
-- The preview and the import stop unless the data is encrypted at rest (Settings > Security, LOYA unlocked) and the profile has a current OSINT authorization (a project of this workspace, a reference and a valid until date). An expired authorization, an ended project or a deleted project blocks it too.
+- The preview and the import stop unless LOYA is unlocked and the profile has a current OSINT authorization (a project of this workspace, a reference and a valid until date). An expired authorization, an ended project or a deleted project blocks it too.
 - Each result is screened before anything is written. Held as personal: personal mailboxes, accounts that are not on LinkedIn, GitHub, GitLab or Bitbucket, GPS positions, street addresses and owner names. Held as out of scope: emails, host names, subdomains and Domains records outside the profile's domains (Company domains, scope domains, Domains records, mail domains and AD domains). Held as low confidence: a person with nothing but a name. Held as a conflict: a value that would replace a different single value the profile already has. Additional fields whose label reads like birth dates, family or home details are dropped.
 - The preview counts the held items and lists the first 200. Held items wait in the profile's OSINT review for 14 days (a setting, 1 to 60, at most 5000 per profile). Keeping a personal one asks why: work contact, public role, client confirmed, engagement need or other.
 - Passwords and hashes go to Loot (Targets > Data) with the tool as source and the note "OSINT import", and the matching Breaches and leaks record lists them in Loot items. A credential of a personal mailbox is held instead: its secret is discarded and nothing goes to Loot.
@@ -288,7 +288,8 @@ Not imported: MX, NS, TXT, SOA and PTR answers and the resolver.
 | `hosts` (`name` or `name:ip`) | Network > Hostnames; with an IP also a Hosts record |
 | `asns` | Autonomous systems record: ASN, and Network > ASN (`network.asn`) |
 | `linkedin_people` (`Name - Title`) | Held for review (low confidence): Employees record with Full name and Job title |
-Not imported: `ips` without a name, `interesting_urls`, `twitter_people`, `trello_urls`, `vhosts` and `shodan`. theHarvester is an OSINT import: it needs encryption at rest and an OSINT authorization (see [OSINT imports](#osint-imports)).
+| `people` (name, title, email) | Held for review (low confidence, or personal for a personal mailbox): Employees record with Full name, Job title and Work emails |
+A wildcard host (`*.example.com:ip`) adds its address as a Hosts record; the name itself is refused as invalid. Not imported: `ips` without a name, `interesting_urls`, `urls`, `twitter_people`, `trello_urls`, `vhosts` and `shodan`. theHarvester is an OSINT import: it needs an OSINT authorization (see [OSINT imports](#osint-imports)).
 ## crt.sh JSON
 Save `https://crt.sh/?q=<domain>&output=json` to a file and import it.
 | crt.sh | Profile |
@@ -316,10 +317,13 @@ What theHarvester prints, pasted or saved with `tee`. LOYA reads the `[*] Emails
 | `Emails found` lines, work domains | Employees record with Work emails (one record per address) |
 | role mailboxes (`info@`, `sales@`, `security@` and the others in `recon.ROLE_MAILBOXES`) | Company > Generic business emails (`company.business_emails`) |
 | personal mailboxes | Held for review (personal), with a warning row |
-| `Hosts found` lines (`name` or `name:ip`) | Network > Hostnames (`network.hostnames`); with an IP also a Hosts record |
+| `Hosts found` lines (`name`, `name:ip` or `name:ip, ip`) | Network > Hostnames (`network.hostnames`); with an IP also a Hosts record |
 | `ASNS found` lines | Autonomous systems record: ASN, and Network > ASN (`network.asn`) |
 | `LinkedIn Users found` lines (`Name - Title`) | Held for review (low confidence): Employees record with Full name and Job title |
-Not imported: `IPs found` (addresses without a name), `Vhosts`, `Interesting Urls`, `LinkedIn Links`, `Twitter Users`, `Trello URLs` and every line outside a section.
+| `People found` lines (`{'name': ..., 'title': ..., 'email': ...}` as theHarvester 4.11 prints them) | Held for review (low confidence, or personal for a personal mailbox): Employees record with Full name, Job title and Work emails |
+The batch is the one the JSON file of the same run gives. A wildcard host line (`*.example.com:ip`, as 4.11 prints it first) is read like the JSON one. Not imported: `IPs found` (addresses without a name), `Vhosts`, `Interesting Urls`, `URLs found`, `LinkedIn Links`, `Twitter Users`, `Trello URLs` and every line outside a section.
+## theHarvester XML (`-f`)
+The XML file theHarvester saves next to the JSON one (`<theHarvester>` root). LOYA reads `<email>`, `<host>name</host>` and `<host><ip>..</ip><hostname>..</hostname></host>` into the same batch as the JSON file, so the table above applies. `<cmd>`, `<vhost>` and the `<shodan>` blocks are not imported. Like every XML import it is parsed with entities and DTDs refused, within the scan size limit.
 ## holehe terminal output
 What holehe prints. The address comes from the box holehe prints around it (the `*****` lines), else from the **Email holehe checked** box of the import screen, else from the file name.
 | holehe | Profile |

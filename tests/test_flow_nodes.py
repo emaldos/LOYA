@@ -1401,7 +1401,7 @@ class ProfileIngestTests(Base):
         from Cores.Services.osint import policy
         from Cores.Services.projects import store as projects_store
         con=sqlite3.connect(common_db.db_path());common_db.ensure_schema(con);con.close()
-        self.encrypted=True
+        self.encrypted=False
         patch=mock.patch.object(common_db,"encryption_configured",lambda:self.encrypted);patch.start();self.addCleanup(patch.stop)
         ok,message,row=targets_service.Store().create_profile_target("Example Corp","organization")
         self.assertTrue(ok,message)
@@ -1448,16 +1448,15 @@ class ProfileIngestTests(Base):
         self.assertNotIn("FakePass",json.dumps(self.profile()))
         from Cores.Services import loot_service
         self.assertEqual({},loot_service.find_by_secret(self.workspace,["FakePass-0100","FakePass-0200","[removed]"]))
-    def test_refused_without_authorization_or_encryption(self):
+    def test_refused_without_authorization_and_works_with_encryption_off(self):
         status=self.run_graph(ingest_graph(SUBFINDER_TEXT),target_id=self.target_id)
         self.assertEqual(["x"],self.took(status))
         self.assertIn("No authorization recorded",status["nodes"]["pi"]["error"])
-        from Cores.Services.osint import model as osint_model
-        self.authorize()
-        with mock.patch.object(osint_model,"encryption_ready",lambda:False):status=self.run_graph(ingest_graph(SUBFINDER_TEXT),target_id=self.target_id)
-        self.assertEqual(["x"],self.took(status))
-        self.assertIn("encryption",status["nodes"]["pi"]["error"].lower())
         self.assertNotIn("network.subdomains",self.profile()["fields"])
+        self.authorize()
+        status=self.run_graph(ingest_graph(SUBFINDER_TEXT),target_id=self.target_id)
+        self.assertEqual(["o"],self.took(status),status["nodes"]["pi"].get("error"))
+        self.assertEqual({"a.example.com","b.example.com"},{entry["value"] for entry in self.profile()["fields"]["network.subdomains"]})
     def test_bad_input_and_a_missing_profile_fail(self):
         self.authorize()
         status=self.run_graph(ingest_graph(SUBFINDER_TEXT,source="${raw}"),target_id=self.target_id)

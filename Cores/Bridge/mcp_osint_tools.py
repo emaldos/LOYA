@@ -83,12 +83,12 @@ def summary_result(target_id=""):
     if not _text(target_id):
         found=_actions.overview(_store())
         items=[{key:item.get(key) for key in ("target_id","name","kind","counts","total","review","authorization","retention_date")} for item in found["items"]]
-        return {"profiles":items,"encryption":found["encryption"],"personal":masker.notice(),"note":PRIVACY_NOTE}
+        return {"profiles":items,"personal":masker.notice(),"note":PRIVACY_NOTE}
     store,target,row=_context(target_id)
     found=_view.view(store.profile_id,row,{"limit":1})
     authorization={key:found["authorization"].get(key) for key in ("state","valid_until","project_end_date","retention_date")}
     _osint_ai.audit_read(target,masker,dict(found["counts"],total=sum(found["counts"].values())))
-    return {"target":found["target"],"counts":found["counts"],"review":found["review"],"authorization":authorization,"scope":found["scope"],"encryption":found["encryption"],"writable":found["writable"],"personal":masker.notice(),"note":PRIVACY_NOTE}
+    return {"target":found["target"],"counts":found["counts"],"review":found["review"],"authorization":authorization,"scope":found["scope"],"writable":found["writable"],"personal":masker.notice(),"note":PRIVACY_NOTE}
 def entities_result(target_id,types=None,sources=None,confidence=None,review=None,query="",include_links=True,offset=0,limit=100):
     from Cores.Services.osint import view as _view
     store,target,row=_context(target_id)
@@ -204,7 +204,7 @@ def _ingest_lines(preview):
     if osint.get("credentials"):lines.append(f"Credentials that go to Loot: {osint['credentials']}")
     return lines
 def register(server,check):
-    @server.tool(description="OSINT overview, counts only, never a value. Without target_id: every profile of the active workspace with entity counts per type, review counts (held and unchecked), authorization state and retention date. With target_id: that profile's counts per type, review counts by reason, authorization (state, valid until, retention date), scope status, whether encryption is on and whether OSINT writes are allowed, and personal (how personal values are shown to AI).")
+    @server.tool(description="OSINT overview, counts only, never a value. Without target_id: every profile of the active workspace with entity counts per type, review counts (held and unchecked), authorization state and retention date. With target_id: that profile's counts per type, review counts by reason, authorization (state, valid until, retention date), scope status, whether OSINT writes are allowed, and personal (how personal values are shown to AI).")
     def osint_summary(target_id: str="") -> dict:
         check("osint_summary",{"target_id":target_id})
         return summary_result(target_id)
@@ -232,7 +232,7 @@ def register(server,check):
     def osint_held_list(target_id: str) -> dict:
         check("osint_held_list",{"target_id":target_id})
         return held_result(target_id)
-    @server.tool(description='Add OSINT facts to a profile with one Quick Add line: type "value", or type "value" relation type "value", for example person "Jane Example" has_email email "jane@example.com" or domain "mail.example.com" resolves_to host "203.0.113.5". Types: person, email, phone, domain, host, account, username, asn, document, breach, org. preview_only=true shows what would be stored and held. Saving needs an OSINT authorization on the profile and encryption at rest, always asks the operator, and lands unchecked with low confidence from the AI. Personal mailboxes and out of scope values are held, never stored. Needs OSINT > Edit.')
+    @server.tool(description='Add OSINT facts to a profile with one Quick Add line: type "value", or type "value" relation type "value", for example person "Jane Example" has_email email "jane@example.com" or domain "mail.example.com" resolves_to host "203.0.113.5". Types: person, email, phone, domain, host, account, username, asn, document, breach, org. preview_only=true shows what would be stored and held. Saving needs an OSINT authorization on the profile, always asks the operator, and lands unchecked with low confidence from the AI. Personal mailboxes and out of scope values are held, never stored. Needs OSINT > Edit.')
     def osint_quick_add(target_id: str,line: str,preview_only: bool=False) -> dict:
         from Cores.Services.osint import actions as _actions
         from Cores.Services.osint import quick as _quick
@@ -278,7 +278,7 @@ def register(server,check):
         result=_actions.review_decide(_store(),target,ids,action,reason,into_ref,"ai")
         _app_tools.notify_ui("targets")
         return {key:result.get(key) for key in ("kept","skipped","merged","not_keepable","missing")}
-    @server.tool(description="Bring OSINT results into a profile through LOYA's privacy policy: either output (the text an OSINT tool printed, such as theHarvester, holehe, sherlock, maigret, h8mail, whois, dnsrecon, exiftool, amass, subfinder or crt.sh, with fmt or auto) or batch (fields and records like profile_ingest). Personal mailboxes, personal accounts, GPS and out of scope values are held for the operator, credentials go to Loot and the raw output is kept as evidence. Everything lands unchecked with low confidence. preview_only=true returns counts and held reasons without saving. Saving needs an OSINT authorization and encryption at rest and always asks the operator. Needs OSINT > Edit.")
+    @server.tool(description="Bring OSINT results into a profile through LOYA's privacy policy: either output (the text an OSINT tool printed, such as theHarvester, holehe, sherlock, maigret, h8mail, whois, dnsrecon, exiftool, amass, subfinder or crt.sh, with fmt or auto) or batch (fields and records like profile_ingest). Personal mailboxes, personal accounts, GPS and out of scope values are held for the operator, credentials go to Loot and the raw output is kept as evidence. Everything lands unchecked with low confidence. preview_only=true returns counts and held reasons without saving. Saving needs an OSINT authorization and always asks the operator. Needs OSINT > Edit.")
     def osint_ingest(target_id: str,output: str="",fmt: str="auto",batch: dict|None=None,label: str="",preview_only: bool=False) -> dict:
         from Cores.Services.osint import policy as _policy
         from Cores.Services.profiles import ingest as _ingest

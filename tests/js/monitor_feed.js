@@ -45,7 +45,7 @@ check("dashboard: the card and its badge are wired",cardSource.indexOf('widget==
 async function panel(){
 const document=makeDocument()
 const calls=[];const registered=[];const opened=[]
-let reply=()=>({project:null,items:raw,total:5,more:true,masked:true,counts:{severity:{high:1,medium:3,low:1}},targets:[{id:"t1",name:"Example Corp"},{id:"t2",name:HOSTILE}],notes:["OSINT history is kept only with encryption at rest turned on."]})
+let reply=()=>({project:null,items:raw,total:5,more:true,masked:true,counts:{severity:{high:1,medium:3,low:1}},targets:[{id:"t1",name:"Example Corp"},{id:"t2",name:HOSTILE}],notes:["Chain diff could not be read (OSError)."]})
 const context={document,console,setTimeout,Promise,bridgeCall:(method,args)=>{calls.push([method,JSON.parse(JSON.stringify(args))]);try{return Promise.resolve(reply(args))}catch(error){return Promise.reject(error)}},LoyaExtensions:{register:(point,spec)=>registered.push([point,spec.id,spec.label,spec.order])},openSettingsTab:(tab,options)=>opened.push([tab,options&&options.focus])}
 context.window=context
 vm.createContext(context)
@@ -63,7 +63,7 @@ eq("panel: one row per item with its title",texts(host,".mf-title"),["New port",
 eq("panel: hostile text stays text",[host.querySelectorAll("img").length,texts(host,".mf-label")[3]],[0,HOSTILE])
 eq("panel: masked rows say so",host.querySelectorAll(".mf-chip-masked").length,1)
 eq("panel: the status counts and tells about masking",texts(host,".mf-status"),["5 changes: 1 high, 3 medium, 1 low. Personal values are masked."])
-eq("panel: service notes are shown",texts(host,".mf-note"),["OSINT history is kept only with encryption at rest turned on."])
+eq("panel: service notes are shown",texts(host,".mf-note"),["Chain diff could not be read (OSError)."])
 const select=host.querySelectorAll("select")[1]
 eq("panel: the profile filter lists the profiles as text",select.children.map((option)=>option.textContent),["All profiles","Example Corp",HOSTILE])
 const more=host.querySelector(".mf-more")

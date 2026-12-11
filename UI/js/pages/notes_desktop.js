@@ -857,7 +857,6 @@ document.querySelectorAll(".notes-look-switch").forEach((group)=>group.addEventL
 const button=event.target.closest("[data-look]")
 if(button)notesDeskSetLook(button.dataset.look)
 }))
-notesDeskEl("notesDeskRailClassic").addEventListener("click",()=>notesDeskSetLook("classic"))
 notesDeskEl("notesDeskRailList").addEventListener("click",()=>notesDeskSetPeek(!notesDesk.peek))
 notesDeskEl("notesDeskRailSearch").addEventListener("click",notesDeskSearch)
 notesDeskEl("notesDeskRailNew").addEventListener("click",notesDeskNewNote)

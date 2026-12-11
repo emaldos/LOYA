@@ -11,13 +11,15 @@ return key
 }
 function tgtErr(err,fallback){return err&&err.message?err.message:fallback}
 const TGT_EYE_SVG='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
-const TGT_TABS=["profiles","elements","data"]
-const TGT_TAB_ALIASES={targets:{tab:"profiles",area:""},loot:{tab:"data",area:"loot"}}
+const TGT_TABS=["profiles","elements"]
+const TGT_WORKSPACE_PANEL="workspace"
+const TGT_TAB_ALIASES={targets:{tab:"profiles",area:""},loot:{tab:TGT_WORKSPACE_PANEL,area:"loot"},data:{tab:TGT_WORKSPACE_PANEL,area:""},workspace:{tab:TGT_WORKSPACE_PANEL,area:""}}
 function tgtNormalizeTab(tab){
 const alias=TGT_TAB_ALIASES[tab]
 if(alias)return {tab:alias.tab,area:alias.area}
 return {tab:TGT_TABS.includes(tab)?tab:"profiles",area:""}
 }
+function tgtShownTab(tab){return tab===TGT_WORKSPACE_PANEL?"profiles":tab}
 function tgtCountLabel(shown,total,noun){
 if(shown===total)return total+" "+noun+(total===1?"":"s")
 return shown+" of "+total
@@ -34,10 +36,11 @@ function tgtSwitchTab(tab){
 const target=tgtNormalizeTab(tab)
 if(target.tab!=="profiles"&&typeof profilesFormIsOpen==="function"&&profilesFormIsOpen()&&typeof pfFormLeave==="function")return pfFormLeave().then((left)=>{if(left)tgtSwitchTab(tab)})
 tgtState.tab=target.tab
-document.querySelectorAll(".tgt-tab").forEach((button)=>{const on=button.dataset.tab===target.tab;button.classList.toggle("active",on);button.setAttribute("aria-selected",on?"true":"false")})
+const shown=tgtShownTab(target.tab)
+document.querySelectorAll(".tgt-tab").forEach((button)=>{const on=button.dataset.tab===shown;button.classList.toggle("active",on);button.setAttribute("aria-selected",on?"true":"false")})
 document.querySelectorAll(".tgt-panel").forEach((panel)=>panel.classList.toggle("active",panel.dataset.tabPanel===target.tab))
 tgtCloseMenus()
-if(target.tab==="data"&&typeof tgtDataShow==="function")tgtDataShow(target.area||tgtState.dataArea)
+if(target.tab===TGT_WORKSPACE_PANEL&&typeof tgtDataShow==="function")tgtDataShow(target.area||tgtState.dataArea)
 }
 function tgtCloseMenus(){
 if(typeof profilesCloseImportMenu==="function")profilesCloseImportMenu()
@@ -149,7 +152,7 @@ tgtSyncWorkspaceLabel()
 tgtResetPages()
 tgtState.selected.clear()
 document.dispatchEvent(new CustomEvent("loya:target-keys-changed",{detail:{kind:"profile"}}))
-return tgtRefreshAll().then(()=>{if(tgtState.tab==="data"&&typeof tgtDataRefresh==="function")return tgtDataRefresh()})
+return tgtRefreshAll().then(()=>{if(tgtState.tab===TGT_WORKSPACE_PANEL&&typeof tgtDataRefresh==="function")return tgtDataRefresh()})
 }
 function tgtWorkspaceRowHtml(workspace){
 const id=tgtEscapeHtml(workspace.id)
@@ -196,7 +199,7 @@ input.addEventListener("keydown",(event)=>{if(event.key==="Enter"){event.prevent
 function tgtUpgradeNoticeHtml(notice){
 const names=((notice&&notice.workspaces)||[]).map((workspace)=>workspace.name).filter(Boolean)
 const where=names.length>1?" in "+names.length+" workspaces ("+names.slice(0,4).join(", ")+(names.length>4?" and more":"")+")":""
-return `<i class="icon icon-info tgt-upgrade-icon" aria-hidden="true"></i><div class="tgt-upgrade-text"><div class="tgt-upgrade-title">Your targets are profiles now</div><ul class="tgt-upgrade-list"><li>Each target became a profile on the Profiles tab${tgtEscapeHtml(where)}. Every value was kept, and a copy from before 3.0.0 was saved first.</li><li>Set Elements is now the Elements tab. Loot and scan imports live on the Data tab.</li><li>Target profiles are called workspaces now. Switch them with the Workspace button.</li><li>To go back, open Elements, then Tools, then Restore targets from before 3.0.0. It shows what changes before anything is replaced, one profile or all.</li></ul></div><div class="tgt-upgrade-actions">${notice&&notice.active_has_backup?'<button type="button" class="tgt-merge-btn" data-upgrade="restore"><i class="icon icon-restore"></i><span>Review the restore</span></button>':""}<button type="button" class="tgt-new-btn" data-upgrade="dismiss"><span>Got it</span></button></div>`
+return `<i class="icon icon-info tgt-upgrade-icon" aria-hidden="true"></i><div class="tgt-upgrade-text"><div class="tgt-upgrade-title">Your targets are profiles now</div><ul class="tgt-upgrade-list"><li>Each target became a profile on the Profiles tab${tgtEscapeHtml(where)}. Every value was kept, and a copy from before 3.0.0 was saved first.</li><li>Set Elements is now the Elements tab. Loot, Reuse, OSINT and Graph are views inside each profile, and Workspace data on the Profiles tab shows them across every profile.</li><li>Target profiles are called workspaces now. Switch them with the Workspace button.</li><li>To go back, open Elements, then Tools, then Restore targets from before 3.0.0. It shows what changes before anything is replaced, one profile or all.</li></ul></div><div class="tgt-upgrade-actions">${notice&&notice.active_has_backup?'<button type="button" class="tgt-merge-btn" data-upgrade="restore"><i class="icon icon-restore"></i><span>Review the restore</span></button>':""}<button type="button" class="tgt-new-btn" data-upgrade="dismiss"><span>Got it</span></button></div>`
 }
 function tgtShowUpgradeNotice(){
 if(typeof bridgeCall!=="function")return Promise.resolve(false)
@@ -224,6 +227,10 @@ return fetch("../pages/targets.html").then((response)=>response.text()).then((ht
 document.querySelector('.page[data-page="targets"]').innerHTML=html
 document.querySelectorAll(".tgt-tab").forEach((button)=>button.addEventListener("click",()=>tgtSwitchTab(button.dataset.tab)))
 document.getElementById("tgtWorkspaceBtn").addEventListener("click",tgtOpenWorkspacesMenu)
+const workspaceData=document.getElementById("tgtWorkspaceDataBtn")
+if(workspaceData)workspaceData.addEventListener("click",()=>tgtSwitchTab(TGT_WORKSPACE_PANEL))
+const dataBack=document.getElementById("pfDataBackBtn")
+if(dataBack)dataBack.addEventListener("click",()=>tgtSwitchTab("profiles"))
 tgtImpBindPageDrop(document.querySelector(".tgt-page"))
 profilesInitList()
 if(typeof elementsTabInit==="function")elementsTabInit(document.getElementById("elementsTabPanel"),document.getElementById("elementsTabToolbar"))
@@ -237,6 +244,6 @@ const detail=event.detail||{}
 if(detail.page!=="targets"){tgtCloseMenus();return}
 if(detail.first)return
 tgtSyncWorkspaceLabel()
-tgtRefreshAll().then(()=>{if(tgtState.tab==="data"&&typeof tgtDataRefresh==="function")return tgtDataRefresh()}).catch((err)=>console.error("targets refresh failed",err))
+tgtRefreshAll().then(()=>{if(tgtState.tab===TGT_WORKSPACE_PANEL&&typeof tgtDataRefresh==="function")return tgtDataRefresh()}).catch((err)=>console.error("targets refresh failed",err))
 })
-if(typeof module!=="undefined"&&module.exports)module.exports={tgtUpgradeNoticeHtml,tgtShowUpgradeNotice,tgtNormalizeTab,tgtCountLabel,tgtPageOf,tgtEngagementOptionsHtml,TGT_ENGAGEMENT_STATUSES}
+if(typeof module!=="undefined"&&module.exports)module.exports={TGT_TABS,TGT_WORKSPACE_PANEL,tgtShownTab,tgtUpgradeNoticeHtml,tgtShowUpgradeNotice,tgtNormalizeTab,tgtCountLabel,tgtPageOf,tgtEngagementOptionsHtml,TGT_ENGAGEMENT_STATUSES}

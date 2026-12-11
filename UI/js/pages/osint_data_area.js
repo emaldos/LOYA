@@ -22,7 +22,6 @@ const refresh=osvButton("pf-button","Refresh","refresh")
 refresh.addEventListener("click",()=>osdRefresh())
 toolbar.appendChild(refresh)
 host.appendChild(toolbar)
-host.appendChild(osvEl("div","osv-banners osd-banners is-hidden"))
 host.appendChild(osvEl("div","osd-body"))
 host.appendChild(osvEl("div","osd-pager"))
 const notice=osvEl("footer","osv-notice")
@@ -42,7 +41,6 @@ const rows=Array.from(host.querySelectorAll("[data-profile]")),position=rows.ind
 const next=rows[Math.max(0,Math.min(rows.length-1,position+(event.key==="ArrowDown"?1:-1)))]
 if(next)next.focus()
 })
-host.querySelector(".osd-banners").addEventListener("click",(event)=>{if(event.target.closest("[data-block]"))osvOpenSecurity()})
 return ()=>{osdState.token++;osdState.host=null}
 }
 function osdOpen(profileId){if(typeof profilesOpenForm==="function")profilesOpenForm(profileId,{view:"osint"})}
@@ -90,10 +88,8 @@ return node
 function osdRender(){
 const host=osdState.host
 if(!host)return
-const body=host.querySelector(".osd-body"),pagerHost=host.querySelector(".osd-pager"),summary=host.querySelector(".osd-summary"),banners=host.querySelector(".osd-banners")
+const body=host.querySelector(".osd-body"),pagerHost=host.querySelector(".osd-pager"),summary=host.querySelector(".osd-summary")
 osvClear(body)
-osvClear(banners)
-banners.classList.add("is-hidden")
 summary.textContent=""
 pagerHost.classList.add("is-hidden")
 if(osdState.loading){for(let index=0;index<5;index++)body.appendChild(osvEl("div","pf-skeleton osv-skeleton-row"));return}
@@ -101,17 +97,6 @@ if(osdState.error){body.appendChild(osvEmpty("warning","Could not load the OSINT
 if(!osdState.overview)return
 const all=oscDataRows(osdState.overview,"",Date.now()),data=oscDataRows(osdState.overview,osdState.query,Date.now())
 osdState.waiting=all.review||null
-if(!all.encryption){
-const banner=osvEl("div","osv-banner is-bad","",{role:"alert"})
-banner.appendChild(osvIcon("osint-encryption"))
-const text=osvEl("div","osv-banner-text")
-text.appendChild(osvEl("strong","","OSINT data needs encryption at rest"))
-text.appendChild(osvEl("span","","Turn it on in Settings > Security. Until then the OSINT views are read only."))
-banner.appendChild(text)
-banner.appendChild(osvButton("pf-button pf-button-primary","Open Security settings","",{"data-block":"security"}))
-banners.appendChild(banner)
-banners.classList.remove("is-hidden")
-}
 if(!all.rows.length){body.appendChild(osvEmpty("osint-radar","No profiles in this workspace yet","Create a profile on the Profiles tab, then open its OSINT view.",[]));return}
 summary.textContent=oscPlural(all.entities,"entity","entities")+" in "+oscPlural(all.rows.length,"profile")+", "+all.review+" waiting for review"
 if(!data.rows.length){body.appendChild(osvEmpty("search","No profile matches","Change the text in the search box.",[]));return}
@@ -132,4 +117,4 @@ body.appendChild(wrap)
 pagerHost.classList.toggle("is-hidden",data.rows.length<=10)
 if(osdState.pager)osdState.pager.update({page:slice.page,pages:slice.pages,size:osdState.size,label:oscPlural(data.rows.length,"profile")})
 }
-if(typeof LoyaExtensions!=="undefined")LoyaExtensions.register("targets.data_views",{id:"osint",label:"OSINT",icon:"radar",order:30,mount:(host)=>osdMount(host),refresh:()=>osdRefresh(),count:()=>osdState.waiting})
+if(typeof LoyaExtensions!=="undefined")LoyaExtensions.register("targets.workspace_views",{id:"osint",label:"OSINT",icon:"radar",order:30,mount:(host)=>osdMount(host),refresh:()=>osdRefresh(),count:()=>osdState.waiting})

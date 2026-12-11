@@ -47,6 +47,23 @@ class MatrixTests(LootCase):
         reused=checks.matrix(self.workspace,reused_only=True)
         self.assertEqual([self.alice],[row["loot_id"] for row in reused["rows"]])
         with self.assertRaises(ValueError):checks.matrix(self.workspace,service="smb;x")
+    def test_focus_on_one_target(self):
+        own=loot.add({"target_id":self.web,"kind":"password","username":"webadmin","secret":"Web-Only-Secret-1"})["item"]["id"]
+        checks.record_many(self.workspace,[{"loot_id":own,"host":"192.0.2.5","service":"smb","port":445,"result":"success"}],"manual")
+        focused=checks.matrix(self.workspace,focus_target_id=self.web)
+        self.assertEqual({"192.0.2.10","192.0.2.5"},{column["host"] for column in focused["columns"]})
+        self.assertIn(own,{row["loot_id"] for row in focused["rows"]})
+        self.assertIn("%d:192.0.2.5"%own,focused["cells"])
+        foreign=[row["loot_id"] for row in focused["rows"] if row["target_id"]!=self.web]
+        for loot_id in foreign:
+            self.assertEqual({"192.0.2.10"},{cell["column"] for cell in focused["cells"].values() if cell["loot_id"]==loot_id})
+        self.assertNotIn("198.51.100.7",{column["host"] for column in focused["columns"]})
+        untested=loot.add({"target_id":self.web,"kind":"password","username":"fresh","secret":"Fresh-Secret-22"})["item"]["id"]
+        self.assertIn(untested,{row["loot_id"] for row in checks.matrix(self.workspace,focus_target_id=self.web)["rows"]})
+        self.assertNotIn(untested,{row["loot_id"] for row in checks.matrix(self.workspace,focus_target_id=self.web,successes_only=True)["rows"]})
+        through_bridge=loot_api.LootAPI().matrix({"focus_target_id":self.web})
+        self.assertEqual({row["loot_id"] for row in checks.matrix(self.workspace,focus_target_id=self.web)["rows"]},{row["loot_id"] for row in through_bridge["rows"]})
+        self.assertEqual(len(checks.matrix(self.workspace)["rows"]),len(checks.matrix(self.workspace,focus_target_id="")["rows"]))
     def test_project_filter(self):
         stamp=datetime.now(timezone.utc).isoformat()
         with self.db() as con:

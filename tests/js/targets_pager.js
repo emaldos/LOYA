@@ -77,7 +77,7 @@ check("a new loot entry is shown on its page",context.tgtLootShowItem(75)===true
 context.tgtSetPageSize("loot",50)
 check("the page size is saved per tab",JSON.stringify(calls[calls.length-1])==='["targets.set_page_size",["loot",50]]'&&state.sizes.targets===20&&ids("lootTableBody").length===50&&state.pages.loot===0)
 const targetsSource=read("UI","js","pages","targets.js"),lootSource=read("UI","js","pages","targets_loot.js"),listSource=read("UI","js","pages","profiles_list.js")
-check("the export keeps using the whole filtered list",/function tgtLootOpenExport\(\)\{\nconst list=tgtLootFilter\(tgtLootState\.items,tgtLootState\.filters\)/.test(lootSource))
+check("the export keeps using the whole filtered list",/function tgtLootOpenExport\(items\)\{\nconst list=Array\.isArray\(items\)\?items:tgtLootFilter\(tgtLootState\.items,tgtLootState\.filters\)/.test(lootSource))
 check("searching goes to page 1",listSource.includes('tgtSyncSearchClear("pfListSearch");tgtGoToTablePage("targets",0)')&&(lootSource.match(/tgtLootFiltersChanged\(\)/g)||[]).length===8)
 check("a save in the form brings up the page of its profile",listSource.includes("onSaved:()=>profilesRefresh().then(()=>{if(targetId)profilesShowTarget(targetId)})")&&targetsSource.includes("function tgtShowTarget(targetId){return profilesShowTarget(targetId)}"))
 check("the palette opens the target's page",read("UI","js","components","palette.js").includes("tgtRevealTarget(item.id)"))

@@ -115,6 +115,37 @@ class BuildTests(Base):
         self.assertEqual(1,len(self.nodes(graph.build({"project_uid":project["uid"]}),"finding")))
         with self.assertRaises(ValueError):graph.build({"project_uid":"pj_0000000000000000"})
         with self.assertRaises(ValueError):graph.build({"workspace_id":"nope"})
+class TargetFocusTests(Base):
+    def test_target_scope_keeps_the_target_and_its_direct_neighbours(self):
+        self.seed()
+        result=graph.build({"target_id":"t_ws"})
+        self.assertEqual("t_ws",result["scope"]["target_id"])
+        self.assertEqual({"h:ip:10.0.1.5","c:%d"%self.svc},set(self.nodes(result)))
+        self.assertEqual({("c:%d"%self.svc,"h:ip:10.0.1.5")},self.edges(result,"works_on"))
+        self.assertEqual([],result["owned"])
+        self.assertEqual(1,result["counts"]["host"])
+    def test_target_scope_holds_its_loot_and_where_it_works(self):
+        self.seed()
+        result=graph.build({"target_id":"t_web"})
+        ids=set(self.nodes(result))
+        self.assertTrue({"h:ip:10.0.0.20","c:%d"%self.admin,"c:%d"%self.svc,"g:servers"}<=ids)
+        self.assertNotIn("c:%d"%self.orphan,ids)
+        self.assertTrue({"h:ip:10.0.1.5","h:ip:10.0.0.10"}<=ids)
+        self.assertNotIn("d:corp.local",ids)
+        self.assertFalse([node for node in result["nodes"] if node["kind"]=="finding"])
+        self.assertEqual("t_web",self.nodes(result)["c:%d"%self.admin]["target_id"])
+        self.assertEqual(["h:ip:10.0.0.10","h:ip:10.0.0.20"],result["owned"])
+    def test_unknown_target_gives_an_empty_graph_and_no_scope_means_everything(self):
+        self.seed()
+        self.assertEqual([],graph.build({"target_id":"t_missing"})["nodes"])
+        self.assertEqual("",graph.build({})["scope"]["target_id"])
+        self.assertEqual(3,graph.build({})["counts"]["host"])
+    def test_target_scope_has_its_own_pinned_layout(self):
+        self.seed()
+        self.assertEqual("workspace:%s|target:t_ws"%self.ws,graph.layout_key({"target_id":"t_ws"}))
+        graph.layout_save({"target_id":"t_ws"},{"h:ip:10.0.1.5":[5,6]})
+        self.assertEqual({},graph.layout_get({})["pins"])
+        self.assertEqual({"h:ip:10.0.1.5":[5.0,6.0]},graph.layout_get({"target_id":"t_ws"})["pins"])
 class LimitTests(Base):
     def many_hosts(self,count,per_network):
         rows=[];index=0

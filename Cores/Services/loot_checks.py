@@ -275,8 +275,9 @@ def _filter_set(values):
     if isinstance(values,str):values=[values]
     out={str(value).strip() for value in values if str(value or "").strip()}
     return out
-def matrix(workspace_id,target_ids=None,project_uid="",service="",successes_only=False,reused_only=False,split_service=False):
+def matrix(workspace_id,target_ids=None,project_uid="",service="",successes_only=False,reused_only=False,split_service=False,focus_target_id=""):
     service=_service(service) if service else ""
+    focus=_text(focus_target_id,64)
     wanted=_filter_set(target_ids)
     with _db() as con:
         cur=con.cursor()
@@ -293,6 +294,7 @@ def matrix(workspace_id,target_ids=None,project_uid="",service="",successes_only
     loot_by_id={int(row[0]):row for row in loot_rows}
     checks=[check for check in all_checks if int(check["loot_id"]) in loot_by_id]
     if wanted is not None:checks=[check for check in checks if check["target_id"] in wanted]
+    if focus:checks=[check for check in checks if check["target_id"]==focus or str(loot_by_id[int(check["loot_id"])][1] or "")==focus]
     if service:checks=[check for check in checks if check["service"]==service]
     if successes_only:checks=[check for check in checks if check["result"] in SUCCESS_RESULTS]
     per_loot={}
@@ -302,12 +304,13 @@ def matrix(workspace_id,target_ids=None,project_uid="",service="",successes_only
         success={check["host"] for check in own if check["result"] in SUCCESS_RESULTS}
         admin={check["host"] for check in own if check["admin"] and check["result"] in SUCCESS_RESULTS}
         return {"checked_hosts":len({check["host"] for check in own}),"success_hosts":len(success),"admin_hosts":len(admin),"reused":len(success)>=2,"checks":len(own)}
-    filtered=wanted is not None or bool(service) or successes_only
+    filtered=wanted is not None or bool(service) or successes_only or bool(focus)
     rows=[]
     for row in loot_rows:
         loot_id=int(row[0])
         figures=stats(loot_id)
-        if filtered and not figures["checks"] and not (wanted is not None and not service and not successes_only and str(row[1] or "") in wanted):continue
+        own=str(row[1] or "")
+        if filtered and not figures["checks"] and not (not service and not successes_only and ((focus and own==focus) or (not focus and wanted is not None and own in wanted))):continue
         if reused_only and not figures["reused"]:continue
         rows.append(dict({"loot_id":loot_id,"target_id":str(row[1] or ""),"target_name":names.get(str(row[1] or ""),"") if row[1] else "","kind":row[2],"kind_label":_loot.KIND_LABELS.get(row[2],row[2]),"username":row[3] or "","hash_type":row[4] or "","hashcat_mode":row[5],"has_secret":bool(row[6]),"secret_length":int(row[6] or 0),"label":_row_label(row[2],row[3] or "",row[4] or "")},**figures))
     shown={row["loot_id"] for row in rows}

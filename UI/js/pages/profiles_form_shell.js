@@ -1,14 +1,17 @@
 const PF_SECTION_ICONS={overview:"info",company:"building",online:"globe",social_accounts:"users",locations:"map-pin",departments:"users",employees:"user",vendors:"truck",network:"network",segments:"network",hosts:"server",ports:"plug",domains:"globe",certificates:"certificate",wireless:"wifi",ot_systems:"sliders",applications:"app-window",repositories:"git-branch",cloud:"cloud",identity:"id-badge",identity_policy:"id-badge",mail_comms:"chat",data_holdings:"database",backups:"database",documents:"file",physical_systems:"door",scope:"scope",controls:"shield",findings:"bug",evidence:"clipboard-check",incidents:"warning",research:"brain",__elements:"commands",__extra:"list"}
 const pfShellViews=new Map()
+const pfShellViewState={hosts:new Map(),cleanups:new Map(),counts:new Map(),countToken:0}
 function pfEsc(value){return LoyaProfileValues.escape(value)}
 function pfShellIcon(sectionId){return PF_SECTION_ICONS[sectionId]||"list"}
 function pfShellRenderLoading(){
 if(!pfEd.root)return
+pfShellDisposeViews()
 pfEd.root.innerHTML='<header class="pf-ed-head"><button type="button" class="pf-button pf-ed-back"><i class="icon icon-arrow-left"></i><span>Profiles</span></button><span class="pf-ed-loading-title">Opening profile...</span></header><div class="pf-ed-main"><nav class="pf-ed-rail" aria-hidden="true">'+'<div class="pf-skeleton"></div>'.repeat(8)+'</nav><div class="pf-ed-body"><div class="pf-ed-content">'+'<div class="pf-skeleton pf-skeleton-row"></div>'.repeat(6)+'</div></div></div>'
 pfEd.root.querySelector(".pf-ed-back").addEventListener("click",pfFormClose)
 }
 function pfShellRenderError(message,id,settings){
 if(!pfEd.root){pfFormMount()}
+pfShellDisposeViews()
 pfEd.root.innerHTML='<div class="pf-ed-state"><i class="icon icon-warning"></i><h2>Could not open the profile</h2><p></p><div class="pf-ed-state-actions"><button type="button" class="pf-button pf-ed-back"><i class="icon icon-arrow-left"></i><span>Profiles</span></button><button type="button" class="pf-button pf-button-primary pf-ed-retry">Try again</button></div></div>'
 pfEd.root.querySelector("p").textContent=message
 pfEd.root.querySelector(".pf-ed-back").addEventListener("click",pfFormClose)
@@ -18,7 +21,8 @@ function pfShellChangeText(){const count=pfChanges(pfEd.saved,pfEd.current,pfEd.
 function pfShellRender(){
 if(!pfEd.root||!pfEd.current)return
 const kinds=pfEd.index.kinds.length?pfEd.index.kinds:[{id:PF_DEFAULT_KIND,label:"Host"}]
-pfEd.root.innerHTML='<header class="pf-ed-head"><button type="button" class="pf-button pf-ed-back" aria-label="Back to profiles"><i class="icon icon-arrow-left"></i><span>Profiles</span></button><div class="pf-segment pf-ed-view" role="tablist" aria-label="Profile view"><button type="button" role="tab" data-view="form">Form</button><button type="button" role="tab" data-view="osint">OSINT</button></div><div class="pf-ed-title-wrap"><input type="text" class="pf-ed-title" aria-label="Profile name" placeholder="Profile name" maxlength="200" autocomplete="off" spellcheck="false"><p class="pf-ed-title-error" role="alert"></p></div><select class="pf-select pf-ed-kind" aria-label="Profile type">'+kinds.map((kind)=>'<option value="'+pfEsc(kind.id)+'">'+pfEsc(kind.label)+'</option>').join("")+'</select><select class="pf-select pf-ed-engagement" aria-label="Engagement status">'+PF_ENGAGEMENT.map((item)=>'<option value="'+item[0]+'">'+item[1]+'</option>').join("")+'</select><button type="button" class="pf-ed-live"></button><span class="pf-ed-coverage"></span><button type="button" class="pf-button pf-ed-section-switch" aria-haspopup="true"><i class="icon icon-list"></i><span class="pf-ed-section-name"></span></button><div class="pf-ed-finder pf-search" role="search"><button type="button" class="pf-icon-button pf-ed-finder-toggle" aria-label="Find a field"><i class="icon icon-search"></i></button><i class="icon icon-search pf-ed-finder-icon"></i><input type="text" class="pf-ed-finder-input" placeholder="Find a field..." aria-label="Find a field" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="pfEdResults"><div class="pf-ed-results is-hidden" id="pfEdResults" role="listbox"></div></div><button type="button" class="pf-chip pf-ed-only-filled" aria-pressed="false">Only filled</button><button type="button" class="pf-icon-button pf-ed-more" aria-label="More actions" aria-haspopup="menu"><i class="icon icon-dots"></i></button></header><div class="pf-ed-banners"></div><div class="pf-ed-main"><nav class="pf-ed-rail" aria-label="Profile sections"></nav><div class="pf-ed-body"><div class="pf-ed-content"></div></div><aside class="pf-ed-aside is-hidden" aria-label="Your unsaved changes"></aside></div><div class="pf-ed-osint is-hidden"></div><footer class="pf-ed-bar"><span class="pf-ed-bar-dot" aria-hidden="true"></span><span class="pf-ed-bar-text" aria-live="polite"></span><button type="button" class="pf-link pf-ed-bar-link"></button><span class="pf-ed-bar-hint">Ctrl+S to save</span><button type="button" class="pf-button pf-ed-discard">Discard</button><button type="button" class="pf-button pf-button-primary pf-ed-save"><i class="icon icon-save"></i><span>Save</span></button></footer>'
+pfShellDisposeViews()
+pfEd.root.innerHTML='<header class="pf-ed-head"><button type="button" class="pf-button pf-ed-back" aria-label="Back to profiles"><i class="icon icon-arrow-left"></i><span>Profiles</span></button><div class="pf-segment pf-ed-view" role="tablist" aria-label="Views of this target"></div><div class="pf-ed-title-wrap"><input type="text" class="pf-ed-title" aria-label="Profile name" placeholder="Profile name" maxlength="200" autocomplete="off" spellcheck="false"><p class="pf-ed-title-error" role="alert"></p></div><select class="pf-select pf-ed-kind" aria-label="Profile type">'+kinds.map((kind)=>'<option value="'+pfEsc(kind.id)+'">'+pfEsc(kind.label)+'</option>').join("")+'</select><select class="pf-select pf-ed-engagement" aria-label="Engagement status">'+PF_ENGAGEMENT.map((item)=>'<option value="'+item[0]+'">'+item[1]+'</option>').join("")+'</select><button type="button" class="pf-ed-live"></button><span class="pf-ed-coverage"></span><button type="button" class="pf-button pf-ed-section-switch" aria-haspopup="true"><i class="icon icon-list"></i><span class="pf-ed-section-name"></span></button><div class="pf-ed-finder pf-search" role="search"><button type="button" class="pf-icon-button pf-ed-finder-toggle" aria-label="Find a field"><i class="icon icon-search"></i></button><i class="icon icon-search pf-ed-finder-icon"></i><input type="text" class="pf-ed-finder-input" placeholder="Find a field..." aria-label="Find a field" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="pfEdResults"><div class="pf-ed-results is-hidden" id="pfEdResults" role="listbox"></div></div><button type="button" class="pf-chip pf-ed-only-filled" aria-pressed="false">Only filled</button><button type="button" class="pf-icon-button pf-ed-more" aria-label="More actions" aria-haspopup="menu"><i class="icon icon-dots"></i></button></header><div class="pf-ed-banners"></div><div class="pf-ed-main"><nav class="pf-ed-rail" aria-label="Profile sections"></nav><div class="pf-ed-body"><div class="pf-ed-content"></div></div><aside class="pf-ed-aside is-hidden" aria-label="Your unsaved changes"></aside></div><div class="pf-ed-osint is-hidden"></div><div class="pf-ed-views is-hidden"></div><footer class="pf-ed-bar"><span class="pf-ed-bar-dot" aria-hidden="true"></span><span class="pf-ed-bar-text" aria-live="polite"></span><button type="button" class="pf-link pf-ed-bar-link"></button><span class="pf-ed-bar-hint">Ctrl+S to save</span><button type="button" class="pf-button pf-ed-discard">Discard</button><button type="button" class="pf-button pf-button-primary pf-ed-save"><i class="icon icon-save"></i><span>Save</span></button></footer>'
 const root=pfEd.root
 const title=root.querySelector(".pf-ed-title")
 title.value=pfEd.current.name
@@ -45,8 +49,16 @@ root.querySelector(".pf-ed-save").addEventListener("click",()=>pfFormSave())
 root.querySelector(".pf-ed-discard").addEventListener("click",()=>pfFormDiscard())
 root.querySelector(".pf-ed-bar-link").addEventListener("click",pfShellBarLink)
 root.querySelector(".pf-ed-view").addEventListener("click",(event)=>{const button=event.target.closest("[data-view]");if(button)pfShellSetView(button.dataset.view)})
-root.querySelector(".pf-ed-view").addEventListener("keydown",(event)=>{if(event.key!=="ArrowRight"&&event.key!=="ArrowLeft")return;event.preventDefault();pfShellSetView(pfShellViewMode()==="osint"?"form":"osint");const active=root.querySelector(".pf-ed-view .is-on");if(active)active.focus()})
-if(pfEd.options.view){pfShellViews.set(pfShellWorkspace(),pfEd.options.view==="osint"?"osint":"form");delete pfEd.options.view}
+root.querySelector(".pf-ed-view").addEventListener("keydown",(event)=>{
+const next=pfShellViewStep(pfShellViewSpecs().map((view)=>view.id),pfShellViewMode(),event.key)
+if(!next)return
+event.preventDefault()
+pfShellSetView(next)
+const active=root.querySelector(".pf-ed-view .is-on")
+if(active)active.focus()
+})
+if(pfEd.options.view){pfShellViews.set(pfShellWorkspace(),String(pfEd.options.view));delete pfEd.options.view}
+pfShellRenderViewSwitch()
 pfShellWireFinder()
 pfShellWireRail()
 pfShellRenderLive()
@@ -59,36 +71,184 @@ pfShellRenderAside()
 pfShellRenderBar()
 pfFormResize()
 pfShellApplyView()
+pfShellRenderViewCounts()
 }
 function pfShellWorkspace(){const list=typeof tgtState!=="undefined"&&tgtState&&Array.isArray(tgtState.workspaces)?tgtState.workspaces:[];const active=list.find((workspace)=>workspace&&workspace.active);return active?String(active.id):""}
-function pfShellViewMode(){return pfShellViews.get(pfShellWorkspace())==="osint"&&!pfEd.isNew&&typeof LoyaOsintView!=="undefined"?"osint":"form"}
-function pfShellSetView(mode,section){
-const wanted=mode==="osint"?"osint":"form"
-if(wanted==="osint"){
-if(typeof LoyaOsintView==="undefined")return
-if(pfEd.isNew){pfFormNotify("Save the profile first, the OSINT view works on a saved profile","error");return}
-if(pfFormDirty()||pfEd.invalid.size){pfFormNotify("Save your changes first, the OSINT view works on the saved profile","error");return}
+const PF_VIEW_FORM={id:"form",label:"Form",icon:"edit",order:0,spec:null}
+const PF_VIEW_OSINT={id:"osint",label:"OSINT",icon:"radar",order:30,spec:null}
+function pfShellViewOrder(extra,withOsint){
+const rest=(extra||[]).filter((view)=>view.id!=="form"&&view.id!=="osint").concat(withOsint?[PF_VIEW_OSINT]:[])
+return [PF_VIEW_FORM].concat(rest.sort((first,second)=>first.order-second.order||first.id.localeCompare(second.id)))
 }
+function pfShellViewSpecs(){return pfShellViewOrder(typeof tgtProfileViews==="function"?tgtProfileViews():[],typeof LoyaOsintView!=="undefined")}
+function pfShellViewStep(ids,current,key){
+if(!ids.length)return ""
+const position=Math.max(0,ids.indexOf(current))
+if(key==="ArrowRight")return ids[(position+1)%ids.length]
+if(key==="ArrowLeft")return ids[(position-1+ids.length)%ids.length]
+if(key==="Home")return ids[0]
+if(key==="End")return ids[ids.length-1]
+return ""
+}
+function pfShellCountText(value){
+if(value===null||value===undefined||value==="")return ""
+const number=Number(value)
+if(!isFinite(number)||number<0)return ""
+return number>999?"999+":String(Math.round(number))
+}
+function pfShellHashFor(targetId,mode){return "#targets/profile/"+encodeURIComponent(String(targetId))+"/"+encodeURIComponent(String(mode||"form"))}
+function pfShellParseHash(hash){
+const match=/^#targets\/profile\/([^/]+)(?:\/([a-z0-9_-]+))?$/i.exec(String(hash||""))
+if(!match)return null
+try{return {targetId:decodeURIComponent(match[1]),view:match[2]||"form"}}catch(_){return null}
+}
+function pfShellWriteHash(mode){
+if(typeof history==="undefined"||typeof location==="undefined"||typeof history.replaceState!=="function")return
+const wanted=mode&&pfEd.open&&pfEd.targetId&&!pfEd.isNew?pfShellHashFor(pfEd.targetId,mode):""
+const current=String(location.hash||"")
+if(current===wanted||(!wanted&&!pfShellParseHash(current)))return
+try{history.replaceState(history.state,"",wanted||String(location.pathname||"")+String(location.search||""))}catch(_){}
+}
+function pfShellOnHash(){
+const wanted=typeof location!=="undefined"?pfShellParseHash(location.hash):null
+if(!wanted||typeof profilesOpenForm!=="function")return
+if(pfEd.open&&!pfEd.isNew&&pfEd.targetId===wanted.targetId){if(pfShellViewMode()!==wanted.view)pfShellSetView(wanted.view);return}
+profilesOpenForm(wanted.targetId,{view:wanted.view})
+}
+function pfShellViewMode(){
+const wanted=pfShellViews.get(pfShellWorkspace())||"form"
+if(wanted==="form"||pfEd.isNew)return "form"
+return pfShellViewSpecs().some((view)=>view.id===wanted)?wanted:"form"
+}
+function pfShellViewContext(viewId){return {target_id:pfEd.targetId,target_name:pfFormTargetName(),kind:pfEd.current?pfEd.current.kind:"",read_only:!!pfEd.readOnly,workspace_id:pfShellWorkspace(),targets:()=>typeof tgtState!=="undefined"&&tgtState?tgtState.targets||[]:[],show:(id,section)=>pfShellSetView(id,section),refreshCounts:()=>pfShellRenderViewCounts(viewId)}}
+function pfShellDisposeViews(){
+const state=pfShellViewState
+state.cleanups.forEach((cleanup)=>{try{cleanup()}catch(_){}})
+state.cleanups.clear()
+state.hosts.clear()
+state.counts.clear()
+state.countToken++
+}
+function pfShellRenderViewSwitch(){
+const box=pfEd.root&&pfEd.root.querySelector(".pf-ed-view")
+if(!box)return
+const mode=pfShellViewMode()
+box.replaceChildren()
+pfShellViewSpecs().forEach((view,position)=>{
+const button=document.createElement("button")
+button.type="button"
+button.setAttribute("role","tab")
+button.dataset.view=view.id
+button.dataset.viewLabel=view.label
+button.title=view.id==="form"?"The profile form (Alt+Shift+1)":pfEd.isNew?"Save the profile first":view.label+" of this target (Alt+Shift+"+(position+1)+")"
+const icon=document.createElement("i")
+icon.className="icon icon-"+view.icon
+icon.setAttribute("aria-hidden","true")
+const label=document.createElement("span")
+label.className="pf-ed-view-label"
+label.textContent=view.label
+const count=document.createElement("span")
+count.className="pf-ed-view-count"
+count.dataset.viewCount=view.id
+button.append(icon,label,count)
+const on=view.id===mode
+button.classList.toggle("is-on",on)
+button.setAttribute("aria-selected",String(on))
+button.tabIndex=on?0:-1
+box.appendChild(button)
+})
+pfShellPaintViewCounts()
+}
+function pfShellPaintViewCounts(){
+const box=pfEd.root&&pfEd.root.querySelector(".pf-ed-view")
+if(!box)return
+box.querySelectorAll("[data-view-count]").forEach((badge)=>{
+const text=pfShellCountText(pfShellViewState.counts.get(badge.dataset.viewCount))
+badge.textContent=text
+badge.classList.toggle("is-zero",text==="0")
+const button=badge.closest("[data-view]")
+if(button)button.setAttribute("aria-label",button.dataset.viewLabel+(text?", "+text:""))
+})
+}
+function pfShellOsintCount(context){
+if(typeof osvCall!=="function"||typeof oscDataRows!=="function")return null
+return osvCall("overview",[]).then((overview)=>{
+const row=oscDataRows(overview,"",Date.now()).rows.find((item)=>String(item.id)===String(context.target_id))
+return row?row.total:0
+})
+}
+function pfShellRenderViewCounts(onlyId){
+const state=pfShellViewState
+if(!pfEd.root||!pfEd.current||pfEd.isNew||!pfEd.targetId){pfShellPaintViewCounts();return Promise.resolve()}
+const token=state.countToken,target=pfEd.targetId
+return Promise.all(pfShellViewSpecs().filter((view)=>view.id!=="form"&&(!onlyId||view.id===onlyId)).map((view)=>{
+const context=pfShellViewContext(view.id)
+let value=null
+try{value=view.id==="osint"?pfShellOsintCount(context):view.spec&&typeof view.spec.count==="function"?view.spec.count(context):null}catch(_){value=null}
+return Promise.resolve(value).catch(()=>null).then((result)=>{
+if(token!==state.countToken||pfEd.targetId!==target)return
+state.counts.set(view.id,result)
+pfShellPaintViewCounts()
+})
+}))
+}
+function pfShellSetView(mode,section){
+const view=pfShellViewSpecs().find((item)=>item.id===mode)||PF_VIEW_FORM
+const wanted=view.id
+if(wanted!=="form"&&pfEd.isNew){pfFormNotify("Save the profile first, the "+view.label+" view works on a saved profile","error");return}
+if(wanted==="osint"&&(pfFormDirty()||pfEd.invalid.size)){pfFormNotify("Save your changes first, the OSINT view works on the saved profile","error");return}
 pfShellViews.set(pfShellWorkspace(),wanted)
 if(wanted==="form"&&typeof LoyaOsintView!=="undefined"&&LoyaOsintView.takeChanged()){LoyaOsintView.hide();pfFormLoad(pfEd.targetId,Object.assign({},pfEd.options,{section:section||pfEd.section}));return}
 pfShellApplyView()
 if(wanted==="form"&&section)pfFormGoSection(section)
 }
+function pfShellShowExtraView(view){
+const state=pfShellViewState,box=pfEd.root.querySelector(".pf-ed-views"),context=pfShellViewContext(view.id)
+let host=state.hosts.get(view.id)
+if(!host||host.parentNode!==box){
+host=document.createElement("section")
+host.className="pf-ed-view-host"
+host.dataset.viewHost=view.id
+host.setAttribute("role","tabpanel")
+host.setAttribute("aria-label",view.label+" of this target")
+box.appendChild(host)
+state.hosts.set(view.id,host)
+try{
+const cleanup=view.spec.mount(host,context)
+if(typeof cleanup==="function")state.cleanups.set(view.id,cleanup)
+}catch(error){
+if(typeof console!=="undefined")console.warn("Profile view "+view.id+" failed",error)
+host.textContent="This view could not be shown."
+}
+}
+state.hosts.forEach((other,id)=>other.classList.toggle("is-hidden",id!==view.id))
+if(typeof view.spec.refresh!=="function")return
+try{Promise.resolve(view.spec.refresh(host,context)).catch((error)=>{if(typeof console!=="undefined")console.warn("Profile view "+view.id+" refresh failed",error)})}
+catch(error){if(typeof console!=="undefined")console.warn("Profile view "+view.id+" refresh failed",error)}
+}
 function pfShellApplyView(){
 const root=pfEd.root
 if(!root||!pfEd.current)return
-const available=typeof LoyaOsintView!=="undefined",mode=pfShellViewMode()
-const host=root.querySelector(".pf-ed-osint"),box=root.querySelector(".pf-ed-view")
-if(!host||!box)return
-box.classList.toggle("is-hidden",!available)
+const available=typeof LoyaOsintView!=="undefined",mode=pfShellViewMode(),specs=pfShellViewSpecs()
+const host=root.querySelector(".pf-ed-osint"),box=root.querySelector(".pf-ed-view"),extraHost=root.querySelector(".pf-ed-views")
+if(!host||!box||!extraHost)return
+const extra=mode!=="form"&&mode!=="osint"
+box.classList.toggle("is-hidden",specs.length<2)
 root.classList.toggle("is-osint",mode==="osint")
-box.querySelectorAll("[data-view]").forEach((button)=>{const on=button.dataset.view===mode;button.classList.toggle("is-on",on);button.setAttribute("aria-selected",String(on));button.tabIndex=on?0:-1;if(button.dataset.view==="osint")button.title=pfEd.isNew?"Save the profile first":"Public-source data about this target"})
+root.classList.toggle("is-view",extra)
+root.dataset.view=mode
+box.querySelectorAll("[data-view]").forEach((button)=>{const on=button.dataset.view===mode;button.classList.toggle("is-on",on);button.setAttribute("aria-selected",String(on));button.tabIndex=on?0:-1})
 host.classList.toggle("is-hidden",mode!=="osint")
-root.querySelector(".pf-ed-title").disabled=pfEd.readOnly||mode==="osint"
-if(!available)return
+extraHost.classList.toggle("is-hidden",!extra)
+root.querySelector(".pf-ed-title").disabled=pfEd.readOnly||mode!=="form"
+if(available){
 if(mode==="osint")LoyaOsintView.mount(host,{targetId:pfEd.targetId,name:pfFormTargetName(),kind:pfEd.current.kind,readOnly:pfEd.readOnly,workspaceId:pfShellWorkspace(),onForm:(section)=>pfShellSetView("form",section)})
 else if(LoyaOsintView.isMounted())LoyaOsintView.hide()
 }
+if(extra)pfShellShowExtraView(specs.find((view)=>view.id===mode))
+pfShellWriteHash(mode)
+}
+if(typeof window!=="undefined"&&typeof window.addEventListener==="function")window.addEventListener("hashchange",pfShellOnHash)
 function pfShellRenderLive(){
 const button=pfEd.root&&pfEd.root.querySelector(".pf-ed-live")
 if(!button)return
@@ -291,7 +451,7 @@ else{pfEd.conflict=null;pfShellRenderAside()}
 }
 function pfShellFocusFinder(){
 const finder=pfEd.root&&pfEd.root.querySelector(".pf-ed-finder")
-if(!finder)return
+if(!finder||pfShellViewMode()!=="form")return
 finder.classList.add("is-expanded")
 const input=finder.querySelector("input")
 input.focus()

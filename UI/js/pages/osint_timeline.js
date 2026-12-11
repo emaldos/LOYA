@@ -168,7 +168,7 @@ const visible=otvVisible()
 dom.result.textContent=(otv.loading?"Loading... ":"")+otcResultText(Math.min(otv.shown,visible.length),visible.length,otv.truncated)
 if(!visible.length){
 if(otcActiveCount(otv.filters))body.appendChild(osvEmpty("osint-filter","Nothing in the timeline matches these filters","Change or clear the filters.",[{label:"Clear filters",primary:true,run:()=>{otv.filters=otcEmptyFilters();otvRender();otvLoad()}}]))
-else body.appendChild(osvEmpty("osint-timeline","No activity yet","Imports and every change to an entity show up here, newest first."+(otv.context.access&&!otv.context.access.encrypted?" Changes are recorded only while encryption at rest is on.":""),[]))
+else body.appendChild(osvEmpty("osint-timeline","No activity yet","Imports and every change to an entity show up here, newest first.",[]))
 return
 }
 const byRef=otvByRef(),now=Date.now()

@@ -1,4 +1,6 @@
 import json,unittest
+from unittest import mock
+from Cores import common_db
 from _osint_fixture import OsintCase,future,values_of
 from Cores.Services import loot_service
 from Cores.Services.osint import held,history,model,policy
@@ -29,12 +31,20 @@ class GateTests(OsintCase):
         self.assertTrue(policy.applies({"source":"osint","records":{"employees":[{"fields":{"full_name":"Jane Example"}}]}}))
         self.assertTrue(policy.applies({"source":"sherlock"}))
         self.assertTrue(policy.applies({"source":"ai","osint":True}))
-class EncryptionGateTests(OsintCase):
+class EncryptionOffTests(OsintCase):
     encrypted=False
     authorized=False
-    def test_writes_need_encryption_at_rest(self):
+    def test_writes_need_only_an_authorization_with_encryption_off(self):
         with self.assertRaises(ValueError) as error:ingest.commit(self.store(),self.target_id,batch(fields={"online.domains":["example.com"]}))
-        self.assertIn("encryption at rest",str(error.exception))
+        self.assertIn("No authorization recorded",str(error.exception))
+        policy.authorize(self.workspace_id,self.target_id,self.project["uid"],"SOW-2026-014",future(30))
+        ingest.commit(self.store(),self.target_id,batch(fields={"online.domains":["example.com"]}))
+        self.assertEqual(["example.com"],values_of(self.profile()["fields"]["online.domains"]))
+    def test_writes_wait_while_locked(self):
+        policy.authorize(self.workspace_id,self.target_id,self.project["uid"],"SOW-2026-014",future(30))
+        with mock.patch.object(common_db,"is_locked",lambda:True):
+            with self.assertRaises(ValueError) as error:policy.require_write(self.workspace_id,self.target_id)
+        self.assertIn("locked",str(error.exception))
 class ScreenTests(OsintCase):
     def seed_domain(self):ingest.commit(self.store(),self.target_id,{"source":"manual","fields":{"online.domains":["example.com"]}})
     def test_personal_mail_is_held_never_stored(self):

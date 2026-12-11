@@ -13,6 +13,7 @@ const GLYPH_NAMES=["host","service","credential","finding","segment","domain","c
 const GLYPH_ZOOM=0.4
 const PROBE_COLOR="#010203"
 let counter=0
+const targetCounts=new Map()
 function esc(text){return HostGraphLayout.escapeXml(text)}
 function call(method,args){return bridgeCall("graph."+method,args||[])}
 function toast(message,isError){if(typeof showToast==="function")showToast(message,isError?"error":undefined)}
@@ -126,7 +127,11 @@ const stage=root.querySelector("[data-hg-stage]"),svg=root.querySelector("[data-
 const edgeLayer=root.querySelector("[data-hg-edges]"),nodeLayer=root.querySelector("[data-hg-nodes]")
 const overlay=root.querySelector("[data-hg-overlay]"),info=root.querySelector("[data-hg-info]"),details=root.querySelector("[data-hg-details]"),live=root.querySelector("[data-hg-live]")
 const pathList=root.querySelector("[data-hg-path-list]"),reportCard=root.querySelector("[data-hg-report]")
-function scope(){return {workspace_id:String(state.context.workspace_id||""),project_uid:String(state.context.project_uid||""),collapse:!state.servicesShown,expand:state.expand.slice()}}
+function scope(){
+const wanted={workspace_id:String(state.context.workspace_id||""),project_uid:String(state.context.project_uid||""),collapse:!state.servicesShown,expand:state.expand.slice()}
+if(state.context.target_id)wanted.target_id=String(state.context.target_id)
+return wanted
+}
 function say(text){live.textContent="";live.textContent=text}
 function showOverlay(text){overlay.textContent=text;overlay.hidden=!text}
 function applyTransform(){
@@ -296,6 +301,7 @@ let text=parts.length?parts.join(", "):"Nothing to draw yet"
 if((graph.owned||[]).length)text+=". "+plural(graph.owned.length,"host")+" owned"
 if(graph.clustered)text+=". Hosts are grouped by /24 because the graph has more than "+graph.limits.cluster_threshold+" nodes: focus a cluster and press Enter to open it up"
 if(graph.truncated){const left=Object.keys(graph.dropped||{}).map((kind)=>plural(graph.dropped[kind],kind)).join(", ");text+=". Showing the first "+graph.limits.max_nodes+" nodes, left out: "+left}
+if(state.context.target_id&&parts.length)text+=". Only this target and what it connects to directly"
 return text+"."
 }
 function startLayout(){
@@ -340,7 +346,8 @@ state.graph=graph&&Array.isArray(graph.nodes)?graph:{nodes:[],edges:[],counts:{}
 info.textContent=infoText()
 drawGraph()
 renderReportFindings()
-if(!state.graph.nodes.length){showOverlay("Nothing to draw yet: add hosts, ports, findings or Loot to the profiles"+(state.context.project_uid?" linked to this project.":" of this workspace."));return}
+if(state.context.target_id){targetCounts.set(String(state.context.target_id),state.graph.nodes.length);if(typeof state.context.refreshCounts==="function")state.context.refreshCounts()}
+if(!state.graph.nodes.length){showOverlay(state.context.target_id?"Nothing to draw for this target yet: add hosts, ports, findings or Loot to this profile.":"Nothing to draw yet: add hosts, ports, findings or Loot to the profiles"+(state.context.project_uid?" linked to this project.":" of this workspace."));return}
 if(state.focus&&!state.byId.has(state.focus))state.focus=null
 startLayout()
 if(state.focus)setFocus(state.focus,false)
@@ -744,15 +751,18 @@ views.add(view)
 return ()=>{views.delete(view);view.destroy()}
 }
 function workspaceContext(context){return {workspace_id:context&&context.workspace_id?String(context.workspace_id):""}}
+function targetContext(context){return {workspace_id:context&&context.workspace_id?String(context.workspace_id):"",target_id:context&&context.target_id?String(context.target_id):"",target_name:context&&context.target_name?String(context.target_name):"",refreshCounts:context&&typeof context.refreshCounts==="function"?context.refreshCounts:null}}
+function targetCount(context){const id=context&&context.target_id?String(context.target_id):"";return targetCounts.has(id)?targetCounts.get(id):null}
 function projectContext(project){return {project_uid:project&&project.uid?String(project.uid):"",workspace_id:project&&project.workspace_id?String(project.workspace_id):"",project_name:project&&project.name?String(project.name):""}}
 function register(){
 if(typeof LoyaExtensions==="undefined")return false
-LoyaExtensions.register("targets.data_views",{id:"graph",label:"Graph",order:40,mount:(container,context)=>mount(container,workspaceContext(context))})
+LoyaExtensions.register("targets.workspace_views",{id:"graph",label:"Graph",icon:"network",order:40,mount:(container,context)=>mount(container,workspaceContext(context))})
+LoyaExtensions.register("targets.profile_views",{id:"graph",label:"Graph",icon:"network",order:40,mount:(container,context)=>mount(container,targetContext(context)),count:targetCount})
 LoyaExtensions.register("projects.tabs",{id:"graph",label:"Graph",icon:"icon-network",order:60,mount:(container,project)=>mount(container,projectContext(project))})
 return true
 }
 register()
-return {mount,register,views,workspaceContext,projectContext,template,nodeElement}
+return {mount,register,views,workspaceContext,targetContext,targetCount,projectContext,template,nodeElement}
 })()
 if(typeof window!=="undefined")window.HostGraph=HostGraph
 if(typeof module!=="undefined"&&module.exports)module.exports={HostGraph}

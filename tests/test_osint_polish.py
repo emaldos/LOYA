@@ -264,11 +264,11 @@ class RecycleTests(PolishCase):
         with self.assertRaises(ValueError):actions.delete(self.store(),self.target_id,["tgt:"+self.target_id],self.revision())
         self.assertEqual([],self.bin())
         self.assertEqual(1,len(self.records("employees")))
-    def test_restore_needs_the_profile_and_encryption(self):
+    def test_restore_needs_the_profile_and_an_unlocked_database(self):
         person=self.ref("person","Jane Example")
         actions.delete(self.store(),self.target_id,[person])
         entry=self.bin()[0]
-        with mock.patch.object(model,"encryption_ready",lambda:False):self.assertFalse(recycle_bin.restore_entry(entry["id"])[0])
+        with mock.patch.object(model,"tables_ready",lambda:False):self.assertFalse(recycle_bin.restore_entry(entry["id"])[0])
         for payload in ({},{"item":{"kind":"rec","section":"nonsense","record":{"id":"r_1","fields":{}}},"workspace_id":self.workspace_id,"target_id":self.target_id},dict(entry["payload"],workspace_id="missing-workspace"),dict(entry["payload"],target_id="t_ffffffffffff")):
             with self.assertRaises(ValueError,msg=repr(payload)[:80]):recycle.restore_from_bin(payload)
         self.assertEqual(1,len(self.bin()))

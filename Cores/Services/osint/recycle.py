@@ -99,7 +99,7 @@ def restore_from_bin(payload):
     item=_clean_item(payload.get("item"))
     workspace_id=_model.text(payload.get("workspace_id"),120);target_id=_model.clean_target_id(payload.get("target_id"))
     if not workspace_id or not any(str(profile.get("id") or "")==workspace_id for profile in _target_profiles.list_profiles()):raise ValueError("The workspace of this entity no longer exists.")
-    _model.require_encryption()
+    _model.require_unlocked()
     store=_targets_service.Store(workspace_id)
     row=store.get_target(target_id)
     if row is None:raise ValueError("The profile of this entity is no longer in its workspace. Restore the profile first.")

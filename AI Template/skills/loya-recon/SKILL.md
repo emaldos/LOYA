@@ -2,7 +2,7 @@
 name: loya-recon
 description: Run reconnaissance through LOYA with human approval - pick commands from Quick Run or the command library, queue them on the terminal, read the results, and turn them into notes, targets and findings. Use for scanning and enumeration tasks.
 ---
-<!-- loya-skill-version: 10 -->
+<!-- loya-skill-version: 11 -->
 # Recon with approval
 
 You cannot run anything directly. Every command is a request that the operator approves in LOYA. Plan so each approval is worth it.
@@ -33,7 +33,7 @@ You cannot run anything directly. Every command is a request that the operator a
 - Append them to the host's note (`loya-notes` skill), with the command that produced them as a command block. In that saved command, write the values that change per target or per run (IP, ports, URL, wordlist, user, output file) as elements, reusing the names from `parameter_list` (see `loya-basics`), write braces that are code as `{!word}` and check a command you are not sure about with `command_elements`, so the operator can run it again on another target.
 - nmap, masscan, nuclei or ffuf output goes into Targets in one step with `targets_import_scan`: call it with `preview_only=true` first, check what it creates or updates, then call it again without it. `destination="profile"` with the profile's id puts every host, port, nuclei finding and ffuf URL into that one profile; the default makes one profile per host. Keep `scope` to the ranges the operator gave you.
 - Other findings (subdomains, emails, employees, hosts, open ports) go in with `profile_ingest` (try `preview_only=true` first) or one field at a time with `profile_values_add`, `profile_record_upsert` and `profile_ports_set`. Work contact data only, never private personal data.
-- OSINT output (theHarvester, holehe, sherlock, maigret, h8mail, whois, dnsrecon, exiftool, amass, subfinder, crt.sh) goes in with `osint_ingest` (output and fmt, `preview_only=true` first); one fact or relation with `osint_quick_add`, a relation between two entities with `osint_link_add`. These always ask the operator, need an OSINT authorization on the profile and encryption at rest, and land unchecked. `osint_summary`, `osint_entities` and `osint_held_list` show what is there.
+- OSINT output (theHarvester, holehe, sherlock, maigret, h8mail, whois, dnsrecon, exiftool, amass, subfinder, crt.sh) goes in with `osint_ingest` (output and fmt, `preview_only=true` first); one fact or relation with `osint_quick_add`, a relation between two entities with `osint_link_add`. These always ask the operator, need an OSINT authorization on the profile, and land unchecked. OSINT data is stored with the target data and is encrypted when encryption at rest is on. `osint_summary`, `osint_entities` and `osint_held_list` show what is there.
 - OSINT privacy: only work data of the in-scope organization. Personal mailboxes, personal accounts and GPS are held for the operator, not stored. Personal values come back masked or pseudonymized (`personal.mode`): work with them as they are, never ask for or guess the real value, and never research private individuals.
 - Credentials and hashes you find go into the target's loot with `loot_add` (the hash type and hashcat mode are identified for you), never into notes, profile fields or element values. `loot_list` shows what is already collected; secrets stay hidden unless the operator allows Targets > Secrets.
 - Update target values (`targets_update`) with discovered data that later commands need, e.g. a domain or a web root.

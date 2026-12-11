@@ -2,7 +2,7 @@
 name: loya-chains
 description: Use and build LOYA Action Chains - multi-step flows of commands, HTTP requests, parsers, loops and branches - list and run existing chains with approval, build and validate chain diagrams for the operator to review, and read run results. Use for repeatable recon or post-exploitation workflows.
 ---
-<!-- loya-skill-version: 9 -->
+<!-- loya-skill-version: 10 -->
 # Action Chains
 
 An Action Chain is a saved flow of command steps that LOYA runs in the terminal. The operator can also start it from the AI panel by typing `/<caller>`.
@@ -36,7 +36,7 @@ Call `chain_node_types` for the list and `chain_node_types(type="http")` for one
 - Calculations and variables: set [out], math [out, error]
 - Data transform: parse [out, nomatch], template, fields, map, split, join [out], filter [out, empty], regex [out, nomatch], json [out, error]
 - Data analysis: collection [out] (count, sum, min, max, avg, dedupe, sort, reverse, limit, first, last, group, group_count, flatten, pluck), scan_parse [out, nomatch] (all 41 import formats, with `entities`), diff [changed, same, first] (compares with this node's last real run per target, or with `other`; compare lines, items with a `key`, fields or entities; summaries like "3 new subdomains")
-- App: note [out], finding [out], report_create [out] (the three write to the operator's notes and reports), profile_ingest [out, nothing_new, fail] (Add to profile: scan_parse output into a profile; mode review by default, needs an OSINT authorization and encryption at rest, always asks), target_update [out, missing], live_target [out, missing], cve_lookup [found, none] (offline index only)
+- App: note [out], finding [out], report_create [out] (the three write to the operator's notes and reports), profile_ingest [out, nothing_new, fail] (Add to profile: scan_parse output into a profile; mode review by default, needs an OSINT authorization, always asks), target_update [out, missing], live_target [out, missing], cve_lookup [found, none] (offline index only)
 - Outputs and log: output [out] (notify, note, finding draft, evidence), file_write [out, error], result [out] (adds a value to the run's results list), log [out]
 
 A node whose port is named fail or error takes that port when it fails. If nothing is connected there the run stops, unless `settings.on_error` is `"continue"`.

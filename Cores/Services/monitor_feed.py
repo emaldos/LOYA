@@ -160,9 +160,6 @@ def _osint_items(context,since,until,notes):
     from Cores.Services.osint import history as _history
     from Cores.Services.osint import model as _model
     if not context["rows"]:return []
-    if not _model.encryption_ready():
-        notes.append("OSINT history is kept only with encryption at rest turned on.")
-        return []
     if not _model.tables_ready():return []
     out=[]
     with _model.connection() as con:

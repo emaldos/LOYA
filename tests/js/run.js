@@ -718,7 +718,7 @@ check("profiles: list is sorted by name",profilesList.profilesFilter(profileRows
 check("profiles: search matches headline values",profilesList.profilesFilter(profileRows,"10.0.0",{},null).map((t)=>t.name).join()==="zeta")
 check("profiles: search matches names case-insensitively",profilesList.profilesFilter(profileRows,"ALPHA",{},null).map((t)=>t.name).join()==="Alpha")
 check("profiles: filtering never reorders the state",profileRows[0].name==="zeta")
-check("targets: old tab names still open the right tab",targetsShell.tgtNormalizeTab("targets").tab==="profiles"&&targetsShell.tgtNormalizeTab("loot").tab==="data")
+check("targets: old tab names still open the right tab",targetsShell.tgtNormalizeTab("targets").tab==="profiles"&&targetsShell.tgtNormalizeTab("loot").tab==="workspace")
 const miniModule=new Function(slice(miniSource,"function miniCmdMeta","function miniOpenRelatedNote")+";return{miniCmdMeta}")()
 check("mini: tooltip shows category/sub and tags",miniModule.miniCmdMeta({category:"Recon",sub:"",tags:"web"})==="Recon/General | tags: web")
 check("mini: no tooltip when there is no meta",miniModule.miniCmdMeta({category:"",sub:"",tags:""})==="")

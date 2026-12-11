@@ -10,3 +10,20 @@
 .pf-data-pill.is-active { color: var(--text); border-color: var(--accent-a); background: var(--accent-a-soft); }
 .pf-data-pill:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 1px; }
 .pf-data-count { min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--glass-bg); border: 1px solid var(--glass-border); color: var(--text); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.pf-data-title { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.pf-data-hint { flex: 1 1 160px; min-width: 0; overflow: hidden; color: var(--text-dim); font-size: 11.5px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.pf-ed.is-view > .pf-ed-main { display: none; }
+.pf-ed.is-view > .pf-ed-bar.is-clean { display: none; }
+.pf-ed.is-view > .pf-ed-head > :not(.pf-ed-back):not(.pf-ed-view):not(.pf-ed-title-wrap) { display: none; }
+.pf-ed.is-view .pf-ed-title:disabled { opacity: 1; color: var(--text); -webkit-text-fill-color: var(--text); }
+.pf-ed-view > button { display: inline-flex; align-items: center; gap: 6px; }
+.pf-ed-view > button > .icon { flex: 0 0 auto; width: 13px; height: 13px; }
+.pf-ed-view-count { min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--glass-border); background: var(--glass-bg); color: var(--text); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; }
+.pf-ed-view-count:empty { display: none; }
+.pf-ed-view-count.is-zero { color: var(--text-dim); }
+.pf-ed.is-narrow .pf-ed-view > button > .icon { display: none; }
+.pf-ed.is-narrow .pf-ed-view > button { padding: 0 8px; }
+.pf-ed-views { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.pf-ed-view-host { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; padding: 12px; overflow: auto; }
+.pf-ed-view-host > .tgt-table-wrap { min-height: 160px; }
+.pf-view-summary { color: var(--text-dim); font-size: 11.5px; white-space: nowrap; }

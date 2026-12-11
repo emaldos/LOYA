@@ -92,7 +92,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual("Ctrl+Alt+L",global_hotkey.normalize_hotkey(" alt + CONTROL + l "))
         self.assertEqual("Ctrl+Shift+Win+F5",global_hotkey.normalize_hotkey("super+shift+ctrl+f5"))
         self.assertEqual("Alt+PageUp",global_hotkey.normalize_hotkey("alt+pgup"))
-        self.assertEqual("Ctrl+Alt+L",global_hotkey.DEFAULT_HOTKEY)
+        self.assertEqual("Ctrl+Alt+K",global_hotkey.DEFAULT_HOTKEY)
     def test_rejects_what_cannot_be_a_global_hotkey(self):
         for text in ("","L","Shift+L","Ctrl+","Ctrl+Alt","Ctrl+A+B","Ctrl+Ctrl+A","Ctrl+Escape","Ctrl+F13","Alt+F4","Win+L","Ctrl+Alt+F2","Ctrl+é"):
             with self.assertRaises(global_hotkey.HotkeyError,msg=text):global_hotkey.parse_hotkey(text)
@@ -276,7 +276,7 @@ class DataCase(unittest.TestCase):
         with open(os.path.join(self.isolated.dir,"QuicSpace.json"),encoding="utf-8") as handle:return json.load(handle)
 class SettingsTests(DataCase):
     def test_off_by_default_with_the_default_hotkey(self):
-        self.assertEqual({"enabled":False,"hotkey":"Ctrl+Alt+L","last_project_uid":"","inbox_notes":{}},capture.get_settings())
+        self.assertEqual({"enabled":False,"hotkey":"Ctrl+Alt+K","last_project_uid":"","inbox_notes":{}},capture.get_settings())
     def test_save_normalizes_and_validates(self):
         saved=capture.update_settings({"enabled":True,"hotkey":"shift+ctrl+k"})
         self.assertTrue(saved["enabled"]);self.assertEqual("Ctrl+Shift+K",saved["hotkey"])
@@ -291,7 +291,7 @@ class SettingsTests(DataCase):
         self.assertTrue(stored["quick_capture"]["enabled"])
     def test_a_damaged_stored_hotkey_falls_back_to_the_default(self):
         with open(os.path.join(self.isolated.dir,"settings.json"),"w",encoding="utf-8") as handle:json.dump({"quick_capture":{"enabled":True,"hotkey":"nonsense"}},handle)
-        self.assertEqual("Ctrl+Alt+L",capture.get_settings()["hotkey"])
+        self.assertEqual("Ctrl+Alt+K",capture.get_settings()["hotkey"])
 class TextCaptureTests(DataCase):
     def test_note_goes_to_the_project_inbox_and_is_linked(self):
         project=self.project()
@@ -473,13 +473,13 @@ class BridgeTests(DataCase):
     def test_settings_changes_register_again_and_are_audited_without_content(self):
         api=capture_api.QuickCaptureAPI()
         self.assertFalse(api.settings()["enabled"])
-        self.assertEqual("Ctrl+Alt+L",api.settings()["default_hotkey"])
+        self.assertEqual("Ctrl+Alt+K",api.settings()["default_hotkey"])
         api.save_settings({"enabled":True})
         api.save_settings({"hotkey":"alt+shift+j"})
-        self.assertEqual(["Ctrl+Alt+L","Alt+Shift+J"],[entry[0] for entry in self.started])
+        self.assertEqual(["Ctrl+Alt+K","Alt+Shift+J"],[entry[0] for entry in self.started])
         api.save_settings({"enabled":False})
         self.assertEqual(1,len(self.stops))
-        self.assertEqual([("quick_capture_hotkey","enabled=1; hotkey=Ctrl+Alt+L; active=1",True),("quick_capture_hotkey","enabled=1; hotkey=Alt+Shift+J; active=1",True),("quick_capture_hotkey","enabled=0; hotkey=Alt+Shift+J; active=0",True)],self.audits)
+        self.assertEqual([("quick_capture_hotkey","enabled=1; hotkey=Ctrl+Alt+K; active=1",True),("quick_capture_hotkey","enabled=1; hotkey=Alt+Shift+J; active=1",True),("quick_capture_hotkey","enabled=0; hotkey=Alt+Shift+J; active=0",True)],self.audits)
         with self.assertRaises(ValueError):api.save_settings({"hotkey":"J"})
         self.assertEqual("Ctrl+Win+F9",api.validate("win+ctrl+f9"))
     def test_hotkey_while_locked_opens_the_unlock_prompt_and_no_box(self):
@@ -549,7 +549,7 @@ class BridgeTests(DataCase):
         bridge_api._windows["mini"]=mini
         api=capture_api.CaptureApi()
         context=api.capture.context()
-        self.assertEqual(project["uid"],context["project_uid"]);self.assertEqual("Ctrl+Alt+L",context["hotkey"])
+        self.assertEqual(project["uid"],context["project_uid"]);self.assertEqual("Ctrl+Alt+K",context["hotkey"])
         saved=api.capture.save_note("to the inbox",project["uid"])
         self.assertEqual("inbox",saved["place"]);self.assertNotIn("content",saved)
         self.assertIn("quickCaptureSaved('notes')",self.main.scripts[-1])

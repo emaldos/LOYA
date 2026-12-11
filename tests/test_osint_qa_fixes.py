@@ -205,9 +205,13 @@ class AiSideDoorTests(OsintCase):
             self.assertIn("authorization",str(caught.exception).lower(),name)
         self.assertEqual(before,json.dumps(self.profile(),sort_keys=True))
         self.assertEqual({"added":["10.0.0.9"],"duplicates":[],"invalid":[],"warnings":[]},self.call("profile_values_add",target_id=self.target_id,field="network.ipv4_addresses",values=["10.0.0.9"]))
-    def test_writes_of_personal_data_need_encryption(self):
+    def test_writes_of_personal_data_work_with_encryption_off(self):
         self.mode("never")
-        with mock.patch.object(model,"encryption_ready",lambda:False):
+        self.assertEqual(1,len(self.call("profile_values_add",target_id=self.target_id,field="employees.work_emails",values=["x@example.com"],record_id=self.people()[0]["id"])["added"]))
+        self.assertIn("x@example.com",json.dumps(self.profile()))
+    def test_writes_of_personal_data_wait_while_locked(self):
+        self.mode("never")
+        with mock.patch.object(model,"tables_ready",lambda:False):
             with self.assertRaises(ValueError):self.call("profile_values_add",target_id=self.target_id,field="employees.work_emails",values=["x@example.com"],record_id=self.people()[0]["id"])
     def test_an_ingest_with_people_goes_through_the_osint_policy(self):
         self.mode("never")

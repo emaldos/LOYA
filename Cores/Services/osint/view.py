@@ -351,7 +351,7 @@ def view(workspace_id,row,filters=None):
     links=[link for link in all_links(workspace_id,projection,None,clean["include_derived"]) if (not clean["origins"] or link["origin"] in clean["origins"]) and all(ref in shown or not ref.startswith(("rec:","val:")) for ref in (link["from"],link["to"]))]
     state=_policy.authorization(workspace_id,projection.target_id)
     held=_held.counts(workspace_id,projection.target_id)
-    return {"target":{"id":projection.target_id,"name":row.get("name",""),"kind":row.get("kind",""),"revision":int(row.get("revision") or 1)},"notice_acknowledged":_policy.notice_acknowledged(workspace_id),"authorization":state,"scope":scope_status(workspace_id,row,state),"counts":counts,"total":len(chosen),"entities":page,"links":links,"review":{"held":held["total"],"held_reasons":held["by_reason"],"unchecked":sum(1 for entity in every if entity["review"])},"encryption":_model.encryption_ready(),"writable":_model.encryption_ready() and state["state"]=="authorized","truncated":len(projection.entities)>=ENTITIES_MAX or clean["offset"]+clean["limit"]<len(chosen),"settings":{key:_model.settings()[key] for key in ("report_personal","review_tool_results","held_days")}}
+    return {"target":{"id":projection.target_id,"name":row.get("name",""),"kind":row.get("kind",""),"revision":int(row.get("revision") or 1)},"notice_acknowledged":_policy.notice_acknowledged(workspace_id),"authorization":state,"scope":scope_status(workspace_id,row,state),"counts":counts,"total":len(chosen),"entities":page,"links":links,"review":{"held":held["total"],"held_reasons":held["by_reason"],"unchecked":sum(1 for entity in every if entity["review"])},"writable":_model.tables_ready() and state["state"]=="authorized","truncated":len(projection.entities)>=ENTITIES_MAX or clean["offset"]+clean["limit"]<len(chosen),"settings":{key:_model.settings()[key] for key in ("report_personal","review_tool_results","held_days")}}
 def _other(projection,ref):
     entity=projection.entities.get(ref)
     if entity:return {"ref":ref,"type":entity["type"],"label":entity["label"]}
@@ -377,7 +377,7 @@ def entity(workspace_id,row,ref):
     imports=[]
     for item in _profile_model.ensure_profile(row)["imports"]:
         if isinstance(item,dict) and item.get("id") in projection.import_ids.get(ref,set()):imports.append({"id":item.get("id",""),"source":item.get("source",""),"format":item.get("format",""),"label":item.get("label",""),"imported_at":item.get("imported_at",""),"by":item.get("by",""),"evidence_uid":item.get("evidence_uid",""),"undone":bool(item.get("undone_at"))})
-    history=_history.list_for(workspace_id,projection.target_id,"","",child_refs(projection,ref),DETAIL_HISTORY_MAX) if _model.encryption_ready() else []
+    history=_history.list_for(workspace_id,projection.target_id,"","",child_refs(projection,ref),DETAIL_HISTORY_MAX) if _model.tables_ready() else []
     return {"entity":found,"links":links,"history":history,"imports":imports,"loot":{"count":found.get("loot",0)}}
 def _type_of_path(path):
     section=str(path).split(".",1)[0]
@@ -405,7 +405,7 @@ def timeline(workspace_id,row,since="",until="",types=None,sources=None):
     types=_list_filter(types,_model.ENTITY_TYPES);sources=_list_filter(sources)
     projection=project(row)
     items=[]
-    history=_history.list_for(workspace_id,projection.target_id,since,until,None,TIMELINE_MAX) if _model.encryption_ready() else []
+    history=_history.list_for(workspace_id,projection.target_id,since,until,None,TIMELINE_MAX) if _model.tables_ready() else []
     touched,added=_import_types(projection,history)
     for item in _profile_model.ensure_profile(row)["imports"]:
         if not isinstance(item,dict):continue

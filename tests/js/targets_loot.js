@@ -39,7 +39,7 @@ check("form error: bad mode",T.tgtLootFormError(T.tgtLootFormPayload({kind:"hash
 check("form ok",T.tgtLootFormError(T.tgtLootFormPayload({kind:"hash",secret:"x",hashcat_mode:"1000"}))==="")
 check("count label",T.tgtLootCountLabel(3,3)==="3 items"&&T.tgtLootCountLabel(1,3)==="1 of 3"&&T.tgtLootCountLabel(0,0)==="")
 const page=read("UI","pages","targets.html"),main=read("UI","windows","main.html"),data=read("UI","js","pages","targets_data.js")
-check("Loot lives in the Data tab with a Profile filter",page.includes('data-tab="data"')&&page.indexOf('data-data-area="loot"')>page.indexOf('data-tab-panel="data"')&&page.includes('id="lootTableBody"')&&page.includes('aria-label="Filter by profile"')&&page.includes("<th>Profile</th>")&&!page.includes("<th>Target</th>"))
+check("workspace loot lives in the workspace data panel with a Profile filter",!page.includes('data-tab="data"')&&page.indexOf('data-data-area="loot"')>page.indexOf('data-tab-panel="workspace"')&&page.includes('id="lootTableBody"')&&page.includes('aria-label="Filter by profile"')&&page.includes("<th>Profile</th>")&&!page.includes("<th>Target</th>"))
 check("main.html loads the loot script and stylesheet",main.indexOf("pages/targets_loot.js")>main.indexOf("pages/targets.js")&&main.includes("css/pages/targets_loot.css"))
 check("the Data registry mounts and refreshes Loot, the form section stays",data.includes('{id:"loot",label:"Loot",icon:"key",mount:(host)=>lootMount(host),refresh:()=>lootRefresh()')&&/function lootMount\(host\)/.test(src)&&/function lootRefresh\(\)/.test(src)&&src.includes("function tgtLootFormSection(")&&/All profiles/.test(src))
 check("secrets only through loot.reveal, never in loot.list",/bridgeCall\("loot\.reveal"/.test(src)&&!/pywebview/.test(src))

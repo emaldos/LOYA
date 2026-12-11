@@ -287,7 +287,7 @@ def _osint_domain_watch():
     d=_Demo()
     d.note("OSINT domain watch\n\nLists the subdomains of the target's {Domain} with subfinder, compares the entities with the last run and sends them "
            "to the profile in review mode: names land unchecked and wait in the OSINT review. Add a timetable on the Schedule trigger to watch it.\n\n"
-           "Needs encryption at rest and an OSINT authorization on the profile. Only collect on domains you are allowed to test.",height=190)
+           "Needs an OSINT authorization on the profile. Only collect on domains you are allowed to test.",height=190)
     start=d.node("start","Start",0,0)
     timer=d.node("schedule","Every morning",0,1)
     find=d.node("command","Find subdomains",1,0,commands=_commands("subfinder -d {Domain} -silent"),timeout=900)
@@ -298,7 +298,7 @@ def _osint_domain_watch():
     done=d.node("end","Changes sent",6,0,status="success",message="New entities wait in the OSINT review.")
     same=d.node("end","No change",4,1,status="success",message="Same entities as last time.")
     known=d.node("end","Nothing new",5,1,status="success",message="The profile already had every entity.")
-    refused=d.node("log","Not added",5,2,level="warn",message="The profile refused the results: check encryption and the OSINT authorization.")
+    refused=d.node("log","Not added",5,2,level="warn",message="The profile refused the results: check the OSINT authorization.")
     stopped=d.node("end","Stopped",6,2,status="fail",message="Nothing was added to the profile.")
     empty=d.node("end","No names read",3,1,status="fail",message="The subfinder output had no names.")
     failed=d.node("end","subfinder failed",2,1,status="fail",message="subfinder did not finish.")

@@ -4,18 +4,16 @@ from unittest import mock
 from _isolate import IsolatedData
 from Cores import common_db
 from Cores.Services import targets_service
-from Cores.Services.osint import model,policy
+from Cores.Services.osint import policy
 from Cores.Services.projects import store as projects_store
 def future(days=30):return (date.today()+timedelta(days=days)).isoformat()
 def values_of(stored):return [entry["value"] for entry in (stored if isinstance(stored,list) else [stored])]
 def allow_osint(case,target_id):
-    patch=mock.patch.object(model,"encryption_ready",lambda:True)
-    patch.start();case.addCleanup(patch.stop)
     project=projects_store.create({"name":"OSINT test "+target_id,"end_date":future(60)})
     policy.authorize(targets_service.Store().profile_id,target_id,project["uid"],"SOW-TEST",future(30))
     return project
 class OsintCase(unittest.TestCase):
-    encrypted=True
+    encrypted=False
     authorized=True
     kind="organization"
     def setUp(self):

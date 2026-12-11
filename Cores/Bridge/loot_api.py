@@ -43,7 +43,7 @@ class LootAPI:
         filters=filters if isinstance(filters,dict) else {}
         target_ids=filters.get("target_ids")
         if target_ids is None and filters.get("target_id"):target_ids=[filters.get("target_id")]
-        return _loot_checks.matrix(filters.get("workspace_id"),target_ids,filters.get("project_uid") or "",filters.get("service") or "",bool(filters.get("successes_only")),bool(filters.get("reused_only")),bool(filters.get("split_service")))
+        return _loot_checks.matrix(filters.get("workspace_id"),target_ids,filters.get("project_uid") or "",filters.get("service") or "",bool(filters.get("successes_only")),bool(filters.get("reused_only")),bool(filters.get("split_service")),filters.get("focus_target_id") or "")
     def reuse_to_report(self,report_id,loot_ids):return _loot_checks.reuse_to_report(report_id,loot_ids)
     def export_csv(self,ids,include_secrets=False,pin=None):
         items=_loot_svc.items_by_ids(ids,bool(include_secrets))

@@ -1,0 +1,46 @@
+Read proxies.yaml from /etc/theHarvester/proxies.yaml
+*******************************************************************
+*  _   _                                            _             *
+* theHarvester 4.11.1                                             *
+*******************************************************************
+
+[*] Target: example.com 
+
+Read api-keys.yaml from /etc/theHarvester/api-keys.yaml
+[*] Searching CRTsh. 
+
+[*] IPs found: 2
+-------------------
+192.0.2.10
+198.51.100.7
+
+[*] Emails found: 3
+----------------------
+info@example.com
+jane.example@example.com
+someone@gmail.com
+
+[*] People found: 2
+----------------------
+{'name': 'Jane Example', 'title': 'IT Manager', 'email': 'jane.example@example.com'}
+{'name': 'Private Person', 'email': 'private.person@gmail.com'}
+
+[*] ASNS found: 1
+--------------------
+AS64500
+
+[*] URLs found: 1
+--------------------
+https://www.example.com/login
+
+[*] Hosts found: 5
+---------------------
+*.example.com:203.0.113.5
+dev.example.com
+mail.example.com:198.51.100.7
+vpn.example.com:203.0.113.9, 203.0.113.10
+www.example.com:192.0.2.10
+
+[*] Reporting started.
+[*] XML File saved.
+[*] JSON File saved.

@@ -3,10 +3,10 @@
 <div class="tgt-tabs" role="tablist" aria-label="Targets page views">
 <button type="button" class="tgt-tab active" data-tab="profiles" role="tab" aria-selected="true"><i class="icon icon-target"></i><span>Profiles</span></button>
 <button type="button" class="tgt-tab" data-tab="elements" role="tab" aria-selected="false"><i class="icon icon-list"></i><span>Elements</span></button>
-<button type="button" class="tgt-tab" data-tab="data" role="tab" aria-selected="false"><i class="icon icon-database"></i><span>Data</span></button>
 </div>
 <div class="tgt-toolbar tgt-panel active" data-tab-panel="profiles">
 <button type="button" class="tgt-profile-btn" id="tgtWorkspaceBtn" aria-haspopup="dialog"><i class="icon icon-folder"></i><span class="tgt-profile-lbl">Workspace</span><span class="tgt-profile-name" id="tgtWorkspaceBtnLabel">Default</span><i class="icon icon-arrow-down tgt-caret"></i></button>
+<button type="button" class="tgt-merge-btn" id="tgtWorkspaceDataBtn" title="Loot, reuse, OSINT and graph across every profile of this workspace"><i class="icon icon-database"></i><span>Workspace data</span></button>
 <div class="tgt-search"><i class="icon icon-search"></i><input type="text" id="pfListSearch" placeholder="Search profiles..." autocomplete="off" spellcheck="false" aria-label="Search profiles"><button type="button" class="tgt-search-clear hidden" data-clear="pfListSearch" aria-label="Clear search"><i class="icon icon-close"></i></button></div>
 <div class="tgt-chips" role="group" aria-label="Filters">
 <button type="button" class="tgt-chip" id="pfLiveFilter" aria-pressed="false">Live</button>
@@ -20,8 +20,11 @@
 </div>
 </div>
 <div class="tgt-toolbar tgt-panel" data-tab-panel="elements" id="elementsTabToolbar"></div>
-<div class="tgt-toolbar tgt-panel pf-data-head" data-tab-panel="data">
-<nav class="pf-data-nav" id="pfDataNav" aria-label="Data areas"></nav>
+<div class="tgt-toolbar tgt-panel pf-data-head" data-tab-panel="workspace">
+<button type="button" class="tgt-merge-btn" id="pfDataBackBtn" aria-label="Back to profiles"><i class="icon icon-arrow-left"></i><span>Profiles</span></button>
+<span class="pf-data-title">Workspace data</span>
+<nav class="pf-data-nav" id="pfDataNav" aria-label="Workspace data areas"></nav>
+<span class="pf-data-hint">Each profile has its own Loot, Reuse, OSINT and Graph views.</span>
 </div>
 </div>
 <div class="tgt-table-wrap data-card glass-panel tgt-panel active" data-tab-panel="profiles">
@@ -36,7 +39,7 @@
 <div class="data-bar" id="tgtPager"></div>
 </div>
 <div class="tgt-table-wrap data-card glass-panel tgt-panel" data-tab-panel="elements" id="elementsTabPanel"></div>
-<div class="pf-data tgt-panel" data-tab-panel="data">
+<div class="pf-data tgt-panel" data-tab-panel="workspace">
 <div class="pf-data-body" id="pfDataBody">
 <section class="pf-data-area hidden" data-data-area="loot" aria-label="Loot">
 <div class="tgt-toolbar pf-data-toolbar" data-loot-toolbar>

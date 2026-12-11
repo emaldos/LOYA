@@ -17,7 +17,7 @@ LOYA NG can watch a target between test days: a chain diagram runs on a schedule
 - Entity summaries read like "3 new subdomains, 1 removed port", or "No changes".
 - Only real runs of a saved chain keep a baseline; dry runs never touch it. The baseline is redacted like run logs and scrubbed of known secrets, at most 2 MB. **Forget baseline** in the inspector starts over.
 - **Parse scan** reads all 41 import formats, so a Diff can watch nmap ports, subdomains, certificates or OSINT entities.
-- **Add to profile** writes parsed OSINT or tool output into a profile. Review mode (the default) lands everything unchecked and holds personal items; apply mode follows the OSINT review setting. It needs encryption at rest and an OSINT authorization ([OSINT.md](OSINT.md)), drops credentials with a warning, and an apply mode node makes its schedule risky: you type the schedule's name to approve it.
+- **Add to profile** writes parsed OSINT or tool output into a profile. Review mode (the default) lands everything unchecked and holds personal items; apply mode follows the OSINT review setting. It needs an OSINT authorization ([OSINT.md](OSINT.md)), drops credentials with a warning, and an apply mode node makes its schedule risky: you type the schedule's name to approve it.
 ## Step mode
 **Start step by step** on a manual run pauses before each node and shows the previous output (redacted), the last 4000 characters of stdout and stderr and the variables. **Step** runs the next node, **Continue** runs to the end, **Run to "node"** runs until that node. Approval nodes still wait for you. Scheduled, AI and sub-chain runs never pause.
 ## Demos
@@ -29,7 +29,7 @@ Chains > New chain > Start from a demo copies a demo into your chains, unreviewe
 | Web header watch | an HTTP HEAD request, keeps Server, X-Powered-By, X-AspNet-Version, Via and X-Generator, Diff by fields, logs changes |
 | OSINT domain watch | subfinder, Parse scan, an entity Diff, Add to profile in review mode, a notification |
 ## What changed
-- One feed of changes from four sources: OSINT history (with encryption at rest), Diff nodes of real chain runs, scheduled run logs (port lines and entity counts) and profile ports (added, status changed, stale). An added port or a leak is high; removed items are low. Port rows found by several sources show once.
+- One feed of changes from four sources: OSINT history, Diff nodes of real chain runs, scheduled run logs (port lines and entity counts) and profile ports (added, status changed, stale). An added port or a leak is high; removed items are low. Port rows found by several sources show once.
 - Where: the **Changes** tab of a project, the **What changed** dialog for the whole workspace, and the **What changed** Dashboard card (last 7 days, 6 rows). Filters by profile, source, kind, severity and dates.
 - Personal values are masked in the feed. The feed is built when you open it from the run history (300 runs) and the schedule logs (200 rows per schedule); it has no store of its own.
 - The AI reads it with `monitor_changes` (Projects > Read).

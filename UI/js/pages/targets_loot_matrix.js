@@ -4,7 +4,7 @@ const LM_ROW_HEIGHT=34
 const LM_WINDOW=60
 const LM_BUFFER=10
 const LM_MASK="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
-const lmState={host:null,context:null,data:null,filters:{project_uid:"",target_id:"",service:"",successes_only:false,reused_only:false,split_service:false},selectedCells:new Map(),selectedRows:new Set(),focus:{row:0,col:0},projects:[],range:{start:0,end:0},error:"",loaded:false,frame:0}
+const lmState={host:null,context:null,data:null,filters:{project_uid:"",target_id:"",service:"",successes_only:false,reused_only:false,split_service:false},selectedCells:new Map(),selectedRows:new Set(),focus:{row:0,col:0},projects:[],range:{start:0,end:0},error:"",loaded:false,frame:0,scopeTarget:""}
 function lmEsc(text){return String(text===undefined||text===null?"":text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function lmResultMeta(result){const hit=LM_RESULTS.find((item)=>item[0]===result)||LM_RESULTS[LM_RESULTS.length-1];return {id:hit[0],label:hit[1],icon:hit[2]}}
 function lmCellKey(lootId,columnKey){return String(lootId)+":"+String(columnKey)}
@@ -85,16 +85,17 @@ const projectItems=(projects||[]).map((project)=>({value:project.uid,label:proje
 const serviceItems=((data&&data.services)||[]).map((service)=>({value:service,label:service}))
 const chip=(id,on,label,title)=>`<button type="button" class="tgt-chip${on?" active":""}" data-lm-chip="${id}" aria-pressed="${on?"true":"false"}" title="${lmEsc(title)}">${lmEsc(label)}</button>`
 const cells=state.selectedCells.size,rows=state.selectedRows.size
-return `<div class="tgt-toolbar pf-data-toolbar lm-toolbar"><select class="tgt-loot-filter" data-lm-filter="project_uid" aria-label="Filter by project">${lmOptions(projectItems,filters.project_uid,"All projects")}</select><select class="tgt-loot-filter" data-lm-filter="target_id" aria-label="Filter by profile">${lmOptions(profileItems,filters.target_id,"All profiles")}</select><select class="tgt-loot-filter" data-lm-filter="service" aria-label="Filter by service">${lmOptions(serviceItems,filters.service,"All services")}</select><div class="tgt-chips" role="group" aria-label="Filters">${chip("successes_only",filters.successes_only,"Only successes","Only checks where the credential worked")}${chip("reused_only",filters.reused_only,"Only reused","Credentials that work on two or more hosts")}${chip("split_service",filters.split_service,"Split per service","One column per host and service")}</div><div class="tgt-actions"><button type="button" class="tgt-merge-btn" data-lm-act="mark"${cells?"":" disabled"} title="Record a result for the selected cells (Ctrl+click or Space selects a cell)"><i class="icon icon-check lm-ic lm-ic-check"></i><span>${cells?"Mark "+cells+" tested":"Mark tested"}</span></button><button type="button" class="tgt-merge-btn" data-lm-act="report"${rows?"":" disabled"} title="Add a credential reuse table of the selected credentials to a report, without secrets"><i class="icon icon-report"></i><span>${rows?"Add "+rows+" to report":"Add to report"}</span></button><button type="button" class="tgt-new-btn" data-lm-act="add"><i class="icon icon-add"></i><span>Add check</span></button></div></div>`
+return `<div class="tgt-toolbar pf-data-toolbar lm-toolbar"><select class="tgt-loot-filter" data-lm-filter="project_uid" aria-label="Filter by project">${lmOptions(projectItems,filters.project_uid,"All projects")}</select>${state.scopeTarget?"":`<select class="tgt-loot-filter" data-lm-filter="target_id" aria-label="Filter by profile">${lmOptions(profileItems,filters.target_id,"All profiles")}</select>`}<select class="tgt-loot-filter" data-lm-filter="service" aria-label="Filter by service">${lmOptions(serviceItems,filters.service,"All services")}</select><div class="tgt-chips" role="group" aria-label="Filters">${chip("successes_only",filters.successes_only,"Only successes","Only checks where the credential worked")}${chip("reused_only",filters.reused_only,"Only reused","Credentials that work on two or more hosts")}${chip("split_service",filters.split_service,"Split per service","One column per host and service")}</div><div class="tgt-actions"><button type="button" class="tgt-merge-btn" data-lm-act="mark"${cells?"":" disabled"} title="Record a result for the selected cells (Ctrl+click or Space selects a cell)"><i class="icon icon-check lm-ic lm-ic-check"></i><span>${cells?"Mark "+cells+" tested":"Mark tested"}</span></button><button type="button" class="tgt-merge-btn" data-lm-act="report"${rows?"":" disabled"} title="Add a credential reuse table of the selected credentials to a report, without secrets"><i class="icon icon-report"></i><span>${rows?"Add "+rows+" to report":"Add to report"}</span></button><button type="button" class="tgt-new-btn" data-lm-act="add"><i class="icon icon-add"></i><span>Add check</span></button></div></div>`
 }
 function lmSummaryText(data){
 if(!data)return ""
 const totals=data.totals||{}
 return `${totals.rows||0} credential${totals.rows===1?"":"s"}, ${totals.columns||0} host${totals.columns===1?"":"s"}, ${totals.checks||0} check${totals.checks===1?"":"s"}, ${totals.reused||0} reused`+(data.truncated?". Only the first hosts are shown: filter by profile or service to see the rest.":"")
 }
-function lmEmptyHtml(data,filters){
-const any=filters&&(filters.project_uid||filters.target_id||filters.service||filters.successes_only||filters.reused_only)
+function lmEmptyHtml(data,filters,scoped){
+const any=filters&&(filters.project_uid||(!scoped&&filters.target_id)||filters.service||filters.successes_only||filters.reused_only)
 if(data&&(data.rows||[]).length)return ""
+if(scoped&&!any)return `<div class="tgt-empty lm-empty-msg"><i class="icon icon-table tgt-empty-icon"></i><div class="tgt-empty-title">No credential reuse for this target yet</div><div class="tgt-empty-sub">Save credentials in the Loot view of this target, then record where they work. Credentials of other profiles that were tried on this target show up here too.</div></div>`
 return `<div class="tgt-empty lm-empty-msg"><i class="icon ${any?"icon-search":"icon-table"} tgt-empty-icon"></i><div class="tgt-empty-title">${any?"No credential matches these filters":"No credentials to compare yet"}</div><div class="tgt-empty-sub">${any?"Clear a filter to see more.":"Save credentials in Loot, then record where they work: NetExec imports fill this in, or add a check by hand."}</div></div>`
 }
 function lmSelectionCells(data,selected){
@@ -124,7 +125,37 @@ function lmToast(text,kind){if(typeof showToast==="function")showToast(text,kind
 function lmTargets(){const context=lmState.context;try{return context&&typeof context.targets==="function"?context.targets()||[]:[]}catch(_){return []}}
 function lmFiltersPayload(){
 const filters=lmState.filters
-return {project_uid:filters.project_uid,target_id:filters.target_id,service:filters.service,successes_only:filters.successes_only,reused_only:filters.reused_only,split_service:filters.split_service}
+return {project_uid:filters.project_uid,target_id:lmState.scopeTarget?"":filters.target_id,focus_target_id:lmState.scopeTarget,service:filters.service,successes_only:filters.successes_only,reused_only:filters.reused_only,split_service:filters.split_service}
+}
+function lmScopeOf(context){return String((context&&context.target_id)||"")}
+function lmSetScope(context){
+const target=lmScopeOf(context)
+if(target===lmState.scopeTarget)return false
+lmState.scopeTarget=target
+lmState.data=null
+lmState.loaded=false
+lmState.error=""
+lmState.selectedCells.clear()
+lmState.selectedRows.clear()
+lmState.focus={row:0,col:0}
+return true
+}
+function lmScopeSummary(data){
+if(!lmState.scopeTarget||!data)return ""
+const own=(data.rows||[]).filter((row)=>String(row.target_id||"")===lmState.scopeTarget).length
+const other=(data.rows||[]).length-own
+return `${own} from this target, ${other} from other profiles.`
+}
+function lmSummaryLine(data){
+const summary=lmSummaryText(data),scope=lmScopeSummary(data)
+if(!scope)return summary
+return summary+(summary.endsWith(".")?" ":". ")+scope
+}
+function lmCount(context){
+const target=lmScopeOf(context)
+if(!target)return null
+if(lmState.loaded&&lmState.scopeTarget===target&&lmState.data&&lmState.host)return (lmState.data.totals||{}).checks||0
+return bridgeCall("loot.matrix",[{focus_target_id:target}]).then((data)=>((data&&data.totals)||{}).checks||0)
 }
 function lmLoadProjects(){
 return bridgeCall("projects.list").then((items)=>{lmState.projects=(items||[]).map((project)=>({uid:project.uid,name:project.name}))}).catch(()=>{lmState.projects=[]})
@@ -139,6 +170,7 @@ const keep=new Set((data.rows||[]).map((row)=>row.loot_id))
 lmState.selectedRows.forEach((id)=>{if(!keep.has(id))lmState.selectedRows.delete(id)})
 lmState.selectedCells.forEach((cell,key)=>{if(!keep.has(cell.loot_id))lmState.selectedCells.delete(key)})
 lmRender()
+if(lmState.scopeTarget&&lmState.context&&typeof lmState.context.refreshCounts==="function")lmState.context.refreshCounts()
 }).catch((err)=>{
 const message=lmErr(err,"Could not load the reuse matrix")
 if(lmState.filters.project_uid&&/project/i.test(message)){lmState.filters.project_uid="";lmState.projects=[];return lmLoad()}
@@ -156,7 +188,7 @@ const keepLeft=scroll?scroll.scrollLeft:0
 const rows=data.rows||[]
 if(lmState.focus.row>=rows.length)lmState.focus.row=Math.max(0,rows.length-1)
 if(lmState.focus.col>=(data.columns||[]).length)lmState.focus.col=Math.max(0,(data.columns||[]).length-1)
-host.innerHTML=lmToolbarHtml(lmState,data,lmTargets(),lmState.projects)+`<div class="lm-info"><span class="lm-summary" aria-live="polite">${lmEsc(lmState.error||lmSummaryText(lmState.data))}</span>${lmLegendHtml()}</div>`+(lmState.error?"":lmEmptyHtml(lmState.data,lmState.filters))+(rows.length&&!lmState.error?`<div class="lm-card data-card glass-panel"><div class="lm-scroll" tabindex="-1"><table class="lm-table" role="grid" aria-label="Credential reuse matrix" aria-rowcount="${rows.length+2}" aria-colcount="${(data.columns||[]).length+1}">${lmHeadHtml(data)}<tbody></tbody></table></div></div>`:"")
+host.innerHTML=lmToolbarHtml(lmState,data,lmTargets(),lmState.projects)+`<div class="lm-info"><span class="lm-summary" aria-live="polite">${lmEsc(lmState.error||lmSummaryLine(lmState.data))}</span>${lmLegendHtml()}</div>`+(lmState.error?"":lmEmptyHtml(lmState.data,lmState.filters,!!lmState.scopeTarget))+(rows.length&&!lmState.error?`<div class="lm-card data-card glass-panel"><div class="lm-scroll" tabindex="-1"><table class="lm-table" role="grid" aria-label="Credential reuse matrix" aria-rowcount="${rows.length+2}" aria-colcount="${(data.columns||[]).length+1}">${lmHeadHtml(data)}<tbody></tbody></table></div></div>`:"")
 const newScroll=host.querySelector(".lm-scroll")
 if(newScroll){newScroll.scrollTop=keepTop;newScroll.scrollLeft=keepLeft;lmRenderRows(true)}
 }
@@ -383,18 +415,23 @@ lmToast(`Added ${res.count} credential${res.count===1?"":"s"} to the report`)
 function lmMount(container,context){
 lmState.host=container
 lmState.context=context||null
+lmSetScope(context)
 container.classList.add("lm-view")
 container.addEventListener("click",lmOnClick)
 container.addEventListener("change",lmOnChange)
 container.addEventListener("keydown",lmOnKey)
 container.addEventListener("scroll",lmOnScrollCapture,true)
 lmRender()
-return ()=>{container.removeEventListener("click",lmOnClick);container.removeEventListener("change",lmOnChange);container.removeEventListener("keydown",lmOnKey);container.removeEventListener("scroll",lmOnScrollCapture,true);lmState.host=null}
+return ()=>{container.removeEventListener("click",lmOnClick);container.removeEventListener("change",lmOnChange);container.removeEventListener("keydown",lmOnKey);container.removeEventListener("scroll",lmOnScrollCapture,true);if(lmState.host===container)lmState.host=null}
 }
 function lmRefresh(container,context){
 if(context)lmState.context=context
 if(container&&lmState.host!==container)lmState.host=container
+if(lmSetScope(lmState.context))lmRender()
 return lmLoad()
 }
-if(typeof LoyaExtensions!=="undefined")LoyaExtensions.register("targets.data_views",{id:"reuse",label:"Reuse",icon:"table",order:20,mount:lmMount,refresh:lmRefresh})
-if(typeof module!=="undefined"&&module.exports)module.exports={LM_RESULTS,LM_ROW_HEIGHT,LM_WINDOW,LM_MASK,lmState,lmEsc,lmDate,lmResultMeta,lmCellKey,lmCheckLine,lmCellTitle,lmWindow,lmMoveFocus,lmHeadHtml,lmCellHtml,lmRowHtml,lmBodyHtml,lmToolbarHtml,lmSummaryText,lmEmptyHtml,lmSelectionCells,lmMarkPayload,lmCheckPayload,lmCheckError,lmChecksListHtml,lmCheckFormHtml,lmMount}
+if(typeof LoyaExtensions!=="undefined"){
+LoyaExtensions.register("targets.workspace_views",{id:"reuse",label:"Reuse",icon:"table",order:20,mount:lmMount,refresh:lmRefresh})
+LoyaExtensions.register("targets.profile_views",{id:"reuse",label:"Reuse",icon:"table",order:20,mount:lmMount,refresh:lmRefresh,count:lmCount})
+}
+if(typeof module!=="undefined"&&module.exports)module.exports={LM_RESULTS,LM_ROW_HEIGHT,LM_WINDOW,LM_MASK,lmState,lmEsc,lmDate,lmResultMeta,lmCellKey,lmCheckLine,lmCellTitle,lmWindow,lmMoveFocus,lmHeadHtml,lmCellHtml,lmRowHtml,lmBodyHtml,lmToolbarHtml,lmSummaryText,lmEmptyHtml,lmSelectionCells,lmMarkPayload,lmCheckPayload,lmCheckError,lmChecksListHtml,lmCheckFormHtml,lmMount,lmRefresh,lmFiltersPayload,lmSetScope,lmScopeSummary,lmSummaryLine,lmCount}

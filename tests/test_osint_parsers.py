@@ -9,10 +9,15 @@ EXPECTED={"sherlock.txt":"sherlock","sherlock.csv":"sherlock","maigret.json":"ma
 SECRETS=("FakePass-0100","FakePass-0200","FakePass-0300","0123456789abcdef0123456789abcdef")
 PERSONAL_RX=re.compile(r"@(?:"+"|".join(re.escape(domain) for domain in recon.PERSONAL_MAIL_DOMAINS)+r")\b",re.I)
 GPS_RX=re.compile(r"40\.0001|-75\.0001")
+HARVESTER_411_JSON={"asns":["AS64500"],"emails":["info@example.com","jane.example@example.com","someone@gmail.com"],"hosts":["*.example.com:203.0.113.5","dev.example.com","mail.example.com:198.51.100.7","vpn.example.com:203.0.113.9, 203.0.113.10","www.example.com:192.0.2.10"],"ips":["192.0.2.10","198.51.100.7"],"people":[{"name":"Jane Example","title":"IT Manager","email":"jane.example@example.com"},{"name":"Private Person","email":"private.person@gmail.com"}],"urls":["https://www.example.com/login"],"shodan":[]}
+HARVESTER_XML_JSON={"emails":["info@example.com","jane.example@example.com","someone@gmail.com"],"hosts":["*.example.com:203.0.113.5","mail.example.com:198.51.100.7","vpn.example.com:203.0.113.9, 203.0.113.10","www.example.com:192.0.2.10","dev.example.com"],"shodan":[]}
 PNG=b"\x89PNG\r\n\x1a\n"+b"\x00"*24
 def fixture(name):
     with open(os.path.join(FIXTURES,name),encoding="utf-8") as handle:return handle.read()
 def batch_of(name,options=None):return scan_import.profile_batch(scan_import.parse(fixture(name),"auto",options))
+def harvester_json_batch(data):return scan_import.profile_batch(scan_import.parse(json.dumps(data),"theharvester"))
+def same_batch(test,expected,batch):
+    for key in ("fields","records","warnings","held","confidence","source"):test.assertEqual(expected.get(key),batch.get(key),key)
 def stored_part(batch):return json.dumps({"fields":batch["fields"],"records":batch["records"],"warnings":batch["warnings"]})
 def records(batch,section):return batch["records"].get(section) or []
 def values(record,field_id):
@@ -30,6 +35,8 @@ class DetectTests(unittest.TestCase):
         for fmt in set(EXPECTED.values()):self.assertTrue(scan_import.is_osint(fmt),fmt)
         self.assertFalse(scan_import.is_osint("nmap_xml"))
         self.assertEqual("theharvester",scan_import.FAMILIES["theharvester_text"])
+        self.assertEqual("theharvester",scan_import.FAMILIES["theharvester_xml"])
+        self.assertTrue(scan_import.is_osint("theharvester_xml"))
         self.assertEqual("holehe",scan_import.FAMILIES["holehe_text"])
     def test_existing_formats_are_not_taken(self):
         for folder,expected in ((os.path.join(ROOT,"tests","fixtures","importers"),{"theharvester.json":"theharvester","holehe.csv":"holehe","amass.json":"amass","crtsh.json":"crtsh","dnsx.jsonl":"dnsx","subfinder.txt":"subfinder","httpx.jsonl":"httpx","naabu.jsonl":"naabu"}),(os.path.join(ROOT,"tests","fixtures","scans"),{"nmap_normal.txt":"nmap","nuclei.jsonl":"nuclei","ffuf.json":"ffuf","masscan.json":"masscan_json","masscan_list.txt":"masscan_list"})):
@@ -167,6 +174,50 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(["info@example.com"],batch["fields"]["company.business_emails"])
         self.assertEqual(["www.example.com","mail.example.com","dev.example.com"],batch["fields"]["network.hostnames"])
         self.assertEqual({"someone@gmail.com":"personal","Jane Example":"low_confidence"},{item["label"]:item["reason"] for item in batch["held"]})
+    def test_theharvester_411_stdout_reads_wildcard_hosts_and_every_section(self):
+        text=fixture("theharvester_411.txt")
+        self.assertEqual("theharvester_text",scan_import.detect(text))
+        parsed=scan_import.parse(text,"auto")
+        self.assertEqual({"203.0.113.5":"","198.51.100.7":"mail.example.com","203.0.113.9":"vpn.example.com","203.0.113.10":"vpn.example.com","192.0.2.10":"www.example.com"},{host["ip"]:host["hostname"] for host in parsed["hosts"]})
+        batch=scan_import.profile_batch(parsed)
+        same_batch(self,harvester_json_batch(HARVESTER_411_JSON),batch)
+        self.assertEqual(["*.example.com","dev.example.com","mail.example.com","vpn.example.com","www.example.com"],batch["fields"]["network.hostnames"])
+        self.assertEqual(["jane.example@example.com"],[record["fields"]["work_emails"][0] for record in records(batch,"employees")])
+        self.assertEqual(["info@example.com"],batch["fields"]["company.business_emails"])
+        self.assertEqual(["AS64500"],batch["fields"]["network.asn"])
+        self.assertEqual({"someone@gmail.com":"personal","Jane Example":"low_confidence","Private Person":"personal"},{item["label"]:item["reason"] for item in batch["held"]})
+        jane=next(item for item in batch["held"] if item["label"]=="Jane Example")
+        self.assertEqual({"full_name":"Jane Example","job_title":"IT Manager","work_emails":["jane.example@example.com"]},jane["batch"]["records"]["employees"][0]["fields"])
+        self.assertNotIn("login",stored_part(batch))
+    def test_theharvester_stdout_layouts_end_sections_at_banner_lines_only(self):
+        text="[*] Hosts found: 2\n---------------------\n*.example.com:203.0.113.5\nwww.example.com:192.0.2.10\n* theHarvester 4.11.1 *\nlate.example.com\n"
+        batch=scan_import.profile_batch(scan_import.parse(text,"theharvester_text"))
+        self.assertEqual(["*.example.com","www.example.com"],batch["fields"]["network.hostnames"])
+        people="[*] People found: 3\n---------------------\n{'name': 'A B', 'title': 'CTO'}\n{'broken\nJohn Sample - Engineer\n"
+        held=scan_import.profile_batch(scan_import.parse(people,"theharvester_text"))["held"]
+        self.assertEqual(["A B","John Sample"],[item["label"] for item in held])
+    def test_theharvester_xml_matches_the_json_file(self):
+        text=fixture("theharvester.xml")
+        self.assertEqual("theharvester_xml",scan_import.detect(text))
+        self.assertEqual("theharvester_xml",scan_import.detect("\n  "+text))
+        batch=batch_of("theharvester.xml")
+        self.assertEqual("theharvester_xml",batch["format"])
+        same_batch(self,harvester_json_batch(HARVESTER_XML_JSON),batch)
+        self.assertEqual(["*.example.com","mail.example.com","vpn.example.com","www.example.com","dev.example.com"],batch["fields"]["network.hostnames"])
+        self.assertNotIn("shodan-only",stored_part(batch));self.assertNotIn("intranet",stored_part(batch))
+        self.assertEqual({"someone@gmail.com":"personal"},{item["label"]:item["reason"] for item in batch["held"]})
+    def test_theharvester_xml_is_parsed_safely_and_nmap_xml_stays_nmap(self):
+        with open(os.path.join(ROOT,"tests","fixtures","importers","nmap_rich.xml"),encoding="utf-8") as handle:nmap=handle.read()
+        self.assertEqual("nmap_xml",scan_import.detect(nmap))
+        with self.assertRaises(ValueError):scan_import.parse(nmap,"theharvester_xml")
+        with self.assertRaises(ValueError):scan_import.parse(fixture("theharvester.xml"),"nmap_xml")
+        entity='<?xml version="1.0"?><!DOCTYPE theHarvester [<!ENTITY name "www">]><theHarvester><host>&name;.example.com</host></theHarvester>'
+        self.assertEqual("theharvester_xml",scan_import.detect(entity))
+        with self.assertRaisesRegex(ValueError,"entity"):scan_import.parse(entity,"theharvester_xml")
+        for broken in ("<theHarvester><host>cut.example.com</host>","<theHarvester>"+"<host>"*5000,"","not xml"):
+            with self.assertRaises(ValueError):scan_import.parse(broken,"theharvester_xml")
+        many="<theHarvester>"+"".join("<host>h%d.example.com</host>"%index for index in range(recon.NAMES_MAX+50))+"</theHarvester>"
+        self.assertEqual(recon.NAMES_MAX,len(scan_import.profile_batch(scan_import.parse(many,"auto"))["fields"]["network.hostnames"]))
     def test_terminal_import_names_are_not_taken_as_the_username_or_email(self):
         bare="[+] GitHub: https://www.github.com/jexample\n\nTotal Websites Username Detected On : 1\n"
         named=scan_import.profile_batch(scan_import.parse(bare,"sherlock",{"file_name":"sherlock-job1.txt","label":"sherlock-job1.txt"}))
@@ -189,7 +240,7 @@ class ToolTests(unittest.TestCase):
 class HostileInputTests(unittest.TestCase):
     def test_broken_input_raises_value_error_only(self):
         samples=["","{","[{\"SourceFile\":","x"*1000,"[*] Checking username","Domain Name:\nRegistrar:","\x00\x01\x02","["*5000+"]"*5000,"Target,Type,Data\n\"unterminated","username,url_user,exists\n"+"a"*200000]
-        for fmt in tuple(osint.PARSERS)+("theharvester_text","holehe_text")+screenshots.FORMATS:
+        for fmt in tuple(osint.PARSERS)+("theharvester_text","theharvester_xml","holehe_text")+screenshots.FORMATS:
             for text in samples:
                 try:scan_import.parse(text,fmt)
                 except ValueError:pass
@@ -299,4 +350,10 @@ class CatalogFitTests(unittest.TestCase):
                     if not item["batch"]:continue
                     held=dict(item["batch"],source=batch["source"])
                     self.assertEqual([],ingest.run(copy.deepcopy(self.row),ingest.normalize_batch(held),"",config)["invalid"],item["label"])
+    def test_theharvester_wildcard_host_is_refused_the_same_way_in_every_format(self):
+        config=element_config.load()
+        for name,batch in (("stdout",batch_of("theharvester_411.txt")),("xml",batch_of("theharvester.xml")),("json",harvester_json_batch(HARVESTER_411_JSON))):
+            with self.subTest(name=name):
+                result=ingest.run(copy.deepcopy(self.row),ingest.normalize_batch(batch),"",config)
+                self.assertEqual(["*.example.com"],[item.get("value") for item in result["invalid"]],result["invalid"])
 if __name__=="__main__":unittest.main()

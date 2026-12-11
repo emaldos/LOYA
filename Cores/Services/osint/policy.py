@@ -108,7 +108,7 @@ def authorize(workspace_id,target_id,project_uid,reference,valid_until,by="opera
     return authorization(workspace_id,target_id)
 def forget_authorization(workspace_id,target_id,con):return con.execute("DELETE FROM OsintAuthorizations WHERE workspace_id=? AND target_id=?",(workspace_id,target_id)).rowcount
 def require_write(workspace_id,target_id):
-    _model.require_encryption()
+    _model.require_unlocked()
     state=authorization(workspace_id,target_id)
     if state["state"]!="authorized":raise ValueError(AUTH_MESSAGES[state["state"]])
     return state

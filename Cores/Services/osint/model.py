@@ -25,7 +25,6 @@ WORK_PLATFORMS=("LinkedIn","GitHub","GitLab","Bitbucket")
 SETTINGS_DEFAULTS={"held_days":14,"retention_days_after_project":90,"report_personal":"masked","ai_personal":"never","keep_gps":False,"review_tool_results":"always"}
 SETTINGS_CHOICES={"report_personal":("masked","full","omitted"),"ai_personal":("never","pseudonymized","local_only"),"review_tool_results":("always","held_only")}
 SETTINGS_RANGES={"held_days":(1,60),"retention_days_after_project":(0,3650)}
-ENCRYPTION_MESSAGE="OSINT data needs encryption at rest. Turn it on in Settings > Security."
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 TEXT_MAX=300
 NOTE_MAX=500
@@ -139,12 +138,8 @@ def settings():
         if raw.get(key) in choices:out[key]=raw[key]
     if isinstance(raw.get("keep_gps"),bool):out["keep_gps"]=raw["keep_gps"]
     return out
-def encryption_ready():
-    try:return bool(_common_db.encryption_configured()) and not _common_db.db_locked()
-    except Exception:return False
-def require_encryption():
-    if _common_db.is_locked():raise ValueError(LOCKED_MESSAGE)
-    if not encryption_ready():raise ValueError(ENCRYPTION_MESSAGE)
+def require_unlocked():
+    if _common_db.is_locked() or not tables_ready():raise ValueError(LOCKED_MESSAGE)
 def workspace_id(value=None):
     workspace=text(value,120)
     if workspace:return workspace

@@ -62,7 +62,7 @@ const status=el("div","set-status qcap-status")
 status.setAttribute("role","status")
 card.append(info,toggleRow,keyRow,hint,status)
 container.append(card)
-let current={enabled:false,hotkey:"",default_hotkey:"Ctrl+Alt+L",status:{}}
+let current={enabled:false,hotkey:"",default_hotkey:"Ctrl+Alt+K",status:{}}
 let closed=false
 function draw(settings){
 if(closed)return

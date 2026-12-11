@@ -10,6 +10,8 @@
 .notes-look-switch button[aria-pressed="true"] { color: var(--text); border-color: var(--accent-a); background-image: linear-gradient(135deg, var(--accent-a-soft), var(--accent-b-soft)); }
 .notes-look-switch button:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 1px; }
 .notes-desk-rail { flex: 0 0 auto; width: 46px; margin-right: 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; }
+.notes-desk-rail .notes-look-switch { flex-direction: column; margin-bottom: 4px; }
+.notes-desk-rail .notes-look-switch button { flex: 0 0 auto; width: 30px; height: 28px; padding: 0; }
 .notes-desk-rail .notes-desk-tool:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 1px; }
 .notes-layout.notes-desk-railed:not(.notes-desk-peek) > .notes-sidebar { display: none; }
 .notes-layout.notes-desk-railed:not(.notes-desk-peek) > .notes-sb-resize { display: none; }
@@ -40,8 +42,7 @@
 .notes-desk-crumb.drop-target { color: var(--text); border-color: var(--accent-a); background: var(--accent-a-soft); }
 .notes-desk-divider { flex: 0 0 auto; width: 9px; height: 9px; color: var(--text-dim); opacity: 0.6; }
 .notes-desk-count { flex: 0 0 auto; padding: 0 6px; font-size: 11px; font-weight: 600; color: var(--text-dim); white-space: nowrap; }
-.notes-desk-layouts { flex: 0 0 auto; display: flex; gap: 2px; padding: 0 6px; border-left: 1px solid var(--glass-border); border-right: 1px solid var(--glass-border); }
-.notes-desk-bar .notes-look-switch button { flex: 0 0 auto; }
+.notes-desk-layouts { flex: 0 0 auto; display: flex; gap: 2px; padding: 0 0 0 6px; border-left: 1px solid var(--glass-border); }
 .notes-desk-head { flex: 0 0 auto; display: grid; grid-template-columns: 24px minmax(0, 1fr) 150px minmax(0, 240px); gap: 12px; padding: 6px 23px; border-bottom: 1px solid var(--glass-border); }
 .notes-desk-column { display: inline-flex; align-items: center; gap: 6px; justify-self: start; height: 22px; padding: 0 6px; margin-left: -6px; border: none; border-radius: 6px; background: transparent; color: var(--text-dim); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
 .notes-desk-column[data-sort="name"] { grid-column: 2; }

@@ -22,7 +22,7 @@ const PALETTE_ACTIONS=[
 {id:"nav-targets",label:"Go to Targets",keywords:"profiles workspace",run:()=>goToPage("targets")},
 {id:"targets-new-profile",label:"Targets: New profile",keywords:"add target create profile",run:()=>goToPage("targets").then(()=>{if(typeof profilesOpenCreate==="function")profilesOpenCreate()})},
 {id:"targets-elements",label:"Targets: Elements",keywords:"placeholders keys parameters set elements",run:()=>goToPage("targets").then(()=>{if(typeof tgtSwitchTab==="function")tgtSwitchTab("elements")})},
-{id:"targets-loot",label:"Targets: Data, Loot",keywords:"credentials passwords hashes secrets",run:()=>goToPage("targets").then(()=>{if(typeof tgtSwitchTab==="function")tgtSwitchTab("loot")})},
+{id:"targets-loot",label:"Targets: Workspace loot",keywords:"credentials passwords hashes secrets data",run:()=>goToPage("targets").then(()=>{if(typeof tgtSwitchTab==="function")tgtSwitchTab("loot")})},
 {id:"targets-import-profiles",label:"Targets: Import profiles",keywords:"profiles file json",run:()=>goToPage("targets").then(()=>{if(typeof profilesOpenImport==="function")profilesOpenImport(null)})},
 {id:"nav-tools",label:"Go to Tools",keywords:"kali launch hot key alias wsl",run:()=>goToPage("tools")},
 {id:"tools-detect",label:"Tools: Detect installed tools",keywords:"kali scan installed wsl",run:()=>goToPage("tools").then(()=>{if(typeof toolsOpenDetect==="function")toolsOpenDetect()})},

@@ -83,7 +83,7 @@ Use the extension points of `UI/js/components/extension-points.js` instead of ed
 ```js
 LoyaExtensions.register("projects.tabs",{id:"my-tab",label:"My tab",icon:"clock",order:70,mount:(container,project)=>{container.textContent=project.name;return ()=>{container.textContent=""}}})
 ```
-- Points: `projects.tabs`, `projects.actions`, `targets.data_views`, `settings.cards` (with `section`, one of the Settings section ids such as `extensions`, `update`, `importexport`, `tags`), `chains.toolbar` and `chains.row_actions`. An unknown point is refused.
+- Points: `projects.tabs`, `projects.actions`, `targets.profile_views` (views inside a profile, `targets.data_views` is its old name and still works), `targets.workspace_views` (the workspace data panel), `settings.cards` (with `section`, one of the Settings section ids such as `extensions`, `update`, `importexport`, `tags`), `chains.toolbar` and `chains.row_actions`. An unknown point is refused.
 - Load your script after `extension-points.js` in `UI/windows/main.html` (and `mini.html` if the Mini Window needs it). Hosts mount inside a try block, so a thrown error only hides your part.
 - A new point needs a renderer in the host page and an entry in `LOYA_EXTENSION_POINTS`, with a test in `tests/js/`.
 ### Add a run path

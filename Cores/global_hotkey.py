@@ -1,5 +1,5 @@
 import ctypes,ctypes.util,os,select,sys,threading
-DEFAULT_HOTKEY="Ctrl+Alt+L"
+DEFAULT_HOTKEY="Ctrl+Alt+K"
 MODIFIER_ORDER=("Ctrl","Alt","Shift","Win")
 MODIFIER_ALIASES={"ctrl":"Ctrl","control":"Ctrl","alt":"Alt","option":"Alt","shift":"Shift","win":"Win","windows":"Win","super":"Win","meta":"Win","cmd":"Win","command":"Win"}
 NAMED_KEYS={"space":"Space","insert":"Insert","ins":"Insert","home":"Home","end":"End","pageup":"PageUp","pgup":"PageUp","pagedown":"PageDown","pgdn":"PageDown","printscreen":"PrintScreen","print":"PrintScreen","prtsc":"PrintScreen","pause":"Pause"}
@@ -41,7 +41,7 @@ def _key_name(part):
     return ""
 def parse_hotkey(text):
     parts=[part.strip() for part in str(text or "").split("+")]
-    if not parts or any(not part for part in parts):raise HotkeyError("Enter a key combination such as Ctrl+Alt+L.")
+    if not parts or any(not part for part in parts):raise HotkeyError("Enter a key combination such as Ctrl+Alt+K.")
     modifiers=[];keys=[]
     for part in parts:
         modifier=MODIFIER_ALIASES.get(part.lower())

@@ -284,10 +284,7 @@ openContextMenu([
 {label:"Delete",icon:"trash",danger:true,fn:()=>profilesDelete(summary,false)}
 ],x,y)
 }
-function profilesOpenLoot(targetId){
-if(typeof tgtLootState!=="undefined"){tgtLootState.filters.target=String(targetId);tgtState.pages.loot=0}
-tgtSwitchTab("loot")
-}
+function profilesOpenLoot(targetId){return profilesOpenFormFor(String(targetId),{view:"loot"})}
 function profilesTogglePick(targetId,on){
 if(on)tgtState.selected.add(targetId)
 else tgtState.selected.delete(targetId)

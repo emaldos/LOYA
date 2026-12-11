@@ -132,7 +132,7 @@ def add_to_finding(store,target_id,refs,report_id,template_uid="",title=""):
     fields["source"]={"kind":"osint","ref":found["target"]["id"]}
     finding=_reports.add_finding(report["id"],fields)
     linked=0
-    if _model.encryption_ready():
+    if _model.tables_ready():
         for item in found["items"][:LINKS_MAX]:
             if not item["ref"].startswith(("rec:","val:")):continue
             try:

@@ -280,7 +280,6 @@ const authorize=osvButton("pf-link osv-authorize",authorization.state==="authori
 authorize.addEventListener("click",()=>osvAuthorizeOpen())
 status.appendChild(authorize)
 status.appendChild(osvBadge(access.scope.tone,"osint-scope",access.scope.label,access.scope.status==="no_scope"?"No scope rules cover this target":""))
-if(!access.encrypted)status.appendChild(osvBadge("bad","osint-encryption","Read only","Encryption at rest is off"))
 status.appendChild(osvEl("span","osv-spacer"))
 const reveal=osvButton("pf-chip osv-reveal"+(osvState.reveal?" is-on":""),osvState.reveal?"Personal data shown":"Personal data masked",osvState.reveal?"osint-reveal":"osint-masked",{"aria-pressed":String(osvState.reveal),title:osvState.reveal?"Mask names, emails, phones and handles again":"Show names, emails, phones and handles in full on this screen"})
 reveal.addEventListener("click",()=>{osvState.reveal=!osvState.reveal;osvRenderAll();const again=osvState.dom.head.querySelector(".osv-reveal");if(again)again.focus()})
@@ -383,7 +382,6 @@ dom.banners.classList.toggle("is-hidden",!osvState.access.blocks.length)
 dom.banners.onclick=(event)=>{
 const button=event.target.closest("[data-block]")
 if(!button||button.disabled)return
-if(button.dataset.block==="security")osvOpenSecurity()
 if(button.dataset.block==="authorize")osvAuthorizeOpen()
 if(button.dataset.block==="scope")osvGoForm("scope")
 }
@@ -549,7 +547,6 @@ function osvEmptyNoData(){
 const view=osvState.view,access=osvState.access
 const name=view.target.name||"this profile"
 const writeReason=oscWriteReason(access),collectReason=oscCollectReason(access)
-if(!access.encrypted)return osvEmpty("osint-encryption","OSINT data needs encryption at rest","Turn it on in Settings > Security. The profile form keeps working as before.",[{label:"Open Security settings",primary:true,run:osvOpenSecurity}])
 const hint=view.target.kind==="host"?" This profile is a host. OSINT fits an organization best: change the type in the profile header if this target is a company.":""
 return osvEmpty("osint-radar","No OSINT data for "+name+" yet","Import the output of a tool you ran, or add what you know by hand. Every tool result waits for your review."+hint,[{label:"Import output",icon:"upload",primary:true,disabled:!!collectReason||typeof tgtImpOpen!=="function",title:collectReason,run:osvImportOpen},{label:"Add manually",icon:"osint-quick-add",disabled:!!writeReason,title:writeReason,run:()=>osvQuickOpen()}])
 }

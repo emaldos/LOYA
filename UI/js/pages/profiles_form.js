@@ -150,6 +150,7 @@ if(pfEd.observer)pfEd.observer.disconnect()
 pfEd.observer=null
 document.removeEventListener("keydown",pfFormKeydown,true)
 window.removeEventListener("blur",pfFormFlushDraft)
+if(typeof pfShellDisposeViews==="function")pfShellDisposeViews()
 if(pfEd.root)pfEd.root.remove()
 if(pfEd.host)pfEd.host.classList.remove("pf-editing")
 pfEd.root=null
@@ -157,6 +158,7 @@ pfEd.open=false
 pfEd.current=null
 pfEd.saved=null
 pfEd.conflict=null
+if(typeof pfShellWriteHash==="function")pfShellWriteHash("")
 if(typeof profilesRefresh==="function")try{profilesRefresh()}catch(_){}
 const back=document.querySelector(".tgt-page .tgt-new-btn")
 if(back&&typeof back.focus==="function")back.focus()
@@ -327,6 +329,17 @@ const active=document.activeElement
 const typing=active&&(/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)||active.isContentEditable)
 const key=event.key
 if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&(key==="s"||key==="S")){event.preventDefault();event.stopPropagation();pfFormSave();return}
+if(event.altKey&&event.shiftKey&&!event.ctrlKey&&!event.metaKey&&/^Digit[1-9]$/.test(event.code||"")){
+const view=pfShellViewSpecs()[Number(event.code.slice(5))-1]
+if(view){event.preventDefault();event.stopPropagation();pfShellSetView(view.id);const tab=pfEd.root&&pfEd.root.querySelector(".pf-ed-view .is-on");if(tab&&!typing)tab.focus()}
+return
+}
+if(pfEd.root.classList.contains("is-view")){
+if(key!=="Escape"||event.defaultPrevented||(active&&active.closest&&active.closest(".pf-ed-views")))return
+event.preventDefault()
+pfFormLeave()
+return
+}
 if((event.ctrlKey||event.metaKey)&&(key==="f"||key==="F")){event.preventDefault();event.stopPropagation();pfShellFocusFinder();return}
 if(key==="/"&&!typing&&!event.ctrlKey&&!event.altKey){event.preventDefault();pfShellFocusFinder();return}
 if(event.altKey&&!event.ctrlKey&&(key==="ArrowDown"||key==="ArrowUp")){event.preventDefault();pfFormStep(key==="ArrowDown"?1:-1);return}

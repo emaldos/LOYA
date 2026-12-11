@@ -33,9 +33,7 @@ return patch
 function mount(container){
 const card=el("div","osp-card")
 const info=el("p","set-info","OSINT keeps work data of in-scope organizations only. Personal mailboxes, personal accounts and GPS are held for review and expire on their own. These settings decide how personal values leave the OSINT view.")
-const encryption=el("p","set-info osp-warning","")
-encryption.hidden=true
-card.append(info,encryption)
+card.append(info)
 const inputs={}
 NUMBERS.forEach((spec)=>{
 const row=el("div","set-row osp-row")
@@ -86,8 +84,6 @@ current=Object.assign({},result&&result.settings?result.settings:current)
 NUMBERS.forEach((spec)=>{inputs[spec.key].value=current[spec.key]===undefined?"":String(current[spec.key])})
 CHOICES.forEach((spec)=>{inputs[spec.key].value=current[spec.key]||spec.options[0][0]})
 gps.checked=!!current.keep_gps
-encryption.hidden=!result||result.encryption!==false
-encryption.textContent=encryption.hidden?"":"Encryption at rest is off, so the OSINT view is read only. Turn it on in Settings > Security."
 refresh()
 }
 function fail(error,fallback){
@@ -101,7 +97,7 @@ const asks=risky(patch,current)
 let chain=Promise.resolve(true)
 asks.forEach((key)=>{chain=chain.then((yes)=>yes?confirmRisk(RISK_TEXT[key]):false)})
 chain.then((yes)=>{
-if(!yes){draw({settings:current,encryption:encryption.hidden});return}
+if(!yes){draw({settings:current});return}
 busy=true;refresh()
 status.textContent="Saving...";status.classList.remove("error")
 call("osint.settings_save",[patch]).then((result)=>{busy=false;draw(result);status.textContent="Saved."}).catch((error)=>{busy=false;refresh();fail(error,"The OSINT settings could not be saved.")})
@@ -110,7 +106,7 @@ call("osint.settings_save",[patch]).then((result)=>{busy=false;draw(result);stat
 card.addEventListener("input",refresh)
 card.addEventListener("change",refresh)
 save.addEventListener("click",store)
-revert.addEventListener("click",()=>{draw({settings:current,encryption:encryption.hidden});status.textContent=""})
+revert.addEventListener("click",()=>{draw({settings:current});status.textContent=""})
 call("osint.settings_get",[]).then(draw).catch((error)=>fail(error,"The OSINT settings could not be loaded."))
 return ()=>{closed=true;card.remove()}
 }

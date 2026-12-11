@@ -1,5 +1,6 @@
-import csv,io,os,re
+import ast,csv,io,json,os,re
 from Cores.Services.profiles import values as _values
+from Cores.Services.parsers import common as _common
 NAMES_MAX=10000
 TECH_MAX=50
 URLS_MAX=50
@@ -23,9 +24,14 @@ _EMAIL_RX=re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _DATE_RX=re.compile(r"(\d{4}-\d{2}-\d{2})")
 _ANSI_RX=re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r")
 _ASN_RX=re.compile(r"\s*(?:AS)?\s*(\d{1,10})\s*",re.I)
-_HARVESTER_SECTION_RX=re.compile(r"^\[\*\]\s+(Emails|Hosts|IPs|ASNS|Interesting Urls|LinkedIn Users|LinkedIn Links|Twitter Users|Trello URLs|Vhosts)\s+found:\s*\d+\s*$",re.I)
+_HARVESTER_SECTION_RX=re.compile(r"^\[\*\]\s+(Emails|Hosts|IPs|ASNS|Interesting Urls|URLs|People|LinkedIn Users|LinkedIn Links|Twitter Users|Trello URLs|Vhosts)\s+found:\s*\d+\s*$",re.I)
 _HARVESTER_TARGET_RX=re.compile(r"^\[\*\]\s+Target:\s*\S+",re.M)
-_HARVESTER_KEYS={"emails":"emails","hosts":"hosts","ips":"ips","asns":"asns","linkedin users":"linkedin_people","vhosts":"vhosts"}
+_HARVESTER_KEYS={"emails":"emails","hosts":"hosts","ips":"ips","asns":"asns","people":"people","linkedin users":"linkedin_people","vhosts":"vhosts"}
+_HARVESTER_WILDCARD_RX=re.compile(r"^\*\.[^\s*]+$")
+_HARVESTER_XML_KEYS={"email":"emails","host":"hosts","vhost":"vhosts"}
+HARVESTER_XML_ROOT="theHarvester"
+PEOPLE_NAME_KEYS=("name","full_name","fullname")
+PEOPLE_TITLE_KEYS=("title","job_title","position","headline")
 _HOLEHE_LEGEND_RX=re.compile(r"\[\+\]\s*Email used,\s*\[-\]\s*Email not used")
 _HOLEHE_CHECKED_RX=re.compile(r"^\d+ websites checked in [\d.]+ seconds",re.M)
 _HOLEHE_LINE_RX=re.compile(r"^\[([+\-x!])\]\s+([a-z0-9][a-z0-9.-]{0,250}\.[a-z]{2,63})(?:\s+/\s+.*)?$",re.I)
@@ -199,6 +205,34 @@ def _work_employee(email,warnings,path,held=None):
         if held is not None and len(held)<HELD_ITEMS_MAX:held.append(held_record(HELD_PERSONAL,"employees",record,email,"email"))
         return None
     return record
+def _person(raw):
+    if isinstance(raw,str) and raw.strip()[:1]=="{":
+        text=raw.strip()[:2000]
+        try:raw=json.loads(text)
+        except (ValueError,RecursionError):
+            try:raw=ast.literal_eval(text)
+            except (ValueError,TypeError,SyntaxError,MemoryError,RecursionError):return {}
+    if isinstance(raw,str):
+        parts=[_text(part,300) for part in raw.split(" - ")]
+        fields={"full_name":parts[0]} if parts[0] else {}
+        if fields and len(parts)>1 and parts[1]:fields["job_title"]=parts[1]
+        return fields
+    if not isinstance(raw,dict):return {}
+    fields={}
+    name=next((_text(raw.get(key),300) for key in PEOPLE_NAME_KEYS if _text(raw.get(key))),"")
+    title=next((_text(raw.get(key),300) for key in PEOPLE_TITLE_KEYS if _text(raw.get(key))),"")
+    email=clean_email(raw.get("email"))
+    if name:fields["full_name"]=name
+    if title and name:fields["job_title"]=title
+    if email:fields["work_emails"]=[email]
+    return fields
+def _hold_person(held,fields,detail):
+    if not fields or len(held)>=HELD_ITEMS_MAX:return
+    name=fields.get("full_name") or ""
+    email=(fields.get("work_emails") or [""])[0]
+    match={"full_name":name} if name else {"work_emails":email}
+    reason=HELD_PERSONAL if email and is_personal_email(email) else HELD_LOW_CONFIDENCE
+    held.append(held_record(reason,"employees",{"match":match,"fields":fields},name or email,"person",detail))
 def _harvester(data,collector):
     warnings=[];employees=[];business=[];held=[];seen=set()
     for raw in _list(data.get("emails")):
@@ -216,11 +250,8 @@ def _harvester(data,collector):
             numbers.append(number);asns.append({"match":{"asn":number},"fields":{"asn":number}})
     for raw in _list(data.get("linkedin_people"))[:ACCOUNTS_MAX]:
         if not isinstance(raw,str) or "://" in raw:continue
-        parts=[_text(part,300) for part in raw.split(" - ")]
-        if not parts[0]:continue
-        fields={"full_name":parts[0]}
-        if len(parts)>1 and parts[1]:fields["job_title"]=parts[1]
-        if len(held)<HELD_ITEMS_MAX:held.append(held_record(HELD_LOW_CONFIDENCE,"employees",{"match":{"full_name":parts[0]},"fields":fields},parts[0],"person","LinkedIn user listed by theHarvester"))
+        _hold_person(held,_person(raw),"LinkedIn user listed by theHarvester")
+    for raw in _list(data.get("people"))[:ACCOUNTS_MAX]:_hold_person(held,_person(raw),"Person listed by theHarvester")
     hostnames=[]
     for raw in _list(data.get("hosts")):
         name,_separator,rest=_text(raw,1000).partition(":")
@@ -245,11 +276,30 @@ def theharvester_text(text,collector,options=None):
             if section_items:current=None
             continue
         if set(line)<=set("-=*"):continue
-        if line.startswith("[") or line.startswith("*"):
+        if line.startswith("[") or (line.startswith("*") and not (current=="hosts" and _HARVESTER_WILDCARD_RX.match(line))):
             current=None;continue
         if current and len(data[current])<NAMES_MAX:
             data[current].append(line[:1000]);section_items+=1
     if not found:raise ValueError("This is not theHarvester output (no \"found:\" sections).")
+    return _harvester(data,collector)
+def _harvester_xml_host(element):
+    if len(element)==0:return _text(element.text,1000)
+    name=_text(element.findtext("hostname"),1000)
+    address=_text(element.findtext("ip"),1000)
+    return "%s:%s"%(name,address) if name and address else name
+def theharvester_xml(text,collector,options=None):
+    data={key:[] for key in _HARVESTER_XML_KEYS.values()}
+    depth=0
+    for event,element in _common.iterate(text,"theHarvester XML"):
+        if event=="start":
+            if depth==0 and element.tag!=HARVESTER_XML_ROOT:raise ValueError("This is not theHarvester XML output.")
+            depth+=1;continue
+        depth-=1
+        if depth!=1:continue
+        key=_HARVESTER_XML_KEYS.get(element.tag)
+        value=(_harvester_xml_host(element) if element.tag=="host" else _text(element.text,1000)) if key else ""
+        if value and len(data[key])<NAMES_MAX:data[key].append(value)
+        element.clear()
     return _harvester(data,collector)
 def crtsh(text,collector,options=None):
     items=[item for item in _scan()._json_objects(text) if isinstance(item,dict) and "name_value" in item]
@@ -344,10 +394,11 @@ def holehe_text(text,collector,options=None):
     if not email:raise ValueError("The holehe output does not name the email it checked. Enter that email and load it again.")
     return _holehe_extras([(email,(apex(domain) or domain).split(".")[0],domain) for domain in sites])
 def detect_text(head):
+    if _common.xml_root(head)[0]==HARVESTER_XML_ROOT:return "theharvester_xml"
     head=strip_ansi(head)
     if any(_HARVESTER_SECTION_RX.match(line.strip()) for line in head.splitlines()[:2000]) or ("theharvester" in head.lower() and _HARVESTER_TARGET_RX.search(head)):return "theharvester_text"
     if _HOLEHE_LEGEND_RX.search(head) or _HOLEHE_CHECKED_RX.search(head):return "holehe_text"
     if _HOLEHE_BOX_RX.search(head.replace("\r\n","\n")) and any(_HOLEHE_LINE_RX.match(line.strip()) for line in head.splitlines()[:2000]):return "holehe_text"
     return ""
-PARSERS={"httpx":httpx,"subfinder":subdomains,"amass":subdomains,"assetfinder":subdomains,"dnsx":dnsx,"naabu":naabu,"theharvester":theharvester,"theharvester_text":theharvester_text,"crtsh":crtsh,"holehe":holehe,"holehe_text":holehe_text}
+PARSERS={"httpx":httpx,"subfinder":subdomains,"amass":subdomains,"assetfinder":subdomains,"dnsx":dnsx,"naabu":naabu,"theharvester":theharvester,"theharvester_text":theharvester_text,"theharvester_xml":theharvester_xml,"crtsh":crtsh,"holehe":holehe,"holehe_text":holehe_text}
 def parse(fmt,text,collector,options=None):return PARSERS[fmt](text,collector,options)

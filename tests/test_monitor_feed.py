@@ -117,11 +117,11 @@ class FeedSourcesTest(MonitorFeedCase):
         same=[item for item in both if item["label"].startswith("203.0.113.9 443/tcp")]
         self.assertEqual(["schedule"],[item["source"] for item in same])
         self.assertEqual(["profile"],[item["source"] for item in both if item["label"].startswith("203.0.113.9 22/tcp")])
-    def test_without_encryption_the_history_is_left_out_with_a_note(self):
+    def test_with_encryption_off_the_history_is_kept_without_a_note(self):
         self.add("domain example.com")
-        with mock.patch.object(model,"encryption_ready",lambda:False):feed=monitor_feed.feed(None,None)
-        self.assertEqual(0,feed["counts"]["source"]["osint"])
-        self.assertTrue(any("encryption" in note for note in feed["notes"]))
+        feed=monitor_feed.feed(None,None)
+        self.assertGreaterEqual(feed["counts"]["source"]["osint"],1)
+        self.assertFalse(any("encryption" in note for note in feed["notes"]))
 class FeedFiltersTest(MonitorFeedCase):
     def fill(self):
         self.add("domain example.com","email jane.doe@example.com")

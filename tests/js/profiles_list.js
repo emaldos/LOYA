@@ -11,7 +11,7 @@ const D=require(path.join(ROOT,"UI","js","pages","targets_data.js"))
 const S=require(path.join(ROOT,"UI","js","pages","targets.js"))
 const I=require(path.join(ROOT,"UI","js","pages","targets_import.js"))
 const catalog={kinds:[{id:"organization",label:"Organization",sections:["a","b","c"]},{id:"host",label:"Host",sections:["a","b"]},{id:"network",label:"Network",sections:[]}]}
-check("tabs: old names forward to the new tabs",JSON.stringify(["targets","loot","elements","data","profiles","nope"].map(S.tgtNormalizeTab))===JSON.stringify([{tab:"profiles",area:""},{tab:"data",area:"loot"},{tab:"elements",area:""},{tab:"data",area:""},{tab:"profiles",area:""},{tab:"profiles",area:""}]))
+check("tabs: old names forward to the new tabs",JSON.stringify(["targets","loot","elements","data","profiles","nope"].map(S.tgtNormalizeTab))===JSON.stringify([{tab:"profiles",area:""},{tab:"workspace",area:"loot"},{tab:"elements",area:""},{tab:"workspace",area:""},{tab:"profiles",area:""},{tab:"profiles",area:""}]))
 check("count label",S.tgtCountLabel(3,3,"profile")==="3 profiles"&&S.tgtCountLabel(1,3,"profile")==="1 of 3")
 check("page of a row",S.tgtPageOf([1,2,3,4,5],(n)=>n===5,2)===2&&S.tgtPageOf([1],(n)=>n===9,2)===-1)
 check("kinds come from the catalog, with a fallback",L.profilesKinds(catalog).map((k)=>k.id).join()==="organization,host,network"&&L.profilesKinds(null).map((k)=>k.id).join()==="organization,host,web_application,network,custom"&&L.profilesKinds(catalog)[0].sections===3)
@@ -105,8 +105,8 @@ remove(){this.removed=true}
 const elements={}
 const calls=[],toasts=[],opened=[],cards=[],menus=[],events=[]
 const byId=(id)=>elements[id]=elements[id]||new FakeElement(id)
-const tabs=["profiles","elements","data"].map((tab)=>{const el=new FakeElement();el.dataset.tab=tab;return el})
-const panels=["profiles","profiles","elements","elements","data","data"].map((tab)=>{const el=new FakeElement();el.dataset.tabPanel=tab;return el})
+const tabs=["profiles","elements"].map((tab)=>{const el=new FakeElement();el.dataset.tab=tab;return el})
+const panels=["profiles","profiles","elements","elements","workspace","workspace"].map((tab)=>{const el=new FakeElement();el.dataset.tabPanel=tab;return el})
 let security={enc_enabled:true}
 let livePayload=null
 const recorded=(name,answer)=>(...args)=>{calls.push([name,args]);return Promise.resolve(typeof answer==="function"?answer(...args):answer)}
@@ -170,7 +170,7 @@ check("alias: targets opens Profiles",state.tab==="profiles"&&panels.filter((pan
 calls.length=0
 context.tgtSwitchTab("loot")
 await wait()
-check("alias: loot opens Data with Loot mounted and loaded",state.tab==="data"&&state.dataArea==="loot"&&callNames().includes("loot.list")&&byId("query:[data-data-area=\"loot\"]").dataset.wired==="1")
+check("alias: loot opens the workspace data with Loot mounted and loaded",state.tab==="workspace"&&state.dataArea==="loot"&&callNames().includes("loot.list")&&byId("query:[data-data-area=\"loot\"]").dataset.wired==="1"&&tabs[0].names.has("active")&&panels.filter((panel)=>panel.names.has("active")).every((panel)=>panel.dataset.tabPanel==="workspace"))
 context.tgtSwitchTab("elements")
 check("elements tab",state.tab==="elements")
 opened.length=0
@@ -228,7 +228,7 @@ await context.profilesImportApply()
 check("import card: Replace asks first, then profiles.import_apply",callNames().indexOf("confirm")>=0&&callNames().indexOf("confirm")<callNames().indexOf("profiles.import_apply")&&JSON.stringify(lastCall("profiles.import_apply")[1])==='["p9",{"0":"Merge","2":"Replace"}]'&&importCard.body.innerHTML.includes("1 added, 1 replaced")&&importCard.actions.next.label==="Done")
 check("import card: done step names the profiles whose secrets were kept",importCard.body.innerHTML.includes("Kept the secret values of: b &lt;x&gt;"))
 const page=read("UI","pages","targets.html"),main=read("UI","windows","main.html")
-check("page: three tabs in order",JSON.stringify([...page.matchAll(/class="tgt-tab[^"]*" data-tab="(\w+)"/g)].map((match)=>match[1]))==='["profiles","elements","data"]'&&page.includes("<span>Elements</span>")&&!page.includes("Set Elements"))
+check("page: two tabs in order, no Data tab",JSON.stringify([...page.matchAll(/class="tgt-tab[^"]*" data-tab="(\w+)"/g)].map((match)=>match[1]))==='["profiles","elements"]'&&!page.includes("<span>Data</span>")&&page.includes('id="tgtWorkspaceDataBtn"')&&page.includes('id="pfDataBackBtn"')&&page.includes("<span>Elements</span>")&&!page.includes("Set Elements"))
 check("page: toolbar has workspace, search, archive, import, export, new profile",["tgtWorkspaceBtn","pfListSearch","tgtArchToggle","pfImportBtn","pfExportBtn","pfNewBtn"].every((id)=>page.includes('id="'+id+'"'))&&page.includes("<span>New profile</span>")&&page.includes(">Workspace<"))
 check("page: elements and data mount points, loot inside Data",page.includes('id="elementsTabPanel"')&&page.includes('id="elementsTabToolbar"')&&page.includes('id="pfDataNav"')&&page.includes('id="pfDataBody"')&&page.indexOf('id="lootTableBody"')>page.indexOf('id="pfDataBody"')&&page.includes('aria-label="Filter by profile"'))
 check("page: no inline style or script",!/style=|<style|<script/.test(page))

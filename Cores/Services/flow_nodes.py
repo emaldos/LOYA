@@ -29,7 +29,7 @@ SCAN_FORMATS=(("nmap","nmap normal output"),("nmap_xml","nmap XML (-oX)"),("nmap
               ("dnsx","dnsx JSONL"),("naabu","naabu JSONL"),("theharvester","theHarvester JSON"),("crtsh","crt.sh JSON"),("holehe","holehe CSV"),("nessus","Nessus (.nessus v2)"),
               ("openvas","OpenVAS or Greenbone XML report"),("burp","Burp Suite issues XML"),("zap","OWASP ZAP report (XML or JSON)"),("nikto","nikto (XML or JSON)"),("testssl","testssl.sh JSON"),
               ("sslscan","sslscan XML"),("gobuster","gobuster (dir or dns text)"),("feroxbuster","feroxbuster (text or JSON)"),("theharvester_text","theHarvester (terminal output)"),
-              ("holehe_text","holehe (terminal output)"),("sherlock","sherlock (CSV or terminal output)"),("maigret","maigret JSON report"),("spiderfoot","SpiderFoot export (JSON or CSV)"),
+              ("theharvester_xml","theHarvester XML"),("holehe_text","holehe (terminal output)"),("sherlock","sherlock (CSV or terminal output)"),("maigret","maigret JSON report"),("spiderfoot","SpiderFoot export (JSON or CSV)"),
               ("recon_ng","recon-ng JSON report"),("exiftool","exiftool JSON (-j)"),("metagoofil","metagoofil output"),("whois","whois (domain or network)"),("dnsrecon","dnsrecon JSON"),
               ("asnmap","asnmap JSONL"),("h8mail","h8mail (CSV or JSON)"),("gowitness","gowitness (JSONL or SQLite)"),("aquatone","aquatone session JSON"),("eyewitness","EyeWitness HTML report"))
 ENTITY_PLURALS={"person":"people","breach":"breaches","asn":"ASNs","address":"addresses"}
@@ -289,7 +289,7 @@ SPECS={
          _f("label","Import label",help="Shown in the profile's import log. Empty = the chain name.",max_chars=200),
          _var("${ingest.new} (new entity keys), ${ingest.new_by_type}, ${ingest.counts}, ${ingest.held}.")],
         summary="{mode} -> {target}",tones={"nothing_new":"alt","fail":"neg"},fail_port="fail",
-        guide="Needs encryption and an OSINT authorization. nothing_new = no new entity."),
+        guide="Needs an OSINT authorization. nothing_new = no new entity."),
     "file_write":_spec("Write file","output","flow-file-out",["out","error"],{"path":"","content":"${last.stdout}","mode":"overwrite"},
         "Write text to a file on this computer.",["file","write","save","export","append","output"],
         [_f("path","File path",help="Absolute path or ~/... Files inside the app's Data and Backups folders are refused.",placeholder="~/loot/${target.ipv4}.txt",required=True,max_chars=1024),

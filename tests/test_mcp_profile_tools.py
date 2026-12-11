@@ -139,8 +139,8 @@ class ToolsTest(Base):
     def test_ingest(self):
         self.seed()
         batch={"source":"osint","label":"crt.sh","fields":{"network.subdomains":["a.acme.example","b.acme.example","bad domain"]},"records":{"employees":[{"match":{"work_emails":"a@acme.example"},"fields":{"full_name":"A B","work_emails":["a@acme.example"],"job_title":"CFO"}}]},"ports":[{"host_match":{"ipv4_addresses":"10.0.0.7"},"port":3389,"protocol":"tcp","status":"open","service":"ms-wbt-server"}]}
-        self.assertIn("encryption",fails("profile_ingest",target_id=self.target_id,batch=batch,preview_only=True))
-        self.assertIn("encryption",fails("profile_ingest",target_id=self.target_id,batch=batch))
+        self.assertIn("authorization",fails("profile_ingest",target_id=self.target_id,batch=batch,preview_only=True))
+        self.assertIn("authorization",fails("profile_ingest",target_id=self.target_id,batch=batch))
         from _osint_fixture import allow_osint
         allow_osint(self,self.target_id)
         plan=call("profile_ingest",target_id=self.target_id,batch=batch,preview_only=True)

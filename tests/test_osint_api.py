@@ -4,7 +4,7 @@ from Cores.Bridge.osint_api import OsintAPI
 from Cores.Services import security_service
 from Cores.Services.osint import model
 from Cores.Services.profiles import ingest
-VIEW_KEYS={"target","notice_acknowledged","authorization","scope","counts","total","entities","links","review","encryption","writable","truncated","settings"}
+VIEW_KEYS={"target","notice_acknowledged","authorization","scope","counts","total","entities","links","review","writable","truncated","settings"}
 ENTITY_KEYS={"ref","import_id","type","label","section","path","fields","key","loot","sources","confidence","first_seen","last_seen","review"}
 class ApiTests(OsintCase):
     def setUp(self):
@@ -21,7 +21,7 @@ class ApiTests(OsintCase):
         self.assertEqual(VIEW_KEYS,set(found))
         self.assertEqual(ENTITY_KEYS,set(found["entities"][0]))
         self.assertEqual({"id","name","kind","revision"},set(found["target"]))
-        self.assertEqual(("authorized",True,True),(found["authorization"]["state"],found["encryption"],found["writable"]))
+        self.assertEqual(("authorized",True),(found["authorization"]["state"],found["writable"]))
         self.assertEqual(1,found["review"]["held"])
         self.assertGreaterEqual(found["review"]["unchecked"],2)
         self.assertEqual(1,found["counts"]["person"])
@@ -138,15 +138,23 @@ class ApiTests(OsintCase):
         self.assertEqual(len(model.RELATIONS),len(meta["relations"]))
         overview=self.api.overview()
         self.assertEqual([self.target_id],[item["target_id"] for item in overview["items"]])
-class ReadOnlyTests(OsintCase):
+class EncryptionOffTests(OsintCase):
     encrypted=False
     authorized=False
-    def test_view_is_read_only_without_encryption(self):
+    def test_encryption_off_needs_only_an_authorization(self):
         api=OsintAPI()
         found=api.view(self.target_id)
-        self.assertEqual((False,False,"not_authorized"),(found["encryption"],found["writable"],found["authorization"]["state"]))
-        for call in (lambda:api.quick_add(self.target_id,'domain "example.com"'),lambda:api.set_confidence(self.target_id,["tgt:"+self.target_id],"high"),lambda:api.link_add(self.target_id,"tgt:"+self.target_id,"loot:1","related_to")):
+        self.assertEqual((False,"not_authorized"),(found["writable"],found["authorization"]["state"]))
+        self.assertNotIn("encryption",found)
+        for call in (lambda:api.quick_add(self.target_id,'domain "example.com"'),lambda:api.link_add(self.target_id,"tgt:"+self.target_id,"loot:1","related_to")):
             with self.assertRaises(ValueError) as error:call()
-            self.assertIn("encryption at rest",str(error.exception))
+            self.assertIn("No authorization recorded",str(error.exception))
         self.assertTrue(api.quick_add(self.target_id,'domain "example.com"',True)["parsed"])
+        from Cores.Services.osint import policy
+        policy.authorize(self.workspace_id,self.target_id,self.project["uid"],"SOW-2026-014",future(30))
+        self.assertTrue(api.view(self.target_id)["writable"])
+        self.assertTrue(api.quick_add(self.target_id,'domain "example.com"')["saved"])
+        self.assertIn("example.com",[entity["label"] for entity in api.view(self.target_id)["entities"]])
+        self.assertNotIn("encryption",api.overview())
+        self.assertNotIn("encryption",api.settings_get())
 if __name__=="__main__":unittest.main()

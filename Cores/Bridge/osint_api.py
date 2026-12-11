@@ -100,8 +100,8 @@ class OsintAPI:
         return _actions.export_csv_file(store,target_id,path,mode)
     def settings_get(self):
         from Cores.Services import settings_service as _settings_service
-        return {"settings":_settings_service.get_osint_settings(),"encryption":_model.encryption_ready()}
+        return {"settings":_settings_service.get_osint_settings()}
     def settings_save(self,patch):
         from Cores.Services import settings_service as _settings_service
-        return {"settings":_settings_service.set_osint_settings(patch),"encryption":_model.encryption_ready()}
-    def meta(self):return {"entity_types":list(_model.ENTITY_TYPES),"relations":[{"id":relation,"label":_model.RELATION_LABELS[relation],"symmetric":relation in _model.SYMMETRIC_RELATIONS} for relation in _model.RELATIONS],"confidence":list(_model.CONFIDENCE_LEVELS),"origins":list(_model.ORIGINS),"held_reasons":list(_held.REASONS),"retype_types":list(_actions.RETYPE_TYPES),"personal_mail_domains":sorted(_policy._personal_domains()),"paste_types":list(_actions.PASTE_TYPES),"keep_reasons":list(_policy.KEEP_REASONS),"third_party_sources":list(_model.THIRD_PARTY_SOURCES),"settings":_model.settings(),"encryption":_model.encryption_ready()}
+        return {"settings":_settings_service.set_osint_settings(patch)}
+    def meta(self):return {"entity_types":list(_model.ENTITY_TYPES),"relations":[{"id":relation,"label":_model.RELATION_LABELS[relation],"symmetric":relation in _model.SYMMETRIC_RELATIONS} for relation in _model.RELATIONS],"confidence":list(_model.CONFIDENCE_LEVELS),"origins":list(_model.ORIGINS),"held_reasons":list(_held.REASONS),"retype_types":list(_actions.RETYPE_TYPES),"personal_mail_domains":sorted(_policy._personal_domains()),"paste_types":list(_actions.PASTE_TYPES),"keep_reasons":list(_policy.KEEP_REASONS),"third_party_sources":list(_model.THIRD_PARTY_SOURCES),"settings":_model.settings()}

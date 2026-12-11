@@ -167,7 +167,7 @@ def normalize_scope(scope):
     cluster=_text(scope.get("cluster") or "auto",10).lower()
     if cluster not in CLUSTER_MODES:cluster="auto"
     expand=[_text(item,64) for item in scope.get("expand") or [] if _text(item,64)][:EXPAND_MAX] if isinstance(scope.get("expand"),(list,tuple)) else []
-    return {"workspace_id":workspace_id,"project_uid":project["uid"] if project else "","project_id":project["id"] if project else None,"project_name":project["name"] if project else "","kinds":kinds,"collapse_services":collapse_services,"cluster":cluster,"expand":expand}
+    return {"workspace_id":workspace_id,"project_uid":project["uid"] if project else "","project_id":project["id"] if project else None,"project_name":project["name"] if project else "","target_id":_text(scope.get("target_id"),64),"kinds":kinds,"collapse_services":collapse_services,"cluster":cluster,"expand":expand}
 def _project_refs(project_id,kind):
     if project_id is None:return None
     from Cores.Services.projects import store as _project_store
@@ -340,7 +340,7 @@ def assemble(scope):
         if wanted is not None and item["target_id"] not in wanted and item["id"] not in used_loot:continue
         kind_label=LOOT_KIND_LABELS.get(item["kind"],item["kind"].title() or "Credential")
         sub=", ".join(part for part in (kind_label,item["hash_type"]) if part)
-        graph.node("c:%d"%item["id"],"credential",item["username"] or "(no user)",sub=_text(sub,SUB_MAX),username=item["username"],loot_kind=item["kind"],kind_label=kind_label,hash_type=item["hash_type"],verified=item["verified"],profile=names.get(item["target_id"],""),ref={"kind":"loot","id":item["id"]})
+        graph.node("c:%d"%item["id"],"credential",item["username"] or "(no user)",sub=_text(sub,SUB_MAX),username=item["username"],loot_kind=item["kind"],kind_label=kind_label,hash_type=item["hash_type"],verified=item["verified"],profile=names.get(item["target_id"],""),target_id=item["target_id"],ref={"kind":"loot","id":item["id"]})
         if item["target_id"] in default_seed:graph.edge("c:%d"%item["id"],host_of[default_seed[item["target_id"]]],"found_on")
     for seed,check in checks:
         credential="c:%d"%check["loot_id"];host_id=host_of[seed]
@@ -448,10 +448,27 @@ def _priority(node,degree):
     if kind=="finding":return 3
     if kind in ("segment","domain"):return 5
     return 7
+def _of_target(node,target_id):
+    reference=node.get("ref") if isinstance(node.get("ref"),dict) else {}
+    if node.get("target_id")==target_id or reference.get("target_id")==target_id:return True
+    if reference.get("kind")=="target" and reference.get("id")==target_id:return True
+    return any(profile.get("id")==target_id for profile in node.get("profiles") or [])
+def focus_target(nodes,edges,target_id):
+    seeds={node["id"] for node in nodes if _of_target(node,target_id)}
+    keep=set(seeds)
+    for edge in edges:
+        if edge["source"] in seeds:keep.add(edge["target"])
+        if edge["target"] in seeds:keep.add(edge["source"])
+    return [node for node in nodes if node["id"] in keep],[edge for edge in edges if edge["source"] in keep and edge["target"] in keep]
 def view(graph):
     scope=graph.scope
     nodes=sorted((dict(node) for node in graph.nodes.values()),key=lambda node:(_KIND_ORDER.get(node["kind"],9),node["id"]))
     edges=sorted((dict(edge) for edge in graph.edges.values()),key=lambda edge:edge["id"])
+    owned=sorted(graph.owned)
+    if scope.get("target_id"):
+        nodes,edges=focus_target(nodes,edges,scope["target_id"])
+        shown={node["id"] for node in nodes}
+        owned=[node_id for node_id in owned if node_id in shown]
     if scope["collapse_services"]:
         nodes=[node for node in nodes if node["kind"]!="service"]
         edges=[edge for edge in edges if edge["kind"]!="has_service"]
@@ -478,7 +495,7 @@ def view(graph):
         edges=[edge for edge in edges if edge["source"] in present and edge["target"] in present]
     counts={kind:0 for kind in ("cluster",)+NODE_KINDS}
     for node in nodes:counts[node["kind"]]=counts.get(node["kind"],0)+1
-    return {"scope":{"workspace_id":scope["workspace_id"],"project_uid":scope["project_uid"],"project_name":scope["project_name"],"kinds":scope["kinds"],"collapse_services":scope["collapse_services"],"cluster":scope["cluster"],"expand":scope["expand"]},"nodes":nodes,"edges":edges,"counts":counts,"totals":total,"owned":sorted(graph.owned),"clustered":clustered,"truncated":bool(dropped),"dropped":dropped,"limits":{"cluster_threshold":CLUSTER_THRESHOLD,"max_nodes":MAX_NODES},"built_at":_now()}
+    return {"scope":{"workspace_id":scope["workspace_id"],"project_uid":scope["project_uid"],"project_name":scope["project_name"],"target_id":scope.get("target_id",""),"kinds":scope["kinds"],"collapse_services":scope["collapse_services"],"cluster":scope["cluster"],"expand":scope["expand"]},"nodes":nodes,"edges":edges,"counts":counts,"totals":total,"owned":owned,"clustered":clustered,"truncated":bool(dropped),"dropped":dropped,"limits":{"cluster_threshold":CLUSTER_THRESHOLD,"max_nodes":MAX_NODES},"built_at":_now()}
 def build(scope=None):return view(assemble(scope))
 def _adjacency(graph):
     adjacency={}
@@ -551,7 +568,8 @@ def _layout_path():return os.path.join(common_db.data_dir(),LAYOUT_NAME)
 def layout_storable():return _doc_store.is_doc_path(_layout_path()) or not common_db.encryption_configured()
 def layout_key(scope):
     scope=normalize_scope(scope)
-    return "project:"+scope["project_uid"] if scope["project_uid"] else "workspace:"+scope["workspace_id"]
+    base="project:"+scope["project_uid"] if scope["project_uid"] else "workspace:"+scope["workspace_id"]
+    return base+"|target:"+scope["target_id"] if scope["target_id"] else base
 def _layout_doc():
     data=_doc_store.read_json(_layout_path(),{}) if layout_storable() else {}
     layouts=data.get("layouts") if isinstance(data,dict) and isinstance(data.get("layouts"),dict) else {}

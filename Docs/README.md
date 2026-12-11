@@ -12,7 +12,7 @@ Start here if you cloned this repository to work on it. The root [README](../REA
 | [Team chat security](SECURITY-AUDIT.md#team-chat) | Team chat: ports, TLS 1.3 and pins, the end to end layer, pairing, discovery, network policy, files, shares, panic, firewall help and what it does not cover |
 | [MCP-COVERAGE.md](MCP-COVERAGE.md) | Every MCP tool, resource and prompt with its permission key and default |
 | [IMPORT-FORMATS.md](IMPORT-FORMATS.md) | Every scan, web and OSINT tool LOYA imports, which tool field lands in which profile field, and what is left out on purpose |
-| [OSINT.md](OSINT.md) | User guide for the OSINT profile: authorization and encryption, the view, importing tool output, review and held items, masking, retention and erase, legal notice |
+| [OSINT.md](OSINT.md) | User guide for the OSINT profile: authorization and storage, the view, importing tool output, review and held items, masking, retention and erase, legal notice |
 | [MONITORING.md](MONITORING.md) | User guide for monitoring: Schedule trigger, Compare / Diff, step mode, demos, What changed, expiry alerts and alert channels |
 | [AI-FUTURES.md](AI-FUTURES.md) | User guide for Settings > Import & Export > AI Futures: purposes, sources, review, drafting, output modes, validation and limits |
 | [AI-DATASET-SCHEMAS.md](AI-DATASET-SCHEMAS.md) | The dataset package layout and every file and row format per profile, with the example package in `examples/ai-futures-example/` |

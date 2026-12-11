@@ -48,7 +48,14 @@ class StoreTests(OsintCase):
         items=history.list_for(self.workspace_id,self.target_id)
         self.assertEqual(1,len(items))
         self.assertEqual(("added","domains","example.com","whois"),(items[0]["change"],items[0]["path"],items[0]["new_value"],items[0]["source"]))
-    def test_record_change_skips_without_encryption(self):
-        self.encrypted=False
-        self.assertEqual(0,history.record_change(self.workspace_id,self.target_id,{"id":self.target_id,"profile":{}},self.row()))
+    def test_record_change_works_without_encryption(self):
+        before={"id":self.target_id,"profile":profile_model.empty_profile()}
+        after=copy.deepcopy(before)
+        profile_model.add_values(after,"online.domains",["example.com"],"manual")
+        self.assertEqual(1,history.record_change(self.workspace_id,self.target_id,before,after))
+        self.assertEqual(["example.com"],[item["new_value"] for item in history.list_for(self.workspace_id,self.target_id)])
+    def test_record_change_skips_while_locked(self):
+        from unittest import mock
+        from Cores import common_db
+        with mock.patch.object(common_db,"db_locked",lambda path=None:True):self.assertEqual(0,history.record_change(self.workspace_id,self.target_id,{"id":self.target_id,"profile":{}},self.row()))
 if __name__=="__main__":unittest.main()

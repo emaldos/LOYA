@@ -59,7 +59,7 @@ def record(workspace_id,target_id,changes,source="",import_id="",by="operator",c
     if total>HISTORY_MAX:con.execute("DELETE FROM OsintHistory WHERE id IN (SELECT id FROM OsintHistory WHERE workspace_id=? AND target_id=? ORDER BY id LIMIT ?)",(workspace_id,target_id,total-HISTORY_MAX))
     return len(rows)
 def record_change(workspace_id,target_id,before_row,after_row,source="",import_id="",by="operator",con=None):
-    if con is None and not _model.encryption_ready():return 0
+    if con is None and not _model.tables_ready():return 0
     return record(workspace_id,target_id,diff(snapshot(before_row),snapshot(after_row)),source,import_id,by,con)
 def _view(row):
     item=dict(zip(COLUMNS,row))

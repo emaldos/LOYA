@@ -105,10 +105,11 @@ class ShapeTests(HealthCase):
             finally:other.stop()
         self.assertEqual(len(calls),2)
 class EncryptionAndLockTests(HealthCase):
-    def test_encryption_off_warns_and_names_osint(self):
+    def test_encryption_off_warns_without_a_read_only_claim(self):
         found=self.one(health.encryption_check(),"encryption")
         self.assertEqual(found["state"],"warn")
-        self.assertIn("OSINT data stays read only",found["detail"])
+        self.assertIn("target and OSINT data",found["detail"])
+        self.assertNotIn("read only",found["detail"])
         self.assertEqual(found["action"]["target"],"settings:security")
     def test_encryption_on_is_ok(self):
         with mock.patch.object(common_db,"encryption_configured",lambda:True):self.assertEqual(self.one(health.encryption_check(),"encryption")["state"],"ok")

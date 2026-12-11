@@ -79,14 +79,14 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </table>
 
 ### New since 3.0.1
-- **OSINT profile**: a **Form | OSINT** switch on every profile and an **OSINT** area in the Data tab: Cards, Table, Graph and Timeline, Quick Add, a review drawer for held items, masking and erase. It needs encryption at rest and a recorded authorization per profile. See [OSINT profile](#osint-profile) and [Docs/OSINT.md](Docs/OSINT.md).
+- **OSINT profile**: a **Form | OSINT** switch on every profile and an **OSINT** area in Workspace data: Cards, Table, Graph and Timeline, Quick Add, a review drawer for held items, masking and erase. It needs a recorded authorization per profile; OSINT data is stored with the target data and is encrypted when encryption at rest is on. See [OSINT profile](#osint-profile) and [Docs/OSINT.md](Docs/OSINT.md).
 - **41 import formats**: sherlock, maigret, SpiderFoot, recon-ng, exiftool, metagoofil, whois, dnsrecon, asnmap, h8mail, theHarvester and holehe terminal output, and gowitness, aquatone and EyeWitness reports with their screenshots as sealed evidence.
 - **Monitoring**: a **Schedule trigger** node, a **Compare / Diff** node, step mode, four watch demos, a **What changed** feed, certificate and domain expiry alerts, and alert channels for ntfy, Gotify and Matrix (off by default). See [Monitoring](#monitoring).
 - **Notes Desktop**: the Notes page opens as a desktop of folders and notes with a path bar, Back and Forward, icons or details, rename with F2, multi select, drag, Copy, Cut and Paste and Export to Markdown or zip. **Classic** brings back the sidebar.
 - **Reporting**: a **findings board** (New, Confirmed, Reported, Retest, Fixed), **Duplicates** merge, an encrypted **client status file**, an **External footprint** section and a signed **evidence manifest**.
 - **Projects**: **Close out engagement...** walks through cleanup, schedules, the final report, the evidence manifest, OSINT retention and the archive; a **Pivot** tab sends the project's terminal, chains and tools through a SOCKS or HTTP proxy or proxychains.
 - **Make chain from history** turns commands you ran into a chain with `{Element}` placeholders and no secrets.
-- **Workspace health** on the Dashboard, a global **quick capture** hot key (off by default, Ctrl+Alt+L) and Mini Window tabs that turn into icons when narrow.
+- **Workspace health** on the Dashboard, a global **quick capture** hot key (off by default, Ctrl+Alt+K) and Mini Window tabs that turn into icons when narrow.
 - **AI**: one choice per Codex or Claude Code session (Allow all inside the sandbox, or Ask each), a **Note size** chip and new MCP tools for OSINT, What changed, workspace health, close-out, the evidence manifest and history to chain.
 - **`loya` command**: `python3 RunLOYA.py --install-cli` adds `loya` and `LOYA` to your shell on Linux and macOS. See [Install and run](#install-and-run).
 
@@ -101,7 +101,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - **Projects**: a new page for each client engagement. A project links target profiles, reports, notes, chains, saved terminal sessions and evidence, shows runs, findings, tasks and a timeline, and a terminal tab bound to it fills commands from the project's target. Checklist templates, a timer, an activity log, per project element values and **Move to workspace** come with it. See [Projects](#projects).
 - **Scope guard**: every run is checked against the scope and test windows of its project or profile before it starts. See [Scope guard](#scope-guard).
 - **Tags** across notes, commands, findings, profiles, projects, reports, chains and Loot. See [Tags](#tags).
-- **Host graph** (labels that never overlap) and **credential reuse matrix** in the Data tab. See [Host graph](#host-graph) and [Credential reuse matrix](#credential-reuse-matrix).
+- **Host graph** (labels that never overlap) and **credential reuse matrix** inside each profile (the **Graph** and **Reuse** views), and for the whole workspace under **Workspace data**. See [Host graph](#host-graph) and [Credential reuse matrix](#credential-reuse-matrix).
 - **Scheduled runs** of chains, diagrams and rescans. See [Scheduled runs](#scheduled-runs).
 - **Team sync** of one project through an encrypted folder or a git working copy you own. See [Team sync](#team-sync).
 - **Team chat** on the local network, off by default: rooms per project, direct messages, profile shares and files between paired LOYA installs, over TLS 1.3 with pinned device keys and an end to end layer. It has its own Settings tab, a dock button that is always there, **Find or create a room** and **Invite** from a direct chat. See [Team chat](#team-chat).
@@ -300,7 +300,7 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 ### OSINT profile
 
 The OSINT view shows what public sources say about a target, built from the profile and the OSINT tools you run in LOYA. Full guide: [Docs/OSINT.md](Docs/OSINT.md).
-- Open a profile and switch **Form | OSINT**. **Cards**, **Table**, **Graph** and **Timeline** show people, work emails, usernames, accounts, phones, domains, hosts, ASNs, certificates, documents and breaches with their sources, confidence and links. Targets > Data > **OSINT** lists every profile of the workspace.
+- Open a profile and switch **Form | OSINT**. **Cards**, **Table**, **Graph** and **Timeline** show people, work emails, usernames, accounts, phones, domains, hosts, ASNs, certificates, documents and breaches with their sources, confidence and links. Targets > **Workspace data** > **OSINT** lists every profile of the workspace.
 - **Before you collect**: encryption at rest must be on, and each profile needs **Record authorization** (a project, a reference and a valid until date). A legal notice is shown once per workspace.
 - **Fill it** from the Tools tab, a finished terminal job (**Import output to profile**), Targets > Import > Scan output, a chain diagram (**Add to profile**), a schedule or the AI. **Quick Add** takes one line such as `person "Jane Example" has_email email "jane@example.com"`.
 - **Review**: personal mailboxes, accounts on non-work platforms, GPS, addresses and values outside the target's domains are **held** for your decision; everything else lands unchecked until you check it. Credentials go to Loot, the raw tool output is kept as sealed evidence.
@@ -473,7 +473,7 @@ One set of tags for notes, commands, findings, profiles, projects, reports, chai
 
 ### Host graph
 
-**Graph** in the Data tab (the workspace) and on the project page (the project's profiles). Hosts, their services, credentials (user and kind, never the secret), findings, segments and domains as a graph drawn locally in SVG.
+**Graph** inside a profile (that target and what it connects to directly), in Targets > **Workspace data** (the workspace) and on the project page (the project's profiles). Hosts, their services, credentials (user and kind, never the secret), findings, segments and domains as a graph drawn locally in SVG.
 
 <p align="center"><a href="Docs/screenshots/host-graph.png"><img src="Docs/screenshots/host-graph.png" alt="Host graph of a project with hosts, owned hosts, credentials that work on them, findings, segments and a domain" width="900"></a></p>
 
@@ -484,7 +484,7 @@ One set of tags for notes, commands, findings, profiles, projects, reports, chai
 
 ### Credential reuse matrix
 
-**Reuse** in the Data tab: rows are credentials (user, kind, hash type, masked secret), columns are hosts grouped by profile (optionally per service), and each cell shows the latest result you recorded: Works, Works as admin, Failed, Locked out, Expired, Disabled, Error or Unknown.
+**Reuse** inside a profile (its credentials and where they were tried, plus other credentials tried on it) and in Targets > **Workspace data** (every profile): rows are credentials (user, kind, hash type, masked secret), columns are hosts grouped by profile (optionally per service), and each cell shows the latest result you recorded: Works, Works as admin, Failed, Locked out, Expired, Disabled, Error or Unknown.
 - Add or edit a check from a cell, or **Mark tested** for a selection. A credential's detail lists its checks.
 - Filters: project, profile, service, only successes, only credentials that work on 2 or more hosts. Large matrices load 60 rows at a time with a sticky header and keyboard moves between cells.
 - **Add to report** writes a table of user, hosts where it worked, service and admin flag. No secret ever goes into the matrix, the report or MCP output.
@@ -548,7 +548,7 @@ How it is protected:
 - Scheduled runs and their rescans notify the same way.
 - **Expiry**: certificates and domains in your profiles remind 30, 7 and 1 days before they expire, and schedule approvals 3 days before.
 - **Workspace health** (Dashboard card): encryption, app lock, the last backup, disk space, database integrity, scheduled runs, held OSINT items, the Recycle Bin, MCP and team chat exposure and updates, with the problems first.
-- **Quick capture**: Settings > Extensions > **Quick capture hotkey** (off by default, Ctrl+Alt+L) opens a small box from anywhere on Windows and Linux X11 to save a note, the clipboard or a screenshot into the current project's Inbox note or evidence.
+- **Quick capture**: Settings > Extensions > **Quick capture hotkey** (off by default, Ctrl+Alt+K) opens a small box from anywhere on Windows and Linux X11 to save a note, the clipboard or a screenshot into the current project's Inbox note or evidence.
 
 ### Diagnostics
 

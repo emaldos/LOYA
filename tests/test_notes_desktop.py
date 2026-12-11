@@ -381,6 +381,15 @@ class NotesDesktopTest(unittest.TestCase):
         for ids,groups,base in (([999999],None,""),(["1"],None,""),([True],None,""),("1",None,""),([note],"Recon",""),([note],[7],""),([note],[""],""),([note],["__ungrouped__"],""),([note],None,7),(None,None,""),([],[],""),(None,["Empty"],""),(list(range(1,5002)),None,"")):
             with self.assertRaises(ValueError,msg=repr((str(ids)[:30],groups,base))):ns.export_selection_plan(ids,groups,base)
         self.assertEqual(len(ns.export_selection_plan([note,note],["Recon"],"Nowhere")["rows"]),1)
+    def test_the_look_switch_lives_on_the_left_only(self):
+        with open(os.path.join(ROOT,"UI","pages","notes.html"),encoding="utf-8") as handle:page=handle.read()
+        rail=page[page.index('id="notesDeskRail"'):page.index('id="notesSidebar"')]
+        sidebar=page[page.index('id="notesSidebar"'):page.index('class="notes-viewer')]
+        right=page[page.index('class="notes-viewer'):]
+        for part in (rail,sidebar):
+            self.assertEqual((part.count('data-look="desktop"'),part.count('data-look="classic"')),(1,1))
+        self.assertNotIn("data-look",right)
+        self.assertNotIn("notes-look-switch",right)
     @unittest.skipUnless(shutil.which("node"),"needs node")
     def test_desktop_logic_runner_passes(self):
         done=subprocess.run(["node",RUNNER],cwd=ROOT,capture_output=True,text=True,encoding="utf-8",timeout=120)

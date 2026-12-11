@@ -260,7 +260,7 @@ def _clear_unchecked(store,target_id,refs,remove,captured=None):
             state["done"]+=1
         return dict(state)
     result,changes=_mutate(store,target_id,change)
-    if changes and _model.encryption_ready():
+    if changes and _model.tables_ready():
         with _model.connection() as con:
             _history.record(store.profile_id,target_id,changes,"manual","","operator",con)
             if remove:_links.prune(store.profile_id,target_id,set(_view.project(row_of(store,target_id)).entities),con)
@@ -342,7 +342,7 @@ def paste_commit(store,target_id,lines,preview_only=False):
     batch,count=paste_plan(row,lines)
     clean=_ingest.normalize_batch(dict(batch,source="manual",format="paste",label=PASTE_LABEL,unchecked=True))
     screened=_policy.screen(row,clean,{})
-    preview={"items":count,"held":[{"reason":item["reason"],"reason_text":_held.REASON_TEXT[item["reason"]],"label":item["label"]} for item in screened["held"]],"writable":_model.encryption_ready() and _policy.authorization(store.profile_id,target_id)["state"]=="authorized"}
+    preview={"items":count,"held":[{"reason":item["reason"],"reason_text":_held.REASON_TEXT[item["reason"]],"label":item["label"]} for item in screened["held"]],"writable":_model.tables_ready() and _policy.authorization(store.profile_id,target_id)["state"]=="authorized"}
     if preview_only:return dict(preview,saved=False)
     summary=_policy.commit(store,target_id,clean,"operator",True,True,{})
     return dict(preview,saved=True,import_id=summary["import_id"],counts=summary["counts"],osint=summary["osint"])
@@ -387,7 +387,7 @@ def delete(store,target_id,refs,revision=None):
     missing=[ref for ref in refs if ref not in known]
     from Cores.Services.osint import recycle as _recycle
     captured=[]
-    stored_links=_links.list_for(store.profile_id,target_id) if _model.encryption_ready() else []
+    stored_links=_links.list_for(store.profile_id,target_id) if _model.tables_ready() else []
     result=_clear_unchecked(store,target_id,[ref for ref in refs if ref in known],True,captured) if len(missing)<len(refs) else {"done":0,"missing":0}
     recycled=_recycle.put(store.profile_id,target_id,row.get("name",""),captured,stored_links) if result["done"] else 0
     _audit("osint_review",action="remove",profile=target_id,kept=0,skipped=result["done"])
@@ -404,7 +404,7 @@ def quick_add(store,target_id,line,preview_only=False,by="operator"):
     batch,link=_quick.plan(row,parsed)
     clean=_ingest.normalize_batch(dict(batch,source="ai" if by=="ai" else "manual",format="quick_add",label="AI Quick Add" if by=="ai" else "Quick Add"))
     screened=_policy.screen(row,clean,{"names_ok":True})
-    preview={"parsed":parsed,"link":{"relation":link["relation"]} if link else None,"held":[{"reason":item["reason"],"reason_text":_held.REASON_TEXT[item["reason"]],"label":item["label"]} for item in screened["held"]],"sections":sorted(clean["records"]),"fields":sorted(clean["fields"]),"writable":_model.encryption_ready() and _policy.authorization(store.profile_id,target_id)["state"]=="authorized"}
+    preview={"parsed":parsed,"link":{"relation":link["relation"]} if link else None,"held":[{"reason":item["reason"],"reason_text":_held.REASON_TEXT[item["reason"]],"label":item["label"]} for item in screened["held"]],"sections":sorted(clean["records"]),"fields":sorted(clean["fields"]),"writable":_model.tables_ready() and _policy.authorization(store.profile_id,target_id)["state"]=="authorized"}
     if preview_only:return dict(preview,saved=False)
     summary=_policy.commit(store,target_id,clean,"ai" if by=="ai" else "operator",True,by=="ai",{"names_ok":True})
     stored=None
@@ -436,4 +436,4 @@ def overview(store):
             if entity["ref"]!=projection.root:by_type[entity["type"]]=by_type.get(entity["type"],0)+1
         state=_policy.authorization(store.profile_id,projection.target_id)
         items.append({"target_id":projection.target_id,"name":row.get("name",""),"kind":row.get("kind",""),"counts":by_type,"total":sum(by_type.values()),"review":{"held":counts.get(projection.target_id,0),"unchecked":sum(1 for entity in projection.entities.values() if entity["review"])},"authorization":state["state"],"retention_date":state["retention_date"],"monitors":{"total":len(watched.get(projection.target_id,[])),"enabled":sum(1 for item in watched.get(projection.target_id,[]) if item["enabled"])}})
-    return {"items":items,"encryption":_model.encryption_ready()}
+    return {"items":items}
