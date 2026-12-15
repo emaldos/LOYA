@@ -296,7 +296,7 @@ class BridgeTests(SessionModeCase):
             self.assertTrue(api.cli_launch_command("codex_cli","shell")["line"].split(" ",1)[1].startswith("/opt/tools/codex -a on-request"))
             self.assertIn("-a never",api.cli_launch_command("codex_cli","shell","allow_all")["line"])
         self.assertEqual("allow_all",api.cli_session_modes()["tools"]["codex_cli"]["active"]["mode"])
-        key=api.cli_launch_command("codex_cli","shell","allow_all")["session"]
+        with self.found("/opt/tools/codex"):key=api.cli_launch_command("codex_cli","shell","allow_all")["session"]
         self.assertEqual({"bound":True},api.cli_session_tab(key,"tab-9"))
         self.assertEqual({"bound":False},api.cli_session_tab(None,"tab-9"))
         self.assertEqual({"bound":False},api.cli_session_tab(key,""))
