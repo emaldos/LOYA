@@ -8,7 +8,7 @@
 
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
-[![Version](https://img.shields.io/badge/version-3.0.0-blueviolet.svg)](Cores/Update/CurrentVersion.info)
+[![Version](https://img.shields.io/badge/version-3.1.0-blueviolet.svg)](Cores/Update/CurrentVersion.info)
 [![License](https://img.shields.io/badge/license-LOYA%20Community%20%28honor--based%29-green.svg)](LICENSE)
 
 </div>
@@ -78,7 +78,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 </tr>
 </table>
 
-### New since 3.0.1
+### New in 3.1.0
 - **OSINT profile**: an **OSINT** view on every profile and an **OSINT** area in Workspace data: a Graph of the target (OSINT entities joined with its hosts, loot and findings) and a Table of the same items, Quick Add, a review drawer for held items, masking and erase. It needs a recorded authorization per profile; OSINT data is stored with the target data and is encrypted when encryption at rest is on. See [OSINT profile](#osint-profile) and [Docs/OSINT.md](Docs/OSINT.md).
 - **41 import formats**: sherlock, maigret, SpiderFoot, recon-ng, exiftool, metagoofil, whois, dnsrecon, asnmap, h8mail, theHarvester and holehe terminal output, and gowitness, aquatone and EyeWitness reports with their screenshots as sealed evidence.
 - **Monitoring**: a **Schedule trigger** node, a **Compare / Diff** node, step mode, four watch demos, a **What changed** feed, certificate and domain expiry alerts, and alert channels for ntfy, Gotify and Matrix (off by default). See [Monitoring](#monitoring).

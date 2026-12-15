@@ -3,13 +3,13 @@
  "specVersion": "1.6",
  "version": 1,
  "metadata": {
-  "timestamp": "2026-12-04T22:35:27Z",
+  "timestamp": "2026-12-15T12:12:19Z",
   "tools": {
    "components": [
     {
      "type": "application",
      "name": "tools/sbom.py",
-     "version": "3.0.0"
+     "version": "3.1.0"
     }
    ]
   },
@@ -17,7 +17,7 @@
    "type": "application",
    "bom-ref": "loya-ng",
    "name": "LOYA NG",
-   "version": "3.0.0",
+   "version": "3.1.0",
    "licenses": [
     {
      "license": {
@@ -1688,9 +1688,9 @@
    "type": "library",
    "bom-ref": "pypi:pip",
    "name": "pip",
-   "version": "26.3",
+   "version": "26.3.1",
    "scope": "excluded",
-   "purl": "pkg:pypi/pip@26.3",
+   "purl": "pkg:pypi/pip@26.3.1",
    "properties": [
     {
      "name": "loya:role",
@@ -2975,5 +2975,5 @@
    ]
   }
  ],
- "serialNumber": "urn:uuid:8df6f2ff-ffa4-5044-8d58-a5e3d1933d91"
+ "serialNumber": "urn:uuid:01a19cad-8df0-5809-b1eb-a9040f4b475f"
 }
