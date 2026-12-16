@@ -534,6 +534,10 @@ if(!live){
 actions.appendChild(revButton("New finding from this","",()=>revNewFinding(ev,()=>ov.close())))
 actions.appendChild(revButton("Link to a finding...","",()=>revLinkFinding(ev,paintUsed)))
 }
+if(!live&&ev.kind==="recording"&&window.SessionReplay){
+actions.appendChild(revButton("Replay","",()=>window.SessionReplay.open(ev.id)))
+actions.appendChild(revButton("Export .cast","",()=>window.SessionReplay.exportCast(ev.id)))
+}
 if(full&&ev.kind!=="image"){
 actions.appendChild(revButton("Copy text","",()=>{if(navigator.clipboard)navigator.clipboard.writeText(full.content||"").then(()=>revToast("Copied")).catch(()=>{})}))
 actions.appendChild(revButton("Save to a note","",()=>revSaveToNote(ev,full)))

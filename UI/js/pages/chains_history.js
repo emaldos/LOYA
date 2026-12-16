@@ -36,7 +36,6 @@ function chhTriggerLabel(source,imported){
 const base={manual:"Manual",caller:"/caller",live:"Live target",ai:"AI",chains:"Manual"}[String(source||"")]||String(source||"-")
 return imported?base+" (imported)":base
 }
-// "4/6 ok, 1 failed, 1 skipped" from {"total","success","done","fail","skipped","pending","running"}; done counts as ok.
 function chhNodesText(counts){
 const c=counts||{}
 const total=Number(c.total)||0

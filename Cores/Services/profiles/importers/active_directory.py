@@ -21,7 +21,7 @@ def binary_kind(raw):
 def binary_text(raw,limit):
     kind=binary_kind(raw)
     if not kind:return None
-    if len(raw)>limit:raise ValueError("The %s file is larger than %d MB."%("zip" if kind=="zip" else "Kerberos",limit//(1024*1024)))
+    if len(raw)>limit:raise ValueError("The %s file is larger than %.1f MB."%("zip" if kind=="zip" else "Kerberos",limit/(1024*1024)))
     return BINARY_PREFIX+kind+"\n"+base64.b64encode(bytes(raw)).decode("ascii")
 def unpack(text):
     text=str(text or "")

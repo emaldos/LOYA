@@ -1,0 +1,42 @@
+const fs=require("fs")
+const path=require("path")
+const ROOT=path.resolve(__dirname,"..","..")
+const Core=require(path.join(ROOT,"UI","js","pages","profile_seen_before.js"))
+function read(...parts){return fs.readFileSync(path.join(ROOT,...parts),"utf8")}
+let passed=0,failed=0
+function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail?" - "+detail:""))}}
+function eq(name,left,right){check(name,JSON.stringify(left)===JSON.stringify(right),JSON.stringify(left)+" != "+JSON.stringify(right))}
+const SOURCE=read("UI","js","pages","profile_seen_before.js"),PORTS=read("UI","js","pages","profiles_ports.js"),MAIN=read("UI","windows","main.html"),CSS=read("UI","css","pages","profile_seen_before.css"),API=read("Cores","Bridge","api.py"),BRIDGE=read("Cores","Bridge","seen_api.py")
+const EVIL='"><img src=x onerror=alert(1)>\'<script>x</script>'
+const MATCHES=[{kind:"finding",id:4,report_id:2,title:"Apache path traversal",tier:3,tier_label:"Same product and version",project:"Past engagement",context:"Past report",severity:"critical"},{kind:"note",id:9,title:"Apache hardening",tier:2,tier_label:"Same product",project:"",context:"Web/Apache"},{kind:"command",id:3,src:"CommandsNotes",title:"Apache version probe",tier:2,tier_label:"Same product",project:"",context:"Web / Apache"}]
+const RESULT={enabled:true,total:5,counts:{finding:3,note:1,command:1},matches:MATCHES,truncated:true,all_workspaces:false,service:{product:"Apache httpd",version:"2.4.49",service:"http",port:80,protocol:"tcp"}}
+eq("chip: no chip without matches",[Core.chipHtml("port_a",0),Core.chipHtml("port_a",undefined)],["",""])
+const CHIP=Core.chipHtml("port_a",3)
+check("chip: a button with the count, the port and a label",/^<button type="button" class="pf-seen-chip" data-seen-port="port_a"/.test(CHIP)&&CHIP.includes("<span>3</span>")&&CHIP.includes('aria-label="Seen before: 3 matches in past work"'),CHIP)
+eq("chip: count label and title",[Core.countLabel(120),Core.countLabel(99),Core.chipTitle(1)],["99+","99","Seen before: 1 match in past work"])
+check("chip: a hostile port id is escaped",!Core.chipHtml(EVIL,2).includes("<img")&&!Core.chipHtml(EVIL,2).includes("<script"))
+eq("service label",[Core.serviceLabel(RESULT.service),Core.serviceLabel({service:"microsoft-ds",port:445,protocol:"tcp"}),Core.serviceLabel(null)],["Apache httpd 2.4.49 on 80/tcp","microsoft-ds on 445/tcp",""])
+eq("groups: findings, notes, commands in that order, empty groups dropped",[Core.groups(MATCHES).map((group)=>group.kind),Core.groups([MATCHES[2]]).map((group)=>group.label),Core.groups(null)],[["finding","note","command"],["Commands"],[]])
+const BODY=Core.bodyHtml(RESULT)
+check("body: title, service and every match title",BODY.includes("Seen before")&&BODY.includes("Apache httpd 2.4.49 on 80/tcp")&&MATCHES.every((match)=>BODY.includes(match.title)))
+eq("body: each row carries its index in the match list",(BODY.match(/data-seen-index="(\d+)"/g)||[]),['data-seen-index="0"','data-seen-index="1"','data-seen-index="2"'])
+check("body: the group count is the full count, not the capped one",BODY.includes('<span class="pf-seen-group-count">3</span>'))
+check("body: truncation is said",BODY.includes("Showing the best 3 of 5"))
+check("body: severity and tier badges",BODY.includes('pf-seen-sev is-critical')&&BODY.includes('pf-seen-tier is-tier-3')&&BODY.includes("Same product and version"))
+check("body: project name before the report name",BODY.includes("Past engagement, Past report"))
+check("body: both settings are offered",BODY.includes("data-seen-all")&&BODY.includes("data-seen-off")&&!BODY.includes("data-seen-all checked"))
+check("body: the all workspaces switch shows its state",Core.bodyHtml(Object.assign({},RESULT,{all_workspaces:true})).includes("data-seen-all checked"))
+check("body: an empty result has a calm line",Core.bodyHtml({matches:[],counts:{}}).includes("pf-seen-empty"))
+const HOSTILE=Core.bodyHtml({matches:[{kind:"finding",id:1,title:EVIL,tier:2,tier_label:EVIL,project:EVIL,context:EVIL,severity:EVIL}],counts:{},total:EVIL,truncated:true,service:{product:EVIL,version:EVIL,port:EVIL,protocol:EVIL}})
+check("body: hostile text is escaped everywhere",!HOSTILE.includes("<img")&&!HOSTILE.includes("<script")&&!HOSTILE.includes("onerror=alert(1)>"),HOSTILE)
+check("body: only titles and places, no previews or values",!/preview|description|content/.test(SOURCE.replace(/aria-[a-z]+/g,"")))
+check("wiring: the port rows call the decorator when it is loaded",PORTS.includes('if(typeof profileSeenDecorate==="function")profileSeenDecorate(root)'))
+check("wiring: read calls go through the seen bridge",SOURCE.includes('bridgeCall("seen."+method')&&SOURCE.includes('"for_target"')&&SOURCE.includes('"for_service"')&&SOURCE.includes('"set_settings"'))
+check("wiring: bridge registered and guarded while locked",API.includes("self.seen=SeenAPI()")&&!/_LOCK_OPEN\[?["']?seen/.test(API)&&!API.includes('"seen":')&&BRIDGE.includes("def for_service(self,target_id,record_ref"))
+check("wiring: script after the ports script, sheet before glass.css",MAIN.indexOf("pages/profile_seen_before.js")>MAIN.indexOf("pages/profiles_ports.js")&&MAIN.indexOf("pages/profile_seen_before.css")>0&&MAIN.indexOf("pages/profile_seen_before.css")<MAIN.indexOf("css/glass.css"))
+check("wiring: glass.css stays the last sheet",MAIN.lastIndexOf('rel="stylesheet"')===MAIN.indexOf('<link rel="stylesheet" href="../css/glass.css">')+6)
+check("style: one rule per line, no blank lines, no comments",CSS.split("\n").filter(Boolean).every((line)=>/^[^{}]+\{[^{}]*\}$/.test(line))&&!CSS.includes("\n\n")&&!CSS.includes("/*"))
+check("style: no inline styles or script in the markup",!/style=|<script|onclick=/.test(SOURCE))
+check("style: no long dashes",!/[\u2013\u2014]/.test(SOURCE+CSS))
+console.log(failed?("profile_seen_before: "+failed+" failed, "+passed+" passed"):("profile_seen_before: all "+passed+" checks passed"))
+process.exit(failed?1:0)

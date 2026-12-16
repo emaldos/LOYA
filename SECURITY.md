@@ -6,8 +6,8 @@ Only the latest release gets security fixes. Update with Settings > Update, or f
 
 | Version | Supported |
 |---|---|
-| 3.0.x | Yes |
-| 2.0.x and older | No, update to 3.0 |
+| 3.1.x | Yes |
+| 3.0.x and older | No, update to 3.1 |
 
 ## Reporting a vulnerability
 

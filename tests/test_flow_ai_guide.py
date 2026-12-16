@@ -27,7 +27,7 @@ class GuideTests(unittest.TestCase):
         self.assertEqual({"fence","guide","example"},set(self.out))
         self.assertEqual("loya-chain",self.out["fence"])
         self.assertIn("```loya-chain",self.guide)
-        self.assertLess(len(self.guide),14500,"the guide rides along with every /newchain request: keep it compact (42 node types and 41 scan formats since 3.1)")
+        self.assertLess(len(self.guide),15600,"the guide rides along with every /newchain request: keep it compact (43 node types and 50 scan formats since dev/v4)")
         json.dumps(self.out)   # must cross the bridge
     def test_mentions_every_node_type_with_its_ports_and_config_keys(self):
         for name,spec in schema.NODE_TYPES.items():

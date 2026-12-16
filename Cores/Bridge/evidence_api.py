@@ -29,6 +29,18 @@ class EvidenceAPI:
         return _evidence.recording_stop(evidence_id)
     def recordings_active(self):
         return _evidence.recordings_active()
+    def replay(self,evidence_id):
+        from Cores.Services import session_cast as _session_cast
+        return _session_cast.replay(evidence_id)
+    def export_cast(self,evidence_id):
+        from Cores.Services import session_cast as _session_cast
+        from Cores.Bridge import api as _api
+        from Cores import crypto_store as _crypto_store
+        data=_session_cast.export(evidence_id)
+        path=_api._save_dialog(self._window,"asciinema recording","cast",data["filename"])
+        if not path:return None
+        with _crypto_store.atomic_write(path) as handle:handle.write(data["content"].encode("utf-8"))
+        return {"path":path,"count":data["count"]}
     def verify(self,evidence_id):
         return _evidence.verify(evidence_id)
     def findings(self,evidence_id):

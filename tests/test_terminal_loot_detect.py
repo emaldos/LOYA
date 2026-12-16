@@ -23,6 +23,10 @@ PATTERN_SAMPLES={
     "connection string":("psql","postgresql://fakedb:FakeExamplePw5@192.0.2.9/db\n",("password","fakedb","FakeExamplePw5")),
     "aws secret":("env","AWS_SECRET_ACCESS_KEY=FAKEEXAMPLEAWSSECRET1\n",("token","","FAKEEXAMPLEAWSSECRET1")),
     "password hash":("cat /etc/shadow","fakeroot:"+SHA512CRYPT+":19000:0:99999:7:::\n",("hash","fakeroot",SHA512CRYPT)),
+    "aws access key":("cat app.conf","key AKIAIOSFODNN7EXAMPLE\n",("key","","AKIAIOSFODNN7EXAMPLE")),
+    "github token":("cat app.conf","token ghp_FakeExampleToken0123456789abcdefABCD\n",("token","","ghp_FakeExampleToken0123456789abcdefABCD")),
+    "slack token":("cat app.conf","slack xoxb-fake-example-token-1234\n",("token","","xoxb-fake-example-token-1234")),
+    "google api key":("cat app.conf","google AIzaFakeExampleKey0123456789abcdefghijk\n",("key","","AIzaFakeExampleKey0123456789abcdefghijk")),
 }
 def detect(command,output):return terminal.detect_credentials(output,command)["items"]
 def triple(item):return (item["kind"],item["username"],item["secret"])

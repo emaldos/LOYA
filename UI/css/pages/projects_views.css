@@ -30,10 +30,10 @@
 .pj-cal-kind:hover{opacity:1;border-color:var(--pj-cal-color)}
 .pj-cal-count{min-width:14px;padding:0 4px;border-radius:999px;background:var(--glass-border);color:var(--text);font-size:10px;font-weight:700;line-height:15px;text-align:center}
 .pj-cal-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto}
-.pj-cal-month{flex:1 1 auto;min-height:360px;display:flex;flex-direction:column;border:1px solid var(--glass-border);border-radius:12px;overflow:hidden}
+.pj-cal-month{flex:1 0 auto;display:flex;flex-direction:column;border:1px solid var(--glass-border);border-radius:12px;overflow:hidden}
 .pj-cal-weekdays{flex:0 0 auto;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--glass-border);background:color-mix(in srgb,var(--text) 4%,transparent)}
 .pj-cal-weekdays>span{padding:6px 8px;font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-dim)}
-.pj-cal-grid{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(84px,1fr)}
+.pj-cal-grid{flex:1 0 auto;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(118px,1fr)}
 .pj-cal-cell{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;box-sizing:border-box;padding:5px 5px 6px;border-right:1px solid var(--glass-border);border-bottom:1px solid var(--glass-border);overflow:hidden}
 .pj-cal-cell:nth-child(7n){border-right:none}
 .pj-cal-cell.is-weekend{background:color-mix(in srgb,var(--text) 2.5%,transparent)}

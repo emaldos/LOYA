@@ -1,12 +1,12 @@
 # Import formats
-Which output of which tool LOYA NG reads, and where each value lands in a profile. Field names are the labels of the profile form, with the catalog path in brackets. The code is `Cores/Services/scan_import.py` (detection, nmap text, masscan, nuclei, ffuf and the batch), `Cores/Services/profiles/importers/nmap_xml.py`, `importers/recon.py` (the web tools, theHarvester, crt.sh and holehe), `importers/osint.py` (the other OSINT tools), `importers/screenshots.py` (gowitness, aquatone, EyeWitness), `importers/csv_records.py`, `profiles/list_import.py` and the scanner parsers in `Cores/Services/parsers/` (Nessus, OpenVAS, Burp Suite, ZAP, nikto, testssl.sh, sslscan, gobuster, feroxbuster and the nmap NSE scripts `vulners` and `ssl-enum-ciphers`). `profiles/ingest.py` applies every batch to one profile and `Cores/Services/osint/policy.py` screens the OSINT ones; the rules are in [SUBSYSTEMS.md](SUBSYSTEMS.md#target-profiles) and [OSINT.md](OSINT.md).
+Which output of which tool LOYA NG reads, and where each value lands in a profile. Field names are the labels of the profile form, with the catalog path in brackets. The code is `Cores/Services/scan_import.py` (detection, nmap text, masscan, nuclei, ffuf and the batch), `Cores/Services/profiles/importers/nmap_xml.py`, `importers/recon.py` (the web tools, theHarvester, crt.sh and holehe), `importers/osint.py` (the other OSINT tools), `importers/screenshots.py` (gowitness, aquatone, EyeWitness), `importers/active_directory.py` with `bloodhound.py`, `metasploit.py` and `kerberos.py`, `importers/wide.py` with `cloud.py` (Prowler, ScoutSuite), `mobsf.py`, `wireless.py` (airodump-ng, Kismet) and `har.py`, `importers/csv_records.py`, `profiles/list_import.py` and the scanner parsers in `Cores/Services/parsers/` (Nessus, OpenVAS, Burp Suite, ZAP, nikto, testssl.sh, sslscan, gobuster, feroxbuster and the nmap NSE scripts `vulners` and `ssl-enum-ciphers`). `profiles/ingest.py` applies every batch to one profile and `Cores/Services/osint/policy.py` screens the OSINT ones; the rules are in [SUBSYSTEMS.md](SUBSYSTEMS.md#target-profiles) and [OSINT.md](OSINT.md).
 ## Where you import
 - Targets > Profiles > **Import** > **Scan output** (or a profile's menu > **Import scan into this profile**): every tool on this page except the lists. **Detect automatically** reads the output and picks the tool; the Format list picks it by hand and groups the formats Network, Web, TLS, Vulnerability and OSINT. **Choose report folder...** reads a gowitness, aquatone or EyeWitness folder with its screenshots.
 - A finished terminal job offers **Import output to profile** for nmap, masscan, nuclei, ffuf, httpx, subfinder, amass, assetfinder, dnsx, naabu, theHarvester, holehe, sherlock, maigret, SpiderFoot, recon-ng (`recon-ng` or `recon-cli`), exiftool, metagoofil, whois, dnsrecon, asnmap and h8mail. A tool with an integration (nmap, theHarvester, holehe, sherlock, maigret, SpiderFoot, recon-ng, exiftool, metagoofil, whois, dnsrecon, asnmap, h8mail, amass, subfinder, dnsx, gowitness, aquatone and EyeWitness) has **Import output into a profile** on its Tools card. Both go through the same preview.
 - Two destinations. **One profile per host** (from the toolbar, the 2.0.1 behaviour) matches existing profiles by IP, then host name, and fills elements only. **Into this profile** puts the whole file into one profile as records, fields and ports. crt.sh and every OSINT format (see [OSINT imports](#osint-imports)) go into one profile only.
 - Targets > Profiles > **Import** > **List or CSV**: plain lists, the employees CSV and records from any CSV.
 - Every import shows a preview first (new, updated, duplicate, stale, invalid and warning rows) and writes nothing until you apply it. Each applied import is logged in the profile (`imports`, newest 200); its detail card shows what it added and still holds, and **Undo this import** takes that out again.
-- Values keep their source: the tool name (`nmap`, `masscan`, `nuclei`, `ffuf`, `httpx`, `subfinder`, `amass`, `assetfinder`, `dnsx`, `naabu`, `theharvester`, `crtsh`, `holehe`, `nessus`, `openvas`, `burp`, `zap`, `nikto`, `testssl`, `sslscan`, `gobuster`, `feroxbuster`, `sherlock`, `maigret`, `spiderfoot`, `recon_ng`, `exiftool`, `metagoofil`, `whois`, `dnsrecon`, `asnmap`, `h8mail`, `gowitness`, `aquatone`, `eyewitness`) or `list_import`. The terminal output variants of theHarvester and holehe and the theHarvester XML keep `theharvester` and `holehe`. A held item you keep later carries the source of its tool.
+- Values keep their source: the tool name (`nmap`, `masscan`, `nuclei`, `ffuf`, `httpx`, `subfinder`, `amass`, `assetfinder`, `dnsx`, `naabu`, `theharvester`, `crtsh`, `holehe`, `nessus`, `openvas`, `burp`, `zap`, `nikto`, `testssl`, `sslscan`, `gobuster`, `feroxbuster`, `sherlock`, `maigret`, `spiderfoot`, `recon_ng`, `exiftool`, `metagoofil`, `whois`, `dnsrecon`, `asnmap`, `h8mail`, `gowitness`, `aquatone`, `eyewitness`, `bloodhound`, `metasploit`, `kerberos`, `prowler`, `scoutsuite`, `mobsf`, `airodump`, `kismet`, `har`) or `list_import`. The terminal output variants of theHarvester and holehe and the theHarvester XML keep `theharvester` and `holehe`. A held item you keep later carries the source of its tool.
 ## Limits
 | What | Limit |
 |---|---|
@@ -32,6 +32,16 @@ Which output of which tool LOYA NG reads, and where each value lands in a profil
 | Raw OSINT output kept as evidence | 8 MB read, stored cut at 2 MB |
 | Screenshots | 2000 per import, 8 MB each, PNG or JPEG |
 | Screenshot reports | 5000 rows, gowitness database 512 MB, 50 EyeWitness pages |
+| Binary files (BloodHound zip, `.kirbi`, `.ccache`, keytab) | A little under 6 MB per file |
+| BloodHound zip | 64 files, 32 MB per file and 64 MB unpacked in all, packed at most 200 to 1, no password |
+| BloodHound objects | 50000 per import, 100000 links per import, 1000 links per object, 50 service principal names per user |
+| Metasploit | 5000 credentials and 2000 loot entries per export, 50 notes per host |
+| Kerberos | 2000 tickets or keys per file, 200 Rubeus blocks |
+| Cloud (Prowler, ScoutSuite) | 2000 resources and 2000 findings per report, 200 resources per finding |
+| MobSF | 2000 findings, 500 permissions |
+| Wireless (airodump-ng, Kismet) | 2000 networks, 200 BSSIDs and 500 clients per network, 2000 handshake entries |
+| HAR | 5000 requests, the first 500 become evidence, 64 KB per body, 200 headers per message |
+| API endpoints | 1000 per application |
 ## How records are matched
 A record that already exists is updated, not added again. The importers match by these fields (CSV records use the match fields of the section, else its title field):
 | Section | Matched by |
@@ -497,6 +507,94 @@ Not imported: the other headers, the page source, the categories and the default
 - The preview takes the SHA-256 of each file. On import each file is read again, checked against that hash and saved as an image evidence item titled `<format>: <url>`, sealed with its SHA-256; a file that changed is skipped. The list waits 30 minutes; after that, load the report again.
 - Without a folder the hosts and applications are still imported, and a warning row says "Choose the report folder to attach the screenshots".
 - These are not OSINT imports: they need no authorization and go to one profile per host or into one profile.
+## Active Directory, cloud, mobile, wireless and HAR imports
+Records, Loot and evidence from the formats below (BloodHound to HAR) are written only with **Into this profile**; **One profile per host** takes the hosts and ports only. Loot entries are saved when the import is applied, with the import id, but **Undo this import** does not remove them: delete them in Targets > Data (Loot) by hand.
+- Binary files (a BloodHound zip, a `.kirbi` ticket, a `.ccache` file or a keytab) are recognized by their first bytes and read as they are. Any other binary file is refused.
+## BloodHound (SharpHound or bloodhound-python, zip or JSON)
+| BloodHound | Profile |
+|---|---|
+| users | AD users: Account (`name`), Logon name, Display name, Domain, Object SID, Enabled, Admin count set, Has a service principal name, Service principal names, Kerberos pre-authentication not required, Unconstrained delegation, Password last set, Last logon, Primary group |
+| groups | AD groups: Group, Domain, Object SID, High value (else admin count), Members and their count |
+| computers | AD computers: Computer, Domain, Object SID, Operating system, Enabled, Unconstrained delegation, LAPS, Local admins, Sessions (also privileged and registry sessions) |
+| domains | AD domains: Domain, Domain SID, Functional level |
+| `Aces` on any object | Rights held by others: GenericAll, GenericWrite, WriteDacl, WriteOwner, Owns, ForceChangePassword, AddMember, AllExtendedRights and DCSync (GetChanges with GetChangesAll), as `<right>: <principal>` |
+| every domain name with a dot | Identity and authentication > Active Directory domains (FQDN), and Directory services Active Directory |
+- Records match by Object SID (Domain SID for domains), else by name. SIDs in links are shown by name when the collection names them.
+- The AD records feed the host graph: membership and primary group give "member of" links, local admins give "admin to", sessions give "has session" and Rights held by others give "controls" links named after the right.
+- A zip is read in memory. Files that are not JSON, names that point outside the zip and object types LOYA does not read are warning rows.
+- Not imported: GPOs, OUs, containers, certificate templates and CAs, issuance policies and Azure objects (one warning row per type).
+## Metasploit (`db_export` XML)
+| Metasploit | Profile |
+|---|---|
+| `host` address and name | Hosts record (down or dead hosts are marked down) |
+| `os-name`, `os-flavor`, `os-sp` | Hosts > Operating system |
+| `mac` | Hosts > MAC addresses |
+| `services/service` | Ports and services: port, protocol (tcp by default), state (open by default), name, info |
+| host `comments` or `info` and `notes/note` (type and data) | Hosts > Notes (notes stored as Ruby marshal data are skipped) |
+| `vulns/vuln` name, info, refs | Findings (Informational): title, Business impact, CVE ids from the refs, other refs as the source |
+| `creds/cred` and `credentials/credential` | Loot: user (with the realm as `REALM\user`), the secret, kind password, hash or key from the private type, "seen on" host and service |
+| `loots/loot` | Loot (kind other): name, type, host, info and the path; the loot file itself is not imported |
+- Secrets longer than 4096 characters are dropped and the user is kept.
+## Kerberos tickets and keytabs (`.kirbi`, `.ccache`, keytab, Rubeus base64)
+| Kerberos | Profile |
+|---|---|
+| each ticket or key | Kerberos tickets record: Ticket (`<client> to <service>`), Client, Service, Realm, Type (TGT, Service ticket or Keytab key), Encryption type, Valid from, Valid until, Expires at, Renew until, Key version, Imported from |
+| the same ticket | One Loot entry (kind other) with the names, encryption type, end time and key version, and no secret |
+- Read: `.kirbi` (KRB-CRED), ccache versions 3 and 4, keytab versions 1 and 2, and Rubeus output (`base64(ticket.kirbi):` blocks or one bare `doI...` block).
+- Metadata only. LOYA never keeps the ticket, session key or keytab key bytes; the Loot note says so.
+- Valid until feeds the expiry alerts (30, 7 and 1 days before), like certificates and domains.
+## Prowler (OCSF JSON)
+| Prowler | Profile |
+|---|---|
+| every `resources` entry | Cloud and SaaS record: Resource name, Resource identifier (`uid`), Cloud provider, Tenant ID (account uid or name), Regions, Service type (Storage, Database, Managed identity, Compute, Collaboration or Other) |
+| each failed check (`status_code` FAIL) | Findings: title from `finding_info.title`, Severity, Finding category Configuration, Business impact (description and status detail, then `Source:` with up to 5 references), Corrective action (`remediation.desc`), Affected cloud resources (linked) |
+- Passed checks add their resources only.
+## ScoutSuite (`scoutsuite_results` `.js` or JSON)
+| ScoutSuite | Profile |
+|---|---|
+| `provider_code` and `account_id` | Cloud provider and Tenant ID of every resource |
+| each flagged item path | Cloud and SaaS record for the nearest object with an `arn`, `id` or `name`, with its region |
+| each rule with flagged items | Findings: title (rule description), Severity (danger High, warning Medium, info Informational), Business impact (rationale and "N of M items flagged in <service>", `Source:` rule id), Corrective action, Affected cloud resources |
+- Load the `scoutsuite_results_*.js` file from the report folder; the `scoutsuite_results =` prefix is removed.
+## MobSF (JSON report)
+| MobSF | Profile |
+|---|---|
+| `app_name` (else `file_name`), `package_name` or `bundle_id` | Applications and APIs: Application name, Package or bundle id, Application type Mobile app, Mobile platform (iOS for a bundle id only, else Android) |
+| `version_name`, `app_version` or `version` | Product version |
+| `permissions` | Mobile permissions, with their status |
+| min and target SDK, minimum OS, security score, SHA-256 and MD5 | Additional fields |
+| `appsec` high, warning, info and hotspot items | Findings linked to the app (Affected applications); without `appsec`, the manifest, code and certificate analysis findings with their CWE, OWASP Mobile and MASVS references |
+- Not imported: the values of `secrets`. A warning row counts them; check them in the MobSF report.
+## airodump-ng (CSV)
+| airodump-ng | Profile |
+|---|---|
+| ESSID | Wireless: Wireless network name and SSID; a hidden or empty ESSID gives "Hidden network (<BSSID>)" with Hidden SSID Yes |
+| BSSID | BSSIDs |
+| Privacy, Cipher, Authentication | Encryption details and Authentication (Open, WEP, WPA2-PSK, WPA2-Enterprise, WPA3-SAE, WPA3-Enterprise or Other) |
+| channel | Channels and Frequency bands (2.4 GHz, 5 GHz, 6 GHz) |
+| station rows | Client MACs of the network the station is associated with |
+- Networks match by SSID, a hidden one by BSSID.
+## Kismet (netxml or device JSON)
+| Kismet | Profile |
+|---|---|
+| `wireless-network` (netxml) or access point devices (JSON) | Wireless record: SSID, BSSIDs, encryption, channel and frequency, Hidden SSID (cloaked), as for airodump-ng |
+| `wireless-client` or associated clients | Client MACs |
+| a WPA handshake or a PMKID in the device JSON | Loot entry (kind other) "WPA handshake for <network>" with no secret: only the metadata. Keep the capture file with your evidence |
+## HAR (browser or proxy export)
+| HAR | Profile |
+|---|---|
+| host of each request URL | Hosts record, port and scheme in Ports and services |
+| base URL | Applications and APIs: URLs, HTTP status |
+| method and path of each request | Applications and APIs > API endpoints, as `METHOD /path (status)`; numbers, UUIDs and long ids in a path become `{id}`, images, styles, scripts, fonts and media are left out |
+| the first 500 requests | One text evidence item each, titled `METHOD URL (status)`, with the request and response lines, headers and text bodies, tagged `har` |
+- Masked before anything is shown or saved: `Cookie` and `Set-Cookie` values, `Authorization` and `Proxy-Authorization` (the scheme stays), user and password in the URL, and every header, query parameter, form field and JSON key whose name reads like a secret (the app's secret key list plus auth, csrf, xsrf, jwt, signature, sid, sig, code, saml, ticket, nonce and assertion). The evidence text then goes through the usual secret redaction, and the redacted count is kept on the item.
+- Binary and base64 bodies are replaced by a line that gives their type and size.
+- The evidence is saved when the import is applied, under the project you choose, and the audit log records how many were saved. **Undo this import** does not remove evidence items.
+- Requests without an http or https URL are skipped with a warning row.
+## API inventory
+- HAR fills Applications and APIs > API endpoints as above.
+- ffuf, httpx, Burp Suite and OWASP ZAP imports into one profile fill API endpoints too, from the URLs of each application (`GET` for ffuf and httpx, no method for Burp and ZAP), with the HTTP status when the tool gave one. An application that already has endpoints in the import is left as it is.
+- At most 1000 endpoints per application. Findings are not linked to single endpoints yet.
 ## Lists (List or CSV)
 | What the list holds | Profile field |
 |---|---|
@@ -528,6 +626,7 @@ List or CSV > **Records (CSV with a header row)**.
 ## Secrets are never imported
 - No importer writes a password, hash, token, key or cookie into a profile. Credentials belong in Loot (Targets > Data), which feeds `{Username}`, `{Password}`, `{Hash}`, `{NT_Hash}` and `{Token}` at run time. recon-ng, SpiderFoot and h8mail credentials go to Loot by themselves (see [OSINT imports](#osint-imports)).
 - That is why the script output of nmap (other than `ssl-cert`, `smb-os-discovery`, `vulners` and `ssl-enum-ciphers`), nuclei extracted results, httpx bodies and headers, ffuf responses, holehe recovery hints, maigret `ids`, h8mail personal breach fields, Nessus `plugin_output`, Burp requests and responses, and ZAP evidence and attack strings are dropped, and finding texts from scanners are scrubbed of keys, auth headers and secret pairs.
+- Metasploit credentials go to Loot with their secrets. Kerberos tickets and keys, Kismet handshakes and Metasploit loot files go to Loot as metadata only, with no secret. MobSF hardcoded secrets are never imported, and HAR evidence is masked (see [HAR](#har-browser-or-proxy-export)).
 - Credential tools (secretsdump, NetExec, hashcat potfile, Responder, kerbrute) have no parser yet. Add their results to Loot by hand.
 - Work contact data only: personal mailboxes, accounts on non-work platforms, GPS positions and addresses are held for review and only enter the profile when you keep them with a reason.
 ## Adding a format

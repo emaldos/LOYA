@@ -6,10 +6,13 @@ from Cores.Services import attack_index as _attack
 from Cores.Services import archive_service as _archive
 from Cores.Services import report_board as _board
 from Cores.Services import report_dedupe as _dedupe
+from Cores.Services import compliance_map as _compliance
+from Cores.Services import report_retest_runner as _retest_runner
 class ReportsAPI:
     def __init__(self):self._window=None
     def bind(self,window):self._window=window
     def list(self,include_archived=False):return _svc.list_reports(bool(include_archived))
+    def compliance_preview(self,report_id,frameworks=None):return _compliance.preview(report_id,frameworks)
     def get(self,report_id):
         report=_svc.get_report(report_id)
         _archive.touch("reports",report["id"])
@@ -21,6 +24,13 @@ class ReportsAPI:
         return report
     def duplicate(self,report_id):return _svc.duplicate_report(report_id)
     def start_retest(self,report_id,options=None):return _svc.start_retest(report_id,options)
+    def retest_plan(self,report_id,finding_ids=None):return _retest_runner.plan(report_id,finding_ids)
+    def retest_start(self,finding_id,confirmed=False):return _retest_runner.start(finding_id,confirmed is True)
+    def retest_chain_request(self,finding_id,confirmed=False):return _retest_runner.chain_request(finding_id,confirmed is True)
+    def retest_chain_started(self,finding_id,run_id):return _retest_runner.chain_started(finding_id,run_id)
+    def retest_status(self,run_key):return _retest_runner.status(run_key)
+    def retest_collect(self,run_key):return _retest_runner.collect(run_key)
+    def retest_confirm(self,finding_id,result,run_key=""):return _retest_runner.confirm(finding_id,result,run_key)
     def delete(self,report_id):return _svc.delete_report(report_id)
     def section_add(self,report_id,fields=None):return _svc.add_section(report_id,fields)
     def section_update(self,section_id,patch):return _svc.update_section(section_id,patch)

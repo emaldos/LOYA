@@ -53,7 +53,8 @@ def attach_screenshots(token,project_uid="",label=""):
     with _shots_lock:entry=_shots.pop(token,None)
     if not entry or time.time()-entry["at"]>SCREENSHOT_TTL_SECONDS:return {"saved":0,"skipped":0,"uids":[],"problems":["The screenshots expired. Import the report again to attach them."] if token else []}
     from Cores.Services import evidence_service as _evidence
-    saved=[];problems=[];skipped=0
+    from Cores.Services import screenshot_compare as _compare
+    saved=[];problems=[];skipped=0;changed=0
     for item in entry["items"]:
         try:
             raw,problem=_read_shot(item)
@@ -65,11 +66,13 @@ def attach_screenshots(token,project_uid="",label=""):
             title=("%s: %s"%(label,item.get("url")) if label else str(item.get("url") or name))[:200]
             evidence=_evidence.save_image(name,base64.b64encode(raw).decode("ascii"),title,str(project_uid or ""))
             saved.append(str(evidence.get("uid") or ""))
+            found=_compare.record_safely(evidence,str(item.get("url") or ""),raw)
+            if found and found.get("flagged"):changed+=1
         except (OSError,ValueError) as error:
             skipped+=1
             if len(problems)<20:problems.append(str(error)[:200])
     _audit("osint_screenshots","%d screenshot%s attached as evidence, %d skipped"%(len(saved),"" if len(saved)==1 else "s",skipped),True)
-    return {"saved":len(saved),"skipped":skipped,"uids":saved,"problems":problems}
+    return {"saved":len(saved),"skipped":skipped,"uids":saved,"problems":problems,"changed":changed}
 def preview(tool_id,target_id,text,store=None,label="",options=None):
     from Cores.Services import scan_import as _scan_import
     from Cores.Services.profiles import ingest as _ingest

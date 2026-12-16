@@ -2506,6 +2506,10 @@ _SECRET_PATTERNS=[
     (re.compile(r"(\b[a-z][a-z0-9+.-]{1,20}://[^:@/\s]{1,256}:)([^@\s]{1,256})(@)",re.I),"connection string"),
     (re.compile(r"((?<![\w/:.-])[\w.-]{1,64}/[\w.$-]{1,64}:)([^@\s]{1,256})(@[\w.-])"),"connection string"),
     (re.compile(r"(\bAWS_SECRET_ACCESS_KEY\s*=\s*)(\S+)",re.I),"aws secret"),
+    (re.compile(r"()(?<![A-Za-z0-9])((?:AKIA|ASIA)[0-9A-Z]{16})(?![A-Za-z0-9])"),"aws access key"),
+    (re.compile(r"()(?<![A-Za-z0-9_])(gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})(?![A-Za-z0-9_])"),"github token"),
+    (re.compile(r"()(?<![A-Za-z0-9])(xox[abprs]-[A-Za-z0-9-]{10,200})"),"slack token"),
+    (re.compile(r"()(?<![A-Za-z0-9_-])(AIza[0-9A-Za-z_-]{35})(?![A-Za-z0-9_-])"),"google api key"),
     (re.compile(r"(:\s*)(\$[0-9a-z]\$[^\s:]{10,})",re.I),"password hash"),
 ]
 _REDACTION="[redacted]"
@@ -2527,7 +2531,7 @@ def redact_secrets(text,captured=None,keep_placeholders=False):
 DETECT_TEXT_MAX=512*1024
 DETECT_COMMAND_MAX=4000
 DETECT_ITEMS_MAX=50
-_DETECT_KINDS={"password":"password","password flag":"password","user:password":"password","user%password":"password","connection string":"password","credential":"password","authorization header":"token","private key":"key","aws secret":"key","ntlm hashes":"hash","password hash":"hash"}
+_DETECT_KINDS={"password":"password","password flag":"password","user:password":"password","user%password":"password","connection string":"password","credential":"password","authorization header":"token","private key":"key","aws secret":"key","aws access key":"key","github token":"token","slack token":"token","google api key":"key","ntlm hashes":"hash","password hash":"hash"}
 _DETECT_COMMAND_ONLY=frozenset(("password","password flag","user:password","user%password","ntlm hashes"))
 _DETECT_PLACEHOLDER_RX=re.compile(r"^(?:\$\{?\w+\}?|%\w+%|<[^<>]*>|\{[^{}]*\}|\*+|x{3,}|\.{3,}|%s|null|none|true|false|undefined|redacted|hidden|changeme)$",re.I)
 _DETECT_METAVAR_RX=re.compile(r"^[A-Z][A-Z_:-]*$")

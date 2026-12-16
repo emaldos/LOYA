@@ -95,8 +95,9 @@ const status=element("div","rpt-check-status","Checking the report...")
 const host=element("div","rpt-check-host")
 body.appendChild(status)
 body.appendChild(host)
-let latest=settings.result||null,closedByChoice=false
+let latest=settings.result||null,closedByChoice=false,aiResult=null
 const buttons=[{label:"Check again",left:true,keepOpen:true,onClick:()=>{load();return false}},{label:settings.gate?"Cancel":"Close",primary:!settings.gate}]
+if(window.ReportAiReview&&ReportAiReview.available())buttons.splice(1,0,{label:"AI review",left:true,keepOpen:true,onClick:()=>{ReportAiReview.review(reportId).then((result)=>{if(result){aiResult=result;if(latest)show(latest)}});return false}})
 if(settings.gate)buttons.push({label:"Export anyway",primary:true,keepOpen:true,onClick:()=>{
 closedByChoice=true
 control.close()
@@ -105,20 +106,23 @@ return false
 }})
 const control=modal({title:"Check Report",bodyEl:body,wide:true,className:"rpt-check-modal",buttons:buttons,onClose:()=>{if(settings.gate&&!closedByChoice)settings.onDecision(false)}})
 if(!control){if(settings.gate)settings.onDecision(false);return null}
-function show(result){
-latest=result
-status.textContent=settings.gate&&decision(result)==="errors"?confirmText(result):""
-renderIssues(host,result,(issue)=>{
+function jumpTo(issue){
 closedByChoice=true
 control.close()
 if(settings.gate)settings.onDecision(false)
 if(typeof settings.onJump==="function")settings.onJump(issue)
 jump(reportId,issue).catch((error)=>toast(errorText(error,"Could not open that part of the report."),true))
-})
+}
+function show(result){
+latest=result
+status.textContent=settings.gate&&decision(result)==="errors"?confirmText(result):""
+renderIssues(host,result,jumpTo)
+if(aiResult&&window.ReportAiReview)ReportAiReview.renderGroup(host,reportId,aiResult,jumpTo,(issue)=>(jumpTarget(issue)||{label:"Open"}).label)
 }
 function load(){
 status.textContent="Checking the report..."
 host.textContent=""
+aiResult=null
 return bridgeCall("reportsIO.check",[reportId,options||{}]).then(show).catch((error)=>{status.textContent=errorText(error,"The check failed.")})
 }
 if(latest)show(latest)

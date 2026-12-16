@@ -973,3 +973,41 @@ Controls added on `dev/v3.1`. No new finding ids; each control has its own tests
 ### Not covered by this section
 - Linux runs of the quick capture hot key, proxychains, the OSINT tools against real targets and the alert channels against real servers are tested by the owner. Quick capture has no Wayland or macOS support.
 - The OSINT screen works on patterns (mail domains, platforms, labels); a personal value that looks like work data passes as work data and stays the operator's call in the review.
+## 25. dev/v4 security controls (unreleased, 2026-12-17)
+Controls added on the local branch `dev/v4`, not released yet. No new finding ids; each control has its own tests, named below.
+### Auto approve AI actions
+- **Off by default.** `extensions.ai_auto_approve` and `extensions.ai_auto_approve_deletes` (Settings > AI > Roles). Deletes can be on only while the main switch is on; turning the main switch off also turns deletes off. A settings file that cannot be read counts as off.
+- **What it skips.** Only a permission set to Ask, and only without `force_ask` (`ai_service.auto_approves`). Sensitive permissions (hidden target secrets, the audit log, OSINT, team chat) and delete permissions (unless the second switch is on) still ask; Deny stays Deny; scope warnings, destructive commands, unreviewed chains and the changes that are always shown before saving still use `force_ask`. The lock check runs first, so nothing runs while locked.
+- **CLIs.** Codex and Claude Code start in Allow all; Claude Code also gets its own tools allowed (`ext_cli_launch.CLAUDE_AUTO_APPROVE_TOOLS`). The sandbox flags are not changed and `--dangerously-skip-permissions`, `--yolo` and `bypassPermissions` stay refused. On Windows Claude Code has no sandbox, so its own shell commands run as the user and do not pass the scope guard; the switch text says so.
+- **Audit and export.** Every auto approved call is logged as "auto approved", and every change of the two switches is audited (`ai_auto_approve`). The switches are not in the `extensions` keys that Export my work carries, so an imported file cannot turn them on.
+- Tests: `test_ai_auto_approve`, `tests/js/ai_auto_approve.js`.
+### SSH connections
+- **Secrets in the keyring only.** Passwords and key passphrases are stored only in the OS keyring (service `LOYA NG - SSH connections`) and read back to check the write. With no keyring nothing is saved and ssh asks each time. The connection list holds only `password_saved` and `passphrase_saved` flags.
+- **No secret on a command line.** ssh starts from a list argv. A saved secret is typed into the session only when the matching prompt shows, within 120 seconds. A project pivot with a login is used only through proxychains4 on Linux, so the proxy password is never written into a command line.
+- **Scope and lock.** `connect` and `test` run the scope gate first (logged under the `terminal` path); every service call refuses while locked. `test` uses `BatchMode=yes` and a 5 second connect timeout and never sends a secret.
+- **Audit.** `ssh_connection_added`, `ssh_connection_changed`, `ssh_connection_deleted`, `ssh_connect` (names and destination, never secrets). No MCP tool reads or uses a connection.
+- Tests: `test_ssh_connections`, `tests/js/ssh_connections.js`.
+### Live cast from the terminal
+- **Which files.** Only result files named in the command of a finished job of a known tool (`-oX`, `-oA`, `-oJ`, `-o`, `--output` and the like). A relative name must stay inside the job's working folder; `~` and absolute names are taken as typed; a name longer than 1024 characters or with a NUL byte is refused.
+- **How they are read.** `os.lstat`, so a symlink, a folder or a device is refused; the file must be regular, not empty, at most 8 MiB, written after the job started (5 seconds slack) and hold no NUL bytes in its head unless it is UTF-16 with a BOM.
+- **What lands.** Out of scope items are left out, credentials keep no secret, the batch goes through the OSINT policy commit and the import log, so Review (the default) holds it for the operator and Undo removes it. Audited `terminal_cast`.
+- Tests: `test_terminal_cast`, `test_terminal_cast_notify`, `test_terminal_cast_tags`.
+### Imports
+- **HAR masking.** Values under secret names (the `secret_keys` list plus auth, csrf, xsrf, jwt, signature, session ids, SAML, ticket, nonce and assertion names) in query strings, form bodies and JSON bodies become `[removed]`; Cookie and Set-Cookie values and Authorization and Proxy-Authorization credentials are masked (the scheme stays). Binary and base64 bodies are not imported, text bodies are cut at 64 KiB, and the evidence text then passes the import redaction and the evidence redaction. At most 500 requests become evidence items.
+- **Kerberos metadata only.** `.kirbi`, ccache, keytab and Rubeus base64 tickets are parsed for names, realms, encryption types, times and key versions. Ticket bytes, session keys and keytab keys are never stored: the Loot row has an empty secret and a note with the metadata.
+- **BloodHound zips.** At most 32 MiB per member and 64 MiB in all, a compression ratio guard of 200, password protected zips refused, member names that point outside the zip skipped, and caps on objects (50000) and edges (100000).
+- Tests: `test_ad_imports`, `test_wide_imports`, `test_importer_fuzz`, `test_importer_crash_fixes`.
+### UI preferences
+- **Fixed keys.** `ui_prefs.py` accepts only the keys in `SPECS`, each with its own check and a 96 KiB cap; an unknown key is refused.
+- **Secret filter.** Palette recents drop any entry whose text or ids hold a secret (the terminal redaction rules, the known secret values of the workspace, the OSINT secret patterns). Palette recents are private: `prefs.get` stays open while locked but withholds them; `prefs.set` is refused while locked.
+- **Export.** Only the page tint and glossary switches travel in Export my work.
+- Tests: `test_ui_prefs`, `tests/js/ui_prefs.js`.
+### Knowledge packs
+- **Offline.** The Intel hub packs are JSON files in `Assets/knowledge/`, read from disk (at most 16 MiB each). `knowledge_service.py` and `tools/build_knowledge.py` make no network call; the build reads a local copy of the site. Own resource links are checked as http or https URLs and kept in `Data/knowledge_user.json`, which stays on this install.
+- **AI.** MCP `knowledge_search` is read only under the new AI Roles entity Knowledge > Read and returns pack data only. The `knowledge` bridge is refused while locked.
+- Tests: `test_knowledge_packs`, `test_knowledge_service`.
+### Background pins
+- `theme.background_scopes` and `theme.set_background_scope` are refused while locked (the `theme` namespace is otherwise open for the lock screen), so workspace and project ids are not read before unlock. A pin needs a known style and a `#rrggbb` tint; at most 200 pins.
+- Tests: `test_background_scopes`, `tests/js/background_scope.js`.
+### Not covered by this section
+- Real ssh logins with autofill and keyring, live cast with real tools under sudo, and the WebKitGTK look of the new pages are checked on Kali by the owner.

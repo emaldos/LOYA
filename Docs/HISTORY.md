@@ -31,6 +31,131 @@ This page is for anyone picking the project up later: where the code came from, 
 - Planning and report files were removed from the root and this `Docs/` folder was added.
 - Export and backup: "Export my work" (allowlist in `Cores/Services/work_export.py`, import in `work_import.py`) replaces the full Data/ export, and every full backup is a password-protected `.loyabak` (`Cores/backup_password.py` keeps a remembered password in the OS keyring only).
 - Launcher: a system Python upgrade (3.13 to 3.14 on Kali) no longer breaks an existing install. The venv is rebuilt when its Python changed or does not start, the dependency cache records the venv Python, `import webview` is checked, and an app that exits within 2.5 s of launch is reported with its output.
+## dev/v4 (unreleased)
+Built on the local branch `dev/v4` from the 3.1.0 release (`d06f63e`) by parallel agents in one night, 2026-12-16 to 2026-12-17. Checkpoint commit `1ac7000`. The version is still 3.1.0. Items marked testing in the tracker wait for the full suite and, where noted, a check on Kali.
+- **B-01** Team chat message state updates live: Queued, Sent, Delivered, Read (when every recipient read it, needs read receipts) and Not delivered.
+- **B-02** Pair a device with Team chat off says "Turn Team chat on first." with a button to the settings.
+- **B-03** "You added X to #room" shows only in the room, not in the direct chat with X.
+- **B-04** AI Roles: a level more open than Read for the same row is not saved; the lower level is kept and the page says to raise Read first.
+- **B-05** Settings > Tags: the column headers line up with the values.
+- **B-06** Dropdowns inside dialogs open above the dialog.
+- **B-07** Set live on the live profile keeps it live (bridge and MCP `targets_set_live` too); clearing the live target is its own action (`targets.clear_live_target`, `profiles.clear_live`).
+- **B-08** Scan import Undo also removes the Network and Domains values it added. Older imports still undo only ports.
+- **B-09** Test windows accept "Mon to Fri 09:00 to 18:00" and similar, and name each problem once.
+- **B-10** The Dashboard Live Target card no longer shows the old profile after a change.
+- **B-11** Project Activity shows a command run once, as the terminal job, with the source "Saved command" or "Note command".
+- **B-12** Projects list: the whole row opens the project, chips are their own buttons and rows do not move.
+- **B-13** Run History counts runs whose nodes end in `done` as ok.
+- **B-14** CVE Insert into note opens the selected note and inserts there (the card closes first).
+- **B-15** CVE callout badge reads "Critical · CVSS 9.8", and an index summary fills the Description.
+- **B-16** Note graph: labels do not overlap, crowded labels show on hover, tooltips, and large graphs scroll.
+- **B-17** Mini terminal Clear keeps the prompt line and shows no marker text.
+- **B-18** The terminal status bar no longer clips underscores.
+- **B-19** `-p` with digits, lists or ranges is a port; for password tools (mysql, sshpass, hydra, nxc, evil-winrm, mongo, 7z, docker login and others) the `-p` value is always hidden. The redaction is linear on hostile input.
+- **B-20** `Cores/Update/OldVersions` is created only when a snapshot needs it, so a read only install starts clean; the health check reports it as info.
+- **B-21** Deleting a Schedule trigger waits for the schedule list and asks when it cannot load.
+- **B-22** Small windows get a smaller chain minimap, and Fit keeps clear of it.
+- **B-23** Not reproducible (the notes sticky header matched in more than 2,000 scroll positions); a guard test was added.
+- **B-24** Main terminal Clear output keeps the prompt line, also in narrow panes.
+- **B-25** zsh background jobs (`sleep 1 &`) no longer show the marker command between polls.
+- **B-26** With Use ConPTY and PowerShell the mini line view no longer shows the marker echo and a `>>` line.
+- **AI-01** Auto approve AI actions: one switch in Settings > AI > Roles (`extensions.ai_auto_approve`, bridge `ai.auto_approve`, `ai.set_auto_approve`), off by default, with "Also approve deletes" (`extensions.ai_auto_approve_deletes`). Every auto approved call and every change of the switches is audited; the switches never travel in Export my work.
+- **AI-02** The same switch lets the in-app Claude agent write and edit files in its workspace folder; its Bash and web tools still ask.
+- **Q-01** `test_ai_roles.AuthorizeTest` waits for the request event instead of a fixed time.
+- **Q-02** The `osint_review.js` speed check is measured against a reference workload on the same machine.
+- **Q-03** `test_db_driver` closes and checkpoints before cleanup, so no `-shm` file is left on Windows.
+- **Q-04** `test_terminal_settle_posix` waits on output, not on time (Kali run still open).
+- **Q-05** CI: venv cache; the three Windows Pythons run only on `main`, `v*` tags, pull requests into `main` and manual runs; other branches run 3.14 only; node tests once on Windows.
+- **Q-06** Importer fuzz test with the standard library (`LOYA_FUZZ_SEED`, `LOYA_FUZZ_ROUNDS`, `LOYA_FUZZ_ONLY`, `LOYA_FUZZ_STRICT`); it found four importer crashes on malformed input (comma only lines, deep JSON), all fixed.
+- **Q-07** Test plan row EM-06 describes the 3.1.0 behaviour: a moved folder gives an error, no silent key rotation.
+- **G-01** `CONTRIBUTING.md`: how to report, how to run the tests, code style, no AI co-author lines.
+- **G-02** Issue templates (bug, feature, question) and a pull request template in `.github/`.
+- **G-04** `Docs/GETTING-STARTED.md`, LOYA NG in 10 minutes.
+- **DB-01** Five dashboard layouts ship with LOYA: Overview, Pentest Day, Monitoring, OSINT and Reporting.
+- **DB-02** Reset a layout to its default, and restore what you had.
+- **DB-03** 11 new cards: Schedules, Expiring Soon, OSINT Summary, Findings Board, Recent Evidence, Team Chat, CVE Watch, Capture Inbox, Project Time, Pivot Status and Loot.
+- **DB-04** Cards open into a detail view.
+- **DB-05** 16 card sizes.
+- **DB-06** A look and effects per card, aware of Motion and WebKitGTK.
+- **TM-01** Done notifications for jobs that ran at least the threshold (30 s by default) while their tab was hidden.
+- **TM-02** Local, Lab and Client session tags with a tinted frame.
+- **TM-03** Saved SSH connections: secrets in the OS keyring only, scope check before connect, project pivot, a batch mode test, Connect over SSH from profiles. Operator only, no MCP tool.
+- **T-01** Live cast of finished jobs of 12 tools into the profile (Review by default, Apply or Off per tool) with Undo.
+- **T-02** Result files named on the command line are read safely: regular files only, never a link, at most 8 MiB, written after the job started.
+- **T-03** Incoming strip on a profile with Undo (`profiles.import_log`).
+- **T-04** Cast control on Tools cards, and a switch to apply sure OSINT suggestions.
+- **N-01** OSINT graph: right click on the graph and on nodes.
+- **N-02** Rich node cards.
+- **N-03** Drag and drop of files and text into OSINT.
+- **N-04** Quick text nodes (`OsintNodes`, references `txt:`).
+- **N-05** Smart type detection with sure, likely and maybe; secrets go to Loot.
+- **N-06** Suggestions inbox for retype, link and merge (`OsintSuggestions`).
+- **N-07** Missing info per node, with a completeness summary.
+- **N-08** Graph editing polish: multi select, align and undo.
+- **N-09** Ctrl select two nodes to link them.
+- **N-10** New linked node from a node.
+- **K-01** Intel hub: the CVE Intel dock page becomes Intel with ten tabs and palette entries.
+- **K-02** 17 offline knowledge packs built by `tools/build_knowledge.py`, the `knowledge.*` bridge and MCP `knowledge_search` (AI Roles Knowledge > Read).
+- **K-03** Resources tab with favourites and your own links.
+- **K-04** OS paths tab, and Locations to check on host records with a known OS.
+- **K-05** Cheat sheets tab.
+- **K-06** Ports tab; the port notes are merged into the known ports list.
+- **K-07** Tools index tab.
+- **K-08** Command builder for 13 tools in Intel Utilities and on Tools cards: Bash or PowerShell quoting, live target fill, it never runs a command and builds no reverse shells.
+- **K-09** Utilities tab.
+- **K-10** AI security pack.
+- **K-11** Filters and cloud packs.
+- **K-12** Playbooks, which can become project checklists.
+- **K-13** Glossary, with tooltips in the note reader.
+- **U-01** Background engine with the styles Calm, Aurora, Constellation, Grid horizon, Matrix rain, Noise gradient and None, in one animation loop with hold and release.
+- **U-02** Background box in Settings > Appearance with intensity.
+- **U-03** A tint per page.
+- **U-04** Background pins per workspace or project (refused while locked).
+- **U-05** Three depth levels for glass and cards.
+- **U-06** Micro interactions kit.
+- **U-07** Page transitions.
+- **U-08** Dashboard Welcome hero (Overview layout v2).
+- **U-09** Drawings for 12 empty lists.
+- **U-10** Command palette polish.
+- **U-11** Onboarding tour with a spotlight.
+- **U-12** Focus mode visuals.
+- **U-13** One status and severity language with shapes and icons; the light theme medium severity is `#c96a04` for contrast.
+- **U-14** Dock polish with a sliding indicator, tips and a running jobs badge, no new buttons.
+- **U-15** Notifications and toasts polish.
+- **U-16** One chart style with a sparkline helper and tooltips.
+- **U-17** Motion set to Reduce draws a still background.
+- **U-18** WebKitGTK limits and a watchdog that steps the background down when frames are slow.
+- **U-19** Lock screen and start screen visuals (a still frame, no loop while locked).
+- **U-20** Six one click looks: Midnight Ops, Daylight Report, Royal Focus, Kali Calm, Aurora Night and Grid Runner.
+- **A-02** BloodHound zip and JSON import into the Active Directory sections.
+- **A-03** AD links in attack paths.
+- **A-05** Kerberos ticket metadata into Loot with an expiry reminder, never the ticket itself.
+- **A-06** Metasploit `db_export` import.
+- **W-01** Prowler and ScoutSuite imports.
+- **W-02** MobSF import.
+- **W-03** airodump-ng and Kismet imports.
+- **W-04** HAR import with masked request evidence (the request viewer is not built).
+- **W-05** API endpoints per application (a link from an endpoint to its findings is not built).
+- **R-02** Report checker before export, no AI.
+- **R-05** ATT&CK Navigator layer export.
+- **R-06** Tracker files for DefectDojo, Jira and GitHub Issues (files only, nothing is sent).
+- **R-01** Automatic retest: Run retest in the Retest results section proposes the command or chain behind each finding, runs only what the operator confirms through the terminal (scope gate) or the chain run dialog (approvals), compares with the Diff logic, proposes Fixed or Still open with the new output as retest evidence, and the operator confirms each status. Tool imports without a stored command are listed as manual.
+- **R-03** Compliance mapping report section: PCI DSS 4.0, ISO/IEC 27001:2022 Annex A, NIST CSF 2.0 and OWASP ASVS 4.0.3 controls per finding, driven by its CWE or an explicit OWASP Top 10 id or title keyword, in every export format. Offline tables in `Assets/compliance/`.
+- **TM-04** Smart terminal output: IPs, domains, CVE ids, URLs, hashes and error words are marked; a click adds an IP or domain to the bound profile after the scope check, opens a CVE in Intel or copies the output of the last job.
+- **TM-05** Broadcast input: type once into the selected panes of a split layout, with a red banner; never elevated sessions or full terminal tabs, off by default and not remembered.
+- **TM-08** Terminal Appearance in Settings > Extensions: local monospace fonts, size, line height, cursor, and colors that follow the app theme or one of four built in schemes.
+- **X-01** Event triggers: a Chain Diagram node that starts an approved event run on a new or closed port, a new subdomain, a new held OSINT item, a finding status change or a certificate change; scope checked, rate limited, off by default.
+- **W-06** Screenshot compare: a new gowitness, aquatone or EyeWitness screenshot of a URL is compared with the last one (Pillow fingerprint, no image leaves the evidence store); a change over the threshold shows as Screenshot changed in the What changed feed with a side by side Compare view. settings.json `screenshot_compare` (`enabled`, `threshold` 0.01 to 0.9).
+- **X-03** Next steps: a Next steps chip on a profile's Open ports suggests commands from your library and built in ones per service with a reason and the scope status; Ask AI sends a masked summary after a preview and consent; nothing runs by itself.
+- **X-05** AI report review: an optional AI pass from the report checker with masked input, a one use digest consent, a validated reply and no automatic edits (Apply waits for a findings edit path).
+- **Secret masking**: bare AWS access key ids, GitHub tokens, Slack tokens and Google API keys are now masked in prose (exports, AI prompts, terminal history).
+- **X-02** Chain packs: export chains with their sub-chains, called user tools and own element definitions as one signed `.loyapack` (Ed25519, the evidence signing key); import checks the signature and every hash, asks about unknown keys, adds tools and elements only when ticked, renames collisions, never runs anything and marks every chain needs review.
+- **P-01** Lessons learned per project (internal only, never in reports or exports) from the project menu or the last close-out step, and a Lessons view across projects.
+- **P-02** Engagement calendar on the Projects page: month and agenda of project dates, report milestones, test windows, scheduled runs and OSINT dates.
+- **P-03** Seen before: a chip on port rows shows past findings, notes and commands of other projects that match the product, version or service (titles only, masked, current workspace by default, can be turned off).
+- **P-06** Project templates: save the structure of a project (checklist with relative due dates, chain links, report template, scope enforcement and window hours) and start a new project from it; client data is never copied.
+- **TM-09** Session replay: a stopped recording opens in Evidence with a player (speeds, idle skip, scrubber, job markers, search, copy) and exports as an asciinema v2 `.cast` file; both use the redacted recording.
+- **S-02** Panic lock: Ctrl+Shift+Q or the title bar lock button blurs the window, clears the clipboard, closes previews and locks through the normal app lock.
 ## 3.1.0
 Built on `dev/v3.1`. The owner names the version at release.
 - **OSINT profile.** A Form | OSINT switch on every profile and an OSINT area in Workspace data: Cards, Table, Graph and Timeline, detail and review drawers, Quick Add, a masking switch and a legal notice. It needs an authorization per profile (OSINT data is stored with the target data and is encrypted when encryption at rest is on); personal looking results are held for review, credentials go to Loot and raw tool output is kept as sealed evidence. History, links, held items, an erase with the typed profile name and a retention reminder at project end plus 90 days. See [OSINT.md](OSINT.md).

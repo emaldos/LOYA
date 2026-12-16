@@ -15,6 +15,7 @@ const RPG_SECTION_KINDS=[
 {kind:"attack_narrative",label:"Attack narrative",auto:false},
 {kind:"project_timeline",label:"Project timeline",auto:true},
 {kind:"retest_results",label:"Retest results",auto:true},
+{kind:"compliance_mapping",label:"Compliance mapping",auto:true},
 {kind:"external_footprint",label:"External footprint",auto:false},
 {kind:"conclusion",label:"Conclusion",auto:false},
 {kind:"document_control",label:"Document control",auto:true},
@@ -36,6 +37,7 @@ risk_matrix:{icon:"rpg-ic-matrix",desc:"Likelihood against impact: where every f
 attack_narrative:{icon:"icon-link",desc:"The kill chain as a story: initial access, execution, privilege escalation, lateral movement, objectives."},
 project_timeline:{icon:"rpg-ic-flag",desc:"The milestones of the engagement, taken from the report's Timeline."},
 retest_results:{icon:"icon-refresh",desc:"Original status against retest result and date for every finding."},
+compliance_mapping:{icon:"rpc-ic-compliance",desc:"The findings mapped to PCI DSS 4.0, ISO 27001:2022 Annex A, NIST CSF 2.0 and OWASP ASVS 4.0.3 controls, from each CWE."},
 external_footprint:{icon:"icon-globe",desc:"What public sources show: entity counts, key domains, exposed accounts, breaches and notable changes of the linked profiles. Personal data is masked."},
 conclusion:{icon:"icon-marker",desc:"The overall result, the next steps and the limitations and disclaimer."},
 document_control:{icon:"icon-file",desc:"Version history, authors, reviewers, distribution list and the testing team."},
@@ -54,6 +56,7 @@ remediation_roadmap:"Generated on export: a prioritised table built from the rem
 risk_matrix:"Generated on export: a likelihood against impact matrix that places every finding, built from each finding's severity and likelihood. The text below is printed before it.",
 project_timeline:"Generated on export: the milestones of the engagement with their dates and status, taken from the Timeline of this report. The text below is printed before it.",
 retest_results:"Generated on export: a table of every finding with its original status, the retest result and the retest date. The text below is printed before it.",
+compliance_mapping:"Generated on export: the basis of each finding (its CWE, or its finding category) and one table of controls per chosen framework. The text below is printed before it.",
 document_control:"Generated on export: document version, authors, reviewers, distribution list and the testing team, taken from Details.",
 appendix_commands:"Generated on export: the commands that were run, taken from the evidence used in this report. Text you write below is printed before the list.",
 appendix_evidence:"Generated on export: every piece of evidence used in this report, in full.",
@@ -2087,9 +2090,15 @@ rpgPaintTimeline()
 rpgWatchTimeline()
 return
 }
+if(kind==="compliance_mapping"){
+if(window.ReportCompliance)ReportCompliance.mount(host,{section:sec,report:rep,numberOf:rpgFindingNumber,onChange:(frameworks)=>{sec.options=Object.assign({},sec.options||{},{frameworks});rpgQueueSection(sec.id,{options:{frameworks}})},preview:rpgHas("reports.compliance_preview")?(frameworks)=>bridgeCall("reports.compliance_preview",[rep.id,frameworks]):null})
+else host.innerHTML='<div class="rpg-gen-title">Compliance mapping</div><div class="rpg-none">The mapping is generated when the report is exported.</div>'
+return
+}
 if(kind==="retest_results"){
 const order=rep.findings
 host.innerHTML=`<div class="rpg-gen-title">Generated from the findings <span class="rpg-dim">(original status against retest result)</span></div>${order.length?`<div class="rpg-table-wrap"><table class="rpg-table"><thead><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Original status</th><th>Retest result</th><th>Retest date</th></tr></thead><tbody>${order.map((f,i)=>`<tr><td class="rpg-mono">${rpgEsc(rpgFindingNumber(i))}</td><td>${rpgEsc(f.title||"Untitled finding")}</td><td>${rpgSevBadge(f.severity)}</td><td>${rpgEsc(rpgFindingStatusLabel(f.original_status||f.status))}</td><td><span class="rpg-retest-result" data-result="${rpgEsc(f.retest_status||"none")}">${rpgEsc(window.ReportCore&&ReportCore.retestLabel?ReportCore.retestLabel(f.retest_status):(f.retest_status||"Not retested"))}</span></td><td class="rpg-mono">${rpgEsc(f.retest_date||"-")}</td></tr>`).join("")}</tbody></table></div>`:'<div class="rpg-none">No findings yet. Add them in the Detailed findings section.</div>'}<div class="rpg-hint">Record the retest result, date, notes and evidence in each finding's Retest block.</div>`
+if(window.ReportRetestRunner&&rpgHas("reports.retest_plan"))ReportRetestRunner.mount(host,{report:rep,onConfirmed:(finding)=>{const at=rep.findings.findIndex((entry)=>entry.id===finding.id);if(at>=0)rep.findings[at]=Object.assign(rep.findings[at],finding);rpgRenderGenerated(sec)}})
 return
 }
 if(kind==="document_control"){

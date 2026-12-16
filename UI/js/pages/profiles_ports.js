@@ -92,6 +92,8 @@ pfPortsFit(root)
 if(typeof requestAnimationFrame==="function")requestAnimationFrame(()=>pfPortsFit(root))
 const selectedStale=all.some((port)=>port.stale&&ui.selected.has(port.id))
 bar.innerHTML=ui.selected.size?'<span class="pf-selbar-count">'+LoyaProfileValues.formatCount(ui.selected.size)+' selected</span><button type="button" class="pf-button" data-bulk="status" aria-haspopup="menu">Set status</button>'+(selectedStale?'<button type="button" class="pf-button" data-bulk="unstale" title="Keep these ports and drop the stale mark">Not stale</button>':"")+'<button type="button" class="pf-button" data-bulk="copy"><i class="icon icon-copy"></i><span>Copy as list</span></button><button type="button" class="pf-button pf-button-danger" data-bulk="remove"><i class="icon icon-trash"></i><span>Remove</span></button><button type="button" class="pf-link" data-bulk="clear">Clear</button>':""
+if(typeof profileSeenDecorate==="function")profileSeenDecorate(root)
+if(typeof profileNextStepsDecorate==="function")profileNextStepsDecorate(root)
 }
 function pfPortsFind(id){return (pfFormDoc().ports||[]).find((port)=>port.id===id)}
 function pfPortsChanged(root,settings){pfFormChanged();pfPortsDraw(root,settings)}

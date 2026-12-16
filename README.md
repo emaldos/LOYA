@@ -35,7 +35,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | Area | What you get |
 |---|---|
 | [Notes](#notes) | Rich-text editor with Markdown-as-you-type, command blocks, findings, callouts, drawings, IOC and encoding tools |
-| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 41 scanner, web, TLS, recon and OSINT formats, a host graph, a credential reuse matrix, and profile export and import; one live profile drives the whole app |
+| [Targets and live target](#targets-and-the-live-target) | Rich target profiles (company, people, network, hosts, ports, domains, applications, cloud, scope, findings and more), built-in elements such as `{IPv4}` and `{Port}` you can tune, a value picker when an element has several values, imports from 41 scanner, web, TLS, recon and OSINT formats (50 on dev/v4, with Active Directory, cloud, mobile, wireless and HAR), a host graph, a credential reuse matrix, and profile export and import; one live profile drives the whole app |
 | [OSINT profile](#osint-profile) | One graph and one table per target: public-source data (people, emails, accounts, domains, hosts, ASNs, documents, breaches) joined with its hosts, loot and findings, with authorization, review of held items, masking and erase |
 | [Commands and Terminal](#commands-and-terminal) | Command library filled in for the live target, and a built-in terminal with split panes, PowerShell and Kali Linux on WSL |
 | [Tools](#tools) | Your Kali tools in one place: 40 built in, detection of what is installed, your own tools, hot keys, `@alias` in the terminal and chains, and tool output into a profile |
@@ -45,7 +45,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 | [Tags](#tags) | One set of tags for notes, commands, findings, profiles, projects, reports, chains and Loot |
 | [Chains](#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals and Run History |
 | [Reporting](#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, a findings board, duplicate merge, evidence with a signed manifest, a client status file and PDF / Word / HTML / SARIF export |
-| [CVE Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist |
+| [Intel](#cve-intel) | Offline index of every published CVE, plus optional NVD / KEV / EPSS lookups, news and a watchlist; on dev/v4 the dock page is called **Intel** and adds an offline knowledge hub |
 | [AI](#ai-claude-code-codex-hermes-agent-and-mcp) | Local MCP server for Claude Code / Codex / Hermes Agent and other clients, gated by AI Roles with approvals and audit |
 | [Security](#security-and-encryption-at-rest) | One Protection choice (Off, password lock, password + encryption), SQLCipher database with an Argon2id-derived key, encrypted backups, audit log |
 | [Backups](#backups-import-and-export) | Always encrypted full backups and restore, Export my work / import it, per-type import and export |
@@ -89,6 +89,29 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - **Workspace health** on the Dashboard, a global **quick capture** hot key (off by default, Ctrl+Alt+K) and Mini Window tabs that turn into icons when narrow.
 - **AI**: one choice per Codex or Claude Code session (Allow all inside the sandbox, or Ask each), a **Note size** chip and new MCP tools for OSINT, What changed, workspace health, close-out, the evidence manifest and history to chain.
 - **`loya` command**: `python3 RunLOYA.py --install-cli` adds `loya` and `LOYA` to your shell on Linux and macOS. See [Install and run](#install-and-run).
+
+### In development (dev/v4, not released yet)
+This work is on the local `dev/v4` branch and is not in a release. The version is still 3.1.0. Most of it still waits for a check on Kali Linux.
+- **Fixes**: team chat messages move from Queued to Sent, Delivered and Read live (Read when every recipient read it, needs read receipts); **Pair a device** with Team chat off says "Turn Team chat on first." with a button to the settings; "You added X" shows only in the room. **Set live** on the live profile keeps it live (clearing is its own action); scan import **Undo** also removes the Network and Domains values it added; test windows accept "Mon to Fri 09:00 to 18:00" and name each problem once. Project Activity shows a command run once, Projects list rows open the right project, Run History counts `done` as ok, deleting a Schedule trigger waits for the schedule list. Settings > Tags headers line up, dropdowns in dialogs show above them, CVE **Insert into note** works with a note open, the note graph ring view has no overlapping labels. The mini terminal **Clear** keeps the prompt line, the status bar no longer clips underscores, `-p` with digits, lists or ranges is a port, and the `-p` value of password tools (mysql, sshpass, hydra, nxc, evil-winrm and others) is always hidden. `Cores/Update/OldVersions` is created only when a snapshot needs it, so a read only install starts clean. Four importer crashes on malformed input were fixed.
+- **AI**: **Auto approve AI actions** (Settings > AI > Roles, off by default) and **Also approve deletes**, with limits listed under [AI Roles](#ai-claude-code-codex-hermes-agent-and-mcp). AI Roles never saves a level more open than Read for the same row and says so.
+- **Dashboard**: five layouts that ship with LOYA (Overview, Pentest Day, Monitoring, OSINT, Reporting) with reset and restore, 11 new cards (Schedules, Expiring Soon, OSINT Summary, Findings Board, Recent Evidence, Team Chat, CVE Watch, Capture Inbox, Project Time, Pivot Status, Loot), cards that open into a detail view, 16 sizes, a look and effects per card, and a Welcome hero on the Overview layout. The Live Target card no longer shows the old profile after a change.
+- **OSINT studio**: right click on the graph and on nodes, rich node cards, drag and drop of files and text into the graph, quick text nodes, multi select, align, undo, Ctrl click two nodes to link them and a new linked node from a node. Values are typed by detection (sure, likely or maybe), secrets found in a value go to Loot, a **Suggestions** inbox offers retype, link and merge, each node shows the information it is missing, and images get a thumbnail with GPS stripped unless you keep it. See [Docs/OSINT.md](Docs/OSINT.md).
+- **Terminal**: done notifications for long jobs in hidden tabs, Local, Lab and Client session tags with a tinted frame, live cast of finished nmap, masscan, nuclei, ffuf, httpx, naabu, subfinder, amass, assetfinder, dnsx, dnsrecon and asnmap jobs into the profile (Review by default, Apply or Off per tool) with Undo, and saved **SSH connections** with secrets in the OS keyring only. See [Commands and Terminal](#commands-and-terminal).
+- **Intel hub**: the **CVE Intel** dock page is now **Intel**, with ten tabs: CVE, Resources, OS paths, Cheat sheets, Ports, Tools index, Utilities, AI security, Playbooks and Glossary. It reads 17 offline knowledge packs, has a command builder for 13 tools (also on Tools cards; it fills and quotes a command for Bash or PowerShell and never runs it), **Locations to check** on host records with a known OS, playbooks as project checklists, glossary tooltips in the note reader and the MCP tool `knowledge_search` (AI Roles **Knowledge > Read**). See [Docs/SUBSYSTEMS.md](Docs/SUBSYSTEMS.md#intel-hub-and-knowledge-packs-devv4).
+- **Look and feel**: a background engine with the styles Calm, Aurora, Constellation, Grid horizon, Matrix rain, Noise gradient and None, intensity, and pins per workspace or project; a tint per page, page transitions, command palette polish, Focus mode visuals, toasts and bell polish and six one click looks (Midnight Ops, Daylight Report, Royal Focus, Kali Calm, Aurora Night, Grid Runner); three depth levels, drawings for empty lists, one chart style; micro interactions, one severity and status language with shapes and icons, dock polish with a sliding indicator, a tour spotlight and new lock and start screen visuals. Motion set to Reduce and WebKitGTK get lighter effects. See [Appearance](#also-included).
+- **Imports**: BloodHound (zip or JSON into the Active Directory sections, AD links in attack paths), Metasploit `db_export`, Kerberos ticket metadata into Loot with an expiry reminder, Prowler, ScoutSuite, MobSF, airodump-ng, Kismet, HAR (masked request evidence) and API endpoints per application. An **Incoming** strip on a profile shows the latest imports and live casts with Undo, Tools cards have a cast control, and OSINT can apply sure suggestions on its own. See [Docs/IMPORT-FORMATS.md](Docs/IMPORT-FORMATS.md).
+- **Reporting**: a report checker before export (no AI), an ATT&CK Navigator layer export, and tracker files for DefectDojo, Jira and GitHub Issues (files only, nothing is sent). See [Reporting](#reporting).
+- **Terminal, part 2**: smart output marks (click an IP or domain to add it to the bound profile after the scope check, a CVE to open it in Intel), broadcast input to selected panes, and Terminal Appearance (font, size, line height, cursor, color schemes).
+- **Session replay**: Evidence > a stopped recording > Replay plays it on a timeline with job markers and search; Export .cast writes an asciinema v2 file from the redacted recording.
+- **Chains**: **Event trigger** node: an approved event run starts when a port opens or closes, a subdomain or held OSINT item appears, a finding changes status or a certificate changes; scope checked, rate limited, off by default (Settings > Extensions > Scheduled runs > Event triggers).
+- **Screenshot compare**: screenshots imported again for the same URL are compared with the last ones; a visible change shows in the What changed feed with a side by side Compare view.
+- **Next steps and AI review**: a Next steps chip on Open ports suggests commands per service (Ask AI optional, masked, with consent), and AI review in the report checker reads the report for unclear text, missing remediation and tone; neither runs or edits anything by itself.
+- **Chain packs**: Export pack and Import pack on the Chains page share chains as one signed `.loyapack`; a changed pack is refused, unknown keys show their fingerprint, every chain arrives as needs review and nothing runs.
+- **Projects**: Calendar and Lessons views on the Projects page, project templates that never copy client data, and **Seen before** chips on port rows.
+- **Automatic retest**: Run retest in the Retest results section runs the commands or chains behind the findings after you confirm, compares the new output with the original evidence and proposes Fixed or Still open for you to confirm.
+- **Reporting, part 2**: a **Compliance mapping** section (PCI DSS 4.0, ISO/IEC 27001:2022 Annex A, NIST CSF 2.0, OWASP ASVS 4.0.3) driven by each finding's CWE.
+- **Security**: **Panic lock** (Ctrl+Shift+Q or the title bar lock button): blur, clear the clipboard, close previews, lock.
+- **For contributors**: [CONTRIBUTING.md](CONTRIBUTING.md), issue and pull request templates, [Docs/GETTING-STARTED.md](Docs/GETTING-STARTED.md), and an importer fuzz test.
 
 ### New in 3.0.0
 - **Renamed entry files**: start LOYA with `RunLOYA.py` (it was `RunNote.py`). Updating from 2.0.0 or 2.0.1 needs one manual step; see [Install and run](#install-and-run).
@@ -289,6 +312,8 @@ The Targets page has three tabs: **Profiles**, **Elements** and **Data**.
 - Import shows a preview. For each profile that already exists choose **Merge** (default, adds what is missing and keeps your pins), **Replace** (the old one goes to the Recycle Bin, and secret values the file left out are kept), **Skip** or **Copy**. Old target exports and CSV files still import. When any step fails, the whole import is rolled back.
 - A CSV export leaves secret element columns out unless you ask for them, and writes cells that start like a formula as text.
 - Settings > Import & Export has the same export and import under **Profiles**.
+- **dev/v4**: new formats BloodHound, Metasploit, Kerberos, Prowler, ScoutSuite, MobSF, airodump-ng, Kismet and HAR, and API endpoints per application from HAR and web scans. Their records, Loot and evidence are written only with **Into this profile**. **Undo this import** does not remove Loot rows. Fields and limits are in [Docs/IMPORT-FORMATS.md](Docs/IMPORT-FORMATS.md).
+- **Incoming strip (dev/v4)**: a profile shows its latest imports and live casts from the terminal, what each still holds, and **Undo**.
 
 </details>
 
@@ -317,6 +342,11 @@ The OSINT view shows what public sources say about a target, built from the prof
 - **Terminal** extension: a resizable panel with named sessions, split layouts (side by side, stacked, 2x2 and more), saved sessions, recently closed sessions, a Jobs drawer and in-app elevation (`sudo` in the terminal on Linux, UAC on Windows).
 - **PowerShell everywhere**: PowerShell 7 or Windows PowerShell on Windows; on Linux `pwsh` is offered when installed, with a guided `apt-get install powershell` when it is not.
 - **Kali Linux on WSL** (Windows): a step-by-step setup that installs WSL and Kali, then lets you pick NAT, mirrored, bridged or a static IP; it only edits `%UserProfile%\.wslconfig` (after a backup).
+- **Done notifications (dev/v4)**: a job that ran at least 30 seconds (5 seconds to 24 hours, your choice) while its tab was hidden says it finished or failed, in the app and, if you want, as an OS notification. A cancelled or killed job stays quiet.
+- **Session tags (dev/v4)**: tag a session **Local**, **Lab** or **Client** and its frame takes a tint, so a client session is easy to tell apart.
+- **Live cast (dev/v4)**: when a job of nmap, masscan, nuclei, ffuf, httpx, naabu, subfinder, amass, assetfinder, dnsx, dnsrecon or asnmap ends, its result goes into the profile of the job. Each tool is **Review** (default), **Apply** or **Off**. The result file named with `-oX`, `-oA`, `-oJ`, `-o` or `--output` is read even after `sudo` or `proxychains`; LOYA reads only a regular file (never a link) of at most 8 MiB that was written after the job started, and parses the screen output when there is none. Out of scope items are left out and credentials keep no secret. The profile's **Incoming** strip offers Undo.
+- **SSH connections (dev/v4)**: save up to 200 connections with host, port, user, key, jump host, options, project and target. Passwords and key passphrases are kept only in the OS keyring; with no keyring nothing is saved and ssh asks each time. **Connect** checks the scope first and goes through the project's pivot when it has one, a saved password is typed only when ssh asks for it, and **Test** runs ssh in batch mode and never sends a secret. Profiles have **Connect over SSH**. There is no MCP tool for SSH.
+- **Clear output (dev/v4)** keeps the prompt line, in the main terminal and the mini terminal.
 
 <details>
 <summary><b>Terminal sessions and split view</b></summary>
@@ -665,11 +695,14 @@ An Action Chain can also be a **diagram**: boxes joined by arrows on a canvas, s
 - **Duplicates**: finds findings that describe the same issue (title, CVE, plugin, CWE, target) and merges them into one, keeping every reference, evidence item and host; the others go to the Recycle Bin.
 - **Client status file** (from the board): one HTML file the client opens in a browser with a password you give them, holding counts and finding titles, severity, status and retest results, never evidence or descriptions.
 - **Evidence manifest** (report export menu or project action): a signed list of SHA-256 hashes of the evidence and delivered files, with the public key, `VERIFY.txt` and `verify_manifest.py`, so the client can check nothing changed. The signing key stays in the OS keyring.
+- **Check report (dev/v4)**: before an export, a checker (no AI) lists errors, warnings and notes: findings without evidence, a CVSS score that does not match the severity, placeholders and TODO text left in, empty sections, values that look like secrets without a mask, a client name spelled another way, dates outside the test window and duplicate titles.
+- **ATT&CK Navigator layer (dev/v4)**: exports the techniques of the findings, notes and chain runs as a Navigator layer file.
+- **Tracker files (dev/v4)**: DefectDojo (Generic Findings Import JSON), Jira (CSV) and GitHub Issues (JSON for `gh`). Files only, LOYA sends nothing.
 
 <details>
 <summary><b>Reporting: full reference</b></summary>
 
-The **Reporting** tab (between Chains and CVE Intel in the dock) is for writing penetration-test reports.
+The **Reporting** tab (between Chains and Intel in the dock) is for writing penetration-test reports.
 - **Reports** start from a template (Web App, Internal Network, External Network, Cloud, Mobile, Red Team, Retest/Short, Blank) and can be tied to a workspace (**Engagement workspace**). Details hold client, dates, testers, scope, rules of engagement, classification and document version; status is draft / review / final, with saved versions.
 - **Sections** (executive summary, scope, methodology, findings summary, detailed findings, remediation roadmap, risk matrix, attack narrative, project timeline, conclusion, document control, appendices, custom) can be added from a picker (`Alt+A`, quick-add `Alt+1`-`Alt+6`), renamed, hidden, reordered and deleted. Section text uses the same editor as Notes, including Markdown-as-you-type, callouts, tables, drawings and a Markdown source view.
 - **Findings** carry severity, a CVSS v3.1 calculator, CWE/OWASP, CVEs (picked from CVE Intel or typed by hand, with a per-field merge), affected assets, description, impact, steps, remediation, references, evidence and status. A **Findings Library** keeps reusable findings; findings can also be imported from finding callouts in notes.
@@ -691,7 +724,7 @@ The **Reporting** tab (between Chains and CVE Intel in the dock) is for writing 
 <details>
 <summary><b>CVE Intel: full reference</b></summary>
 
-The **CVE Intel** page (dock, or `Go to CVE Intel` in the palette) looks up vulnerabilities, explains how to protect against them and follows the newest ones. Everything fetched is kept in the app database, so a CVE you have looked up once also works offline.
+The **CVE** tab of the **Intel** page (dock, or `Go to Intel (CVE)` in the palette; the page was called CVE Intel up to 3.1.0) looks up vulnerabilities, explains how to protect against them and follows the newest ones. Everything fetched is kept in the app database, so a CVE you have looked up once also works offline.
 
 - **Lookup**: type or paste one or more CVE ids, or any text that contains them (tool output, an advisory, an e-mail). The detail card shows the description, published / modified dates, CVSS v3.1 and v4.0 (vector, score, severity), CWE, affected products, CISA KEV status (date added, due date, required action, known ransomware use), the EPSS score and percentile, tagged references (Patch, Vendor Advisory, Exploit, ...) and links to the online pages on cve.org, nvd.nist.gov and the CISA KEV catalog. The footer says whether the card came from the cache or a live lookup and when it was fetched; Refresh fetches it again.
 - **Offline index**: the app includes an index of every published CVE (ID, title, severity and score, CWE, KEV flag, published / modified dates, rejected state) - about 430,000 entries - so searching by ID, ID prefix (`2021-442`), product or keyword, with a minimum-severity or KEV-only filter, works with no network from the first start. A result that is only in the index opens as a summary card with **Fetch full details** (shown when online lookups are allowed).
@@ -753,6 +786,18 @@ Settings > AI > Roles (the **AI** tab has two sub-tabs, **Roles** and **Agents**
   - pages its lists and caps long text;
   - has its result redacted on the way to an external agent;
   - refreshes the open page in the app after a change (`loya:ai-data-changed`).
+
+The next two paragraphs describe dev/v4 (not released yet).
+
+**Auto approve AI actions.** Settings > AI > Roles has one switch, off by default, for people who do not want to answer an approval card for every step. While it is on, the AI panel shows a red "Auto approve" badge and:
+- every permission that AI Roles set to Ask runs without the approval card, for the in app chat and for every connected agent
+- the terminal and the Quick Run queue run AI commands without asking
+- Codex and Claude Code start in Allow all with no question at the start
+- Claude Code also gets its own tools allowed (Bash, Read, Write, Edit, MultiEdit, Glob, Grep, WebFetch, WebSearch, NotebookEdit, TodoWrite), so it stops asking on Windows too
+- the in app Claude agent writes and edits files inside its workspace folder without asking
+It still asks, or stays blocked, for: anything set to Deny, deletes, hidden target secrets, the audit log, OSINT data, team chat, every scope warning (a blocked scope stays blocked), destructive commands, first runs of chains that were not reviewed, changes that are always shown before they are saved, and the shell and web tools of the in app Claude agent. Nothing runs while the app is locked. A second switch, "Also approve deletes", off by default and with its own warning, lets deletes that are set to Ask pass too.
+Every auto approved call is written to the audit log as "auto approved", and so is every change of the two switches. The sandbox flags of the CLIs are not changed, an Allow all session still ends after 12 hours or when its tab closes, and turning the switch off brings back your own terminal and session mode choices. On Windows Claude Code has no sandbox, so with this switch on its own shell commands run on the machine as you and do not pass the LOYA NG scope guard. Turning the switch on asks the in app Claude and Codex agents for consent once more. The switches are never part of Export my work, so an imported file cannot turn them on.
+**AI Roles note.** Nothing can be more open than Read for the same row. If you set a level above Read (for example Terminal > Run to Ask while Terminal > Read is Deny), the lower level is saved and the page says so and tells you to raise Read first.
 
 </details>
 
@@ -884,7 +929,7 @@ Backups:
 ### Also included
 
 - **Dashboard**: the default tab, a customizable grid of cards (statistics, gauges, live target, quick actions, activity, recent jobs, Active Projects with dates and open tasks, and a Tools quick launch card) with an Edit Layout mode and saved layouts.
-- **Settings**: Security, Team chat, Backup, Import & Export, Tags (rename / merge / delete across every kind), Update, Recycle Bin (with **Select all**), AI, Extensions, CVE Intel and Appearance (theme, style, accent, zoom from 80% to 150% with Ctrl+=, Ctrl+- and Ctrl+0, and Motion: Follow system, Reduce or Full).
+- **Settings**: Security, Team chat, Backup, Import & Export, Tags (rename / merge / delete across every kind), Update, Recycle Bin (with **Select all**), AI, Extensions, CVE Intel and Appearance (theme, style, accent, zoom from 80% to 150% with Ctrl+=, Ctrl+- and Ctrl+0, and Motion: Follow system, Reduce or Full). On dev/v4 Appearance also has a **Background** box (Calm, Aurora, Constellation, Grid horizon, Matrix rain, Noise gradient or None, with intensity, speed and pointer, and pins per workspace or project), six one click looks, a tint per page and page transitions. One animation loop draws the background and stops while the window is hidden, the app is locked, the terminal covers the page or Focus mode is on; Motion set to Reduce draws a still frame and WebKitGTK gets a lighter version.
 - **Recycle Bin**: deleted notes, note groups, commands, profiles, loot, tools and report items are soft-deleted first, with a retention period (default 30 days).
 - **Archive**: notes, commands, reports, chains, profiles and workspaces can be archived instead of deleted (item menus, the profile row, the workspace list). Archived items leave lists, search, pickers, the dashboard, autocomplete and AI context, but are never deleted. Each list has an **Include archived** switch, an archived item opened directly shows an **Archived** banner with **Unarchive**, and archiving a target can take its tied notes and reports along. The Archive page (command palette > Go to Archive, or Settings > Recycle Bin > Open Archive) filters by type, archived date and last use, and unarchives or deletes (to the Recycle Bin) in bulk. Settings > Recycle Bin can suggest archiving items not used for a number of days; this is off by default and never archives without your confirmation.
 - **In-app updater** that only accepts a signed and verified release from the official repository, with automatic rollback.
@@ -893,7 +938,7 @@ Backups:
 <summary><b>Dashboard, Settings and Recycle Bin</b></summary>
 
 **Dashboard**
-- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then Tools, the round AI Assistant, Team chat and Terminal buttons and Projects, then Chains / Reporting / CVE Intel / Settings
+- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then Tools, the round AI Assistant, Team chat and Terminal buttons and Projects, then Chains / Reporting / Intel / Settings
 - The Live Target card shows the kind of the live profile, its counts, and how many values each element has
 - A customizable grid of cards ("widgets"): statistics (note count, command count, target count, Recycle Bin count, backup age, storage size, recent activity) and "wheels" (radial gauges such as notes-per-group or backup freshness)
 - Card sizes range from a quarter-width sliver up to a full-width row
@@ -916,6 +961,8 @@ Backups:
 </details>
 
 ## Quick start
+
+New to LOYA NG? [Docs/GETTING-STARTED.md](Docs/GETTING-STARTED.md) walks through install, a first target, a command, a note, a scan import and a report in about 10 minutes.
 
 ### Requirements
 
@@ -1038,10 +1085,10 @@ A WSL pass is not a Linux pass. It covers the kernel-level behaviour above, but 
 
 ## Contributing
 
-Issues and pull requests are welcome at [github.com/emaldos/LOYA](https://github.com/emaldos/LOYA). A few house rules:
+Issues and pull requests are welcome at [github.com/emaldos/LOYA](https://github.com/emaldos/LOYA). Read [CONTRIBUTING.md](CONTRIBUTING.md) first: how to report, how to run the tests and the code style. A few house rules:
 
 - **Windows and Linux both.** Every change must work on both platforms; gate platform-specific code and keep the other platform's behaviour unchanged.
-- **Version changes are deliberate.** The current version is 3.0.0; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
+- **Version changes are deliberate.** The current version is 3.1.0; only change `CurrentVersion.info` and `DEFAULT_APP_VERSION` as part of a release.
 - **LF line endings.** Do not commit files whose only change is CRLF churn.
 - Add a regression test for every fix (Python in `tests/`, browser-side logic in `tests/js/`).
 

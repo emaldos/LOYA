@@ -17,3 +17,11 @@ class ImporterCrashFixesTest(unittest.TestCase):
         self.assertIn("nests too deeply",str(caught.exception))
 if __name__=="__main__":
     unittest.main()
+class JsonDepthTest(unittest.TestCase):
+    def test_deep_but_parseable_json_is_refused_on_every_platform(self):
+        deep="["*500+"]"*500
+        with self.assertRaises(ValueError):flow_rules.parse_tool_output("json",deep)
+        with self.assertRaises(ValueError) as caught:transfer.parse_text(deep)
+        self.assertIn("nests too deeply",str(caught.exception))
+    def test_normal_nesting_still_reads(self):
+        self.assertTrue(flow_rules.parse_tool_output("json",'{"a":[{"b":[1,2,{"c":3}]}]}'))

@@ -1,0 +1,10 @@
+.rpc-ic-compliance { -webkit-mask-image: url(../../../Assets/icons/shield.svg); mask-image: url(../../../Assets/icons/shield.svg); }
+.rpc-frameworks { display: flex; flex-wrap: wrap; gap: 8px 18px; align-self: stretch; padding: 10px 12px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--glass-bg); }
+.rpc-framework span { white-space: nowrap; }
+.rpc-note { align-self: stretch; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.rpc-note.rpc-warn { color: var(--danger); }
+.rpc-table td:last-child { word-break: break-word; }
+.rpc-preview { display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+.rpc-preview:empty { display: none; }
+.rpc-preview-head { font-size: 12px; font-weight: 700; color: var(--text); }
+.rpc-disclaimer { align-self: stretch; font-size: 11px; color: var(--text-dim); }

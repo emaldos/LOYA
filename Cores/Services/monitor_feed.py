@@ -1,15 +1,15 @@
 import json,re
 from datetime import datetime,timedelta,timezone
 from Cores.Services import osint_privacy as _privacy
-KINDS=("port","subdomain","domain","host","certificate","account","email","person","leak","header","document","other")
-KIND_LABELS={"port":"Port","subdomain":"Subdomain","domain":"Domain","host":"Host","certificate":"Certificate","account":"Account","email":"Email","person":"Person","leak":"Leak","header":"Header","document":"Document","other":"Other"}
-SOURCES=("osint","chain","schedule","profile")
-SOURCE_LABELS={"osint":"OSINT history","chain":"Chain diff","schedule":"Scheduled run","profile":"Profile ports"}
+KINDS=("port","subdomain","domain","host","certificate","account","email","person","leak","header","document","screenshot","other")
+KIND_LABELS={"port":"Port","subdomain":"Subdomain","domain":"Domain","host":"Host","certificate":"Certificate","account":"Account","email":"Email","person":"Person","leak":"Leak","header":"Header","document":"Document","screenshot":"Screenshot","other":"Other"}
+SOURCES=("osint","chain","schedule","profile","screenshot")
+SOURCE_LABELS={"osint":"OSINT history","chain":"Chain diff","schedule":"Scheduled run","profile":"Profile ports","screenshot":"Screenshot compare"}
 CHANGES=("added","removed","changed")
 SEVERITIES=("high","medium","low")
 HIGH_WHEN_ADDED=("port","leak")
 MEDIUM_WHEN_ADDED=("subdomain","domain","host","certificate","account","email","person")
-MEDIUM_WHEN_CHANGED=("port","header","certificate")
+MEDIUM_WHEN_CHANGED=("port","header","certificate","screenshot")
 FILTER_KEYS=("kinds","sources","severities","changes","target_id","since","until","query","limit","offset")
 PAGE_DEFAULT=50
 PAGE_MAX=200
@@ -25,7 +25,7 @@ QUERY_MAX=120
 SUMMARY_DAYS=7
 SUMMARY_ROWS=6
 SUMMARY_TTL=60
-SOURCE_RANK={"schedule":0,"chain":1,"osint":2,"profile":3}
+SOURCE_RANK={"schedule":0,"chain":1,"osint":2,"profile":3,"screenshot":4}
 PERSONAL_KINDS={"account":"handle","email":"email","person":"name"}
 RECORD_KINDS={"employees":"name","social_accounts":"account","identity":"handle"}
 GUARDED_SECTIONS=("employees","social_accounts","identity","ad_users")
@@ -315,6 +315,16 @@ def _profile_items(context):
             stale_at=_text(entry.get("stale_since"),40)
             if entry.get("stale") and stale_at:out.append(_item("profile",target_id+":"+str(entry["id"])+":x",stale_at,"port","removed",label,target_id,"Not seen in the last scan","","",origin,"port:"+str(entry["id"]),"import"))
     return out
+def _screenshot_items(context):
+    from Cores.Services import screenshot_compare as _compare
+    project=context["project"]
+    out=[]
+    for found in _compare.changed_screenshots(project["uid"] if project is not None else None,context["project_uids"]):
+        label=_scrub(found["url"])
+        item=_item("screenshot",found["current_uid"],found["at"],"screenshot","changed",label,"","Screenshot changed, "+str(int(round(found["ratio"]*100)))+"% of the page"+(", new size" if found["size_changed"] else ""),"","","Screenshot compare",found["current_uid"],"import")
+        item["compare"]={"current_uid":found["current_uid"],"previous_uid":found["previous_uid"],"ratio":found["ratio"],"distance":found["distance"],"grid":found["grid"],"cells":found["cells"]}
+        out.append(item)
+    return out
 def _dedupe(items):
     seen={};out=[]
     for item in sorted(items,key=lambda item:SOURCE_RANK.get(item["source"],9)):
@@ -340,7 +350,7 @@ def collect(project_id=None,clean=None):
     context=_context(project_id)
     notes=[];items=[]
     wanted=clean["sources"] or list(SOURCES)
-    for source,loader in (("osint",lambda:_osint_items(context,clean["since"],clean["until"],notes)),("chain",lambda:_chain_items(context,clean["since"],notes)),("schedule",lambda:_schedule_items(context,notes)),("profile",lambda:_profile_items(context))):
+    for source,loader in (("osint",lambda:_osint_items(context,clean["since"],clean["until"],notes)),("chain",lambda:_chain_items(context,clean["since"],notes)),("schedule",lambda:_schedule_items(context,notes)),("profile",lambda:_profile_items(context)),("screenshot",lambda:_screenshot_items(context))):
         if source not in wanted:continue
         try:items.extend(loader())
         except Exception as error:notes.append(SOURCE_LABELS[source]+" could not be read ("+type(error).__name__+").")

@@ -2351,6 +2351,7 @@ from Cores.Bridge.knowledge_api import KnowledgeAPI
 from Cores.Bridge.monitor_api import MonitorAPI
 from Cores.Bridge.osint_glue_api import OsintGlueAPI
 from Cores.Bridge.chain_history_api import ChainHistoryAPI
+from Cores.Bridge.chain_packs_api import ChainPacksAPI
 from Cores.Bridge.history_chain_api import HistoryChainAPI
 from Cores.Bridge.loot_api import LootAPI
 from Cores.Bridge.archive_api import ArchiveAPI
@@ -2369,6 +2370,8 @@ from Cores.Bridge.diagnostics_api import DiagnosticsAPI
 from Cores.Bridge.sync_api import SyncAPI
 from Cores.Bridge.teamchat_api import TeamChatAPI
 from Cores.Bridge.ui_prefs_api import UiPrefsAPI
+from Cores.Bridge.seen_api import SeenAPI
+from Cores.Bridge.next_steps_api import NextStepsAPI
 from Cores.Services.profiles import element_config as _profile_element_config
 class Api:
     def __init__(self):
@@ -2406,6 +2409,7 @@ class Api:
         self.osint=OsintAPI()
         self.manifest=EvidenceManifestAPI()
         self.chainHistory=ChainHistoryAPI()
+        self.packs=ChainPacksAPI()
         self.historyChain=HistoryChainAPI()
         self.loot=LootAPI()
         self.archive=ArchiveAPI()
@@ -2425,6 +2429,8 @@ class Api:
         self.ssh=SshAPI()
         self.knowledge=KnowledgeAPI()
         self.prefs=UiPrefsAPI()
+        self.seen=SeenAPI()
+        self.nextSteps=NextStepsAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.
@@ -2448,6 +2454,7 @@ class Api:
         self.reportAI.bind(window)
         self.flows.bind(window)
         self.chainHistory.bind(window)
+        self.packs.bind(window)
         self.loot.bind(window)
         self.aiFutures.bind(window)
         self.profiles.bind(window)

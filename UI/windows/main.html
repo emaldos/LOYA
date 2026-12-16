@@ -30,8 +30,11 @@
 <link rel="stylesheet" href="../css/pages/reporting_themes.css">
 <link rel="stylesheet" href="../css/pages/reporting_ai.css">
 <link rel="stylesheet" href="../css/pages/reporting_checker.css">
+<link rel="stylesheet" href="../css/pages/reporting_compliance.css">
+<link rel="stylesheet" href="../css/pages/reporting_retest_runner.css">
 <link rel="stylesheet" href="../css/pages/findings_board.css">
 <link rel="stylesheet" href="../css/report-evidence.css">
+<link rel="stylesheet" href="../css/session-replay.css">
 <link rel="stylesheet" href="../css/pages/commands.css">
 <link rel="stylesheet" href="../css/command-form.css">
 <link rel="stylesheet" href="../css/pages/chains.css">
@@ -79,6 +82,8 @@
 <link rel="stylesheet" href="../css/command-builder.css">
 <link rel="stylesheet" href="../css/pages/intel_playbook_checklist.css">
 <link rel="stylesheet" href="../css/pages/profile_os_paths.css">
+<link rel="stylesheet" href="../css/pages/profile_seen_before.css">
+<link rel="stylesheet" href="../css/pages/profile_next_steps.css">
 <link rel="stylesheet" href="../css/pages/notes_glossary.css">
 <link rel="stylesheet" href="../css/cve-settings.css">
 <link rel="stylesheet" href="../css/ai-futures.css">
@@ -96,6 +101,7 @@
 <link rel="stylesheet" href="../css/run-schedules.css">
 <link rel="stylesheet" href="../css/health.css">
 <link rel="stylesheet" href="../css/monitor-feed.css">
+<link rel="stylesheet" href="../css/screenshot-compare.css">
 <link rel="stylesheet" href="../css/notify-channels.css">
 <link rel="stylesheet" href="../css/evidence-manifest.css">
 <link rel="stylesheet" href="../css/quick-capture.css">
@@ -110,6 +116,8 @@
 <link rel="stylesheet" href="../css/depth.css">
 <link rel="stylesheet" href="../css/transitions.css">
 <link rel="stylesheet" href="../css/appearance-presets.css">
+<link rel="stylesheet" href="../css/panic-lock.css">
+<link rel="stylesheet" href="../css/pages/chain_packs.css">
 <link rel="stylesheet" href="../css/flow-editor.css">
 <link rel="stylesheet" href="../css/flow-panels.css">
 <link rel="stylesheet" href="../css/chains-fields.css">
@@ -129,6 +137,7 @@
 <button type="button" class="titlebar-live hidden" id="titlebarLive" aria-haspopup="dialog" aria-expanded="false"><span class="titlebar-live-dot" aria-hidden="true"></span><span class="titlebar-live-name" id="titlebarLiveName"></span></button>
 <button type="button" class="titlebar-search" id="titlebarSearchBtn"><i class="icon icon-search"></i><span id="titlebarSearchLabel">Search...</span></button>
 <div class="titlebar-spacer"></div>
+<button class="titlebar-btn" id="btnPanicLock" title="Panic lock" aria-label="Panic lock"><i class="icon panic-lock-icon"></i></button>
 <button class="titlebar-btn" id="btnToastHistory" title="Notification History"><i class="icon icon-bell"></i><span class="titlebar-badge hidden" id="titlebarNotifyBadge"></span></button>
 <button class="titlebar-btn" id="btnShortcuts" title="Keyboard Shortcuts (Ctrl+/)"><i class="icon icon-info"></i></button>
 <button class="titlebar-btn" id="btnRestart" title="Restart LOYA NG"><i class="icon icon-refresh"></i></button>
@@ -337,6 +346,7 @@
 <script src="../js/components/card.js"></script>
 <script src="../js/components/health.js"></script>
 <script src="../js/components/monitor-feed-core.js"></script>
+<script src="../js/components/screenshot-compare.js"></script>
 <script src="../js/components/monitor-feed.js"></script>
 <script src="../js/components/toast.js"></script>
 <script src="../js/components/notifications.js"></script>
@@ -349,6 +359,7 @@
 <script src="../js/components/password-strength.js"></script>
 <script src="../js/components/lock-screen.js"></script>
 <script src="../js/components/lock-visuals.js"></script>
+<script src="../js/components/panic-lock.js"></script>
 <script src="../js/components/context-menu.js"></script>
 <script src="../js/components/ui-select.js"></script>
 <script src="../js/components/modal.js"></script>
@@ -414,8 +425,12 @@
 <script src="../js/pages/reporting_cve_core.js"></script>
 <script src="../js/pages/reporting_findings.js"></script>
 <script src="../js/components/report-evidence.js"></script>
+<script src="../js/components/session-replay.js"></script>
 <script src="../js/pages/reporting_export.js"></script>
 <script src="../js/pages/reporting_checker.js"></script>
+<script src="../js/pages/reporting_ai_review.js"></script>
+<script src="../js/pages/reporting_compliance.js"></script>
+<script src="../js/pages/reporting_retest_runner.js"></script>
 <script src="../js/pages/reporting_themes.js"></script>
 <script src="../js/pages/reporting_ai.js"></script>
 <script src="../js/pages/reporting.js"></script>
@@ -437,6 +452,7 @@
 <script src="../js/components/flow-log.js"></script>
 <script src="../js/pages/chains_flow.js"></script>
 <script src="../js/pages/chains_history.js"></script>
+<script src="../js/pages/chain_packs.js"></script>
 <script src="../js/pages/elements_tab_core.js"></script>
 <script src="../js/pages/elements_tab.js"></script>
 <script src="../js/pages/elements_tab_tools.js"></script>
@@ -512,6 +528,8 @@
 <script src="../js/pages/intel_playbook_checklist.js"></script>
 <script src="../js/pages/intel.js"></script>
 <script src="../js/pages/profile_os_paths.js"></script>
+<script src="../js/pages/profile_seen_before.js"></script>
+<script src="../js/pages/profile_next_steps.js"></script>
 <script src="../js/pages/notes_glossary.js"></script>
 <script src="../js/components/cve-settings.js"></script>
 <script src="../js/components/ai-futures.js"></script>

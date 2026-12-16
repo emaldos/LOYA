@@ -36,6 +36,14 @@ def _identifier_list(limit,unique):
             if len(out)>=limit:break
         return out
     return check
+def _panic_lock(value):
+    if not isinstance(value,dict):raise ValueError("The panic lock choice is an object.")
+    out={}
+    combo=value.get("combo")
+    if isinstance(combo,str) and len(combo)<=40 and re.fullmatch(r"[A-Za-z0-9+]*",combo):out["combo"]=combo
+    clipboard=value.get("clipboard")
+    if clipboard in ("always","recent","never"):out["clipboard"]=clipboard
+    return out
 def _command_builder(value):
     if not isinstance(value,dict):raise ValueError("The command builder choice is an object.")
     out={}
@@ -91,6 +99,7 @@ SPECS={
     "loya.intel.utility":{"check":_identifier,"private":False,"portable":False},
     "loya.intel.utility.recipe":{"check":_identifier_list(RECIPE_MAX,False),"private":False,"portable":False},
     "loya.commandBuilder":{"check":_command_builder,"private":False,"portable":False},
+    "loya.panicLock":{"check":_panic_lock,"private":False,"portable":False},
     "loya.teamchat.drawerWidth":{"check":_drawer_width,"private":False,"portable":False},
 }
 PORTABLE_KEYS=tuple(key for key,spec in SPECS.items() if spec["portable"])

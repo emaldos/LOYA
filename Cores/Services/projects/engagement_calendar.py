@@ -106,7 +106,7 @@ def _schedule_items(cur,by_uid,all_workspaces,first,last,tz_offset):
         local=moment.astimezone(timezone.utc)-timedelta(minutes=tz_offset)
         if not _overlaps(first,last,local.date()):continue
         project=by_uid.get(project_uid)
-        out.append(_item("schedule",int(schedule_id),local.date(),name or "Scheduled run",project,time=local.strftime("%H:%M"),detail="Next run of this "+(kind if kind in ("chain","command","rescan") else "scheduled")+" schedule",reminders=[],open_target={"kind":"schedule","schedule_id":int(schedule_id),"project_id":int(project["id"]) if project else None}))
+        out.append(_item("schedule",int(schedule_id),local.date(),name or "Scheduled run",project,time=local.strftime("%H:%M"),detail="Next run of this schedule",reminders=[],open_target={"kind":"schedule","schedule_id":int(schedule_id),"project_id":int(project["id"]) if project else None}))
     return out
 def _target_names(projects):
     names={}

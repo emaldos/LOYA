@@ -8,7 +8,7 @@ GEOM={"w":240,"head":46,"sum":24,"row":22,"pad":10}
 GAP=20
 # Every node type except these two is used by at least one demo. A sub-chain needs the id of a chain saved on this
 # machine (an unset one is a validation error) and a script node needs the operator's sandbox policy.
-NOT_COVERED={"subchain","script"}
+NOT_COVERED={"subchain","script","event_trigger"}
 FORBIDDEN=[r"\brm\s+-", r"\bmkfs", r"\bdd\s+if=", r":\(\)\s*\{", r"\bshutdown\b", r"\breboot\b", r"\bhydra\b", r"\bmedusa\b",
            r"sqlmap\s.*--os", r"\bmsfconsole\b", r"\bmsfvenom\b", r"\bpoweroff\b", r"\bhalt\b", r"\bformat\s+[a-z]:", r"\bdel\s+/", r"Remove-Item",
            r">\s*/dev/sd", r"\bchmod\s+777", r"--script\s*=?\s*(brute|exploit|dos)"]

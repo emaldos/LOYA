@@ -33,6 +33,7 @@ row.appendChild(text)
 const side=element("div","mf-side")
 side.appendChild(element("span","mf-severity mf-severity-"+item.severity,core.mfcSeverity(item.severity).label))
 side.appendChild(element("span","mf-when",core.mfcClock(core.mfcTime(item.at))))
+if(item.compare&&typeof LoyaScreenshotCompare!=="undefined")LoyaScreenshotCompare.attach(side,text,item.compare)
 row.appendChild(side)
 return row
 }

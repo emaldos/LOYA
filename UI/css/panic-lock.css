@@ -1,0 +1,7 @@
+.panic-lock-veil{position:fixed;top:64px;right:0;bottom:0;left:0;z-index:499;background:var(--pal-lock-overlay);backdrop-filter:blur(34px) saturate(130%);-webkit-backdrop-filter:blur(34px) saturate(130%);display:flex;align-items:center;justify-content:center;padding:24px}
+.panic-lock-veil.is-cover{z-index:501}
+.panic-lock-cover{width:min(380px,100%);padding:26px;display:flex;flex-direction:column;align-items:center;gap:12px;border-radius:var(--radius);box-shadow:0 24px 64px -20px rgba(0,0,0,0.55),0 0 0 1px var(--glass-border)}
+.panic-lock-cover .lock-subtitle{max-width:320px}
+html.panic-locked #content{filter:blur(24px)}
+html.panic-locked .chart-tip,html.panic-locked .osg-tip,html.panic-locked .tsh-notes-popover,html.panic-locked .toast-history-popover,html.panic-locked .notes-glossary-tip,html.panic-locked .flow-tooltip,html.panic-locked #titlebarLive{visibility:hidden}
+.panic-lock-icon{-webkit-mask-image:url(../../Assets/icons/lock.svg);mask-image:url(../../Assets/icons/lock.svg)}

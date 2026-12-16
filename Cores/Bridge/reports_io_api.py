@@ -142,6 +142,21 @@ class ReportsIOAPI:
         from Cores.Services import report_checker as _checker
         report=_rx.load_report(report_id)
         return self._run(lambda:_checker.check(report,self._options(options)))
+    def ai_review_status(self):
+        from Cores.Services import report_ai_review as _review
+        return _review.status()
+    def ai_review_preview(self,report_id):
+        from Cores.Services import report_ai_review as _review
+        return _review.preview(report_id)
+    def ai_review_start(self,report_id,digest=None):
+        from Cores.Services import report_ai_review as _review
+        return _review.run_start(report_id,_review.valid_digest(digest))
+    def ai_review_poll(self,job_id):
+        from Cores.Services import report_ai_review as _review
+        return _review.run_poll(job_id)
+    def ai_review_cancel(self,job_id):
+        from Cores.Services import report_ai_review as _review
+        return _review.run_cancel(job_id)
     def data_formats(self):return [dict(f) for f in _rx.DATA_FORMATS]
     def export_data(self,report_id,kind,options=None):
         if kind not in _rx.DATA_FORMAT_BY_ID:raise ValueError("Unsupported format.")

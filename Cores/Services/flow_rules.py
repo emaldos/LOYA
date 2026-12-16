@@ -744,6 +744,15 @@ def _parse_ping(text):
 def _parse_lines(text):
     lines=[line.strip() for line in text.splitlines() if line.strip()]
     return {"lines":lines,"count":len(lines)}
+JSON_DEPTH_MAX=200
+def _json_depth_ok(value):
+    stack=[(value,1)]
+    while stack:
+        item,depth=stack.pop()
+        if depth>JSON_DEPTH_MAX:return False
+        if isinstance(item,dict):stack.extend((child,depth+1) for child in item.values())
+        elif isinstance(item,list):stack.extend((child,depth+1) for child in item)
+    return True
 def _load_json(text):
     stripped=text.strip()
     if not stripped:raise RuleError("There is no JSON in the output.")
@@ -756,6 +765,7 @@ def _load_json(text):
                 try:value=json.loads(line);break
                 except (ValueError,RecursionError):continue
         if value is None:raise RuleError("The output is not valid JSON.") from None
+    if not _json_depth_ok(value):raise RuleError("The JSON output nests too deeply to read.")
     return value
 def _parse_json(text):
     value=_load_json(text)

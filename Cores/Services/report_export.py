@@ -28,7 +28,7 @@ FORMATS=[
     {"id":"sarif","label":"SARIF","ext":"sarif","description":"SARIF 2.1.0 findings for code-scanning dashboards and CI pipelines."},
 ]
 FORMAT_BY_ID={f["id"]:f for f in FORMATS}
-AUTO_KINDS=("findings_summary","findings","remediation_roadmap","document_control","risk_matrix","project_timeline","retest_results","appendix_tools","appendix_commands","appendix_evidence","appendix_timeline")
+AUTO_KINDS=("findings_summary","findings","remediation_roadmap","document_control","risk_matrix","project_timeline","retest_results","compliance_mapping","appendix_tools","appendix_commands","appendix_evidence","appendix_timeline")
 CALLOUT_LABELS={"finding":"Finding","vuln":"Vulnerability","info":"Info","warning":"Warning","credential":"Credential","evidence":"Evidence"}
 WIDGETS=("risk_matrix","severity_summary","findings_table","commands_run","scope_targets")
 FIGURE_LINES=40
@@ -1098,6 +1098,7 @@ def prepare(report,options=None):
         elif kind=="risk_matrix" and _auto_on(s,intro,True):blocks.extend(_matrix_blocks(findings))
         elif kind=="project_timeline" and _auto_on(s,intro,True):blocks.extend(_timeline_blocks(meta))
         elif kind=="retest_results" and _auto_on(s,intro,True):blocks.extend(_retest_blocks(findings))
+        elif kind=="compliance_mapping" and _auto_on(s,intro,True):blocks.extend(compliance_blocks(s,findings))
         elif kind=="findings":
             if not findings:blocks.append(_p("No findings are included in this report.",i=True))
             for f in findings:blocks.extend(_finding_blocks(ctx,f,vals))
@@ -1905,3 +1906,28 @@ def render_data(report,kind,out_path,options=None):
     from Cores.Services import report_trackers
     doc=prepare(report,options)
     return atomic_write(out_path,lambda p:report_trackers.write(doc,kind,p))
+def compliance_blocks(section,findings):
+    from Cores.Services import compliance_map
+    options=section.get("options") if isinstance(section.get("options"),dict) else {}
+    chosen=compliance_map.chosen_frameworks(options.get("frameworks"))
+    if not chosen:return [_p("No framework is chosen for this section.",i=True)]
+    if not findings:return [_p("No findings are included in this report.",i=True)]
+    mapping=compliance_map.map_findings(findings,chosen)
+    by_reference={f["number"]:f for f in findings}
+    labels=", ".join(framework["label"] for framework in mapping["frameworks"])
+    out=[_p(f"Frameworks: {labels}. Basis: the CWE of each finding, or its finding category when it has no CWE that the mapping knows.")]
+    rows=[[_hc("ID"),_hc("Finding"),_hc("Severity",align="C"),_hc("Mapped from")]]
+    for entry in mapping["findings"]:
+        finding=by_reference.get(entry["reference"]) or {}
+        anchor={"link":"#"+finding["anchor"]} if finding.get("anchor") else {}
+        rows.append([_c(entry["reference"],bold=True,**anchor),_c(entry["title"]),_sev_cell(sev(entry["severity"])),_c("; ".join(basis["label"] for basis in entry["bases"]) or "Not mapped")])
+    out+=[{"t":"label","text":"Mapping basis per finding"},_table(rows,[0.1,0.4,0.13,0.37])]
+    for framework in mapping["frameworks"]:
+        out.append({"t":"label","text":framework["label"]})
+        if not framework["controls"]:
+            out.append(_p("No finding in this report maps to a control of this framework.",i=True));continue
+        rows=[[_hc("Control"),_hc("Control area"),_hc("Findings"),_hc("Mapped from")]]
+        for control in framework["controls"]:rows.append([_c(control["id"],bold=True),_c(control["title"]),_c(", ".join(control["findings"])),_c("; ".join(control["basis"]))])
+        out.append(_table(rows,[0.12,0.38,0.2,0.3]))
+    if mapping["unmapped"]:out.append(_p("Not mapped (no known CWE and no clear finding category): "+", ".join(mapping["unmapped"])+".",i=True))
+    return out

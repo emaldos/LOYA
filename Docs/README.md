@@ -8,6 +8,7 @@ Start here if you cloned this repository to work on it. The root [README](../REA
 ## Reference
 | File | What it holds |
 |---|---|
+| [GETTING-STARTED.md](GETTING-STARTED.md) | LOYA NG in 10 minutes for new users: install, protection, a first target and project, a command from the library, a note, a scan import and a report |
 | [SECURITY-AUDIT.md](SECURITY-AUDIT.md) | The security audit: every finding, its fix and its regression test |
 | [Team chat security](SECURITY-AUDIT.md#team-chat) | Team chat: ports, TLS 1.3 and pins, the end to end layer, pairing, discovery, network policy, files, shares, panic, firewall help and what it does not cover |
 | [MCP-COVERAGE.md](MCP-COVERAGE.md) | Every MCP tool, resource and prompt with its permission key and default |

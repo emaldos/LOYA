@@ -157,12 +157,21 @@ def _parse_csv_text(text):
 def _read_text(path):
     if os.path.getsize(path)>FILE_MAX:raise ValueError(f"The file is larger than {FILE_MAX//(1024*1024)} MB.")
     with open(path,"rb") as handle:return handle.read().decode("utf-8-sig","replace")
+def _json_depth_ok(value,limit=200):
+    stack=[(value,1)]
+    while stack:
+        item,depth=stack.pop()
+        if depth>limit:return False
+        if isinstance(item,dict):stack.extend((child,depth+1) for child in item.values())
+        elif isinstance(item,list):stack.extend((child,depth+1) for child in item)
+    return True
 def parse_text(text,is_csv=False):
     warnings=[]
     if is_csv:return {"format":"csv","version":1,"rows":_parse_csv_text(text),"elements":[],"port_statuses":[],"warnings":warnings}
     try:data=json.loads(text)
     except RecursionError:raise ValueError("The file nests too deeply to read.") from None
     except ValueError:raise ValueError("The file is not valid JSON.") from None
+    if not _json_depth_ok(data):raise ValueError("The file nests too deeply to read.")
     if isinstance(data,dict) and (_lower(data.get("format"))==FORMAT or isinstance(data.get("profiles"),list)):
         try:version=int(data.get("version") or VERSION)
         except (TypeError,ValueError):version=VERSION
