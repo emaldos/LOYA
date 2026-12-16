@@ -373,6 +373,7 @@ notesDecorateAttachmentChips(body)
 notesWireAttachmentChips(body,"view")
 // CVE ids become links to the CVE Intel card. Viewer only: the editor and the saved note are never touched.
 if(typeof cveLinkify==="function")cveLinkify(body)
+if(typeof notesGlossaryMark==="function")notesGlossaryMark(body)
 body.querySelectorAll(".cmd-card-copy").forEach((btn)=>{
 btn.addEventListener("click",()=>{
 const card=btn.closest(".cmd-card")
@@ -480,27 +481,73 @@ bridgeCall("notes.graph").then((data)=>notesRenderGraph(el,data)).catch((err)=>{
 el.querySelector("#notesGraphWrap").innerHTML=`<div class="notes-empty-msg">${notesEscapeHtml(err&&err.message?err.message:"Failed to load graph")}</div>`
 })
 }
+const NOTES_GRAPH={width:560,height:420,sideRoom:150,endRoom:44,spacing:26,fontSize:10,labelLimit:22,gap:4}
+function notesGraphTextWidth(text,fontSize){
+if(typeof HostGraphLayout!=="undefined"&&HostGraphLayout.estimateTextWidth)return HostGraphLayout.estimateTextWidth(text,fontSize)
+return String(text||"").length*fontSize*0.58
+}
+function notesGraphLabelBox(point,place,width,height,gap){
+const reach=point.radius+gap
+if(place==="right")return {place,anchor:"start",left:point.x+reach,top:point.y-height/2,right:point.x+reach+width,bottom:point.y+height/2}
+if(place==="left")return {place,anchor:"end",left:point.x-reach-width,top:point.y-height/2,right:point.x-reach,bottom:point.y+height/2}
+if(place==="above")return {place,anchor:"middle",left:point.x-width/2,top:point.y-reach-height,right:point.x+width/2,bottom:point.y-reach}
+return {place:"below",anchor:"middle",left:point.x-width/2,top:point.y+reach,right:point.x+width/2,bottom:point.y+reach+height}
+}
+function notesGraphBoxesMeet(first,second,padding){return first.left<second.right+padding&&second.left<first.right+padding&&first.top<second.bottom+padding&&second.top<first.bottom+padding}
+function notesGraphLayout(nodes,edges){
+const settings=NOTES_GRAPH
+const count=nodes.length
+const ring=Math.max(Math.min(settings.width/2-settings.sideRoom,settings.height/2-settings.endRoom),count*settings.spacing/(Math.PI*2))
+const width=Math.max(settings.width,Math.ceil(ring*2+settings.sideRoom*2)),height=Math.max(settings.height,Math.ceil(ring*2+settings.endRoom*2))
+const centerX=width/2,centerY=height/2
+const positions={},labels={},degree={}
+;(edges||[]).forEach((edge)=>{degree[edge.source]=(degree[edge.source]||0)+1;degree[edge.target]=(degree[edge.target]||0)+1})
+nodes.forEach((node,position)=>{
+const angle=(position/count)*Math.PI*2-Math.PI/2
+positions[node.id]={x:centerX+ring*Math.cos(angle),y:centerY+ring*Math.sin(angle),radius:node.index?11:9,cos:Math.cos(angle),sin:Math.sin(angle)}
+})
+const shapes=nodes.map((node)=>{const point=positions[node.id];return {id:node.id,left:point.x-point.radius,top:point.y-point.radius,right:point.x+point.radius,bottom:point.y+point.radius}})
+const lineHeight=settings.fontSize*1.2,placed=[]
+const order=nodes.map((node,position)=>({node,position})).sort((first,second)=>((second.node.index?1:0)-(first.node.index?1:0))||((degree[second.node.id]||0)-(degree[first.node.id]||0))||(first.position-second.position))
+order.forEach(({node})=>{
+const point=positions[node.id]
+const name=String(node.note_name||"")
+const text=name.length>settings.labelLimit?name.slice(0,settings.labelLimit-1)+"\u2026":name
+const textWidth=notesGraphTextWidth(text,settings.fontSize)
+const sideways=point.cos>=0?["right","left"]:["left","right"],upright=point.sin>=0?["below","above"]:["above","below"]
+const places=Math.abs(point.cos)>=0.34?[sideways[0],upright[0],upright[1],sideways[1]]:[upright[0],sideways[0],sideways[1],upright[1]]
+let chosen=null
+for(let index=0;index<places.length&&!chosen;index++){
+const box=notesGraphLabelBox(point,places[index],textWidth,lineHeight,settings.gap)
+if(box.left<2||box.top<2||box.right>width-2||box.bottom>height-2)continue
+if(placed.some((other)=>notesGraphBoxesMeet(box,other,1.5)))continue
+if(shapes.some((shape)=>shape.id!==node.id&&notesGraphBoxesMeet(box,shape,0)))continue
+chosen=box
+}
+const hidden=!chosen
+const box=chosen||notesGraphLabelBox(point,places[0],textWidth,lineHeight,settings.gap)
+if(chosen)placed.push(box)
+labels[node.id]={hidden,place:box.place,anchor:box.anchor,text,x:box.anchor==="start"?box.left:box.anchor==="end"?box.right:(box.left+box.right)/2,y:box.top+settings.fontSize*0.92,box:hidden?null:{left:box.left,top:box.top,right:box.right,bottom:box.bottom}}
+})
+return {width,height,ring,positions,labels}
+}
 function notesRenderGraph(el,data){
 const wrap=el.querySelector("#notesGraphWrap")
 const nodes=data.nodes||[]
 if(!nodes.length){wrap.innerHTML='<div class="notes-empty-msg">No notes yet</div>';return}
-const w=560,h=420,cx=w/2,cy=h/2,r=Math.min(cx,cy)-50
-const pos={}
-nodes.forEach((n,i)=>{
-const a=(i/nodes.length)*Math.PI*2-Math.PI/2
-pos[n.id]={x:cx+r*Math.cos(a),y:cy+r*Math.sin(a)}
-})
+const layout=notesGraphLayout(nodes,data.edges||[])
+const pos=layout.positions
 const edgeLines=(data.edges||[]).map((e)=>{
 const a=pos[e.source],b=pos[e.target]
 if(!a||!b)return ""
-return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="notes-graph-edge${e.index?" notes-graph-edge-index":""}"></line>`
+return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="notes-graph-edge${e.index?" notes-graph-edge-index":""}"></line>`
 }).join("")
 const nodeGroups=nodes.map((n)=>{
-const p=pos[n.id]
-const label=n.note_name.length>16?n.note_name.slice(0,15)+"…":n.note_name
-return `<g class="notes-graph-node${n.index?" notes-graph-node-index":""}" data-id="${n.id}"><circle cx="${p.x}" cy="${p.y}" r="${n.index?11:9}"></circle><text x="${p.x}" y="${p.y+22}" text-anchor="middle">${notesEscapeHtml(label)}</text></g>`
+const p=pos[n.id],spot=layout.labels[n.id]
+return `<g class="notes-graph-node${n.index?" notes-graph-node-index":""}${spot.hidden?" notes-graph-node-quiet":""}" data-id="${n.id}"><title>${notesEscapeHtml(n.note_name)}</title><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.radius}"></circle><text x="${spot.x.toFixed(1)}" y="${spot.y.toFixed(1)}" text-anchor="${spot.anchor}">${notesEscapeHtml(spot.text)}</text></g>`
 }).join("")
-wrap.innerHTML=`<svg viewBox="0 0 ${w} ${h}" class="notes-graph-svg">${edgeLines}${nodeGroups}</svg>`
+const roomy=layout.width>NOTES_GRAPH.width||layout.height>NOTES_GRAPH.height
+wrap.innerHTML=`<svg viewBox="0 0 ${layout.width} ${layout.height}"${roomy?` width="${layout.width}" height="${layout.height}"`:""} class="notes-graph-svg${roomy?" notes-graph-svg-roomy":""}">${edgeLines}${nodeGroups}</svg>`
 wrap.querySelectorAll(".notes-graph-node").forEach((g)=>{
 g.addEventListener("click",()=>{
 closeModal()
@@ -1138,6 +1185,19 @@ if(focusModeState.active===active)return
 focusModeState.active=active
 const root=document.getElementById("root")
 if(root)root.classList.toggle("focus-mode",active)
+focusModeShowMood(active)
+}
+function focusModeShowMood(active){
+const page=document.documentElement
+if(page&&typeof page.setAttribute==="function"){
+if(active)page.setAttribute("data-focus-mode","on")
+else page.removeAttribute("data-focus-mode")
+}
+const engine=typeof window!=="undefined"?window.backgroundEngine:null
+if(engine&&typeof engine.hold==="function"&&typeof engine.release==="function"){
+if(active)engine.hold("focus")
+else engine.release("focus")
+}
 }
 function focusModeRestore(){
 if(focusModeState.typingTimer){clearTimeout(focusModeState.typingTimer);focusModeState.typingTimer=null}

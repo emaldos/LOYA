@@ -1,0 +1,20 @@
+{"pack":"three_shell","title":"Same task in three shells","version":1,"source":{"name":"Cyber Epistemology","version":"3.2.2","page":"Data/Commands.html"},"reviewed":"2026-11","count":18,"items":[
+{"task":"List files, including hidden","bash":"ls -la","powershell":"Get-ChildItem -Force","cmd":"dir /a"},
+{"task":"Change directory","bash":"cd /var/log","powershell":"Set-Location C:\\Windows","cmd":"cd /d C:\\Windows"},
+{"task":"Print a file","bash":"cat notes.txt","powershell":"Get-Content notes.txt","cmd":"type notes.txt"},
+{"task":"Follow a log","bash":"tail -f app.log","powershell":"Get-Content app.log -Tail 20 -Wait","cmd":null},
+{"task":"Search text in files","bash":"grep -rin \"error\" .","powershell":"Select-String -Path *.log -Pattern \"error\"","cmd":"findstr /s /i \"error\" *.log"},
+{"task":"Find files by name","bash":"find / -name \"*.conf\" 2>/dev/null","powershell":"Get-ChildItem -Recurse -Filter *.conf -ErrorAction SilentlyContinue","cmd":"dir /s /b *.conf"},
+{"task":"Copy a folder","bash":"cp -r site backup","powershell":"Copy-Item site backup -Recurse","cmd":"robocopy site backup /e"},
+{"task":"Delete a folder","bash":"rm -rf build","powershell":"Remove-Item build -Recurse -Force","cmd":"rmdir /s /q build"},
+{"task":"List processes","bash":"ps aux","powershell":"Get-Process","cmd":"tasklist"},
+{"task":"Stop a process","bash":"kill -9 1234","powershell":"Stop-Process -Id 1234 -Force","cmd":"taskkill /pid 1234 /f"},
+{"task":"Show IP addresses","bash":"ip -br addr","powershell":"Get-NetIPAddress -AddressFamily IPv4","cmd":"ipconfig"},
+{"task":"Listening ports","bash":"ss -tulpn","powershell":"Get-NetTCPConnection -State Listen","cmd":"netstat -ano | findstr LISTENING"},
+{"task":"Test a TCP port","bash":"nc -zv example.com 443","powershell":"Test-NetConnection example.com -Port 443","cmd":null},
+{"task":"DNS lookup","bash":"dig example.com +short","powershell":"Resolve-DnsName example.com","cmd":"nslookup example.com"},
+{"task":"File hash (SHA-256)","bash":"sha256sum file.iso","powershell":"Get-FileHash file.iso -Algorithm SHA256","cmd":"certutil -hashfile file.iso SHA256"},
+{"task":"Environment variable","bash":"echo $PATH","powershell":"$env:Path","cmd":"echo %PATH%"},
+{"task":"Current user and groups","bash":"id","powershell":"whoami /groups","cmd":"whoami /all"},
+{"task":"Command help","bash":"man ssh","powershell":"Get-Help Get-Process -Online","cmd":"robocopy /?"}
+]}

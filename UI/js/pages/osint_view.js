@@ -42,6 +42,7 @@ return box
 }
 function osvEmpty(icon,title,text,buttons){
 const box=osvEl("div","tgt-empty osv-empty")
+if(typeof EmptyState!=="undefined"&&EmptyState.kindForIcon(icon))EmptyState.decorate(box,EmptyState.kindForIcon(icon))
 box.appendChild(osvIcon(icon,"tgt-empty-icon"))
 box.appendChild(osvEl("div","tgt-empty-title",title))
 if(text)box.appendChild(osvEl("div","tgt-empty-sub",text))
@@ -50,8 +51,17 @@ const row=osvEl("div","osv-empty-actions")
 if(row.firstChild)box.appendChild(row)
 return box
 }
-function osvMenu(anchor,items,label,onPick){
+let osvMenuExtra=null
+function osvMenuWith(extra,run){
+osvMenuExtra=extra&&Array.isArray(extra.items)&&extra.items.length?extra:null
+try{return run()}finally{osvMenuExtra=null}
+}
+function osvMenu(anchor,sourceItems,label,onPick){
 if(typeof LoyaProfileValues==="undefined")return null
+const extra=osvMenuExtra
+osvMenuExtra=null
+let items=sourceItems
+if(extra){const at=Math.max(sourceItems.findIndex((item)=>item.id==="open"),sourceItems.findIndex((item)=>item.title&&!item.id))+1;items=sourceItems.slice(0,at).concat(extra.items,[{separator:true}],sourceItems.slice(at))}
 const menu=osvEl("div","pf-menu osv-menu")
 items.forEach((item)=>{
 if(item.separator){menu.appendChild(osvEl("div","osv-menu-sep","",{role:"separator"}));return}
@@ -61,7 +71,7 @@ if(item.hint)button.appendChild(osvEl("kbd","osv-kbd",item.hint))
 menu.appendChild(button)
 })
 const pop=LoyaProfileValues.openPopover(anchor,menu,{role:"menu",label,className:"pf-menu-pop"})
-menu.addEventListener("click",(event)=>{const button=event.target.closest("[data-id]");if(!button||button.disabled)return;pop.close();onPick(button.dataset.id)})
+menu.addEventListener("click",(event)=>{const button=event.target.closest("[data-id]");if(!button||button.disabled)return;pop.close();if(extra&&extra.items.some((item)=>item.id===button.dataset.id)){extra.pick(button.dataset.id);return}onPick(button.dataset.id)})
 menu.addEventListener("keydown",(event)=>{
 if(event.key!=="ArrowDown"&&event.key!=="ArrowUp"&&event.key!=="Home"&&event.key!=="End")return
 event.preventDefault()
@@ -156,6 +166,31 @@ root.append(dom.head,dom.banners,dom.quick,dom.main,dom.notice)
 osvState.root=root
 osvState.dom=dom
 osvState.host.appendChild(root)
+osvBindDrop(root)
+}
+function osvDropActive(event){return typeof loyaDropHasFiles==="function"&&loyaDropHasFiles(event)&&!document.getElementById("appModalBackdrop")&&!(typeof LoyaProfileCard!=="undefined"&&LoyaProfileCard.top())}
+function osvBindDrop(root){
+let depth=0
+root.addEventListener("dragenter",(event)=>{if(!osvDropActive(event))return;event.preventDefault();event.stopPropagation();depth++;root.classList.add("osv-drop-active")})
+root.addEventListener("dragover",(event)=>{if(!osvDropActive(event))return;event.preventDefault();event.stopPropagation();if(event.dataTransfer)event.dataTransfer.dropEffect=osvState.view?"copy":"none"})
+root.addEventListener("dragleave",(event)=>{if(!depth)return;event.stopPropagation();depth=Math.max(0,depth-1);if(!depth)root.classList.remove("osv-drop-active")})
+root.addEventListener("drop",(event)=>{
+depth=0
+root.classList.remove("osv-drop-active")
+if(!osvDropActive(event))return
+event.preventDefault()
+event.stopPropagation()
+if(!osvState.view||typeof loyaDroppedFiles!=="function")return
+loyaDroppedFiles(event).then((files)=>osvDropFiles(files)).catch((error)=>osvFail(error,"The dropped file could not be read"))
+})
+}
+function osvDropFiles(files){
+const list=Array.from(files||[])
+if(!list.length)return false
+if(typeof LoyaOsintStudio!=="undefined"&&typeof LoyaOsintGraph!=="undefined"&&LoyaOsintGraph.state.context&&LoyaOsintGraph.state.graph){LoyaOsintStudio.dropFiles(list,null,"");return true}
+if(list.length>1)osvToast("Importing the first file only. Drop one file at a time.","info")
+osvImportOpen(list[0])
+return true
 }
 function osvResize(){
 if(!osvState.root)return
@@ -562,7 +597,7 @@ return true
 }
 function osvPaneContext(){
 const narrowed=oscActiveFilterCount(Object.assign({},osvState.filters,{text:""}))>0
-return {targetId:osvState.targetId,view:osvState.view,merged:osvState.merged,byRef:osvState.byRef,entities:osvState.filtered,allowed:narrowed?new Set(osvState.shown.map((entity)=>entity.ref)):null,matches:osvState.matches,filters:osvState.filters,reveal:osvState.reveal,access:osvState.access,selected:Array.from(osvState.selected),maxNodes:osvState.maxNodes,call:osvCall,reload:osvReload,loadMore:(count)=>{osvState.maxNodes=count;return osvLoad()},clearFilters:()=>osvClearFilters(),openDetail:(ref)=>osvDetailOpen(ref),closeDetail:()=>{if(osvState.detailRef)osvDetailClose()},select:(ref)=>osvSelectOnly(ref),element:osvEl,icon:osvIcon}
+return {targetId:osvState.targetId,view:osvState.view,merged:osvState.merged,byRef:osvState.byRef,entities:osvState.filtered,allowed:narrowed?new Set(osvState.shown.map((entity)=>entity.ref)):null,matches:osvState.matches,filters:osvState.filters,reveal:osvState.reveal,access:osvState.access,selected:Array.from(osvState.selected),maxNodes:osvState.maxNodes,call:osvCall,reload:osvReload,loadMore:(count)=>{osvState.maxNodes=count;return osvLoad()},clearFilters:()=>osvClearFilters(),openDetail:(ref)=>osvDetailOpen(ref),closeDetail:()=>{if(osvState.detailRef)osvDetailClose()},select:(ref)=>osvSelectOnly(ref),selectMany:(refs)=>osvSelectMany(refs),importFile:(file)=>osvImportOpen(file),element:osvEl,icon:osvIcon}
 }
 function osvRenderPane(){
 const dom=osvState.dom
@@ -641,6 +676,12 @@ osvState.anchor=ref
 osvState.focusRef=ref
 osvSyncSelection()
 }
+function osvSelectMany(refs){
+const list=(refs||[]).filter((ref)=>osvState.byRef.has(ref))
+osvState.selected=new Set(list)
+osvState.anchor=list.length?list[list.length-1]:""
+osvSyncSelection()
+}
 function osvActivate(ref,event){
 if(event&&(event.ctrlKey||event.metaKey)){osvPick(ref,"toggle");return}
 if(event&&event.shiftKey){osvPick(ref,"range");return}
@@ -712,11 +753,11 @@ LoyaOsintTimeline.mount(body,context)
 LoyaOsintTimeline.refresh(body,context)
 return card
 }
-function osvImportOpen(){
+function osvImportOpen(file){
 const reason=oscCollectReason(osvState.access)
 if(reason){osvToast(reason,"error");return}
 if(typeof tgtImpOpen!=="function")return
-tgtImpOpen(null,{destination:"profile",targetId:osvState.targetId})
+tgtImpOpen(typeof File!=="undefined"&&file instanceof File?file:null,{destination:"profile",targetId:osvState.targetId})
 const popover=document.getElementById("tgtPopover")
 if(!popover||typeof MutationObserver!=="function")return
 const parent=popover.parentNode
@@ -898,6 +939,7 @@ function osvModalOpen(){
 return !!(document.querySelector(".confirm-overlay,.pf-popover")||(typeof LoyaProfileCard!=="undefined"&&LoyaProfileCard.top())||document.getElementById("appModalBackdrop")||document.getElementById("tgtPopover"))
 }
 function osvEscape(){
+if(typeof ogsEscape==="function"&&osvState.mode==="graph"&&ogsEscape())return true
 if(osvState.quick.open&&typeof osvQuickClose==="function"){osvQuickClose();return true}
 if(osvState.review.open){osvReviewToggle(false);return true}
 if(osvState.railOpen){osvRailToggle(false);return true}
@@ -926,6 +968,7 @@ if(key==="g"||key==="G"){if(osvSetMode("graph",true))take();return}
 if(key==="t"||key==="T"){if(osvSetMode("table",true))take();return}
 if(key==="a"||key==="A"){take();osvQuickOpen();return}
 if(key==="r"||key==="R"){take();osvReviewToggle();return}
+if(key==="n"||key==="N"){if(osvState.mode==="graph"&&typeof LoyaOsintStudio!=="undefined"&&LoyaOsintStudio.openComposer()){take()}return}
 if(key==="Delete"&&osvState.mode==="table"&&osvReal(Array.from(osvState.selected)).length&&!oscManageReason(osvState.access)){take();osvDelete(osvReal(Array.from(osvState.selected)))}
 }
 function osvRegisterPane(id,spec){

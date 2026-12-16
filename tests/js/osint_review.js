@@ -59,10 +59,19 @@ eq("unchecked: grouped per import like the held list",R.orcGroups(unchecked,NOW)
 eq("unchecked: keep and skip send the refs",[R.orcDecision(unchecked,R.orcKeys(unchecked),"keep","").ids,R.orcDecision(unchecked,["ref:rec:domains:r_4"],"skip","").ids,R.orcNeedsReason(unchecked,"keep")],[["rec:employees:r_2","rec:domains:r_4"],["rec:domains:r_4"],false])
 eq("unchecked: empty input",[R.orcFromEntities(null),R.orcGroups([],NOW),R.orcKeys(null)],[[],[],[]])
 const big=Array.from({length:3000},(_,index)=>R.orcNormalizeHeld({id:index,import_id:"imp"+(index%20),source:"spiderfoot",reason:index%2?"personal":"low_confidence",kind:"email",payload:"user"+index+"@example.com",created_at:"2026-12-09T10:00:00Z"}))
-const started=Date.now()
 const bigGroups=R.orcGroups(big,NOW)
 const all=R.orcDecision(big,R.orcKeys(big),"skip","")
-check("scale: 3000 held items group and decide fast",bigGroups.length===20&&all.ids.length===3000&&Date.now()-started<1000,(Date.now()-started)+" ms")
+eq("scale: 3000 held items make 20 groups and one decision",[bigGroups.length,all.ids.length],[20,3000])
+const SPEED_BUDGET_FACTOR=3
+function referenceWork(){const buckets=new Map();for(let index=0;index<3000;index++){const item={key:"held:"+index,label:("User"+index+"@Example.com").toLowerCase(),group:"imp"+(index%20),when:new Date(Date.UTC(2026,11,9,10)).toISOString()};if(!buckets.has(item.group))buckets.set(item.group,[]);buckets.get(item.group).push(item)}return JSON.stringify(Array.from(buckets.keys()).sort().map((key)=>buckets.get(key).map((item)=>item.key)))}
+function bestMilliseconds(work,runs){let best=Infinity;for(let run=0;run<runs;run++){const start=process.hrtime.bigint();work();best=Math.min(best,Number(process.hrtime.bigint()-start)/1e6)}return best}
+function speedAgainstReference(work){let reference=Infinity,measured=Infinity;for(let round=0;round<3;round++){reference=Math.min(reference,bestMilliseconds(referenceWork,3));measured=Math.min(measured,bestMilliseconds(work,3))}return {reference:reference,measured:measured,ratio:measured/reference,fast:measured<=reference*SPEED_BUDGET_FACTOR}}
+const groupAndDecide=()=>{R.orcGroups(big,NOW);R.orcDecision(big,R.orcKeys(big),"skip","")}
+const speed=speedAgainstReference(groupAndDecide)
+check("scale: 3000 held items group and decide within "+SPEED_BUDGET_FACTOR+" times a reference workload timed on this machine",speed.fast,speed.measured.toFixed(2)+" ms against a reference of "+speed.reference.toFixed(2)+" ms (ratio "+speed.ratio.toFixed(2)+")")
+const quadraticGrouping=()=>{groupAndDecide();big.map((item)=>big.filter((other)=>other.import_id===item.import_id).length)}
+const slowed=speedAgainstReference(quadraticGrouping)
+check("scale: the relative budget still catches a grouping that scans every item for every item",!slowed.fast,slowed.measured.toFixed(2)+" ms against a reference of "+slowed.reference.toFixed(2)+" ms (ratio "+slowed.ratio.toFixed(2)+")")
 eq("retype: only a held value or record that can be kept and is no conflict",held.slice(0,5).map(R.orcCanRetype).concat([R.orcCanRetype(null),R.orcCanRetype(Object.assign({},held[0],{heldKind:"gps"})),R.orcCanRetype(R.orcFromEntities([{ref:"rec:domains:r_1",type:"domain",label:"x",review:true,sources:[]}])[0])]),[true,true,true,true,false,false,false,false])
 eq("retype: every other type is offered, never the current one",[R.orcRetypeTypes(held[2]).map((type)=>type.id),R.orcRetypeTypes(held[4]),R.orcRetypeTypes(held[3])[0]],[["person","phone","domain","host","account","username","asn","document","breach"],[],{id:"person",label:"Person",icon:"person"}])
 const people=C.oscNormalizeView({entities:[{ref:"tgt:t1",type:"organization",label:"Example Corp"},{ref:"rec:employees:r_1",type:"person",label:"Jane Example"},{ref:"rec:employees:r_2",type:"person",label:"John Sample",review:true},{ref:"val:company.business_emails:v_1",type:"email",label:"info@example.com",review:true},{ref:"val:employees.work_emails:v_2",type:"email",label:"jane@example.com"},{ref:"rec:domains:r_3",type:"domain",label:"example.com"},{ref:"rec:social_accounts:r_4",type:"account",label:"jexample on GitHub"}]}).entities

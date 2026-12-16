@@ -69,7 +69,7 @@ def node_counts(status):
     for rec in (nodes.values() if isinstance(nodes,dict) else []):
         state=str((rec or {}).get("state") or "pending") if isinstance(rec,dict) else "pending"
         out["total"]+=1
-        key={"success":"success","fail":"fail","failed":"fail","skipped":"skipped","pending":"pending","planned":"pending","running":"running","waiting":"running"}.get(state,"other")
+        key={"success":"success","done":"success","ok":"success","fail":"fail","failed":"fail","skipped":"skipped","pending":"pending","planned":"pending","running":"running","waiting":"running"}.get(state,"other")
         out[key]+=1
     return out
 # ---------------------------------------------------------------- listing

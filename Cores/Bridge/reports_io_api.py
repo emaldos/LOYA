@@ -138,6 +138,19 @@ class ReportsIOAPI:
         if not out:return None
         path=self._run(lambda:_rx.atomic_write(out,lambda part:_status.write(scope,password,part)))
         return {"path":path,"findings":found["total"],"reports":found["reports"]}
+    def check(self,report_id,options=None):
+        from Cores.Services import report_checker as _checker
+        report=_rx.load_report(report_id)
+        return self._run(lambda:_checker.check(report,self._options(options)))
+    def data_formats(self):return [dict(f) for f in _rx.DATA_FORMATS]
+    def export_data(self,report_id,kind,options=None):
+        if kind not in _rx.DATA_FORMAT_BY_ID:raise ValueError("Unsupported format.")
+        report=_rx.load_report(report_id)
+        fmt=_rx.DATA_FORMAT_BY_ID[kind]
+        out=self._save(fmt["ext"].upper(),fmt["ext"],_rx.data_filename(report,kind))
+        if not out:return None
+        path=self._run(lambda:_rx.render_data(report,kind,out,self._options(options)))
+        return {"path":path,"format":kind,"label":fmt["label"]}
     def export_library(self):
         from Cores.Services import report_import as _imp
         payload=_imp.build_library_export()

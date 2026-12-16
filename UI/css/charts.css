@@ -1,0 +1,46 @@
+:root{--chart-line:var(--accent-a);--chart-line-2:var(--accent-b);--chart-line-width:1.8;--chart-fill-top:0.34;--chart-fill-bottom:0;--chart-end:color-mix(in srgb,var(--chart-line) 60%,#fff);--chart-end-size:6;--chart-halo-size:16;--chart-halo-alpha:0.3;--chart-glow-alpha:0.2;--chart-track:color-mix(in srgb,var(--text) 7%,transparent);--chart-track-edge:color-mix(in srgb,var(--text) 9%,transparent);--chart-grid:color-mix(in srgb,var(--text) 9%,transparent);--chart-axis-ink:var(--text-dim);--chart-axis-size:10.5px;--chart-bar-radius:999px;--chart-column-radius:5px 5px 2px 2px;--chart-sheen:linear-gradient(180deg,rgba(255,255,255,0.26),rgba(255,255,255,0) 60%);--chart-tip-fill:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);--chart-tip-shadow:0 10px 28px -10px rgba(0,0,0,0.6),0 0 22px -10px color-mix(in srgb,var(--accent-a) 60%,transparent);--chart-draw-time:0.7s}
+[data-theme="light"]{--chart-fill-top:0.26;--chart-end:var(--chart-line);--chart-halo-alpha:0.22;--chart-glow-alpha:0.14;--chart-sheen:linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,255,255,0) 60%);--chart-tip-shadow:0 10px 26px -10px rgba(30,45,80,0.3),0 0 0 1px rgba(30,45,80,0.04)}
+.dash-card[data-accent] .chart-spark,.dash-detail-main .chart-spark,.dash-detail-extra .chart-spark{--chart-line:var(--dash-accent,var(--accent-a))}
+.chart-spark{overflow:visible}
+.chart-spark .chart-line{fill:none;stroke:var(--chart-line);stroke-width:var(--chart-line-width);stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.chart-spark .chart-line-glow{fill:none;stroke:var(--chart-line);stroke-width:6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:var(--chart-glow-alpha)}
+.chart-spark .chart-area{stroke:none}
+.chart-stop-top{stop-color:var(--chart-line);stop-opacity:var(--chart-fill-top)}
+.chart-stop-bottom{stop-color:var(--chart-line);stop-opacity:var(--chart-fill-bottom)}
+.chart-spark .chart-end{fill:none;stroke:var(--chart-end);stroke-width:var(--chart-end-size);stroke-linecap:round;vector-effect:non-scaling-stroke}
+.chart-spark .chart-end-halo{fill:none;stroke:var(--chart-line);stroke-width:var(--chart-halo-size);stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:var(--chart-halo-alpha)}
+.chart-draw .chart-area{transform-box:fill-box;transform-origin:50% 100%;animation:chart-rise var(--chart-draw-time) cubic-bezier(0.2,0.8,0.2,1) both}
+.chart-draw :is(.chart-line,.chart-line-glow){animation:chart-fade var(--chart-draw-time) ease-out both}
+.chart-draw :is(.chart-end,.chart-end-halo){animation:chart-fade 0.3s ease-out 0.45s both}
+@keyframes chart-rise{from{opacity:0;transform:scaleY(0.2)}to{opacity:1;transform:scaleY(1)}}
+@keyframes chart-fade{from{opacity:0}}
+@keyframes chart-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.rpg-bar-fill{transform-origin:0 50%;animation:chart-grow var(--chart-draw-time) cubic-bezier(0.2,0.8,0.2,1) both}
+html[data-motion="reduce"] :is(.chart-draw :is(.chart-area,.chart-line,.chart-line-glow,.chart-end,.chart-end-halo),.rpg-bar-fill){animation:none}
+.dash-bar,.dash-meter-track,.rpg-bar-track,.chh-gantt-track,.pj-phase-bar{background:var(--chart-track)}
+.dash-meter-track,.rpg-bar-track{border-color:transparent}
+.rpg-bar-track{height:10px;border-radius:var(--chart-bar-radius)}
+.dash-meter-track{height:7px}
+.rpg-bar-fill,.dash-meter-fill,.chh-gantt-bar,.pj-phase-fill{border-radius:var(--chart-bar-radius)}
+.dash-bar{gap:3px;overflow:visible;background:transparent}
+.dash-bar-seg{border-radius:var(--chart-bar-radius)}
+.rpg-bar-fill,.dash-meter-fill,.dash-bar-seg{position:relative}
+:is(.rpg-bar-fill,.dash-meter-fill,.dash-bar-seg,.chh-gantt-bar,.pj-phase-fill)::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--chart-sheen);pointer-events:none}
+:is(.dash-card,.dash-detail-main,.dash-detail-extra):is(*,[data-accent]) .dash-meter-fill{background:linear-gradient(90deg,color-mix(in srgb,var(--dash-accent,var(--chart-line)) 55%,transparent),var(--dash-accent,var(--chart-line)))}
+:is(.dash-card,.dash-detail-main,.dash-detail-extra):is(*,[data-accent]) .dash-col-bar{border-radius:var(--chart-column-radius);background:linear-gradient(180deg,var(--dash-accent,var(--chart-line)),color-mix(in srgb,var(--dash-accent,var(--chart-line)) 38%,transparent))}
+.dash-col.now .dash-col-bar{box-shadow:0 0 12px -2px color-mix(in srgb,var(--dash-accent,var(--chart-line)) 70%,transparent)}
+.dash-col-label,.dash-heat-foot,.rpg-bar-label,.chh-gantt-label{font-size:var(--chart-axis-size);color:var(--chart-axis-ink);font-variant-numeric:tabular-nums}
+.rpg-bar-label,.chh-gantt-label{font-size:11.5px}
+.rpg-bar-row>b,.dash-meter-count{font-variant-numeric:tabular-nums}
+.dash-heat-cell{border-radius:5px;border-color:var(--chart-track-edge);background:var(--chart-track)}
+.dash-heat-cell.l1{background:color-mix(in srgb,var(--dash-accent,var(--chart-line)) 22%,transparent)}
+.dash-heat-cell.l2{background:color-mix(in srgb,var(--dash-accent,var(--chart-line)) 45%,transparent)}
+.dash-heat-cell.l3{background:color-mix(in srgb,var(--dash-accent,var(--chart-line)) 70%,transparent)}
+.dash-heat-cell.l4{background:var(--dash-accent,var(--chart-line));border-color:var(--dash-accent,var(--chart-line));box-shadow:0 0 9px -2px color-mix(in srgb,var(--dash-accent,var(--chart-line)) 75%,transparent)}
+.dash-heat-scale .dash-heat-cell{border-radius:3px;box-shadow:none}
+.chart-axis{font-size:var(--chart-axis-size);color:var(--chart-axis-ink);font-variant-numeric:tabular-nums}
+.chart-grid{stroke:var(--chart-grid);stroke-width:1;vector-effect:non-scaling-stroke;fill:none}
+.chart-tip{position:fixed;left:0;top:0;z-index:900;max-width:280px;padding:5px 10px 5px 9px;border-radius:8px;border:1px solid var(--glass-border);background:var(--chart-tip-fill);box-shadow:var(--chart-tip-shadow);color:var(--text);font-size:11.5px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transform:translate(var(--chart-tip-x,0),calc(var(--chart-tip-y,0) + 4px));transition:opacity 0.12s ease-out}
+.chart-tip::before{content:"";display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:var(--accent-a);box-shadow:0 0 8px color-mix(in srgb,var(--accent-a) 80%,transparent);vertical-align:1px}
+.chart-tip.is-shown{opacity:1;transform:translate(var(--chart-tip-x,0),var(--chart-tip-y,0))}
+html[data-motion="reduce"] .chart-tip{transition:none}

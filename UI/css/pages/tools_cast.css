@@ -1,0 +1,12 @@
+.tl-cast{display:inline-flex;align-items:center;gap:4px;height:18px;box-sizing:border-box;padding:0 7px;border:1px solid var(--glass-border);border-radius:999px;background:transparent;color:var(--text-dim);font:inherit;font-size:10px;font-weight:600;white-space:nowrap;cursor:pointer;transition:border-color 0.15s ease,background 0.15s ease}
+.tl-cast .icon{width:10px;height:10px;flex:0 0 auto}
+.tl-cast.is-review{border-color:color-mix(in srgb,var(--pal-ph-unknown) 70%,transparent);color:var(--text)}
+.tl-cast.is-review .icon{color:var(--pal-ph-unknown)}
+.tl-cast.is-apply{border-color:color-mix(in srgb,var(--accent-a) 70%,transparent);background:color-mix(in srgb,var(--accent-a) 14%,transparent);color:var(--text)}
+.tl-cast.is-apply .icon{color:var(--accent-a)}
+.tl-cast.is-off{border-style:dashed}
+.tl-cast:hover{border-color:var(--accent-a);color:var(--text)}
+.tl-cast:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
+.tl-cast-menu .app-context-menu-item.is-current{background:color-mix(in srgb,var(--accent-a) 14%,transparent);font-weight:700}
+.tl-cast-menu .app-context-menu-item.is-current::after{content:"";width:6px;height:6px;margin-left:auto;border-radius:50%;background:var(--accent-a)}
+@media (prefers-reduced-motion:reduce){.tl-cast{transition:none}}

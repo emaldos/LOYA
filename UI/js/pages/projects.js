@@ -9,7 +9,7 @@ function projectsLoadTags(){
 if(!projectsTagsReady())return Promise.resolve({})
 const uids=projectsState.list.map((project)=>project.uid).filter(Boolean)
 if(!uids.length)return Promise.resolve({})
-return bridgeCall("tags.of",["project",uids]).then((map)=>{projectsState.tagsByUid=map&&typeof map==="object"?map:{};projectsRenderList();return projectsState.tagsByUid}).catch(()=>({}))
+return bridgeCall("tags.of",["project",uids]).then((map)=>{projectsState.tagsByUid=map&&typeof map==="object"?map:{};if(!projectsState.loading)projectsRenderList();return projectsState.tagsByUid}).catch(()=>({}))
 }
 function projectsRenderTags(project){
 const host=typeof document!=="undefined"?document.getElementById("projectsDetailTags"):null
@@ -78,7 +78,7 @@ if(target)target.focus()
 }
 function projectsIconHtml(name){return '<i class="icon icon-'+projectsEscape(String(name||"").replace(/^icon-/i,"").replace(/[^a-z0-9-]/gi,""))+'"></i>'}
 function projectsButtonHtml(action,label,icon,extra){return '<button type="button" class="pj-btn'+(extra&&extra.primary?" pj-btn-primary":"")+(extra&&extra.small?" pj-btn-small":"")+'" data-pj-act="'+projectsEscape(action)+'"'+(extra&&extra.disabled?" disabled":"")+(extra&&extra.title?' title="'+projectsEscape(extra.title)+'"':"")+'>'+(icon?projectsIconHtml(icon):"")+'<span>'+projectsEscape(label)+'</span></button>'}
-function projectsEmptyHtml(text,buttons){return '<div class="pj-empty-box"><p>'+projectsEscape(text)+'</p>'+(buttons&&buttons.length?'<div class="pj-empty-actions">'+buttons.join("")+'</div>':"")+'</div>'}
+function projectsEmptyHtml(text,buttons){return '<div class="pj-empty-box">'+(typeof EmptyState!=="undefined"?EmptyState.art("projects"):"")+'<p>'+projectsEscape(text)+'</p>'+(buttons&&buttons.length?'<div class="pj-empty-actions">'+buttons.join("")+'</div>':"")+'</div>'}
 function projectsWorkspaceNames(){const names={};projectsState.workspaces.forEach((workspace)=>{names[String(workspace.id)]=workspace.name||String(workspace.id)});return names}
 function projectsWorkspaceName(workspaceId){return projectsWorkspaceNames()[String(workspaceId)]||String(workspaceId||"")}
 function projectsGroups(){return projectsGroupByWorkspace(projectsState.list,projectsState.activeWorkspaceId,projectsWorkspaceNames())}
@@ -105,11 +105,12 @@ function projectsRefresh(){
 const run=Promise.all([projectsLoadWorkspaces(),projectsCall("list",[true,true]),bridgeCall("search.live_target").catch(()=>null)]).then((results)=>{
 projectsApplyList(results[1])
 projectsState.liveTargetId=results[2]&&results[2].target_id?String(results[2].target_id):""
+return projectsLoadTags()
+}).then(()=>{
 projectsState.loading=false
 projectsState.error=""
 projectsRenderHead()
 projectsRenderList()
-projectsLoadTags()
 const current=projectsGroups().current
 const wanted=projectsState.currentId
 if(wanted!==null&&(current.some((project)=>String(project.id)===String(wanted))||String(projectsState.forceId)===String(wanted)))return projectsSelect(wanted,projectsState.tab)
@@ -136,7 +137,7 @@ function projectsListRowHtml(project,selected){
 const archived=project.archived?'<span class="pj-chip pj-state-archived">Archived</span>':""
 const tagChips=projectsTagsReady()?LoyaTags.chips("project",project.uid,projectsTagsOf(project),{max:2}):""
 const live=!!projectsState.liveTargetId&&String(project.workspace_id||"")===String(projectsState.activeWorkspaceId||project.workspace_id||"")&&(project.target_ids||[]).map(String).indexOf(projectsState.liveTargetId)>=0
-return '<button type="button" class="pj-list-row '+projectsColorClass(project.color)+(selected?" is-on":"")+(live?" is-live":"")+'" data-project-id="'+projectsEscape(project.id)+'" aria-current="'+(selected?"true":"false")+'"><span class="pj-dot" aria-hidden="true"></span><span class="pj-list-text"><span class="pj-list-name">'+projectsEscape(project.name)+'</span><span class="pj-list-sub">'+projectsEscape(projectsListLine(project))+'</span>'+(tagChips?'<span class="pj-list-tags">'+tagChips+'</span>':"")+'</span><span class="pj-list-status pj-status-'+projectsEscape(project.status)+'">'+projectsEscape(projectsStatusLabel(project.status))+'</span>'+archived+'</button>'
+return '<div class="pj-list-row '+projectsColorClass(project.color)+(selected?" is-on":"")+(live?" is-live":"")+(tagChips?" has-tags":"")+'"><button type="button" class="pj-list-open" data-project-id="'+projectsEscape(project.id)+'" aria-current="'+(selected?"true":"false")+'"><span class="pj-dot" aria-hidden="true"></span><span class="pj-list-text"><span class="pj-list-name">'+projectsEscape(project.name)+'</span><span class="pj-list-sub">'+projectsEscape(projectsListLine(project))+'</span></span><span class="pj-list-status pj-status-'+projectsEscape(project.status)+'">'+projectsEscape(projectsStatusLabel(project.status))+'</span>'+archived+'</button>'+(tagChips?'<div class="pj-list-tags">'+tagChips+'</div>':"")+'</div>'
 }
 function projectsOtherRowHtml(project,workspaceName){
 const tip="In workspace "+workspaceName+". Switch workspace on the Targets page to open it."
@@ -279,8 +280,8 @@ function projectsNewReport(){
 const project=projectsState.current
 if(!project)return Promise.resolve(null)
 const targetIds=projectsTargetIds()
-return Promise.resolve(goToPage("reporting")).then(()=>{
-if(window.Reporting&&typeof Reporting.newReport==="function")return Reporting.newReport({projectId:project.id,targetIds})
+return Promise.all([typeof projectsBlueprintReportTemplate==="function"?projectsBlueprintReportTemplate(project):"",goToPage("reporting")]).then((results)=>{
+if(window.Reporting&&typeof Reporting.newReport==="function")return Reporting.newReport(Object.assign({projectId:project.id,targetIds},results[0]?{preselect:results[0]}:{}))
 projectsSay("Reporting is not ready yet","error")
 return null
 })
@@ -366,6 +367,8 @@ projectsMenuAt(anchor,[
 {label:"Move to workspace...",icon:"folder",disabled:!!project.archived||typeof projectsMoveOpen!=="function",fn:()=>projectsMoveOpen(project)},
 {label:"Checklist templates...",icon:"checklist",disabled:!!project.archived||typeof projectsTemplatesOpen!=="function",fn:()=>projectsTemplatesOpen(project)},
 {label:"Close out engagement...",icon:"checklist",disabled:typeof projectsCloseoutOpen!=="function",fn:()=>projectsCloseoutOpen(project)},
+{label:"Lessons learned...",icon:"edit",disabled:typeof projectsLessonsOpen!=="function",fn:()=>projectsLessonsOpen(project)},
+{label:"Save as project template...",icon:"layers",disabled:typeof projectsBlueprintSave!=="function",fn:()=>projectsBlueprintSave(project)},
 {label:project.archived?"Unarchive":"Archive",icon:project.archived?"restore":"archive",fn:()=>projectsArchive(project,!project.archived)},
 {sep:true},
 {label:"Export project...",icon:"upload",fn:()=>projectsTransferOpenExport(project)},
@@ -376,6 +379,7 @@ projectsMenuAt(anchor,[
 }
 function projectsOpenHeadMenu(anchor){
 projectsMenuAt(anchor,[
+{label:"New from template...",icon:"layers",disabled:typeof projectsBlueprintNew!=="function",fn:()=>projectsBlueprintNew()},
 {label:"Import project...",icon:"download",fn:()=>projectsTransferOpenImport()},
 {label:projectsState.showArchived?"Hide archived projects":"Show archived projects",icon:"archive",fn:()=>{projectsState.showArchived=!projectsState.showArchived;projectsRefresh()}},
 {label:"Open Archive",icon:"archive",fn:()=>goToPage("archive")}

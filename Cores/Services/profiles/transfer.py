@@ -161,6 +161,7 @@ def parse_text(text,is_csv=False):
     warnings=[]
     if is_csv:return {"format":"csv","version":1,"rows":_parse_csv_text(text),"elements":[],"port_statuses":[],"warnings":warnings}
     try:data=json.loads(text)
+    except RecursionError:raise ValueError("The file nests too deeply to read.") from None
     except ValueError:raise ValueError("The file is not valid JSON.") from None
     if isinstance(data,dict) and (_lower(data.get("format"))==FORMAT or isinstance(data.get("profiles"),list)):
         try:version=int(data.get("version") or VERSION)

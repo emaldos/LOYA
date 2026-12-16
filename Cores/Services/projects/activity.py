@@ -1,4 +1,4 @@
-import csv,io,json
+import csv,io,json,re
 from datetime import datetime,timedelta,timezone
 from Cores.Services.projects import model as _model
 from Cores.Services.projects import store as _store
@@ -8,7 +8,16 @@ EVENT_KIND_MAP={"schedule_run":"schedule_run","sync":"sync","scope_override":"sc
 PAGE_MAX=500
 EXPORT_MAX=20000
 FORMULA_START=("=","+","-","@","\t","\r")
+COMMAND_SOURCE_LABELS={"CommandsNotes":"Saved command","Commands":"Note command"}
+COMMAND_TABLES={"CommandsNotes":"CommandsNotes"}
+SAME_RUN_SECONDS=30
+SAME_RUN_SKEW_SECONDS=2
+MASKED_PART=re.compile(r"\{[^{}\s]{1,80}\}|\u2022+|\*{6,}|\[redacted\]",re.IGNORECASE)
 def _text(value):return _model.text(value)
+def command_source_label(source):
+    name=_text(source)
+    return COMMAND_SOURCE_LABELS.get(name,name)
+def _run_key(value):return " ".join(MASKED_PART.sub("\x00",str(value or "")).split())
 def _secrets(project_uid=""):
     values=[]
     try:
@@ -80,21 +89,42 @@ def _jobs(cur,project,scrub):
     out=[]
     for job_key,label,command,source,state,exit_code,started_at,ended_at,profile in cur.execute("SELECT job_key,label,command,source,state,exit_code,started_at,ended_at,profile FROM TerminalJobs WHERE project_uid=?",(project["uid"],)).fetchall():
         detail=", ".join(part for part in (_text(state),f"exit {exit_code}" if exit_code is not None else "",_text(profile)) if part)
-        out.append({"ts":iso(started_at),"ended_at":iso(ended_at),"kind":"job","title":scrub(command or label or "Terminal job")[:500],"detail":scrub(detail),"source":_text(source) or "terminal","ref_kind":"job","ref":_text(job_key)})
+        out.append({"ts":iso(started_at),"ended_at":iso(ended_at),"kind":"job","title":scrub(command or label or "Terminal job")[:500],"detail":scrub(detail),"source":_text(source) or "terminal","ref_kind":"job","ref":_text(job_key),"run_key":_run_key(scrub(command))})
     return out
 def _commands(cur,project,scrub):
     if not _table_exists(cur,"CommandRuns") or "project_uid" not in _columns(cur,"CommandRuns"):return []
     stored={}
-    if _table_exists(cur,"Commands"):
-        ids=[row[0] for row in cur.execute("SELECT DISTINCT command_id FROM CommandRuns WHERE project_uid=? AND command_id IS NOT NULL",(project["uid"],)).fetchall()]
+    for src,command_id in cur.execute("SELECT DISTINCT src,command_id FROM CommandRuns WHERE project_uid=? AND command_id IS NOT NULL",(project["uid"],)).fetchall():stored.setdefault(COMMAND_TABLES.get(_text(src),"Commands"),{})[command_id]=""
+    for table,found in stored.items():
+        if not _table_exists(cur,table):continue
+        ids=list(found)
         for start in range(0,len(ids),400):
             part=ids[start:start+400]
-            for command_id,text in cur.execute("SELECT id,command FROM Commands WHERE id IN ("+",".join("?"*len(part))+")",part).fetchall():stored[command_id]=_text(text)
+            for command_id,text in cur.execute(f"SELECT id,command FROM {table} WHERE id IN ("+",".join("?"*len(part))+")",part).fetchall():found[command_id]=_text(text)
     out=[]
     for run_id,command_id,src,text,ran_at,profile in cur.execute("SELECT id,command_id,src,text,ran_at,profile FROM CommandRuns WHERE project_uid=?",(project["uid"],)).fetchall():
-        shown=stored.get(command_id) or _text(text) or "Command run"
-        out.append({"ts":iso(ran_at),"kind":"command","title":scrub(shown)[:500],"detail":scrub(", ".join(part for part in (_text(src),_text(profile)) if part)),"source":_text(src) or "command","ref_kind":"command_run","ref":str(run_id)})
+        shown=stored.get(COMMAND_TABLES.get(_text(src),"Commands"),{}).get(command_id) or _text(text) or "Command run"
+        label=command_source_label(src)
+        out.append({"ts":iso(ran_at),"kind":"command","title":scrub(shown)[:500],"detail":scrub(", ".join(part for part in (label,_text(profile)) if part)),"source":label or "command","ref_kind":"command_run","ref":str(run_id),"run_key":_run_key(scrub(text))})
     return out
+def _same_run(job_moment,command_moment):
+    if job_moment is None or command_moment is None:return False
+    return -SAME_RUN_SKEW_SECONDS<=(command_moment-job_moment).total_seconds()<=SAME_RUN_SECONDS
+def _one_row_per_run(items):
+    jobs={}
+    for item in items:
+        if item["kind"]=="job" and item.get("run_key"):jobs.setdefault(item["run_key"],[]).append([_moment(item["ts"]),item,False])
+    for candidates in jobs.values():candidates.sort(key=lambda entry:entry[1]["ts"])
+    dropped=set()
+    for item in sorted((entry for entry in items if entry["kind"]=="command" and entry.get("run_key")),key=lambda entry:entry["ts"]):
+        moment=_moment(item["ts"])
+        match=next((entry for entry in jobs.get(item["run_key"],()) if not entry[2] and _same_run(entry[0],moment)),None)
+        if match is None:continue
+        match[2]=True
+        match[1]["source"]=item["source"]
+        match[1]["command_run"]=item["ref"]
+        dropped.add(id(item))
+    return [item for item in items if id(item) not in dropped]
 def _chain_runs(project,scrub,limit):
     try:
         from Cores.Services import chain_history as _chain_history
@@ -142,6 +172,8 @@ def collect(project_id,filters=None,cap=EXPORT_MAX):
         if "scope_override" in kinds:items+=_overrides(cur,project,scrub)
         if "time" in kinds:items+=_time_rows(cur,project,scrub)
     if "chain_run" in kinds:items+=_chain_runs(project,scrub,min(cap,PAGE_MAX))
+    items=_one_row_per_run(items)
+    for item in items:item.pop("run_key",None)
     items=[item for item in items if _in_range(item["ts"],low,high)]
     items.sort(key=lambda item:(item["ts"],item["kind"],item["ref"]),reverse=True)
     return project,items[:cap]

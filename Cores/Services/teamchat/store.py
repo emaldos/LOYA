@@ -231,6 +231,10 @@ def mark_delivered(cur,message_uid,device_id):
     cur.execute("UPDATE TeamChatReceipts SET delivered_at=? WHERE message_uid=? AND device_id=? AND delivered_at=''",(now(),message_uid,device_id))
     return cur.rowcount==1
 def receipts(cur,message_uid):return [{"device_id":row[0],"delivered_at":row[1],"read_at":row[2]} for row in cur.execute("SELECT device_id,delivered_at,read_at FROM TeamChatReceipts WHERE message_uid=?",(message_uid,)).fetchall()]
+def unread_by(cur,room_uid,device_id,up_to_id,limit):return [row[0] for row in cur.execute("SELECT m.uid FROM TeamChatMessages m JOIN TeamChatReceipts r ON r.message_uid=m.uid WHERE r.device_id=? AND r.read_at='' AND m.room_uid=? AND m.id<=? ORDER BY m.id DESC LIMIT ?",(device_id,room_uid,int(up_to_id),int(limit))).fetchall()]
+def receipt_counts(cur,message_uid):
+    found=receipts(cur,message_uid)
+    return {"total":len(found),"delivered":sum(1 for entry in found if entry["delivered_at"]),"read":sum(1 for entry in found if entry["read_at"])}
 def mark_read_by(cur,room_uid,device_id,up_to_id):
     stamp=now()
     cur.execute("UPDATE TeamChatReceipts SET read_at=? WHERE device_id=? AND read_at='' AND message_uid IN (SELECT uid FROM TeamChatMessages WHERE room_uid=? AND id<=?)",(stamp,device_id,room_uid,int(up_to_id)))

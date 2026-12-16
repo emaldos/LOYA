@@ -125,7 +125,7 @@ setTimeout(()=>row.classList.remove("is-found"),1600)
 return true
 }
 function tgtEmptyHtml(icon,title,sub,buttonLabel,action){
-return `<i class="icon ${icon} tgt-empty-icon"></i><div class="tgt-empty-title">${title}</div><div class="tgt-empty-sub">${sub}</div>${buttonLabel?`<button type="button" class="tgt-new-btn" data-empty-act="${action}">${action==="add"?'<i class="icon icon-add"></i>':""}<span>${buttonLabel}</span></button>`:""}`
+return `${typeof EmptyState!=="undefined"?EmptyState.artForIcon(icon):""}<i class="icon ${icon} tgt-empty-icon"></i><div class="tgt-empty-title">${title}</div><div class="tgt-empty-sub">${sub}</div>${buttonLabel?`<button type="button" class="tgt-new-btn" data-empty-act="${action}">${action==="add"?'<i class="icon icon-add"></i>':""}<span>${buttonLabel}</span></button>`:""}`
 }
 function tgtSyncSearchClear(inputId){
 const input=document.getElementById(inputId)
@@ -167,6 +167,7 @@ pop.className="tgt-popover glass-panel"
 pop.setAttribute("role","dialog")
 pop.innerHTML=`<div class="tgt-popover-title">Workspaces</div><div class="tgt-hint">A workspace holds its own profiles, elements and loot.</div><div class="tgt-popover-values">${(workspaces||[]).map(tgtWorkspaceRowHtml).join("")}</div><div class="tgt-popover-field"><label for="tgtNewWorkspaceInput">New workspace name</label><input type="text" id="tgtNewWorkspaceInput" autocomplete="off" spellcheck="false"></div><div class="tgt-popover-error hidden" id="tgtWorkspaceError"></div><div class="tgt-popover-actions"><button type="button" id="tgtWorkspaceCloseBtn">Close</button><button type="button" class="tgt-popover-confirm" id="tgtWorkspaceCreateBtn">Create workspace</button></div>`
 openModal(pop)
+if(typeof backgroundScopeDecorateWorkspaces==="function")backgroundScopeDecorateWorkspaces(pop)
 pop.querySelectorAll(".tgt-profile-apply").forEach((button)=>button.addEventListener("click",()=>{
 if(button.classList.contains("active")){closeModal();return}
 bridgeCall("targets.switch_workspace",[button.dataset.id]).then(()=>{closeModal();return tgtWorkspaceChanged()}).catch((err)=>showToast(tgtErr(err,"Switch failed"),"error"))

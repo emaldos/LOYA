@@ -108,8 +108,8 @@ class RoomTests(TeamChatCase):
         self.assertIn(bravo,[item["device_id"] for item in self.alpha.room_view(room["uid"])["members"]])
         line="You added Bravo to # ACME external"
         self.assertEqual(["You added Charlie to # ACME external",line],self.texts(self.alpha,room["uid"],"system"))
-        self.assertEqual([line],self.texts(self.alpha,direct["uid"],"system"))
-        self.assertEqual("local",self.alpha.messages(direct["uid"])[-1]["state"])
+        self.assertEqual([],self.texts(self.alpha,direct["uid"],"system"))
+        self.assertEqual("local",self.alpha.messages(room["uid"])[-1]["state"])
         self.assertEqual(0,self.alpha.room_view(direct["uid"])["unread"])
         self.assertEqual([],[row for row in self.alpha.db(store.outbox_rows,bravo) if row["frame_type"]==FRAME["MSG"]])
         self.assertEqual([],self.texts(self.bravo,room["uid"],"system"))
@@ -119,7 +119,7 @@ class RoomTests(TeamChatCase):
         self.assertEqual(2,len(self.texts(self.alpha,room["uid"],"system")))
         self.alpha.room_members(room["uid"],remove=[bravo])
         self.assertEqual("You removed Bravo from # ACME external",self.texts(self.alpha,room["uid"],"system")[-1])
-        self.assertEqual([line],self.texts(self.alpha,direct["uid"],"system"))
+        self.assertEqual([],self.texts(self.alpha,direct["uid"],"system"))
     def test_invite_respects_the_member_limit(self):
         bravo=self.bravo.identity.device_id;charlie=self.charlie.identity.device_id
         room=self.alpha.room_create("adhoc","Small",members=[charlie])

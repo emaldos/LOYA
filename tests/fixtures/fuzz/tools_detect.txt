@@ -1,0 +1,6 @@
+BIN	nmap	/usr/bin/nmap
+BIN	amass	/usr/bin/amass
+DESK	dirb	/usr/share/applications/kali-dirb.desktop
+KEY	Name=Dirb
+KEY	Terminal=true
+KEY	Categories=kali-dirb;03-webapp-analysis;

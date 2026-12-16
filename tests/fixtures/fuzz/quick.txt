@@ -1,0 +1,5 @@
+person "Jane Example" has_email email "jane@example.com"
+domain "example.com" resolves_to host "192.0.2.10"
+account "https://github.com/jexample" same_as username "jexample"
+phone "+1 555 0100"
+asn "AS64500" announced_by org "Example Corp"

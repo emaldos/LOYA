@@ -100,6 +100,7 @@ def _powershell_open(command):
     return closer is not None
 def _powershell_line_matches(command,line,epilogues):
     if line in (command+epilogue+newline for epilogue in epilogues for newline in ("\r\n","\r")):return True
+    if "\n" in command and line in (command.replace("\r\n","\n").replace("\n","\r")+epilogue+"\r" for epilogue in epilogues):return True
     still_open=_powershell_open(command)
     for newline in ("\r\n","\r"):
         if not line.endswith(newline):continue

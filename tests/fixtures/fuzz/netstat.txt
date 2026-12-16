@@ -1,0 +1,5 @@
+Active Internet connections (only servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name
+tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN      812/sshd
+tcp6       0      0 :::80                   :::*                    LISTEN      934/nginx
+  TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4

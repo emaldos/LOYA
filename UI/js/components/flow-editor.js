@@ -56,6 +56,7 @@ const FLOW_ICON_SHAPES={
 "stop":[["rect",{x:6,y:6,width:12,height:12,rx:2,fill:"currentColor"}]],
 "report":[["path",{d:"M9 4H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"}],["rect",{x:9,y:2,width:6,height:4,rx:1}],["path",{d:"M9 17v-2"}],["path",{d:"M12 17v-5"}],["path",{d:"M15 17v-3"}]],
 "text":[["path",{d:"M5 6V4h14v2"}],["path",{d:"M12 4v16"}],["path",{d:"M9 20h6"}]],
+"flow-event":[["path",{d:"M13 2 4 14h7l-1 8 9-12h-7z"}]],
 "flow-schedule":[["rect",{x:3,y:5,width:18,height:16,rx:2}],["path",{d:"M3 10h18"}],["path",{d:"M8 3v4"}],["path",{d:"M16 3v4"}],["path",{d:"M12 13v3l2 1.5"}]],
 "flow-diff":[["rect",{x:3,y:3,width:8,height:18,rx:2}],["rect",{x:13,y:3,width:8,height:18,rx:2}],["path",{d:"M7 9v4"}],["path",{d:"M5 11h4"}],["path",{d:"M15 11h4"}]],
 "_":[["circle",{cx:12,cy:12,r:8}]]
@@ -86,6 +87,15 @@ if(!bounds||!(w>0)||!(h>0))return {x:0,y:0,zoom:1}
 pad=Math.max(0,Math.min(pad||0,w/3,h/3))
 const z=flowClampZoom(Math.min((w-2*pad)/Math.max(bounds.w,1),(h-2*pad)/Math.max(bounds.h,1),1))
 return {x:bounds.x+bounds.w/2-w/(2*z),y:bounds.y+bounds.h/2-h/(2*z),zoom:z}
+}
+function flowViewFitClear(bounds,w,h,pad,reserve){
+const plain=flowViewFit(bounds,w,h,pad)
+const reserveW=reserve?Number(reserve.w)||0:0,reserveH=reserve?Number(reserve.h)||0:0
+if(!bounds||!(reserveW>0)||!(reserveH>0)||reserveW>=w/2||reserveH>=h/2)return plain
+const right=(bounds.x+bounds.w-plain.x)*plain.zoom,bottom=(bounds.y+bounds.h-plain.y)*plain.zoom
+if(right<=w-reserveW||bottom<=h-reserveH)return plain
+const narrow=flowViewFit(bounds,w-reserveW,h,pad),low=flowViewFit(bounds,w,h-reserveH,pad)
+return narrow.zoom>=low.zoom?narrow:low
 }
 function flowViewSees(view,w,h,rect){
 if(!rect)return false
@@ -650,12 +660,19 @@ function zoomAtLocal(px,py,zoom){st.view=flowViewZoomAt(st.view,px,py,zoom);appl
 function zoomTo(z){const b=stageBox();zoomAtLocal(b.w/2,b.h/2,z)}
 function zoomBy(f){zoomTo(st.view.zoom*f)}
 // minZoom: a diagram too wide to read when shown whole opens at that zoom on its first nodes instead (opening a chain).
+function miniReserve(b){
+if(!st.prefs.minimap||minimap.hidden||typeof minimap.getBoundingClientRect!=="function")return null
+const m=minimap.getBoundingClientRect(),s=stage.getBoundingClientRect()
+if(!m||!s||!(m.width>0)||!(m.height>0)||!(s.width>0))return null
+const k=b.w/s.width
+return {w:(s.right-m.left)*k+8,h:(s.bottom-m.top)*k+8}
+}
 function fit(minZoom){
 const b=stageBox()
 if(!(b.w>10)||!(b.h>10)){st.pendingFit=true;return}
 st.pendingFit=false
 const gb=flowGraphBounds(st.graph)
-let v=flowViewFit(gb,b.w,b.h,64)
+let v=flowViewFitClear(gb,b.w,b.h,64,miniReserve(b))
 if(gb&&Number(minZoom)>0&&v.zoom<minZoom){const z=flowClampZoom(minZoom),start=st.graph.nodes.find((n)=>n.type==="start")||st.graph.nodes[0];v={x:Math.min(start.x,gb.x+gb.w-b.w/z)-64/z,y:(gb.h*z<=b.h-150?gb.y+gb.h/2:start.y+flowNodeSize(start).h/2)-b.h/(2*z),zoom:z}}
 st.view=v;applyView()
 }
@@ -1195,4 +1212,4 @@ if(root.parentNode)root.parentNode.removeChild(root)
 setGraph(opts.graph||flowNewGraph())
 return {el:root,refreshSummaries,getGraph,setGraph,getSelection,select,updateNode,addNodeAt,deleteSelection,copy,cut,paste,duplicate,selectAll,undo,redo,canUndo:()=>st.history.canUndo(),canRedo:()=>st.history.canRedo(),autoLayout,fit,zoomTo,getView:()=>flowClone(st.view),getPrefs,setPrefs:(p)=>{if(!p)return;if(p.snap!=null)st.prefs.snap=!!p.snap;if(Number(p.grid)>0)st.prefs.grid=Number(p.grid);if(p.minimap!=null)st.prefs.minimap=!!p.minimap;if(Array.isArray(p.hotbar)){st.prefs.hotbar=flowHotbarClean(p.hotbar);renderHotbar()}refreshChrome();applyView()},getRunState:()=>st.run,openPicker,closePicker,placeNew,togglePin,setReadOnly,isReadOnly:()=>st.readOnly,setRunState,setIssues,getSelectedEdges:()=>Array.from(st.selEdges),editNote:startNoteEdit,dismissHint:()=>dismissHint(false),isHintShown:()=>!emptyHint.hidden&&!st.hint.dismissed,focus,destroy}
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_HINT_MS,FLOW_HINT_FADE_MS,FLOW_RUN_BADGES,flowRunBadgeState,flowPillDuration,FLOW_EDITOR_SHORTCUTS,FLOW_ICON_SHAPES,flowClampZoom,flowViewToScreen,flowViewToWorld,flowViewZoomAt,flowViewPan,flowWheelAction,flowViewFit,flowViewSees,flowBoxRect,flowBoxHits,flowMiniMap,flowMiniToMini,flowMiniToWorld,flowWrapText,flowIssueMap,flowEditorCreate}
+if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_HINT_MS,FLOW_HINT_FADE_MS,FLOW_RUN_BADGES,flowRunBadgeState,flowPillDuration,FLOW_EDITOR_SHORTCUTS,FLOW_ICON_SHAPES,flowClampZoom,flowViewToScreen,flowViewToWorld,flowViewZoomAt,flowViewPan,flowWheelAction,flowViewFit,flowViewFitClear,flowViewSees,flowBoxRect,flowBoxHits,flowMiniMap,flowMiniToMini,flowMiniToWorld,flowWrapText,flowIssueMap,flowEditorCreate}

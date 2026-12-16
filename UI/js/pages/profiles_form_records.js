@@ -98,7 +98,7 @@ if(link)pfShellJump({sectionId:link.dataset.linkSection,recordId:link.dataset.li
 function pfRecordsFillOpen(container,section,record){
 const box=container.querySelector('.pf-rec-row[data-record="'+record.id+'"] .pf-rec-open')
 if(!box)return
-box.innerHTML='<div class="pf-rec-fields"></div><div class="pf-rec-links"></div><div class="pf-rec-extra"></div>'+(section.id==="hosts"?'<div class="pf-rec-host-ports"></div>':"")+'<div class="pf-rec-open-foot"><span class="pf-rec-meta"></span><button type="button" class="pf-button pf-rec-close">Done</button></div>'
+box.innerHTML='<div class="pf-rec-fields"></div><div class="pf-rec-links"></div><div class="pf-rec-extra"></div>'+(section.id==="hosts"?'<div class="pf-rec-host-ports"></div>':"")+'<div class="pf-rec-open-foot"><span class="pf-rec-meta"></span>'+(section.id==="hosts"&&typeof LoyaSshConnections!=="undefined"?'<button type="button" class="pf-button pf-rec-ssh" title="Open a new SSH connection filled with this host"><i class="icon icon-command-line"></i><span>Connect over SSH</span></button>':"")+'<button type="button" class="pf-button pf-rec-close">Done</button></div>'
 pfFieldsRenderGrid(box.querySelector(".pf-rec-fields"),section,record.id,{onChange:()=>pfRecordsRefreshLine(container,section,record.id)})
 pfRecordsLinksRender(box.querySelector(".pf-rec-links"),section,record)
 const extraBox=box.querySelector(".pf-rec-extra")
@@ -107,6 +107,8 @@ const ports=box.querySelector(".pf-rec-host-ports")
 if(ports)pfPortsRender(ports,{hostId:record.id,hostLabel:pfRecordTitle(record,section),embedded:true})
 box.querySelector(".pf-rec-meta").textContent=[record.created_at?"Added "+LoyaProfileValues.formatDate(record.created_at):"",record.updated_at&&record.updated_at!==record.created_at?"updated "+LoyaProfileValues.formatDate(record.updated_at):""].filter(Boolean).join(", ")
 box.querySelector(".pf-rec-close").addEventListener("click",()=>pfRecordsToggle(container,section,record.id,false))
+const sshButton=box.querySelector(".pf-rec-ssh")
+if(sshButton)sshButton.addEventListener("click",()=>{const current=pfFindRecord(pfFormDoc(),section.id,record.id)||record;LoyaSshConnections.fromRecord(pfEd.targetId||"",(pfEd.view&&pfEd.view.name)||"",current,pfRecordTitle(current,section))})
 }
 function pfRecordsRefreshLine(container,section,recordId){
 const row=container.querySelector('.pf-rec-row[data-record="'+recordId+'"]')

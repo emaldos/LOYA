@@ -96,6 +96,7 @@ button.tg-chip:focus-visible{outline:2px solid var(--accent-a);outline-offset:1p
 .tg-set-color-clear .icon{width:10px;height:10px}
 .tg-set-color-clear:hover,.tg-set-color-clear:focus-visible{color:var(--danger)}
 .tg-set-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tg-set-table th.tg-set-num{text-align:right}
 .tg-set-total{font-weight:700}
 .tg-set-empty{padding:14px 8px;color:var(--text-dim);text-align:center}
 .tg-set-status{min-height:16px;font-size:12px;color:var(--text-dim)}

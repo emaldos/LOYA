@@ -17,6 +17,7 @@ from Cores.Services.profiles import drafts as _profile_drafts
 from Cores.Services.profiles import model as _profile_model
 from Cores.Services.profiles import shards as _profile_shards
 from Cores.Services.profiles import values as _profile_values
+from Cores.Services import event_triggers as _event_triggers
 def _abs(*p):return os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..",*p)
 def _log_setup():
     d=_health_check.logs_dir();os.makedirs(d,exist_ok=True)
@@ -1332,11 +1333,13 @@ class Store:
         t=self._find(target_id)
         if t is None:return False,"Not found",None
         work=copy.deepcopy(t)
+        watched=_event_triggers.watch(t)
         try:result=change(work)
         except ValueError as e:return False,str(e),None
         size=_profile_model.check_size(work)
         if size:return False,size,None
         if not self._replace_row(t,work,bump):return False,"Save failed",None
+        _event_triggers.profile_changed(self.profile_id,target_id,watched,work,source)
         return True,"Updated",result
     @_locked_writer
     def delete_target(self,tid):
@@ -1383,18 +1386,8 @@ class Store:
             if t.get("id")==tid:found=t;break
         if not found:return False,"Not found"
         if found.get("archived_at"):return False,"This target is archived. Unarchive it before you use it."
-        was_live=_kci(found.get("status","not_used"))=="live"
         changed=False
         now=_now()
-        if was_live:
-            for t in self.targets:
-                cur=_kci(t.get("status","not_used"))
-                if cur!="not_used":
-                    t["status"]="not_used"
-                    t["updated"]=now
-                    changed=True
-            if not changed:return True,"No change"
-            return (True,"Cleared") if self.save_targets() else (False,"Save failed")
         for t in self.targets:
             cur=_kci(t.get("status","not_used"))
             want="live" if t.get("id")==tid else "not_used"
@@ -1405,6 +1398,17 @@ class Store:
             if want=="live":t["last_used_at"]=now
         if not changed:return True,"No change"
         return (True,"Using") if self.save_targets() else (False,"Save failed")
+    @_locked_writer
+    def clear_live_target(self):
+        changed=False
+        now=_now()
+        for t in self.targets:
+            if _kci(t.get("status","not_used"))!="not_used":
+                t["status"]="not_used"
+                t["updated"]=now
+                changed=True
+        if not changed:return True,"No change"
+        return (True,"Cleared") if self.save_targets() else (False,"Save failed")
     def _prune_targets_to_current_keys(self,save=False):
         keys_ci={_kci(k) for k in self.ordered_keys()}
         changed=False

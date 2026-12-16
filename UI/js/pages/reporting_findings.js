@@ -869,7 +869,8 @@ const canDrag=!filtersActive()&&st.findings.length>1
 const top=lp.rows.scrollTop
 lp.rows.innerHTML=""
 if(!shown.length){
-lp.rows.appendChild(el("div","rpt-empty",st.findings.length?"No findings match the filters.":"No findings yet. Add one, pull one from the library, or import the findings written in your notes."))
+const emptyRow=lp.rows.appendChild(el("div","rpt-empty",st.findings.length?"No findings match the filters.":"No findings yet. Add one, pull one from the library, or import the findings written in your notes."))
+if(typeof EmptyState!=="undefined")EmptyState.decorate(emptyRow,st.findings.length?"search":"findings")
 }
 shown.forEach((f)=>{
 const row=el("div","rpt-fi"+(f.id===st.selectedId?" active":"")+(st.selected[f.id]?" selected":""))

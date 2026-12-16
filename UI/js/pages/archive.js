@@ -54,6 +54,7 @@ if(!shown.length){
 const empty=document.createElement("div")
 empty.className="arch-empty"
 empty.textContent=archPgState.rows.length?"No archived items match these filters.":"Nothing is archived yet. Archive notes, commands, reports, chains, targets and projects from their menus: they leave the everyday lists and come back here with one click."
+if(typeof EmptyState!=="undefined"&&archPgState.rows.length)EmptyState.decorate(empty,"search")
 list.appendChild(empty)
 archPgSyncBulk()
 return

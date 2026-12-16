@@ -25,8 +25,8 @@ const number=Math.round(Number(value))
 if(!isFinite(number)||number<=0)return DEFAULT_WIDTH
 return Math.min(MAX_WIDTH,Math.max(MIN_WIDTH,number))
 }
-function loadWidth(){try{return clampWidth(localStorage.getItem(WIDTH_KEY)||DEFAULT_WIDTH)}catch(_){return DEFAULT_WIDTH}}
-function saveWidth(width){try{localStorage.setItem(WIDTH_KEY,String(width))}catch(_){}}
+function loadWidth(){if(typeof LoyaPrefs!=="undefined"&&LoyaPrefs.known&&LoyaPrefs.known(WIDTH_KEY))return clampWidth(LoyaPrefs.get(WIDTH_KEY,DEFAULT_WIDTH));try{return clampWidth(localStorage.getItem(WIDTH_KEY)||DEFAULT_WIDTH)}catch(_){return DEFAULT_WIDTH}}
+function saveWidth(width){if(typeof LoyaPrefs!=="undefined"&&LoyaPrefs.known&&LoyaPrefs.known(WIDTH_KEY)){LoyaPrefs.set(WIDTH_KEY,clampWidth(width));return}try{localStorage.setItem(WIDTH_KEY,String(width))}catch(_){}}
 function badgeState(total){
 const number=Math.max(0,Math.floor(Number(total)||0))
 const chat=core()

@@ -7,6 +7,8 @@ from Cores.Services.profiles.importers import nmap_xml as _nmap_xml
 from Cores.Services.profiles.importers import recon as _recon
 from Cores.Services.profiles.importers import osint as _osint
 from Cores.Services.profiles.importers import screenshots as _screenshots
+from Cores.Services.profiles.importers import active_directory as _active_directory
+from Cores.Services.profiles.importers import wide as _wide
 from Cores.Services import parsers as _parsers
 SCAN_MAX=_flow_nodes.SCAN_MAX
 HOSTS_MAX=_flow_nodes.ITEMS_MAX
@@ -16,10 +18,11 @@ HOST_FINDINGS_MAX=500
 HOST_NAMES_MAX=50
 PLAN_TTL_SECONDS=1800
 PLANS_MAX=8
-FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","gobuster","feroxbuster","theharvester_text","theharvester_xml","holehe_text","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail","gowitness","aquatone","eyewitness")
-FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV","nessus":"Nessus (.nessus v2)","openvas":"OpenVAS or Greenbone XML report","burp":"Burp Suite issues XML","zap":"OWASP ZAP report (XML or JSON)","nikto":"nikto (XML or JSON)","testssl":"testssl.sh JSON","sslscan":"sslscan XML","gobuster":"gobuster (dir or dns text)","feroxbuster":"feroxbuster (text or JSON)","theharvester_text":"theHarvester (terminal output)","theharvester_xml":"theHarvester XML","holehe_text":"holehe (terminal output)","sherlock":"sherlock (CSV or terminal output)","maigret":"maigret JSON report","spiderfoot":"SpiderFoot export (JSON or CSV)","recon_ng":"recon-ng JSON report","exiftool":"exiftool JSON (-j)","metagoofil":"metagoofil output","whois":"whois (domain or network)","dnsrecon":"dnsrecon JSON","asnmap":"asnmap JSONL","h8mail":"h8mail (CSV or JSON)","gowitness":"gowitness (JSONL or SQLite)","aquatone":"aquatone session JSON","eyewitness":"EyeWitness HTML report"}
+BINARY_MAX=SCAN_MAX*3//4-4096
+FORMATS=("nmap","nmap_xml","nmap_grep","masscan_list","masscan_json","masscan_xml","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","gobuster","feroxbuster","theharvester_text","theharvester_xml","holehe_text","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail","gowitness","aquatone","eyewitness","bloodhound","metasploit","kerberos","prowler","scoutsuite","mobsf","airodump","kismet","har")
+FORMAT_LABELS={"nmap":"nmap (normal)","nmap_xml":"nmap XML","nmap_grep":"nmap grepable","masscan_list":"masscan list","masscan_json":"masscan JSON","masscan_xml":"masscan XML","nuclei":"nuclei JSONL","ffuf":"ffuf JSON","httpx":"httpx JSONL","subfinder":"subfinder (list or JSONL)","amass":"amass (list, JSON or graph)","assetfinder":"assetfinder list","dnsx":"dnsx JSONL","naabu":"naabu JSONL","theharvester":"theHarvester JSON","crtsh":"crt.sh JSON","holehe":"holehe CSV","nessus":"Nessus (.nessus v2)","openvas":"OpenVAS or Greenbone XML report","burp":"Burp Suite issues XML","zap":"OWASP ZAP report (XML or JSON)","nikto":"nikto (XML or JSON)","testssl":"testssl.sh JSON","sslscan":"sslscan XML","gobuster":"gobuster (dir or dns text)","feroxbuster":"feroxbuster (text or JSON)","theharvester_text":"theHarvester (terminal output)","theharvester_xml":"theHarvester XML","holehe_text":"holehe (terminal output)","sherlock":"sherlock (CSV or terminal output)","maigret":"maigret JSON report","spiderfoot":"SpiderFoot export (JSON or CSV)","recon_ng":"recon-ng JSON report","exiftool":"exiftool JSON (-j)","metagoofil":"metagoofil output","whois":"whois (domain or network)","dnsrecon":"dnsrecon JSON","asnmap":"asnmap JSONL","h8mail":"h8mail (CSV or JSON)","gowitness":"gowitness (JSONL or SQLite)","aquatone":"aquatone session JSON","eyewitness":"EyeWitness HTML report",**_active_directory.LABELS,**_wide.LABELS}
 ELEMENT_MEANINGS=("IPv4","IPv6","Host","Ports","Domain","URL")
-FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe","nessus":"nessus","openvas":"openvas","burp":"burp","zap":"zap","nikto":"nikto","testssl":"testssl","sslscan":"sslscan","gobuster":"gobuster","feroxbuster":"feroxbuster","theharvester_text":"theharvester","theharvester_xml":"theharvester","holehe_text":"holehe","sherlock":"sherlock","maigret":"maigret","spiderfoot":"spiderfoot","recon_ng":"recon_ng","exiftool":"exiftool","metagoofil":"metagoofil","whois":"whois","dnsrecon":"dnsrecon","asnmap":"asnmap","h8mail":"h8mail","gowitness":"gowitness","aquatone":"aquatone","eyewitness":"eyewitness"}
+FAMILIES={"nmap":"nmap","nmap_xml":"nmap","nmap_grep":"nmap","masscan_list":"masscan","masscan_json":"masscan","masscan_xml":"masscan","nuclei":"nuclei","ffuf":"ffuf","httpx":"httpx","subfinder":"subfinder","amass":"amass","assetfinder":"assetfinder","dnsx":"dnsx","naabu":"naabu","theharvester":"theharvester","crtsh":"crtsh","holehe":"holehe","nessus":"nessus","openvas":"openvas","burp":"burp","zap":"zap","nikto":"nikto","testssl":"testssl","sslscan":"sslscan","gobuster":"gobuster","feroxbuster":"feroxbuster","theharvester_text":"theharvester","theharvester_xml":"theharvester","holehe_text":"holehe","sherlock":"sherlock","maigret":"maigret","spiderfoot":"spiderfoot","recon_ng":"recon_ng","exiftool":"exiftool","metagoofil":"metagoofil","whois":"whois","dnsrecon":"dnsrecon","asnmap":"asnmap","h8mail":"h8mail","gowitness":"gowitness","aquatone":"aquatone","eyewitness":"eyewitness","bloodhound":"bloodhound","metasploit":"metasploit","kerberos":"kerberos","prowler":"prowler","scoutsuite":"scoutsuite","mobsf":"mobsf","airodump":"airodump","kismet":"kismet","har":"har"}
 RESCAN_FAMILIES=("nmap","masscan")
 OSINT_FAMILIES=("theharvester","holehe","amass","subfinder","dnsx","crtsh","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail")
 OSINT_INFRA_FAMILIES=("amass","subfinder","dnsx","crtsh")
@@ -87,13 +90,15 @@ def _looks_name_list(head):
     lines=[line.strip() for line in head.splitlines()[:200] if line.strip() and not line.strip().startswith("#")]
     for line in lines:
         parts=[part for part in re.split(r"[\s,]+",line) if part]
-        if len(line)>600 or not _NAME_TOKEN_RE.fullmatch(parts[0]) or not all(_ip_or_empty(part) for part in parts[1:]):return False
+        if not parts or len(line)>600 or not _NAME_TOKEN_RE.fullmatch(parts[0]) or not all(_ip_or_empty(part) for part in parts[1:]):return False
     return bool(lines)
 def detect(text):
     text=str(text or "")
     _check_size(text)
     head=text.lstrip()[:20000]
     if not head:raise ValueError("The scan output is empty.")
+    found=_active_directory.detect(head,text) or _wide.detect(head,text)
+    if found:return found
     found=_parsers.detect(head)
     if found:return found
     found=_recon.detect_text(head) or _screenshots.detect(head,text) or _osint.detect(head,text)
@@ -205,7 +210,7 @@ def _with_extras(collector,fmt,extras):
     result=collector.result(fmt)
     result.update(records=extras["records"],fields=extras["fields"],warnings=extras["warnings"])
     result["record_count"]=sum(len(items) for items in extras["records"].values())
-    for key in ("held","credentials","screenshots"):
+    for key in ("held","credentials","screenshots","loot","evidence"):
         if extras.get(key):result[key]=list(extras[key])
     return result
 def _from_recon(text,fmt,options,module=_recon):
@@ -219,6 +224,8 @@ def is_osint(fmt):return FAMILIES.get(str(fmt or "")) in OSINT_FAMILIES
 def without_secrets(parsed):
     out=dict(parsed or {})
     if out.get("credentials"):out["credentials"]=[dict(item,secret="[removed]") for item in out["credentials"] if isinstance(item,dict)]
+    if out.get("loot"):out["loot"]=_active_directory.without_secrets(out["loot"])
+    if out.get("evidence"):out["evidence"]=_wide.without_secrets(out["evidence"])
     return out
 def _from_parser(text,fmt,options):
     collector=_Collector()
@@ -310,6 +317,8 @@ def parse(text,fmt="auto",options=None):
     if fmt in _recon.PARSERS:return _from_recon(text,fmt,options)
     if fmt in _osint.PARSERS:return _from_recon(text,fmt,options,_osint)
     if fmt in _screenshots.PARSERS:return _from_recon(text,fmt,options,_screenshots)
+    if fmt in _active_directory.PARSERS:return _from_recon(text,fmt,options,_active_directory)
+    if fmt in _wide.PARSERS:return _from_recon(text,fmt,options,_wide)
     if fmt in _parsers.MODULES:return _from_parser(text,fmt,options)
     return {"masscan_list":_from_masscan_list,"masscan_json":_from_masscan_json,"nuclei":_from_nuclei,"ffuf":_from_ffuf}[fmt](text)
 def _norm_options(options):
@@ -422,7 +431,10 @@ def decode_text(raw):
     return raw.decode("utf-8","replace")
 def read_file(path):
     if os.path.getsize(path)>SCAN_MAX:raise ValueError("The scan file is larger than %d MB."%(SCAN_MAX//(1024*1024)))
-    with open(path,"rb") as handle:return decode_text(handle.read())
+    with open(path,"rb") as handle:return decode_import(handle.read())
+def decode_import(raw):
+    found=_active_directory.binary_text(raw,BINARY_MAX)
+    return found if found is not None else decode_text(raw)
 def preview(text,fmt,store,options=None,plan_id=""):
     if plan_id and not str(text or "").strip():parsed=_recall(plan_id)
     else:
@@ -519,6 +531,7 @@ def profile_batch(parsed,options=None,label=""):
             else:_nuclei_finding(findings,finding,match)
     for section,items in (("hosts",hosts),("domains",list(domains.values())),("certificates",certificates),("findings",list(findings.values())),("applications",list(applications.values()))):_add_records(batch,section,items)
     _add_extras(batch,parsed)
+    _wide.add_api_inventory(batch,FAMILIES.get(fmt))
     if FAMILIES.get(fmt) in RESCAN_FAMILIES and scanned_hosts:batch["rescan"]={"hosts":scanned_hosts,"scanned":parsed.get("scanned") or {}}
     for key in ("held","credentials"):
         if parsed.get(key):batch[key]=list(parsed[key])
@@ -535,23 +548,46 @@ def _profile_preview(parsed,store,options,plan_id):
     if not target_id:raise ValueError("Choose the profile the scan goes into.")
     result=_ingest.preview(target_id,profile_batch(parsed,options),"operator",store,plan_id)
     result.update({"destination":"profile","format":parsed.get("format"),"format_label":FORMAT_LABELS.get(parsed.get("format"),parsed.get("format")),"host_count":parsed.get("host_count",0),"port_count":parsed.get("port_count",0),"finding_count":parsed.get("finding_count",0),"record_count":parsed.get("record_count",0),"held_count":len(parsed.get("held") or []),"credential_count":len(parsed.get("credentials") or []),"screenshot_count":len(parsed.get("screenshots") or [])})
+    if parsed.get("loot"):result["loot_count"]=len(parsed["loot"])
+    if parsed.get("evidence"):result["evidence_count"]=len(parsed["evidence"])
     return result
 def _profile_apply(plan_id,choices,store):
     from Cores.Services.profiles import ingest as _ingest
+    try:remembered=_recall(plan_id)
+    except ValueError:remembered={}
+    loot=remembered.get("loot") or [];evidence=remembered.get("evidence") or []
     summary=_ingest.apply(plan_id,choices,store)
+    if loot:
+        try:summary["loot"]=_active_directory.store_loot(loot,summary.get("target_id"),store.profile_id,summary.get("import_id",""),source_of(summary.get("format")))
+        except ValueError as error:summary["loot"]={"added":0,"duplicates":0,"ids":[],"error":str(error)[:300]}
+    if evidence:summary["evidence"]=_wide.store_evidence(evidence,str(choices.get("project_uid") or ""))
     forget(plan_id)
     return summary
 def _ports_element(config):
     lower=config["builtin_names"].get("ports","")
     return config["elements"][lower]["name"] if lower in config["elements"] else ""
-def _ports_change(ports,source,fmt,keep_pinned):
+def _value_entries(row):
+    from Cores.Services.profiles import import_log as _import_log
+    profile=(row or {}).get("profile")
+    if not isinstance(profile,dict):return
+    for stored in (profile.get("fields") or {}).values():yield from _import_log._entries(stored)
+    for records in (profile.get("records") or {}).values():
+        for record in records or []:
+            if not isinstance(record,dict):continue
+            for stored in (record.get("fields") or {}).values():yield from _import_log._entries(stored)
+    for stored in (profile.get("element_values") or {}).values():yield from _import_log._entries(stored)
+def _value_ids(row):return {entry.get("id") for entry in _value_entries(row)}
+def _ports_change(ports,source,fmt,keep_pinned,known_ids=None):
     from Cores.Services.profiles import element_config as _element_config
     from Cores.Services.profiles import model as _model
     from Cores.Services.profiles import resolve as _resolve
     from Cores.Services.profiles import catalog as _catalog
     from Cores.Services.profiles import ingest as _ingest
     def change(work):
+        written=[entry for entry in _value_entries(work) if entry.get("id") not in known_ids and not entry.get("import_id") and entry.get("source")==_model._source(source)] if known_ids is not None else []
+        if not ports and not written:return None
         import_id=_model.add_import(work,source,fmt,FORMAT_LABELS.get(fmt,fmt),"operator")
+        for entry in written:entry["import_id"]=import_id
         index=_ingest._RecordIndex(_model.ensure_profile(work))
         hosts=_catalog.section("hosts")
         linked=[]
@@ -560,7 +596,7 @@ def _ports_change(ports,source,fmt,keep_pinned):
             record=index.find(hosts,{"ipv6_addresses" if ":" in address else "ipv4_addresses":address,"hostnames":address}) if address else None
             linked.append(dict(port,host_id=record["id"]) if record else port)
         result=_model.merge_ports(work,linked,source,import_id)
-        _model.set_import_counts(work,import_id,{"values":0,"records":0,"ports":len(result["added"])+len(result["updated"]),"skipped":len(result["invalid"])})
+        _model.set_import_counts(work,import_id,{"values":len(written),"records":0,"ports":len(result["added"])+len(result["updated"]),"skipped":len(result["invalid"])})
         config=_element_config.load()
         name=_ports_element(config)
         pin=_model.ensure_profile(work)["defaults"].get(name.lower()) if name and keep_pinned else None
@@ -591,7 +627,8 @@ def apply(plan_id,choices,store):
         target=next((t for t in store.targets if t.get("id")==row["target_id"]),None) if row["target_id"] else None
         values={change["element"]:change["after"] for change in row["changes"] if change["meaning"]!="Ports"}
         host=hosts.get(row["key"])
-        ports_change=_ports_change(_host_ports(host,row["ip"] or row["hostname"]),source,result["format"],any(change["meaning"]=="Ports" for change in row["changes"])) if host and host["ports"] else None
+        ports=_host_ports(host,row["ip"] or row["hostname"]) if host and host["ports"] else []
+        ports_change=_ports_change(ports,source,result["format"],any(change["meaning"]=="Ports" for change in row["changes"]),_value_ids(target)) if ports or values else None
         if target is not None:
             ok,message=store.upsert_target(target["id"],target["name"],target.get("status") or "not_used",values,None,None,source,ports_change)
             if not ok:raise ValueError("Could not update %s: %s"%(target["name"],message))

@@ -82,6 +82,7 @@ def erase(store,target_id,confirm_name):
             counts["authorization"]=_policy.forget_authorization(workspace_id,target_id,con)
             from Cores.Services.osint import recycle as _recycle
             _recycle.forget_target(workspace_id,target_id,con)
+            for table in _model.STUDIO_TABLES:con.execute("DELETE FROM "+table+" WHERE workspace_id=? AND target_id=?",(workspace_id,target_id))
     counts["evidence"]=_delete_evidence(evidence)
     try:
         from Cores.Services import loot_service as _loot

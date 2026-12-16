@@ -135,7 +135,7 @@ const none=notesSb.items.length===0
 empty.classList.toggle("hidden",!none)
 if(!none){empty.textContent="";return}
 const narrowed=m.searching||m.filtering
-let html='<i class="icon icon-'+(narrowed?"search":"edit")+'"></i>'
+let html=typeof EmptyState!=="undefined"?EmptyState.art(narrowed?"search":"notes"):'<i class="icon icon-'+(narrowed?"search":"edit")+'"></i>'
 if(!narrowed){
 html+='<div class="notes-sb-empty-title">No notes yet</div><div class="notes-sb-empty-hint">Notes you write appear here, organised by group, tag, date or target.</div><button type="button" class="notes-sb-empty-btn primary" data-empty="new">Create a note</button>'
 }else{

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MetasploitV5>
+<generated time="2026-12-17 01:00:00 UTC" user="demo" project="acme-demo-corp" product="framework"/>
+<hosts>
+<host>
+<id>1</id>
+<address>192.0.2.10</address>
+<mac>00:00:5e:00:53:10</mac>
+<name>dc01.demo.local</name>
+<state>alive</state>
+<os-name>Windows Server 2022</os-name>
+<os-flavor>Standard</os-flavor>
+<comments>ACME Demo Corp domain controller</comments>
+<services>
+<service><id>1</id><port>445</port><proto>tcp</proto><state>open</state><name>smb</name><info>Windows Server 2022 Standard</info></service>
+<service><id>2</id><port>88</port><proto>tcp</proto><state>open</state><name>kerberos</name><info></info></service>
+</services>
+<notes>
+<note><ntype>smb.fingerprint</ntype><data>Windows 2022 build 20348</data></note>
+<note><ntype>host.os.session_fingerprint</ntype><data>BAh7BjoKbmFtZUkiCWRlbW8GOgZFVA==</data></note>
+</notes>
+<vulns>
+<vuln><name>MS17-010 SMB RCE Detection</name><info>Demo finding for the fixture</info><refs><ref>CVE-2017-0144</ref><ref>MSB-MS17-010</ref></refs></vuln>
+</vulns>
+<creds>
+<cred><port>445</port><sname>smb</sname><user>DEMO\administrator</user><pass>aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0</pass><ptype>smb_hash</ptype></cred>
+</creds>
+<loots>
+<loot><ltype>windows.hashes</ltype><name>hashdump.txt</name><info>Demo hash dump</info><path>/root/.msf4/loot/demo_hashes.txt</path></loot>
+</loots>
+</host>
+<host>
+<id>2</id>
+<address>192.0.2.20</address>
+<name>ws01.demo.local</name>
+<state>alive</state>
+<services>
+<service><id>3</id><port>3389</port><proto>tcp</proto><state>open</state><name>rdp</name><info></info></service>
+</services>
+</host>
+</hosts>
+<credentials>
+<credential><username>alice</username><private-data>Winter2026!demo</private-data><private-type>Metasploit::Credential::Password</private-type><realm-value>DEMO</realm-value><host>192.0.2.20</host><port>3389</port><service-name>rdp</service-name></credential>
+</credentials>
+</MetasploitV5>

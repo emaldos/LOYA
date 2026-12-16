@@ -1,8 +1,11 @@
 import os
 from Cores.Services.projects import activity as _activity
 from Cores.Services.projects import binding as _binding
+from Cores.Services.projects import blueprints as _blueprints
 from Cores.Services.projects import closeout as _closeout
 from Cores.Services.projects import elements as _elements
+from Cores.Services.projects import engagement_calendar as _calendar
+from Cores.Services.projects import lessons as _lessons
 from Cores.Services.projects import model as _model
 from Cores.Services.projects import move as _move
 from Cores.Services.projects import overview as _overview
@@ -121,6 +124,18 @@ class ProjectsAPI:
     def element_set(self,project_id,name,value,note=""):return _elements.set_value(project_id,_text(name),value,note or "")
     def element_delete(self,project_id,name):return _elements.delete_value(project_id,_text(name))
     def element_reveal(self,project_id,name):return _elements.reveal(project_id,_text(name))
+    def lessons_get(self,project_id):return _lessons.get(project_id)
+    def lessons_save(self,project_id,payload):return _lessons.save(project_id,_dict(payload))
+    def lessons_delete(self,project_id):return _lessons.delete(project_id)
+    def lessons_list(self,query="",all_workspaces=False):return _lessons.list_all(_text(query),all_workspaces is True)
+    def calendar(self,start="",end="",all_workspaces=False,tz_offset=0):return _calendar.items(_text(start),_text(end),all_workspaces is True,tz_offset)
+    def project_templates(self):return _blueprints.list_blueprints()
+    def project_template_get(self,template_id):return _blueprints.get(_text(template_id))
+    def project_template_save(self,project_id,name,description="",options=None):return _blueprints.save_from_project(project_id,_text(name),description or "",_dict(options))
+    def project_template_update(self,template_id,patch):return _blueprints.update(_text(template_id),_dict(patch))
+    def project_template_delete(self,template_id):return _blueprints.delete(_text(template_id))
+    def project_template_create(self,template_id,payload):return _blueprints.create_project(_text(template_id),_user_payload(payload))
+    def project_template_report(self,project_id):return _blueprints.report_choice(project_id)
     def _save_text(self,data,label,extension):
         path=_bridge()._save_dialog(self._window,label,extension,data["filename"])
         if not path:return None

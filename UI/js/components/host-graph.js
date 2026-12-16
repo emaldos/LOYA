@@ -1,8 +1,9 @@
 const HostGraph=(()=>{
 const NS="http://www.w3.org/2000/svg"
-const KINDS=[["host","Hosts"],["service","Services"],["credential","Credentials"],["finding","Findings"],["segment","Segments"],["domain","Domains"],["cluster","Clusters"]]
-const KIND_NAMES={host:"Host",service:"Service",credential:"Credential",finding:"Finding",segment:"Segment",domain:"Domain",cluster:"Cluster of hosts"}
-const EDGE_NAMES={has_service:["has service","service of"],affects:["affects","affected by"],found_on:["found on","holds"],works_on:["works on","accepts"],in_segment:["in segment","holds"],in_domain:["in domain","holds"]}
+const KINDS=[["host","Hosts"],["service","Services"],["credential","Credentials"],["finding","Findings"],["segment","Segments"],["domain","Domains"],["principal","AD objects"],["cluster","Clusters"]]
+const KIND_NAMES={host:"Host",service:"Service",credential:"Credential",finding:"Finding",segment:"Segment",domain:"Domain",principal:"AD object",cluster:"Cluster of hosts"}
+const EDGE_NAMES={has_service:["has service","service of"],affects:["affects","affected by"],found_on:["found on","holds"],works_on:["works on","accepts"],in_segment:["in segment","holds"],in_domain:["in domain","holds"],member_of:["member of","has member"],admin_to:["local admin on","has local admin"],has_session:["has a session of","has a session on"],controls:["has rights on","is controlled by"],logs_in_as:["is the account","has the credential"]}
+const PATH_EDGES=["found_on","works_on","member_of","admin_to","has_session","controls","logs_in_as"]
 const SEVERITY_OPTIONS=[["","All findings"],["critical","Critical only"],["high","High or worse"],["medium","Medium or worse"],["low","Low or worse"]]
 const PALETTE_NAMES=["background","text","edge","host","service","credential","finding","segment","domain","cluster","owned","severity_critical","severity_high","severity_medium","severity_low","severity_info"]
 const LIVE_LIMIT=800
@@ -385,6 +386,7 @@ if(node.services&&node.services.length)body+='<div class="hg-row-label">Services
 }
 if(node.kind==="credential")body+=row("Kind",node.kind_label)+row("Hash type",node.hash_type)+row("Saved on",node.profile)+row("Verified",node.verified?"Yes":"")
 if(node.kind==="finding")body+=row("Status",node.status)
+if(node.kind==="principal")body+=row("Logon name",node.account)+row("SID",node.sid)+row("Saved on",node.profile)+row("Members",node.folded_members?String(node.folded_members)+" (folded)":"")
 if(node.kind==="cluster")body+=row("Hosts",String(node.count))+row("Owned",node.owned_count?String(node.owned_count):"")+row("Findings",node.finding_count?String(node.finding_count):"")
 if(node.kind==="segment")body+=row("Ranges",(node.cidrs||[]).join(", "))
 const near=connections(node.id)
@@ -396,7 +398,7 @@ const actions=[]
 if(node.kind==="cluster")actions.push(button("expand","Open up this cluster","expand"))
 else if(node.ref||node.kind==="service")actions.push(button("open","Open","eye"))
 actions.push(button("pin",state.layout&&state.layout.isPinned(node.id)?"Unpin":"Pin","pin"))
-if(node.kind==="host"||node.kind==="credential"){actions.push(button("use-start","Use as start","",false));actions.push(button("use-end","Use as end","",false))}
+if(node.kind==="host"||node.kind==="credential"||node.kind==="principal"){actions.push(button("use-start","Use as start","",false));actions.push(button("use-end","Use as end","",false))}
 body+='<div class="hg-actions">'+actions.join("")+"</div>"
 details.innerHTML=body
 }
@@ -487,7 +489,7 @@ const ids=path.nodes.map(shownId)
 ids.forEach((id)=>{if(id&&state.nodeEls.get(id))state.nodeEls.get(id).classList.add("is-path")})
 const pairs=new Set()
 for(let index=1;index<ids.length;index++)if(ids[index-1]&&ids[index]){pairs.add(ids[index-1]+"|"+ids[index]);pairs.add(ids[index]+"|"+ids[index-1])}
-state.edgeEls.forEach((item)=>{if(pairs.has(item.edge.source+"|"+item.edge.target)&&(item.edge.kind==="found_on"||item.edge.kind==="works_on"))item.element.classList.add("is-path")})
+state.edgeEls.forEach((item)=>{if(pairs.has(item.edge.source+"|"+item.edge.target)&&PATH_EDGES.indexOf(item.edge.kind)>=0)item.element.classList.add("is-path")})
 if(ids[0])centreOn(ids[0])
 say("Path "+(position+1)+": "+path.text)
 }

@@ -1,6 +1,7 @@
-let dashState={cards:[],catalog:{widgets:[],sizes:[]},stats:null,editMode:false,dragId:null,timer:null,loading:false,pending:null,again:false}
+let dashState={cards:[],catalog:{widgets:[],sizes:[]},stats:null,editMode:false,dragId:null,timer:null,loading:false,pending:null,again:false,liveSeq:0,liveSwitch:null,ticker:null}
 const DASH_REFRESH_MS=20000
-const DASH_SIZE_LABELS={"0.25x1":"Small","0.25x1.5":"Tile","1x1":"Medium","1x1.5":"Medium tall","1x2":"Tall","2x0.5":"Wide strip","2x1":"Wide","2x2":"Large","full":"Full"}
+const DASH_SIZE_LABELS={"0.25x1":"Small","0.25x1.5":"Tile","0.25x2":"Tile tall","1x0.5":"Strip","1x1":"Medium","1x1.5":"Medium tall","1x2":"Tall","1x3":"Tower","0.75x1":"Three quarter","0.75x1.5":"Three quarter tall","0.75x2":"Three quarter large","2x0.5":"Wide strip","2x1":"Wide","2x1.5":"Wide tall","2x2":"Large","full":"Full"}
+const DASH_STAY_ACTS=["copy-value","live-pick","live-switch","retry","cmd-copy","cmd-run","cmd-insert","job-rerun","tool-launch"]
 function dashCardIndex(id){
 return dashState.cards.findIndex((c)=>c.id===id)
 }
@@ -9,8 +10,12 @@ const p=document.querySelector('.page[data-page="dashboard"]')
 return !!(p&&p.classList.contains("active"))&&!document.hidden
 }
 function persistDashLayout(){
-const cards=dashState.cards.map((c)=>({id:c.id,widget:c.widget,size:c.size}))
-bridgeCall("dashboard.save_layout",[cards]).catch((err)=>{console.error("dashboard save failed",err);showToast("Could not save the dashboard layout","error")})
+const cards=dashState.cards.map((c)=>{
+const out={id:c.id,widget:c.widget,size:c.size}
+if(c.look&&Object.keys(c.look).length)out.look=c.look
+return out
+})
+bridgeCall("dashboard.save_layout",[cards]).then(()=>DashLayouts.load()).catch((err)=>{console.error("dashboard save failed",err);showToast("Could not save the dashboard layout","error")})
 }
 function closeDashPopover(){
 const existing=document.getElementById("dashPopover")
@@ -41,37 +46,87 @@ item.className="dash-popover-item"+(active?" active":"")
 item.innerHTML=`<i class="icon icon-${dashEsc(w.icon)}" aria-hidden="true"></i><span>${dashEsc(w.label)}</span>`
 return item
 }
-function openDashPopover(cardId,anchorEl){
+function dashPopoverTab(pop,name){
+pop.dataset.tab=name
+pop.querySelectorAll(".dash-pop-tab").forEach((tab)=>{
+const on=tab.dataset.tab===name
+tab.classList.toggle("active",on)
+tab.setAttribute("aria-selected",on?"true":"false")
+tab.tabIndex=on?0:-1
+})
+pop.querySelectorAll(".dash-pop-pane").forEach((pane)=>pane.classList.toggle("hidden",pane.dataset.tab!==name))
+}
+function dashPlacePopover(pop,rect){
+const popH=pop.offsetHeight
+const spaceBelow=window.innerHeight-rect.bottom-6
+const spaceAbove=rect.top-6
+let top=spaceBelow>=popH||spaceBelow>=spaceAbove?Math.round(rect.bottom+6):Math.round(rect.top-popH-6)
+pop.style.top=Math.max(8,Math.min(top,window.innerHeight-popH-8))+"px"
+}
+function openDashPopover(cardId,anchorEl,tabName){
 closeDashPopover()
 const card=dashState.cards[dashCardIndex(cardId)]
 if(!card)return
+const meta=widgetMeta(dashState.catalog,card.widget)
 const rect=anchorEl.getBoundingClientRect()
 const pop=document.createElement("div")
 pop.id="dashPopover"
 pop.dataset.cardId=cardId
-pop.className="dash-popover glass-panel"
+pop.className="dash-popover dash-card-popover glass-panel"
 pop.setAttribute("role","dialog")
 pop.setAttribute("aria-label","Card options")
 pop.style.visibility="hidden"
-pop.style.left=Math.round(Math.max(8,Math.min(rect.left,window.innerWidth-252)))+"px"
+pop.style.left=Math.round(Math.max(8,Math.min(rect.left,window.innerWidth-312)))+"px"
 pop.style.top="0px"
-const showTitle=document.createElement("div")
-showTitle.className="dash-popover-title"
-showTitle.textContent="Show"
-pop.appendChild(showTitle)
+const tabs=document.createElement("div")
+tabs.className="dash-pop-tabs"
+tabs.setAttribute("role","tablist")
+;[["size","Size"],["look","Look"],["show","Show"]].forEach((item)=>{
+const tab=document.createElement("button")
+tab.type="button"
+tab.className="dash-pop-tab"
+tab.dataset.tab=item[0]
+tab.setAttribute("role","tab")
+tab.textContent=item[1]
+tab.addEventListener("click",()=>{dashPopoverTab(pop,item[0]);dashPlacePopover(pop,anchorEl.isConnected?anchorEl.getBoundingClientRect():rect)})
+tabs.appendChild(tab)
+})
+tabs.addEventListener("keydown",(e)=>{
+if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft")return
+const all=Array.from(tabs.children)
+const next=all[(all.indexOf(document.activeElement)+(e.key==="ArrowRight"?1:all.length-1))%all.length]
+e.preventDefault()
+next.click()
+next.focus()
+})
+pop.appendChild(tabs)
+const sizePane=document.createElement("div")
+sizePane.className="dash-pop-pane"
+sizePane.dataset.tab="size"
+sizePane.appendChild(renderSizePicker(dashState.catalog.sizes,card.size,(size)=>{card.size=size;renderDashGrid();persistDashLayout();closeDashPopover();dashFocusCard(cardId)},DASH_SIZE_LABELS))
+pop.appendChild(sizePane)
+const lookPane=document.createElement("div")
+lookPane.className="dash-pop-pane"
+lookPane.dataset.tab="look"
+lookPane.appendChild(DashLooks.editor(card,meta,(look)=>{
+if(Object.keys(look).length)card.look=look
+else delete card.look
+renderDashGrid()
+persistDashLayout()
+}))
+pop.appendChild(lookPane)
+const showPane=document.createElement("div")
+showPane.className="dash-pop-pane"
+showPane.dataset.tab="show"
 const list=document.createElement("div")
 list.className="dash-popover-list"
 dashState.catalog.widgets.forEach((w)=>{
 const item=dashWidgetButton(w,w.id===card.widget)
-item.addEventListener("click",()=>{card.widget=w.id;renderDashGrid();persistDashLayout();closeDashPopover()})
+item.addEventListener("click",()=>{card.widget=w.id;renderDashGrid();persistDashLayout();closeDashPopover();dashRefresh(true)})
 list.appendChild(item)
 })
-pop.appendChild(list)
-const sizeTitle=document.createElement("div")
-sizeTitle.className="dash-popover-title"
-sizeTitle.textContent="Size"
-pop.appendChild(sizeTitle)
-pop.appendChild(renderSizePicker(dashState.catalog.sizes,card.size,(size)=>{card.size=size;renderDashGrid();persistDashLayout();closeDashPopover();dashFocusCard(cardId)},DASH_SIZE_LABELS))
+showPane.appendChild(list)
+pop.appendChild(showPane)
 const removeBtn=document.createElement("button")
 removeBtn.type="button"
 removeBtn.className="dash-popover-remove"
@@ -84,14 +139,10 @@ closeDashPopover()
 })
 pop.appendChild(removeBtn)
 document.body.appendChild(pop)
-const popH=pop.offsetHeight
-const spaceBelow=window.innerHeight-rect.bottom-6
-const spaceAbove=rect.top-6
-let top=spaceBelow>=popH||spaceBelow>=spaceAbove?Math.round(rect.bottom+6):Math.round(rect.top-popH-6)
-top=Math.max(8,Math.min(top,window.innerHeight-popH-8))
-pop.style.top=top+"px"
+dashPopoverTab(pop,tabName||"size")
+dashPlacePopover(pop,rect)
 pop.style.visibility="visible"
-const first=pop.querySelector(".dash-popover-item.active")||pop.querySelector("button")
+const first=pop.querySelector(".dash-pop-tab.active")
 if(first)first.focus()
 setTimeout(()=>{document.addEventListener("mousedown",dashPopoverOutsideClick,true);document.addEventListener("keydown",dashPopoverKeydown,true)},0)
 }
@@ -164,6 +215,7 @@ renderDashGrid()
 persistDashLayout()
 closeModal()
 dashFocusCard(id)
+dashRefresh(true)
 })
 sec.appendChild(item)
 })
@@ -193,12 +245,13 @@ focusSel={card:card.dataset.id,act:act||null,idx:active.dataset?active.dataset.i
 }
 }
 grid.innerHTML=""
-const ctx={catalog:dashState.catalog,stats:dashState.stats,editMode:dashState.editMode}
+const stats=dashState.stats&&dashState.liveSwitch?Object.assign({},dashState.stats,{live_switch:dashState.liveSwitch}):dashState.stats
+const ctx={catalog:dashState.catalog,stats:stats,editMode:dashState.editMode}
 dashState.cards.forEach((card)=>grid.appendChild(renderCard(card,ctx)))
-if(!dashState.cards.length&&!dashState.editMode){
+if(!dashState.cards.length&&!dashState.editMode&&dashState.ready){
 const empty=document.createElement("div")
 empty.className="dash-grid-empty glass-panel"
-empty.innerHTML='<div>Your dashboard is empty.</div><button type="button" class="dash-empty-btn" data-act="edit-layout"><span>Add cards</span></button><button type="button" class="dash-empty-btn" data-act="reset-default"><span>Use the default layout</span></button>'
+empty.innerHTML='<div>This layout has no cards.</div><div class="dash-grid-empty-actions"><button type="button" class="dash-empty-btn" data-act="edit-layout"><span>Add cards</span></button><button type="button" class="dash-empty-btn" data-act="layouts-open"><span>Pick a layout</span></button></div>'
 grid.appendChild(empty)
 }
 if(dashState.editMode){
@@ -212,6 +265,9 @@ grid.appendChild(addTile)
 }
 wireDashCardEvents()
 dashSyncHeader()
+DashLooks.afterRender(grid)
+DashMore.tick(grid)
+DashDetail.refresh()
 if(focusSel){
 const card=grid.querySelector(`.dash-card[data-id="${CSS.escape(focusSel.card)}"]`)
 let target=null
@@ -225,6 +281,7 @@ if(target)target.focus()
 }
 function toggleDashEditMode(){
 dashState.editMode=!dashState.editMode
+if(dashState.editMode)DashDetail.close(false)
 const btn=document.getElementById("dashEditBtn")
 btn.classList.toggle("active",dashState.editMode)
 btn.setAttribute("aria-pressed",dashState.editMode?"true":"false")
@@ -302,6 +359,32 @@ if(!text){showToast("Nothing to copy","error");return}
 if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>showToast(msg||"Copied")).catch(()=>showToast("Copy failed","error"))
 }
 function dashLiveTarget(){return ((dashState.stats||{}).live_target||{}).target||null}
+function dashLiveSwitchStart(id){
+dashState.liveSeq++
+const listing=((dashState.stats||{}).live_target||{}).targets||[]
+const found=listing.find((target)=>target.id===id)
+const seq=dashState.liveSeq
+dashState.liveSwitch={id:id||"",name:found?found.name:"",values:[]}
+if(dashState.stats&&!dashState.stats.__error&&!dashBusy(true))renderDashGrid()
+if(!id)return
+bridgeCall("search.live_target").then((live)=>{
+if(seq!==dashState.liveSeq||!dashState.liveSwitch||!live)return
+if(live.target_id&&live.target_id!==id)return
+const map=live.map&&typeof live.map==="object"?live.map:{}
+dashState.liveSwitch.name=live.name||dashState.liveSwitch.name
+dashState.liveSwitch.values=Object.keys(map).filter((key)=>String(map[key]||"").trim()).slice(0,12).map((key)=>({key:key,value:String(map[key])}))
+if(!dashBusy(true))renderDashGrid()
+}).catch(()=>{})
+}
+function dashOnLiveChanged(e){
+const detail=e&&e.detail
+const known=detail&&typeof detail.id==="string"
+if(dashState.liveHandled&&known&&dashState.liveHandled===("id:"+detail.id)){dashState.liveHandled=null;return}
+dashState.liveHandled=null
+if(known)dashLiveSwitchStart(detail.id)
+else{dashState.liveSeq++;dashState.liveSwitch=null}
+if(dashPageActive())dashRefresh(true)
+}
 function dashOpenLiveTargetForm(findKey){
 const live=dashLiveTarget()
 return dashQuickGoto("targets",()=>{
@@ -430,20 +513,40 @@ function dashSwitchLive(tid){
 const live=dashLiveTarget()
 let call
 if(tid)call=bridgeCall("targets.set_live_target",[tid])
-else if(live)call=bridgeCall("targets.set_live_target",[live.id])
+else if(live)call=bridgeCall("targets.clear_live_target",[])
 else return
+dashLiveSwitchStart(tid||"")
 call.then(()=>{
+dashState.liveSeq++
+dashState.liveHandled="id:"+(tid||"")
 document.dispatchEvent(new CustomEvent("loya:live-target-changed",{detail:{id:tid||""}}))
+dashState.liveHandled=null
 showToast(tid?"Live target switched":"No target in use now",undefined,tid?{kind:"target",id:tid}:undefined)
 return dashRefresh(true)
-}).catch((err)=>{showToast(dashErr(err,"Could not change the live target"),"error");dashRefresh(true)})
+}).catch((err)=>{dashState.liveSeq++;dashState.liveSwitch=null;showToast(dashErr(err,"Could not change the live target"),"error");dashRefresh(true)})
 }
 function dashHandleGridClick(e){
+const grid=document.getElementById("dashGrid")
 const el=e.target.closest("[data-act]")
-if(!el||!document.getElementById("dashGrid").contains(el)||dashState.editMode&&el.closest(".dash-card-body"))return
+if(el&&grid.contains(el)){
+if(dashState.editMode&&el.closest(".dash-card-body"))return
+return dashHandleAction(el,e)
+}
+if(dashState.editMode)return
+const cardEl=e.target.closest(".dash-card")
+if(!cardEl||!grid.contains(cardEl))return
+if(e.target.closest("button,a,input,select,textarea,summary,[role=option],[data-health-act],[data-monitor-act],[data-monitor-id]"))return
+if(String(window.getSelection?window.getSelection():"").trim())return
+DashDetail.open(cardEl.dataset.id)
+}
+function dashHandleAction(el,e){
 const act=el.dataset.act
 if(act==="live-switch")return
 e.preventDefault()
+if(act==="card-open")return DashDetail.open(el.dataset.id)
+if(act==="layouts-open")return DashLayouts.open()
+if(DashDetail.isOpen()&&DASH_STAY_ACTS.indexOf(act)===-1)DashDetail.close(false)
+if(act.indexOf("more-")===0)return DashMore.act(act,el)
 if(act==="live-pick")return dashOpenLivePicker(el)
 if(act==="goto"){
 const page=el.dataset.page
@@ -462,7 +565,6 @@ if(act==="project-new")return dashNewProject()
 if(act==="tool-launch")return dashLaunchTool(el.dataset.id)
 if(act==="retry")return dashRefresh(true)
 if(act==="edit-layout"){if(!dashState.editMode)toggleDashEditMode();return addDashCard()}
-if(act==="reset-default")return dashApplyPreset("default")
 if(act==="feed-open")return dashFeedOpen(el)
 if(act==="note-open")return dashQuickGoto("notes",()=>notesOpen(parseInt(el.dataset.id,10)))
 if(act==="settings-tab")return dashQuickGoto("settings",()=>{if(typeof setSwitchTab==="function")setSwitchTab(el.dataset.tab)})
@@ -497,79 +599,11 @@ function dashHandleGridChange(e){
 const el=e.target.closest('[data-act="live-switch"]')
 if(el)dashSwitchLive(el.value)
 }
-function dashPromptLayoutName(){
-return new Promise((resolve)=>{
-const pop=document.createElement("div")
-pop.className="dash-popover glass-panel dash-name-popover"
-pop.innerHTML=`<div class="dash-popover-title">Save Current Dashboard</div><input type="text" id="dashNameInput" class="dash-name-input" placeholder="Layout name" aria-label="Layout name"><div class="dash-popover-error hidden" id="dashNameErr">Name is required.</div><div class="dash-popover-actions"><button type="button" id="dashNameCancel">Cancel</button><button type="button" class="dash-popover-confirm" id="dashNameOk">Save</button></div>`
-openModal(pop)
-const input=pop.querySelector("#dashNameInput")
-input.focus()
-function finish(val){closeModal();resolve(val)}
-pop.querySelector("#dashNameCancel").addEventListener("click",()=>finish(null))
-function submitName(){
-const v=input.value.trim()
-if(!v){pop.querySelector("#dashNameErr").classList.remove("hidden");return}
-finish(v)
-}
-pop.querySelector("#dashNameOk").addEventListener("click",submitName)
-input.addEventListener("keydown",(e)=>{if(e.key==="Enter")submitName()})
-})
-}
 function dashApplyCards(cards){
 dashState.cards=cards||[]
 closeDashPopover()
+DashDetail.close(false)
 renderDashGrid()
-}
-function dashApplyPreset(id){
-return bridgeCall("dashboard.apply_preset",[id]).then((cards)=>{dashApplyCards(cards);closeModal();showStatusIsland("Layout applied")}).catch((err)=>showToast(dashErr(err,"Could not apply the layout"),"error"))
-}
-function openDashLayoutsMenu(){
-Promise.all([bridgeCall("dashboard.list_layouts"),bridgeCall("dashboard.presets").catch(()=>[])]).then(([names,presets])=>{
-const pop=document.createElement("div")
-pop.className="dash-popover glass-panel dash-layouts-menu"
-let html='<div class="dash-popover-title">Built-in Layouts</div><div class="dash-popover-list dash-preset-list">'
-presets.forEach((p)=>{
-html+=`<button type="button" class="dash-preset" data-preset="${dashEsc(p.id)}"><span class="dash-preset-name">${dashEsc(p.name)}</span><span class="dash-preset-desc">${dashEsc(p.description)}</span></button>`
-})
-html+="</div>"
-if(names.length){
-html+='<div class="dash-popover-title">Saved Layouts</div><div class="dash-popover-list">'
-names.forEach((n)=>{
-html+=`<div class="dash-layout-row"><button type="button" class="dash-popover-item dash-layout-apply" data-name="${dashEsc(n)}"><i class="icon icon-table" aria-hidden="true"></i><span>${dashEsc(n)}</span></button><button type="button" class="dash-layout-delete" data-name="${dashEsc(n)}" title="Delete layout" aria-label="Delete layout ${dashEsc(n)}"><i class="icon icon-close" aria-hidden="true"></i></button></div>`
-})
-html+="</div>"
-}
-html+='<div class="dash-popover-actions-col"><button type="button" class="dash-btn-full" id="dashSaveCurrentBtn"><i class="icon icon-save" aria-hidden="true"></i><span>Save Current Dashboard...</span></button><button type="button" class="dash-btn-full" id="dashRestoreDefaultBtn"><i class="icon icon-restore" aria-hidden="true"></i><span>Reset to Default</span></button></div>'
-pop.innerHTML=html
-openModal(pop)
-pop.querySelectorAll(".dash-preset").forEach((btn)=>btn.addEventListener("click",()=>dashApplyPreset(btn.dataset.preset)))
-pop.querySelectorAll(".dash-layout-apply").forEach((btn)=>{
-btn.addEventListener("click",()=>{
-bridgeCall("dashboard.apply_layout",[btn.dataset.name]).then((cards)=>{dashApplyCards(cards);closeModal()}).catch((err)=>showToast(dashErr(err,"Could not apply the layout"),"error"))
-})
-})
-pop.querySelectorAll(".dash-layout-delete").forEach((btn)=>{
-btn.addEventListener("click",(e)=>{
-e.stopPropagation()
-bridgeCall("dashboard.delete_layout",[btn.dataset.name]).then(()=>openDashLayoutsMenu()).catch((err)=>showToast(dashErr(err,"Delete failed"),"error"))
-})
-})
-pop.querySelector("#dashSaveCurrentBtn").addEventListener("click",()=>{
-dashPromptLayoutName().then((name)=>{
-if(!name)return
-bridgeCall("dashboard.save_layout_as",[name]).then(()=>showStatusIsland("Layout saved")).catch((err)=>showToast(dashErr(err,"Save failed"),"error"))
-})
-})
-pop.querySelector("#dashRestoreDefaultBtn").addEventListener("click",()=>{
-appConfirm("Reset the dashboard to the default layout? Your saved layouts are kept.",{okLabel:"Reset"}).then((ok)=>{
-if(!ok)return
-bridgeCall("dashboard.restore_default").then((cards)=>{dashApplyCards(cards);closeModal()}).catch((err)=>showToast(dashErr(err,"Reset failed"),"error"))
-})
-})
-const first=pop.querySelector("button")
-if(first)first.focus()
-}).catch((err)=>showToast(dashErr(err,"Could not list layouts"),"error"))
 }
 function dashBusy(force){
 // Do not rebuild the cards under the user while they drag, use a popover or have the live-target select open.
@@ -630,6 +664,17 @@ return dashDismissNewCards()
 function dashRefreshArchSuggest(){
 return bridgeCall("archive.suggestions",[500]).then(dashRenderArchSuggest).catch(()=>dashRenderArchSuggest(null))
 }
+function dashWidgetIds(){return Array.from(new Set(dashState.cards.map((card)=>card.widget))).filter((widget)=>DashMore.has(widget))}
+function dashCardStats(){
+const widgets=dashWidgetIds()
+if(!widgets.length)return Promise.resolve({})
+return bridgeCall("dashboard.card_stats",[widgets]).catch(()=>({errors:widgets}))
+}
+function dashMergeStats(stats,more){
+const merged=Object.assign({},stats||{},more||{})
+merged.errors=((stats||{}).errors||[]).concat((more||{}).errors||[])
+return merged
+}
 function dashRefresh(force,fresh){
 // force: the user asked for it (switch, retry, run), so re-render even if the live-target select still has focus.
 if(force)dashState.forceRender=true
@@ -637,11 +682,17 @@ if(force)dashState.forceRender=true
 if(dashState.pending){dashState.again=true;if(fresh)dashState.againFresh=true;return dashState.pending}
 dashState.loading=true
 dashRefreshArchSuggest()
-dashState.pending=(fresh?bridgeCall("dashboard.stats",[true]).catch(()=>bridgeCall("dashboard.stats")):bridgeCall("dashboard.stats")).then((stats)=>{
+const liveSeq=dashState.liveSeq
+const more=dashCardStats()
+dashState.pending=(fresh?bridgeCall("dashboard.stats",[true]).catch(()=>bridgeCall("dashboard.stats")):bridgeCall("dashboard.stats")).then((stats)=>more.then((extra)=>dashMergeStats(stats,extra))).then((stats)=>{
+if(liveSeq!==dashState.liveSeq){dashState.again=true;return}
 dashState.stats=stats||{}
+dashState.liveSwitch=null
 dashRenderNewCards(dashState.stats.new_cards)
+DashLayouts.banner(dashState.stats.new_layouts)
 }).catch((err)=>{
 console.error("dashboard stats failed",err)
+dashState.liveSwitch=null
 if(!dashState.stats||dashState.stats.__error)dashState.stats={__error:true}
 else showToast("Could not refresh the dashboard","error")
 }).then(()=>{
@@ -675,7 +726,9 @@ function initDashboard(){
 return fetch("../pages/dashboard.html").then((r)=>r.text()).then((html)=>{
 document.querySelector('.page[data-page="dashboard"]').innerHTML=html
 document.getElementById("dashEditBtn").addEventListener("click",toggleDashEditMode)
-document.getElementById("dashLayoutsBtn").addEventListener("click",openDashLayoutsMenu)
+document.getElementById("dashLayoutsBtn").addEventListener("click",()=>DashLayouts.open())
+DashLooks.wire(document.getElementById("dashGrid"))
+if(!dashState.ticker)dashState.ticker=setInterval(()=>{if(dashPageActive())DashMore.tick(document)},1000)
 const grid=document.getElementById("dashGrid")
 grid.addEventListener("click",dashHandleGridClick)
 grid.addEventListener("change",dashHandleGridChange)
@@ -687,12 +740,16 @@ return Promise.all([bridgeCall("dashboard.catalog"),bridgeCall("dashboard.get_la
 }).then((results)=>{
 dashState.catalog=results[0]
 dashState.cards=results[1]
+dashState.ready=true
 renderDashGrid()
+DashLayouts.load()
 return dashRefresh()
 }).catch((err)=>{
 console.error("dashboard init failed",err)
+dashState.ready=true
 dashState.stats={__error:true}
 renderDashGrid()
 })
 }
 document.addEventListener("loya:page-shown",dashOnPageShown)
+document.addEventListener("loya:live-target-changed",dashOnLiveChanged)

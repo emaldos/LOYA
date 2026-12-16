@@ -68,6 +68,7 @@ const use=termCtxDetect(has?sel:(c.target||""))
 const items=[
 {id:"copy",label:"Copy",icon:"copy",key:"Ctrl+Shift+C",disabled:!has},
 {id:"copy_all",label:"Copy all output",icon:"copy",disabled:!c.hasOutput},
+...(c.hasLastJob===undefined||emu?[]:[{id:"copy_last_job",label:"Copy output of the last job",icon:"copy",disabled:!c.hasLastJob}]),
 {id:"paste",label:"Paste",icon:"paste",key:"Ctrl+Shift+V",disabled:!live},
 {id:"paste_line",label:"Paste as one line",icon:"paste",disabled:!live},
 {id:"select_all",label:"Select all",icon:"text",disabled:emu?!c.hasSession:!c.hasOutput},
@@ -77,6 +78,7 @@ const items=[
 {id:"interrupt",label:"Interrupt",icon:"stop",key:"Ctrl+C",disabled:!live||(!emu&&!c.jobRunning)}
 ]
 const useItems=[]
+if(c.canAddTarget&&c.target&&/^(ip|ipv6|domain|hostport)$/.test(c.targetKind||""))useItems.push({id:"add_target",label:"Add "+String(c.target).slice(0,60)+" to the target",icon:"target",value:c.target,kind:c.targetKind,title:"The profile bound to this tab, or the live target. Scope rules are checked first."})
 if(use.url&&c.canOpenUrl)useItems.push({id:"open_url",label:"Open link",icon:"link",value:use.url})
 if(use.cve&&c.canCve)useItems.push({id:"cve",label:"Look up "+use.cve,icon:"bug",value:use.cve})
 if(has&&c.canSearch)useItems.push({id:"search_loya",label:"Search in LOYA",icon:"search",value:sel.trim().slice(0,200)})
@@ -283,6 +285,8 @@ const fail=(err)=>showToast(err&&err.message?err.message:"Something went wrong",
 const actions={
 copy:()=>termCtxCopyText(emu&&typeof termEmuSelection==="function"?termEmuSelection(tab):info.selection),
 copy_all:()=>termCtxCopyText(termCtxPlainBuffer(tab),"Copied all output"),
+copy_last_job:()=>typeof termSmartCopyLastJob==="function"&&termSmartCopyLastJob(tab),
+add_target:()=>typeof termSmartAddFromMenu==="function"&&termSmartAddFromMenu(tab,item.kind,item.value),
 paste:()=>termCtxPaste(false,tab),
 paste_line:()=>termCtxPaste(true,tab),
 select_all:()=>termCtxSelectAll(info.pane,tab),
@@ -329,7 +333,8 @@ function termCtxContext(info){
 const tab=info.tab
 const emu=termCtxEmu(tab)
 return {
-selection:emu&&typeof termEmuSelection==="function"?String(termEmuSelection(tab)||""):info.selection,target:info.target,
+selection:emu&&typeof termEmuSelection==="function"?String(termEmuSelection(tab)||""):info.selection,target:info.target,targetKind:info.targetKind||"",
+canAddTarget:typeof termSmartAddFromMenu==="function"&&!!tab&&!tab.elevated,hasLastJob:typeof termSmartLastJob==="function"?!!termSmartLastJob(tab):undefined,
 emulator:emu,emuLocked:emu&&typeof termEmuLocked==="function"&&!!termEmuLocked(tab),
 hasSession:!!tab,dead:!!(tab&&tab.dead),jobRunning:!!(tab&&tab.activeJob),hasOutput:emu?true:!!(tab&&tab.buffer&&tab.buffer.trim()),
 layout:termState.layout,mode:termState.mode,maximized:!!termState.maximized,fontSize:termCtxFontSize(),
@@ -531,7 +536,7 @@ const idx=termState.panes.indexOf(pane)
 if(idx>=0&&idx!==termState.focusPane)termFocusPane(idx,{noInput:true})
 const tab=termFindTab(pane&&pane.sessionId?pane.sessionId:termState.activeId)
 const ioc=inEmu?null:e.target.closest(".term-ioc")
-const info={pane,tab,selection:termCtxEmu(tab)&&typeof termEmuSelection==="function"?String(termEmuSelection(tab)||""):termOutputSelectionText(),target:ioc?ioc.dataset.value||ioc.textContent:""}
+const info={pane,tab,selection:termCtxEmu(tab)&&typeof termEmuSelection==="function"?String(termEmuSelection(tab)||""):termOutputSelectionText(),target:ioc?ioc.dataset.value||ioc.textContent:"",targetKind:ioc?ioc.dataset.kind||"":""}
 const fromKeyboard=e.button!==2&&e.clientX===0&&e.clientY===0
 let x=e.clientX,y=e.clientY
 if(fromKeyboard&&pane&&pane.out){const r=pane.out.getBoundingClientRect();x=r.left+24;y=r.top+24}

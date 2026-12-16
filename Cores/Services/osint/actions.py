@@ -58,7 +58,7 @@ def _mutate(store,target_id,change,source="manual"):
     if not ok:_raise(message)
     return result,_history.diff(snapshots["before"],snapshots["after"])
 def _known_refs(store,target_id):
-    projection=_view.project(row_of(store,target_id))
+    projection=_view.project(row_of(store,target_id),store.profile_id)
     return set(projection.entities),projection
 def _check_ref(store,ref,known,root):
     if ref.startswith(("rec:","val:")) or ref==root:
@@ -377,8 +377,14 @@ def monitors(store,target_id):
     return {"items":items[:MONITORS_MAX],"total":len(items),"enabled":sum(1 for item in items if item["enabled"])}
 def delete(store,target_id,refs,revision=None):
     refs=_model.clean_refs(refs,_model.IDS_MAX)
-    if any(not ref.startswith(("rec:","val:")) for ref in refs):raise ValueError("Only records and values of this profile can be deleted.")
+    if any(not ref.startswith(("rec:","val:","txt:")) for ref in refs):raise ValueError("Only records and values of this profile can be deleted.")
     row=row_of(store,target_id)
+    notes=[ref for ref in refs if ref.startswith("txt:")]
+    refs=[ref for ref in refs if not ref.startswith("txt:")]
+    dropped=_drop_notes(store,target_id,notes) if notes else 0
+    if not refs:
+        _audit("osint_review",action="remove",profile=target_id,kept=0,skipped=dropped)
+        return {"deleted":dropped,"recycled":0,"missing":len(notes)-dropped,"revision":int(row.get("revision") or 1)}
     if revision not in (None,""):
         try:wanted=int(revision)
         except (TypeError,ValueError):raise ValueError("The revision is a whole number.") from None
@@ -390,8 +396,19 @@ def delete(store,target_id,refs,revision=None):
     stored_links=_links.list_for(store.profile_id,target_id) if _model.tables_ready() else []
     result=_clear_unchecked(store,target_id,[ref for ref in refs if ref in known],True,captured) if len(missing)<len(refs) else {"done":0,"missing":0}
     recycled=_recycle.put(store.profile_id,target_id,row.get("name",""),captured,stored_links) if result["done"] else 0
-    _audit("osint_review",action="remove",profile=target_id,kept=0,skipped=result["done"])
-    return {"deleted":result["done"],"recycled":recycled,"missing":result["missing"]+len(missing),"revision":int((row_of(store,target_id) or {}).get("revision") or 1)}
+    if result["done"] and _model.tables_ready():
+        from Cores.Services.osint import images as _images
+        with _model.connection() as con:_images.drop_refs(store.profile_id,target_id,[ref for ref in refs if ref in known],con)
+    _audit("osint_review",action="remove",profile=target_id,kept=0,skipped=result["done"]+dropped)
+    return {"deleted":result["done"]+dropped,"recycled":recycled,"missing":result["missing"]+len(missing)+len(notes)-dropped,"revision":int((row_of(store,target_id) or {}).get("revision") or 1)}
+def _drop_notes(store,target_id,refs):
+    from Cores.Services.osint import nodes as _nodes
+    _model.require_unlocked()
+    with _model.connection() as con:
+        removed=_nodes.remove(store.profile_id,target_id,[_nodes.node_id_of(ref) for ref in refs],con)
+        _links.drop_refs(store.profile_id,target_id,refs,con)
+        con.execute("DELETE FROM OsintSuggestions WHERE workspace_id=? AND target_id=? AND ref IN ("+",".join("?" for _ref in refs)+")",[store.profile_id,target_id]+list(refs))
+    return removed
 def export_csv_file(store,target_id,path,mode="masked"):
     found=export_csv(store,target_id,mode)
     from Cores import crypto_store as _crypto_store

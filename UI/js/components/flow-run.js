@@ -127,7 +127,7 @@ counts:counts,percent:counts.total?Math.round(settled*100/counts.total):0,curren
 const FLOW_RUN_STEP_VARS=12
 const FLOW_RUN_STEP_CHARS=240
 const FLOW_RUN_STEP_LINES=6
-const FLOW_RUN_STEP_SKIP=["start","schedule","comment"]
+const FLOW_RUN_STEP_SKIP=["start","schedule","event_trigger","comment"]
 function flowRunStepValue(value){
 let shown=""
 if(typeof value==="string")shown=value
@@ -391,7 +391,7 @@ nodes.forEach((n)=>{if(n&&n.id)byId[n.id]=n})
 const planned=(id)=>s.nodes&&s.nodes[id]&&s.nodes[id].state==="planned"
 const order=[],seen={}
 const start=nodes.filter((n)=>n&&n.type==="start")[0]
-const queue=(start?[start.id]:[]).concat(nodes.filter((n)=>n&&n.type==="schedule").map((n)=>n.id))
+const queue=(start?[start.id]:[]).concat(nodes.filter((n)=>n&&(n.type==="schedule"||n.type==="event_trigger")).map((n)=>n.id))
 while(queue.length){
 const id=queue.shift()
 if(seen[id]||!byId[id])continue

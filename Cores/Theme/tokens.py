@@ -97,7 +97,90 @@ def set_motion(motion):
     value=_motion_value(motion)
     if value is None:return False
     return _set_appearance_key("motion",value)
-def render_boot_js(style=None,zoom=None,motion=None):
+BACKGROUND_STYLES=("calm","aurora","constellation","grid","matrix","noise","none")
+DEFAULT_BACKGROUND={"style":"calm","intensity":60,"speed":50,"pointer":True}
+def _background_level(value,fallback):
+    if isinstance(value,bool):return fallback
+    if isinstance(value,str):
+        text=value.strip()
+        if not text.isdigit():return fallback
+        value=int(text)
+    if isinstance(value,float):
+        if value!=value or value in (float("inf"),float("-inf")):return fallback
+        value=int(round(value))
+    if not isinstance(value,int):return fallback
+    return max(0,min(100,value))
+def _background_value(raw):
+    raw=raw if isinstance(raw,dict) else {}
+    style=str(raw.get("style") or "").strip().lower() if isinstance(raw.get("style"),str) else ""
+    pointer=raw.get("pointer")
+    return {"style":style if style in BACKGROUND_STYLES else DEFAULT_BACKGROUND["style"],"intensity":_background_level(raw.get("intensity"),DEFAULT_BACKGROUND["intensity"]),"speed":_background_level(raw.get("speed"),DEFAULT_BACKGROUND["speed"]),"pointer":pointer if isinstance(pointer,bool) else DEFAULT_BACKGROUND["pointer"]}
+def current_background():
+    return _background_value(_appearance().get("background"))
+def set_background(settings):
+    if not isinstance(settings,dict):return False
+    style=settings.get("style")
+    if style is not None and (not isinstance(style,str) or style.strip().lower() not in BACKGROUND_STYLES):return False
+    for key in ("intensity","speed"):
+        if key in settings and _background_level(settings.get(key),None) is None:return False
+    if "pointer" in settings and not isinstance(settings.get("pointer"),bool):return False
+    merged=current_background()
+    merged.update({key:settings[key] for key in ("style","intensity","speed","pointer") if settings.get(key) is not None})
+    return _set_appearance_key("background",_background_value(merged))
+BACKGROUND_SCOPE_KINDS=("workspace","project")
+BACKGROUND_SCOPE_LIMIT=200
+_BACKGROUND_SCOPE_ID=re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+_BACKGROUND_TINT=re.compile(r"^#[0-9a-fA-F]{6}$")
+def _background_scope_key(kind,scope_id):
+    if not isinstance(kind,str) or kind not in BACKGROUND_SCOPE_KINDS:return None
+    if isinstance(scope_id,bool) or not isinstance(scope_id,(str,int)):return None
+    text=str(scope_id).strip()
+    return f"{kind}:{text}" if _BACKGROUND_SCOPE_ID.match(text) else None
+def _background_scope_value(raw):
+    if not isinstance(raw,dict):return None
+    style=raw.get("style").strip().lower() if isinstance(raw.get("style"),str) else ""
+    tint=raw.get("tint").strip().lower() if isinstance(raw.get("tint"),str) else ""
+    style=style if style in BACKGROUND_STYLES else ""
+    tint=tint if _BACKGROUND_TINT.match(tint) else ""
+    return {"style":style,"tint":tint} if style or tint else None
+def background_scopes():
+    stored=_appearance().get("background_scopes")
+    scopes={}
+    for key,raw in (stored.items() if isinstance(stored,dict) else ()):
+        kind,_,scope_id=key.partition(":") if isinstance(key,str) else ("","","")
+        value=_background_scope_value(raw)
+        if value and _background_scope_key(kind,scope_id)==key:scopes[key]=value
+    return scopes
+def set_background_scope(kind,scope_id,settings):
+    key=_background_scope_key(kind,scope_id)
+    if key is None:return False
+    if settings is not None:
+        if not isinstance(settings,dict):return False
+        style=settings.get("style")
+        tint=settings.get("tint")
+        if style not in (None,"") and (not isinstance(style,str) or style.strip().lower() not in BACKGROUND_STYLES):return False
+        if tint not in (None,"") and (not isinstance(tint,str) or not _BACKGROUND_TINT.match(tint.strip())):return False
+    value=_background_scope_value(settings)
+    scopes=background_scopes()
+    scopes.pop(key,None)
+    if value:
+        if len(scopes)>=BACKGROUND_SCOPE_LIMIT:return False
+        scopes[key]=value
+    def mutate(d):
+        appearance=d.get("appearance") if isinstance(d.get("appearance"),dict) else {}
+        if scopes:appearance["background_scopes"]=scopes
+        else:appearance.pop("background_scopes",None)
+        d["appearance"]=appearance
+    return bool(_settings_lock.update_json(SETTINGS_PATH,mutate))
+def _background_boot_lines(background):
+    value=_background_value(background) if isinstance(background,dict) else current_background()
+    if value==DEFAULT_BACKGROUND:return ""
+    return (f'document.documentElement.setAttribute("data-background","{value["style"]}");\n'
+        f'document.documentElement.setAttribute("data-background-intensity","{value["intensity"]}");\n'
+        f'document.documentElement.setAttribute("data-background-speed","{value["speed"]}");\n'
+        f'document.documentElement.setAttribute("data-background-pointer","{"on" if value["pointer"] else "off"}");\n'
+        f'document.documentElement.style.setProperty("--background-strength","{value["intensity"]/100:.2f}");\n')
+def render_boot_js(style=None,zoom=None,motion=None,background=None):
     style=style if style in STYLES else current_style()
     level=_zoom_level(zoom)
     level=current_zoom() if level is None else level
@@ -106,7 +189,8 @@ def render_boot_js(style=None,zoom=None,motion=None):
     return (f'document.documentElement.setAttribute("data-style","{style}");\n'
         f'document.documentElement.setAttribute("data-zoom","{level}");\n'
         f'document.documentElement.setAttribute("data-motion-setting","{motion}");\n'
-        f'document.documentElement.setAttribute("data-motion",{resolved});\n')
+        f'document.documentElement.setAttribute("data-motion",{resolved});\n'
+        +_background_boot_lines(background))
 def write_boot():
     try:
         with open(BOOT_JS_PATH,"w",encoding="utf-8",newline="\n") as f:f.write(render_boot_js())

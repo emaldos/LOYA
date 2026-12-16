@@ -5,7 +5,10 @@ from Cores import settings_lock as _settings_file
 from Cores.settings_lock import SETTINGS_LOCK as _settings_lock
 KINDS=("chain","diagram","rescan")
 CHOSEN_KINDS=("chain","rescan")
-SPEC_TYPES=("once","interval","daily","weekly")
+SPEC_TYPES=("once","interval","daily","weekly","event")
+EVENT_SPEC="event"
+EVENT_NODE_TYPE="event_trigger"
+SCHEDULE_NODE_TYPE="schedule"
 WEEKDAY_NAMES=("Mon","Tue","Wed","Thu","Fri","Sat","Sun")
 INTERVAL_MIN_MINUTES=15
 INTERVAL_MAX_MINUTES=7*24*60
@@ -54,7 +57,7 @@ def _clean_settings(stored):
     stored=stored if isinstance(stored,dict) else {}
     try:concurrent=int(stored.get("max_concurrent",MAX_CONCURRENT_LIMIT))
     except (TypeError,ValueError):concurrent=MAX_CONCURRENT_LIMIT
-    return {"enabled":stored.get("enabled") is True,"catch_up":stored.get("catch_up") is True,"max_concurrent":max(1,min(MAX_CONCURRENT_LIMIT,concurrent)),"tags_pruned_at":_norm(stored.get("tags_pruned_at"))}
+    return {"enabled":stored.get("enabled") is True,"event_triggers":stored.get("event_triggers") is True,"catch_up":stored.get("catch_up") is True,"max_concurrent":max(1,min(MAX_CONCURRENT_LIMIT,concurrent)),"tags_pruned_at":_norm(stored.get("tags_pruned_at"))}
 def get_settings():
     data=_settings_file.read_settings(_settings_path())
     clean=_clean_settings(data.get(SETTINGS_KEY) if isinstance(data,dict) else {})
@@ -65,7 +68,7 @@ def update_settings(patch):
     with _settings_lock:
         data=_settings_file.load_settings(_settings_path())
         clean=_clean_settings(data.get(SETTINGS_KEY))
-        for key in ("enabled","catch_up"):
+        for key in ("enabled","catch_up","event_triggers"):
             if key in patch:clean[key]=bool(patch[key])
         if "max_concurrent" in patch:
             try:wanted=int(patch["max_concurrent"])
@@ -76,6 +79,7 @@ def update_settings(patch):
         data[SETTINGS_KEY]=clean
         _settings_file.save_settings(_settings_path(),data)
     if "enabled" in patch:_audit("schedules_switch","scheduled runs "+("on" if clean["enabled"] else "off"))
+    if "event_triggers" in patch:_audit("event_triggers_switch","event triggers "+("on" if clean["event_triggers"] else "off"))
     return get_settings()
 def _ensure_tables(con):
     path=common_db.db_path()
@@ -116,6 +120,7 @@ def normalize_spec(raw,now=None):
     raw=raw if isinstance(raw,dict) else {}
     kind=_norm(raw.get("type")).lower()
     if kind not in SPEC_TYPES:raise ValueError("Choose when it runs: once, every N minutes, daily or weekly.")
+    if kind==EVENT_SPEC:return {"type":EVENT_SPEC}
     if kind=="once":return {"type":"once","at":_local_wall(raw.get("at")).isoformat(timespec="minutes")}
     if kind=="interval":
         try:minutes=int(raw.get("minutes"))
@@ -131,6 +136,7 @@ def normalize_spec(raw,now=None):
     return {"type":"weekly","days":days,"time":"%02d:%02d"%(hour,minute)}
 def spec_text(spec):
     kind=(spec or {}).get("type")
+    if kind==EVENT_SPEC:return "When its event happens"
     if kind=="once":return "Once at "+str(spec.get("at","")).replace("T"," ")
     if kind=="interval":
         minutes=int(spec.get("minutes") or 0)
@@ -344,13 +350,17 @@ def element_names(texts):
 def entry_node_of(spec):
     found=_norm((spec or {}).get("entry_node"))
     return found if ENTRY_NODE_PATTERN.match(found) else ""
-def entry_problem(chain_id,entry):
+def is_event(spec):return isinstance(spec,dict) and spec.get("type")==EVENT_SPEC
+def entry_problem(chain_id,entry,spec=None):
+    event=is_event(spec)
+    if event and not entry:return "An event run starts at an Event trigger node of a diagram."
     if not entry:return ""
-    if not has_diagram(chain_id):return "The chain has no diagram, so it has no Schedule trigger."
+    if not has_diagram(chain_id):return "The chain has no diagram, so it has no "+("Event" if event else "Schedule")+" trigger."
     from Cores.Services import flow_service as _flow_service
     graph=_flow_service.get(int(chain_id))["graph"]
     node=next((item for item in graph.get("nodes") or [] if isinstance(item,dict) and item.get("id")==entry),None)
-    if node is None or node.get("type")!="schedule":return "The Schedule trigger of this schedule is no longer in the diagram."
+    if event:return "" if node is not None and node.get("type")==EVENT_NODE_TYPE else "The Event trigger of this run is no longer in the diagram."
+    if node is None or node.get("type")!=SCHEDULE_NODE_TYPE:return "The Schedule trigger of this schedule is no longer in the diagram."
     return ""
 def fingerprint(source,target_ids,entry=""):
     body={"kind":source["kind"],"body":source["body"],"targets":sorted(_norm(item) for item in target_ids),"elements":element_names(source["texts"])}
@@ -524,11 +534,11 @@ def plan(payload,now=None):
     risky=destructive or block or bool(source.get("profile_apply"))
     blocking=[]
     if source.get("archived"):blocking.append("The chosen item is archived. Unarchive it first.")
-    wrong_entry=entry_problem(clean["chain_id"],entry_node_of(clean["spec"]))
+    wrong_entry=entry_problem(clean["chain_id"],entry_node_of(clean["spec"]),clean["spec"])
     if wrong_entry:blocking.insert(0,wrong_entry)
     if not any(item["state"] in ("ready","waiting") for item in targets):blocking.append("No profile can run this as it stands: see the reasons per profile.")
     first=next_run(clean["spec"],now or utc_now())
-    if first is None:blocking.append("That time is in the past.")
+    if first is None and not is_event(clean["spec"]):blocking.append("That time is in the past.")
     return {"name":clean["name"],"kind":source["kind"],"source_name":source["name"],"commands":list(source["texts"]),"labels":list(source["labels"]),"targets":views,"risks":risks,"risky":risky,"typed_name_required":risky,"fingerprint":fingerprint(source,clean["target_ids"],entry_node_of(clean["spec"])),"elements":element_names(source["texts"]),"blocking":blocking,"spec":{key:value for key,value in clean["spec"].items() if key!="command_src"},"spec_text":spec_text(clean["spec"]),"next_run_at":iso(first) if first else ""}
 def _approval_record(found,typed,now):
     return {"fingerprint":found["fingerprint"],"approved_at":iso(now),"expires_at":iso(now+timedelta(days=APPROVAL_DAYS)),"elements":found["elements"],"risky":found["risky"],"typed":bool(typed),"by":"user","risks":{key:found["risks"][key] for key in ("destructive","noise","block_enforcement","secrets_used","out_of_scope","outside_window","unsafe_values","approval_steps","profile_apply")}}
@@ -564,7 +574,7 @@ def approval_problem(row,now=None):
     try:source=source_of(row["kind"] if row["kind"]!="diagram" else "chain",row.get("chain_id"),row.get("command_id"),row["spec"].get("command_src",""))
     except ValueError as error:return "needs_approval",str(error)
     entry=entry_node_of(row.get("spec"))
-    wrong_entry=entry_problem(row.get("chain_id"),entry)
+    wrong_entry=entry_problem(row.get("chain_id"),entry,row.get("spec"))
     if wrong_entry:return "needs_approval",wrong_entry
     if source["kind"]!=row["kind"] or fingerprint(source,row["target_ids"],entry)!=approval.get("fingerprint"):return "needs_approval","The "+("command" if row["kind"]=="rescan" else "chain")+" changed after it was approved. Check and approve the schedule again."
     return None
@@ -581,8 +591,8 @@ def enable(schedule_id,on,now=None):
             set_run_times(row["id"],state=problem[0],enabled=False)
             raise ValueError(problem[1])
         upcoming=next_run(row["spec"],now)
-        if upcoming is None:raise ValueError("That time is in the past. Edit the schedule to set a new time.")
-        set_run_times(row["id"],next_run_at=iso(upcoming),state="ok",enabled=True)
+        if upcoming is None and not is_event(row["spec"]):raise ValueError("That time is in the past. Edit the schedule to set a new time.")
+        set_run_times(row["id"],next_run_at=iso(upcoming) if upcoming else "",state="ok",enabled=True)
     else:set_run_times(row["id"],enabled=False)
     _audit("schedule_"+("enabled" if on else "disabled"),f"schedule {row['id']} '{row['name'][:80]}'")
     return get(row["id"])

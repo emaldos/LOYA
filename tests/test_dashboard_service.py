@@ -297,7 +297,7 @@ class DashboardLayoutTests(unittest.TestCase):
         self.assertIs(dash.PRESETS[0]["cards"],dash.DEFAULT_LAYOUT)
     def test_fresh_install_gets_new_default(self):
         self.assertEqual(dash.DEFAULT_LAYOUT,dash.get_layout())
-        self.assertEqual("quick_actions",dash.get_layout()[0]["widget"])
+        self.assertEqual(["welcome","quick_actions"],[card["widget"] for card in dash.get_layout()[:2]])
     def test_saved_layout_kept_and_retired_cards_dropped_without_rewriting(self):
         saved=[{"id":"x","widget":"notes_by_group","size":"1x2"},{"id":"v","widget":"app_version","size":"0.25x1"},{"id":"y","widget":"notes_count","size":"weird"},"junk"]
         self._settings({"dashboard":{"cards":saved},"other":1})

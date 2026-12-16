@@ -63,6 +63,7 @@ return {value:"-",sub:""}
 // Which stats key feeds a widget: used to show a per-card error when the backend reports that part failed.
 const DASH_WIDGET_DATA={notes_count:"kpi",commands_count:"kpi",targets_count:"kpi",terminal_jobs:"kpi",recent_activity:"recent_activity",recent_jobs:"recent_jobs",engagements:"engagements",live_target:"live_target",most_used_commands:"most_used_commands",favorite_snippets:"favorite_snippets",recent_notes:"recent_notes",pinned_notes:"pinned_notes",missing_placeholders:"missing_placeholders",activity_heat:"activity_heat",security_health:"security_health",workspace_health:"workspace_health",monitor_changes:"monitor_changes",reports:"reports",active_projects:"active_projects",tools_launch:"tools_launch"}
 function renderSparkline(series){
+if(typeof ChartStyle!=="undefined")return ChartStyle.sparkline(series,{className:"dash-spark",lineClassName:"dash-spark-line",key:"dash:"+(series||[]).join(",")})
 const vals=(series||[]).map((v)=>Number(v)||0)
 if(vals.length<2)return ""
 const max=Math.max(1,...vals)
@@ -184,8 +185,9 @@ const words=String(q||"").toLowerCase().split(/\s+/).filter(Boolean)
 const out=(list||[]).filter((t)=>{const hay=(String(t.name||"")+" "+String(t.hint||"")+" "+String(t.search||"")).toLowerCase();return words.every((w)=>hay.includes(w))})
 return out.sort((a,b)=>(b.live?1:0)-(a.live?1:0)||String(a.name).localeCompare(String(b.name)))
 }
-function renderLive(data){
+function renderLive(data,switching){
 data=data||{}
+if(switching)return renderLiveSwitching(data,switching)
 const targets=data.targets||[]
 if(!targets.length)return dashEmpty("No profiles yet - add one and mark it live to fill {PLACEHOLDERS} automatically.",dashBtn("quick","Add profile","target",' data-q="target"',"dash-empty-btn"))
 // A searchable picker (opened by dashboard.js) instead of a plain select: find a target by name, IP or domain.
@@ -198,6 +200,14 @@ const more=t.value_count>(t.values||[]).length?`<li class="dash-kv-more">+${t.va
 const kind=t.kind_label||t.kind?`<span class="dash-pill" title="Profile kind">${dashEsc(t.kind_label||t.kind)}</span>`:""
 const counts=dashLiveCounts(t.counts)
 return `<div class="dash-live"><div class="dash-live-head">${sel}${kind}<span class="dash-pill eng-${dashEsc(t.engagement_status)}">${dashEsc(t.engagement_label)}</span></div>${counts?`<div class="dash-foot-note">${dashEsc(counts)}</div>`:""}${vals?`<ul class="dash-kv-list">${vals}${more}</ul>`:dashEmpty("This target has no values yet.")}<div class="dash-card-foot"><span class="dash-foot-note">Workspace: ${dashEsc(data.profile||"Default")}</span>${dashBtn("target-edit","Edit values","edit","","dash-link-btn")}</div></div>`
+}
+function renderLiveSwitching(data,switching){
+const found=(data.targets||[]).find((target)=>target.id===switching.id)
+const name=switching.id?(switching.name||(found&&found.name)||"the new target"):"No live target"
+const pick=`<button type="button" class="dash-live-pick" data-act="live-pick" aria-haspopup="listbox" title="Switch live target - search by name, IP or domain">${dashIcon("target")}<span class="dash-live-pick-name">${dashEsc(name)}</span>${dashIcon("arrow-down")}</button>`
+const values=(switching.values||[]).map((value)=>`<li class="dash-kv"><span class="dash-kv-key">{${dashEsc(value.key)}}</span><span class="dash-kv-val mono">${LoyaElements.isSecret(value.key)?LoyaElements.MASK:dashEsc(value.value)}</span></li>`).join("")
+const body=!switching.id?dashEmpty("No live target - pick one above so commands get its values."):values?`<ul class="dash-kv-list">${values}</ul>`:`<div class="dash-loading" aria-busy="true"><span class="dash-skel"></span><span class="dash-skel short"></span><span class="dash-skel"></span></div>`
+return `<div class="dash-live dash-live-switching" aria-live="polite"><div class="dash-live-head">${pick}<span class="dash-pill run">${switching.id?"Switching":"Clearing"}</span></div>${body}</div>`
 }
 function dashValueCount(value){
 const count=Number(value&&value.count)||0
@@ -336,7 +346,8 @@ return `<div class="dash-activity-list">${rows}</div>`
 function renderCardBody(widget,stats,kind){
 if(stats===null||stats===undefined)return '<div class="dash-loading" aria-busy="true"><span class="dash-skel"></span><span class="dash-skel short"></span></div>'
 if(stats.__error)return `<div class="dash-error">${dashEsc("Couldn't load the dashboard.")}${dashBtn("retry","Retry","refresh","","dash-empty-btn")}</div>`
-const dataKey=DASH_WIDGET_DATA[widget]
+const more=typeof DashMore!=="undefined"&&DashMore.has(widget)
+const dataKey=DASH_WIDGET_DATA[widget]||(more?widget:"")
 if(dataKey&&(stats.errors||[]).indexOf(dataKey)!==-1)return `<div class="dash-error">${dashEsc("Couldn't load this card.")}${dashBtn("retry","Retry","refresh","","dash-empty-btn")}</div>`
 if(DASH_KPI[widget])return renderKpi(widget,stats)
 if(widget==="notes_by_group")return renderWheel(stats.notes_by_group||{})
@@ -345,7 +356,7 @@ if(widget==="recent_jobs")return renderJobs(stats.recent_jobs)
 if(widget==="engagements")return renderBars(stats.engagements)
 if(widget==="activity_heat")return renderHeat(stats.activity_heat)
 if(widget==="quick_actions")return renderActions()
-if(widget==="live_target")return renderLive(stats.live_target)
+if(widget==="live_target")return renderLive(stats.live_target,stats.live_switch)
 if(widget==="missing_placeholders")return renderChips(stats.missing_placeholders)
 if(widget==="security_health")return renderStatus(stats.security_health)
 if(widget==="workspace_health")return typeof LoyaHealth==="undefined"?dashEmpty("Workspace health is not available."):LoyaHealth.cardHtml(stats.workspace_health)
@@ -357,6 +368,8 @@ if(widget==="most_used_commands")return renderCommandList(stats.most_used_comman
 if(widget==="favorite_snippets")return renderCommandList(stats.favorite_snippets,"favorite_snippets","No favourites yet - star commands on the Commands page.",dashBtn("goto","Open Commands","commands",' data-page="commands"',"dash-empty-btn"))
 if(widget==="recent_notes")return renderNoteList(stats.recent_notes,"recent_notes","No notes yet.",dashBtn("quick","Add note","edit",' data-q="note"',"dash-empty-btn"))
 if(widget==="pinned_notes")return renderNoteList(stats.pinned_notes,"pinned_notes","No pinned notes - pin one from the Notes list.",dashBtn("goto","Open Notes","edit",' data-page="notes"',"dash-empty-btn"))
+if(more)return DashMore.body(widget,stats)
+if(widget==="welcome")return typeof DashHero==="undefined"?dashEmpty("The welcome card is not available."):DashHero.body(stats)
 const info=cardStatInfo(widget,stats)
 return `<div class="dash-card-value">${dashEsc(info.value)}</div><div class="dash-card-sub">${dashEsc(info.sub)}</div>`
 }
@@ -369,12 +382,13 @@ if(widget==="reports"&&stats.reports&&stats.reports.overdue)return `<span class=
 if(widget==="workspace_health"&&typeof LoyaHealth!=="undefined")return LoyaHealth.badgeHtml(stats.workspace_health)
 if(widget==="monitor_changes"&&typeof LoyaMonitorFeed!=="undefined")return LoyaMonitorFeed.badgeHtml(stats.monitor_changes)
 if(widget==="security_health"&&stats.security_health&&stats.security_health.overall&&stats.security_health.overall!=="ok")return `<span class="dash-status-dot ${dashEsc(stats.security_health.overall)}" aria-label="Needs attention"></span>`
+if(typeof DashMore!=="undefined"&&DashMore.has(widget))return DashMore.badge(widget,stats)
 return ""
 }
 function renderCardHtml(card,ctx){
 const meta=widgetMeta(ctx.catalog,card.widget)
-const edit=ctx.editMode?`<span class="dash-card-handle" aria-hidden="true">${dashIcon("grip")}</span><button type="button" class="dash-card-menu" data-id="${dashEsc(card.id)}" aria-label="Card options: ${dashEsc(meta.label)}">${dashIcon("dots-vertical")}</button>`:dashCardBadge(card.widget,ctx.stats)
-return `<div class="dash-card-head"><i class="icon icon-${dashEsc(meta.icon)} dash-card-icon" aria-hidden="true"></i><h3 class="dash-card-label">${dashEsc(meta.label)}</h3>${edit}</div><div class="dash-card-body" data-kind="${dashEsc(meta.kind||"stat")}"${ctx.editMode?" inert":""}>${renderCardBody(card.widget,ctx.stats,meta.kind)}</div>`
+const edit=ctx.editMode?`<span class="dash-card-handle" aria-hidden="true">${dashIcon("grip")}</span><button type="button" class="dash-card-menu" data-id="${dashEsc(card.id)}" aria-label="Card options: ${dashEsc(meta.label)}">${dashIcon("dots-vertical")}</button>`:dashCardBadge(card.widget,ctx.stats)+(ctx.detail?"":`<button type="button" class="dash-card-open" data-act="card-open" data-id="${dashEsc(card.id)}" title="Open ${dashEsc(meta.label)}" aria-label="Open ${dashEsc(meta.label)} with more details">${dashIcon("expand")}</button>`)
+return `<div class="dash-card-head"><i class="icon icon-${dashEsc((card.look&&card.look.icon)||meta.icon)} dash-card-icon" aria-hidden="true"></i><h3 class="dash-card-label">${dashEsc(meta.label)}</h3>${edit}</div><div class="dash-card-body" data-kind="${dashEsc(meta.kind||"stat")}"${ctx.editMode?" inert":""}>${renderCardBody(card.widget,ctx.stats,meta.kind)}</div>`
 }
 function renderCard(card,ctx){
 const meta=widgetMeta(ctx.catalog,card.widget)
@@ -387,5 +401,6 @@ el.setAttribute("aria-label",meta.label)
 el.draggable=!!ctx.editMode
 if(ctx.editMode)el.tabIndex=0
 el.innerHTML=renderCardHtml(card,ctx)
+if(typeof DashLooks!=="undefined")DashLooks.decorate(el,card)
 return el
 }

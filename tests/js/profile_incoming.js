@@ -1,0 +1,138 @@
+const fs=require("fs")
+const path=require("path")
+const ROOT=path.resolve(__dirname,"..","..")
+const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
+let passed=0,failed=0
+function check(name,ok,detail){if(ok){passed++;return}failed++;console.log("  FAIL  "+name+(detail===undefined?"":"  ->  "+JSON.stringify(detail)))}
+const eq=(name,got,want)=>check(name,JSON.stringify(got)===JSON.stringify(want),[got,want])
+global.LoyaProfileValues=require(path.join(ROOT,"UI","js","components","profile-values.js"))
+global.EmptyState=require(path.join(ROOT,"UI","js","components","empty-state.js"))
+const Incoming=require(path.join(ROOT,"UI","js","pages","profile_incoming.js"))
+const NOW=Date.parse("2026-12-17T02:00:00+00:00")
+const cast={id:"i_000000000001",source:"nmap",format:"nmap-xml",label:"Live cast: Nmap (scan.xml)",imported_at:"2026-12-17T01:57:00+00:00",by:"operator",counts:{values:2,records:1,ports:3,skipped:0},undone_at:"",cast:true,tool:"nmap",remaining:{values:2,records:1,ports:3,stale:0},unchecked:4,state:"review",can_undo:true,undo_note:"",job:{job_key:"j1",session_id:"s1",label:"nmap"}}
+const plain={id:"i_000000000002",source:"subfinder",format:"subfinder",label:"hosts <b>.txt",imported_at:"2026-12-16T20:00:00+00:00",by:"ai",counts:{values:1,records:0,ports:0},undone_at:"",cast:false,tool:"",remaining:{values:1,records:0,ports:0,stale:0},unchecked:0,state:"applied",can_undo:true,undo_note:"",job:null}
+const undone=Object.assign({},plain,{id:"i_000000000003",label:"old scan",state:"undone",can_undo:false,undo_note:"This import was undone already.",undone_at:"2026-12-16T21:00:00+00:00",remaining:{values:0,records:0,ports:0,stale:0}})
+eq("cast label: tool and file",Incoming.castParts("Live cast: Nmap (scan.xml)"),{tool:"Nmap",from:"scan.xml"})
+eq("cast label: screen output",Incoming.castParts("Live cast: masscan (screen output)"),{tool:"masscan",from:"screen output"})
+eq("cast label: other labels are not casts",Incoming.castParts("nmap scan.xml"),null)
+eq("title: a cast shows the tool, an import its label",[Incoming.titleOf(cast),Incoming.titleOf(plain),Incoming.titleOf({})],["Nmap","hosts <b>.txt","Import"])
+eq("origin: cast source, AI import",[Incoming.originOf(cast),Incoming.originOf(plain),Incoming.originOf({source:"manual"})],["Cast from scan.xml","AI, subfinder","Import"])
+eq("counts: ports, records, values in that order",Incoming.countsText(cast.counts),"3 ports, 1 record, 2 values")
+eq("counts: nothing new",Incoming.countsText({values:0}),"Nothing new")
+eq("ago: seconds, minutes, hours, days",[Incoming.ago("2026-12-17T01:59:40+00:00",NOW),Incoming.ago(cast.imported_at,NOW),Incoming.ago(plain.imported_at,NOW),Incoming.ago("2026-12-14T02:00:00+00:00",NOW),Incoming.ago("junk",NOW)],["Just now","3 min ago","6 h ago","3 days ago",""])
+eq("state: review carries the unchecked count",Incoming.stateInfo(cast).label,"Review 4")
+eq("state: applied, undone, removed",[Incoming.stateInfo(plain).label,Incoming.stateInfo(undone).label,Incoming.stateInfo({state:"gone"}).label],["Applied","Undone","Removed"])
+eq("undo: allowed",Incoming.undoState(cast,{}),{shown:true,disabled:false,note:"Take what this added out of the profile"})
+eq("undo: hidden once undone",Incoming.undoState(undone,{}).shown,false)
+eq("undo: hidden on a read only profile",Incoming.undoState(cast,{readOnly:true}).shown,false)
+eq("undo: blocked keeps the reason",Incoming.undoState(Object.assign({},plain,{can_undo:false,undo_note:"A profile import keeps no undo here."}),{}),{shown:true,disabled:true,note:"A profile import keeps no undo here."})
+eq("left text",Incoming.leftText(cast),"2 values, 1 record, 3 ports")
+const castHtml=Incoming.itemHtml(cast,{},NOW)
+check("item: cast card has the tool, state, counts, origin and time",["is-review","is-cast",'data-import-id="i_000000000001"',">Nmap<",">Review 4<","3 ports, 1 record, 2 values","Cast from scan.xml","3 min ago"].every((part)=>castHtml.includes(part)),castHtml)
+check("item: cast card has Details, Job and Undo",['data-pin-act="open"','data-pin-act="job"','data-pin-act="undo"'].every((part)=>castHtml.includes(part)))
+const plainHtml=Incoming.itemHtml(plain,{},NOW)
+check("item: no job link without a job",!plainHtml.includes('data-pin-act="job"'))
+check("item: labels are escaped",plainHtml.includes("hosts &lt;b&gt;.txt")&&!plainHtml.includes("<b>"))
+check("item: an undone entry has no undo button",!Incoming.itemHtml(undone,{},NOW).includes('data-pin-act="undo"')&&Incoming.itemHtml(undone,{},NOW).includes("is-undone"))
+check("item: read only hides undo",!Incoming.itemHtml(cast,{readOnly:true},NOW).includes('data-pin-act="undo"'))
+const full=Incoming.html({items:[cast,plain],total:9},{},NOW)
+check("strip: heading, count of total, list",full.includes(">Incoming<")&&full.includes("Last 2 of 9")&&full.includes('class="pin-strip"')&&full.split('class="pin-item ').length===3,full)
+const empty=Incoming.html({items:[],total:0},{},NOW)
+check("empty: uses EmptyState with the terminal art",empty.includes('class="empty-state is-compact"')&&empty.includes('data-empty-art="terminal"')&&empty.includes("Nothing has come in yet")&&!empty.includes("pin-strip"),empty)
+check("loading: skeleton is hidden from readers",Incoming.loadingHtml().includes('aria-busy="true"')&&Incoming.loadingHtml().includes("is-skeleton"))
+class FakeBox{
+constructor(){this.innerHTML="";this.listeners={}}
+addEventListener(name,run){this.listeners[name]=run}
+removeEventListener(name){delete this.listeners[name]}
+click(act,importId){
+const row={getAttribute:()=>importId}
+const button={disabled:false,getAttribute:()=>act,closest:(selector)=>selector==="[data-import-id]"?row:button}
+this.listeners.click({target:{closest:()=>button}})
+}
+}
+const tick=()=>new Promise((resolve)=>setImmediate(resolve))
+async function settle(){for(let index=0;index<6;index++)await tick()}
+async function run(){
+const calls=[],toasts=[],opened=[],jobs=[],confirms=[]
+let confirmAnswer=true,dirty=false,undoFails=null,revision=7
+global.appConfirm=(message,options)=>{confirms.push([message,options]);return Promise.resolve(confirmAnswer)}
+global.termNotifyOpenJob=(sessionId,jobKey)=>jobs.push([sessionId,jobKey])
+const call=(name,args)=>{
+calls.push([name,args])
+if(name==="profiles.import_log")return Promise.resolve({target_id:"t1",revision,items:[cast,plain,undone],total:3})
+if(name==="profiles.import_undo")return undoFails?Promise.reject(undoFails):Promise.resolve({undone:{values:2,records:1,ports:3,stale:0},profile:{id:"t1"}})
+if(name==="terminal.cast_undone")return Promise.resolve({undone:true})
+return Promise.reject(new Error("unknown "+name))
+}
+const undoneWith=[],conflicts=[]
+const options={targetId:"t1",readOnly:false,revision:()=>revision,dirty:()=>dirty,call,notify:(message,kind)=>toasts.push([message,kind||""]),open:(id)=>opened.push(id),undone:(result,item)=>undoneWith.push([result.profile.id,item.id]),conflict:(error)=>{if(!/conflict/.test(error.message))return false;conflicts.push(error.message);return true}}
+Incoming.invalidate()
+const box=new FakeBox()
+const view=Incoming.mount(box,options)
+check("mount: shows the skeleton first",box.innerHTML.includes("is-loading"))
+await settle()
+eq("mount: one read of the import log with the limit",calls,[["profiles.import_log",["t1",Incoming.LIMIT]]])
+check("mount: draws the three entries",box.innerHTML.split('class="pin-item ').length===4)
+const second=new FakeBox()
+Incoming.mount(second,options)
+await settle()
+eq("mount: a second mount at the same revision uses the cache",calls.length,1)
+check("mount: the cached strip is drawn",second.innerHTML.includes("Review 4"))
+box.click("open","i_000000000002")
+eq("details: opens the import detail card",opened,["i_000000000002"])
+box.click("job","i_000000000001")
+eq("job: jumps to the terminal job",jobs,[["s1","j1"]])
+dirty=true
+box.click("undo","i_000000000001")
+await settle()
+eq("undo: refused while the form has unsaved changes",[calls.length,toasts[0]],[1,["Save or discard your changes before you undo an import","error"]])
+dirty=false;confirmAnswer=false
+box.click("undo","i_000000000001")
+await settle()
+eq("undo: asks first and stops on No",[confirms.length,calls.length],[1,1])
+check("undo: the question names what goes",confirms[0][0]==="Undo Nmap?"&&confirms[0][1].danger===true&&confirms[0][1].bodyHtml.includes("2 values, 1 record, 3 ports"),confirms[0])
+confirmAnswer=true
+box.click("undo","i_000000000001")
+await settle()
+eq("undo: sends the revision, then tells the cast audit",calls.slice(1),[["profiles.import_undo",["t1","i_000000000001",7]],["terminal.cast_undone",["j1","t1","i_000000000001"]]])
+eq("undo: hands the fresh profile to the form",undoneWith,[["t1","i_000000000001"]])
+eq("undo: says so",toasts[toasts.length-1],["Live cast undone",""])
+box.click("undo","i_000000000003")
+await settle()
+eq("undo: an undone entry cannot be undone again",calls.length,3)
+undoFails=new Error("conflict: the profile changed")
+box.click("undo","i_000000000002")
+await settle()
+eq("undo: a conflict goes to the form's conflict path, no cast audit for a plain import",[conflicts.length,calls.length,calls[3][0]],[1,4,"profiles.import_undo"])
+undoFails=new Error("Error: Nothing from this import is left in the profile.")
+box.click("undo","i_000000000002")
+await settle()
+eq("undo: other errors are shown",toasts[toasts.length-1],["Nothing from this import is left in the profile.","error"])
+const third=new FakeBox()
+Incoming.mount(third,options)
+await settle()
+eq("cache: dropped after an undo, the next mount reads again",calls[calls.length-1][0],"profiles.import_log")
+const readOnlyBox=new FakeBox()
+Incoming.invalidate()
+Incoming.mount(readOnlyBox,Object.assign({},options,{readOnly:true}))
+await settle()
+check("read only: no undo buttons at all",!readOnlyBox.innerHTML.includes('data-pin-act="undo"'))
+const failing=new FakeBox()
+Incoming.invalidate()
+Incoming.mount(failing,Object.assign({},options,{call:()=>Promise.reject(new Error("no bridge"))}))
+await settle()
+eq("load failure: the strip stays out of the way",failing.innerHTML,"")
+view.close()
+check("close: the click handler is removed",!box.listeners.click)
+const sections=read("UI","js","pages","profiles_form_sections.js"),html=read("UI","windows","main.html"),css=read("UI","css","pages","profile_incoming.css"),source=read("UI","js","pages","profile_incoming.js")
+check("form hook: the overview holds the strip above the imports list, not on a new profile",/\(pfEd\.isNew\?"":'<div class="pf-ov-incoming"><\/div>'\)\+\(imports\.length\?'<div class="pf-ov-sources">/.test(sections)&&sections.includes('pfSectionsIncoming(body.querySelector(".pf-ov-incoming"))'))
+check("form hook: undo runs with the form revision, dirty check and conflict path",/LoyaProfileIncoming\.mount\(box,\{targetId:pfEd\.targetId,readOnly:pfEd\.readOnly,revision:\(\)=>pfEd\.revision,dirty:pfFormDirty/.test(sections)&&sections.includes("pfFormConflict()"))
+check("main.html: script after the form sections, sheet before glass.css",html.indexOf("js/pages/profile_incoming.js")>html.indexOf("js/pages/profiles_form_sections.js")&&html.indexOf("css/pages/profile_incoming.css")>0&&html.indexOf("css/pages/profile_incoming.css")<html.indexOf("css/glass.css"))
+check("main.html: the sheet sits before the chains sheets and glass.css is the last stylesheet",html.indexOf("css/pages/profile_incoming.css")<html.indexOf("css/chains-fields.css")&&html.lastIndexOf('<link rel="stylesheet"')===html.indexOf('<link rel="stylesheet" href="../css/glass.css">'))
+check("css: no raw viewport units, one rule per line, no comments",!/\d(vw|vh)\b/.test(css)&&!css.includes("/*")&&css.trim().split("\n").every((line)=>/^(@media[^{]+\{)?[^{}]+\{[^{}]*\}\}?$/.test(line)))
+check("source: no dashes, comments or blank lines",!/[\u2013\u2014]/.test(source+css)&&!/^\s*$/m.test(source.trimEnd())&&!/^\s*\/\//m.test(source))
+check("source: the strip never writes a raw label into the page",!/innerHTML=[^;]*item\.label/.test(source))
+console.log("profile_incoming: "+passed+" passed, "+failed+" failed")
+process.exit(failed?1:0)
+}
+run().catch((error)=>{console.log("FAIL "+(error&&error.stack||error));process.exit(1)})

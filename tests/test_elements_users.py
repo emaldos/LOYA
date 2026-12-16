@@ -194,6 +194,7 @@ READS_BRACES=re.compile(r"""\\\{[^"'/]{0,12}(?:\[|\\w|\\s|\(|\.)|(?:===?|!==?|\b
 ALLOWED={
     "Cores/elements.py":"the rule itself",
     "Cores/Services/profiles/importers/recon.py":"theHarvester prints People as Python dict text; it asks if a line of tool output starts with a dict, reads no command",
+    "Cores/Services/projects/activity.py":"pairs a command run with its terminal job and skips {name} or masked parts while it compares the two texts; resolves nothing",
     "Cores/Services/history_chain.py":"history to chain: finds text already inside a placeholder, a ${value} or [redacted] so a typed value is never swapped inside it, and spots secret placeholders; resolves nothing",
     "UI/js/components/elements.js":"the rule itself",
     "Cores/Services/ai_futures/processors/restricted.py":"asks if a whole value is only a placeholder, reads no command",

@@ -163,7 +163,8 @@ return ""
 }
 function flowDefaultConfig(type){const t=FLOW_NODE_TYPES[type];return t?flowClone(t.defaults):{}}
 function flowHasStart(graph){return ((graph&&graph.nodes)||[]).some((n)=>n.type==="start")}
-const FLOW_ENTRY_TYPES=["schedule"]
+const FLOW_ENTRY_TYPES=["schedule","event_trigger"]
+const FLOW_EVENT_LABELS={port_opened:"Port opened",port_closed:"Port closed",new_subdomain:"New subdomain",held_item:"New held OSINT item",finding_status:"Finding status changed",certificate:"Certificate changed or expiring"}
 function flowIsEntryType(type){return FLOW_ENTRY_TYPES.indexOf(type)>=0}
 function flowIsRootType(type){return type==="start"||flowIsEntryType(type)}
 function flowEntryNodes(graph){return ((graph&&graph.nodes)||[]).filter((n)=>flowIsObj(n)&&flowIsEntryType(n.type))}
@@ -275,6 +276,7 @@ case "subchain":return c.playbook_id==null||c.playbook_id===""?"No chain picked"
 case "end":return "Ends as "+(c.status==="fail"?"fail":"success")+(c.message?": "+c.message:"")
 case "comment":return String(c.text||"")
 case "schedule":return "Runs on a timetable"
+case "event_trigger":return "On: "+(FLOW_EVENT_LABELS[c.event]||FLOW_EVENT_LABELS.port_opened)+(c.ports&&(c.event==="port_opened"||c.event==="port_closed"||!c.event)?" ("+c.ports+")":"")+(c.event==="finding_status"&&c.status&&c.status!=="any"?" to "+c.status:"")
 case "diff":return (c.mode==="values"?"Two values":"Since the last run")+(c.var?" -> "+c.var:"")
 }
 const spec=node&&FLOW_NODE_TYPES[node.type]
@@ -579,4 +581,4 @@ let cur=start,port="out",count=1
 for(;;){const outs=graph.edges.filter((e)=>e.from===cur.id);if(!outs.length)break;if(outs.length!==1||outs[0].port!==port)return false;cur=flowFindNode(graph,outs[0].to);if(!cur||cur.type!=="command")return false;port="success";count++;if(count>ns.length)return false}
 return count===ns.length
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_ENTRY_TYPES,flowIsEntryType,flowIsRootType,flowEntryNodes,FLOW_CAT,FLOW_HOTBAR_DEFAULT,FLOW_HOTBAR_MAX,FLOW_TONE_NEG,FLOW_TONE_POS,flowCatalogItems,flowCatalogItem,flowCatalogSearch,flowHotbarClean,FLOW_SCHEMA_VERSION,FLOW_LIMITS,FLOW_ID_RE,FLOW_PORT_RE,FLOW_SETTINGS_DEFAULT,FLOW_CATEGORIES,FLOW_NODE_TYPES,FLOW_COMMENT_COLORS,FLOW_GEOM,flowClone,flowTruncate,flowSnap,flowFindNode,flowFindEdge,flowNewGraph,flowNewId,flowNodePorts,flowNodeSize,flowPortPos,flowEdgePath,flowGraphBounds,flowHitNode,flowPortTone,flowDefaultConfig,flowHasStart,flowAddNode,flowRemoveNodes,flowRemoveEdges,flowMoveNodes,flowConnectRefusal,flowConnect,flowAutoWireTwin,flowRenamePort,flowPruneEdges,flowReconcilePorts,flowNodeSummary,flowValidate,flowAutoLayout,flowHistoryCreate,flowCopy,flowPaste,flowNormalize,flowSerialize,flowParse,flowLinearToGraph,flowGraphIsLinear}
+if(typeof module!=="undefined"&&module.exports)module.exports={FLOW_EVENT_LABELS,FLOW_ENTRY_TYPES,flowIsEntryType,flowIsRootType,flowEntryNodes,FLOW_CAT,FLOW_HOTBAR_DEFAULT,FLOW_HOTBAR_MAX,FLOW_TONE_NEG,FLOW_TONE_POS,flowCatalogItems,flowCatalogItem,flowCatalogSearch,flowHotbarClean,FLOW_SCHEMA_VERSION,FLOW_LIMITS,FLOW_ID_RE,FLOW_PORT_RE,FLOW_SETTINGS_DEFAULT,FLOW_CATEGORIES,FLOW_NODE_TYPES,FLOW_COMMENT_COLORS,FLOW_GEOM,flowClone,flowTruncate,flowSnap,flowFindNode,flowFindEdge,flowNewGraph,flowNewId,flowNodePorts,flowNodeSize,flowPortPos,flowEdgePath,flowGraphBounds,flowHitNode,flowPortTone,flowDefaultConfig,flowHasStart,flowAddNode,flowRemoveNodes,flowRemoveEdges,flowMoveNodes,flowConnectRefusal,flowConnect,flowAutoWireTwin,flowRenamePort,flowPruneEdges,flowReconcilePorts,flowNodeSummary,flowValidate,flowAutoLayout,flowHistoryCreate,flowCopy,flowPaste,flowNormalize,flowSerialize,flowParse,flowLinearToGraph,flowGraphIsLinear}

@@ -46,6 +46,14 @@
 --gl-field-lip:rgba(255,255,255,0.9);
 --gl-drop:0 1px 2px rgba(30,45,80,0.07),0 10px 30px -6px rgba(30,45,80,0.16);
 }
+:where([data-style="glass"]) :is(.glass-panel,.titlebar,.dash-card,.bottom-nav,.mini-frame,.status-island,.notes-find-bar,.notes-backlink-chip,[data-depth="2"],.depth-2){--gl-drop:var(--depth-2);--gl-rim-strength:var(--depth-2-rim)}
+:where([data-style="glass"]) :is(.set-box,.intel-list,.intel-bar,.tgt-table-wrap,.arch-settings,.health-panel,.notes-sidebar,.tg-tagged,.rpg-empty,.dash-grid-empty,.upd-card,[data-depth="1"],.depth-1){--gl-drop:var(--depth-1);--gl-rim-strength:var(--depth-1-rim)}
+:where([data-style="glass"]) :is(.confirm-box,.app-modal-card,.set-ie-modal,.term-fanout-modal,.notes-picker-modal,.notes-history-modal,.notes-graph-modal,.shortcuts-modal,.rpt-ev-modal,.rpg-modal,.rpg-tags-dialog,.dash-detail,.palette-box,.tgt-popover,.cmds-popover,.terminal-popover,.snip-note-popover,.set-popover,.pf-popover,.notes-popover,.dash-popover,.ai-history-popover,.toast-history-popover,.ui-select-popover,.app-context-menu,.tgt-menu,.rpg-menu,.notes-slash-menu,.cmds-suggest,.terminal-suggest,.onboarding-tooltip,.nav-tip,.toast,[data-depth="3"],.depth-3){--gl-drop:var(--depth-3);--gl-rim-strength:var(--depth-3-rim)}
+html:not(.engine-webkit):where([data-style="glass"]) :is(.set-box,.intel-list,.intel-bar,.tgt-table-wrap,.arch-settings,.health-panel,.notes-sidebar,.tg-tagged,.rpg-empty,.dash-grid-empty,.upd-card,[data-depth="1"],.depth-1){--glass-blur:var(--depth-1-blur)}
+html:not(.engine-webkit):where([data-style="glass"]) :is(.confirm-box,.app-modal-card,.set-ie-modal,.term-fanout-modal,.notes-picker-modal,.notes-history-modal,.notes-graph-modal,.shortcuts-modal,.rpt-ev-modal,.rpg-modal,.rpg-tags-dialog,.dash-detail,[data-depth="3"],.depth-3){--glass-blur:var(--depth-3-blur)}
+:where([data-style="glass"]) :is([data-depth],.depth-1,.depth-2,.depth-3){box-shadow:var(--gl-drop),inset 0 1px 0 0 var(--gl-spec),inset 0 -1px 0 0 var(--gl-under),inset 0 22px 30px -26px var(--gl-sheen),inset 0 -18px 26px -24px var(--gl-depth)}
+[data-style="glass"] :is(.confirm-overlay,.dash-detail-overlay,.rpt-ev-overlay,.upd-overlay){background-color:var(--depth-scrim)}
+html.engine-webkit[data-style="glass"] :is(.confirm-box,.app-modal-card,.set-ie-modal,.term-fanout-modal,.notes-picker-modal,.notes-history-modal,.notes-graph-modal,.shortcuts-modal,.rpt-ev-modal,.rpg-modal,.rpg-tags-dialog,.dash-detail,.tgt-popover,.cmds-popover,.snip-note-popover,.set-popover,.pf-popover,.notes-popover,.dash-popover,.ai-history-popover,.toast-history-popover,.onboarding-tooltip,.nav-tip,[data-depth="3"],.depth-3){background:var(--depth-3-fill);backdrop-filter:none;-webkit-backdrop-filter:none}
 
 /* ---- Every glass surface: lit top edge, dark bottom edge, inner sheen and depth (follows border-radius). ---- */
 :where([data-style="glass"]) .glass-panel,
@@ -77,6 +85,7 @@ background:linear-gradient(145deg,var(--gl-rim-a) 0%,var(--gl-rim-b) 28%,var(--g
 -webkit-mask-composite:xor;
 mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
 mask-composite:exclude;
+opacity:var(--gl-rim-strength,1);
 }
 /* The closed dock capsule is only 14px tall: a full ring would read as a outline, so keep it to the top edge there. */
 :where([data-style="glass"]) .bottom-nav:not(.expanded)::before{background:linear-gradient(180deg,var(--gl-rim-a),transparent 70%)}

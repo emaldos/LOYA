@@ -9,6 +9,12 @@ _TIME=re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 _TIME_RANGE=re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)-([01]?\d|2[0-4]):([0-5]\d)$")
 _OFFSET=re.compile(r"^(?:utc|gmt)?([+-])(\d{1,2})(?::?(\d{2}))?$")
 _DATE=re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_LONE_TIME=re.compile(r"^\d{1,2}:\d{2}$")
+RANGE_WORDS=("to","until","till","through","thru","-")
+TIME_RANGE_WORDS=RANGE_WORDS+("and",)
+FILLER_WORDS=("from","between","at")
+TIME_HINT="Times look like 09:00-18:00."
+RANGE_HINT="A range needs a day or a time on both sides, like mon to fri or 09:00 to 18:00."
 UNKNOWN_ZONE="Time zone {name} is not supported: LOYA uses local time and fixed offsets like +02:00 only, so this window uses local time."
 def _day(word):
     word=str(word or "").strip().lower()
@@ -84,10 +90,25 @@ def normalize(raw):
     elif valid_from and valid_to and valid_to<valid_from:errors.append("The window ends before it starts.")
     clean={"days":days or list(DAYS),"start_time":start or "","end_time":end or "","tz":tz_name if not warning else "local","valid_from":valid_from or "","valid_to":valid_to or "","note":str(raw.get("note") or "").replace("\x00","").strip()[:NOTE_MAX]}
     return clean,errors,warnings
+def _join_ranges(words):
+    joined=[];errors=[];index=0
+    while index<len(words):
+        word=words[index];lowered=word.lower()
+        before=joined[-1].lower() if joined else "";after=words[index+1].lower() if index+1<len(words) else ""
+        if lowered in TIME_RANGE_WORDS and _LONE_TIME.match(before) and _LONE_TIME.match(after):
+            joined[-1]=before+"-"+after;index+=2;continue
+        if lowered in RANGE_WORDS and _day(before) and _day(after):
+            joined[-1]=before+"-"+after;index+=2;continue
+        if lowered in RANGE_WORDS:errors.append(RANGE_HINT)
+        elif lowered not in FILLER_WORDS:joined.append(word)
+        index+=1
+    return joined,errors
+def _once(messages):return list(dict.fromkeys(messages))
 def parse_text(text):
-    words=[word for word in re.split(r"\s+",str(text or "").strip()) if word]
+    words=[word for word in re.split(r"\s+",str(text or "").replace("\u2013","-").replace("\u2014","-").strip()) if word]
     if not words:return None,["The test window is empty."],[]
-    days=None;start="";end="";tz_word="local";errors=[]
+    words,errors=_join_ranges(words)
+    days=None;start="";end="";tz_word="local"
     for word in words:
         lowered=word.lower()
         time_range=_TIME_RANGE.match(lowered)
@@ -96,7 +117,7 @@ def parse_text(text):
             end="%02d:%s"%(int(time_range.group(3)),time_range.group(4))
             continue
         if re.match(r"^\d{1,2}:\d{2}(-\d{1,2}:\d{2})?$",lowered):
-            errors.append("Times look like 09:00-18:00.")
+            errors.append(TIME_HINT)
             continue
         found,ok=parse_days(lowered)
         if ok and days is None and not _OFFSET.match(lowered) and lowered not in ("local","utc","gmt","z"):
@@ -105,8 +126,8 @@ def parse_text(text):
         tz_word=word
     if days is None:days=list(DAYS)
     clean,more_errors,warnings=normalize({"days":days,"start_time":start,"end_time":end,"tz":tz_word})
-    errors+=more_errors
-    return (clean if not errors else None),errors,warnings
+    errors=_once(errors+more_errors)
+    return (clean if not errors else None),errors,_once(warnings)
 def text_of(window):
     days=window.get("days") or list(DAYS)
     day_text="daily" if list(days)==list(DAYS) else ",".join(days)

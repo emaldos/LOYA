@@ -279,7 +279,7 @@ ${CONN_TOOLS.filter((t)=>ov.tools[t]).map((t)=>connBox(ov.tools[t],ov.platform))
 connWire(root)
 connMountSessionModes(root)
 }
-function connSessionModeRow(tool,label,modes,remembered){
+function connSessionModeRow(tool,label,modes,remembered,autoApprove){
 const row=document.createElement("label")
 row.className="conn-session-mode"
 const text=document.createElement("span")
@@ -300,6 +300,12 @@ note.textContent="Allow all starts "+label+" without its approval questions and 
 select.addEventListener("change",()=>{
 bridgeCall("extAgents.cli_session_remember",[tool,select.value]).then(()=>connStatus(tool,select.value?"Saved. "+label+" starts in this mode.":"Saved. LOYA NG asks at every start.",false)).catch((err)=>connStatus(tool,connErr(err),true))
 })
+if(autoApprove){
+select.disabled=true
+select.value="allow_all"
+select.title="Auto approve AI actions is on, so it always starts in Allow all"
+note.textContent="Auto approve AI actions is on (Settings > AI > Roles), so "+label+" always starts in Allow all with no question and keeps its sandbox. Your choice here comes back when the switch is turned off."
+}
 row.appendChild(text)
 row.appendChild(select)
 row.appendChild(note)
@@ -311,7 +317,7 @@ Object.keys(state&&state.tools||{}).forEach((tool)=>{
 const box=root.querySelector(`.conn-box[data-tool="${tool}"]`)
 const st=connState.overview&&connState.overview.tools[tool]
 if(!box||!st||!st.installed||box.querySelector(".conn-session-mode"))return
-box.insertBefore(connSessionModeRow(tool,st.label,state.modes||[],state.tools[tool].remembered),box.querySelector(".conn-status"))
+box.insertBefore(connSessionModeRow(tool,st.label,state.modes||[],state.tools[tool].remembered,!!state.auto_approve),box.querySelector(".conn-status"))
 })
 }).catch(()=>{})
 }

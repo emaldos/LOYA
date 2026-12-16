@@ -12,6 +12,13 @@
 <button type="button" class="set-tab" data-tab="cve">CVE Intel</button>
 </div>
 <div class="set-panel" data-tab-panel="appearance">
+<div class="set-box glass-panel" id="setPresetBox">
+<div class="set-box-title">Looks</div>
+<p class="set-info">One click sets the theme, style, accent color, background and motion together. Every setting below still works on its own, and Undo puts back what you had.</p>
+<div class="set-preset-grid" id="setPresetGrid" role="group" aria-label="Looks"></div>
+<div class="set-row"><button type="button" class="set-btn hidden" id="setPresetUndo">Undo the last look</button><p class="set-info set-preset-status" id="setPresetStatus" aria-live="polite"></p></div>
+<div class="set-row"><label class="set-check"><input type="checkbox" id="setPageTintToggle" checked><span>Give each page a faint color of its own</span></label></div>
+</div>
 <div class="set-box glass-panel">
 <div class="set-box-title">Theme</div>
 <p class="set-info">Choose light, dark, Royal (gold and silver), or follow your OS setting.</p>
@@ -31,6 +38,17 @@
 <div class="set-box-title">Motion</div>
 <p class="set-info">Reduce turns off animations and transitions everywhere in the app. Follow system does that only when your operating system asks for reduced motion. Full keeps them, apart from a few spots that always follow the system setting.</p>
 <div class="set-row"><select id="setMotionSelect" class="set-select"><option value="system">Follow system</option><option value="reduce">Reduce</option><option value="full">Full</option></select></div>
+</div>
+<div class="set-box glass-panel" id="setBackgroundBox">
+<div class="set-box-title">Background</div>
+<p class="set-info">Pick what sits behind the app. Calm is the classic look and None is a flat color. The moving styles pause on their own while the window is hidden, the app is locked or the terminal is maximized, they step down when frames get slow, and Motion: Reduce shows one still frame.</p>
+<div class="set-background-grid" id="setBackgroundGrid" role="radiogroup" aria-label="Background style"></div>
+<div class="set-background-sliders">
+<label class="set-label" for="setBackgroundIntensity">Intensity</label><input type="range" id="setBackgroundIntensity" class="set-range" min="0" max="100" step="5" value="60"><span class="set-background-value" id="setBackgroundIntensityValue">60</span>
+<label class="set-label" for="setBackgroundSpeed">Speed</label><input type="range" id="setBackgroundSpeed" class="set-range" min="0" max="100" step="5" value="50"><span class="set-background-value" id="setBackgroundSpeedValue">50</span>
+</div>
+<div class="set-row"><label class="set-check"><input type="checkbox" id="setBackgroundPointer"><span>React to the pointer</span></label></div>
+<p class="set-info set-background-status" id="setBackgroundStatus" aria-live="polite"></p>
 </div>
 <div class="set-box glass-panel">
 <div class="set-box-title">Accent Color</div>
@@ -227,6 +245,18 @@
 <div class="set-row hidden" id="setTermConptyRow"><label class="set-check"><input type="checkbox" id="setTermConpty"><span>Use a real Windows pseudoconsole (experimental)</span></label></div>
 <p class="set-info" id="setTermConptyInfo">Unlocks resizing and interactive full-screen tools. If a session fails to start this way it falls back to the current method automatically, so turning it on cannot break the terminal.</p>
 </div>
+<div class="set-box glass-panel" id="setTermAppearanceBox">
+<div class="set-box-title">Terminal Appearance</div>
+<p class="set-info">How terminal text looks. Changes apply at once to every open session, full terminal tabs included. Fonts come from this computer: when the chosen font is not installed the next monospace font in its list is used.</p>
+<div class="set-row"><label class="set-label" for="setTermFontFamily">Font</label><select id="setTermFontFamily" class="set-select" data-term-look="font_family"></select></div>
+<div class="set-row"><label class="set-label" for="setTermFontSize">Text size</label><select id="setTermFontSize" class="set-select" data-term-look="font_size"></select></div>
+<div class="set-row"><label class="set-label" for="setTermLineHeight">Line height</label><select id="setTermLineHeight" class="set-select" data-term-look="line_height"></select></div>
+<div class="set-row"><label class="set-label" for="setTermCursorStyle">Cursor</label><select id="setTermCursorStyle" class="set-select" data-term-look="cursor_style"></select></div>
+<div class="set-row"><label class="set-label" for="setTermColorScheme">Colors</label><select id="setTermColorScheme" class="set-select" data-term-look="color_scheme"></select></div>
+<p class="set-info">Follow the app theme keeps the terminal in the colors of the current theme. The other choices are built in and stay the same in every theme.</p>
+<div class="set-row"><button type="button" class="set-btn" id="setTermAppearanceReset">Reset to defaults</button></div>
+<div class="set-status" id="setTermAppearanceStatus"></div>
+</div>
 <div id="setTermShellsRoot"></div>
 <div class="set-box glass-panel">
 <div class="set-box-title">Running Commands</div>
@@ -239,6 +269,18 @@
 <p class="set-info">Full terminal mode is a real terminal emulator: full-screen programs such as vim, htop, less, ssh and AI CLIs draw and take keys as in a desktop terminal, but there are no command blocks or job tracking. Any tab can be switched from its tab menu or the right-click Session menu. Claude Code and Codex CLI tabs always use it.</p>
 <p class="set-info">A command counts as risky when it is marked destructive, still contains unresolved {PLACEHOLDER} values, asks for elevation, or matches a known destructive pattern.</p>
 <div class="set-status" id="setRunBehaviourStatus"></div>
+</div>
+<div class="set-box glass-panel">
+<div class="set-box-title">Terminal Done Notifications</div>
+<p class="set-info">When a command that ran longer than the threshold ends while its pane is hidden or LOYA is not focused, a toast and an OS notification show the command (secrets hidden), the exit code and the duration. The toast opens the terminal at that job. Commands you stopped yourself never notify. The OS notification needs OS notifications turned on under Notifications.</p>
+<div class="set-row"><label class="set-check"><input type="checkbox" id="setTermDoneToggle"><span>Notify when a long command ends out of sight</span></label><span>after</span><input type="text" id="setTermDoneThreshold" class="set-input set-input-sm" inputmode="numeric" maxlength="5" value="30" aria-label="Threshold in seconds"><span>seconds</span><button type="button" class="set-btn" id="setTermDoneSaveBtn">Save</button></div>
+<div class="set-status" id="setTermDoneStatus"></div>
+</div>
+<div class="set-box glass-panel">
+<div class="set-box-title">Terminal Live Cast</div>
+<p class="set-info">When one of these tools finishes in a terminal tab bound to a project with a profile, LOYA reads the result file the command wrote (or the screen output) and sends the results into that profile. Review sends them unchecked, Apply commits them, Off keeps only the import chip. Authorization, scope and the held rules still apply, a tab without a profile never casts, and every cast can be undone from its job.</p>
+<div class="set-cast-table" id="setTermCastTable"></div>
+<div class="set-status" id="setTermCastStatus"></div>
 </div>
 <div class="set-box glass-panel hidden" id="setFlowBox"></div>
 <div class="set-box glass-panel hidden" id="setChannelsBox"></div>

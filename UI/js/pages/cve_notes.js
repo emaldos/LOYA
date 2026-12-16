@@ -5,6 +5,8 @@ const CVE_NOTES_ID_RE=/CVE-\d{4}-\d{4,7}(?!\d)/gi
 const CVE_NOTES_SEVERITIES=["critical","high","medium","low","info"]
 const CVE_NOTES_MAX_REFS=15
 const CVE_NOTES_MAX_AFFECTED=8
+const CVE_NOTES_EDITOR_TRIES=80
+const CVE_NOTES_EDITOR_WAIT_MS=50
 function cveNotesEsc(s){
 return String(s===undefined||s===null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")
 }
@@ -59,6 +61,15 @@ return u?`<a href="${cveNotesEsc(u)}">${text}</a>`:text
 }
 function cveNotesList(items){
 return items.length?"<ul>"+items.map((x)=>"<li>"+x+"</li>").join("")+"</ul>":""
+}
+function cveNotesDescription(record){
+const r=record&&typeof record==="object"?record:{}
+const full=String(r.description||"").trim()
+if(full)return cveNotesEsc(full)
+const title=String(r.title||"").trim()
+const summary=String(r.summary||"").trim()||(title&&title.toUpperCase()!==String(r.id||"").toUpperCase()?title:"")
+if(!summary)return ""
+return cveNotesEsc(summary)+(r.index_only===true||r.origin==="index"?" <em>(summary from the offline index, fetch the full record for the full description)</em>":"")
 }
 // A CVE record (see cve.lookup) as note HTML. Uses only the note's own block markup, so both sanitisers keep it as it is.
 function cveNotesCalloutHtml(record){
@@ -129,7 +140,7 @@ else if(ref.plain||ref.url)refs.push(E(ref.plain||ref.url)+" <em>(not https, not
 if(hidden)refs.push(hidden+" more on NVD")
 const sources=arr(r.sources).length?arr(r.sources).map((s)=>E(s)).join(" / "):"NVD / CISA KEV / FIRST EPSS"
 const foot=`<p><small>Source: ${sources}${r.fetched_at?" - fetched "+E(cveNotesDay(r.fetched_at)):""}. CVE data is third-party text; check the linked pages before relying on it.</small></p>`
-return `<div class="note-callout note-finding" data-callout="vuln" data-sev="${sev}"${top?` data-cvss="${top}"`:""}><h3>${head||"CVE"}</h3>${table?`<table class="note-table note-table-head"><tbody>${table}</tbody></table>`:""}<h4>Description</h4><p>${E(r.description)||"<br>"}</p><h4>How to protect yourself</h4>${protect}${refs.length?"<h4>References</h4>"+cveNotesList(refs):""}${foot}</div>`
+return `<div class="note-callout note-finding" data-callout="vuln" data-sev="${sev}"${top?` data-cvss="${top}"`:""}><h3>${head||"CVE"}</h3>${table?`<table class="note-table note-table-head"><tbody>${table}</tbody></table>`:""}<h4>Description</h4><p>${cveNotesDescription(r)||"<br>"}</p><h4>How to protect yourself</h4>${protect}${refs.length?"<h4>References</h4>"+cveNotesList(refs):""}${foot}</div>`
 }
 // ---------------------------------------------------------------- editor: insert a CVE callout
 function cveNotesInsertAt(record,range){
@@ -207,13 +218,38 @@ search()
 notesProFocusSoon(input)
 }
 // For the CVE Intel page's "Insert into note" button: puts the callout at the caret of the note that is open in the editor.
+function cveNotesInsertTarget(){
+if(typeof notesEditorOpen!=="function"||typeof document==="undefined"||!document.getElementById("notesEditor"))return {mode:"none",noteId:null}
+if(notesEditorOpen())return {mode:"editor",noteId:null}
+const selected=typeof notesState!=="undefined"&&notesState?notesState.selectedId:null
+if(selected!==null&&selected!==undefined&&typeof notesOpenEditNote==="function")return {mode:"open",noteId:selected}
+return {mode:"none",noteId:null}
+}
+function cveNotesCanInsert(){return cveNotesInsertTarget().mode!=="none"}
+function cveNotesWaitForEditor(noteId,tries){
+return new Promise((resolve)=>{
+let left=tries||CVE_NOTES_EDITOR_TRIES
+const look=()=>{
+if(notesEditorOpen()&&notesState.editId===noteId){resolve(true);return}
+if(--left<=0){resolve(false);return}
+setTimeout(look,CVE_NOTES_EDITOR_WAIT_MS)
+}
+look()
+})
+}
 function cveNotesInsertRecord(record){
 if(!record||!cveNotesIds(record.id).length)return Promise.resolve(false)
-if(typeof notesEditorOpen!=="function"||!document.getElementById("notesEditor")||!notesEditorOpen()){
-showToast("Open a note in the editor first, then insert the CVE.","error")
+const target=cveNotesInsertTarget()
+if(target.mode==="none"){
+showToast("Select a note in Notes first, then insert the CVE.","error")
 return Promise.resolve(false)
 }
 return Promise.resolve(typeof goToPage==="function"?goToPage("notes"):null).then(()=>{
+if(target.mode==="editor")return true
+notesOpenEditNote(target.noteId)
+return cveNotesWaitForEditor(target.noteId)
+}).then((ready)=>{
+if(!ready){showToast("The note did not open in the editor. Open it, then insert the CVE.","error");return false}
 const ok=cveNotesInsertAt(record,null)
 if(ok)showToast(String(record.id).toUpperCase()+" inserted into the note")
 return ok
@@ -267,4 +303,4 @@ if(typeof document!=="undefined"){
 document.addEventListener("click",cveNotesRefOpen)
 document.addEventListener("keydown",cveNotesRefOpen)
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={cveNotesEsc,cveNotesIds,cveNotesSegments,cveNotesHttps,cveNotesSeverity,cveNotesCalloutHtml}
+if(typeof module!=="undefined"&&module.exports)module.exports={cveNotesEsc,cveNotesIds,cveNotesSegments,cveNotesHttps,cveNotesSeverity,cveNotesCalloutHtml,cveNotesDescription,cveNotesInsertTarget,cveNotesCanInsert,cveNotesInsertRecord}

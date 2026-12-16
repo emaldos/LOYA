@@ -1,5 +1,6 @@
 import copy,re
 from datetime import date,timedelta
+from Cores.Services import event_triggers as _event_triggers
 from Cores.Services.osint import held as _held
 from Cores.Services.osint import history as _history
 from Cores.Services.osint import model as _model
@@ -461,6 +462,7 @@ def commit(store,target_id,clean,by="operator",screen_batch=True,unchecked=None,
     with _model.connection() as con:
         held_result=_held.add_many(workspace_id,target_id,screened["held"],clean["source"],result["import_id"],con)
         changes=_history.record(workspace_id,target_id,_history.diff(snapshots["before"],snapshots["after"]),clean["source"],result["import_id"],by if by in _history.BY else "operator",con)
+    _event_triggers.held_added(workspace_id,target_id,held_result["held"],clean["source"])
     counts=result["counts"]
     _audit("osint_import",tool=str(clean["source"]).replace("_","-"),profile=target_id,source=_import_source(by,clean),counts={"values":counts["values_new"],"records":counts["records_new"]+counts["records_updated"],"held":held_result["held"],"credential":len(loot["ids"])})
     summary={"target_id":target_id,"import_id":result["import_id"],"source":clean["source"],"format":clean["format"],"counts":counts,"invalid":result["invalid"][:50],"warnings":result["warnings"][:50],"osint":{"held":held_result["held"],"held_reasons":{key:value for key,value in screened["counts"].items() if key in _held.REASONS and value},"credentials":len(loot["ids"]),"loot_ids":loot["ids"],"dropped":screened["dropped"],"evidence_uid":evidence_uid,"history":changes,"unchecked":bool(review)}}

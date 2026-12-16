@@ -1,5 +1,5 @@
 const PAGE_LOADERS={dashboard:initDashboard,notes:initNotes,reporting:initReporting,commands:initCommands,chains:initChains,cve:initCve,targets:initTargets,tools:initTools,projects:initProjects,settings:initSettings,archive:initArchive}
-const PAGE_ALIASES={snippets:()=>goToPage("commands").then(()=>cmdsOpenQuickRun())}
+const PAGE_ALIASES={snippets:()=>goToPage("commands").then(()=>cmdsOpenQuickRun()),intel:()=>goToPage("cve")}
 const pagesLoaded={}
 const pageReady={}
 let idleState={lastActivity:Date.now(),autoLockMinutes:0,locked:false}
@@ -54,6 +54,7 @@ const profileAsked=typeof profilesFormBeforePage==="function"?profilesFormBefore
 if(profileAsked)return profileAsked.then((free)=>free?goToPage(key):new Promise(()=>{}))
 document.querySelectorAll(".nav-btn[data-page]").forEach((btn)=>btn.classList.toggle("active",btn.dataset.page===key))
 document.querySelectorAll(".page").forEach((page)=>page.classList.toggle("active",page.dataset.page===key))
+if(typeof pageTransitionRun==="function")pageTransitionRun(key)
 // Pages init once; they subscribe to "loya:page-shown" (detail.page, detail.first) to reload data that changed while they were hidden.
 const first=!pagesLoaded[key]
 return Promise.resolve(ensurePageLoaded(key)).then((r)=>{document.dispatchEvent(new CustomEvent("loya:page-shown",{detail:{page:key,first}}));return r})

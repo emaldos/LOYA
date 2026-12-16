@@ -116,13 +116,13 @@ const readOnlyTitle=state.readOnly?' title="'+toolsEscape(TOOLS_READ_ONLY_TEXT)+
 const badges=toolsPageBadges(tool,state.environment).map((badge)=>'<span class="tl-badge'+(badge.tone?" is-"+badge.tone:"")+'"'+(badge.title?' title="'+toolsEscape(badge.title)+'"':"")+'>'+toolsEscape(badge.label)+'</span>').join("")
 const launchTitle=tool.available===false?tool.unavailable_reason||"Not available here, click to see why":"Launch "+(tool.name||"")
 const name=toolsEscape(tool.name||"")
-return '<article class="'+classes.join(" ")+'" tabindex="0" data-tool-id="'+toolsEscape(tool.id)+'" aria-label="'+toolsEscape(toolsCardSpoken(tool,state))+'" aria-describedby="toolsCardHelp"'+(tool.hotkey?' aria-keyshortcuts="'+toolsEscape(tool.hotkey)+'"':"")+'>'
+return '<article class="'+classes.join(" ")+'" tabindex="0" data-tool-id="'+toolsEscape(tool.id)+'" aria-label="'+toolsEscape(toolsCardSpoken(tool,state))+'" aria-describedby="toolsCardHelp" data-fx="tilt glow"'+(tool.hotkey?' aria-keyshortcuts="'+toolsEscape(tool.hotkey)+'"':"")+'>'
 +'<div class="tl-card-head"><i class="icon icon-'+icon+' tl-card-icon" aria-hidden="true"></i><span class="tl-card-name" title="'+toolsEscape(tool.name)+'">'+toolsEscape(tool.name)+'</span>'
 +'<button type="button" class="tl-fav'+(tool.favorite?" is-on":"")+'" data-tool-action="favorite" aria-pressed="'+(tool.favorite?"true":"false")+'" aria-label="Favourite '+name+'"'+(state.readOnly?" disabled"+readOnlyTitle:' title="'+(tool.favorite?"Remove from favourites":"Add to favourites")+'"')+'><i class="icon icon-'+(tool.favorite?"star-filled":"star")+'" aria-hidden="true"></i></button>'
 +'<span class="tl-kind '+(gui?"is-gui":"is-cli")+'">'+(gui?"GUI":"CLI")+'</span></div>'
-+'<div class="tl-card-meta"><span class="tl-card-alias" title="Type @'+toolsEscape(tool.alias)+' in the terminal">@'+toolsEscape(tool.alias)+'</span>'+(tool.hotkey?'<kbd class="tl-hotkey" title="Hot key">'+toolsEscape(tool.hotkey)+'</kbd>':"")+badges+'</div>'
++'<div class="tl-card-meta"><span class="tl-card-alias" title="Type @'+toolsEscape(tool.alias)+' in the terminal">@'+toolsEscape(tool.alias)+'</span>'+(tool.hotkey?'<kbd class="tl-hotkey" title="Hot key">'+toolsEscape(tool.hotkey)+'</kbd>':"")+badges+toolsCastChip(tool)+'</div>'
 +'<p class="tl-card-desc">'+toolsEscape(tool.description||tool.binary||"")+'</p>'
-+'<div class="tl-card-foot"><button type="button" class="tl-launch" data-tool-action="launch" title="'+toolsEscape(launchTitle)+'" aria-label="Launch '+name+'"><i class="icon icon-play" aria-hidden="true"></i><span>Launch</span></button>'
++'<div class="tl-card-foot"><button type="button" class="tl-launch" data-fx="ripple" data-tool-action="launch" title="'+toolsEscape(launchTitle)+'" aria-label="Launch '+name+'"><i class="icon icon-play" aria-hidden="true"></i><span>Launch</span></button>'
 +'<span class="tl-card-tools"><button type="button" class="tl-btn-icon tl-card-edit" data-tool-action="edit" aria-label="Edit '+name+'"'+(state.readOnly?" disabled"+readOnlyTitle:' title="Edit (F2)"')+'><i class="icon icon-edit" aria-hidden="true"></i></button>'
 +'<button type="button" class="tl-btn-icon tl-card-more" data-tool-action="more" aria-haspopup="menu" aria-label="More actions for '+name+'" title="More actions"><i class="icon icon-dots-vertical" aria-hidden="true"></i></button></span></div>'
 +'</article>'
@@ -321,10 +321,15 @@ try{(source.cardActions(tool)||[]).forEach((action)=>{if(action&&action.label&&t
 })
 return actions
 }
+function toolsBuilderFor(tool){return typeof LoyaCommandBuilder!=="undefined"&&LoyaCommandBuilder&&typeof LoyaCommandBuilder.toolFor==="function"?LoyaCommandBuilder.toolFor(tool):""}
+function toolsCastChip(tool){return typeof LoyaToolsCast!=="undefined"&&LoyaToolsCast?LoyaToolsCast.chipHtml(tool):""}
+function toolsCastMenuItems(tool){return typeof LoyaToolsCast!=="undefined"&&LoyaToolsCast?LoyaToolsCast.menuItems(tool):[]}
 function toolsCardMenuItems(tool,state){
 const items=[{id:"launch",label:"Launch",icon:"play"}]
 if(tool.kind!=="gui"){items.push({id:"new-tab",label:"Open in a new terminal",icon:"command-line"});items.push({id:"stage",label:"Type in terminal without running",icon:"terminal-out"})}
 items.push({id:"copy",label:"Copy command",icon:"copy"})
+if(toolsBuilderFor(tool))items.push({id:"build",label:"Build command",icon:"command-line"})
+toolsCastMenuItems(tool).forEach((item)=>items.push(item))
 items.push({sep:true})
 items.push({id:"edit",label:"Edit",icon:"edit",disabled:state.readOnly})
 items.push({id:"hotkey",label:tool.hotkey?"Change hot key":"Set hot key",icon:"keyboard",disabled:state.readOnly})
@@ -346,6 +351,8 @@ if(actionId==="launch")return toolsPageLaunch(tool,"card")
 if(actionId==="new-tab")return viaApi("runInNewTab")
 if(actionId==="stage")return viaApi("stage")
 if(actionId==="copy")return viaApi("copyCommand")
+if(actionId==="build"){const builderTool=toolsBuilderFor(tool);if(builderTool)LoyaCommandBuilder.open(builderTool);return Promise.resolve(null)}
+if(actionId==="cast"){if(typeof LoyaToolsCast!=="undefined")LoyaToolsCast.openMenu(tool);return Promise.resolve(null)}
 if(actionId==="edit"){if(typeof toolsOpenEditor==="function")toolsOpenEditor(tool.id,null);return Promise.resolve(null)}
 if(actionId==="hotkey"){if(typeof toolsOpenHotkeyCard==="function")toolsOpenHotkeyCard(tool);return Promise.resolve(null)}
 if(actionId==="favorite")return toolsToggleFavorite(tool)

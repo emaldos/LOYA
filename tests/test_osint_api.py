@@ -5,7 +5,7 @@ from Cores.Services import security_service
 from Cores.Services.osint import model
 from Cores.Services.profiles import ingest
 VIEW_KEYS={"target","notice_acknowledged","authorization","scope","counts","total","entities","links","review","writable","truncated","settings"}
-ENTITY_KEYS={"ref","import_id","type","label","section","path","fields","key","loot","sources","confidence","first_seen","last_seen","review"}
+ENTITY_KEYS={"ref","import_id","type","label","section","path","fields","key","loot","sources","confidence","first_seen","last_seen","review","completeness","missing","thumbnail","handle","tags","to_sort"}
 class ApiTests(OsintCase):
     def setUp(self):
         super().setUp()

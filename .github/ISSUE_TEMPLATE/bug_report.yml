@@ -1,0 +1,84 @@
+name: Bug report
+description: Something in LOYA NG does not work as it should
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. A security problem does not go here: use private vulnerability reporting (see SECURITY.md).
+        Remove passwords, tokens, keys, hashes, client names, real IP addresses and host names from everything you paste. Use demo or made up values.
+  - type: input
+    id: version
+    attributes:
+      label: LOYA version
+      description: The title bar badge, or `python RunLOYA.py --version`.
+      placeholder: "3.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: operating_system
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Kali Linux
+        - Other Linux
+    validations:
+      required: true
+  - type: input
+    id: operating_system_details
+    attributes:
+      label: System details
+      description: Version and desktop, for example Windows 11 24H2, or Kali 2026.4 XFCE on X11.
+    validations:
+      required: false
+  - type: input
+    id: webview
+    attributes:
+      label: WebView
+      description: WebView2 version on Windows, WebKitGTK version on Linux. `python RunLOYA.py --diagnostics` prints both.
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, one step per line, from a fresh start if you can.
+      placeholder: |
+        1. Open Targets > Profiles
+        2. Click Import > Scan output
+        3. Pick an nmap XML file
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead. Screenshots help (blur any real data).
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and diagnostics
+      description: The output of `python RunLOYA.py --diagnostics` and the related lines from `Logs/`. Remove secrets and client data first.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open issues and this is not a duplicate.
+          required: true
+        - label: I removed secrets and client data from everything above.
+          required: true

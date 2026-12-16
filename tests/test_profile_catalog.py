@@ -25,7 +25,7 @@ class CatalogShapeTests(unittest.TestCase):
                 self.assertTrue(title.get("required"),section["id"])
                 for name in section.get("match_fields",[])+section.get("subtitle_fields",[]):self.assertIn(name,names,section["id"])
     def test_the_plan_sections_are_all_there(self):
-        expected={"overview","company","online","social_accounts","locations","departments","employees","vendors","network","ports","segments","hosts","domains","certificates","wireless","ot_systems","applications","repositories","cloud","identity","identity_policy","mail_comms","data_holdings","research","backups","documents","physical_systems","scope","controls","findings","evidence","incidents","asns","breaches"}
+        expected={"overview","company","online","social_accounts","locations","departments","employees","vendors","network","ports","segments","hosts","domains","certificates","wireless","ot_systems","applications","repositories","cloud","identity","identity_policy","mail_comms","data_holdings","research","backups","documents","physical_systems","scope","controls","findings","evidence","incidents","asns","breaches","ad_domains","ad_users","ad_groups","ad_computers","kerberos_tickets"}
         self.assertEqual(expected,set(catalog.section_ids()))
         self.assertEqual(5000,catalog.section("hosts")["max_records"])
         self.assertEqual(2000,catalog.section("employees")["max_records"])
@@ -36,9 +36,14 @@ class CatalogShapeTests(unittest.TestCase):
         self.assertEqual("host",catalog.normalize_kind("nonsense"))
         self.assertEqual(catalog.section_ids(),catalog.sections_for_kind("organization"))
         self.assertEqual(catalog.section_ids(),catalog.sections_for_kind("custom"))
-        self.assertEqual(["overview","online","network","ports","domains","certificates","applications","identity","scope","findings","evidence"],catalog.sections_for_kind("host"))
+        self.assertEqual(["overview","online","network","ports","domains","certificates","applications","identity","kerberos_tickets","scope","findings","evidence"],catalog.sections_for_kind("host"))
         for kind in catalog.kinds():
             for section_id in kind["sections"]:self.assertIsNotNone(catalog.section(section_id),section_id)
+    def test_fields_for_the_wide_imports(self):
+        for path,field_type in (("applications.api_endpoints","list"),("applications.mobile_platform","select"),("applications.package_identifier","text"),("applications.mobile_permissions","list"),("wireless.encryption_details","text"),("wireless.channels","list"),("wireless.client_macs","mac_list"),("findings.affected_cloud_resources","record_ref_list")):
+            self.assertEqual(field_type,catalog.field(path)["type"],path)
+        self.assertEqual("cloud",catalog.field("findings.affected_cloud_resources")["ref"])
+        self.assertEqual(["Android","iOS","Other"],catalog.field("applications.mobile_platform")["options"])
     def test_option_sets_are_resolved(self):
         field=catalog.field("hosts.environment")
         self.assertEqual(["Production","Staging","Development","Test","Unknown"],field["options"])

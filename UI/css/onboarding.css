@@ -1,0 +1,38 @@
+:root{--onboarding-dim:rgba(3,6,14,0.68);--onboarding-ease:cubic-bezier(0.22,1,0.36,1)}
+[data-theme="light"]{--onboarding-dim:rgba(15,23,42,0.46)}
+[data-theme="royal"]{--onboarding-dim:rgba(10,8,2,0.7)}
+.onboarding-overlay{position:fixed;inset:0;z-index:300;background-color:transparent;transition:background-color 240ms ease}
+.onboarding-overlay.onboarding-dim,.onboarding-overlay.onboarding-enter{background-color:var(--onboarding-dim)}
+.onboarding-probe{position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden;pointer-events:none}
+.onboarding-ring{position:fixed;left:0;top:0;width:0;height:0;z-index:301;border-radius:12px;pointer-events:none;opacity:1;box-shadow:0 0 0 2px var(--accent-a),0 0 0 6px var(--accent-a-soft),0 0 28px 4px var(--accent-a),0 0 0 9999px var(--onboarding-dim);transition:transform 380ms var(--onboarding-ease),width 380ms var(--onboarding-ease),height 380ms var(--onboarding-ease),opacity 220ms ease;will-change:transform}
+.onboarding-ring::after{content:"";position:absolute;inset:-7px;border-radius:17px;border:1px solid var(--accent-b);box-shadow:0 0 22px 2px var(--accent-b);opacity:0;animation:onboardingBreath 2600ms ease-in-out infinite}
+.onboarding-ring-hidden{opacity:0}
+@keyframes onboardingBreath{0%,100%{opacity:0}50%{opacity:0.55}}
+.onboarding-tooltip{position:fixed;left:0;top:0;z-index:302;width:320px;max-width:calc(100% - 28px);box-sizing:border-box;padding:16px 16px 10px;display:flex;flex-direction:column;gap:11px;border-radius:14px;box-shadow:0 24px 64px -18px rgba(0,0,0,0.62),0 0 0 1px var(--glass-border);opacity:1;transition:transform 380ms var(--onboarding-ease),opacity 220ms ease}
+.onboarding-tooltip-centered{left:50%;top:50%;transform:translate(-50%,-50%)}
+.onboarding-enter .onboarding-tooltip{opacity:0}
+.onboarding-snap .onboarding-ring,.onboarding-snap .onboarding-tooltip{transition:none}
+.onboarding-head{display:flex;align-items:center;gap:11px;min-width:0}
+.onboarding-badge{flex:0 0 auto;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:11px;border:1px solid var(--accent-a);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));color:var(--text);box-shadow:0 0 16px -4px var(--accent-a)}
+.onboarding-badge .icon{width:17px;height:17px}
+.onboarding-head-text{min-width:0;display:flex;flex-direction:column;gap:2px}
+.onboarding-step-count{font-size:10px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.06em}
+.onboarding-title{font-size:15px;font-weight:700;color:var(--text);line-height:1.25}
+.onboarding-body{font-size:12px;color:var(--text-dim);line-height:1.55}
+.onboarding-dots{display:flex;align-items:center;gap:5px}
+.onboarding-dot{width:6px;height:6px;border-radius:999px;background:var(--glass-border);transition:width 260ms var(--onboarding-ease),background-color 200ms ease}
+.onboarding-dot.done{background:var(--accent-a);opacity:0.6}
+.onboarding-dot.active{width:20px;background:linear-gradient(90deg,var(--accent-a),var(--accent-b))}
+.onboarding-actions{display:flex;align-items:center;gap:8px}
+.onboarding-actions-gap{flex:1 1 auto}
+.onboarding-actions button{height:32px;padding:0 14px;border-radius:9px;font-size:12px;cursor:pointer;border:1px solid var(--glass-border);background:transparent;color:var(--text);transition:border-color 140ms ease,box-shadow 140ms ease,background-color 140ms ease}
+.onboarding-actions button:hover:not(:disabled){border-color:var(--accent-a)}
+.onboarding-actions button:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
+.onboarding-actions button:disabled{opacity:0.4;cursor:default}
+.onboarding-actions #onboardingSkip{padding:0 6px;border-color:transparent;color:var(--text-dim)}
+.onboarding-actions #onboardingSkip:hover{border-color:transparent;color:var(--text)}
+.onboarding-actions .onboarding-next{min-width:76px;border-color:var(--accent-a);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));font-weight:700}
+.onboarding-actions .onboarding-next:hover:not(:disabled){box-shadow:0 0 16px -2px var(--accent-a)}
+.onboarding-keys{font-size:10px;color:var(--text-dim);opacity:0.75;text-align:right}
+html[data-motion="reduce"] .onboarding-overlay,html[data-motion="reduce"] .onboarding-ring,html[data-motion="reduce"] .onboarding-tooltip,html[data-motion="reduce"] .onboarding-dot{transition:none}
+html[data-motion="reduce"] .onboarding-ring::after{animation:none;opacity:0.35}

@@ -9,11 +9,13 @@ from Cores import settings_lock
 from . import update_helpers as _update_helpers
 from . import update_service as _update_service
 DEFAULT_APP_VERSION=_update_helpers.DEFAULT_APP_VERSION
+OLD_VERSIONS_INFO="Cores/Update/OldVersions/ is not there yet. It is created when an update or a code snapshot first needs it."
 @dataclass
 class HealthReport:
     repairs:list[str]=field(default_factory=list)
     warnings:list[str]=field(default_factory=list)
     errors:list[str]=field(default_factory=list)
+    info:list[str]=field(default_factory=list)
     db_deferred:bool=False
     @property
     def fatal(self):
@@ -26,6 +28,7 @@ class HealthReport:
         self.repairs.extend(other.repairs)
         self.warnings.extend(other.warnings)
         self.errors.extend(other.errors)
+        self.info.extend(other.info)
         self.db_deferred=self.db_deferred or bool(other.db_deferred)
         return self
     def notice_text(self):
@@ -38,6 +41,11 @@ class HealthReport:
                 lines.append("")
             lines.append("Startup warnings:")
             lines.extend(f"- {item}" for item in self.warnings)
+        if self.info:
+            if lines:
+                lines.append("")
+            lines.append("Startup information:")
+            lines.extend(f"- {item}" for item in self.info)
         return "\n".join(lines).strip() or "Startup health check completed."
     def fatal_text(self):
         lines=["Startup health check failed."]
@@ -351,7 +359,7 @@ def run_health_check(after_security=False):
     _ensure_dir(logs_dir(),"Logs/",report)
     _ensure_dir(backups_dir(),"Backups/",report)
     _ensure_dir(update_dir(),"Cores/Update/",report)
-    _ensure_dir(old_versions_dir(),"Cores/Update/OldVersions/",report)
+    if not os.path.isdir(old_versions_dir()):report.info.append(OLD_VERSIONS_INFO)
     settings_data=_load_settings_checked(report)
     # With encryption at rest on these stores are rows of the encrypted DB (Cores/doc_store.py): never recreate them as files.
     try:

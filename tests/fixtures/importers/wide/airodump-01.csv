@@ -1,0 +1,10 @@
+
+BSSID, First time seen, Last time seen, channel, Speed, Privacy, Cipher, Authentication, Power, # beacons, # IV, LAN IP, ID-length, ESSID, Key
+02:00:00:00:00:01, 2026-12-01 10:00:00, 2026-12-01 10:05:00,  6,  54, WPA2, CCMP, PSK, -40,      120,        0,   0.  0.  0.  0,   9, ACME-Demo, 
+02:00:00:00:00:02, 2026-12-01 10:00:01, 2026-12-01 10:05:01, 36, 866, WPA2, CCMP, MGT, -55,       80,        0,   0.  0.  0.  0,  14, ACME-Demo-Corp, 
+02:00:00:00:00:03, 2026-12-01 10:00:02, 2026-12-01 10:05:02, 11,  54, OPN,  ,  , -70,       20,        0,   0.  0.  0.  0,  10, ACME-Guest, 
+02:00:00:00:00:04, 2026-12-01 10:00:03, 2026-12-01 10:05:03,  1,  54, WPA2, CCMP, PSK, -60,       10,        0,   0.  0.  0.  0,   0, , 
+
+Station MAC, First time seen, Last time seen, Power, # packets, BSSID, Probed ESSIDs
+02:00:00:00:10:01, 2026-12-01 10:01:00, 2026-12-01 10:04:00, -50,       30, 02:00:00:00:00:01,ACME-Demo
+02:00:00:00:10:02, 2026-12-01 10:01:00, 2026-12-01 10:04:00, -52,       12, (not associated) ,ACME-Guest

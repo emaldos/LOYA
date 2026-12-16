@@ -140,6 +140,7 @@ def subdomains(text,collector,options=None):
             continue
         if "-->" in line:continue
         parts=[part for part in re.split(r"[\s,]+",line) if part]
+        if not parts:continue
         name=names.add(parts[0])
         for address in parts[1:]:
             if name:_add_address(collector,address,name)

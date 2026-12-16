@@ -1,6 +1,7 @@
 const LoyaOsintSettings=(()=>{
 const NUMBERS=[{key:"held_days",label:"Held items expire after",unit:"days",min:1,max:60},{key:"retention_days_after_project",label:"Retention after the project ends",unit:"days",min:0,max:3650}]
 const CHOICES=[{key:"report_personal",label:"Personal data in reports",options:[["masked","Masked (j***@example.com, J. E.)"],["omitted","Left out"],["full","Full values"]]},{key:"ai_personal",label:"Personal data sent to AI",options:[["never","Never: masked placeholders"],["pseudonymized","Pseudonyms (person-1a2b..., stable per session)"],["local_only","Real values only to Ollama or LM Studio on this computer"]]},{key:"review_tool_results",label:"Review tool results",options:[["always","Every result lands unchecked"],["held_only","Only held items wait for review"]]}]
+const SWITCHES=[{key:"keep_gps",label:"Keep GPS coordinates from image metadata"},{key:"apply_sure_suggestions",label:"Apply sure suggestions on new notes",hint:"When you add a text note in the OSINT graph and it is surely something else (an email, a domain, an address), it becomes that type on its own. Every other suggestion still waits for your decision."}]
 const RISKY={report_personal:"full",ai_personal:"local_only"}
 const RISK_TEXT={report_personal:"Reports will show full personal values unless a report picks otherwise. Every export with personal data is audited. Continue?",ai_personal:"Real personal values go to Ollama or LM Studio when it runs on this computer. Online providers and external AI clients still get masked values. Continue?",keep_gps:"GPS coordinates from image metadata will be stored as values instead of being held. Continue?"}
 function el(tag,className,text){
@@ -27,7 +28,7 @@ if(raw!==""&&Number.isInteger(number)&&number!==current[spec.key])patch[spec.key
 else if(raw!==""&&!Number.isInteger(number))patch[spec.key]=raw
 })
 CHOICES.forEach((spec)=>{if(inputs[spec.key].value!==current[spec.key])patch[spec.key]=inputs[spec.key].value})
-if(inputs.keep_gps.checked!==!!current.keep_gps)patch.keep_gps=inputs.keep_gps.checked
+SWITCHES.forEach((spec)=>{if(inputs[spec.key]&&inputs[spec.key].checked!==!!current[spec.key])patch[spec.key]=inputs[spec.key].checked})
 return patch
 }
 function mount(container){
@@ -57,13 +58,17 @@ row.append(label,select)
 card.append(row)
 inputs[spec.key]=select
 })
-const gpsRow=el("div","set-row osp-row")
-const gpsLabel=el("label","set-check")
-const gps=el("input");gps.type="checkbox"
-gpsLabel.append(gps,el("span","","Keep GPS coordinates from image metadata"))
-gpsRow.append(gpsLabel)
-card.append(gpsRow)
-inputs.keep_gps=gps
+SWITCHES.forEach((spec)=>{
+const row=el("div","set-row osp-row osp-switch-row")
+const label=el("label","set-check")
+const box=el("input");box.type="checkbox"
+box.id="ospSetting_"+spec.key
+label.append(box,el("span","",spec.label))
+row.append(label)
+card.append(row)
+if(spec.hint){const hint=el("p","set-info osp-hint",spec.hint);hint.id=box.id+"_hint";box.setAttribute("aria-describedby",hint.id);card.append(hint)}
+inputs[spec.key]=box
+})
 const actions=el("div","set-row osp-actions")
 const save=el("button","set-btn","Save");save.type="button";save.disabled=true
 const revert=el("button","set-btn","Revert");revert.type="button";revert.disabled=true
@@ -83,7 +88,7 @@ if(closed)return
 current=Object.assign({},result&&result.settings?result.settings:current)
 NUMBERS.forEach((spec)=>{inputs[spec.key].value=current[spec.key]===undefined?"":String(current[spec.key])})
 CHOICES.forEach((spec)=>{inputs[spec.key].value=current[spec.key]||spec.options[0][0]})
-gps.checked=!!current.keep_gps
+SWITCHES.forEach((spec)=>{inputs[spec.key].checked=!!current[spec.key]})
 refresh()
 }
 function fail(error,fallback){
@@ -116,6 +121,6 @@ LoyaExtensions.register("settings.cards",{id:"osint-privacy",section:"security",
 return true
 }
 register()
-if(typeof module!=="undefined"&&module.exports)module.exports={readPatch,risky,NUMBERS,CHOICES}
+if(typeof module!=="undefined"&&module.exports)module.exports={readPatch,risky,NUMBERS,CHOICES,SWITCHES}
 return {mount,readPatch,risky}
 })()

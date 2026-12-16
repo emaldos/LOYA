@@ -1885,3 +1885,23 @@ def render_many(reports,fmt,out_path,options=None):
                     z.write(part,n);os.remove(part)
         finally:shutil.rmtree(tmp,ignore_errors=True)
     return atomic_write(out_path,w)
+DATA_FORMATS=[
+    {"id":"navigator","label":"ATT&CK Navigator","ext":"json","group":"attack","description":"ATT&CK Navigator layer (format 4.5, enterprise-attack) of the techniques in the findings, notes and chain runs."},
+    {"id":"defectdojo","label":"DefectDojo","ext":"json","group":"tracker","description":"Generic Findings Import JSON for DefectDojo."},
+    {"id":"jira","label":"Jira","ext":"csv","group":"tracker","description":"CSV for the Jira issue importer: one issue per finding."},
+    {"id":"github","label":"GitHub Issues","ext":"json","group":"tracker","description":"JSON list of issues to create with the gh CLI."},
+]
+DATA_FORMAT_BY_ID={f["id"]:f for f in DATA_FORMATS}
+def data_filename(report,kind):
+    base,_ext=os.path.splitext(default_filename(report,"json"))
+    return f"{base}-{kind}.{DATA_FORMAT_BY_ID[kind]['ext']}"
+def render_data(report,kind,out_path,options=None):
+    if kind not in DATA_FORMAT_BY_ID:raise ValueError("Unsupported format.")
+    if not isinstance(report,dict):raise ValueError("Report not found.")
+    audit_personal_export([report],kind,options)
+    if kind=="navigator":
+        from Cores.Services import report_navigator
+        return atomic_write(out_path,lambda p:report_navigator.write_layer(report,p,options))
+    from Cores.Services import report_trackers
+    doc=prepare(report,options)
+    return atomic_write(out_path,lambda p:report_trackers.write(doc,kind,p))

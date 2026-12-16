@@ -1,0 +1,13 @@
+{"pack":"os_artifact_map","title":"Cross OS artifact map","version":1,"source":{"name":"Cyber Epistemology","version":"3.2.2","page":"Data/System_Files_Info.html"},"reviewed":"2026-11","count":11,"items":[
+{"artifact":"Local password hashes","windows":"C:\\Windows\\System32\\config\\SAM (needs SYSTEM hive)","macos":"/var/db/dslocal/nodes/Default/users/<user>.plist","linux":"/etc/shadow"},
+{"artifact":"Domain password hashes","windows":"C:\\Windows\\NTDS\\ntds.dit on domain controllers","macos":"Not applicable","linux":"FreeIPA or Samba AD databases when installed"},
+{"artifact":"User credential store","windows":"%APPDATA%\\Microsoft\\Credentials\\ (DPAPI)","macos":"~/Library/Keychains/","linux":"~/.local/share/keyrings/ (GNOME Keyring)"},
+{"artifact":"Autostart","windows":"HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run, Startup folders, services","macos":"/Library/LaunchDaemons/, ~/Library/LaunchAgents/","linux":"/etc/systemd/system/, ~/.config/systemd/user/"},
+{"artifact":"Scheduled jobs","windows":"C:\\Windows\\System32\\Tasks\\","macos":"launchd jobs (cron is rarely used)","linux":"/etc/crontab, /var/spool/cron/crontabs/, systemd timers"},
+{"artifact":"System logs","windows":"C:\\Windows\\System32\\winevt\\Logs\\*.evtx","macos":"/var/db/diagnostics/ (read with log show)","linux":"/var/log/journal/, /var/log/auth.log"},
+{"artifact":"Shell history","windows":"%APPDATA%\\Microsoft\\Windows\\PowerShell\\PSReadLine\\ConsoleHost_history.txt","macos":"~/.zsh_history","linux":"~/.bash_history"},
+{"artifact":"SSH keys","windows":"C:\\Users\\<user>\\.ssh\\","macos":"~/.ssh/","linux":"~/.ssh/, /etc/ssh/"},
+{"artifact":"Hosts file","windows":"C:\\Windows\\System32\\drivers\\etc\\hosts","macos":"/etc/hosts","linux":"/etc/hosts"},
+{"artifact":"Chrome profile","windows":"%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\","macos":"~/Library/Application Support/Google/Chrome/Default/","linux":"~/.config/google-chrome/Default/"},
+{"artifact":"Temporary files","windows":"%TEMP%, C:\\Windows\\Temp\\","macos":"/private/tmp/, /private/var/folders/","linux":"/tmp/, /var/tmp/, /dev/shm/"}
+]}

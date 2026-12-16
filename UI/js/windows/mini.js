@@ -336,17 +336,18 @@ tr.tabIndex=0
 const isLive=t.status==="live"
 tr.innerHTML=`<td class="mini-tgt-name">${miniEscapeHtml(t.name)}</td><td class="mini-tgt-status ${isLive?"live":"not-used"}">${isLive?"Live":"Not Used"}</td>`
 tr.title=isLive?"Click to stop using this target":"Click to use this target"
-tr.addEventListener("click",()=>miniSetLiveTarget(t.id))
+tr.addEventListener("click",()=>miniSetLiveTarget(t.id,isLive))
 tr.addEventListener("keydown",(e)=>{
-if(e.key==="Enter"||e.key===" "){e.preventDefault();miniSetLiveTarget(t.id)}
+if(e.key==="Enter"||e.key===" "){e.preventDefault();miniSetLiveTarget(t.id,isLive)}
 else miniRowArrowNav(e,tr)
 })
 tbody.appendChild(tr)
 })
 }
-function miniSetLiveTarget(tid){
+function miniSetLiveTarget(tid,isLive){
 if(miniState.locked)return
-bridgeCall("set_live_target",[tid]).then((targets)=>{
+const call=isLive?bridgeCall("clear_live_target",[]):bridgeCall("set_live_target",[tid])
+call.then((targets)=>{
 miniState.targets=targets
 miniRenderTargets()
 miniRefreshLiveTarget()

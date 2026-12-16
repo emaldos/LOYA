@@ -359,7 +359,7 @@ function pfFormImportList(){if(typeof tgtImpOpenList!=="function"||pfEd.isNew||p
 function pfFormSetLive(){
 if(!pfEd.targetId)return
 if(pfFormDirty()){pfFormNotify("Save your changes first","error");return}
-pfFormCall("profiles.set_live",[pfEd.targetId]).then(()=>pfFormCall("profiles.get",[pfEd.targetId])).then((view)=>{pfFormApplyView(view);pfShellRender();pfFormNotify("\""+pfFormTargetName()+"\" is live");if(typeof profilesRefresh==="function")try{profilesRefresh()}catch(_){}}).catch((error)=>pfFormNotify(pfErrorMessage(error)||"Could not set the profile live","error"))
+pfFormCall("profiles.set_live",[pfEd.targetId]).then(()=>{if(typeof document!=="undefined"&&typeof CustomEvent!=="undefined")document.dispatchEvent(new CustomEvent("loya:live-target-changed",{detail:{id:pfEd.targetId}}));return pfFormCall("profiles.get",[pfEd.targetId])}).then((view)=>{pfFormApplyView(view);pfShellRender();pfFormNotify("\""+pfFormTargetName()+"\" is live");if(typeof profilesRefresh==="function")try{profilesRefresh()}catch(_){}}).catch((error)=>pfFormNotify(pfErrorMessage(error)||"Could not set the profile live","error"))
 }
 function pfFormDelete(){
 if(!pfEd.targetId)return

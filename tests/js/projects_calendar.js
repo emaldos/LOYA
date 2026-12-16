@@ -1,0 +1,93 @@
+const fs=require("fs")
+const path=require("path")
+const vm=require("vm")
+const ROOT=path.resolve(__dirname,"..","..")
+const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
+let passed=0,failed=0
+function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail!==undefined?" - "+JSON.stringify(detail):""))}}
+function eq(name,actual,expected){check(name,JSON.stringify(actual)===JSON.stringify(expected),{actual,expected})}
+const calls=[]
+const opened=[]
+const sandbox={console,module:{exports:{}},setTimeout,clearTimeout,Date,Promise,Math,JSON,Number,String,Array,Object,projectsCall:(method,args)=>{calls.push([method,args]);return Promise.resolve({items:[],kinds:[]})},projectsErrorText:(error,fallback)=>fallback,projectsEmptyHtml:(text)=>"<p>"+text+"</p>",projectsIconHtml:(name)=>"<i class=\"icon icon-"+name+"\"></i>",goToPage:(page)=>{opened.push(["page",page]);return Promise.resolve()},LoyaProjects:{open:(id,tab)=>{opened.push(["project",id,tab]);return Promise.resolve()}}}
+sandbox.window=sandbox
+sandbox.Reporting={open:(id)=>opened.push(["report",id])}
+vm.createContext(sandbox)
+const load=(file)=>{sandbox.module={exports:{}};vm.runInContext(read("UI","js","pages",file),sandbox,{filename:file});return sandbox.module.exports}
+load("projects_model.js")
+const cal=load("projects_calendar.js")
+const lessons=load("projects_lessons.js")
+const blueprints=load("projects_blueprints.js")
+eq("iso rolls over months",cal.projectsCalendarIso(2026,11,32),"2027-01-01")
+eq("add days",[cal.projectsCalendarAddDays("2026-02-27",2),cal.projectsCalendarAddDays("2028-02-28",1),cal.projectsCalendarAddDays("2026-03-01",-1),cal.projectsCalendarAddDays("bad",1)],["2026-03-01","2028-02-29","2026-02-28",""])
+eq("weekday is monday first",[cal.projectsCalendarWeekday("2026-12-14"),cal.projectsCalendarWeekday("2026-12-20")],[0,6])
+eq("month shift",[cal.projectsCalendarShiftMonth("2026-12-17",1),cal.projectsCalendarShiftMonth("2026-01-31",-1)],["2027-01-01","2025-12-01"])
+const december=cal.projectsCalendarMonthGrid("2026-12-17")
+eq("december 2026 grid",[december.length,december[0],december[december.length-1]],[35,"2026-11-30","2027-01-03"])
+const february=cal.projectsCalendarMonthGrid("2027-02-10")
+eq("february 2027 fits four weeks",[february.length,february[0],february[27]],[28,"2027-02-01","2027-02-28"])
+eq("six week month",cal.projectsCalendarMonthGrid("2026-08-01").length,42)
+eq("month label",cal.projectsCalendarMonthLabel("2026-12-01"),"December 2026")
+eq("day label",cal.projectsCalendarDayLabel("2026-12-17"),"Thu 17 Dec 2026")
+eq("month range",cal.projectsCalendarRange("month","2026-12-17","2026-12-17"),{start:"2026-11-30",end:"2027-01-03"})
+eq("agenda range",cal.projectsCalendarRange("agenda","2026-12-01","2026-12-17"),{start:"2026-12-10",end:"2027-06-15"})
+eq("days left",[cal.projectsCalendarDaysLeft("2026-12-20","2026-12-17"),cal.projectsCalendarDaysLeft("2026-12-10","2026-12-17")],[3,-7])
+eq("when text",[0,1,-1,5,-4].map(cal.projectsCalendarWhen),["today","tomorrow","yesterday","in 5 days","4 days ago"])
+const items=[
+{id:"a",kind:"project_start",kind_label:"Project start",date:"2026-12-15",end_date:"2026-12-15",time:"",title:"Acme <b>starts</b>",detail:"",project:{id:4,uid:"pj_1",name:"Acme",color:"teal"},reminders:[1,0],done:false,open:{kind:"project",project_id:4,tab:"overview"}},
+{id:"b",kind:"window",kind_label:"Test window",date:"2026-12-14",end_date:"2026-12-18",time:"09:00",title:"Test window 09:00 to 18:00",detail:"",project:{id:4,uid:"pj_1",name:"Acme",color:"teal"},reminders:[],done:false,open:{kind:"project",project_id:4,tab:"details"}},
+{id:"c",kind:"milestone",kind_label:"Report milestone",date:"2026-12-22",end_date:"2026-12-22",time:"10:00",title:"Draft to client",detail:"Acme report",project:null,reminders:[7,2,0],done:false,open:{kind:"report",report_id:9}},
+{id:"d",kind:"schedule",kind_label:"Scheduled run",date:"2026-12-18",end_date:"2026-12-18",time:"02:30",title:"Nightly sweep",detail:"",project:null,reminders:[],done:false,open:{kind:"schedule",schedule_id:3,project_id:null}},
+{id:"e",kind:"project_end",kind_label:"Project end",date:"2026-12-01",end_date:"2026-12-01",time:"",title:"Old ends",detail:"",project:{id:5,uid:"pj_2",name:"Old",color:"red"},reminders:[],done:true,open:{kind:"project",project_id:5,tab:"overview"}}
+]
+const byDay=cal.projectsCalendarByDay(items,"2026-12-16","2026-12-31")
+eq("spans fill each day inside the range",[Object.keys(byDay).sort(),byDay["2026-12-18"].map((item)=>item.id)],[["2026-12-16","2026-12-17","2026-12-18","2026-12-22"],["b","d"]])
+eq("cells put spans first, then all day, then timed",cal.projectsCalendarByDay([items[3],Object.assign({},items[0],{date:"2026-12-18",end_date:"2026-12-18"}),items[1],Object.assign({},items[3],{id:"early",time:"01:00"})],"2026-12-18","2026-12-18")["2026-12-18"].map((item)=>item.id),["b","a","early","d"])
+eq("hidden kinds are filtered",cal.projectsCalendarVisible(items,{window:true,schedule:true}).map((item)=>item.id),["a","c","e"])
+eq("reminder text",[cal.projectsCalendarReminderText(items[2]),cal.projectsCalendarReminderText(items[0]),cal.projectsCalendarReminderText(items[1]),cal.projectsCalendarReminderText(Object.assign({},items[2],{done:true}))],["Reminder 7 days before, 2 days before and on the day","Reminder 1 day before and on the day","",""])
+const agenda=cal.projectsCalendarAgenda(items,"2026-12-17",false)
+eq("agenda starts today and keeps running spans",agenda.map((group)=>[group.date,group.items.map((item)=>item.id)]),[["2026-12-17",["b"]],["2026-12-18",["d"]],["2026-12-22",["c"]]])
+eq("agenda with the past",cal.projectsCalendarAgenda(items,"2026-12-17",true).map((group)=>group.date),["2026-12-01","2026-12-14","2026-12-15","2026-12-18","2026-12-22"])
+const month=cal.projectsCalendarMonthHtml(items,"2026-12-01","2026-12-17")
+check("month html escapes titles",month.includes("Acme &lt;b&gt;starts&lt;/b&gt;")&&!month.includes("<b>starts</b>"))
+check("month marks today",/pj-cal-cell is-today[^"]*" data-day="2026-12-17"/.test(month),month.slice(0,200))
+check("month has 35 cells",(month.match(/role="gridcell"/g)||[]).length===35)
+check("span edges are marked",month.includes("is-span-start")&&month.includes("is-span-mid")&&month.includes("is-span-end"))
+check("done items are marked",/pj-cal-chip is-done" data-kind="project_end"/.test(month))
+const crowded=Array.from({length:6},(_,index)=>Object.assign({},items[3],{id:"s"+index,date:"2026-12-09",end_date:"2026-12-09"}))
+check("crowded day shows a more button",cal.projectsCalendarMonthHtml(crowded,"2026-12-01","2026-12-17").includes('data-cal-day="2026-12-09">+3 more'))
+const agendaHtml=cal.projectsCalendarAgendaHtml(items,"2026-12-17")
+check("agenda rows carry kind, project and reminder",agendaHtml.includes("Report milestone")&&agendaHtml.includes("Draft to client (Acme report)")&&agendaHtml.includes("7 days before, 2 days before and on the day")&&agendaHtml.includes("until Fri 18 Dec 2026"))
+check("empty agenda explains itself",cal.projectsCalendarAgendaHtml([],"2026-12-17").includes("Nothing is planned"))
+const legend=cal.projectsCalendarLegendHtml([{id:"window",label:"Test window",count:2},{id:"schedule",label:"Scheduled run",count:0}],{schedule:true})
+check("legend toggles",/is-on" data-kind="window"[^>]*aria-pressed="true"/.test(legend)&&/pj-cal-kind" data-kind="schedule"[^>]*aria-pressed="false"/.test(legend),legend)
+const full=cal.projectsCalendarHtml({mode:"month",cursor:"2026-12-01",data:{items,kinds:[]},hidden:{},allWorkspaces:false,error:""},"2026-12-17")
+check("toolbar has both modes and navigation",full.includes('data-cal-mode="agenda"')&&full.includes('data-cal-act="prev"')&&full.includes("December 2026")&&/data-cal-act="today" disabled/.test(full))
+check("loading and error states",cal.projectsCalendarHtml({mode:"agenda",cursor:"2026-12-01",data:null,hidden:{},error:""},"2026-12-17").includes("Loading the calendar")&&cal.projectsCalendarHtml({mode:"agenda",cursor:"2026-12-01",data:null,hidden:{},error:"Broken"},"2026-12-17").includes("Broken"))
+eq("unknown views fall back",[cal.projectsViewSet("nope"),cal.projectsCalendarState.view],["projects","projects"])
+const css=read("UI","css","pages","projects_views.css")
+check("css has no raw viewport units",!/\d(vw|vh|vmin|vmax)\b/.test(css))
+check("css keeps one rule per line",css.split("\n").filter(Boolean).every((line)=>/^[^{}]+\{[^{}]*\}$/.test(line)))
+check("every calendar kind has a colour",["project_start","project_end","milestone","window","schedule","authorization","retention"].every((kind)=>css.includes('.pj-cal [data-kind="'+kind+'"]{--pj-cal-color:')))
+eq("lesson hours",[lessons.projectsLessonsHours(5400),lessons.projectsLessonsHours(0),lessons.projectsLessonsSeconds("2,5"),lessons.projectsLessonsSeconds(""),lessons.projectsLessonsSeconds("abc"),lessons.projectsLessonsSeconds("-1")],["1.5","",9000,0,null,null])
+const form=lessons.projectsLessonsFormHtml({worked:"<script>x</script>",not_worked:"",tools:"",phase_time:[{phase:"recon",label:"Recon",seconds:3600}],suggestion:[{phase:"recon",label:"Recon",seconds:1800,text:"30 min"}],tracked_seconds:1800,tracked_text:"30 min"})
+check("lessons form escapes and shows tracked time",form.includes("&lt;script&gt;")&&!form.includes("<script>x")&&form.includes('data-ll-phase="recon" value="1"')&&form.includes("tracked 30 min")&&form.includes("Use tracked time (30 min)")&&form.includes("never part of client reports"))
+const card=lessons.projectsLessonsCardHtml({project:{id:3,name:"Acme <i>",client:"Acme Ltd",color:"teal",archived:true},updated_at:"2026-12-10T10:00:00+00:00",worked:"Good recon",not_worked:"",tools:"kerbrute",total_text:"3 h",phase_time:[{label:"Recon",text:"3 h"}]})
+check("lesson card",card.includes("Acme &lt;i&gt;")&&card.includes("What worked")&&!card.includes("What did not work")&&card.includes("Tools to add")&&card.includes("Recon 3 h")&&card.includes("Archived")&&card.includes('data-ll-edit="3"'))
+check("lessons empty states",lessons.projectsLessonsListHtml({data:{items:[],count:0},query:"",error:""}).includes("No lessons learned yet")&&lessons.projectsLessonsListHtml({data:{items:[],count:0},query:"zz",error:""}).includes("No lessons match"))
+eq("template summary",blueprints.projectsBlueprintSummary({counts:{tasks:3,chains:1,windows:1,scope_rules:0},report_template:"web_app",duration_days:14}),"3 tasks, 1 chain, 1 test window, report template web_app, 14 days")
+const picker=blueprints.projectsBlueprintListHtml([{uid:"pb_1",name:"Web <x>",color:"blue",counts:{tasks:2,chains:0},holds_scope_rules:true}],"pb_1")
+check("template picker",picker.includes("Web &lt;x&gt;")&&picker.includes("checked")&&picker.includes("Holds scope rules")&&picker.includes('data-bp-delete="pb_1"'))
+check("template save card states what is copied",blueprints.projectsBlueprintSaveHtml({name:"Acme"}).includes("never copied")&&blueprints.projectsBlueprintSaveHtml({name:"Acme"}).includes('id="projectsBlueprintRules">'))
+const html=read("UI","windows","main.html")
+const order=["projects_closeout.js","projects_calendar.js","projects_lessons.js","projects_blueprints.js"].map((name)=>html.indexOf("pages/"+name))
+check("scripts load after the projects page",order.every((at,index)=>at>0&&(index===0||at>order[index-1])),order)
+check("glass.css stays the last sheet",html.lastIndexOf('<link rel="stylesheet"')===html.indexOf('<link rel="stylesheet" href="../css/glass.css">')&&html.indexOf("projects_views.css")<html.indexOf("css/glass.css"))
+const page=read("UI","pages","projects.html")
+check("page has the view switch and panel",page.includes('data-pj-view="calendar"')&&page.includes('data-pj-view="lessons"')&&page.includes('id="projectsViewPanel"'))
+Promise.resolve(cal.projectsCalendarOpenItem(items[2])).then(()=>{
+cal.projectsCalendarOpenItem(items[0])
+cal.projectsCalendarOpenItem(items[3])
+eq("items open their place",opened,[["page","reporting"],["report",9],["project",4,"overview"],["page","chains"]])
+console.log("projects_calendar: "+passed+" passed, "+failed+" failed")
+process.exit(failed?1:0)
+})

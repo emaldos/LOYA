@@ -32,7 +32,7 @@ _DEFAULT_COND={"source":"output","field":"","op":"contains","value":"","ci":True
 NODE_TYPES={name:{"label":spec["label"],"category":spec["category"],"ports":spec["ports"] if isinstance(spec["ports"],str) else list(spec["ports"]),
                   "defaults":copy.deepcopy(spec["defaults"]),"description":spec["description"]} for name,spec in _nodes.SPECS.items()}
 _NO_INPUT=tuple(name for name,spec in _nodes.SPECS.items() if not spec["input"])
-ENTRY_TYPES=("schedule",)
+ENTRY_TYPES=("schedule","event_trigger")
 _OPTIONAL_PORTS=("fail","error")   # a missing edge here is only worth a warning (plus a decision's else port)
 # ---------------------------------------------------------------- small helpers
 def _text(value,limit=None):

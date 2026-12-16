@@ -5,6 +5,7 @@
 <button type="button" class="pj-ws-chip" id="projectsWorkspaceChip" title="Projects live inside a workspace. Switch workspace on the Targets page."><i class="icon icon-folder"></i><span id="projectsWorkspaceName">Workspace</span></button>
 </div>
 <div class="pj-head-tools">
+<div class="pj-segment pj-view-switch" id="projectsViewSwitch" role="tablist" aria-label="Projects page views"><button type="button" role="tab" class="is-on" data-pj-view="projects" aria-selected="true">Projects</button><button type="button" role="tab" data-pj-view="calendar" aria-selected="false" title="Engagement calendar: project dates, report milestones, test windows, scheduled runs and OSINT end dates">Calendar</button><button type="button" role="tab" data-pj-view="lessons" aria-selected="false" title="Lessons learned across projects">Lessons</button></div>
 <div class="pj-search"><i class="icon icon-search"></i><input type="text" id="projectsSearch" placeholder="Search projects..." autocomplete="off" spellcheck="false" aria-label="Search projects"></div>
 <span class="pj-tag-filter" id="projectsTagFilter"></span>
 <div class="pj-segment" id="projectsStatusFilter" role="group" aria-label="Status"><button type="button" class="is-on" data-status="all">All</button><button type="button" data-status="active">Active</button><button type="button" data-status="planned">Planned</button><button type="button" data-status="done">Done</button></div>
@@ -41,4 +42,5 @@
 </div>
 </section>
 </div>
+<div class="pj-view hidden" id="projectsViewPanel" role="tabpanel" aria-label="Projects page view"></div>
 </div>

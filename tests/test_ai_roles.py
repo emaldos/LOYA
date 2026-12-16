@@ -1,5 +1,6 @@
 """AI Roles: the permission engine every AI tool call (in-app chat, external MCP clients, external agents) goes through."""
 import threading,time,unittest
+from unittest import mock
 from _isolate import IsolatedData
 from Cores import common_db
 from Cores.Services import ai_service as ai
@@ -71,14 +72,16 @@ class AuthorizeTest(Base):
         ok,msg=chat._call_tool("notes_delete",{"note_id":1})
         self.assertFalse(ok);self.assertIn("Deny",msg)
         self.assertTrue(any("notes_delete - denied by AI Roles" in d for d in self.audit()))
-    def answer(self,decision,delay=0.2):
+    def answer(self,decision,wait_seconds=120):
+        requested=threading.Event();stopped=threading.Event();records=[]
+        class WatchedApprovals(dict):
+            def __setitem__(self,key,value):
+                super().__setitem__(key,value);records.append(value);requested.set()
+        patcher=mock.patch.object(ai,"_approvals",WatchedApprovals());patcher.start()
+        self.addCleanup(patcher.stop);self.addCleanup(requested.set);self.addCleanup(stopped.set)
         def run():
-            end=time.time()+5
-            while time.time()<end:
-                rows=ai.pending_approvals()
-                if rows:
-                    self.seen=rows[0];ai.resolve_approval(rows[0]["id"],decision);return
-                time.sleep(0.02)
+            if not requested.wait(wait_seconds) or stopped.is_set() or not records:return
+            self.seen=ai._public_approval(records[0]);ai.resolve_approval(records[0]["id"],decision)
         t=threading.Thread(target=run,daemon=True);t.start();return t
     def test_ask_allow_once(self):
         ai.set_permission_levels({"notes_add":"ask"})
@@ -87,6 +90,15 @@ class AuthorizeTest(Base):
         t.join()
         self.assertEqual("ask",ai.tool_decision("notes_create"))
         self.assertTrue(any("notes_create - approved once" in d for d in self.audit()))
+    def test_slow_request_is_still_answered(self):
+        ai.set_permission_levels({"notes_add":"ask"})
+        summarize=ai.summarize_args
+        def slow_summary(args):
+            time.sleep(5.5);return summarize(args)
+        t=self.answer("once")
+        with mock.patch.object(ai,"summarize_args",slow_summary):self.assertEqual("allow",ai.authorize("notes_create",{"name":"x"}))
+        t.join()
+        self.assertEqual("notes_create",self.seen["tool"])
     def test_ask_deny(self):
         ai.set_permission_levels({"notes_add":"ask"})
         t=self.answer("deny")

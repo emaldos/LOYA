@@ -107,9 +107,9 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(["Triggers & inputs","Actions","Logic","Calculations & variables","Data transform","Data analysis","App","Outputs","Notifications & log","Notes"],[c["label"] for c in nodes.CATEGORIES])
         for category in nodes.CATEGORIES:self.assertEqual({"id","label","hint"},set(category))
     def test_every_contract_type_has_its_ports_defaults_category_and_icon(self):
-        self.assertEqual(set(CONTRACT)|{"schedule"},set(nodes.FIELD_TYPES))
+        self.assertEqual(set(CONTRACT)|{"schedule","event_trigger"},set(nodes.FIELD_TYPES))
         self.assertEqual(set(LEGACY_CATEGORY),set(nodes.LEGACY_TYPES))
-        self.assertEqual(42,len(nodes.SPECS))
+        self.assertEqual(43,len(nodes.SPECS))
         for name,(category,icon,ports,defaults) in CONTRACT.items():
             spec=nodes.SPECS[name]
             self.assertEqual((category,category,icon,ports,defaults,True),(spec["category"],spec["color"],spec["icon"],spec["ports"],spec["defaults"],spec["input"]),name)
@@ -120,7 +120,7 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual((category,category),(spec["category"],spec["color"]),name)
             self.assertNotIn("fields",spec,"legacy types keep their hand-written forms")
             self.assertEqual({"label","category","icon","color","input","ports","defaults","description","keywords"},set(spec),name)
-        self.assertEqual({"start","comment","schedule"},{name for name,spec in nodes.SPECS.items() if not spec["input"]})
+        self.assertEqual({"start","comment","schedule","event_trigger"},{name for name,spec in nodes.SPECS.items() if not spec["input"]})
         self.assertEqual("dynamic",nodes.SPECS["script"]["ports"]);self.assertEqual("dynamic",nodes.SPECS["decision"]["ports"])
         self.assertEqual({"rows":"cases","name":"name","fixed_key":"default"},nodes.SPECS["switch"]["dynamic"])
     def test_tones_fail_ports_and_icons(self):
@@ -243,7 +243,7 @@ class ValidationTests(unittest.TestCase):
     def cfg(self,node_type,**config):
         return self.one(node_type,**config)["graph"]["nodes"][1]["config"]
     def test_every_field_driven_type_in_one_valid_graph(self):
-        self.assertEqual(set(nodes.FIELD_TYPES)-{"schedule"},{n["type"] for n in GOOD})
+        self.assertEqual(set(nodes.FIELD_TYPES)-{"schedule","event_trigger"},{n["type"] for n in GOOD})
         edges=["start.out>"+GOOD[0]["id"]]
         for left,right in zip(GOOD,GOOD[1:]):
             for port in schema.node_ports(left)["out"]:edges.append("%s.%s>%s"%(left["id"],port,right["id"]))
@@ -1183,12 +1183,12 @@ class PlanAndAiTests(Base):
         for name in names:self.assertIsNotNone(ai.permission_key(name),name)
     def test_node_types_listing_is_compact_paged_and_filterable(self):
         first=self.ok("chain_node_types")
-        self.assertEqual((42,20,True,0),(first["total"],len(first["items"]),first["more"],first["offset"]))
+        self.assertEqual((43,20,True,0),(first["total"],len(first["items"]),first["more"],first["offset"]))
         self.assertLess(len(json.dumps(first)),6000,"the listing must not flood the context")
         self.assertEqual({"type","label","category","ports","description"},set(first["items"][0]))
-        self.assertEqual([c["id"] for c in nodes.CATEGORIES],[c["id"] for c in first["categories"]]);self.assertEqual(42,sum(c["types"] for c in first["categories"]))
+        self.assertEqual([c["id"] for c in nodes.CATEGORIES],[c["id"] for c in first["categories"]]);self.assertEqual(43,sum(c["types"] for c in first["categories"]))
         rest=self.ok("chain_node_types",offset=20,limit=60)
-        self.assertEqual((22,False),(len(rest["items"]),rest["more"]))
+        self.assertEqual((23,False),(len(rest["items"]),rest["more"]))
         self.assertEqual(list(nodes.SPECS),[r["type"] for r in first["items"]+rest["items"]])
         self.assertEqual(["note","finding","report_create","target_update","cve_lookup","live_target","profile_ingest"],[r["type"] for r in self.ok("chain_node_types",category="app")["items"]])
         self.assertEqual(["http"],[r["type"] for r in self.ok("chain_node_types",query="curl request")["items"]])
@@ -1212,7 +1212,7 @@ class PlanAndAiTests(Base):
         self.assertIn("nmap-xml-findings",[t["id"] for t in out["templates"]])
         spelled=[v["if"]["properties"]["type"]["const"] for v in out["graph_schema"]["$defs"]["node"]["allOf"]]
         self.assertEqual(list(nodes.LEGACY_TYPES),spelled);self.assertEqual(set(nodes.SPECS),set(out["graph_schema"]["$defs"]["node"]["properties"]["type"]["enum"]))
-        self.assertEqual(42,len(schema.JSON_SCHEMA["$defs"]["node"]["allOf"]),"the full schema is not changed by the slim copy")
+        self.assertEqual(43,len(schema.JSON_SCHEMA["$defs"]["node"]["allOf"]),"the full schema is not changed by the slim copy")
     def test_validate_does_not_save(self):
         from Cores.Services import playbooks_service as chains
         good=chain(node("m","math",expr="1+1"))

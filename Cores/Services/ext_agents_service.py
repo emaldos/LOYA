@@ -167,7 +167,8 @@ def _consent_version(provider):
     return hashlib.sha256("\n".join(consent_points(provider)).encode("utf-8")).hexdigest()[:16]
 def _permission_snapshot(provider,cfg=None):
     cfg=cfg or _cfg(provider)
-    snap={"roles":_ai.get_permission_levels(),"terminal_approval":_ai.terminal_approval_mode()}
+    auto=_ai.auto_approve_state()
+    snap={"roles":_ai.get_permission_levels(),"terminal_approval":_ai.saved_terminal_approval_mode(),"auto_approve":auto["enabled"],"auto_approve_deletes":auto["deletes"]}
     if provider=="claude":snap["builtin_tools"]=sorted(cfg.get("builtin_tools") or [])
     else:snap["sandbox"]=cfg.get("sandbox","read-only")
     return snap
@@ -182,6 +183,8 @@ def widened(old,new):
             ent,act=_ai.PERMISSION_LABELS.get(k,(k,""))
             out.append(f"AI Roles {ent} > {act}: {oroles.get(k,'deny')} -> {lvl}")
     if old.get("terminal_approval")=="ask" and new.get("terminal_approval")=="allow":out.append("terminal commands now run without asking")
+    if new.get("auto_approve") and not old.get("auto_approve"):out.append("Auto approve AI actions is on: permissions set to Ask, terminal commands and file edits inside the workspace folder no longer ask")
+    if new.get("auto_approve_deletes") and not old.get("auto_approve_deletes"):out.append("Auto approve AI actions now covers deletes")
     added=sorted(set(new.get("builtin_tools") or [])-set(old.get("builtin_tools") or []))
     if added:out.append("built-in tools added: "+", ".join(added))
     if "sandbox" in new and CODEX_SANDBOXES.index(new.get("sandbox","read-only"))>CODEX_SANDBOXES.index(old.get("sandbox","read-only") if old.get("sandbox") in CODEX_SANDBOXES else "read-only"):out.append("Codex sandbox widened to "+new["sandbox"])
@@ -1040,6 +1043,8 @@ def builtin_tool_decision(run_cfg,ws,tool,tool_input):
         if tool in _READ_ONLY_FILE_TOOLS:return "allow",""
         return "ask",""
     return "ask",""
+def builtin_tool_auto_approved(tool):
+    return tool in _FILE_TOOLS and _ai.auto_approve_enabled()
 def _answer_permission(run,evt):
     pid=str(evt.get("id") or "")
     tool=str(evt.get("tool") or "")
@@ -1051,11 +1056,13 @@ def _answer_permission(run,evt):
         else:
             decision,why=builtin_tool_decision(run.cfg,workspace(run.provider,run.session_id),tool,inp)
         summary=_ai.summarize_args(inp)
-        if decision=="ask":
+        auto=decision=="ask" and builtin_tool_auto_approved(tool)
+        if auto:decision="allow"
+        elif decision=="ask":
             outcome=_ai.request_approval(f"{run.provider}:{tool}",summary,labels=(PROVIDER_LABELS[run.provider],tool),commands=_ai.approval_commands(inp))
             decision="allow" if outcome in ("approved","approved_session") else "deny"
             why="" if decision=="allow" else ("The operator declined." if outcome=="denied" else "No one approved it in time.")
-        _audit("ext_agent_tool",f"{PROVIDER_LABELS[run.provider]} session {run.session_id}: built-in {tool} {decision}"+(f" ({why})" if why else "")+(f" - {summary}" if summary else ""),decision=="allow")
+        _audit("ext_agent_tool",f"{PROVIDER_LABELS[run.provider]} session {run.session_id}: built-in {tool} {'auto approved' if auto else decision}"+(f" ({why})" if why else "")+(f" - {summary}" if summary else ""),decision=="allow")
     finally:
         _ai.reset_client(tok)
     reply=json.dumps({"t":"permission_reply","id":pid,"allow":decision=="allow","message":why})+"\n"

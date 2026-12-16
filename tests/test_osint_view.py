@@ -32,7 +32,9 @@ class OsintViewTest(unittest.TestCase):
         folder=os.path.join(ROOT,"Assets","icons","osint")
         names=[name for name in os.listdir(folder) if name.endswith(".svg")]
         self.assertGreater(len(names),20)
-        with open(os.path.join(ROOT,"UI","css","pages","osint.css"),encoding="utf-8") as handle:css=handle.read()
+        css=""
+        for sheet in ("osint.css","osint_studio.css"):
+            with open(os.path.join(ROOT,"UI","css","pages",sheet),encoding="utf-8") as handle:css+=handle.read()
         self.assertNotIn("http",css)
         for name in names:self.assertIn("Assets/icons/osint/"+name,css,name)
     @unittest.skipUnless(shutil.which("node"),"needs node")

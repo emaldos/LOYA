@@ -259,7 +259,7 @@ class RuleTextTests(PlacementCase):
         names={tool.name for tool in chat._list_tools()}
         skills=[source["data"].decode("utf-8") for source in ext.bundled_skill_sources()]
         texts=[rules.all_rules_text(),rules.ORGANIZE_SHORT,rules.LINK_SHORT,rules.ORGANIZE_TEMPLATE,rules.LINK_TEMPLATE]
-        for text in texts:self.assertNotRegex(text,"[–—]")
+        for text in texts:self.assertNotRegex(text,"[\u2013\u2014]")
         prefixes=("notes","commands","targets","reports","report","findings","evidence","parameter","quickrun","chains","chain","loot","cve","terminal","tags","recycle","app","audit","settings","dashboard","target")
         known=names|{"report_id","chain_id","chain_ids","command_id","run_id","chains_on_conflict","report_create","target_update","cve_id","notes_in_recycle_bin"}
         for text in texts+skills:
@@ -281,7 +281,7 @@ class RuleTextTests(PlacementCase):
     def test_permissions_did_not_widen(self):
         fresh={"notes_add":"allow","notes_read":"allow","notes_edit":"allow","notes_delete":"deny","commands_delete":"deny","targets_secrets":"deny","audit_read":"deny","terminal_run":"deny","chains_run":"deny","quickrun_edit":"ask"}
         self.assertEqual(fresh,{key:ai._DEFAULT_LEVELS[key] for key in fresh})
-        self.assertEqual(144+2+3+3+15+18+2+14-3+1+1+1+3+2+11+1,len({tool for tools in ai.PERMISSION_TOOL_MAP.values() for tool in tools}))
+        self.assertEqual(144+2+3+3+15+18+2+14-3+1+1+1+3+2+11+1+1,len({tool for tools in ai.PERMISSION_TOOL_MAP.values() for tool in tools}))
         self.assertEqual(("allow","allow","allow","deny"),tuple(ai._DEFAULT_LEVELS[key] for key in ("projects_read","projects_add","projects_edit","projects_delete")))
         self.assertEqual(("deny","ask"),(ai._DEFAULT_LEVELS["teamchat_read"],ai.preset_levels("full")["teamchat_read"]))
 class ToolRoundTests(PlacementCase):

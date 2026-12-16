@@ -22,6 +22,7 @@
 .icon-osint-masked{-webkit-mask-image:url(../../../Assets/icons/osint/masked.svg);mask-image:url(../../../Assets/icons/osint/masked.svg)}
 .icon-osint-merge{-webkit-mask-image:url(../../../Assets/icons/osint/merge.svg);mask-image:url(../../../Assets/icons/osint/merge.svg)}
 .icon-osint-organization{-webkit-mask-image:url(../../../Assets/icons/osint/organization.svg);mask-image:url(../../../Assets/icons/osint/organization.svg)}
+.icon-osint-text{-webkit-mask-image:url(../../../Assets/icons/osint/text.svg);mask-image:url(../../../Assets/icons/osint/text.svg)}
 .icon-osint-other{-webkit-mask-image:url(../../../Assets/icons/osint/other.svg);mask-image:url(../../../Assets/icons/osint/other.svg)}
 .icon-osint-person{-webkit-mask-image:url(../../../Assets/icons/osint/person.svg);mask-image:url(../../../Assets/icons/osint/person.svg)}
 .icon-osint-phone{-webkit-mask-image:url(../../../Assets/icons/osint/phone.svg);mask-image:url(../../../Assets/icons/osint/phone.svg)}
@@ -457,7 +458,8 @@
 .osg-cover{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
 .osg-probes{position:absolute;width:0;height:0;overflow:hidden;visibility:hidden}
 .osg-ink-background,.osg-ink-panel{color:var(--bg)}
-.osg-ink-text,.osg-ink-stored{color:var(--text)}
+.osg-ink-stored{color:var(--text)}
+.osg-ink-text{color:var(--text)}
 .osg-ink-dim,.osg-ink-edge{color:var(--text-dim)}
 .osg-ink-derived{color:var(--osg-derived)}
 .osg-ink-host{color:var(--osg-host)}

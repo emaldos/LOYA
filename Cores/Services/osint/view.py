@@ -2,7 +2,9 @@ import csv,hashlib,io,ipaddress
 from Cores.Services.osint import held as _held
 from Cores.Services.osint import history as _history
 from Cores.Services.osint import links as _links
+from Cores.Services.osint import complete as _complete
 from Cores.Services.osint import model as _model
+from Cores.Services.osint import nodes as _nodes
 from Cores.Services.osint import policy as _policy
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import model as _profile_model
@@ -259,7 +261,17 @@ class Projection:
             for position,first in enumerate(unique[:GROUP_PAIRS_MAX]):
                 for second in unique[position+1:GROUP_PAIRS_MAX]:self.link(first,second,"related_to","derived","shared_ip")
     def entity(self,ref):return self.entities.get(ref)
-def project(row):return Projection(row)
+def attach_nodes(workspace_id,projection):
+    try:found=_nodes.list_for(workspace_id,projection.target_id)
+    except Exception:found=[]
+    for node in found:
+        if len(projection.entities)>=ENTITIES_MAX:break
+        projection.entities[node["ref"]]=_nodes.entity_of(node)
+        projection.import_ids[node["ref"]]=set()
+    return projection
+def project(row,workspace_id=""):
+    projection=Projection(row)
+    return attach_nodes(workspace_id,projection) if workspace_id else projection
 def _list_filter(raw,allowed=None,limit=50):
     if raw in (None,"",[]):return []
     if isinstance(raw,str):raw=[raw]
@@ -280,7 +292,7 @@ def clean_filters(filters):
     except (TypeError,ValueError):raise ValueError("Limit and offset are whole numbers.") from None
     sources=_list_filter(filters.get("sources"))
     if any(not _model.SOURCE_RX.match(source) for source in sources):raise ValueError("Unknown source filter.")
-    return {"types":_list_filter(filters.get("types"),_model.ENTITY_TYPES),"sources":sources,"confidence":_list_filter(filters.get("confidence"),_model.CONFIDENCE_LEVELS),"review":review,"query":_model.text(filters.get("query"),_model.QUERY_MAX).lower(),"seen_after":_model.clean_stamp(filters.get("seen_after")),"origins":_list_filter(filters.get("origins"),_model.ORIGINS),"include_derived":filters.get("include_derived") is not False,"limit":max(1,min(limit,ENTITIES_MAX)),"offset":max(0,offset)}
+    return {"types":_list_filter(filters.get("types"),_model.NODE_TYPES),"sources":sources,"confidence":_list_filter(filters.get("confidence"),_model.CONFIDENCE_LEVELS),"review":review,"query":_model.text(filters.get("query"),_model.QUERY_MAX).lower(),"seen_after":_model.clean_stamp(filters.get("seen_after")),"origins":_list_filter(filters.get("origins"),_model.ORIGINS),"include_derived":filters.get("include_derived") is not False,"limit":max(1,min(limit,ENTITIES_MAX)),"offset":max(0,offset)}
 def _searchable(entity):
     parts=[entity["label"]]
     for value in entity["fields"].values():parts.extend(value if isinstance(value,list) else [value])
@@ -338,20 +350,28 @@ def scope_status(workspace_id,row,state):
         if scope.rules:return {"status":"in_scope","source":"project" if state.get("project_uid") else "profile"}
     except Exception:pass
     return {"status":"no_scope","source":""}
-def view(workspace_id,row,filters=None):
+def view(workspace_id,row,filters=None,studio=False):
     clean=clean_filters(filters)
-    projection=project(row)
+    projection=project(row,workspace_id if studio else "")
     _attach_loot(workspace_id,projection)
     every=list(projection.entities.values())
     counts={}
     for entity in every:counts[entity["type"]]=counts.get(entity["type"],0)+1
     chosen=[entity for entity in every if matches(entity,clean)]
     page=chosen[clean["offset"]:clean["offset"]+clean["limit"]]
+    if studio:
+        thumbs=_complete.thumb_refs(workspace_id,projection.target_id);owned=_complete.owned_refs(workspace_id,projection)
+        for entity in page:_complete.enrich(entity,thumbs,owned)
     shown={entity["ref"] for entity in page}|{projection.root}
     links=[link for link in all_links(workspace_id,projection,None,clean["include_derived"]) if (not clean["origins"] or link["origin"] in clean["origins"]) and all(ref in shown or not ref.startswith(("rec:","val:")) for ref in (link["from"],link["to"]))]
     state=_policy.authorization(workspace_id,projection.target_id)
     held=_held.counts(workspace_id,projection.target_id)
-    return {"target":{"id":projection.target_id,"name":row.get("name",""),"kind":row.get("kind",""),"revision":int(row.get("revision") or 1)},"notice_acknowledged":_policy.notice_acknowledged(workspace_id),"authorization":state,"scope":scope_status(workspace_id,row,state),"counts":counts,"total":len(chosen),"entities":page,"links":links,"review":{"held":held["total"],"held_reasons":held["by_reason"],"unchecked":sum(1 for entity in every if entity["review"])},"writable":_model.tables_ready() and state["state"]=="authorized","truncated":len(projection.entities)>=ENTITIES_MAX or clean["offset"]+clean["limit"]<len(chosen),"settings":{key:_model.settings()[key] for key in ("report_personal","review_tool_results","held_days")}}
+    return {"target":{"id":projection.target_id,"name":row.get("name",""),"kind":row.get("kind",""),"revision":int(row.get("revision") or 1)},"notice_acknowledged":_policy.notice_acknowledged(workspace_id),"authorization":state,"scope":scope_status(workspace_id,row,state),"counts":counts,"total":len(chosen),"entities":page,"links":links,"review":{"held":held["total"],"held_reasons":held["by_reason"],"unchecked":sum(1 for entity in every if entity["review"]),"to_sort":counts.get("text",0),"suggestions":_suggestions_waiting(workspace_id,projection,studio)},"writable":_model.tables_ready() and state["state"]=="authorized","truncated":len(projection.entities)>=ENTITIES_MAX or clean["offset"]+clean["limit"]<len(chosen),"settings":dict({key:_model.settings()[key] for key in ("report_personal","review_tool_results","held_days")},**_model.studio_settings())}
+def _suggestions_waiting(workspace_id,projection,studio):
+    try:
+        from Cores.Services.osint import suggest as _suggest
+        return len(_suggest.sync_projection(workspace_id,projection)) if studio else _suggest.count_open(workspace_id,projection.target_id)
+    except Exception:return 0
 def _other(projection,ref):
     entity=projection.entities.get(ref)
     if entity:return {"ref":ref,"type":entity["type"],"label":entity["label"]}
@@ -365,12 +385,13 @@ def child_refs(projection,ref):
         for entry in _model.entries(stored):
             if isinstance(entry.get("id"),str):out.append(_model.value_ref(entity["section"]+"."+field_id,entry["id"]))
     return out[:400]
-def entity(workspace_id,row,ref):
+def entity(workspace_id,row,ref,studio=False):
     ref=_model.clean_ref(ref)
-    projection=project(row)
+    projection=project(row,workspace_id if studio else "")
     _attach_loot(workspace_id,projection)
     found=projection.entities.get(ref)
     if found is None:raise ValueError("That entity is not in this profile.")
+    if studio:_complete.enrich(found,_complete.thumb_refs(workspace_id,projection.target_id),_complete.owned_refs(workspace_id,projection))
     links=[]
     for link in all_links(workspace_id,projection):
         if ref in (link["from"],link["to"]):links.append(dict(link,direction="out" if link["from"]==ref else "in",other=_other(projection,link["to"] if link["from"]==ref else link["from"])))

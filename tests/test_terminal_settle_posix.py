@@ -2,6 +2,14 @@ import os,pickle,shutil,signal,sys,time,unittest
 from unittest import mock
 from _isolate import IsolatedData
 from Cores.Services import terminal_service as svc
+OUTPUT_WAIT_SECONDS=60
+NEVER_ENDED_WINDOW_SECONDS=1.6
+def wait_for(check,seconds=OUTPUT_WAIT_SECONDS):
+    deadline=time.monotonic()+seconds
+    while True:
+        result=check()
+        if result or time.monotonic()>=deadline:return result
+        time.sleep(0.02)
 class PosixSettleCase(unittest.TestCase):
     shell=""
     @classmethod
@@ -23,42 +31,36 @@ class PosixSettleCase(unittest.TestCase):
         svc.close_session(self.session)
         self.environment.stop()
         self.iso.stop()
-    def prompted(self,tries=600):
-        for _ in range(tries):
-            self.text+=svc.read_output(self.session)
-            if self.text.rsplit("\n",1)[-1].find("loya>")>=0 and svc._tty_prompt(svc._sessions[self.session]):return True
-            time.sleep(0.02)
-        return False
-    def settled(self,command,tries=80):
+    def prompt_seen(self):
+        self.text+=svc.read_output(self.session)
+        return self.text.rsplit("\n",1)[-1].find("loya>")>=0 and bool(svc._tty_prompt(svc._sessions[self.session]))
+    def prompted(self):
+        return wait_for(self.prompt_seen)
+    def settled(self,command,expect_end=False):
         self.number+=1
         key="jp%d"%self.number
         svc.start_job(key,self.session,command)
         svc.write_input(self.session,command+"\n")
         self.text=""
-        for _ in range(tries):
+        def ended():
             self.text+=svc.read_output(self.session)
-            job=svc.settle_job(self.session,key)
-            if job:return job
-            time.sleep(0.02)
-        return None
+            return svc.settle_job(self.session,key)
+        return wait_for(ended,OUTPUT_WAIT_SECONDS if expect_end else NEVER_ENDED_WINDOW_SECONDS)
     def interrupt(self):
         svc.interrupt_session(self.session)
-        return self.prompted(200)
+        return self.prompted()
 class LineEditorTests(PosixSettleCase):
     def test_a_lost_marker_ends_without_an_exit_code_when_the_shell_waits_at_its_prompt(self):
         for command in ("true","ls","echo hi; false","sleep 30 &"):
-            job=self.settled(command,300)
+            job=self.settled(command,expect_end=True)
             self.assertIsNotNone(job,command+repr(self.text[-300:]))
             self.assertEqual(("orphaned",None),(job["state"],job["exit_code"]),command)
     def test_a_marker_that_nobody_read_gives_the_real_code(self):
         line="(exit 5) ;printf '__LOYA_JOB__%s|%s|%s__END__\\n' 'jmark' \"$?\" \"$PWD\"\n"
         svc.start_job("jmark",self.session,"(exit 5)")
         svc.write_input(self.session,line)
-        job=None
-        for _ in range(300):
-            job=svc.settle_job(self.session,"jmark")
-            if job:break
-            time.sleep(0.02)
+        job=wait_for(lambda:svc.settle_job(self.session,"jmark"))
+        self.assertIsNotNone(job)
         self.assertEqual(("failed",5),(job["state"],job["exit_code"]))
     def test_a_program_in_the_foreground_is_never_ended(self):
         for command in ("sleep 60","cat","printf 'loya> '; cat","sh -c 'printf \"loya> \"; sleep 60'"):
@@ -81,7 +83,7 @@ class LineEditorTests(PosixSettleCase):
         for command in ("read x","printf 'loya> '; read x","ask() { printf 'loya> '; read x; }; ask"):
             self.assertIsNone(self.settled(command),command+repr(self.text[-300:]))
             svc.write_input(self.session,"answer\n")
-            self.assertTrue(self.prompted(200),command)
+            self.assertTrue(self.prompted(),command)
     def test_a_line_that_is_not_complete_is_never_ended(self):
         for command in ("echo 'open","cat <<EOF","echo $(","for i in 1 2"):
             self.assertIsNone(self.settled(command),command+repr(self.text[-300:]))
@@ -98,7 +100,7 @@ class LineEditorTests(PosixSettleCase):
         finally:os.kill(sess.proc.pid,signal.SIGCONT)
     def test_sessions_that_cannot_be_asked_are_left_alone(self):
         sess=svc._sessions[self.session]
-        self.assertIsNotNone(self.settled("true",300))
+        self.assertIsNotNone(self.settled("true",expect_end=True))
         job=svc.start_job("jleft",self.session,"true")
         self.assertTrue(svc._shell_at_prompt(sess,job["command"]))
         for name,value in (("elevated",True),("raw",True),("task","pwsh_install"),("_prompt_state",None),("_last_output",time.monotonic()+100),("_input_total",sess._total_bytes)):
@@ -108,12 +110,9 @@ class BashSettleTests(LineEditorTests):shell="bash"
 class ZshSettleTests(LineEditorTests):shell="zsh"
 class DashSettleTests(PosixSettleCase):
     shell="dash"
-    def prompted(self,tries=200):
-        for _ in range(tries):
-            self.text+=svc.read_output(self.session)
-            if self.text:return True
-            time.sleep(0.02)
-        return False
+    def prompt_seen(self):
+        self.text+=svc.read_output(self.session)
+        return bool(self.text)
     def test_a_shell_without_a_line_editor_is_never_judged(self):
         self.assertIsNone(self.settled("true"))
 del LineEditorTests

@@ -1,0 +1,35 @@
+.pin{margin:4px 0 18px}
+.pin-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:12px 0 8px}
+.pin-title{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;font-weight:700;color:var(--text)}
+.pin-title .icon{width:13px;height:13px;color:var(--accent-a)}
+.pin-count{display:inline-flex;align-items:center;height:17px;box-sizing:border-box;padding:0 7px;border:1px solid var(--glass-border);border-radius:999px;color:var(--text-dim);font-size:10px;font-weight:600}
+.pin-hint{color:var(--text-dim);font-size:11px}
+.pin-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.pin-item{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;padding:11px 12px 8px 14px;border:1px solid var(--glass-border);border-radius:12px;background:var(--glass-bg);overflow:hidden;transition:border-color 0.15s ease,transform 0.15s ease}
+.pin-item::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--pf-ok)}
+.pin-item.is-review::before{background:var(--pf-warn)}
+.pin-item.is-undone::before{background:var(--glass-border)}
+.pin-item:hover{border-color:color-mix(in srgb,var(--accent-a) 55%,var(--glass-border))}
+.pin-item.is-undone .pin-item-title,.pin-item.is-undone .pin-item-counts{color:var(--text-dim)}
+.pin-item.is-undone .pin-item-counts{text-decoration:line-through}
+.pin-item-top{display:flex;align-items:center;gap:7px;min-width:0}
+.pin-item-title{flex:1 1 auto;min-width:0;font-size:12.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pin-state{display:inline-flex;align-items:center;flex:0 0 auto;height:18px;box-sizing:border-box;padding:0 7px;border:1px solid var(--glass-border);border-radius:999px;color:var(--text-dim);font-size:9px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;white-space:nowrap}
+.pin-state.is-applied{border-color:color-mix(in srgb,var(--pf-ok) 60%,transparent);background:color-mix(in srgb,var(--pf-ok) 12%,transparent);color:var(--text)}
+.pin-state.is-review{border-color:var(--pf-warn);background:color-mix(in srgb,var(--pf-warn) 14%,transparent);color:var(--text)}
+.pin-item-counts{font-size:12px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pin-item-meta{display:flex;align-items:center;gap:6px;min-width:0;color:var(--text-dim);font-size:11px}
+.pin-item-meta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pin-item-when{flex:0 0 auto;margin-left:auto;white-space:nowrap}
+.pin-item-actions{display:flex;align-items:center;gap:2px;margin:5px -6px 0;padding-top:5px;border-top:1px solid color-mix(in srgb,var(--glass-border) 60%,transparent)}
+.pin-act{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:0 7px;border:none;border-radius:7px;background:transparent;color:var(--accent-a);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.pin-act .icon{width:12px;height:12px;flex:0 0 auto}
+.pin-act:hover:not(:disabled){background:color-mix(in srgb,var(--accent-a) 14%,transparent)}
+.pin-act:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px}
+.pin-act:disabled{opacity:0.45;cursor:default}
+.pin-act.is-undo{margin-left:auto;color:var(--text-dim)}
+.pin-act.is-undo:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.pin-empty{border:1px dashed var(--glass-border);border-radius:12px}
+.pin-item.is-skeleton{min-height:104px;border-style:dashed;opacity:0.5}
+.pin-item.is-skeleton::before{background:var(--glass-border)}
+@media (prefers-reduced-motion:reduce){.pin-item{transition:none}}

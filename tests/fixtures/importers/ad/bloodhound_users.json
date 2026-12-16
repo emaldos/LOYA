@@ -1,0 +1,83 @@
+{
+ "data": [
+  {
+   "ObjectIdentifier": "S-1-5-21-1111-2222-3333-1104",
+   "Properties": {
+    "name": "ALICE@DEMO.LOCAL",
+    "domain": "DEMO.LOCAL",
+    "samaccountname": "alice",
+    "displayname": "Alice Demo",
+    "enabled": true,
+    "admincount": false,
+    "hasspn": false,
+    "dontreqpreauth": false,
+    "pwdlastset": 1796000000,
+    "lastlogontimestamp": 1797000000,
+    "description": "demo account"
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111-2222-3333-513",
+   "Aces": [
+    {
+     "PrincipalSID": "S-1-5-21-1111-2222-3333-1110",
+     "PrincipalType": "Group",
+     "RightName": "ForceChangePassword",
+     "IsInherited": false
+    }
+   ]
+  },
+  {
+   "ObjectIdentifier": "S-1-5-21-1111-2222-3333-1105",
+   "Properties": {
+    "name": "BOB@DEMO.LOCAL",
+    "domain": "DEMO.LOCAL",
+    "samaccountname": "bob",
+    "displayname": "Bob Demo",
+    "enabled": true,
+    "admincount": true,
+    "hasspn": false
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111-2222-3333-513",
+   "Aces": []
+  },
+  {
+   "ObjectIdentifier": "S-1-5-21-1111-2222-3333-1106",
+   "Properties": {
+    "name": "SVC_SQL@DEMO.LOCAL",
+    "domain": "DEMO.LOCAL",
+    "samaccountname": "svc_sql",
+    "enabled": true,
+    "hasspn": true,
+    "serviceprincipalnames": [
+     "MSSQLSvc/sql01.demo.local:1433"
+    ],
+    "dontreqpreauth": true
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111-2222-3333-513",
+   "Aces": [
+    {
+     "PrincipalSID": "S-1-5-21-1111-2222-3333-1104",
+     "PrincipalType": "User",
+     "RightName": "GenericAll",
+     "IsInherited": false
+    }
+   ]
+  },
+  {
+   "ObjectIdentifier": "S-1-5-21-1111-2222-3333-1107",
+   "Properties": {
+    "name": "SVC_SYNC@DEMO.LOCAL",
+    "domain": "DEMO.LOCAL",
+    "samaccountname": "svc_sync",
+    "enabled": true
+   },
+   "PrimaryGroupSID": "S-1-5-21-1111-2222-3333-513",
+   "Aces": []
+  }
+ ],
+ "meta": {
+  "methods": 46067,
+  "type": "users",
+  "count": 4,
+  "version": 5
+ }
+}

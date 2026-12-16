@@ -415,15 +415,56 @@ class ThemeAPI:
     def set_motion(self,motion):
         if not _tokens.set_motion(motion):raise ValueError("Motion must be Follow system, Reduce or Full.")
         return self.motion()
+    def background(self):
+        return {**_tokens.current_background(),"styles":list(_tokens.BACKGROUND_STYLES)}
+    def set_background(self,settings):
+        if not _tokens.set_background(settings):raise ValueError("Background needs a known style, an intensity and a speed from 0 to 100, and pointer on or off.")
+        return self.background()
+    def background_scopes(self):
+        if _common_db.is_locked():raise ValueError("LOYA NG is locked. Unlock it to continue.")
+        return {"scopes":_tokens.background_scopes(),"kinds":list(_tokens.BACKGROUND_SCOPE_KINDS),"styles":list(_tokens.BACKGROUND_STYLES)}
+    def set_background_scope(self,kind,scope_id,settings=None):
+        if _common_db.is_locked():raise ValueError("LOYA NG is locked. Unlock it to continue.")
+        if not _tokens.set_background_scope(kind,scope_id,settings):raise ValueError("A pinned background needs a workspace or a project, a known style and a color like #3b82f6.")
+        return self.background_scopes()
 class DashboardAPI(BridgeModule):
     def get_layout(self):
         return _dashboard.get_layout()
     def save_layout(self,cards):
         return _dashboard.save_layout(cards)
     def catalog(self):
-        return {"widgets":_dashboard.WIDGET_CATALOG,"sizes":_dashboard.SIZE_PRESETS}
+        return {"widgets":_dashboard.WIDGET_CATALOG,"sizes":_dashboard.SIZE_PRESETS,"looks":{"accents":list(_dashboard.LOOK_ACCENTS),"styles":list(_dashboard.LOOK_STYLES),"effects":list(_dashboard.LOOK_EFFECTS)}}
     def stats(self,fresh=False):
         return _dashboard.get_stats(fresh is True)
+    def card_stats(self,widgets=None):
+        return _dashboard.card_stats(widgets if isinstance(widgets,list) else None)
+    def layouts(self):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.listing()
+    def layout_apply(self,key):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.apply(key)
+    def layout_save_as(self,name):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.save_as(name)
+    def layout_rename(self,key,name):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.rename(key,name)
+    def layout_delete(self,key):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.delete(key)
+    def layout_reset(self,key):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.reset(key)
+    def layouts_reset_all(self):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.reset_all()
+    def layout_restore(self,layout_id):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.restore(layout_id)
+    def layouts_dismiss_new(self):
+        from Cores.Services import dashboard_layouts
+        return dashboard_layouts.dismiss_new()
     def dismiss_new_cards(self):
         return _dashboard.dismiss_new_cards()
     def list_layouts(self):
@@ -973,6 +1014,10 @@ class TargetsAPI:
         ok,msg=self._get_store().set_live_target(tid)
         if not ok:raise ValueError(msg)
         return self._visible()
+    def clear_live_target(self):
+        ok,msg=self._get_store().clear_live_target()
+        if not ok:raise ValueError(msg)
+        return self._visible()
     def set_target_status(self,tid,status):
         ok,msg=self._get_store().set_target_status(tid,status)
         if not ok:raise ValueError(msg)
@@ -1231,6 +1276,11 @@ class MiniApi:
     def set_live_target(self,tid):
         store=_targets_svc.Store()
         ok,msg=store.set_live_target(tid)
+        if not ok:raise ValueError(msg)
+        return _targets_svc.visible_targets(store.targets)
+    def clear_live_target(self):
+        store=_targets_svc.Store()
+        ok,msg=store.clear_live_target()
         if not ok:raise ValueError(msg)
         return _targets_svc.visible_targets(store.targets)
     def quick_space_get(self):
@@ -2045,6 +2095,29 @@ class TerminalAPI(BridgeModule):
         return _terminal_svc.bind_session(session_id,str(project_uid or ""),str(target_id or ""))
     def session_unbind(self,session_id):
         return _terminal_svc.unbind_session(session_id)
+    def session_tag(self,session_id,tag=""):
+        return _terminal_svc.set_session_tag(str(session_id or ""),tag)
+    def done_notify_settings(self):
+        from Cores.Services import terminal_notify as _terminal_notify
+        return _terminal_notify.get_settings()
+    def done_notify_save(self,patch):
+        from Cores.Services import terminal_notify as _terminal_notify
+        return _terminal_notify.update_settings(patch)
+    def job_done_notify(self,job_key,hidden=True,cancelled=False):
+        from Cores.Services import terminal_notify as _terminal_notify
+        return _terminal_notify.job_done(job_key,hidden is not False,cancelled is True)
+    def cast_settings(self):
+        from Cores.Services import terminal_cast as _terminal_cast
+        return _terminal_cast.get_settings()
+    def cast_set_mode(self,tool,mode):
+        from Cores.Services import terminal_cast as _terminal_cast
+        return _terminal_cast.set_mode(tool,mode)
+    def cast_job(self,job_key,text="",cwd="",shell_id=""):
+        from Cores.Services import terminal_cast as _terminal_cast
+        return _terminal_cast.cast_job(job_key,"" if text is None else str(text),str(cwd or "")[:4000],str(shell_id or "")[:80])
+    def cast_undone(self,job_key,target_id,import_id):
+        from Cores.Services import terminal_cast as _terminal_cast
+        return _terminal_cast.undone(job_key,target_id,import_id)
     def batch_output(self,job_key,full=False):
         return _terminal_svc.batch_output(job_key,full)
     def batch_cancel(self,job_key):
@@ -2205,7 +2278,12 @@ class AIAPI:
     def roles_state(self):
         return _ai_svc.roles_state()
     def set_permission_levels(self,levels):
-        _ai_svc.set_permission_levels(levels)
+        _saved,adjusted=_ai_svc.set_permission_levels_checked(levels)
+        return dict(_ai_svc.roles_state(),adjusted=adjusted,adjusted_text=_ai_svc.adjustment_text(adjusted))
+    def auto_approve(self):
+        return _ai_svc.auto_approve_info()
+    def set_auto_approve(self,enabled=None,deletes=None):
+        _ai_svc.set_auto_approve(enabled,deletes)
         return _ai_svc.roles_state()
     def apply_preset(self,preset_id):
         _ai_svc.apply_preset(preset_id)
@@ -2222,6 +2300,7 @@ class AIAPI:
 # While the app is locked (auto-lock or before the PIN at startup) every bridge call that can read or change user data is refused.
 # None = whole module stays open; a set = only those methods stay open (boot-time settings reads and terminal output polling).
 _LOCK_OPEN={"window":None,"theme":None,"security":{"status","is_locked","needs_unlock","unlock","lock"},"focusMode":None,"terminal":{"shells","get_settings","alive","exit_code","resize","batch_output_info"},"ai":{"get_settings","pricing_table"},"update":{"status","launch_ready"}}
+_LOCK_OPEN["prefs"]={"get"}
 _LOCK_OPEN_TOP={"ping","bind","settings","save_settings"}
 def _locked_guard(fn):
     def call(*a,**k):
@@ -2267,6 +2346,8 @@ from Cores.Bridge.osint_api import OsintAPI
 from Cores.Bridge.manifest_api import EvidenceManifestAPI
 from Cores.Bridge.quick_capture_api import QuickCaptureAPI
 from Cores.Bridge.pivot_api import PivotAPI
+from Cores.Bridge.ssh_api import SshAPI
+from Cores.Bridge.knowledge_api import KnowledgeAPI
 from Cores.Bridge.monitor_api import MonitorAPI
 from Cores.Bridge.osint_glue_api import OsintGlueAPI
 from Cores.Bridge.chain_history_api import ChainHistoryAPI
@@ -2287,6 +2368,7 @@ from Cores.Bridge.schedules_api import SchedulesAPI
 from Cores.Bridge.diagnostics_api import DiagnosticsAPI
 from Cores.Bridge.sync_api import SyncAPI
 from Cores.Bridge.teamchat_api import TeamChatAPI
+from Cores.Bridge.ui_prefs_api import UiPrefsAPI
 from Cores.Services.profiles import element_config as _profile_element_config
 class Api:
     def __init__(self):
@@ -2340,6 +2422,9 @@ class Api:
         self.teamchat=TeamChatAPI()
         self.quickCapture=QuickCaptureAPI()
         self.pivot=PivotAPI()
+        self.ssh=SshAPI()
+        self.knowledge=KnowledgeAPI()
+        self.prefs=UiPrefsAPI()
         _watch_operator(self)
         _guard_while_locked(self)
         # Plain copies made by "Open attachment" in a run that was killed (no atexit) are removed at the next start.

@@ -1,0 +1,61 @@
+name: Feature request
+description: An idea for something new or better in LOYA NG
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. The owner reads every request and decides what goes into which release.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Notes
+        - Commands and Terminal
+        - Targets and profiles
+        - OSINT
+        - Tools
+        - Projects
+        - Chains
+        - Reporting
+        - CVE Intel
+        - AI and MCP
+        - Security and backups
+        - Settings and look
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do
+      description: The task or problem, in your own workflow. Why is it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. A sketch or a screenshot of another tool is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now instead
+      description: Workarounds or other tools you use for this.
+    validations:
+      required: false
+  - type: dropdown
+    id: operating_system
+    attributes:
+      label: Where you would use it
+      multiple: true
+      options:
+        - Windows
+        - Kali Linux
+        - Other Linux
+    validations:
+      required: false

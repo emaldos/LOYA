@@ -33,9 +33,9 @@ def _backups_dir(root_dir=None,out_dir=None):
     p=Path(out_dir) if out_dir else _root_dir(root_dir).joinpath("Backups")
     p.mkdir(parents=True,exist_ok=True)
     return p.resolve()
-def old_versions_dir(root_dir=None,out_dir=None):
+def old_versions_dir(root_dir=None,out_dir=None,create=False):
     p=Path(out_dir) if out_dir else _root_dir(root_dir).joinpath("Cores","Update","OldVersions")
-    p.mkdir(parents=True,exist_ok=True)
+    if create:p.mkdir(parents=True,exist_ok=True)
     return p.resolve()
 def _logs_dir(root_dir=None):
     p=_root_dir(root_dir).joinpath("Logs")
@@ -793,7 +793,7 @@ def trim_code_snapshots(keep=2,root_dir=None,out_dir=None):
     return ok,bad
 def create_code_snapshot(version="",reason="update",keep=2,progress=None,root_dir=None,out_dir=None):
     root=_root_dir(root_dir)
-    sdir=old_versions_dir(root_dir,out_dir)
+    sdir=old_versions_dir(root_dir,out_dir,create=True)
     ver=_helpers.coerce_local_version(version,_service.get_app_version())
     tag=_safe_name(reason,"update")
     name=f"CodeSnapshot_{_safe_name(ver,'0.0.0')}_{tag}_{_stamp()}.zip"

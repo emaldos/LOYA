@@ -56,6 +56,11 @@ CLASSIFICATION = {
     "db:OsintHistory": {"class": MACHINE, "note": "OSINT value history, personal data stays on this install"},
     "db:OsintHeld": {"class": MACHINE, "note": "OSINT results held for review, personal data stays on this install"},
     "db:OsintAuthorizations": {"class": MACHINE, "note": "OSINT collection authorizations of this install"},
+    "db:OsintNodes": {"class": MACHINE, "note": "OSINT quick text nodes, personal data stays on this install"},
+    "db:OsintSuggestions": {"class": MACHINE, "note": "OSINT type and link suggestions of this install"},
+    "db:OsintThumbs": {"class": MACHINE, "note": "OSINT image thumbnails, personal data stays on this install"},
+    "db:ProjectBlueprints": {"class": MACHINE, "note": "project templates of this install"},
+    "db:ProjectLessons": {"class": MACHINE, "note": "internal lessons learned, stay on this install"},
     "db:ProjectCloseout": {"class": CONTENT, "kind": "projects"},
     "db:ProjectCloseoutItems": {"class": CONTENT, "kind": "projects"},
     "db:EvidenceManifests": {"class": MACHINE, "note": "signed evidence manifests of this install, tied to its signing key"},
@@ -138,6 +143,7 @@ CLASSIFICATION = {
     "file:deps_state.json": {"class": MACHINE},
     "file:loya.pid": {"class": MACHINE},
     "doc:terminal_sessions.json": {"class": MACHINE, "note": "terminal sessions and scrollback"},
+    "doc:knowledge_user.json": {"class": MACHINE, "note": "Intel hub favourites and own resource links"},
     "doc:note_draft_recovery.json": {"class": MACHINE},
     "doc:recent_searches.json": {"class": MACHINE},
     "doc:palette_recent.json": {"class": MACHINE},
@@ -168,6 +174,8 @@ PORTABLE_SETTINGS = {
     "extensions": ("ai_permissions", "ai_terminal_approval", "ai_enabled", "ai_panel_mode", "ai_width", "ai_panel_height"),
     "cve": None,
     "dashboard_layouts": None,
+    "dashboard_defaults": None,
+    "ui_prefs": ("loya.pageTint", "loya.notes.glossary"),
 }
 _FORBIDDEN_KEY_RX = re.compile(r"key|token|secret|passw|pin|path|shell|dir|geometry|window|consent|cookie|auth|cred", re.I)
 _KDF = None  # tests set a fast KDF here

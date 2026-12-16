@@ -1,0 +1,22 @@
+.set-preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px}
+.set-preset-cell{display:flex;flex-direction:column;gap:4px;padding:7px 7px 10px;border:1px solid var(--glass-border);border-radius:14px;background:transparent;color:var(--text-dim);font:inherit;text-align:left;cursor:pointer;transition:border-color 140ms ease,transform 140ms ease}
+.set-preset-cell:hover{border-color:var(--preset-a);transform:translateY(-2px)}
+.set-preset-cell:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
+.set-preset-cell:disabled{cursor:progress;opacity:0.7}
+.set-preset-cell.active{border-color:var(--preset-a);box-shadow:0 0 0 1px var(--preset-a),0 10px 26px -12px var(--preset-a)}
+.set-preset-stage{position:relative;display:block;width:100%;aspect-ratio:16/9;margin-bottom:4px;border-radius:9px;overflow:hidden;background:var(--preset-bg);border:1px solid var(--glass-border)}
+.set-preset-thumb{position:absolute;inset:0;display:block;width:100%;height:100%}
+.set-preset-mock{position:absolute;inset:0;display:block}
+.set-preset-mock>span{position:absolute;display:block;border-radius:4px;background:color-mix(in srgb,var(--preset-text) 9%,var(--preset-glass));box-shadow:0 0 0 1px color-mix(in srgb,var(--preset-text) 16%,transparent)}
+.set-preset-cell[data-preset-theme="light"] .set-preset-mock>span{background:rgba(255,255,255,0.78);box-shadow:0 0 0 1px rgba(28,45,80,0.16)}
+.set-preset-bar{left:6%;right:6%;top:8%;height:9%;border-radius:999px}
+.set-preset-card{left:6%;top:25%;width:54%;height:46%;border-radius:6px}
+.set-preset-mock>.set-preset-line{left:66%;right:6%;top:27%;height:7%;border-radius:999px;background:linear-gradient(90deg,var(--preset-a),var(--preset-b));box-shadow:none}
+.set-preset-mock>.set-preset-line.set-preset-short{top:41%;right:16%;opacity:0.55}
+.set-preset-mock>.set-preset-dock{left:32%;right:32%;bottom:7%;height:8%;border-radius:999px}
+.set-preset-cell[data-preset-style="classic"] .set-preset-mock>span{border-radius:2px}
+.set-preset-cell.active .set-preset-stage::after{content:"";position:absolute;right:6px;top:6px;width:18px;height:18px;border-radius:50%;background:var(--preset-a) url(../../Assets/icons/check.svg) center/11px no-repeat;box-shadow:0 0 0 2px var(--preset-bg)}
+.set-preset-name{padding:0 3px;font-size:13px;font-weight:700;color:var(--text)}
+.set-preset-hint{padding:0 3px;font-size:11px;line-height:1.4;color:var(--text-dim)}
+.set-preset-status{flex:1;min-width:0;min-height:18px;margin:0}
+html[data-motion="reduce"] .set-preset-cell:hover{transform:none}

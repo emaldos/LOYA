@@ -16,6 +16,7 @@ DOC_PATTERNS = (
     "notes_templates.json",
     "note_draft_recovery.json",
     "terminal_sessions.json",
+    "knowledge_user.json",
     "QuicSpace.json",
     "ai_sessions/*.json",
     "search_index/index.json",

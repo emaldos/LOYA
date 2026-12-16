@@ -103,6 +103,7 @@ const empty=notesDeskEl("notesDeskEmpty"),none=!notesDesk.items.length
 empty.classList.toggle("hidden",!none)
 notesDeskEl("notesDeskHead").classList.toggle("hidden",none||notesDeskLayout()!=="details")
 if(!none)return
+if(typeof EmptyState!=="undefined")EmptyState.decorate(empty,"notes")
 notesDeskEl("notesDeskEmptyTitle").textContent=notesDesk.path?"This folder is empty":"No notes yet"
 notesDeskEl("notesDeskEmptyHint").textContent=notesDesk.path?"Add a note here, or drag one onto this folder from another place.":"Create a note or a folder to start."
 notesDeskEl("notesDeskEmptyFolder").classList.toggle("hidden",!notesDeskCanAddFolder())

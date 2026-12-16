@@ -1,0 +1,38 @@
+{"schema":1,"layouts":[
+{"id":"overview","version":2,"name":"Overview","description":"A welcome card, quick actions and the live target first, then counts, activity, jobs, projects, tools and health.","cards":[
+{"widget":"welcome","size":"2x1","look":{"effects":["glow"]}},
+{"widget":"quick_actions","size":"1x1"},{"widget":"live_target","size":"1x1"},
+{"widget":"notes_count","size":"0.25x1.5"},{"widget":"commands_count","size":"0.25x1.5"},{"widget":"targets_count","size":"0.25x1.5"},{"widget":"terminal_jobs","size":"0.25x1.5"},
+{"widget":"activity_heat","size":"2x0.5"},
+{"widget":"recent_activity","size":"1x1.5"},{"widget":"recent_jobs","size":"1x1.5"},
+{"widget":"active_projects","size":"1x1.5"},{"widget":"tools_launch","size":"1x1.5"},
+{"widget":"engagements","size":"1x1"},{"widget":"notes_by_group","size":"1x1"},
+{"widget":"most_used_commands","size":"1x1.5"},{"widget":"missing_placeholders","size":"1x1.5"},
+{"widget":"recent_notes","size":"1x1"},{"widget":"security_health","size":"1x1"},
+{"widget":"workspace_health","size":"1x1.5"},{"widget":"monitor_changes","size":"1x1.5"}]},
+{"id":"pentest_day","version":1,"name":"Pentest Day","description":"Hands on testing: the live target, missing elements, commands, jobs, tools, loot, pivot and the project timer.","cards":[
+{"widget":"live_target","size":"1x1.5"},{"widget":"missing_placeholders","size":"1x1.5"},
+{"widget":"quick_actions","size":"2x0.5"},
+{"widget":"most_used_commands","size":"1x1.5"},{"widget":"favorite_snippets","size":"1x1.5"},
+{"widget":"recent_jobs","size":"1x1.5"},{"widget":"tools_launch","size":"1x1.5"},
+{"widget":"loot_counts","size":"1x1","look":{"accent":"amber","effects":["countup"]}},{"widget":"pivot_status","size":"1x1"},
+{"widget":"project_time","size":"1x1","look":{"accent":"teal","effects":["countup"]}},{"widget":"capture_inbox","size":"1x1"},
+{"widget":"findings_board","size":"1x1"},{"widget":"recent_evidence","size":"1x1"}]},
+{"id":"monitoring","version":1,"name":"Monitoring","description":"What changed on your targets, what expires soon, the next scheduled runs, CVE news and the health of the workspace.","cards":[
+{"widget":"monitor_changes","size":"0.75x1.5"},{"widget":"terminal_jobs","size":"0.25x1.5"},{"widget":"targets_count","size":"0.25x1.5"},
+{"widget":"expiry_alerts","size":"1x1.5","look":{"accent":"amber"}},{"widget":"schedules","size":"1x1.5"},
+{"widget":"cve_watch","size":"1x1.5","look":{"accent":"danger"}},{"widget":"workspace_health","size":"1x1.5"},
+{"widget":"security_health","size":"1x1"},{"widget":"team_chat","size":"1x1"},
+{"widget":"activity_heat","size":"2x0.5"}]},
+{"id":"osint","version":1,"name":"OSINT","description":"What you hold per profile, items waiting for review, changes, expiring records and the capture inbox. Counts only, no personal values.","cards":[
+{"widget":"osint_summary","size":"0.75x1.5","look":{"accent":"cyan"}},{"widget":"targets_count","size":"0.25x1.5"},{"widget":"notes_count","size":"0.25x1.5"},
+{"widget":"monitor_changes","size":"1x1.5"},{"widget":"expiry_alerts","size":"1x1.5","look":{"accent":"amber"}},
+{"widget":"live_target","size":"1x1"},{"widget":"engagements","size":"1x1"},
+{"widget":"capture_inbox","size":"1x1"},{"widget":"recent_notes","size":"1x1"},
+{"widget":"recent_evidence","size":"1x1.5"},{"widget":"workspace_health","size":"1x1.5"}]},
+{"id":"reporting","version":1,"name":"Reporting","description":"Reports and deadlines, the findings board, evidence, project time and the notes you pinned for the write up.","cards":[
+{"widget":"reports","size":"1x2"},{"widget":"findings_board","size":"1x1","look":{"accent":"violet"}},{"widget":"project_time","size":"1x1","look":{"accent":"teal","effects":["countup"]}},
+{"widget":"recent_evidence","size":"1x1.5"},{"widget":"active_projects","size":"1x1.5"},
+{"widget":"cve_watch","size":"1x1.5","look":{"accent":"danger"}},{"widget":"recent_activity","size":"1x1.5"},
+{"widget":"pinned_notes","size":"1x1"},{"widget":"capture_inbox","size":"1x1"}]}
+]}

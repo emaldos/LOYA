@@ -11,6 +11,7 @@ def _backups_dir():return common_db.backups_dir()
 def _targets_path():return target_profiles.profile_targets_json_path()
 # kind = the card type that renders the widget (card.js). group/description feed the Add Card picker.
 WIDGET_CATALOG=[
+    {"id":"welcome","label":"Welcome","icon":"home","kind":"hero","default_size":"2x1","group":"Overview","description":"A greeting, the live target and the active project with quick actions, and today's numbers: jobs, open findings and changes."},
     {"id":"quick_actions","label":"Quick Actions","icon":"play","kind":"actions","default_size":"1x1","group":"Overview","description":"One-click buttons: new note, command, profile or project, import a scan, terminal, chains, tools, search."},
     {"id":"live_target","label":"Live Target","icon":"target","kind":"live","default_size":"1x1","group":"Targets","description":"The profile in use as the live target, its values with copy buttons, and a quick switch."},
     {"id":"notes_count","label":"Notes","icon":"edit","kind":"kpi","default_size":"0.25x1.5","group":"Overview","description":"Total notes, new this week and a 14-day trend."},
@@ -42,9 +43,55 @@ WIDGET_CATALOG=[
 ]
 # Removed widgets: dropped from loaded layouts (in memory only) so old saved layouts still load cleanly.
 RETIRED_WIDGETS={"app_version"}
-SIZE_PRESETS=["0.25x1","0.25x1.5","1x1","1x1.5","1x2","2x0.5","2x1","2x2","full"]
+from Cores.Services import dashboard_cards as _cards
+WIDGET_CATALOG+=_cards.CATALOG
+SIZE_PRESETS=["0.25x1","0.25x1.5","0.25x2","1x0.5","1x1","1x1.5","1x2","1x3","0.75x1","0.75x1.5","0.75x2","2x0.5","2x1","2x1.5","2x2","full"]
+LOOK_ACCENTS=("a","b","success","warn","danger","violet","pink","cyan","teal","amber")
+LOOK_STYLES=("glass","solid","minimal")
+LOOK_EFFECTS=("countup","glow","tilt")
+_LOOK_ICON_RX=re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+def clean_look(raw):
+    if not isinstance(raw,dict):return {}
+    out={}
+    if raw.get("accent") in LOOK_ACCENTS:out["accent"]=raw["accent"]
+    if raw.get("style") in LOOK_STYLES:out["style"]=raw["style"]
+    if isinstance(raw.get("icon"),str) and _LOOK_ICON_RX.match(raw["icon"]):out["icon"]=raw["icon"]
+    effects=[name for name in LOOK_EFFECTS if isinstance(raw.get("effects"),list) and name in raw["effects"]]
+    if effects:out["effects"]=effects
+    return out
+def _with_look(card,raw):
+    look=clean_look(raw)
+    if look:card["look"]=look
+    return card
 def _card(widget,size):return {"id":widget,"widget":widget,"size":size}
-DEFAULT_LAYOUT=[
+def _catalog_ids():return {w["id"] for w in WIDGET_CATALOG}
+DEFAULTS_PATH=os.path.join(os.path.dirname(os.path.abspath(__file__)),"dashboard_defaults.json")
+def _shipped_cards(raw):
+    ids=_catalog_ids();seen={};out=[]
+    for entry in raw if isinstance(raw,list) else []:
+        if not isinstance(entry,dict) or entry.get("widget") not in ids or entry.get("size") not in SIZE_PRESETS:continue
+        seen[entry["widget"]]=seen.get(entry["widget"],0)+1
+        card_id=entry["widget"] if seen[entry["widget"]]==1 else entry["widget"]+"-"+str(seen[entry["widget"]])
+        out.append(_with_look({"id":card_id,"widget":entry["widget"],"size":entry["size"]},entry.get("look")))
+    return out
+def load_shipped_layouts(path=None):
+    try:
+        with open(path or DEFAULTS_PATH,"r",encoding="utf-8") as handle:data=json.load(handle)
+    except (OSError,ValueError):return []
+    out=[];known=set()
+    for entry in data.get("layouts") if isinstance(data,dict) and isinstance(data.get("layouts"),list) else []:
+        if not isinstance(entry,dict):continue
+        layout_id=str(entry.get("id") or "").strip()
+        if not re.match(r"^[a-z0-9_]{1,40}$",layout_id) or layout_id in known:continue
+        cards=_shipped_cards(entry.get("cards"))
+        if not cards:continue
+        known.add(layout_id)
+        try:version=max(1,int(entry.get("version") or 1))
+        except (TypeError,ValueError):version=1
+        out.append({"id":layout_id,"version":version,"name":str(entry.get("name") or layout_id).strip()[:60],"description":str(entry.get("description") or "").strip()[:300],"cards":cards})
+    return out
+SHIPPED_LAYOUTS=load_shipped_layouts()
+FALLBACK_LAYOUT=[
     _card("quick_actions","1x1"),_card("live_target","1x1"),
     _card("notes_count","0.25x1.5"),_card("commands_count","0.25x1.5"),_card("targets_count","0.25x1.5"),_card("terminal_jobs","0.25x1.5"),
     _card("activity_heat","2x0.5"),
@@ -55,6 +102,7 @@ DEFAULT_LAYOUT=[
     _card("recent_notes","1x1"),_card("security_health","1x1"),
     _card("workspace_health","1x1.5"),_card("monitor_changes","1x1.5"),
 ]
+DEFAULT_LAYOUT=next((layout["cards"] for layout in SHIPPED_LAYOUTS if layout["id"]=="overview"),FALLBACK_LAYOUT)
 CLASSIC_LAYOUT=[
     _card("notes_by_group","1x2"),_card("notes_count","1x1"),_card("commands_count","1x1"),_card("targets_count","1x1"),
     _card("recycle_bin_count","1x1"),_card("backup_status","0.25x1"),_card("storage_usage","0.25x1"),
@@ -683,13 +731,19 @@ def _tools_launch(limit=8,recent_limit=5):
         recent.append(dict(_tool_view(record),relative=_relative_time(ts) if ts else ""))
         if len(recent)>=recent_limit:break
     return {"total":len(records),"favorites":favorites[:limit],"favorite_count":len(favorites),"recent":recent}
+def card_stats(widgets=None):
+    errors=[]
+    out=_cards.collect(errors,widgets,_safe)
+    out["errors"]=errors
+    return out
 def get_stats(fresh=False):
     errors=[]
     counts=_db_counts()
     feed=_safe(errors,"recent_activity",_activity_feed,[])
     recent_notes,pinned_notes=_safe(errors,"notes_lists",_notes_lists,([],[]))
     if "notes_lists" in errors:errors+=["recent_notes","pinned_notes"]
-    return {
+    from Cores.Services import dashboard_layouts as _layouts
+    return {"new_layouts":_safe(errors,"new_layouts",_layouts.new_hint,[]),
         "notes_count":counts["notes"],
         "commands_count":counts["commands_standalone"]+counts["commands_linked"],
         "commands_standalone":counts["commands_standalone"],
@@ -918,9 +972,8 @@ def _validate_cards(cards):
         widget=str(c.get("widget") or "").strip()
         size=str(c.get("size") or "").strip()
         if not cid or widget not in widget_ids or size not in SIZE_PRESETS:raise ValueError(f"invalid card entry: {c}")
-        clean.append({"id":cid,"widget":widget,"size":size})
+        clean.append(_with_look({"id":cid,"widget":widget,"size":size},c.get("look")))
     return clean
-def _catalog_ids():return {w["id"] for w in WIDGET_CATALOG}
 def _clean_loaded(cards):
     """Drop retired/unknown widgets and malformed entries from a stored layout (read side only, the file is left alone)."""
     ids=_catalog_ids()
@@ -929,14 +982,13 @@ def _clean_loaded(cards):
         if not isinstance(c,dict):continue
         if str(c.get("widget") or "") not in ids:continue
         size=str(c.get("size") or "")
-        out.append({"id":str(c.get("id") or c.get("widget")),"widget":str(c.get("widget")),"size":size if size in SIZE_PRESETS else "1x1"})
+        out.append(_with_look({"id":str(c.get("id") or c.get("widget")),"widget":str(c.get("widget")),"size":size if size in SIZE_PRESETS else "1x1"},c.get("look")))
     return out
+def _layouts():
+    from Cores.Services import dashboard_layouts
+    return dashboard_layouts
 def get_layout():
-    d=_read_settings()
-    dash=d.get("dashboard",{}) if isinstance(d.get("dashboard"),dict) else {}
-    cards=dash.get("cards")
-    if isinstance(cards,list) and cards:return _clean_loaded(cards)
-    return [dict(c) for c in DEFAULT_LAYOUT]
+    return _layouts().working(_read_settings())
 NEW_CARDS=("workspace_health","monitor_changes")
 NEW_CARDS_KEY="dashboard_new_cards_seen"
 def new_cards_hint():
@@ -944,6 +996,8 @@ def new_cards_hint():
     dash=d.get("dashboard",{}) if isinstance(d.get("dashboard"),dict) else {}
     cards=dash.get("cards")
     if not isinstance(cards,list) or not cards:return []
+    active=_layouts().active_key(d)
+    if active.startswith("default:") and not any(layout["edited"] for layout in _layouts()._effective(d) if layout["key"]==active):return []
     have={str(card.get("widget") or "") for card in cards if isinstance(card,dict)}
     seen=d.get(NEW_CARDS_KEY) if isinstance(d.get(NEW_CARDS_KEY),list) else []
     widgets={widget["id"]:widget for widget in WIDGET_CATALOG}
@@ -957,15 +1011,22 @@ def dismiss_new_cards():
     return new_cards_hint()
 def list_presets():
     return [{"id":p["id"],"name":p["name"],"description":p["description"],"count":len(p["cards"])} for p in PRESETS]
+def _replace_working(cards):
+    clean=_validate_cards(cards)
+    with _settings_lock:
+        d=_load_settings()
+        d["dashboard"]={"cards":clean,"active":"","scratch":True}
+        _write_settings(d)
+    return clean
 def apply_preset(preset_id):
     p=next((x for x in PRESETS if x["id"]==preset_id),None)
     if p is None:raise ValueError("Preset not found.")
-    return save_layout([dict(c) for c in p["cards"]])
+    return _replace_working([dict(c) for c in p["cards"]])
 def save_layout(cards):
     clean=_validate_cards(cards)
     with _settings_lock:
         d=_load_settings()
-        d["dashboard"]={"cards":clean}
+        _layouts().store_working(d,clean)
         _write_settings(d)
     return clean
 def list_layouts():
@@ -973,40 +1034,14 @@ def list_layouts():
     layouts=d.get("dashboard_layouts",{})
     return sorted(layouts.keys()) if isinstance(layouts,dict) else []
 def save_layout_as(name):
-    name=(name or "").strip()
-    if not name:raise ValueError("Layout name is required.")
-    with _settings_lock:
-        d=_load_settings()
-        dash=d.get("dashboard",{}) if isinstance(d.get("dashboard"),dict) else {}
-        cards=_clean_loaded(dash.get("cards")) or [dict(c) for c in DEFAULT_LAYOUT]
-        layouts=d.get("dashboard_layouts",{})
-        if not isinstance(layouts,dict):layouts={}
-        layouts[name]=[dict(c) for c in cards]
-        d["dashboard_layouts"]=layouts
-        _write_settings(d)
-    return sorted(layouts.keys())
+    _layouts().save_as(name)
+    return list_layouts()
 def apply_layout(name):
-    with _settings_lock:
-        d=_load_settings()
-        layouts=d.get("dashboard_layouts",{}) if isinstance(d.get("dashboard_layouts"),dict) else {}
-        cards=layouts.get(name)
-        if cards is None:raise ValueError("Layout not found.")
-        clean=_clean_loaded(cards)
-        d["dashboard"]={"cards":clean}
-        _write_settings(d)
-    return clean
+    return _layouts().apply("user:"+str(name or ""))["cards"]
 def delete_layout(name):
-    with _settings_lock:
-        d=_load_settings()
-        layouts=d.get("dashboard_layouts",{}) if isinstance(d.get("dashboard_layouts"),dict) else {}
-        layouts.pop(name,None)
-        d["dashboard_layouts"]=layouts
-        _write_settings(d)
-    return sorted(layouts.keys())
+    if str(name or "") in list_layouts():_layouts().delete("user:"+str(name))
+    else:
+        with _settings_lock:_write_settings(_load_settings())
+    return list_layouts()
 def restore_default():
-    clean=[dict(c) for c in DEFAULT_LAYOUT]
-    with _settings_lock:
-        d=_load_settings()
-        d["dashboard"]={"cards":clean}
-        _write_settings(d)
-    return clean
+    return _replace_working([dict(c) for c in DEFAULT_LAYOUT])

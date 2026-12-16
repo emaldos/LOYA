@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-157 registered sources: 18 eligible, 20 review, 119 excluded.
+163 registered sources: 18 eligible, 20 review, 125 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -57,6 +57,11 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:OsintHistory` | excluded | OSINT personal data. |  |  |  |
 | `db:OsintHeld` | excluded | OSINT personal data. |  |  |  |
 | `db:OsintAuthorizations` | excluded | OSINT personal data. |  |  |  |
+| `db:OsintNodes` | excluded | OSINT personal data. |  |  |  |
+| `db:OsintSuggestions` | excluded | OSINT personal data. |  |  |  |
+| `db:OsintThumbs` | excluded | OSINT personal data. |  |  |  |
+| `db:ProjectBlueprints` | excluded | Project templates saved from engagements: checklist, chain links, report template choice and scope structure. |  |  |  |
+| `db:ProjectLessons` | excluded | Internal lessons learned per engagement, never part of client reports. |  |  |  |
 | `db:ProjectCloseout` | excluded | Engagement close-out progress per project. |  |  |  |
 | `db:ProjectCloseoutItems` | excluded | Cleanup items left on client systems, with targets and commands. |  |  |  |
 | `db:EvidenceManifests` | excluded | Signed evidence manifests: hashes and signatures, no content. |  |  |  |
@@ -144,6 +149,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `doc:notes_templates.json` | eligible | Note templates written by the user. | note_template | user-content |  |
 | `doc:note_draft_recovery.json` | excluded | Unsaved drafts. |  |  |  |
 | `doc:terminal_sessions.json` | excluded | Raw terminal sessions and scrollback. |  |  |  |
+| `doc:knowledge_user.json` | excluded | Intel hub favourites and the user's own resource links, settings data. |  |  |  |
 | `doc:QuicSpace.json` | review | Quick Space is one scratch pad document that often holds pasted output, so it is reviewed before use. | quick_space_item | user-content |  |
 | `doc:ai_sessions/*.json` | review | AI chats can hold pasted secrets and tool output. Explicit selection and review only. The index.json list is skipped. | ai_chat | user-content |  |
 | `doc:search_index/index.json` | excluded | Derived copy of note text for search, rebuilt from notes. |  |  |  |

@@ -94,9 +94,9 @@ el.type="button"
 el.draggable=true
 el.dataset.id=t.sessionId
 const paneAt=termPaneIndexOf(t.sessionId)
-el.className="terminal-tab"+(t.sessionId===termState.activeId?" active":"")+(paneAt>=0&&t.sessionId!==termState.activeId?" in-pane":"")+(t.dead?" dead":"")+(t.activeJob?" busy":"")
+el.className="terminal-tab"+termTagClass(t)+(t.sessionId===termState.activeId?" active":"")+(paneAt>=0&&t.sessionId!==termState.activeId?" in-pane":"")+(t.dead?" dead":"")+(t.activeJob?" busy":"")
 el.title=t.label+(t.cwd?" - "+t.cwd:"")+(t.activeJob?" - running "+(t.activeJob.command||""):"")+(paneAt>=0&&termState.panes.length>1?" (pane "+(paneAt+1)+")":"")
-el.innerHTML=`<span class="terminal-tab-dot"></span><span class="terminal-tab-label">${termEscapeHtml(t.label)}</span>${typeof ReportEvidence!=="undefined"?ReportEvidence.recordingBadgeHtml(t.sessionId):""}${typeof termProjectChipHtml==="function"?termProjectChipHtml(t):""}<span class="terminal-tab-close" data-id="${t.sessionId}"><i class="icon icon-close"></i></span>`
+el.innerHTML=`<span class="terminal-tab-dot"></span><span class="terminal-tab-label">${termEscapeHtml(t.label)}</span>${typeof ReportEvidence!=="undefined"?ReportEvidence.recordingBadgeHtml(t.sessionId):""}${typeof termProjectChipHtml==="function"?termProjectChipHtml(t):""}${termTagChipHtml(t)}<span class="terminal-tab-close" data-id="${t.sessionId}"><i class="icon icon-close"></i></span>`
 el.addEventListener("click",(e)=>{if(e.target.closest(".terminal-tab-close"))return;if(termTabDoubleClicked(t.sessionId)){const live=document.querySelector('.terminal-tab[data-id="'+t.sessionId+'"]');if(live)termStartTabRename(live,t);return}termActivateTab(t.sessionId)})
 el.addEventListener("auxclick",(e)=>{if(e.button===1){e.preventDefault();termCloseTab(t.sessionId)}})
 el.addEventListener("contextmenu",(e)=>{e.preventDefault();termOpenTabMenu(t,e.clientX,e.clientY)})
@@ -124,10 +124,12 @@ function termOpenTabMenu(tab,x,y){
 const items=[
 {label:"Rename",icon:"edit",fn:()=>{const el=document.querySelector('.terminal-tab[data-id="'+tab.sessionId+'"]');if(el)termStartTabRename(el,tab)}},
 {label:"Save session...",icon:"save",disabled:!!tab.elevated,fn:()=>termOpenSaveSessionDialog(tab)},
-{label:"Duplicate session",icon:"copy",fn:()=>termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,Object.assign({cwd:tab.cwd,emulator:tab.emulator},typeof termProjectOpenOptions==="function"?termProjectOpenOptions(tab):{})).catch(termNewTabFailed)},
+{label:"Duplicate session",icon:"copy",fn:()=>termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,Object.assign({cwd:tab.cwd,emulator:tab.emulator},typeof termProjectOpenOptions==="function"?termProjectOpenOptions(tab):{},(typeof termTagEntryFields==="function"?termTagEntryFields(tab):{}))).catch(termNewTabFailed)},
 ...(typeof termEmuSetMode==="function"?[{label:"Full terminal mode"+(tab.emulator?" (on)":""),icon:tab.emulator?"check":"command-line",disabled:typeof termEmuLocked==="function"&&termEmuLocked(tab),fn:()=>termEmuSetMode(tab,!tab.emulator).then(()=>{if(tab.sessionId===termState.activeId)termFocusInput()})}]:[]),
 ...(typeof ReportEvidence!=="undefined"?ReportEvidence.tabMenuItems(tab):[]),
 ...(typeof termProjectMenuItems==="function"?termProjectMenuItems(tab):[]),
+{sep:true},
+...termTagMenuItems(tab),
 {sep:true},
 {label:"Clear output",icon:"trash",fn:()=>{termActivateTab(tab.sessionId);termClearOutput()}},
 {label:"Close session",icon:"close",fn:()=>termCloseTab(tab.sessionId)},
@@ -136,6 +138,129 @@ const items=[
 {label:"Reopen closed session",icon:"refresh",disabled:!termState.closed.length,fn:()=>termReopenClosed()}
 ]
 openContextMenu(items,x,y)
+}
+const TERM_TAGS=["local","lab","client"]
+const TERM_TAG_LABELS={local:"Local",lab:"Lab",client:"Client"}
+const TERM_TAG_NOTES={local:"Local session: commands here run for yourself on this machine",lab:"Lab session: a practice or test environment",client:"Client session: commands here reach a client environment"}
+function termTagValid(tag){return TERM_TAGS.indexOf(tag)>=0}
+function termSessionTag(tab){
+if(!tab)return "local"
+if(termTagValid(tab.tag))return tab.tag
+return typeof termBindingFor==="function"&&termBindingFor(tab)?"client":"local"
+}
+function termTagEntryFields(source){return source&&termTagValid(source.tag)?{tag:source.tag}:{}}
+function termTagClass(tab){
+const tag=termSessionTag(tab)
+return tag==="local"?"":" term-tag-"+tag
+}
+function termTagChipHtml(tab){
+const tag=termSessionTag(tab)
+return tag==="local"?"":'<span class="terminal-tab-tag term-tag-'+tag+'" title="'+termEscapeHtml(TERM_TAG_NOTES[tag])+'">'+TERM_TAG_LABELS[tag]+"</span>"
+}
+function termSetSessionTag(tab,tag,quiet){
+if(!tab||!termTagValid(tag))return Promise.resolve(false)
+tab.tag=tag
+if(typeof miniTermRenderSessions==="function")miniTermRenderSessions()
+else if(typeof document!=="undefined"&&document.getElementById("terminalTabs"))termRenderTabs()
+termSaveWorkspaceSoon()
+if(!quiet)showStatusIsland(tab.label+" is now a "+TERM_TAG_LABELS[tag]+" session")
+return bridgeCall("terminal.session_tag",[tab.sessionId,tag]).then(()=>true).catch(()=>false)
+}
+function termTagMenuItems(tab){
+if(!tab)return []
+const current=termSessionTag(tab)
+return TERM_TAGS.map((tag)=>({label:"Mark as "+TERM_TAG_LABELS[tag]+(tag===current?" (current)":""),icon:tag===current?"check":"shield",title:TERM_TAG_NOTES[tag],disabled:tag===current&&termTagValid(tab.tag),fn:()=>termSetSessionTag(tab,tag)}))
+}
+function termApplyPaneTag(pane,tab){
+if(!pane||!pane.el||!pane.head)return
+const tag=tab?termSessionTag(tab):"local"
+TERM_TAGS.forEach((name)=>pane.el.classList.toggle("term-tag-"+name,name===tag&&name!=="local"))
+let chip=pane.head.querySelector(".terminal-pane-tag")
+if(tag==="local"){if(chip)chip.remove();return}
+if(!chip){
+chip=document.createElement("span")
+const cwd=pane.head.querySelector(".terminal-pane-cwd")
+if(cwd)pane.head.insertBefore(chip,cwd)
+else pane.head.appendChild(chip)
+}
+chip.className="terminal-pane-tag term-tag-"+tag
+chip.textContent=TERM_TAG_LABELS[tag]
+chip.title=TERM_TAG_NOTES[tag]
+}
+const TERM_NOTIFY_MIN_MS=5000
+function termPaneHiddenFor(sessionId){
+if(typeof document!=="undefined"&&(document.hidden||(typeof document.hasFocus==="function"&&!document.hasFocus())))return true
+if(!termState.open)return true
+return termPaneIndexOf(sessionId)<0
+}
+function termNotifyOpenJob(sessionId,jobKey){
+termPaletteAction(()=>termJumpToJob(sessionId,jobKey))
+}
+function termNotifyShow(notice,sessionId,jobKey){
+const open=()=>termNotifyOpenJob(sessionId,jobKey)
+showToast(notice.message,notice.level==="error"?"error":"success",{kind:"jobs"},{action:{label:"Open job",onClick:open}})
+const entry=typeof toastHistory!=="undefined"&&toastHistory[0]
+if(entry&&entry.message===notice.message)entry.onClick=open
+}
+function termNotifyJobEnded(tab,job,recorded){
+if(!tab||!job||!job.startedAt||!job.endedAt||job.endedAt-job.startedAt<TERM_NOTIFY_MIN_MS)return Promise.resolve(null)
+if(typeof bridgeResolve==="function"&&!bridgeResolve("terminal.job_done_notify"))return Promise.resolve(null)
+const hidden=termPaneHiddenFor(tab.sessionId),cancelled=!!job.interrupted
+return Promise.resolve(recorded).then(()=>bridgeCall("terminal.job_done_notify",[job.jobId,hidden,cancelled])).then((notice)=>{
+if(!notice||!notice.notify)return null
+termNotifyShow(notice,tab.sessionId,job.jobId)
+return notice
+}).catch(()=>null)
+}
+const TERM_CAST_TOOL_RE=/(?:^|[\s\/\\|;&])(?:nmap|masscan|nuclei|ffuf|httpx|naabu|subfinder|amass|assetfinder|dnsx|dnsrecon|asnmap)(?:\.exe)?(?=\s|$)/i
+function termCastWanted(tab,job){
+if(!tab||!job||job.interrupted||job.exitCode!==0||tab.elevated||tab.emulator||tab.rawInput)return false
+if(typeof termBindingFor!=="function"||!termBindingFor(tab))return false
+return TERM_CAST_TOOL_RE.test(String(job.command||""))
+}
+function termCastRedraw(tab){
+termInvalidateRender(tab)
+termRenderSession(tab.sessionId)
+}
+function termCastJobEnded(tab,job,result,recorded){
+if(!termCastWanted(tab,job))return Promise.resolve(null)
+if(typeof bridgeResolve==="function"&&!bridgeResolve("terminal.cast_job"))return Promise.resolve(null)
+const text=termImportText(job.command,tab.buffer.slice(job.startIdx,job.endIdx===null||job.endIdx===undefined?tab.buffer.length:job.endIdx))
+return Promise.resolve(recorded).then(()=>bridgeCall("terminal.cast_job",[job.jobId,text.length>TERM_IMPORT_MAX?"":text,(result&&result.cwd)||tab.cwd||"",tab.shellId||""])).then((cast)=>{
+const record=termJobBlockAt(tab,job.jobId)
+if(!cast||!record||(!cast.cast&&cast.reason!=="blocked"))return cast||null
+record.cast=cast
+termCastRedraw(tab)
+if(cast.cast)showToast(cast.tool_label+" to "+(cast.target_name||"profile")+": "+cast.text,undefined,{kind:"target",id:cast.target_id,name:cast.target_name})
+return cast
+}).catch(()=>null)
+}
+function termCastRecord(jobId){
+const tab=termState.tabs.find((candidate)=>termJobBlockAt(candidate,jobId))
+const record=tab?termJobBlockAt(tab,jobId):null
+return record&&record.cast?{tab,record,cast:record.cast}:null
+}
+function termCastOpenProfile(jobId){
+const found=termCastRecord(jobId)
+if(!found||typeof LoyaNotify==="undefined")return
+LoyaNotify.go({place:{kind:"target",id:found.cast.target_id,name:found.cast.target_name}})
+}
+function termCastUndo(jobId){
+const found=termCastRecord(jobId)
+if(!found||!found.cast.cast||found.cast.undone||found.cast.undoing)return Promise.resolve(false)
+found.cast.undoing=true
+return bridgeCall("profiles.import_undo",[found.cast.target_id,found.cast.import_id]).then(()=>{
+found.cast.undone=true
+found.cast.undoing=false
+termCastRedraw(found.tab)
+showToast("Live cast undone",undefined,{kind:"target",id:found.cast.target_id,name:found.cast.target_name})
+bridgeCall("terminal.cast_undone",[jobId,found.cast.target_id,found.cast.import_id]).catch(()=>{})
+return true
+}).catch((error)=>{
+found.cast.undoing=false
+showToast(error&&error.message?error.message:"Could not undo the cast","error")
+return false
+})
 }
 const TERM_ANSI_SGR_RE=/\x1b\[([0-9;]*)m/g
 const TERM_ANSI_OTHER_RE=/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b\r\n]*(?:\x1b[^\\PX^_\r\n][^\x1b\r\n]*)*\x1b\\|\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b[()*+][0-9A-Za-z]|\x1b[=>NOM78c]|\x0c/g
@@ -257,7 +382,9 @@ if(termState.searchQuery&&sliceStart!==undefined){
 const hits=termApplySearchHighlight(raw,sliceStart)
 if(hits)return termSearchHitHtml(raw,hits)
 }
-const matches=termScanIocs(raw)
+const scanStart=typeof termSmartScanStart==="function"?termSmartScanStart(raw):0
+if(scanStart>0)return termEscapeHtml(raw.slice(0,scanStart))+termEscapeAndHighlight(raw.slice(scanStart))
+const matches=typeof termSmartHits==="function"?termSmartHits(raw):termScanIocs(raw)
 if(!matches.length)return termEscapeHtml(raw)
 matches.sort((a,b)=>a.start-b.start)
 let result=""
@@ -265,7 +392,7 @@ let cursor=0
 matches.forEach((mt)=>{
 if(mt.start>cursor)result+=termEscapeHtml(raw.slice(cursor,mt.start))
 const esc=termEscapeHtml(mt.value)
-result+=`<span class="term-ioc" data-kind="${mt.kind}" data-value="${esc}">${esc}</span>`
+result+=mt.kind==="error"?`<span class="term-err-word">${esc}</span>`:`<span class="term-ioc" data-kind="${mt.kind}" data-value="${esc}">${esc}</span>`
 cursor=mt.end
 })
 result+=termEscapeHtml(raw.slice(cursor))
@@ -360,8 +487,10 @@ lists.forEach((list)=>groups.set(list[0],(groups.get(list[0])||[]).concat([list.
 const parts=[...groups].map(([ch,rest])=>ch===undefined?"":render(ch)+(rest.length===1?rest[0].map(render).join(""):termCmdShared(rest,render)))
 return parts.length===1?parts[0]:"(?:"+parts.join("|")+")"
 }
-const TERM_JOB_ECHO_RE={cmd:termCmdEchoPattern(),powershell:/;\$LoyaOk=\$\?;Write-Output "__LOYA_JOB__[^\r\n]*|;__lj j[a-z0-9]{1,24} \$\?/g,posix:/;?printf '__LOYA_JOB__[^\r\n]*/g}
+const TERM_JOB_ECHO_RE={cmd:termCmdEchoPattern(),powershell:/;\$LoyaOk[^\r\n]*|;__lj j[a-z0-9]{1,24} \$\?/g,posix:/;?printf '__LOYA_JOB__[^\r\n]*/g}
+const TERM_PWSH_ECHO_NAME=";$LoyaOk"
 const TERM_PWSH_SHORT_START=" ;__lj "
+const TERM_POSIX_BARE_START=" printf '"
 const TERM_JOB_ECHO_START={cmd:"&set ",powershell:' ;$LoyaOk=$?;Write-Output "',posix:" ;printf '"}
 const TERM_SETTLE_TICKS=6
 function termShellFamily(shellId){
@@ -369,9 +498,20 @@ if(shellId==="powershell"||shellId==="pwsh")return "powershell"
 if(shellId==="cmd")return "cmd"
 return "posix"
 }
-function termSubmitNewline(shellId){
+const TERM_CONSOLE_SIGN_RE=/\x1b\[\?(?:9001|1004|25)[hl]/
+function termNoteConsole(tab,text){
+if(!tab.consoleSeen&&typeof termState!=="undefined"&&termState.platform==="windows"&&TERM_CONSOLE_SIGN_RE.test(text))tab.consoleSeen=true
+}
+function termConsoleLineView(tab){
+return !!tab&&(tab.backend==="conpty"||tab.consoleSeen===true)&&termShellFamily(tab.shellId)==="powershell"
+}
+function termConsoleKeys(tab,text){
+return termConsoleLineView(tab)?String(text).replace(/\r?\n/g,"\r"):text
+}
+function termSubmitNewline(shellId,tab){
 const family=termShellFamily(shellId)
 if(family==="posix")return "\n"
+if(termConsoleLineView(tab))return "\r"
 // PowerShell on Linux runs in a PTY: CR is Enter there, and CRLF would submit a second, empty line.
 if(family==="powershell"&&typeof termState!=="undefined"&&termState.platform==="linux")return "\r"
 return "\r\n"
@@ -552,8 +692,8 @@ return termCmdFits(text,marker)?text+marker:text
 }
 function termPowerShellShortMarker(shellId){return shellId==="pwsh"&&typeof termState!=="undefined"&&termState.platform==="linux"}
 function termPowerShellBlockEnd(tab,text){
-if(!tab||termShellFamily(tab.shellId)!=="powershell"||String(text||"").indexOf("\n")<0||termPowerShellLineState(text).open)return ""
-return termSubmitNewline(tab.shellId)
+if(!tab||termShellFamily(tab.shellId)!=="powershell"||termConsoleLineView(tab)||String(text||"").indexOf("\n")<0||termPowerShellLineState(text).open)return ""
+return termSubmitNewline(tab.shellId,tab)
 }
 function termJobEpilogue(shellId,jobId){
 const family=termShellFamily(shellId)
@@ -590,22 +730,33 @@ const max=Math.min(token.length-1,text.length)
 for(let n=max;n>0;n--){if(text.endsWith(token.slice(0,n)))return text.slice(0,text.length-n)}
 return text
 }
-function termStripPartialMarker(text,shellId){
+function termStripPartialMarker(text,shellId,echoStart){
 const stripped=termStripJobMarkers(text,shellId)
 const cleaned=termShellFamily(shellId)==="cmd"?termCmdCutPartial(stripped):stripped
 const tokenAt=cleaned.indexOf(TERM_JOB_TOKEN)
 if(tokenAt>=0)return cleaned.slice(0,tokenAt)
-const start=termPowerShellShortMarker(shellId)?TERM_PWSH_SHORT_START:TERM_JOB_ECHO_START[termShellFamily(shellId)]
+const start=echoStart||(termPowerShellShortMarker(shellId)?TERM_PWSH_SHORT_START:TERM_JOB_ECHO_START[termShellFamily(shellId)])
 const startAt=cleaned.lastIndexOf(start)
 if(startAt>=0&&cleaned.length-startAt<=start.length+TERM_JOB_TOKEN.length)return cleaned.slice(0,startAt)
 return termTrimTrailingPrefixOf(termTrimTrailingPrefixOf(cleaned,TERM_JOB_TOKEN),start)
 }
 // A partial job marker can only be streaming while a job is in flight. Hiding marker prefixes at other times
 // swallowed the trailing space of every shell prompt ("└─$ " rendered as "└─$"), since " " starts " ;printf '".
+function termPosixBareMarker(command){
+const text=String(command||"")
+if(!text.trim())return false
+const job=termPosixJobLine(text," ;")
+return !job.open&&!job.line.endsWith(" ;")
+}
+function termJobEchoStart(tab){
+const job=tab.activeJob
+return job&&!job.echoDone&&termShellFamily(tab.shellId)==="posix"&&termPosixBareMarker(job.command)?TERM_POSIX_BARE_START:""
+}
 function termPendingVisible(tab){
 const raw=tab.pendingRaw||""
-if(termShellFamily(tab.shellId)==="posix"&&(termJobEchoPending(tab)||TERM_LINE_EDIT_RE.test(raw)))return termCleanPosixLine(raw,tab.shellId,tab.cols,!!tab.activeJob).text
-return tab.activeJob?termStripPartialMarker(raw,tab.shellId):termStripJobMarkers(raw,tab.shellId)
+const echoStart=termJobEchoStart(tab)
+if((termShellFamily(tab.shellId)==="posix"&&(termJobEchoPending(tab)||TERM_LINE_EDIT_RE.test(raw)))||(termConsoleLineView(tab)&&raw.indexOf("\x1b")>=0))return termCleanPosixLine(raw,tab.shellId,tab.cols,!!tab.activeJob,echoStart).text
+return tab.activeJob?termStripPartialMarker(raw,tab.shellId,echoStart):termStripJobMarkers(raw,tab.shellId)
 }
 // ---- POSIX line editors (zsh ZLE with syntax highlighting / autosuggestions, bash readline). They echo the typed line and
 // then repaint it with backspaces, cursor moves and colours, and wrap it at the right margin with " \r" instead of a newline,
@@ -614,6 +765,7 @@ return tab.activeJob?termStripPartialMarker(raw,tab.shellId):termStripJobMarkers
 const TERM_LINE_EDIT_RE=/\x08|\x1b\[\d*[CDG]|[^\r\n]\r\x1b\[K/
 const TERM_EMU_SEQ_RE=/\x1b(?:\[([0-9;?:>=!]*)[ -\/]*([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[PX^_][\s\S]*?(?:\x1b\\|$)|[()*+#%][\s\S]?|[\s\S]?)/y
 const TERM_EMU_MAX_DOWN=2000
+const TERM_EMU_CUT_SEQ_RE=/^\x1b\[[0-9;?:>=!]*[ -\/]*$/
 const TERM_EMU_REDRAW_RE=/\x1b\[\d*A(?:\x1b\[[0-9;]*m)*\r*\x1b\[0?J/g
 function termCharWidth(cp){
 if((cp>=0x300&&cp<=0x36f)||(cp>=0x200b&&cp<=0x200f)||cp===0xfe0f||cp===0x20e3)return 0
@@ -637,6 +789,7 @@ const c=text.charCodeAt(i)
 if(c===27){
 TERM_EMU_SEQ_RE.lastIndex=i
 const m=TERM_EMU_SEQ_RE.exec(text)
+if(m&&!m[2]&&TERM_EMU_CUT_SEQ_RE.test(text.slice(i)))break
 const len=m&&m[0].length?m[0].length:1
 if(m&&m[2]){
 const params=m[1]||"",f=m[2],n=Math.max(1,parseInt(params,10)||1),mode=parseInt(params,10)||0,r=rows[row]
@@ -645,6 +798,7 @@ else if(params.charAt(0)!=="?"&&params.charAt(0)!==">"){
 if(f==="D"){col=Math.max(0,col-n);wrap=false}
 else if(f==="C"){col=Math.min(W-1,col+n);wrap=false}
 else if(f==="G"){col=Math.min(W-1,n-1);wrap=false}
+else if(f==="H"){row=0;col=Math.min(W-1,Math.max(1,parseInt(params.split(";")[1],10)||1)-1);wrap=false}
 else if(f==="A"){row=Math.max(0,row-n);wrap=false}
 else if(f==="B"){row=Math.min(row+n,Math.max(rows.length-1,TERM_EMU_MAX_DOWN));wrap=false;while(rows.length<=row)rows.push([])}
 else if(f==="K"){if(mode===0)r.length=Math.min(r.length,col);else if(mode===1){for(let k=0;k<=col&&k<r.length;k++)r[k]=undefined}else r.length=0}
@@ -689,14 +843,14 @@ while(k<em.cells.length&&used<length){used+=em.cells[k].ch.length;k++}
 return k
 }
 // -> {text, em, head}. head is a prompt redraw (cursor up + erase) left in place for termApplyRedraw.
-function termCleanPosixLine(line,shellId,cols,partial){
+function termCleanPosixLine(line,shellId,cols,partial,echoStart){
 let head="",body=String(line||"")
 TERM_EMU_REDRAW_RE.lastIndex=0
 let m,cut=-1
 while((m=TERM_EMU_REDRAW_RE.exec(body))!==null)cut=m.index+m[0].length
 if(cut>=0){head=body.slice(0,cut);body=body.slice(cut)}
 const em=termEmulateLine(body,cols)
-const kept=partial?termStripPartialMarker(em.plain,shellId):termStripJobMarkers(em.plain,shellId)
+const kept=partial?termStripPartialMarker(em.plain,shellId,echoStart):termStripJobMarkers(em.plain,shellId)
 if(em.plain.indexOf(kept)===0)return {text:head+termSerializeCells(em,termCellsForLength(em,kept.length),true),em,head,markerOnly:!kept.trim()&&termExtractJobResults(em.plain).length>0}
 return {text:head+termStripJobMarkers(termSerializeCells(em,em.cells.length,true),shellId),em,head,markerOnly:false}
 }
@@ -717,9 +871,72 @@ job.promptPlain=em.plain.trimEnd()||tab.lastPromptPlain||""
 if(job.promptPlain)tab.lastPromptPlain=job.promptPlain
 job.echoLines=0
 }
+const TERM_CONSOLE_SCROLL_RE=/\r?\n(?:(?:\x1b\[[0-9;?]*[Kmhl]|[ \t])*\r?\n)*((?:\x1b\[[0-9;?]*[Kmhl]|[ \t])*\x1b\[\d+;(?:(?:\d{2,}|[2-9])H|1H(?=>> )))/g
+const TERM_PWSH_ERROR_WRAP_MAX=6
+function termPlainText(text){
+return String(text||"").replace(TERM_ANSI_SGR_RE,"").replace(TERM_ANSI_OTHER_RE,"").replace(/\r/g,"")
+}
+function termConsoleErrorEcho(tab,text,rawPlain){
+const plain=termPlainText(text)
+if(tab.errorEchoLines){
+if(/^\s*\+ /.test(plain)||tab.errorEchoLines>TERM_PWSH_ERROR_WRAP_MAX)tab.errorEchoLines=0
+else{tab.errorEchoLines++;return null}
+}
+if(!/^\+ /.test(plain))return text
+if(rawPlain.indexOf(TERM_PWSH_ECHO_NAME)>=0){tab.errorEchoLines=1;return text}
+const shown=plain.trimEnd()
+for(let size=Math.min(shown.length,TERM_PWSH_ECHO_NAME.length);size>1;size--){
+const tail=TERM_PWSH_ECHO_NAME.slice(0,size).trimEnd()
+if(!shown.endsWith(tail))continue
+const at=text.lastIndexOf(tail)
+tab.errorEchoLines=1
+return at<0?text:text.slice(0,at).trimEnd()
+}
+return text
+}
+function termCleanConsoleLines(tab,complete){
+let out=""
+;(complete.replace(TERM_CONSOLE_SCROLL_RE,"$1").match(/[^\n]*\n|[^\n]+$/g)||[]).forEach((piece)=>{
+const newline=piece.endsWith("\n")
+const line=newline?piece.slice(0,-1):piece
+const cleaned=line.indexOf("\x1b")<0?{text:termStripJobMarkers(line,tab.shellId),markerOnly:termExtractJobResults(piece).length>0&&!termStripJobMarkers(line,tab.shellId).trim()}:termCleanPosixLine(line,tab.shellId,tab.cols,false)
+const kept=cleaned.markerOnly?null:termConsoleErrorEcho(tab,cleaned.text,termPlainText(line))
+const shown=kept===null?"":kept+(newline?"\n":"")
+tab.consoleLastLine={raw:line.replace(/\r$/,""),shown}
+out+=shown
+})
+return out
+}
+const TERM_CONSOLE_REPAINT_RE=/^(?:\x1b\[[0-9;?]*[Kmhl]|[ \t])*\x1b\[\d+;(?:(\d{2,}|[2-9])H|1H(?=>> ))/
+function termReopenRepaintedLine(tab){
+if(!termConsoleLineView(tab))return false
+const match=TERM_CONSOLE_REPAINT_RE.exec(tab.pendingRaw||"")
+if(!match)return false
+const column=match[1]||"1"
+const rest=tab.pendingRaw.slice(match[0].length)
+const last=tab.consoleLastLine
+if(last&&last.shown&&termPlainText(last.raw).trim()&&String(tab.visible||"").endsWith(last.shown)){
+tab.visible=tab.visible.slice(0,tab.visible.length-last.shown.length)
+tab.pendingRaw=last.raw+"\x1b[1;"+column+"H"+rest
+tab.consoleLastLine=null
+termInvalidateRender(tab)
+return true
+}
+const lines=String(tab.visible||"").split("\n")
+if(lines.pop()!=="")return false
+while(lines.length&&!lines[lines.length-1].replace(TERM_ANSI_SGR_RE,"").replace(TERM_ANSI_OTHER_RE,"").trim())lines.pop()
+if(!lines.length)return false
+const reopened=lines.pop().replace(/\r$/,"")
+tab.visible=lines.length?lines.join("\n")+"\n":""
+tab.pendingRaw=reopened+"\x1b[1;"+column+"H"+rest
+if(tab.activeJob&&tab.activeJob.startIdx>tab.visible.length)tab.activeJob.startIdx=tab.visible.length
+termInvalidateRender(tab)
+return true
+}
 // The complete lines of one output chunk, cleaned for display. POSIX shells replay line edits (always for a job's echo
 // lines), re-anchor the job block at the typed command, and note where the command's own output starts and ends.
 function termCleanComplete(tab,complete){
+if(termConsoleLineView(tab))return termCleanConsoleLines(tab,complete)
 if(termShellFamily(tab.shellId)!=="posix")return termStripJobMarkers(complete,tab.shellId)
 const base=(tab.visible||"").length
 let out=""
@@ -888,6 +1105,8 @@ termRenderTabs()
 termFinalizeCapture(tab,job.jobId)
 termScanJobCredentials(tab,job.jobId)
 if(typeof toolsOsintJobEnded==="function")toolsOsintJobEnded(tab,job,result)
+termNotifyJobEnded(tab,job,recorded)
+termCastJobEnded(tab,job,result,recorded)
 }else{
 const replaced=termJobBlockAt(tab,result.jobId)
 const recorded=termRecordJobFinish(tab,replaced&&replaced.superseded?replaced:null,result)
@@ -1192,6 +1411,10 @@ return el
 function termHandleOutputClick(e){
 const triage=e.target.closest(".term-job-block-ai")
 if(triage){e.stopPropagation();termTriageBlock(triage.dataset.jobAi);return}
+const castUndo=e.target.closest(".term-job-block-cast-undo")
+if(castUndo){e.stopPropagation();termCastUndo(castUndo.dataset.jobCastUndo);return}
+const castChip=e.target.closest(".term-job-block-cast[data-job-cast]")
+if(castChip){e.stopPropagation();termCastOpenProfile(castChip.dataset.jobCast);return}
 const importChip=e.target.closest(".term-job-block-import")
 if(importChip){e.stopPropagation();termImportBlock(importChip.dataset.jobImport).catch((error)=>showToast(error&&error.message?error.message:"Could not open the import","error"));return}
 const lootChip=e.target.closest(".term-job-block-loot")
@@ -1204,7 +1427,7 @@ const block=blockHead.closest(".term-job-block")
 if(block){termToggleJobBlock(block.dataset.jobBlock);return}
 }
 const ioc=e.target.closest(".term-ioc")
-if(ioc){e.stopPropagation();termOpenSaveTargetPopover(ioc,ioc.dataset.kind,ioc.dataset.value);return}
+if(ioc){e.stopPropagation();if(typeof termSmartOpenMenu==="function")termSmartOpenMenu(ioc,ioc.dataset.kind,ioc.dataset.value,e);else termOpenSaveTargetPopover(ioc,ioc.dataset.kind,ioc.dataset.value);return}
 const toggle=e.target.closest(".term-listing-toggle")
 if(toggle){
 const tab=termFindTab(termState.activeId)
@@ -1368,6 +1591,16 @@ if(record.superseded)return "superseded"
 if(record.exitCode===null||record.exitCode===undefined)return record.endIdx===null?"running":"orphaned"
 return record.exitCode===0?"done":"failed"
 }
+function termJobCastChipHtml(record){
+const cast=record&&record.cast
+if(!cast)return ""
+const id=termEscapeHtml(record.jobId)
+if(cast.undone)return '<span class="term-job-block-cast undone" title="This live cast was undone. The import chip opens the preview again">Cast undone</span>'
+if(!cast.cast)return '<span class="term-job-block-cast blocked" title="'+termEscapeHtml(cast.message||"The live cast was refused")+'">Not sent to the profile</span>'
+const from=cast.source&&cast.source.kind==="file"?"the file "+cast.source.name:"the screen output"
+const title="Live cast ("+(cast.mode==="apply"?"Apply":"Review")+") into "+(cast.target_name||"the profile")+" from "+from+(cast.unchecked?". The results wait unchecked for your review":"")+". Click to open the profile"
+return '<span class="term-job-block-cast" data-job-cast="'+id+'" title="'+termEscapeHtml(title)+'">'+termEscapeHtml(cast.text)+'</span><span class="term-job-block-cast-undo" data-job-cast-undo="'+id+'" title="Take this cast out of the profile again">Undo</span>'
+}
 function termJobLootChipHtml(record){
 const count=record&&Array.isArray(record.lootFinds)?record.lootFinds.length:0
 if(!count)return ""
@@ -1381,7 +1614,7 @@ const exit=state==="running"?"running":state==="orphaned"?"no exit code":state==
 const seconds=record.endedAt&&record.startedAt?Math.max(0,Math.round((record.endedAt-record.startedAt)/1000)):null
 const duration=seconds===null?"":(seconds<60?seconds+"s":Math.floor(seconds/60)+"m "+(seconds%60)+"s")
 const triage=state==="failed"?'<span class="term-job-block-ai" data-job-ai="'+termEscapeHtml(record.jobId)+'" title="Ask the AI why this failed">Why?</span>':""
-return '<span class="term-job-block '+state+(record.folded?" folded":"")+'" data-job-block="'+termEscapeHtml(record.jobId)+'"><span class="term-job-block-head"><span class="term-job-block-toggle"><i class="icon icon-arrow-down"></i></span><span class="term-job-block-cmd" title="'+termEscapeHtml(record.command||"")+'">'+termCommandSummaryHtml(record.command||"")+'</span>'+(duration?'<span class="term-job-block-time">'+termEscapeHtml(duration)+'</span>':"")+termJobLootChipHtml(record)+termJobImportChipHtml(record,tab,state)+triage+(typeof ReportEvidence!=="undefined"?ReportEvidence.jobButtonHtml(record.jobId):"")+'<span class="term-job-block-exit">'+termEscapeHtml(exit)+'</span></span><span class="term-job-block-body">'
+return '<span class="term-job-block '+state+(record.folded?" folded":"")+'" data-job-block="'+termEscapeHtml(record.jobId)+'"><span class="term-job-block-head"><span class="term-job-block-toggle"><i class="icon icon-arrow-down"></i></span><span class="term-job-block-cmd" title="'+termEscapeHtml(record.command||"")+'">'+termCommandSummaryHtml(record.command||"")+'</span>'+(duration?'<span class="term-job-block-time">'+termEscapeHtml(duration)+'</span>':"")+termJobLootChipHtml(record)+termJobCastChipHtml(record)+termJobImportChipHtml(record,tab,state)+triage+(typeof ReportEvidence!=="undefined"?ReportEvidence.jobButtonHtml(record.jobId):"")+'<span class="term-job-block-exit">'+termEscapeHtml(exit)+'</span></span><span class="term-job-block-body">'
 }
 const TERM_JOB_BLOCK_CLOSE="</span></span>"
 function termVisibleJobBlocks(tab){
@@ -1683,6 +1916,7 @@ return true
 function termAppend(id,text){
 const tab=termFindTab(id)
 if(!tab||!text)return
+termNoteConsole(tab,(tab.pendingRaw||"").slice(-16)+text)
 // Full terminal mode: the bytes go to xterm as they are; xterm keeps its own screen and scrollback.
 if(tab.emulator&&typeof termEmuWrite==="function"&&termEmuWrite(tab,text)){
 const emuPane=termPaneForSession(id)
@@ -1700,6 +1934,7 @@ termResetTabOutput(tab)
 clearedResults.forEach((result)=>termResolveJob(tab,result))
 tab.pendingRaw=incoming.slice(clearEnd)
 }else tab.pendingRaw=incoming
+termReopenRepaintedLine(tab)
 const lastBreak=tab.pendingRaw.lastIndexOf("\n")
 let complete=""
 if(lastBreak>=0){complete=tab.pendingRaw.slice(0,lastBreak+1);tab.pendingRaw=tab.pendingRaw.slice(lastBreak+1)}
@@ -1713,6 +1948,7 @@ const collapsed=termApplyRedraw(tab.visible||"")
 if(collapsed!==(tab.visible||"")){tab.visible=collapsed;termInvalidateRender(tab)}
 }
 termMarkResultEnd(tab,complete,results)
+termReopenRepaintedLine(tab)
 tab.buffer=(tab.visible||"")+termPendingVisible(tab)
 results.forEach((result)=>termResolveJob(tab,result))
 if(termCheckPromptReturn(tab)||results.length)tab.buffer=(tab.visible||"")+termPendingVisible(tab)
@@ -1915,6 +2151,7 @@ const elevated=labelPrefix==="Elevated"
 termState.tabs.push({sessionId,shellId,label,autoName:!opts.name,buffer:"",dead:false,history:[],historyIdx:null,listings:[],pendingCapture:null,elevated,visible:"",pendingRaw:"",activeJob:null,jobHistory:[],lastExitCode:null,cwd:opts.cwd||"",renderVersion:0,renderedVersion:-1,renderedLen:0,ansiClasses:[],profileId:opts.profileId||"",prior:opts.prior||null,staged:"",cols:opts.cols||0,rows:opts.rows||0,rawInput:!!opts.rawInput,emulator:!!opts.emulator})
 if(opts.name)bridgeCall("terminal.rename",[sessionId,label]).catch(()=>{})
 if(opts.project&&typeof termProjectAttach==="function")termProjectAttach(sessionId,opts.project)
+if(termTagValid(opts.tag))termSetSessionTag(termFindTab(sessionId),opts.tag,true)
 termState.workspaceRestored=true
 const target=typeof opts.paneIndex==="number"?opts.paneIndex:-1
 const focused=termFocusedPane()
@@ -1973,7 +2210,12 @@ select.dataset.last=select.value
 function termOpenNewSessionMenu(x,y){
 const items=termShellMenuOptions(termState.shells,termState.extras,termCliChoices()).map((o)=>({label:o.label,title:o.title,icon:o.kind==="install"?"add":"command-line",disabled:!!o.disabled,fn:()=>{if(o.kind==="install")termInstallPowershell();else termNewTab(o.value).catch(termNewTabFailed)}}))
 ;(termState.profiles||[]).forEach((p)=>items.push({label:p.name+" (profile)",icon:"command-line",fn:()=>termNewTab("profile:"+p.id).catch(termNewTabFailed)}))
+items.push({label:"SSH connections...",title:"Saved SSH hosts: connect, add, edit or test",icon:"key",fn:()=>termOpenSshConnections()})
 termOpenMenu(items,x,y,false)
+}
+function termOpenSshConnections(){
+if(typeof LoyaSshConnections==="undefined"){showToast("SSH connections are not available here.","error");return Promise.resolve(null)}
+return LoyaSshConnections.open()
 }
 function termOpenMenu(items,x,y,fromKeyboard){
 if(typeof termCtxOpenItems==="function")termCtxOpenItems(items,x,y,fromKeyboard)
@@ -2100,7 +2342,7 @@ if(runTab)runTab.activeJob={jobId:runJobId,command:text,startIdx:runTab.buffer.l
 if(runTab&&meta&&meta.resolution)runTab.activeJob.storedCommand=termStoredCommand(text,meta.resolution)
 if(runTab)termRecordJobStart(runTab,runTab.activeJob,(meta&&meta.source)||"snippet")
 if(runTab)termRecordJobOffset(runTab,runTab.activeJob)
-return bridgeCall("terminal.write",[id,termHistoryGuard(runTab?runTab.shellId:(termFindTab(id)||{}).shellId,text,runTab?termJobPayload(runTab,text,runJobId):text)+termSubmitNewline(runTab?runTab.shellId:(termFindTab(id)||{}).shellId)+termPowerShellBlockEnd(runTab,text)]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
+return bridgeCall("terminal.write",[id,termConsoleKeys(runTab,termHistoryGuard(runTab?runTab.shellId:(termFindTab(id)||{}).shellId,text,runTab?termJobPayload(runTab,text,runJobId):text))+termSubmitNewline(runTab?runTab.shellId:(termFindTab(id)||{}).shellId,runTab)+termPowerShellBlockEnd(runTab,text)]).then(()=>{termWakePolling();showStatusIsland("Sent to Terminal");return id})
 }).catch(termNullWhenCancelled)
 }
 const TERM_DESTRUCTIVE_RULES=[
@@ -2653,9 +2895,9 @@ termSuggest.enabled=s.suggest_enabled!==false
 termSuggest.shortcuts=s.shortcuts||{}
 if(!termSuggest.enabled)termSuggestHide()
 }
-const TERM_JOB_SOURCE_ICON={terminal:"command-line",snippet:"copy",command:"list",playbook:"target",ai:"brain",tool:"wrench"}
+const TERM_JOB_SOURCE_ICON={terminal:"command-line",snippet:"copy",command:"list",playbook:"target",ai:"brain",tool:"wrench",broadcast:"flow-split"}
 // What the user reads for a job source. "snippet" stays the stored value; it covers the Commands page.
-const TERM_JOB_SOURCE_LABEL={terminal:"Typed in the terminal",snippet:"Commands",command:"Commands",playbook:"Action chain",ai:"AI",batch:"Fan-out run",tool:"Tools"}
+const TERM_JOB_SOURCE_LABEL={terminal:"Typed in the terminal",snippet:"Commands",command:"Commands",playbook:"Action chain",ai:"AI",batch:"Fan-out run",tool:"Tools",broadcast:"Broadcast input"}
 function termJobDuration(job){
 const start=Date.parse(job.started_at||"")
 const end=job.ended_at?Date.parse(job.ended_at):Date.now()
@@ -2769,7 +3011,7 @@ const list=document.getElementById("terminalJobsList")
 if(!list)return
 const rows=termFilteredJobs()
 const grouped=termGroupJobRows(rows).map((entry)=>entry.kind==="chain"?termChainGroupHtml(entry.chainId,entry.steps):termJobRowHtml(entry.job))
-list.innerHTML=grouped.length?grouped.join(""):'<div class="terminal-jobs-empty">No jobs to show.</div>'
+list.innerHTML=grouped.length?grouped.join(""):'<div class="terminal-jobs-empty">'+(typeof EmptyState!=="undefined"?EmptyState.art("terminal","small"):"")+'No jobs to show.</div>'
 if(typeof termProjectJobsFilterSync==="function")termProjectJobsFilterSync()
 document.querySelectorAll(".terminal-jobs-filter").forEach((btn)=>btn.classList.toggle("active",btn.dataset.state===termState.jobsFilter))
 termUpdateJobsBadge()
@@ -2939,6 +3181,7 @@ return termImportOutput(record.command,tab.buffer.slice(record.startIdx,record.e
 }
 function termJobImportChipHtml(record,tab,state){
 if(!termImportAvailable()||!record||!tab||(state!=="done"&&state!=="failed")||record.endIdx===null||record.endIdx===undefined)return ""
+if(record.cast&&record.cast.cast&&!record.cast.undone)return ""
 if(record.importKind===undefined)record.importKind=termScanOutputKind(record.command,termImportText(record.command,tab.buffer.slice(record.startIdx,record.endIdx)))
 if(!record.importKind)return ""
 return '<span class="term-job-block-import" data-job-import="'+termEscapeHtml(record.jobId)+'" title="Open the import preview for this output">Import '+termEscapeHtml(record.importKind)+" output</span>"
@@ -3497,7 +3740,7 @@ termScheduleSizeSync()
 termSaveWorkspaceSoon()
 if(!termState.tabs.length)termStopPolling()
 }
-function termSubmitCommand(val){
+function termSubmitCommand(val,source){
 if(!termState.activeId)return
 const tab=termFindTab(termState.activeId)
 // A tab running an interactive program (tab.rawInput, set by ext-cli-launch.js for the operator's own CLI) gets the line as typed
@@ -3519,12 +3762,12 @@ const record=(tab.jobHistory||[]).find((j)=>j.jobId===cont.jobId)
 if(record)record.command=whole
 termInvalidateRender(tab)
 const sent=termJobPayload(tab,whole,cont.jobId)
-bridgeCall("terminal.write",[termState.activeId,sent.slice(whole.length-val.length)+termSubmitNewline(tab.shellId)+termPowerShellBlockEnd(tab,whole)]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
+bridgeCall("terminal.write",[termState.activeId,sent.slice(whole.length-val.length)+termSubmitNewline(tab.shellId,tab)+termPowerShellBlockEnd(tab,whole)]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
 if(tab.continuation)showStatusIsland("The shell waits for more lines - Ctrl+C cancels")
 return
 }
 if(termShellWaitsForMore(tab)){
-bridgeCall("terminal.write",[termState.activeId,val+termSubmitNewline(tab.shellId)]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
+bridgeCall("terminal.write",[termState.activeId,termConsoleKeys(tab,val)+termSubmitNewline(tab.shellId,tab)]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
 showStatusIsland("The shell waits for more lines - Ctrl+C cancels")
 return
 }
@@ -3538,12 +3781,12 @@ termSupersedeActiveJob(tab)
 const jobId=termNewJobId()
 tab.activeJob={jobId,command:val,startIdx:tab.buffer.length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
 tab.pendingCapture={command:val,jobId,kind:listingCmd?listingCmd.kind:null,long:listingCmd?listingCmd.long:false,startIdx:tab.buffer.length}
-termRecordJobStart(tab,tab.activeJob,"terminal")
+termRecordJobStart(tab,tab.activeJob,source||"terminal")
 termRecordJobOffset(tab,tab.activeJob)
 payload=termHistoryGuard(tab.shellId,val,termJobPayload(tab,val,jobId))
 if(tab.continuation)showStatusIsland("The shell waits for more lines - Ctrl+C cancels")
 }
-bridgeCall("terminal.write",[termState.activeId,(payload===null?val:payload)+termSubmitNewline(tab?tab.shellId:null)+(payload===null?"":termPowerShellBlockEnd(tab,val))]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
+bridgeCall("terminal.write",[termState.activeId,termConsoleKeys(tab,payload===null?val:payload)+termSubmitNewline(tab?tab.shellId:null,tab)+(payload===null?"":termPowerShellBlockEnd(tab,val))]).then(termWakePolling).catch((err)=>console.error("terminal write failed",err))
 }
 function termSendLine(){
 termSuggestHide()
@@ -3552,6 +3795,8 @@ const val=input.value
 input.value=""
 termState.plainWords=[]
 termUpdateLiveEcho()
+const broadcastTabs=typeof termBroadcastTargets==="function"&&val.trim()?termBroadcastTargets(termFindTab(termState.activeId)):[]
+if(broadcastTabs.length>1){termBroadcastSend(broadcastTabs,val);return}
 const guard=termScopeGuard()
 const tab=termFindTab(termState.activeId)
 if(tab&&typeof termPivotTypedNotice==="function")termPivotTypedNotice(tab,val)
@@ -3763,11 +4008,17 @@ tab.ansiClasses=[]
 tab.prior=null
 termInvalidateRender(tab)
 }
+function termResetKeepPrompt(tab){
+const promptLine=tab.pendingRaw||""
+termResetTabOutput(tab)
+tab.pendingRaw=promptLine
+tab.buffer=termPendingVisible(tab)
+}
 function termClearOutput(){
 const tab=termFindTab(termState.activeId)
 if(!tab)return
 if(termIsEmu(tab)){termEmuClear(tab);return}
-termResetTabOutput(tab)
+termResetKeepPrompt(tab)
 termState.pendingOutput=0
 termState.followOutput=true
 termRenderActiveOutput()
@@ -4181,7 +4432,7 @@ function termWorkspaceSnapshot(state){
 return {layout:termNormalizeLayout(state.layout),ratios:{v:termClampRatio(state.ratios&&state.ratios.v,0,0),h:termClampRatio(state.ratios&&state.ratios.h,0,0)},focus:state.focusPane||0,panes:(state.panes||[]).map((pane)=>{
 const tab=(state.tabs||[]).find((t)=>t.sessionId===pane.sessionId)
 if(!tab||tab.elevated)return null
-return Object.assign({name:tab.label||"",auto:!!tab.autoName,shell_id:tab.shellId||"",profile_id:tab.profileId||"",cwd:tab.cwd||""},typeof termProjectEntryFields==="function"?termProjectEntryFields(tab):{})
+return Object.assign({name:tab.label||"",auto:!!tab.autoName,shell_id:tab.shellId||"",profile_id:tab.profileId||"",cwd:tab.cwd||""},typeof termProjectEntryFields==="function"?termProjectEntryFields(tab):{},(typeof termTagEntryFields==="function"?termTagEntryFields(tab):{}))
 })}
 }
 const TERM_CLOSE_PLANS={cols2:[["single",[1]],["single",[0]]],rows2:[["single",[1]],["single",[0]]],top1bottom2:[["cols2",[1,2]],["rows2",[0,2]],["rows2",[0,1]]],left2right1:[["cols2",[1,2]],["cols2",[0,2]],["rows2",[0,1]]],grid4:[["top1bottom2",[1,2,3]],["top1bottom2",[0,2,3]],["left2right1",[0,3,1]],["left2right1",[0,2,1]]]}
@@ -4598,6 +4849,8 @@ const items=[{label:"New session here",icon:"add",fn:()=>{termFocusPane(i);termN
 if(tab){
 items.push({label:"Rename",icon:"edit",fn:()=>termStartPaneRename(pane)})
 items.push({label:"Save session...",icon:"save",disabled:!!tab.elevated,fn:()=>termOpenSaveSessionDialog(tab)})
+items.push(...termTagMenuItems(tab))
+if(typeof termBroadcastMenuItems==="function")items.push(...termBroadcastMenuItems(pane))
 items.push({label:"Close session",icon:"close",fn:()=>termCloseTab(tab.sessionId)})
 }
 return items
@@ -4639,7 +4892,10 @@ pane.head.classList.toggle("busy",!!(tab&&tab.activeJob))
 pane.head.classList.toggle("dead",!!(tab&&tab.dead))
 pane.head.classList.toggle("elevated",!!(tab&&tab.elevated))
 if(typeof termProjectPaneChip==="function")termProjectPaneChip(pane.head,tab)
+termApplyPaneTag(pane,tab)
 })
+if(typeof termBroadcastRender==="function")termBroadcastRender()
+if(typeof termAppearanceSyncEmulators==="function")termAppearanceSyncEmulators()
 if(typeof termRefreshSide==="function")termRefreshSide()
 }
 function termSetTabLabel(tab,name){
@@ -4712,7 +4968,7 @@ let chain=Promise.resolve()
 termState.panes.forEach((pane,i)=>{
 const d=descs[i]
 const shell=d?(d.profile_id&&(termState.profiles||[]).some((p)=>p.id===d.profile_id)?"profile:"+d.profile_id:(d.shell_id||undefined)):undefined
-chain=chain.then(()=>termNewTab(shell,Object.assign({paneIndex:i,plain:true,name:d&&d.name&&!d.auto?d.name:"",cwd:d?d.cwd:""},d&&typeof termProjectOpenOptions==="function"?termProjectOpenOptions(d):{})).catch(()=>{}))
+chain=chain.then(()=>termNewTab(shell,Object.assign({paneIndex:i,plain:true,name:d&&d.name&&!d.auto?d.name:"",cwd:d?d.cwd:""},d&&typeof termProjectOpenOptions==="function"?termProjectOpenOptions(d):{},(typeof termTagEntryFields==="function"?termTagEntryFields(d):{}))).catch(()=>{}))
 })
 return chain.then(()=>{if(termState.panes[focus])termFocusPane(focus)})
 }
@@ -4739,7 +4995,7 @@ return st
 }
 function termRememberClosed(tab){
 const scrollback=termState.rememberOutput?((tab.prior&&tab.prior.text?tab.prior.text+"\n":"")+tab.buffer).slice(-32768):""
-const entry=Object.assign({name:tab.label,auto:!!tab.autoName,shell_id:tab.shellId,profile_id:tab.profileId||"",cwd:tab.cwd||"",scrollback},typeof termProjectEntryFields==="function"?termProjectEntryFields(tab):{})
+const entry=Object.assign({name:tab.label,auto:!!tab.autoName,shell_id:tab.shellId,profile_id:tab.profileId||"",cwd:tab.cwd||"",scrollback},typeof termProjectEntryFields==="function"?termProjectEntryFields(tab):{},(typeof termTagEntryFields==="function"?termTagEntryFields(tab):{}))
 return bridgeCall("terminal.closed_remember",[tab.sessionId,entry]).then(termApplySessionsState).catch(()=>{
 // The store could not be written: keep this run's list in memory so reopening still works until restart.
 termState.closed=termPushClosed(termState.closed,Object.assign({id:"local-"+Math.random().toString(36).slice(2,9),closed_at:new Date().toISOString()},entry))
@@ -4771,7 +5027,7 @@ if(!termState.closed.some((x)=>x.id===entry.id))return null
 termState.closed=termState.closed.filter((x)=>x.id!==entry.id)
 if(termState.sessionsOpen)termRenderSessionsDrawer()
 const take=String(entry.id).indexOf("local-")===0?Promise.resolve(entry):bridgeCall("terminal.closed_pop",[entry.id]).then((st)=>{termApplySessionsState(st);return (st&&st.entry)||entry}).catch(()=>entry)
-return take.then((e)=>termNewTab(termShellChoiceFor(e),Object.assign({ask:false},side,typeof termProjectOpenOptions==="function"?termProjectOpenOptions(e):{},{name:e.auto?"":e.name,cwd:e.cwd,prior:e.scrollback?{text:e.scrollback,note:"Reopened “"+e.name+"” as a new shell in the same folder - the output above is from the closed session"}:null}))).then((id)=>{
+return take.then((e)=>termNewTab(termShellChoiceFor(e),Object.assign({ask:false},side,typeof termProjectOpenOptions==="function"?termProjectOpenOptions(e):{},(typeof termTagEntryFields==="function"?termTagEntryFields(e):{}),{name:e.auto?"":e.name,cwd:e.cwd,prior:e.scrollback?{text:e.scrollback,note:"Reopened “"+e.name+"” as a new shell in the same folder - the output above is from the closed session"}:null}))).then((id)=>{
 showStatusIsland("Reopened "+(termFindTab(id)||entry).label+" (new shell)")
 return id
 })
@@ -4779,7 +5035,7 @@ return id
 function termOpenSavedSession(entryId){
 const entry=termState.saved.find((x)=>x.id===entryId)
 if(!entry)return Promise.resolve(null)
-return termOpenForRun().then(()=>termNewTab(termShellChoiceFor(entry),Object.assign({name:entry.name,cwd:entry.cwd,startup:entry.startup,prior:entry.scrollback?{text:entry.scrollback,note:"Saved output of “"+entry.name+"” ("+termWhen(entry.updated)+") - a new shell starts below"}:null},typeof termProjectOpenOptions==="function"?termProjectOpenOptions(entry):{}))).then((id)=>{
+return termOpenForRun().then(()=>termNewTab(termShellChoiceFor(entry),Object.assign({name:entry.name,cwd:entry.cwd,startup:entry.startup,prior:entry.scrollback?{text:entry.scrollback,note:"Saved output of “"+entry.name+"” ("+termWhen(entry.updated)+") - a new shell starts below"}:null},typeof termProjectOpenOptions==="function"?termProjectOpenOptions(entry):{},(typeof termTagEntryFields==="function"?termTagEntryFields(entry):{})))).then((id)=>{
 showStatusIsland("Opened "+entry.name+" (new shell)")
 return id
 }).catch((err)=>{termNewTabFailed(err);return null})
@@ -4796,6 +5052,7 @@ const meta=[]
 if(kind==="closed"&&entry.closed_at)meta.push("closed "+termWhen(entry.closed_at))
 meta.push(termShellLabel(entry.shell_id,entry.profile_id))
 if(entry.cwd)meta.push(entry.cwd)
+if(termTagValid(entry.tag)&&entry.tag!=="local")meta.push(TERM_TAG_LABELS[entry.tag]+" session")
 if(kind==="saved"&&entry.startup)meta.push("runs: "+entry.startup.split("\n")[0]+(entry.startup.indexOf("\n")>=0?" ...":""))
 if(entry.scrollback)meta.push("with output")
 const open=kind==="saved"?'<button type="button" class="terminal-session-open" data-act="open" title="Start a new shell from this saved session">Open</button><button type="button" class="terminal-job-action" data-act="more" title="More"><i class="icon icon-dots-vertical"></i></button>':'<button type="button" class="terminal-session-open" data-act="reopen" title="Start a fresh shell with the same name and folder">Reopen</button><button type="button" class="terminal-job-action" data-act="forget" title="Remove from this list"><i class="icon icon-close"></i></button>'
@@ -4808,7 +5065,7 @@ const scroll=drawer.querySelector(".terminal-sessions-body")
 const top=scroll?scroll.scrollTop:0
 const saved=termState.saved.length?termState.saved.map((x)=>termSessionRowHtml("saved",x)).join(""):'<div class="terminal-jobs-empty">No saved sessions yet. Save one to reopen it later with its name, shell, folder and startup commands.</div>'
 const closed=termState.closed.length?termState.closed.map((x)=>termSessionRowHtml("closed",x)).join(""):'<div class="terminal-jobs-empty">Sessions you close show up here.</div>'
-drawer.innerHTML='<div class="terminal-jobs-head"><span class="terminal-jobs-title">Sessions</span><span class="terminal-sessions-spacer"></span><button type="button" class="terminal-jobs-filter" data-act="save-current"'+(termFindTab(termState.activeId)?"":" disabled")+'>Save current...</button><button type="button" class="terminal-head-btn" data-act="close-drawer" title="Close"><i class="icon icon-close"></i></button></div><div class="terminal-sessions-body"><div class="terminal-sessions-section-title">Saved</div>'+saved+'<div class="terminal-sessions-section-title"><span>Recently closed</span><label class="terminal-sessions-remember" title="Keep the last 32 KB of output (secrets redacted) so a reopened session shows it as history"><input type="checkbox" data-act="remember"'+(termState.rememberOutput?" checked":"")+'><span>Keep output</span></label>'+(termState.closed.length?'<button type="button" class="terminal-sessions-link" data-act="clear-closed">Clear</button>':"")+'</div>'+closed+'<div class="terminal-sessions-note">A closed process cannot come back. Reopen starts a fresh shell with the same name and folder and shows the old output above it as history.</div></div>'
+drawer.innerHTML='<div class="terminal-jobs-head"><span class="terminal-jobs-title">Sessions</span><span class="terminal-sessions-spacer"></span><button type="button" class="terminal-jobs-filter" data-act="save-current"'+(termFindTab(termState.activeId)?"":" disabled")+'>Save current...</button><button type="button" class="terminal-jobs-filter" data-act="ssh" title="Saved SSH hosts: connect, add, edit or test">SSH connections...</button><button type="button" class="terminal-head-btn" data-act="close-drawer" title="Close"><i class="icon icon-close"></i></button></div><div class="terminal-sessions-body"><div class="terminal-sessions-section-title">Saved</div>'+saved+'<div class="terminal-sessions-section-title"><span>Recently closed</span><label class="terminal-sessions-remember" title="Keep the last 32 KB of output (secrets redacted) so a reopened session shows it as history"><input type="checkbox" data-act="remember"'+(termState.rememberOutput?" checked":"")+'><span>Keep output</span></label>'+(termState.closed.length?'<button type="button" class="terminal-sessions-link" data-act="clear-closed">Clear</button>':"")+'</div>'+closed+'<div class="terminal-sessions-note">A closed process cannot come back. Reopen starts a fresh shell with the same name and folder and shows the old output above it as history.</div></div>'
 const body=drawer.querySelector(".terminal-sessions-body")
 if(body)body.scrollTop=top
 }
@@ -4820,6 +5077,7 @@ const id=row?row.dataset.id:null
 const act=btn.dataset.act
 if(act==="close-drawer"){termToggleSessionsDrawer();return}
 if(act==="save-current"){const tab=termFindTab(termState.activeId);if(tab)termOpenSaveSessionDialog(tab);return}
+if(act==="ssh"){termOpenSshConnections();return}
 if(act==="remember"){bridgeCall("terminal.set_remember_output",[btn.checked]).then(termApplySessionsState).catch(()=>{});return}
 if(act==="clear-closed"){bridgeCall("terminal.closed_forget",[null]).then(termApplySessionsState).catch(()=>{});return}
 if(act==="open"){termOpenSavedSession(id);return}
@@ -4854,7 +5112,7 @@ if(done)return
 done=true
 const value=input.value.trim()
 if(!save||!value||value===entry.name){termRenderSessionsDrawer();return}
-bridgeCall("terminal.saved_save",[Object.assign({id:entry.id,name:value,shell_id:entry.shell_id,profile_id:entry.profile_id,cwd:entry.cwd,startup:entry.startup},typeof termProjectEntryFields==="function"?termProjectEntryFields(entry):{})]).then(termApplySessionsState).catch((err)=>{showToast(err&&err.message?err.message:"Rename failed","error");termRenderSessionsDrawer()})
+bridgeCall("terminal.saved_save",[Object.assign({id:entry.id,name:value,shell_id:entry.shell_id,profile_id:entry.profile_id,cwd:entry.cwd,startup:entry.startup},typeof termProjectEntryFields==="function"?termProjectEntryFields(entry):{},(typeof termTagEntryFields==="function"?termTagEntryFields(entry):{}))]).then(termApplySessionsState).catch((err)=>{showToast(err&&err.message?err.message:"Rename failed","error");termRenderSessionsDrawer()})
 }
 input.addEventListener("keydown",(e)=>{e.stopPropagation();if(e.key==="Enter"){e.preventDefault();commit(true)}else if(e.key==="Escape"){e.preventDefault();commit(false)}})
 input.addEventListener("blur",()=>commit(true))
@@ -4886,6 +5144,7 @@ const profile=isProfile?(termState.profiles||[]).find((p)=>"profile:"+p.id===pic
 const payload={name,shell_id:profile?profile.shell_id:pick,profile_id:profile?profile.id:"",cwd:el.querySelector("#termSessCwd").value.trim(),startup:el.querySelector("#termSessStartup").value}
 const keep=el.querySelector("#termSessKeep")
 if(typeof termProjectEntryFields==="function")Object.assign(payload,termProjectEntryFields(editing?entry:tab))
+Object.assign(payload,(typeof termTagEntryFields==="function"?termTagEntryFields(editing?entry:tab):{}))
 if(editing){payload.id=entry.id;if(!(keep&&keep.checked))payload.scrollback=""}
 else if(keep&&keep.checked&&tab)payload.scrollback=tab.buffer.slice(-65536)
 bridgeCall("terminal.saved_save",[payload]).then((st)=>{
@@ -4913,6 +5172,7 @@ termState.extras=extras
 termRenderShellSelect()
 termRefreshProfiles()
 termApplyRunBehaviour(settings)
+if(typeof termAppearanceApply==="function")termAppearanceApply(settings.appearance)
 termState.width=settings.panel_width
 termState.height=settings.panel_height||320
 termState.mode=settings.panel_mode||"right"
@@ -4977,4 +5237,312 @@ termWireResize()
 termStartAiRequestWatch()
 // Right-click menu over the output (terminal-menu.js).
 if(typeof termCtxWire==="function")termCtxWire()
+}
+const TERM_SMART_MAX_CHARS=131072
+const TERM_SMART_MAX_HITS=400
+const TERM_SMART_ERROR_RE=/\b(?:errors?|failed|failure|fatal|denied|refused|exception|traceback|panic|segfault|unreachable|unauthorized|forbidden|timed out|not found|no such file or directory)\b/gi
+const TERM_SMART_HOST_KINDS=["ip","ipv6","domain","hostport"]
+function termSmartScanStart(raw){
+if(!raw||raw.length<=TERM_SMART_MAX_CHARS)return 0
+const cut=raw.length-TERM_SMART_MAX_CHARS
+const lineBreak=raw.indexOf("\n",cut)
+return lineBreak===-1?cut:lineBreak+1
+}
+function termSmartHits(raw){
+const hits=termScanIocs(raw)
+const taken=new Uint8Array(raw.length)
+hits.forEach((hit)=>taken.fill(1,hit.start,hit.end))
+TERM_SMART_ERROR_RE.lastIndex=0
+let found
+while((found=TERM_SMART_ERROR_RE.exec(raw))!==null){
+const start=found.index,end=found.index+found[0].length
+if(taken.subarray(start,end).indexOf(1)>=0)continue
+hits.push({start,end,kind:"error",value:found[0]})
+}
+hits.sort((a,b)=>a.start-b.start)
+return hits.length>TERM_SMART_MAX_HITS?hits.slice(hits.length-TERM_SMART_MAX_HITS):hits
+}
+function termSmartHostValue(kind,value){
+const text=String(value||"").trim()
+if(kind==="hostport")return text.replace(/:\d{1,5}$/,"")
+if(kind==="domain")return text.toLowerCase().replace(/\.$/,"")
+return text
+}
+function termSmartBatch(kind,value){
+const host=termSmartHostValue(kind,value)
+if(!host||TERM_SMART_HOST_KINDS.indexOf(kind)===-1)return null
+const batch={source:"manual",format:"terminal",label:"Terminal output",fields:{},records:{},ports:[]}
+if(kind==="domain"){batch.fields["online.domains"]=[host];return batch}
+const field=host.indexOf(":")!==-1?"ipv6_addresses":"ipv4_addresses"
+batch.records.hosts=[{match:{[field]:host},fields:{[field]:[host]}}]
+return batch
+}
+function termSmartLastJob(tab){
+const records=((tab&&tab.jobHistory)||[]).filter((record)=>record&&record.endIdx!==null&&record.endIdx!==undefined)
+return records.length?records[records.length-1]:null
+}
+function termSmartLastJobText(tab){
+const record=termSmartLastJob(tab)
+if(!record||!tab||!tab.buffer)return ""
+return termImportText(record.command,termStripJobMarkers(tab.buffer.slice(record.startIdx,record.endIdx),tab.shellId)).replace(/[ \t]+$/gm,"").trim()
+}
+function termSmartItems(kind,value,context){
+const found=context||{}
+const label=(TERM_IOC_RULES.find((rule)=>rule.kind===kind)||{}).label||"value"
+const items=[]
+if(TERM_SMART_HOST_KINDS.indexOf(kind)!==-1)items.push({id:"add_target",label:found.targetId?"Add to "+(found.targetName||"the target"):"Add to the target",icon:"target",disabled:!found.targetId,title:found.targetId?(found.targetSource==="tab"?"The profile bound to this tab. Scope rules are checked first.":"The live target. Scope rules are checked first."):"Bind this tab to a project with a profile, or set a live target"})
+if(kind==="cve"&&found.canCve)items.push({id:"open_cve",label:"Open "+String(value).toUpperCase()+" in Intel",icon:"bug"})
+if(kind==="url"&&found.canOpenUrl)items.push({id:"open_url",label:"Open link",icon:"link"})
+items.push({id:"copy",label:"Copy "+label,icon:"copy"})
+if(TERM_IOC_TARGET_KEY[kind])items.push({id:"save_target",label:"Save as a new target...",icon:"save"})
+items.push({sep:true})
+items.push({id:"copy_last_job",label:"Copy output of the last job",icon:"copy",disabled:!found.hasLastJob})
+return items
+}
+function termSmartCopy(text,message){
+const value=String(text||"")
+if(!value){showToast("Nothing to copy","error");return Promise.resolve(false)}
+if(typeof termCtxCopyText==="function")return termCtxCopyText(value,message)
+if(typeof navigator!=="undefined"&&navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(value).then(()=>{showToast(message||"Copied");return true}).catch(()=>{showToast("Could not copy","error");return false})
+showToast("Could not copy","error")
+return Promise.resolve(false)
+}
+function termSmartCopyLastJob(tab){
+const record=termSmartLastJob(tab)
+if(!record){showToast("No finished job in this session yet","error");return Promise.resolve(false)}
+return termSmartCopy(termSmartLastJobText(tab),"Copied the output of the last job")
+}
+function termSmartTarget(tab){
+const bound=typeof termBindingFor==="function"?termBindingFor(tab):null
+if(bound&&bound.targetId)return Promise.resolve({id:String(bound.targetId),name:String(bound.targetName||""),source:"tab",projectUid:String(bound.uid||"")})
+return bridgeCall("search.live_target").then((live)=>live&&live.target_id?{id:String(live.target_id),name:String(live.name||""),source:"live",projectUid:bound?String(bound.uid||""):""}:null).catch(()=>null)
+}
+function termSmartAddToTarget(tab,kind,value,target){
+const batch=termSmartBatch(kind,value)
+if(!batch){showToast("Only an IP address or a domain can be added to a target","error");return Promise.resolve(false)}
+if(!target||!target.id){showToast("No target to add to: bind this tab to a project with a profile, or set a live target","error");return Promise.resolve(false)}
+if(tab&&tab.elevated){showToast("Elevated sessions do not add to targets","error");return Promise.resolve(false)}
+const host=termSmartHostValue(kind,value)
+const place={kind:"target",id:target.id,name:target.name}
+const guard=termScopeGuard()
+const allowed=guard?guard.gate([host],{project_uid:target.projectUid||"",target_id:target.id,path:"terminal"},"terminal"):Promise.resolve(true)
+return Promise.resolve(allowed).then((ok)=>{
+if(!ok){showToast(host+" was not added: it is outside the scope","error");return false}
+return bridgeCall("profiles.ingest_preview",[target.id,batch]).then((plan)=>{
+const counts=(plan&&plan.counts)||{}
+const invalid=(plan&&plan.invalid)||[]
+if(invalid.length||counts.invalid){showToast(host+" was not added: "+String((invalid[0]&&invalid[0].error)||"the profile did not accept it"),"error");return false}
+if(!plan||!plan.plan_id)return false
+if(!(counts.values_new||counts.records_new)){showToast(host+" is already in "+(target.name||"the target"),undefined,place);return false}
+return bridgeCall("profiles.ingest_apply",[plan.plan_id]).then(()=>{showToast("Added "+host+" to "+(target.name||"the target"),undefined,place);return true})
+})
+}).catch((error)=>{showToast(error&&error.message?error.message:"Could not add to the target","error");return false})
+}
+function termSmartAddFromMenu(tab,kind,value){
+return termSmartTarget(tab).then((target)=>termSmartAddToTarget(tab,kind,value,target))
+}
+function termSmartPaneTab(anchor){
+const el=anchor&&anchor.closest?anchor.closest(".terminal-pane"):null
+const pane=el?termState.panes.find((candidate)=>candidate.el===el):null
+return termFindTab(pane&&pane.sessionId?pane.sessionId:termState.activeId)
+}
+function termSmartRun(id,tab,kind,value,target,anchor){
+if(id==="add_target")return termSmartAddToTarget(tab,kind,value,target)
+if(id==="open_cve")return Promise.resolve(cveOpenDetail(value)).catch((error)=>showToast(error&&error.message?error.message:"Could not open the CVE","error"))
+if(id==="open_url")return bridgeCall("notes.open_url",[String(value).replace(/[),.;:!?\]]+$/,"")]).catch((error)=>showToast(error&&error.message?error.message:"Could not open the link","error"))
+if(id==="copy")return termSmartCopy(value)
+if(id==="save_target")return termOpenSaveTargetPopover(anchor,kind,value)
+if(id==="copy_last_job")return termSmartCopyLastJob(tab)
+return null
+}
+function termSmartOpenMenu(anchor,kind,value,event){
+const tab=termSmartPaneTab(anchor)
+const rect=anchor&&anchor.getBoundingClientRect?anchor.getBoundingClientRect():{left:0,bottom:0}
+const x=event&&event.clientX?event.clientX:rect.left
+const y=event&&event.clientY?event.clientY:rect.bottom
+const wantsTarget=TERM_SMART_HOST_KINDS.indexOf(kind)!==-1
+return (wantsTarget?termSmartTarget(tab):Promise.resolve(null)).then((target)=>{
+const items=termSmartItems(kind,value,{targetId:target?target.id:"",targetName:target?target.name:"",targetSource:target?target.source:"",canCve:typeof cveOpenDetail==="function",canOpenUrl:true,hasLastJob:!!termSmartLastJob(tab)})
+items.forEach((item)=>{if(!item.sep)item.fn=()=>termSmartRun(item.id,tab,kind,value,target,anchor)})
+termOpenMenu(items,x,y,false)
+return items
+})
+}
+const termBroadcast={ids:[]}
+function termBroadcastBlockReason(tab){
+if(!tab)return "No session in this pane"
+if(tab.dead)return "This session has ended"
+if(tab.elevated)return "Elevated sessions never take broadcast input"
+if(tab.rawInput||tab.emulator||termIsEmu(tab))return "Full terminal tabs never take broadcast input"
+return ""
+}
+function termBroadcastEligible(tab){return !termBroadcastBlockReason(tab)}
+function termBroadcastVisibleTabs(){
+const tabs=[]
+termState.panes.forEach((pane)=>{
+const tab=termFindTab(pane.sessionId)
+if(tab&&tabs.indexOf(tab)===-1&&termBroadcastEligible(tab))tabs.push(tab)
+})
+return tabs
+}
+function termBroadcastSelected(){return termBroadcastVisibleTabs().filter((tab)=>termBroadcast.ids.indexOf(tab.sessionId)!==-1)}
+function termBroadcastOn(){return termBroadcastSelected().length>1}
+function termBroadcastTargets(tab){
+const selected=termBroadcastSelected()
+return selected.length>1&&tab&&selected.indexOf(tab)!==-1?selected:[]
+}
+function termBroadcastChanged(wasOn){
+termBroadcastRender()
+const selected=termBroadcastSelected()
+const on=selected.length>1
+if(on!==wasOn)showStatusIsland(on?"Broadcast input is on for "+selected.length+" panes":"Broadcast input is off")
+if(typeof termScheduleSizeSync==="function")termScheduleSizeSync()
+}
+function termBroadcastSetPane(pane,on){
+const tab=termFindTab(pane&&pane.sessionId)
+const reason=termBroadcastBlockReason(tab)
+if(on&&reason){showToast(reason,"error");return false}
+const wasOn=termBroadcastOn()
+termBroadcast.ids=termBroadcast.ids.filter((id)=>!tab||id!==tab.sessionId)
+if(on)termBroadcast.ids.push(tab.sessionId)
+termBroadcastChanged(wasOn)
+return true
+}
+function termBroadcastAll(){
+const wasOn=termBroadcastOn()
+termBroadcast.ids=termBroadcastVisibleTabs().map((tab)=>tab.sessionId)
+termBroadcastChanged(wasOn)
+}
+function termBroadcastStop(){
+const wasOn=termBroadcastOn()
+termBroadcast.ids=[]
+termBroadcastChanged(wasOn)
+}
+function termBroadcastMenuItems(pane){
+const tab=termFindTab(pane&&pane.sessionId)
+if(!tab)return []
+const reason=termBroadcastBlockReason(tab)
+const picked=!reason&&termBroadcast.ids.indexOf(tab.sessionId)!==-1
+const items=[{label:picked?"Remove from broadcast input":"Add to broadcast input",icon:picked?"check":"flow-split",title:reason||"A line you type in one broadcast pane runs in every broadcast pane, each as its own job",disabled:!!reason,fn:()=>termBroadcastSetPane(pane,!picked)}]
+items.push({label:"Broadcast input to all panes",icon:"flow-split",title:"Elevated sessions and full terminal tabs are left out",disabled:termBroadcastVisibleTabs().length<2,fn:termBroadcastAll})
+if(termBroadcast.ids.length)items.push({label:"Stop broadcast input",icon:"close",fn:termBroadcastStop})
+return items
+}
+function termBroadcastBannerText(tabs){
+return "Broadcast input is ON: each line you type runs in "+tabs.length+" panes ("+tabs.map((tab)=>tab.label).join(", ")+")"
+}
+function termBroadcastChip(pane,picked,on){
+if(!pane||!pane.head||!pane.head.querySelector)return
+let chip=pane.head.querySelector(".terminal-pane-broadcast")
+if(!picked){if(chip)chip.remove();return}
+if(!chip){
+chip=document.createElement("span")
+chip.className="terminal-pane-broadcast"
+pane.head.insertBefore(chip,pane.head.querySelector(".terminal-pane-cwd"))
+}
+chip.textContent=on?"Broadcast":"Broadcast (add a pane)"
+chip.title=on?"Lines typed in a broadcast pane run here too":"Add one more pane to start the broadcast"
+chip.classList.toggle("waiting",!on)
+}
+function termBroadcastBanner(tabs){
+const panes=document.getElementById("terminalPanes")
+const panel=document.getElementById("terminalPanel")
+const on=tabs.length>1
+if(panel&&panel.classList)panel.classList.toggle("term-broadcast-on",on)
+if(!panes||!panes.parentNode)return
+let banner=document.getElementById("terminalBroadcastBanner")
+if(!banner){
+if(!on)return
+banner=document.createElement("div")
+banner.id="terminalBroadcastBanner"
+banner.className="terminal-broadcast-banner"
+banner.setAttribute("role","status")
+banner.innerHTML='<i class="icon icon-flow-split"></i><span class="terminal-broadcast-text"></span><button type="button" class="terminal-broadcast-stop">Turn off</button>'
+banner.querySelector(".terminal-broadcast-stop").addEventListener("click",()=>{termBroadcastStop();termFocusInput()})
+panes.parentNode.insertBefore(banner,panes)
+}
+banner.classList.toggle("hidden",!on)
+if(on)banner.querySelector(".terminal-broadcast-text").textContent=termBroadcastBannerText(tabs)
+}
+function termBroadcastRender(){
+const selected=termBroadcastSelected()
+termBroadcast.ids=selected.map((tab)=>tab.sessionId)
+const on=selected.length>1
+termState.panes.forEach((pane)=>{
+const picked=!!pane.sessionId&&termBroadcast.ids.indexOf(pane.sessionId)!==-1
+if(pane.el&&pane.el.classList)pane.el.classList.toggle("term-broadcast",picked)
+termBroadcastChip(pane,picked,on)
+})
+if(typeof document!=="undefined")termBroadcastBanner(selected)
+}
+function termBroadcastSubmit(tab,line){
+const focusedId=termState.activeId
+termState.activeId=tab.sessionId
+try{termSubmitCommand(line,"broadcast")}finally{termState.activeId=focusedId}
+if(tab.sessionId!==focusedId&&termIsClearCommand(line)){termInvalidateRender(tab);termRenderSession(tab.sessionId);termRenderActiveOutput()}
+}
+function termBroadcastSend(tabs,line){
+const guard=termScopeGuard()
+return tabs.reduce((step,tab)=>step.then((sent)=>(guard?guard.gateTyped(tab,line).catch(()=>true):Promise.resolve(true)).then((allowed)=>{
+const live=termFindTab(tab.sessionId)
+if(!allowed||!termBroadcastEligible(live)||termBroadcast.ids.indexOf(tab.sessionId)===-1)return sent
+if(typeof termPivotTypedNotice==="function")termPivotTypedNotice(live,line)
+termBroadcastSubmit(live,line)
+return sent.concat(tab.sessionId)
+})),Promise.resolve([])).then((sent)=>{
+showStatusIsland(sent.length===tabs.length?"Broadcast sent to "+sent.length+" panes":"Broadcast sent to "+sent.length+" of "+tabs.length+" panes")
+termRefreshJobs()
+return sent
+})
+}
+const TERM_APPEARANCE_FONTS=[{id:"app",label:"App monospace font"},{id:"system",label:"System monospace"},{id:"consolas",label:"Consolas"},{id:"cascadia",label:"Cascadia Mono"},{id:"dejavu",label:"DejaVu Sans Mono"},{id:"liberation",label:"Liberation Mono"},{id:"courier",label:"Courier New"}]
+const TERM_APPEARANCE_CURSORS=[{id:"block",label:"Block"},{id:"bar",label:"Bar"},{id:"underline",label:"Underline"}]
+const TERM_APPEARANCE_SCHEMES=[{id:"app",label:"Follow the app theme"},{id:"midnight",label:"Midnight"},{id:"paper",label:"Paper"},{id:"solarized",label:"Solarized Dark"},{id:"phosphor",label:"Phosphor Green"}]
+const TERM_APPEARANCE_LINE_HEIGHTS=[110,120,130,145,160,180]
+const TERM_APPEARANCE_DEFAULTS={font_family:"app",line_height:145,cursor_style:"block",color_scheme:"app"}
+function termAppearanceClean(values){
+const given=values&&typeof values==="object"?values:{}
+const pick=(list,value,fallback)=>list.some((entry)=>entry.id===value)?value:fallback
+const height=Math.round(Number(given.line_height))
+return {font_family:pick(TERM_APPEARANCE_FONTS,given.font_family,TERM_APPEARANCE_DEFAULTS.font_family),line_height:height>=100&&height<=200?height:TERM_APPEARANCE_DEFAULTS.line_height,cursor_style:pick(TERM_APPEARANCE_CURSORS,given.cursor_style,TERM_APPEARANCE_DEFAULTS.cursor_style),color_scheme:pick(TERM_APPEARANCE_SCHEMES,given.color_scheme,TERM_APPEARANCE_DEFAULTS.color_scheme)}
+}
+function termAppearanceEmuLineHeight(lineHeight){
+return Math.max(1,Math.round(lineHeight/145*110)/100)
+}
+function termAppearanceApply(values){
+const look=termAppearanceClean(values)
+termState.appearance=look
+const panel=typeof document!=="undefined"?document.getElementById("terminalPanel"):null
+if(panel&&panel.dataset){
+panel.dataset.termFont=look.font_family
+panel.dataset.termCursor=look.cursor_style
+panel.dataset.termScheme=look.color_scheme
+panel.style.setProperty("--term-line-height",String(look.line_height/100))
+}
+if(typeof termEmuApplyFont==="function")termEmuApplyFont()
+termAppearanceSyncEmulators()
+if(typeof termScheduleSizeSync==="function")termScheduleSizeSync()
+return look
+}
+function termAppearanceEmuTheme(look){
+if(typeof termEmuTheme!=="function"||typeof getComputedStyle!=="function")return null
+const out=look.color_scheme==="app"?document.documentElement:document.querySelector("#terminalPanel .terminal-output")||document.documentElement
+return termEmuTheme((name)=>{try{return getComputedStyle(out).getPropertyValue(name)}catch(error){return ""}})
+}
+function termAppearanceSyncEmulators(){
+const look=termState.appearance
+if(!look)return
+const tabs=termState.tabs.filter((tab)=>tab.emu&&tab.emu.term&&tab.emu.term.options)
+if(!tabs.length)return
+const theme=termAppearanceEmuTheme(look)
+const stamp=[look.font_family,look.line_height,look.cursor_style,look.color_scheme,theme?theme.foreground+theme.red:""].join("|")
+tabs.forEach((tab)=>{
+if(tab.emu.appearanceStamp===stamp&&(!theme||(tab.emu.term.options.theme||{}).foreground===theme.foreground))return
+tab.emu.appearanceStamp=stamp
+const options=tab.emu.term.options
+options.cursorStyle=look.cursor_style
+options.lineHeight=termAppearanceEmuLineHeight(look.line_height)
+if(theme)options.theme=theme
+if(typeof termEmuFit==="function")termEmuFit(tab)
+})
 }

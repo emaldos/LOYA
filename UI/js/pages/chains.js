@@ -229,9 +229,9 @@ wrap.innerHTML=""
 if(!items.length){
 const empty=document.createElement("div")
 empty.className="cmds-empty-msg"
-if(all.length){empty.textContent=chainsState.tagFilter&&chainsState.tagFilter.tags&&chainsState.tagFilter.tags.length?"No chains match your search and tag filter":"No chains match your search"}
+if(all.length){empty.textContent=chainsState.tagFilter&&chainsState.tagFilter.tags&&chainsState.tagFilter.tags.length?"No chains match your search and tag filter":"No chains match your search";if(typeof EmptyState!=="undefined")EmptyState.decorate(empty,"search")}
 else{
-empty.innerHTML='<div>No chains yet</div><div class="chains-empty-hint">A chain runs commands, requests and checks against the live target. Start from a blank diagram, a demo or a template.</div><button type="button" class="cmds-playbook-new-btn chains-empty-new"><i class="icon icon-add"></i><span>New chain</span></button>'
+empty.innerHTML=(typeof EmptyState!=="undefined"?EmptyState.art("chains"):"")+'<div>No chains yet</div><div class="chains-empty-hint">A chain runs commands, requests and checks against the live target. Start from a blank diagram, a demo or a template.</div><button type="button" class="cmds-playbook-new-btn chains-empty-new"><i class="icon icon-add"></i><span>New chain</span></button>'
 empty.querySelector("button").addEventListener("click",chainsNewChooser)
 }
 wrap.appendChild(empty)

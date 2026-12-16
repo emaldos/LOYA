@@ -1,0 +1,4 @@
+Title,Severity,CVSS,Host,Port,Description,Solution,Plugin ID
+Outdated OpenSSH,Medium,5.3,192.0.2.10,22,The SSH server runs an old release.,Update OpenSSH.,10001
+Outdated OpenSSH,Medium,5.3,192.0.2.11,22,The SSH server runs an old release.,Update OpenSSH.,10001
+Directory listing,Low,3.1,www.example.com,443,"Listing on /backup/, /old/",Turn off listing.,10002

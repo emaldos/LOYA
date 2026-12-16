@@ -1,7 +1,7 @@
 const PROJECTS_SEVERITY_LABELS={critical:"Critical",high:"High",medium:"Medium",low:"Low",info:"Info"}
 const PROJECTS_ENGAGEMENT_LABELS={not_started:"Not started",in_progress:"In progress",compromised:"Compromised",reported:"Reported"}
 const PROJECTS_REPORT_STATUS_LABELS={draft:"Draft",review:"In review",final:"Final",delivered:"Delivered"}
-function projectsCardHtml(id,title,icon,count,tools,body){return '<section class="pj-card" data-card="'+projectsEscape(id)+'"><header class="pj-card-head"><h4 class="pj-card-title">'+projectsIconHtml(icon)+'<span>'+projectsEscape(title)+'</span>'+(count===null||count===undefined?"":'<span class="pj-card-count">'+projectsEscape(count)+'</span>')+'</h4><div class="pj-card-tools">'+(tools||"")+'</div></header><div class="pj-card-body">'+body+'</div></section>'}
+function projectsCardHtml(id,title,icon,count,tools,body){return '<section class="pj-card" data-fx="glow" data-card="'+projectsEscape(id)+'"><header class="pj-card-head"><h4 class="pj-card-title">'+projectsIconHtml(icon)+'<span>'+projectsEscape(title)+'</span>'+(count===null||count===undefined?"":'<span class="pj-card-count">'+projectsEscape(count)+'</span>')+'</h4><div class="pj-card-tools">'+(tools||"")+'</div></header><div class="pj-card-body">'+body+'</div></section>'}
 function projectsCardEmptyHtml(text,buttons){return '<div class="pj-card-empty"><p>'+projectsEscape(text)+'</p>'+(buttons&&buttons.length?'<div class="pj-empty-actions">'+buttons.join("")+'</div>':"")+'</div>'}
 function projectsStateChipHtml(state){const label=projectsLinkStateLabel(state);return label?'<span class="pj-chip '+(state==="archived"?"pj-state-archived":"pj-state-missing")+'">'+projectsEscape(label)+'</span>':""}
 function projectsOverviewTargetsHtml(overview,project){

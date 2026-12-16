@@ -11,16 +11,27 @@ function pfSectionsRenderOverview(body,section,actions){
 const doc=pfFormDoc(),view=pfEd.view||{}
 const allImports=(doc.imports||[]).slice().reverse(),imports=pfEd.recordsUi.allImports?allImports:allImports.slice(0,PF_IMPORTS_SHOWN)
 const live=view.status==="live"
-body.innerHTML='<div class="pf-ov"><div class="pf-ov-tiles">'+pfSectionsTiles().map((tile)=>'<button type="button" class="pf-ov-tile" data-section="'+tile[0]+'"><i class="icon icon-'+tile[1]+'"></i><span class="pf-ov-tile-count">'+LoyaProfileValues.formatCount(tile[3])+'</span><span class="pf-ov-tile-label">'+tile[2]+'</span></button>').join("")+'</div><div class="pf-ov-facts"><div class="pf-ov-fact"><span class="pf-ov-fact-label">Live</span><span class="pf-ov-fact-value">'+(pfEd.isNew?"Not saved yet":live?'<span class="pf-tag is-live">Live</span>':"Not live")+'</span></div><div class="pf-ov-fact"><span class="pf-ov-fact-label">Type</span><span class="pf-ov-fact-value">'+pfEsc(pfKindLabel(pfEd.index,pfEd.current.kind))+'</span></div><div class="pf-ov-fact"><span class="pf-ov-fact-label">Coverage</span><span class="pf-ov-fact-value">'+pfEsc(pfCoverage(doc,pfEd.index,pfFormVisibleSections()).text)+'</span></div>'+(view.updated?'<div class="pf-ov-fact"><span class="pf-ov-fact-label">Updated</span><span class="pf-ov-fact-value">'+pfEsc(LoyaProfileValues.formatDate(view.updated))+'</span></div>':"")+'</div>'+(imports.length?'<div class="pf-ov-sources"><h3>Imports</h3><ul>'+imports.map(pfSectionsImportRowHtml).join("")+'</ul>'+(allImports.length>PF_IMPORTS_SHOWN?'<button type="button" class="pf-link pf-ov-sources-all">'+(pfEd.recordsUi.allImports?"Show the last "+PF_IMPORTS_SHOWN:"Show all "+LoyaProfileValues.formatCount(allImports.length))+'</button>':"")+'</div>':"")+'<div class="pf-ov-fields"></div>'+(pfEd.isNew?"":'<div class="pf-ov-links"><div class="pf-ov-notes"></div><div class="pf-ov-loot"></div></div>')+'</div>'
+body.innerHTML='<div class="pf-ov"><div class="pf-ov-tiles">'+pfSectionsTiles().map((tile)=>'<button type="button" class="pf-ov-tile" data-section="'+tile[0]+'"><i class="icon icon-'+tile[1]+'"></i><span class="pf-ov-tile-count">'+LoyaProfileValues.formatCount(tile[3])+'</span><span class="pf-ov-tile-label">'+tile[2]+'</span></button>').join("")+'</div><div class="pf-ov-facts"><div class="pf-ov-fact"><span class="pf-ov-fact-label">Live</span><span class="pf-ov-fact-value">'+(pfEd.isNew?"Not saved yet":live?'<span class="pf-tag is-live">Live</span>':"Not live")+'</span></div><div class="pf-ov-fact"><span class="pf-ov-fact-label">Type</span><span class="pf-ov-fact-value">'+pfEsc(pfKindLabel(pfEd.index,pfEd.current.kind))+'</span></div><div class="pf-ov-fact"><span class="pf-ov-fact-label">Coverage</span><span class="pf-ov-fact-value">'+pfEsc(pfCoverage(doc,pfEd.index,pfFormVisibleSections()).text)+'</span></div>'+(view.updated?'<div class="pf-ov-fact"><span class="pf-ov-fact-label">Updated</span><span class="pf-ov-fact-value">'+pfEsc(LoyaProfileValues.formatDate(view.updated))+'</span></div>':"")+'</div>'+(pfEd.isNew?"":'<div class="pf-ov-incoming"></div>')+(imports.length?'<div class="pf-ov-sources"><h3>Imports</h3><ul>'+imports.map(pfSectionsImportRowHtml).join("")+'</ul>'+(allImports.length>PF_IMPORTS_SHOWN?'<button type="button" class="pf-link pf-ov-sources-all">'+(pfEd.recordsUi.allImports?"Show the last "+PF_IMPORTS_SHOWN:"Show all "+LoyaProfileValues.formatCount(allImports.length))+'</button>':"")+'</div>':"")+'<div class="pf-ov-fields"></div>'+(pfEd.isNew?"":'<div class="pf-ov-links"><div class="pf-ov-notes"></div><div class="pf-ov-loot"></div></div>')+'</div>'
 body.querySelectorAll(".pf-ov-tile").forEach((tile)=>tile.addEventListener("click",()=>pfFormGoSection(tile.dataset.section)))
 body.querySelectorAll("[data-import]").forEach((button)=>button.addEventListener("click",()=>pfSectionsOpenImport(button.dataset.import)))
 const showAll=body.querySelector(".pf-ov-sources-all")
 if(showAll)showAll.addEventListener("click",()=>{pfEd.recordsUi.allImports=!pfEd.recordsUi.allImports;pfShellRenderBody()})
 if(section)pfFieldsRenderGrid(body.querySelector(".pf-ov-fields"),section,"")
 if(pfEd.isNew)return
+pfSectionsIncoming(body.querySelector(".pf-ov-incoming"))
 pfSectionsNotes(body.querySelector(".pf-ov-notes"))
 const loot=body.querySelector(".pf-ov-loot")
 if(typeof tgtLootFormSection==="function")try{loot.appendChild(tgtLootFormSection({id:pfEd.targetId,name:pfFormTargetName()}))}catch(_){}
+}
+function pfSectionsIncomingUndone(result){
+pfFormApplyView(result.profile)
+pfShellRender()
+document.dispatchEvent(new CustomEvent("loya:profiles-changed",{detail:{targetId:pfEd.targetId,created:false}}))
+if(typeof profilesRefresh==="function")try{profilesRefresh()}catch(_){}
+}
+function pfSectionsIncoming(box){
+if(!box||typeof LoyaProfileIncoming==="undefined")return null
+return LoyaProfileIncoming.mount(box,{targetId:pfEd.targetId,readOnly:pfEd.readOnly,revision:()=>pfEd.revision,dirty:pfFormDirty,call:pfFormCall,notify:pfFormNotify,open:pfSectionsOpenImport,undone:pfSectionsIncomingUndone,conflict:(error)=>{if(!pfIsConflict(error))return false;pfFormConflict();return true}})
 }
 const PF_IMPORTS_SHOWN=5
 const PF_IMPORT_KIND_LABELS={value:"Value",record:"Record",port:"Port",stale:"Stale mark"}

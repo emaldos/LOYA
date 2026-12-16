@@ -1,0 +1,58 @@
+.ssh-icon-check{-webkit-mask-image:url(../../Assets/icons/check.svg);mask-image:url(../../Assets/icons/check.svg)}
+.ssh-panel{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ssh-notices:empty{display:none}
+.ssh-notices{display:flex;flex-direction:column;gap:6px}
+.ssh-notice{display:flex;align-items:flex-start;gap:8px;margin:0;padding:8px 10px;border:1px solid var(--pf-warn);border-radius:10px;font-size:11.5px;line-height:1.45;color:var(--text);overflow-wrap:anywhere}
+.ssh-notice .icon{width:13px;height:13px;flex:0 0 auto;margin-top:2px;color:var(--pf-warn)}
+.ssh-list{display:flex;flex-direction:column;gap:6px;min-height:120px}
+.ssh-row{display:flex;align-items:center;gap:12px;min-width:0;padding:10px 12px;border:1px solid var(--glass-border);border-radius:12px;background:var(--glass-bg);cursor:default;outline:none;transition:border-color 140ms ease,box-shadow 140ms ease,transform 140ms ease;animation:sshRowIn 180ms ease both}
+.ssh-row:hover{border-color:var(--accent-a)}
+.ssh-row.is-selected{border-color:var(--accent-a);box-shadow:0 0 0 1px var(--accent-a-soft)}
+.ssh-row:focus-visible{border-color:var(--accent-a);box-shadow:0 0 0 2px var(--accent-a-soft)}
+.ssh-row.is-busy{opacity:0.75}
+.ssh-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px}
+.ssh-row-top{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;min-width:0}
+.ssh-row-name{font-size:13px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.ssh-row-destination{font-family:var(--font-mono);font-size:11.5px;color:var(--text-dim);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.ssh-row-chips{display:flex;flex-wrap:wrap;gap:4px}
+.ssh-chip{display:inline-flex;align-items:center;max-width:240px;height:18px;box-sizing:border-box;padding:0 7px;border:1px solid var(--glass-border);border-radius:999px;font-size:10.5px;font-weight:600;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssh-chip-project{border-color:var(--accent-a);color:var(--text)}
+.ssh-chip-pivot{border-color:var(--ansi-cyan);color:var(--ansi-cyan)}
+.ssh-chip-warn{border-style:dashed;border-color:var(--pf-warn);color:var(--pf-warn)}
+.ssh-row-actions{flex:0 0 auto;display:flex;align-items:center;gap:4px}
+.ssh-row-connect{height:30px;margin-right:4px}
+.ssh-result{display:flex;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.45;color:var(--text-dim);overflow-wrap:anywhere;animation:sshRowIn 160ms ease both}
+.ssh-result .icon{width:12px;height:12px;flex:0 0 auto;margin-top:2px}
+.ssh-result-ok{color:var(--pf-ok)}
+.ssh-result-warn{color:var(--pf-warn)}
+.ssh-result-error{color:var(--pf-bad)}
+.ssh-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;padding:18px;border:1px dashed var(--glass-border);border-radius:12px;color:var(--text-dim);text-align:center}
+.ssh-empty .icon{width:22px;height:22px}
+.ssh-empty p{margin:0;font-size:12px;line-height:1.5;max-width:420px}
+.ssh-keys{margin:0;font-size:11px;color:var(--text-dim)}
+.ssh-confirm-note{margin:0;font-size:12px;line-height:1.5;color:var(--text-dim);overflow-wrap:anywhere}
+.ssh-form{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ssh-form-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 12px;min-width:0}
+.ssh-field{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ssh-field-short{flex:0 1 84px}
+.ssh-field-wide{flex:2 1 260px}
+.ssh-field-label{font-size:11px;font-weight:700;color:var(--text-dim)}
+.ssh-field-hint{margin:0;font-size:11px;line-height:1.4;color:var(--text-dim)}
+.ssh-field .ssh-select,.ssh-field .ui-select-trigger{flex:0 0 auto;width:100%;max-width:100%;height:34px}
+.ssh-check{display:inline-flex;align-items:center;gap:7px;min-height:26px;font-size:12px;color:var(--text);cursor:pointer}
+.ssh-check.is-off{opacity:0.5;cursor:default}
+.ssh-pivot-row{align-items:center}
+.ssh-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 14px;margin:0;padding:8px 12px 10px;border:1px solid var(--glass-border);border-radius:12px;min-width:0}
+.ssh-options legend{padding:0 6px}
+.ssh-preview-box{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ssh-preview{margin:0;padding:8px 10px;border:1px solid var(--glass-border);border-radius:10px;background:var(--glass-bg);font-family:var(--font-mono);font-size:11.5px;line-height:1.5;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.ssh-form-result:empty{display:none}
+.ssh-existing:empty{display:none}
+.ssh-existing{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--accent-a);border-radius:10px}
+.ssh-existing .ssh-field-hint{flex:1 0 100%}
+.ssh-existing-row{height:28px}
+.pf-card.is-narrow .ssh-row{flex-direction:column;align-items:stretch}
+.pf-card.is-narrow .ssh-row-actions{justify-content:flex-end}
+@keyframes sshRowIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ssh-row,.ssh-result{animation:none;transition:none}}
+.pf-rec-open-foot .pf-rec-ssh{margin-left:auto}

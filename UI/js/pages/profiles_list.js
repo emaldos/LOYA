@@ -245,7 +245,7 @@ return profilesOpenForm(targetId?String(targetId):"",Object.assign({onSaved:()=>
 function profilesToggleLive(summary){
 if(summary.archived){showToast("This profile is archived. Unarchive it before you use it.","error");return Promise.resolve()}
 const wasLive=summary.status==="live"
-return bridgeCall("profiles.set_live",[summary.id]).then((list)=>{
+return (wasLive?bridgeCall("profiles.clear_live",[]):bridgeCall("profiles.set_live",[summary.id])).then((list)=>{
 if(archIncluded("targets"))return profilesRefresh()
 tgtState.profiles=Array.isArray(list)?list:tgtState.profiles
 profilesRender()
@@ -279,6 +279,7 @@ openContextMenu([
 {label:"Export",icon:"upload",fn:()=>profilesOpenExport([summary.id])},
 {label:"Import scan into this profile",icon:"flow-scan",fn:()=>tgtImpOpen(null,{destination:"profile",targetId:summary.id})},
 {label:"Open loot of this profile",icon:"key",fn:()=>profilesOpenLoot(summary.id)},
+...(typeof LoyaSshConnections!=="undefined"?[{label:"Connect over SSH",icon:"command-line",fn:()=>LoyaSshConnections.fromSummary(summary)}]:[]),
 {sep:true},
 {label:summary.archived?"Unarchive":"Archive",icon:summary.archived?"restore":"archive",fn:()=>profilesArchive(summary)},
 {label:"Delete",icon:"trash",danger:true,fn:()=>profilesDelete(summary,false)}

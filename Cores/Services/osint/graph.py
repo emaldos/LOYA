@@ -3,6 +3,7 @@ from collections import deque
 from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import doc_store as _doc_store
+from Cores.Services.osint import complete as _complete
 from Cores.Services.osint import model as _model
 from Cores.Services.osint import view as _view
 NODES_MAX=600
@@ -69,7 +70,7 @@ def clean_options(options):
     if isinstance(options.get("expand_offset"),bool) or not 0<=offset<=EXPAND_OFFSET_MAX:raise ValueError("The expand offset is a whole number from 0 to "+str(EXPAND_OFFSET_MAX)+".")
     focus=_model.clean_ref(options["focus"]) if options.get("focus") else ""
     expand=_model.clean_ref(options["expand"]) if options.get("expand") else ""
-    return {"include_derived":options.get("include_derived") is not False,"focus":focus,"depth":max(1,min(depth,DEPTH_MAX)),"expand":expand,"expand_offset":offset if expand else 0,"types":_view._list_filter(options.get("types"),_model.ENTITY_TYPES),"origins":_view._list_filter(options.get("origins"),_model.ORIGINS),"max_nodes":max(1,min(max_nodes,NODES_HARD_MAX))}
+    return {"include_derived":options.get("include_derived") is not False,"focus":focus,"depth":max(1,min(depth,DEPTH_MAX)),"expand":expand,"expand_offset":offset if expand else 0,"types":_view._list_filter(options.get("types"),_model.NODE_TYPES),"origins":_view._list_filter(options.get("origins"),_model.ORIGINS),"max_nodes":max(1,min(max_nodes,NODES_HARD_MAX))}
 def _adjacency(edges):
     out={}
     for edge in edges:
@@ -81,9 +82,9 @@ def _edges(workspace_id,projection,clean):
     edges=_view.all_links(workspace_id,projection,None,clean["include_derived"])
     if clean["origins"]:edges=[edge for edge in edges if edge["origin"] in clean["origins"]]
     return [dict(edge,label=_model.RELATION_LABELS.get(edge["relation"],edge["relation"])) for edge in edges if edge["from"] in projection.entities and edge["to"] in projection.entities]
-def graph(workspace_id,row,options=None):
+def graph(workspace_id,row,options=None,studio=False):
     clean=clean_options(options)
-    projection=_view.project(row)
+    projection=_view.project(row,workspace_id if studio else "")
     edges=_edges(workspace_id,projection,clean)
     allowed={ref for ref,entity in projection.entities.items() if not clean["types"] or entity["type"] in clean["types"] or ref==projection.root}
     edges=[edge for edge in edges if edge["from"] in allowed and edge["to"] in allowed]
@@ -114,19 +115,20 @@ def graph(workspace_id,row,options=None):
             truncated=True;chosen=chosen[:clean["max_nodes"]]
     keep=set(chosen)
     nodes=[_node(projection.entities[ref]) for ref in chosen]
+    if studio:_complete.decorate_nodes(workspace_id,projection,nodes)
     shown=[edge for edge in edges if edge["from"] in keep and edge["to"] in keep]
     counts={}
     for entity in projection.entities.values():counts[entity["type"]]=counts.get(entity["type"],0)+1
     out={"nodes":nodes,"edges":shown,"root":projection.root,"total_nodes":len(projection.entities),"counts":counts,"truncated":truncated,"cluster":len(projection.entities)>CLUSTER_THRESHOLD,"layout":layout_get(workspace_id,projection.target_id)}
     if paging:out["expand"]=paging
     return out
-def paths(workspace_id,row,start_ref,end_ref,max_hops=4,relations=None,include_derived=True):
+def paths(workspace_id,row,start_ref,end_ref,max_hops=4,relations=None,include_derived=True,studio=False):
     start_ref=_model.clean_ref(start_ref);end_ref=_model.clean_ref(end_ref)
     try:max_hops=int(max_hops)
     except (TypeError,ValueError):raise ValueError("Max hops is a whole number from 1 to 6.") from None
     if not 1<=max_hops<=HOPS_MAX:raise ValueError("Max hops is a whole number from 1 to 6.")
     wanted=_view._list_filter(relations,_model.RELATIONS,len(_model.RELATIONS))
-    projection=_view.project(row)
+    projection=_view.project(row,workspace_id if studio else "")
     for ref in (start_ref,end_ref):
         if ref not in projection.entities:raise ValueError("That entity is not in this profile.")
     edges=[edge for edge in _edges(workspace_id,projection,{"include_derived":include_derived is not False,"origins":[]}) if not wanted or edge["relation"] in wanted]

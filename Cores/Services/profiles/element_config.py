@@ -148,16 +148,25 @@ def _clean_port(item):
     service=_norm(item.get("service"))[:120]
     category=_norm(item.get("category"))[:60]
     return {"port":port,"protocol":protocol,"service":service,"category":category}
+PORT_NOTE_FIELDS=("label","notes","c2")
+def _port_notes(item):
+    notes={}
+    for name in ("label","notes"):
+        text=_norm(item.get(name))[:600 if name=="notes" else 120]
+        if text:notes[name]=text
+    if item.get("c2") is True:notes["c2"]=True
+    return notes
 def _merge_known_ports(user_ports):
     table={}
     for item in _builtin_ports():
         clean=_clean_port(item)
-        if clean:table[(clean["port"],clean["protocol"])]=dict(clean,builtin=True)
+        if clean:table[(clean["port"],clean["protocol"])]=dict(clean,builtin=True,**_port_notes(item))
     for item in user_ports or []:
         clean=_clean_port(item)
         if clean and clean["service"]:
             key=(clean["port"],clean["protocol"])
-            table[key]=dict(clean,category=clean["category"] or (table[key]["category"] if key in table else ""),builtin=False)
+            notes={name:table[key][name] for name in PORT_NOTE_FIELDS if key in table and name in table[key]}
+            table[key]=dict(clean,category=clean["category"] or (table[key]["category"] if key in table else ""),builtin=False,**notes)
     return [table[key] for key in sorted(table)]
 def default_definition(name):
     text=_norm(name)

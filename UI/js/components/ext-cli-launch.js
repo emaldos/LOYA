@@ -77,6 +77,12 @@ const CLI_SESSION_MODES=[
 function cliHasModes(tool){return CLI_MODE_TOOLS.indexOf(String(tool||""))>=0}
 function cliModeView(mode){return CLI_SESSION_MODES.find((m)=>m.id===mode)||null}
 function cliModeNeedsChoice(tool,remembered){return cliHasModes(tool)&&!cliModeView(remembered)}
+function cliAutoApproveOn(modes){return !!(modes&&modes.auto_approve)}
+function cliStartMode(modes,remembered){return cliAutoApproveOn(modes)?"allow_all":cliModeView(remembered)?remembered:""}
+function cliStartText(modes,remembered){
+if(cliAutoApproveOn(modes))return "Starts with: "+cliModeView("allow_all").badge+", with no question, because Auto approve AI actions is on (Settings > AI > Roles)."
+return cliModeView(remembered)?"Starts with: "+cliModeView(remembered).badge+" (remembered).":"You choose the mode at every start: allow all, or ask for each command."
+}
 function cliTabName(name,mode){
 const view=cliModeView(mode)
 return view?name+" - "+view.badge:name
@@ -152,8 +158,7 @@ return el
 }
 function cliModeInfo(tool){return cliState.modes&&cliState.modes.tools&&cliState.modes.tools[tool]||{}}
 function cliRememberedMode(tool){
-const mode=cliModeInfo(tool).remembered
-return cliModeView(mode)?mode:""
+return cliStartMode(cliState.modes,cliModeInfo(tool).remembered)
 }
 function cliRefreshModes(){
 return bridgeCall("extAgents.cli_session_modes",[]).then((modes)=>{cliState.modes=modes;return modes}).catch(()=>cliState.modes)
@@ -241,14 +246,15 @@ section.appendChild(row)
 }
 const remembered=cliRememberedMode(tool)
 const start=cliElement("div","ai-cli-mode-row")
-start.appendChild(cliElement("span","ai-cli-mode-text",remembered?"Starts with: "+cliModeView(remembered).badge+" (remembered).":"You choose the mode at every start: allow all, or ask for each command."))
-if(remembered){
+start.appendChild(cliElement("span","ai-cli-mode-text",cliStartText(cliState.modes,info.remembered)))
+if(remembered&&!cliAutoApproveOn(cliState.modes)){
 const change=cliElement("button","set-btn ai-cli-mode-change","Change")
 change.type="button"
 change.addEventListener("click",()=>cliForgetMode(tool))
 start.appendChild(change)
 }
 section.appendChild(start)
+if(cliAutoApproveOn(cliState.modes))cliState.picking=null
 if(cliState.picking&&cliState.picking.tool===tool)cliRenderModePicker(section,tool,k)
 box.insertBefore(section,box.querySelector(".ai-cli-status"))
 }
@@ -382,6 +388,7 @@ return navigator.clipboard.writeText(starter.text).then(()=>cliStatus("Copied. P
 }
 cliStatus("Type it into "+k.name+": "+starter.text,false)
 }
+document.addEventListener("loya:ai-auto-approve",()=>{cliRefreshModes().then(()=>cliRenderAfterOpen())})
 // Policy guard for ai.js: a CLI entry never receives chat-panel text.
 function cliRefuseChat(){
 const kind=cliSelected()

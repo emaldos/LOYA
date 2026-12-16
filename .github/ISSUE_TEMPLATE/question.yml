@@ -1,0 +1,33 @@
+name: Question
+description: Ask how something in LOYA NG works
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New to LOYA NG? Docs/GETTING-STARTED.md walks through the first ten minutes, and the README has a section for every page.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you want to do and where you got stuck.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LOYA version
+      description: The title bar badge, or `python RunLOYA.py --version`.
+    validations:
+      required: false
+  - type: dropdown
+    id: operating_system
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Kali Linux
+        - Other Linux
+    validations:
+      required: false

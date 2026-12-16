@@ -166,6 +166,7 @@ const levels=osvEl("div","pf-segment osv-levels","",{role:"radiogroup","aria-lab
 OSC_CONFIDENCE.forEach((level)=>{const on=level.id===entity.confidence;const button=osvEl("button","osv-level is-"+level.id+(on?" is-on":""),"",{type:"button",role:"radio","aria-checked":String(on),"data-level":level.id,"data-keep":"level-"+level.id,disabled:reason?true:false,title:reason||false});button.appendChild(osvEl("span","osv-conf-dot","",{"aria-hidden":"true"}));button.appendChild(osvEl("span","",level.label));levels.appendChild(button)})
 confidence.appendChild(levels)
 side.appendChild(confidence)
+osvDetailStudio(side,ref,entity,reason)
 const rows=oscAllFields(entity,reveal)
 const fields=osvDetailSection("Fields",rows.length)
 if(rows.length){
@@ -444,3 +445,4 @@ return true
 }).catch((error)=>{osvFail(error,"The delete failed");if(/changed meanwhile/.test(oscErrorText(error,"")))osvReload(false);return false})
 })
 }
+function osvDetailStudio(side,ref,entity,reason){if(typeof ossDetailSections==="function")ossDetailSections(side,ref,entity,reason)}

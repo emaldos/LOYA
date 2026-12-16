@@ -202,7 +202,7 @@ def seed_from_status(graph,status,from_node):
     saved=status.get("vars")
     return {"vars":copy.deepcopy(saved) if isinstance(saved,dict) else {},"envs":envs,"last":last}
 # ---- the run -------------------------------------------------------------------------------------------------------
-_STEP_SKIP=("start","schedule","comment")
+_STEP_SKIP=("start","schedule","event_trigger","comment")
 STEP_PREVIEW=4000
 class FlowRun:
     def __init__(self,graph,playbook_id=None,name="",mode="run",source="manual",from_node=None,seed=None,loader=None,parent=None,variables=None,on_finish=None,script_mode="allow",selections=None,target_id=None,step=False):

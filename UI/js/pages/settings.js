@@ -88,6 +88,8 @@ document.getElementById("setStyleSelect").value=styleState&&styleState.style==="
 setShowZoom(zoomState&&zoomState.zoom)
 document.getElementById("setMotionSelect").value=setMotionValue(motionState&&motionState.motion)
 setRenderAccentGrid(accent)
+if(typeof backgroundSettingsLoad==="function")backgroundSettingsLoad()
+if(typeof appearancePresetsLoad==="function")appearancePresetsLoad()
 document.getElementById("setFocusModeToggle").checked=!!focusMode.enabled
 return bridgeCall("notes.editor_prefs").then((p)=>{
 document.getElementById("setNoteSuggestTitle").checked=p.suggest_title===true
@@ -285,7 +287,7 @@ setLoadAuditLog()
 function setFmtAuditWhen(iso){
 try{return new Date(iso).toLocaleString()}catch(e){return iso||""}
 }
-const SET_AUDIT_LABELS={finding_board_move:"Finding moved on the board",finding_merge:"Duplicate findings merged",status_file_export:"Status file exported",osint_authorize:"OSINT authorization",osint_import:"OSINT import",osint_review:"OSINT review decision",osint_link:"OSINT link",osint_erase:"OSINT data erased",osint_export:"OSINT export",osint_ai_read:"OSINT read by AI",osint_notice_ack:"OSINT notice acknowledged",osint_third_party_ack:"Third-party OSINT tool confirmed",osint_keys_used:"OSINT API keys used",closeout_started:"Close-out started",closeout_step:"Close-out step",closeout_item_added:"Close-out item added",closeout_item_state:"Close-out item changed",closeout_item_deleted:"Close-out item deleted",closeout_schedules:"Close-out: schedules paused",closeout_reports:"Close-out: reports finalized",closeout_manifest:"Close-out: evidence manifest",closeout_osint_plan:"Close-out: OSINT erase planned",closeout_osint_erase:"Close-out: OSINT data erased",closeout_rescan:"Close-out: rescan",closeout_archive:"Close-out: project archived",closeout_record:"Close-out record",closeout_completed:"Close-out completed",evidence_manifest_exported:"Evidence manifest exported",evidence_manifest_signed:"Evidence manifest signed",evidence_manifest_verified:"Evidence manifest verified",evidence_manifest_key_created:"Manifest signing key created",evidence_manifest_key_rotated:"Manifest signing key rotated",evidence_manifest_key_lost:"Manifest signing key lost",evidence_manifest_public_key_exported:"Manifest public key exported",quick_capture_note:"Quick capture: note",quick_capture_screenshot:"Quick capture: screenshot",quick_capture_clipboard:"Quick capture: clipboard",quick_capture_hotkey:"Quick capture hot key changed",pivot_set:"Pivot set",pivot_changed:"Pivot changed",pivot_removed:"Pivot removed",pivot_test:"Pivot tested",notify_channel_added:"Alert channel added",notify_channel_changed:"Alert channel changed",notify_channel_enabled:"Alert channel switched",notify_channel_removed:"Alert channel removed",notify_channel_test:"Alert channel tested",notify_channel_tls_off:"Alert channel: TLS check off",chain_from_history:"Chain made from history",chain_profile_ingest:"Chain added results to a profile",ext_cli_session:"AI CLI session"}
+const SET_AUDIT_LABELS={finding_board_move:"Finding moved on the board",finding_merge:"Duplicate findings merged",status_file_export:"Status file exported",osint_authorize:"OSINT authorization",osint_import:"OSINT import",osint_review:"OSINT review decision",osint_link:"OSINT link",osint_erase:"OSINT data erased",osint_export:"OSINT export",osint_ai_read:"OSINT read by AI",osint_notice_ack:"OSINT notice acknowledged",osint_third_party_ack:"Third-party OSINT tool confirmed",osint_keys_used:"OSINT API keys used",closeout_started:"Close-out started",closeout_step:"Close-out step",closeout_item_added:"Close-out item added",closeout_item_state:"Close-out item changed",closeout_item_deleted:"Close-out item deleted",closeout_schedules:"Close-out: schedules paused",closeout_reports:"Close-out: reports finalized",closeout_manifest:"Close-out: evidence manifest",closeout_osint_plan:"Close-out: OSINT erase planned",closeout_osint_erase:"Close-out: OSINT data erased",closeout_rescan:"Close-out: rescan",closeout_archive:"Close-out: project archived",closeout_record:"Close-out record",closeout_completed:"Close-out completed",evidence_manifest_exported:"Evidence manifest exported",evidence_manifest_signed:"Evidence manifest signed",evidence_manifest_verified:"Evidence manifest verified",evidence_manifest_key_created:"Manifest signing key created",evidence_manifest_key_rotated:"Manifest signing key rotated",evidence_manifest_key_lost:"Manifest signing key lost",evidence_manifest_public_key_exported:"Manifest public key exported",quick_capture_note:"Quick capture: note",quick_capture_screenshot:"Quick capture: screenshot",quick_capture_clipboard:"Quick capture: clipboard",quick_capture_hotkey:"Quick capture hot key changed",pivot_set:"Pivot set",pivot_changed:"Pivot changed",pivot_removed:"Pivot removed",pivot_test:"Pivot tested",notify_channel_added:"Alert channel added",notify_channel_changed:"Alert channel changed",notify_channel_enabled:"Alert channel switched",notify_channel_removed:"Alert channel removed",notify_channel_test:"Alert channel tested",notify_channel_tls_off:"Alert channel: TLS check off",chain_from_history:"Chain made from history",chain_profile_ingest:"Chain added results to a profile",terminal_cast:"Terminal live cast into a profile",terminal_cast_undo:"Terminal live cast undone",terminal_cast_mode:"Terminal live cast mode changed",ext_cli_session:"AI CLI session"}
 function setAuditLabel(event){const key=String(event===undefined||event===null?"":event);return Object.prototype.hasOwnProperty.call(SET_AUDIT_LABELS,key)?SET_AUDIT_LABELS[key]:key}
 function setLoadAuditLog(){
 bridgeCall("security.audit_log",[200]).then((rows)=>{
@@ -528,6 +530,61 @@ termRefreshProfiles()
 }).catch((err)=>setStatus("setProfileStatus",err&&err.message?err.message:"Failed",true))
 }
 let setProfileCache=[]
+const SET_TERM_LOOK_IDS=["setTermFontFamily","setTermFontSize","setTermLineHeight","setTermCursorStyle","setTermColorScheme"]
+function setTermLineHeightLabel(value){return (value/100).toFixed(2)+(value===TERM_APPEARANCE_DEFAULTS.line_height?" (default)":"")}
+function setTermLookOptions(){
+const fill=(id,entries)=>{
+const el=document.getElementById(id)
+if(el&&!el.options.length)el.innerHTML=entries.map((entry)=>'<option value="'+entry.id+'">'+entry.label+"</option>").join("")
+}
+const sizes=[]
+for(let size=TERM_CTX_FONT_MIN;size<=TERM_CTX_FONT_MAX;size++)sizes.push({id:String(size),label:size+" px"+(size===TERM_CTX_FONT_DEFAULT?" (default)":"")})
+fill("setTermFontFamily",TERM_APPEARANCE_FONTS)
+fill("setTermFontSize",sizes)
+fill("setTermLineHeight",TERM_APPEARANCE_LINE_HEIGHTS.map((value)=>({id:String(value),label:setTermLineHeightLabel(value)})))
+fill("setTermCursorStyle",TERM_APPEARANCE_CURSORS)
+fill("setTermColorScheme",TERM_APPEARANCE_SCHEMES)
+}
+function setApplyTerminalAppearance(s){
+if(!s||!document.getElementById("setTermFontFamily"))return
+setTermLookOptions()
+const look=termAppearanceClean(s.appearance)
+const height=document.getElementById("setTermLineHeight")
+if(!Array.prototype.some.call(height.options,(option)=>option.value===String(look.line_height)))height.insertAdjacentHTML("beforeend",'<option value="'+look.line_height+'">'+setTermLineHeightLabel(look.line_height)+"</option>")
+document.getElementById("setTermFontFamily").value=look.font_family
+document.getElementById("setTermFontSize").value=String(s.font_size||TERM_CTX_FONT_DEFAULT)
+height.value=String(look.line_height)
+document.getElementById("setTermCursorStyle").value=look.cursor_style
+document.getElementById("setTermColorScheme").value=look.color_scheme
+}
+function setTerminalAppearanceValues(){
+const value=(id)=>document.getElementById(id).value
+return {font_size:parseInt(value("setTermFontSize"),10)||TERM_CTX_FONT_DEFAULT,appearance:{font_family:value("setTermFontFamily"),line_height:parseInt(value("setTermLineHeight"),10)||TERM_APPEARANCE_DEFAULTS.line_height,cursor_style:value("setTermCursorStyle"),color_scheme:value("setTermColorScheme")}}
+}
+function setShowTerminalAppearance(s){
+termCtxApplyFont(s.font_size,false)
+termAppearanceApply(s.appearance)
+}
+function setSaveTerminalAppearance(values){
+const sent=values||setTerminalAppearanceValues()
+setShowTerminalAppearance(sent)
+return bridgeCall("terminal.set_panel_layout",[sent]).then((s)=>{
+setApplyTerminalAppearance(s)
+setShowTerminalAppearance(s)
+setStatus("setTermAppearanceStatus","Saved.",false)
+return s
+}).catch((err)=>{
+setStatus("setTermAppearanceStatus",err&&err.message?err.message:"Failed",true)
+return null
+})
+}
+function setResetTerminalAppearance(){return setSaveTerminalAppearance({font_size:TERM_CTX_FONT_DEFAULT,appearance:Object.assign({},TERM_APPEARANCE_DEFAULTS)})}
+function setWireTerminalAppearance(){
+if(!document.getElementById("setTermFontFamily"))return
+setTermLookOptions()
+SET_TERM_LOOK_IDS.forEach((id)=>document.getElementById(id).addEventListener("change",()=>setSaveTerminalAppearance()))
+document.getElementById("setTermAppearanceReset").addEventListener("click",setResetTerminalAppearance)
+}
 function setLoadExtensions(){
 bridgeCall("terminal.get_settings").then((s)=>{
 document.getElementById("setTermConptyRow").classList.toggle("hidden",!s.conpty_supported)
@@ -535,6 +592,7 @@ document.getElementById("setTermConptyInfo").classList.toggle("hidden",!s.conpty
 document.getElementById("setTermConpty").checked=!!s.use_conpty
 setApplyRunBehaviour(s)
 setApplyTerminalSuggest(s)
+setApplyTerminalAppearance(s)
 }).catch((err)=>console.error("terminal settings load failed",err))
 setLoadProfiles()
 bridgeCall("ai.get_settings").then((s)=>{
@@ -652,13 +710,21 @@ bridgeCall("ai.set_default",[nextKind]).then((defaultKind)=>{setApplyAiDefaultBu
 function setLoadAiRoles(){
 // Settings > AI > Roles: presets, Allow/Ask/Deny per entity and action, session grants and recent AI activity (ai.js aiRolesMount).
 if(typeof aiRolesMount==="function")aiRolesMount(document.getElementById("setAiRolesRoot"))
-bridgeCall("ai.terminal_approval_mode").then(setApplyTerminalApproval).catch(()=>{})
+bridgeCall("ai.roles_state").then(setApplyTerminalApprovalState).catch(()=>{})
 }
-function setApplyTerminalApproval(mode){
+function setApplyTerminalApprovalState(state){
+if(!state||!state.auto_approve)return
+setApplyTerminalApproval(state.terminal_approval_saved||state.terminal_approval,!!state.auto_approve.enabled)
+}
+function setApplyTerminalApproval(mode,autoApprove){
 const select=document.getElementById("setAiTerminalApproval")
 const note=document.getElementById("setAiTerminalApprovalNote")
 if(!select)return
+if(autoApprove===undefined)autoApprove=select.dataset.autoApprove==="1"
+select.dataset.autoApprove=autoApprove?"1":""
 select.value=mode==="allow"?"allow":"ask"
+select.disabled=!!autoApprove
+if(note&&autoApprove){note.textContent="Auto approve AI actions is on, so commands run as soon as the AI asks, whatever is chosen here. Destructive commands and scope warnings still stop for your approval. Your choice here comes back when the switch is turned off.";return}
 if(note)note.textContent=select.value==="allow"?"Commands run as soon as the AI asks. Anything matching a destructive pattern still stops for your approval - that fallback is enforced in the backend, not in this page.":"Every command the AI proposes waits for you to approve it, with the command and the AI's stated reason shown before you decide."
 }
 function setLoadOllamaSuggestions(){
@@ -859,6 +925,62 @@ const input=document.getElementById("setJobNotifyThreshold")
 toggle.checked=settings.enabled!==false
 input.value=String(settings.threshold_seconds||120)
 input.disabled=!toggle.checked
+}
+function setApplyTermDone(settings){
+if(!settings)return
+const toggle=document.getElementById("setTermDoneToggle")
+const input=document.getElementById("setTermDoneThreshold")
+if(!toggle||!input)return
+toggle.checked=settings.enabled!==false
+input.value=String(settings.threshold_seconds||30)
+input.disabled=!toggle.checked
+}
+function setLoadTermDoneSettings(){
+if(typeof bridgeResolve==="function"&&!bridgeResolve("terminal.done_notify_settings"))return Promise.resolve()
+return bridgeCall("terminal.done_notify_settings").then(setApplyTermDone).catch(()=>{})
+}
+function setDoSaveTermDone(){
+const enabled=document.getElementById("setTermDoneToggle").checked
+const raw=document.getElementById("setTermDoneThreshold").value.trim()
+const seconds=/^[0-9]{1,5}$/.test(raw)?Number(raw):null
+if(enabled&&seconds===null){setStatus("setTermDoneStatus","Enter the threshold as a whole number of seconds.",true);return Promise.resolve()}
+const patch=seconds===null?{enabled}:{enabled,threshold_seconds:seconds}
+return bridgeCall("terminal.done_notify_save",[patch]).then((settings)=>{
+setApplyTermDone(settings)
+setStatus("setTermDoneStatus",settings&&settings.enabled?`Commands that run longer than ${settings.threshold_seconds} seconds notify you when they end out of sight.`:"Done notifications are off.",false)
+}).catch((err)=>setStatus("setTermDoneStatus",err&&err.message?err.message:"Failed",true))
+}
+function setTermCastEscape(value){return String(value===undefined||value===null?"":value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
+function setTermCastRowHtml(tool,choices){
+const options=choices.map((choice)=>'<option value="'+setTermCastEscape(choice.id)+'"'+(choice.id===tool.mode?" selected":"")+">"+setTermCastEscape(choice.label)+"</option>").join("")
+return '<label class="set-cast-row"><span>'+setTermCastEscape(tool.label)+'</span><select class="set-select" data-cast-tool="'+setTermCastEscape(tool.id)+'" aria-label="Cast mode for '+setTermCastEscape(tool.label)+'">'+options+"</select></label>"
+}
+function setApplyTermCast(settings){
+const table=document.getElementById("setTermCastTable")
+if(!table||!settings||!Array.isArray(settings.tools))return
+table.innerHTML=settings.tools.map((tool)=>setTermCastRowHtml(tool,settings.choices||[])).join("")
+}
+function setLoadTermCastSettings(){
+if(typeof bridgeResolve==="function"&&!bridgeResolve("terminal.cast_settings"))return Promise.resolve()
+return bridgeCall("terminal.cast_settings").then(setApplyTermCast).catch(()=>{})
+}
+function setDoSaveTermCast(select){
+const tool=select.dataset.castTool,mode=select.value
+return bridgeCall("terminal.cast_set_mode",[tool,mode]).then((settings)=>{
+setApplyTermCast(settings)
+const saved=((settings&&settings.tools)||[]).find((entry)=>entry.id===tool)
+setStatus("setTermCastStatus",saved?`${saved.label} live cast: ${((settings.choices||[]).find((choice)=>choice.id===saved.mode)||{label:saved.mode}).label}.`:"Saved.",false)
+}).catch((err)=>{setStatus("setTermCastStatus",err&&err.message?err.message:"Failed",true);return setLoadTermCastSettings()})
+}
+function setWireTermDoneAndCast(){
+const toggle=document.getElementById("setTermDoneToggle")
+if(toggle){
+toggle.addEventListener("change",()=>{document.getElementById("setTermDoneThreshold").disabled=!toggle.checked;setDoSaveTermDone()})
+document.getElementById("setTermDoneSaveBtn").addEventListener("click",setDoSaveTermDone)
+document.getElementById("setTermDoneThreshold").addEventListener("keydown",(e)=>{if(e.key==="Enter")setDoSaveTermDone()})
+}
+const table=document.getElementById("setTermCastTable")
+if(table)table.addEventListener("change",(e)=>{const select=e.target.closest("select[data-cast-tool]");if(select)setDoSaveTermCast(select)})
 }
 function setLoadJobNotifySettings(){
 if(typeof bridgeResolve==="function"&&!bridgeResolve("alerts.settings"))return Promise.resolve()
@@ -1868,6 +1990,7 @@ document.getElementById("setNotifyOsToggle").addEventListener("change",setSaveNo
 document.getElementById("setNotifyTestBtn").addEventListener("click",setDoTestNotify)
 document.getElementById("setJobNotifyToggle").addEventListener("change",()=>{document.getElementById("setJobNotifyThreshold").disabled=!document.getElementById("setJobNotifyToggle").checked;setDoSaveJobNotify()})
 document.getElementById("setJobNotifySaveBtn").addEventListener("click",setDoSaveJobNotify)
+setWireTermDoneAndCast()
 document.getElementById("setJobNotifyThreshold").addEventListener("keydown",(e)=>{if(e.key==="Enter")setDoSaveJobNotify()})
 document.getElementById("setJobNotifyThreshold").addEventListener("input",(e)=>{const value=e.target.value.replace(/[^0-9]/g,"").slice(0,5);if(value!==e.target.value)e.target.value=value})
 document.getElementById("setAuditVerifyBtn").addEventListener("click",setDoVerifyAuditChain)
@@ -1886,6 +2009,7 @@ document.getElementById("setThemeModeSelect").addEventListener("change",setDoCha
 document.getElementById("setStyleSelect").addEventListener("change",setDoChangeStyle)
 document.getElementById("setZoomSelect").addEventListener("change",setDoChangeZoom)
 document.getElementById("setMotionSelect").addEventListener("change",setDoChangeMotion)
+if(typeof backgroundSettingsBind==="function")backgroundSettingsBind()
 document.addEventListener("loya:zoom-changed",(e)=>setShowZoom(e.detail&&e.detail.zoom))
 document.getElementById("setReplayTourBtn").addEventListener("click",()=>{startOnboardingTour()})
 document.getElementById("setFocusModeToggle").addEventListener("change",setDoToggleFocusMode)
@@ -1943,6 +2067,7 @@ Object.keys(SET_RUN_BEHAVIOUR_FIELDS).forEach((id)=>document.getElementById(id).
 document.getElementById("setTermPasteConfirm").addEventListener("change",setDoSaveRunBehaviour)
 document.getElementById("setTermFullDefault").addEventListener("change",setDoSaveRunBehaviour)
 document.getElementById("setTermConpty").addEventListener("change",setDoSaveRunBehaviour)
+setWireTerminalAppearance()
 document.getElementById("setTermSuggest").addEventListener("change",(e)=>termSetSuggestEnabled(e.target.checked,false).then((s)=>setStatus("setTermShortcutStatus",s?"Saved.":"Failed",!s)))
 const setShortcutWrap=document.getElementById("setTermShortcuts")
 setShortcutWrap.addEventListener("keydown",setHandleShortcutKeydown)
@@ -1986,6 +2111,7 @@ setApplyTerminalApproval(mode)
 setStatus("setAiRolesStatus",mode==="allow"?"The AI can now run non-destructive commands without asking.":"The AI must ask before every command.",mode==="allow")
 }).catch((err)=>setStatus("setAiRolesStatus",err&&err.message?err.message:"Failed",true))
 })
+document.addEventListener("loya:ai-auto-approve",(e)=>setApplyTerminalApprovalState(e.detail))
 setLoadExtensions()
 setLoadAiProviders()
 setLoadAiRoles()
@@ -1998,6 +2124,8 @@ setLoadBackupSettings()
 setRefreshBackupPassword().catch(()=>{})
 setLoadNotifySettings()
 setLoadJobNotifySettings()
+setLoadTermDoneSettings()
+setLoadTermCastSettings()
 setLoadUpdate()
 setMountExtensionCards()
 return Promise.all([setRefreshBackups(),setRefreshRb(),setRefreshRbRetention(),setRefreshArchive()])

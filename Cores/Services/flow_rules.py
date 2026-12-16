@@ -748,13 +748,13 @@ def _load_json(text):
     stripped=text.strip()
     if not stripped:raise RuleError("There is no JSON in the output.")
     try:value=json.loads(stripped)
-    except ValueError:
+    except (ValueError,RecursionError):
         value=None
         for line in reversed(stripped.splitlines()[-200:]):
             line=line.strip()
             if line[:1] in("{","["):
                 try:value=json.loads(line);break
-                except ValueError:continue
+                except (ValueError,RecursionError):continue
         if value is None:raise RuleError("The output is not valid JSON.") from None
     return value
 def _parse_json(text):

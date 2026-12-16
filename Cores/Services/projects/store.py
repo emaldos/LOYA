@@ -10,6 +10,7 @@ _LOCK=threading.RLock()
 PROJECT_COLUMNS=("id","uid","workspace_id","name","client","code","status","color","start_date","end_date","default_target_id","default_report_uid","scope_note","description","contacts","revision","created_at","updated_at","archived_at","archived_reason","last_used_at")
 TASK_COLUMNS=("id","project_id","title","done","due","position","created_at","done_at","phase","template_uid","template_task")
 EVENT_COLUMNS=("id","project_id","ts","kind","title","detail","ref_kind","ref","source")
+LESSON_COLUMNS=("worked","not_worked","tools","phase_time","created_at","updated_at")
 LINK_COLUMNS=("project_id","kind","ref","label","position","linked_at","linked_by")
 TIME_COLUMNS=("id","project_id","started_at","ended_at","seconds","source","operator","note","created_at")
 ELEMENT_COLUMNS=("project_id","element_key","element_name","value","secret","note","updated_at")
@@ -287,7 +288,17 @@ def _payload(cur,row):
     out={"project":dict(row),"links":links,"tasks":tasks,"events":events,"time":time_rows,"elements":elements}
     closeout=_closeout_payload(cur,row)
     if closeout:out["closeout"]=closeout
+    lessons=_lessons_payload(cur,row)
+    if lessons:out["lessons"]=lessons
     return out
+def _lessons_payload(cur,row):
+    if not _common_db.table_cols(cur,"ProjectLessons"):return None
+    found=cur.execute("SELECT "+",".join(LESSON_COLUMNS)+" FROM ProjectLessons WHERE project_uid=?",(row["uid"],)).fetchone()
+    return dict(zip(LESSON_COLUMNS,found)) if found else None
+def _restore_lessons(cur,uid,data):
+    if not isinstance(data,dict) or not _common_db.table_cols(cur,"ProjectLessons"):return
+    stamp=now()
+    cur.execute("INSERT OR REPLACE INTO ProjectLessons(project_uid,"+",".join(LESSON_COLUMNS)+") VALUES(?,?,?,?,?,?,?)",(uid,str(data.get("worked") or ""),str(data.get("not_worked") or ""),str(data.get("tools") or ""),str(data.get("phase_time") or "{}"),_text(data.get("created_at")) or stamp,_text(data.get("updated_at")) or stamp))
 def _closeout_payload(cur,row):
     if not _common_db.table_cols(cur,"ProjectCloseout") or not _common_db.table_cols(cur,"ProjectCloseoutItems"):return None
     found=cur.execute("SELECT "+",".join(CLOSEOUT_COLUMNS)+" FROM ProjectCloseout WHERE project_id=?",(int(row["id"]),)).fetchone()
@@ -377,6 +388,7 @@ def _delete_rows(cur,project_id):
     for table in ("ProjectLinks","ProjectTasks","ProjectEvents","ProjectTime","ProjectElementValues"):cur.execute(f"DELETE FROM {table} WHERE project_id=?",(int(project_id),))
     for table in ("ProjectCloseout","ProjectCloseoutItems"):
         if _common_db.table_cols(cur,table):cur.execute(f"DELETE FROM {table} WHERE project_id=?",(int(project_id),))
+    if _common_db.table_cols(cur,"ProjectLessons"):cur.execute("DELETE FROM ProjectLessons WHERE project_uid IN (SELECT uid FROM Projects WHERE id=?)",(int(project_id),))
     cur.execute("DELETE FROM Projects WHERE id=?",(int(project_id),))
 def _recycle(cur,row,external=None):
     from Cores import recycle_bin as _recycle_bin
@@ -430,6 +442,7 @@ def restore_from_bin(cur,payload):
     for item in payload.get("elements") or []:
         if isinstance(item,dict) and _text(item.get("element_key")):cur.execute("INSERT OR REPLACE INTO ProjectElementValues(project_id,element_key,element_name,value,secret,note,updated_at) VALUES(?,?,?,?,?,?,?)",(project_id,_text(item.get("element_key")),_text(item.get("element_name")) or _text(item.get("element_key")),str(item.get("value") if item.get("value") is not None else ""),1 if item.get("secret") else 0,_text(item.get("note")),_text(item.get("updated_at")) or stamp))
     _restore_closeout(cur,project_id,uid,payload.get("closeout"))
+    _restore_lessons(cur,uid,payload.get("lessons"))
     _after_commit(uid,payload.get("external") if isinstance(payload.get("external"),dict) else {})
     for event in payload.get("events") or []:
         if isinstance(event,dict) and _text(event.get("kind")) in _model.EVENT_KINDS and _text(event.get("title")):cur.execute("INSERT INTO ProjectEvents(project_id,ts,kind,title,detail,ref_kind,ref,source) VALUES(?,?,?,?,?,?,?,?)",(project_id,_text(event.get("ts")) or stamp,_text(event.get("kind")),_text(event.get("title")),_text(event.get("detail")),_text(event.get("ref_kind")),_text(event.get("ref")),_text(event.get("source")) or "user"))

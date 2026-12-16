@@ -5,6 +5,10 @@
 <title>LOYA NG</title>
 <link rel="stylesheet" href="../css/theme.css">
 <link rel="stylesheet" href="../css/base.css">
+<link rel="stylesheet" href="../css/background.css">
+<link rel="stylesheet" href="../css/onboarding.css">
+<link rel="stylesheet" href="../css/lock-visuals.css">
+<link rel="stylesheet" href="../css/background-scope.css">
 <link rel="stylesheet" href="../css/layout.css">
 <link rel="stylesheet" href="../css/live-target-badge.css">
 <link rel="stylesheet" href="../css/components.css">
@@ -12,6 +16,8 @@
 <link rel="stylesheet" href="../css/scope.css">
 <link rel="stylesheet" href="../css/pager.css">
 <link rel="stylesheet" href="../css/pages/dashboard.css">
+<link rel="stylesheet" href="../css/pages/dashboard_more.css">
+<link rel="stylesheet" href="../css/pages/dashboard_hero.css">
 <link rel="stylesheet" href="../css/pages/notes.css">
 <link rel="stylesheet" href="../css/pages/notes_editor.css">
 <link rel="stylesheet" href="../css/pages/notes_tags_card.css">
@@ -23,6 +29,7 @@
 <link rel="stylesheet" href="../css/pages/reporting_export.css">
 <link rel="stylesheet" href="../css/pages/reporting_themes.css">
 <link rel="stylesheet" href="../css/pages/reporting_ai.css">
+<link rel="stylesheet" href="../css/pages/reporting_checker.css">
 <link rel="stylesheet" href="../css/pages/findings_board.css">
 <link rel="stylesheet" href="../css/report-evidence.css">
 <link rel="stylesheet" href="../css/pages/commands.css">
@@ -37,6 +44,7 @@
 <link rel="stylesheet" href="../css/pages/profiles.css">
 <link rel="stylesheet" href="../css/pages/profiles_form.css">
 <link rel="stylesheet" href="../css/pages/profiles_form_fields.css">
+<link rel="stylesheet" href="../css/pages/profile_incoming.css">
 <link rel="stylesheet" href="../css/pages/profiles_form_records.css">
 <link rel="stylesheet" href="../css/pages/profiles_ports.css">
 <link rel="stylesheet" href="../css/pages/profiles_icons.css">
@@ -44,6 +52,8 @@
 <link rel="stylesheet" href="../css/pages/profiles_transfer.css">
 <link rel="stylesheet" href="../css/pages/osint.css">
 <link rel="stylesheet" href="../css/pages/osint_glue.css">
+<link rel="stylesheet" href="../css/pages/osint_studio.css">
+<link rel="stylesheet" href="../css/pages/osint_summary.css">
 <link rel="stylesheet" href="../css/pages/elements_tab.css">
 <link rel="stylesheet" href="../css/pages/elements_tab_editor.css">
 <link rel="stylesheet" href="../css/value-picker.css">
@@ -52,6 +62,7 @@
 <link rel="stylesheet" href="../css/pages/tools.css">
 <link rel="stylesheet" href="../css/pages/tools_editor.css">
 <link rel="stylesheet" href="../css/pages/tools_osint.css">
+<link rel="stylesheet" href="../css/pages/tools_cast.css">
 <link rel="stylesheet" href="../css/terminal.css">
 <link rel="stylesheet" href="../css/running-tasks.css">
 <link rel="stylesheet" href="../css/action-chains.css">
@@ -63,16 +74,24 @@
 <link rel="stylesheet" href="../css/update-notice.css">
 <link rel="stylesheet" href="../css/notifications.css">
 <link rel="stylesheet" href="../css/pages/cve.css">
+<link rel="stylesheet" href="../css/pages/intel.css">
+<link rel="stylesheet" href="../css/pages/intel-utilities.css">
+<link rel="stylesheet" href="../css/command-builder.css">
+<link rel="stylesheet" href="../css/pages/intel_playbook_checklist.css">
+<link rel="stylesheet" href="../css/pages/profile_os_paths.css">
+<link rel="stylesheet" href="../css/pages/notes_glossary.css">
 <link rel="stylesheet" href="../css/cve-settings.css">
 <link rel="stylesheet" href="../css/ai-futures.css">
 <link rel="stylesheet" href="../css/terminal-shells.css">
 <link rel="stylesheet" href="../css/terminal-project.css">
 <link rel="stylesheet" href="../css/history-chain.css">
 <link rel="stylesheet" href="../css/pivot.css">
+<link rel="stylesheet" href="../css/ssh-connections.css">
 <link rel="stylesheet" href="../css/pages/reporting_project.css">
 <link rel="stylesheet" href="../css/pages/projects.css">
 <link rel="stylesheet" href="../css/pages/projects_items.css">
 <link rel="stylesheet" href="../css/pages/projects_closeout.css">
+<link rel="stylesheet" href="../css/pages/projects_views.css">
 <link rel="stylesheet" href="../css/host-graph.css">
 <link rel="stylesheet" href="../css/run-schedules.css">
 <link rel="stylesheet" href="../css/health.css">
@@ -84,6 +103,13 @@
 <link rel="stylesheet" href="../css/diagnostics.css">
 <link rel="stylesheet" href="../css/sync.css">
 <link rel="stylesheet" href="../css/team-chat.css">
+<link rel="stylesheet" href="../css/status.css">
+<link rel="stylesheet" href="../css/micro.css">
+<link rel="stylesheet" href="../css/empty-states.css">
+<link rel="stylesheet" href="../css/charts.css">
+<link rel="stylesheet" href="../css/depth.css">
+<link rel="stylesheet" href="../css/transitions.css">
+<link rel="stylesheet" href="../css/appearance-presets.css">
 <link rel="stylesheet" href="../css/flow-editor.css">
 <link rel="stylesheet" href="../css/flow-panels.css">
 <link rel="stylesheet" href="../css/chains-fields.css">
@@ -91,10 +117,10 @@
 <link rel="stylesheet" href="../css/chains-studio.css">
 <link rel="stylesheet" href="../css/glass.css">
 <script src="../js/appearance-boot.js"></script>
+<script src="../js/start-splash.js"></script>
 </head>
 <body>
-<div class="blob blob-a"></div>
-<div class="blob blob-b"></div>
+<div class="app-background" id="appBackground" aria-hidden="true"><div class="background-glow background-glow-a"></div><div class="background-glow background-glow-b"></div><div class="background-wash"></div><div class="background-aurora"><div class="background-ribbon background-ribbon-a"></div><div class="background-ribbon background-ribbon-b"></div><div class="background-ribbon background-ribbon-c"></div></div><div class="background-grain"></div><canvas class="background-canvas" id="appBackgroundCanvas" width="1" height="1"></canvas></div>
 <div id="root" class="shell">
 <header id="titlebar" class="titlebar glass-panel">
 <img class="titlebar-icon" src="../../Assets/logox.png" alt="">
@@ -228,7 +254,7 @@
 <button class="nav-btn" data-page="projects" title="Projects: one place for a client's targets, reports, notes and terminal work"><i class="icon icon-briefcase"></i><span>Projects</span></button>
 <button class="nav-btn" data-page="chains" title="Action Chains - run saved commands one after another, or type /caller in the terminal"><i class="icon icon-chain"></i><span>Chains</span></button>
 <button class="nav-btn" data-page="reporting" title="Write and export penetration-test reports"><i class="icon icon-report"></i><span>Reporting</span></button>
-<button class="nav-btn" data-page="cve" title="Look up CVEs, see how to protect against them, and follow the newest ones"><i class="icon icon-shield"></i><span>CVE Intel</span></button>
+<button class="nav-btn" data-page="cve" title="Intel: CVE lookup and news, resources, OS paths, cheat sheets, ports, tools, utilities, AI security, playbooks and the glossary"><i class="icon icon-shield"></i><span>Intel</span></button>
 <button class="nav-btn" data-page="settings"><i class="icon icon-settings"></i><span>Settings</span></button>
 </div>
 </div>
@@ -257,10 +283,12 @@
 <div class="palette-box glass-panel" id="paletteBox">
 <div class="palette-input-row"><i class="icon icon-search"></i><input type="text" id="paletteInput" class="palette-input" placeholder="Search notes, commands, targets... or type an action" autocomplete="off" spellcheck="false"></div>
 <div class="palette-results" id="paletteResults"></div>
+<div class="palette-footer"><span class="palette-hints" id="paletteHints"></span><span class="palette-count" id="paletteCount" aria-live="polite"></span></div>
 </div>
 </div>
 <script src="../js/bridge.js"></script>
 <script src="../js/components/extension-points.js"></script>
+<script src="../js/components/ui-prefs.js"></script>
 <script src="../js/components/evidence-manifest.js"></script>
 <script src="../js/components/quick-capture-settings.js"></script>
 <script src="../js/components/pivot-profile.js"></script>
@@ -295,8 +323,16 @@
 <script src="../js/components/titlebar.js"></script>
 <script src="../js/components/live-target-badge.js"></script>
 <script src="../js/components/nav.js"></script>
+<script src="../js/components/micro.js"></script>
+<script src="../js/components/empty-state.js"></script>
+<script src="../js/components/chart-style.js"></script>
 <script src="../js/components/resize.js"></script>
 <script src="../js/components/theme.js"></script>
+<script src="../js/components/background.js"></script>
+<script src="../js/components/background-settings.js"></script>
+<script src="../js/components/background-scope.js"></script>
+<script src="../js/components/page-transitions.js"></script>
+<script src="../js/components/appearance-presets.js"></script>
 <script src="../js/components/card-size-picker.js"></script>
 <script src="../js/components/card.js"></script>
 <script src="../js/components/health.js"></script>
@@ -312,6 +348,7 @@
 <script src="../js/components/running-tasks.js"></script>
 <script src="../js/components/password-strength.js"></script>
 <script src="../js/components/lock-screen.js"></script>
+<script src="../js/components/lock-visuals.js"></script>
 <script src="../js/components/context-menu.js"></script>
 <script src="../js/components/ui-select.js"></script>
 <script src="../js/components/modal.js"></script>
@@ -331,6 +368,7 @@
 <script src="../js/components/terminal-mini.js"></script>
 <script src="../js/components/terminal-project.js"></script>
 <script src="../js/components/terminal-pivot.js"></script>
+<script src="../js/components/ssh-connections.js"></script>
 <script src="../js/components/history-chain-core.js"></script>
 <script src="../js/components/history-chain.js"></script>
 <script src="../js/components/action-chains.js"></script>
@@ -352,6 +390,11 @@
 <script src="../js/components/command-editor.js"></script>
 <script src="../js/components/command-form.js"></script>
 <script src="../js/pages/dashboard.js"></script>
+<script src="../js/pages/dashboard_cards_more.js"></script>
+<script src="../js/pages/dashboard_looks.js"></script>
+<script src="../js/pages/dashboard_hero.js"></script>
+<script src="../js/pages/dashboard_detail.js"></script>
+<script src="../js/pages/dashboard_layouts.js"></script>
 <script src="../js/components/markdown.js"></script>
 <script src="../js/pages/notes_pro_core.js"></script>
 <script src="../js/pages/notes_editor_core.js"></script>
@@ -372,6 +415,7 @@
 <script src="../js/pages/reporting_findings.js"></script>
 <script src="../js/components/report-evidence.js"></script>
 <script src="../js/pages/reporting_export.js"></script>
+<script src="../js/pages/reporting_checker.js"></script>
 <script src="../js/pages/reporting_themes.js"></script>
 <script src="../js/pages/reporting_ai.js"></script>
 <script src="../js/pages/reporting.js"></script>
@@ -410,6 +454,8 @@
 <script src="../js/pages/profiles_form_fields.js"></script>
 <script src="../js/pages/profiles_form_records.js"></script>
 <script src="../js/pages/profiles_form_sections.js"></script>
+<script src="../js/pages/profile_incoming.js"></script>
+<script src="../js/pages/tools_cast.js"></script>
 <script src="../js/pages/profiles_form_bulk.js"></script>
 <script src="../js/pages/profiles_ports.js"></script>
 <script src="../js/pages/profiles_ports_picker.js"></script>
@@ -420,9 +466,13 @@
 <script src="../js/pages/osint_view.js"></script>
 <script src="../js/components/osint-graph-core.js"></script>
 <script src="../js/components/osint-graph.js"></script>
+<script src="../js/components/osint-graph-studio-core.js"></script>
+<script src="../js/components/osint-graph-studio.js"></script>
 <script src="../js/pages/osint_timeline_core.js"></script>
 <script src="../js/pages/osint_timeline.js"></script>
 <script src="../js/pages/osint_table.js"></script>
+<script src="../js/pages/osint_summary_core.js"></script>
+<script src="../js/pages/osint_summary.js"></script>
 <script src="../js/pages/osint_detail.js"></script>
 <script src="../js/pages/osint_review.js"></script>
 <script src="../js/pages/osint_quick_add.js"></script>
@@ -448,9 +498,21 @@
 <script src="../js/pages/projects_move.js"></script>
 <script src="../js/pages/projects_finalize.js"></script>
 <script src="../js/pages/projects_closeout.js"></script>
+<script src="../js/pages/projects_calendar.js"></script>
+<script src="../js/pages/projects_lessons.js"></script>
+<script src="../js/pages/projects_blueprints.js"></script>
 <script src="../js/pages/cve_core.js"></script>
 <script src="../js/pages/cve_notes.js"></script>
 <script src="../js/pages/cve.js"></script>
+<script src="../js/components/command-builder-data.js"></script>
+<script src="../js/components/command-builder.js"></script>
+<script src="../js/pages/intel_core.js"></script>
+<script src="../js/pages/intel_util_core.js"></script>
+<script src="../js/pages/intel_utilities.js"></script>
+<script src="../js/pages/intel_playbook_checklist.js"></script>
+<script src="../js/pages/intel.js"></script>
+<script src="../js/pages/profile_os_paths.js"></script>
+<script src="../js/pages/notes_glossary.js"></script>
 <script src="../js/components/cve-settings.js"></script>
 <script src="../js/components/ai-futures.js"></script>
 <script src="../js/components/ai-futures-profiles.js"></script>

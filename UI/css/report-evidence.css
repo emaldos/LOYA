@@ -1,5 +1,4 @@
 /* Reporting evidence: picker, manager, auto-generate wizard, and the terminal's "Save for report" / recording affordances. */
-body.rpt-ev-open .ui-select-popover{z-index:160}
 .rpt-ev-overlay{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,0.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .rpt-ev-modal{position:relative;display:flex;flex-direction:column;width:min(560px,calc(94vw*var(--ui-vu)));max-height:calc(90vh*var(--ui-vu));min-height:0;color:var(--text);font-family:var(--font-ui);font-size:12px;overflow:hidden}
 .rpt-ev-modal-narrow{width:min(560px,calc(94vw*var(--ui-vu)))}

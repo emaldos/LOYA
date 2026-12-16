@@ -373,7 +373,7 @@ class Runtime:
             if now-self.last_expire>=OUTBOX_EXPIRE_SECONDS:
                 self.last_expire=now
                 try:
-                    for uid in await self.worker.call(_outbox.expire):self.chat.push("message_state",uid=uid,state="failed")
+                    for uid,room_uid in await self.worker.call(_outbox.expire_states):self.chat.push("message_state",uid=uid,room=room_uid,state="failed")
                 except Exception:pass
             if now-self.last_prune>=_messages.limit("PRUNE_EVERY_SECONDS"):
                 self.last_prune=now

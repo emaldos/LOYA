@@ -10,12 +10,17 @@ const source=preset||{},inner=source.spec&&typeof source.spec==="object"?source.
 const found=String(source.entry_node||inner.entry_node||"").trim()
 return ENTRY_NODE_PATTERN.test(found)?found:""
 }
-function entryText(title,nodeId){
-const shown=String(title||"").trim()
-return "Starts at: Schedule trigger "+(shown&&shown!=="Schedule trigger"?"\""+shown+"\" ("+nodeId+")":nodeId)
+function isEvent(preset){
+const source=preset||{},inner=source.spec&&typeof source.spec==="object"?source.spec:{}
+return source.entry_type==="event_trigger"||inner.type==="event"
+}
+function entryText(title,nodeId,event){
+const shown=String(title||"").trim(),word=event?"Event trigger":"Schedule trigger"
+return "Starts at: "+word+" "+(shown&&shown!==word?"\""+shown+"\" ("+nodeId+")":nodeId)
 }
 function specFromForm(values){
 const type=String(values.type||"daily")
+if(type==="event")return {type}
 if(type==="once")return {type,at:String(values.at||"")}
 if(type==="interval")return {type,minutes:Number(values.minutes)||0}
 if(type==="weekly")return {type,days:(values.days||[]).map(Number).filter((day)=>day>=0&&day<=6).sort(),time:String(values.time||"")}
@@ -23,6 +28,7 @@ return {type:"daily",time:String(values.time||"")}
 }
 function specText(spec){
 if(!spec||!spec.type)return ""
+if(spec.type==="event")return "When its event happens"
 if(spec.type==="once")return "Once at "+String(spec.at||"").replace("T"," ")
 if(spec.type==="interval"){
 const minutes=Number(spec.minutes)||0
@@ -103,12 +109,13 @@ function open(preset,onSaved,options){
 preset=preset||{}
 options=options||{}
 const entry=preset.kind==="rescan"?"":entryNodeOf(preset)
+const event=!!entry&&isEvent(preset)
 const before=document.activeElement
 const overlay=el("div","confirm-overlay rs-overlay")
 const box=el("div","glass-panel rs-editor")
 box.setAttribute("role","dialog")
 box.setAttribute("aria-modal","true")
-const title=el("h2","rs-editor-title",preset.id?"Edit schedule":"New schedule")
+const title=el("h2","rs-editor-title",event?(preset.id?"Edit event run":"New event run"):preset.id?"Edit schedule":"New schedule")
 title.id="rsEditorTitle"
 box.setAttribute("aria-labelledby",title.id)
 const body=el("div","rs-editor-body")
@@ -133,16 +140,16 @@ kind.append(option("chain","Action Chain or diagram",preset.kind!=="rescan"),opt
 const chain=el("select","rs-input")
 chain.append(option("","Choose a chain",!preset.chain_id))
 ;(choices.chains||[]).forEach((item)=>chain.append(option(item.id,item.name+(item.diagram?" (diagram)":""),Number(preset.chain_id)===item.id)))
-const entryLine=el("div","rs-entry",entry?entryText(preset.entry_title,entry):"")
+const entryLine=el("div","rs-entry",entry?entryText(preset.entry_title,entry,event):"")
 if(entry){
 if(preset.chain_id&&!(choices.chains||[]).some((item)=>Number(item.id)===Number(preset.chain_id)))chain.append(option(preset.chain_id,preset.chain_name||"Chain #"+Number(preset.chain_id),true))
 kind.disabled=true
 chain.disabled=true
-kind.title=chain.title="This schedule belongs to a Schedule trigger of this diagram."
+kind.title=chain.title=event?"This event run belongs to an Event trigger of this diagram.":"This schedule belongs to a Schedule trigger of this diagram."
 call("flows.get",[Number(preset.chain_id)||0]).then((flow)=>{
 const node=((flow&&flow.graph&&flow.graph.nodes)||[]).find((item)=>item&&item.id===entry)
-if(node&&node.type==="schedule")entryLine.textContent=entryText(node.title,entry)
-else{entryLine.textContent="The Schedule trigger "+entry+" is no longer in the saved diagram. Save the diagram with the trigger, or delete this schedule.";entryLine.classList.add("rs-entry-missing")}
+if(node&&node.type===(event?"event_trigger":"schedule"))entryLine.textContent=entryText(node.title,entry,event)
+else{entryLine.textContent="The "+(event?"Event":"Schedule")+" trigger "+entry+" is no longer in the saved diagram. Save the diagram with the trigger, or delete this schedule.";entryLine.classList.add("rs-entry-missing")}
 }).catch(()=>{})
 }
 const command=el("select","rs-input")
@@ -161,7 +168,10 @@ project.append(option("","No project",!preset.project_uid))
 ;(choices.projects||[]).forEach((item)=>project.append(option(item.uid,item.name,preset.project_uid===item.uid)))
 const spec=preset.spec||{}
 const type=el("select","rs-input")
-SPEC_TYPES.forEach(([value,text])=>type.append(option(value,text,(spec.type||"daily")===value)))
+if(event)type.append(option("event","When its event happens",true))
+else SPEC_TYPES.forEach(([value,text])=>type.append(option(value,text,(spec.type||"daily")===value)))
+type.disabled=event
+if(event)type.title="The event, its filters and its limits are set on the Event trigger node. The run starts only on the profile the event happened on."
 const at=el("input","rs-input");at.type="datetime-local";at.value=spec.at||""
 const minutes=el("input","rs-input");minutes.type="number";minutes.min=String(INTERVAL_MIN);minutes.step="5";minutes.value=String(spec.minutes||60)
 const time=el("input","rs-input");time.type="time";time.value=spec.time||"02:00"
@@ -239,7 +249,7 @@ planBox.addEventListener("input",(event)=>{event.stopPropagation();refresh()})
 planBox.addEventListener("change",(event)=>{event.stopPropagation();refresh()})
 refresh()
 }
-return {open,entryNodeOf,entryText,specFromForm,specText,specProblem,payloadFromForm,formProblem,riskLines,approvalReady,WEEKDAYS}
+return {open,isEvent,entryNodeOf,entryText,specFromForm,specText,specProblem,payloadFromForm,formProblem,riskLines,approvalReady,WEEKDAYS}
 })()
 if(typeof window!=="undefined")window.LoyaScheduleEditor=LoyaScheduleEditor
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaScheduleEditor}

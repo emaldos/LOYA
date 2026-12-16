@@ -88,6 +88,9 @@ def system_line(cur,own_device,room_uid,text):
     uid=new_uid()
     _store.insert_message(cur,uid,room_uid,own_device,"system",str(text or "")[:limit("MESSAGE_CHARS_MAX")],"","",_store.now(),"local")
     return uid
+def room_of(cur,message_uid):
+    row=_store.message(cur,message_uid)
+    return row["room_uid"] if row else ""
 def delivered(cur,message_uid,device_id):
     if not _store.mark_delivered(cur,message_uid,device_id):return False
     pending=[item for item in _store.receipts(cur,message_uid) if not item["delivered_at"]]

@@ -40,7 +40,20 @@ container.append(box)
 })
 return container
 }
-function stateText(row){return STATE_TEXT[row&&row.state]||""}
+const STATE_RANK={queued:0,sent:1,failed:2,delivered:3,read:4}
+const PENDING_STATES_MAX=200
+function shownState(row){
+if(!row)return ""
+const counts=row.receipts
+if(row.own&&counts&&Number(counts.total)>0&&Number(counts.read)>=Number(counts.total)&&(row.state==="sent"||row.state==="delivered"))return "read"
+return row.state||""
+}
+function stateText(row){return STATE_TEXT[shownState(row)]||""}
+function laterState(current,next){
+if(!next||STATE_RANK[next]===undefined)return current||""
+if(!current||STATE_RANK[current]===undefined)return next
+return STATE_RANK[next]>=STATE_RANK[current]?next:current
+}
 function sortRows(rows){return (rows||[]).slice().sort((first,second)=>(Number(first.id)||0)-(Number(second.id)||0))}
 function mergeRows(current,incoming){
 const byUid=new Map()
@@ -68,6 +81,7 @@ let hasOlder=false
 let readTimer=null
 let searching=false
 const cards=new Map()
+const pendingStates=new Map()
 const host=chat.el("section","tchat-room-view")
 const head=chat.el("header","tchat-room-head")
 const titleBox=chat.el("div","tchat-room-titles")
@@ -102,6 +116,7 @@ log.setAttribute("aria-relevant","additions")
 log.tabIndex=0
 const olderButton=chat.button("Load older messages","tchat-small tchat-older hidden",()=>loadOlder())
 const empty=chat.el("p","tchat-muted tchat-empty","No messages yet. Say hello.")
+if(typeof EmptyState!=="undefined")EmptyState.decorate(empty,"chat")
 const composer=chat.el("form","tchat-composer")
 const replyChip=chat.el("div","tchat-reply-chip hidden")
 const replyText=chat.el("span","tchat-reply-text")
@@ -162,7 +177,7 @@ const who=chat.el("strong","tchat-msg-who",senderName(item))
 const time=chat.el("time","tchat-msg-time",chat.timeText(item.sent_at||item.received_at))
 if(item.sent_at)time.dateTime=String(item.sent_at)
 top.append(who,time)
-if(item.own&&stateText(item)){const chip=chat.el("span","tchat-msg-state tchat-state-"+item.state,stateText(item));top.append(chip)}
+if(item.own&&stateText(item)){const chip=chat.el("span","tchat-msg-state tchat-state-"+shownState(item),stateText(item));top.append(chip)}
 node.append(top)
 if(item.reply_to){
 const quoted=findRow(item.reply_to)
@@ -201,9 +216,31 @@ olderButton.classList.toggle("hidden",!hasOlder)
 if(keep)log.scrollTop=log.scrollHeight
 restoreFocus(spot)
 }
+const paintState=(item)=>{
+const holder=Array.from(log.querySelectorAll(".tchat-msg")).find((entry)=>entry.dataset.uid===item.uid)
+const node=holder?holder.querySelector(".tchat-msg-state"):null
+if(!node){draw(false);return}
+node.textContent=stateText(item)
+node.className="tchat-msg-state tchat-state-"+shownState(item)
+}
+const applyState=(uid,state,counts)=>{
+if(!uid)return
+const item=findRow(uid)
+if(!item){
+if(state){const prior=pendingStates.get(uid);pendingStates.delete(uid);pendingStates.set(uid,laterState(prior,state));if(pendingStates.size>PENDING_STATES_MAX)pendingStates.delete(pendingStates.keys().next().value)}
+return
+}
+const before=shownState(item)
+item.state=laterState(item.state,state)
+if(counts&&typeof counts==="object")item.receipts=Object.assign({},item.receipts||{},counts)
+if(shownState(item)!==before)paintState(item)
+}
 const upsert=(item)=>{
 if(!item||!item.uid)return
 const known=findRow(item.uid)
+const waiting=pendingStates.get(item.uid)
+pendingStates.delete(item.uid)
+if(item.own&&(known||waiting))item=Object.assign({},item,{state:laterState(laterState(known?known.state:"",waiting),item.state)})
 const last=rows[rows.length-1]
 if(!known&&(!last||(Number(item.id)||0)>(Number(last.id)||0))){
 const keep=nearBottom()||item.own
@@ -229,7 +266,7 @@ chat.call("mark_read",[roomUid,last.id]).catch(()=>null)
 },400)
 }
 const load=()=>{
-rows=[];hasOlder=false;setReply(null);draw(true)
+rows=[];hasOlder=false;pendingStates.clear();setReply(null);draw(true)
 drawHead()
 if(!roomUid){empty.textContent="Pick a room.";return Promise.resolve()}
 empty.textContent="Loading..."
@@ -306,8 +343,12 @@ searchInput.addEventListener("keydown",(event)=>{if(event.key==="Escape"){event.
 const forRoom=(event)=>{const item=event.message||event;return (event.room||item.room_uid)===roomUid}
 const offs=[
 chat.on("message",(event)=>{if(!forRoom(event))return;upsert(event.message||event);markRead()}),
-chat.on("message_state",(event)=>{if(!forRoom(event))return;const item=findRow(event.uid);if(!item)return;item.state=event.state||item.state;const holder=Array.from(log.querySelectorAll(".tchat-msg")).find((entry)=>entry.dataset.uid===event.uid);const node=holder?holder.querySelector(".tchat-msg-state"):null;if(node){node.textContent=stateText(item);node.className="tchat-msg-state tchat-state-"+item.state}}),
-chat.on("receipt",(event)=>{if(!forRoom(event))return;const item=findRow(event.uid);if(item&&event.read){item.state="read";draw(false)}}),
+chat.on("message_state",(event)=>{if(event.room&&event.room!==roomUid)return;applyState(event.uid,event.state)}),
+chat.on("receipt",(event)=>{
+if(event.room&&event.room!==roomUid)return
+if(event.uid)applyState(event.uid,event.state,event.receipts)
+;(Array.isArray(event.read)?event.read:[]).forEach((entry)=>{if(entry&&entry.uid)applyState(entry.uid,"",entry.receipts)})
+}),
 chat.on("share_state",(event)=>{const card=cards.get(event.uid);if(card)card.update(event)}),
 chat.on("file_progress",(event)=>{const card=cards.get(event.uid);if(card)card.update(event)}),
 chat.on("share_offer",(event)=>{if(forRoom(event)&&event.message)upsert(event.message)}),
@@ -329,7 +370,7 @@ reload:load,
 destroy(){alive=false;if(readTimer)clearTimeout(readTimer);chat.setViewing(roomUid,false);offs.forEach((off)=>off());if(typeof window!=="undefined")window.removeEventListener("focus",onFocus);host.remove()}
 }
 }
-return {PAGE_SIZE,splitFences,renderBody,stateText,sortRows,mergeRows,counterText,mount}
+return {PAGE_SIZE,splitFences,renderBody,stateText,shownState,laterState,sortRows,mergeRows,counterText,mount}
 })()
 if(typeof window!=="undefined")window.LoyaTeamChatMessages=LoyaTeamChatMessages
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaTeamChatMessages}

@@ -1,4 +1,5 @@
 from datetime import datetime
+from Cores.Services import event_triggers as _event_triggers
 from Cores.Services import reports_service as _reports
 from Cores.Services import report_workflow as _workflow
 CARD_LIMIT=5000
@@ -145,6 +146,7 @@ def move(finding_ids,column,options=None):
         if not moved and skipped:raise ValueError(skipped[0]["reason"] if len(skipped)==1 else f"None of the {len(skipped)} findings can move to {_workflow.COLUMN_LABELS[target]}. {skipped[0]['reason']}")
         for report_id in touched:_reports._touch(cur,report_id,stamp)
     _audit(moved,target)
+    _event_triggers.findings_moved(moved)
     return {"column":target,"moved":moved,"skipped":skipped}
 def history(finding_id):
     with _reports._db() as con:finding=_reports._finding_by_id(con.cursor(),finding_id)

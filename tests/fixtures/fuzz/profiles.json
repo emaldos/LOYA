@@ -1,0 +1,1 @@
+{"format":"loya-profiles","version":1,"profiles":[{"id":"t1","name":"web01","kind":"host","engagement_status":"active","values":{"ip":"192.0.2.10","os":"Ubuntu 24.04"}},{"id":"t2","name":"example.com","kind":"domain","values":{"registrar":"Example Registrar"}}],"elements":[{"name":"ip","type":"ipv4"}],"port_statuses":[{"id":"open","label":"Open"}]}

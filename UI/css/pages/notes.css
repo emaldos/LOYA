@@ -193,13 +193,18 @@ button.notes-tag-more:hover{background:var(--accent-a-soft)}
 .notes-linked-item:hover{border-color:var(--accent-a)}
 .notes-linked-item .icon{width:12px;height:12px;color:var(--accent-a)}
 .notes-graph-modal{width:600px;padding:20px;display:flex;flex-direction:column;gap:12px}
-.notes-graph-wrap{display:flex;align-items:center;justify-content:center;min-height:420px}
-.notes-graph-svg{width:100%;height:420px}
+.notes-graph-wrap{display:flex;height:420px;max-height:calc(64vh*var(--ui-vu));overflow:auto}
+.notes-graph-wrap>.notes-empty-msg{margin:auto}
+.notes-graph-svg{flex:1 1 auto;min-width:0;width:100%;height:100%}
+.notes-graph-svg-roomy{flex:0 0 auto;margin:auto;width:auto;height:auto;max-width:none}
 .notes-graph-edge{stroke:var(--glass-border);stroke-width:1}
 .notes-graph-node{cursor:pointer}
 .notes-graph-node circle{fill:var(--accent-a);stroke:var(--bg);stroke-width:2}
 .notes-graph-node:hover circle{fill:var(--accent-b)}
-.notes-graph-node text{font-size:10px;fill:var(--text-dim);pointer-events:none}
+.notes-graph-node text{font-size:10px;fill:var(--text-dim);pointer-events:none;paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
+.notes-graph-node-quiet text{display:none}
+.notes-graph-node-quiet:hover text{display:inline;fill:var(--text)}
+.notes-graph-node:hover text{fill:var(--text)}
 .notes-graph-edge-index{stroke:var(--accent-b);stroke-dasharray:3 3}
 .notes-graph-node-index circle{fill:var(--accent-b)}
 .note-index{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--glass-border);border-left:3px solid var(--accent-a);background:var(--glass-bg)}
@@ -509,11 +514,11 @@ pre.note-code[data-lang]::before{content:attr(data-lang);color:var(--accent-a)}
 .note-callout[data-sev="medium"]::after{content:"Medium"}
 .note-callout[data-sev="low"]::after{content:"Low"}
 .note-callout[data-sev="info"]::after{content:"Info"}
-.note-callout[data-sev="critical"][data-cvss]::after{content:"Critical \00b7 CVSS " attr(data-cvss)}
-.note-callout[data-sev="high"][data-cvss]::after{content:"High \00b7 CVSS " attr(data-cvss)}
-.note-callout[data-sev="medium"][data-cvss]::after{content:"Medium \00b7 CVSS " attr(data-cvss)}
-.note-callout[data-sev="low"][data-cvss]::after{content:"Low \00b7 CVSS " attr(data-cvss)}
-.note-callout[data-sev="info"][data-cvss]::after{content:"Info \00b7 CVSS " attr(data-cvss)}
+.note-callout[data-sev="critical"][data-cvss]::after{content:"Critical \00b7" " CVSS " attr(data-cvss)}
+.note-callout[data-sev="high"][data-cvss]::after{content:"High \00b7" " CVSS " attr(data-cvss)}
+.note-callout[data-sev="medium"][data-cvss]::after{content:"Medium \00b7" " CVSS " attr(data-cvss)}
+.note-callout[data-sev="low"][data-cvss]::after{content:"Low \00b7" " CVSS " attr(data-cvss)}
+.note-callout[data-sev="info"][data-cvss]::after{content:"Info \00b7" " CVSS " attr(data-cvss)}
 .note-callout>:first-child{margin-top:0}
 .note-callout h3{margin:0 0 6px}
 .note-finding table{width:100%}

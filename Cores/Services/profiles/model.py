@@ -3,7 +3,7 @@ from datetime import datetime,timedelta,timezone
 from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import values as _values
 SCHEMA_VERSION=2
-TOOL_SOURCES=("nmap","masscan","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","netexec","enum4linux","bloodhound","gobuster","feroxbuster","wpscan","secretsdump","potfile","responder","kerbrute","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail","gowitness","aquatone","eyewitness")
+TOOL_SOURCES=("metasploit","kerberos","nmap","masscan","nuclei","ffuf","httpx","subfinder","amass","assetfinder","dnsx","naabu","theharvester","crtsh","holehe","nessus","openvas","burp","zap","nikto","testssl","sslscan","netexec","enum4linux","bloodhound","gobuster","feroxbuster","wpscan","secretsdump","potfile","responder","kerbrute","sherlock","maigret","spiderfoot","recon_ng","exiftool","metagoofil","whois","dnsrecon","asnmap","h8mail","gowitness","aquatone","eyewitness","prowler","scoutsuite","mobsf","airodump","kismet","har")
 SOURCES=("manual","migrated","import")+TOOL_SOURCES+("osint","list_import","ai","chain","api")
 IMPORT_BY=("operator","ai","chain","schedule")
 CONFIDENCE_LEVELS=("unrated","low","medium","high","confirmed")

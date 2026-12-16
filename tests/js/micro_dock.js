@@ -1,0 +1,47 @@
+const fs=require("fs")
+const path=require("path")
+const ROOT=path.resolve(__dirname,"..","..")
+const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
+const Nav=require("../../UI/js/components/nav.js")
+const SOURCE=read("UI","js","components","nav.js")
+const CSS=read("UI","css","layout.css")
+const MAIN=read("UI","windows","main.html")
+let passed=0,failed=0
+function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("FAIL: "+name+(detail?" - "+detail:""))}}
+function button(label,title){return {dataset:{},getAttribute:(name)=>name==="title"?title||null:null,querySelector:()=>label?{textContent:label}:null}}
+check("the indicator is centred under the button",Nav.navIndicatorLeft(100,76,22)===127&&Nav.navIndicatorLeft(0,40,22)===9)
+const row={offsetLeft:0,offsetParent:null}
+const group={offsetLeft:300,offsetParent:row}
+const target={offsetLeft:80,offsetParent:group}
+check("the offset is measured inside the row without rects",Nav.navOffsetWithin(target,row)===380)
+check("a button outside the row has no offset",Nav.navOffsetWithin({offsetLeft:5,offsetParent:null},row)===null)
+check("badge text is empty at zero and capped at 99+",Nav.navBadgeText(0)===""&&Nav.navBadgeText(-4)===""&&Nav.navBadgeText("x")===""&&Nav.navBadgeText(7)==="7"&&Nav.navBadgeText(250)==="99+")
+const projects=Nav.navTipParts(button("Projects","Projects: one place for a client's targets"))
+check("a tip splits the label from the description",projects.label==="Projects"&&projects.detail==="One place for a client's targets",JSON.stringify(projects))
+const terminal=Nav.navTipParts(button("","Terminal: open or close the terminal panel"))
+check("an icon button takes its label from the title",terminal.label==="Terminal"&&terminal.detail==="Open or close the terminal panel",JSON.stringify(terminal))
+const notes=Nav.navTipParts(button("Notes",""))
+check("a button without a description has a label only",notes.label==="Notes"&&notes.detail==="")
+check("a tip for nothing is empty",Nav.navTipParts(null).label==="")
+const held=button("Tools","")
+held.dataset.navTitle="Start your Kali tools"
+check("a held title still feeds the tip",Nav.navTipParts(held).detail==="Start your Kali tools")
+const pageButtons=MAIN.match(/<button class="nav-btn" data-page="[a-z]+"/g)||[]
+check("the dock keeps its ten page buttons",pageButtons.length===10,String(pageButtons.length))
+const dock=MAIN.slice(MAIN.indexOf('<nav id="bottomNav"'),MAIN.indexOf("</nav>",MAIN.indexOf('<nav id="bottomNav"')))
+check("the dock has no new button",(dock.match(/<button/g)||[]).length===13,String((dock.match(/<button/g)||[]).length))
+check("nav.js creates no button",!/createElement\("button"\)/.test(SOURCE))
+check("nav.js never calls the bridge and never polls",!/bridgeCall|pywebview|setInterval/.test(SOURCE))
+check("the indicator is one element moved with transform",(SOURCE.match(/className="nav-indicator"/g)||[]).length===1&&/indicator\.style\.transform="translate3d\(/.test(SOURCE)&&!/indicator\.style\.(left|width)/.test(SOURCE))
+check("the indicator follows class changes, not a timer",/new MutationObserver\(schedule\)\.observe\(row,\{attributes:true,attributeFilter:\["class"\]/.test(SOURCE))
+check("the running jobs badge reads the terminal state",/termRunningJobCount\(\)/.test(SOURCE)&&/getElementById\("terminalJobsBadge"\)/.test(SOURCE))
+check("the indicator rule animates transform and opacity only",/\.nav-indicator\.is-ready\{transition:transform 340ms cubic-bezier\([^)]*\),opacity 150ms ease\}/.test(CSS))
+check("Reduce stops the indicator slide",CSS.includes('html[data-motion="reduce"] .nav-indicator.is-ready{transition:none}'))
+check("magnify is off on WebKitGTK and under Reduce",/html:not\(\.engine-webkit\):not\(\[data-motion="reduce"\]\) \.bottom-nav \.nav-btn:hover\{transform:translateY\(-2px\) scale\(1\.08\)\}/.test(CSS))
+check("magnify touches the neighbours only",/\.nav-btn:is\(:has\(\+\.nav-btn:hover\),\.nav-btn:hover\+\.nav-btn\)\{transform:[^}]*scale\(1\.03\)\}/.test(CSS))
+check("a press gives a small scale",/\.bottom-nav \.nav-btn:active[^{]*\{transform:translateY\(0\) scale\(0\.94\)\}/.test(CSS))
+check("the tip never catches the pointer",/\.nav-tip\{[^}]*pointer-events:none/.test(CSS))
+check("compact mode keeps icons only at narrow widths",/@media \(max-width:800px\)\{\.bottom-nav \.nav-btn\{width:40px;height:44px\}\.bottom-nav \.nav-btn>span\{position:absolute;width:1px;height:1px/.test(CSS))
+check("layout.css has no raw viewport units",!/\d(vw|vh)\b/.test(CSS.replace(/calc\([^()]*\*var\(--ui-vu\)[^()]*\)/g,"")))
+console.log("micro_dock: "+passed+" passed, "+failed+" failed")
+process.exit(failed?1:0)

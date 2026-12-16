@@ -2,7 +2,7 @@ import contextvars,ipaddress,re,secrets
 from Cores.Services import osint_privacy as _privacy
 MODES=_privacy.AI_MODES
 LOCAL_PROVIDERS=("ollama","lmstudio")
-PERSONAL_SECTIONS=("employees","social_accounts","identity")
+PERSONAL_SECTIONS=("employees","social_accounts","identity","ad_users")
 KEEP_TYPES=("select","multi_select","date","number","record_ref","record_ref_list","boolean","checkbox")
 KEEP_FIELDS=("job_title","other_platform","domain_or_tenant","recovery_policy","retention_period","redacted_evidence_reference","business_roles","groups")
 RECORD_FIELDS={"documents":("authors","internal_paths")}

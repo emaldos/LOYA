@@ -482,7 +482,7 @@ const hit=rows&&rows[0]
 if(!hit){showStatusIsland("No target matches \""+arg+"\"","error");return}
 return bridgeCall("ai.live_target").then((t)=>{
 if(t&&t.name===hit.label){aiNotice("Live target is already "+hit.label);return}
-return bridgeCall("targets.set_live_target",[hit.id]).then(()=>aiNotice("Live target is now "+hit.label))
+return bridgeCall("targets.set_live_target",[hit.id]).then(()=>{aiNotice("Live target is now "+hit.label);if(typeof document!=="undefined"&&typeof CustomEvent!=="undefined")document.dispatchEvent(new CustomEvent("loya:live-target-changed",{detail:{id:hit.id}}))})
 })
 }).catch((err)=>showStatusIsland(err&&err.message?err.message:"Could not switch target","error"))
 }
@@ -987,6 +987,72 @@ if(r.is_shell)e.shell=true
 })
 return [...map.values()]
 }
+function aiRoleSavedText(row,value,state){
+if(state&&state.adjusted_text)return {text:state.adjusted_text,error:true}
+return {text:row?row.entity+" > "+row.action+" set to "+(AI_LEVEL_LABELS[value]||value)+".":"Saved.",error:false}
+}
+function aiAutoApproveListHtml(title,lines){
+return `<div class="ai-auto-confirm-title">${aiEscapeHtml(title)}</div><ul class="ai-auto-confirm-list">${(lines||[]).map((line)=>`<li>${aiEscapeHtml(line)}</li>`).join("")}</ul>`
+}
+function aiAutoApproveConfirmHtml(info){
+return aiAutoApproveListHtml("What changes",info&&info.changes)+aiAutoApproveListHtml("What still asks or stays blocked",info&&info.still_asks)+'<div class="ai-auto-confirm-note">Every auto approved call is written to the audit log as auto approved. Scan output, web pages and notes the model reads can hold instructions aimed at it, and with this on nobody reviews what it does next.</div>'
+}
+function aiAutoApproveBlockHtml(info){
+const on=!!(info&&info.enabled)
+const deletes=on&&!!info.deletes
+return `<div class="ai-auto-approve${on?" on":""}">
+<div class="ai-auto-approve-row"><label class="set-check ai-auto-approve-switch"><input type="checkbox" role="switch" class="ai-auto-approve-box"${on?" checked":""}><span>Auto approve AI actions</span></label>${on?`<span class="ai-auto-badge">${deletes?"On, deletes too":"On"}</span>`:'<span class="ai-role-muted">Off</span>'}</div>
+<p class="set-info">One switch for everything the AI asks about: permissions set to Ask, the terminal and Quick Run queue, and the start of Codex and Claude Code. Deny, secrets, the audit log, OSINT data, team chat, scope warnings and destructive commands are not changed by it. Each auto approved call is written to the audit log.</p>
+<div class="ai-auto-approve-row"><label class="set-check ai-auto-approve-switch"><input type="checkbox" role="switch" class="ai-auto-approve-deletes-box"${deletes?" checked":""}${on?"":" disabled"}><span>Also approve deletes</span></label><span class="ai-role-muted">${on?"Deletes that AI Roles set to Ask run without asking. Deletes set to Deny stay denied.":"Needs Auto approve AI actions."}</span></div>
+</div>`
+}
+function aiApplyAutoApproveBadge(info){
+const on=!!(info&&info.enabled)
+aiState.autoApprove=info||null
+const head=document.querySelector("#aiPanel .ai-panel-head")
+let badge=document.getElementById("aiAutoApproveBadge")
+if(!badge&&head&&on){
+badge=document.createElement("span")
+badge.id="aiAutoApproveBadge"
+badge.className="ai-auto-badge ai-auto-badge-panel"
+head.insertBefore(badge,head.querySelector(".ai-panel-head-actions"))
+}
+if(!badge)return
+badge.classList.toggle("hidden",!on)
+badge.textContent=on&&info.deletes?"Auto approve + deletes":"Auto approve"
+badge.title="Auto approve AI actions is on: the AI is not asked before most actions"+(on&&info.deletes?", deletes included":"")+". Turn it off in Settings > AI > Roles."
+}
+function aiRefreshAutoApprove(){
+return bridgeCall("ai.auto_approve").then((info)=>{aiApplyAutoApproveBadge(info);return info}).catch(()=>null)
+}
+function aiAutoApproveChanged(state){
+aiApplyAutoApproveBadge(state&&state.auto_approve)
+document.dispatchEvent(new CustomEvent("loya:ai-auto-approve",{detail:state||{}}))
+}
+function aiSetAutoApprove(root,enabled,deletes,message){
+return bridgeCall("ai.set_auto_approve",[enabled,deletes]).then((state)=>{aiAutoApproveChanged(state);return aiRolesMount(root)}).then(()=>aiRolesStatus(message,false)).catch((err)=>{aiRolesStatus(err&&err.message?err.message:"Failed",true);return aiRolesMount(root)})
+}
+function aiWireAutoApprove(root,state){
+const info=state.auto_approve||{}
+const box=root.querySelector(".ai-auto-approve-box")
+const deletesBox=root.querySelector(".ai-auto-approve-deletes-box")
+if(box)box.addEventListener("change",()=>{
+if(!box.checked){aiSetAutoApprove(root,false,null,"Auto approve AI actions is off. The AI asks again.");return}
+if(typeof appConfirm!=="function"){box.checked=false;return}
+appConfirm("Turn on Auto approve AI actions?",{okLabel:"Turn on",danger:true,wide:true,bodyHtml:aiAutoApproveConfirmHtml(info)}).then((yes)=>{
+if(yes===true)aiSetAutoApprove(root,true,null,"Auto approve AI actions is on. The AI panel shows a badge while it is on.")
+else box.checked=false
+})
+})
+if(deletesBox)deletesBox.addEventListener("change",()=>{
+if(!deletesBox.checked){aiSetAutoApprove(root,null,false,"Deletes ask again.");return}
+if(typeof appConfirm!=="function"){deletesBox.checked=false;return}
+appConfirm("Also approve deletes without asking?",{okLabel:"Approve deletes",danger:true,wide:true,bodyHtml:aiAutoApproveListHtml("What changes",["Every delete that AI Roles set to Ask runs without the approval card: notes, reports, findings, commands, targets and the rest.","Emptying the Recycle Bin is a delete too, so deleted items can be gone for good."])+aiAutoApproveListHtml("What still asks or stays blocked",["Deletes set to Deny stay denied.","Large deletes that always show what goes (a group that is not empty, many chain runs at once) still ask."])}).then((yes)=>{
+if(yes===true)aiSetAutoApprove(root,null,true,"Deletes set to Ask now run without asking.")
+else deletesBox.checked=false
+})
+})
+}
 function aiRenderRoles(root,state,activity){
 const presetBtns=state.presets.map((p)=>`<button type="button" class="ai-role-preset${state.preset===p.id?" active":""}" data-preset="${aiEscapeHtml(p.id)}" title="${aiEscapeHtml(p.description)}"><span class="ai-role-preset-name">${aiEscapeHtml(p.label)}</span><span class="ai-role-preset-desc">${aiEscapeHtml(p.description)}</span></button>`).join("")+`<div class="ai-role-preset ai-role-preset-custom${state.preset==="custom"?" active":""}"><span class="ai-role-preset-name">Custom</span><span class="ai-role-preset-desc">Any other mix - change a cell below and the role becomes Custom.</span></div>`
 const levelSelect=(row)=>`<select class="ai-role-level ai-role-level-${row.level}" data-key="${aiEscapeHtml(row.key)}" title="${aiEscapeHtml(row.tools.join(", "))}">${state.levels.map((l)=>`<option value="${l}"${row.level===l?" selected":""}>${AI_LEVEL_LABELS[l]||l}</option>`).join("")}</select>${row.session_grant?'<span class="ai-role-grant" title="Allowed for this session">session</span>':""}`
@@ -994,6 +1060,7 @@ const body=aiRolesEntities(state.rows).map((e)=>`<tr${e.shell?' class="ai-role-s
 const grants=state.session_grants.length?state.session_grants.map((g)=>`<span class="ai-chip">${aiEscapeHtml(g.entity+" > "+g.action)}<button type="button" class="ai-chip-remove" data-revoke="${aiEscapeHtml(g.key)}" title="Revoke"><i class="icon icon-close"></i></button></span>`).join("")+'<button type="button" class="set-btn" data-revoke-all="1">Revoke all</button>':'<span class="ai-role-muted">None. Choosing "Allow for this session" on an approval prompt adds one here; they end when the app closes.</span>'
 const acts=(activity||[]).length?(activity||[]).map((a)=>`<li class="${a.success?"":"failed"}"><span class="ai-act-time">${aiEscapeHtml(aiFormatSessionDate(a.ts))}</span><span class="ai-act-detail">${aiEscapeHtml(a.detail)}</span></li>`).join(""):'<li class="ai-role-muted">No AI tool calls yet.</li>'
 root.innerHTML=`<div class="ai-roles">
+${aiAutoApproveBlockHtml(state.auto_approve)}
 <div class="ai-role-presets">${presetBtns}</div>
 <p class="set-info"><b>Allow</b> runs without asking. <b>Ask</b> stops and shows you an approval prompt in the app. <b>Deny</b> blocks it. Nothing above Read can be more open than Read. Every check is enforced in the backend for both the in-app chat and external MCP clients, and every AI tool call is written to the audit log.</p>
 <div class="set-table-wrap"><table class="set-table set-table-airoles"><thead><tr><th>Entity</th>${state.actions.map((a)=>`<th class="set-col-perm">${aiEscapeHtml(a)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
@@ -1009,8 +1076,9 @@ bridgeCall("ai.apply_preset",[b.dataset.preset]).then(()=>aiRolesMount(root)).th
 }))
 root.querySelectorAll(".ai-role-level").forEach((sel)=>sel.addEventListener("change",()=>{
 const row=state.rows.find((r)=>r.key===sel.dataset.key)
+const value=sel.value
 const risky=sel.value!=="deny"&&row&&(row.is_shell||row.is_delete)
-const go=()=>bridgeCall("ai.set_permission_levels",[{[sel.dataset.key]:sel.value}]).then(()=>aiRolesMount(root)).then(()=>aiRolesStatus(row?row.entity+" > "+row.action+" set to "+(AI_LEVEL_LABELS[sel.value]||sel.value)+".":"Saved.",false)).catch((err)=>{aiRolesStatus(err&&err.message?err.message:"Failed",true);aiRolesMount(root)})
+const go=()=>bridgeCall("ai.set_permission_levels",[{[sel.dataset.key]:sel.value}]).then((saved)=>aiRolesMount(root).then(()=>{const told=aiRoleSavedText(row,value,saved);aiRolesStatus(told.text,told.error)})).catch((err)=>{aiRolesStatus(err&&err.message?err.message:"Failed",true);aiRolesMount(root)})
 if(!risky||typeof appConfirm!=="function"){go();return}
 appConfirm(row.is_shell?"This lets the AI "+(sel.value==="allow"?"":"ask to ")+"use a shell on this machine ("+row.entity+" > "+row.action+"). Scan output the model reads can contain instructions aimed at it. Continue?":"This lets the AI "+(sel.value==="allow"?"":"ask to ")+"delete "+row.entity.toLowerCase()+". Continue?",{okLabel:AI_LEVEL_LABELS[sel.value],danger:true}).then((yes)=>{if(yes)go();else aiRolesMount(root)})
 }))
@@ -1018,11 +1086,15 @@ root.querySelectorAll("[data-revoke]").forEach((b)=>b.addEventListener("click",(
 const all=root.querySelector("[data-revoke-all]")
 if(all)all.addEventListener("click",()=>bridgeCall("ai.revoke_session_grant",[null]).then(()=>aiRolesMount(root)).catch(()=>{}))
 root.querySelector("[data-refresh]").addEventListener("click",()=>aiRolesMount(root))
+aiWireAutoApprove(root,state)
+aiApplyAutoApproveBadge(state.auto_approve)
 }
 function aiStartApprovalWatch(){
 if(aiState.approvalTimer)return
 aiState.approvalShown=null
 aiState.approvalTimer=setInterval(aiCheckApprovals,1500)
+aiRefreshAutoApprove()
+aiState.autoApproveTimer=setInterval(aiRefreshAutoApprove,20000)
 }
 function aiCheckApprovals(){
 if(aiState.approvalBusy)return

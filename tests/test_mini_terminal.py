@@ -189,6 +189,11 @@ class RunTests(MiniTerminalCase):
         powershell=powershell_epilogue("jone")
         for shell,command,line in (("bash","ls -la","ls -la"+posix+"\n"),("bash","ls; # note","ls"+posix+"\n"),("bash","sleep 5 &","sleep 5 &"+posix.replace(" ;"," ",1)+"\n"),("bash","echo 'one","echo 'one\n"),("bash","echo 'one\ntwo'","two'"+posix+"\n"),("bash","find . -exec echo {} \\;","find . -exec echo {} \\;"+posix+"\n"),("powershell","Get-ChildItem","Get-ChildItem"+powershell+"\r\n"),("pwsh","ls","ls"+powershell+"\r"),("cmd","dir",job_line("jone","dir")),("cmd","dir |","dir |\r\n")):
             self.assertTrue(bridge.line_matches_command(command,line,"jone",shell),command)
+    def test_a_conpty_powershell_block_typed_with_carriage_returns_is_accepted(self):
+        powershell=powershell_epilogue("jone")
+        self.assertTrue(bridge.line_matches_command("Get-Date\nGet-Location","Get-Date\rGet-Location"+powershell+"\r","jone","powershell"))
+        self.assertFalse(bridge.line_matches_command("Get-Date\nGet-Location","Get-Date\rRemove-Item x"+powershell+"\r","jone","powershell"))
+        self.assertFalse(bridge.line_matches_command("Get-Date","Get-Date\rRemove-Item x"+powershell+"\r","jone","powershell"))
     def test_the_accepted_endings_are_the_ones_the_terminal_panel_builds(self):
         source=read_text(os.path.join(ROOT,"UI","js","components","terminal.js"))
         body=source[source.index("function termJobEpilogue("):source.index("function termExtractJobResults(")]

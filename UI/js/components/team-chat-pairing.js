@@ -1,5 +1,6 @@
 const LoyaTeamChatPairing=(()=>{
 const STATE_POLL_MS=1000
+const OFF_TEXT="Turn Team chat on first."
 const FINAL=["paired","mismatch","failed","timeout","cancelled"]
 function core(){return typeof LoyaTeamChat!=="undefined"?LoyaTeamChat:null}
 function phaseOf(pairState){
@@ -39,10 +40,24 @@ const code=chat.el("code","tchat-fp"+(full?" tchat-fp-full":""),text||"unknown")
 row.append(code)
 return row
 }
+function offNotice(chat){
+if(typeof LoyaProfileCard==="undefined"){chat.say(OFF_TEXT,"info");return null}
+const body=chat.el("div","tchat-dialog tchat-pairing")
+const text=chat.el("p","tchat-text-block",OFF_TEXT)
+text.setAttribute("role","status")
+body.append(text,chat.el("p","tchat-muted","Pairing needs Team chat running on this device. Switch it on in Settings, Extensions, Team chat, then pair."))
+return LoyaProfileCard.open({title:"Pair a device",icon:"shield",size:"md",className:"tchat-card-dialog",body,closeOnBackdrop:true,actions:[{id:"cancel",label:"Close",kind:"ghost"},{id:"settings",label:"Open Team chat settings",kind:"primary"}],onAction:(id,openCard)=>{if(id==="settings"){openCard.close("action");chat.openSettings()}}})
+}
 function open(options){
 const chat=core()
-if(!chat||typeof LoyaProfileCard==="undefined")return null
+if(!chat)return null
 options=options||{}
+if(!chat.state.enabled){
+if(chat.state.status||options.checked||!chat.bridgeReady())return offNotice(chat)
+Promise.resolve(chat.refresh()).then(()=>open(Object.assign({},options,{checked:true})))
+return null
+}
+if(typeof LoyaProfileCard==="undefined")return null
 let pairId=""
 let mode=""
 let timer=null
@@ -216,7 +231,7 @@ if(!pairingView(last).final)poll(STATE_POLL_MS);else stopTimers()
 if(options.mode==="listen")listen();else if(options.mode==="connect")connectForm();else choose()
 return card
 }
-return {phaseOf,pairingView,open}
+return {OFF_TEXT,phaseOf,pairingView,offNotice,open}
 })()
 if(typeof window!=="undefined")window.LoyaTeamChatPairing=LoyaTeamChatPairing
 if(typeof module!=="undefined"&&module.exports)module.exports={LoyaTeamChatPairing}

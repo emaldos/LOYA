@@ -39,7 +39,7 @@ return row.enabled?"rs-chip-ok":"rs-chip-off"
 }
 function rowSummary(row){
 const entry=row.spec&&/^[A-Za-z0-9_-]{1,40}$/.test(String(row.spec.entry_node||""))?String(row.spec.entry_node):""
-const parts=[KIND_TEXT[row.kind]||row.kind,entry?"starts at Schedule trigger "+entry:"",row.spec_text,(row.target_ids||[]).length+" profile"+((row.target_ids||[]).length===1?"":"s")]
+const parts=[KIND_TEXT[row.kind]||row.kind,entry?"starts at "+(row.spec.type==="event"?"Event":"Schedule")+" trigger "+entry:"",row.spec_text,(row.target_ids||[]).length+" profile"+((row.target_ids||[]).length===1?"":"s")]
 if(row.enabled&&row.next_run_at)parts.push("next "+when(row.next_run_at))
 if(row.last_log)parts.push("last: "+(LOG_TEXT[row.last_log.state]||row.last_log.state))
 return parts.filter(Boolean).join(" | ")
@@ -147,16 +147,18 @@ const card=el("div","rs-settings")
 const status=el("div","rs-muted")
 const enabled=el("input");enabled.type="checkbox"
 const catchUp=el("input");catchUp.type="checkbox"
+const events=el("input");events.type="checkbox";events.className="rs-event-switch"
 const concurrent=el("select","rs-input")
 ;[1,2].forEach((value)=>{const node=el("option","",String(value));node.value=String(value);concurrent.append(node)})
 const line=(input,text,hint)=>{const label=el("label","rs-check");label.append(input,el("span","",text));const wrap=el("div","rs-setting");wrap.append(label);if(hint)wrap.append(el("div","rs-muted",hint));return wrap}
 const concurrentLine=el("label","rs-field");concurrentLine.append(el("span","rs-field-label","Max scheduled runs at once"),concurrent)
 const manage=button("Open schedules","",()=>openDrawer({}))
-card.append(line(enabled,"Scheduled runs","Off by default. Approved chains and rescans run only while LOYA is open and unlocked."),line(catchUp,"Catch up","A run missed while LOYA was closed runs once at the next start, when it is less than 2 hours late."),concurrentLine,manage,status)
+card.append(line(enabled,"Scheduled runs","Off by default. Approved chains and rescans run only while LOYA is open and unlocked."),line(catchUp,"Catch up","A run missed while LOYA was closed runs once at the next start, when it is less than 2 hours late."),line(events,"Event triggers","Off by default. This is the kill switch for every Event trigger: while it is off, no chain starts on a new port, subdomain, held OSINT item, finding move or certificate change."),concurrentLine,manage,status)
 container.append(card)
 const apply=(settings)=>{
 enabled.checked=!!settings.enabled
 catchUp.checked=!!settings.catch_up
+events.checked=!!settings.event_triggers
 concurrent.value=String(settings.max_concurrent||2)
 const active=settings.status&&settings.status.active?settings.status.active.length:0
 status.textContent=settings.enabled?(active?active+" scheduled run(s) going on now.":"No scheduled run is going on."):"Schedules do not run while this is off."
@@ -164,6 +166,7 @@ status.textContent=settings.enabled?(active?active+" scheduled run(s) going on n
 const save=(patch)=>call("schedules.set_settings",[patch]).then((settings)=>{apply(settings);toast("Scheduled run settings saved","success")}).catch((error)=>toast(message(error,"The settings could not be saved."),"error"))
 enabled.addEventListener("change",()=>save({enabled:enabled.checked}))
 catchUp.addEventListener("change",()=>save({catch_up:catchUp.checked}))
+events.addEventListener("change",()=>save({event_triggers:events.checked}))
 concurrent.addEventListener("change",()=>save({max_concurrent:Number(concurrent.value)}))
 call("schedules.settings",[]).then(apply).catch((error)=>{status.textContent=message(error,"The settings could not be loaded.")})
 return ()=>card.remove()

@@ -60,6 +60,7 @@ else if(field.type==="record_ref"||field.type==="record_ref_list")pfFieldRef(con
 else control.innerHTML='<input type="text" class="pf-input" id="'+domId+'" disabled value="'+pfEsc(pfEntryValues(value).join(", "))+'">'
 wrap.querySelector(".pf-field-src").addEventListener("click",(event)=>{const badge=event.target.closest("[data-src]");if(badge)pfFieldSourcePopover(badge,field,ctx,after)})
 pfFieldRefresh(wrap,field,ctx)
+if(typeof profileOsPathsAttach==="function")profileOsPathsAttach(wrap,field)
 return wrap
 }
 function pfFieldRefresh(wrap,field,ctx){

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<detection-run kismet-version="2023.07.R1" start-time="Tue Dec  1 10:00:00 2026">
+<wireless-network number="1" type="infrastructure" first-time="Tue Dec  1 10:00:00 2026" last-time="Tue Dec  1 10:05:00 2026">
+<SSID first-time="Tue Dec  1 10:00:00 2026" last-time="Tue Dec  1 10:05:00 2026"><type>Beacon</type><max-rate>54.000000</max-rate><packets>120</packets><beaconrate>10</beaconrate><encryption>WPA+PSK</encryption><encryption>WPA+AES-CCM</encryption><essid cloaked="false">ACME-Demo</essid></SSID>
+<BSSID>02:00:00:00:00:01</BSSID><manuf>Unknown</manuf><channel>6</channel><freqmhz>2437 120</freqmhz>
+<wireless-client number="1" type="established"><client-mac>02:00:00:00:10:01</client-mac></wireless-client>
+</wireless-network>
+<wireless-network number="2" type="infrastructure"><SSID><encryption>None</encryption><essid cloaked="true"></essid></SSID><BSSID>02:00:00:00:00:05</BSSID><channel>44</channel><freqmhz>5220 10</freqmhz></wireless-network>
+</detection-run>

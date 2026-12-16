@@ -31,7 +31,7 @@ SCAN_FORMATS=(("nmap","nmap normal output"),("nmap_xml","nmap XML (-oX)"),("nmap
               ("sslscan","sslscan XML"),("gobuster","gobuster (dir or dns text)"),("feroxbuster","feroxbuster (text or JSON)"),("theharvester_text","theHarvester (terminal output)"),
               ("theharvester_xml","theHarvester XML"),("holehe_text","holehe (terminal output)"),("sherlock","sherlock (CSV or terminal output)"),("maigret","maigret JSON report"),("spiderfoot","SpiderFoot export (JSON or CSV)"),
               ("recon_ng","recon-ng JSON report"),("exiftool","exiftool JSON (-j)"),("metagoofil","metagoofil output"),("whois","whois (domain or network)"),("dnsrecon","dnsrecon JSON"),
-              ("asnmap","asnmap JSONL"),("h8mail","h8mail (CSV or JSON)"),("gowitness","gowitness (JSONL or SQLite)"),("aquatone","aquatone session JSON"),("eyewitness","EyeWitness HTML report"))
+              ("asnmap","asnmap JSONL"),("h8mail","h8mail (CSV or JSON)"),("gowitness","gowitness (JSONL or SQLite)"),("aquatone","aquatone session JSON"),("eyewitness","EyeWitness HTML report"),("bloodhound","BloodHound collection (SharpHound or bloodhound-python zip or JSON)"),("metasploit","Metasploit db_export XML"),("kerberos","Kerberos tickets and keytabs (.kirbi, .ccache, keytab, Rubeus base64)"),("prowler","Prowler OCSF JSON"),("scoutsuite","ScoutSuite results (scoutsuite_results .js or JSON)"),("mobsf","MobSF JSON report"),("airodump","airodump-ng CSV"),("kismet","Kismet (netxml or device JSON)"),("har","HAR file (browser or proxy export)"))
 ENTITY_PLURALS={"person":"people","breach":"breaches","asn":"ASNs","address":"addresses"}
 INGEST_NEW_MAX=500
 CATEGORIES=[
@@ -121,6 +121,16 @@ SPECS={
     "schedule":_spec("Schedule trigger","input","flow-schedule",["out"],{},
         "Start this path on a timetable, approved by the operator before it runs unattended.",["schedule","timer","cron","daily","weekly","interval","recurring","monitor","trigger","unattended"],
         [],node_input=False,guide="Entry node, no input; the operator sets its timetable."),
+    "event_trigger":_spec("Event trigger","input","flow-event",["out"],{"event":"port_opened","ports":"","status":"any","severity":"any","expiring_days":30,"max_per_hour":4,"cooldown_minutes":10},
+        "Start this path when something changes on a profile or a finding, approved by the operator before it runs unattended.",["event","trigger","port","subdomain","held","osint","finding","certificate","change","monitor","unattended","react"],
+        [_f("event","Event","select",options=_opts(("port_opened","Port opened"),("port_closed","Port closed"),("new_subdomain","New subdomain"),("held_item","New held OSINT item"),("finding_status","Finding status changed"),("certificate","Certificate changed or expiring")),help="What starts this path. The profiles, the project and your approval live in the event run, not in the diagram."),
+         _f("ports","Only these ports",help="Ports and ranges, comma separated. Empty = any port.",placeholder="22, 443, 8000-8100",max_chars=400,show_if={"event":["port_opened","port_closed"]}),
+         _f("status","Moved to","select",options=_opts(("any","Any column"),("new","New"),("confirmed","Confirmed"),("reported","Reported"),("retest","Retest"),("fixed","Fixed")),show_if={"event":["finding_status"]}),
+         _f("severity","Severity","select",options=_opts(("any","Any severity"),("critical","Critical"),("high","High"),("medium","Medium"),("low","Low"),("info","Info")),show_if={"event":["finding_status"]}),
+         _f("expiring_days","Expiring within (days)","number",min=0,max=365,integer=True,help="A certificate that ends within this many days also starts the path. 0 = only new or changed certificates.",show_if={"event":["certificate"]}),
+         _f("max_per_hour","Most runs per hour","number",min=1,max=20,integer=True,help="Events past this limit are dropped, not queued."),
+         _f("cooldown_minutes","Cool down (minutes)","number",min=0,max=1440,integer=True,help="The shortest time between two runs of this trigger.")],
+        summary="{event}",node_input=False,guide="Entry node, no input; ${last.parsed.event} holds the event that started the run."),
     "http":_spec("HTTP request","action","flow-globe",["success","fail"],
         {"method":"GET","url":"","headers":[],"body":"","timeout":30,"verify_tls":True,"follow_redirects":True,"max_kb":512,"var":"response"},
         "Send an HTTP(S) request and read the answer.",["http","https","request","get","post","api","web","url","curl","rest"],
@@ -1714,6 +1724,13 @@ def _h_schedule(run,node,last,env,output):
     _emit(run,node,env,output,value,text=value["trigger"])
     _say(run,node,"Started by "+("its schedule" if value["trigger"]=="schedule" else "a "+value["trigger"]+" run"))
     return {"branch":"out"}
+def _h_event_trigger(run,node,last,env,output):
+    from Cores.Services import event_triggers as _event_triggers
+    found=_event_triggers.current_event(getattr(run,"playbook_id",None)) if getattr(run,"source","")=="schedule" else {}
+    value={"trigger":"event" if found else str(getattr(run,"source","") or "manual"),"started_at":time.strftime("%Y-%m-%dT%H:%M:%S%z"),"event":found}
+    _emit(run,node,env,output,value,text=found.get("text") or value["trigger"])
+    _say(run,node,"Started by "+("the event: "+found["text"] if found else "a "+value["trigger"]+" run"))
+    return {"branch":"out"}
 def _tool_format(text,wanted):
     if wanted in NMAP_FORMATS:return wanted
     if wanted!="auto":return wanted
@@ -1936,7 +1953,7 @@ def _h_log(run,node,last,env,output):
     run._event(node["id"],level,message,"message",{"level":level})
     output["result"]={"action":"log","level":level,"text":message[:500]}
     return {"branch":"out"}
-HANDLERS={"schedule":_h_schedule,"diff":_h_diff,"input_target":_h_input_target,"input_text":_h_input_text,"input_file":_h_input_file,"http":_h_http,"switch":_h_switch,"merge":_h_merge,
+HANDLERS={"schedule":_h_schedule,"event_trigger":_h_event_trigger,"diff":_h_diff,"input_target":_h_input_target,"input_text":_h_input_text,"input_file":_h_input_file,"http":_h_http,"switch":_h_switch,"merge":_h_merge,
           "math":_h_math,"template":_h_template,"fields":_h_fields,"map":_h_map,"filter":_h_filter,"split":_h_split,"join":_h_join,"regex":_h_regex,
           "json":_h_json,"collection":_h_collection,"scan_parse":_h_scan_parse,"note":_h_note,"finding":_h_finding,"report_create":_h_report_create,
           "target_update":_h_target_update,"cve_lookup":_h_cve_lookup,"live_target":_h_live_target,"profile_ingest":_h_profile_ingest,"file_write":_h_file_write,"result":_h_result,"log":_h_log}

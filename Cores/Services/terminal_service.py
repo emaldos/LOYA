@@ -1,4 +1,4 @@
-import os,json,base64,platform,subprocess,threading,uuid,shutil,sys,socket,tempfile,secrets,hmac,time,codecs,re,unicodedata
+import os,json,base64,platform,subprocess,threading,uuid,shutil,sys,socket,tempfile,secrets,hmac,time,codecs,re,unicodedata,bisect,heapq
 from datetime import datetime,timezone
 from Cores import common_db
 _IS_WINDOWS=platform.system()=="Windows"
@@ -971,7 +971,20 @@ def clean_project_uid(value):
     text=str(value or "").strip()
     return text if PROJECT_UID_RX.match(text) else ""
 def session_project_fields(sess):
-    return {"project_uid":str(getattr(sess,"project_uid","") or ""),"project_name":str(getattr(sess,"project_name","") or ""),"project_color":str(getattr(sess,"project_color","") or ""),"project_target_id":str(getattr(sess,"project_target_id","") or ""),"project_target_name":str(getattr(sess,"project_target_name","") or "")}
+    return {"project_uid":str(getattr(sess,"project_uid","") or ""),"project_name":str(getattr(sess,"project_name","") or ""),"project_color":str(getattr(sess,"project_color","") or ""),"project_target_id":str(getattr(sess,"project_target_id","") or ""),"project_target_name":str(getattr(sess,"project_target_name","") or ""),"tag":clean_session_tag(getattr(sess,"tag",""))}
+SESSION_TAGS=("local","lab","client")
+def clean_session_tag(value):
+    text=str(value or "").strip().lower()
+    return text if text in SESSION_TAGS else ""
+def set_session_tag(session_id,tag):
+    with _lock:
+        sess=_sessions.get(session_id)
+        if sess is None:return {"session_id":str(session_id or ""),"tag":"","found":False}
+        sess.tag=clean_session_tag(tag)
+        return {"session_id":sess.id,"tag":sess.tag,"found":True}
+def _tag_entry_fields(raw):
+    tag=clean_session_tag(raw.get("tag"))
+    return {"tag":tag} if tag else {}
 def _project_view(project_uid):
     from Cores.Services.projects import store as _project_store
     view=_project_store.by_uid(project_uid)
@@ -2358,10 +2371,130 @@ def _pair_rx(flags,mark,skip=""):
     def option(before,length):
         return before+flags+r"[ =]+(?![ =])(?:['\"]?"+skip+"[^"+mark+r"\s'\"]"+length+mark+"|(?<=[ =]=)"+mark+")"
     return re.compile("((?:"+option(r"(?<![^\s'\"])","+")+"|"+option(r"(?<![\w-])","{1,512}")+r"))([^\s'\"]+)")
+_FLAG_NEAR_TOOLS=r"mysql(?:dump|admin|show|import|check|pump|slap)?|mariadb(?:-dump|-admin|-check|-import|-show)?|x?hydra|medusa|nxc|netexec|crackmapexec|cme|evil-winrm|smbmap|enum4linux(?:-ng)?|rdesktop|mongo(?:sh|dump|restore|export|import)?|bloodhound-python|certipy(?:-ad)?|ldapdomaindump|7z[ar]?|(?:un)?rar"
+_FLAG_FAR_TOOLS=r"(?:docker|podman|az|oc)\s+login"
+_FLAG_SSHPASS=r"sshpass(?:\.exe)?"
+_FLAG_SSHPASS_OPTIONS=r"(?:\s+-(?:v|P\s*\S+))*"
+_FLAG_REACH=256
+_PASSWORD_FLAG_TOOLS=r"(?<![\w.-])(?:"+_FLAG_SSHPASS+_FLAG_SSHPASS_OPTIONS+r"\s+|(?:"+_FLAG_NEAR_TOOLS+"|"+_FLAG_FAR_TOOLS+r")(?:\.exe)?(?=\s)[^\n|;&]{0,"+str(_FLAG_REACH)+r"}?)"
+_PORT_VALUE=r"(?:-|\d+(?:[-,:.]\d+)*-?)(?:\s|$)"
+_FLAG_BARE=r"(?<![\w-])-p(?![ =]?"+_PORT_VALUE+r")[ =]?"
+_FLAG_VALUE=_EMPTY_VALUE+r"(\S+)"
+_FLAG_GOOD_RX=re.compile(r"(?<![\w-])(?=-p[ =]?"+_EMPTY_VALUE+r"\S)")
+_FLAG_NEAR_RX=re.compile(r"(?<![\w.-])(?:"+_FLAG_NEAR_TOOLS+r")(?:\.exe)?(?=\s)")
+_FLAG_FAR_RX=re.compile(r"(?<![\w.-])"+_FLAG_FAR_TOOLS+r"(?:\.exe)?(?=\s)")
+_FLAG_SSHPASS_RX=re.compile(r"(?<![\w.-])"+_FLAG_SSHPASS+r"(?=\s)")
+_FLAG_SSHPASS_CHAIN_RX=re.compile(_FLAG_SSHPASS+_FLAG_SSHPASS_OPTIONS)
+_FLAG_SPACES_RX=re.compile(r"\s*")
+_FLAG_SEPARATORS="\n|;&"
+_FLAG_NEAR_WINDOW=_FLAG_REACH+32
+_FLAG_WASTE_MAX=262144
+_FLAG_SPARSE_MAX=20000
+def _flag_last_separator(text,flag_at):
+    return max(text.rfind(mark,max(0,flag_at-_FLAG_REACH),flag_at) for mark in _FLAG_SEPARATORS)
+class _PasswordFlagPattern:
+    def __init__(self):
+        self.full=re.compile(r"("+_PASSWORD_FLAG_TOOLS+r"(?<![\w-])-p[ =]?|"+_FLAG_BARE+")"+_FLAG_VALUE)
+        self.bare=re.compile("("+_FLAG_BARE+")"+_FLAG_VALUE)
+        self.pattern=self.full.pattern
+        self.flags=self.full.flags
+        self.sparse_max=_FLAG_SPARSE_MAX
+    def _near_for_flag(self,text,low,flag_at):
+        for found in _FLAG_NEAR_RX.finditer(text,low,flag_at):
+            if flag_at-found.end()<=_FLAG_REACH:return found.start()
+        return -1
+    def _near_low(self,text,good,index):
+        flag_at=good[index]
+        return max(flag_at-_FLAG_NEAR_WINDOW,_flag_last_separator(text,flag_at)+1,good[index-1]+1 if index else 0)
+    def _near_leftmost(self,text,good):
+        events=[]
+        for index,flag_at in enumerate(good):
+            start=self._near_for_flag(text,self._near_low(text,good,index),flag_at)
+            if start>=0:events.append((start,index))
+        return events
+    def _reaching(self,text,good,pattern):
+        starts=[];waste=0;at=0;count=len(good);marked_for=-1;last_mark=-1
+        for found in pattern.finditer(text):
+            end=found.end()
+            while at<count and good[at]<end:at+=1
+            if at<count and good[at]-end<=_FLAG_REACH:
+                if marked_for!=at:
+                    marked_for=at
+                    last_mark=_flag_last_separator(text,good[at])
+                if last_mark<end:
+                    starts.append(found.start())
+                    continue
+            waste+=_FLAG_REACH
+        return starts,waste
+    def _sshpass_starts(self,text,good):
+        starts=[];waste=0;chain_start=chain_end=-1;reaches=False
+        for found in _FLAG_SSHPASS_RX.finditer(text):
+            if not chain_start<=found.start()<chain_end:
+                chain_start=found.start()
+                chain_end=_FLAG_SSHPASS_CHAIN_RX.match(text,chain_start).end()
+                flag_at=_FLAG_SPACES_RX.match(text,chain_end).end()
+                at=bisect.bisect_left(good,flag_at)
+                reaches=flag_at>chain_end and at<len(good) and good[at]==flag_at
+            if reaches:starts.append(found.start())
+            else:waste+=chain_end-found.start()
+        return starts,waste
+    def _plan(self,text):
+        if "-p" not in text:return None,None,None
+        has_near=bool(_FLAG_NEAR_RX.search(text))
+        if not has_near and not _FLAG_FAR_RX.search(text) and not _FLAG_SSHPASS_RX.search(text):return self.bare,None,None
+        good=[found.start() for found in _FLAG_GOOD_RX.finditer(text)]
+        if not good:return None,None,None
+        far,far_waste=self._reaching(text,good,_FLAG_FAR_RX)
+        wrapped,wrapped_waste=self._sshpass_starts(text,good)
+        others=[(start,-1) for start in far+wrapped]+[(flag_at,-1) for flag_at in good]
+        if has_near and len(good)<=self.sparse_max:
+            near=self._near_leftmost(text,good)
+            if not near and not far and not wrapped:return self.bare,None,None
+            return self.full,sorted(set(near+others)),good
+        near,near_waste=self._reaching(text,good,_FLAG_NEAR_RX) if has_near else ([],0)
+        if not near and not far and not wrapped:return self.bare,None,None
+        if near_waste+far_waste+wrapped_waste<=_FLAG_WASTE_MAX:return self.full,None,None
+        return self.full,sorted(set([(start,-1) for start in near]+others)),good
+    def _merged(self,text,events,good):
+        position=0
+        heapq.heapify(events)
+        while events:
+            start,index=heapq.heappop(events)
+            if start<position:
+                if index<0 or good[index]<position:continue
+                later=self._near_for_flag(text,max(position,self._near_low(text,good,index)),good[index])
+                if later>=0:heapq.heappush(events,(later,-1))
+                continue
+            match=self.full.match(text,start)
+            if match:
+                position=match.end()
+                yield match
+    def finditer(self,text):
+        text=str(text)
+        native,events,good=self._plan(text)
+        if native is None:return iter(())
+        return native.finditer(text) if events is None else self._merged(text,events,good)
+    def search(self,text):
+        return next(self.finditer(text),None)
+    def subn(self,replacement,text,count=0):
+        text=str(text)
+        native,events,good=self._plan(text)
+        if native is None:return text,0
+        if events is None:return native.subn(replacement,text,count)
+        parts=[];last=0;done=0
+        for match in self._merged(text,events,good):
+            parts.append(text[last:match.start()])
+            parts.append(replacement(match) if callable(replacement) else match.expand(replacement))
+            last=match.end();done+=1
+            if count and done>=count:break
+        parts.append(text[last:])
+        return "".join(parts),done
+    def sub(self,replacement,text,count=0):
+        return self.subn(replacement,text,count)[0]
 _SECRET_PATTERNS=[
     (re.compile(r"(-{1,2}(?:pass|password|passwd|pwd)[ =]+)"+_EMPTY_VALUE+r"(\S+)",re.I),"password"),
     # (?<![\w-]): only a real -p option, never the "-p" inside --protocols / --port-range / ssh-pass.
-    (re.compile(r"((?<![\w-])-p[ =]?)"+_EMPTY_VALUE+r"(?!(?:-|\d{1,5}(?:[-,:.]\d{1,5})*-?)(?:\s|$))(\S+)"),"password flag"),
+    (_PasswordFlagPattern(),"password flag"),
     # curl -u user:pass / --user user:pass, smbclient -U user%pass, impacket -hashes LM:NT.
     (_pair_rx("(?:-u|--user|--proxy-user)",":","(?!"+_PLAIN_URL+")"),"user:password"),
     (_pair_rx("-U","%"),"user%password"),
@@ -2552,6 +2685,7 @@ def get_settings():
     settings.update(_run_behaviour(ext))
     settings["suggest_enabled"]=bool(ext.get("terminal_suggest_enabled",True))
     settings["font_size"]=_clamp_int(ext.get("terminal_font_size",12),9,22,12)
+    settings["appearance"]=_appearance(ext)
     settings["shortcuts"]=_shortcuts(ext)
     settings["platform"]="windows" if _IS_WINDOWS else "linux"
     settings["default_shell_choice"]=str(ext.get("terminal_default_shell","") or "").strip()[:80] or DEFAULT_SHELL_AUTO
@@ -2580,6 +2714,20 @@ def set_enabled(enabled=True):
     return get_settings()
 def set_panel_width(width):
     return set_panel_layout({"width":width})
+APPEARANCE_FONTS=("app","system","consolas","cascadia","dejavu","liberation","courier")
+APPEARANCE_CURSORS=("block","bar","underline")
+APPEARANCE_SCHEMES=("app","midnight","paper","solarized","phosphor")
+APPEARANCE_DEFAULTS={"font_family":"app","line_height":145,"cursor_style":"block","color_scheme":"app"}
+def _appearance(ext):
+    stored=ext.get("terminal_appearance") if isinstance(ext.get("terminal_appearance"),dict) else {}
+    return _clean_appearance(stored,dict(APPEARANCE_DEFAULTS))
+def _clean_appearance(values,base):
+    out=dict(base)
+    for key,choices in (("font_family",APPEARANCE_FONTS),("cursor_style",APPEARANCE_CURSORS),("color_scheme",APPEARANCE_SCHEMES)):
+        value=str(values.get(key) or "").strip().lower()
+        if value in choices:out[key]=value
+    if "line_height" in values:out["line_height"]=_clamp_int(values.get("line_height"),100,200,APPEARANCE_DEFAULTS["line_height"])
+    return out
 def set_panel_layout(values):
     values=values if isinstance(values,dict) else {}
     with _settings_lock:
@@ -2592,6 +2740,7 @@ def set_panel_layout(values):
         if "height" in values:ext["terminal_panel_height"]=_clamp_int(values.get("height"),160,1200,320)
         if "maximized" in values:ext["terminal_panel_maximized"]=bool(values.get("maximized"))
         if "font_size" in values:ext["terminal_font_size"]=_clamp_int(values.get("font_size"),9,22,12)
+        if isinstance(values.get("appearance"),dict):ext["terminal_appearance"]=_clean_appearance(values["appearance"],_appearance(ext))
         d["extensions"]=ext
         _write_settings(d)
     return get_settings()
@@ -2717,7 +2866,7 @@ def _clean_saved_session(raw):
     name=_short(raw.get("name"),60)
     if not name:return None
     created=_short(raw.get("created"),40) or _now_iso()
-    return dict({"id":_clean_id(raw.get("id")),"name":name,"shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"startup":str(raw.get("startup") or "").replace("\r\n","\n")[:SAVED_STARTUP_MAX],"scrollback":clean_scrollback(raw.get("scrollback"),SAVED_SCROLLBACK_MAX),"created":created,"updated":_short(raw.get("updated"),40) or created},**_project_entry_fields(raw))
+    return dict({"id":_clean_id(raw.get("id")),"name":name,"shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"startup":str(raw.get("startup") or "").replace("\r\n","\n")[:SAVED_STARTUP_MAX],"scrollback":clean_scrollback(raw.get("scrollback"),SAVED_SCROLLBACK_MAX),"created":created,"updated":_short(raw.get("updated"),40) or created},**_project_entry_fields(raw),**_tag_entry_fields(raw))
 _LEGACY_SHELL_LABELS={"cmd":"Command Prompt","powershell":"Windows PowerShell","pwsh":"PowerShell 7"}
 def _automatic_name(raw):
     if "auto" in raw:return raw["auto"] is True
@@ -2730,7 +2879,7 @@ def _automatic_name(raw):
     return bool(found) and found.group(1) in labels
 def _clean_closed_session(raw,keep_output=True):
     if not isinstance(raw,dict):return None
-    return dict({"id":_clean_id(raw.get("id")),"auto":_automatic_name(raw),"name":_short(raw.get("name"),60) or "Terminal","shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"scrollback":clean_scrollback(raw.get("scrollback"),CLOSED_SCROLLBACK_MAX) if keep_output else "","closed_at":_short(raw.get("closed_at"),40) or _now_iso()},**_project_entry_fields(raw))
+    return dict({"id":_clean_id(raw.get("id")),"auto":_automatic_name(raw),"name":_short(raw.get("name"),60) or "Terminal","shell_id":_short(raw.get("shell_id"),64),"profile_id":_short(raw.get("profile_id"),32),"cwd":_short(raw.get("cwd"),1024),"scrollback":clean_scrollback(raw.get("scrollback"),CLOSED_SCROLLBACK_MAX) if keep_output else "","closed_at":_short(raw.get("closed_at"),40) or _now_iso()},**_project_entry_fields(raw),**_tag_entry_fields(raw))
 def _clamp_ratio(value):
     try:value=float(value)
     except Exception:return 0.5
@@ -2744,7 +2893,7 @@ def clean_workspace(raw):
     panes=[]
     for pane in (raw.get("panes") if isinstance(raw.get("panes"),list) else [])[:WORKSPACE_LAYOUTS[layout]]:
         if not isinstance(pane,dict):panes.append(None);continue
-        panes.append(dict({"auto":_automatic_name(pane),"name":_short(pane.get("name"),60),"shell_id":_short(pane.get("shell_id"),64),"profile_id":_short(pane.get("profile_id"),32),"cwd":_short(pane.get("cwd"),1024)},**_project_entry_fields(pane)))
+        panes.append(dict({"auto":_automatic_name(pane),"name":_short(pane.get("name"),60),"shell_id":_short(pane.get("shell_id"),64),"profile_id":_short(pane.get("profile_id"),32),"cwd":_short(pane.get("cwd"),1024)},**_project_entry_fields(pane),**_tag_entry_fields(pane)))
     try:focus=int(raw.get("focus") or 0)
     except Exception:focus=0
     return {"layout":layout,"ratios":{"v":_clamp_ratio(ratios.get("v",0.5)),"h":_clamp_ratio(ratios.get("h",0.5))},"focus":max(0,min(WORKSPACE_LAYOUTS[layout]-1,focus)),"panes":panes}

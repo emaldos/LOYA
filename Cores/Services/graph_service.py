@@ -6,8 +6,13 @@ from urllib.parse import urlsplit
 from Cores import common_db
 from Cores import doc_store as _doc_store
 from Cores import target_profiles as _workspaces
-NODE_KINDS=("host","service","credential","finding","segment","domain")
-EDGE_KINDS=("has_service","affects","found_on","works_on","in_segment","in_domain")
+NODE_KINDS=("host","service","credential","finding","segment","domain","principal")
+EDGE_KINDS=("has_service","affects","found_on","works_on","in_segment","in_domain","member_of","admin_to","has_session","controls","logs_in_as")
+AD_SECTIONS={"ad_users":("account_name","object_sid","user"),"ad_groups":("group_name","object_sid","group"),"ad_domains":("domain_name","domain_sid","domain")}
+AD_TYPE_LABELS={"user":"AD user","group":"AD group","domain":"AD domain"}
+AD_PATH_KINDS=("member_of","admin_to","has_session","controls","logs_in_as")
+AD_EDGES_MAX=20000
+AD_FOLD_MEMBERS=40
 SEVERITIES=("critical","high","medium","low","info")
 SEVERITY_ALIASES={"informational":"info","information":"info","none":"info","crit":"critical","med":"medium","moderate":"medium"}
 OPEN_STATUSES=("open","open|filtered","unknown")
@@ -36,7 +41,7 @@ _HOSTNAME_RX=re.compile(r"^(?=.{1,253}$)[a-z0-9_](?:[a-z0-9_-]{0,62})(?:\.[a-z0-
 _SPLIT_RX=re.compile(r"[\s,;]+")
 _KIND_ORDER={kind:index for index,kind in enumerate(("cluster",)+NODE_KINDS)}
 _SEVERITY_RANK={severity:index for index,severity in enumerate(SEVERITIES)}
-_NODE_ID_RX=re.compile(r"^[hscfgdk]:[^\s]{1,400}$")
+_NODE_ID_RX=re.compile(r"^[hscfgdkp]:[^\s]{1,400}$")
 def _now():return datetime.now(timezone.utc).isoformat()
 def _text(value,limit=LABEL_MAX):return " ".join(str(value if value is not None else "").split())[:limit]
 @contextmanager
@@ -256,7 +261,7 @@ def assemble(scope):
     rows=[row for row in _profile_rows(workspace_id) if (wanted is None and not _text(row.get("archived_at"),40)) or (wanted is not None and _text(row.get("id"),64) in wanted)]
     names={_text(row.get("id"),64):_text(row.get("name")) or "Profile" for row in rows}
     index=_HostIndex()
-    record_seed={};default_seed={};profile_findings=[];segment_rows=[];domain_rows=[];port_rows=[]
+    record_seed={};default_seed={};profile_findings=[];segment_rows=[];domain_rows=[];port_rows=[];directory_rows=[];computer_seed={}
     for row in rows:
         target_id=_text(row.get("id"),64);profile=row.get("profile") if isinstance(row.get("profile"),dict) else {}
         kind=_text(row.get("kind"),40).lower();compromised=_text(row.get("engagement_status"),40).lower()==COMPROMISED
@@ -271,6 +276,12 @@ def assemble(scope):
             seed=index.add(_keys(ips,host_names) or ["rec:%s:%s"%(target_id,record["id"])],label=_text(title),ips=ips,names=host_names,os=_text(" ".join(part for part in (_first(fields.get("operating_system")),_first(fields.get("os_version"))) if part)),status=_text(_first(fields.get("host_status")),40),profiles={target_id:names[target_id]},record={"kind":"record","target_id":target_id,"section":"hosts","record_id":record["id"]},segments=[(target_id,value) for value in _entry_values(fields.get("segment"))])
             record_seed[(target_id,record["id"])]=seed;own.append(seed)
         if kind=="host" or len(own)==1:default_seed[target_id]=own[0]
+        for record in _records(profile,"ad_computers"):
+            fields=_fields(record);title=_first(fields.get("computer_name"));fqdn=_hostname(title)
+            computer_seed[(target_id,record["id"])]=index.add(["name:"+fqdn] if fqdn else ["adc:%s:%s"%(target_id,record["id"])],label=_text(title.split(".")[0] if fqdn else title),names=[fqdn] if fqdn else [],os=_text(_first(fields.get("operating_system"))),profiles={target_id:names[target_id]},record={"kind":"record","target_id":target_id,"section":"ad_computers","record_id":record["id"]})
+            directory_rows.append((target_id,"ad_computers",record))
+        for section in AD_SECTIONS:
+            for record in _records(profile,section):directory_rows.append((target_id,section,record))
         if compromised and target_id in default_seed:index.seeds[default_seed[target_id]]["owned"]=True
         for raw in profile.get("ports") if isinstance(profile.get("ports"),list) else []:
             port=_clean_port(raw)
@@ -347,6 +358,7 @@ def assemble(scope):
         service=" ".join(part for part in (check["service"],str(check["port"]) if check["port"] is not None else "") if part)
         if graph.edge(credential,host_id,"works_on",admin=check["admin"],services=[service] if service else []) is not None and check["admin"]:
             graph.nodes[host_id]["admin"]=True;graph.nodes[host_id]["owned"]=True
+    _directory(graph,directory_rows,{key:host_of[seed] for key,seed in computer_seed.items()},names)
     for target_id,record in profile_findings:
         fields=_fields(record);title=_first(fields.get("title")) or "Finding"
         node_id="f:p:%s:%s"%(target_id,record["id"])
@@ -403,6 +415,90 @@ def assemble(scope):
             host["finding_count"]+=1;host["severity"]=_worse(host["severity"],finding["severity"])
     graph.owned={node_id for node_id,node in graph.nodes.items() if node["kind"]=="host" and node.get("owned")}
     return graph
+def _account_parts(text):
+    name=str(text or "").strip().split(" ")[0].lower()
+    domain=""
+    if "\\" in name:domain,_slash,name=name.rpartition("\\")
+    if "@" in name:name,_at,domain=name.partition("@")
+    return name,domain
+def _same_domain(wanted,domain):return not wanted or not domain or wanted==domain or wanted==domain.split(".")[0] or domain==wanted.split(".")[0]
+def _ad_edge(graph,source,target,kind,right=""):
+    if graph.ad_edges>=AD_EDGES_MAX:
+        graph.ad_dropped+=1;return None
+    found=graph.edge(source,target,kind)
+    if found is None:return None
+    if (source,target,kind) not in graph.ad_seen:
+        graph.ad_seen.add((source,target,kind));graph.ad_edges+=1
+    if right:
+        rights=found.setdefault("rights",[])
+        if right not in rights and len(rights)<LIST_MAX:rights.append(right)
+    return found
+def _directory(graph,rows,computer_hosts,names):
+    graph.ad_edges=0;graph.ad_dropped=0;graph.ad_seen=set()
+    lookup={};placed=[]
+    for target_id,section,record in rows:
+        fields=_fields(record)
+        if section=="ad_computers":
+            node_id=computer_hosts.get((target_id,record["id"]))
+            if not node_id:continue
+            graph.nodes[node_id]["ad_computer"]=True
+            title=_first(fields.get("computer_name"))
+        else:
+            title_field,sid_field,ad_type=AD_SECTIONS[section]
+            title=_first(fields.get(title_field));sid=_first(fields.get(sid_field))
+            if not title and not sid:continue
+            key=(sid or title).lower()
+            node_id="p:"+re.sub(r"\s+","_",key)[:300]
+            flags=[AD_TYPE_LABELS[ad_type]]
+            if _first(fields.get("enabled"))=="No":flags.append("disabled")
+            if _first(fields.get("high_value"))=="Yes" or _first(fields.get("admin_count"))=="Yes":flags.append("high value" if ad_type=="group" else "admin count")
+            if _first(fields.get("has_spn"))=="Yes":flags.append("has SPN")
+            if _first(fields.get("dont_require_preauth"))=="Yes":flags.append("no pre-auth")
+            graph.node(node_id,"principal",title or sid,sub=_text(", ".join(flags),SUB_MAX),ad_type=ad_type,sid=sid,account=_text(_first(fields.get("sam_account_name")),LABEL_MAX),profile=names.get(target_id,""),target_id=target_id,ref={"kind":"record","target_id":target_id,"section":section,"record_id":record["id"]})
+            if sid:lookup.setdefault(sid.upper(),node_id)
+        if title:lookup.setdefault(title.upper(),node_id)
+        placed.append((node_id,section,fields))
+    def find(text):return lookup.get(_text(text,LABEL_MAX).upper())
+    for node_id,section,fields in placed:
+        if section=="ad_groups":
+            for member in _entry_values(fields.get("members")):
+                source=find(member)
+                if source:_ad_edge(graph,source,node_id,"member_of")
+        if section=="ad_users":
+            group=find(_first(fields.get("primary_group")))
+            if group:_ad_edge(graph,node_id,group,"member_of")
+        if section=="ad_computers":
+            for admin in _entry_values(fields.get("local_admins")):
+                source=find(admin)
+                if source:_ad_edge(graph,source,node_id,"admin_to")
+            for user in _entry_values(fields.get("sessions")):
+                target=find(user)
+                if target:_ad_edge(graph,node_id,target,"has_session")
+        for value in _entry_values(fields.get("control_from")):
+            right,_colon,principal=value.partition(":")
+            source=find(principal.strip())
+            if source and right.strip():_ad_edge(graph,source,node_id,"controls",_text(right,60))
+    accounts={}
+    for node_id,node in graph.nodes.items():
+        if node["kind"]=="principal" and node.get("ad_type")=="user":
+            name,domain=_account_parts(node["label"])
+            for key in {name,_account_parts(node.get("account"))[0]}:
+                if key:accounts.setdefault(key,[]).append((node_id,domain))
+    for node_id,node in list(graph.nodes.items()):
+        if node["kind"]!="credential":continue
+        name,domain=_account_parts(node.get("username"))
+        for user_id,user_domain in accounts.get(name,[]):
+            if _same_domain(domain,user_domain):_ad_edge(graph,node_id,user_id,"logs_in_as")
+    if graph.ad_dropped:graph.warnings.append("More than %d directory links: %d were left out."%(AD_EDGES_MAX,graph.ad_dropped))
+def _fold_groups(nodes,edges):
+    members={}
+    for edge in edges:
+        if edge["kind"]=="member_of":members[edge["target"]]=members.get(edge["target"],0)+1
+    folded={node_id for node_id,count in members.items() if count>AD_FOLD_MEMBERS}
+    if not folded:return nodes,edges
+    for node in nodes:
+        if node["id"] in folded:node["folded_members"]=members[node["id"]];node["sub"]=_text((node.get("sub") or "")+", %d members folded"%members[node["id"]],SUB_MAX)
+    return nodes,[edge for edge in edges if not (edge["kind"]=="member_of" and edge["target"] in folded)]
 def _cluster(nodes,edges,expand):
     groups={}
     for node in nodes:
@@ -445,6 +541,7 @@ def _priority(node,degree):
         if node.get("owned"):return 0
         return 1 if node.get("finding_count") else 4
     if kind=="credential":return 2 if degree.get(node["id"]) else 6
+    if kind=="principal":return 3 if degree.get(node["id"]) else 6
     if kind=="finding":return 3
     if kind in ("segment","domain"):return 5
     return 7
@@ -476,6 +573,7 @@ def view(graph):
     nodes=[node for node in nodes if node["kind"] in allowed]
     present={node["id"] for node in nodes}
     edges=[edge for edge in edges if edge["source"] in present and edge["target"] in present]
+    nodes,edges=_fold_groups(nodes,edges)
     clustered=False
     if scope["cluster"]=="on" or (scope["cluster"]=="auto" and len(nodes)>CLUSTER_THRESHOLD):
         nodes,edges,clustered=_cluster(nodes,edges,set(scope["expand"]))
@@ -502,6 +600,7 @@ def _adjacency(graph):
     for edge in graph.edges.values():
         if edge["kind"]=="found_on":adjacency.setdefault(edge["target"],[]).append((edge["source"],{"kind":"found_on","from":edge["target"],"to":edge["source"],"credential":edge["source"],"host":edge["target"],"admin":False,"services":[]}))
         elif edge["kind"]=="works_on":adjacency.setdefault(edge["source"],[]).append((edge["target"],{"kind":"works_on","from":edge["source"],"to":edge["target"],"credential":edge["source"],"host":edge["target"],"admin":bool(edge.get("admin")),"services":list(edge.get("services") or [])}))
+        elif edge["kind"] in AD_PATH_KINDS:adjacency.setdefault(edge["source"],[]).append((edge["target"],{"kind":edge["kind"],"from":edge["source"],"to":edge["target"],"admin":edge["kind"]=="admin_to","services":[],"rights":list(edge.get("rights") or [])}))
     for items in adjacency.values():items.sort(key=lambda pair:pair[0])
     return adjacency
 def _resolve(graph,text,allow_owned):
@@ -509,17 +608,25 @@ def _resolve(graph,text,allow_owned):
     lowered=raw.lower()
     if allow_owned and lowered in OWNED_WORDS:
         return sorted(graph.owned),"Anything we own"
-    if raw in graph.nodes and graph.nodes[raw]["kind"] in ("host","credential"):return [raw],graph.nodes[raw]["label"]
+    if raw in graph.nodes and graph.nodes[raw]["kind"] in ("host","credential","principal"):return [raw],graph.nodes[raw]["label"]
     found=re.match(r"^(?:c|loot|cred|credential)[:#\s]*(\d+)$",lowered)
     if found and "c:"+found.group(1) in graph.nodes:return ["c:"+found.group(1)],graph.nodes["c:"+found.group(1)]["label"]
     for key in _tokens_of(raw):
         if key in graph.keys:return [graph.keys[key]],graph.nodes[graph.keys[key]]["label"]
     users=sorted(node_id for node_id,node in graph.nodes.items() if node["kind"]=="credential" and lowered and node.get("username","").lower()==lowered)
     if users:return users,raw
+    principals=sorted(node_id for node_id,node in graph.nodes.items() if node["kind"]=="principal" and lowered and lowered in (node["label"].lower(),node["label"].lower().partition("@")[0],str(node.get("sid") or "").lower()))
+    if principals:return principals[:ENDPOINT_MAX],graph.nodes[principals[0]]["label"] if len(principals)==1 else raw
     hosts=sorted(node_id for node_id,node in graph.nodes.items() if node["kind"]=="host" and node["label"].lower()==lowered)
     if hosts:return hosts[:1],graph.nodes[hosts[0]]["label"]
     raise ValueError("Nothing in the graph matches %s. Use a host IP or name, a credential as loot:<id>, a user name or a node id%s."%(raw or "an empty value"," or owned" if allow_owned else ""))
 def _step_text(graph,step):
+    first=graph.nodes[step["from"]]["label"];second=graph.nodes[step["to"]]["label"]
+    if step["kind"]=="member_of":return "%s is a member of %s"%(first,second)
+    if step["kind"]=="admin_to":return "%s is local admin on %s"%(first,second)
+    if step["kind"]=="has_session":return "%s has a session of %s"%(first,second)
+    if step["kind"]=="controls":return "%s has %s on %s"%(first,", ".join(step.get("rights") or ["rights"]),second)
+    if step["kind"]=="logs_in_as":return "%s is the account %s"%(first,second)
     credential=graph.nodes[step["credential"]]["label"];host=graph.nodes[step["host"]]["label"]
     if step["kind"]=="found_on":return "%s found on %s"%(credential,host)
     text="%s works%s on %s"%(credential," as admin" if step["admin"] else "",host)
@@ -559,7 +666,7 @@ def find_paths(graph,start,end,max_paths=PATHS_DEFAULT):
     paths.sort(key=lambda path:path["length"])
     if paths:message=""
     elif all(target in sources for target in targets):message="%s is already part of the start: %s."%(end_label,"it counts as owned" if _text(start,40).lower() in OWNED_WORDS else "pick another end")
-    else:message="No path from %s to %s over found on and works on edges."%(start_label,end_label)
+    else:message="No path from %s to %s over credentials, logins and directory rights."%(start_label,end_label)
     return {"paths":paths,"start":{"ids":sources[:ENDPOINT_MAX],"label":start_label},"end":{"ids":targets[:ENDPOINT_MAX],"label":end_label},"reachable":bool(paths),"message":message}
 def paths(scope,start,end,max_paths=PATHS_DEFAULT):
     graph=assemble(dict(scope if isinstance(scope,dict) else {},cluster="off"))

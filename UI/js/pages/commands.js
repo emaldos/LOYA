@@ -170,6 +170,7 @@ cmdsState.page=view.page
 const empty=document.getElementById("cmdsEmptyMsg")
 empty.classList.toggle("hidden",list.length>0)
 empty.textContent=cmdsState.favoritesOnly?"No favorite commands found. Star a command, or turn Favorites off to see them all.":"No commands found"
+if(typeof EmptyState!=="undefined")EmptyState.decorate(empty,"commands")
 cmdsSyncToolbar()
 view.rows.forEach((row)=>tbody.appendChild(cmdsRenderRow(row)))
 if(focusedRow)cmdsFocusRow(focusedRow.dataset.key)

@@ -26,6 +26,7 @@ NETWORK_SETTINGS=("bind_address","bind_interface","port","same_subnet","discover
 INSTALL_MARKER_KEY="teamchat_install_marker"
 EVENTS_KEPT=2000
 NOTIFY_PREVIEW_CHARS=140
+READ_EVENT_MAX=200
 class Unavailable(ValueError):pass
 class EventLog:
     def __init__(self,size=EVENTS_KEPT):
@@ -334,8 +335,7 @@ class TeamChat:
         return removed
     def prune(self):
         removed=self.db(_store.prune,_store.retention_hours(self.settings()))
-        failed=self.db(_outbox.expire)
-        for uid in failed:self.push("message_state",uid=uid,state="failed")
+        for uid,room_uid in self.db(_outbox.expire_states):self.push("message_state",uid=uid,room=room_uid,state="failed")
         return removed
     def identity_view(self):
         if self.identity is None and _store.encryption_ready() and self.settings().get("device_id"):
@@ -630,8 +630,7 @@ class TeamChat:
             found=_store.file(cur,item["ref_uid"] or item["uid"])
             item["file"]=_files.view(found) if found else None
         if item["own"]:
-            receipts=_store.receipts(cur,item["uid"])
-            item["receipts"]={"total":len(receipts),"delivered":sum(1 for entry in receipts if entry["delivered_at"]),"read":sum(1 for entry in receipts if entry["read_at"])}
+            item["receipts"]=_store.receipt_counts(cur,item["uid"])
         return item
     def message_row(self,cur,uid):
         row=_store.message(cur,uid)
@@ -927,7 +926,7 @@ class TeamChat:
     def on_ack(self,cur,sender,refs):
         for uid in _outbox.acknowledged(cur,sender,refs):
             row=_store.message(cur,uid)
-            self.push("receipt",uid=uid,room=row["room_uid"] if row else "",device=sender,state=row["state"] if row else "")
+            self.push("receipt",uid=uid,room=row["room_uid"] if row else "",device=sender,state=row["state"] if row else "",receipts=_store.receipt_counts(cur,uid))
         return []
     def on_read(self,cur,identity,sender,data):
         if not _bool(_store.setting(cur,"read_receipts")):return []
@@ -935,7 +934,8 @@ class TeamChat:
         room=_rooms.accepts_from(cur,identity,clean["room"],sender)
         target=_store.message(cur,clean["up_to"])
         if room is None or target is None or target["room_uid"]!=room["uid"]:raise _messages.Malformed("read")
-        if _store.mark_read_by(cur,room["uid"],sender,target["id"]):self.push("receipt",room=room["uid"],device=sender,read_up_to=target["id"])
+        fresh=_store.unread_by(cur,room["uid"],sender,target["id"],READ_EVENT_MAX)
+        if _store.mark_read_by(cur,room["uid"],sender,target["id"]):self.push("receipt",room=room["uid"],device=sender,read_up_to=target["id"],read=[{"uid":uid,"receipts":_store.receipt_counts(cur,uid)} for uid in fresh])
         return []
     def on_room_state(self,cur,identity,sender,data):
         ref=f"room:{data.get('room')}:{data.get('version')}"
@@ -1085,14 +1085,14 @@ class TeamChat:
         if record["direction"]=="out":return [("cancel_stream",sender,uid)]
         return []
     def mark_sent(self,cur,rows):
-        changed=[]
+        changed=[];room_uids={}
         for row in rows:
             _store.outbox_attempt(cur,row["id"])
             if row["frame_type"] in (FRAME["MSG"],FRAME["SHARE_OFFER"],FRAME["FILE_OFFER"]) and _messages.valid_uid(row["ref_uid"]):
                 found=_store.message(cur,row["ref_uid"])
                 if found and found["state"]=="queued":
-                    _store.set_message_state(cur,row["ref_uid"],"sent");changed.append(row["ref_uid"])
-        for uid in changed:self.push("message_state",uid=uid,state="sent")
+                    _store.set_message_state(cur,row["ref_uid"],"sent");changed.append(row["ref_uid"]);room_uids[row["ref_uid"]]=found["room_uid"]
+        for uid in changed:self.push("message_state",uid=uid,room=room_uids[uid],state="sent")
         return changed
 def _subnet(address,prefix):
     try:return str(ipaddress.ip_interface(f"{address.split('%')[0]}/{int(prefix)}").network)

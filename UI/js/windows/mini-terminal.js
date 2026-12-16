@@ -23,7 +23,26 @@ return shell?shell.label:shellId
 }
 function miniTermTabLabel(tab){
 const project=typeof termBindingFor==="function"?termBindingFor(tab):null
-return (tab.label||miniTermShellLabel(tab.shellId))+(project?" ["+project.name+"]":"")+(tab.dead?" (ended)":"")
+return miniTermTagPrefix(tab)+(tab.label||miniTermShellLabel(tab.shellId))+(project?" ["+project.name+"]":"")+(tab.dead?" (ended)":"")
+}
+function miniTermTagOf(tab){return tab&&typeof termSessionTag==="function"?termSessionTag(tab):"local"}
+function miniTermTagPrefix(tab){
+const tag=miniTermTagOf(tab)
+return tag==="local"||typeof TERM_TAG_LABELS==="undefined"||!termTagValid(tab.tag)?"":TERM_TAG_LABELS[tag]+": "
+}
+function miniTermApplyTag(tab,info){
+const tag=info?String(info.tag||""):""
+if(typeof termTagValid==="function"&&termTagValid(tag))tab.tag=tag
+else delete tab.tag
+}
+function miniTermRenderTag(){
+const tag=miniTermTagOf(miniTermTab())
+;[miniTermEl("miniTermSession"),miniTermEl("miniTermOutput")].forEach((element)=>{
+if(!element||!element.classList)return
+;["lab","client"].forEach((name)=>element.classList.toggle("term-tag-"+name,name===tag))
+})
+const select=miniTermEl("miniTermSession")
+if(select)select.title=tag==="local"||typeof TERM_TAG_NOTES==="undefined"?"Session":TERM_TAG_NOTES[tag]
 }
 function miniTermProjectOf(info){return typeof termProjectFromInfo==="function"?termProjectFromInfo(info):undefined}
 function miniTermApplyProject(tab,info){
@@ -50,10 +69,12 @@ tab.label=info.label||tab.label
 tab.backend=info.backend||tab.backend
 tab.raw=!!info.raw
 miniTermApplyProject(tab,info)
+miniTermApplyTag(tab,info)
 return tab
 }
 tab=miniTermNewState(info)
 miniTermApplyProject(tab,info)
+miniTermApplyTag(tab,info)
 termState.tabs.push(tab)
 return tab
 }
@@ -111,6 +132,7 @@ function miniTermRenderSessions(){
 const entries=termState.tabs.map((tab)=>[tab.sessionId,miniTermTabLabel(tab)])
 miniTermFillSelect(miniTermEl("miniTermSession"),entries.length?entries:[["","No session"]],miniTermTab()?termState.activeId:entries.length?entries[0][0]:"")
 miniTermRenderProject()
+miniTermRenderTag()
 }
 function miniTermSelect(sessionId){
 if(termState.activeId===sessionId){miniTermSync();return}
@@ -252,6 +274,7 @@ let match
 while((match=MINI_TERM_SCREEN_RE.exec(text))!==null)tab.fullScreen=match[1]==="h"
 }
 function miniTermAppend(tab,text){
+termNoteConsole(tab,(tab.pendingRaw||"").slice(-16)+text)
 termNoteJobPrompt(tab)
 const incoming=(tab.pendingRaw||"")+text
 miniTermNoteScreen(tab,incoming)
@@ -262,6 +285,7 @@ termResetTabOutput(tab)
 results.forEach((result)=>miniTermResolve(tab,result))
 tab.pendingRaw=incoming.slice(clearEnd)
 }else tab.pendingRaw=incoming
+termReopenRepaintedLine(tab)
 const lastBreak=tab.pendingRaw.lastIndexOf("\n")
 let complete=""
 if(lastBreak>=0){complete=tab.pendingRaw.slice(0,lastBreak+1);tab.pendingRaw=tab.pendingRaw.slice(lastBreak+1)}
@@ -271,6 +295,7 @@ if(complete)tab.visible=(tab.visible||"")+termCleanComplete(tab,complete)
 if(complete.indexOf("\x1b[")>=0)tab.visible=termApplyRedraw(tab.visible)
 results.forEach((result)=>miniTermResolve(tab,result))
 miniTermCheckPrompt(tab)
+termReopenRepaintedLine(tab)
 miniTermTrim(tab)
 tab.buffer=(tab.visible||"")+termPendingVisible(tab)
 }
@@ -326,10 +351,13 @@ miniTermEl("miniTermOpenBtn").disabled=!tab||tab.dead
 miniTermEl("miniTermInput").disabled=full
 miniTermEl("miniTermRunBtn").disabled=full
 }
+function miniTermResetOutput(tab){
+termResetKeepPrompt(tab)
+}
 function miniTermClear(){
 const tab=miniTermTab()
 if(!tab)return
-termResetTabOutput(tab)
+miniTermResetOutput(tab)
 miniTermRender()
 }
 function miniTermSend(tab,jobId,command,line,source){
@@ -351,11 +379,11 @@ if(open)tab.activeJob.command=whole
 else{
 tab.noExitCode=false
 tab.continuation=null
-if(termIsClearCommand(text))termResetTabOutput(tab)
+if(termIsClearCommand(text))miniTermResetOutput(tab)
 tab.activeJob={jobId,command:text,startIdx:(tab.visible||"").length,startedAt:Date.now(),exitCode:null,endedAt:null,endIdx:null}
 }
 const payload=termJobPayload(tab,whole,jobId)
-const line=(open?payload.slice(whole.length-text.length):payload)+termSubmitNewline(tab.shellId)
+const line=termConsoleKeys(tab,open?payload.slice(whole.length-text.length):payload)+termSubmitNewline(tab.shellId,tab)
 miniTermRenderStatus()
 return miniTermSend(tab,jobId,whole,line,source)
 }

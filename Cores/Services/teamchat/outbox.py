@@ -30,4 +30,5 @@ def expire(cur):
                 _store.set_message_state(cur,row["ref_uid"],"failed")
                 failed.add(row["ref_uid"])
     return sorted(failed)
+def expire_states(cur):return [(uid,_messages.room_of(cur,uid)) for uid in expire(cur)]
 def clear_device(cur,device_id):return _store.outbox_clear(cur,device_id)

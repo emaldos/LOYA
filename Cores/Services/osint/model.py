@@ -8,6 +8,8 @@ PERSONAL_SECTIONS=("employees","social_accounts","identity","breaches","document
 PERSONAL_FIELDS=("company.business_emails","company.main_phone_numbers")
 INFRA_SECTIONS=("online","domains","network","hosts","certificates","asns")
 ENTITY_TYPES=("organization","target","person","email","username","account","phone","domain","host","asn","certificate","document","image","breach","finding")
+NODE_TYPES=ENTITY_TYPES+("text",)
+CREATE_TYPES=("text","person","email","phone","domain","host","account","username","asn","document","image","breach","certificate")
 PERSONAL_TYPES=("person","email","username","account","phone","breach")
 PERSONAL_LABEL_TYPES=("person","email","username","account","phone")
 RELATIONS=("works_for","member_of","has_email","has_phone","has_account","uses_username","owns_domain","registered_to","resolves_to","announced_by","issued_for","authored","appears_in","mentions","same_as","related_to")
@@ -32,7 +34,7 @@ REF_MAX=200
 REFS_MAX=2000
 IDS_MAX=2000
 QUERY_MAX=200
-REF_RX=re.compile(r"^(?:rec:[a-z_]{1,40}:r_[0-9a-f]{12}|val:[a-z_]{1,40}\.[a-z0-9_]{1,60}:v_[0-9a-f]{12}|tgt:[A-Za-z0-9_.-]{1,120}|loot:[0-9]{1,12}|ev:[A-Za-z0-9_.-]{1,80}|fnd:[A-Za-z0-9_.:-]{1,120}|note:[0-9]{1,12})$")
+REF_RX=re.compile(r"^(?:rec:[a-z_]{1,40}:r_[0-9a-f]{12}|val:[a-z_]{1,40}\.[a-z0-9_]{1,60}:v_[0-9a-f]{12}|tgt:[A-Za-z0-9_.-]{1,120}|loot:[0-9]{1,12}|ev:[A-Za-z0-9_.-]{1,80}|fnd:[A-Za-z0-9_.:-]{1,120}|note:[0-9]{1,12}|txt:[0-9]{1,12})$")
 TARGET_ID_RX=re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
 SOURCE_RX=re.compile(r"^[a-z0-9_]{1,40}$")
 DATE_RX=re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -46,6 +48,16 @@ TABLE_SQL=(
     "CREATE INDEX IF NOT EXISTS idx_osint_held_target ON OsintHeld(workspace_id,target_id)",
     "CREATE TABLE IF NOT EXISTS OsintAuthorizations(workspace_id TEXT NOT NULL,target_id TEXT NOT NULL,project_uid TEXT NOT NULL,reference TEXT NOT NULL,valid_until TEXT NOT NULL,recorded_at TEXT NOT NULL,recorded_by TEXT NOT NULL DEFAULT 'operator',PRIMARY KEY(workspace_id,target_id))",
 )
+STUDIO_SQL=(
+    "CREATE TABLE IF NOT EXISTS OsintNodes(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT NOT NULL,target_id TEXT NOT NULL,value TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,created_by TEXT NOT NULL DEFAULT 'operator')",
+    "CREATE INDEX IF NOT EXISTS idx_osint_nodes_target ON OsintNodes(workspace_id,target_id)",
+    "CREATE TABLE IF NOT EXISTS OsintSuggestions(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT NOT NULL,target_id TEXT NOT NULL,ref TEXT NOT NULL,kind TEXT NOT NULL,signature TEXT NOT NULL,text TEXT NOT NULL,confidence TEXT NOT NULL DEFAULT 'sure',proposed TEXT NOT NULL DEFAULT '{}',status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL,decided_at TEXT NOT NULL DEFAULT '',UNIQUE(workspace_id,target_id,signature))",
+    "CREATE INDEX IF NOT EXISTS idx_osint_suggestions_target ON OsintSuggestions(workspace_id,target_id,status)",
+    "CREATE TABLE IF NOT EXISTS OsintThumbs(workspace_id TEXT NOT NULL,target_id TEXT NOT NULL,ref TEXT NOT NULL,mime TEXT NOT NULL,data BLOB NOT NULL,evidence_uid TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,PRIMARY KEY(workspace_id,target_id,ref))",
+)
+STUDIO_TABLES=("OsintNodes","OsintSuggestions","OsintThumbs")
+STUDIO_SETTINGS_KEY="osint_studio"
+STUDIO_DEFAULTS={"apply_sure_suggestions":False}
 TABLES=("OsintLinks","OsintHistory","OsintHeld","OsintAuthorizations")
 def now():return datetime.now(timezone.utc).isoformat(timespec="seconds")
 def today():return datetime.now(timezone.utc).date()
@@ -146,7 +158,31 @@ def workspace_id(value=None):
     from Cores import target_profiles as _target_profiles
     return text(_target_profiles.active_profile_id(),120)
 def ensure_tables(con):
-    for sql in TABLE_SQL:con.execute(sql)
+    for sql in TABLE_SQL+STUDIO_SQL:con.execute(sql)
+def text_ref(node_id):return "txt:"+str(int(node_id))
+def studio_settings():
+    out=dict(STUDIO_DEFAULTS)
+    try:
+        from Cores import settings_lock as _settings_lock
+        from Cores.Update import health_check as _health_check
+        raw=_settings_lock.read_settings(_health_check.settings_path()).get(STUDIO_SETTINGS_KEY)
+    except Exception:raw=None
+    for key in STUDIO_DEFAULTS:
+        if isinstance(raw,dict) and isinstance(raw.get(key),bool):out[key]=raw[key]
+    return out
+def save_studio_settings(patch):
+    if not isinstance(patch,dict):raise ValueError("Send the settings to change.")
+    unknown=[key for key in patch if key not in STUDIO_DEFAULTS]
+    if unknown:raise ValueError("Unknown setting "+text(unknown[0],40)+".")
+    if any(not isinstance(value,bool) for value in patch.values()):raise ValueError("Apply sure suggestions is on or off.")
+    from Cores import settings_lock as _settings_lock
+    from Cores.Update import health_check as _health_check
+    def mutate(data):
+        stored=data.get(STUDIO_SETTINGS_KEY) if isinstance(data.get(STUDIO_SETTINGS_KEY),dict) else {}
+        stored.update(patch)
+        data[STUDIO_SETTINGS_KEY]=stored
+    if patch and not _settings_lock.update_json(_health_check.settings_path(),mutate):raise ValueError("The setting could not be saved.")
+    return studio_settings()
 @contextmanager
 def connection():
     with _common_db.connection(_common_db.db_path(),timeout=5) as con:

@@ -1,5 +1,6 @@
 import hashlib
 from collections import deque
+from Cores.Services.osint import complete as _complete
 from Cores.Services.osint import graph as _graph
 from Cores.Services.osint import model as _model
 from Cores.Services.osint import view as _view
@@ -94,9 +95,9 @@ def _extra_node(node_id,node,reveal):
     if personal and not reveal:
         out["label"]=_view.mask_text(label);out["masked"]=True
     return out
-def target_graph(workspace_id,row,options=None):
+def target_graph(workspace_id,row,options=None,studio=False):
     clean=clean_options(options)
-    projection=_view.project(row)
+    projection=_view.project(row,workspace_id if studio else "")
     _view._attach_loot(workspace_id,projection)
     target_id=projection.target_id
     osint_edges=_graph._edges(workspace_id,projection,{"include_derived":clean["include_derived"],"origins":[]})
@@ -130,6 +131,7 @@ def target_graph(workspace_id,row,options=None):
             node["origin"]="both";node["detail"]=_detail(shared[ref])
         nodes.append(node)
     for node_id in keep_extra:nodes.append(_extra_node(node_id,extras[node_id],clean["reveal"]))
+    if studio:_complete.decorate_nodes(workspace_id,projection,nodes)
     kept={node["id"] for node in nodes}
     edges=[edge for edge in osint_edges if edge["from"] in kept and edge["to"] in kept]
     pairs={frozenset((edge["from"],edge["to"])) for edge in edges}

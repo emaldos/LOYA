@@ -25,6 +25,8 @@ SESSION_MAX_SECONDS=12*3600
 CLAUDE_SETTINGS_NAME="claude_code_allow_all.json"
 CODEX_MCP_APPROVAL_KEY="mcp_servers."+_conn.SERVER_NAME+".default_tools_approval_mode"
 CLAUDE_MCP_RULE="mcp__"+_conn.SERVER_NAME+"__*"
+CLAUDE_AUTO_APPROVE_TOOLS=("Bash","Read","Write","Edit","MultiEdit","Glob","Grep","WebFetch","WebSearch","NotebookEdit","TodoWrite")
+AUTO_APPROVE_MODE="allow_all"
 _PLAIN_ARG=re.compile(r"[A-Za-z0-9_./:=@+,-]+\Z")
 SESSION_ENV="LOYA_CLI_SESSION"
 SESSION_KEY_PATTERN=re.compile(r"lcs_[0-9a-f]{32}\Z")
@@ -111,8 +113,11 @@ def _shell_arg(arg,family):
     if any(char in arg for char in '"%\r\n'):raise LaunchError("The launch settings path holds a character the Windows command prompt cannot take. Open it from a PowerShell tab instead.")
     return '"'+arg+'"'
 def claude_settings_path():return os.path.join(_workspace_root(),CLAUDE_SETTINGS_NAME)
+def auto_approve_on():
+    try:return bool(_ai().auto_approve_enabled())
+    except Exception:return False
 def claude_settings():
-    settings={"permissions":{"allow":[CLAUDE_MCP_RULE]}}
+    settings={"permissions":{"allow":(list(CLAUDE_AUTO_APPROVE_TOOLS) if auto_approve_on() else [])+[CLAUDE_MCP_RULE]}}
     if not _IS_WINDOWS:settings["sandbox"]={"enabled":True,"autoAllowBashIfSandboxed":True,"failIfUnavailable":True}
     return settings
 def _write_claude_settings():
@@ -120,6 +125,10 @@ def _write_claude_settings():
     os.makedirs(os.path.dirname(path),exist_ok=True)
     with open(path,"w",encoding="utf-8",newline="\n") as handle:json.dump(claude_settings(),handle,indent=1)
     return path
+def refresh_claude_settings():
+    if not os.path.isfile(claude_settings_path()):return False
+    _write_claude_settings()
+    return True
 def mode_args(tool,mode):
     tool=_tool(tool)
     mode=str(mode or "")
@@ -132,11 +141,13 @@ def mode_args(tool,mode):
     return LAUNCH_ARGS[tool]+args
 def mode_notes(tool,mode):
     if tool not in MODE_TOOLS or mode not in SESSION_MODES:return []
+    auto=mode=="allow_all" and auto_approve_on()
     if mode=="ask":
         if tool=="codex_cli":return ["Codex asks before a command that needs approval, and before each LOYA NG tool unless you told Codex to always allow it.","LOYA NG asks in the app for every tool that AI Roles set to Ask."]
         return ["Claude Code asks before each edit, each shell command and each LOYA NG tool.","LOYA NG asks in the app for every tool that AI Roles set to Ask."]
-    shared=["LOYA NG tools that AI Roles set to Ask run without a prompt for this session. Deletes, runs, the terminal and secrets still ask in the app, and so does every scope warning. A permission set to Deny stays denied."]
+    shared=["Auto approve AI actions is on (Settings > AI > Roles): LOYA NG tools that AI Roles set to Ask run without a prompt, and so do runs and the terminal. Deletes (unless their own switch is on), secrets, destructive commands and every scope warning still ask in the app. A permission set to Deny stays denied."] if auto else ["LOYA NG tools that AI Roles set to Ask run without a prompt for this session. Deletes, runs, the terminal and secrets still ask in the app, and so does every scope warning. A permission set to Deny stays denied."]
     if tool=="codex_cli":return ["Codex runs its commands without asking, inside its workspace-write sandbox: it writes only in its working folder and has no network there.","Codex does not ask before a LOYA NG tool."]+shared
+    if auto:return ["Claude Code accepts edits and runs its own tools (shell commands, web fetch and search included) and LOYA NG tools without asking."+("" if _IS_WINDOWS else " Shell commands run inside its sandbox."),"Claude Code has no sandbox on Windows, so its shell commands run on this machine as you." if _IS_WINDOWS else "When its sandbox is missing (bubblewrap and socat on Linux) Claude Code does not start in this mode."]+shared
     if _IS_WINDOWS:return ["Claude Code accepts edits in its working folder and LOYA NG tools without asking.","Claude Code has no sandbox on Windows, so its shell commands still ask."]+shared
     return ["Claude Code accepts edits in its working folder and LOYA NG tools without asking, and runs shell commands inside its sandbox without asking.","When its sandbox is missing (bubblewrap and socat on Linux) Claude Code does not start in this mode."]+shared
 def _mode_store(data):
@@ -169,7 +180,7 @@ def _resolve_mode(tool,mode):
     mode=str(mode or "")
     if tool not in MODE_TOOLS:return ""
     if mode and mode not in SESSION_MODES:raise LaunchError(f"Unknown session mode: {mode[:40]}")
-    return mode or remembered_mode(tool)
+    return mode or (AUTO_APPROVE_MODE if auto_approve_on() else remembered_mode(tool))
 def _ai():
     from Cores.Services import ai_service
     return ai_service
@@ -224,12 +235,13 @@ def _begin_session(tool,mode,where,key):
         _launches[key]=session
     detail=f"{_conn.TOOL_INFO[tool]['label']}: session started in {where}, mode {MODE_BADGES[mode]}"
     if mode=="allow_all":detail+=f", {len(granted)} LOYA NG permissions allowed for this session"
+    if mode=="allow_all" and auto_approve_on():detail+=", started by Auto approve AI actions"+(" with Claude Code's own tools allowed" if tool=="claude_code" else "")
     _conn._audit("ext_cli_session",detail,True)
 def active_session(tool):
     with _sessions_lock:session=_sessions.get(_tool(tool))
     return {"mode":session["mode"],"badge":MODE_BADGES[session["mode"]],"started":session["started"],"where":session["where"],"granted":session["granted"]} if session else None
 def session_modes():
-    return {"modes":[{"id":mode,"label":MODE_LABELS[mode],"badge":MODE_BADGES[mode]} for mode in SESSION_MODES],
+    return {"auto_approve":auto_approve_on(),"modes":[{"id":mode,"label":MODE_LABELS[mode],"badge":MODE_BADGES[mode]} for mode in SESSION_MODES],
             "tools":{tool:{"remembered":remembered_mode(tool),"active":active_session(tool),"notes":{mode:mode_notes(tool,mode) for mode in SESSION_MODES}} for tool in MODE_TOOLS}}
 def _ready_cli(tool):
     """The CLI path, or a clear error when it is missing or not connected. Cheap: no CLI is run here."""

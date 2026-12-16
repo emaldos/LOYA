@@ -104,7 +104,7 @@ return '<div class="pj-co-tiles">'+tiles+'</div>'+steps
 function projectsCloseoutArchiveHtml(view,ui){
 const archived=!!(view.project&&view.project.archived)
 const confirm=(ui||{}).archiving&&!archived?'<div class="pj-co-confirm"><p class="pj-card-note">Archive '+projectsEscape(view.project.name)+'? It leaves the project list and becomes read only. You can restore it from the Archive at any time.</p><div class="pj-co-add-foot">'+projectsCloseoutButton("archive-cancel","Cancel")+projectsCloseoutButton("archive-confirm","Archive project","primary")+'</div></div>':""
-return projectsCloseoutSummaryHtml(view)+'<div class="pj-co-actions">'+projectsCloseoutButton("record","Export close-out record")+(archived?'<span class="pj-co-step-state is-done">The project is archived.</span>':(ui||{}).archiving?"":projectsCloseoutButton("archive","Archive project...","primary"))+'</div>'+confirm+projectsCloseoutStepBar(view,"archive",{done:false})
+return projectsCloseoutSummaryHtml(view)+(typeof projectsLessonsCloseoutHtml==="function"?projectsLessonsCloseoutHtml(view,ui||{}):"")+'<div class="pj-co-actions">'+projectsCloseoutButton("record","Export close-out record")+(archived?'<span class="pj-co-step-state is-done">The project is archived.</span>':(ui||{}).archiving?"":projectsCloseoutButton("archive","Archive project...","primary"))+'</div>'+confirm+projectsCloseoutStepBar(view,"archive",{done:false})
 }
 function projectsCloseoutStepHtml(view,step,ui){
 const entry=projectsCloseoutStepOf(view,step)
@@ -188,6 +188,7 @@ else if(action==="finalize"){const picked=typeof projectsFinalizeRead==="functio
 else if(action==="manifest")projectsCloseoutRun("closeout_manifest_build",[id],"Evidence manifest built and signed")
 else if(action==="erase"){const row=button.closest("[data-target-id]");ui.erasing=row?row.dataset.targetId:"";projectsCloseoutDraw();const input=ui.card.body.querySelector('[data-pj-co-form="erase"] [name="confirm"]');if(input)input.focus()}
 else if(action==="erase-cancel"){ui.erasing="";projectsCloseoutDraw()}
+else if(action==="lessons"){if(typeof projectsLessonsOpen==="function")projectsLessonsOpen(ui.view.project,()=>{ui.lessons=null;projectsCloseoutDraw()})}
 else if(action==="archive"){ui.archiving=true;projectsCloseoutDraw()}
 else if(action==="archive-cancel"){ui.archiving=false;projectsCloseoutDraw()}
 else if(action==="archive-confirm"){ui.archiving=false;projectsCloseoutRun("closeout_archive",[id,true],"Project archived",projectsCloseoutAfterArchive)}

@@ -444,13 +444,15 @@ def _coerce_level(v):
     if isinstance(v,bool):return "allow" if v else "deny"
     v=str(v or "").strip().lower()
     return v if v in LEVELS else None
-def _clamp_dependencies(merged):
-    for _entity,actions in _ENTITY_ACTIONS.items():
+def _clamp_dependencies(merged,adjusted=None):
+    for entity,actions in _ENTITY_ACTIONS.items():
         read_key=actions.get("Read")
         if not read_key:continue
         cap=_LEVEL_RANK[merged.get(read_key,"deny")]
         for act,key in actions.items():
-            if act!="Read" and _LEVEL_RANK[merged.get(key,"deny")]>cap:merged[key]=LEVELS[2-cap]
+            if act!="Read" and _LEVEL_RANK[merged.get(key,"deny")]>cap:
+                if adjusted is not None:adjusted.append({"key":key,"entity":entity,"action":act,"requested":merged.get(key,"deny"),"saved":LEVELS[2-cap],"read_level":LEVELS[2-cap]})
+                merged[key]=LEVELS[2-cap]
     return merged
 def _default_levels():
     return dict(_DEFAULT_LEVELS)
@@ -470,6 +472,8 @@ def _merge_permissions(stored):
 def get_permissions():
     return {k:v=="allow" for k,v in get_permission_levels().items()}
 def set_permission_levels(levels):
+    return set_permission_levels_checked(levels)[0]
+def set_permission_levels_checked(levels):
     if not isinstance(levels,dict):raise ValueError("levels must be an object")
     with _settings_lock:
         d=_load_settings()
@@ -480,11 +484,14 @@ def set_permission_levels(levels):
             lvl=_coerce_level(v)
             if not lvl:raise ValueError(f"Level must be one of: {', '.join(LEVELS)}")
             merged[k]=lvl
-        merged=_clamp_dependencies(merged)
+        adjusted=[]
+        merged=_clamp_dependencies(merged,adjusted)
         ext["ai_permissions"]=merged
         d["extensions"]=ext
         _write_settings(d)
-        return merged
+        return merged,adjusted
+def adjustment_text(adjusted):
+    return " ".join(f"{row['entity']} > {row['action']} was saved as {row['saved'].capitalize()}, not {row['requested'].capitalize()}, because {row['entity']} > Read is {row['read_level'].capitalize()} and nothing can be more open than Read. Raise {row['entity']} > Read first." for row in adjusted)
 def set_permissions_bulk(keys,enabled):
     lvl=_coerce_level(enabled) or ("allow" if enabled else "deny")
     set_permission_levels({k:lvl for k in keys if k in PERMISSION_TOOL_MAP})
@@ -569,6 +576,52 @@ def tool_decision(tool_name):
         with _grants_lock:
             if (key,client_owner()) in _session_grants:return "allow"
     return lvl
+AUTO_APPROVE_SETTING="ai_auto_approve"
+AUTO_APPROVE_DELETES_SETTING="ai_auto_approve_deletes"
+AUTO_APPROVE_CHANGES=("Every AI Roles permission set to Ask runs without the approval card, for the in app chat and for every connected agent.","The terminal and the Quick Run queue run AI commands without asking.","Codex and Claude Code start in Allow all, with no question at the start.","Claude Code also gets its own tools allowed (Bash, Read, Write, Edit, MultiEdit, Glob, Grep, WebFetch, WebSearch, NotebookEdit, TodoWrite), so it stops asking on Windows too. Claude Code has no sandbox on Windows, so its own shell commands then run on this machine as you, and they do not pass the LOYA NG scope guard.","The in app Claude agent writes and edits files inside its workspace folder without asking.")
+AUTO_APPROVE_STILL_ASKS=("Deletes (they have their own switch).","Hidden target secrets, the audit log, OSINT data and team chat.","Every scope warning. A blocked scope stays blocked.","Destructive commands, first runs of chains that were not reviewed, and changes that are always shown before they are saved.","Shell and web tools of the in app Claude agent, which do not pass the scope guard.","Anything set to Deny stays denied, and nothing runs while the app is locked.")
+def auto_approve_state():
+    try:ext=_extensions(_known_settings())
+    except _settings_file.SettingsUnreadable:return {"enabled":False,"deletes":False}
+    enabled=ext.get(AUTO_APPROVE_SETTING) is True
+    return {"enabled":enabled,"deletes":enabled and ext.get(AUTO_APPROVE_DELETES_SETTING) is True}
+def auto_approve_enabled():
+    return auto_approve_state()["enabled"]
+def auto_approve_info():
+    return dict(auto_approve_state(),changes=list(AUTO_APPROVE_CHANGES),still_asks=list(AUTO_APPROVE_STILL_ASKS))
+def auto_approves(key):
+    if key not in PERMISSION_TOOL_MAP or key in _SENSITIVE_PERMISSION_KEYS:return False
+    state=auto_approve_state()
+    if not state["enabled"]:return False
+    return key not in _DELETE_PERMISSION_KEYS or state["deletes"]
+def _audit_setting(detail):
+    try:
+        from Cores.Services import security_service as _security
+        _security.log_audit_event("ai_auto_approve",detail,True)
+    except Exception:pass
+def set_auto_approve(enabled=None,deletes=None):
+    for value in (enabled,deletes):
+        if value is not None and not isinstance(value,bool):raise ValueError("The auto approve switches take true or false.")
+    with _settings_lock:
+        d=_load_settings()
+        ext=_extensions(d)
+        before={"enabled":ext.get(AUTO_APPROVE_SETTING) is True,"deletes":ext.get(AUTO_APPROVE_DELETES_SETTING) is True}
+        after=dict(before)
+        if enabled is not None:after["enabled"]=enabled
+        if deletes is not None:after["deletes"]=deletes
+        if not after["enabled"]:after["deletes"]=False
+        if deletes and not after["enabled"]:raise ValueError("Turn on Auto approve AI actions first.")
+        ext[AUTO_APPROVE_SETTING]=after["enabled"]
+        ext[AUTO_APPROVE_DELETES_SETTING]=after["deletes"]
+        d["extensions"]=ext
+        _write_settings(d)
+    if after["enabled"]!=before["enabled"]:_audit_setting("Auto approve AI actions turned "+("on: permissions set to Ask, the terminal queue and the agent CLIs no longer ask" if after["enabled"] else "off: the AI asks again"))
+    if after["deletes"]!=before["deletes"]:_audit_setting("Auto approve AI actions: deletes "+("are approved without asking too" if after["deletes"] else "ask again"))
+    try:
+        from Cores.Services import ext_cli_launch as _cli_launch
+        _cli_launch.refresh_claude_settings()
+    except Exception:pass
+    return auto_approve_info()
 def tool_allowed(tool_name):
     return tool_decision(tool_name)=="allow"
 def permission_rows():
@@ -576,10 +629,12 @@ def permission_rows():
     with _grants_lock:grants={key for key,_owner in _session_grants}
     return [{"key":k,"entity":PERMISSION_LABELS[k][0],"action":PERMISSION_LABELS[k][1],"level":levels[k],"enabled":levels[k]=="allow","session_grant":k in grants and levels[k]=="ask","is_delete":k in _DELETE_PERMISSION_KEYS,"is_shell":k in _SHELL_PERMISSION_KEYS,"is_sensitive":k in _SENSITIVE_PERMISSION_KEYS,"tools":list(PERMISSION_TOOL_MAP[k])} for k in PERMISSION_TOOL_MAP]
 def roles_state():
-    return {"rows":permission_rows(),"preset":current_preset(),"presets":ROLE_PRESETS,"levels":list(LEVELS),"actions":[a for a in ACTION_ORDER if any(l[1]==a for l in PERMISSION_LABELS.values())],"session_grants":session_grants(),"terminal_approval":terminal_approval_mode()}
-def terminal_approval_mode():
+    return {"rows":permission_rows(),"preset":current_preset(),"presets":ROLE_PRESETS,"levels":list(LEVELS),"actions":[a for a in ACTION_ORDER if any(l[1]==a for l in PERMISSION_LABELS.values())],"session_grants":session_grants(),"terminal_approval":terminal_approval_mode(),"terminal_approval_saved":saved_terminal_approval_mode(),"auto_approve":auto_approve_info()}
+def saved_terminal_approval_mode():
     mode=str(_extensions(_read_settings()).get("ai_terminal_approval","") or "").strip().lower()
     return mode if mode in TERMINAL_APPROVAL_MODES else "ask"
+def terminal_approval_mode():
+    return "allow" if auto_approve_enabled() else saved_terminal_approval_mode()
 def set_terminal_approval_mode(mode):
     mode=str(mode or "").strip().lower()
     if mode not in TERMINAL_APPROVAL_MODES:mode="ask"
@@ -780,6 +835,9 @@ def authorize(tool_name,args=None,defer_ask=False,force_ask=False,shown=()):
     if lvl=="deny":
         log_activity(tool_name,"denied by AI Roles",summary,False)
         raise AIPermissionError(f"AI permission {entity} > {action} is set to Deny. The operator can change it in Settings > AI > Roles.")
+    if lvl=="ask" and not force_ask and auto_approves(permission_key(tool_name)):
+        log_activity(tool_name,"auto approved (Auto approve AI actions is on)"+(", sent to the terminal queue" if defer_ask else ""),summary,True)
+        return "allow"
     if lvl=="ask" and not defer_ask:
         texts=shown_texts(shown) if shown else [("" if tool_name in RUN_TOOLS else "Command",text) for text in approval_commands(args)]
         commands_token=_APPROVAL_COMMANDS.set([text for _label,text in texts])

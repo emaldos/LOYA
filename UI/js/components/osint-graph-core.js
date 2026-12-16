@@ -5,7 +5,7 @@ const OGC_HOPS_MAX=6
 const OGC_PINS_MAX=2000
 const OGC_COORDINATE_MAX=1000000
 const OGC_CLUSTER_PREFIX="cluster:"
-const OGC_REF_PATTERN=/^(?:rec:[a-z_]{1,40}:r_[0-9a-f]{12}|val:[a-z_]{1,40}\.[a-z0-9_]{1,60}:v_[0-9a-f]{12}|tgt:[A-Za-z0-9_.-]{1,120}|loot:[0-9]{1,12}|ev:[A-Za-z0-9_.-]{1,80}|fnd:[A-Za-z0-9_.:-]{1,120}|note:[0-9]{1,12}|hg:[a-z]:[0-9a-f]{12})$/
+const OGC_REF_PATTERN=/^(?:rec:[a-z_]{1,40}:r_[0-9a-f]{12}|val:[a-z_]{1,40}\.[a-z0-9_]{1,60}:v_[0-9a-f]{12}|tgt:[A-Za-z0-9_.-]{1,120}|loot:[0-9]{1,12}|ev:[A-Za-z0-9_.-]{1,80}|fnd:[A-Za-z0-9_.:-]{1,120}|note:[0-9]{1,12}|txt:[0-9]{1,12}|hg:[a-z]:[0-9a-f]{12})$/
 const OGC_KINDS={
 organization:{shape:"circle",radius:18,priority:0,glyph:"M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"},
 target:{shape:"circle",radius:18,priority:0,glyph:"M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8"},
@@ -25,6 +25,7 @@ image:{shape:"circle",radius:13,priority:5,glyph:"M4 5h16v14H4zM4 16l5-5l4 4l3-3
 breach:{shape:"circle",radius:14,priority:1,glyph:"M12 3l10 18H2zM12 10v5M12 18h.01"},
 credential:{shape:"circle",radius:13,priority:3,glyph:"M8 11a4 4 0 1 0 0 8a4 4 0 1 0 0-8M11 13l9-9M16 8l3 3"},
 finding:{shape:"circle",radius:14,priority:1,glyph:"M9 8a3 3 0 0 1 6 0v1H9zM7 11h10v4a5 5 0 0 1-10 0zM3 13h4M17 13h4M5 7l3 3M19 7l-3 3M5 20l3-3M19 20l-3-3"},
+text:{shape:"circle",radius:12,priority:5,glyph:"M5 6h14M12 6v13M9 19h6"},
 other:{shape:"circle",radius:11,priority:6,glyph:"M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8"},
 cluster:{shape:"cluster",radius:22,priority:0,glyph:"M12 4l8 4l-8 4l-8-4zM4 12l8 4l8-4M4 16l8 4l8-4"}
 }

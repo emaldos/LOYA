@@ -1,0 +1,42 @@
+const fs=require("fs")
+const path=require("path")
+const ROOT=path.resolve(__dirname,"..","..")
+const read=(...parts)=>fs.readFileSync(path.join(ROOT,...parts),"utf8")
+let passed=0,failed=0
+function check(name,ok,detail){if(ok){passed++;return}failed++;console.log("  FAIL  "+name+(detail===undefined?"":"  ->  "+JSON.stringify(detail)))}
+const eq=(name,got,want)=>check(name,JSON.stringify(got)===JSON.stringify(want),[got,want])
+const PANELS=read("UI","css","flow-panels.css")
+const EDITOR_CSS=read("UI","css","flow-editor.css")
+const SOURCE=read("UI","js","components","flow-editor.js")
+global.window=global.window||{}
+const E=require(path.join(ROOT,"UI","js","components","flow-editor.js"))
+const base=/\.flow-minimap\{[^}]*right:12px;bottom:12px[^}]*width:180px;height:120px/.test(EDITOR_CSS)
+check("css: the full size minimap is 180 by 120",base)
+const small=PANELS.match(/@container cf-editor \(max-width:(\d+)px\) or \(max-height:(\d+)px\)\{\.flow-minimap\{right:(\d+)px;bottom:(\d+)px;width:(\d+)px;height:(\d+)px[^}]*\}\}/)
+check("css: a small canvas gets a smaller minimap closer to the corner",!!small)
+const numbers=small?small.slice(1).map(Number):[0,0,0,0,0,0]
+check("css: the small minimap applies to the canvas of a 1024x600 window",numbers[0]>=900&&numbers[1]>=440&&numbers[1]<600,numbers)
+check("css: it is smaller than the full one and keeps the 3:2 shape of the drawing",numbers[4]<180&&numbers[5]<120&&numbers[2]<12&&numbers[3]<12&&Math.abs(numbers[4]/numbers[5]-1.5)<0.01,numbers)
+check("css: the minimap is still hidden when there is no room at all",/@container cf-editor \(max-width:640px\) or \(max-height:300px\)\{\.flow-minimap\{display:none\}\}/.test(PANELS))
+check("css: the small rule comes before the hide rule",PANELS.indexOf("(max-width:"+numbers[0]+"px)")<PANELS.indexOf("(max-width:640px) or (max-height:300px){.flow-minimap{display:none}}"))
+check("css: the pointer maths reads the drawn size, so a smaller minimap still aims right",/miniSvg\.getBoundingClientRect\(\);return \{x:\(e\.clientX-r\.left\)\*\(r\.width>0\?MINI_W\/r\.width:1\)/.test(SOURCE))
+const bounds={x:0,y:0,w:1200,h:570}
+const corner=(view)=>({right:(bounds.x+bounds.w-view.x)*view.zoom,bottom:(bounds.y+bounds.h-view.y)*view.zoom,left:(bounds.x-view.x)*view.zoom,top:(bounds.y-view.y)*view.zoom})
+const reserve={w:136,h:96}
+const plain=E.flowViewFit(bounds,736,376,64)
+const plainCorner=corner(plain)
+check("fit: the plain fit of a wide diagram on a small canvas reaches under the minimap",plainCorner.right>736-reserve.w&&plainCorner.bottom>376-reserve.h,plainCorner)
+const clear=E.flowViewFitClear(bounds,736,376,64,reserve)
+const clearCorner=corner(clear)
+check("fit: the fit keeps the diagram clear of the minimap",clearCorner.right<=736-reserve.w+1e-6||clearCorner.bottom<=376-reserve.h+1e-6,clearCorner)
+check("fit: the diagram stays inside the canvas and loses little zoom",clearCorner.left>=0&&clearCorner.top>=0&&clear.zoom<=plain.zoom&&clear.zoom>plain.zoom*0.8,[plain.zoom,clear.zoom])
+eq("fit: a big canvas where nothing is covered keeps the plain fit",E.flowViewFitClear(bounds,1600,900,64,{w:200,h:140}),E.flowViewFit(bounds,1600,900,64))
+eq("fit: no minimap, no change",[E.flowViewFitClear(bounds,736,376,64,null),E.flowViewFitClear(bounds,736,376,64,{w:0,h:0})],[plain,plain])
+eq("fit: a reserve bigger than half the canvas is ignored",E.flowViewFitClear(bounds,736,376,64,{w:400,h:96}),plain)
+eq("fit: nothing to show",E.flowViewFitClear(null,736,376,64,reserve),{x:0,y:0,zoom:1})
+const tall={x:0,y:0,w:300,h:1500}
+const tallClear=E.flowViewFitClear(tall,736,376,64,reserve)
+check("fit: a tall diagram that is not under the minimap keeps the plain fit",JSON.stringify(tallClear)===JSON.stringify(E.flowViewFit(tall,736,376,64)))
+check("editor: fit asks for the room the drawn minimap takes",/let v=flowViewFitClear\(gb,b\.w,b\.h,64,miniReserve\(b\)\)/.test(SOURCE)&&/function miniReserve\(b\)\{\nif\(!st\.prefs\.minimap\|\|minimap\.hidden/.test(SOURCE))
+console.log("flow_minimap_small: "+passed+" passed, "+failed+" failed")
+process.exit(failed?1:0)

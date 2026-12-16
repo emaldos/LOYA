@@ -37,7 +37,7 @@ eq("model: limits",[M.FLOW_LIMITS.nodes,M.FLOW_LIMITS.edges,M.FLOW_LIMITS.branch
 const TYPES=["start","command","script","decision","parse","set","foreach","wait","approval","output","subchain","end","comment"]
 const ALL=Object.keys(M.FLOW_NODE_TYPES)
 eq("types: without the catalog only the 13 built-in node types exist",Object.keys(M0.FLOW_NODE_TYPES).sort(),TYPES.slice().sort())
-eq("types: with the catalog the 13 built-in types come first, then the catalog types (42 in all)",[ALL.slice(0,13),ALL.length,ALL.slice().sort()],[Object.keys(M0.FLOW_NODE_TYPES),42,Object.keys(CAT.types).sort()])
+eq("types: with the catalog the 13 built-in types come first, then the catalog types (43 in all)",[ALL.slice(0,13),ALL.length,ALL.slice().sort()],[Object.keys(M0.FLOW_NODE_TYPES),43,Object.keys(CAT.types).sort()])
 check("types: label, category, icon, color, defaults on each",ALL.every((t)=>{const d=M.FLOW_NODE_TYPES[t];return d.label&&d.category&&d.icon&&d.color&&d.defaults&&typeof d.defaults==="object"}))
 const COMPONENTS=fs.readdirSync(path.join(ROOT,"UI","css")).filter((f)=>f.endsWith(".css")).map((f)=>read("UI","css",f)).join("\n")+fs.readdirSync(path.join(ROOT,"UI","css","pages")).filter((f)=>f.endsWith(".css")).map((f)=>read("UI","css","pages",f)).join("\n")
 eq("types: every icon is an existing .icon-<name> class",ALL.filter((t)=>COMPONENTS.indexOf(".icon-"+M.FLOW_NODE_TYPES[t].icon+"{")<0||!fs.existsSync(path.join(ROOT,"Assets","icons",M.FLOW_NODE_TYPES[t].icon+".svg"))),[])
@@ -429,7 +429,7 @@ const NEW=ALL.filter((k)=>TYPES.indexOf(k)<0)
 const requiredNow=(k)=>{const c=CAT.types[k].defaults,shown=(f)=>!f.show_if||Object.keys(f.show_if).every((s)=>[].concat(f.show_if[s]).indexOf(c[s])>=0);return (CAT.types[k].fields||[]).filter((f)=>f.required&&shown(f)&&(f.type==="rows"?!(c[f.key]||[]).length:!String(c[f.key]==null?"":c[f.key]).trim())).length+(CAT.types[k].fields||[]).filter((f)=>f.type==="rows"&&shown(f)).reduce((n,f)=>n+(c[f.key]||[]).reduce((m,r)=>m+(f.rows||[]).filter((sf)=>sf.required&&!String(r[sf.key]==null?"":r[sf.key]).trim()).length,0),0)}
 eq("validate: a fresh node of a new type reports exactly its empty required fields, nothing else",NEW.filter((k)=>{const e=ecodes(k);return e.length!==requiredNow(k)||e.some((c)=>c!=="empty_field")}),[])
 eq("validate: the types whose defaults are complete give no error at all",NEW.filter((k)=>requiredNow(k)===0).filter((k)=>ecodes(k).length),[])
-eq("validate: which new types are complete out of the box",NEW.filter((k)=>requiredNow(k)===0),["input_target","input_text","schedule","switch","merge","template","split","json","diff","scan_parse","note","finding","profile_ingest","result"])
+eq("validate: which new types are complete out of the box",NEW.filter((k)=>requiredNow(k)===0),["input_target","input_text","schedule","event_trigger","switch","merge","template","split","json","diff","scan_parse","note","finding","profile_ingest","result"])
 eq("validate: no built-in type reports a generic field code",TYPES.filter((k)=>k!=="start").filter((k)=>ecodes(k).some((c)=>["empty_field","bad_var","text_too_long","too_many_rows"].indexOf(c)>=0)),[])
 {const i=errs("http")[0];eq("validate: empty_field names the node and the field",[errs("http").length,i.code,i.node,i.edge,i.message],[1,"empty_field","n2",null,"\"HTTP request\": URL is empty."])}
 eq("validate: a required field of spaces only is still empty; filled in is fine",[ecodes("http",{url:"   "}),ecodes("http",{url:"https://{IPv4}/"}),ecodes("math",{expr:"1+1"}),ecodes("log",{message:"hi"})],[["empty_field"],[],[],[]])

@@ -1,0 +1,39 @@
+@property --page-tint{syntax:"<color>";inherits:true;initial-value:transparent}
+html[data-page-active="notes"]{--page-tint-color:#3b82f6}
+html[data-page-active="commands"]{--page-tint-color:#06b6d4}
+html[data-page-active="targets"]{--page-tint-color:#ef4444}
+html[data-page-active="tools"]{--page-tint-color:#f97316}
+html[data-page-active="projects"]{--page-tint-color:#14b8a6}
+html[data-page-active="chains"]{--page-tint-color:#8b5cf6}
+html[data-page-active="reporting"]{--page-tint-color:#f59e0b}
+html[data-page-active="cve"]{--page-tint-color:#22c55e}
+html[data-page-tint="off"]{--page-tint-color:initial}
+.app-background{--page-tint:var(--page-tint-color,transparent);--page-tint-strength:13%;transition:--page-tint 300ms ease,opacity 300ms ease}
+html[data-theme="light"] .app-background{--page-tint-strength:10%}
+html[data-theme="royal"] .app-background{--page-tint-strength:9%}
+.app-background::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 80% 44% at 50% 0%,color-mix(in srgb,var(--page-tint) var(--page-tint-strength),transparent),transparent 76%),radial-gradient(ellipse 46% 26% at 50% 100%,color-mix(in srgb,var(--page-tint) calc(var(--page-tint-strength) * 0.7),transparent),transparent 78%)}
+html[data-background="none"] .app-background::after{opacity:0.6}
+.nav-indicator{background:linear-gradient(90deg,var(--page-tint-color,var(--accent-a)),var(--page-tint-color,var(--accent-b)));box-shadow:0 0 10px var(--page-tint-color,var(--accent-a))}
+.bottom-nav .nav-btn.active .icon{color:var(--page-tint-color,var(--accent-a));transition:color 300ms ease}
+.page.page-enter{animation:page-enter 160ms cubic-bezier(0.2,0.7,0.3,1) both}
+.page.page-enter-fade{animation:page-fade 120ms ease both}
+.page.page-leave{display:block;pointer-events:none;animation:page-leave 160ms ease both}
+@keyframes page-enter{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:none}}
+@keyframes page-fade{from{opacity:0}to{opacity:1}}
+@keyframes page-leave{from{opacity:1}to{opacity:0}}
+.tab-slide-forward{animation:tab-slide-forward 160ms cubic-bezier(0.2,0.7,0.3,1) both}
+.tab-slide-back{animation:tab-slide-back 160ms cubic-bezier(0.2,0.7,0.3,1) both}
+.tab-slide-fade{animation:page-fade 120ms ease both}
+@keyframes tab-slide-forward{from{opacity:0;transform:translate3d(18px,0,0)}to{opacity:1;transform:none}}
+@keyframes tab-slide-back{from{opacity:0;transform:translate3d(-18px,0,0)}to{opacity:1;transform:none}}
+html[data-motion="reduce"] :is(.page.page-enter,.page.page-enter-fade,.tab-slide-forward,.tab-slide-back,.tab-slide-fade){animation:none}
+html[data-motion="reduce"] .page.page-leave{display:none;animation:none}
+html[data-motion="reduce"] .app-background{transition:none}
+html[data-focus-mode] .app-background{opacity:0.4}
+.titlebar,.notes-editor-fields,.notes-ed-topbar,.notes-editor-actions,.notes-outline{transition:opacity 300ms ease}
+html[data-focus-mode] .titlebar{opacity:0.3}
+html[data-focus-mode] :is(.notes-editor-fields,.notes-ed-topbar,.notes-editor-actions,.notes-outline){opacity:0.38}
+html[data-focus-mode] .notes-editor.app-modal-backdrop{background:rgba(0,0,0,0.62)}
+html[data-focus-mode][data-theme="light"] .notes-editor.app-modal-backdrop{background:rgba(24,36,64,0.36)}
+html[data-focus-mode] .notes-editor-body{border-color:color-mix(in srgb,var(--accent-a) 38%,var(--glass-border));box-shadow:inset 0 0 140px -48px rgba(0,0,0,0.6)}
+html[data-focus-mode][data-theme="light"] .notes-editor-body{box-shadow:inset 0 0 140px -48px rgba(24,36,64,0.22)}

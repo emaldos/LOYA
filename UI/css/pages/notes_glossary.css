@@ -1,0 +1,9 @@
+.notes-glossary-term{text-decoration:underline dotted;text-decoration-color:var(--text-dim);text-decoration-thickness:1px;text-underline-offset:3px;cursor:help;border-radius:3px}
+.notes-glossary-term:hover{text-decoration-color:var(--accent-a)}
+.notes-glossary-term:focus-visible{outline:2px solid var(--accent-a);outline-offset:1px;text-decoration-color:var(--accent-a)}
+.notes-glossary-tip{position:fixed;z-index:240;top:0;left:0;display:none;flex-direction:column;gap:4px;width:max-content;max-width:min(340px,calc(100vw*var(--ui-vu) - 16px));padding:9px 11px;box-sizing:border-box;border:1px solid var(--glass-border);border-radius:10px;background:linear-gradient(var(--glass-bg),var(--glass-bg)),var(--bg);box-shadow:0 10px 28px rgba(0,0,0,0.35);font-family:var(--font-ui);font-size:12px;line-height:1.45;color:var(--text);pointer-events:none}
+.notes-glossary-tip.is-open{display:flex}
+.notes-glossary-tip-term{font-size:12px;font-weight:700}
+.notes-glossary-tip-text{color:var(--text)}
+.notes-glossary-tip-source{font-size:10.5px;color:var(--text-dim)}
+@media print{.notes-glossary-term{text-decoration:none}.notes-glossary-tip{display:none}}

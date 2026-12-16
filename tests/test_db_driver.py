@@ -1,8 +1,11 @@
+import gc
 import os
 import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +23,7 @@ except Exception:
     cs = None
 
 _NEED = "sqlcipher3 and cryptography are required"
+SETTLE_SECONDS = 10.0
 
 
 class _Base(unittest.TestCase):
@@ -27,7 +31,19 @@ class _Base(unittest.TestCase):
         self.dir = tempfile.mkdtemp(prefix="loya_dbdrv_")
 
     def tearDown(self):
+        gc.collect()
+        deadline = time.monotonic() + SETTLE_SECONDS
         shutil.rmtree(self.dir, ignore_errors=True)
+        while os.path.exists(self.dir) and time.monotonic() < deadline:
+            time.sleep(0.05)
+            shutil.rmtree(self.dir, ignore_errors=True)
+    def names_left(self, marker, seconds=None):
+        deadline = time.monotonic() + (SETTLE_SECONDS if seconds is None else seconds)
+        while True:
+            names = sorted(n for n in os.listdir(self.dir) if marker in n)
+            if not names or time.monotonic() >= deadline:
+                return names
+            time.sleep(0.05)
 
     def p(self, name):
         return os.path.join(self.dir, name)
@@ -250,15 +266,20 @@ class EncryptedTests(_Base):
             self.assertEqual(len(con.execute("SELECT data FROM Blobs").fetchone()[0]), 300000)
             self.assertEqual(con.execute("PRAGMA cipher_integrity_check").fetchall(), [])
             con.execute("INSERT INTO NotesFts(NotesFts) VALUES('integrity-check')")
+            con.commit()
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
         finally:
             con.close()
         with open(dst, "rb") as f:
             self.assertNotIn(b"Winter1", f.read())
-        leftovers = [n for n in os.listdir(self.dir) if "tmp" in n]
-        self.assertEqual(leftovers, [])
+        self.assertEqual(self.names_left("tmp"), [])
         c = sqlite3.connect(src)
-        self.assertEqual(c.execute("SELECT count(*) FROM Notes").fetchone()[0], 801, "source still intact")
-        c.close()
+        try:
+            self.assertEqual(c.execute("SELECT count(*) FROM Notes").fetchone()[0], 801, "source still intact")
+            c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        finally:
+            c.close()
+        self.assertEqual(self.names_left("-shm"), [], "every connection is closed, so no -shm is left")
 
     def test_migrate_refuses_existing_dst_and_bad_sources(self):
         src = self.make_plain(wal=False)
@@ -324,6 +345,33 @@ class EncryptedTests(_Base):
                 self.assertEqual(con.execute("SELECT count(*) FROM Notes").fetchone()[0], 801)
             with self.assertRaises(dd.WrongKeyError):
                 dd.connect(self.p("bak2.db"), key=self.key)
+
+
+class SettleTests(_Base):
+    def test_a_sidecar_that_windows_deletes_late_is_not_a_leftover(self):
+        late = self.p("enc.db.1.export.tmp-shm")
+        open(late, "wb").close()
+        remover = threading.Timer(0.3, os.remove, (late,))
+        remover.start()
+        try:
+            self.assertEqual(self.names_left("tmp"), [])
+        finally:
+            remover.join()
+    def test_a_sidecar_that_stays_is_still_reported(self):
+        open(self.p("enc.db.1.export.tmp-shm"), "wb").close()
+        self.assertEqual(self.names_left("tmp", seconds=0.2), ["enc.db.1.export.tmp-shm"])
+    def test_the_folder_is_removed_after_a_late_release(self):
+        folder = self.dir
+        holder = open(os.path.join(folder, "held.db-shm"), "wb")
+        releaser = threading.Timer(0.3, holder.close)
+        releaser.start()
+        try:
+            self.tearDown()
+            self.assertFalse(os.path.exists(folder))
+        finally:
+            releaser.join()
+            holder.close()
+        self.dir = tempfile.mkdtemp(prefix="loya_dbdrv_")
 
 
 @unittest.skipIf(dd.has_sqlcipher(), "only meaningful without sqlcipher3")

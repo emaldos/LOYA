@@ -24,7 +24,7 @@
 .pf-card-actions .pf-link{margin-right:auto}
 .pf-card.is-busy .pf-card-body{opacity:0.7;pointer-events:none}
 .pf-card.is-narrow .pf-card-actions{width:100%;justify-content:flex-end}
-body.pf-card-open :is(.ui-select-popover,.app-context-menu){z-index:199}
+body.pf-card-open .app-context-menu{z-index:199}
 .pf-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid var(--glass-border);background:transparent;color:var(--text);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
 .pf-button:hover:not(:disabled){border-color:var(--accent-a)}
 .pf-button:disabled{opacity:0.5;cursor:default}

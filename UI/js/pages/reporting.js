@@ -931,7 +931,7 @@ return `<div class="rpg-card" data-id="${Number(r.id)}" tabindex="0" role="butto
 }
 function rpgEmptyHtml(){
 return `<div class="rpg-empty glass-panel">
-<i class="icon icon-report rpg-empty-icon"></i>
+${typeof EmptyState!=="undefined"?EmptyState.art("reports"):""}<i class="icon icon-report rpg-empty-icon"></i>
 <div class="rpg-empty-title">Write your penetration-test reports here</div>
 <div class="rpg-empty-text">A report is built from a template (web application, internal or external network, cloud, mobile, red team, retest), your findings with CVSS scores, and the evidence you captured in the terminal. Export it as PDF, Word, HTML or Markdown when it is ready.</div>
 <div class="rpg-empty-points">
@@ -1402,6 +1402,8 @@ rpgOpenMenu(anchor,[
 {label:"Save as template...",icon:"icon-save",fn:rpgSaveAsTemplate},
 {label:"Manage templates...",icon:"icon-file",fn:()=>rpgFlush().then(rpgOpenTemplates)},
 {sep:true},
+{label:"Check report...",icon:"icon-check",fn:()=>rpgFlush().then(()=>rpgOptional("ReportChecker","open","The report checker",[rep.id]))},
+{label:"Trackers and ATT&CK...",icon:"icon-download",fn:()=>rpgFlush().then(()=>rpgOptional("ReportChecker","openData","The tracker exports",[rep.id]))},
 {label:"Findings library",icon:"icon-list",fn:()=>rpgOptional("ReportFindings","openLibrary","The findings library")},
 {label:"Evidence manager",icon:"icon-image",fn:()=>rpgOptional("ReportEvidence","openManager","The evidence manager")},
 {sep:true},

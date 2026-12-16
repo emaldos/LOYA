@@ -1,0 +1,113 @@
+{
+"shell": "powershell",
+"cols": 60,
+"backend": "conpty",
+"events": [
+{
+"out": "\u001b[?9001h\u001b[?1004h"
+},
+{
+"out": "\u001b[?25l\u001b[2J\u001b[m\u001b[HPS C:\\WINDOWS>\u001b[1C\u001b]0;C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\u0007\u001b[?25h"
+},
+{
+"submit": "echo one",
+"jobId": "jcq01",
+"sent": "echo one ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq01|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[?25l\u001b[93me\u001b[?25h\u001b[m\u001b[?25l"
+},
+{
+"out": "\u001b[1;14H> \u001b[93mecho \u001b[37mone ;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq01|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\u001b[m\r\none\r\n__LOYA_JOB__jcq01|0|C:\\WINDOWS__END__\r\nPS C:\\WINDOWS> \u001b[?25h"
+},
+{
+"submit": "Get-Item C:\\nothing-here-loya",
+"jobId": "jcq02",
+"sent": "Get-Item C:\\nothing-here-loya ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq02|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[?25l\u001b[93mG\u001b[?25h\u001b[?25l\u001b[m\u001b[91m\u001b[6;14H> \u001b[93mGet-Item \u001b[37mC:\\nothing-here-loya ;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq02|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\u001b[?25h\u001b[?25l\u001b[m\u001b[6;14H> \u001b[93mGet-Item \u001b[37mC:\\nothing-here-loya ;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq02|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\r\n\u001b[?25h"
+},
+{
+"out": "\u001b[m\u001b[38;5;9mGet-Item : Cannot find path 'C:\\nothing-here-loya' because \u001b[m\u001b[38;5;9m\r\nit does not exist.\r\nAt line:1 char:1\r\n+ Get-Item C:\\nothing-here-loya ;$LoyaOk=$?;Write-Output \r\n\"__LOYA_JOB__j ...\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : ObjectNotFound: (C:\\nothing- \r\n   here-loya:String) [Get-Item], ItemNotFoundException\r\n    + FullyQualifiedErrorId : PathNotFound,Microsoft.Power \r\n   Shell.Commands.GetItemCommand\r\n \u001b[m\r\n__LOYA_JOB__jcq02|1|C:\\WINDOWS__END__\r\nPS C:\\WINDOWS> "
+},
+{
+"submit": "if($true){\n'in block'\n}",
+"jobId": "jcq03",
+"sent": "if($true){\r'in block'\r} ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq03|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[?25l\u001b[93mi\u001b[?25h\u001b[m\u001b[?25l\u001b[21;14H> \u001b[92mif\u001b[37m(\u001b[92m$true\u001b[37m){\r\n>> \u001b[36m'in block'\u001b[37m\r\n>> } ;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq03|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\u001b[m\r\nin block\r\n__LOYA_JOB__jcq03|0|C:\\WINDOWS__END__\r\n\u001b[?25h"
+},
+{
+"out": "PS C:\\WINDOWS> "
+},
+{
+"submit": "$loyaText=@'",
+"jobId": "jcq04",
+"sent": "$loyaText=@'\r"
+},
+{
+"out": "\u001b[?25l\u001b[91m\u001b[28;14H> \u001b[92m$loyaText\u001b[90m=\u001b[36m@'\u001b[37m\r\n>> \u001b[?25h"
+},
+{
+"submit": "first line",
+"jobId": "",
+"sent": "first line\r"
+},
+{
+"out": "\u001b[m\u001b[?25l\u001b[37m\r>> \u001b[36mfirst line\u001b[37m\r\n>> \u001b[?25h"
+},
+{
+"submit": "'@",
+"jobId": "",
+"sent": "'@ ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq04|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[m\u001b[?25l\u001b[37m\r>> \u001b[36m'\u001b[?25h\u001b[m\u001b[37m\r>> \u001b[36m'@ \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq04|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$Loya\u001b[?25l\u001b[m\r\n\u001b[92m\u001b[29;60HaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPa\u001b[m\r\n\u001b[37m\u001b[28;1H>> \u001b[36m'@ \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq04|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END_\u001b[K\u001b[51C\u001b[m\u001b[26;14H> \u001b[37m\u001b[28;1H>> \u001b[36m'@ \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq04|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\u001b[?25h\u001b[m\r\n__LOYA_JOB__jcq04|0|C:\\WINDOWS__END__\r\nPS C:\\WINDOWS>\u001b[1C"
+},
+{
+"submit": "echo $loyaText",
+"jobId": "jcq05",
+"sent": "echo $loyaText ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq05|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[?25l\u001b[91m\u001b[30;14H> \u001b[93mecho \u001b[92m$loyaText \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LO\u001b[m\r\n\u001b[36m\u001b[29;60HOYA_JOB__jcq05|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXI\u001b[m\r\n\u001b[93m\u001b[28;16Hecho \u001b[92m$loyaText \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq05|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__\u001b[K\u001b[?25h\u001b[?25l\u001b[m\u001b[28;14H> \u001b[93mecho \u001b[92m$loyaText \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq05|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\u001b[?25h\u001b[m\r\nfirst line\r\n__LOYA_JOB__jcq05|0|C:\\WINDOWS__END__\r\nPS C:\\WINDOWS>\u001b[1C"
+},
+{
+"submit": "cmd /c exit 3",
+"jobId": "jcq06",
+"sent": "cmd /c exit 3 ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq06|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[?25l\u001b[91m\u001b[30;14H> \u001b[93mcmd \u001b[37m/c exit \u001b[97m3 \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOY\u001b[m\r\n\u001b[36m\u001b[29;60HYA_JOB__jcq06|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXIT\u001b[m\r\n\u001b[93m\u001b[28;16Hcmd \u001b[37m/c exit \u001b[97m3 \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq06|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__EN\u001b[K\u001b[30C\u001b[m\u001b[28;14H> \u001b[93mcmd \u001b[37m/c exit \u001b[97m3 \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq06|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\u001b[?25h\u001b[m\r\n"
+},
+{
+"out": "__LOYA_JOB__jcq06|3|C:\\WINDOWS__END__\r\nPS C:\\WINDOWS>\u001b[1C"
+},
+{
+"submit": "Write-Output ('long text '*12)",
+"jobId": "jcq07",
+"sent": "Write-Output ('long text '*12) ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq07|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[?25l\u001b[93mW\u001b[?25h\u001b[?25l\u001b[m\u001b[91m\u001b[30;14H> \u001b[93mWrite-Output \u001b[37m(\u001b[36m'long text '\u001b[90m*\u001b[97m12\u001b[37m) ;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWr\u001b[m\r\n\u001b[93m\u001b[29;60Hrite-Output \u001b[36m\"__LOYA_JOB__jcq07|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEX\u001b[m\r\n\u001b[93m\u001b[28;16HWrite-Output \u001b[37m(\u001b[36m'long text '\u001b[90m*\u001b[97m12\u001b[37m) ;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq07|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__EN\u001b[K\u001b[13C\u001b[m\u001b[28;14H> \u001b[93mWrite-Output \u001b[37m(\u001b[36m'long text '\u001b[90m*\u001b[97m12\u001b[37m) ;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq07|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\u001b[?25h\u001b[m\r\nlong text long text long text long text long text long text \r\n\u001b[29;60H long text long text long text long text long text long text \u001b[30;1H\n__LOYA_JOB__jcq07|0|C:\\WINDOWS__END__\r\nPS C:\\WINDOWS>\u001b[1C"
+},
+{
+"submit": "Clear-Host",
+"jobId": "jcq08",
+"sent": "Clear-Host ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq08|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[?25l\u001b[93mC\u001b[?25h\u001b[?25l\u001b[m\u001b[91m\u001b[30;14H> \u001b[93mClear-Host \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_J\u001b[m\r\n\u001b[36m\u001b[29;60HJOB__jcq08|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCOD\u001b[m\r\n\u001b[28;14H> \u001b[93mClear-Host \u001b[37m;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq08|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\u001b[K\u001b[?25h\u001b[m\r\n\u001b[?25l\u001b[37m\u001b[H\u001b[K\u001b[92m\r\n\u001b[K\u001b[97m\r\n\u001b[K\u001b[m\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[37m\r\n\u001b[K\r\n\u001b[K\u001b[92m\r\n\u001b[K\u001b[97m\r\n\u001b[K\u001b[m\r\n\u001b[K\r\n\u001b[K\u001b[36m\r\n\u001b[K\u001b[92m\r\n\u001b[K\u001b[m\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[36m\r\n\u001b[K\u001b[92m\r\n\u001b[K\u001b[m\r\n\u001b[K\r\n\u001b[K\u001b[93m\r\n\u001b[K\u001b[92m\r\n\u001b[K\u001b[m\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[36m\r\n\u001b[K\u001b[92m\r\n\u001b[K\u001b[m\r\n\u001b[K\u001b[H\u001b[?25h\u001b[3J\u001b[?25l__LOYA_JOB__jcq08|0|C:\\WINDOWS__END__\u001b[K\r\nPS C:\\WINDOWS>\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[2;16H\u001b[?25h"
+},
+{
+"submit": "echo after",
+"jobId": "jcq09",
+"sent": "echo after ;$LoyaOk=$?;Write-Output \"__LOYA_JOB__jcq09|$(if($LoyaOk){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1})|$($PWD.Path)__END__\"\r"
+},
+{
+"out": "\u001b[?25l\u001b[93me\u001b[?25h\u001b[?25l\u001b[m\u001b[2;14H> \u001b[93mecho \u001b[37mafter ;\u001b[92m$LoyaOk\u001b[90m=\u001b[92m$?\u001b[37m;\u001b[93mWrite-Output \u001b[36m\"__LOYA_JOB__jcq09|\u001b[37m$(\u001b[92mif\u001b[37m(\u001b[92m$LoyaOk\u001b[37m){\u001b[97m0\u001b[37m}\u001b[92melseif\u001b[37m(\u001b[92m$LASTEXITCODE\u001b[37m){\u001b[92m$LASTEXITCODE\u001b[37m}\u001b[92melse\u001b[37m{\u001b[97m1\u001b[37m})\u001b[36m|\u001b[37m$(\u001b[92m$PWD\u001b[37m.\u001b[97mPath\u001b[37m)\u001b[36m__END__\"\u001b[m\r\nafter\r\n__LOYA_JOB__jcq09|0|C:\\WINDOWS__END__\r\nPS C:\\WINDOWS> \u001b[?25h"
+}
+]
+}

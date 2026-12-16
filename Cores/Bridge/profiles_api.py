@@ -5,6 +5,7 @@ from Cores.Services.profiles import catalog as _catalog
 from Cores.Services.profiles import drafts as _drafts
 from Cores.Services.profiles import element_config as _element_config
 from Cores.Services.profiles import import_log as _import_log
+from Cores.Services.profiles import incoming as _incoming
 from Cores.Services.profiles import ingest as _ingest
 from Cores.Services.profiles import list_import as _list_import
 from Cores.Services.profiles import model as _model
@@ -297,6 +298,10 @@ class ProfilesAPI:
         ok,message=self._get_store().set_live_target(_norm(target_id))
         if not ok:_raise_for(message)
         return self._summaries()
+    def clear_live(self):
+        ok,message=self._get_store().clear_live_target()
+        if not ok:_raise_for(message)
+        return self._summaries()
     def set_engagement_status(self,target_id,status):
         ok,message=self._get_store().set_target_engagement_status(_norm(target_id),status)
         if not ok:_raise_for(message)
@@ -406,6 +411,7 @@ class ProfilesAPI:
     def mapping_fields(self,section):return _list_import.mapping_fields(_norm(section))
     def ingest_apply(self,plan_id,choices=None):return _ingest.apply(plan_id,choices,self._get_store())
     def import_detail(self,target_id,import_id):return _import_log.detail(self._row(target_id),_norm(import_id),_element_config.load())
+    def import_log(self,target_id,limit=None):return _incoming.recent(self._row(target_id),limit,_element_config.load())
     def import_undo(self,target_id,import_id,revision=None):
         def change(work):
             if revision is not None and str(revision).strip() and str(work.get("revision") or 1)!=str(revision).strip():raise ValueError("conflict")

@@ -262,6 +262,8 @@ body.appendChild(st)
 let busy=false
 const m=modal({title:"Export Report",bodyEl:body,wide:true,className:"rpt-x-modal",buttons:[
 {label:"Evidence manifest...",left:true,keepOpen:true,onClick:()=>{if(window.LoyaEvidenceManifest)LoyaEvidenceManifest.open({reportId:report.id,title:report.title||"Untitled report"});else toast("The evidence manifest is not available in this build.",true);return false}},
+{label:"Check report...",left:true,keepOpen:true,onClick:()=>{if(window.ReportChecker)ReportChecker.open(report.id,exportOptions(state),{onJump:()=>m.close()});else toast("The report checker is not available in this build.",true);return false}},
+{label:"Trackers and ATT&CK...",left:true,keepOpen:true,onClick:()=>{if(window.ReportChecker)ReportChecker.openData(report.id,exportOptions(state));else toast("The tracker exports are not available in this build.",true);return false}},
 {label:"Close"},
 {label:"Export...",primary:true,keepOpen:true,onClick:()=>{run();return false}},
 ]})
@@ -284,8 +286,15 @@ note.textContent=state.format==="json"?"JSON is a full backup: it contains unmas
 :none?"Select at least one finding status.":""
 if(exportBtn)exportBtn.disabled=busy||none
 }
-function run(){
+function run(checked){
 if(busy||(applicable(state.format).findings_status&&!state.findings_status.length))return
+if(checked!==true&&window.ReportChecker&&typeof ReportChecker.gate==="function"&&has("reportsIO.check")){
+busy=true
+sync()
+status(st,"Checking the report...")
+ReportChecker.gate(report.id,exportOptions(state),{onJump:()=>m.close()}).then((go)=>{busy=false;sync();if(go)run(true);else status(st,"Export stopped by the report check.")})
+return
+}
 busy=true
 sync()
 status(st,"Choose where to save the file...")

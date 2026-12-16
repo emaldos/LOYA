@@ -8,6 +8,18 @@ from Cores.Services.osint import model as _model
 from Cores.Services.osint import policy as _policy
 from Cores.Services.osint import quick as _quick
 from Cores.Services.osint import view as _view
+from Cores.Services.osint import detect as _detect
+from Cores.Services.osint import images as _images
+from Cores.Services.osint import studio as _studio
+from Cores.Services.osint import suggest as _suggest
+def _payload(first,names,rest):
+    if isinstance(first,dict):
+        unknown=[key for key in first if key not in names]
+        if unknown:raise ValueError("Unknown argument "+_model.text(unknown[0],40)+".")
+        return [first.get(name) for name in names]
+    values=[first]+list(rest)
+    if len(values)>len(names):raise ValueError("Too many arguments.")
+    return values+[None]*(len(names)-len(values))
 class OsintAPI:
     def __init__(self):self._window=None
     def bind(self,window):self._window=window
@@ -18,22 +30,22 @@ class OsintAPI:
         return store,target_id,_actions.row_of(store,target_id)
     def view(self,target_id,filters=None):
         store,target_id,row=self._context(target_id)
-        return _view.view(store.profile_id,row,filters)
+        return _view.view(store.profile_id,row,filters,True)
     def entity(self,target_id,ref):
         store,target_id,row=self._context(target_id)
-        return _view.entity(store.profile_id,row,ref)
+        return _view.entity(store.profile_id,row,ref,True)
     def timeline(self,target_id,since="",until="",types=None,sources=None):
         store,target_id,row=self._context(target_id)
         return _view.timeline(store.profile_id,row,since,until,types,sources)
     def graph(self,target_id,options=None):
         store,target_id,row=self._context(target_id)
-        return _graph.graph(store.profile_id,row,options)
+        return _graph.graph(store.profile_id,row,options,True)
     def target_graph(self,target_id,options=None):
         store,target_id,row=self._context(target_id)
-        return _merged.target_graph(store.profile_id,row,options)
+        return _merged.target_graph(store.profile_id,row,options,True)
     def paths(self,target_id,start_ref,end_ref,max_hops=4,relations=None,include_derived=True):
         store,target_id,row=self._context(target_id)
-        return _graph.paths(store.profile_id,row,start_ref,end_ref,max_hops,relations,include_derived is not False)
+        return _graph.paths(store.profile_id,row,start_ref,end_ref,max_hops,relations,include_derived is not False,True)
     def layout_get(self,target_id):
         store,target_id,_row=self._context(target_id)
         return _graph.layout_get(store.profile_id,target_id)
@@ -104,8 +116,54 @@ class OsintAPI:
         return _actions.export_csv_file(store,target_id,path,mode)
     def settings_get(self):
         from Cores.Services import settings_service as _settings_service
-        return {"settings":_settings_service.get_osint_settings()}
+        return {"settings":dict(_settings_service.get_osint_settings(),**_model.studio_settings())}
     def settings_save(self,patch):
         from Cores.Services import settings_service as _settings_service
-        return {"settings":_settings_service.set_osint_settings(patch)}
-    def meta(self):return {"entity_types":list(_model.ENTITY_TYPES),"relations":[{"id":relation,"label":_model.RELATION_LABELS[relation],"symmetric":relation in _model.SYMMETRIC_RELATIONS} for relation in _model.RELATIONS],"confidence":list(_model.CONFIDENCE_LEVELS),"origins":list(_model.ORIGINS),"held_reasons":list(_held.REASONS),"retype_types":list(_actions.RETYPE_TYPES),"personal_mail_domains":sorted(_policy._personal_domains()),"paste_types":list(_actions.PASTE_TYPES),"keep_reasons":list(_policy.KEEP_REASONS),"third_party_sources":list(_model.THIRD_PARTY_SOURCES),"settings":_model.settings()}
+        patch=dict(patch) if isinstance(patch,dict) else patch
+        studio={key:patch.pop(key) for key in list(patch) if key in _model.STUDIO_DEFAULTS} if isinstance(patch,dict) else {}
+        if studio:_model.save_studio_settings(studio)
+        saved=_settings_service.set_osint_settings(patch) if patch or not studio else _settings_service.get_osint_settings()
+        return {"settings":dict(saved,**_model.studio_settings())}
+    def node_create(self,target_id,*rest):
+        target_id,type_name,value,fields,position,link=_payload(target_id,("target_id","type","value","fields","position","link"),rest)
+        store,target_id,_row=self._context(target_id)
+        return _studio.node_create(store,target_id,type_name,value,fields,position,link)
+    def relations_for(self,from_type,*rest):
+        from_type,to_type=_payload(from_type,("from_type","to_type"),rest)
+        return _studio.relations_for(from_type,to_type)
+    def linked_types(self,type_name,*rest):
+        type_name,=_payload(type_name,("type",),rest)
+        return _studio.linked_types(type_name)
+    def image_attach(self,target_id,*rest):
+        target_id,staged_id,name,ref=_payload(target_id,("target_id","staged_id","name","ref"),rest)
+        store,target_id,_row=self._context(target_id)
+        from Cores.Bridge import api as _api
+        path=_api._staged_path(staged_id)
+        import os
+        if os.path.getsize(path)>_images.IMAGE_MAX_BYTES:raise ValueError("The image is larger than 10 MB.")
+        with open(path,"rb") as handle:raw=handle.read()
+        return _studio.image_attach(store,target_id,raw,name or os.path.basename(path),ref or "")
+    def thumbnail(self,ref,*rest):
+        ref,target_id=_payload(ref,("ref","target_id"),rest)
+        store=self._store()
+        return _images.thumbnail(store.profile_id,ref,_model.clean_target_id(target_id) if target_id else "")
+    def detect(self,value,*rest):
+        value,=_payload(value,("value",),rest)
+        return _detect.detect(value)
+    def suggestions(self,target_id,*rest):
+        target_id,=_payload(target_id,("target_id",),rest)
+        store,target_id,_row=self._context(target_id)
+        return _suggest.suggestions(store,target_id)
+    def suggestion_decide(self,suggestion_id,*rest):
+        suggestion_id,action,target_id=_payload(suggestion_id,("id","action","target_id"),rest)
+        store=self._store()
+        _model.require_unlocked()
+        found=_suggest.find(store.profile_id,_model.clean_ids([suggestion_id],1)[0])
+        if target_id and _model.clean_target_id(target_id)!=found:raise ValueError(_suggest.GONE)
+        _actions.row_of(store,found)
+        return _suggest.decide(store,found,suggestion_id,action)
+    def summary(self,target_id,*rest):
+        target_id,=_payload(target_id,("target_id",),rest)
+        store,target_id,_row=self._context(target_id)
+        return _studio.summary(store,target_id)
+    def meta(self):return {"entity_types":list(_model.ENTITY_TYPES),"relations":[{"id":relation,"label":_model.RELATION_LABELS[relation],"symmetric":relation in _model.SYMMETRIC_RELATIONS} for relation in _model.RELATIONS],"confidence":list(_model.CONFIDENCE_LEVELS),"origins":list(_model.ORIGINS),"held_reasons":list(_held.REASONS),"retype_types":list(_actions.RETYPE_TYPES),"personal_mail_domains":sorted(_policy._personal_domains()),"paste_types":list(_actions.PASTE_TYPES),"keep_reasons":list(_policy.KEEP_REASONS),"third_party_sources":list(_model.THIRD_PARTY_SOURCES),"settings":dict(_model.settings(),**_model.studio_settings()),"node_types":list(_model.NODE_TYPES),"create_types":list(_model.CREATE_TYPES),"studio":True}

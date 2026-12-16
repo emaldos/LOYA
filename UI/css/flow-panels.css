@@ -350,6 +350,7 @@ html:where([data-style="glass"]) :is(.cf-banner,.cf-tpl,.cf-side,.cf-run){box-sh
 .cmds-playbook-card.cf-card-diagram .cmds-playbook-card-caller{flex:1 1 100%}
 /* A small canvas (narrow window, docked run panel) has no room for the minimap. */
 .cf-editor{container-type:size;container-name:cf-editor}
+@container cf-editor (max-width:900px) or (max-height:460px){.flow-minimap{right:8px;bottom:8px;width:120px;height:80px;border-radius:9px}}
 @container cf-editor (max-width:640px) or (max-height:300px){.flow-minimap{display:none}}
 /* Narrow room (chains_flow.js chainsFlowWatchSpace, e.g. the terminal docked beside the page): the palette shows icons only
    (each item keeps its tooltip) and the inspector shows over the right of the canvas only while a node is selected. */
@@ -448,7 +449,7 @@ html:where([data-style="glass"]) :is(.cf-banner,.cf-tpl,.cf-side,.cf-run){box-sh
 .fl-foot{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-height:18px;font-size:11px;color:var(--text-dim)}
 html:where([data-style="glass"]) :is(.fl-btn,.fl-levels,.fl-pill,.fl-jump){box-shadow:inset 0 1px 0 0 var(--gl-btn-spec),inset 0 -1px 0 0 var(--gl-btn-under)}
 html:where([data-style="glass"]) :is(.fl-list,.fl-search,.fl-node-pick,.fi-switch-row,.flow-set-choice){box-shadow:inset 0 1px 2px 0 var(--gl-field-inset),inset 0 -1px 0 0 var(--gl-field-lip)}
-body.fl-open .ui-select-popover{z-index:260}
+body.fl-open .ui-select-popover{z-index:400}
 .fi-extras{display:flex;flex-direction:column;gap:10px;min-width:0}
 .fi-extras:empty{display:none}
 .ft-panel{gap:8px;padding-top:10px;border-top:1px solid var(--glass-border)}

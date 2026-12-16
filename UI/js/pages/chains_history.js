@@ -30,18 +30,18 @@ return s==="done"?"ok":s==="failed"||s==="timeout"?"bad":s==="cancelled"?"muted"
 }
 function chhNodeStateKind(state){
 const s=String(state||"")
-return s==="success"?"ok":s==="fail"||s==="failed"?"bad":s==="skipped"?"muted":s==="running"||s==="waiting"?"live":s==="pending"||s==="planned"?"idle":"muted"
+return s==="success"||s==="done"||s==="ok"?"ok":s==="fail"||s==="failed"?"bad":s==="skipped"?"muted":s==="running"||s==="waiting"?"live":s==="pending"||s==="planned"?"idle":"muted"
 }
 function chhTriggerLabel(source,imported){
 const base={manual:"Manual",caller:"/caller",live:"Live target",ai:"AI",chains:"Manual"}[String(source||"")]||String(source||"-")
 return imported?base+" (imported)":base
 }
-// "4/6 ok, 1 failed, 1 skipped" from {"total","success","fail","skipped","pending","running"}.
+// "4/6 ok, 1 failed, 1 skipped" from {"total","success","done","fail","skipped","pending","running"}; done counts as ok.
 function chhNodesText(counts){
 const c=counts||{}
 const total=Number(c.total)||0
 if(!total)return "-"
-const parts=[(Number(c.success)||0)+"/"+total+" ok"]
+const parts=[Math.min(total,(Number(c.success)||0)+(Number(c.done)||0))+"/"+total+" ok"]
 if(c.fail)parts.push(c.fail+" failed")
 if(c.skipped)parts.push(c.skipped+" skipped")
 if(c.running)parts.push(c.running+" running")
@@ -324,7 +324,7 @@ const body=host.querySelector(".chh-body")
 const items=chhState.items
 if(!items.length){
 const filtered=chhFiltered(chhState.filters)
-body.innerHTML='<div class="chh-empty">'+(filtered?"No runs match these filters.":"No chain has run yet. Runs show up here with their status, duration and log.")+"</div>"
+body.innerHTML='<div class="chh-empty">'+(typeof EmptyState!=="undefined"?EmptyState.art(filtered?"search":"chains"):"")+(filtered?"No runs match these filters.":"No chain has run yet. Runs show up here with their status, duration and log.")+"</div>"
 }else body.innerHTML=items.map(chhRowHtml).join("")
 const count=document.getElementById("chhCount")
 if(count)count.textContent=chhState.total?chhState.total+" run"+(chhState.total===1?"":"s"):""

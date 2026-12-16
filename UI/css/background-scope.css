@@ -1,0 +1,24 @@
+html:root .app-background.background-swapping{opacity:0;transition:opacity 160ms ease}
+.background-scope-editor{display:flex;flex-direction:column;gap:10px}
+.background-scope-label{font-size:11px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:var(--text-dim)}
+.background-scope-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.background-scope-inherit{display:flex;align-items:center;justify-content:center;box-sizing:border-box;border-style:dashed;background:transparent;color:var(--text-dim)}
+.background-scope-inherit .icon{width:18px;height:18px}
+.background-scope-tints{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.background-scope-tint{position:relative;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid var(--glass-border);background:var(--background-scope-tint,transparent);cursor:pointer;transition:transform 140ms ease,box-shadow 140ms ease}
+.background-scope-tint:hover{transform:translateY(-1px)}
+.background-scope-tint:focus-visible{outline:2px solid var(--accent-a);outline-offset:2px}
+.background-scope-tint.active{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--background-scope-tint,var(--accent-a))}
+.background-scope-tint-theme{background:linear-gradient(135deg,var(--accent-a),var(--accent-b))}
+.background-scope-tint[data-tint-name="blue"]{--background-scope-tint:#3b82f6}
+.background-scope-tint[data-tint-name="teal"]{--background-scope-tint:#14b8a6}
+.background-scope-tint[data-tint-name="green"]{--background-scope-tint:#22c55e}
+.background-scope-tint[data-tint-name="amber"]{--background-scope-tint:#f59e0b}
+.background-scope-tint[data-tint-name="red"]{--background-scope-tint:#ef4444}
+.background-scope-tint[data-tint-name="pink"]{--background-scope-tint:#ec4899}
+.background-scope-tint[data-tint-name="violet"]{--background-scope-tint:#a855f7}
+.background-scope-tint[data-tint-name="grey"]{--background-scope-tint:#94a3b8}
+.background-scope-note{margin:0;font-size:11px;line-height:1.45;color:var(--text-dim)}
+.tgt-profile-delete.background-scope-open:hover{color:var(--accent-a)}
+.tgt-profile-delete.background-scope-open .icon{width:13px;height:13px}
+.tgt-profile-delete.background-scope-open.is-pinned{color:var(--accent-a)}

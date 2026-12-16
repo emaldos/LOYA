@@ -72,6 +72,7 @@ if(tab)tab.click()
 }
 function cveSwitchTab(tab){
 cveState.tab=tab==="news"?"news":"lookup"
+if(typeof intelShowCve==="function")intelShowCve()
 if(cveState.tab!=="news")cveCardDismiss()
 document.querySelectorAll(".cve-tab").forEach((b)=>b.classList.toggle("active",b.dataset.cveTab===cveState.tab))
 document.querySelectorAll(".cve-view").forEach((v)=>v.classList.toggle("hidden",v.dataset.cveView!==cveState.tab))
@@ -340,7 +341,10 @@ else if(a==="refs"){view.refsAll=!view.refsAll;cveRenderDetail("","",view)}
 else if(a==="copyid")cveCopy(r.id,"CVE ID copied")
 else if(a==="copymd")cveCopy(CveCore.toMarkdown(r),"Copied as Markdown")
 else if(a==="refresh")cveShowRecord(r.id,true,view)
-else if(a==="insert"&&typeof cveNotesInsertRecord==="function")cveNotesInsertRecord(r)
+else if(a==="insert"&&typeof cveNotesInsertRecord==="function"){
+if(view.card&&typeof cveNotesCanInsert==="function"&&cveNotesCanInsert())cveCardDismiss()
+cveNotesInsertRecord(r)
+}
 }
 function cveOpenCard(id){
 const cid=CveCore.normId(id)
@@ -670,8 +674,8 @@ if(cveState.tab==="news")cveLoadFeed()
 else if(!cveEl("cveSearchInput").value.trim()&&!cveState.errors.length)cveSearchCache("")
 }
 function initCve(){
-return fetch("../pages/cve.html").then((r)=>r.text()).then((html)=>{
-const page=document.querySelector('.page[data-page="cve"]')
+return Promise.all([fetch("../pages/cve.html").then((r)=>r.text()),typeof intelMountHub==="function"?intelMountHub():null]).then(([html,hub])=>{
+const page=hub||document.querySelector('.page[data-page="cve"]')
 page.innerHTML=html
 page.querySelectorAll(".cve-tab").forEach((b)=>b.addEventListener("click",()=>cveSwitchTab(b.dataset.cveTab)))
 cveEl("cveBannerBtn").addEventListener("click",cveGoSettings)
