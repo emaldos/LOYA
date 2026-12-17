@@ -2,6 +2,7 @@
 real heading styles, a TOC field, PAGE/NUMPAGES fields, list styles and ordinary tables."""
 import io,re
 from Cores.Services import report_export as rx
+from Cores.Services import report_export_language as _language
 # WordprocessingML is order-sensitive inside property elements; Word may refuse a file whose children are out of sequence.
 _ORDER={
     "pPr":"pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange".split(),
@@ -30,7 +31,8 @@ def write_docx(doc,out_path):
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     from docx.opc.constants import RELATIONSHIP_TYPE as RT
-    doc=dict(doc,sections=[dict(s,blocks=rx.legacy_blocks(s["blocks"])) for s in doc["sections"]])
+    language=_language.language_of(doc);L=lambda english:_language.text(language,english)
+    doc=dict(doc,sections=[dict(s,blocks=rx.legacy_blocks(s["blocks"],language)) for s in doc["sections"]])
     o=doc["options"];cover=doc["cover"];dz=doc.get("design") or rx.design.resolve({})
     accent=doc["accent"][1:].upper();secondary=doc["secondary"][1:].upper()
     on_accent=(doc.get("on_accent") or "#ffffff")[1:].upper();light=on_accent=="FFFFFF"
@@ -217,18 +219,18 @@ def write_docx(doc,out_path):
     def image_block(container,b,width_limit):
         a=b.get("asset");capt=b.get("caption") or ""
         if not a:
-            p=para(container);r=p.add_run(f"[Image not available{': '+(capt or b.get('alt')) if (capt or b.get('alt')) else ''}]");r.italic=True;r.font.color.rgb=rgb("6B7280");return
+            p=para(container);r=p.add_run(f"[{L('Image not available')}{': '+(capt or b.get('alt')) if (capt or b.get('alt')) else ''}]");r.italic=True;r.font.color.rgb=rgb("6B7280");return
         data,_mime=rx.image_as(a,("image/png","image/jpeg","image/gif"))
         iw,ih=a.get("width") or 0,a.get("height") or 0
         if not data or not iw or not ih:
-            p=para(container);r=p.add_run("[Image could not be embedded]");r.italic=True;return
+            p=para(container);r=p.add_run(f"[{L('Image could not be embedded')}]");r.italic=True;return
         w=int(width_limit*b["width"]/100.0) if b.get("width") else min(int(width_limit),int(Emu(914400)*iw/110.0))
         maxh=int(sec.page_height*0.6)
         if w*ih/iw>maxh:w=int(maxh*iw/ih)
         p=para(container);p.alignment=WD_ALIGN_PARAGRAPH.CENTER;p.paragraph_format.keep_with_next=bool(capt);p.paragraph_format.space_after=Pt(3 if capt else 8)
         try:p.add_run().add_picture(io.BytesIO(data),width=w)
         except Exception:
-            r=p.add_run("[Image could not be embedded]");r.italic=True;return
+            r=p.add_run(f"[{L('Image could not be embedded')}]");r.italic=True;return
         if capt:
             c=para(container,"Caption");c.alignment=WD_ALIGN_PARAGRAPH.CENTER;c.add_run(capt)
     def pre_block(container,text,after=8):
@@ -319,7 +321,7 @@ def write_docx(doc,out_path):
         if b.get("pre"):pre_block(container,b["pre"],3 if (b.get("truncated") or b.get("image")) else 8)
         if b.get("image"):image_block(container,b["image"],width)
         if b.get("truncated"):
-            p=para(container);r=p.add_run(f"Output truncated: {int(b['truncated'])} more line(s) not shown.");r.italic=True;r.font.size=Pt(8);r.font.color.rgb=rgb("6B7280")
+            p=para(container);r=p.add_run(_language.truncated_label(language,int(b['truncated'])));r.italic=True;r.font.size=Pt(8);r.font.color.rgb=rgb("6B7280")
     def finding_head(b):
         col=rx.SEV_COLORS[b["severity"]][1:].upper();tint=rx.SEV_TINTS[b["severity"]][1:].upper()
         p=para(d,"Heading 2")
@@ -378,9 +380,9 @@ def write_docx(doc,out_path):
     fp_.paragraph_format.tab_stops.add_tab_stop(int(CW/2),WD_TAB_ALIGNMENT.CENTER);fp_.paragraph_format.tab_stops.add_tab_stop(CW,WD_TAB_ALIGNMENT.RIGHT)
     r=fp_.add_run(doc["classification"]);r.bold=True;r.font.size=Pt(8);r.font.color.rgb=rgb(ink)
     r=fp_.add_run("\t"+doc["footer"]+"\t");r.font.size=Pt(8);r.font.color.rgb=rgb("6B7280")
-    r=fp_.add_run("Page ");r.font.size=Pt(8);r.font.color.rgb=rgb("6B7280")
+    r=fp_.add_run(L("Page")+" ");r.font.size=Pt(8);r.font.color.rgb=rgb("6B7280")
     field(fp_,"PAGE","1")
-    r=fp_.add_run(" of ");r.font.size=Pt(8);r.font.color.rgb=rgb("6B7280")
+    r=fp_.add_run(" "+L("of")+" ");r.font.size=Pt(8);r.font.color.rgb=rgb("6B7280")
     field(fp_,"NUMPAGES","1")
     for run in fp_.runs:
         if run.font.size is None:run.font.size=Pt(8);run.font.color.rgb=rgb("6B7280")
@@ -404,7 +406,7 @@ def write_docx(doc,out_path):
         r=p.add_run(cover["title"]);r.bold=True;r.font.size=Pt(30);r.font.color.rgb=rgb(on_accent);r.font.name=HEAD
         if dz["cover_style"]=="full":p.paragraph_format.space_before=Pt(90)
         if cover["client"]:
-            p=c.add_paragraph();r=p.add_run("Prepared for "+cover["client"]);r.font.size=Pt(14);r.font.color.rgb=rgb(on_soft)
+            p=c.add_paragraph();r=p.add_run(L("Prepared for")+" "+cover["client"]);r.font.size=Pt(14);r.font.color.rgb=rgb(on_soft)
         sp=d.add_paragraph();sp.paragraph_format.space_after=Pt(18)
         if logo and logo.get("width") and logo.get("height"):
             data,_m=rx.image_as(logo,("image/png","image/jpeg","image/gif"))
@@ -431,7 +433,7 @@ def write_docx(doc,out_path):
         body_started=True
     # ---- table of contents ----
     if o["include_toc"] and doc["toc"]:
-        p=para(d,"TOC Heading");p.add_run("Table of Contents")
+        p=para(d,"TOC Heading");p.add_run(L("Table of Contents"))
         if body_started:p.paragraph_format.page_break_before=True
         p_border(p,"bottom",accent,12,4);p.paragraph_format.space_after=Pt(10)
         # The cached result is a plain list of the headings so the page reads correctly before Word refreshes the field.
@@ -443,7 +445,7 @@ def write_docx(doc,out_path):
         for i,t in enumerate(doc["toc"]):
             if i:cur=para(d,"toc 1" if t["level"]==1 else "toc 2")
             hyperlink(cur,t["text"],anchor=t["anchor"],bold=t["level"]==1,color="1F2937")
-        hint=d.add_paragraph();hr_=hint.add_run("Page numbers appear once the table is updated: right-click it in Word and choose Update Field.");hr_.italic=True;hr_.font.size=Pt(8);hr_.font.color.rgb=rgb("6B7280")
+        hint=d.add_paragraph();hr_=hint.add_run(L("Page numbers appear once the table is updated: right-click it in Word and choose Update Field."));hr_.italic=True;hr_.font.size=Pt(8);hr_.font.color.rgb=rgb("6B7280")
         r=hint.add_run();fc=OxmlElement("w:fldChar");fc.set(qn("w:fldCharType"),"end");r._r.append(fc)
         body_started=True
     # ---- sections ----
@@ -453,7 +455,7 @@ def write_docx(doc,out_path):
         p_border(p,"bottom",accent,12,4)
         bookmark(p,bm_name(s["anchor"]))
         blocks(d,s["blocks"],CW)
-    if not doc["sections"]:d.add_paragraph("This report has no visible sections.")
+    if not doc["sections"]:d.add_paragraph(L("This report has no visible sections."))
     # ---- document properties / settings ----
     cp=d.core_properties
     cp.title=doc["title"][:255];cp.author=(cover["authors"] or doc["company"] or "")[:255];cp.subject=" - ".join(x for x in (doc["meta"]["report_type"],doc["meta"]["client"]) if x)[:255]
@@ -471,4 +473,72 @@ def write_docx(doc,out_path):
         settings=d.settings.element
         uf=OxmlElement("w:updateFields");uf.set(qn("w:val"),"true");settings.append(uf)
     except Exception:pass
+    if _language.is_rtl(language):apply_rtl(d,dz.get("docx_complex") or "Arial")
     d.save(out_path)
+_COMPLEX_PAIRS=(("b","bCs"),("i","iCs"),("sz","szCs"))
+def _mirror_complex(rpr):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    for latin,complex_name in _COMPLEX_PAIRS:
+        source=rpr.find(qn("w:"+latin))
+        if source is None or rpr.find(qn("w:"+complex_name)) is not None:continue
+        copy=OxmlElement("w:"+complex_name)
+        for key,value in source.attrib.items():copy.set(key,value)
+        _put(rpr,copy)
+def _rtl_paragraph(paragraph_element,code_styles):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    ppr=paragraph_element.find(qn("w:pPr"))
+    style=ppr.find(qn("w:pStyle")) if ppr is not None else None
+    if style is not None and style.get(qn("w:val")) in code_styles:return
+    if ppr is None:
+        ppr=OxmlElement("w:pPr");paragraph_element.insert(0,ppr)
+    _put(ppr,OxmlElement("w:bidi"))
+    for run in paragraph_element.iter(qn("w:r")):
+        rpr=run.find(qn("w:rPr"))
+        if rpr is None:
+            rpr=OxmlElement("w:rPr");run.insert(0,rpr)
+        _mirror_complex(rpr)
+        if _language.has_arabic("".join(t.text or "" for t in run.iter(qn("w:t")))):_put(rpr,OxmlElement("w:rtl"))
+def apply_rtl(document,complex_font="Arial",elements=None):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    styles=document.styles.element
+    code_styles=set()
+    for style in styles.findall(qn("w:style")):
+        name=style.find(qn("w:name"))
+        if name is not None and name.get(qn("w:val")) in ("Code Block",):
+            code_styles.add(style.get(qn("w:styleId")));continue
+        rpr=style.find(qn("w:rPr"))
+        if rpr is None:continue
+        _mirror_complex(rpr)
+        fonts=rpr.find(qn("w:rFonts"))
+        if fonts is not None and fonts.get(qn("w:cs")) is not None:fonts.set(qn("w:cs"),complex_font)
+    normal=None
+    for style in styles.findall(qn("w:style")):
+        if style.get(qn("w:type"))=="paragraph" and style.get(qn("w:default"))=="1":normal=style
+    if normal is not None:
+        rpr=normal.find(qn("w:rPr"))
+        if rpr is None:
+            rpr=OxmlElement("w:rPr");normal.append(rpr)
+        fonts=rpr.find(qn("w:rFonts"))
+        if fonts is None:fonts=_put(rpr,OxmlElement("w:rFonts"))
+        fonts.set(qn("w:cs"),complex_font)
+        for attribute in ("w:cstheme",):
+            if fonts.get(qn(attribute)) is not None:del fonts.attrib[qn(attribute)]
+        lang=rpr.find(qn("w:lang"))
+        if lang is None:lang=_put(rpr,OxmlElement("w:lang"))
+        lang.set(qn("w:bidi"),"ar-SA")
+    roots=list(elements) if elements is not None else [document.element.body]+[part._element for section in document.sections for part in (section.header,section.footer,section.first_page_header,section.first_page_footer) if not part.is_linked_to_previous]
+    for root in roots:
+        for paragraph_element in ([root] if root.tag==qn("w:p") else list(root.iter(qn("w:p")))):_rtl_paragraph(paragraph_element,code_styles)
+        for table_properties in root.iter(qn("w:tblPr")):_put(table_properties,OxmlElement("w:bidiVisual"))
+    if elements is None:
+        for section_properties in document.element.body.iter(qn("w:sectPr")):
+            if section_properties.find(qn("w:bidi")) is None:
+                bidi=OxmlElement("w:bidi")
+                order=["footnotePr","endnotePr","type","pgSz","pgMar","paperSrc","pgBorders","lnNumType","pgNumType","cols","formProt","vAlign","noEndnote","titlePg","textDirection","bidi","rtlGutter","docGrid","printerSettings","sectPrChange"]
+                after=set(order[order.index("bidi")+1:]);placed=False
+                for index,child in enumerate(section_properties):
+                    if _local(child) in after:section_properties.insert(index,bidi);placed=True;break
+                if not placed:section_properties.append(bidi)

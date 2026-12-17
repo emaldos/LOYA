@@ -201,7 +201,7 @@ function appearancePresetsLoad(){
 if(!appearancePresetsBind())return Promise.resolve(null)
 appearancePresetPaint()
 const tint=document.getElementById("setPageTintToggle")
-if(tint)tint.checked=typeof pageTintEnabled==="function"?pageTintEnabled():true
+if(tint)tint.checked=typeof pageTintEnabled==="function"?pageTintEnabled():false
 return appearancePresetRead().then((look)=>{
 appearancePresetState.look=look
 appearancePresetMark()

@@ -125,10 +125,11 @@ def recent_evidence(limit=8,now=None):
         week=int(cur.execute("SELECT COUNT(*) FROM ReportEvidence WHERE created_at>=?",(since,)).fetchone()[0])
         rows=cur.execute("SELECT id,uid,kind,title,source,created_at FROM ReportEvidence ORDER BY created_at DESC,id DESC LIMIT ?",(int(limit),)).fetchall()
     targets=dash._read_targets()
+    secrets=_secret_keys.secret_values(targets)
     items=[]
     for evidence_id,uid,kind,title,source,created in rows:
         stamp=dash._parse_iso_ts(created)
-        shown=_secret_keys.hide_values((title or "").strip(),targets).splitlines()
+        shown=_secret_keys.hide_values((title or "").strip(),targets,secrets).splitlines()
         items.append({"id":int(evidence_id),"uid":uid or "","kind":kind or "","kind_label":EVIDENCE_KINDS.get(kind,"Evidence"),"title":(shown[0] if shown else "")[:160] or "Untitled evidence","source":str(source or "")[:40],"relative":dash._relative_time(stamp) if stamp else ""})
     return {"total":sum(kinds.values()),"week":week,"kinds":[{"id":name,"label":EVIDENCE_KINDS.get(name,_label(name)),"count":kinds[name]} for name in sorted(kinds,key=lambda name:-kinds[name])],"items":items}
 EVIDENCE_EMPTY={"total":0,"week":0,"kinds":[],"items":[]}

@@ -1,3 +1,4 @@
+import logging
 from Cores.Services.osint import graph as _graph
 from Cores.Services.osint import held as _held
 from Cores.Services.osint import history as _history
@@ -92,6 +93,18 @@ def erase(store,target_id,confirm_name):
         from Cores.Services.scope import store as _scope_store
         counts["scope_overrides"]=_scope_store.forget_target(workspace_id,target_id)
     except Exception:counts["scope_overrides"]=0
+    try:
+        from Cores.Services.physical import store as _physical
+        counts["physical"]=int(_physical.erase_personal(target_id).get("items",0))
+    except Exception as error:
+        counts["physical"]=0
+        logging.getLogger("loya.osint").warning("The physical maps of the erased profile were not cleaned (%s)",type(error).__name__)
+    try:
+        from Cores.Services.osint import library as _library
+        counts["layers"]=int(_library.prune_after_erase(store,target_id))
+    except Exception as error:
+        counts["layers"]=0
+        logging.getLogger("loya.osint").warning("The layers of the erased profile were not cleaned (%s)",type(error).__name__)
     try:counts["layout"]=1 if _graph.layout_forget(workspace_id,target_id) else 0
     except Exception:counts["layout"]=0
     try:

@@ -97,7 +97,7 @@ tip=document.createElement("div")
 tip.id=NOTES_GLOSSARY_TIP_ID
 tip.className="notes-glossary-tip"
 tip.setAttribute("role","tooltip")
-tip.innerHTML='<strong class="notes-glossary-tip-term"></strong><span class="notes-glossary-tip-text"></span><span class="notes-glossary-tip-source">Glossary, Intel hub</span>'
+tip.innerHTML='<strong class="notes-glossary-tip-term"></strong><span class="notes-glossary-tip-text"></span><span class="notes-glossary-tip-source">Glossary, Codex</span>'
 document.body.appendChild(tip)
 return tip
 }
@@ -217,7 +217,7 @@ const before=anchor.closest(".set-row")
 if(!before||!before.parentNode)return
 const row=document.createElement("div")
 row.className="set-row"
-row.innerHTML='<label class="set-check" title="Security terms from the Intel hub glossary get a dotted underline in the note reader. Hover or focus one to read its definition. Never shown while you edit."><input type="checkbox" id="setNoteGlossaryTips"><span>Glossary tooltips in the note reader</span></label>'
+row.innerHTML='<label class="set-check" title="Security terms from the Codex glossary get a dotted underline in the note reader. Hover or focus one to read its definition. Never shown while you edit."><input type="checkbox" id="setNoteGlossaryTips"><span>Glossary tooltips in the note reader</span></label>'
 const box=row.querySelector("input")
 box.checked=notesGlossaryEnabled()
 box.addEventListener("change",()=>{if(!notesGlossarySetEnabled(box.checked))box.checked=!box.checked})

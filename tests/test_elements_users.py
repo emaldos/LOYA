@@ -212,6 +212,7 @@ ALLOWED={
     "Cores/Services/hash_identify.py":"LDAP hash prefixes such as {SSHA}",
     "Cores/Services/reports_service.py":"{{company}} fields of report templates",
     "Cores/Services/report_export.py":"{{company}} fields of report templates",
+    "Cores/Services/report_export_word_template.py":"{{client}} and {{#findings}} placeholders inside imported Word templates, not LOYA elements",
     "Cores/Services/terminal_service.py":"the fork bomb rule and whole-value checks of found credentials",
     "UI/js/components/flow-inspector.js":"reads the branches of a PowerShell script",
     "UI/js/components/flow-model.js":"fills the summary line of a node type from its own settings",

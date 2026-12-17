@@ -744,6 +744,14 @@ def create_session(shell_id=None,profile_id=None,cols=0,rows=0,cwd="",startup=""
     if payload:
         threading.Timer(0.4,lambda:sess.write(payload)).start()
     return sess.id
+def create_process_session(command,label="",cwd="",env=None,cols=0,rows=0,emulator=False,shell_id="proc"):
+    sess=TerminalSession(str(shell_id or "proc"),list(command),_expand_cwd(cwd),env,(cols,rows),prefer_conpty=bool(emulator),raw=bool(emulator))
+    name=str(label or "").strip()[:60]
+    sess.label_auto=not name
+    with _lock:
+        sess.label=name or _free_label(session_prefix(shell_id or "proc"))
+        _sessions[sess.id]=sess
+    return sess.id
 def session_cwd(session_id):
     """The shell's live working directory where the OS exposes it (Linux /proc); "" otherwise, so the UI falls back to the cwd its shell integration reported."""
     sess=_sessions.get(session_id)
@@ -1331,18 +1339,20 @@ def secret_value_placeholders(values,secret_values=()):
         name=str(key or "").strip().strip("{}").strip()
         if len(text)>=3 and name and (text in secrets or _is_secret_element_key(name)):pairs.setdefault(text,"{"+name+"}")
     return tuple(sorted(pairs.items(),key=lambda pair:(-len(pair[0]),pair[0])))
-def stored_job_command(command,placeholders=None):
+def stored_job_command(command,placeholders=None,secrets=None):
     text=placeholder_text(command,secret_placeholders() if placeholders is None else placeholders)
-    return scrub_known_secrets(redact_secrets(text,keep_placeholders=True)[0])
+    return scrub_known_secrets(redact_secrets(text,keep_placeholders=True)[0],secrets)
 _jobs_scrubbed=set()
 def scrub_stored_jobs():
     con=_job_con()
     try:
         rows=con.execute("SELECT job_key,label,command FROM TerminalJobs").fetchall()
         changes=[]
+        placeholders=secret_placeholders() if rows else ()
+        secrets=known_secret_values() if rows else []
         for job_key,label,command in rows:
-            new_label=stored_job_command(label)[:80] if label else label
-            new_command=stored_job_command(command) if command else command
+            new_label=stored_job_command(label,placeholders,secrets)[:80] if label else label
+            new_command=stored_job_command(command,placeholders,secrets) if command else command
             if new_label!=label or new_command!=command:changes.append((new_label,new_command,job_key))
         if changes:
             con.executemany("UPDATE TerminalJobs SET label=?,command=? WHERE job_key=?",changes)
@@ -2693,7 +2703,16 @@ def get_settings():
     settings["shortcuts"]=_shortcuts(ext)
     settings["platform"]="windows" if _IS_WINDOWS else "linux"
     settings["default_shell_choice"]=str(ext.get("terminal_default_shell","") or "").strip()[:80] or DEFAULT_SHELL_AUTO
+    settings["tmux_enabled"]=bool(ext.get("terminal_tmux_enabled",False))
     return settings
+def set_tmux_enabled(enabled=False):
+    with _settings_lock:
+        d=_load_settings()
+        ext=_extensions(d)
+        ext["terminal_tmux_enabled"]=bool(enabled)
+        d["extensions"]=ext
+        _write_settings(d)
+    return get_settings()
 def set_run_behaviour(values):
     values=values if isinstance(values,dict) else {}
     with _settings_lock:

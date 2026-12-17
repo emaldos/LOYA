@@ -49,7 +49,7 @@
 .ai-toggle-btn{width:42px;height:42px;flex:0 0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid var(--glass-border);background:linear-gradient(135deg,var(--accent-a-soft),var(--accent-b-soft));color:var(--text);cursor:pointer;transition:box-shadow 150ms ease,transform 150ms ease}
 .bottom-nav-center{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin:0 10px;transition:margin 320ms cubic-bezier(0.34,1.56,0.64,1)}
 .ai-toggle-btn .icon{width:20px;height:20px}
-.ai-toggle-btn:hover{transform:translateY(-2px);box-shadow:0 0 0 1px var(--accent-a)}
+.ai-toggle-btn:hover{box-shadow:0 0 0 1px var(--accent-a)}
 .ai-toggle-btn.active{box-shadow:0 0 0 2px var(--accent-a),0 0 18px var(--accent-a-soft)}
 .bottom-nav-row.ai-open .bottom-nav-center{margin:0 14px}
 .ai-chat-input-row{position:relative}

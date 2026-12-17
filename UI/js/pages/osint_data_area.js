@@ -18,6 +18,14 @@ search.appendChild(input)
 toolbar.appendChild(search)
 toolbar.appendChild(osvEl("span","osd-summary","",{"aria-live":"polite"}))
 toolbar.appendChild(osvEl("span","osv-spacer"))
+if(typeof LoyaOsintLayers!=="undefined"){
+const demo=osvButton("pf-button osd-demo","Load demo","osint-graph",{title:"Add or remove the fictional profile Demo: Northwind Labs"})
+const sync=()=>{const items=LoyaOsintLayers.demoItems();demo.classList.toggle("is-hidden",!items.length);if(items.length){demo.dataset.demo=items[0].id;demo.lastChild.textContent=items[0].id==="demo-load"?"Load demo":"Remove demo"}}
+demo.addEventListener("click",()=>LoyaOsintLayers.demoRun(demo.dataset.demo).then(()=>{sync();osdRefresh()}))
+LoyaOsintLayers.demoCheck().then(sync)
+sync()
+toolbar.appendChild(demo)
+}
 const refresh=osvButton("pf-button","Refresh","refresh")
 refresh.addEventListener("click",()=>osdRefresh())
 toolbar.appendChild(refresh)

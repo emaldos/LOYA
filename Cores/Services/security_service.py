@@ -197,7 +197,7 @@ OSINT_AUDIT_WORDS={
     "action":("recorded","changed","expired","removed","keep","skip","merge","add","remove","accept"),
     "source":("manual","tool","terminal","import","file","chain","schedule","mcp","ai","paste","quick_add"),
     "reasons":("personal","out_of_scope","low_confidence","conflict","gps","credential"),
-    "relation":("works_for","member_of","has_email","has_phone","has_account","uses_username","owns_domain","registered_to","resolves_to","announced_by","issued_for","authored","appears_in","mentions","same_as","related_to"),
+    "relation":("works_for","member_of","has_email","has_phone","has_account","uses_username","owns_domain","registered_to","resolves_to","announced_by","issued_for","authored","appears_in","mentions","same_as","located_at","related_to"),
     "mode":("masked","full","omitted","never","pseudonymized","local_only"),
     "format":("pdf","docx","html","markdown","csv","sarif","xlsx","json","txt","finding","note","section"),
     "kind":("report","csv","work_export","view","note"),

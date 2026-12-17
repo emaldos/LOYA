@@ -1,5 +1,5 @@
 .pj-page.is-view .pj-body{display:none}
-.pj-page.is-view :is(#projectsSearch,.pj-search:has(#projectsSearch),#projectsStatusFilter,#projectsTagFilter){display:none}
+.pj-page.is-view :is(.pj-search:has(#projectsSearch),#projectsStatusFilter,#projectsTagFilter){visibility:hidden}
 .pj-view{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;box-sizing:border-box;padding:14px 16px;border:1px solid var(--glass-border);border-radius:16px;background:var(--glass-bg);overflow:hidden}
 .pj-view.hidden{display:none}
 .pj-view-empty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:200px}

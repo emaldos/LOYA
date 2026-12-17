@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 from Cores import common_db as _common_db
 from Cores import doc_store as _doc_store
 from Cores.Services.osint import complete as _complete
+from Cores.Services.osint import layers as _layers
 from Cores.Services.osint import model as _model
 from Cores.Services.osint import view as _view
 NODES_MAX=600
@@ -21,7 +22,8 @@ LAYOUT_COORDINATE_MAX=1000000
 OPTION_KEYS=("include_derived","focus","depth","expand","expand_offset","types","max_nodes","origins")
 EXPAND_OFFSET_MAX=100000
 HOST_REF_RX=re.compile(r"^hg:[a-z]:[0-9a-f]{12}\Z")
-def pin_ref(value):return isinstance(value,str) and len(value)<=_model.REF_MAX and "\n" not in value and bool(_model.REF_RX.match(value) or HOST_REF_RX.match(value))
+PHYSICAL_REF_RX=re.compile(r"^phys:pi_[0-9a-f]{16}\Z")
+def pin_ref(value):return isinstance(value,str) and len(value)<=_model.REF_MAX and "\n" not in value and bool(_model.REF_RX.match(value) or HOST_REF_RX.match(value) or PHYSICAL_REF_RX.match(value))
 def _layout_path():return os.path.join(_common_db.data_dir(),LAYOUT_NAME)
 def layout_key(workspace_id,target_id):return "osint:"+workspace_id+":"+target_id
 def layout_storable():return _doc_store.is_doc_path(_layout_path()) or not _common_db.encryption_configured()
@@ -81,7 +83,7 @@ def _node(entity):return {"id":entity["ref"],"type":entity["type"],"label":entit
 def _edges(workspace_id,projection,clean):
     edges=_view.all_links(workspace_id,projection,None,clean["include_derived"])
     if clean["origins"]:edges=[edge for edge in edges if edge["origin"] in clean["origins"]]
-    return [dict(edge,label=_model.RELATION_LABELS.get(edge["relation"],edge["relation"])) for edge in edges if edge["from"] in projection.entities and edge["to"] in projection.entities]
+    return [_layers.decorate(dict(edge,label=_model.RELATION_LABELS.get(edge["relation"],edge["relation"]))) for edge in edges if edge["from"] in projection.entities and edge["to"] in projection.entities]
 def graph(workspace_id,row,options=None,studio=False):
     clean=clean_options(options)
     projection=_view.project(row,workspace_id if studio else "")

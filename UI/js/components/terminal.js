@@ -127,6 +127,7 @@ const items=[
 {label:"Duplicate session",icon:"copy",fn:()=>termNewTab(tab.profileId?"profile:"+tab.profileId:tab.shellId,Object.assign({cwd:tab.cwd,emulator:tab.emulator},typeof termProjectOpenOptions==="function"?termProjectOpenOptions(tab):{},(typeof termTagEntryFields==="function"?termTagEntryFields(tab):{}))).catch(termNewTabFailed)},
 ...(typeof termEmuSetMode==="function"?[{label:"Full terminal mode"+(tab.emulator?" (on)":""),icon:tab.emulator?"check":"command-line",disabled:typeof termEmuLocked==="function"&&termEmuLocked(tab),fn:()=>termEmuSetMode(tab,!tab.emulator).then(()=>{if(tab.sessionId===termState.activeId)termFocusInput()})}]:[]),
 ...(typeof ReportEvidence!=="undefined"?ReportEvidence.tabMenuItems(tab):[]),
+...(typeof termListenerMenuItems==="function"?termListenerMenuItems(tab):[]),
 ...(typeof termProjectMenuItems==="function"?termProjectMenuItems(tab):[]),
 {sep:true},
 ...termTagMenuItems(tab),
@@ -2211,6 +2212,8 @@ function termOpenNewSessionMenu(x,y){
 const items=termShellMenuOptions(termState.shells,termState.extras,termCliChoices()).map((o)=>({label:o.label,title:o.title,icon:o.kind==="install"?"add":"command-line",disabled:!!o.disabled,fn:()=>{if(o.kind==="install")termInstallPowershell();else termNewTab(o.value).catch(termNewTabFailed)}}))
 ;(termState.profiles||[]).forEach((p)=>items.push({label:p.name+" (profile)",icon:"command-line",fn:()=>termNewTab("profile:"+p.id).catch(termNewTabFailed)}))
 items.push({label:"SSH connections...",title:"Saved SSH hosts: connect, add, edit or test",icon:"key",fn:()=>termOpenSshConnections()})
+if(typeof LoyaTermListeners!=="undefined")items.push({label:"Start listener...",title:"Start a netcat, socat or ncat listener as a named session",icon:"command-line",fn:()=>LoyaTermListeners.openStart()})
+if(typeof LoyaTermTmux!=="undefined")items.push({label:"Persistent sessions...",title:"tmux sessions that keep running when LOYA closes",icon:"refresh",fn:()=>LoyaTermTmux.open()})
 termOpenMenu(items,x,y,false)
 }
 function termOpenSshConnections(){
@@ -5291,7 +5294,7 @@ const found=context||{}
 const label=(TERM_IOC_RULES.find((rule)=>rule.kind===kind)||{}).label||"value"
 const items=[]
 if(TERM_SMART_HOST_KINDS.indexOf(kind)!==-1)items.push({id:"add_target",label:found.targetId?"Add to "+(found.targetName||"the target"):"Add to the target",icon:"target",disabled:!found.targetId,title:found.targetId?(found.targetSource==="tab"?"The profile bound to this tab. Scope rules are checked first.":"The live target. Scope rules are checked first."):"Bind this tab to a project with a profile, or set a live target"})
-if(kind==="cve"&&found.canCve)items.push({id:"open_cve",label:"Open "+String(value).toUpperCase()+" in Intel",icon:"bug"})
+if(kind==="cve"&&found.canCve)items.push({id:"open_cve",label:"Open "+String(value).toUpperCase()+" in Codex",icon:"bug"})
 if(kind==="url"&&found.canOpenUrl)items.push({id:"open_url",label:"Open link",icon:"link"})
 items.push({id:"copy",label:"Copy "+label,icon:"copy"})
 if(TERM_IOC_TARGET_KEY[kind])items.push({id:"save_target",label:"Save as a new target...",icon:"save"})

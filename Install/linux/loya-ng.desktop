@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=LOYA NG
+GenericName=Pentest notebook
+Comment=Local pentest notebook for notes, commands, targets and reports
+Exec=loya-ng
+Icon=loya-ng
+Terminal=false
+Categories=Utility;
+Keywords=pentest;notes;security;report;
+StartupNotify=true
+StartupWMClass=LOYA_NG.py

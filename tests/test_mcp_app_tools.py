@@ -66,9 +66,9 @@ class RegistryTest(Base):
         import asyncio
         s=chat._get_server()
         uris={str(r.uri) for r in asyncio.run(s.list_resources())}
-        self.assertEqual({"loya://app/context","loya://targets/live"},uris)
+        self.assertEqual({"loya://app/context","loya://targets/live","loya://live/profile-summary","loya://live/findings","loya://live/scope"},uris)
         self.assertEqual(["loya://reports/{report_id}/outline"],[t.uri_template for t in asyncio.run(s.list_resource_templates())])
-        self.assertEqual({"loya-note-from-output","loya-finding-from-cve"},{p.name for p in asyncio.run(s.list_prompts())})
+        self.assertEqual({"loya-note-from-output","loya-finding-from-cve","loya-triage-scan","loya-draft-finding","loya-plan-next-step"},{p.name for p in asyncio.run(s.list_prompts())})
 class ToolsTest(Base):
     def test_app_tools(self):
         self.seed()

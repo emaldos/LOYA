@@ -8,6 +8,7 @@ from Cores.Services.teamchat import presence as _presence
 from Cores.Services.teamchat import rooms as _rooms
 from Cores.Services.teamchat import shares as _shares
 from Cores.Services.teamchat import store as _store
+from Cores.Services.teamchat import tasks as _tasks
 FRAME=_messages.FRAME
 SHARE_CONFIRM="SHARE SECRETS"
 PERSONAL_CONFIRM="SHARE PERSONAL DATA"
@@ -922,6 +923,8 @@ class TeamChat:
         if _store.insert_message(cur,clean["uid"],room["uid"],sender,"text",clean["body"],"",clean["reply_to"],clean["sent_at"],"received"):
             row=_store.message(cur,clean["uid"])
             self.push("message",room=room["uid"],uid=clean["uid"],id=row["id"],own=False,message=self.message_row(cur,clean["uid"]),notify=self.notice(cur,room,sender,"message",clean["body"]))
+            task=_tasks.incoming(self,cur,identity,sender,room,data)
+            if task:self.push("task",own=False,**task)
         return self.ack(sender,clean["uid"])
     def on_ack(self,cur,sender,refs):
         for uid in _outbox.acknowledged(cur,sender,refs):

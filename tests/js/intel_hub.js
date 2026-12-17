@@ -21,13 +21,13 @@ eq("filter: equals on a text field and on a list field",[Core.filterItems(SAMPLE
 eq("filter: tests get the context",Core.filterItems(SAMPLE,{tests:[(item,context)=>context.favourites.has(item.id)]},{favourites:new Set(["b"])}).map((item)=>item.id),["b"])
 eq("distinct: first seen order with counts",Core.distinct(SAMPLE,"tags"),[{value:"x",count:1},{value:"y",count:2}])
 eq("countLabel",[Core.countLabel(1,1,"site"),Core.countLabel(3,10,"entry"),Core.countLabel(10,10,"path")],["1 site","3 of 10 entries","10 paths"])
-eq("tabs: the ten tabs in the roadmap order",Core.TABS.map((tab)=>tab.label),["CVE","Resources","OS paths","Cheat sheets","Ports","Tools index","Utilities","AI security","Playbooks","Glossary"])
+eq("tabs: Home first, then the ten tabs in the roadmap order",Core.TABS.map((tab)=>tab.label),["Home","CVE","Resources","OS paths","Cheat sheets","Ports","Tools index","Utilities","AI security","Playbooks","Glossary"])
 check("tabs: every view of every tab is defined",Core.TABS.every((tab)=>(tab.views||[]).every((view)=>Core.VIEWS[view]&&Core.VIEWS[view].pack)))
 Core.TABS.forEach((tab)=>{
 check("hub: tab button "+tab.id,HUB.includes('data-intel-tab="'+tab.id+'" id="intelTab-'+tab.id+'" role="tab"')&&HUB.includes("<span>"+tab.label+"</span>"))
 check("hub: panel "+tab.id,HUB.includes('data-intel-panel="'+tab.id+'" id="intelPanel-'+tab.id+'" role="tabpanel" aria-labelledby="intelTab-'+tab.id+'"'))
 })
-check("hub: only the CVE tab starts active and focusable",(HUB.match(/class="intel-tab active"/g)||[]).length===1&&(HUB.match(/tabindex="0"/g)||[]).length===1&&HUB.includes('class="intel-tab active" data-intel-tab="cve"'))
+check("hub: only the Home tab starts active and focusable",(HUB.match(/class="intel-tab active"/g)||[]).length===1&&(HUB.match(/tabindex="0"/g)||[]).length===1&&HUB.includes('class="intel-tab active" data-intel-tab="home"'))
 check("hub: no inline style or script",!/\sstyle=|<script|<style/.test(HUB))
 const context={favourites:new Set(["evil"]),terminal:true,commands:true,checked:new Set(["evil"])}
 const evilItem={id:"evil",name:EVIL,category:EVIL,tags:[EVIL],pricing:EVIL,description:EVIL,url:"https://ok.example/"+"a",os:EVIL,path:EVIL,contents:EVIL,why:EVIL,risk:EVIL,attack:[EVIL,"T1003"],task:EVIL,command:EVIL,notes:EVIL,item:EVIL,artifact:EVIL,windows:EVIL,macos:EVIL,linux:EVIL,shell:EVIL,section:EVIL,purpose:EVIL,example:EVIL,bash:EVIL,powershell:EVIL,cmd:EVIL,log:EVIL,meaning:EVIL,kind:EVIL,filter:EVIL,shows:EVIL,provider:EVIL,title:EVIL,find:EVIL,fix:EVIL,records:EVIL,retention:EVIL,port:EVIL,protocols:[EVIL],service:EVIL,c2:true,text:EVIL,ids:[EVIL],term:EVIL,definition:EVIL,own:true}
@@ -67,7 +67,7 @@ check("pack "+id+": every row renders",html.length>items.length*20&&!html.includ
 check("pack "+id+": search finds the first item",Core.filterItems(items,{query:String(items[0][Object.keys(items[0]).find((key)=>key!=="id"&&typeof items[0][key]==="string")]).split(/\s+/)[0]}).length>0)
 })
 }
-check("main: the dock button says Intel on the cve page key",/<button class="nav-btn" data-page="cve"[^>]*><i class="icon icon-shield"><\/i><span>Intel<\/span><\/button>/.test(MAIN)&&MAIN.includes('<section class="page" data-page="cve"></section>'))
+check("main: the dock button says Intel on the cve page key",/<button class="nav-btn" data-page="cve"[^>]*><i class="icon icon-shield"><\/i><span>Codex<\/span><\/button>/.test(MAIN)&&MAIN.includes('<section class="page" data-page="cve"></section>'))
 check("main: the dock still has ten page buttons",(MAIN.match(/<button class="nav-btn" data-page="/g)||[]).length===10)
 const order=["pages/cve.js","pages/intel_core.js","pages/intel_util_core.js","pages/intel_utilities.js","pages/intel.js","js/app.js"].map((name)=>MAIN.indexOf(name))
 check("main: scripts load in order before app.js",order.every((position,index)=>position>0&&(index===0||position>order[index-1])))

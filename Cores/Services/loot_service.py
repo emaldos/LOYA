@@ -1,4 +1,4 @@
-import csv,html,io,re
+import csv,html,io,re,threading
 from contextlib import contextmanager
 from datetime import datetime,timezone
 from Cores import common_db
@@ -33,10 +33,26 @@ def _profile_id(profile_id=None):
     if pid and any(str(p.get("id"))==pid for p in _profiles.list_profiles()):return pid
     if pid:raise ValueError("That target profile does not exist.")
     return _profiles.active_profile_id()
+_names_cache={}
+_names_lock=threading.Lock()
+def _targets_signature(path):
+    try:
+        from Cores import doc_store as _doc_store
+        return _doc_store.signature(path)
+    except Exception:return None
 def target_names(profile_id):
     path=_profiles.profile_targets_json_path(profile_id)
+    signature=_targets_signature(path)
+    with _names_lock:
+        hit=_names_cache.get(path)
+        if signature is not None and hit and hit[0]==signature:return dict(hit[1])
     data=_profiles._read_json(path,[])
-    return {str(t.get("id")):str(t.get("name") or "") for t in data if isinstance(t,dict) and t.get("id")} if isinstance(data,list) else {}
+    names={str(t.get("id")):str(t.get("name") or "") for t in data if isinstance(t,dict) and t.get("id")} if isinstance(data,list) else {}
+    if signature is not None:
+        with _names_lock:
+            _names_cache[path]=(signature,names)
+            if len(_names_cache)>32:_names_cache.pop(next(iter(_names_cache)))
+    return dict(names)
 def _mode(value):
     if value in (None,""):return None
     try:mode=int(value)

@@ -35,8 +35,8 @@ if(pageTransitionState.timer){clearTimeout(pageTransitionState.timer);pageTransi
 document.querySelectorAll(".page.page-enter,.page.page-enter-fade,.page.page-leave").forEach((page)=>PAGE_TRANSITION_CLASSES.forEach((name)=>page.classList.remove(name)))
 }
 function pageTintRead(){
-if(typeof LoyaPrefs!=="undefined")return LoyaPrefs.get(PAGE_TINT_KEY,true)!==false
-try{return localStorage.getItem(PAGE_TINT_KEY)!=="off"}catch(_){return true}
+if(typeof LoyaPrefs!=="undefined")return LoyaPrefs.get(PAGE_TINT_KEY,false)===true
+try{return localStorage.getItem(PAGE_TINT_KEY)==="on"}catch(_){return false}
 }
 function pageTintApply(){
 const root=pageTransitionRoot()

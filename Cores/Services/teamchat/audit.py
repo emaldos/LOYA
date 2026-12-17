@@ -24,6 +24,7 @@ EVENT_FIELDS={
     "teamchat_file_saved":("name","size","sha256"),
     "teamchat_override":("what","address","interface"),
     "teamchat_panic":("options","sessions","transfers"),
+    "teamchat_task":("action","kind","project","state","peer","device"),
 }
 EVENTS=tuple(EVENT_FIELDS)
 VALUE_MAX=120

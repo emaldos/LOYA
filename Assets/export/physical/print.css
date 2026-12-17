@@ -1,0 +1,19 @@
+@page{size:A4}
+*{box-sizing:border-box}
+body{margin:0;color:#12172a;font-family:"Loya Sans","Segoe UI",Arial,sans-serif;font-size:10pt}
+.page{page-break-after:always;break-after:page}
+.page:last-child{page-break-after:auto;break-after:auto}
+h1{margin:0 0 2mm;font-size:18pt}
+h2{margin:0 0 2mm;font-size:13pt}
+.meta{margin:0 0 4mm;color:#4f596a;font-size:9pt}
+.plan-frame{width:100%;border:0.3mm solid #c5cfdf;border-radius:2mm;padding:2mm}
+.plan-frame svg{display:block;width:100%;height:auto;max-height:200mm}
+.legend{margin:3mm 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:1mm 5mm;font-size:8.5pt;color:#4f596a}
+.legend svg{width:3mm;height:3mm;margin-right:1.5mm;vertical-align:middle}
+table{width:100%;border-collapse:collapse;margin:0 0 6mm;font-size:8.5pt}
+th{text-align:left;padding:1.5mm 2mm;background:#e8edf6;border-bottom:0.3mm solid #9fb3c8}
+td{padding:1.5mm 2mm;border-bottom:0.2mm solid #e5e7eb;vertical-align:top;overflow-wrap:anywhere}
+tr{page-break-inside:avoid;break-inside:avoid}
+.missing{color:#b45309}
+.empty{color:#4f596a;font-style:italic}
+.notice{margin:0 0 4mm;padding:2mm 3mm;border:0.3mm solid #fcd34d;background:#fffbeb;border-radius:1.5mm;font-size:8.5pt}

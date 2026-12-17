@@ -23,7 +23,7 @@ check("html: hostile pack text is escaped",!/<img|<script/.test(HOSTILE)&&!/oner
 check("html: no inline style or handlers",!/\sstyle=|\son[a-z]+=/.test(Core.bodyHtml("X",TOP,true)+Core.shellHtml("X")))
 const BODY=Core.bodyHtml("X",TOP,true)
 check("html: every row has a risk badge, the path and a copy button",(BODY.match(/pf-os-paths-row/g)||[]).length===4&&(BODY.match(/data-os-path="/g)||[]).length===4&&BODY.includes('is-critical">Critical')&&BODY.includes('is-high">High')&&BODY.includes("<code class=\"pf-os-paths-path\">/c1</code>"))
-check("html: Copy list and Open in Intel",BODY.includes('data-os-act="copy"')&&BODY.includes('data-os-act="intel"')&&BODY.includes("Open in Intel"))
+check("html: Copy list and Open in Intel",BODY.includes('data-os-act="copy"')&&BODY.includes('data-os-act="intel"')&&BODY.includes("Open in Codex"))
 check("html: without the Intel hub there is no Open in Intel",!Core.bodyHtml("X",TOP,false).includes('data-os-act="intel"'))
 check("html: an empty result has no list and no Copy list",!Core.bodyHtml("X",Core.top([],5),true).includes("pf-os-paths-list")&&!Core.bodyHtml("X",Core.top([],5),true).includes('data-os-act="copy"'))
 const PACK_OS=Array.from(new Set(PACK.items.map((item)=>item.os)))

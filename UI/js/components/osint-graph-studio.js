@@ -34,7 +34,7 @@ dom.stage.append(dom.anchor,dom.pairbar,dom.composer,dom.drop,dom.filePick)
 dom.bar.insertBefore(ogvElement("i","osg-bar-sep","",{"aria-hidden":"true"}),dom.bar.firstChild)
 dom.bar.insertBefore(ogvToolButton("node","New node","osg-node-add","New node (N). Right click the graph to place it under the pointer."),dom.bar.firstChild)
 dom.bar.append(ogvElement("i","osg-bar-sep","",{"aria-hidden":"true"}),ogvToolButton("undo","","osg-undo","Undo (Ctrl+Z)"),ogvToolButton("redo","","osg-redo","Redo (Ctrl+Y)"))
-dom.canvas.setAttribute("aria-label",dom.canvas.getAttribute("aria-label")+" N adds a node, the menu key opens the actions, Shift and Space adds the item to the selection, K links from the item, Ctrl+Z undoes.")
+dom.canvas.setAttribute("aria-label",dom.canvas.getAttribute("aria-label")+" N adds a node, the menu key opens the actions, Shift and Space adds the item to the selection, K links from the item, Ctrl+Z undoes and Ctrl+Y redoes.")
 dom.canvas.addEventListener("contextmenu",ogsContextMenu)
 dom.stage.addEventListener("dragenter",ogsDragEnter)
 dom.stage.addEventListener("dragover",ogsDragOver)
@@ -106,8 +106,9 @@ const id=hit.node.id
 if(ogs.picked.length>1&&ogsIsPicked(id))ogsSyncPicked()
 else{ogsClearPicks(true);ogvSelect(id,false)}
 const many=ogs.picked.length>1
-const extra={items:many?[]:[{id:"studio-link",label:"Link from here",icon:"osg-node-link",hint:"K",disabled:!!write,reason:write},{id:"studio-linked",label:"New linked node",icon:"osg-node-linked",disabled:!!create,reason:create},{id:"studio-image",label:"Attach an image...",icon:"osint-image",disabled:!!write||!ogsHas("image_attach"),reason:write||"Storing images is not available in this build"}],pick:(picked)=>{
-if(picked==="studio-link")ogsLinkStart(id,false)
+const extra={items:many?[]:[{id:"studio-focus",label:"Focus on this item",icon:"oso-focus",hint:"F"},{id:"studio-link",label:"Link from here",icon:"osg-node-link",hint:"K",disabled:!!write,reason:write},{id:"studio-linked",label:"New linked node",icon:"osg-node-linked",disabled:!!create,reason:create},{id:"studio-image",label:"Attach an image...",icon:"osint-image",disabled:!!write||!ogsHas("image_attach"),reason:write||"Storing images is not available in this build"}],pick:(picked)=>{
+if(picked==="studio-focus"&&typeof ogoFocusCycle==="function")ogoFocusCycle(id)
+else if(picked==="studio-link")ogsLinkStart(id,false)
 else if(picked==="studio-linked")ogsComposerOpen({source:id})
 else if(picked==="studio-image")ogsPickImage({ref:id})
 }}
@@ -117,7 +118,7 @@ return
 }
 const frames=ogsFrameList().slice(0,8)
 const frameItems=frames.length?[{separator:true}].concat(frames.map((frame)=>({id:"frame:"+frame.id,label:"Frame: "+HostGraphLayout.labelText(frame.title,28)+"...",icon:"osg-frame"}))):[]
-osvMenu(anchor,[{title:"Graph"},{id:"new",label:"New node here",icon:"osg-node-add",hint:"N",disabled:!!create,reason:create},{id:"image",label:"Add an image here...",icon:"osint-image",disabled:!!write||!ogsHas("image_attach"),reason:write||"Storing images is not available in this build"},{separator:true},{id:"all",label:"Select all",icon:"osg-select-box",hint:"Ctrl+A"},{id:"fit",label:"Fit the graph",icon:"maximize",hint:"0"},{separator:true},{id:"undo",label:"Undo"+(ogs.history.canUndo()?" "+ogsEntryLabel(ogs.history.peekUndo()):""),icon:"osg-undo",hint:"Ctrl+Z",disabled:!ogs.history.canUndo()},{id:"redo",label:"Redo"+(ogs.history.canRedo()?" "+ogsEntryLabel(ogs.history.peekRedo()):""),icon:"osg-redo",hint:"Ctrl+Y",disabled:!ogs.history.canRedo()}].concat(frameItems),"Graph actions",(picked)=>{
+osvMenu(anchor,[{title:"Graph"},{id:"new",label:"New node here",icon:"osg-node-add",hint:"N",disabled:!!create,reason:create},{id:"image",label:"Add an image here...",icon:"osint-image",disabled:!!write||!ogsHas("image_attach"),reason:write||"Storing images is not available in this build"},{separator:true},{id:"all",label:"Select all",icon:"osg-select-box",hint:"Ctrl+A"},{id:"fit",label:"Fit the graph",icon:"maximize",hint:"0"},{separator:true},{id:"undo",label:"Undo"+(ogs.history.canUndo()?" "+ogsEntryLabel(ogs.history.peekUndo()):""),icon:"osg-undo",hint:"Ctrl+Z",disabled:!ogs.history.canUndo()},{id:"redo",label:"Redo"+(ogs.history.canRedo()?" "+ogsEntryLabel(ogs.history.peekRedo()):""),icon:"osg-redo",hint:"Ctrl+Y",disabled:!ogs.history.canRedo()}].concat(typeof ogoMenuItems==="function"?ogoMenuItems():[]).concat(frameItems),"Graph actions",(picked)=>{
 const framed=picked.indexOf("frame:")===0?frames.find((frame)=>"frame:"+frame.id===picked):null
 if(framed){setTimeout(()=>ogsFrameMenu(point,framed),0);return}
 if(picked==="new")ogsComposerOpen({point,world})
@@ -126,6 +127,7 @@ else if(picked==="all"){ogsPickAll();back()}
 else if(picked==="fit"){ogvFit(true);back()}
 else if(picked==="undo"){ogsUndo();back()}
 else if(picked==="redo"){ogsRedo();back()}
+else if(typeof ogoMenuPick==="function"&&ogoMenuPick(picked))back()
 })
 }
 function ogsMenuFromKeyboard(){
@@ -148,7 +150,9 @@ world=ogsFreeSpot(world,ogv.positions,OGC_CELL_X,OGC_CELL_Y)
 if(ogs.composer)clearTimeout(ogs.composer.timer)
 const sourceNode=source?ogv.byId.get(source):null
 const types=source?ogsLinkedTypes(null,sourceNode.type):ogsNewTypes()
-ogs.composer={world,source,types,type:source?types[0].key:"text",typeTouched:false,relation:"",relations:[],detect:null,timer:0,token:0,busy:false,added:0,dom:null}
+const wanted=options.type&&/^[a-z_]{1,40}$/.test(options.type)?options.type:""
+if(wanted&&!types.some((item)=>item.key===wanted))types.unshift(ogsTypeInfo(wanted))
+ogs.composer={world,source,types,type:wanted||(source?types[0].key:"text"),typeTouched:!!wanted,relation:"",relations:[],detect:null,timer:0,token:0,busy:false,added:0,dom:null}
 ogs.composerSpot=""
 ogsComposerRender()
 if(source){
@@ -159,6 +163,7 @@ ogsCall("linked_types",{type:sourceNode.type}).then((answer)=>{
 if(ogs.composer!==state)return
 const list=ogsLinkedTypes(answer,sourceNode.type)
 if(!list.length)return
+if(wanted&&!list.some((item)=>item.key===wanted))list.unshift(ogsTypeInfo(wanted))
 state.types=list
 if(!state.typeTouched)state.type=list[0].key
 const held=state.dom.input.value
@@ -347,13 +352,14 @@ const context=ogv.context
 if(!context)return Promise.resolve(false)
 const targetId=context.targetId
 const position=ogsFreeSpot(spec.world,ogv.positions,OGC_CELL_X,OGC_CELL_Y)
-const payload=ogsCreatePayload(targetId,ogsTypeInfo(spec.type).type,spec.value,position,spec.source?{to_ref:spec.source,relation:spec.relation,reversed:spec.reversed}:null)
+const focused=typeof oglFocused==="function"&&oglFocused()
+const payload=ogsCreatePayload(targetId,ogsTypeInfo(spec.type).type,spec.value,focused?null:position,spec.source?{to_ref:spec.source,relation:spec.relation,reversed:spec.reversed}:null)
 const label=ogsTypeInfo(spec.type).label
 return ogsCall("node_create",payload).then((answer)=>{
 if(!ogv.context||ogv.context.targetId!==targetId)return false
 const ref=ogsAnswerRef(answer)
 if(!ref)return ogsNoEntity(answer,"The node could not be created")
-ogsPlace(ref,position)
+if(!focused)ogsPlace(ref,position)
 ogs.history.push({kind:"create",refs:[ref],payload,position})
 ogs.fresh={id:ref,until:ogvNow()+OGS_FRESH_TIME}
 const applied=answer.applied&&answer.applied.length?". "+oscText(answer.applied[0].text):""
@@ -833,7 +839,7 @@ if(done){if(forward)ogs.history.putDone(entry);else ogs.history.putUndone(entry)
 else if(forward)ogs.history.putUndone(entry)
 else ogs.history.putDone(entry)
 ogvSyncBar()
-if(done&&entry.kind!=="move"&&entry.kind!=="frame"&&ogv.context)ogv.context.reload(true)
+if(done&&entry.kind!=="move"&&entry.kind!=="organize"&&entry.kind!=="frame"&&ogv.context)ogv.context.reload(true)
 return done
 }).catch((error)=>{
 ogs.busy=false
@@ -852,7 +858,9 @@ return true
 }
 function ogsRevert(entry){
 const context=ogv.context
+if(entry.kind==="reference"&&typeof ogbHistory==="function")return ogbHistory(entry,false)
 if(entry.kind==="move"){ogsApplySnapshot(entry.before);return true}
+if(entry.kind==="organize")return ogoApply(entry,false)
 if(entry.kind==="frame")return ogsFrameStep(entry,!entry.added)
 const reason=ogsWriteReason()
 if(reason)throw new Error(reason)
@@ -876,7 +884,9 @@ links.forEach((link)=>{if(link.id!=="")chain=chain.then(()=>context.call("link_r
 return chain.then(()=>true)
 }
 function ogsReapply(entry){
+if(entry.kind==="reference"&&typeof ogbHistory==="function")return ogbHistory(entry,true)
 if(entry.kind==="move"){ogsApplySnapshot(entry.after);return true}
+if(entry.kind==="organize")return ogoApply(entry,true)
 if(entry.kind==="frame")return ogsFrameStep(entry,entry.added)
 const reason=ogsWriteReason()
 if(reason)throw new Error(reason)

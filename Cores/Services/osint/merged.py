@@ -2,6 +2,7 @@ import hashlib
 from collections import deque
 from Cores.Services.osint import complete as _complete
 from Cores.Services.osint import graph as _graph
+from Cores.Services.osint import layers as _layers
 from Cores.Services.osint import model as _model
 from Cores.Services.osint import view as _view
 OPTION_KEYS=("include_derived","max_nodes","services","reveal")
@@ -95,6 +96,11 @@ def _extra_node(node_id,node,reveal):
     if personal and not reveal:
         out["label"]=_view.mask_text(label);out["masked"]=True
     return out
+def _canvas_references(workspace_id,target_id,reveal,present):
+    try:
+        from Cores.Services.osint import sources as _sources
+        return _sources.canvas_references(workspace_id,target_id,reveal,present)
+    except Exception:return {"nodes":[],"edges":[],"items":[],"missing":[]}
 def target_graph(workspace_id,row,options=None,studio=False):
     clean=clean_options(options)
     projection=_view.project(row,workspace_id if studio else "")
@@ -131,6 +137,8 @@ def target_graph(workspace_id,row,options=None,studio=False):
             node["origin"]="both";node["detail"]=_detail(shared[ref])
         nodes.append(node)
     for node_id in keep_extra:nodes.append(_extra_node(node_id,extras[node_id],clean["reveal"]))
+    references=_canvas_references(workspace_id,target_id,clean["reveal"],{node["id"] for node in nodes})
+    nodes.extend(references["nodes"])
     if studio:_complete.decorate_nodes(workspace_id,projection,nodes)
     kept={node["id"] for node in nodes}
     edges=[edge for edge in osint_edges if edge["from"] in kept and edge["to"] in kept]
@@ -144,13 +152,15 @@ def target_graph(workspace_id,row,options=None,studio=False):
         if key in seen:continue
         seen.add(key)
         admin=bool(edge.get("admin"))
-        item={"id":kind+"|"+source+"|"+target,"from":source,"to":target,"relation":HOST_RELATIONS[kind],"origin":HOST_ORIGIN,"confidence":"unrated","label":RELATION_LABELS["works_on_admin" if kind=="works_on" and admin else HOST_RELATIONS[kind]]}
+        item={"id":kind+"|"+source+"|"+target,"from":source,"to":target,"relation":HOST_RELATIONS[kind],"origin":HOST_ORIGIN,"confidence":"unrated","label":RELATION_LABELS["works_on_admin" if kind=="works_on" and admin else HOST_RELATIONS[kind]],"category":_layers.category(HOST_RELATIONS[kind])}
         if admin:item["admin"]=True
         services=_texts(edge.get("services"),5)
         if services:item["note"]=", ".join(services)
         edges.append(item)
+    edges.extend(edge for edge in references["edges"] if edge["from"] in kept and edge["to"] in kept)
     owned=sorted({mapped[node_id] for node_id in host.get("owned") or [] if mapped.get(node_id) in kept})
-    out={"nodes":nodes,"edges":edges,"root":projection.root,"total_nodes":total,"counts":counts,"truncated":truncated,"cluster":total>_graph.CLUSTER_THRESHOLD,"owned":owned,"parts":{"osint":len(projection.entities),"host":len(extras),"shared":len(shared)},"masked":not clean["reveal"],"layout":_graph.layout_get(workspace_id,target_id)}
+    out={"nodes":nodes,"edges":edges,"root":projection.root,"total_nodes":total,"counts":counts,"truncated":truncated,"cluster":total>_graph.CLUSTER_THRESHOLD,"owned":owned,"parts":{"osint":len(projection.entities),"host":len(extras),"shared":len(shared)},"masked":not clean["reveal"],"layers":_layers.counts(edges),"layout":_graph.layout_get(workspace_id,target_id)}
+    if references["items"]:out["references"]={"items":references["items"],"missing":references["missing"]}
     if warning:out["warning"]=warning
     return out
 def clean_node_ref(value):

@@ -247,10 +247,11 @@ size(){return state.done.length}
 }
 function ogsEntryLabel(entry){
 if(!entry)return ""
-if(entry.kind==="move")return entry.label||"move"
+if(entry.kind==="move"||entry.kind==="organize")return entry.label||entry.kind
 if(entry.kind==="create")return "new node"
 if(entry.kind==="links")return entry.links.length===1?"link":entry.links.length+" links"
 if(entry.kind==="frame")return entry.added?"frame":"frame removal"
+if(entry.kind==="reference")return entry.label||"reference"
 return entry.kind
 }
 function ogsCreatePayload(targetId,type,value,position,link){

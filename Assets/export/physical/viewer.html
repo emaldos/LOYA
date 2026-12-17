@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{theme}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="LOYA NG">
+<title>{{title}}</title>
+<style>{{fonts}}{{css}}</style>
+</head>
+<body>
+<header class="bar">
+<div class="bar-title"><span class="bar-name" id="mapName"></span><span class="bar-meta" id="mapMeta"></span></div>
+<nav class="bar-floors" id="floorTabs" aria-label="Floors"></nav>
+<div class="bar-tools">
+<div class="group" role="group" aria-label="View"><button type="button" id="viewPlan" class="active" aria-pressed="true">2D</button><button type="button" id="viewModel" aria-pressed="false">Model</button></div>
+<div class="group" id="turnTools" role="group" aria-label="Turn the model" hidden><button type="button" id="turnLeft" aria-label="Turn left">&lt;</button><button type="button" id="turnRight" aria-label="Turn right">&gt;</button></div>
+<div class="group" role="group" aria-label="Zoom"><button type="button" id="zoomOut" aria-label="Zoom out">-</button><button type="button" id="zoomFit">Fit</button><button type="button" id="zoomIn" aria-label="Zoom in">+</button></div>
+<button type="button" id="themeToggle" aria-label="Switch between dark and light">Theme</button>
+</div>
+</header>
+<main class="stage">
+<svg id="plan" class="plan" role="img" aria-label="Floor plan" tabindex="0"><defs id="planDefs"></defs><g id="planRoot"></g></svg>
+<aside class="card" id="card" hidden aria-live="polite"></aside>
+<p class="notice" id="notice"></p>
+</main>
+<section class="list" aria-label="Items on this floor"><div class="legend" id="legend" aria-label="Legend"></div><h2 id="listTitle">Items on this floor</h2><ul id="itemList"></ul></section>
+<script type="application/json" id="physical-map-data">{{data}}</script>
+<script>{{script}}</script>
+</body>
+</html>

@@ -14,6 +14,8 @@ const STATUSES=[["open","Open"],["retest","Retest"],["fixed","Fixed"],["accepted
 const SEVERITIES=[["critical","Critical"],["high","High"],["medium","Medium"],["low","Low"],["info","Info"]]
 const KINDS=[["auto","Detect automatically"],["report_json","Report (JSON, single or bundle)"],["findings_csv","Findings (CSV, incl. Nessus-style scanner exports)"],["templates","Report templates (JSON)"],["library","Findings library (JSON)"]]
 const DOC_FORMATS=["pdf","docx","html","markdown"]
+const LANGUAGES=[["en","English"],["ar","العربية (Arabic, right to left)"]]
+const LANGUAGE_FORMATS=["pdf","docx","html"]
 const UPLOAD_MAX=100*1024*1024
 let session=null
 // ---- pure helpers (also exercised by tests/js/reporting_export.js) ----
@@ -22,6 +24,17 @@ function applicable(fmt){
 const doc=DOC_FORMATS.indexOf(fmt)>=0
 const paged=fmt==="pdf"||fmt==="docx"||fmt==="html"
 return {page_size:paged,theme:paged,embed_fonts:fmt==="html",include_cover:doc,include_toc:doc,include_appendices:doc,redact:fmt!=="json",findings_status:fmt!=="json"}
+}
+function languageApplies(fmt){return LANGUAGE_FORMATS.indexOf(fmt)>=0}
+function templateApplies(fmt){return fmt==="docx"}
+function cleanLanguage(value){return LANGUAGES.some((l)=>l[0]===value)?value:"en"}
+function templateMessage(info){
+if(!info)return ""
+const unknown=Array.isArray(info.unknown)?info.unknown:[]
+const warnings=Array.isArray(info.warnings)?info.warnings:[]
+const head="Imported \""+(info.name||"Word template")+"\"."
+const tail=unknown.length?" Unknown placeholders stay visible in the export: "+unknown.join(", ")+".":" Every placeholder is known."
+return head+tail+(warnings.length?" "+warnings.join(" "):"")
 }
 function cleanStatuses(list){
 const ok=STATUSES.map((s)=>s[0])
@@ -45,6 +58,8 @@ redact:prefs.redact!==false,
 embed_fonts:prefs.embed_fonts!==false,
 theme:"",
 findings_status:cleanStatuses(prefs.findings_status),
+language:cleanLanguage(prefs.language),
+word_template:typeof prefs.word_template==="string"?prefs.word_template:"",
 }
 }
 // What to tell the user after an export: the path, and for PDF which engine produced the file.
@@ -65,6 +80,8 @@ if(a.redact)o.redact=!!state.redact
 if(a.theme&&state.theme)o.theme=state.theme
 if(a.embed_fonts)o.embed_fonts=state.embed_fonts!==false
 if(a.findings_status&&state.findings_status.length<STATUSES.length)o.findings_status=state.findings_status.slice()
+if(languageApplies(state.format)&&cleanLanguage(state.language)!=="en")o.language=cleanLanguage(state.language)
+if(templateApplies(state.format)&&state.word_template)o.word_template=String(state.word_template)
 return o
 }
 function fileExt(name){const m=/\.([a-z0-9]+)$/i.exec(String(name||""));return m?m[1].toLowerCase():""}
@@ -175,10 +192,12 @@ call("reports.defaults_get",[],{}).catch(()=>({})),
 call("reportsIO.export_prefs_get",[],{}).catch(()=>({})),
 call("reportsIO.formats",[],FORMATS).catch(()=>FORMATS),
 call("reportsIO.themes",[],[]).catch(()=>[]),
-]).then((r)=>openExport(r[0],r[1]||{},Object.assign({},r[2]||{},session||{}),Array.isArray(r[3])&&r[3].length?r[3]:FORMATS,Array.isArray(r[4])?r[4]:[])).catch((err)=>{toast(errText(err,"Could not open the export dialog."),true);return null})
+call("reportsIO.word_templates",[],[]).catch(()=>[]),
+]).then((r)=>openExport(r[0],r[1]||{},Object.assign({},r[2]||{},session||{}),Array.isArray(r[3])&&r[3].length?r[3]:FORMATS,Array.isArray(r[4])?r[4]:[],Array.isArray(r[5])?r[5]:[])).catch((err)=>{toast(errText(err,"Could not open the export dialog."),true);return null})
 }
-function openExport(report,defaults,prefs,formats,themes){
+function openExport(report,defaults,prefs,formats,themes,wordTemplates){
 themes=themes||[]
+wordTemplates=wordTemplates||[]
 const state=initialState(report,defaults,prefs)
 const body=el("div","rpt-x")
 const total=(report.findings||[]).length
@@ -227,6 +246,83 @@ theme.value=state.theme
 theme.addEventListener("change",()=>{state.theme=theme.value})
 themeField.appendChild(theme)
 if(themes.length)fields.appendChild(themeField)
+const langField=el("label","rpt-x-field")
+langField.appendChild(el("span","rpt-x-field-label","Report language"))
+const lang=el("select","rpt-input rpt-select rpt-x-select")
+LANGUAGES.forEach((o)=>{const op=el("option",null,o[1]);op.value=o[0];lang.appendChild(op)})
+lang.value=state.language
+lang.addEventListener("change",()=>{state.language=cleanLanguage(lang.value);sync()})
+langField.appendChild(lang)
+fields.appendChild(langField)
+const tplField=el("div","rpt-x-field rpt-x-tpl-field")
+tplField.appendChild(el("span","rpt-x-field-label","Word template"))
+const tplRow=el("div","rpt-x-tpl")
+const tpl=el("select","rpt-input rpt-select rpt-x-select")
+const tplImport=el("button","rpt-btn rpt-x-tpl-btn","Import...")
+tplImport.type="button"
+const tplDelete=el("button","rpt-btn rpt-x-tpl-btn","Delete")
+tplDelete.type="button"
+const tplHelp=el("button","rpt-x-link","Placeholders")
+tplHelp.type="button"
+tplRow.appendChild(tpl);tplRow.appendChild(tplImport);tplRow.appendChild(tplDelete);tplRow.appendChild(tplHelp)
+tplField.appendChild(tplRow)
+const tplInfo=el("div","rpt-x-note rpt-x-tpl-info")
+tplField.appendChild(tplInfo)
+fields.appendChild(tplField)
+function fillTemplates(){
+tpl.textContent=""
+;[["","LOYA design (no template)"]].concat(wordTemplates.map((t)=>[t.id,t.name])).forEach((o)=>{const op=el("option",null,o[1]);op.value=o[0];tpl.appendChild(op)})
+if(!wordTemplates.some((t)=>t.id===state.word_template))state.word_template=""
+tpl.value=state.word_template
+const chosen=wordTemplates.filter((t)=>t.id===state.word_template)[0]
+tplInfo.textContent=chosen&&chosen.unknown&&chosen.unknown.length?"Unknown placeholders in this template: "+chosen.unknown.join(", "):""
+tplDelete.disabled=!chosen
+}
+tpl.addEventListener("change",()=>{state.word_template=tpl.value;fillTemplates()})
+call("reportsIO.word_template_syntax",[],null).then((syn)=>{
+if(!syn||!syn.unavailable)return
+tpl.disabled=true
+tplImport.disabled=true
+state.word_template=""
+tpl.value=""
+tplInfo.textContent=syn.unavailable
+}).catch(()=>{})
+tplImport.addEventListener("click",()=>{
+status(st,"Choose a Word template (.docx or .dotx)...")
+call("reportsIO.word_template_import",[]).then((info)=>{
+if(!info){status(st,"");return}
+wordTemplates=wordTemplates.filter((t)=>t.id!==info.id).concat([info]).sort((a,b)=>String(a.name).localeCompare(String(b.name)))
+state.word_template=info.id
+fillTemplates()
+status(st,templateMessage(info),"ok")
+}).catch((err)=>status(st,errText(err,"The Word template could not be imported."),"error"))
+})
+tplDelete.addEventListener("click",()=>{
+const chosen=wordTemplates.filter((t)=>t.id===state.word_template)[0]
+if(!chosen)return
+if(typeof confirm==="function"&&!confirm("Delete the Word template \""+chosen.name+"\"?"))return
+call("reportsIO.word_template_delete",[chosen.id]).then(()=>{
+wordTemplates=wordTemplates.filter((t)=>t.id!==chosen.id)
+state.word_template=""
+fillTemplates()
+status(st,"Word template deleted.","ok")
+}).catch((err)=>status(st,errText(err,"The Word template could not be deleted."),"error"))
+})
+tplHelp.addEventListener("click",()=>{
+call("reportsIO.word_template_syntax",[],null).then((syn)=>{
+if(!syn)return
+const box=el("div","rpt-x-tpl-help")
+;(syn.rules||[]).forEach((r)=>box.appendChild(el("p",null,r)))
+box.appendChild(el("div","rpt-x-label","Text"))
+box.appendChild(el("code","rpt-x-tpl-codes",(syn.scalars||[]).join("  ")))
+box.appendChild(el("div","rpt-x-label","Blocks (alone in a paragraph)"))
+box.appendChild(el("code","rpt-x-tpl-codes",(syn.blocks||[]).join("  ")))
+box.appendChild(el("div","rpt-x-label","Findings rows"))
+box.appendChild(el("code","rpt-x-tpl-codes",[(syn.loop||{}).start,(syn.loop||{}).end].concat((syn.loop||{}).fields||[]).join("  ")))
+modal({title:"Word template placeholders",bodyEl:box,wide:true,buttons:[{label:"Close"}]})
+}).catch((err)=>status(st,errText(err,"The placeholder list is not available."),"error"))
+})
+fillTemplates()
 const toggles=el("div","rpt-x-toggles")
 const cover=check("Cover page",state.include_cover)
 const toc=check("Table of contents",state.include_toc)
@@ -276,6 +372,9 @@ sizeField.classList.toggle("off",!a.page_size)
 theme.disabled=!a.theme
 themeField.classList.toggle("off",!a.theme)
 fonts.wrap.hidden=!a.embed_fonts
+lang.disabled=!languageApplies(state.format)
+langField.classList.toggle("off",!languageApplies(state.format))
+tplField.hidden=!templateApplies(state.format)||!has("reportsIO.word_template_import")
 ;[[cover,a.include_cover],[toc,a.include_toc],[app,a.include_appendices],[red,a.redact],[fonts,a.embed_fonts]].forEach((p)=>{p[0].input.disabled=!p[1];p[0].wrap.classList.toggle("off",!p[1])})
 stInputs.forEach((c)=>{c.input.disabled=!a.findings_status;c.wrap.classList.toggle("off",!a.findings_status)})
 stLabel.classList.toggle("off",!a.findings_status)
@@ -283,7 +382,9 @@ const none=a.findings_status&&!state.findings_status.length
 note.classList.toggle("warn",state.format==="json")
 note.textContent=state.format==="json"?"JSON is a full backup: it contains unmasked evidence, including any credentials. Store and share it accordingly."
 :(state.format==="csv"||state.format==="xlsx"||state.format==="sarif")?"This format contains the findings table only."
-:none?"Select at least one finding status.":""
+:none?"Select at least one finding status."
+:languageApplies(state.format)&&state.language==="ar"?"LOYA's own headings and labels are translated and the layout runs right to left. Your text stays as written."+(state.format==="pdf"?" Arabic PDF needs the built-in print engine.":"")
+:""
 if(exportBtn)exportBtn.disabled=busy||none
 }
 function run(checked){
@@ -298,7 +399,7 @@ return
 busy=true
 sync()
 status(st,"Choose where to save the file...")
-session={format:state.format,include_cover:state.include_cover,redact:state.redact,embed_fonts:state.embed_fonts,findings_status:state.findings_status.slice()}
+session={format:state.format,include_cover:state.include_cover,redact:state.redact,embed_fonts:state.embed_fonts,findings_status:state.findings_status.slice(),language:state.language,word_template:state.word_template}
 if(state.format==="pdf")status(st,"Choose where to save the file. Printing the report can take a few seconds...")
 call("reports.defaults_set",[{default_format:state.format}],null).catch(()=>{})
 call("reportsIO.export_prefs_set",[session],null).catch(()=>{})
@@ -648,7 +749,7 @@ call("reports.defaults_set",[patch]).then((d)=>{save.disabled=false;fill(d);stat
 return call("reports.defaults_get",[]).then((d)=>{fill(d);return d}).catch((err)=>{status(st,errText(err,"Report defaults are not available."),"error");return null})
 }
 return {open:open,openImport:openImport,exportAll:exportAll,exportTemplates:exportTemplates,exportLibrary:exportLibrary,tryStaged:tryStaged,mountDefaults:mountDefaults,
-_pure:{FORMATS:FORMATS,exportMessage:exportMessage,applicable:applicable,initialState:initialState,exportOptions:exportOptions,cleanStatuses:cleanStatuses,summaryChips:summaryChips,parseTesters:parseTesters,formatTesters:formatTesters,validHex:validHex,importable:importable,fileExt:fileExt,esc:esc,plural:plural}}
+_pure:{FORMATS:FORMATS,LANGUAGES:LANGUAGES,languageApplies:languageApplies,templateApplies:templateApplies,cleanLanguage:cleanLanguage,templateMessage:templateMessage,exportMessage:exportMessage,applicable:applicable,initialState:initialState,exportOptions:exportOptions,cleanStatuses:cleanStatuses,summaryChips:summaryChips,parseTesters:parseTesters,formatTesters:formatTesters,validHex:validHex,importable:importable,fileExt:fileExt,esc:esc,plural:plural}}
 })()
 if(typeof module!=="undefined"&&module.exports)module.exports=ReportExport
 if(typeof window!=="undefined")window.ReportExport=ReportExport

@@ -33,6 +33,7 @@ FONT_FAMILIES={
     "LoyaText":("LOYA Report Text","subset of Noto Sans","OFL-1.1","https://fonts.google.com/noto/specimen/Noto+Sans"),
     "LoyaSerif":("LOYA Report Serif","subset of Noto Serif","OFL-1.1","https://fonts.google.com/noto/specimen/Noto+Serif"),
     "LoyaMono":("LOYA Report Mono","subset of DejaVu Sans Mono","Bitstream-Vera","https://dejavu-fonts.github.io/"),
+    "NotoNaskhArabic":("Noto Naskh Arabic","Noto Naskh Arabic from the Noto project, unmodified, for Arabic reports","OFL-1.1","https://github.com/notofonts/arabic"),
 }
 REQUIREMENT_PATTERN=re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?\s*([^;]*?)\s*(?:;\s*(.*?))?\s*$")
 MARKER_TOKEN=re.compile(r"\s*(?:(\()|(\))|(and|or)(?![A-Za-z0-9_])|(not\s+in(?![A-Za-z0-9_])|in(?![A-Za-z0-9_])|===|==|!=|~=|<=|>=|<|>)|'([^']*)'|\"([^\"]*)\"|([A-Za-z_][A-Za-z0-9_.]*))")

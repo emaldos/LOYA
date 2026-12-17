@@ -1,13 +1,4 @@
 const NAV_TIP_DELAY_MS=320
-const NAV_INDICATOR_WIDTH=22
-function navIndicatorLeft(buttonLeft,buttonWidth,indicatorWidth){
-return Math.round(buttonLeft+(buttonWidth-indicatorWidth)/2)
-}
-function navOffsetWithin(element,ancestor){
-let left=0,node=element
-while(node&&node!==ancestor){left+=node.offsetLeft||0;node=node.offsetParent}
-return node===ancestor?left:null
-}
 function navBadgeText(count){
 const total=Math.max(0,Math.floor(Number(count)||0))
 if(!total)return ""
@@ -31,33 +22,6 @@ return {label,detail:title&&title.toLowerCase()!==label.toLowerCase()?navSentenc
 function navLabelHidden(button){
 const span=button.querySelector?button.querySelector("span:not(.tchat-dock-badge):not(.nav-running)"):null
 return !span||span.offsetWidth<=1
-}
-function navInitIndicator(nav){
-const row=document.getElementById("bottomNavRow")
-if(!row||typeof MutationObserver!=="function")return null
-const indicator=document.createElement("span")
-indicator.className="nav-indicator"
-indicator.setAttribute("aria-hidden","true")
-row.appendChild(indicator)
-let frame=0
-function place(){
-frame=0
-const active=row.querySelector(".nav-btn.active")
-const left=active?navOffsetWithin(active,row):null
-if(left===null||!active.offsetWidth){indicator.classList.remove("is-on");return}
-indicator.style.transform="translate3d("+navIndicatorLeft(left,active.offsetWidth,NAV_INDICATOR_WIDTH)+"px,0,0)"
-if(!indicator.classList.contains("is-on")){
-indicator.classList.add("is-on")
-requestAnimationFrame(()=>indicator.classList.add("is-ready"))
-}
-}
-function schedule(){if(!frame)frame=requestAnimationFrame(place)}
-new MutationObserver(schedule).observe(row,{attributes:true,attributeFilter:["class"],subtree:true,childList:true})
-window.addEventListener("resize",schedule)
-document.addEventListener("loya:zoom-changed",schedule)
-nav.addEventListener("mouseenter",schedule)
-schedule()
-return {place,schedule}
 }
 function navInitTips(nav){
 const tip=document.createElement("div")
@@ -145,8 +109,7 @@ hideTimer=setTimeout(()=>nav.classList.remove("expanded"),140)
 buttons.forEach((btn)=>{
 btn.addEventListener("click",()=>goToPage(btn.dataset.page))
 })
-navInitIndicator(nav)
 navInitTips(nav)
 navInitRunning()
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={navIndicatorLeft,navOffsetWithin,navBadgeText,navTipParts}
+if(typeof module!=="undefined"&&module.exports)module.exports={navBadgeText,navTipParts}

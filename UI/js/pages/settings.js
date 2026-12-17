@@ -585,7 +585,32 @@ setTermLookOptions()
 SET_TERM_LOOK_IDS.forEach((id)=>document.getElementById(id).addEventListener("change",()=>setSaveTerminalAppearance()))
 document.getElementById("setTermAppearanceReset").addEventListener("click",setResetTerminalAppearance)
 }
+function setApplyTmuxState(state){
+const box=document.getElementById("setTermTmuxBox")
+if(!box||!state)return
+const info=state.info||{}
+const toggle=document.getElementById("setTermTmux")
+const reason=document.getElementById("setTermTmuxReason")
+box.classList.toggle("hidden",!info.supported)
+toggle.checked=!!state.enabled
+toggle.disabled=!info.available
+reason.textContent=info.available?"":(info.reason||"")
+reason.classList.toggle("hidden",info.available)
+}
+function setLoadTmux(){
+if(!document.getElementById("setTermTmuxBox"))return
+bridgeCall("terminal.tmux_state").then(setApplyTmuxState).catch(()=>{})
+}
+function setWireTmux(){
+const toggle=document.getElementById("setTermTmux")
+if(!toggle)return
+toggle.addEventListener("change",()=>{
+const status=document.getElementById("setTermTmuxStatus")
+bridgeCall("terminal.tmux_set_enabled",[toggle.checked]).then((s)=>{if(status)status.textContent="Saved.";toggle.checked=!!s.tmux_enabled}).catch((err)=>{if(status)status.textContent=(err&&err.message)||"Could not save.";setLoadTmux()})
+})
+}
 function setLoadExtensions(){
+setLoadTmux()
 bridgeCall("terminal.get_settings").then((s)=>{
 document.getElementById("setTermConptyRow").classList.toggle("hidden",!s.conpty_supported)
 document.getElementById("setTermConptyInfo").classList.toggle("hidden",!s.conpty_supported)
@@ -2068,6 +2093,7 @@ document.getElementById("setTermPasteConfirm").addEventListener("change",setDoSa
 document.getElementById("setTermFullDefault").addEventListener("change",setDoSaveRunBehaviour)
 document.getElementById("setTermConpty").addEventListener("change",setDoSaveRunBehaviour)
 setWireTerminalAppearance()
+setWireTmux()
 document.getElementById("setTermSuggest").addEventListener("change",(e)=>termSetSuggestEnabled(e.target.checked,false).then((s)=>setStatus("setTermShortcutStatus",s?"Saved.":"Failed",!s)))
 const setShortcutWrap=document.getElementById("setTermShortcuts")
 setShortcutWrap.addEventListener("keydown",setHandleShortcutKeydown)

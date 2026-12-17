@@ -1,4 +1,4 @@
-const PROJECTS_VIEWS=["projects","calendar","lessons"]
+const PROJECTS_VIEWS=["projects","calendar","tasks","lessons"]
 const PROJECTS_CALENDAR_WEEKDAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
 const PROJECTS_CALENDAR_MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"]
 const PROJECTS_CALENDAR_CELL_MAX=3
@@ -180,6 +180,7 @@ panel.classList.toggle("hidden",view==="projects")
 document.querySelectorAll("#projectsViewSwitch [data-pj-view]").forEach((button)=>{const on=button.dataset.pjView===view;button.classList.toggle("is-on",on);button.setAttribute("aria-selected",on?"true":"false")})
 if(view==="calendar"){projectsCalendarDraw();projectsCalendarLoad()}
 else if(view==="lessons"&&typeof projectsLessonsShow==="function")projectsLessonsShow(panel)
+else if(view==="tasks"&&typeof projectsTasksShow==="function")projectsTasksShow(panel)
 else panel.innerHTML=""
 return view
 }

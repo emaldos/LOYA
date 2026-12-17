@@ -45,6 +45,13 @@ def _safe_name(text,fallback):
     raw="".join(ch if ch.isalnum() or ch in ("-","_",".") else "_" for ch in str(text or "").strip())
     raw=raw.strip("._")
     return raw or fallback
+def _free_path(folder,prefix,extension):
+    base=f"{_safe_name(prefix,'Backup')}_{_stamp()}"
+    candidate=Path(folder).joinpath(base+extension)
+    number=2
+    while candidate.exists():
+        candidate=Path(folder).joinpath(f"{base}_{number}{extension}");number+=1
+    return candidate
 def _within_root(path,root):
     try:return os.path.commonpath([str(Path(path).resolve()),str(Path(root).resolve())])==str(Path(root).resolve())
     except Exception:return False
@@ -102,7 +109,7 @@ def _log_downgrade(tag,msg,root_dir=None):
     try:_downgrade_log(root_dir).info(f"{tag} {msg}")
     except Exception:pass
 _SKIP_BACKUP_DATA_DIR="cve_index"
-_SKIP_BACKUP_TOP={"cve_index",".migrate","_backups"}
+_SKIP_BACKUP_TOP={"cve_index",".migrate","_backups","_rollback",".data_migration"}
 def _is_live(root_dir):
     """True when root_dir is this installation (its Data/ is the one common_db uses)."""
     try:
@@ -114,14 +121,14 @@ def _encrypted_mode(root_dir):
         from Cores import common_db as _cdb
         return _is_live(root_dir) and _cdb.encryption_configured()
     except Exception:return False
-def _create_encrypted_backup(prefix,bdir,data_dir,root_dir):
+def _create_encrypted_backup(prefix,bdir,data_dir,root_dir,target_dir=None):
     """Encryption at rest on: a .loyabak (Cores/loyabak.py). The zip inside holds a consistent copy of the (still encrypted) DB,
     the encrypted attachments and the key file, and is itself AES-256-GCM under the data key. Needs the app unlocked."""
     from Cores import common_db as _cdb,db_driver as _drv,loyabak as _lb,crypto_store as _cs
     key=_cdb.session_key()
     if key is None:raise _cdb.DatabaseLocked("Unlock LOYA NG to make an encrypted backup.")
     keyfile=_cs.load_keyfile(_cdb.key_path())
-    out=bdir.joinpath(f"{_safe_name(prefix,'Backup')}_{_stamp()}{_lb.EXT}")
+    out=_free_path(target_dir or bdir,prefix,_lb.EXT)
     work=tempfile.mkdtemp(prefix=".loya_backup_",dir=str(data_dir))
     try:
         dbp=_cdb.db_path();snap=os.path.join(work,"db.snap")
@@ -192,11 +199,11 @@ def _collect_data_zip(zp,data_dir,bdir):
             if snap:z.write(snap,arcname=f"Data/{_DB_NAME}")
     finally:
         if work:shutil.rmtree(work,ignore_errors=True)
-def _create_password_backup(prefix,bdir,data_dir,password):
+def _create_password_backup(prefix,bdir,data_dir,password,target_dir=None):
     """Encryption at rest off (or locked): a .loyabak whose fresh data key is wrapped under the backup password (Argon2id +
     AES-256-GCM). Nothing readable is written: the zip is built in a private temp folder and encrypted before it reaches bdir."""
     from Cores import loyabak as _lb,crypto_store as _cs
-    out=bdir.joinpath(f"{_safe_name(prefix,'Backup')}_{_stamp()}{_lb.EXT}")
+    out=_free_path(target_dir or bdir,prefix,_lb.EXT)
     # The plain zip only ever exists in a private work folder inside Data/ (skipped by the walk), and is removed after encryption.
     tmp=tempfile.mkdtemp(prefix=".loya_backup_",dir=str(data_dir)) if data_dir.is_dir() else tempfile.mkdtemp(prefix="loya_backup_")
     try:
@@ -762,6 +769,84 @@ def restore_data_backup(zip_path,mode="merge",progress=None,root_dir=None,pin=No
             except Exception:pass
         try:shutil.rmtree(tmp,ignore_errors=True)
         except Exception:pass
+ROLLBACK_FOLDER="Rollback"
+ROLLBACK_PLAIN_FOLDER="_rollback"
+ROLLBACK_PREFIX="Rollback"
+ROLLBACK_KEEP=3
+ROLLBACK_EXTENSIONS=(".loyabak",".zip")
+def rollback_folders(root_dir=None):
+    return [str(_backups_dir(root_dir).joinpath(ROLLBACK_FOLDER)),str(_data_dir(root_dir).joinpath(ROLLBACK_PLAIN_FOLDER))]
+def _private_folder(path):
+    os.makedirs(str(path),exist_ok=True)
+    if os.name!="nt":
+        try:os.chmod(str(path),0o700)
+        except OSError:pass
+    return Path(path)
+def _create_plain_rollback(prefix,bdir,data_dir):
+    folder=_private_folder(data_dir.joinpath(ROLLBACK_PLAIN_FOLDER))
+    out=_free_path(folder,prefix,".zip")
+    work=tempfile.mkdtemp(prefix=".loya_backup_",dir=str(data_dir))
+    try:
+        archive=os.path.join(work,"rollback.zip")
+        _collect_data_zip(archive,data_dir,bdir)
+        if os.name!="nt":os.chmod(archive,0o600)
+        os.replace(archive,str(out))
+    finally:
+        shutil.rmtree(work,ignore_errors=True)
+    return out
+def create_rollback_copy(prefix=ROLLBACK_PREFIX,root_dir=None,keep=ROLLBACK_KEEP):
+    from Cores import backup_password as _bp,common_db as _cdb
+    bdir=_backups_dir(root_dir)
+    data_dir=_data_dir(root_dir)
+    if _encrypted_mode(root_dir):
+        if _cdb.session_key() is None:raise _cdb.DatabaseLocked("Unlock LOYA NG to make a rollback copy.")
+        out=_create_encrypted_backup(prefix,bdir,data_dir,root_dir,target_dir=_private_folder(bdir.joinpath(ROLLBACK_FOLDER)))
+    else:
+        password=_bp.get()
+        out=_create_password_backup(prefix,bdir,data_dir,password,target_dir=_private_folder(bdir.joinpath(ROLLBACK_FOLDER))) if password else _create_plain_rollback(prefix,bdir,data_dir)
+    _log_update("[+]",f"Rollback copy created: {out}",root_dir)
+    prune_rollback_copies(keep,root_dir)
+    return str(out)
+def _rollback_protect(path):
+    from Cores import loyabak as _lb
+    if not _lb.is_loyabak(path):return "none"
+    try:return str(_lb.read_header(path).get("protect") or "pin")
+    except Exception:return "damaged"
+def list_rollback_copies(root_dir=None):
+    rows=[]
+    for location,folder in zip(("backups","data"),rollback_folders(root_dir)):
+        try:names=os.listdir(folder)
+        except OSError:continue
+        for name in names:
+            path=os.path.join(folder,name)
+            if not name.startswith(ROLLBACK_PREFIX) or not name.lower().endswith(ROLLBACK_EXTENSIONS) or os.path.islink(path) or not os.path.isfile(path):continue
+            try:found=os.stat(path)
+            except OSError:continue
+            rows.append({"name":name,"path":path,"location":location,"size":found.st_size,"modified":found.st_mtime,"protect":_rollback_protect(path)})
+    rows.sort(key=lambda row:(row["modified"],row["name"]),reverse=True)
+    return rows
+def prune_rollback_copies(keep=ROLLBACK_KEEP,root_dir=None):
+    encrypted=_encrypted_mode(root_dir)
+    try:limit=max(1,int(keep))
+    except (TypeError,ValueError):limit=ROLLBACK_KEEP
+    removed=[];kept=0
+    for row in list_rollback_copies(root_dir):
+        plain_while_encrypted=encrypted and row["protect"]=="none"
+        if not plain_while_encrypted and kept<limit:
+            kept+=1;continue
+        try:
+            os.remove(row["path"]);removed.append(row["name"])
+        except OSError:pass
+    if removed:_log_update("[*]",f"Rollback copies removed: {', '.join(removed)}",root_dir)
+    return removed
+def restore_rollback_copy(name,password=None,root_dir=None,progress=None):
+    row=next((row for row in list_rollback_copies(root_dir) if row["name"]==str(name or "")),None)
+    if row is None:return False,"Rollback copy not found."
+    secret=str(password or "") or None
+    if row["protect"]=="pin":return restore_data_backup(row["path"],mode="replace",progress=progress,root_dir=root_dir,pin=secret)
+    if row["protect"]=="password":return restore_data_backup(row["path"],mode="replace",progress=progress,root_dir=root_dir,password=secret)
+    if row["protect"]=="none" and _encrypted_mode(root_dir):return False,"This rollback copy was made while encryption at rest was off. Turn encryption off to restore it."
+    return restore_data_backup(row["path"],mode="replace",progress=progress,root_dir=root_dir)
 def list_code_snapshots(root_dir=None,out_dir=None):
     rows=[]
     sdir=old_versions_dir(root_dir,out_dir)

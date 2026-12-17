@@ -6,6 +6,7 @@ if __name__=="__main__":sys.path.insert(0,os.path.dirname(os.path.dirname(os.pat
 from Cores.Services import report_export as rx
 from Cores.Services import report_design as design
 from Cores.Services import report_pdf_tools as pt
+from Cores.Services import report_export_language as _language
 log=logging.getLogger("loya.report.pdf")
 class NativeUnavailable(Exception):pass
 MM=72.0/25.4
@@ -303,6 +304,7 @@ class _Stamp:
     def __init__(self,doc,sizes):
         from fpdf import FPDF
         self.doc=doc;self.dz=doc["design"];self.sizes=sizes
+        self.language=_language.language_of(doc);self.rtl=_language.is_rtl(self.language)
         self.pdf=FPDF(unit="pt",format=(sizes[0][0],sizes[0][1]));self.pdf.set_auto_page_break(False);self.pdf.set_margins(0,0,0)
         self.pdf.c_margin=0
         self.unicode=self._fonts()
@@ -321,13 +323,14 @@ class _Stamp:
         except Exception:
             self.fam="helvetica";return False
         # Scripts the bundled subset does not cover (CJK, Arabic...) come from system fonts when the furniture text needs them.
-        need=self._texts()
+        need=_language.shape(self._texts())
         try:
             cmap=pdf.fonts["rb"].cmap
             if any(ord(ch) not in cmap for ch in need if not ch.isspace()):
                 from Cores.Services import report_export_pdf as _fp
                 sysf=_fp.find_fonts() or {};names=[]
-                for i,p in enumerate((sysf.get("fallback") or [])+(sysf.get("script") or [])[:3]):
+                arabic=[design.font_path("arabic","")] if _language.has_arabic(need) and design.font_path("arabic","") else []
+                for i,p in enumerate(arabic+(sysf.get("fallback") or [])+(sysf.get("script") or [])[:3]):
                     try:pdf.add_font(f"fb{i}","",p);names.append(f"fb{i}")
                     except Exception:pass
                 if names:pdf.set_fallback_fonts(names,exact_match=False)
@@ -335,10 +338,10 @@ class _Stamp:
         return True
     def _texts(self):
         d=self.doc
-        return "".join([d["company"],d["title"],d["classification"],d["footer"],d["banner"]]+[s["title"] for s in d["sections"]])
+        return "".join([d["company"],d["title"],d["classification"],d["footer"],d["banner"],_language.page_label(self.language,0,0),_language.text(self.language,"Contents")]+[s["title"] for s in d["sections"]])
     def _clean(self,s):
         s=rx._s(s).replace("\n"," ").strip()
-        if self.unicode:return s
+        if self.unicode:return _language.visual(s,True if self.rtl else None)
         from Cores.Services import report_export_pdf as _fp
         return _fp.latin1_safe(s)
     def _fit(self,s,width):
@@ -349,6 +352,7 @@ class _Stamp:
     def text(self,x,baseline,s,size=7.5,style="",color="#5f6b7a",align="L",width=0,spacing=0):
         """One line with its baseline at `baseline` (pt from the top). align R/C position against x."""
         pdf=self.pdf;pdf.set_font(self.fam,style,size);pdf.set_text_color(*design.hex_rgb(color))
+        if _language.has_arabic(s):spacing=0
         try:pdf.set_char_spacing(spacing)
         except Exception:pass
         s=self._fit(s,width) if width else self._clean(s)
@@ -369,6 +373,7 @@ class _Stamp:
         pdf.add_page(format=(W,H))
         if not furniture:return
         L=m["left"]*MM;R=W-m["right"]*MM;th=dz["theme"]
+        start,start_align,end,end_align=(R,"R",L,"L") if self.rtl else (L,"L",R,"R")
         muted=dz["muted"];rule=dz["rule"]
         banner=doc["banner"] or ""
         # header
@@ -377,33 +382,38 @@ class _Stamp:
             if banner:
                 pdf.set_fill_color(*design.hex_rgb(dz["accent"]));pdf.rect(0,0,W,5.2*MM,"F")
                 self.text(W/2.0,3.55*MM,banner.upper(),6,"B",dz["on_accent"],"C",W-30*MM,0.9)
-            self.text(L,hy,doc["company"],7.5,"B",dz["ink"],"L",(R-L)*0.45)
-            self.text(R,hy,section or doc["title"],7.5,"",muted,"R",(R-L)*0.5)
+            self.text(start,hy,doc["company"],7.5,"B",dz["ink"],start_align,(R-L)*0.45)
+            self.text(end,hy,section or doc["title"],7.5,"",muted,end_align,(R-L)*0.5)
             self.rule(L,R,hy+2.2*MM,rule)
         elif th=="modern":
-            pdf.set_fill_color(*design.hex_rgb(dz["accent"]));pdf.rect(L,hy-2.5*MM,2.6*MM,2.6*MM,"F")
-            self.text(L+4.4*MM,hy,doc["company"].upper(),7,"B",dz["text"],"L",(R-L)*0.4,0.8)
-            self.text(R,hy,(section or doc["title"]).upper(),7,"",muted,"R",(R-L)*0.5,0.8)
+            pdf.set_fill_color(*design.hex_rgb(dz["accent"]));pdf.rect(R-2.6*MM if self.rtl else L,hy-2.5*MM,2.6*MM,2.6*MM,"F")
+            self.text(start-4.4*MM if self.rtl else start+4.4*MM,hy,doc["company"].upper(),7,"B",dz["text"],start_align,(R-L)*0.4,0 if self.rtl else 0.8)
+            self.text(end,hy,(section or doc["title"]).upper(),7,"",muted,end_align,(R-L)*0.5,0 if self.rtl else 0.8)
             if banner:self.text(W/2.0,5.6*MM,banner.upper(),6,"B",muted,"C",W-30*MM,0.9)
         else:
             if banner:self.text(W/2.0,5.6*MM,banner.upper(),6,"",muted,"C",W-30*MM,0.9)
-            self.text(L,hy,doc["company"],7.5,"",muted,"L",(R-L)*0.45)
-            self.text(R,hy,section or doc["title"],7.5,"",muted,"R",(R-L)*0.5)
+            self.text(start,hy,doc["company"],7.5,"",muted,start_align,(R-L)*0.45)
+            self.text(end,hy,section or doc["title"],7.5,"",muted,end_align,(R-L)*0.5)
             self.rule(L,R,hy+2.2*MM,dz["text"],0.35)
         # footer
-        fy=H-9.2*MM;label=f"Page {index+1} of {total}"
+        fy=H-9.2*MM;label=_language.page_label(self.language,index+1,total)
         if th=="modern":
-            self.text(L,fy,doc["classification"].upper(),7,"B",dz["text"],"L",(R-L)*0.3,0.8)
-            tw=self.text(R,fy,f"/ {total:02d}",7,"",muted,"R")
-            self.text(R-tw-3,fy,f"{index+1:02d}",11,"B",dz["accent"] if design.contrast(dz["accent"],"#ffffff")>=3 else dz["text"],"R")
+            self.text(start,fy,doc["classification"].upper(),7,"B",dz["text"],start_align,(R-L)*0.3,0 if self.rtl else 0.8)
+            number_color=dz["accent"] if design.contrast(dz["accent"],"#ffffff")>=3 else dz["text"]
+            if self.rtl:
+                nw=self.text(L,fy,f"{index+1:02d}",11,"B",number_color,"L")
+                self.text(L+nw+3,fy,f"/ {total:02d}",7,"",muted,"L")
+            else:
+                tw=self.text(R,fy,f"/ {total:02d}",7,"",muted,"R")
+                self.text(R-tw-3,fy,f"{index+1:02d}",11,"B",number_color,"R")
             self.text(W/2.0,fy,doc["footer"],6.8,"",muted,"C",(R-L)*0.42)
         else:
             self.rule(L,R,fy-4.2*MM,rule if th=="corporate" else dz["text"],0.5 if th=="corporate" else 0.35)
-            self.text(L,fy,doc["classification"],7.5,"B",dz["ink"] if th=="corporate" else dz["text"],"L",(R-L)*0.28)
-            self.text(R,fy,label,7.5,"",muted,"R")
+            self.text(start,fy,doc["classification"],7.5,"B",dz["ink"] if th=="corporate" else dz["text"],start_align,(R-L)*0.28)
+            self.text(end,fy,label,7.5,"",muted,end_align)
             self.text(W/2.0,fy,doc["footer"],6.8,"",muted,"C",(R-L)*0.44)
         for base,txt,bold in toc_numbers:
-            self.text(R,base,txt,9.4 if bold else 8.6,"B" if bold else "",dz["text"],"R")
+            self.text(end,base,txt,9.4 if bold else 8.6,"B" if bold else "",dz["text"],end_align)
     def output(self):return bytes(self.pdf.output())
 def _read(path):
     with open(path,"rb") as f:return f.read()
@@ -480,7 +490,7 @@ def finish_pdf(doc,eng,cover_pdf,body_pdf,marks,out_path):
             title=""
             for pg,_n2,a in starts:
                 if pg<=i:title=sec_title[a]
-            if not title and o["include_toc"] and doc["toc"] and (not starts or i<starts[0][0]):title="Contents"
+            if not title and o["include_toc"] and doc["toc"] and (not starts or i<starts[0][0]):title=_language.text(_language.language_of(doc),"Contents")
             stamp.page(i,total,title,numbers.get(i,[]))
         overlay=pt.Reader(stamp.output())
         outline=[]

@@ -49,6 +49,17 @@ def set_confidence(workspace_id,target_id,link_ids,level,con=None):
     changed=0
     for link_id in link_ids:changed+=con.execute("UPDATE OsintLinks SET confidence=? WHERE workspace_id=? AND target_id=? AND id=?",(level,workspace_id,target_id,int(link_id))).rowcount
     return changed
+def set_note(workspace_id,target_id,link_id,note,con=None):
+    note=_model.clean_note(note)
+    if con is None:
+        with _model.connection() as own:return set_note(workspace_id,target_id,link_id,note,own)
+    if con.execute("UPDATE OsintLinks SET note=? WHERE workspace_id=? AND target_id=? AND id=?",(note,workspace_id,target_id,int(link_id))).rowcount<1:return None
+    return _select(con,workspace_id,target_id,int(link_id))[0]
+def accept(workspace_id,target_id,link_id,con=None):
+    if con is None:
+        with _model.connection() as own:return accept(workspace_id,target_id,link_id,own)
+    if con.execute("UPDATE OsintLinks SET created_by='operator' WHERE workspace_id=? AND target_id=? AND id=? AND created_by='ai'",(workspace_id,target_id,int(link_id))).rowcount<1:return None
+    return _select(con,workspace_id,target_id,int(link_id))[0]
 def drop_refs(workspace_id,target_id,refs,con):
     removed=0
     for ref in refs:removed+=con.execute("DELETE FROM OsintLinks WHERE workspace_id=? AND target_id=? AND (from_ref=? OR to_ref=?)",(workspace_id,target_id,ref,ref)).rowcount

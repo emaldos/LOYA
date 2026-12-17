@@ -31,8 +31,8 @@ This page is for anyone picking the project up later: where the code came from, 
 - Planning and report files were removed from the root and this `Docs/` folder was added.
 - Export and backup: "Export my work" (allowlist in `Cores/Services/work_export.py`, import in `work_import.py`) replaces the full Data/ export, and every full backup is a password-protected `.loyabak` (`Cores/backup_password.py` keeps a remembered password in the OS keyring only).
 - Launcher: a system Python upgrade (3.13 to 3.14 on Kali) no longer breaks an existing install. The venv is rebuilt when its Python changed or does not start, the dependency cache records the venv Python, `import webview` is checked, and an app that exits within 2.5 s of launch is reported with its output.
-## dev/v4 (unreleased)
-Built on the local branch `dev/v4` from the 3.1.0 release (`d06f63e`) by parallel agents in one night, 2026-12-16 to 2026-12-17. Checkpoint commit `1ac7000`. The version is still 3.1.0. Items marked testing in the tracker wait for the full suite and, where noted, a check on Kali.
+## 4.0.0
+Released 2026-12-18. Built on `dev/v4` from the 3.1.0 release (`d06f63e`). The upgrade from 3.0.1 or 3.1.0 needs no manual step: the 4.0 data clean up runs once after a rollback copy (see V-05 below).
 - **B-01** Team chat message state updates live: Queued, Sent, Delivered, Read (when every recipient read it, needs read receipts) and Not delivered.
 - **B-02** Pair a device with Team chat off says "Turn Team chat on first." with a button to the settings.
 - **B-03** "You added X to #room" shows only in the room, not in the direct chat with X.
@@ -101,7 +101,7 @@ Built on the local branch `dev/v4` from the 3.1.0 release (`d06f63e`) by paralle
 - **K-05** Cheat sheets tab.
 - **K-06** Ports tab; the port notes are merged into the known ports list.
 - **K-07** Tools index tab.
-- **K-08** Command builder for 13 tools in Intel Utilities and on Tools cards: Bash or PowerShell quoting, live target fill, it never runs a command and builds no reverse shells.
+- **K-08** Command builder for 13 tools in Codex Utilities and on Tools cards: Bash or PowerShell quoting, live target fill, it never runs a command and builds no reverse shells.
 - **K-09** Utilities tab.
 - **K-10** AI security pack.
 - **K-11** Filters and cloud packs.
@@ -141,7 +141,7 @@ Built on the local branch `dev/v4` from the 3.1.0 release (`d06f63e`) by paralle
 - **R-06** Tracker files for DefectDojo, Jira and GitHub Issues (files only, nothing is sent).
 - **R-01** Automatic retest: Run retest in the Retest results section proposes the command or chain behind each finding, runs only what the operator confirms through the terminal (scope gate) or the chain run dialog (approvals), compares with the Diff logic, proposes Fixed or Still open with the new output as retest evidence, and the operator confirms each status. Tool imports without a stored command are listed as manual.
 - **R-03** Compliance mapping report section: PCI DSS 4.0, ISO/IEC 27001:2022 Annex A, NIST CSF 2.0 and OWASP ASVS 4.0.3 controls per finding, driven by its CWE or an explicit OWASP Top 10 id or title keyword, in every export format. Offline tables in `Assets/compliance/`.
-- **TM-04** Smart terminal output: IPs, domains, CVE ids, URLs, hashes and error words are marked; a click adds an IP or domain to the bound profile after the scope check, opens a CVE in Intel or copies the output of the last job.
+- **TM-04** Smart terminal output: IPs, domains, CVE ids, URLs, hashes and error words are marked; a click adds an IP or domain to the bound profile after the scope check, opens a CVE in Codex or copies the output of the last job.
 - **TM-05** Broadcast input: type once into the selected panes of a split layout, with a red banner; never elevated sessions or full terminal tabs, off by default and not remembered.
 - **TM-08** Terminal Appearance in Settings > Extensions: local monospace fonts, size, line height, cursor, and colors that follow the app theme or one of four built in schemes.
 - **X-01** Event triggers: a Chain Diagram node that starts an approved event run on a new or closed port, a new subdomain, a new held OSINT item, a finding status change or a certificate change; scope checked, rate limited, off by default.
@@ -156,6 +156,24 @@ Built on the local branch `dev/v4` from the 3.1.0 release (`d06f63e`) by paralle
 - **P-06** Project templates: save the structure of a project (checklist with relative due dates, chain links, report template, scope enforcement and window hours) and start a new project from it; client data is never copied.
 - **TM-09** Session replay: a stopped recording opens in Evidence with a player (speeds, idle skip, scrubber, job markers, search, copy) and exports as an asciinema v2 `.cast` file; both use the redacted recording.
 - **S-02** Panic lock: Ctrl+Shift+Q or the title bar lock button blurs the window, clears the clipboard, closes previews and locks through the normal app lock.
+- **TM-06** Listener sessions (netcat, socat, ncat, pwncat) with connection notifications, scope checks, timeline and audit logging, and a reverse shell upgrade helper.
+- **TM-07** Optional tmux persistent sessions on Linux and WSL that survive an app restart, with reattach and kill.
+- **P-04** Task assignment over team chat with a My tasks view. **P-05** Purple team mode: technique runs, blue team results, coverage summary and SOC export. MCP tools `my_tasks_list`, `purple_runs_list`, `purple_run_record`.
+- **X-04** The in-app AI chat searches the knowledge packs and approved AI Futures records locally (BM25) and shows the sources; approved records never go to cloud providers. **X-06** MCP prompts and live target resources, gated by AI Roles and audited.
+- **R-04** Word templates with placeholders, repeating findings rows and block placeholders. **R-07** Arabic reports, right to left PDF, Word and HTML, bundled Noto Naskh Arabic (OFL).
+- **V-01** Signed data plugins (finding packs, checklists, report themes, chain packs) with trusted keys, declared permissions, per plugin tests, Settings > Plugins, audit events, `tools/plugin_sign.py` and a read only `plugins_list` MCP tool. Code plugins are not available yet.
+- **V-05** Data model step 1 moves pre 3.0 data into the 3.x shape after a rollback copy, resumable, on hold after 3 failures; read only data check in Settings > Backup and `RunLOYA.py --diagnostics`.
+- **S-08** Kali UI freeze fixed: the crash diagnostics registered a stack dump on SIGUSR1, the signal WebKitGTK's JavaScriptCore uses to pause threads for garbage collection; the dump moved to SIGUSR2. A bridge scheduler merges duplicate reads and caps and slows polling on Linux. A 25 minute stress run had no freeze, p95 latency 1161 to 728 ms, main thread stalls over 1 s 5 to 0.
+- **S-07** Kali `.deb` (`tools/build_deb.py`) and a per user Windows installer with a Start menu shortcut and uninstall entry.
+- **A-07** AD checklist links to tools and chains, and import auto ticks with proof.
+- **Q-12** Performance budgets tool (`tools/perf_budget.py`) with a first baseline on Windows and Kali; faster notes sidebar target matching, OSINT overview and calls, dashboard target reads, loot target names and the startup scrub of stored terminal jobs on big workspaces.
+- **S-03** Reproducible release zip (`tools/reproducible_zip.py`) with a build twice check.
+- **Codex**: Intel is now Codex: a Home view with tiles and one search across all 17 packs, category rails with counts, a folder tree and risk bar for OS paths, port tiles by service family, a phase timeline for playbooks, an A to Z rail for the glossary and a detail drawer with keyboard navigation. Mouse back and forward side buttons move through the visited pages. The per page tint is off by default.
+- **N-11 to N-15** OSINT studio 2: one row header with a More menu, connection layers with 2D focus and 3D planes in SVG, themed background, explained links with AI accept, node type palette, HTML and PDF export of the graph, demo profile, relation located at.
+- **N-17** OSINT graph: target centred ring layout with type sectors, Auto organize (Shift+O) with one undo step, crowd control (leaf folding, link bundles, focus mode, zoom detail, density guard), node tiers with framed rings and photos, link pills that avoid each other, one click summary and double or Shift click card.
+- **N-16, N-18** OSINT Library sidebar with folders, sub folders and named layers (replaces the layer deck), top search inside the open layer, From your data tab with reference nodes, Network layer with devices, ports and subnet rings and the Show scan data switch, Physical Map From your data with scan data on device cards.
+- **M-01 to M-05** Physical Map: maps, floors and items with cards that merge OSINT people, target hosts and findings and list missing fields; Plan editor, Model view and a first person WebGL walk; photos as encrypted evidence; HTML, PDF and JSON export with masking; strict JSON import; five MCP tools under AI Roles > Physical maps (Read Deny by default); fictional demo map.
+- **UI**: Change look button next to the panic lock; no dock underline or hover lift; no cursor light on cards; the Projects view switch keeps its place; Tools and Projects panels match the other pages.
 ## 3.1.0
 Built on `dev/v3.1`. The owner names the version at release.
 - **OSINT profile.** A Form | OSINT switch on every profile and an OSINT area in Workspace data: Cards, Table, Graph and Timeline, detail and review drawers, Quick Add, a masking switch and a legal notice. It needs an authorization per profile (OSINT data is stored with the target data and is encrypted when encryption at rest is on); personal looking results are held for review, credentials go to Loot and raw tool output is kept as sealed evidence. History, links, held items, an erase with the typed profile name and a retention reminder at project end plus 90 days. See [OSINT.md](OSINT.md).

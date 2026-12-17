@@ -8,7 +8,7 @@ Every place LOYA NG keeps data, and whether AI Futures (Settings > Import & Expo
 | excluded | Never read by any adapter, preview, log or temporary file. `registry.require_readable` raises. |
 Anything that is not listed here is excluded: `registry.decision(key)` returns an unregistered, excluded entry for every unknown key, so a new table, JSON store, file or folder stays out until someone classifies it here and in the registry.
 ## Counts
-163 registered sources: 18 eligible, 20 review, 125 excluded.
+176 registered sources: 18 eligible, 20 review, 138 excluded.
 ## Source keys
 | Prefix | What it names |
 |---|---|
@@ -62,6 +62,18 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `db:OsintThumbs` | excluded | OSINT personal data. |  |  |  |
 | `db:ProjectBlueprints` | excluded | Project templates saved from engagements: checklist, chain links, report template choice and scope structure. |  |  |  |
 | `db:ProjectLessons` | excluded | Internal lessons learned per engagement, never part of client reports. |  |  |  |
+| `db:OsintLibraryPrefs` | excluded | OSINT library settings per target, such as the scan data switch. |  |  |  |
+| `db:OsintLayers` | excluded | OSINT library layers: names and reference ids of OSINT personal data, positions and filters. |  |  |  |
+| `db:OsintFolders` | excluded | OSINT library folders per target: names of folders around OSINT personal data. |  |  |  |
+| `db:PhysicalThumbs` | excluded | Photo thumbnails of physical map items, may show people. |  |  |  |
+| `db:PhysicalItems` | excluded | Pins, devices, cameras and other items of physical maps; may hold personal data. |  |  |  |
+| `db:PhysicalFloors` | excluded | Floors of physical maps. |  |  |  |
+| `db:PhysicalMaps` | excluded | Physical maps of authorized engagements: building and floor layouts, personal and physical security data. |  |  |  |
+| `db:AdChecklistTicks` | excluded | AD checklist auto ticks with their import proof, per project. |  |  |  |
+| `db:ReportWordTemplates` | excluded | Word report templates: .docx files with the owner's branding, not AI data. |  |  |  |
+| `db:DataModelSteps` | excluded | Machine state: which data clean up steps ran on this install. |  |  |  |
+| `db:PurpleRuns` | excluded | Purple team runs of a client engagement: commands and blue team notes. |  |  |  |
+| `db:ProjectAssignments` | excluded | Task assignments between paired devices, device ids and delivery state. |  |  |  |
 | `db:ProjectCloseout` | excluded | Engagement close-out progress per project. |  |  |  |
 | `db:ProjectCloseoutItems` | excluded | Cleanup items left on client systems, with targets and commands. |  |  |  |
 | `db:EvidenceManifests` | excluded | Signed evidence manifests: hashes and signatures, no content. |  |  |  |
@@ -149,7 +161,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `doc:notes_templates.json` | eligible | Note templates written by the user. | note_template | user-content |  |
 | `doc:note_draft_recovery.json` | excluded | Unsaved drafts. |  |  |  |
 | `doc:terminal_sessions.json` | excluded | Raw terminal sessions and scrollback. |  |  |  |
-| `doc:knowledge_user.json` | excluded | Intel hub favourites and the user's own resource links, settings data. |  |  |  |
+| `doc:knowledge_user.json` | excluded | Codex favourites and the user's own resource links, settings data. |  |  |  |
 | `doc:QuicSpace.json` | review | Quick Space is one scratch pad document that often holds pasted output, so it is reviewed before use. | quick_space_item | user-content |  |
 | `doc:ai_sessions/*.json` | review | AI chats can hold pasted secrets and tool output. Explicit selection and review only. The index.json list is skipped. | ai_chat | user-content |  |
 | `doc:search_index/index.json` | excluded | Derived copy of note text for search, rebuilt from notes. |  |  |  |
@@ -184,6 +196,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `dir:chain` | excluded | Chain HTML files saved by the user: executable markup, and the chain itself comes from ChainGraphs. |  |  |  |
 | `dir:job_output` | excluded | Raw job output of the terminal. |  |  |  |
 | `dir:external_agents` | excluded | Agent credentials, connection tokens, configs, workspaces and sessions. |  |  |  |
+| `dir:Plugins` | excluded | Installed plugins, trusted plugin signing keys and their on or off state. |  |  |  |
 | `dir:cve_index` | excluded | The raw index file. Its cve table is read as cveindex:cve. |  |  |  |
 | `dir:search_index` | excluded | Search index, rebuildable. |  |  |  |
 | `dir:.migrate` | excluded | Encryption migration staging. |  |  |  |

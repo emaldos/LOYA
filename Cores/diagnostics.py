@@ -392,10 +392,10 @@ def _watch_webview2(log=None):
 def install_signal_logging(log=None,on_close=None,crash_file=None):
     import faulthandler,signal
     done=[]
-    if crash_file is not None and hasattr(signal,"SIGUSR1"):
+    if crash_file is not None and hasattr(signal,"SIGUSR2"):
         try:
-            faulthandler.register(signal.SIGUSR1,file=crash_file,all_threads=True)
-            done.append("SIGUSR1 stack dump")
+            faulthandler.register(signal.SIGUSR2,file=crash_file,all_threads=True)
+            done.append("SIGUSR2 stack dump")
         except Exception:pass
     previous=sys.unraisablehook
     def unraisable(details):

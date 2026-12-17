@@ -1,0 +1,27 @@
+const path=require("path"),fs=require("fs")
+const ROOT=path.join(__dirname,"..","..")
+const {LoyaExtensions}=require(path.join(ROOT,"UI","js","components","extension-points.js"))
+global.LoyaExtensions=LoyaExtensions
+const {LoyaDataCheck:Card}=require(path.join(ROOT,"UI","js","components","data-check-card.js"))
+let passed=0,failed=0
+function check(name,ok,detail){if(ok)passed++;else{failed++;console.log("    FAIL: "+name+(detail===undefined?"":" - "+JSON.stringify(detail)))}}
+check("card registered in the Backup section",LoyaExtensions.list("settings.cards").some((spec)=>spec.id==="data-check"&&spec.section==="backup"&&typeof spec.mount==="function"))
+const rows=Card.checkRows({checks:[{id:"orphans",title:"Rows without their parent",state:"warn",detail:"d",count:25,items:["a","b"]},{id:"x",title:"Odd",state:"strange",detail:"",count:0,items:[]}]})
+check("check rows keep state, label and the hidden count",rows[0].state==="warn"&&rows[0].label==="Check"&&rows[0].more===23&&rows[0].items.length===2,rows[0])
+check("unknown state shows as info",rows[1].state==="info"&&rows[1].label==="Info",rows[1])
+check("no report, no rows",Card.checkRows(null).length===0)
+const pending=Card.pendingLines({targets_file:true,targets_rows:{default:{old_rows:2},w2:{old_rows:1}},notes_content:1})
+check("pending lines name each old shape",pending.length===3&&/Targes\.json/.test(pending[0])&&/2 workspaces/.test(pending[1])&&/1 note moves/.test(pending[2]),pending)
+const lines=Card.cleanupLines({state:"held",hold:{reason:"A rollback copy was restored."},journal:{error:"disk full"},last:{rollback:"Rollback_x.zip"}})
+check("clean up lines show hold, error and the copy",lines[0]==="State: On hold"&&lines.includes("A rollback copy was restored.")&&lines.includes("Last attempt: disk full")&&lines.some((line)=>/Rollback_x\.zip/.test(line)),lines)
+check("password only for encrypted copies",Card.needsPassword({protect:"pin"})&&Card.needsPassword({protect:"password"})&&!Card.needsPassword({protect:"none"}))
+check("sizes",Card.sizeText(512)==="512 B"&&Card.sizeText(2048)==="2.0 KB"&&Card.sizeText(5*1048576)==="5.0 MB")
+const source=fs.readFileSync(path.join(ROOT,"UI","js","components","data-check-card.js"),"utf8")
+check("style: no blank lines, comments, long dashes or innerHTML",!/\n\s*\n/.test(source)&&!/(^|[^:])\/\/|\/\*/.test(source)&&!new RegExp("["+String.fromCharCode(8211,8212)+"]").test(source)&&!source.includes("innerHTML"))
+check("no file paths sent to the bridge",!/rollback_restore",\[row\.path/.test(source)&&/rollback_restore",\[row\.name/.test(source))
+const css=fs.readFileSync(path.join(ROOT,"UI","css","data-check.css"),"utf8")
+check("css one rule per line and WebKitGTK safe",css.split("\n").filter(Boolean).every((line)=>/^[^{}]+\{[^{}]*\}$/.test(line)&&line.startsWith(".dchk-"))&&!/:has\(|color-mix|@container/.test(css))
+const html=fs.readFileSync(path.join(ROOT,"UI","windows","main.html"),"utf8")
+check("main.html loads the card and its css",html.includes('<script src="../js/components/data-check-card.js"></script>')&&html.includes('<link rel="stylesheet" href="../css/data-check.css">'))
+console.log((failed?"FAIL":"PASS")+" data_check_card: "+passed+" passed, "+failed+" failed")
+process.exitCode=failed?1:0

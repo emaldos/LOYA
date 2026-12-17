@@ -1392,9 +1392,29 @@ def target_terms(targets):
             if s not in terms:terms.append(s)
         out.append({"name":name,"terms":terms})
     return out
-def note_targets(note,terms):
+_TERM_GRAM=4
+def target_term_index(terms):
+    long_terms=[];short=[];counts={}
+    for position,target in enumerate(terms):
+        for term in target["terms"]:
+            if len(term)<_TERM_GRAM:short.append((position,term));continue
+            long_terms.append((position,term))
+            for gram in {term[offset:offset+_TERM_GRAM] for offset in range(len(term)-_TERM_GRAM+1)}:counts[gram]=counts.get(gram,0)+1
+    grams={}
+    for position,term in long_terms:
+        offset=min(range(len(term)-_TERM_GRAM+1),key=lambda start:counts[term[start:start+_TERM_GRAM]])
+        grams.setdefault(term[offset:offset+_TERM_GRAM],[]).append((position,term,offset))
+    return {"grams":grams,"short":short}
+def note_targets(note,terms,index=None):
     hay="\n".join([note.get("note_name",""),note.get("group_name",""),note.get("tags",""),_sb_text(note)]).lower()
-    return [t["name"] for t in terms if any(x in hay for x in t["terms"])]
+    index=index or target_term_index(terms)
+    grams=index["grams"]
+    found=set()
+    for start in range(len(hay)-_TERM_GRAM+1):
+        for position,term,offset in grams.get(hay[start:start+_TERM_GRAM],()):
+            if position not in found and start>=offset and hay.startswith(term,start-offset):found.add(position)
+    found.update(position for position,term in index["short"] if position not in found and term in hay)
+    return [terms[position]["name"] for position in sorted(found)]
 def _profile_id(profile_id=None):return _norm(profile_id) or _target_profiles.active_profile_id()
 def profile_target_rows(profile_id=None):
     data=_read_json(_target_profiles.profile_targets_json_path(_profile_id(profile_id)))
@@ -1508,7 +1528,8 @@ def sidebar_data(dbp,targets=None,target_links=None,include_archived=False):
     pset=set(pinned)
     terms=target_terms(targets)
     target_names={_norm(t.get("id")):_norm(t.get("name")) for t in (targets if isinstance(targets,(list,tuple)) else []) if isinstance(t,dict) and _norm(t.get("id")) and _norm(t.get("name"))}
-    sig=json.dumps(terms,sort_keys=True)
+    sig=hashlib.sha256(json.dumps(terms,sort_keys=True).encode("utf-8")).hexdigest()
+    index=target_term_index(terms) if terms else None
     prefs=sidebar_prefs()
     positions,group_order=_sidebar_order(prefs)
     rows=[]
@@ -1517,7 +1538,7 @@ def sidebar_data(dbp,targets=None,target_links=None,include_archived=False):
         row={"id":n["id"],"note_name":n["note_name"],"group_name":n["group_name"],"tags":n.get("tags",""),"updated_at":n["updated_at"],"updated_label":_fmt_note_time(n["updated_at"]),"updated_ts":note_epoch_ms(n["updated_at"]),"created_ts":note_epoch_ms(n["created_at"]),"pinned":int(n["id"]) in pset,"archived":bool(n.get("archived")),"position":positions.get(int(n["id"]))}
         row.update(m)
         row["words"]=_sb_cached(_SB_WORD_CACHE,n,lambda x:note_word_count(x.get("content","")))
-        if terms:row["targets"]=_sb_cached(_SB_TEXT_CACHE,{"id":("t",n["id"]),"updated_at":n["updated_at"],"content":n["content"],"note_name":n["note_name"]+"\0"+n["group_name"]+"\0"+n.get("tags","")+"\0"+sig},lambda x:note_targets(n,terms))
+        if terms:row["targets"]=_sb_cached(_SB_TEXT_CACHE,{"id":("t",n["id"]),"updated_at":n["updated_at"],"content":n["content"],"note_name":n["note_name"]+"\0"+n["group_name"]+"\0"+n.get("tags","")+"\0"+sig},lambda x:note_targets(n,terms,index))
         linked=[target_names[t] for t in (target_links or {}).get(int(n["id"]),[]) if t in target_names]
         if linked:row["linked_targets"]=linked
         rows.append(row)

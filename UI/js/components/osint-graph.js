@@ -1,4 +1,4 @@
-const OGV_INKS=["background","panel","text","dim","edge","stored","derived","hostlink","path","select","warn","danger","accent"]
+const OGV_INKS=["background","panel","text","dim","edge","stored","derived","hostlink","path","select","warn","danger","accent","glow","layer-identity","layer-infrastructure","layer-organisation","layer-location","layer-evidence","layer-network","layer-other"]
 const OGV_FONT_SIZE=11
 const OGV_SAVE_DELAY=700
 const OGV_SETTLE_DELAY=140
@@ -28,7 +28,8 @@ ogv.graph=null;ogv.mergedRef=null;ogv.targetId="";ogv.fitted=false;ogv.userMoved
 const root=ogvElement("div","osg")
 const dom={root,notices:ogvElement("div","osg-notices is-hidden"),pathbar:ogvElement("div","osg-pathbar is-hidden","",{role:"group","aria-label":"Find a path"}),stage:ogvElement("div","osg-stage"),canvas:ogvElement("canvas","osg-canvas","",{tabindex:"0",role:"application","aria-label":"Graph of this target. Arrow keys move between items, Enter opens the details, Shift and arrow keys move the view.","aria-describedby":"osgLive"}),bar:ogvElement("div","osg-bar","",{role:"toolbar","aria-label":"Graph tools"}),status:ogvElement("div","osg-status","",{role:"status"}),zoom:ogvElement("div","osg-zoom","",{role:"group","aria-label":"Zoom"}),legendButton:osvButton("osg-tool osg-legend-toggle","Legend","info",{"aria-expanded":"false",title:"Show or hide the legend"}),legend:ogvElement("div","osg-legend is-hidden","",{"aria-label":"Legend"}),minimap:ogvElement("canvas","osg-minimap","",{width:"168",height:"112","aria-hidden":"true"}),tip:ogvElement("div","osg-tip is-hidden","",{role:"tooltip"}),edge:ogvElement("div","osg-edge is-hidden","",{role:"status"}),cover:ogvElement("div","osg-cover is-hidden"),live:ogvElement("div","osv-sr","",{id:"osgLive","aria-live":"polite"}),probes:ogvElement("div","osg-probes","",{"aria-hidden":"true"})}
 OGV_INKS.concat(Object.keys(OGC_KINDS).filter((name)=>name!=="cluster")).forEach((name)=>dom.probes.appendChild(ogvElement("i","osg-ink-"+name,"",{"data-ink":name})))
-dom.zoom.append(ogvToolButton("zoom-in","","osg-zoom-in","Zoom in (+)"),ogvToolButton("zoom-out","","osg-zoom-out","Zoom out (-)"),ogvToolButton("fit","","maximize","Fit the graph (0)"))
+dom.zoomText=ogvElement("span","osg-zoom-text","100%",{"aria-hidden":"true"})
+dom.zoom.append(ogvToolButton("zoom-out","","osg-zoom-out","Zoom out (-)"),dom.zoomText,ogvToolButton("zoom-in","","osg-zoom-in","Zoom in (+)"),ogvToolButton("fit","Fit","maximize","Fit the graph (0)"))
 dom.stage.append(dom.canvas,dom.bar,dom.status,dom.zoom,dom.legendButton,dom.legend,dom.minimap,dom.edge,dom.tip,dom.cover,dom.probes)
 root.append(dom.notices,dom.pathbar,dom.stage,dom.live)
 ogv.dom=dom
@@ -52,9 +53,13 @@ if(typeof ResizeObserver!=="undefined"){ogv.observer=new ResizeObserver(ogvResiz
 if(typeof MutationObserver!=="undefined"){ogv.themeWatcher=new MutationObserver(()=>{ogvReadColors();ogvQueue()});ogv.themeWatcher.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme","class","style","data-zoom"]})}
 ogvReadColors()
 if(typeof ogsMount==="function")ogsMount()
+if(typeof oglMount==="function")oglMount()
+if(typeof ogoMount==="function")ogoMount()
 }
 function ogvUnmount(){
 if(!ogv.dom)return
+if(typeof ogoUnmount==="function")ogoUnmount()
+if(typeof oglUnmount==="function")oglUnmount()
 if(typeof ogsUnmount==="function")ogsUnmount()
 ogvFlushPins()
 if(ogv.frame)cancelAnimationFrame(ogv.frame)
@@ -73,6 +78,7 @@ bar.append(ogvToolButton("path","Find path","osg-path","Find how two items conne
 bar.addEventListener("click",(event)=>{const button=event.target.closest("[data-tool]");if(button&&!button.disabled)ogvTool(button.dataset.tool)})
 }
 function ogvTool(id){
+if(typeof oglToolFirst==="function"&&oglToolFirst(id))return
 if(id==="fit")ogvFit(true)
 else if(id==="zoom-in")ogvZoom(1.35,undefined,undefined,true)
 else if(id==="zoom-out")ogvZoom(1/1.35,undefined,undefined,true)
@@ -83,7 +89,7 @@ else if(id==="services"){ogv.settings.hideServices=!ogv.settings.hideServices;og
 else if(id==="labels"){ogv.settings.labels=ogv.settings.labels==="always"?"hover":"always";ogv.labelsDirty=true;ogvSyncBar();ogvQueue();ogvSay(ogv.settings.labels==="always"?"Labels always shown":"Labels on hover only")}
 else if(id==="groups")ogvToggleGroups()
 else if(id==="path")ogvPathToggle()
-else if(typeof ogsTool==="function")ogsTool(id)
+else{if(typeof ogsTool==="function")ogsTool(id);if(typeof oglTool==="function")oglTool(id);if(typeof ogoTool==="function")ogoTool(id)}
 }
 function ogvEntityId(id){return id&&ogv.byId.has(id)&&!ogv.byId.get(id).cluster?id:""}
 function ogvSyncBar(){
@@ -110,9 +116,12 @@ set("groups",{hidden:!large.length,label:folded?"Open all":"Fold large"})
 set("labels",{on:ogv.settings.labels==="always",disabled:!ready})
 set("path",{on:ogv.path.on,disabled:!ready})
 if(typeof ogsSyncBar==="function")ogsSyncBar(set)
+if(dom.zoomText)dom.zoomText.textContent=Math.round(ogv.view.scale*100)+"%"
 const matches=ogv.context&&ogv.context.matches
 const found=matches?ogv.shown.nodes.filter((node)=>!node.cluster&&matches.has(node.id)).length:0
 dom.status.textContent=ogv.status||(ready?(matches?(found?oscPlural(found,"match","matches")+", Enter for the next":"No match in the graph"):oscPlural(ogv.shown.nodes.reduce((sum,node)=>sum+(node.cluster?node.count:1),0),"node")+", "+oscPlural(ogv.shown.edges.reduce((sum,edge)=>sum+(edge.count||1),0),"link")):"")
+if(typeof oglSyncBar==="function")oglSyncBar(set)
+if(typeof ogoSyncBar==="function")ogoSyncBar(set)
 }
 function ogvSay(text){
 ogv.status=text||""
@@ -126,6 +135,7 @@ Array.from(ogv.dom.probes.children).forEach((probe)=>{colors[probe.dataset.ink]=
 ogv.colors=colors
 ogv.tints=new Map()
 ogv.font=getComputedStyle(ogv.dom.root).fontFamily||"sans-serif"
+ogv.mono=getComputedStyle(ogv.dom.root).getPropertyValue("--font-mono").trim()||"monospace"
 ogv.labelsDirty=true
 }
 function ogvRefresh(host,context){
@@ -133,12 +143,14 @@ if(!ogv.dom||ogv.host!==host)ogvMount(host,context)
 const before=ogv.context
 ogv.context=context
 const target=String(context.targetId)
-if(target!==ogv.targetId){ogv.targetId=target;ogv.fold=new Map();ogv.path=ogvEmptyPath();ogv.selected="";ogv.focused="";ogv.edgeSelected="";ogv.fitted=false;ogv.userMoved=false;ogv.pins={};ogv.savedPins={};ogv.pinsFor="";ogv.positions={};ogv.mergedRef=null;ogv.graph=null;ogvPathRender();if(typeof ogsTargetChanged==="function")ogsTargetChanged()}
+if(target!==ogv.targetId){ogv.targetId=target;ogv.fold=new Map();ogv.path=ogvEmptyPath();ogv.selected="";ogv.focused="";ogv.edgeSelected="";ogv.fitted=false;ogv.userMoved=false;ogv.pins={};ogv.savedPins={};ogv.pinsFor="";ogv.positions={};ogv.mergedRef=null;ogv.graph=null;ogvPathRender();if(typeof ogsTargetChanged==="function")ogsTargetChanged();if(typeof oglTargetChanged==="function")oglTargetChanged();if(typeof ogoTargetChanged==="function")ogoTargetChanged()}
 if(context.merged!==ogv.mergedRef){
 ogv.mergedRef=context.merged
-ogv.graph=context.merged?ogcNormalize(context.merged,context.byRef,context.reveal):null
+ogv.graph=context.merged?(typeof ogbGraph==="function"&&ogbGraph(context))||ogcNormalize(context.merged,context.byRef,context.reveal):null
+if(typeof ogbGraphReady==="function")ogbGraphReady(context)
 if(ogv.graph&&ogv.pinsFor!==target){ogv.pins=Object.assign({},ogv.graph.pins);ogv.savedPins=Object.assign({},ogv.graph.pins);ogv.pinsFor=target}
 }else if(ogv.graph&&(!before||before.reveal!==context.reveal||before.byRef!==context.byRef)){ogcRelabel(ogv.graph,context.byRef,context.reveal);ogvPathRender();ogvEdgeCard()}
+if(typeof ogbContext==="function")ogbContext(context)
 if(!before||before.matches!==context.matches)ogv.findIndex=-1
 ogvResize()
 ogvRebuild()
@@ -172,7 +184,7 @@ ogvRebuild()
 ogvSay(open?"Every group opened":"Large groups folded")
 }
 function ogvToggleGroup(type){
-const group=ogv.groups.find((item)=>item.type===type)
+const group=ogv.groups.find((item)=>item.type===type)||(ogv.groups.length?null:{foldable:true,folded:ogv.byId.has(ogcClusterId(type))})
 if(!group||!group.foldable)return
 ogv.fold.set(type,!group.folded)
 ogvRebuild()
@@ -188,15 +200,21 @@ if(!dom||!context)return
 if(!graph){ogvCover("loading");ogvSyncBar();return}
 const keep=ogvKeep()
 const visible=ogcVisible(graph,{allowed:context.allowed||null,keep,hideDerived:ogv.settings.hideDerived,hideServices:ogv.settings.hideServices,origins:context.filters?context.filters.origins:null})
-const fold=ogcFoldTypes(visible.nodes,ogv.fold)
+const layered=typeof oglFilter==="function"?oglFilter(visible):visible
+const tidy=typeof ogoFold==="function"?ogoFold(layered):layered
+const fold=ogcFoldTypes(tidy.nodes,ogv.fold)
 const lift=new Set(keep)
-if(context.matches&&fold.size){let lifted=0;visible.nodes.forEach((node)=>{if(lifted<OGV_LIFT_MAX&&fold.has(node.type)&&context.matches.has(node.id)){lift.add(node.id);lifted++}})}
+if(context.matches&&fold.size){let lifted=0;tidy.nodes.forEach((node)=>{if(lifted<OGV_LIFT_MAX&&fold.has(node.type)&&context.matches.has(node.id)){lift.add(node.id);lifted++}})}
 if(ogv.selected)lift.add(ogv.selected)
-const shown=fold.size?ogcClusterize(visible.nodes,visible.edges,{fold,keep:lift}):{nodes:visible.nodes,edges:visible.edges,clustered:false,types:[]}
+const shown=fold.size?ogcClusterize(tidy.nodes,tidy.edges,{fold,keep:lift}):{nodes:tidy.nodes,edges:tidy.edges,clustered:false,types:[]}
 if(!shown.clustered)ogcDegrees(shown)
+if(typeof oglDecorate==="function")oglDecorate(shown)
 ogv.shown=shown
 ogv.byId=new Map(shown.nodes.map((node)=>[node.id,node]))
 ogv.bends=ogcBends(shown.edges)
+if(typeof oglBends==="function")oglBends(shown.edges,ogv.bends)
+if(typeof ogoShown==="function")ogoShown()
+if(typeof ogbShown==="function")ogbShown()
 if(ogv.selected&&!ogv.byId.has(ogv.selected))ogv.selected=""
 if(ogv.focused&&!ogv.byId.has(ogv.focused))ogv.focused=""
 if(ogv.edgeSelected&&!shown.edges.some((edge)=>edge.id===ogv.edgeSelected))ogv.edgeSelected=""
@@ -209,7 +227,9 @@ ogvEdgeCard()
 const only=shown.nodes.length===1&&shown.nodes[0].root
 if(!shown.nodes.length||(only&&context.allowed)){
 ogv.groups=[];ogv.target={};ogv.positions={}
-ogvCover("empty","Nothing matches these filters","Change or clear the filters to see the graph again.",typeof context.clearFilters==="function"?{label:"Clear filters",primary:true,run:()=>context.clearFilters()}:null)
+const emptyLayer=typeof ogbEmpty==="function"?ogbEmpty():null
+if(emptyLayer)ogvCover("empty",emptyLayer.title,emptyLayer.text,emptyLayer.action)
+else ogvCover("empty","Nothing matches these filters","Change or clear the filters to see the graph again.",typeof context.clearFilters==="function"?{label:"Clear filters",primary:true,run:()=>context.clearFilters()}:null)
 ogvSyncBar();ogvQueue();return
 }
 ogvCover("")
@@ -217,7 +237,7 @@ ogvSyncBar()
 ogvLayout()
 }
 function ogvLayout(){
-const layout=ogcGroupLayout(ogv.shown.nodes,{pins:ogv.pins,aspect:ogvAspect()})
+const layout=(typeof ogoLayoutFor==="function"?ogoLayoutFor():null)||(typeof oglLayoutFor==="function"?oglLayoutFor():null)||ogcGroupLayout(ogv.shown.nodes,{pins:ogv.pins,aspect:ogvAspect()})
 ogv.layoutAspect=ogvAspect()
 const before=ogv.positions
 const known=Object.keys(before).length>0
@@ -233,6 +253,7 @@ if(Math.abs(old[0]-layout.positions[id][0])>0.5||Math.abs(old[1]-layout.position
 ogv.groups=layout.groups
 ogv.target=layout.positions
 ogv.box=null
+if(typeof ogoLaidOut==="function")ogoLaidOut()
 const animate=moved&&known&&!ogvReducedMotion()&&ogv.shown.nodes.length<=1500&&ogv.size.width>0
 if(animate){ogv.move={from,start:ogvNow()};ogv.positions=from}
 else{ogv.move=null;ogv.positions=Object.assign({},layout.positions)}
@@ -244,7 +265,7 @@ if(ogv.box)return ogv.box
 let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity
 const grow=(left,top,right,bottom)=>{minX=Math.min(minX,left);minY=Math.min(minY,top);maxX=Math.max(maxX,right);maxY=Math.max(maxY,bottom)}
 ogv.groups.forEach((group)=>grow(group.x-group.halfWidth,group.y-group.halfHeight-22,group.x+group.halfWidth,group.y+group.halfHeight))
-ogv.shown.nodes.forEach((node)=>{const point=ogv.target[node.id];if(point){const reach=ogcReach(node)+22;grow(point[0]-reach-30,point[1]-reach,point[0]+reach+30,point[1]+reach+8)}})
+ogv.shown.nodes.forEach((node)=>{const point=typeof ogoBoxSkip==="function"&&ogoBoxSkip(node.id)?null:ogv.target[node.id];if(point){const reach=ogcReach(node)+22;grow(point[0]-reach-30,point[1]-reach,point[0]+reach+30,point[1]+reach+8)}})
 if(minX===Infinity){minX=-100;minY=-100;maxX=100;maxY=100}
 ogv.box={minX,minY,maxX,maxY,width:maxX-minX,height:maxY-minY}
 return ogv.box
@@ -252,8 +273,10 @@ return ogv.box
 function ogvFit(announce,instant){
 if(!ogv.size.width||!ogv.size.height||!ogv.shown.nodes.length)return
 const small=ogv.dom.root.classList.contains("is-small")
-const top=small?8:46,bottom=small?8:14,side=16
-const box=ogvBox(),width=Math.max(60,ogv.size.width-side*2),height=Math.max(60,ogv.size.height-top-bottom)
+const studio=typeof oglFocused==="function"
+const top=small?8:studio?54:46,bottom=small?8:studio?50:14,edge=studio&&!small?74:16
+const side=typeof ogbInset==="function"?Math.max(edge,ogbInset()):edge
+const box=ogvBox(),width=Math.max(60,ogv.size.width-side-edge),height=Math.max(60,ogv.size.height-top-bottom)
 const scale=Math.max(0.05,Math.min(width/Math.max(1,box.width),height/Math.max(1,box.height),1.3))
 const view={scale,x:side+width/2-(box.minX+box.width/2)*scale,y:top+height/2-(box.minY+box.height/2)*scale}
 ogv.fitted=true
@@ -385,13 +408,14 @@ context2d.closePath()
 }
 function ogvLit(marks){
 const center=ogv.hover||ogv.selected
-if(!center||!ogv.byId.has(center))return null
+if(!center||!ogv.byId.has(center)){const edge=ogv.edgeLit?ogv.shown.edges.find((item)=>item.id===ogv.edgeLit):null;return edge?{center:"",near:new Set([edge.source,edge.target])}:null}
 const near=ogcNeighbours(ogv.shown.edges,center)
 near.add(center)
 return {center,near}
 }
 function ogvEdgeColor(edge){
 const colors=ogv.colors
+if(typeof oglEdgeInk==="function")return oglEdgeInk(edge)
 return edge.origin==="stored"?colors.stored:edge.origin==="derived"?colors.derived:edge.origin==="host"?(edge.admin?colors.danger:colors.hostlink):colors.edge
 }
 function ogvDraw(){
@@ -400,6 +424,7 @@ if(!dom||!ogv.size.width)return
 const context2d=dom.canvas.getContext("2d")
 if(!context2d)return
 const busy=ogvAdvance()
+if(typeof ogkFrameStart==="function")ogkFrameStart()
 const view=ogv.view,scale=view.scale,ratio=ogv.size.ratio,colors=ogv.colors,positions=ogv.positions
 const width=ogv.size.width,height=ogv.size.height
 context2d.setTransform(ratio,0,0,ratio,0,0)
@@ -413,13 +438,19 @@ const lit=pathing?null:ogvLit()
 const matches=ogv.context&&ogv.context.matches&&!pathing&&!lit?ogv.context.matches:null
 const nodes=ogv.shown.nodes,edges=ogv.shown.edges
 const rootId=ogv.graph.root,rootPoint=positions[rootId]
-const strength=(id)=>pathing?(marks.nodes.has(id)?1:0.28):lit?(lit.near.has(id)?1:0.2):matches?(matches.has(id)||id===rootId?1:0.24):1
+const dim=typeof ogoDimmer==="function"?ogoDimmer(scale):null
+const crowd=typeof ogoEdgeMark==="function"
+const plainStrength=(id)=>pathing?(marks.nodes.has(id)?1:0.28):lit?(lit.near.has(id)?1:0.2):matches?(matches.has(id)||id===rootId?1:0.24):1
+const strength=dim?(id)=>plainStrength(id)*dim(id):plainStrength
 context2d.save()
 context2d.translate(view.x,view.y)
 context2d.scale(scale,scale)
 context2d.lineCap="round"
 context2d.lineJoin="round"
 const quiet=pathing||lit||matches?0.45:1
+const layeredDraw=typeof oglBatchKey==="function"
+const focusedLayer=typeof oglFocused==="function"&&oglFocused()
+if(typeof oglDrawBackdrop==="function")oglDrawBackdrop(context2d,scale,quiet)
 ogv.groups.forEach((group)=>{
 const color=colors[group.type]||colors.other
 if(rootPoint&&ogv.byId.has(rootId)){
@@ -436,12 +467,13 @@ context2d.lineWidth=1.4/Math.min(1,scale)
 context2d.stroke()
 }
 }
+if(typeof ogkDrawGroup==="function"){ogkDrawGroup(context2d,group,color,group.type===ogv.hoverGroup,quiet,scale);return}
 ogvRoundRect(context2d,group.x-group.halfWidth,group.y-group.halfHeight,group.halfWidth*2,group.halfHeight*2,22)
 context2d.fillStyle=color
-context2d.globalAlpha=(group.type===ogv.hoverGroup?0.11:0.06)*(quiet<1?0.7:1)
+context2d.globalAlpha=(group.type===ogv.hoverGroup?0.11:layeredDraw?0.04:0.06)*(quiet<1?0.7:1)
 context2d.fill()
 context2d.strokeStyle=color
-context2d.globalAlpha=(group.type===ogv.hoverGroup?0.6:0.3)*quiet
+context2d.globalAlpha=(group.type===ogv.hoverGroup?0.6:layeredDraw?0.14:0.3)*quiet
 context2d.lineWidth=1/Math.min(1,scale)
 context2d.stroke()
 })
@@ -455,9 +487,13 @@ if(!from||!to)continue
 if((from[0]<left&&to[0]<left)||(from[0]>right&&to[0]>right)||(from[1]<top&&to[1]<top)||(from[1]>bottom&&to[1]>bottom))continue
 const touches=lit&&(edge.source===lit.center||edge.target===lit.center)
 if(touches){litEdges.push(edge);visibleEdges.push(edge);continue}
-if(edge.origin==="structural"&&(edge.source===rootId||edge.target===rootId))continue
+if(!focusedLayer&&edge.origin==="structural"&&(edge.source===rootId||edge.target===rootId))continue
+const mark=crowd?ogoEdgeMark(edge):""
+if(mark==="skip")continue
+if(mark){const key=mark==="out"?"~out":(layeredDraw?oglBatchKey(edge):edge.origin)+"~";(batches[key]||(batches[key]=[])).push(edge);continue}
 visibleEdges.push(edge)
-;(edge.origin==="host"&&edge.admin?batches.admin:batches[edge.origin]||batches.stored).push(edge)
+if(layeredDraw){const key=oglBatchKey(edge);(batches[key]||(batches[key]=[])).push(edge)}
+else (edge.origin==="host"&&edge.admin?batches.admin:batches[edge.origin]||batches.stored).push(edge)
 }
 const trace=(edge)=>{
 const from=positions[edge.source],to=positions[edge.target],bend=ogv.bends[edge.id]||0
@@ -468,18 +504,21 @@ const thin=1/Math.min(1,Math.max(0.35,scale))
 Object.keys(batches).forEach((name)=>{
 const list=batches[name]
 if(!list.length)return
-const style=OGC_ORIGIN_STYLES[name==="admin"?"host":name]
+const soft=name!=="~out"&&name.charAt(name.length-1)==="~",kind=soft?name.slice(0,-1):name
+const style=name==="~out"?{color:colors.edge,width:1,dash:[],alpha:0.09}:layeredDraw&&kind.indexOf("|")>0?oglBatchStyle(kind):Object.assign({color:kind==="admin"?colors.danger:kind==="stored"?colors.stored:kind==="derived"?colors.derived:kind==="host"?colors.hostlink:colors.edge},OGC_ORIGIN_STYLES[kind==="admin"?"host":kind]||OGC_ORIGIN_STYLES.stored,kind==="admin"?{width:2}:null)
+if(soft)style.alpha*=ogo.fade
 context2d.beginPath()
 list.forEach(trace)
 context2d.globalAlpha=style.alpha*(pathing?0.25:lit?0.16:matches?0.3:1)
-context2d.strokeStyle=name==="admin"?colors.danger:name==="stored"?colors.stored:name==="derived"?colors.derived:name==="host"?colors.hostlink:colors.edge
-context2d.lineWidth=(name==="admin"?2:style.width)*thin
+context2d.strokeStyle=style.color
+context2d.lineWidth=style.width*thin
 context2d.setLineDash(style.dash.map((part)=>part*thin))
 context2d.stroke()
 })
 context2d.setLineDash([])
+if(crowd)ogoDrawBands(context2d,thin,quiet)
 litEdges.forEach((edge)=>{
-const style=OGC_ORIGIN_STYLES[edge.origin]||OGC_ORIGIN_STYLES.stored
+const style=layeredDraw?oglBatchStyle(oglBatchKey(edge)):OGC_ORIGIN_STYLES[edge.origin]||OGC_ORIGIN_STYLES.stored
 context2d.beginPath()
 trace(edge)
 context2d.globalAlpha=0.95
@@ -497,32 +536,41 @@ context2d.strokeStyle=colors.path
 context2d.lineWidth=3.4*thin
 context2d.stroke()
 }
-;[ogv.hoverEdge,ogv.edgeSelected].forEach((id)=>{
+;[ogv.hoverEdge,ogv.edgeSelected,ogv.edgeLit].forEach((id)=>{
 const edge=id&&edges.find((item)=>item.id===id)
 if(!edge||!positions[edge.source]||!positions[edge.target])return
 context2d.beginPath()
 trace(edge)
-context2d.strokeStyle=id===ogv.edgeSelected?colors.select:colors.text
+context2d.strokeStyle=id===ogv.edgeSelected||id===ogv.edgeLit?colors.select:colors.text
 context2d.lineWidth=2.4*thin
 context2d.stroke()
 })
+const dotting=typeof oglDrawDots==="function"&&oglDrawDots(context2d,litEdges,visibleEdges,positions,thin,pathing)
 const focusShown=document.activeElement===dom.canvas
 const drawn=[]
+const glowing=typeof oglDrawGlow==="function"&&nodes.length<=OLC_GLOW_NODES
 const detail=typeof ogsFrameStart==="function"?ogsFrameStart(scale,nodes.length):null
-const cards=detail&&detail.level==="card"?detail.cap:0
+const cards=detail&&detail.level==="card"&&typeof ogkDrawNode!=="function"?detail.cap:0
 let carded=0
 for(let index=0;index<nodes.length;index++){
 const node=nodes[index],point=positions[node.id]
 if(!point)continue
 const reach=ogcReach(node),spread=cards?OGS_CARD_WIDTH/2+8:reach+8
 if(point[0]+spread<left||point[0]-spread>right||point[1]+spread<top||point[1]-spread>bottom)continue
-drawn.push(node)
-const color=colors[node.type]||colors.other
 const alpha=strength(node.id)
+if(alpha<0.03)continue
+drawn.push(node)
+const color=(node.ink&&colors[node.ink])||colors[node.type]||colors.other
 context2d.globalAlpha=alpha
 if(cards&&!node.cluster&&!node.root){carded++;ogsDrawCard(context2d,node,point,color,alpha,marks,matches,focusShown,carded>cards);continue}
 if(reach*scale<2.6){context2d.fillStyle=color;context2d.fillRect(point[0]-reach,point[1]-reach,reach*2,reach*2);continue}
 context2d.translate(point[0],point[1])
+const framed=typeof ogkDrawNode==="function"&&reach*scale>=OGK_FRAME_SCALE&&(!node.cluster||node.fold)
+const lift=framed?ogkLift(node):0
+if(framed&&node.fold)ogkDrawFold(context2d,node,reach,color,alpha,scale)
+else if(framed)ogkDrawNode(context2d,node,reach,color,alpha,scale,detail)
+else{
+if(glowing&&reach*scale>=6)oglDrawGlow(context2d,node,reach,color,alpha)
 context2d.beginPath()
 context2d.arc(0,0,reach,0,Math.PI*2)
 context2d.fillStyle=colors.panel
@@ -542,41 +590,50 @@ if(reach*scale>=9){context2d.font="700 "+Math.round(reach*0.62)+"px "+ogv.font;c
 }else if(reach*scale>=4.6){
 const size=reach*1.12
 const tint=ogvTinted(node.type,color)
-if(detail&&detail.thumbs&&reach*scale>=7&&ogsDrawThumb(context2d,node,reach)){}
+if(detail&&detail.thumbs&&reach*scale>=7&&ogsDrawThumb(context2d,node,reach)){if(typeof oglDrawBadge==="function"&&reach*scale>=11)oglDrawBadge(context2d,node,reach,color)}
 else if(tint)context2d.drawImage(tint,-size/2,-size/2,size,size)
 else{
 const glyph=ogvGlyph(node.type)
 if(glyph){context2d.save();context2d.scale(size/24,size/24);context2d.translate(-12,-12);context2d.strokeStyle=color;context2d.lineWidth=2;context2d.stroke(glyph);context2d.restore()}
 }
 }
+}
 if(reach*scale>=5&&!node.cluster){
 const offset=reach*0.74
 const dot=(x,y,fill,size)=>{context2d.beginPath();context2d.arc(x,y,size,0,Math.PI*2);context2d.fillStyle=fill;context2d.fill();context2d.strokeStyle=colors.panel;context2d.lineWidth=1.4;context2d.stroke()}
 if(node.review)dot(offset,-offset,colors.warn,4)
-if(node.severity)dot(offset,offset,node.severity==="critical"||node.severity==="high"?colors.danger:node.severity==="medium"?colors.warn:colors.dim,4)
-else if(node.loot&&!node.root)dot(offset,offset,colors.danger,3.4)
+if(node.severity)dot(framed?-offset:offset,offset,node.severity==="critical"||node.severity==="high"?colors.danger:node.severity==="medium"?colors.warn:colors.dim,4)
+else if(node.loot&&!node.root)dot(framed?-offset:offset,offset,colors.danger,3.4)
 if(ogv.pins[node.id])dot(-offset,-offset,colors.text,3)
-if(detail&&reach*scale>=8)ogsDrawRing(context2d,node,reach,alpha)
+if(detail&&reach*scale>=8&&!framed)ogsDrawRing(context2d,node,reach,alpha)
 }
-const ring=(ink,gap,lineWidth,dash)=>{context2d.beginPath();context2d.arc(0,0,reach+gap,0,Math.PI*2);context2d.strokeStyle=ink;context2d.lineWidth=lineWidth*thin;context2d.setLineDash(dash?[4*thin,3*thin]:[]);context2d.stroke();context2d.setLineDash([])}
+const ring=(ink,gap,lineWidth,dash)=>{context2d.beginPath();context2d.arc(0,0,reach+gap+lift,0,Math.PI*2);context2d.strokeStyle=ink;context2d.lineWidth=lineWidth*thin;context2d.setLineDash(dash?[4*thin,3*thin]:[]);context2d.stroke();context2d.setLineDash([])}
 if(node.owned)ring(colors.danger,3.5,1.8,false)
 if(matches&&matches.has(node.id))ring(colors.select,5.5,1.6,false)
 if(marks.nodes.has(node.id)||node.id===ogv.path.start||node.id===ogv.path.end)ring(colors.path,6,2.4,false)
 if(node.id===ogv.selected)ring(colors.select,7,2.4,false)
 if(node.id===ogv.hover&&node.id!==ogv.selected)ring(colors.text,5,1.4,false)
 if(detail)ogsNodeMarks(ring,node,colors)
+if(typeof ogbNodeMarks==="function"&&(node.reference||node.missing||node.flagged))ogbNodeMarks(context2d,node,reach+lift,scale,alpha)
 if(focusShown&&node.id===ogv.focused)ring(colors.text,10.5,1.6,true)
 context2d.translate(-point[0],-point[1])
 }
 context2d.globalAlpha=1
 context2d.restore()
 if(detail)ogsFrameEnd()
+ogv.drawnNow=drawn
 ogvDrawGroupTitles(context2d,quiet)
-ogvDrawEdgeLabels(context2d,litEdges,marks)
+if(typeof ogkDrawSectors==="function")ogkDrawSectors(context2d,quiet)
 ogvDrawLabels(context2d,drawn,marks,lit,strength)
+ogvDrawEdgeLabels(context2d,litEdges,marks,visibleEdges)
+if(crowd){ogoDrawBandCounts(context2d);ogoPopPlace()}
 if(detail){ogsDrawOverlay(context2d);ogsAfterDraw()}
 ogvDrawMinimap()
 if(busy)ogvQueue()
+else{
+if(dotting&&typeof oglDotsSoon==="function")oglDotsSoon()
+if(typeof ogkSpinSoon==="function")ogkSpinSoon()
+}
 }
 function ogvDrawGroupTitles(context2d,quiet){
 const view=ogv.view,colors=ogv.colors
@@ -587,6 +644,7 @@ ogv.groups.forEach((group)=>{
 const point=ogcToScreen(view,[group.x-group.halfWidth,group.y-group.halfHeight])
 if(point[0]>ogv.size.width||point[1]<4||point[1]>ogv.size.height+20)return
 const hot=group.type===ogv.hoverGroup
+if(typeof ogkDrawGroupTab==="function"){const tab=ogkDrawGroupTab(context2d,group,point,hot,quiet,group.halfWidth*2*view.scale);if(tab)ogv.titleBoxes.push(tab);return}
 context2d.globalAlpha=(hot?1:0.92)*(quiet<1?0.6:1)
 context2d.font="700 11px "+ogv.font
 const label=group.label
@@ -607,11 +665,13 @@ ogv.titleBoxes.push({left:point[0]+6,top:point[1]-20,right:point[0]+20+labelWidt
 })
 context2d.globalAlpha=1
 }
-function ogvDrawEdgeLabels(context2d,litEdges,marks){
+function ogvDrawEdgeLabels(context2d,litEdges,marks,visibleEdges){
 const view=ogv.view,colors=ogv.colors,positions=ogv.positions
-const special=ogv.shown.edges.filter((edge)=>edge.id===ogv.hoverEdge||edge.id===ogv.edgeSelected)
-const list=special.concat(litEdges.length<=OGV_LIT_LABELS&&view.scale>=0.45?litEdges.filter((edge)=>special.indexOf(edge)<0):[])
+const special=ogv.shown.edges.filter((edge)=>edge.id===ogv.hoverEdge||edge.id===ogv.edgeSelected||edge.id===ogv.edgeLit)
+const lead=special.concat(litEdges.length<=OGV_LIT_LABELS&&view.scale>=0.45?litEdges.filter((edge)=>special.indexOf(edge)<0):[])
+const list=lead.concat(typeof oglPillEdges==="function"&&!litEdges.length?oglPillEdges(visibleEdges||[],view.scale).filter((edge)=>lead.indexOf(edge)<0):[])
 if(!list.length)return
+if(typeof ogkDrawPills==="function"){ogkDrawPills(context2d,list,special,litEdges);return}
 context2d.font="10px "+ogv.font
 context2d.textAlign="center"
 context2d.textBaseline="middle"
@@ -623,7 +683,8 @@ const text=HostGraphLayout.labelText(edge.origin==="cluster"&&edge.count>1?edge.
 const textWidth=context2d.measureText(text).width+10
 if(special.indexOf(edge)<0&&length<textWidth+40)return
 const control=ogcControl(from,to,(ogv.bends[edge.id]||0)*0.5,22*view.scale)
-let angle=Math.atan2(to[1]-from[1],to[0]-from[0])
+const flat=typeof oglEdgeInk==="function"
+let angle=flat?0:Math.atan2(to[1]-from[1],to[0]-from[0])
 if(angle>Math.PI/2)angle-=Math.PI
 if(angle<-Math.PI/2)angle+=Math.PI
 context2d.save()
@@ -633,6 +694,7 @@ context2d.fillStyle=colors.panel
 context2d.globalAlpha=0.94
 ogvRoundRect(context2d,-textWidth/2,-8,textWidth,16,8)
 context2d.fill()
+if(flat){context2d.strokeStyle=oglEdgeInk(edge);context2d.lineWidth=1;context2d.globalAlpha=special.indexOf(edge)>=0?1:0.7;context2d.stroke()}
 context2d.globalAlpha=1
 context2d.fillStyle=colors.text
 context2d.fillText(text,0,0.5)
@@ -658,7 +720,7 @@ function ogvPlaceLabels(drawn,marks,lit){
 const view=ogv.view
 const forced=ogvForcedLabels(marks,lit)
 const carded=typeof ogs!=="undefined"?ogs.carded:null
-const plain=drawn.filter((node)=>!node.cluster&&!(carded&&carded.has(node.id)))
+const plain=drawn.filter((node)=>!node.cluster&&!(carded&&carded.has(node.id))&&!(typeof ogkTitled==="function"&&ogkTitled(node)))
 const budget=ogv.settings.labels==="always"?ogcLabelBudget(view.scale,plain.length):0
 let wanted=plain.filter((node)=>forced.has(node.id))
 if(budget>0){
@@ -667,7 +729,7 @@ wanted=wanted.concat(rest.slice(0,Math.max(0,budget-wanted.length)))
 }
 const long=new Set([ogv.selected,ogv.hover])
 const items=wanted.map((node)=>{const point=ogcToScreen(view,ogv.positions[node.id]);return {id:node.id,x:point[0],y:point[1],radius:ogcReach(node)*view.scale+2,text:ogvLabelOf(node,long.has(node.id)),priority:ogcLabelPriority(node)}})
-const obstacles=drawn.length<=1200?drawn.map((node)=>{const point=ogcToScreen(view,ogv.positions[node.id]);return {id:node.id,x:point[0],y:point[1],radius:ogcReach(node)*view.scale}}):items
+const obstacles=(drawn.length<=1200?drawn.map((node)=>{const point=ogcToScreen(view,ogv.positions[node.id]);return {id:node.id,x:point[0],y:point[1],radius:ogcReach(node)*view.scale}}):items).concat(typeof ogkTitleObstacles==="function"?ogkTitleObstacles(drawn):[])
 const placed=HostGraphLayout.placeLabels(items,{fontSize:ogvFontSize(),forced:Array.from(forced),obstacles})
 const labels={}
 items.forEach((item)=>{const spot=placed[item.id];if(spot&&!spot.hidden)labels[item.id]={x:spot.x,y:spot.y,anchor:spot.anchor,text:item.text}})
@@ -675,6 +737,7 @@ ogv.labels=labels
 ogv.labelsDirty=false
 }
 function ogvDrawLabels(context2d,drawn,marks,lit,strength){
+if(typeof ogkDrawTitles==="function")ogkDrawTitles(context2d,drawn,strength)
 const settled=ogvNow()-ogv.movedAt>OGV_SETTLE_DELAY&&!ogv.drag
 if(ogv.labelsDirty&&(settled||!Object.keys(ogv.labels).length))ogvPlaceLabels(drawn,marks,lit)
 else if(ogv.labelsDirty)setTimeout(ogvQueue,OGV_SETTLE_DELAY)
@@ -706,6 +769,7 @@ if(!ogvClearOfTitles(textX-half,textY-12,textX+half,textY+4))return
 context2d.strokeText(label.text,textX,textY)
 context2d.fillStyle=colors.text
 context2d.fillText(label.text,textX,textY)
+if(typeof oglDrawSub==="function")oglDrawSub(context2d,node,textX,textY,strong)
 })
 context2d.globalAlpha=1
 ;[[ogv.path.start,"Start"],[ogv.path.end,"End"]].forEach((pair)=>{
@@ -774,21 +838,23 @@ return [(event.clientX-rect.left)*ogv.size.width/Math.max(1,rect.width),(event.c
 }
 function ogvHit(point){
 const world=ogcToWorld(ogv.view,point[0],point[1])
-const node=(typeof ogsHitCard==="function"?ogsHitCard(world):null)||ogcHitNode(ogv.shown.nodes,ogv.positions,world[0],world[1],3/ogv.view.scale)
+const node=(typeof ogsHitCard==="function"?ogsHitCard(world):null)||ogcHitNode(typeof ogoHitNodes==="function"?ogoHitNodes():ogv.shown.nodes,ogv.positions,world[0],world[1],3/ogv.view.scale)
 if(node)return {node,edge:null,group:null}
 const group=ogcHitGroup(ogv.groups,world[0],world[1],ogv.view.scale)
 if(group)return {node:null,edge:null,group}
 if(ogv.shown.edges.length>6000&&ogv.view.scale<0.4)return {node:null,edge:null,group:null}
 const rootId=ogv.graph.root,center=ogv.hover||ogv.selected
-const edges=ogv.shown.edges.filter((edge)=>!(edge.origin==="structural"&&(edge.source===rootId||edge.target===rootId))||edge.source===center||edge.target===center)
-return {node:null,group:null,edge:ogcHitEdge(edges,ogv.positions,ogv.bends,world[0],world[1],5/ogv.view.scale)}
+const focusedLayer=typeof oglFocused==="function"&&oglFocused()
+const edges=ogv.shown.edges.filter((edge)=>focusedLayer||!(edge.origin==="structural"&&(edge.source===rootId||edge.target===rootId))||edge.source===center||edge.target===center).filter((edge)=>!(typeof ogoEdgeMark==="function"&&ogoEdgeMark(edge)==="skip"))
+const edge=ogcHitEdge(edges,ogv.positions,ogv.bends,world[0],world[1],5/ogv.view.scale)
+return {node:null,group:null,edge,band:!edge&&typeof ogoHitBand==="function"?ogoHitBand(world):null}
 }
 function ogvPointerDown(event){
 if(event.button!==0||!ogv.graph)return
 const point=ogvPoint(event),hit=ogvHit(point)
 if(typeof ogsPointerDown==="function"&&ogsPointerDown(event,point,hit))return
 ogv.viewMove=null
-ogv.drag={pointer:event.pointerId,startX:point[0],startY:point[1],lastX:point[0],lastY:point[1],node:hit.node?hit.node.id:"",edge:hit.edge?hit.edge.id:"",group:hit.group?hit.group.type:"",moved:false}
+ogv.drag={pointer:event.pointerId,startX:point[0],startY:point[1],lastX:point[0],lastY:point[1],node:hit.node?hit.node.id:"",edge:hit.edge?hit.edge.id:"",group:hit.group?hit.group.type:"",band:hit.band?hit.band.id:"",moved:false}
 try{ogv.dom.canvas.setPointerCapture(event.pointerId)}catch(_){}
 ogvHideTip()
 }
@@ -826,12 +892,14 @@ ogv.hoverFrame=0
 if(!ogv.dom||!ogv.graph||ogv.drag||!ogv.hoverPoint||!ogv.shown.nodes.length)return
 const point=ogv.hoverPoint
 const hit=ogvHit(point)
-const nodeId=hit.node?hit.node.id:"",edgeId=hit.edge?hit.edge.id:"",groupId=hit.group&&hit.group.foldable?hit.group.type:""
-if(nodeId===ogv.hover&&edgeId===ogv.hoverEdge&&groupId===ogv.hoverGroup){if(nodeId||edgeId)ogvPlaceTip(point);return}
+const nodeId=hit.node?hit.node.id:"",edgeId=hit.edge?hit.edge.id:"",groupId=hit.group&&hit.group.foldable?hit.group.type:"",bandId=hit.band?hit.band.id:""
+const banding=typeof ogo!=="undefined"
+if(nodeId===ogv.hover&&edgeId===ogv.hoverEdge&&groupId===ogv.hoverGroup&&(!banding||bandId===ogo.hoverBand)){if(nodeId||edgeId||bandId)ogvPlaceTip(point);return}
 ogv.hover=nodeId;ogv.hoverEdge=edgeId;ogv.hoverGroup=groupId
+if(banding)ogo.hoverBand=bandId
 ogv.labelsDirty=true
-ogv.dom.canvas.classList.toggle("is-pointing",!!(nodeId||edgeId||groupId))
-if(nodeId||edgeId)ogvShowTip(hit,point);else ogvHideTip()
+ogv.dom.canvas.classList.toggle("is-pointing",!!(nodeId||edgeId||groupId||bandId))
+if(nodeId||edgeId||bandId)ogvShowTip(hit,point);else ogvHideTip()
 ogvQueue()
 }
 function ogvPointerUp(event){
@@ -843,15 +911,18 @@ ogv.dom.canvas.classList.remove("is-grabbing")
 try{ogv.dom.canvas.releasePointerCapture(event.pointerId)}catch(_){}
 if(event.type==="pointercancel")return
 if(drag.moved){
-if(drag.node&&ogvEntityId(drag.node)){(drag.ids||[drag.node]).forEach((id)=>{if(ogv.positions[id])ogv.pins[id]=ogv.positions[id].map((value)=>Math.round(value*10)/10)});ogvSavePinsSoon();if(drag.before&&typeof ogsMoveEnd==="function")ogsMoveEnd(drag.before,drag.ids);ogvSyncBar()}
+if(drag.node&&ogvEntityId(drag.node)&&((typeof oglFocused==="function"&&oglFocused())||(typeof ogo!=="undefined"&&ogo.focus))){}
+else if(drag.node&&ogvEntityId(drag.node)){(drag.ids||[drag.node]).forEach((id)=>{if(ogv.positions[id])ogv.pins[id]=ogv.positions[id].map((value)=>Math.round(value*10)/10)});ogvSavePinsSoon();if(drag.before&&typeof ogsMoveEnd==="function")ogsMoveEnd(drag.before,drag.ids);ogvSyncBar()}
 ogv.labelsDirty=true
 ogvQueue()
 return
 }
 if(drag.node){if(!(typeof ogsClick==="function"&&ogsClick(drag.node,event)))ogvActivateNode(drag.node,event)}
 else if(drag.group)ogvToggleGroup(drag.group)
-else if(drag.edge){ogv.edgeSelected=drag.edge;ogvEdgeCard();ogvQueue()}
+else if(drag.edge){if(typeof ogoEdgeClick==="function")ogoEdgeClick(drag.edge,event);else{ogv.edgeSelected=drag.edge;ogvEdgeCard();ogvQueue()}}
+else if(drag.band&&typeof ogoBandOpen==="function")ogoBandOpen(drag.band)
 else{
+if(typeof ogoClear==="function")ogoClear()
 if(typeof ogsClearPicks==="function")ogsClearPicks(false)
 if(ogv.edgeSelected){ogv.edgeSelected="";ogvEdgeCard()}
 if(ogv.selected&&!ogv.path.on){ogv.selected="";ogv.labelsDirty=true;ogvSyncBar();if(ogv.context&&typeof ogv.context.closeDetail==="function")ogv.context.closeDetail()}
@@ -861,6 +932,7 @@ ogvQueue()
 function ogvPointerLeave(){
 ogv.hoverPoint=null
 if(ogv.drag)return
+if(typeof ogo!=="undefined"&&ogo.hoverBand){ogo.hoverBand="";ogvQueue()}
 if(ogv.hover||ogv.hoverEdge||ogv.hoverGroup){ogv.hover="";ogv.hoverEdge="";ogv.hoverGroup="";ogv.labelsDirty=true;ogvQueue()}
 ogv.dom.canvas.classList.remove("is-pointing")
 ogvHideTip()
@@ -868,8 +940,9 @@ ogvHideTip()
 function ogvDoubleClick(event){
 const point=ogvPoint(event),hit=ogvHit(point)
 event.preventDefault()
-if(hit.node&&!hit.node.cluster){ogvCenterOn(hit.node.id,1);return}
-if(!hit.node&&!hit.group)ogvZoom(1.6,point[0],point[1],true)
+if(hit.node){if(typeof ogoNodeAction==="function")ogvActivateNode(hit.node.id,event);else if(!hit.node.cluster)ogvCenterOn(hit.node.id,1);return}
+if(hit.edge&&typeof ogoEdgeClick==="function"){ogoEdgeClick(hit.edge.id,event);return}
+if(!hit.group&&!hit.band&&!hit.edge)ogvZoom(1.6,point[0],point[1],true)
 }
 function ogvWheel(event){
 if(!ogv.graph)return
@@ -884,10 +957,11 @@ osvClear(tip)
 if(hit.node&&typeof ogsHoverCard==="function"&&ogsHoverCard(tip,hit.node)){}
 else if(hit.node){
 const node=hit.node
-tip.appendChild(ogvElement("span","osg-tip-kind",node.cluster?"Group":oscType(node.type).label))
+tip.appendChild(ogvElement("span","osg-tip-kind",node.fold?"Folded":node.cluster?"Group":oscType(node.type).label))
 tip.appendChild(ogvElement("span","osg-tip-name",node.text))
 tip.appendChild(ogvElement("span","osg-tip-facts",ogcFacts(node,{pinned:!!ogv.pins[node.id]}).join(", ")))
 }else if(hit.edge)tip.appendChild(ogvElement("span","osg-tip-name",ogcEdgeText(hit.edge,ogv.byId)))
+else if(hit.band)tip.appendChild(ogvElement("span","osg-tip-name",ogoBandText(hit.band)+". Click to list them."))
 tip.classList.remove("is-hidden")
 ogvPlaceTip(point)
 }
@@ -904,7 +978,7 @@ function ogvHideTip(){if(ogv.dom)ogv.dom.tip.classList.add("is-hidden")}
 function ogvEdgeCard(){
 const box=ogv.dom.edge
 osvClear(box)
-const edge=ogv.edgeSelected&&ogv.shown.edges.find((item)=>item.id===ogv.edgeSelected)
+const edge=ogv.edgeSelected&&(ogv.shown.edges.find((item)=>item.id===ogv.edgeSelected)||(typeof oglEdgeFind==="function"?oglEdgeFind(ogv.edgeSelected):null))
 box.classList.toggle("is-hidden",!edge)
 if(!edge)return
 const from=ogv.byId.get(edge.source),to=ogv.byId.get(edge.target)
@@ -915,8 +989,9 @@ box.appendChild(line)
 if(edge.origin!=="cluster"){
 const facts=[oscOriginLabel(edge.origin),edge.rule?edge.rule.replace(/_/g," "):"",edge.confidence!=="unrated"?oscConfidence(edge.confidence).label+" confidence":""].filter(Boolean)
 box.appendChild(ogvElement("div","osg-edge-facts osg-origin-"+edge.origin,facts.join(", ")))
-if(edge.note)box.appendChild(ogvElement("div","osg-edge-note",edge.note))
+if(edge.note&&typeof oglEdgeCard!=="function")box.appendChild(ogvElement("div","osg-edge-note",edge.note))
 }
+if(typeof oglEdgeCard==="function")oglEdgeCard(box,edge)
 const close=osvButton("osg-edge-close","","close",{"aria-label":"Close the link details",title:"Close"})
 close.addEventListener("click",()=>{ogv.edgeSelected="";ogvEdgeCard();ogvQueue()})
 box.appendChild(close)
@@ -962,6 +1037,15 @@ if(open&&context&&typeof context.openDetail==="function"){let opened=false;try{o
 function ogvActivateNode(id,event){
 const node=ogv.byId.get(id)
 if(!node)return
+if(typeof ogoNodeAction==="function"){
+const action=ogoNodeAction(node,event)
+if(action==="unfold")ogoUnfold(id)
+else if(action==="group")ogvToggleGroup(node.type)
+else if(action==="path-set")ogvPathSet(ogv.path.armed||(ogv.path.start?"end":"start"),id)
+else if(action==="open"){ogoClear();ogvSelect(id,true)}
+else if(action==="highlight"){ogoClear();ogvSelect(id,false);ogoPopOpen("node",id)}
+return
+}
 if(node.cluster){ogvToggleGroup(node.type);return}
 if(ogv.path.on&&ogv.path.armed){ogvPathSet(ogv.path.armed,id);return}
 if(ogv.path.on&&event&&event.shiftKey){ogvPathSet(ogv.path.start?"end":"start",id);return}
@@ -996,11 +1080,13 @@ if(next)ogvSetFocus(next,true)
 return
 }
 const focused=ogv.focused&&ogv.byId.get(ogv.focused)
-if(key==="Enter"){if(!focused)return;take();ogvActivateNode(focused.id,null);return}
+if(key==="Enter"){if(!focused)return;take();ogvActivateNode(focused.id,event);return}
 if(key===" "){if(!focused)return;take();if(ogv.path.on&&ogv.path.armed&&!focused.cluster)ogvPathSet(ogv.path.armed,focused.id);else ogvSelect(focused.id,false);return}
 if(key==="+"||key==="="){take();ogvZoom(1.35,undefined,undefined,true);return}
 if(key==="-"||key==="_"){take();ogvZoom(1/1.35,undefined,undefined,true);return}
-if(key==="0"||key==="f"||key==="F"){take();ogvFit(true);return}
+if(key==="0"){take();ogvFit(true);return}
+if(key==="f"||key==="F"){take();if(!(typeof ogoFocusKey==="function"&&ogoFocusKey()))ogvFit(true);return}
+if((key==="o"||key==="O")&&event.shiftKey&&typeof ogoOrganize==="function"){take();ogoOrganize();return}
 if(key==="Home"){take();if(ogv.byId.has(ogv.graph.root)){ogvSetFocus(ogv.graph.root,true);ogvCenterOn(ogv.graph.root)}return}
 if(key==="p"||key==="P"){take();ogvTogglePin(ogv.focused);return}
 if(key==="d"||key==="D"){take();ogvTool("derived");return}
@@ -1010,6 +1096,7 @@ if((key==="s"||key==="S"||key==="e"||key==="E")&&focused&&!focused.cluster){take
 function ogvTogglePin(id){
 const ref=ogvEntityId(id)
 if(!ref||!ogv.positions[ref])return
+if((typeof oglFocused==="function"&&oglFocused())||(typeof ogo!=="undefined"&&ogo.focus)){ogvSay("Pins belong to the All layer");return}
 if(ogv.pins[ref]){delete ogv.pins[ref];ogvSay("Released");ogvSavePinsSoon();ogvLayout();ogvSyncBar();return}
 ogv.pins[ref]=ogv.positions[ref].map((value)=>Math.round(value*10)/10)
 ogvSay(ogv.graph.storable&&OGC_REF_PATTERN.test(ref)?"Pinned":"Pinned for this session")
@@ -1032,6 +1119,8 @@ function ogvFlushPins(){
 if(ogv.saveTimer){clearTimeout(ogv.saveTimer);ogv.saveTimer=0}
 const context=ogv.context,graph=ogv.graph
 if(!context||!graph||!graph.storable)return Promise.resolve(false)
+if(typeof ogoSaveReason==="function"&&ogoSaveReason())return Promise.resolve(false)
+if(typeof ogbSavePins==="function"&&ogbSavePins())return ogbFlushPins()
 const pins=ogcCleanPins(ogv.pins)
 if(ogcPinsEqual(pins,ogv.savedPins))return Promise.resolve(false)
 const targetId=context.targetId
@@ -1070,7 +1159,7 @@ const marks=ogvElement("ul","osg-legend-list")
 const nodes=ogv.graph.nodes
 ;[["review","Needs review",nodes.some((node)=>node.review)],["owned","Owned host",nodes.some((node)=>node.owned)],["severity","Finding severity",nodes.some((node)=>node.severity)],["low","Low confidence",nodes.some((node)=>node.confidence==="low")],["pinned","Pinned",Object.keys(ogv.pins).length>0],["folded","Folded group",ogv.shown.types.length>0]].forEach((entry)=>{if(!entry[2])return;const item=ogvElement("li","osg-legend-item");item.append(ogvElement("i","osg-dot osg-dot-"+entry[0]),ogvElement("span","osg-legend-label",entry[1]));marks.appendChild(item)})
 if(marks.firstChild)box.appendChild(marks)
-box.appendChild(ogvElement("p","osg-legend-hint","Click an item for its details. Click a group title to fold it. Drag to pin. Right click for actions. Ctrl click two items to link them. Shift drag selects a box. Drop files to add them."))
+box.appendChild(ogvElement("p","osg-legend-hint","Click an item to light up its links and read a summary. Double click or Shift click opens the full card. Click empty space to clear. Drag to pin. Right click for actions. Ctrl click two items to link them. Shift drag selects a box. Shift+O organizes, F focuses on the selection. Drop files to add them."))
 }
 function ogvPathToggle(force){
 ogv.path.on=force===true?true:!ogv.path.on

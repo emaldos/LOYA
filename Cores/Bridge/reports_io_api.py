@@ -1,5 +1,5 @@
 """Bridge module api.reportsIO - report export, preview and import (see the reporting contract)."""
-import os,time
+import os,re,time
 from Cores.Services import report_export as _rx
 _SAVE_LABELS={"pdf":"PDF","docx":"Word Document","html":"HTML","markdown":"ZIP","json":"JSON","csv":"CSV","xlsx":"Excel Workbook","sarif":"SARIF"}
 class ReportsIOAPI:
@@ -31,6 +31,8 @@ class ReportsIOAPI:
         if isinstance(fs,(list,tuple)):
             fs=[x for x in _rx.STATUSES if x in fs]
             if fs:out["findings_status"]=fs
+        if src.get("language") in _rx._language.LANGUAGE_IDS:out["language"]=src["language"]
+        if isinstance(src.get("word_template"),str) and (not src["word_template"] or re.fullmatch(r"[0-9a-f]{32}",src["word_template"])):out["word_template"]=src["word_template"]
         return out
     def _settings_path(self):
         from Cores import common_db
@@ -157,6 +159,26 @@ class ReportsIOAPI:
     def ai_review_cancel(self,job_id):
         from Cores.Services import report_ai_review as _review
         return _review.run_cancel(job_id)
+    def languages(self):return [dict(language) for language in _rx._language.LANGUAGES]
+    def word_templates(self):
+        from Cores.Services import report_export_word_template as _word
+        return _word.list_templates()
+    def word_template_syntax(self):
+        from Cores.Services import report_export_word_template as _word
+        return _word.syntax()
+    def word_template_import(self,staged=None,name=""):
+        from Cores.Bridge import api as _api
+        from Cores.Services import report_export_word_template as _word
+        paths=_api._pick_paths(self._window,"Word template","docx",staged,("dotx",))
+        if not paths:return None
+        path=paths if isinstance(paths,str) else paths[0]
+        return self._run(lambda:_word.import_file(path,name))
+    def word_template_rename(self,template_id,name):
+        from Cores.Services import report_export_word_template as _word
+        return _word.rename(template_id,name)
+    def word_template_delete(self,template_id):
+        from Cores.Services import report_export_word_template as _word
+        return _word.delete(template_id)
     def data_formats(self):return [dict(f) for f in _rx.DATA_FORMATS]
     def export_data(self,report_id,kind,options=None):
         if kind not in _rx.DATA_FORMAT_BY_ID:raise ValueError("Unsupported format.")

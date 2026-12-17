@@ -22,7 +22,11 @@ def builtin_templates():
         if _cache["data"] is None:
             with open(BUILTIN_PATH,"r",encoding="utf-8") as handle:_cache["data"]=json.load(handle)
         data=_cache["data"]
-    return [dict(item,uid=BUILTIN_PREFIX+item["id"],builtin=True) for item in data.get("templates") or []]
+    return [dict(item,uid=BUILTIN_PREFIX+item["id"],builtin=True) for item in data.get("templates") or []]+_plugin_templates()
+def _plugin_templates():
+    try:from Cores.Services.plugins import registry
+    except Exception:return []
+    return registry.checklists()
 def normalize_due_rule(value):
     rule=_text(value).lower().replace(" ","")
     if not rule:return ""

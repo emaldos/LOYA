@@ -46,8 +46,18 @@ class AcceptedRiskGuardTests(unittest.TestCase):
         self.assertLess(time.monotonic()-started,20)
     def test_lxml_only_builds_docx_files_from_the_python_docx_template(self):
         for path,text in application_sources():
+            if path.replace("\\","/").endswith("Cores/Services/report_export_word_template.py"):continue
             self.assertNotRegex(text,r"(?m)^\s*(from lxml|import lxml)",path)
             for match in re.finditer(r"\bDocument\(([^)]*)\)",text):self.assertEqual("",match.group(1).strip(),path)
+    def test_word_templates_parse_outside_xml_only_on_a_fixed_libxml2(self):
+        from unittest import mock
+        from Cores.Services import report_export_word_template as word
+        self.assertEqual((2,15,4),word.LIBXML_SAFE_VERSION)
+        self.assertRegex(read_text("Cores","Services","report_export_word_template.py"),r"def inspect\(data,file_name=\"template.docx\"\):\n    _require_parser\(\)")
+        with mock.patch.object(word,"libxml_version",lambda:(2,11,9)):
+            self.assertIn("2.15.4",word.syntax()["unavailable"])
+            with self.assertRaisesRegex(ValueError,"libxml2 2.15.4 or newer"):word.inspect(b"PK",'t.docx')
+        with mock.patch.object(word,"libxml_version",lambda:(2,15,4)):self.assertEqual("",word.unavailable_reason())
     def test_configparser_is_not_used(self):
         for path,text in application_sources():self.assertNotRegex(text,r"(?m)^\s*(import configparser|from configparser)",path)
 class DependencyFindingTests(unittest.TestCase):

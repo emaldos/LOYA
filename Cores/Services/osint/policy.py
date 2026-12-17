@@ -75,13 +75,26 @@ def _retention(end_date):
     if not end_date:return ""
     try:return (date.fromisoformat(end_date)+timedelta(days=_model.settings()["retention_days_after_project"])).isoformat()
     except ValueError:return ""
+def _stored_authorizations(workspace_id):
+    if not _model.tables_ready():return {}
+    with _model.connection() as con:return {target_id:(project_uid,reference,valid_until,recorded_at) for target_id,project_uid,reference,valid_until,recorded_at in con.execute("SELECT target_id,project_uid,reference,valid_until,recorded_at FROM OsintAuthorizations WHERE workspace_id=?",(workspace_id,)).fetchall()}
+def authorizations(workspace_id):
+    try:rows=_stored_authorizations(workspace_id)
+    except Exception:rows={}
+    projects={}
+    return {target_id:_authorization_from(workspace_id,row,projects) for target_id,row in rows.items()}
 def authorization(workspace_id,target_id):
     try:row=_stored_authorization(workspace_id,target_id)
     except Exception:row=None
+    return _authorization_from(workspace_id,row)
+def _authorization_from(workspace_id,row,projects=None):
     if not row:return _blank_authorization()
     project_uid,reference,valid_until,recorded_at=row
-    try:project=_projects().by_uid(project_uid)
-    except Exception:project=None
+    if projects is not None and project_uid in projects:project=projects[project_uid]
+    else:
+        try:project=_projects().by_uid(project_uid)
+        except Exception:project=None
+        if projects is not None:projects[project_uid]=project
     out={"state":"authorized","project_uid":project_uid,"project_name":(project or {}).get("name",""),"reference":reference,"valid_until":valid_until,"project_end_date":(project or {}).get("end_date",""),"retention_date":_retention((project or {}).get("end_date","")),"recorded_at":recorded_at}
     today=_model.today().isoformat()
     if project is None or project.get("workspace_id")!=workspace_id:out["state"]="project_missing"

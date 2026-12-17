@@ -250,7 +250,7 @@ def register(server,check):
         result=_actions.quick_add(_store(),target,line,False,"ai")
         _app_tools.notify_ui("targets")
         return result
-    @server.tool(description="Store a relation between two OSINT entities of one profile: from_ref and to_ref from osint_entities (or tgt:<target id> for another profile), relation one of works_for, member_of, has_email, has_phone, has_account, uses_username, owns_domain, registered_to, resolves_to, announced_by, issued_for, authored, appears_in, mentions, same_as, related_to; confidence unrated, low, medium, high or confirmed; a short note. Always asks the operator. Needs OSINT > Edit.")
+    @server.tool(description="Store a relation between two OSINT entities of one profile: from_ref and to_ref from osint_entities (or tgt:<target id> for another profile), relation one of works_for, member_of, has_email, has_phone, has_account, uses_username, owns_domain, registered_to, resolves_to, announced_by, issued_for, authored, appears_in, mentions, same_as, located_at, related_to; confidence unrated, low, medium, high or confirmed; a short note. Always asks the operator. Needs OSINT > Edit.")
     def osint_link_add(target_id: str,from_ref: str,to_ref: str,relation: str,confidence: str="",note: str="") -> dict:
         from Cores.Services.osint import actions as _actions
         from Cores.Services.osint import model as _model

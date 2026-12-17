@@ -5,7 +5,7 @@ const OGC_HOPS_MAX=6
 const OGC_PINS_MAX=2000
 const OGC_COORDINATE_MAX=1000000
 const OGC_CLUSTER_PREFIX="cluster:"
-const OGC_REF_PATTERN=/^(?:rec:[a-z_]{1,40}:r_[0-9a-f]{12}|val:[a-z_]{1,40}\.[a-z0-9_]{1,60}:v_[0-9a-f]{12}|tgt:[A-Za-z0-9_.-]{1,120}|loot:[0-9]{1,12}|ev:[A-Za-z0-9_.-]{1,80}|fnd:[A-Za-z0-9_.:-]{1,120}|note:[0-9]{1,12}|txt:[0-9]{1,12}|hg:[a-z]:[0-9a-f]{12})$/
+const OGC_REF_PATTERN=/^(?:rec:[a-z_]{1,40}:r_[0-9a-f]{12}|val:[a-z_]{1,40}\.[a-z0-9_]{1,60}:v_[0-9a-f]{12}|tgt:[A-Za-z0-9_.-]{1,120}|loot:[0-9]{1,12}|ev:[A-Za-z0-9_.-]{1,80}|fnd:[A-Za-z0-9_.:-]{1,120}|note:[0-9]{1,12}|txt:[0-9]{1,12}|hg:[a-z]:[0-9a-f]{12}|phys:pi_[0-9a-f]{16})$/
 const OGC_KINDS={
 organization:{shape:"circle",radius:18,priority:0,glyph:"M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"},
 target:{shape:"circle",radius:18,priority:0,glyph:"M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8"},
@@ -30,6 +30,9 @@ other:{shape:"circle",radius:11,priority:6,glyph:"M12 8a4 4 0 1 0 0 8a4 4 0 1 0 
 cluster:{shape:"cluster",radius:22,priority:0,glyph:"M12 4l8 4l-8 4l-8-4zM4 12l8 4l8-4M4 16l8 4l8-4"}
 }
 const OGC_ROOT_RADIUS=24
+const OGC_HERO_ROOT_RADIUS=40
+const OGC_HERO_RADIUS=36
+const OGC_MEDIUM_RADIUS=22
 const OGC_ORIGIN_STYLES={structural:{width:1,dash:[],alpha:0.24},stored:{width:1.6,dash:[],alpha:0.7},derived:{width:1.1,dash:[4,5],alpha:0.36},host:{width:1.4,dash:[],alpha:0.62},cluster:{width:1.2,dash:[2,4],alpha:0.4}}
 const OGC_HOST_RELATIONS={runs_service:"runs",affects:"affects",found_on:"found on",works_on:"works on",in_segment:"in segment",in_domain:"in domain"}
 const OGC_PARTS=["osint","host","both"]
@@ -55,9 +58,12 @@ function ogcLayout(){return typeof HostGraphLayout!=="undefined"?HostGraphLayout
 function ogcString(value){return value===undefined||value===null?"":String(value)}
 function ogcKind(type){return Object.prototype.hasOwnProperty.call(OGC_KINDS,type)?OGC_KINDS[type]:OGC_KINDS.other}
 function ogcRadius(node){
+if(node&&node.fold)return 13+Math.min(5,Math.sqrt(Number(node.count)||1))
+if(node&&!node.cluster&&node.tier===1)return node.root?OGC_HERO_ROOT_RADIUS:OGC_HERO_RADIUS
+if(node&&!node.cluster&&node.tier===2)return OGC_MEDIUM_RADIUS
 if(node&&node.cluster)return Math.min(40,OGC_KINDS.cluster.radius+Math.sqrt(Number(node.count)||1)*0.9)
 if(node&&node.root)return OGC_ROOT_RADIUS
-return ogcKind(node&&node.type).radius
+return ogcKind(node&&node.type).radius+(Number(node&&node.boost)||0)
 }
 function ogcRound(value){return Math.round(value*100)/100}
 function ogcShape(shape,radius){
@@ -105,7 +111,7 @@ const linkId=item.id===undefined||item.id===null?"":ogcString(item.id)
 let id=linkId?origin+":"+linkId:origin+":"+relation+":"+from+">"+to
 if(used.has(id)){let extra=2;while(used.has(id+"#"+extra))extra++;id=id+"#"+extra}
 used.add(id)
-edges.push({id,linkId,source:from,target:to,relation,label:ogcString(item.label)||core.oscRelationLabel(relation),origin,confidence:core.oscConfidence(item.confidence).id,rule:ogcString(item.rule),note:ogcString(item.note),admin:item.admin===true,count:1})
+edges.push({id,linkId,source:from,target:to,relation,label:ogcString(item.label)||core.oscRelationLabel(relation),origin,confidence:core.oscConfidence(item.confidence).id,rule:ogcString(item.rule),note:ogcString(item.note),admin:item.admin===true,category:ogcString(item.category),suggested:item.suggested===true||item.created_by==="ai",count:1})
 })
 const layout=source.layout&&typeof source.layout==="object"?source.layout:{}
 const counts={}
@@ -179,7 +185,7 @@ const state=settings||{}
 const fold=state.fold instanceof Set?state.fold:new Set()
 const keep=state.keep instanceof Set?state.keep:new Set()
 const groups=new Map()
-nodes.forEach((node)=>{if(node.root||keep.has(node.id)||!fold.has(node.type))return;if(!groups.has(node.type))groups.set(node.type,[]);groups.get(node.type).push(node)})
+nodes.forEach((node)=>{if(node.root||node.cluster||keep.has(node.id)||!fold.has(node.type))return;if(!groups.has(node.type))groups.set(node.type,[]);groups.get(node.type).push(node)})
 const folded=new Map(),clusters=[]
 groups.forEach((members,type)=>{
 if(members.length<2)return
@@ -387,15 +393,16 @@ const out=new Map()
 core.oscList(raw&&raw.nodes).forEach((item)=>{if(item&&typeof item==="object"&&item.origin==="both"){const detail=ogcDetail(item.detail);if(detail)out.set(ogcString(item.id),detail)}})
 return out
 }
-function ogcBlobSlots(count,aspect){
+function ogcBlobSlots(count,aspect,grow){
 const wanted=Math.max(0,Math.floor(Number(count)||0))
 if(!wanted)return []
 if(wanted===1)return [[0,0]]
 const weight=1+Math.max(1,Math.min(3,Number(aspect)||1.5))*0.3
 const reach=Math.ceil(Math.sqrt(wanted))*2+2
+const stretch=Math.max(1,Number(grow)||1)
 const points=[]
 for(let row=-reach;row<=reach;row++)for(let column=-reach;column<=reach;column++){
-const x=(column+(row&1?0.5:0))*OGC_CELL_X,y=row*OGC_CELL_Y
+const x=(column+(row&1?0.5:0))*OGC_CELL_X*stretch,y=row*OGC_CELL_Y*(1+(stretch-1)*2.1)
 points.push([x,y,x*x+y*y*weight])
 }
 points.sort((first,second)=>first[2]-second[2]||first[1]-second[1]||first[0]-second[0])
@@ -447,8 +454,9 @@ let root=null
 ;(nodes||[]).forEach((node)=>{if(node.root){root=node;return}if(!byType.has(node.type))byType.set(node.type,[]);byType.get(node.type).push(node)})
 const groups=Array.from(byType.keys()).sort((first,second)=>rank(first)-rank(second)||(first<second?-1:1)).map((type)=>{
 const members=byType.get(type).slice().sort((first,second)=>(second.cluster?1:0)-(first.cluster?1:0)||(second.degree||0)-(first.degree||0)||ogcString(first.text||first.label).localeCompare(ogcString(second.text||second.label),undefined,{numeric:true,sensitivity:"base"})||(first.id<second.id?-1:1))
-const slots=ogcBlobSlots(members.length,state.aspect)
-const folded=members.filter((node)=>node.cluster)
+const tier=members.reduce((best,node)=>Math.min(best,node.cluster?3:Number(node.tier)||3),3)
+const slots=ogcBlobSlots(members.length,state.aspect,tier===1?1.75:tier===2?1.3:1)
+const folded=members.filter((node)=>node.cluster&&!node.fold)
 const extra=folded.length?ogcRadius(folded[0])-14:0
 const reachX=slots.reduce((most,slot)=>Math.max(most,Math.abs(slot[0])),0),reachY=slots.reduce((most,slot)=>Math.max(most,Math.abs(slot[1])),0)
 const count=members.reduce((sum,node)=>sum+(node.cluster?node.count:1),0)
@@ -485,7 +493,7 @@ function ogcFacts(node,settings){
 const core=ogcCore()
 const state=settings||{}
 if(!node)return []
-if(node.cluster)return ["Click to open the group"]
+if(node.cluster)return [node.fold?"Click to unfold these items":"Click to open the group"]
 const detail=node.detail||{}
 const facts=[]
 if(node.part!=="host")facts.push(core.oscConfidence(node.confidence).label+" confidence")

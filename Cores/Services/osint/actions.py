@@ -1,5 +1,6 @@
 import copy
 from Cores.Services.osint import held as _held
+from Cores.Services.osint import layers as _layers
 from Cores.Services.osint import history as _history
 from Cores.Services.osint import links as _links
 from Cores.Services.osint import model as _model
@@ -79,6 +80,22 @@ def link_remove(store,target_id,link_id):
     removed=_links.remove(store.profile_id,target_id,link_id)
     if removed:_audit("osint_link",action="remove",profile=target_id,count=1)
     return {"removed":removed,"id":link_id}
+def link_note(store,target_id,link_id,note):
+    link_id=_model.clean_ids([link_id],1)[0];note=_model.clean_note(note)
+    _policy.require_write(store.profile_id,target_id)
+    row_of(store,target_id)
+    link=_links.set_note(store.profile_id,target_id,link_id,note)
+    if link is None:raise ValueError("That link is not stored in this profile. Only saved links carry an explanation.")
+    _audit("osint_link",action="changed",profile=target_id,relation=link["relation"],count=1)
+    return _layers.decorate(link)
+def link_accept(store,target_id,link_id):
+    link_id=_model.clean_ids([link_id],1)[0]
+    _policy.require_write(store.profile_id,target_id)
+    row_of(store,target_id)
+    link=_links.accept(store.profile_id,target_id,link_id)
+    if link is None:raise ValueError("That link is not waiting to be accepted.")
+    _audit("osint_link",action="accept",profile=target_id,relation=link["relation"],count=1)
+    return _layers.decorate(link)
 def set_confidence(store,target_id,refs,level):
     refs=_model.clean_refs(refs);level=_model.clean_confidence(level)
     _policy.require_write(store.profile_id,target_id)
@@ -446,11 +463,12 @@ def overview(store):
         with _model.connection() as con:
             for target_id,number in con.execute("SELECT target_id,COUNT(*) FROM OsintHeld WHERE workspace_id=? AND expires_at>? GROUP BY target_id",(store.profile_id,_model.now())).fetchall():counts[target_id]=int(number)
     items=[]
+    states=_policy.authorizations(store.profile_id)
     for row in rows:
         projection=_view.project(copy.deepcopy(row))
         by_type={}
         for entity in projection.entities.values():
             if entity["ref"]!=projection.root:by_type[entity["type"]]=by_type.get(entity["type"],0)+1
-        state=_policy.authorization(store.profile_id,projection.target_id)
+        state=states.get(projection.target_id) or _policy._blank_authorization()
         items.append({"target_id":projection.target_id,"name":row.get("name",""),"kind":row.get("kind",""),"counts":by_type,"total":sum(by_type.values()),"review":{"held":counts.get(projection.target_id,0),"unchecked":sum(1 for entity in projection.entities.values() if entity["review"])},"authorization":state["state"],"retention_date":state["retention_date"],"monitors":{"total":len(watched.get(projection.target_id,[])),"enabled":sum(1 for item in watched.get(projection.target_id,[]) if item["enabled"])}})
     return {"items":items}

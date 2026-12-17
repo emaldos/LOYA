@@ -493,7 +493,7 @@ No OSV advisory for any other shipped package (the 43 required Python packages a
 | SQLite inside sqlcipher3 | 3.54.1 | CVE-2026-119586 (the `sqlite3` shell `.recover` command). | No, the shell is not shipped. | Not reachable. | none |
 | SQLite in the stdlib `sqlite3` | 3.50.4 (python.org Windows build) | 12 CVEs fixed in 3.53.2 or 3.54.0 (FTS5, FTS3, R-Tree, session, WAL, expression depth). CVE-2025-70873 needs the zipfile extension, which is not built in; CVE-2026-119586 is the shell. | No longer through the CVE index (SA-85 fixed in V04); only when sqlcipher3 cannot be imported. | SA-85 | SA-85 tests |
 | SQLCipher | 4.20.0 community | none | | | |
-| libxml2, libxslt inside the lxml wheel | 2.11.9, 1.1.45 (lxml 6.1.3 Windows wheel) | 19 libxml2 CVEs (DTD validation, catalogs, XInclude, RelaxNG, schemas, XPointer, the `xmlcatalog` tool, the libxml2 Python bindings, and overflows fixed in 2.15.4); none for libxslt. | No. lxml is used only by python-docx to build DOCX exports from its own bundled template (`Document()` with no path); LOYA parses no XML with lxml. | Not reachable. Take an lxml whose Windows wheel moves past libxml2 2.15.4. | `AcceptedRiskGuardTests.test_lxml_only_builds_docx_files_from_the_python_docx_template` |
+| libxml2, libxslt inside the lxml wheel | 2.11.9, 1.1.45 (lxml 6.1.3 Windows wheel) | 19 libxml2 CVEs (DTD validation, catalogs, XInclude, RelaxNG, schemas, XPointer, the `xmlcatalog` tool, the libxml2 Python bindings, and overflows fixed in 2.15.4); none for libxslt. | No. lxml builds DOCX exports from python-docx's own bundled template (`Document()` with no path). The one exception, Word template import (R-04, dev/v4), parses an outside file with lxml only when libxml2 is 2.15.4 or newer (`report_export_word_template.parser_ready`); with this wheel's 2.11.9 it is refused, so the export dialog turns Word templates off on Windows. | Not reachable. Take an lxml whose Windows wheel moves past libxml2 2.15.4. | `AcceptedRiskGuardTests.test_lxml_only_builds_docx_files_from_the_python_docx_template` |
 | FreeType, Little CMS, libwebp, libavif, OpenJPEG, LibTIFF, libjpeg-turbo, zlib-ng, HarfBuzz, FriBidi inside the pillow wheel | 2.14.3, 2.19, 1.6.0, 1.4.2, 2.5.4, 4.7.2, 3.2.0, 2.3.3, 14.5.0, 1.0.16 | none by exact CPE | Pillow decodes imported report images (SA-33). A CPE that NVD spells differently also returns nothing, so this is weaker evidence than the OSV result for pillow 13.0.0 itself. | Rerun in V05. | none |
 | Microsoft Edge WebView2 Runtime, WebKitGTK, PyGObject | provided by the system | LOYA pins no version: WebView2 is evergreen and updates with Edge, WebKitGTK and PyGObject come from the distro | Yes, they render the UI | Mitigated by OS updates (README requirements). V05 records the versions on the release test machines. | none |
 **Other notes**
@@ -1003,7 +1003,7 @@ Controls added on the local branch `dev/v4`, not released yet. No new finding id
 - **Export.** Only the page tint and glossary switches travel in Export my work.
 - Tests: `test_ui_prefs`, `tests/js/ui_prefs.js`.
 ### Knowledge packs
-- **Offline.** The Intel hub packs are JSON files in `Assets/knowledge/`, read from disk (at most 16 MiB each). `knowledge_service.py` and `tools/build_knowledge.py` make no network call; the build reads a local copy of the site. Own resource links are checked as http or https URLs and kept in `Data/knowledge_user.json`, which stays on this install.
+- **Offline.** The Codex packs are JSON files in `Assets/knowledge/`, read from disk (at most 16 MiB each). `knowledge_service.py` and `tools/build_knowledge.py` make no network call; the build reads a local copy of the site. Own resource links are checked as http or https URLs and kept in `Data/knowledge_user.json`, which stays on this install.
 - **AI.** MCP `knowledge_search` is read only under the new AI Roles entity Knowledge > Read and returns pack data only. The `knowledge` bridge is refused while locked.
 - Tests: `test_knowledge_packs`, `test_knowledge_service`.
 ### Background pins
@@ -1011,3 +1011,39 @@ Controls added on the local branch `dev/v4`, not released yet. No new finding id
 - Tests: `test_background_scopes`, `tests/js/background_scope.js`.
 ### Not covered by this section
 - Real ssh logins with autofill and keyring, live cast with real tools under sudo, and the WebKitGTK look of the new pages are checked on Kali by the owner.
+### Plugins (V-01)
+- **Signed only.** Ed25519 over the manifest with a plugin domain prefix; the manifest pins the size and SHA-256 of every file. Keys are trusted only by an explicit user action after the fingerprint is shown and confirmed.
+- **Reading packages.** A fixed flat file list (no path traversal), size and ratio limits (zip bomb), encrypted or duplicate entries refused. Content is validated with the same rules as built in data and each plugin must ship passing tests.
+- **Off until allowed.** A plugin installs off and turns on only after the user accepts exactly its declared permissions. Installed files are checked again on every use; tampering or an untrusted key removes its themes and checklists, and stopping trust in a key turns its plugins off. Chains from plugins arrive unreviewed.
+- **AI and lock.** One read only MCP tool (`plugins_list`, Plugins > Read). An AI can never install, turn on or trust anything. Blocked while locked. Code plugins are refused until an OS level sandbox exists. Audit: `plugin_preview`, `plugin_install`, `plugin_enable`, `plugin_disable`, `plugin_remove`, `plugin_key_trust`, `plugin_key_untrust`.
+- Tests: `test_plugins`, `tests/js/plugins_settings.js`.
+### Word template import (R-04)
+- **Accepted.** `.docx` and `.dotx` only (`.docm`, `.dotm` refused). At most 20 MB, 800 parts, 160 MB unpacked, 64 MB per part, read with a byte budget; parts over 1 MB that compress more than 120 times are refused.
+- **Refused.** Encrypted entries, duplicate names, absolute or `..` paths, relationship targets outside the package, macro content types, `vbaProject.bin`, `vbaData.xml`, ActiveX, `embeddings/`, program file extensions and any part not on the allow list. XML is parsed with lxml with entities, DTD loading and network off; a part with `<!DOCTYPE` or `<!ENTITY` is refused.
+- **External links.** Only hyperlinks are kept; an external attached template link is removed; any other external link refuses the file. Nothing is ever fetched.
+- **Parser version gate.** Import and export refuse while the bundled libxml2 is older than 2.15.4 (the Windows lxml 6.1.3 wheel has 2.11.9 with 19 known CVEs); Kali's lxml has 2.15.4. The dialog shows why and disables the controls. Test: `test_dependency_audit.AcceptedRiskGuardTests.test_word_templates_parse_outside_xml_only_on_a_fixed_libxml2`.
+- **Storage.** The cleaned file is stored in the encrypted database with a SHA-256 checked before every use and at export. Import and delete are audited.
+- Tests: `test_report_word_template`, `test_report_language`.
+### Data clean up and rollback copies (V-05)
+- **Same protection as the data.** With encryption at rest on, rollback copies are `.loyabak` files under the data key in `Backups/Rollback`; off with a backup password, a password wrapped `.loyabak`; off without one, a plain zip inside `Data/_rollback` (0700 folder, 0600 file), excluded from every backup and restore, deleted at the next start once encryption is on.
+- **Restore.** By copy name, never a path; an encrypted copy needs the user's password; a plain copy is refused while encryption is on.
+- **Data check.** Read only; reports row ids and table names, never note names or contents; nothing it finds is written to disk. Audit: `data_model_migration`, `data_check`.
+- Tests: `test_data_model_upgrade`, `test_data_integrity`.
+### Listener sessions and local knowledge (TM-06, X-04, X-06)
+- **Listeners.** Operator only (no AI or MCP tool). An incoming source IP is checked against the project scope; out of scope connections are flagged, never silently accepted. The upgrade helper only fills the input. Audit: `terminal_listener_start`, `terminal_listener_connection`.
+- **Local knowledge.** The AI Futures index is built in memory only, through the AI Futures pipeline (registry, sanitizing, secrets, pseudonyms, review gate), cleared on lock, never searched for cloud providers. A permission set to Ask counts as not allowed. Hits are framed as data.
+- **MCP prompts and resources.** Listed and readable only when the matching tool's permission allows it; Ask goes through approval; every read is audited.
+- Tests: `test_terminal_listeners`, `test_terminal_tmux`, `test_ai_knowledge_search`, `test_mcp_prompts_resources`.
+### Kali freeze (S-08)
+- The crash diagnostics stack dump moved from SIGUSR1 (used by WebKitGTK's JavaScriptCore garbage collector in the UI process) to SIGUSR2. Test: `test_jsc_gc_signal` (Linux).
+### Physical Map (M-01 to M-05)
+- **Storage.** Tables PhysicalMaps, PhysicalFloors, PhysicalItems and PhysicalThumbs, created on first use, excluded from AI Futures and kept on this install in Export my work. Every service call refuses while locked; item data is a strict allow list.
+- **Personal data.** Person pins, person and account links, device owners and person photos need a valid OSINT authorization when the map is tied to a target; private mail addresses are refused; OSINT erase also strips a target's people from maps.
+- **Import and export.** JSON import checks types, sizes and counts (100 floors, 2500 items per floor, 3 to 200 m) and accepts only embedded JPEG, PNG or WebP images Pillow can decode. The HTML export is one file with a `default-src 'none'` policy and no network references. Exports and AI reads mask personal values by default and are audited (`physical_export`, `physical_ai_read`).
+- **AI.** Five MCP tools; Physical maps > Read is sensitive (Deny by default, the presets give Ask at most), Add and Edit Ask; AI items stay marked until accepted.
+- Tests: `test_physical_map`, `test_physical_exports`.
+### OSINT studio 2, library and references (N-11 to N-18)
+- **Exports.** Graph HTML (CSP `default-src 'none'`, no network) and PDF are masked by default, never include photos of people while masked, refuse while locked and are audited (`osint_export`).
+- **Library and references.** Layers store reference ids only, never record content; personal labels stay masked unless revealed; adding a personal reference needs the OSINT authorization; Loot is listed by user name only; folder, layer and reference changes are audited with ids and counts only; OSINT erase drops erased references from layers. Tables OsintFolders, OsintLayers and OsintLibraryPrefs are excluded from AI Futures and kept on this install.
+- **Known gap.** Library rows of a profile deleted outright stay in the database (no personal content, not shown).
+- Tests: `test_osint_studio2`, `test_osint_library`, `test_osint_data_sources`, `test_osint_library_demo`.

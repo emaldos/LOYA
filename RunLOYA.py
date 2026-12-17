@@ -9,7 +9,7 @@ try:
     from Cores.Update import sync_installed_version as _sync_installed_version
 except Exception:
     _UPDATE_APP_NAME="LOYA NG"
-    _DEFAULT_APP_VERSION="3.1.0"
+    _DEFAULT_APP_VERSION="4.0.0"
     _recovery=None
     def _get_app_version():
         return _DEFAULT_APP_VERSION
@@ -93,7 +93,7 @@ _USAGE="""Usage: RunLOYA.py [options]
   --reason TEXT      reason shown in the recovery console (with --recovery)
   --wait-pid PID     wait for that LOYA NG process to close first (used by Restart)
   --version          print the app version and exit
-  --diagnostics      print the last start record and exit trace for a bug report and exit
+  --diagnostics      print the last start record, exit trace and a data check for a bug report and exit
   -ic, --install-cli add the loya command (and LOYA) to your terminal on Linux and macOS, then exit
   --uninstall-cli    remove the loya command again and exit
   -h, --help         show this help and exit"""
@@ -190,6 +190,12 @@ def _diagnostics_text():
         return _diagnostics.report_text(record=record)
     except Exception as exc:
         return f"Diagnostics could not be read ({exc})."
+def _data_check_text():
+    try:
+        from Cores import data_integrity as _data_integrity
+        return _data_integrity.report_text(_data_integrity.run())
+    except Exception as exc:
+        return f"The data check could not run ({exc})."
 def _bootstrap_startup_state():
     try:
         from Cores.Update import health_check as _health_check
@@ -784,7 +790,7 @@ def main():
     if args.get("version"):
         print(f"{_UPDATE_APP_NAME} v{_get_app_version()}");return 0
     if args.get("diagnostics"):
-        print(_diagnostics_text());return 0
+        print(_diagnostics_text());print("");print(_data_check_text());return 0
     if args.get("install_cli") or args.get("uninstall_cli"):
         try:ok,lines=install_cli() if args.get("install_cli") else uninstall_cli()
         except OSError as exc:ok,lines=False,[f"The loya command could not be changed: {exc}"]

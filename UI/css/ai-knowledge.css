@@ -1,0 +1,7 @@
+.ai-chat-sources-wrap{white-space:normal;margin-top:6px;padding-top:6px;border-top:1px solid var(--glass-border)}
+.ai-chat-sources{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:10px;line-height:1.4}
+.ai-chat-sources-label{font-weight:700;text-transform:uppercase;letter-spacing:0.03em;color:var(--text-dim);margin-right:2px}
+.ai-chat-source{display:inline-flex;align-items:baseline;gap:4px;max-width:100%;padding:1px 7px;border-radius:999px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-chat-source b{color:var(--accent-a);font-weight:700}
+.ai-chat-source-futures{border-color:var(--accent-b-soft)}
+.ai-chat-sources-note{margin-top:4px;font-size:10px;color:var(--text-dim)}

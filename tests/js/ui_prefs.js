@@ -114,19 +114,19 @@ const offline=world({noBridge:true,local:{"loya.pageTint":"off"}})
 eq("without a bridge the old localStorage value is still read",[offline.prefs.get("loya.pageTint",true),offline.prefs.get("loya.notes.glossary",true)],[false,true])
 const bare=world({noStorage:true,noBridge:true})
 eq("without localStorage and a bridge the fallback is used",bare.prefs.get("loya.intel.hardening",["x"]),["x"])
-const tintServer=backend({stored:{"loya.pageTint":false}})
+const tintServer=backend({stored:{"loya.pageTint":true}})
 const attributes={}
 const tintContext={console,Date,JSON,Promise,setTimeout,clearTimeout(){},window:{},bridgeCall:tintServer.call,localStorage:{getItem:()=>null,setItem:(key,value)=>{attributes["local:"+key]=value},removeItem(){}},requestAnimationFrame:(handler)=>handler()}
 tintContext.document={documentElement:{classList:{contains:()=>false},getAttribute:(name)=>attributes[name]||null,setAttribute:(name,value)=>{attributes[name]=String(value)},removeAttribute:(name)=>{delete attributes[name]}},addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[]}
 vm.createContext(tintContext)
 vm.runInContext(SOURCE,tintContext)
 vm.runInContext(TRANSITIONS,tintContext)
-eq("the page tint starts on before the backend answers",attributes["data-page-tint"],undefined)
+eq("the page tint starts off before the backend answers",attributes["data-page-tint"],"off")
 await flush()
-eq("the saved tint off is applied when the backend answers",attributes["data-page-tint"],"off")
-vm.runInContext("pageTintSet(true)",tintContext)
+eq("a saved tint on is applied when the backend answers",attributes["data-page-tint"],undefined)
+vm.runInContext("pageTintSet(false)",tintContext)
 await flush()
-eq("the switch saves to the backend, not localStorage",[tintServer.stored["loya.pageTint"],attributes["local:loya.pageTint"]],[true,undefined])
+eq("the switch saves to the backend, not localStorage",[tintServer.stored["loya.pageTint"],attributes["local:loya.pageTint"],attributes["data-page-tint"]],[false,undefined,"off"])
 const consumers=[["UI/js/components/page-transitions.js","PAGE_TINT_KEY"],["UI/js/components/palette.js","PALETTE_RECENT_KEY"],["UI/js/pages/notes_glossary.js","NOTES_GLOSSARY_KEY"],["UI/js/pages/intel.js","INTEL_HARDENING_KEY"],["UI/js/components/command-builder.js","storageKey"],["UI/js/pages/intel_utilities.js","key"]]
 consumers.forEach(([file,name])=>{
 const text=read(...file.split("/"))

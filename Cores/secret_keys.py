@@ -28,9 +28,11 @@ def _direct_secret_values(targets):
                 value=str((entry or {}).get("value") or "").strip() if isinstance(entry,dict) else ""
                 if value and value!=MASK:found.add(value)
     return found
-def hide_values(text,targets):
+def secret_values(targets):
     found={str(value).strip() for target in targets or [] if isinstance(target,dict) for key,value in (target.get("values") or {}).items() if is_secret_key(key) and str(value or "").strip()}
     found|=_direct_secret_values(targets)
+    return tuple(sorted(found,key=len,reverse=True))
+def hide_values(text,targets,secrets=None):
     out=str(text or "")
-    for secret in sorted(found,key=len,reverse=True):out=out.replace(secret,MASK)
+    for secret in secret_values(targets) if secrets is None else secrets:out=out.replace(secret,MASK)
     return out

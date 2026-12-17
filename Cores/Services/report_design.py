@@ -27,6 +27,7 @@ FAMILIES={
     "system":{"css":"","files":{},"stack":_SANS_STACK,"docx":"Arial"},
     "system-serif":{"css":"","files":{},"stack":_SERIF_STACK,"docx":"Georgia"},
 }
+ARABIC_FAMILY={"css":"LOYA Report Arabic","files":{"":"NotoNaskhArabic-Regular.ttf","B":"NotoNaskhArabic-Bold.ttf"},"stack":_SANS_STACK,"docx":"Arial"}
 # Font choices offered per report: body family + heading family.
 FONTS=[
     {"id":"theme","label":"Theme default","body":"","head":""},
@@ -87,14 +88,19 @@ def ink_of(color,bg="#ffffff",need=4.5):
     return "#111827"
 def theme_id(v):
     v=_s(v).strip().lower()
-    return v if v in THEME_BY_ID else DEFAULT_THEME
+    return v if v in THEME_BY_ID or v in _plugin_themes() else DEFAULT_THEME
+def _plugin_themes():
+    try:from Cores.Services.plugins import registry
+    except Exception:return {}
+    return registry.report_themes()
+def _theme_table():return dict(THEME_BY_ID,**_plugin_themes())
 def resolve(branding=None,options=None):
     """Branding (+ per-export overrides) -> the concrete tokens every writer reads."""
     br=branding if isinstance(branding,dict) else {};op=options if isinstance(options,dict) else {}
     def pick(k):
         v=op.get(k)
         return v if isinstance(v,str) and v.strip() else br.get(k)
-    th=THEME_BY_ID[theme_id(pick("theme"))]
+    th=_theme_table().get(theme_id(pick("theme"))) or THEME_BY_ID[DEFAULT_THEME]
     font=_s(pick("font")).strip().lower()
     f=FONT_BY_ID.get(font) or FONT_BY_ID["theme"]
     body=f["body"] or th["body"];head=f["head"] or th["head"]
@@ -113,9 +119,11 @@ def resolve(branding=None,options=None):
         "head_fill":head_fill,"head_on":on_color(head_fill) if head_fill else th["text"],"solid_sev":th["solid_sev"],
         "margins":dict(MARGINS),"sev":{s:{"fill":SEV_COLORS[s],"on":SEV_ON[s],"ink":SEV_INK[s],"tint":SEV_TINTS[s]} for s in SEVERITIES}}
     d["docx_body"]=FAMILIES[body]["docx"];d["docx_head"]=FAMILIES[head]["docx"];d["docx_mono"]=FAMILIES["mono"]["docx"]
+    language=_s(op.get("language")).strip().lower()
+    d["language"]=language if language in ("en","ar") else "en";d["arabic"]=d["language"]=="ar";d["docx_complex"]=ARABIC_FAMILY["docx"]
     return d
 def font_path(family,style=""):
-    name=FAMILIES.get(family,{}).get("files",{}).get(style)
+    name=(ARABIC_FAMILY if family=="arabic" else FAMILIES.get(family,{})).get("files",{}).get(style)
     if not name:return ""
     p=os.path.join(FONT_DIR,name)
     return p if os.path.isfile(p) else ""
@@ -131,7 +139,8 @@ def font_files(design):
     return out
 def css_family(design,role):
     fam=FAMILIES[design[role]]
-    return (f'"{fam["css"]}",' if fam["css"] else "")+fam["stack"]
+    arabic=f'"{ARABIC_FAMILY["css"]}",' if design.get("arabic") and role!="mono" else ""
+    return (f'"{fam["css"]}",' if fam["css"] else "")+arabic+fam["stack"]
 _woff_cache={}
 def _woff_b64(path):
     """TTF -> WOFF (zlib) for embedding: about half the size, and both engines read it."""
@@ -148,12 +157,14 @@ def _woff_b64(path):
 _FACE={"":("400","normal"),"B":("700","normal"),"I":("400","italic"),"K":("900","normal")}
 def font_face_css(design,embed=True,black=False):
     """@font-face rules for the families a document uses. embed=False names local fonts only (smaller file, system fallback)."""
-    if not embed:return ""
+    if not embed and not design.get("arabic"):return ""
     out=[];seen=set()
-    for role in ("body","head","mono"):
-        fam=FAMILIES[design[role]]
-        if not fam["css"] or design[role] in seen:continue
-        seen.add(design[role])
+    roles=(("body","head","mono") if embed else ())+(("arabic",) if design.get("arabic") else ())
+    for role in roles:
+        family_id=design[role] if role!="arabic" else "arabic"
+        fam=FAMILIES[family_id] if role!="arabic" else ARABIC_FAMILY
+        if not fam["css"] or family_id in seen:continue
+        seen.add(family_id)
         for st,name in fam["files"].items():
             if st=="K" and not black:continue
             p=os.path.join(FONT_DIR,name)
@@ -166,7 +177,7 @@ def font_face_css(design,embed=True,black=False):
 def themes():
     """What the theme picker shows."""
     out=[]
-    for t in THEMES:
+    for t in THEMES+list(_plugin_themes().values()):
         d=resolve({"theme":t["id"]})
         out.append({"id":t["id"],"name":t["name"],"description":t["description"],"default_font":"theme","default_cover_style":t["cover_style"],
             "fonts":[{"id":f["id"],"label":f["label"] if f["id"]!="theme" else f"Theme default ({_font_label(t)})"} for f in FONTS],

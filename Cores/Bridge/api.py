@@ -2151,6 +2151,39 @@ class TerminalAPI(BridgeModule):
         with open(out,"w",encoding="utf-8") as f:
             f.write(_terminal_svc.plain_terminal_text(text or ""))
         return out
+    def listener_tools(self):
+        from Cores.Services import terminal_listeners as _terminal_listeners
+        return _terminal_listeners.listener_tools()
+    def listener_start(self,port,tool="",project_uid="",target_id=""):
+        from Cores.Services import terminal_listeners as _terminal_listeners
+        return _terminal_listeners.start_listener(port,tool,str(project_uid or ""),str(target_id or ""))
+    def listener_list(self):
+        from Cores.Services import terminal_listeners as _terminal_listeners
+        return _terminal_listeners.list_listeners()
+    def listener_poll(self,cursor=0):
+        from Cores.Services import terminal_listeners as _terminal_listeners
+        return _terminal_listeners.poll_connections(cursor)
+    def listener_stop(self,session_id):
+        from Cores.Services import terminal_listeners as _terminal_listeners
+        return _terminal_listeners.stop_listener(session_id)
+    def listener_shell_upgrade(self,rows=0,cols=0,term=""):
+        from Cores.Services import terminal_listeners as _terminal_listeners
+        return _terminal_listeners.shell_upgrade_steps(rows,cols,term or _terminal_listeners.SHELL_UPGRADE_TERM)
+    def tmux_state(self):
+        from Cores.Services import terminal_tmux as _terminal_tmux
+        return _terminal_tmux.state()
+    def tmux_set_enabled(self,enabled):
+        from Cores.Services import terminal_tmux as _terminal_tmux
+        return _terminal_tmux.set_enabled(enabled is True)
+    def tmux_start(self,label="",shell_id=""):
+        from Cores.Services import terminal_tmux as _terminal_tmux
+        return _terminal_tmux.start_persistent(str(label or ""),str(shell_id or ""))
+    def tmux_reattach(self,name):
+        from Cores.Services import terminal_tmux as _terminal_tmux
+        return _terminal_tmux.reattach(str(name or ""))
+    def tmux_kill(self,name):
+        from Cores.Services import terminal_tmux as _terminal_tmux
+        return _terminal_tmux.kill_session(str(name or ""))
 class AIAPI:
     def get_settings(self):
         return _ai_svc.get_settings()
@@ -2348,6 +2381,10 @@ from Cores.Bridge.quick_capture_api import QuickCaptureAPI
 from Cores.Bridge.pivot_api import PivotAPI
 from Cores.Bridge.ssh_api import SshAPI
 from Cores.Bridge.knowledge_api import KnowledgeAPI
+from Cores.Bridge.physical_api import PhysicalAPI
+from Cores.Bridge.ad_checklist_api import AdChecklistAPI
+from Cores.Bridge.plugins_api import PluginsAPI
+from Cores.Bridge.ai_knowledge_api import AiKnowledgeAPI
 from Cores.Bridge.monitor_api import MonitorAPI
 from Cores.Bridge.osint_glue_api import OsintGlueAPI
 from Cores.Bridge.chain_history_api import ChainHistoryAPI
@@ -2428,6 +2465,10 @@ class Api:
         self.pivot=PivotAPI()
         self.ssh=SshAPI()
         self.knowledge=KnowledgeAPI()
+        self.physical=PhysicalAPI()
+        self.adChecklist=AdChecklistAPI()
+        self.plugins=PluginsAPI()
+        self.aiKnowledge=AiKnowledgeAPI()
         self.prefs=UiPrefsAPI()
         self.seen=SeenAPI()
         self.nextSteps=NextStepsAPI()
@@ -2444,6 +2485,7 @@ class Api:
         self.notes.bind(window)
         self.manifest.bind(window)
         self.osint.bind(window)
+        self.physical.bind(window)
         self.backup.bind(window)
         self.importExport.bind(window)
         self.templates.bind(window)

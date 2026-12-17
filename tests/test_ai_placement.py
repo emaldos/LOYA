@@ -281,7 +281,7 @@ class RuleTextTests(PlacementCase):
     def test_permissions_did_not_widen(self):
         fresh={"notes_add":"allow","notes_read":"allow","notes_edit":"allow","notes_delete":"deny","commands_delete":"deny","targets_secrets":"deny","audit_read":"deny","terminal_run":"deny","chains_run":"deny","quickrun_edit":"ask"}
         self.assertEqual(fresh,{key:ai._DEFAULT_LEVELS[key] for key in fresh})
-        self.assertEqual(144+2+3+3+15+18+2+14-3+1+1+1+3+2+11+1+1,len({tool for tools in ai.PERMISSION_TOOL_MAP.values() for tool in tools}))
+        self.assertEqual(144+2+3+3+15+18+2+14-3+1+1+1+3+2+11+1+1+3+1+5,len({tool for tools in ai.PERMISSION_TOOL_MAP.values() for tool in tools}))
         self.assertEqual(("allow","allow","allow","deny"),tuple(ai._DEFAULT_LEVELS[key] for key in ("projects_read","projects_add","projects_edit","projects_delete")))
         self.assertEqual(("deny","ask"),(ai._DEFAULT_LEVELS["teamchat_read"],ai.preset_levels("full")["teamchat_read"]))
 class ToolRoundTests(PlacementCase):

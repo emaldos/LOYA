@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import time
 from dataclasses import dataclass,field
 from pathlib import Path
@@ -9,6 +10,7 @@ from Cores import settings_lock
 from . import update_helpers as _update_helpers
 from . import update_service as _update_service
 DEFAULT_APP_VERSION=_update_helpers.DEFAULT_APP_VERSION
+APP_MAIN_FILE="loya_ng.py"
 OLD_VERSIONS_INFO="Cores/Update/OldVersions/ is not there yet. It is created when an update or a code snapshot first needs it."
 @dataclass
 class HealthReport:
@@ -209,12 +211,7 @@ def _ensure_targets_file(report):
         if _split_targets(target_file):return _read_split_targets(target_file,report)
         return _load_json_checked(target_file,"Data/Targets.json",(list,),report,False,default_targets())
     if os.path.isfile(legacy_file):
-        data=_load_json_checked(legacy_file,"Data/Targes.json",(list,),report,False,default_targets())
-        if data is None:
-            return None
-        _write_json(target_file,data)
-        report.repairs.append("Created Data/Targets.json from legacy Data/Targes.json")
-        return data
+        return _load_json_checked(legacy_file,"Data/Targes.json",(list,),report,False,default_targets())
     _write_json(target_file,default_targets())
     report.repairs.append("Created Data/Targets.json")
     return default_targets()
@@ -307,6 +304,24 @@ def _check_database(report,after_security,settings_data):
         purged=0
     if purged:
         report.repairs.append(f"Purged {purged} expired Recycle Bin item(s)")
+    if _app_process():
+        _run_data_migration(report)
+def _app_process():
+    main=sys.modules.get("__main__")
+    return os.path.basename(str(getattr(main,"__file__","") or "")).lower()==APP_MAIN_FILE
+def _run_data_migration(report):
+    try:
+        from Cores import data_migration as _data_migration
+        from Cores.Update import backup_restore as _backup_restore
+        _backup_restore.prune_rollback_copies()
+        result=_data_migration.run_pending("health_check")
+    except Exception as exc:
+        report.warnings.append(f"The 4.0 data clean up could not run ({exc}). Settings > Backup shows its state.")
+        return
+    if result.get("state")=="done" and result.get("changed"):
+        report.repairs.append(f"Data from older versions was moved to the 4.0 shape (rollback copy {result.get('rollback')}).")
+    elif result.get("state")=="failed":
+        report.warnings.append(f"The 4.0 data clean up stopped: {result.get('error')}. It tries again at the next start; Settings > Backup has the rollback copy made before it.")
 ELEVATED_WARNING="LOYA NG is running with administrator rights (Administrator on Windows, root on Linux). The MCP server, connected AI agents, chains and terminal jobs then run with those rights too. Close LOYA NG and start it again as a normal user."
 def running_elevated():
     try:

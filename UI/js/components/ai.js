@@ -158,6 +158,7 @@ if(turn.role==="user"&&turn.attachments&&turn.attachments.length)html+=`<div cla
 if(!html){aiChainAppendCards(wrap,turn,i);return}
 el.innerHTML=html
 if(turn.role==="assistant"&&turn.content&&!(turn.content||"").startsWith("Error:"))el.appendChild(aiReplyActions(turn.content))
+if(turn.role==="assistant"&&turn.knowledge&&typeof aiKnowledgeSourcesElement==="function"){const sources=aiKnowledgeSourcesElement(turn.knowledge);if(sources)el.appendChild(sources)}
 wrap.appendChild(el)
 aiChainAppendCards(wrap,turn,i)
 })

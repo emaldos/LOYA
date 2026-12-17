@@ -275,11 +275,19 @@ def _day_series(timestamps,days,now=None):
 def _week_count(timestamps,now=None):
     now=now if now is not None else time.time()
     return sum(1 for ts in timestamps if ts is not None and 0<=now-ts<7*86400)
+_targets_memo={"key":None,"rows":[]}
+_targets_memo_lock=threading.Lock()
 def _read_targets():
     try:
+        path=_targets_path()
+        key=(path,_doc_store.signature(path))
+        with _targets_memo_lock:
+            if key[1] is not None and _targets_memo["key"]==key:return list(_targets_memo["rows"])
         # Through doc_store: with encryption at rest the targets live in the encrypted DB, not in the JSON file.
-        d=_doc_store.read_json(_targets_path(),[])
-        return [t for t in d if isinstance(t,dict) and str(t.get("name") or "").strip() and not t.get("archived_at")] if isinstance(d,list) else []
+        d=_doc_store.read_json(path,[])
+        rows=[t for t in d if isinstance(t,dict) and str(t.get("name") or "").strip() and not t.get("archived_at")] if isinstance(d,list) else []
+        with _targets_memo_lock:_targets_memo.update(key=key,rows=rows)
+        return list(rows)
     except Exception:
         return []
 def _kpis(now=None):
@@ -307,7 +315,7 @@ def _kpis(now=None):
     }
 _ACTION_WORDS={"insert":"created","update":"edited","delete":"deleted","restore":"restored"}
 def _activity_feed(limit=12,now=None):
-    events=[];targets=_read_targets()
+    events=[];targets=_read_targets();secrets=_secret_keys.secret_values(targets)
     with _connect() as con:
         cur=con.cursor()
         cur.execute("SELECT note_id,note_name,action,action_at FROM NotesHistory ORDER BY id DESC LIMIT 200")
@@ -326,7 +334,7 @@ def _activity_feed(limit=12,now=None):
             if ts is None:continue
             word={"done":"finished","failed":"failed","killed":"interrupted","skipped":"skipped","orphaned":"lost","superseded":"replaced"}.get(state or "",state or "ended")
             if state=="failed" and code is not None:word=f"failed (exit {code})"
-            full=_secret_keys.hide_values((command or label or "").strip(),targets)
+            full=_secret_keys.hide_values((command or label or "").strip(),targets,secrets)
             lines=full.splitlines() or ["command"]
             extra=len(lines)-1
             title=lines[0][:120]+(f" (+{extra} more line{'s' if extra>1 else ''})" if extra else "")
@@ -410,10 +418,10 @@ def _recent_jobs(limit=8,now=None):
         total=int(cur.fetchone()[0])
         cur.execute("SELECT job_key,session_id,label,command,source,state,exit_code,started_at,ended_at FROM TerminalJobs ORDER BY id DESC LIMIT ?",(int(limit),))
         rows=cur.fetchall()
-    items=[];targets=_read_targets()
+    items=[];targets=_read_targets();secrets=_secret_keys.secret_values(targets)
     for key,sid,label,command,source,state,code,started,ended in rows:
         ts=_parse_iso_ts(started)
-        items.append({"job_key":key,"session_id":sid or "","label":label or "","command":command or "","shown":_secret_keys.hide_values(command or label or "",targets),"source":source or "","state":state or "","exit_code":code,"started_at":started or "","ended_at":ended or "","duration_s":_duration_s(started,ended,now),"relative":_relative_time(ts) if ts else ""})
+        items.append({"job_key":key,"session_id":sid or "","label":label or "","command":command or "","shown":_secret_keys.hide_values(command or label or "",targets,secrets),"source":source or "","state":state or "","exit_code":code,"started_at":started or "","ended_at":ended or "","duration_s":_duration_s(started,ended,now),"relative":_relative_time(ts) if ts else ""})
     return {"running":running,"total":total,"items":items}
 ENGAGEMENT_STATUSES=[("not_started","Not Started"),("in_progress","In Progress"),("compromised","Compromised"),("reported","Reported")]
 def _engagements():

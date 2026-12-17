@@ -1,5 +1,6 @@
 import os
 from Cores.Services.projects import activity as _activity
+from Cores.Services.projects import assignments as _assignments
 from Cores.Services.projects import binding as _binding
 from Cores.Services.projects import blueprints as _blueprints
 from Cores.Services.projects import closeout as _closeout
@@ -9,6 +10,7 @@ from Cores.Services.projects import lessons as _lessons
 from Cores.Services.projects import model as _model
 from Cores.Services.projects import move as _move
 from Cores.Services.projects import overview as _overview
+from Cores.Services.projects import purple as _purple
 from Cores.Services.projects import store as _store
 from Cores.Services.projects import templates as _templates
 from Cores.Services.projects import time_store as _time
@@ -136,6 +138,28 @@ class ProjectsAPI:
     def project_template_delete(self,template_id):return _blueprints.delete(_text(template_id))
     def project_template_create(self,template_id,payload):return _blueprints.create_project(_text(template_id),_user_payload(payload))
     def project_template_report(self,project_id):return _blueprints.report_choice(project_id)
+    def assignments(self,project_id):return _assignments.project_view(project_id)
+    def assignments_list(self,scope="mine",state="open"):return _assignments.list_all(_text(scope),_text(state))
+    def assignment_assign(self,project_id,payload):return _assignments.assign(project_id,_dict(payload))
+    def assignment_unassign(self,uid):return _assignments.unassign(_text(uid))
+    def assignment_state(self,uid,state):return _assignments.set_state(_text(uid),_text(state))
+    def assignment_send(self,uid):return _assignments.send(_text(uid))
+    def assignment_remove(self,uid):return _assignments.remove(_text(uid))
+    def purple(self,project_id):return _purple.list_runs(project_id)
+    def purple_techniques(self,query="",limit=20):return _purple.techniques(_text(query),limit)
+    def purple_history(self,project_id,query="",limit=50):return _purple.history(project_id,_text(query),limit)
+    def purple_save(self,project_id,payload):return _purple.save(project_id,_user_payload(payload),"user")
+    def purple_delete(self,uid):return _purple.delete(_text(uid))
+    def purple_export(self,project_id,export_format="csv"):
+        export_format=_text(export_format).lower() or "csv"
+        if export_format=="pdf":
+            name=_purple.filename(_store.get(project_id)["name"],"pdf")
+            _purple.report_sections(project_id)
+            path=_bridge()._save_dialog(self._window,"PDF","pdf",name)
+            return _purple.export_pdf(project_id,path) if path else None
+        data=_purple.export(project_id,export_format)
+        return self._save_text(data,{"csv":"CSV","json":"JSON","html":"HTML"}[data["format"]],data["format"])
+    def purple_add_to_report(self,project_id,report_uid):return _purple.add_to_report(project_id,_text(report_uid))
     def _save_text(self,data,label,extension):
         path=_bridge()._save_dialog(self._window,label,extension,data["filename"])
         if not path:return None

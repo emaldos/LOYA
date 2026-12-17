@@ -8,6 +8,7 @@ from Cores.Services import ai_data_framing as _framing
 from Cores.Services import ai_workspace_rules as _workspace_rules
 from Cores.Services import ai_placement as _placement
 from Cores.Services import osint_ai as _osint_ai
+from Cores.Services import ai_knowledge_search as _knowledge_search
 from Cores.Bridge import mcp_server as _mcp_server
 MAX_TOOL_ITERS=16
 ANTHROPIC_MAX_TOKENS=16000
@@ -346,8 +347,17 @@ def send_message(provider_kind,history,text,on_delta=None,on_status=None,user_me
     token=_osint_ai.use_provider(provider_kind,cfg)
     try:return _send_to_provider(provider_kind,cfg,history,text,on_delta,on_status)
     finally:_osint_ai.reset_provider(token)
+def _resolved_model(provider_kind,cfg):
+    if provider_kind=="ollama" and not cfg.get("model"):return dict(cfg,model=_first_ollama_model())
+    if provider_kind=="lmstudio" and not cfg.get("model"):return dict(cfg,model=_first_lmstudio_model())
+    return cfg
 def _send_to_provider(provider_kind,cfg,history,text,on_delta=None,on_status=None):
-    system_context=system_context_for(text)
+    if provider_kind in ("ollama","lmstudio"):cfg=_resolved_model(provider_kind,cfg)
+    found=_knowledge_search.for_chat(provider_kind,cfg,text,on_status)
+    system_context=system_context_for(text)+("\n\n"+found["context"] if found["context"] else "")
+    start=len(history)
+    return _knowledge_search.mark_reply(_provider_reply(provider_kind,cfg,history,system_context,on_delta,on_status),found,start)
+def _provider_reply(provider_kind,cfg,history,system_context,on_delta=None,on_status=None):
     if provider_kind=="ollama":
         base_url=f"http://{cfg['host']}:{cfg['port']}"
         model=cfg.get("model") or _first_ollama_model()

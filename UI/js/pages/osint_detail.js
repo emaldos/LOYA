@@ -158,6 +158,7 @@ if(!entity.root){
 action("merge","Merge with...","osint-merge","",!!reason,reason)
 action("delete","Delete","trash","pf-button-danger",!!manage,manage)
 }
+if(osvState.mode==="graph"&&typeof ogoFocusCycle==="function")action("focus","Focus","oso-focus","",false,"Show only this item and its neighbours in the graph (F)")
 if(oscToolSubject(entity)){const collect=oscCollectReason(osvState.access);action("run-tool","Run tool...","play","",!!collect,collect||"Stage an OSINT tool in the terminal for this entity")}
 if(typeof osgMenuItems==="function")osgMenuItems([ref],entity,false).filter((item)=>item.id).forEach((item)=>action(item.id,item.label,item.icon,"osv-glue-action",false,""))
 side.appendChild(actions)
@@ -221,6 +222,7 @@ if(id==="merge")osvMergeDialog(ref)
 if(id==="delete")osvDelete([ref])
 if(id==="form")osvGoForm(oscRefParts(ref).section)
 if(id==="run-tool")osvRunToolOpen(button,ref)
+if(id==="focus"&&typeof ogoFocusCycle==="function")ogoFocusCycle(ref)
 if(typeof osgMenuPick==="function")osgMenuPick(id,[ref],ref)
 }
 levels.onkeydown=(event)=>{

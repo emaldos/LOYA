@@ -54,5 +54,27 @@ The OSINT view shows what public sources say about a target: its people, work em
 - The close-out wizard can plan an erase date for each authorized profile of a project, or erase now with the same typed name.
 ## What is logged
 The audit log records authorizations, imports, review decisions, links, erases, exports, AI reads, the notice acknowledgement, key changes, third party confirmations and the share opt-ins, with counts and names, never personal values. See [SECURITY-AUDIT.md](SECURITY-AUDIT.md#osint).
+## OSINT studio 2 (dev/v4)
+- **Layout.** One row header (Graph, Table, search, authorization, scope, masking, Review, More). The stage has the Library on the left, 2D, 3D, Organize and Tools on the top right, zoom on the bottom right and a status line on the bottom left.
+- **Target centred.** The target is the largest node in the middle with faint guide rings; items linked to it sit on ring 1, their links on ring 2, in sectors by type. Group boxes are an optional Tools switch.
+- **Nodes.** Three tiers by importance; every node has a framed ring, a type badge and a glow, medium nodes a turning dashed arc, heroes tick marks, a large photo, a bold title and a colored subtitle. Link labels sit in pills that avoid each other.
+- **Clicks.** One click lights up the item and its neighbours and shows a short summary next to it; double click or Shift+click opens the full card. Links work the same way. Enter shows the summary, Shift+Enter the card.
+- **Organize.** Organize (or Shift+O) lays everything out again around the target; Ctrl+Z and Ctrl+Y undo and redo it.
+- **Busy graphs.** Above 150 links, single links fold into badges such as "+15 emails", links between groups are bundled into counted bands, and small items appear as you zoom in; "Show everything" turns that off. F focuses the selected item and its neighbours (F again for two hops, Esc to leave).
+- **Connection layers.** Every link belongs to a layer by its relation: Identity (has email, has phone, has account, uses username, same as), Infrastructure (resolves to, announced by, issued for), Network (runs service, in segment), Organisation (works for, member of, owns domain, registered to), Location (located at), Evidence (authored, appears in, mentions, finding links), Other (related to). Open a layer to see only its links. 3D (press 3) shows the layers as stacked planes with the same item joined across planes; drag or the arrows turn it, a plane name hides it.
+- **Explanations.** Click a link, then Explain the link (needs the OSINT authorization). Links suggested by AI are dashed until you press Accept.
+- **Palette.** Add (or B) opens node types to drag onto the graph, or onto an item to link it.
+- **Export.** More, then Graph as HTML (one self contained file) or Graph as PDF. Personal data is masked unless you tick Personal data in full; photos only when ticked and never of people while masked. Every export is in the audit log.
+- **Demo.** More, then Load demo data adds the fictional "Demo: Northwind Labs" with people, hosts with ports, library folders and layers; Remove deletes it.
+## Library and layers (dev/v4)
+- The left bar is the Library. Find a folder or layer by name; the top search box searches inside the open diagram.
+- Folders show two per row. Open one to see its sub folders and layers; the path line (All / Office / Floor 2) goes back.
+- New layer saves what is shown (or the selection) as a named layer, or starts an empty one. A layer keeps its items as references, their positions, filters, 2D or 3D and the focused category, and saves by itself.
+- Right click or "..." to rename (F2), duplicate, move or delete (Del). Drag a layer onto a folder or onto the path to move it. Whole graph returns to everything.
+- Connection layers is built in and read only: Identity, Infrastructure, Organisation, Location, Evidence, Network, Other.
+- Network layer: devices with host name, IP and OS; ports folded as "+N ports" (click to unfold), colored by risk, with a red mark when a finding is linked; subnets as rings. Show scan data fills it from the profile and follows nmap imports and live casts.
+- Add, then From your data: drag a record (host, port, domain, account, finding, Loot name, Physical Map item) onto the graph for a reference node, never a copy (small link mark). A host asks "with its ports?". Drop on an item to add it linked. Ctrl+Z takes it off again. A record erased from the profile shows greyed.
+- Remove from the layer takes the selection off a layer; the records stay.
+- Physical Map, Objects, From your data: drag a host onto the floor for a device linked to the real host; its card lists the open ports.
 ## Legal
 LOYA NG gives you tools, not permission. Collect public-source data only within a signed engagement, keep work contact data of the organization in scope, and do not research private individuals. Data protection law (for example the GDPR) may apply to every personal value you keep: record why you keep it, keep it no longer than the engagement needs and erase it when the retention date passes.

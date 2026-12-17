@@ -8,6 +8,7 @@ from Cores.Services import report_design as design
 from Cores.Services.report_design import SEVERITIES,SEV_LABELS,SEV_COLORS,SEV_TINTS,SEV_ON,SEV_INK
 from Cores import html_guard as _html_guard
 from Cores.Services import osint_privacy as _privacy
+from Cores.Services import report_export_language as _language
 SEV_RANK={s:i for i,s in enumerate(SEVERITIES)}
 STATUSES=("open","retest","fixed","accepted")
 STATUS_LABELS={"open":"Open","retest":"Retest","fixed":"Fixed","accepted":"Risk Accepted"}
@@ -628,7 +629,7 @@ def effective_options(report,options=None):
     ro=report.get("options") if isinstance(report.get("options"),dict) else {}
     br=report.get("branding") if isinstance(report.get("branding"),dict) else {}
     o={"page_size":"A4","include_toc":True,"include_appendices":True,"number_sections":True,"finding_id_prefix":"F-","include_cover":br.get("show_cover",True) is not False,"redact":True,"findings_status":None,
-        "theme":"","font":"","cover_style":"","embed_fonts":False,"findings_new_page":False,"pdf_engine":"fallback"}
+        "theme":"","font":"","cover_style":"","embed_fonts":False,"findings_new_page":False,"pdf_engine":"fallback","language":"en","word_template":""}
     for src in (ro,options or {}):
         for k,v in src.items():
             if v is not None:o[k]=v
@@ -637,6 +638,8 @@ def effective_options(report,options=None):
     for k in ("theme","font","cover_style"):o[k]=_s(o.get(k)).strip().lower()[:24]
     o["pdf_engine"]=o["pdf_engine"] if o.get("pdf_engine") in ("auto","native","fallback") else "fallback"
     o["finding_id_prefix"]=_s(o.get("finding_id_prefix"))[:12]
+    o["language"]=_language.language_id(o.get("language"))
+    o["word_template"]=_s(o.get("word_template")).strip()[:64]
     fs=o.get("findings_status")
     fs=[s for s in fs if s in STATUSES] if isinstance(fs,(list,tuple)) else None
     o["findings_status"]=fs if fs and len(fs)<len(STATUSES) else None
@@ -1063,7 +1066,7 @@ def prepare(report,options=None):
         pf["found_by"]=found_by_text(f)
         ver,vec=cvss_rating(f,pf["cves"])
         pf["cvss_version"]=ver;pf["cvss_vector_any"]=vec;pf["cvss_label"]="CVSS v"+ver if ver else "CVSS"
-        for key in ("description","impact","steps","remediation"):pf[key]=parse_rich(tv(substitute(f.get(key),vals,True)),ctx)
+        for key in ("description","impact","steps","remediation"):pf[key]=_user_blocks(parse_rich(tv(substitute(f.get(key),vals,True)),ctx))
         pf["evidence_blocks"]=_finding_evidence(ctx,f.get("evidence"))
         pf["retest_evidence_blocks"]=_finding_evidence(ctx,f.get("retest_evidence"))
         pf["evidence_hashes"]=[h for h in (evidence_hash(ctx.evidence(e.get("evidence_uid"))) for e in list(f.get("evidence") or [])+list(f.get("retest_evidence") or []) if isinstance(e,dict) and e.get("evidence_uid")) if h]
@@ -1080,7 +1083,7 @@ def prepare(report,options=None):
     for s in raw_sections:
         kind=_s(s.get("kind")).strip() or "custom"
         if kind.startswith("appendix") and not opts["include_appendices"]:continue
-        parsed.append((s,kind,parse_rich(tv(substitute(s.get("content"),vals,True)),ctx)))
+        parsed.append((s,kind,_user_blocks(parse_rich(tv(substitute(s.get("content"),vals,True)),ctx))))
     num=0;app=0
     has_matrix=any(k=="risk_matrix" for _s0,k,_i in parsed) or any(_has_widget(i,"risk_matrix") for _s0,_k,i in parsed)
     for s,kind,intro in parsed:
@@ -1136,8 +1139,12 @@ def prepare(report,options=None):
         "authors":meta["authors"] or ", ".join(_s(t.get("name")) for t in meta["testers"] if isinstance(t,dict) and t.get("name"))}
     cover["facts"]=[(k,v) for k,v in (("Client",cover["client"]),("Engagement",cover["engagement"]),("Testing period",period),("Report date",cover["date"]),("Version",cover["version"]+(f" ({cover['status_label']})" if cover["version"] and status!="final" else "")),("Project code",cover["project_code"]),("Prepared by",cover["authors"])) if v]
     risk=overall_risk(findings)
-    return {"title":title,"meta":meta,"branding":branding,"options":opts,"design":dz,"overall":risk,"figures":fig[0],"accent":accent,"secondary":secondary,"on_accent":dz["on_accent"],"ink":dz["ink"],"classification":meta["classification"],"banner":substitute(branding["banner"],vals),"footer":substitute(branding["footer"],vals),
-        "company":branding["company"],"cover":cover,"toc":toc,"sections":sections,"findings":findings,"counts":counts,"total":len(findings),"by_status":by_status,"status":status,"uid":_s(report.get("uid")),"evidence_used":ctx.used,"ctx":ctx}
+    return _language.localize({"title":title,"meta":meta,"branding":branding,"options":opts,"design":dz,"overall":risk,"figures":fig[0],"accent":accent,"secondary":secondary,"on_accent":dz["on_accent"],"ink":dz["ink"],"classification":meta["classification"],"banner":substitute(branding["banner"],vals),"footer":substitute(branding["footer"],vals),
+        "company":branding["company"],"cover":cover,"toc":toc,"sections":sections,"findings":findings,"counts":counts,"total":len(findings),"by_status":by_status,"status":status,"uid":_s(report.get("uid")),"evidence_used":ctx.used,"ctx":ctx})
+def _user_blocks(blocks):
+    for block in blocks:
+        if isinstance(block,dict):block["user"]=True
+    return blocks
 def _scope_blocks(meta):
     out=[]
     si=[_s(x).strip() for x in meta["scope_in"] if _s(x).strip()];so=[_s(x).strip() for x in meta["scope_out"] if _s(x).strip()]
@@ -1263,12 +1270,13 @@ def _finish_blocks(blocks,by_uid,fig,number):
             # A picture without a caption is captioned by its description, unless that is just a file name.
             if t=="image" and not b.get("caption") and b.get("alt") and not re.search(r"(?i)\.(png|jpe?g|gif|webp|bmp)$",b["alt"]) and b["alt"].lower() not in ("image","drawing","screenshot"):b["caption"]=b["alt"]
         elif t=="cmd":_finish_blocks(b.get("desc"),by_uid,fig,number)
-def figure_caption(b,sep=" - "):
+def figure_caption(b,sep=" - ",language="en"):
     """"Figure N - caption" for numbered pictures and evidence, the bare caption otherwise."""
     cap=_s(b.get("caption")).strip()
     if not b.get("fig"):return cap
-    return f"Figure {b['fig']}{sep}{cap}" if cap else f"Figure {b['fig']}"
-def legacy_blocks(blocks):
+    label=_language.figure_label(language,b["fig"])
+    return f"{label}{sep}{cap}" if cap else label
+def legacy_blocks(blocks,language="en"):
     """The newer block kinds expressed with the basic ones (paragraph, label, table, quote, figure, chart), for writers that
     have no layout of their own for them."""
     out=[]
@@ -1276,10 +1284,10 @@ def legacy_blocks(blocks):
         t=b["t"]
         if t=="callout":
             out.append({"t":"label","text":callout_head(b)})
-            inner=legacy_blocks(b["blocks"])
+            inner=legacy_blocks(b["blocks"],language)
             if inner:out.append({"t":"quote","blocks":inner})
         elif t=="cmd":
-            out.extend(legacy_blocks(b.get("desc")))
+            out.extend(legacy_blocks(b.get("desc"),language))
             out.append({"t":"figure","evidence":"","caption":b["title"],"info":" · ".join(x for x in (b.get("kind"),b.get("category")) if x),"pre":b["text"],"image":None,"truncated":0})
         elif t=="dashboard":
             out.append({"t":"label","text":"Overall risk: "+b["overall_label"]})
@@ -1297,13 +1305,13 @@ def legacy_blocks(blocks):
             for m in b["items"]:rows.append([_c(m["label"],bold=True),_c(m["date"]),_c("Completed" if m["done"] else "Planned"),_c(m["notes"] or "-")])
             out.append(_table(rows,[0.3,0.2,0.15,0.35]))
         elif t=="finding_end" or t=="widget":continue
-        elif t=="quote":out.append(dict(b,blocks=legacy_blocks(b["blocks"])))
+        elif t=="quote":out.append(dict(b,blocks=legacy_blocks(b["blocks"],language)))
         elif t=="list":
             box=(lambda it:[{"text":"\u2611 " if it.get("checked") else "\u2610 "}]) if b.get("check") else (lambda it:[])
-            out.append(dict(b,items=[dict(it,runs=box(it)+list(it["runs"]),blocks=legacy_blocks(it["blocks"])) for it in b["items"]]))
-        elif t in ("image","figure") and b.get("fig") and b.get("caption"):out.append(dict(b,alt=b.get("alt") or b["caption"],caption=figure_caption(b)))
+            out.append(dict(b,items=[dict(it,runs=box(it)+list(it["runs"]),blocks=legacy_blocks(it["blocks"],language)) for it in b["items"]]))
+        elif t in ("image","figure") and b.get("fig") and b.get("caption"):out.append(dict(b,alt=b.get("alt") or b["caption"],caption=figure_caption(b,language=language)))
         else:out.append(b)
-    return out
+    return _language.localize_blocks(out,language)
 def _severity_table(findings,counts,by_status):
     rows=[[_hc("Severity"),_hc("Findings",align="C"),_hc("Open",align="C"),_hc("Retest",align="C"),_hc("Fixed",align="C"),_hc("Accepted",align="C")]]
     for s in SEVERITIES:
@@ -1802,6 +1810,7 @@ def atomic_write(out_path,writer):
             try:os.remove(tmp)
             except OSError:pass
     return out_path
+ARABIC_PDF_NEEDS_ENGINE="An Arabic PDF needs the built-in print engine (WebView2 on Windows, WebKitGTK on Linux) to join the Arabic letters, and it is not available here. Export to Word or HTML instead."
 PDF_ENGINE_LABELS={"webkit":"the built-in print engine","chromium":"the built-in print engine","fallback":"the basic PDF writer"}
 def write_pdf(doc,out_path,result=None):
     """PDF of a prepared document. options.pdf_engine: "auto" prints the HTML design with the app's web engine and falls back to the
@@ -1809,6 +1818,10 @@ def write_pdf(doc,out_path,result=None):
     `result` receives {"engine","reason","pages",...}."""
     result=result if isinstance(result,dict) else {}
     want=doc["options"].get("pdf_engine") or "fallback"
+    if _language.is_rtl(doc["options"].get("language")):
+        want="native"
+        from Cores.Services import report_pdf_native as _native_check
+        if not _native_check.engine():raise ValueError(ARABIC_PDF_NEEDS_ENGINE)
     if want in ("auto","native"):
         try:
             from Cores.Services import report_pdf_native as _native
@@ -1859,6 +1872,9 @@ def render(report,fmt,out_path,options=None):
         from Cores.Services import report_xlsx
         w=lambda p:report_xlsx.write_findings(doc,p)
     elif fmt=="pdf":w=lambda p:write_pdf(doc,p,result)
+    elif doc["options"].get("word_template"):
+        from Cores.Services import report_export_word_template
+        w=lambda p:report_export_word_template.write(doc,doc["options"]["word_template"],p)
     else:
         from Cores.Services import report_export_docx
         w=lambda p:report_export_docx.write_docx(doc,p)

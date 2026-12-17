@@ -59,6 +59,7 @@
 .tl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .tl-card{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;box-sizing:border-box;padding:12px 10px 10px 14px;border:1px solid var(--glass-border);border-radius:var(--radius);background:var(--glass-bg);color:var(--text);transition:border-color 120ms ease,box-shadow 120ms ease}
 .tl-card:hover{border-color:var(--accent-a)}
+.tl-page :is(.tl-card,.tl-banner,.tl-osint-row){background:linear-gradient(var(--glass-bg),var(--glass-bg)),color-mix(in srgb,var(--bg) 55%,transparent)}
 .tl-card.is-selected{border-color:var(--accent-a);box-shadow:0 0 0 1px var(--accent-a-soft)}
 .tl-card.is-unavailable{border-style:dashed}
 .tl-card.is-hidden{opacity:0.6}

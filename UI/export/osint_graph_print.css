@@ -1,0 +1,24 @@
+html,body{margin:0;padding:0;background:#ffffff;color:#1b2333;font-family:"LoyaSans","Segoe UI",Arial,sans-serif;font-size:10pt}
+.page{page-break-after:always;break-after:page;padding:0}
+.page:last-child{page-break-after:auto;break-after:auto}
+header h1{margin:0 0 2pt;font-size:17pt}
+header h2,.tables h2{display:flex;align-items:center;gap:6pt;margin:0 0 2pt;font-size:13pt}
+header p{margin:0 0 6pt;color:#5a667a;font-size:9pt}
+.legend{display:flex;gap:12pt;flex-wrap:wrap;margin:0 0 4pt;font-size:9pt}
+.key{display:inline-flex;align-items:center;gap:4pt}
+.key i,header h2 i{display:inline-block;width:8pt;height:8pt;border-radius:50%}
+.dot-identity{background:#0e8fb3}
+.dot-infrastructure{background:#2f9e58}
+.dot-organisation{background:#8a5cd6}
+.dot-location{background:#c98a16}
+.dot-evidence{background:#d24a5f}
+.dot-other{background:#7b8794}
+.graph{display:block;width:100%;height:auto;max-height:150mm;border:0.5pt solid #d5dae1;border-radius:6pt}
+.graph .name{font-size:9px;font-weight:700;fill:#1b2333}
+.graph .sub{font-size:7.5px;fill:#5a667a;font-family:"LoyaMono",Consolas,monospace}
+.graph .pill{font-size:7.5px;fill:#1b2333}
+table{width:100%;border-collapse:collapse;margin:0 0 12pt;font-size:8.5pt}
+th{padding:4pt 6pt;border-bottom:1pt solid #1b2333;text-align:left;font-size:8pt;text-transform:uppercase;letter-spacing:0.04em}
+td{padding:3.5pt 6pt;border-bottom:0.5pt solid #d5dae1;vertical-align:top;overflow-wrap:anywhere}
+tr{page-break-inside:avoid;break-inside:avoid}
+em{color:#5a667a;font-size:8pt}

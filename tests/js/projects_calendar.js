@@ -66,6 +66,7 @@ check("loading and error states",cal.projectsCalendarHtml({mode:"agenda",cursor:
 eq("unknown views fall back",[cal.projectsViewSet("nope"),cal.projectsCalendarState.view],["projects","projects"])
 const css=read("UI","css","pages","projects_views.css")
 check("css has no raw viewport units",!/\d(vw|vh|vmin|vmax)\b/.test(css))
+check("the view switch keeps its place: the list tools are hidden, not removed",css.includes(".pj-page.is-view :is(.pj-search:has(#projectsSearch),#projectsStatusFilter,#projectsTagFilter){visibility:hidden}")&&!/is-view[^{]*#projectsStatusFilter[^{]*\{display:none/.test(css))
 check("css keeps one rule per line",css.split("\n").filter(Boolean).every((line)=>/^[^{}]+\{[^{}]*\}$/.test(line)))
 check("every calendar kind has a colour",["project_start","project_end","milestone","window","schedule","authorization","retention"].every((kind)=>css.includes('.pj-cal [data-kind="'+kind+'"]{--pj-cal-color:')))
 eq("lesson hours",[lessons.projectsLessonsHours(5400),lessons.projectsLessonsHours(0),lessons.projectsLessonsSeconds("2,5"),lessons.projectsLessonsSeconds(""),lessons.projectsLessonsSeconds("abc"),lessons.projectsLessonsSeconds("-1")],["1.5","",9000,0,null,null])

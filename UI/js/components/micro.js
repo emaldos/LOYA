@@ -7,8 +7,8 @@ const REVEAL_LIMIT_MS=1200
 const PULSE_MS=520
 const REST_MS=220
 const TILT_EASE=0.3
-const HOVER_SELECTOR='[data-fx~="tilt"],[data-fx~="glow"]'
-const state={wired:false,hovered:null,pointer:null,rect:null,angle:{x:0,y:0},frame:0,layer:null,dot:null,layerTimer:0,counting:[],countFrame:0,observer:null,lastValues:new Map(),revealed:new Set()}
+const HOVER_SELECTOR='[data-fx~="tilt"]'
+const state={wired:false,hovered:null,pointer:null,rect:null,angle:{x:0,y:0},frame:0,counting:[],countFrame:0,observer:null,lastValues:new Map(),revealed:new Set()}
 function root(){return typeof document!=="undefined"?document.documentElement:null}
 function reduced(){const html=root();return !!(html&&html.getAttribute("data-motion")==="reduce")}
 function light(){const html=root();return !!(html&&html.classList&&html.classList.contains("engine-webkit"))}
@@ -34,28 +34,6 @@ const down=Math.min(0.5,Math.max(-0.5,(pointer.y-rect.top)/rect.height-0.5))
 return {x:Number((-down*2*limit).toFixed(2)),y:Number((across*2*limit).toFixed(2))}
 }
 function busy(el){return !!(el&&el.classList&&(el.classList.contains("editing")||el.classList.contains("dragging")))}
-function dropLayer(){
-if(state.layerTimer){clearTimeout(state.layerTimer);state.layerTimer=0}
-if(state.layer&&state.layer.parentNode)state.layer.parentNode.removeChild(state.layer)
-}
-function hideLayer(){
-if(!state.layer)return
-state.layer.classList.remove("is-on")
-if(state.layerTimer)clearTimeout(state.layerTimer)
-state.layerTimer=setTimeout(dropLayer,220)
-}
-function showLayer(el){
-if(!state.layer){
-state.layer=document.createElement("span")
-state.layer.className="fx-layer fx-glow-layer"
-state.layer.setAttribute("aria-hidden","true")
-state.dot=document.createElement("span")
-state.dot.className="fx-glow-dot"
-state.layer.appendChild(state.dot)
-}
-if(state.layerTimer){clearTimeout(state.layerTimer);state.layerTimer=0}
-if(state.layer.parentNode!==el)el.appendChild(state.layer)
-}
 function clearHover(){
 const el=state.hovered
 state.hovered=null
@@ -69,7 +47,6 @@ el.style.removeProperty("--fx-tilt-x")
 el.style.removeProperty("--fx-tilt-y")
 setTimeout(()=>el.classList.remove("fx-rest"),REST_MS)
 }
-hideLayer()
 }
 function applyHover(){
 state.frame=0
@@ -90,15 +67,10 @@ el.style.setProperty("--fx-tilt-y",state.angle.y.toFixed(2)+"deg")
 el.classList.remove("fx-rest")
 el.classList.add("fx-live")
 }
-if(has(el,"glow")&&allowed("glow")){
-showLayer(el)
-state.dot.style.transform="translate3d("+Math.round(state.pointer.x-rect.left)+"px,"+Math.round(state.pointer.y-rect.top)+"px,0)"
-state.layer.classList.add("is-on")
-}
 if(moving)state.frame=requestAnimationFrame(applyHover)
 }
 function onMove(event){
-if(event.pointerType==="touch"||!(allowed("tilt")||allowed("glow"))){if(state.hovered)clearHover();return}
+if(event.pointerType==="touch"||!allowed("tilt")){if(state.hovered)clearHover();return}
 const target=event.target
 const el=target&&typeof target.closest==="function"?target.closest(HOVER_SELECTOR):null
 if(el!==state.hovered){clearHover();state.hovered=el&&!busy(el)?el:null}
@@ -242,7 +214,7 @@ window.addEventListener("blur",onPointer)
 if(root())root().classList.add("fx-ready")
 return true
 }
-function status(){return {wired:state.wired,hovered:state.hovered,counting:state.counting.length,layer:state.layer}}
+function status(){return {wired:state.wired,hovered:state.hovered,counting:state.counting.length}}
 if(typeof document!=="undefined"){
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init)
 else init()

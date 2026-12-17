@@ -598,6 +598,16 @@ def build_server():
     _history_chain_tools.register(server,_check)
     from Cores.Bridge import mcp_knowledge_tools as _knowledge_tools
     _knowledge_tools.register(server,_check)
+    from Cores.Bridge import mcp_physical_tools as _physical_tools
+    _physical_tools.register(server,_check)
+    from Cores.Bridge import mcp_plugin_tools as _plugin_tools
+    _plugin_tools.register(server,_check)
+    from Cores.Bridge import mcp_team_tasks_tools as _team_tasks_tools
+    _team_tasks_tools.register(server,_check)
+    from Cores.Bridge import mcp_resources as _mcp_resources
+    _mcp_resources.register(server,_check)
+    from Cores.Bridge import mcp_prompts as _mcp_prompts
+    _mcp_prompts.register(server,_check)
     # mcp>=2.2 hides non-ToolError messages; keep AI Roles denials, the lock message and validation errors visible.
     from Cores.Services import mcp_local_service as _mcp_local
     return _mcp_local.passthrough_expected_errors(server)

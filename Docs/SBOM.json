@@ -3,13 +3,13 @@
  "specVersion": "1.6",
  "version": 1,
  "metadata": {
-  "timestamp": "2026-12-15T12:12:19Z",
+  "timestamp": "2026-12-17T21:43:30Z",
   "tools": {
    "components": [
     {
      "type": "application",
      "name": "tools/sbom.py",
-     "version": "3.1.0"
+     "version": "4.0.0"
     }
    ]
   },
@@ -17,7 +17,7 @@
    "type": "application",
    "bom-ref": "loya-ng",
    "name": "LOYA NG",
-   "version": "3.1.0",
+   "version": "4.0.0",
    "licenses": [
     {
      "license": {
@@ -2469,6 +2469,54 @@
   },
   {
    "type": "data",
+   "bom-ref": "data:font-notonaskharabic",
+   "name": "Noto Naskh Arabic",
+   "description": "Noto Naskh Arabic from the Noto project, unmodified, for Arabic reports",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "OFL-1.1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/notofonts/arabic"
+    }
+   ],
+   "properties": [
+    {
+     "name": "loya:license-file",
+     "value": "Assets/fonts/LICENSE.txt"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/NotoNaskhArabic-Bold.ttf",
+     "name": "Assets/fonts/NotoNaskhArabic-Bold.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "04017b0ccdd1156dcde3bc386734c1b03165261762f16a025c8afc9088ae76e9"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:Assets/fonts/NotoNaskhArabic-Regular.ttf",
+     "name": "Assets/fonts/NotoNaskhArabic-Regular.ttf",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "6f0a92031367b2f5a2078fe9d24f3433122b61a0bad57c423aad8f3c39aa2e6e"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
    "bom-ref": "data:cve-index",
    "name": "Offline CVE index (Assets/cve/cve-index.sqlite.xz)",
    "scope": "optional",
@@ -2688,6 +2736,7 @@
     "data:font-loyasans",
     "data:font-loyaserif",
     "data:font-loyatext",
+    "data:font-notonaskharabic",
     "npm:@xterm/addon-fit",
     "npm:@xterm/addon-search",
     "npm:@xterm/addon-unicode11",
@@ -2975,5 +3024,5 @@
    ]
   }
  ],
- "serialNumber": "urn:uuid:01a19cad-8df0-5809-b1eb-a9040f4b475f"
+ "serialNumber": "urn:uuid:d23ee46f-740f-5c37-8f13-74d11caa0850"
 }

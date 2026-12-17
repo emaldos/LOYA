@@ -20,6 +20,10 @@ return {fn:obj,ctx:ctx}
 }
 function bridgeCall(path,args){
 args=args||[]
+return typeof BridgeScheduler!=="undefined"?BridgeScheduler.call(path,args,bridgeCallNow):bridgeCallNow(path,args)
+}
+function bridgeCallNow(path,args){
+args=args||[]
 return new Promise((resolve,reject)=>{
 function run(){
 const target=bridgeResolve(path)

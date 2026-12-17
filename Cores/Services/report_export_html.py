@@ -3,6 +3,7 @@ app's own web view - the PDF. It never contains a script; images and fonts are d
 import math
 from Cores.Services import report_export as rx
 from Cores.Services import report_design as design
+from Cores.Services import report_export_language as _language
 from Cores.Services.report_design import SEVERITIES,SEV_LABELS,SEV_SHORT,SEV_COLORS,SEV_TINTS,SEV_ON,SEV_INK,STATUS_COLORS
 _e=rx._e
 # WebKit lays a printed page out 1.0667x larger than its physical size (1.25 CSS px per point); this zoom restores true mm/pt.
@@ -287,7 +288,7 @@ _PAGE_BROWSER="""
 @top-left{content:"%(company)s";font-size:7.5pt;color:#6b7280}
 @top-right{content:"%(title)s";font-size:7.5pt;color:#6b7280}
 @bottom-left{content:"%(classification)s";font-size:7.5pt;font-weight:700;color:#374151}
-@bottom-right{content:"Page " counter(page) " of " counter(pages);font-size:7.5pt;color:#6b7280}}
+@bottom-right{content:"%(page)s " counter(page) " %(of)s " counter(pages);font-size:7.5pt;color:#6b7280}}
 @page:first{margin:0;@top-left{content:none}@top-right{content:none}@bottom-left{content:none}@bottom-right{content:none}}
 """
 _CMD_TAG='<span class="tag">Command</span>'
@@ -304,6 +305,8 @@ class _R:
     def __init__(self,doc,mode):
         self.doc=doc;self.mode=mode or {};self.dz=doc["design"]
         self.print=bool(self.mode.get("engine"));self.marks=[];self.np=bool(doc["options"].get("findings_new_page"))
+        self.lang=_language.language_of(doc);self.auto=' dir="auto"' if _language.is_rtl(self.lang) else ""
+    def l(self,english):return _language.text(self.lang,english)
     def mark(self,kind,anchor):
         if not self.print:return ""
         k=len(self.marks)%60;self.marks.append({"kind":kind,"anchor":anchor,"code":k})
@@ -332,19 +335,19 @@ class _R:
             out.append(t)
         return "".join(out)
     def sev(self,s,text=None):
-        return f'<span class="sv" style="background:{SEV_COLORS[s]};color:{SEV_ON[s]};--sc:{SEV_COLORS[s]}">{_e(text or SEV_LABELS[s])}</span>'
+        return f'<span class="sv" style="background:{SEV_COLORS[s]};color:{SEV_ON[s]};--sc:{SEV_COLORS[s]}">{_e(text or self.l(SEV_LABELS[s]))}</span>'
     def status(self,st,label):
-        return f'<span class="st"><i style="background:{STATUS_COLORS.get(st,"#64748b")}"></i>{_e(label)}</span>'
+        return f'<span class="st"><i style="background:{STATUS_COLORS.get(st,"#64748b")}"></i>{_e(_language.phrase(self.lang,label))}</span>'
     # ---- blocks ----
     def image(self,b,inner=False):
-        a=b.get("asset");cap=rx.figure_caption(b," — ") if not inner else rx._s(b.get("caption"))
-        if not a:return f'<div class="missing">Image not available{": "+_e(b.get("caption") or b.get("alt")) if (b.get("caption") or b.get("alt")) else ""}</div>'
+        a=b.get("asset");cap=rx.figure_caption(b," — ",self.lang) if not inner else rx._s(b.get("caption"))
+        if not a:return f'<div class="missing">{self.l("Image not available")}{": "+_e(b.get("caption") or b.get("alt")) if (b.get("caption") or b.get("alt")) else ""}</div>'
         st=""
         if b.get("width"):st=f' style="width:{int(b["width"])}%"'
         elif b.get("px"):st=f' style="width:{b["px"]*0.75:.1f}pt"'
         cls="img"+({"C":"","R":" arr"}.get(b.get("align"),"" if not (b.get("width") or b.get("px")) else ""))
         if b.get("fig") and cap:
-            n=f"Figure {b['fig']}";rest=cap[len(n):]
+            n=_language.figure_label(self.lang,b['fig']);rest=cap[len(n):]
             caph=f"<figcaption><b>{n}</b>{_e(rest)}</figcaption>"
         else:caph=f"<figcaption>{_e(cap)}</figcaption>" if cap else ""
         return f'<figure class="{cls}"><img src="{rx.data_uri(a)}" alt="{_e(b.get("alt") or b.get("caption"))}"{st}>{caph}</figure>'
@@ -363,7 +366,7 @@ class _R:
         attrs=(f' class="{" ".join(cls)}"' if cls else "")+(f' style="{";".join(style)}"' if style else "")
         if c.get("colspan",1)>1:attrs+=f' colspan="{int(c["colspan"])}"'
         if c.get("rowspan",1)>1:attrs+=f' rowspan="{int(c["rowspan"])}"'
-        if c.get("sev"):inner=self.sev(c["sev"],SEV_SHORT[c["sev"]])
+        if c.get("sev"):inner=self.sev(c["sev"],self.l(SEV_SHORT[c["sev"]]))
         elif c.get("status"):inner=self.status(c["status"],c.get("text",""))
         elif tb.get("roadmap") and c is tb["_row"][0] and c.get("text") not in ("","-"):inner=f'<span class="pr">{_e(c["text"])}</span>'
         else:inner=self.runs(c["runs"]) if c.get("runs") is not None else _e(c.get("text","")).replace("\n","<br>")
@@ -373,7 +376,7 @@ class _R:
     def table(self,b):
         rows=b["rows"];cls="t"+(" kv" if b.get("kv") else "")+("" if b.get("kv") or b.get("nozebra") else " zebra")
         if self.mode.get("engine")=="webkit" and len(rows)>1 and not any(c and c.get("rowspan",1)>1 for r in rows for c in r):return self.table_rows(b,cls.replace(" zebra",""),"zebra" in cls)
-        out=[f'<table class="{cls}">']
+        out=[f'<table class="{cls}"{self.auto if b.get("user") else ""}>']
         if b.get("widths"):out.append("<colgroup>"+"".join(f'<col style="width:{w*100:.2f}%">' for w in b["widths"])+"</colgroup>")
         body=rows;tb=dict(b)
         if b.get("header") and rows:
@@ -390,7 +393,7 @@ class _R:
         rows=b["rows"];n=max(len(r) for r in rows);widths=b.get("widths")
         if not widths or len(widths)!=n:widths=([0.26]+[0.74/(n-1)]*(n-1)) if b.get("kv") and n>1 else [1.0/n]*n
         cg="<colgroup>"+"".join(f'<col style="width:{w*100:.2f}%">' for w in widths)+"</colgroup>"
-        out=['<div class="tw">'];tb=dict(b);body=rows;parts=[]
+        out=[f'<div class="tw"{self.auto if b.get("user") else ""}>'];tb=dict(b);body=rows;parts=[]
         if b.get("header"):
             parts.append(f'<table class="{cls} hd mid">{cg}<thead><tr>'+"".join(self.cell(c,"th",{}) for c in rows[0] if c)+"</tr></thead></table>");body=rows[1:]
         head=len(parts)
@@ -406,16 +409,16 @@ class _R:
         out.append("</div>")
         return "".join(out)
     def figure(self,b):
-        n=f"<b>Figure {b['fig']}</b> — " if b.get("fig") else ""
+        n=f"<b>{_e(_language.figure_label(self.lang,b['fig']))}</b> — " if b.get("fig") else ""
         cap=n+f'<span class="cap">{_e(b.get("caption"))}</span>'+(f' <span class="info">· {_e(b["info"])}</span>' if b.get("info") else "")
         inner=f"<figcaption>{cap}</figcaption>"
         if b.get("pre"):inner+=f"<pre>{_e(b['pre'])}</pre>"
         if b.get("image"):inner+=self.image(b["image"],True)
-        if b.get("truncated"):inner+=f'<div class="trunc">Output truncated: {int(b["truncated"])} more line(s) not shown.</div>'
+        if b.get("truncated"):inner+=f'<div class="trunc">{_e(_language.truncated_label(self.lang,int(b["truncated"])))}</div>'
         return f'<figure class="ev">{inner}</figure>'
     def callout(self,b):
         col={"info":"#2563eb","warning":"#b45309","credential":"#6d28d9","evidence":"#0f766e"}.get(b["kind"]) or (SEV_INK[b["sev"]] if b.get("sev") else "#b91c1c")
-        head=_e(b["label"])+(self.sev(b["sev"]) if b.get("sev") else "")+(f'<span class="cv">CVSS {_e(b["cvss"])}</span>' if b.get("cvss") else "")
+        head=_e(_language.phrase(self.lang,b["label"]))+(self.sev(b["sev"]) if b.get("sev") else "")+(f'<span class="cv">CVSS {_e(b["cvss"])}</span>' if b.get("cvss") else "")
         title=f'<div class="co-t">{_e(b["title"])}</div>' if b.get("title") else ""
         short=len(rx.blocks_text(b["blocks"]))<1400 and not any(x["t"] in ("image","figure","table") for x in b["blocks"])
         return f'<div class="co{" short" if short else ""}" style="--cc:{col}"><div class="co-h">{head}</div>{title}{self.blocks(b["blocks"])}</div>'
@@ -427,45 +430,45 @@ class _R:
     def dashboard(self,b):
         s=b["overall"];col=SEV_COLORS[s] if s else "#15803d"
         on_dark={"critical":"#fca5a5","high":"#fca5a5","medium":"#fcd34d","low":"#93c5fd","info":"#cbd5e1"}.get(s,"#86efac")
-        bs=b["by_status"];bits=[f"{b['total']} finding{'s' if b['total']!=1 else ''}"]
+        bs=b["by_status"];bits=[_language.findings_count(self.lang,b['total'])]
         for st,word in (("open","open"),("retest","awaiting retest"),("fixed","fixed"),("accepted","risk accepted")):
-            if bs.get(st):bits.append(f"{bs[st]} {word}")
-        out=[f'<div class="dash"><div class="dash-o" style="background:{col};--sc:{col};--sc-on-dark:{on_dark};{"color:"+SEV_ON[s] if s else ""}"><div class="k">Overall risk rating</div><div class="v">{_e(b["overall_label"])}</div><div class="s">{_e(" · ".join(bits))}</div></div>']
+            if bs.get(st):bits.append(f"{bs[st]} {self.l(word)}")
+        out=[f'<div class="dash"><div class="dash-o" style="background:{col};--sc:{col};--sc-on-dark:{on_dark};{"color:"+SEV_ON[s] if s else ""}"><div class="k">{self.l("Overall risk rating")}</div><div class="v">{_e(b["overall_label"])}</div><div class="s">{_e(" · ".join(bits))}</div></div>']
         for x in SEVERITIES:
             n=b["counts"][x]
-            out.append(f'<div class="tile{" zero" if not n else ""}" style="border-top-color:{SEV_COLORS[x]};--sc:{SEV_COLORS[x]}"><div class="n">{n}</div><div class="l">{SEV_SHORT[x]}</div></div>')
+            out.append(f'<div class="tile{" zero" if not n else ""}" style="border-top-color:{SEV_COLORS[x]};--sc:{SEV_COLORS[x]}"><div class="n">{n}</div><div class="l">{self.l(SEV_SHORT[x])}</div></div>')
         out.append("</div>")
         return "".join(out)
     def charts(self,b):return f'<div class="chart">{charts_svg(b["counts"],b["total"],b.get("by_status"),self.dz)}</div>'
     def matrix(self,b):
-        note='<div class="mx-note">Likelihood is estimated from the CVSS exploitability metrics where a finding does not state one. Fixed findings are not plotted.</div>' if b.get("estimated") else '<div class="mx-note">Fixed findings are not plotted.</div>'
+        note=f'<div class="mx-note">{self.l("Likelihood is estimated from the CVSS exploitability metrics where a finding does not state one. Fixed findings are not plotted.")}</div>' if b.get("estimated") else f'<div class="mx-note">{self.l("Fixed findings are not plotted.")}</div>'
         return f'<div class="chart">{matrix_svg(b,self.dz)}</div>{note}'
     def timeline(self,b):
         items=b["items"];out=[]
         if 2<=len(items)<=8:
             out.append('<div class="tl">'+"".join(f'<div class="{"on" if m["done"] else ""}"><span class="ln"></span><span class="nd"></span><span class="tk">{_e(m["label"])}</span><span class="td">{_e(m["date"])}</span></div>' for m in items)+"</div>")
-        rows=[[rx._hc("Milestone"),rx._hc("Date"),rx._hc("Status"),rx._hc("Notes")]]
-        for m in items:rows.append([rx._c(m["label"],bold=True),rx._c(m["date"]),rx._c("Completed" if m["done"] else "Planned",status="fixed" if m["done"] else "accepted"),rx._c(m["notes"] or "-")])
+        rows=[[rx._hc(self.l("Milestone")),rx._hc(self.l("Date")),rx._hc(self.l("Status")),rx._hc(self.l("Notes"))]]
+        for m in items:rows.append([rx._c(m["label"],bold=True),rx._c(m["date"]),rx._c(self.l("Completed" if m["done"] else "Planned"),status="fixed" if m["done"] else "accepted"),rx._c(m["notes"] or "-")])
         out.append(self.table(rx._table(rows,[0.3,0.2,0.16,0.34])))
         return "".join(out)
     def finding_top(self,b):
         f=b["f"];s=f["severity"];col=SEV_COLORS[s]
-        badge=self.sev(s,SEV_LABELS[s]+(" · "+f["cvss"] if f["cvss"] else ""))
+        badge=self.sev(s,self.l(SEV_LABELS[s])+(" · "+f["cvss"] if f["cvss"] else ""))
         head=f'<div class="fd-h" style="--sc:{col}"><span class="fd-id" style="background:{col};color:{SEV_ON[s]}">{_e(f["number"])}</span><h2>{self.mark("target",f["anchor"])}{_e(f["title"])}</h2><span class="fd-badge">{badge}</span></div>'
         def cellh(k,v,cls=""):return f'<div class="fd-c" style="width:25%"><span class="k">{_e(k)}</span><span class="v{cls}">{v}</span></div>'
         try:sc=float(f["cvss"])
         except Exception:sc=None
-        cv=(f'<b>{_e(f["cvss"])}</b><span class="meter"><i style="width:{sc*10:.0f}%;background:{col}"></i></span>' if sc is not None else '<span class="muted">Not scored</span>')
-        rows=['<div>'+cellh("Severity",f'<span style="color:{SEV_INK[s]};font-weight:700">{SEV_LABELS[s]}</span>')+cellh(f.get("cvss_label") or "CVSS v3.1",cv)+cellh("Status",self.status(f["status"],rx.STATUS_LABELS.get(f["status"],f["status"].title())))+cellh("Likelihood",_e(f["likelihood"].title() or "–"))+"</div>"]
+        cv=(f'<b>{_e(f["cvss"])}</b><span class="meter"><i style="width:{sc*10:.0f}%;background:{col}"></i></span>' if sc is not None else f'<span class="muted">{self.l("Not scored")}</span>')
+        rows=['<div>'+cellh(self.l("Severity"),f'<span style="color:{SEV_INK[s]};font-weight:700">{self.l(SEV_LABELS[s])}</span>')+cellh(f.get("cvss_label") or "CVSS v3.1",cv)+cellh(self.l("Status"),self.status(f["status"],rx.STATUS_LABELS.get(f["status"],f["status"].title())))+cellh(self.l("Likelihood"),_e(_language.phrase(self.lang,f["likelihood"].title()) or "–"))+"</div>"]
         out=[head,'<div class="fd-m">'+rows[0]+"</div>"]
         extra=[]
-        if f.get("cvss_vector_any") or f["cvss_vector"]:extra.append(("CVSS vector",_e(f.get("cvss_vector_any") or f["cvss_vector"])," mono"))
+        if f.get("cvss_vector_any") or f["cvss_vector"]:extra.append((self.l("CVSS vector"),_e(f.get("cvss_vector_any") or f["cvss_vector"])," mono"))
         refs=" · ".join(x for x in (f["cwe"],f["owasp"]) if x)
-        if refs:extra.append(("Classification",_e(refs),""))
+        if refs:extra.append((self.l("Classification"),_e(refs),""))
         if f.get("attack"):extra.append(("ATT&CK",'<ul class="aff">'+"".join(f'<li><a href="{_e(t["url"])}" target="_blank" rel="noopener noreferrer">{_e(t["label"])}</a>'+(f' ({_e(", ".join(t["tactics"]))})' if t["tactics"] else "")+"</li>" for t in f["attack"])+"</ul>",""))
-        if f.get("cves"):extra.append(("CVE",'<ul class="aff">'+"".join(f'<li><a href="{_e(c["url"])}" target="_blank" rel="noopener noreferrer">{_e(c["id"])}</a>'+(f' <b style="font-size:inherit;color:{SEV_INK["critical"]}">{_e(rx.KEV_LABEL)}</b>' if c["kev"] else "")+"</li>" for c in f["cves"])+"</ul>",""))
-        if f.get("found_by"):extra.append(("Found by",_e(f["found_by"]),""))
-        if f["affected_list"]:extra.append(("Affected assets",'<ul class="aff">'+"".join(f"<li>{_e(a)}</li>" for a in f["affected_list"])+"</ul>",""))
+        if f.get("cves"):extra.append(("CVE",'<ul class="aff">'+"".join(f'<li><a href="{_e(c["url"])}" target="_blank" rel="noopener noreferrer">{_e(c["id"])}</a>'+(f' <b style="font-size:inherit;color:{SEV_INK["critical"]}">{_e(self.l(rx.KEV_LABEL))}</b>' if c["kev"] else "")+"</li>" for c in f["cves"])+"</ul>",""))
+        if f.get("found_by"):extra.append((self.l("Found by"),_e(f["found_by"]),""))
+        if f["affected_list"]:extra.append((self.l("Affected assets"),'<ul class="aff">'+"".join(f"<li>{_e(a)}</li>" for a in f["affected_list"])+"</ul>",""))
         if extra:
             out.append('<div class="fd-m">'+"".join(f'<div><div class="fd-c" style="width:19%"><span class="k" style="margin-top:2pt">{_e(k)}</span></div><div class="fd-c"><span class="v{cls}">{v}</span></div></div>' for k,v,cls in extra)+"</div>")
         return '<div class="fd-top">'+"".join(out)+"</div>"
@@ -482,18 +485,18 @@ class _R:
     def block(self,b):
         t=b["t"]
         al={"C":' class="ac"',"R":' class="ar"',"J":' class="aj"'}.get(b.get("align"),"")
-        if t=="p":return f"<p{al}>{self.runs(b['runs'])}</p>"
-        if t=="h":return f"<h{b['level']}{al}>{self.runs(b['runs'])}</h{b['level']}>"
+        if t=="p":return f"<p{al}{self.auto}>{self.runs(b['runs'])}</p>"
+        if t=="h":return f"<h{b['level']}{al}{self.auto}>{self.runs(b['runs'])}</h{b['level']}>"
         if t=="label":return f'<div class="label">{_e(b["text"])}</div>'
         if t=="pre":
             lang=b.get("lang") or ""
             return f'<div class="code"><span class="lang">{_e(lang)}</span><pre data-lang="{_e(lang)}">{_e(b["text"])}</pre></div>' if lang else f"<pre>{_e(b['text'])}</pre>"
-        if t=="quote":return f"<blockquote{al}>{self.blocks(b['blocks'])}</blockquote>"
+        if t=="quote":return f"<blockquote{al}{self.auto}>{self.blocks(b['blocks'])}</blockquote>"
         if t=="list":
             if b.get("check"):
-                return '<ul class="ck">'+"".join(f'<li><span class="bx{" on" if it.get("checked") else ""}"></span>{self.runs(it["runs"])}{self.blocks(it["blocks"])}</li>' for it in b["items"])+"</ul>"
+                return f'<ul class="ck"{self.auto}>'+"".join(f'<li{self.auto}><span class="bx{" on" if it.get("checked") else ""}"></span>{self.runs(it["runs"])}{self.blocks(it["blocks"])}</li>' for it in b["items"])+"</ul>"
             tag="ol" if b["ordered"] else "ul";start=f' start="{int(b["start"])}"' if b.get("start") else ""
-            return f"<{tag}{start}>"+"".join(f"<li>{self.runs(it['runs'])}{self.blocks(it['blocks'])}</li>" for it in b["items"])+f"</{tag}>"
+            return f"<{tag}{start}{self.auto}>"+"".join(f"<li{self.auto}>{self.runs(it['runs'])}{self.blocks(it['blocks'])}</li>" for it in b["items"])+f"</{tag}>"
         if t=="table":return self.table(b)
         if t=="hr":return "<hr>"
         if t=="image":return self.image(b)
@@ -540,8 +543,8 @@ class _R:
         logo=f'<img class="cv-logo{" chip" if chip else ""}" src="{rx.data_uri(c["logo"])}" alt="{_e(c["company"])} logo">' if c.get("logo") else ""
         company=f'<span class="cv-company">{_e(c["company"])}</span>' if c["company"] else "<span></span>"
         top=f'<div class="cv-top">{logo or company}{company if logo else "<span></span>"}</div>'
-        head='<div class="cv-head">'+('<div class="cv-rule"></div>' if cs=="full" else "")+(f'<div class="cv-kicker">{_e(c["subtitle"])}</div>' if c["subtitle"] else "")+f'<h1 class="cv-title">{_e(c["title"])}</h1>'+(f'<div class="cv-for">Prepared for <b>{_e(c["client"])}</b></div>' if c["client"] else "")+"</div>"
-        facts=[(k,v) for k,v in c["facts"] if k!="Client"]
+        head='<div class="cv-head">'+('<div class="cv-rule"></div>' if cs=="full" else "")+(f'<div class="cv-kicker">{_e(c["subtitle"])}</div>' if c["subtitle"] else "")+f'<h1 class="cv-title">{_e(c["title"])}</h1>'+(f'<div class="cv-for">{self.l("Prepared for")} <b>{_e(c["client"])}</b></div>' if c["client"] else "")+"</div>"
+        facts=[(k,v) for k,v in c["facts"] if k not in ("Client",self.l("Client"))]
         rows=[]
         for i in range(0,len(facts),2):
             pair=facts[i:i+2]
@@ -551,14 +554,14 @@ class _R:
         if cs=="band":return f'<section class="cover"><div class="cv-band">{top}{head}</div><div class="cv-rest">{ft}{foot}</div></section>'
         return f'<section class="cover">{top}{head}<div class="cv-rest">{ft}{foot}</div></section>'
     def toc(self):
-        out=['<nav class="toc"><h1 class="toc-h">Contents</h1>'];app=False
+        out=[f'<nav class="toc"><h1 class="toc-h">{self.l("Contents")}</h1>'];app=False
         secs={s["anchor"]:s for s in self.doc["sections"]}
         for t in self.doc["toc"]:
             mk=self.mark("toc",t["anchor"])
             if t["level"]==1:
                 sec=secs.get(t["anchor"]) or {}
                 if sec.get("appendix") and not app:
-                    app=True;out.append('<div class="toc-app">Appendices</div>')
+                    app=True;out.append(f'<div class="toc-app">{self.l("Appendices")}</div>')
                 out.append(f'<a class="toc-r l1" href="#{_e(t["anchor"])}"><span class="n">{_e(sec.get("number") or "")}</span><span class="tt">{mk}{_e(sec.get("title") or t["text"])}</span><span class="ld"></span><span class="pg"></span></a>')
             else:
                 fid,_sep,title=t["text"].partition("  ")
@@ -569,7 +572,7 @@ class _R:
     def section(self,sec,first):
         num=sec.get("number") or ""
         sn=f'<span class="sn">{_e(num)}</span>' if num else ""
-        if self.dz["theme"]=="corporate" and num:sn=f'<span class="sn">Section {_e(num)}</span>'
+        if self.dz["theme"]=="corporate" and num:sn=f'<span class="sn">{self.l("Section")} {_e(num)}</span>'
         head=f'<header class="sh{"" if num else " nonum"}">{sn}<h1>{self.mark("target",sec["anchor"])}{_e(sec["title"])}</h1></header>'
         return f'<section class="sec{" first" if first else ""} k-{_e(sec["kind"])}" id="{_e(sec["anchor"])}">{head}{self.blocks(sec["blocks"])}</section>'
     def css(self):
@@ -581,7 +584,7 @@ class _R:
         # The bundled faces are embedded on request (the app's preview and exports ask for them) and always for the print engine;
         # without them the same stacks fall back to the fonts of the machine.
         fonts=design.font_face_css(dz,bool(o.get("embed_fonts")) or self.print,black=dz["theme"]=="modern")
-        out=[fonts,":root{"+";".join(f"{k}:{val}" for k,val in v.items())+"}",_BASE_CSS,_THEME_CSS.get(dz["theme"],""),_PRINT_CSS]
+        out=[fonts,":root{"+";".join(f"{k}:{val}" for k,val in v.items())+"}",_BASE_CSS,_THEME_CSS.get(dz["theme"],""),_PRINT_CSS,_language.RTL_CSS if _language.is_rtl(self.lang) else ""]
         eng=self.mode.get("engine")
         if eng:
             part=self.mode.get("part","body")
@@ -596,7 +599,7 @@ class _R:
         else:
             d=self.doc
             out.append(_PAGE_BROWSER%{"size":"letter" if o["page_size"]=="Letter" else "A4","mt":_mm(m["top"]),"mr":_mm(m["right"]),"mb":_mm(m["bottom"]),"ml":_mm(m["left"]),
-                "company":_css_str(d["company"]),"title":_css_str(d["title"]),"classification":_css_str(d["classification"])})
+                "company":_css_str(d["company"]),"title":_css_str(d["title"]),"classification":_css_str(d["classification"]),"page":_css_str(self.l("Page")),"of":_css_str(self.l("of"))})
             if not o["include_cover"]:out.append("@page:first{margin:%smm %smm %smm %smm}"%(_mm(m["top"]),_mm(m["right"]),_mm(m["bottom"]),_mm(m["left"])))
         return "".join(out)
     def render(self):
@@ -611,13 +614,13 @@ class _R:
             body.append('<div class="body">')
             if o["include_toc"] and doc["toc"]:body.append(self.toc())
             for i,sec in enumerate(doc["sections"]):body.append(self.section(sec,i==0))
-            if not doc["sections"]:body.append('<p class="muted">This report has no visible sections.</p>')
+            if not doc["sections"]:body.append(f'<p class="muted">{self.l("This report has no visible sections.")}</p>')
             body.append("</div>")
             if not self.print:
                 foot=[x for x in (doc["company"],doc["classification"],doc["footer"]) if x]
                 body.append(f'<footer class="docfoot"><span>{_e(" · ".join(foot))}</span><span>{_e(doc["title"])}{" · v"+_e(doc["meta"]["version"]) if doc["meta"]["version"] else ""}</span></footer>')
         inner="".join(body)
-        head=['<!doctype html><html lang="en" class="'+cls+'"><head><meta charset="utf-8">',f'<meta http-equiv="Content-Security-Policy" content="{rx.CSP}">','<meta name="viewport" content="width=device-width,initial-scale=1">','<meta name="generator" content="LOYA NG">',
+        head=[f'<!doctype html><html lang="{_e(self.lang)}" dir="{_language.direction(self.lang)}" class="'+cls+'"><head><meta charset="utf-8">',f'<meta http-equiv="Content-Security-Policy" content="{rx.CSP}">','<meta name="viewport" content="width=device-width,initial-scale=1">','<meta name="generator" content="LOYA NG">',
             f"<title>{_e(doc['title'])}</title>",f"<style>{self.css()}</style></head><body><div class=\"doc\">"]
         return "".join(head)+inner+"</div></body></html>"
 def render(doc,mode=None):
@@ -641,20 +644,21 @@ def charts_svg(counts,total,by_status=None,dz=None):
         p.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{SEV_COLORS[s]}" stroke-width="{sw}" stroke-dasharray="{max(0,ln-1.5):.3f} {circ-max(0,ln-1.5):.3f}" stroke-dashoffset="{-off:.3f}" transform="rotate(-90 {cx} {cy})"/>')
         off+=ln
     p.append(_t(cx,cy+6,str(int(total)),28,text,"middle","700","hd"))
-    p.append(_t(cx,cy+21,"finding" if total==1 else "findings",9.5,muted,"middle"))
+    language=(dz or {}).get("language","en")
+    p.append(_t(cx,cy+21,_language.text(language,"finding" if total==1 else "findings"),9.5,muted,"middle"))
     lx=166
     for i,s in enumerate(SEVERITIES):
         y=36+i*26
         p.append(f'<rect x="{lx}" y="{y-9}" width="10" height="10" rx="2" fill="{SEV_COLORS[s]}"/>')
-        p.append(_t(lx+17,y,SEV_LABELS[s],10.5,text))
+        p.append(_t(lx+17,y,_language.text(language,SEV_LABELS[s]),10.5,text))
         p.append(_t(lx+128,y,str(counts[s]),10.5,text,"end","700"))
     p.append(f'<line x1="322" y1="18" x2="322" y2="{H-18}" stroke="{rule}" stroke-width="1"/>')
     bs=by_status or {};x0,x1=424,598
     tot={st:sum((bs.get(st) or {}).values()) for st in rx.STATUSES};mx=max(list(tot.values())+[1])
-    p.append(_t(346,22,"BY STATUS",8,muted,"start","700"))
+    p.append(_t(346,22,_language.text(language,"BY STATUS"),8,muted,"start","700"))
     for i,st in enumerate(rx.STATUSES):
         y=38+i*32
-        p.append(_t(346,y+13,rx.STATUS_LABELS[st],10.5,text))
+        p.append(_t(346,y+13,_language.text(language,rx.STATUS_LABELS[st]),10.5,text))
         p.append(f'<rect x="{x0}" y="{y}" width="{x1-x0}" height="18" rx="2" fill="{rule}" opacity=".45"/>')
         x=float(x0)
         for s in SEVERITIES:
@@ -668,18 +672,18 @@ def charts_svg(counts,total,by_status=None,dz=None):
 def chart_svg(counts,total):return charts_svg(counts,total)
 def matrix_svg(b,dz=None):
     """Likelihood x impact grid; every cell lists the findings that sit in it."""
-    text=(dz or {}).get("text","#1f2933");muted=(dz or {}).get("muted","#5f6b7a")
+    text=(dz or {}).get("text","#1f2933");muted=(dz or {}).get("muted","#5f6b7a");language=(dz or {}).get("language","en")
     levels=("low","medium","high");W=640;x0=96;cw=176;ch=62;y0=10;H=y0+3*ch+44
     p=[f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Risk matrix: likelihood by impact">']
-    p.append(f'<text x="14" y="{y0+1.5*ch:.1f}" font-size="8" fill="{muted}" font-weight="700" text-anchor="middle" letter-spacing="1.2" transform="rotate(-90 14 {y0+1.5*ch:.1f})">LIKELIHOOD</text>')
+    p.append(f'<text x="14" y="{y0+1.5*ch:.1f}" font-size="8" fill="{muted}" font-weight="700" text-anchor="middle" letter-spacing="1.2" transform="rotate(-90 14 {y0+1.5*ch:.1f})">{_e(_language.text(language,"LIKELIHOOD"))}</text>')
     for ri,l in enumerate(reversed(levels)):
         y=y0+ri*ch
-        p.append(_t(x0-10,y+ch/2+4,rx.LEVEL_LABELS[l],10.5,text,"end","700"))
+        p.append(_t(x0-10,y+ch/2+4,_language.text(language,rx.LEVEL_LABELS[l]),10.5,text,"end","700"))
         for ci,im in enumerate(levels):
             x=x0+ci*cw;risk=rx.cell_risk(l,im);items=b["cells"][l][im]
             p.append(f'<rect x="{x+1.5}" y="{y+1.5}" width="{cw-3}" height="{ch-3}" rx="3" fill="{SEV_TINTS[risk]}"/>')
             p.append(f'<rect x="{x+1.5}" y="{y+1.5}" width="4" height="{ch-3}" rx="2" fill="{SEV_COLORS[risk]}"/>')
-            p.append(_t(x+cw-9,y+14,SEV_SHORT[risk].upper(),6.8,SEV_INK[risk],"end","700"))
+            p.append(_t(x+cw-9,y+14,_language.text(language,SEV_SHORT[risk]).upper(),6.8,SEV_INK[risk],"end","700"))
             if items:p.append(_t(x+13,y+15,str(len(items)),11,SEV_INK[risk],"start","700","hd"))
             cx=x+13;cy=y+24;shown=0
             for it in items:
@@ -691,8 +695,8 @@ def matrix_svg(b,dz=None):
                 p.append(f'<rect x="{cx:.1f}" y="{cy}" width="{w:.1f}" height="14" rx="2.5" fill="#fff" stroke="{SEV_COLORS[it["severity"]]}" stroke-width="1"/>')
                 p.append(f'<a href="#{_e(it["anchor"])}">{_t(cx+w/2,cy+10.3,it["number"],8.6,text,"middle","700")}</a>')
                 cx+=w+4;shown+=1
-            if shown<len(items):p.append(_t(cx+2,cy+10.3,f"+{len(items)-shown} more",8.2,SEV_INK[risk],"start","700"))
-    for ci,im in enumerate(levels):p.append(_t(x0+ci*cw+cw/2,y0+3*ch+16,rx.LEVEL_LABELS[im],10.5,text,"middle","700"))
-    p.append(f'<text x="{x0+1.5*cw:.1f}" y="{y0+3*ch+34}" font-size="8" fill="{muted}" font-weight="700" text-anchor="middle" letter-spacing="1.2">IMPACT</text>')
+            if shown<len(items):p.append(_t(cx+2,cy+10.3,f"+{len(items)-shown} {_language.text(language,'more')}",8.2,SEV_INK[risk],"start","700"))
+    for ci,im in enumerate(levels):p.append(_t(x0+ci*cw+cw/2,y0+3*ch+16,_language.text(language,rx.LEVEL_LABELS[im]),10.5,text,"middle","700"))
+    p.append(f'<text x="{x0+1.5*cw:.1f}" y="{y0+3*ch+34}" font-size="8" fill="{muted}" font-weight="700" text-anchor="middle" letter-spacing="1.2">{_e(_language.text(language,"IMPACT"))}</text>')
     p.append("</svg>")
     return "".join(p)

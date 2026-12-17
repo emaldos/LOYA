@@ -5,6 +5,7 @@ from datetime import datetime,timezone
 from Cores import db_driver
 from Cores import settings_lock
 DB_SCHEMA_VERSION=48
+FIRST_3X_SCHEMA_VERSION=47
 LOCKED_MESSAGE="LOYA NG is locked. Unlock it to continue."
 ENCRYPTED_MESSAGE="The database is encrypted. Unlock LOYA NG to continue."
 def _abs(*p):
@@ -385,6 +386,14 @@ def _add_project_uid_columns(cur):
         except Exception:pass
         try:cur.execute(f"CREATE INDEX IF NOT EXISTS idx_{table.lower()}_project ON {table}({column})")
         except Exception:pass
+def _upgrade_pre_3_0(cur,now):
+    try:_ensure_columns(cur,"AppDocs",(("mtime","REAL NOT NULL DEFAULT 0"),("size","INTEGER NOT NULL DEFAULT 0")))
+    except Exception:pass
+    recorded=_recorded_migrations(cur)
+    for step,statements in AI_EXPORT_STEPS:
+        if step in recorded:continue
+        _create_ai_export_step(cur,statements)
+        _record_migration(cur,step,now)
 def apply_migrations(con):
     try:
         cur=con.cursor()
@@ -670,13 +679,7 @@ def apply_migrations(con):
         _create_ai_export_step(cur,statements)
         _record_migration(cur,step,now)
         ver=step
-    try:_ensure_columns(cur,"AppDocs",(("mtime","REAL NOT NULL DEFAULT 0"),("size","INTEGER NOT NULL DEFAULT 0")))
-    except Exception:pass
-    recorded=_recorded_migrations(cur)
-    for step,statements in AI_EXPORT_STEPS:
-        if step in recorded:continue
-        _create_ai_export_step(cur,statements)
-        _record_migration(cur,step,now)
+    if start_ver<FIRST_3X_SCHEMA_VERSION:_upgrade_pre_3_0(cur,now)
     # Writing user_version rewrites the DB header (new mtime) even when unchanged; Mini and the targets cache poll that mtime.
     if start_ver!=DB_SCHEMA_VERSION:
         try:

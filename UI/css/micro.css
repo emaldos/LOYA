@@ -2,10 +2,6 @@
 [data-fx~="tilt"].fx-live{transform:perspective(900px) rotateX(var(--fx-tilt-x,0deg)) rotateY(var(--fx-tilt-y,0deg));will-change:transform}
 [data-fx~="tilt"].fx-rest{transition:transform 200ms ease}
 .fx-layer{position:absolute;inset:0;z-index:2;overflow:hidden;border-radius:inherit;pointer-events:none}
-.fx-glow-layer{opacity:0;transition:opacity 200ms ease}
-.fx-glow-layer.is-on{opacity:1}
-.fx-glow-dot{position:absolute;left:-150px;top:-150px;width:300px;height:300px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--fx-color,var(--dash-accent,var(--accent-a))) 22%,transparent),transparent);will-change:transform}
-[data-theme="light"] .fx-glow-dot{background:radial-gradient(closest-side,color-mix(in srgb,var(--fx-color,var(--dash-accent,var(--accent-a))) 16%,transparent),transparent)}
 .fx-ripple{position:absolute;border-radius:50%;background:currentColor;opacity:0;transform:scale(0);animation:fxRipple 520ms ease-out 1}
 @keyframes fxRipple{0%{transform:scale(0);opacity:0.22}100%{transform:scale(1);opacity:0}}
 [data-fx~="reveal"].fx-pending{opacity:0;transform:translateY(10px)}

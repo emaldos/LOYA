@@ -8,6 +8,7 @@
 <button type="button" class="set-tab" data-tab="importexport">Import &amp; Export</button>
 <button type="button" class="set-tab" data-tab="update">Update</button>
 <button type="button" class="set-tab" data-tab="extensions">Extensions</button>
+<button type="button" class="set-tab" data-tab="plugins">Plugins</button>
 <button type="button" class="set-tab" data-tab="ai">AI</button>
 <button type="button" class="set-tab" data-tab="cve">CVE Intel</button>
 </div>
@@ -276,6 +277,13 @@
 <div class="set-row"><label class="set-check"><input type="checkbox" id="setTermDoneToggle"><span>Notify when a long command ends out of sight</span></label><span>after</span><input type="text" id="setTermDoneThreshold" class="set-input set-input-sm" inputmode="numeric" maxlength="5" value="30" aria-label="Threshold in seconds"><span>seconds</span><button type="button" class="set-btn" id="setTermDoneSaveBtn">Save</button></div>
 <div class="set-status" id="setTermDoneStatus"></div>
 </div>
+<div class="set-box glass-panel" id="setTermTmuxBox">
+<div class="set-box-title">Persistent Sessions</div>
+<p class="set-info">With tmux on Linux or WSL, terminal sessions keep running when LOYA closes and can be reattached the next time you open it. LOYA only ever touches its own sessions (their names start with <code>loya_</code>). Start, reattach and stop them from the new session menu. Off by default.</p>
+<div class="set-row"><label class="set-check"><input type="checkbox" id="setTermTmux"><span>Keep sessions running with tmux</span></label></div>
+<p class="set-info" id="setTermTmuxReason"></p>
+<div class="set-status" id="setTermTmuxStatus"></div>
+</div>
 <div class="set-box glass-panel">
 <div class="set-box-title">Terminal Live Cast</div>
 <p class="set-info">When one of these tools finishes in a terminal tab bound to a project with a profile, LOYA reads the result file the command wrote (or the screen output) and sends the results into that profile. Review sends them unchecked, Apply commits them, Off keeps only the import chip. Authorization, scope and the held rules still apply, a tab without a profile never casts, and every cast can be undone from its job.</p>
@@ -405,4 +413,5 @@
 </div>
 </div>
 </div>
+<div class="set-panel" data-tab-panel="plugins"></div>
 <div class="set-panel" data-tab-panel="cve"><div id="setCveRoot"></div></div>
