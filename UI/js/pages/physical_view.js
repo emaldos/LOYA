@@ -669,6 +669,7 @@ return {drawing:false,points:view.shapeDraft||core.floorOutline(floor()),active:
 }
 function shapeFloor(){return view.shapeDraft&&shapeOn()?Object.assign({},floor(),{outline:core.outlineData(view.shapeDraft)}):floor()}
 function shapeReset(){view.shape=null;view.shapeDraft=null;view.shapeActive=-1}
+function startShape(){if(view.dim!=="plan")setDim("plan");if(view.mode!=="cursor")setMode("cursor");setTool("outline");setHint(shapeHint());try{dom.svg.focus()}catch(_){}}
 function shapeHint(){
 if(view.shape&&view.shape.points.length)return view.shape.points.length<3?"Click the next corner. Shift keeps 0, 45 and 90 degree lines, Backspace removes the last corner, Esc cancels.":"Click the first corner, press Enter or double click to close the shape. Backspace removes the last corner, Esc cancels."
 return "Drag a corner to move it, click a dot on an edge to add a corner, double click a corner to remove it. Click on empty space to draw a new shape corner by corner."
@@ -1208,7 +1209,7 @@ setTimeout(()=>{try{first.focus();if(first.select&&first.type!=="checkbox")first
 }
 function floorFields(source){
 const base=core.floorClean(source||{},view.floors.length)
-return [{id:"name",label:"Floor name",value:source?source.name:"Floor "+(view.floors.length+1),maxlength:60},{id:"width_m",label:"Width in meters",type:"number",min:core.LIMITS.sizeMin,max:core.LIMITS.sizeMax,step:"0.5",value:base.width_m},{id:"depth_m",label:"Depth in meters",type:"number",min:core.LIMITS.sizeMin,max:core.LIMITS.sizeMax,step:"0.5",value:base.depth_m},{id:"height_m",label:"Ceiling height in meters",type:"number",min:core.LIMITS.heightMin,max:core.LIMITS.heightMax,step:"0.1",value:base.height_m}]
+return [{id:"name",label:"Floor name",value:source?source.name:"Floor "+(view.floors.length+1),maxlength:60},{id:"width_m",label:"Width in meters",type:"number",min:core.LIMITS.sizeMin,max:core.LIMITS.sizeMax,step:"0.5",value:base.width_m},{id:"depth_m",label:"Depth in meters",type:"number",min:core.LIMITS.sizeMin,max:core.LIMITS.sizeMax,step:"0.5",value:base.depth_m},{id:"height_m",label:"Ceiling height in meters",type:"number",min:core.LIMITS.heightMin,max:core.LIMITS.heightMax,step:"0.1",value:base.height_m}].concat(source?[]:[{id:"draw_shape",label:"Draw the floor shape myself",type:"checkbox",value:false,hint:"For floors that are not a rectangle. Width and depth set the drawing area, then you click the corners one by one."}])
 }
 function floorCheck(values){
 if(!values.name)return "Give the floor a name."
@@ -1250,12 +1251,12 @@ if(!values)return
 if(values.extra==="delete"){deleteFloor(existing);return}
 if(values.extra==="up"||values.extra==="down"){moveFloor(values.extra==="up"?1:-1);return}
 if(values.extra==="trace"){traceImage(existing);return}
-if(values.extra==="shape"){if(view.dim==="walk")setDim("plan");setTool("outline");dom.svg.focus();return}
+if(values.extra==="shape"){startShape();return}
 if(values.extra==="rectangle"){shapeClear();return}
 if(values.extra==="clear"){call("floor_background",{floor_uid:existing.uid,clear:true}).then(()=>loadMap(view.map.uid,existing.uid)).catch((error)=>toast(core.errorText(error,"The plan image could not be removed"),"error"));return}
 const payload={map_uid:view.map.uid,name:values.name,width_m:Number(values.width_m),depth_m:Number(values.depth_m),height_m:Number(values.height_m)}
 if(existing)payload.uid=existing.uid
-call("floor_save",payload).then((result)=>{view.camera=null;hideState();return loadMap(view.map.uid,result&&result.floor?result.floor.uid:existing&&existing.uid)}).catch((error)=>toast(core.errorText(error,"The floor could not be saved"),"error"))
+call("floor_save",payload).then((result)=>{view.camera=null;hideState();return loadMap(view.map.uid,result&&result.floor?result.floor.uid:existing&&existing.uid)}).then(()=>{if(!existing&&values.draw_shape)startShape()}).catch((error)=>toast(core.errorText(error,"The floor could not be saved"),"error"))
 })
 }
 function deleteFloor(existing){

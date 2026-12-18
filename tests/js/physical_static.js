@@ -98,5 +98,6 @@ check("the floor shape tool draws, edits and saves through floor_save",sources.v
 check("a door can be flipped from the card and with F",sources.view.indexOf('flipDoor(Array.from(view.selected)[0],event.shiftKey?"hinge":"side")')>=0&&sources.card.indexOf('api.onSwing(entry[0])')>=0&&sources.card.indexOf("controls.swing")>=0&&sources.view.indexOf("onSwing:(what)=>flipDoor(item.uid,what)")>=0)
 const viewer=read("Assets","export","physical","viewer.js")
 check("the exported viewer draws the floor outline",viewer.indexOf("const outline=floorOutline(floor)")>=0&&viewer.indexOf('node("g",{"clip-path":"url(#floorClip)"},root)')>=0&&viewer.indexOf("\r")<0&&viewer.indexOf("\n\n")<0)
+check("a new floor can start in the floor shape tool",sources.view.indexOf('{id:"draw_shape",label:"Draw the floor shape myself",type:"checkbox"')>=0&&sources.view.indexOf("if(!existing&&values.draw_shape)startShape()")>=0&&sources.view.indexOf('if(values.extra==="shape"){startShape();return}')>=0)
 console.log("physical_static: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)
