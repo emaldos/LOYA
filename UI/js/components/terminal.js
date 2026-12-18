@@ -5294,7 +5294,7 @@ const found=context||{}
 const label=(TERM_IOC_RULES.find((rule)=>rule.kind===kind)||{}).label||"value"
 const items=[]
 if(TERM_SMART_HOST_KINDS.indexOf(kind)!==-1)items.push({id:"add_target",label:found.targetId?"Add to "+(found.targetName||"the target"):"Add to the target",icon:"target",disabled:!found.targetId,title:found.targetId?(found.targetSource==="tab"?"The profile bound to this tab. Scope rules are checked first.":"The live target. Scope rules are checked first."):"Bind this tab to a project with a profile, or set a live target"})
-if(kind==="cve"&&found.canCve)items.push({id:"open_cve",label:"Open "+String(value).toUpperCase()+" in Codex",icon:"bug"})
+if(kind==="cve"&&found.canCve)items.push({id:"open_cve",label:"Open "+String(value).toUpperCase()+" in Library",icon:"bug"})
 if(kind==="url"&&found.canOpenUrl)items.push({id:"open_url",label:"Open link",icon:"link"})
 items.push({id:"copy",label:"Copy "+label,icon:"copy"})
 if(TERM_IOC_TARGET_KEY[kind])items.push({id:"save_target",label:"Save as a new target...",icon:"save"})

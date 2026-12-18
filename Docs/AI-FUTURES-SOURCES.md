@@ -161,7 +161,7 @@ Readable sources carry a field allow list (`allowed_fields`), the fields that on
 | `doc:notes_templates.json` | eligible | Note templates written by the user. | note_template | user-content |  |
 | `doc:note_draft_recovery.json` | excluded | Unsaved drafts. |  |  |  |
 | `doc:terminal_sessions.json` | excluded | Raw terminal sessions and scrollback. |  |  |  |
-| `doc:knowledge_user.json` | excluded | Codex favourites and the user's own resource links, settings data. |  |  |  |
+| `doc:knowledge_user.json` | excluded | Library favourites and the user's own resource links, settings data. |  |  |  |
 | `doc:QuicSpace.json` | review | Quick Space is one scratch pad document that often holds pasted output, so it is reviewed before use. | quick_space_item | user-content |  |
 | `doc:ai_sessions/*.json` | review | AI chats can hold pasted secrets and tool output. Explicit selection and review only. The index.json list is skipped. | ai_chat | user-content |  |
 | `doc:search_index/index.json` | excluded | Derived copy of note text for search, rebuilt from notes. |  |  |  |

@@ -25,7 +25,7 @@ return (Number(view&&view.done)||0)+" of "+plural(tasks.length,"step")+" done"+(
 function linksHtml(task,archived){
 const parts=[]
 ;(task.builder||[]).forEach((tool)=>parts.push(button("builder",tool,"wrench",{tool},"Open the command builder with "+tool)))
-;(task.intel||[]).forEach((name)=>parts.push(button("intel",name,"search",{query:name},"Open "+name+" in the Codex tools index")))
+;(task.intel||[]).forEach((name)=>parts.push(button("intel",name,"search",{query:name},"Open "+name+" in the Library tools index")))
 ;(task.chains||[]).forEach((chain)=>parts.push(button("chain",chain.caller?"/"+chain.caller:chain.name,"chain",{chain:chain.id},(chain.linked?"Linked chain: ":"Chain: ")+chain.name)))
 if(!(task.chains||[]).length&&(task.chain_words||[]).length&&!archived)parts.push(button("pack","Chain pack","chain",{},"Import a chain pack with a chain for this step"))
 return parts.length?'<div class="adc-links">'+parts.join("")+'</div>':""

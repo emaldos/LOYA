@@ -213,9 +213,7 @@ status.value=project.status
 status.disabled=!!project.archived
 const meta=[project.client,project.code,projectsDateRangeLabel(project.start_date,project.end_date)].filter(Boolean)
 document.getElementById("projectsDetailMeta").innerHTML=meta.map((part)=>'<span>'+projectsEscape(part)+'</span>').join("")
-const scope=document.getElementById("projectsDetailScope")
-scope.textContent=project.scope_note?"Scope: "+project.scope_note:""
-scope.classList.toggle("hidden",!project.scope_note)
+projectsScopeReminder(project)
 const terminal=document.getElementById("projectsOpenTerminalBtn")
 terminal.disabled=!!project.archived
 terminal.title=project.archived?"Unarchive the project to open a bound terminal tab":"Open a terminal tab bound to this project and its default target"
@@ -233,6 +231,7 @@ function projectsRenderTabs(){
 if(typeof projectsExtensionSyncTabs==="function")projectsExtensionSyncTabs(document.getElementById("projectsTabs"))
 if(!projectsIsTab(projectsState.tab))projectsState.tab="overview"
 document.querySelectorAll("#projectsTabs [data-tab]").forEach((button)=>{const on=button.dataset.tab===projectsState.tab;button.classList.toggle("is-on",on);button.setAttribute("aria-selected",on?"true":"false");button.id="projectsTab-"+button.dataset.tab;button.setAttribute("aria-controls","projectsTabPanel");button.tabIndex=on?0:-1})
+if(typeof projectsTabsLayout==="function")projectsTabsLayout()
 const panel=document.getElementById("projectsTabPanel")
 if(!panel)return
 panel.dataset.tab=projectsState.tab
@@ -243,6 +242,14 @@ const render=renderers[projectsState.tab]
 const extension=PROJECTS_TABS.indexOf(projectsState.tab)<0&&typeof projectsExtensionMount==="function"
 if(!extension&&typeof projectsExtensionUnmount==="function")projectsExtensionUnmount()
 projectsKeepFocus(panel,()=>{if(extension)projectsExtensionMount(panel,projectsState.tab,projectsState.current);else if(render)render(panel,projectsState);else panel.innerHTML="";if(projectsState.current&&projectsState.current.archived)panel.insertAdjacentHTML("afterbegin",projectsArchivedNoteHtml())})
+}
+const projectsScopeShown=new Set()
+function projectsScopeReminder(project){
+const note=String(project&&project.scope_note||"").trim()
+const key=String(project&&project.uid||"")+"|"+note
+if(!note||projectsScopeShown.has(key)||typeof showToast!=="function")return
+projectsScopeShown.add(key)
+showToast("Scope: "+note,"info","projects",{key:"project-scope",action:{label:"Details",onClick:()=>projectsSwitchTab("details")}})
 }
 function projectsSwitchTab(tab){
 if(!projectsIsTab(tab)||tab===projectsState.tab)return
@@ -444,13 +451,14 @@ document.getElementById("projectsExtActions").addEventListener("click",(event)=>
 document.getElementById("projectsTimerBtn").addEventListener("click",()=>{if(projectsState.current&&typeof projectsTimeToggle==="function")projectsTimeToggle(projectsState.current)})
 document.getElementById("projectsTabPanel").addEventListener("click",(event)=>{const action=event.target.closest('[data-pj-act="restore-project"]');if(action&&!action.disabled)projectsHandleAction("restore-project",action)})
 projectsWatchSize(root)
+if(typeof projectsTabsWatch==="function")projectsTabsWatch()
 if(projectsTagsReady()&&typeof LoyaTags.filterBar==="function")LoyaTags.filterBar(document.getElementById("projectsTagFilter"),"project",(filter)=>{projectsState.tagFilter=filter||{tags:[],match:"any"};projectsRenderList()})
 document.getElementById("projectsTabs").addEventListener("click",(event)=>{const button=event.target.closest("[data-tab]");if(button)projectsSwitchTab(button.dataset.tab)})
-document.getElementById("projectsTabs").addEventListener("keydown",(event)=>{
+document.getElementById("projectsTabsRow").addEventListener("keydown",(event)=>{
 const next=projectsTabForKey(projectsState.tab,event.key)
 if(!next)return
 event.preventDefault()
-Promise.resolve(projectsSwitchTab(next)).then(()=>{const button=document.querySelector('#projectsTabs [data-tab="'+projectsState.tab+'"]');if(button)button.focus()})
+Promise.resolve(projectsSwitchTab(next)).then(()=>{const button=typeof projectsTabsFocusTarget==="function"?projectsTabsFocusTarget(projectsState.tab):document.querySelector('#projectsTabs [data-tab="'+projectsState.tab+'"]');if(button)button.focus()})
 })
 }
 function projectsSubscribe(){

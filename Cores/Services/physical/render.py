@@ -58,12 +58,19 @@ def item_svg(item,title=""):
         return '<circle cx="'+_number(item["x"])+'" cy="'+_number(item["y"])+'" r="0.38" fill="#ffffff" stroke="'+paint+'" stroke-width="0.07"'+dash+"/>"+_text(item["x"],item["y"],initials(shown),0.3,paint,"700")+_text(item["x"],item["y"]+0.62,shown,0.26,"#4f596a","400")
     marker='<rect x="'+_number(item["x"]-0.22)+'" y="'+_number(item["y"]-0.22)+'" width="0.44" height="0.44" rx="0.08" fill="'+paint+'" fill-opacity="0.5"/>' if kind=="note" else ""
     return marker+_text(item["x"],item["y"]+(0.5 if kind=="note" else 0),name,0.34)
+def outline(floor):
+    found=_model.outline_of(floor)
+    if len(found)>=3:return [(float(point[0]),float(point[1])) for point in found]
+    width=float(floor["width_m"]);depth=float(floor["depth_m"])
+    return [(0.0,0.0),(width,0.0),(width,depth),(0.0,depth)]
 def floor_svg(floor,entries):
     width=float(floor["width_m"]);depth=float(floor["depth_m"])
-    parts=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.5 -0.5 '+_number(width+1)+" "+_number(depth+1)+'" role="img" aria-label="'+escape(floor["name"])+'">','<defs><clipPath id="floorClip"><rect x="0" y="0" width="'+_number(width)+'" height="'+_number(depth)+'"/></clipPath></defs>','<rect x="0" y="0" width="'+_number(width)+'" height="'+_number(depth)+'" fill="#f7f9fc" stroke="#9fb3c8" stroke-width="0.06"/>']
+    shape=_points(outline(floor))
+    parts=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.5 -0.5 '+_number(width+1)+" "+_number(depth+1)+'" role="img" aria-label="'+escape(floor["name"])+'">','<defs><clipPath id="floorClip"><polygon points="'+shape+'"/></clipPath></defs>','<polygon points="'+shape+'" fill="#f7f9fc" stroke="#9fb3c8" stroke-width="0.06"/>','<g clip-path="url(#floorClip)">']
     step=1 if max(width,depth)<=60 else 5
     for position in range(step,int(math.ceil(width)),step):parts.append('<line x1="'+str(position)+'" y1="0" x2="'+str(position)+'" y2="'+_number(depth)+'" stroke="#dde4ee" stroke-width="0.02"/>')
     for position in range(step,int(math.ceil(depth)),step):parts.append('<line x1="0" y1="'+str(position)+'" x2="'+_number(width)+'" y2="'+str(position)+'" stroke="#dde4ee" stroke-width="0.02"/>')
+    parts.append("</g>")
     for entry in sorted(entries,key=lambda found:LAYERS.get(found["item"]["kind"],5)):parts.append(item_svg(entry["item"],(entry.get("card") or {}).get("title","")))
     parts.append("</svg>")
     return "".join(parts)

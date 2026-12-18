@@ -44,9 +44,13 @@
 .phm-tool.is-on { border-color: color-mix(in srgb, var(--phm-glow) 60%, transparent); background: color-mix(in srgb, var(--phm-glow) 20%, transparent); color: var(--text); }
 .phm-tool:disabled { opacity: 0.3; cursor: default; }
 .phm-tool-snap { margin-top: 6px; }
+.phm-rail::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .phm-tower { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--phm-edge); }
 .phm-tower-label { color: var(--text-dim); font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; }
-.phm-tower-stack { display: flex; flex-direction: column; align-items: center; max-height: 220px; padding: 6px 0 4px; overflow-y: auto; scrollbar-width: none; }
+.phm-tower-stack { display: flex; flex-direction: column; align-items: center; max-height: 220px; padding: 6px 0 4px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; }
+.phm-tower-stack::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.phm-tower-stack.is-dragging { cursor: grabbing; }
+.phm-tower-stack.is-dragging .phm-slab-button { cursor: grabbing; }
 .phm-slab-button { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 26px; flex: 0 0 auto; margin-top: -4px; padding: 0; border: 0; background: transparent; color: var(--text-dim); font-family: var(--font-mono); font-size: 10px; cursor: pointer; }
 .phm-slab-shape { position: absolute; left: 5px; top: 4px; width: 30px; height: 18px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--text-dim) 60%, transparent); border-radius: 3px; background: color-mix(in srgb, var(--phm-panel) 80%, var(--text-dim)); transform: perspective(60px) rotateX(48deg); box-shadow: 0 3px 0 color-mix(in srgb, var(--text-dim) 30%, transparent); }
 .phm-slab-code { position: relative; }
@@ -56,17 +60,14 @@
 .phm-stage { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; background: radial-gradient(circle at 22% 18%, color-mix(in srgb, var(--accent-a) 13%, transparent), transparent 46%), radial-gradient(circle at 82% 86%, color-mix(in srgb, var(--accent-b) 10%, transparent), transparent 44%), var(--phm-ground); }
 .phm-plan { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: default; font-family: var(--font-ui); }
 .phm[data-mode="control"] .phm-plan { cursor: grab; }
-.phm[data-mode="cursor"]:is([data-tool="room"], [data-tool="wall"], [data-tool="door"], [data-tool="window"], [data-tool="zone"], [data-tool="measure"]) .phm-plan { cursor: crosshair; }
+.phm[data-mode="cursor"]:is([data-tool="room"], [data-tool="wall"], [data-tool="door"], [data-tool="window"], [data-tool="zone"], [data-tool="measure"], [data-tool="outline"]) .phm-plan { cursor: crosshair; }
 .phm[data-tool="label"][data-mode="cursor"] .phm-plan { cursor: text; }
 .phm.is-placing .phm-plan { cursor: copy; }
 .phm-dot { fill: var(--text-dim); opacity: 0.28; }
 [data-theme="light"] .phm-dot { opacity: 0.5; }
-.phm-sweep { position: absolute; left: 0; right: 0; top: 0; height: 90px; pointer-events: none; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--phm-glow) 7%, transparent) 80%, color-mix(in srgb, var(--phm-glow) 26%, transparent) 99%, transparent); animation: phm-sweep 9s linear infinite; opacity: 0.7; }
-@keyframes phm-sweep { from { transform: translateY(-100px); } to { transform: translateY(1400px); } }
-html[data-motion="reduce"] .phm-sweep { display: none; }
-html.engine-webkit .phm-sweep { display: none; }
 .phm-slab { fill: color-mix(in srgb, var(--bg) 60%, var(--accent-a)); opacity: 0.55; }
 .phm-floor { fill: var(--phm-floor); }
+.phm-floor-bounds { fill: color-mix(in srgb, var(--phm-floor) 22%, transparent); stroke: var(--phm-edge); stroke-width: 1; stroke-dasharray: 3 6; pointer-events: none; }
 .phm-backdrop { opacity: 0.45; pointer-events: none; }
 .phm-grid { fill: none; stroke: var(--phm-glow); stroke-width: 1; opacity: 0.1; pointer-events: none; }
 .phm-grid-major { opacity: 0.24; }
@@ -132,6 +133,15 @@ html.engine-webkit .phm-ripple { animation: none; opacity: 0.5; }
 .phm-outline { fill: none; stroke: var(--phm-warn); stroke-width: 1.6; stroke-dasharray: 6 4; pointer-events: none; }
 .phm-handle { fill: var(--phm-panel); stroke: var(--phm-warn); stroke-width: 1.6; cursor: nwse-resize; }
 .phm-handle-rotate { fill: var(--phm-warn); cursor: grab; }
+.phm-shape-draft { fill: none; stroke: var(--phm-glow); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+.phm-shape-next { stroke-dasharray: 6 4; opacity: 0.85; }
+.phm-shape-point { fill: var(--phm-panel); stroke: var(--phm-glow); stroke-width: 1.6; pointer-events: none; }
+.phm-shape-point.is-close { fill: var(--phm-glow); stroke: var(--phm-warn); stroke-width: 2; }
+.phm-shape-edit { fill: none; stroke: var(--phm-warn); stroke-width: 1.6; stroke-dasharray: 6 4; pointer-events: none; }
+.phm-shape-add { fill: var(--phm-panel); stroke: var(--phm-glow); stroke-width: 1.4; cursor: copy; }
+.phm-shape-add:hover { fill: var(--phm-glow); }
+.phm-shape-corner { cursor: move; }
+.phm-shape-corner.is-on { fill: var(--phm-warn); }
 .phm-preview { fill: color-mix(in srgb, var(--phm-glow) 14%, transparent); stroke: var(--phm-glow); stroke-width: 1.6; stroke-dasharray: 6 4; pointer-events: none; }
 .phm-preview-wall { stroke-width: 3; stroke-dasharray: none; }
 .phm-preview-door { stroke: var(--phm-good); stroke-width: 4; stroke-dasharray: none; }
@@ -226,6 +236,7 @@ html.engine-webkit .phm-ripple { animation: none; opacity: 0.5; }
 .phm-field dd { margin: 0; font-size: 12px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .phm-origin { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent-b) 20%, transparent); color: var(--text-dim); font-size: 9.5px; }
 .phm-missing { display: flex; flex-wrap: wrap; gap: 5px; }
+.phm-swing { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .phm-missing-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px dashed color-mix(in srgb, var(--phm-warn) 70%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--phm-warn) 9%, transparent); color: var(--text); font-size: 11px; cursor: pointer; }
 .phm-missing-chip .icon { width: 12px; height: 12px; color: var(--phm-warn); }
 .phm-missing-chip:hover:not(:disabled) { background: color-mix(in srgb, var(--phm-warn) 20%, transparent); }

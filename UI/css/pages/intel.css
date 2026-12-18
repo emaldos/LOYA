@@ -3,7 +3,7 @@
 .intel-page .hidden{display:none!important}
 .intel-page input,.intel-page select,.intel-page button{font-family:inherit}
 .intel-head{flex:0 0 auto;display:flex;align-items:center;min-width:0}
-.intel-tabs{display:flex;gap:4px;max-width:100%;padding:4px;border-radius:12px;background:var(--glass-bg);border:1px solid var(--glass-border);overflow-x:auto}
+.intel-tabs{display:flex;gap:4px;max-width:100%;margin:0 auto;padding:4px;border-radius:12px;background:var(--glass-bg);border:1px solid var(--glass-border);overflow-x:auto}
 .intel-tabs::-webkit-scrollbar{height:0}
 .intel-tab{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:7px 14px;border:none;border-radius:9px;background:transparent;color:var(--text-dim);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;transition:color 0.15s ease,background-color 0.15s ease}
 .intel-tab .icon{width:13px;height:13px}

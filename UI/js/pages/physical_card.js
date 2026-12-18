@@ -132,6 +132,17 @@ box.appendChild(row)
 })
 body.appendChild(box)
 }
+if(item.kind==="door"){
+const box=section("Opening")
+const swing=core.doorSwing(item,api.items||[])
+box.appendChild(el("p","phm-card-note",core.DOOR_SWING_LABELS[swing.name]+(swing.chosen?"":" (default)")))
+if(!api.readOnly&&typeof api.onSwing==="function"){
+const turns=el("div","phm-swing")
+;[["side","Flip side","Open to the other side of the wall (F)"],["hinge","Flip hinge","Hang the door on the other end (Shift+F)"]].forEach((entry)=>{const node=button("phm-button",entry[1],"phys-rotate",{title:entry[2]});node.addEventListener("click",()=>api.onSwing(entry[0]));turns.appendChild(node)})
+box.appendChild(turns)
+}
+body.appendChild(box)
+}
 body.appendChild(el("p","phm-card-geometry",geometry(item)))
 host.appendChild(body)
 const actions=el("footer","phm-card-actions")
@@ -191,6 +202,7 @@ if(types.length)controls.type=row(body,"Type",select(types.map((entry)=>[entry.t
 if(item.kind==="pin")controls.code=row(body,"Short code on the pin",input(core.itemProps(item).code||"",{maxlength:"3"}),"Up to 3 letters, shown when there is no photo")
 ;((spec&&spec.fields)||[]).filter((entry)=>entry.key!=="name").forEach((entry)=>{controls.fields[entry.key]=row(body,entry.label+(entry.expected?"":" (optional)"),input(core.fieldValue(item,entry.key),{maxlength:"300","data-field":entry.key}))})
 controls.color=row(body,"Color",select(core.COLORS.map((name)=>[name,name.charAt(0).toUpperCase()+name.slice(1)]),core.colorName(item)))
+if(item.kind==="door")controls.swing=row(body,"Opening",select([["","Default"]].concat(core.DOOR_SWINGS.map((name)=>[name,core.DOOR_SWING_LABELS[name]])),core.DOOR_SWINGS.indexOf(data.swing)>=0?data.swing:""),"Left and right are seen walking from the first end of the door to the second")
 if(item.kind==="camera"){
 controls.rotation=row(body,"Direction in degrees",input(Math.round(core.finite(item.rotation,0)),{type:"number",min:"0",max:"359",step:"5"}),"0 points right, 90 points down the plan")
 controls.fov=row(body,"View angle in degrees",input(core.cameraFov(item),{type:"number",min:"10",max:"360",step:"5"}))
@@ -242,6 +254,7 @@ const props=Object.assign({},core.itemProps(item))
 if(controls.code){const code=controls.code.value.trim().toUpperCase();if(code)props.code=code;else delete props.code}
 if(Object.keys(props).length)nextData.props=props
 else delete nextData.props
+if(controls.swing){if(controls.swing.value)nextData.swing=controls.swing.value;else delete nextData.swing}
 if(controls.fov)nextData.fov=numberOf(controls.fov,90,10,360)
 if(controls.range)nextData.range=numberOf(controls.range,8,0.5,200)
 Object.keys(controls.refs).forEach((key)=>{

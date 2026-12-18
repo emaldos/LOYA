@@ -8,7 +8,7 @@
 
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational.svg)](#quick-start)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
-[![Version](https://img.shields.io/badge/version-4.0.0-blueviolet.svg)](Cores/Update/CurrentVersion.info)
+[![Version](https://img.shields.io/badge/version-4.0.1-blueviolet.svg)](Cores/Update/CurrentVersion.info)
 [![License](https://img.shields.io/badge/license-LOYA%20Community%20%28honor--based%29-green.svg)](LICENSE)
 
 </div>
@@ -21,7 +21,7 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 
 ## Contents
 
-- [What's new in 4.0.0](#whats-new-in-400)
+- [What's new in 4.0](#whats-new-in-40)
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [Quick start](#quick-start)
@@ -32,11 +32,11 @@ LOYA NG is a native desktop window (via [pywebview](https://pywebview.flowrl.com
 - [Documentation](#documentation)
 - [License](#license)
 
-## What's new in 4.0.0
+## What's new in 4.0
 
 - **OSINT studio 2**: a graph centred on the target with connection layers in 2D and 3D, a Library of folders and layers, live references from your data, typed values and a Suggestions inbox.
 - **Physical Map**: draw the floors of a site, place desks, devices, cameras and people, then walk through it in first person.
-- **Codex**: the CVE Intel page is now Codex, the CVE index plus 17 offline knowledge packs, a command builder for 13 tools and playbooks.
+- **Library**: the CVE Intel page is now the Library, the CVE index plus 17 offline knowledge packs, a command builder for 13 tools and playbooks.
 - **Dashboard**: five ready layouts, 11 new cards, detail views, 16 card sizes and a look per card.
 - **Terminal**: live cast of scan results into the profile, saved SSH connections, listener sessions, persistent tmux sessions, session tags, smart output marks, broadcast input and done notifications.
 - **Imports**: BloodHound, Metasploit, Kerberos, Prowler, ScoutSuite, MobSF, airodump-ng, Kismet and HAR (50 formats in all), with an Incoming strip and Undo on every profile.
@@ -70,7 +70,7 @@ Every change is listed in [Docs/HISTORY.md](Docs/HISTORY.md#400), with the older
 | [Team sync and chat](Docs/FEATURES.md#team-sync) | Share a project through an encrypted folder or git, and chat with paired installs on the local network |
 | [Chains](Docs/FEATURES.md#chains-automation-studio-and-run-history) | Action Chains and a diagram-based automation studio with branches, scripts, approvals, event triggers and Run History |
 | [Reporting](Docs/FEATURES.md#reporting) | Pentest reports with templates, findings library, CVSS 3.1 and 4.0, ATT&CK and EPSS, version compare, a findings board, duplicate merge, evidence with a signed manifest, a client status file and PDF / Word / HTML / SARIF export |
-| [Codex](Docs/FEATURES.md#codex-and-cve-intel) | The page that holds the offline index of every published CVE (with optional NVD / KEV / EPSS lookups, news and a watchlist) plus an offline knowledge hub: resources, OS paths, cheat sheets, ports, playbooks, a glossary and a command builder |
+| [Library](Docs/FEATURES.md#library-and-cve-intel) | The page that holds the offline index of every published CVE (with optional NVD / KEV / EPSS lookups, news and a watchlist) plus an offline knowledge hub: resources, OS paths, cheat sheets, ports, playbooks, a glossary and a command builder |
 | [AI](Docs/FEATURES.md#ai-claude-code-codex-hermes-agent-and-mcp) | Local MCP server for Claude Code / Codex / Hermes Agent and other clients, gated by AI Roles with approvals and audit |
 | [Plugins](Docs/FEATURES.md#plugins) | Signed finding packs, checklists, report themes and chain packs from keys you trust |
 | [Security](Docs/FEATURES.md#security-and-encryption-at-rest) | One Protection choice (Off, password lock, password + encryption), SQLCipher database with an Argon2id-derived key, encrypted backups, audit log, panic lock |
@@ -116,7 +116,7 @@ Every change is listed in [Docs/HISTORY.md](Docs/HISTORY.md#400), with the older
 </tr>
 </table>
 
-### Engagements, automation and Codex
+### Engagements, automation and Library
 
 <table>
 <tr>
@@ -125,7 +125,7 @@ Every change is listed in [Docs/HISTORY.md](Docs/HISTORY.md#400), with the older
 </tr>
 <tr>
 <td width="50%" align="center"><a href="Docs/screenshots/chains.png"><img src="Docs/screenshots/chains.png" alt="Chains page with the built-in demo chains for nmap triage, subdomain probes, CVE checks and monitoring"></a><br>Chains and their demos</td>
-<td width="50%" align="center"><a href="Docs/screenshots/codex.png"><img src="Docs/screenshots/codex.png" alt="Codex home view with one search across the CVE index and 17 offline knowledge packs"></a><br>Codex</td>
+<td width="50%" align="center"><a href="Docs/screenshots/codex.png"><img src="Docs/screenshots/codex.png" alt="Library home view with one search across the CVE index and 17 offline knowledge packs"></a><br>Library</td>
 </tr>
 </table>
 
@@ -186,7 +186,7 @@ python RunLOYA.py
 <details>
 <summary><b>Upgrading from 3.0.x, 3.1.x or older</b></summary>
 
-From 3.0.1 or 3.1.0 the in-app updater installs 4.0.0 with no manual step. The 4.0 data clean up runs once, after a rollback copy encrypted like your data.
+From 3.0.1 or 3.1.0 the in-app updater installs 4.0.1 with no manual step. The 4.0 data clean up runs once, after a rollback copy encrypted like your data.
 
 > **Renamed in 3.0.0:** the launcher `RunNote.py` is now `RunLOYA.py`, and the app `LOYA_Note.py` is now `LOYA_NG.py`. Start LOYA with `python RunLOYA.py` (`python3` on Linux) and update your shortcuts.
 >

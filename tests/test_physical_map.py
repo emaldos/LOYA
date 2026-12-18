@@ -307,4 +307,83 @@ class BridgeShapeTests(unittest.TestCase):
         self.assertIn("kinds",names)
         for name in sorted(names):
             with self.subTest(name=name):inspect.signature(getattr(PhysicalAPI,name)).bind(PhysicalAPI(),{})
+class ShapeTests(PhysicalCase):
+    L_SHAPE=[[0,0],[20,0],[20,6],[10,6],[10,12],[0,12]]
+    def shaped(self,found,outline,**extra):return self.api.floor_save(dict({"map_uid":found["uid"],"name":"Shaped","width_m":20,"depth_m":12,"height_m":3,"outline":outline},**extra))["floor"]
+    def test_a_floor_without_an_outline_stays_a_rectangle(self):
+        found,floor=self.make()
+        self.assertEqual([],floor["outline"])
+        self.assertEqual([],self.api.map({"uid":found["uid"]})["floors"][0]["outline"])
+        self.assertNotIn("outline_json",floor)
+    def test_outline_is_stored_and_read_back(self):
+        found,_floor=self.make()
+        made=self.shaped(found,self.L_SHAPE)
+        self.assertEqual(self.L_SHAPE,made["outline"])
+        self.assertEqual(self.L_SHAPE,self.api.map({"uid":found["uid"]})["floors"][1]["outline"])
+        as_objects=self.shaped(found,[{"x":0,"y":0},{"x":8,"y":0},{"x":4,"y":8}])
+        self.assertEqual([[0,0],[8,0],[4,8]],as_objects["outline"])
+        closed=self.shaped(found,[[0,0],[8,0],[8,8],[0,8],[0,0]])
+        self.assertEqual(4,len(closed["outline"]))
+        with common_db.connection() as con:raw=con.execute("SELECT outline_json FROM PhysicalFloors WHERE uid=?",(made["uid"],)).fetchone()[0]
+        self.assertEqual(self.L_SHAPE,[[int(x),int(y)] for x,y in __import__("json").loads(raw)])
+    def test_outline_survives_other_edits_and_can_be_cleared(self):
+        found,_floor=self.make()
+        made=self.shaped(found,self.L_SHAPE)
+        renamed=self.api.floor_save({"uid":made["uid"],"name":"Renamed"})["floor"]
+        self.assertEqual(("Renamed",self.L_SHAPE),(renamed["name"],renamed["outline"]))
+        moved=self.api.floor_save({"uid":made["uid"],"outline":[[0,0],[20,0],[20,12]]})["floor"]
+        self.assertEqual(3,len(moved["outline"]))
+        with self.assertRaises(ValueError) as caught:self.api.floor_save({"uid":made["uid"],"width_m":10})
+        self.assertIn("outline",str(caught.exception))
+        cleared=self.api.floor_save({"uid":made["uid"],"outline":[]})["floor"]
+        self.assertEqual([],cleared["outline"])
+        self.assertEqual(10.0,self.api.floor_save({"uid":made["uid"],"width_m":10})["floor"]["width_m"])
+        self.assertEqual([],self.api.floor_save({"uid":self.shaped(found,self.L_SHAPE)["uid"],"outline":None})["floor"]["outline"])
+    def test_bad_outlines_are_refused(self):
+        found,_floor=self.make()
+        many=[[round(10+9*__import__("math").cos(step*6.283185/70),2),round(6+5*__import__("math").sin(step*6.283185/70),2)] for step in range(70)]
+        cases=(("two points",[[0,0],[5,5]],"at least 3"),("too many",many,"64"),("outside",[[0,0],[21,0],[21,5]],"inside"),("negative",[[-1,0],[5,0],[5,5]],"inside"),("text",[["a",0],[5,0],[5,5]],"x and a y"),("true",[[True,0],[5,0],[5,5]],"x and a y"),("nan",[[float("nan"),0],[5,0],[5,5]],"x and a y"),("triple",[[0,0,0],[5,0,0],[5,5,0]],"x and a y"),("keys",[{"x":0,"y":0,"z":1},{"x":5,"y":0},{"x":5,"y":5}],"x and a y"),("not a list","0,0 5,0 5,5","list of points"),("an object",{"points":[]},"list of points"),("bow tie",[[0,0],[10,10],[10,0],[0,10]],"cross"),("flat",[[0,0],[5,0],[10,0]],"too small"),("tiny",[[0,0],[1,0],[0,1]],"too small"),("same",[[1,1],[1,1],[1,1],[1,1]],"at least 3"))
+        for name,outline,text in cases:
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError) as caught:self.shaped(found,outline)
+                self.assertIn(text,str(caught.exception))
+        self.assertEqual(1,len(self.api.map({"uid":found["uid"]})["floors"]))
+        self.assertEqual(64,model.OUTLINE_MAX);self.assertEqual(64,self.api.kinds()["limits"]["outline_points"])
+    def test_old_databases_get_the_outline_column(self):
+        self.make()
+        with common_db.connection() as con:
+            con.execute("ALTER TABLE PhysicalFloors RENAME TO PhysicalFloorsNew")
+            con.execute("CREATE TABLE PhysicalFloors(uid TEXT PRIMARY KEY,map_uid TEXT NOT NULL,position INTEGER NOT NULL DEFAULT 0,name TEXT NOT NULL,width_m REAL NOT NULL,depth_m REAL NOT NULL,height_m REAL NOT NULL DEFAULT 3,background_evidence TEXT NOT NULL DEFAULT '')")
+            con.execute("INSERT INTO PhysicalFloors SELECT uid,map_uid,position,name,width_m,depth_m,height_m,background_evidence FROM PhysicalFloorsNew")
+            con.execute("DROP TABLE PhysicalFloorsNew")
+        model.forget()
+        found=self.api.maps()["maps"][0]
+        floor=self.api.map({"uid":found["uid"]})["floors"][0]
+        self.assertEqual(("Ground",[]),(floor["name"],floor["outline"]))
+        self.assertEqual([[0,0],[20,0],[10,12]],self.api.floor_save({"uid":floor["uid"],"outline":[[0,0],[20,0],[10,12]]})["floor"]["outline"])
+    def test_items_keep_using_the_bounding_box(self):
+        found,_floor=self.make()
+        made=self.shaped(found,self.L_SHAPE)
+        self.assertEqual(15.0,self.add(made,"label",x=15,y=9,data={"name":"Outside the L"})["x"])
+        with self.assertRaises(ValueError):self.add(made,"label",x=21,y=9)
+    def test_door_swing_is_validated(self):
+        _found,floor=self.make()
+        self.assertNotIn("swing",self.add(floor,"door",u=3,v=2)["data"])
+        for name in model.SWINGS:
+            with self.subTest(name=name):self.assertEqual(name,self.add(floor,"door",u=3,v=2,data={"swing":name})["data"]["swing"])
+        self.assertEqual(("start_right","start_left","end_right","end_left","sliding","none"),model.SWINGS)
+        self.assertEqual(list(model.SWINGS),self.api.kinds()["limits"]["swings"])
+        for bad in ("up","START_LEFT",3,True,["start_left"],{"hinge":"start"}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):self.add(floor,"door",u=3,v=2,data={"swing":bad})
+        for kind,extra in (("wall",{"u":3,"v":2}),("window",{"u":3,"v":2}),("entry",{"w":1,"h":0.3,"data":{"type":"door"}})):
+            item=dict(extra);item["data"]=dict(item.get("data") or {},swing="start_left")
+            with self.subTest(kind=kind):
+                with self.assertRaises(ValueError) as caught:self.add(floor,kind,**item)
+                self.assertIn("Only a door",str(caught.exception))
+        door=self.add(floor,"door",u=3,v=2,data={"swing":"end_left","name":"Side door"})
+        moved=self.api.item_save({"floor_uid":floor["uid"],"item":{"uid":door["uid"],"x":2.5}})["item"]
+        self.assertEqual(("end_left","Side door"),(moved["data"]["swing"],moved["data"]["name"]))
+        plain=self.api.item_save({"floor_uid":floor["uid"],"item":{"uid":door["uid"],"data":{"name":"Side door"}}})["item"]
+        self.assertNotIn("swing",plain["data"])
 if __name__=="__main__":unittest.main()

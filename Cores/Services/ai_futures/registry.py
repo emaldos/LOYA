@@ -182,7 +182,7 @@ SOURCES=(
     Source("doc:notes_templates.json",ELIGIBLE,"Note templates written by the user.",("note_template",),_adapter("notes","NoteTemplatesAdapter"),licenses=("user-content",),allowed_fields=("id","name","content_html")),
     Source("doc:note_draft_recovery.json",EXCLUDED,"Unsaved drafts."),
     Source("doc:terminal_sessions.json",EXCLUDED,"Raw terminal sessions and scrollback."),
-    Source("doc:knowledge_user.json",EXCLUDED,"Codex favourites and the user's own resource links, settings data."),
+    Source("doc:knowledge_user.json",EXCLUDED,"Library favourites and the user's own resource links, settings data."),
     Source("doc:QuicSpace.json",REVIEW,"Quick Space is one scratch pad document that often holds pasted output, so it is reviewed before use.",("quick_space_item",),_adapter("quick_space","QuickSpaceAdapter"),licenses=("user-content",),allowed_fields=("html","text"),denied_fields=("wrap",)),
     Source("doc:ai_sessions/*.json",REVIEW,"AI chats can hold pasted secrets and tool output. Explicit selection and review only. The index.json list is skipped.",("ai_chat",),_adapter("ai_chats","AiChatsAdapter"),licenses=("user-content",),allowed_fields=("id","title","messages[].role","messages[].content","created_at","updated_at"),denied_fields=("provider_kind",)),
     Source("doc:search_index/index.json",EXCLUDED,"Derived copy of note text for search, rebuilt from notes."),

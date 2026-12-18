@@ -25,7 +25,7 @@ return '<li class="pf-os-paths-row"><span class="pf-os-paths-risk is-'+esc(Strin
 }
 function bodyHtml(osName,found,canOpen){
 const rows=found.rows.map(rowHtml).join("")
-return (rows?'<ul class="pf-os-paths-list">'+rows+"</ul>":"")+'<div class="pf-os-paths-foot"><span class="pf-os-paths-count">'+esc(countText(found))+'</span><span class="pf-os-paths-acts">'+(rows?'<button type="button" class="set-btn" data-os-act="copy">Copy list</button>':"")+(canOpen?'<button type="button" class="set-btn" data-os-act="intel">Open in Codex</button>':"")+"</span></div>"
+return (rows?'<ul class="pf-os-paths-list">'+rows+"</ul>":"")+'<div class="pf-os-paths-foot"><span class="pf-os-paths-count">'+esc(countText(found))+'</span><span class="pf-os-paths-acts">'+(rows?'<button type="button" class="set-btn" data-os-act="copy">Copy list</button>':"")+(canOpen?'<button type="button" class="set-btn" data-os-act="intel">Open in Library</button>':"")+"</span></div>"
 }
 function shellHtml(osName){
 return '<div class="pf-os-paths-head"><i class="icon icon-folder"></i><span class="pf-os-paths-title">Locations to check</span><span class="pf-os-paths-os">'+esc(osName)+'</span></div><div class="pf-os-paths-body" aria-live="polite"><p class="pf-os-paths-note">Loading...</p></div>'
@@ -84,7 +84,7 @@ if(!input||wrap.querySelector(".pf-os-paths"))return null
 const row=document.createElement("div")
 row.className="pf-os-paths"
 row.hidden=true
-row.innerHTML='<button type="button" class="pf-os-paths-btn" title="Top Critical and High security paths for this operating system, from the Codex"><i class="icon icon-folder"></i><span>Locations to check</span></button><span class="pf-os-paths-as"></span>'
+row.innerHTML='<button type="button" class="pf-os-paths-btn" title="Top Critical and High security paths for this operating system, from the Library"><i class="icon icon-folder"></i><span>Locations to check</span></button><span class="pf-os-paths-as"></span>'
 control.insertAdjacentElement("afterend",row)
 const button=row.querySelector("button"),label=row.querySelector(".pf-os-paths-as")
 let timer=null,run=0

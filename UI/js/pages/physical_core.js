@@ -52,6 +52,7 @@ elevator:"M4 3h16v18H4Z M12 3v18 M8 8l-1.5 2.5h3Z M16 10.5 14.5 8h3Z",
 device:"M4 5h16v11H4Z M2 20h20 M9 16v4 M15 16v4",
 furniture:"M3 9h18v4H3Z M5 13v7 M19 13v7 M8 9V5h8v4",
 entry:"M13 4h6v16h-6 M3 12h11 M10 8l4 4-4 4",
+outline:"M4 4h16v8h-8v8H4Z",
 item:"M12 2l9 5v10l-9 5-9-5V7Z M12 12l9-5 M12 12v10 M12 12L3 7",
 point:"M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11Z M12 7v6 M9 10h6",
 fixed:"M3 7l11-3 2 6-11 3Z M16 7l4 1-1 4-3-1 M7 12.5V19H3 M3 16v6",
@@ -76,6 +77,9 @@ const AREA_KINDS=["room","zone"]
 const BOX_KINDS=["furniture","device","entry"]
 const POINT_KINDS=["pin","camera","label","note"]
 const LIMITS={floors:100,items:2500,sizeMin:3,sizeMax:200,heightMin:2,heightMax:20}
+const OUTLINE_MAX=64
+const DOOR_SWINGS=["start_right","start_left","end_right","end_left","sliding","none"]
+const DOOR_SWING_LABELS={start_right:"Hinge at the first end, opens to the right",start_left:"Hinge at the first end, opens to the left",end_right:"Hinge at the second end, opens to the right",end_left:"Hinge at the second end, opens to the left",sliding:"Sliding door",none:"Open passage without a door leaf"}
 const DOOR_HEIGHT=2.1
 const SILL_HEIGHT=0.9
 const WALL_THICKNESS=0.16
@@ -203,6 +207,109 @@ const dx=x2-x1,dy=y2-y1,lengthSquared=dx*dx+dy*dy
 const t=lengthSquared>0?clamp(((point.x-x1)*dx+(point.y-y1)*dy)/lengthSquared,0,1):0
 const px=x1+dx*t,py=y1+dy*t
 return {distance:Math.hypot(point.x-px,point.y-py),t,x:px,y:py}
+}
+function outlinePoints(value){
+if(!Array.isArray(value))return []
+const points=[]
+for(let index=0;index<value.length;index++){
+const entry=value[index],x=Number(Array.isArray(entry)?entry[0]:entry&&entry.x),y=Number(Array.isArray(entry)?entry[1]:entry&&entry.y)
+if(!isFinite(x)||!isFinite(y))return []
+points.push({x,y})
+}
+return points.length>=3?points:[]
+}
+function floorHasOutline(floor){return outlinePoints(floor&&floor.outline).length>=3}
+function floorOutline(floor){
+const given=outlinePoints(floor&&floor.outline)
+if(given.length)return given
+const width=finite(floor&&floor.width_m,30),depth=finite(floor&&floor.depth_m,18)
+return [{x:0,y:0},{x:width,y:0},{x:width,y:depth},{x:0,y:depth}]
+}
+function outlineArea(points){
+let sum=0
+for(let index=0;index<points.length;index++){const here=points[index],next=points[(index+1)%points.length];sum+=here.x*next.y-next.x*here.y}
+return sum/2
+}
+function outlineOriented(points){return outlineArea(points)<0?points.slice().reverse():points.slice()}
+function outlineEdges(points){return points.map((here,index)=>{const next=points[(index+1)%points.length];return {x1:here.x,y1:here.y,x2:next.x,y2:next.y,index}})}
+function pointInPolygon(point,points){
+let inside=false
+for(let index=0,last=points.length-1;index<points.length;last=index++){
+const here=points[index],before=points[last]
+if((here.y>point.y)!==(before.y>point.y)&&point.x<(before.x-here.x)*(point.y-here.y)/(before.y-here.y)+here.x)inside=!inside
+}
+return inside
+}
+function inFloorShape(point,floor,margin){
+const edge=finite(margin,0.01),width=finite(floor&&floor.width_m,30),depth=finite(floor&&floor.depth_m,18)
+if(point.x<-edge||point.y<-edge||point.x>width+edge||point.y>depth+edge)return false
+if(!floorHasOutline(floor))return true
+const points=floorOutline(floor)
+return pointInPolygon(point,points)||outlineEdges(points).some((side)=>distanceToSegment(point,side.x1,side.y1,side.x2,side.y2).distance<=edge)
+}
+function turnOf(first,second,third){const value=(second.x-first.x)*(third.y-first.y)-(second.y-first.y)*(third.x-first.x);return Math.abs(value)<1e-9?0:value>0?1:-1}
+function liesBetween(first,second,point){return point.x>=Math.min(first.x,second.x)-1e-9&&point.x<=Math.max(first.x,second.x)+1e-9&&point.y>=Math.min(first.y,second.y)-1e-9&&point.y<=Math.max(first.y,second.y)+1e-9}
+function segmentsTouch(first,second,third,fourth){
+const one=turnOf(first,second,third),two=turnOf(first,second,fourth),three=turnOf(third,fourth,first),four=turnOf(third,fourth,second)
+if(one!==two&&three!==four)return true
+return (one===0&&liesBetween(first,second,third))||(two===0&&liesBetween(first,second,fourth))||(three===0&&liesBetween(third,fourth,first))||(four===0&&liesBetween(third,fourth,second))
+}
+function outlineCrosses(points){
+const count=points.length
+for(let first=0;first<count;first++)for(let second=first+1;second<count;second++){
+if(second===first+1||(first===0&&second===count-1))continue
+if(segmentsTouch(points[first],points[(first+1)%count],points[second],points[(second+1)%count]))return true
+}
+return false
+}
+function outlineProblem(points,floor){
+const width=finite(floor&&floor.width_m,30),depth=finite(floor&&floor.depth_m,18)
+if(!Array.isArray(points)||points.length<3)return "The floor shape needs at least 3 corners."
+if(points.length>OUTLINE_MAX)return "Keep the floor shape to "+OUTLINE_MAX+" corners."
+if(points.some((point)=>point.x<-0.001||point.y<-0.001||point.x>width+0.001||point.y>depth+0.001))return "The floor shape must stay inside the width and depth of the floor."
+if(points.some((point,index)=>{const next=points[(index+1)%points.length];return Math.hypot(next.x-point.x,next.y-point.y)<0.005}))return "Two corners of the floor shape are in the same place."
+if(points.length>3&&outlineCrosses(points))return "The floor shape must not cross itself."
+if(Math.abs(outlineArea(points))<1)return "The floor shape is too small."
+return ""
+}
+function outlineData(points){return (points||[]).map((point)=>[round2(point.x),round2(point.y)])}
+function outlineNearestEdge(points,point){
+let best=null
+outlineEdges(points).forEach((side)=>{const near=distanceToSegment(point,side.x1,side.y1,side.x2,side.y2);if(!best||near.distance<best.distance)best={index:side.index,distance:near.distance,x:near.x,y:near.y}})
+return best
+}
+function outlineInsert(points,index,point){const next=points.slice();next.splice(index+1,0,{x:round2(point.x),y:round2(point.y)});return next}
+function outlineMove(points,index,point){return points.map((existing,position)=>position===index?{x:round2(point.x),y:round2(point.y)}:existing)}
+function outlineRemove(points,index){return points.length>3?points.filter((_point,position)=>position!==index):points.slice()}
+function constrainAngle(start,point){
+const dx=point.x-start.x,dy=point.y-start.y
+if(Math.hypot(dx,dy)<1e-6)return {x:start.x,y:start.y}
+const step=((Math.round(Math.atan2(dy,dx)/(Math.PI/4))%8)+8)%8
+if(step===0||step===4)return {x:point.x,y:start.y}
+if(step===2||step===6)return {x:start.x,y:point.y}
+const reach=(Math.abs(dx)+Math.abs(dy))/2
+return {x:round2(start.x+(dx<0?-reach:reach)),y:round2(start.y+(dy<0?-reach:reach))}
+}
+function triangulate(points){
+const turned=outlineOriented(points)
+const ring=turned.filter((point,index)=>turnOf(turned[(index+turned.length-1)%turned.length],point,turned[(index+1)%turned.length])!==0)
+const order=ring.map((_point,index)=>index),triangles=[]
+const covers=(point,first,second,third)=>turnOf(first,second,point)>=0&&turnOf(second,third,point)>=0&&turnOf(third,first,point)>=0
+let guard=ring.length*ring.length+8
+while(order.length>3&&guard-->0){
+let cut=false
+for(let index=0;index<order.length&&!cut;index++){
+const first=ring[order[(index+order.length-1)%order.length]],second=ring[order[index]],third=ring[order[(index+1)%order.length]]
+if(turnOf(first,second,third)<=0)continue
+if(order.some((other)=>{const point=ring[other];return point!==first&&point!==second&&point!==third&&covers(point,first,second,third)}))continue
+triangles.push([first,second,third])
+order.splice(index,1)
+cut=true
+}
+if(!cut)break
+}
+if(order.length===3)triangles.push([ring[order[0]],ring[order[1]],ring[order[2]]])
+return triangles
 }
 function rotatePoint(x,y,centerX,centerY,degrees){
 const angle=degrees*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle),dx=x-centerX,dy=y-centerY
@@ -412,6 +519,47 @@ const segment=wall.segment,dx=segment.x2-segment.x1,dy=segment.y2-segment.y1,len
 const half=Math.min(width,length)/2,along=clamp(wall.t*length,half,Math.max(half,length-half)),ux=dx/length,uy=dy/length
 return {x:round2(segment.x1+ux*(along-half)),y:round2(segment.y1+uy*(along-half)),u:round2(segment.x1+ux*(along+half)),v:round2(segment.y1+uy*(along+half))}
 }
+function hostWall(item,items,tolerance){
+const reach=finite(tolerance,0.35)
+let best=null
+baseSegments(items).forEach((segment)=>{
+if(segment.uid===item.uid)return
+const dx=segment.x2-segment.x1,dy=segment.y2-segment.y1,length=Math.hypot(dx,dy)
+if(length<0.01)return
+const ux=dx/length,uy=dy/length
+const ends=[[item.x,item.y],[item.u,item.v]].map((end)=>({along:(end[0]-segment.x1)*ux+(end[1]-segment.y1)*uy,off:Math.abs((end[0]-segment.x1)*uy-(end[1]-segment.y1)*ux)}))
+if(ends[0].off>reach||ends[1].off>reach)return
+const start=clamp(ends[0].along,0,length),end=clamp(ends[1].along,0,length)
+if(Math.abs(end-start)<0.1)return
+const off=ends[0].off+ends[1].off
+if(!best||off<best.off)best={segment,off,ux,uy,length,start,end}
+})
+return best
+}
+function doorSwing(item,items){
+const chosen=String(itemData(item).swing||"")
+if(chosen==="sliding"||chosen==="none")return {style:chosen,hinge:"start",side:1,name:chosen,chosen:true}
+if(DOOR_SWINGS.indexOf(chosen)>=0){const parts=chosen.split("_");return {style:"swing",hinge:parts[0],side:parts[1]==="left"?-1:1,name:chosen,chosen:true}}
+const wall=hostWall(item,items)
+const against=!!wall&&(finite(item.u,0)-finite(item.x,0))*wall.ux+(finite(item.v,0)-finite(item.y,0))*wall.uy<0
+return {style:"swing",hinge:against?"end":"start",side:against?-1:1,name:against?"end_left":"start_right",chosen:false}
+}
+function doorSwingFlip(item,items,what){
+const now=doorSwing(item,items)
+const hinge=what==="hinge"?(now.hinge==="start"?"end":"start"):now.hinge
+const side=what==="side"?-now.side:now.side
+return hinge+"_"+(side<0?"left":"right")
+}
+function doorLeaf(item,items){
+const swing=doorSwing(item,items),wall=hostWall(item,items)
+let start={x:finite(item.x,0),y:finite(item.y,0)},end={x:finite(item.u,0),y:finite(item.v,0)}
+if(wall){start={x:wall.segment.x1+wall.ux*wall.start,y:wall.segment.y1+wall.uy*wall.start};end={x:wall.segment.x1+wall.ux*wall.end,y:wall.segment.y1+wall.uy*wall.end}}
+const dx=end.x-start.x,dy=end.y-start.y,length=Math.hypot(dx,dy)
+if(length<0.01)return null
+const normal={x:-dy/length*swing.side,y:dx/length*swing.side}
+const hinge=swing.hinge==="end"?end:start,free=swing.hinge==="end"?start:end
+return {style:swing.style,name:swing.name,hinge,free,tip:{x:hinge.x+normal.x*length,y:hinge.y+normal.y*length},normal,length,hosted:!!wall,chosen:swing.chosen}
+}
 function rayHit(originX,originY,directionX,directionY,segment){
 const sx=segment.x2-segment.x1,sy=segment.y2-segment.y1,cross=directionX*sy-directionY*sx
 if(Math.abs(cross)<1e-9)return Infinity
@@ -460,6 +608,7 @@ const reach=finite(radius,WALK_RADIUS)
 const width=finite(floor&&floor.width_m,30),depth=finite(floor&&floor.depth_m,18)
 const distance=Math.hypot(delta.x,delta.y)
 const steps=Math.max(1,Math.ceil(distance/(reach*0.5)))
+if(floorHasOutline(floor))segments=(segments||[]).concat(outlineEdges(floorOutline(floor)))
 let current={x:position.x,y:position.y}
 for(let step=0;step<steps;step++){
 let next={x:current.x+delta.x/steps,y:current.y+delta.y/steps}
@@ -506,8 +655,11 @@ const candidates=[]
 ;(items||[]).forEach((item)=>{if(item.kind==="entry"||item.kind==="door"){const center=itemCenter(item);candidates.push({x:center.x,y:center.y})}})
 candidates.push({x:width/2,y:depth/2})
 for(let ring=1;ring<=6;ring++)for(let step=0;step<8;step++)candidates.push({x:width/2+Math.cos(step*Math.PI/4)*ring*1.5,y:depth/2+Math.sin(step*Math.PI/4)*ring*1.5})
-const clear=(spot)=>spot.x>WALK_RADIUS&&spot.y>WALK_RADIUS&&spot.x<width-WALK_RADIUS&&spot.y<depth-WALK_RADIUS&&(segments||[]).every((segment)=>distanceToSegment(spot,segment.x1,segment.y1,segment.x2,segment.y2).distance>=WALK_RADIUS)
-const found=candidates.slice(candidates.length-49).find(clear)||candidates.find(clear)||{x:width/2,y:depth/2}
+const shaped=floorHasOutline(floor),shape=floorOutline(floor)
+if(shaped)segments=(segments||[]).concat(outlineEdges(shape))
+const clear=(spot)=>spot.x>WALK_RADIUS&&spot.y>WALK_RADIUS&&spot.x<width-WALK_RADIUS&&spot.y<depth-WALK_RADIUS&&(!shaped||pointInPolygon(spot,shape))&&(segments||[]).every((segment)=>distanceToSegment(spot,segment.x1,segment.y1,segment.x2,segment.y2).distance>=WALK_RADIUS)
+const inner=shaped?triangulate(shape).sort((first,second)=>Math.abs(outlineArea(second))-Math.abs(outlineArea(first))).map((corners)=>({x:(corners[0].x+corners[1].x+corners[2].x)/3,y:(corners[0].y+corners[1].y+corners[2].y)/3})):[]
+const found=inner.find(clear)||candidates.slice(candidates.length-49).find(clear)||candidates.find(clear)||inner[0]||{x:width/2,y:depth/2}
 return {x:round2(found.x),y:round2(found.y)}
 }
 const INSPECT_KINDS=["pin","device","camera","entry","furniture","note"]
@@ -584,6 +736,10 @@ normal=[normal[0]/length,normal[1]/length,normal[2]/length]
 const target=color.length>3&&color[3]<1?mesh.glass:mesh.solid
 ;[first,second,third,first,third,fourth].forEach((point)=>pushVertex(target,point,normal,color,material))
 }
+function pushTriangle(mesh,first,second,third,normal,color,material){
+const target=color.length>3&&color[3]<1?mesh.glass:mesh.solid
+;[first,second,third].forEach((point)=>pushVertex(target,point,normal,color,material))
+}
 function pushPrism(mesh,corners,low,high,color,material,caps){
 const count=corners.length
 for(let index=0;index<count;index++){
@@ -629,11 +785,18 @@ function buildWalkMesh(floor,items,tones){
 const mesh=meshCreate()
 const width=finite(floor&&floor.width_m,30),depth=finite(floor&&floor.depth_m,18),height=clamp(finite(floor&&floor.height_m,3),LIMITS.heightMin,LIMITS.heightMax)
 const tone=(name)=>tones[name]||tones.wall
+const shaped=floorHasOutline(floor),ring=outlineOriented(floorOutline(floor))
+if(shaped)triangulate(ring).forEach((corners)=>{
+pushTriangle(mesh,[corners[0].x,0,corners[0].y],[corners[2].x,0,corners[2].y],[corners[1].x,0,corners[1].y],[0,1,0],tone("floor"),1)
+pushTriangle(mesh,[corners[0].x,height,corners[0].y],[corners[1].x,height,corners[1].y],[corners[2].x,height,corners[2].y],[0,-1,0],tone("ceiling"),0)
+})
+else{
 pushQuad(mesh,[0,0,0],[0,0,depth],[width,0,depth],[width,0,0],tone("floor"),1)
 pushQuad(mesh,[0,height,0],[width,height,0],[width,height,depth],[0,height,depth],tone("ceiling"),0)
+}
 const stripGap=Math.max(3,Math.round(width/8))
-for(let x=stripGap/2;x<width;x+=stripGap)for(let y=1.5;y<depth-1;y+=4)pushQuad(mesh,[x-0.08,height-0.02,y],[x+0.08,height-0.02,y],[x+0.08,height-0.02,Math.min(depth-0.5,y+2.4)],[x-0.08,height-0.02,Math.min(depth-0.5,y+2.4)],tone("light"),2)
-;[[0,0,width,0],[width,0,width,depth],[width,depth,0,depth],[0,depth,0,0]].forEach((edge)=>pushQuad(mesh,[edge[0],0,edge[1]],[edge[2],0,edge[3]],[edge[2],height,edge[3]],[edge[0],height,edge[1]],tone("shell"),0))
+for(let x=stripGap/2;x<width;x+=stripGap)for(let y=1.5;y<depth-1;y+=4)if(!shaped||(pointInPolygon({x,y:y+0.1},ring)&&pointInPolygon({x,y:Math.min(depth-0.5,y+2.4)-0.1},ring)))pushQuad(mesh,[x-0.08,height-0.02,y],[x+0.08,height-0.02,y],[x+0.08,height-0.02,Math.min(depth-0.5,y+2.4)],[x-0.08,height-0.02,Math.min(depth-0.5,y+2.4)],tone("light"),2)
+outlineEdges(ring).forEach((side)=>pushQuad(mesh,[side.x1,0,side.y1],[side.x2,0,side.y2],[side.x2,height,side.y2],[side.x1,height,side.y1],tone("shell"),0))
 ;(items||[]).forEach((item)=>{
 if(AREA_KINDS.indexOf(item.kind)<0)return
 const lift=item.kind==="zone"?0.012:0.006,color=tones["tint-"+colorName(item)]||tone("glow")
@@ -677,7 +840,7 @@ const WALK_MOVES={KeyW:"forward",ArrowUp:"forward",KeyS:"back",ArrowDown:"back",
 function walkKey(event){
 const code=String(event&&event.code||"")
 if(!code||event.altKey||event.metaKey)return null
-if(code==="ShiftLeft"||code==="ShiftRight")return {type:"look"}
+if(code==="ShiftLeft"||code==="ShiftRight")return {type:"run"}
 if(code==="ControlLeft"||code==="ControlRight")return {type:"run"}
 if(WALK_MOVES[code])return {type:"move",name:WALK_MOVES[code]}
 if(code==="KeyE")return {type:"inspect"}
@@ -686,7 +849,6 @@ if(code==="KeyC"||code==="PageDown")return {type:"floor",step:-1}
 if(code==="Escape")return {type:"exit"}
 return event.ctrlKey?{type:"block"}:null
 }
-function walkLookText(on,follows){return on?(follows?"Mouse look on (the view follows the mouse, pointer lock is not available here), Shift to free the mouse":"Mouse look on, Shift to free the mouse"):"Mouse free, Shift for mouse look"}
 function frameDue(now,last,framesPerSecond){return now-last>=1000/framesPerSecond-1}
 function pinCode(item){
 const code=String(itemProps(item).code||"").trim()
@@ -785,7 +947,7 @@ return {title:text(card.title)||base.title,subtitle:text(card.subtitle)||base.su
 }
 function floorClean(input,position){
 const source=input||{}
-return {name:String(source.name||"").trim().slice(0,60)||"Floor "+((position||0)+1),width_m:round2(clamp(finite(source.width_m,30),LIMITS.sizeMin,LIMITS.sizeMax)),depth_m:round2(clamp(finite(source.depth_m,18),LIMITS.sizeMin,LIMITS.sizeMax)),height_m:round2(clamp(finite(source.height_m,3),LIMITS.heightMin,LIMITS.heightMax))}
+return {name:String(source.name||"").trim().slice(0,60)||"Floor "+((position||0)+1),width_m:round2(clamp(finite(source.width_m,30),LIMITS.sizeMin,LIMITS.sizeMax)),depth_m:round2(clamp(finite(source.depth_m,18),LIMITS.sizeMin,LIMITS.sizeMax)),height_m:round2(clamp(finite(source.height_m,3),LIMITS.heightMin,LIMITS.heightMax)),outline:outlineData(outlinePoints(source.outline))}
 }
 function floorCode(position){return String(position+1).padStart(2,"0")}
 function unavailable(error){const text=String(error&&error.message?error.message:error||"");return /bridge m(ethod m)?issing|not a function|bridge missing|has no attribute|unknown (method|namespace)/i.test(text)}
@@ -801,7 +963,7 @@ if(match){const number=parseInt(match[1],16);return [(number>>16&255)/255,(numbe
 return null
 }
 function mixColor(first,second,amount){return [first[0]+(second[0]-first[0])*amount,first[1]+(second[1]-first[1])*amount,first[2]+(second[2]-first[2])*amount,1]}
-return {ICONS,ICON_NAMES,ICON_ATTRIBUTES,FALLBACK_KINDS,COLORS,KIND_ICONS,KIND_ORDER,LINE_KINDS,AREA_KINDS,BOX_KINDS,POINT_KINDS,LIMITS,DOOR_HEIGHT,SILL_HEIGHT,WALL_THICKNESS,EYE_HEIGHT,WALK_RADIUS,SHAPES,clamp,round2,finite,slug,escapeXml,clone,iconName,iconFor,iconClass,symbolId,symbolsMarkup,iconFile,itemData,itemFields,itemProps,itemType,fieldValue,colorName,fieldSpec,normalizeKinds,paletteTiles,paletteGroups,kindSpec,kindTypes,newUid,snapValue,snapPoint,constrainAxis,clampToFloor,segmentLength,lengthText,distanceToSegment,rotatePoint,boxCorners,itemCenter,itemBounds,pointInBox,hitItem,sortForPaint,hitTest,boxSelect,moveItem,resizeBox,rotationTo,handlePoints,rectFromDrag,paletteDrop,pasteItems,historyCreate,historyPush,historyUndo,historyRedo,historyState,diffOps,applyOps,remapOps,roomWalls,baseSegments,openingsOn,wallPieces,solidSegments,opaqueSegments,wallEnds,nearestWall,projectOnWall,openingAt,rayHit,rayDistance,cameraFov,cameraRange,cameraCone,coneCovers,pushOut,walkMove,segmentsCross,lineOfSight,zoneAt,floorLink,spawnPoint,inspectTarget,viewCreate,viewProject,viewUnproject,viewZoom,viewOrbit,matrixMultiply,matrixPerspective,walkDirection,matrixView,projectPoint,segmentCorners,insetBox,itemBlocks,buildWalkMesh,WALK_MOVES,walkKey,walkLookText,frameDue,pinCode,itemTitle,itemSubtitle,localMissing,itemStatus,localCard,dataRecord,dataGroups,dataMerge,dataRequest,dataDeviceType,dataDrop,dataReason,normalizeScan,scanLabel,normalizeCard,floorClean,floorCode,unavailable,errorText,parseColor,mixColor}
+return {ICONS,ICON_NAMES,ICON_ATTRIBUTES,FALLBACK_KINDS,COLORS,KIND_ICONS,KIND_ORDER,LINE_KINDS,AREA_KINDS,BOX_KINDS,POINT_KINDS,LIMITS,OUTLINE_MAX,DOOR_SWINGS,DOOR_SWING_LABELS,DOOR_HEIGHT,SILL_HEIGHT,WALL_THICKNESS,EYE_HEIGHT,WALK_RADIUS,SHAPES,clamp,round2,finite,slug,escapeXml,clone,iconName,iconFor,iconClass,symbolId,symbolsMarkup,iconFile,itemData,itemFields,itemProps,itemType,fieldValue,colorName,fieldSpec,normalizeKinds,paletteTiles,paletteGroups,kindSpec,kindTypes,newUid,snapValue,snapPoint,constrainAxis,clampToFloor,segmentLength,lengthText,distanceToSegment,outlinePoints,floorHasOutline,floorOutline,outlineArea,outlineOriented,outlineEdges,pointInPolygon,inFloorShape,outlineCrosses,outlineProblem,outlineData,outlineNearestEdge,outlineInsert,outlineMove,outlineRemove,constrainAngle,triangulate,rotatePoint,boxCorners,itemCenter,itemBounds,pointInBox,hitItem,sortForPaint,hitTest,boxSelect,moveItem,resizeBox,rotationTo,handlePoints,rectFromDrag,paletteDrop,pasteItems,historyCreate,historyPush,historyUndo,historyRedo,historyState,diffOps,applyOps,remapOps,roomWalls,baseSegments,openingsOn,wallPieces,solidSegments,opaqueSegments,wallEnds,nearestWall,projectOnWall,openingAt,hostWall,doorSwing,doorSwingFlip,doorLeaf,rayHit,rayDistance,cameraFov,cameraRange,cameraCone,coneCovers,pushOut,walkMove,segmentsCross,lineOfSight,zoneAt,floorLink,spawnPoint,inspectTarget,viewCreate,viewProject,viewUnproject,viewZoom,viewOrbit,matrixMultiply,matrixPerspective,walkDirection,matrixView,projectPoint,segmentCorners,insetBox,itemBlocks,buildWalkMesh,WALK_MOVES,walkKey,frameDue,pinCode,itemTitle,itemSubtitle,localMissing,itemStatus,localCard,dataRecord,dataGroups,dataMerge,dataRequest,dataDeviceType,dataDrop,dataReason,normalizeScan,scanLabel,normalizeCard,floorClean,floorCode,unavailable,errorText,parseColor,mixColor}
 })()
 if(typeof window!=="undefined")window.PhysicalCore=PhysicalCore
 if(typeof module!=="undefined"&&module.exports)module.exports={PhysicalCore}

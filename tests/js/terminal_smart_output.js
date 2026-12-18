@@ -63,7 +63,7 @@ const ids=(items)=>items.map((item)=>item.sep?"-":item.id+(item.disabled?"(off)"
 eq("an IP offers add, copy, save and the last job",ids(C.termSmartItems("ip","10.0.0.5",{targetId:"t1",targetName:"web01",targetSource:"tab",hasLastJob:true})),["add_target","copy","save_target","-","copy_last_job"])
 eq("the add row names the target",C.termSmartItems("domain","x.com",{targetId:"t1",targetName:"web01"})[0].label,"Add to web01")
 eq("without a target the add row is off and says why",[ids(C.termSmartItems("ip","10.0.0.5",{}))[0],C.termSmartItems("ip","10.0.0.5",{})[0].title],["add_target(off)","Bind this tab to a project with a profile, or set a live target"])
-eq("a CVE opens in Intel",[ids(C.termSmartItems("cve","cve-2024-3094",{canCve:true})),C.termSmartItems("cve","cve-2024-3094",{canCve:true})[0].label],[["open_cve","copy","save_target","-","copy_last_job(off)"],"Open CVE-2024-3094 in Codex"])
+eq("a CVE opens in Library",[ids(C.termSmartItems("cve","cve-2024-3094",{canCve:true})),C.termSmartItems("cve","cve-2024-3094",{canCve:true})[0].label],[["open_cve","copy","save_target","-","copy_last_job(off)"],"Open CVE-2024-3094 in Library"])
 eq("a URL opens as a link",ids(C.termSmartItems("url","https://x.com",{canOpenUrl:true,hasLastJob:true})),["open_url","copy","save_target","-","copy_last_job"])
 eq("a hash can be copied or saved",ids(C.termSmartItems("sha256","a".repeat(64),{hasLastJob:true})),["copy","save_target","-","copy_last_job"])
 const jobTab=tabOf("s1",{buffer:"$ id\nuid=0(root)\n$ whoami\n\u001b[32mroot\u001b[0m   \n$ sleep 9\nrunning",jobHistory:[{jobId:"j1",command:"id",startIdx:0,endIdx:17},{jobId:"j2",command:"whoami",startIdx:17,endIdx:42},{jobId:"j3",command:"sleep 9",startIdx:42,endIdx:null}]})

@@ -19,18 +19,21 @@ function bracket(corner,alongX,alongY,reach){return "M"+num(corner.x+(alongX.x-c
 function floorMarkup(scene,project){
 const width=core.finite(scene.floor.width_m,30),depth=core.finite(scene.floor.depth_m,18),model=scene.camera.mode==="model"
 const corners=[project(0,0),project(width,0),project(width,depth),project(0,depth)]
+const shaped=core.floorHasOutline(scene.floor),outline=core.floorOutline(scene.floor),shape=shaped?outline.map((point)=>project(point.x,point.y)):corners
+const clip=shaped?' clip-path="url(#'+scene.prefix+'-shape)"':""
 let out=""
-if(model)out+='<polygon class="phm-slab" points="'+pointsText([project(0,0,-0.45),project(width,0,-0.45),project(width,depth,-0.45),project(0,depth,-0.45)])+'"/>'
-out+='<polygon class="phm-floor" points="'+pointsText(corners)+'"/>'
-if(scene.backdrop&&!model)out+='<image class="phm-backdrop" href="'+esc(scene.backdrop)+'" x="'+num(corners[0].x)+'" y="'+num(corners[0].y)+'" width="'+num(corners[1].x-corners[0].x)+'" height="'+num(corners[3].y-corners[0].y)+'" preserveAspectRatio="none"/>'
+if(shaped)out+='<clipPath id="'+scene.prefix+'-shape"><polygon points="'+pointsText(shape)+'"/></clipPath><polygon class="phm-floor-bounds" points="'+pointsText(corners)+'"/>'
+if(model)out+='<polygon class="phm-slab" points="'+pointsText(outline.map((point)=>project(point.x,point.y,-0.45)))+'"/>'
+out+='<polygon class="phm-floor" points="'+pointsText(shape)+'"/>'
+if(scene.backdrop&&!model)out+='<image class="phm-backdrop"'+clip+' href="'+esc(scene.backdrop)+'" x="'+num(corners[0].x)+'" y="'+num(corners[0].y)+'" width="'+num(corners[1].x-corners[0].x)+'" height="'+num(corners[3].y-corners[0].y)+'" preserveAspectRatio="none"/>'
 const minor=[],major=[]
 const fine=scene.camera.scale>=ICON_SCALE
 let ruler=""
 for(let x=1;x<width;x++){if(x%5&&!fine)continue;const first=project(x,0),second=project(x,depth);(x%5?minor:major).push("M"+num(first.x)+" "+num(first.y)+"L"+num(second.x)+" "+num(second.y));if(!(x%5)&&!model)ruler+='<text class="phm-ruler" x="'+num(first.x)+'" y="'+num(first.y-8)+'" text-anchor="middle">'+x+"</text>"}
 for(let y=1;y<depth;y++){if(y%5&&!fine)continue;const first=project(0,y),second=project(width,y);(y%5?minor:major).push("M"+num(first.x)+" "+num(first.y)+"L"+num(second.x)+" "+num(second.y));if(!(y%5)&&!model)ruler+='<text class="phm-ruler" x="'+num(first.x-8)+'" y="'+num(first.y+3)+'" text-anchor="end">'+y+"</text>"}
-if(minor.length)out+='<path class="phm-grid" d="'+minor.join("")+'"/>'
-if(major.length)out+='<path class="phm-grid phm-grid-major" d="'+major.join("")+'"/>'
-out+='<polygon class="phm-floor-edge" points="'+pointsText(corners)+'"/>'
+if(minor.length)out+='<path class="phm-grid"'+clip+' d="'+minor.join("")+'"/>'
+if(major.length)out+='<path class="phm-grid phm-grid-major"'+clip+' d="'+major.join("")+'"/>'
+out+='<polygon class="phm-floor-edge" points="'+pointsText(shape)+'"/>'
 const outer=[project(-0.8,-0.8),project(width+0.8,-0.8),project(width+0.8,depth+0.8),project(-0.8,depth+0.8)]
 out+='<path class="phm-bracket" d="'+bracket(outer[0],outer[1],outer[3],0.06)+bracket(outer[1],outer[0],outer[2],0.06)+bracket(outer[2],outer[3],outer[1],0.06)+bracket(outer[3],outer[2],outer[0],0.06)+'"/>'
 const mark=project(0,depth+0.8)
@@ -77,15 +80,45 @@ return
 const first=project(piece.x1,piece.y1),second=project(piece.x2,piece.y2),line="M"+num(first.x)+" "+num(first.y)+"L"+num(second.x)+" "+num(second.y)
 if(piece.kind==="solid")solid.push(line)
 else if(piece.kind==="window")windows.push(line)
-else{
-const dx=second.x-first.x,dy=second.y-first.y,length=Math.hypot(dx,dy)
-doors.push("M"+num(first.x)+" "+num(first.y)+"L"+num(first.x-dy)+" "+num(first.y+dx)+"A"+num(length)+" "+num(length)+" 0 0 0 "+num(second.x)+" "+num(second.y))
-}
 })
+if(!model)scene.items.forEach((item)=>{if(item.kind==="door"){const path=doorPath(scene,project,item);if(path)doors.push(path)}})
 let out=""
 if(solid.length)out+='<path class="phm-wall-glow" d="'+solid.join("")+'"/><path class="phm-wall" d="'+solid.join("")+'"/>'
 if(windows.length)out+='<path class="phm-window-base" d="'+windows.join("")+'"/><path class="phm-window" d="'+windows.join("")+'"/>'
 if(doors.length)out+='<path class="phm-door'+(model?" phm-door-flat":"")+'" d="'+doors.join("")+'"/>'
+return out
+}
+function doorPath(scene,project,item){
+const leaf=core.doorLeaf(item,scene.items)
+if(!leaf||leaf.style==="none"||(!leaf.hosted&&!leaf.chosen))return ""
+const hinge=project(leaf.hinge.x,leaf.hinge.y),free=project(leaf.free.x,leaf.free.y)
+if(leaf.style==="sliding"){
+const alongX=(leaf.free.x-leaf.hinge.x)/2,alongY=(leaf.free.y-leaf.hinge.y)/2,baseX=leaf.hinge.x+leaf.normal.x*0.14,baseY=leaf.hinge.y+leaf.normal.y*0.14
+const from=project(baseX-alongX,baseY-alongY),to=project(baseX+alongX,baseY+alongY)
+return "M"+num(from.x)+" "+num(from.y)+"L"+num(to.x)+" "+num(to.y)
+}
+const tip=project(leaf.tip.x,leaf.tip.y),reach=Math.hypot(free.x-hinge.x,free.y-hinge.y)
+const clockwise=(tip.x-hinge.x)*(free.y-hinge.y)-(tip.y-hinge.y)*(free.x-hinge.x)>0?1:0
+return "M"+num(hinge.x)+" "+num(hinge.y)+"L"+num(tip.x)+" "+num(tip.y)+"A"+num(reach)+" "+num(reach)+" 0 0 "+clockwise+" "+num(free.x)+" "+num(free.y)
+}
+function shapeMarkup(scene,project){
+const edit=scene.outline
+if(!edit)return ""
+const spots=(edit.points||[]).map((point)=>project(point.x,point.y))
+let out=""
+if(edit.drawing){
+if(spots.length>1)out+='<polyline class="phm-shape-draft" points="'+pointsText(spots)+'"/>'
+if(edit.cursor&&spots.length){
+const last=spots[spots.length-1],at=project(edit.cursor.x,edit.cursor.y),from=edit.points[edit.points.length-1]
+out+='<line class="phm-shape-draft phm-shape-next" x1="'+num(last.x)+'" y1="'+num(last.y)+'" x2="'+num(at.x)+'" y2="'+num(at.y)+'"/>'+pill((last.x+at.x)/2,(last.y+at.y)/2-14,core.lengthText(Math.hypot(edit.cursor.x-from.x,edit.cursor.y-from.y)),"phm-pill-measure")
+}
+spots.forEach((spot,index)=>{out+='<circle class="phm-shape-point'+(index===0&&spots.length>=3?" is-close":"")+'" cx="'+num(spot.x)+'" cy="'+num(spot.y)+'" r="'+(index===0?6:4)+'"/>'})
+return out
+}
+if(spots.length<3)return ""
+out+='<polygon class="phm-shape-edit" points="'+pointsText(spots)+'"/>'
+spots.forEach((spot,index)=>{const next=spots[(index+1)%spots.length];out+='<circle class="phm-shape-add" data-outline-edge="'+index+'" cx="'+num((spot.x+next.x)/2)+'" cy="'+num((spot.y+next.y)/2)+'" r="4.5"><title>Add a corner here</title></circle>'})
+spots.forEach((spot,index)=>{out+='<rect class="phm-handle phm-shape-corner'+(edit.active===index?" is-on":"")+'" data-outline-vertex="'+index+'" x="'+num(spot.x-5)+'" y="'+num(spot.y-5)+'" width="10" height="10" rx="2"><title>Corner '+(index+1)+'</title></rect>'})
 return out
 }
 function lineMarkup(scene,project,item,attached){
@@ -216,14 +249,14 @@ else if(item.kind==="pin"||item.kind==="note")drawables.push(pinMarkup(scene,pro
 const walls=wallsMarkup(scene,project,drawables)
 if(model)drawables.sort((first,second)=>first.depth-second.depth)
 const raised=drawables.map((entry)=>entry.markup).join("")
-return floorMarkup(scene,project)+flat+walls+lines+boxes+raised+labels+youMarkup(scene,project)+selectionMarkup(scene,project)+previewMarkup(scene,project)
+return floorMarkup(scene,project)+flat+walls+lines+boxes+raised+labels+youMarkup(scene,project)+selectionMarkup(scene,project)+shapeMarkup(scene,project)+previewMarkup(scene,project)
 }
 function defs(prefix){return core.symbolsMarkup(prefix)+'<clipPath id="'+prefix+'-round" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath><pattern id="'+prefix+'-dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle class="phm-dot" cx="1.5" cy="1.5" r="1.1"/></pattern>'}
 function radar(input){
 const floor=input.floor,items=input.items||[],size=input.size||150
 const width=core.finite(floor.width_m,30),depth=core.finite(floor.depth_m,18),scale=Math.min(size/width,size/depth),left=(size-width*scale)/2,top=(size-depth*scale)/2
 const at=(x,y)=>num(left+x*scale)+" "+num(top+y*scale)
-let out='<rect class="phm-radar-floor" x="'+num(left)+'" y="'+num(top)+'" width="'+num(width*scale)+'" height="'+num(depth*scale)+'"/>'
+let out=core.floorHasOutline(floor)?'<polygon class="phm-radar-floor" points="'+core.floorOutline(floor).map((point)=>at(point.x,point.y).replace(" ",",")).join(" ")+'"/>':'<rect class="phm-radar-floor" x="'+num(left)+'" y="'+num(top)+'" width="'+num(width*scale)+'" height="'+num(depth*scale)+'"/>'
 items.forEach((item)=>{if(core.AREA_KINDS.indexOf(item.kind)>=0)out+='<rect class="phm-radar-area phm-c-'+core.colorName(item)+'" x="'+num(left+item.x*scale)+'" y="'+num(top+item.y*scale)+'" width="'+num(item.w*scale)+'" height="'+num(item.h*scale)+'"/>'})
 const walls=core.solidSegments(items).map((piece)=>"M"+at(piece.x1,piece.y1)+"L"+at(piece.x2,piece.y2)).join("")
 if(walls)out+='<path class="phm-radar-wall" d="'+walls+'"/>'

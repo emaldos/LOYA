@@ -1003,7 +1003,7 @@ Controls added in 4.0.0. No new finding ids; each control has its own tests, nam
 - **Export.** Only the page tint and glossary switches travel in Export my work.
 - Tests: `test_ui_prefs`, `tests/js/ui_prefs.js`.
 ### Knowledge packs
-- **Offline.** The Codex packs are JSON files in `Assets/knowledge/`, read from disk (at most 16 MiB each). `knowledge_service.py` and `tools/build_knowledge.py` make no network call; the build reads a local copy of the site. Own resource links are checked as http or https URLs and kept in `Data/knowledge_user.json`, which stays on this install.
+- **Offline.** The Library packs are JSON files in `Assets/knowledge/`, read from disk (at most 16 MiB each). `knowledge_service.py` and `tools/build_knowledge.py` make no network call; the build reads a local copy of the site. Own resource links are checked as http or https URLs and kept in `Data/knowledge_user.json`, which stays on this install.
 - **AI.** MCP `knowledge_search` is read only under the new AI Roles entity Knowledge > Read and returns pack data only. The `knowledge` bridge is refused while locked.
 - Tests: `test_knowledge_packs`, `test_knowledge_service`.
 ### Background pins

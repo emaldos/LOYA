@@ -47,6 +47,10 @@ def _point(kind,x,y,name="",data=None,rotation=0,z=0.0):
     if name:found["name"]=name
     return {"kind":kind,"x":x,"y":y,"rotation":rotation,"z":z,"data":found}
 def _shell(width,depth):return [_line("wall",0.1,0.1,width-0.1,0.1,0.25),_line("wall",width-0.1,0.1,width-0.1,depth-0.1,0.25),_line("wall",width-0.1,depth-0.1,0.1,depth-0.1,0.25),_line("wall",0.1,depth-0.1,0.1,0.1,0.25)]
+def _door(x,y,u,v,name="",swing=""):
+    found=_line("door",x,y,u,v,name=name)
+    if swing:found["data"]["swing"]=swing
+    return found
 def _camera(x,y,rotation,name,type_name="dome",fov=90,reach=9,fields=None):return _point("camera",x,y,name,{"type":type_name,"fov":fov,"range":reach,"fields":fields or {}},rotation,2.6)
 def _ground():
     items=_shell(24,14)
@@ -71,6 +75,15 @@ def _first():
     items+=[_camera(0.6,7.5,45,"CAM server room","dome",110,8,{"model":"Example Dome 4K","recording":"Yes, 90 days","network":"10.0.60.21"}),_camera(23.4,0.6,135,"CAM open office","fixed",85,14,{"recording":"Unknown"}),_camera(9.2,13.4,315,"CAM Borealis","doorbell",120,5)]
     items+=[_point("label",11.5,1.2,"Clean desk policy not followed"),_point("note",4.5,7.6,"Door propped open",{"notes":"Seen wedged open during the afternoon walk through.","color":"red"})]
     return {"name":"First floor","width_m":24.0,"depth_m":14.0,"height_m":3.0},items
+def _roof():
+    items=[_line("wall",0.1,0.1,15.9,0.1,0.25),_line("wall",15.9,0.1,15.9,5.9,0.25),_line("wall",15.9,5.9,7.9,5.9,0.25),_line("wall",7.9,5.9,7.9,11.9,0.25),_line("wall",7.9,11.9,0.1,11.9,0.25),_line("wall",0.1,11.9,0.1,0.1,0.25)]
+    items+=[_box("zone",0.3,0.3,7.4,5.4,"Plant room zone","restricted"),_box("zone",8.2,0.3,7.5,5.4,"Comms zone","secure"),_box("zone",0.3,6.2,7.4,5.5,"Roof terrace","staff")]
+    items+=[_box("room",0.5,0.5,7.0,5.0,"Plant room",fields={"purpose":"Air handling and lift motor","access":"Facilities"}),_box("room",8.4,0.5,7.2,5.0,"Comms room",fields={"purpose":"Antennas and uplink","access":"IT only"})]
+    items+=[_line("wall",7.9,0.1,7.9,5.9,0.15),_line("wall",0.1,5.9,7.9,5.9,0.15),_door(7.9,2.5,7.9,3.5,"Comms room","end_left"),_door(3.5,5.9,4.5,5.9,"Plant room","start_left"),_door(1.2,5.9,2.4,5.9,"Service hatch","sliding"),_line("window",10.0,0.1,14.0,0.1)]
+    items+=[_box("entry",5.8,8.6,1.2,3.0,"Stairs to floor 1","stairs",{"leads_to":"First floor"}),_box("device",9.0,1.0,0.8,1.2,"Rack R","rack",{"model":"24U rack"}),_box("device",10.2,1.0,0.4,0.3,"Uplink router","router",{"hostname":"rtr-roof","ip":"10.0.0.2"}),_box("device",14.6,4.8,0.3,0.3,"AP roof","access_point",{"hostname":"ap-roof","ip":"10.0.20.31"}),_box("furniture",1.0,8.5,2.0,0.9,"Bench","sofa"),_box("furniture",0.6,6.4,0.5,0.5,"","plant")]
+    items+=[_camera(0.6,11.4,315,"CAM terrace","fixed",90,8),_camera(15.4,0.6,135,"CAM comms","dome",100,6)]
+    items+=[_point("label",3.4,10.4,"Smoking area"),_point("note",8.8,5.0,"Comms room left unlocked",{"notes":"Found unlocked on two visits.","color":"red"})]
+    return {"name":"Roof level","width_m":16.0,"depth_m":12.0,"height_m":2.8,"outline":[[0,0],[16,0],[16,6],[8,6],[8,12],[0,12]]},items
 def _people(position):
     out=[]
     for index,(name,role,email,phone,desk,department,badge,floor,x,y) in enumerate(PEOPLE):
@@ -98,7 +111,7 @@ def create(target_id="",with_photos=True):
         uid=_model.new_uid("pm")
         con.execute("INSERT INTO PhysicalMaps(uid,workspace_id,target_id,project_uid,name,notes,created_at,updated_at) VALUES(?,?,?,'',?,?,?,?)",(uid,_model.workspace(),target_id,MAP_NAME,MAP_NOTES,stamp,stamp))
         gate=_OpenGate()
-        for position,(floor_spec,items) in enumerate((_ground(),_first())):
+        for position,(floor_spec,items) in enumerate((_ground(),_first(),_roof())):
             clean=_model.clean_floor(floor_spec)
             floor=dict(clean,uid=_store._insert_floor(con,uid,clean,position))
             for item in items:

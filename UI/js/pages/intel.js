@@ -640,6 +640,7 @@ page.addEventListener("input",intelOnInput)
 page.addEventListener("keydown",intelOnKeydown)
 page.addEventListener("submit",intelOnSubmit)
 intelState.ready=true
+intelShowTab(intelState.tab)
 return intelPanel("cve")
 }).catch(()=>null)
 return intelState.mounting

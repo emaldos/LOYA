@@ -1,7 +1,7 @@
 const PhysicalView=(()=>{
 const core=PhysicalCore
-const TOOLS=[["select","Select and move","phys-cursor","V"],["room","Room","phys-room","R"],["wall","Wall","phys-wall","W"],["door","Door","phys-door","D"],["window","Window","phys-window","N"],["zone","Zone","phys-zone","Z"],["label","Label","phys-label","T"],["measure","Measure","phys-measure","M"]]
-const TOOL_HINTS={select:"Click an item to open its card. Drag to move, drag on empty space to select several.",room:"Drag to draw a room with its walls. Hold Shift for an open area without walls.",wall:"Drag to draw a wall. Hold Shift for a straight line.",door:"Click a wall to place a door, or drag along the wall for a wider one.",window:"Click a wall to place a window, or drag along the wall.",zone:"Drag to mark a zone, for example a restricted area.",label:"Click to place a text label.",measure:"Drag to measure a distance."}
+const TOOLS=[["select","Select and move","phys-cursor","V"],["room","Room","phys-room","R"],["wall","Wall","phys-wall","W"],["door","Door","phys-door","D"],["window","Window","phys-window","N"],["zone","Zone","phys-zone","Z"],["label","Label","phys-label","T"],["measure","Measure","phys-measure","M"],["outline","Floor shape","phys-outline","O"]]
+const TOOL_HINTS={select:"Click an item to open its card. Drag to move, drag on empty space to select several.",room:"Drag to draw a room with its walls. Hold Shift for an open area without walls.",wall:"Drag to draw a wall. Hold Shift for a straight line.",door:"Click a wall to place a door, or drag along the wall for a wider one. With a door selected, F flips the side it opens to and Shift+F flips the hinge.",window:"Click a wall to place a window, or drag along the wall.",zone:"Drag to mark a zone, for example a restricted area.",label:"Click to place a text label.",measure:"Drag to measure a distance."}
 const VIEWS=[["plan","Plan","phys-plan","Flat floor plan"],["model","Model","phys-model","Overhead 3D model"],["walk","Walk","phys-walk","First person 3D walk"]]
 const MODES=[["cursor","Cursor","phys-cursor","The mouse points and clicks"],["control","Control","phys-control","WASD and arrows move"]]
 const GRID=0.5
@@ -33,7 +33,7 @@ function createView(host,context){
 const uid="phm"+(++counter)
 const scope={target_id:context&&context.target_id?String(context.target_id):"",workspace_id:context&&context.workspace_id?String(context.workspace_id):""}
 const scopeKey=scope.workspace_id+"/"+scope.target_id
-const view={uid,status:"loading",message:"",kinds:[],maps:[],map:null,floors:[],floorIndex:0,items:[],histories:new Map(),mode:"cursor",dim:"plan",tool:"select",snap:true,camera:null,userMoved:false,selected:new Set(),hover:"",drag:null,preview:null,placing:null,clipboard:[],card:null,tab:"objects",source:"objects",data:{query:"",groups:null,loading:false,error:"",note:"",opened:new Set(["hosts"]),token:0,timer:0,refocus:false},query:"",thumbs:new Map(),thumbAsked:new Set(),backdrop:"",readOnly:!!(context&&context.read_only),saving:0,queue:Promise.resolve(),frame:0,panFrame:0,panKeys:new Set(),token:0,destroyed:false,walk:null,walkNote:"",demo:[],entities:null,pointer:null,you:null,hint:""}
+const view={uid,status:"loading",message:"",kinds:[],maps:[],map:null,floors:[],floorIndex:0,items:[],histories:new Map(),mode:"cursor",dim:"plan",tool:"select",snap:true,camera:null,userMoved:false,selected:new Set(),hover:"",drag:null,preview:null,placing:null,clipboard:[],card:null,tab:"objects",source:"objects",data:{query:"",groups:null,loading:false,error:"",note:"",opened:new Set(["hosts"]),token:0,timer:0,refocus:false},query:"",thumbs:new Map(),thumbAsked:new Set(),backdrop:"",readOnly:!!(context&&context.read_only),saving:0,queue:Promise.resolve(),frame:0,panFrame:0,panKeys:new Set(),token:0,destroyed:false,walk:null,walkNote:"",shape:null,shapeDraft:null,shapeActive:-1,towerFloor:-1,demo:[],entities:null,pointer:null,you:null,hint:""}
 const root=el("div","phm","",{"data-view":"plan","data-mode":"cursor"})
 const dom={}
 host.textContent=""
@@ -88,8 +88,6 @@ dom.svg.setAttribute("aria-label","Floor plan editor. Use the list On this floor
 dom.svg.innerHTML="<defs>"+PhysicalPlan.defs(uid)+'</defs><rect class="phm-backdrop-dots" width="100%" height="100%" fill="url(#'+uid+'-dots)"/><g class="phm-scene"></g>'
 dom.scene=dom.svg.querySelector(".phm-scene")
 dom.stage.appendChild(dom.svg)
-dom.sweep=el("div","phm-sweep","",{"aria-hidden":"true"})
-dom.stage.appendChild(dom.sweep)
 dom.walkHost=el("div","phm-walk is-hidden")
 dom.stage.appendChild(dom.walkHost)
 dom.banner=el("div","phm-banner is-hidden","",{role:"status"})
@@ -129,10 +127,11 @@ function itemByUid(itemUid){return view.items.find((item)=>item.uid===itemUid)||
 function setHint(text){view.hint=text||"";dom.hint.textContent=view.hint;dom.hint.classList.toggle("is-hidden",!view.hint)}
 function defaultHint(){
 if(view.status!=="ready")return ""
-if(view.dim==="walk")return view.mode==="control"?core.walkLookText(false)+". WASD or arrows move, hold Ctrl to run, Q and R turn, E opens what is in front, Esc leaves.":"Choose Control to walk. Drag to look around, click a pin or an object to open its card."
+if(view.dim==="walk")return view.mode==="control"?PhysicalWalk.WALK_HINT:"Choose Control to walk. Drag or hold the right mouse button to look around, click a pin or an object to open its card."
 if(view.placing)return "Click on the floor to place the "+view.placing.label.toLowerCase()+". Esc cancels."
 if(view.mode==="control")return view.dim==="model"?"WASD or arrows move the view, Q and E turn the model, drag to orbit.":"WASD or arrows move the view, drag to pan, the wheel zooms."
 if(view.readOnly)return "This profile is read only. Click an item to open its card."
+if(view.tool==="outline")return shapeHint()
 return TOOL_HINTS[view.tool]||""
 }
 function stageSize(){const box=dom.stage.getBoundingClientRect();return {width:Math.max(200,box.width),height:Math.max(160,box.height)}}
@@ -152,7 +151,7 @@ view.frame=requestAnimationFrame(()=>{view.frame=0;paintNow()})
 }
 function paintNow(){
 if(view.destroyed||view.status!=="ready"||!floor()||!view.camera||view.dim==="walk")return
-dom.scene.innerHTML=PhysicalPlan.render({camera:view.camera,floor:floor(),items:view.items,kinds:view.kinds,selected:view.selected,hover:view.hover,preview:view.preview,prefix:uid,thumbs:view.thumbs,backdrop:view.backdrop,handles:editable()&&view.mode==="cursor"&&view.tool==="select",you:view.you})
+dom.scene.innerHTML=PhysicalPlan.render({camera:view.camera,floor:shapeFloor(),outline:shapeScene(),items:view.items,kinds:view.kinds,selected:view.selected,hover:view.hover,preview:view.preview,prefix:uid,thumbs:view.thumbs,backdrop:view.backdrop,handles:editable()&&view.mode==="cursor"&&view.tool==="select",you:view.you})
 syncStatus()
 }
 function syncStatus(){
@@ -183,7 +182,6 @@ const current=floor()
 dom.mapName.textContent=view.map?view.map.name:"Physical Map"
 dom.crumb.textContent=current?"F"+core.floorCode(view.floorIndex)+" / "+current.name+" / "+current.width_m+" x "+current.depth_m+" m":""
 dom.svg.classList.toggle("is-hidden",view.dim==="walk")
-dom.sweep.classList.toggle("is-hidden",view.dim==="walk")
 dom.walkHost.classList.toggle("is-hidden",view.dim!=="walk")
 dom.zoom.classList.toggle("is-hidden",view.dim==="walk")
 dom.turnLeft.classList.toggle("is-hidden",view.dim!=="model")
@@ -208,7 +206,16 @@ node.appendChild(el("span","phm-slab-shape","",{"aria-hidden":"true"}))
 node.appendChild(el("span","phm-slab-code",core.floorCode(found.index)))
 stack.appendChild(node)
 })
+const scroll=dom.towerStack?dom.towerStack.scrollTop:0
+dom.towerStack=stack
 dom.tower.appendChild(stack)
+stack.scrollTop=scroll
+const active=stack.querySelector(".is-on")
+if(active&&view.towerFloor!==view.floorIndex){
+view.towerFloor=view.floorIndex
+if(active.offsetTop<stack.scrollTop)stack.scrollTop=active.offsetTop
+else if(active.offsetTop+active.offsetHeight>stack.scrollTop+stack.clientHeight)stack.scrollTop=active.offsetTop+active.offsetHeight-stack.clientHeight
+}
 if(!view.readOnly&&view.map){
 const add=button("phm-tool","","phm-add",{title:"Add a floor","aria-label":"Add a floor","data-floor-action":"add"})
 add.disabled=view.floors.length>=core.LIMITS.floors
@@ -352,7 +359,8 @@ function cardApi(){
 const item=itemByUid(view.card.uid)
 if(!item)return null
 const found=spec(item)
-return {item,spec:found,kinds:view.kinds,card:view.card.data,loading:view.card.loading,error:view.card.error,editing:view.card.editing,focusField:view.card.focusField,readOnly:!editable(),canPhoto:item.kind==="pin"||item.kind==="device"||item.kind==="camera"||item.kind==="entry",types:core.kindTypes(view.kinds,item.kind),entities:view.entities,
+return {item,spec:found,kinds:view.kinds,card:view.card.data,loading:view.card.loading,error:view.card.error,editing:view.card.editing,focusField:view.card.focusField,readOnly:!editable(),canPhoto:item.kind==="pin"||item.kind==="device"||item.kind==="camera"||item.kind==="entry",types:core.kindTypes(view.kinds,item.kind),entities:view.entities,items:view.items,
+onSwing:(what)=>flipDoor(item.uid,what),
 onClose:()=>closeCard(),
 onEdit:(field)=>{view.card.editing=true;view.card.focusField=field||"";loadEntities();renderDock()},
 onCancel:()=>{view.card.editing=false;renderDock();dom.svg.focus()},
@@ -598,7 +606,14 @@ view.selected=new Set([item.uid])
 commit(view.items,view.items.concat([item])).then((ok)=>{if(ok&&openIt)openCard(item.uid,openIt==="edit")})
 }
 function newItem(kind,geometry,data){return Object.assign({uid:core.newUid(),kind,x:0,y:0,w:0,h:0,u:0,v:0,rotation:0,z:0,data:data||{},source:"operator"},geometry)}
-function setTool(tool){view.tool=tool;view.placing=null;view.preview=null;view.drag=null;if(tool!=="select")view.mode="cursor";syncChrome();paint()}
+function setTool(tool){
+view.tool=tool;view.placing=null;view.preview=null;view.drag=null
+shapeReset()
+if(tool!=="select")view.mode="cursor"
+if(tool==="outline"){view.selected=new Set();if(view.dim==="model"){setDim("plan");return}}
+syncChrome()
+paint()
+}
 function setMode(mode){
 view.mode=mode
 view.panKeys.clear()
@@ -614,7 +629,6 @@ view.walk=PhysicalWalk.create({host:dom.walkHost,getFloor:floor,getItems:()=>vie
 onInspect:(item)=>{if(view.walk)view.walk.release();openCard(item.uid)},
 onExit:()=>{if(view.mode!=="cursor")setMode("cursor")},
 onHint:(text)=>setHint(text),
-onLook:(on,follows)=>{if(view.dim==="walk"&&view.mode==="control")setHint(core.walkLookText(on,follows)+(on?"":". WASD or arrows move, hold Ctrl to run."))},
 onMove:(you)=>{view.you=you;view.pointer={x:you.x,y:you.y};syncStatus()},
 onFloorStep:(step)=>{const next=view.floorIndex+step;if(next<0||next>=view.floors.length){setHint(step>0?"There is no floor above this one":"There is no floor below this one");return}switchFloor(next,true)},
 onFail:(message)=>{view.walkNote=message;view.dim="model";view.mode="cursor";fit();syncChrome()}})
@@ -644,7 +658,114 @@ view.selected=new Set()
 view.card=null
 view.items=[]
 view.thumbAsked=new Set()
+shapeReset()
 loadFloor(!keepWalk)
+}
+function shapeOn(){return view.tool==="outline"&&editable()&&view.mode==="cursor"&&view.dim==="plan"}
+function shapeScene(){
+if(!shapeOn())return null
+if(view.shape)return {drawing:true,points:view.shape.points,cursor:view.shape.cursor}
+return {drawing:false,points:view.shapeDraft||core.floorOutline(floor()),active:view.shapeActive}
+}
+function shapeFloor(){return view.shapeDraft&&shapeOn()?Object.assign({},floor(),{outline:core.outlineData(view.shapeDraft)}):floor()}
+function shapeReset(){view.shape=null;view.shapeDraft=null;view.shapeActive=-1}
+function shapeHint(){
+if(view.shape&&view.shape.points.length)return view.shape.points.length<3?"Click the next corner. Shift keeps 0, 45 and 90 degree lines, Backspace removes the last corner, Esc cancels.":"Click the first corner, press Enter or double click to close the shape. Backspace removes the last corner, Esc cancels."
+return "Drag a corner to move it, click a dot on an edge to add a corner, double click a corner to remove it. Click on empty space to draw a new shape corner by corner."
+}
+function shapePoint(point,event,from){
+let at=core.clampToFloor(snapPoint(point,event),floor())
+if(event&&event.shiftKey&&from)at=core.clampToFloor(core.constrainAngle(from,at),floor())
+return {x:core.round2(at.x),y:core.round2(at.y)}
+}
+function shapeSave(points){
+const current=floor(),problem=core.outlineProblem(points,current)
+if(problem){toast(problem,"error");paint();return Promise.resolve(false)}
+const before=current.outline
+current.outline=core.outlineData(points)
+view.saving++
+paint()
+return call("floor_save",{uid:current.uid,outline:current.outline}).then((result)=>{
+view.saving--
+if(result&&result.floor&&Array.isArray(result.floor.outline))current.outline=result.floor.outline
+syncChrome()
+paint()
+if(view.walk&&view.dim==="walk")view.walk.rebuild()
+return true
+}).catch((error)=>{
+view.saving--
+current.outline=before
+toast(core.errorText(error,"The floor shape could not be saved"),"error")
+syncChrome()
+paint()
+return false
+})
+}
+function shapeClose(){
+if(!view.shape)return
+const points=view.shape.points,problem=core.outlineProblem(points,floor())
+if(problem){setHint(problem);return}
+shapeReset()
+shapeSave(points).then((ok)=>{if(ok)setHint("Floor shape saved. "+shapeHint())})
+}
+function shapeClear(){
+const current=floor()
+if(!current)return
+shapeReset()
+call("floor_save",{uid:current.uid,outline:[]}).then(()=>{current.outline=[];syncChrome();paint();if(view.walk&&view.dim==="walk")view.walk.rebuild();toast("The floor is a rectangle again")}).catch((error)=>toast(core.errorText(error,"The floor shape could not be reset"),"error"))
+}
+function shapeRemove(index){
+const points=core.floorOutline(floor())
+if(points.length<=3){setHint("A floor shape needs at least 3 corners.");return}
+view.shapeActive=-1
+shapeSave(core.outlineRemove(points,index))
+}
+function shapeDown(event,spot,point,capture){
+const vertex=event.target.getAttribute?event.target.getAttribute("data-outline-vertex"):null,edge=event.target.getAttribute?event.target.getAttribute("data-outline-edge"):null
+if(!view.shape&&vertex!==null){
+view.shapeActive=Number(vertex)
+view.drag={type:"shape",index:Number(vertex),points:core.floorOutline(floor()),x:spot.x,y:spot.y,moved:0}
+capture()
+paint()
+return
+}
+if(!view.shape&&edge!==null){
+const points=core.floorOutline(floor()),index=Number(edge),here=points[index],next=points[(index+1)%points.length]
+if(points.length>=core.OUTLINE_MAX){setHint("A floor shape holds at most "+core.OUTLINE_MAX+" corners.");return}
+const grown=core.outlineInsert(points,index,{x:(here.x+next.x)/2,y:(here.y+next.y)/2})
+view.shapeActive=index+1
+view.shapeDraft=grown
+view.drag={type:"shape",index:index+1,points:grown,x:spot.x,y:spot.y,moved:0,added:true}
+capture()
+paint()
+return
+}
+const shape=view.shape||{points:[],cursor:null}
+const last=shape.points[shape.points.length-1]||null
+const at=shapePoint(point,event,last)
+if(shape.points.length>=3){
+const first=core.viewProject(view.camera,shape.points[0].x,shape.points[0].y,0)
+if(Math.hypot(first.x-spot.x,first.y-spot.y)<=12){view.shape=shape;shapeClose();return}
+}
+if(!shape.points.length&&!core.inFloorShape(point,{width_m:floor().width_m,depth_m:floor().depth_m},0.5))return
+if(last&&last.x===at.x&&last.y===at.y)return
+if(shape.points.length>=core.OUTLINE_MAX){setHint("A floor shape holds at most "+core.OUTLINE_MAX+" corners.");return}
+shape.points=shape.points.concat([at])
+shape.cursor=at
+view.shape=shape
+setHint(shapeHint())
+paint()
+}
+function flipDoor(itemUid,what){
+const item=itemByUid(itemUid)
+if(!item||item.kind!=="door"||!editable())return
+const next=core.clone(item)
+next.data=Object.assign({},core.itemData(item))
+if(what==="side"||what==="hinge")next.data.swing=core.doorSwingFlip(item,view.items,what)
+else if(core.DOOR_SWINGS.indexOf(what)>=0)next.data.swing=what
+else delete next.data.swing
+commit(view.items,view.items.map((entry)=>entry.uid===next.uid?next:entry))
+setHint(next.data.swing?core.DOOR_SWING_LABELS[next.data.swing]:"The door opens the default way again")
 }
 function stagePoint(event){const box=dom.svg.getBoundingClientRect();return {x:event.clientX-box.left,y:event.clientY-box.top}}
 function floorPoint(event){const spot=stagePoint(event);return core.viewUnproject(view.camera,spot.x,spot.y)}
@@ -653,7 +774,7 @@ if(!view.snap||(event&&event.altKey))return {x:core.round2(point.x),y:core.round
 const ends=core.wallEnds(skip?view.items.filter((item)=>!skip.has(item.uid)):view.items)
 return core.snapPoint(point,{grid:GRID,ends,tolerance:Math.max(0.2,10/view.camera.scale)})
 }
-function inFloor(point){const current=floor();return point.x>=-0.01&&point.y>=-0.01&&point.x<=current.width_m+0.01&&point.y<=current.depth_m+0.01}
+function inFloor(point){return core.inFloorShape(point,floor(),0.01)}
 function keepInside(items,before){
 const current=floor()
 const outside=items.some((item)=>{const bounds=core.itemBounds(item);return bounds.x1<-0.001||bounds.y1<-0.001||bounds.x2>current.width_m+0.001||bounds.y2>current.depth_m+0.001})
@@ -671,7 +792,8 @@ const capture=()=>{try{dom.svg.setPointerCapture(event.pointerId)}catch(_){}}
 if(event.button===1||event.button===2){event.preventDefault();view.drag={type:"pan",x:spot.x,y:spot.y,moved:0};capture();return}
 if(event.button!==0)return
 const draws=editable()&&view.mode==="cursor"
-if(draws&&view.placing){if(inFloor(point))place(view.placing,point,event.shiftKey);return}
+if(draws&&view.placing){if(inFloor(point))place(view.placing,point,event.shiftKey);else setHint("Place it inside the floor.");return}
+if(draws&&view.tool==="outline"){if(view.dim==="plan")shapeDown(event,spot,point,capture);return}
 if(!draws||view.tool==="select"){
 if(draws&&handle&&view.selected.size===1){view.drag={type:"handle",handle,uid:Array.from(view.selected)[0],before:view.items,moved:0};capture();return}
 if(itemUid){
@@ -707,6 +829,7 @@ const drag=view.drag
 if(!drag){
 const target=event.target.closest?event.target.closest("[data-uid]"):null,hovered=target?target.getAttribute("data-uid"):""
 if(view.placing){const at=snapPoint(point,event);view.preview={shape:"point",x:at.x,y:at.y,label:view.placing.label};paint();return}
+if(view.shape&&shapeOn()){view.shape.cursor=shapePoint(point,event,view.shape.points[view.shape.points.length-1]||null);paint();return}
 if(hovered!==view.hover){view.hover=hovered;paint()}
 else syncStatus()
 return
@@ -715,6 +838,14 @@ const deltaX=spot.x-drag.x,deltaY=spot.y-drag.y
 if(drag.x!==undefined&&drag.type!=="move"&&drag.type!=="marquee"){drag.moved+=Math.abs(deltaX)+Math.abs(deltaY);drag.x=spot.x;drag.y=spot.y}
 if(drag.type==="pan"){view.camera=Object.assign({},view.camera,{offsetX:view.camera.offsetX+deltaX,offsetY:view.camera.offsetY+deltaY});view.userMoved=true;paint();return}
 if(drag.type==="orbit"){view.camera=core.viewOrbit(view.camera,deltaX*0.008,deltaY*0.006);view.userMoved=true;paint();return}
+if(drag.type==="shape"){
+if(drag.moved<4&&!drag.added)return
+const at=shapePoint(point,event,drag.points[(drag.index+drag.points.length-1)%drag.points.length])
+view.shapeDraft=core.outlineMove(drag.points,drag.index,at)
+setHint("Corner at "+at.x.toFixed(2)+", "+at.y.toFixed(2)+" m")
+paint()
+return
+}
 if(drag.type==="marquee"){drag.moved=Math.abs(deltaX)+Math.abs(deltaY);view.preview={shape:"marquee",x1:drag.x,y1:drag.y,x2:spot.x,y2:spot.y};paint();return}
 if(drag.type==="move"){
 drag.moved=Math.max(drag.moved,Math.abs(deltaX)+Math.abs(deltaY))
@@ -772,6 +903,13 @@ view.preview=null
 if(!drag){return}
 try{dom.svg.releasePointerCapture(event.pointerId)}catch(_){}
 if(drag.type==="pan"||drag.type==="orbit"){if(drag.moved<5&&drag.uid)openCard(drag.uid);else if(drag.moved<5&&event.button===0&&view.selected.size){view.selected=new Set();paint();syncStatus()}return}
+if(drag.type==="shape"){
+const draft=view.shapeDraft
+view.shapeDraft=null
+if(!draft||(drag.moved<4&&!drag.added)){paint();return}
+shapeSave(draft).then(()=>setHint(defaultHint()))
+return
+}
 if(drag.type==="marquee"){
 if(drag.moved<5){view.selected=new Set();if(view.card){view.card=null;view.tab="objects";renderDock()}paint();syncStatus();return}
 const spot=stagePoint(event)
@@ -880,6 +1018,16 @@ if(letter==="a"){event.preventDefault();view.selected=new Set(view.items.map((it
 return
 }
 if(event.altKey)return
+if(view.tool==="outline"&&shapeOn()){
+if(key==="Escape"&&(view.shape||view.shapeDraft)){event.preventDefault();view.drag=null;shapeReset();setHint(shapeHint());paint();return}
+if(key==="Enter"){event.preventDefault();if(view.shape&&view.shape.points.length>=3)shapeClose();return}
+if(key==="Backspace"||key==="Delete"){
+event.preventDefault()
+if(view.shape){view.shape.points=view.shape.points.slice(0,-1);if(!view.shape.points.length)view.shape=null;setHint(shapeHint());paint()}
+else if(view.shapeActive>=0)shapeRemove(view.shapeActive)
+return
+}
+}
 if(key==="Escape"){
 if(view.drag||view.placing||view.preview){if(view.drag&&view.drag.before)view.items=view.drag.before;view.drag=null;view.placing=null;view.preview=null;syncChrome();paint();event.preventDefault();return}
 if(view.tool!=="select"){setTool("select");event.preventDefault();return}
@@ -907,6 +1055,7 @@ return
 if(!editable())return
 const letter=key.toUpperCase()
 if(letter==="S"){event.preventDefault();view.snap=!view.snap;syncChrome();return}
+if(letter==="F"&&view.selected.size===1&&(itemByUid(Array.from(view.selected)[0])||{}).kind==="door"){event.preventDefault();flipDoor(Array.from(view.selected)[0],event.shiftKey?"hinge":"side");return}
 const tool=TOOLS.find((entry)=>entry[3]===letter)
 if(tool){event.preventDefault();setTool(tool[0])}
 }
@@ -1094,11 +1243,15 @@ const extra=existing?[{id:"delete",label:"Delete floor",danger:true}]:[]
 if(existing&&view.floorIndex<view.floors.length-1)extra.push({id:"up",label:"Move up"})
 if(existing&&view.floorIndex>0)extra.push({id:"down",label:"Move down"})
 if(existing)extra.push({id:existing.background?"clear":"trace",label:existing.background?"Remove plan image":"Trace a plan image"})
+if(existing)extra.push({id:"shape",label:core.floorHasOutline(existing)?"Edit floor shape":"Draw floor shape"})
+if(existing&&core.floorHasOutline(existing))extra.push({id:"rectangle",label:"Back to a rectangle"})
 dialog({title:existing?"Floor settings":"Add a floor",okLabel:existing?"Save":"Add",fields:floorFields(existing),check:floorCheck,extra}).then((values)=>{
 if(!values)return
 if(values.extra==="delete"){deleteFloor(existing);return}
 if(values.extra==="up"||values.extra==="down"){moveFloor(values.extra==="up"?1:-1);return}
 if(values.extra==="trace"){traceImage(existing);return}
+if(values.extra==="shape"){if(view.dim==="walk")setDim("plan");setTool("outline");dom.svg.focus();return}
+if(values.extra==="rectangle"){shapeClear();return}
 if(values.extra==="clear"){call("floor_background",{floor_uid:existing.uid,clear:true}).then(()=>loadMap(view.map.uid,existing.uid)).catch((error)=>toast(core.errorText(error,"The plan image could not be removed"),"error"));return}
 const payload={map_uid:view.map.uid,name:values.name,width_m:Number(values.width_m),depth_m:Number(values.depth_m),height_m:Number(values.height_m)}
 if(existing)payload.uid=existing.uid
@@ -1181,7 +1334,22 @@ const node=event.target.closest("[data-tool]")
 if(node){setTool(node.dataset.tool);dom.svg.focus();return}
 if(event.target.closest(".phm-tool-snap")){view.snap=!view.snap;syncChrome()}
 })
+let towerDrag=null,towerMoved=false
+dom.tower.addEventListener("pointerdown",(event)=>{towerMoved=false;towerDrag=dom.towerStack&&dom.towerStack.contains(event.target)&&event.pointerType!=="touch"?{y:event.clientY,top:dom.towerStack.scrollTop}:null})
+dom.tower.addEventListener("pointermove",(event)=>{
+if(!towerDrag||!dom.towerStack)return
+const moved=event.clientY-towerDrag.y
+if(!towerMoved&&Math.abs(moved)<5)return
+towerMoved=true
+dom.towerStack.classList.add("is-dragging")
+dom.towerStack.scrollTop=towerDrag.top-moved
+})
+const towerEnd=()=>{towerDrag=null;if(dom.towerStack)dom.towerStack.classList.remove("is-dragging")}
+dom.tower.addEventListener("pointerup",towerEnd)
+dom.tower.addEventListener("pointerleave",towerEnd)
+dom.tower.addEventListener("pointercancel",towerEnd)
 dom.tower.addEventListener("click",(event)=>{
+if(towerMoved){towerMoved=false;return}
 const slab=event.target.closest("[data-floor]")
 if(slab){switchFloor(Number(slab.dataset.floor),view.dim==="walk");return}
 const action=event.target.closest("[data-floor-action]")
@@ -1215,7 +1383,16 @@ dom.svg.addEventListener("pointermove",onPointerMove)
 dom.svg.addEventListener("pointerup",onPointerUp)
 dom.svg.addEventListener("pointercancel",onPointerUp)
 dom.svg.addEventListener("pointerleave",()=>{if(!view.drag&&view.hover){view.hover="";paint()}})
-dom.svg.addEventListener("dblclick",(event)=>{const target=event.target.closest("[data-uid]");if(target&&editable())openCard(target.getAttribute("data-uid"),true)})
+dom.svg.addEventListener("dblclick",(event)=>{
+if(view.tool==="outline"&&shapeOn()){
+const vertex=event.target.getAttribute?event.target.getAttribute("data-outline-vertex"):null
+if(view.shape){if(view.shape.points.length>=3)shapeClose()}
+else if(vertex!==null)shapeRemove(Number(vertex))
+return
+}
+const target=event.target.closest("[data-uid]")
+if(target&&editable())openCard(target.getAttribute("data-uid"),true)
+})
 dom.svg.addEventListener("contextmenu",(event)=>event.preventDefault())
 dom.svg.addEventListener("wheel",onWheel,{passive:false})
 dom.svg.addEventListener("keydown",onKeyDown)

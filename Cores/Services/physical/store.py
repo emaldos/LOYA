@@ -18,6 +18,8 @@ def _map_view(row,floors=0,items=0):
 def _floor_view(row,items=0):
     out=dict(zip(_model.FLOOR_COLUMNS,row))
     out["background"]=bool(out.pop("background_evidence",""))
+    out["outline"]=_model.outline_of(out)
+    out.pop("outline_json",None)
     out["position"]=int(out["position"]);out["items"]=int(items)
     return out
 def item_view(row):
@@ -84,12 +86,13 @@ def get_map(uid):
     with _model.connection() as con:
         found=map_row(con,uid)
         return {"map":_map_view([found[key] for key in _model.MAP_COLUMNS],*_counts(con,found["uid"])),"floors":_floors(con,found["uid"])}
+def _outline_text(clean):return _model.dumps(clean["outline"]) if clean.get("outline") else ""
 def _insert_floor(con,uid,clean,position=None):
     count=con.execute("SELECT COUNT(*) FROM PhysicalFloors WHERE map_uid=?",(uid,)).fetchone()[0]
     if count>=_model.FLOORS_MAX:raise ValueError("A map holds at most "+str(_model.FLOORS_MAX)+" floors.")
     if position is None:position=con.execute("SELECT COALESCE(MAX(position),-1)+1 FROM PhysicalFloors WHERE map_uid=?",(uid,)).fetchone()[0]
     floor=_model.new_uid("pf")
-    con.execute("INSERT INTO PhysicalFloors(uid,map_uid,position,name,width_m,depth_m,height_m,background_evidence) VALUES(?,?,?,?,?,?,?,'')",(floor,uid,int(position),clean["name"],clean["width_m"],clean["depth_m"],clean["height_m"]))
+    con.execute("INSERT INTO PhysicalFloors(uid,map_uid,position,name,width_m,depth_m,height_m,background_evidence,outline_json) VALUES(?,?,?,?,?,?,?,'',?)",(floor,uid,int(position),clean["name"],clean["width_m"],clean["depth_m"],clean["height_m"],_outline_text(clean)))
     return floor
 def map_save(request,by="operator"):
     _model.require_unlocked()
@@ -138,7 +141,7 @@ def floor_save(request):
             for row in con.execute("SELECT "+",".join(_model.ITEM_COLUMNS)+" FROM PhysicalItems WHERE floor_uid=?",(floor["uid"],)).fetchall():
                 item=item_view(row)
                 if not _model.within(item,clean) or item["z"]>clean["height_m"]+_model.EDGE:raise ValueError("The new size would put objects outside this floor.")
-            con.execute("UPDATE PhysicalFloors SET name=?,width_m=?,depth_m=?,height_m=? WHERE uid=?",(clean["name"],clean["width_m"],clean["depth_m"],clean["height_m"],floor["uid"]))
+            con.execute("UPDATE PhysicalFloors SET name=?,width_m=?,depth_m=?,height_m=?,outline_json=? WHERE uid=?",(clean["name"],clean["width_m"],clean["depth_m"],clean["height_m"],_outline_text(clean),floor["uid"]))
             uid=floor["uid"]
             if request.get("position") not in (None,""):_move(con,found["uid"],uid,request.get("position"))
         else:
@@ -311,6 +314,8 @@ def whole(uid):
         floors=[]
         for row in con.execute("SELECT "+",".join(_model.FLOOR_COLUMNS)+" FROM PhysicalFloors WHERE map_uid=? ORDER BY position,name",(found["uid"],)).fetchall():
             floor=dict(zip(_model.FLOOR_COLUMNS,row))
+            floor["outline"]=_model.outline_of(floor)
+            floor.pop("outline_json",None)
             floor["items"]=[item_view(item) for item in con.execute("SELECT "+",".join(_model.ITEM_COLUMNS)+" FROM PhysicalItems WHERE floor_uid=? ORDER BY rowid",(floor["uid"],)).fetchall()]
             floors.append(floor)
         return found,floors

@@ -12,7 +12,7 @@ PHOTOS_MAX=2000
 DATA_URI_RX=re.compile(r"^data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$")
 TOP_KEYS=("format","version","exported_at","masked","photos","map","floors")
 MAP_KEYS=("name","notes")
-FLOOR_KEYS=("uid","name","position","width_m","depth_m","height_m","background","items")
+FLOOR_KEYS=("uid","name","position","width_m","depth_m","height_m","outline","background","items")
 ITEM_KEYS=("uid","kind","x","y","w","h","u","v","rotation","z","data","source","photo_data")
 INVALID="That file is not a LOYA NG physical map."
 def _masker(unmask):
@@ -37,7 +37,7 @@ def snapshot(uid,unmask=False,include_photos=False,with_cards=True):
     target,project=_scope_names(found)
     out={"map":{"uid":found["uid"],"name":found["name"],"notes":context.scrub(found["notes"]),"target":target,"project":project,"created_at":found["created_at"],"updated_at":found["updated_at"]},"floors":[],"masked":context.masked,"photos":0,"personal":0,"items":0,"exported_at":_model.now()}
     for floor in floors:
-        entry={"uid":floor["uid"],"name":floor["name"],"position":int(floor["position"]),"width_m":float(floor["width_m"]),"depth_m":float(floor["depth_m"]),"height_m":float(floor["height_m"]),"background":_photos.background_uri(floor["background_evidence"]) if include_photos else "","items":[]}
+        entry={"uid":floor["uid"],"name":floor["name"],"position":int(floor["position"]),"width_m":float(floor["width_m"]),"depth_m":float(floor["depth_m"]),"height_m":float(floor["height_m"]),"outline":[list(point) for point in _model.outline_of(floor)],"background":_photos.background_uri(floor["background_evidence"]) if include_photos else "","items":[]}
         for item in floor["items"]:
             shown=_cards.masked_item(item,context)
             if _cards.is_personal(item):out["personal"]+=1
@@ -62,6 +62,7 @@ def document(uid,unmask=False,include_photos=False):
             if entry["photo"] and DATA_URI_RX.match(entry["photo"]):out["photo_data"]=entry["photo"]
             items.append(out)
         entry={"uid":floor["uid"],"name":floor["name"],"position":floor["position"],"width_m":floor["width_m"],"depth_m":floor["depth_m"],"height_m":floor["height_m"],"items":items}
+        if floor["outline"]:entry["outline"]=floor["outline"]
         if floor["background"] and DATA_URI_RX.match(floor["background"]):entry["background"]=floor["background"]
         floors.append(entry)
     return {"format":FORMAT,"version":VERSION,"exported_at":shot["exported_at"],"masked":shot["masked"],"photos":shot["photos"],"map":{"name":shot["map"]["name"],"notes":shot["map"]["notes"]},"floors":floors},shot
@@ -112,7 +113,8 @@ def validate(found):
         if not isinstance(floor.get("name"),str):_fail("A floor name in that file is not valid.")
         for key in ("width_m","depth_m"):_real(floor.get(key),"floor")
         if floor.get("height_m") is not None:_real(floor.get("height_m"),"floor")
-        clean=_model.clean_floor({key:floor.get(key) for key in ("name","width_m","depth_m","height_m")})
+        if floor.get("outline") is not None and not isinstance(floor.get("outline"),list):_fail("A floor outline in that file is not valid.")
+        clean=_model.clean_floor({key:floor.get(key) for key in ("name","width_m","depth_m","height_m","outline")})
         items=floor.get("items")
         if not isinstance(items,list):_fail("A floor in that file has no item list.")
         if len(items)>_model.ITEMS_MAX:_fail("A floor in that file has more than "+str(_model.ITEMS_MAX)+" items.")

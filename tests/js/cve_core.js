@@ -118,7 +118,7 @@ check("main: cve.css is linked before glass.css, which stays last",links[links.l
 check("markdown: generic guidance without a CWE id has no stray space",C.toMarkdown({id:"CVE-2026-0001",protect:{generic:[{cwe:"",name:"General vulnerability guidance",mitigations:["Patch."],detection:[]}]}}).includes("**Generic guidance (General vulnerability guidance) - not specific"))
 check("page: generic title joins the CWE id and name only when both exist",PAGE.includes('${g.name?(g.cwe?" · ":"")+cveE(g.name):""}'))
 check("page: a KEV entry without a date or ransomware field shows no placeholder",PAGE.includes('${kev.date_added?"added "+cveE(CveCore.fmtDate(kev.date_added)):"in the catalog"}')&&!PAGE.includes('fmtDate(kev.date_added)||"-"')&&PAGE.includes('${kev.ransomware?" · ransomware use: "+cveE(kev.ransomware):""}'))
-check("main: page section and dock button",MAIN.includes('<section class="page" data-page="cve"></section>')&&/<button class="nav-btn" data-page="cve"[^>]*><i class="icon icon-shield"><\/i><span>Codex<\/span><\/button>/.test(MAIN))
+check("main: page section and dock button",MAIN.includes('<section class="page" data-page="cve"></section>')&&/<button class="nav-btn" data-page="cve"[^>]*><i class="icon icon-shield"><\/i><span>Library<\/span><\/button>/.test(MAIN))
 check("main: cve_core.js loads before cve.js, both before app.js",MAIN.indexOf("pages/cve_core.js")>0&&MAIN.indexOf("pages/cve_core.js")<MAIN.indexOf("pages/cve.js")&&MAIN.indexOf("pages/cve.js")<MAIN.indexOf("js/app.js"))
 check("app: page loader registered",fs.readFileSync(path.join(ROOT,"UI","js","app.js"),"utf8").includes("cve:initCve"))
 console.log(passed+" passed, "+failed+" failed")

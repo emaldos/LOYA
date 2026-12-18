@@ -67,7 +67,7 @@ check("pack "+id+": every row renders",html.length>items.length*20&&!html.includ
 check("pack "+id+": search finds the first item",Core.filterItems(items,{query:String(items[0][Object.keys(items[0]).find((key)=>key!=="id"&&typeof items[0][key]==="string")]).split(/\s+/)[0]}).length>0)
 })
 }
-check("main: the dock button says Intel on the cve page key",/<button class="nav-btn" data-page="cve"[^>]*><i class="icon icon-shield"><\/i><span>Codex<\/span><\/button>/.test(MAIN)&&MAIN.includes('<section class="page" data-page="cve"></section>'))
+check("main: the dock button says Library on the cve page key",/<button class="nav-btn" data-page="cve"[^>]*><i class="icon icon-shield"><\/i><span>Library<\/span><\/button>/.test(MAIN)&&MAIN.includes('<section class="page" data-page="cve"></section>'))
 check("main: the dock still has ten page buttons",(MAIN.match(/<button class="nav-btn" data-page="/g)||[]).length===10)
 const order=["pages/cve.js","pages/intel_core.js","pages/intel_util_core.js","pages/intel_utilities.js","pages/intel.js","js/app.js"].map((name)=>MAIN.indexOf(name))
 check("main: scripts load in order before app.js",order.every((position,index)=>position>0&&(index===0||position>order[index-1])))
@@ -92,5 +92,7 @@ check("css: no standard scrollbar properties (WebKitGTK)",!/scrollbar-(width|col
 check("css: no comments, one rule per line",!CSS.includes("/*")&&CSS.split("\n").filter(Boolean).every((line)=>/^@media [^{]+\{$/.test(line)||line==="}"||(line.match(/\{/g)||[]).length===1))
 check("css: reduced motion switches the transitions off",CSS.includes('html[data-motion="reduce"] .intel-card:hover{transform:none}')&&/html\[data-motion="reduce"\][^{]*\{transition:none\}/.test(CSS))
 check("css: only theme tokens besides the local severity colours",!/#[0-9a-fA-F]{3,8}/.test(CSS.split("\n").slice(2).join("\n")))
+check("mount: the active tab is drawn as soon as the hub mounts, Home needs no second click",/intelState\.ready=true\nintelShowTab\(intelState\.tab\)\n/.test(PAGE))
+check("tabs: the tab bar is centred and still scrolls when the window is narrow",/\.intel-tabs\{[^}]*margin:0 auto[^}]*overflow-x:auto/.test(CSS))
 console.log("intel_hub: "+passed+" passed, "+failed+" failed")
 process.exit(failed?1:0)

@@ -4,8 +4,19 @@ const TONES=["floor","ceiling","shell","wall","light","glow","glass","furniture"
 const VERTEX_SOURCE="attribute vec3 aPosition;attribute vec3 aNormal;attribute vec4 aColor;attribute float aMaterial;uniform mat4 uMatrix;varying vec4 vColor;varying vec3 vWorld;varying float vMaterial;varying float vLight;void main(){vWorld=aPosition;vColor=aColor;vMaterial=aMaterial;vLight=0.5+0.5*abs(dot(aNormal,normalize(vec3(0.35,0.8,0.48))));gl_Position=uMatrix*vec4(aPosition,1.0);}"
 const FRAGMENT_SOURCE="precision mediump float;uniform vec3 uEye;uniform vec3 uFog;uniform vec3 uGrid;uniform float uDensity;varying vec4 vColor;varying vec3 vWorld;varying float vMaterial;varying float vLight;void main(){vec3 color=vColor.rgb;if(vMaterial<1.5)color*=vLight;if(vMaterial>0.5&&vMaterial<1.5){vec2 cell=abs(fract(vWorld.xz)-0.5);float line=smoothstep(0.47,0.495,max(cell.x,cell.y));color=mix(color,uGrid,line*0.28);}float fog=1.0-exp(-length(vWorld-uEye)*uDensity);if(vMaterial>1.5)fog*=0.35;gl_FragColor=vec4(mix(color,uFog,fog),vColor.a);}"
 const WALK_SPEED=2.6
-const RUN_SPEED=5.4
+const SPRINT_FACTOR=2.2
 const TURN_SPEED=1.9
+const LOOK_RATE=0.0024
+const FOLLOW_RATE=0.0042
+const DRAG_RATE=0.005
+const LOOK_STEP=120
+const LOOK_SPIKE=320
+const FOLLOW_STEP=80
+const FRAME_LIMIT=0.05
+const RIGHT_BUTTON=2
+const MENU_QUIET=500
+const WALK_HINT="WASD or arrows move, hold Shift to move faster, hold the right mouse button to look around, Q and R turn, E opens what is in front, Page Up and Page Down change floor at stairs, Esc leaves."
+const LOOK_HINT="Looking around, release the right mouse button to free the mouse."
 const MARKER_LIMIT=80
 const MARKER_REACH=28
 const LOCK_WAIT=350
@@ -13,6 +24,24 @@ function context(canvas){
 const options={antialias:true,alpha:false,powerPreference:"low-power"}
 try{return canvas.getContext("webgl",options)||canvas.getContext("experimental-webgl",options)}catch(_){return null}
 }
+function lookStep(deltaX,deltaY){
+const x=Number(deltaX)||0,y=Number(deltaY)||0
+if(!isFinite(x)||!isFinite(y)||Math.abs(x)>LOOK_SPIKE||Math.abs(y)>LOOK_SPIKE)return {x:0,y:0}
+return {x:core.clamp(x,-LOOK_STEP,LOOK_STEP),y:core.clamp(y,-LOOK_STEP,LOOK_STEP)}
+}
+function frameSeconds(now,last){
+const elapsed=(Number(now)-Number(last||now))/1000
+return isFinite(elapsed)?core.clamp(elapsed,0,FRAME_LIMIT):0
+}
+function moveSpeed(sprinting){return WALK_SPEED*(sprinting?SPRINT_FACTOR:1)}
+function sprintKey(code){return code==="ShiftLeft"||code==="ShiftRight"}
+function walkAction(event){
+const code=String(event&&event.code||"")
+if(sprintKey(code))return event.altKey||event.metaKey?null:{type:"run"}
+const action=core.walkKey(event)
+return action&&action.type==="look"?null:action
+}
+function hintText(looking){return looking?LOOK_HINT:WALK_HINT}
 let supportKnown=null
 function supported(){
 if(supportKnown!==null)return supportKnown
@@ -59,7 +88,7 @@ radarBox.appendChild(radarHead)
 radarBox.appendChild(radarSvg)
 const probe=element("span","phm-tone","",{"aria-hidden":"true"})
 ;[canvas,markers,aim,prompt,radarBox,probe].forEach((node)=>host.appendChild(node))
-const state={running:false,destroyed:false,frame:0,timer:0,last:0,lastDraw:0,position:{x:0,y:0},yaw:0,pitch:0,keys:new Set(),look:false,locked:false,follows:false,lockTimer:0,releasing:false,lastMouse:null,drag:null,mesh:null,segments:[],opaque:[],markerNodes:new Map(),radarAt:0,radarLayout:null,target:null,link:null,placed:false,tones:null,solidCount:0,glassCount:0,failed:false}
+const state={running:false,destroyed:false,frame:0,timer:0,last:0,lastDraw:0,position:{x:0,y:0},yaw:0,pitch:0,keys:new Set(),look:false,locked:false,follows:false,lockTimer:0,skipMoves:0,lookEndedAt:0,lastMouse:null,drag:null,mesh:null,segments:[],opaque:[],markerNodes:new Map(),radarAt:0,radarLayout:null,target:null,link:null,placed:false,tones:null,solidCount:0,glassCount:0,failed:false}
 let gl=context(canvas),program=null,solidBuffer=null,glassBuffer=null,locations=null
 function fail(message){
 state.failed=true
@@ -211,7 +240,7 @@ const floor=options.getFloor()
 if(!floor)return
 if(control()){
 const keys=state.keys
-const speed=(keys.has("run")?RUN_SPEED:WALK_SPEED)*seconds
+const speed=moveSpeed(keys.has("run"))*seconds
 const forward=(keys.has("forward")?1:0)-(keys.has("back")?1:0),side=(keys.has("right")?1:0)-(keys.has("left")?1:0)
 if(keys.has("turnLeft"))state.yaw-=TURN_SPEED*seconds
 if(keys.has("turnRight"))state.yaw+=TURN_SPEED*seconds
@@ -246,9 +275,9 @@ function visible(){return !document.hidden&&host.offsetParent!==null&&canvas.cli
 function loop(now){
 state.frame=0
 if(!state.running||state.destroyed)return
-if(!visible()){state.keys.clear();state.timer=setTimeout(()=>{state.timer=0;schedule()},400);return}
+if(!visible()){release();state.last=0;state.timer=setTimeout(()=>{state.timer=0;schedule()},400);return}
 if(core.frameDue(now,state.lastDraw,reduced()?30:60)){
-const seconds=Math.min(0.05,Math.max(0,(now-(state.last||now))/1000))
+const seconds=frameSeconds(now,state.last)
 state.last=now
 state.lastDraw=now
 try{advance(seconds);draw();updateHud(now)}catch(error){fail("The 3D walk stopped: "+core.errorText(error,"the graphics driver reported an error")+".");return}
@@ -257,15 +286,18 @@ schedule()
 }
 function schedule(){if(state.running&&!state.frame&&!state.timer)state.frame=requestAnimationFrame(loop)}
 function typing(target){return !!(target&&target.closest&&target.closest("input,textarea,select,[contenteditable='true']"))}
+function showHint(){if(state.running&&control()&&typeof options.onHint==="function")options.onHint(hintText(state.look))}
 function tellLook(){
 host.classList.toggle("is-look",state.look)
-if(typeof options.onLook==="function")options.onLook(state.look,state.follows)
+showHint()
 }
 function lookOn(){
-if(state.look)return
+if(state.look||!state.running)return
 state.look=true
 state.follows=false
 state.lastMouse=null
+state.skipMoves=1
+state.drag=null
 canvas.focus()
 const fallBack=()=>{if(state.look&&!state.locked&&!state.follows){state.follows=true;tellLook()}}
 if(canvas.requestPointerLock){
@@ -275,24 +307,25 @@ state.lockTimer=setTimeout(fallBack,LOCK_WAIT)
 }else state.follows=true
 tellLook()
 }
+function freePointer(){if(document.pointerLockElement===canvas&&document.exitPointerLock)document.exitPointerLock()}
 function lookOff(){
-if(!state.look&&!state.locked)return
+clearTimeout(state.lockTimer)
+state.lastMouse=null
+const was=state.look
 state.look=false
 state.follows=false
-clearTimeout(state.lockTimer)
-if(document.pointerLockElement===canvas&&document.exitPointerLock){state.releasing=true;document.exitPointerLock()}
-tellLook()
+freePointer()
+if(was){state.lookEndedAt=Date.now();tellLook()}
 }
 function onKeyDown(event){
 if(!state.running||!control()||!visible()||typing(event.target))return
 if(document.querySelector(".confirm-overlay,.phm-dialog"))return
-const action=core.walkKey(event)
+const action=walkAction(event)
 if(!action)return
 event.preventDefault()
 event.stopPropagation()
 if(action.type==="move"||action.type==="run"){state.keys.add(action.type==="run"?"run":action.name);return}
 if(event.repeat||action.type==="block")return
-if(action.type==="look"){if(state.look)lookOff();else lookOn();return}
 if(action.type==="inspect"){if(state.target&&typeof options.onInspect==="function")options.onInspect(state.target);return}
 if(action.type==="floor"){
 if(!state.link){if(typeof options.onHint==="function")options.onHint("Stand at stairs or an elevator to change floor");return}
@@ -302,34 +335,49 @@ return
 if(action.type==="exit"){release();if(typeof options.onExit==="function")options.onExit()}
 }
 function onKeyUp(event){
-const action=core.walkKey(event)
-if(action&&action.type==="move")state.keys.delete(action.name)
-if(action&&action.type==="run")state.keys.delete("run")
+const code=String(event&&event.code||"")
+if(sprintKey(code)||code==="ControlLeft"||code==="ControlRight")state.keys.delete("run")
+if(core.WALK_MOVES[code])state.keys.delete(core.WALK_MOVES[code])
 }
 function release(){
 state.keys.clear()
+state.drag=null
 lookOff()
 }
+function onHidden(){if(document.hidden)release()}
 function onLockChange(){
 const locked=document.pointerLockElement===canvas
-const lost=state.locked&&!locked
 state.locked=locked
-if(locked){clearTimeout(state.lockTimer);state.follows=false;tellLook()}
-if(lost){
-const wanted=state.releasing
-state.releasing=false
-if(!wanted){state.look=false;state.keys.clear();tellLook();if(control()&&state.running&&typeof options.onExit==="function")options.onExit()}
-}
+state.lastMouse=null
+state.skipMoves=1
+clearTimeout(state.lockTimer)
+if(locked&&!state.look){freePointer();return}
+if(locked){state.follows=false;tellLook();return}
+if(state.look){state.look=false;state.follows=false;state.lookEndedAt=Date.now();tellLook()}
 }
 function onLockError(){if(state.look&&!state.locked){clearTimeout(state.lockTimer);state.follows=true;tellLook()}}
 function turn(deltaX,deltaY,rate){
 state.yaw+=deltaX*rate
 state.pitch=core.clamp(state.pitch-deltaY*rate,-1.2,1.2)
 }
+function held(event,mask){return typeof event.buttons!=="number"||(event.buttons&mask)!==0}
+function onMouseDown(event){
+if(event.button!==RIGHT_BUTTON||!state.running)return
+event.preventDefault()
+lookOn()
+}
+function onMouseUp(event){if(event.button===RIGHT_BUTTON)lookOff()}
+function onContextMenu(event){if(event.target===canvas||state.look||Date.now()-state.lookEndedAt<MENU_QUIET)event.preventDefault()}
 function onMouseMove(event){
-if(state.locked){turn(event.movementX||0,event.movementY||0,0.0024);return}
-if(!state.look||!state.follows)return
-if(state.lastMouse)turn(core.clamp(event.clientX-state.lastMouse.x,-80,80),core.clamp(event.clientY-state.lastMouse.y,-80,80),0.0042)
+if(!state.look)return
+if(!state.locked&&!held(event,2)){lookOff();return}
+if(state.locked){
+if(state.skipMoves>0){state.skipMoves--;return}
+const step=lookStep(event.movementX,event.movementY)
+turn(step.x,step.y,LOOK_RATE)
+return
+}
+if(state.lastMouse)turn(core.clamp(event.clientX-state.lastMouse.x,-FOLLOW_STEP,FOLLOW_STEP),core.clamp(event.clientY-state.lastMouse.y,-FOLLOW_STEP,FOLLOW_STEP),FOLLOW_RATE)
 state.lastMouse={x:event.clientX,y:event.clientY}
 }
 function onPointerDown(event){
@@ -341,11 +389,12 @@ if(canvas.setPointerCapture){try{canvas.setPointerCapture(event.pointerId)}catch
 }
 function onPointerMove(event){
 if(!state.drag||state.look)return
+if(!held(event,1)){state.drag=null;return}
 const deltaX=event.clientX-state.drag.x,deltaY=event.clientY-state.drag.y
 state.drag.moved+=Math.abs(deltaX)+Math.abs(deltaY)
 state.drag.x=event.clientX
 state.drag.y=event.clientY
-if(state.drag.moved>4)turn(-deltaX,-deltaY,0.005)
+if(state.drag.moved>4)turn(-core.clamp(deltaX,-LOOK_STEP,LOOK_STEP),-core.clamp(deltaY,-LOOK_STEP,LOOK_STEP),DRAG_RATE)
 }
 function onPointerUp(event){
 const drag=state.drag
@@ -391,9 +440,13 @@ rebuild()
 window.addEventListener("keydown",onKeyDown,true)
 window.addEventListener("keyup",onKeyUp,true)
 window.addEventListener("blur",release)
+document.addEventListener("visibilitychange",onHidden)
 document.addEventListener("pointerlockchange",onLockChange)
 document.addEventListener("pointerlockerror",onLockError)
 document.addEventListener("mousemove",onMouseMove)
+document.addEventListener("mouseup",onMouseUp)
+document.addEventListener("contextmenu",onContextMenu,true)
+showHint()
 schedule()
 return true
 }
@@ -407,9 +460,12 @@ release()
 window.removeEventListener("keydown",onKeyDown,true)
 window.removeEventListener("keyup",onKeyUp,true)
 window.removeEventListener("blur",release)
+document.removeEventListener("visibilitychange",onHidden)
 document.removeEventListener("pointerlockchange",onLockChange)
 document.removeEventListener("pointerlockerror",onLockError)
 document.removeEventListener("mousemove",onMouseMove)
+document.removeEventListener("mouseup",onMouseUp)
+document.removeEventListener("contextmenu",onContextMenu,true)
 }
 function destroy(){
 stop()
@@ -422,12 +478,15 @@ canvas.addEventListener("pointerdown",onPointerDown)
 canvas.addEventListener("pointermove",onPointerMove)
 canvas.addEventListener("pointerup",onPointerUp)
 canvas.addEventListener("pointercancel",()=>{state.drag=null})
+canvas.addEventListener("lostpointercapture",()=>{state.drag=null})
+canvas.addEventListener("mousedown",onMouseDown)
+canvas.addEventListener("contextmenu",onContextMenu)
 canvas.addEventListener("webglcontextlost",onContextLost)
 radarSvg.addEventListener("click",onRadarClick)
 resetButton.addEventListener("click",()=>{home();state.radarAt=0})
 prompt.addEventListener("click",()=>{if(state.target&&typeof options.onInspect==="function")options.onInspect(state.target)})
-return {ready,state,start,stop,rebuild,destroy,release,home,teleport,lookOn,lookOff,focus:()=>canvas.focus(),modeChanged:()=>{if(!control())release();state.keys.clear()}}
+return {ready,state,start,stop,rebuild,destroy,release,home,teleport,lookOn,lookOff,focus:()=>{canvas.focus();showHint()},modeChanged:()=>{release();showHint()}}
 }
-return {supported,create,TONES}
+return {supported,create,TONES,WALK_SPEED,SPRINT_FACTOR,LOOK_STEP,LOOK_SPIKE,FRAME_LIMIT,WALK_HINT,LOOK_HINT,lookStep,frameSeconds,moveSpeed,walkAction,hintText}
 })()
 if(typeof window!=="undefined")window.PhysicalWalk=PhysicalWalk

@@ -103,7 +103,6 @@ const scope=oscScope(view&&view.scope)
 const archived=settings.readOnly===true||!!(view&&view.target&&view.target.archived)
 const blocks=[]
 if(archived)blocks.push({id:"archived",tone:"dim",icon:"archive",title:"This profile is archived",text:"The OSINT view is read only.",action:"",actionLabel:""})
-if(authorization.state==="none")blocks.push({id:"authorization",tone:"warn",icon:"osint-unauthorized",title:"Record who authorized OSINT on this target before collecting",text:"Viewing stays possible. Adding, importing, linking and keeping results wait until an authorization is recorded.",action:"authorize",actionLabel:"Record authorization"})
 if(authorization.state==="expired")blocks.push({id:"authorization",tone:"bad",icon:"osint-unauthorized",title:"The authorization for this target has expired",text:"Record a new one before collecting more data.",action:"authorize",actionLabel:"Record authorization"})
 if(authorization.state==="ended")blocks.push({id:"authorization",tone:"bad",icon:"osint-unauthorized",title:"The project for this target has ended",text:"Collecting is stopped. Check the retention date and erase the OSINT data when it is no longer needed.",action:"authorize",actionLabel:"Record authorization"})
 if(authorization.state==="missing")blocks.push({id:"authorization",tone:"bad",icon:"osint-unauthorized",title:"The project of this authorization no longer exists",text:"Record a new authorization before collecting more data.",action:"authorize",actionLabel:"Record authorization"})

@@ -13,7 +13,7 @@ const PATH_ICONS={"Credentials and Secrets":"key","Persistence and Autostart":"p
 const TOOL_ICONS={"Information Gathering":"search","Utilities":"wrench","Post Exploitation":"crown","Exploitation":"bug","Cryptography":"lock","Forensics":"scope","Reverse Engineering":"cpu","Wireless":"wifi","Mobile":"smartphone","Hardware":"plug","Web":"globe","Fuzzing":"shuffle","Social Engineering":"users","Sniffing and Spoofing":"eye","Passwords":"key","Cloud and Containers":"cloud","Vulnerability Analysis":"crosshair","Reporting":"report","Database":"database","VoIP":"phone"}
 const CHIP_ICONS={"Windows 11":"monitor","Windows Server":"server","Ubuntu Server":"server","Kali Linux":"command-line","macOS":"laptop","Android":"smartphone","iOS":"smartphone",AWS:"cloud",Azure:"cloud","Google Cloud":"cloud","Microsoft Graph":"network",GCP:"cloud"}
 const TABS=[
-{id:"home",label:"Home",icon:"compass",hint:"Everything in the Codex at a glance, with one search across every pack"},
+{id:"home",label:"Home",icon:"compass",hint:"Everything in the Library at a glance, with one search across every pack"},
 {id:"cve",label:"CVE",icon:"shield",hint:"Look up CVEs and follow the newest ones"},
 {id:"resources",label:"Resources",icon:"globe",hint:"Checked security websites by category",views:["resources"]},
 {id:"os",label:"OS paths",icon:"folder",hint:"Security paths, triage commands and hardening per operating system",views:["os_paths","os_triage","os_hardening","os_artifact_map"]},

@@ -8,7 +8,7 @@ Start here if you cloned this repository to work on it. The root [README](../REA
 ## Reference
 | File | What it holds |
 |---|---|
-| [FEATURES.md](FEATURES.md) | User guide for every page: Dashboard, Notes, Targets and elements, OSINT, Physical Map, Commands and Terminal, Tools, Projects, Chains, Reporting, Codex, AI, Plugins, security, backups, look and feel, plus updates, release publishing and runtime paths |
+| [FEATURES.md](FEATURES.md) | User guide for every page: Dashboard, Notes, Targets and elements, OSINT, Physical Map, Commands and Terminal, Tools, Projects, Chains, Reporting, Library, AI, Plugins, security, backups, look and feel, plus updates, release publishing and runtime paths |
 | [GETTING-STARTED.md](GETTING-STARTED.md) | LOYA NG in 10 minutes for new users: install, protection, a first target and project, a command from the library, a note, a scan import and a report |
 | [SECURITY-AUDIT.md](SECURITY-AUDIT.md) | The security audit: every finding, its fix and its regression test |
 | [Team chat security](SECURITY-AUDIT.md#team-chat) | Team chat: ports, TLS 1.3 and pins, the end to end layer, pairing, discovery, network policy, files, shares, panic, firewall help and what it does not cover |

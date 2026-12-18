@@ -41,6 +41,50 @@ class TransferTests(PhysicalCase):
         self.assertTrue(self.api.thumbnail({"ref":pin["data"]["photo"]})["data_uri"])
         device=next(item for item in items if item["kind"]=="device")
         self.assertIn("host_ref",device["data"]);self.assertNotIn("finding_refs",device["data"])
+    def test_outline_and_door_swing_round_trip(self):
+        shape=[[0,0],[20,0],[20,6],[10,6],[10,12],[0,12]]
+        found,floor=self.make()
+        self.api.floor_save({"uid":floor["uid"],"outline":shape})
+        self.add(floor,"wall",x=0,y=6,u=10,v=6,w=0.2)
+        self.add(floor,"door",x=4,y=6,u=5,v=6,data={"swing":"end_left"})
+        plain=self.api.floor_save({"map_uid":found["uid"],"name":"Plain","width_m":10,"depth_m":10})["floor"]
+        transfer.export_json(found["uid"],self.path("shape.json"),unmask=True)
+        with open(self.path("shape.json"),"rb") as handle:raw=handle.read()
+        saved=json.loads(raw)
+        self.assertEqual(shape,saved["floors"][0]["outline"]);self.assertNotIn("outline",saved["floors"][1])
+        self.assertEqual("end_left",next(item for item in saved["floors"][0]["items"] if item["kind"]=="door")["data"]["swing"])
+        made=transfer.import_json(raw)
+        self.assertEqual([shape,[]],[entry["outline"] for entry in made["floors"]])
+        door=next(item for item in self.api.items({"floor_uid":made["floors"][0]["uid"]})["items"] if item["kind"]=="door")
+        self.assertEqual("end_left",door["data"]["swing"])
+        self.assertEqual([],plain["outline"])
+        for bad,text in (([[0,0],[30,0],[30,5]],"inside"),("L","not valid"),([[0,0],[10,10],[10,0],[0,10]],"cross"),({"x":1},"not valid")):
+            broken=json.loads(raw);broken["floors"][0]["outline"]=bad
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError) as caught:transfer.parse(json.dumps(broken).encode("utf-8"))
+                self.assertIn(text,str(caught.exception))
+        broken=json.loads(raw);next(item for item in broken["floors"][0]["items"] if item["kind"]=="door")["data"]["swing"]="sideways"
+        with self.assertRaises(ValueError):transfer.parse(json.dumps(broken).encode("utf-8"))
+        self.assertEqual(2,len(self.api.maps()["maps"]))
+    def test_exports_draw_the_outline(self):
+        shape=[[0,0],[20,0],[20,6],[10,6],[10,12],[0,12]]
+        found,floor=self.make()
+        self.api.floor_save({"uid":floor["uid"],"outline":shape})
+        self.add(floor,"camera",x=8,y=8,rotation=45)
+        shot=transfer.snapshot(found["uid"])
+        self.assertEqual(shape,shot["floors"][0]["outline"])
+        from Cores.Services.physical import render
+        drawn=render.floor_svg(shot["floors"][0],shot["floors"][0]["items"])
+        self.assertIn('<clipPath id="floorClip"><polygon points="0,0 20,0 20,6 10,6 10,12 0,12"/></clipPath>',drawn)
+        self.assertIn('<polygon points="0,0 20,0 20,6 10,6 10,12 0,12" fill="#f7f9fc"',drawn)
+        self.assertIn('<g clip-path="url(#floorClip)"><line',drawn)
+        self.assertEqual([(0.0,0.0),(20.0,0.0),(20.0,12.0),(0.0,12.0)],render.outline({"width_m":20,"depth_m":12}))
+        self.assertIn('points="0,0 20,0 20,12 0,12"',render.floor_svg({"name":"Box","width_m":20,"depth_m":12},[]))
+        export_html.export_html(found["uid"],self.path("shape.html"))
+        with open(self.path("shape.html"),encoding="utf-8") as handle:page=handle.read()
+        self.assertIn('"outline":[[0.0,0.0],[20.0,0.0],[20.0,6.0],[10.0,6.0],[10.0,12.0],[0.0,12.0]]',page.replace(" ",""))
+        self.assertIn("floorOutline(floor)",page)
+        with mock.patch.dict(os.environ,{"LOYA_REPORT_PDF_ENGINE":"fallback"}):self.assertEqual(2,export_pdf.export_pdf(found["uid"],self.path("shape.pdf"))["pages"])
     def test_import_through_the_bridge_and_without_the_authorization(self):
         self.document(unmask=True)
         with open(self.path("map.json"),"rb") as handle:raw=handle.read()
@@ -256,8 +300,11 @@ class McpTests(PhysicalCase):
         for patch in ({},{"kind":"camera"},{"data":{"photo":"phys:"+uid}},{"source":"operator"}):
             with self.assertRaises(ValueError):self.call("physical_item_update",item_uid=uid,patch=patch)
         with self.assertRaises(ValueError):self.call("physical_items_add",floor_uid=floor["uid"],items=[{"kind":"label","x":1,"y":1}]*201)
-        made=self.call("physical_map_create",name="Built by AI",target_id=self.target_id,floors=[{"name":"G","width_m":10,"depth_m":10},{"name":"1","width_m":10,"depth_m":10}])
+        made=self.call("physical_map_create",name="Built by AI",target_id=self.target_id,floors=[{"name":"G","width_m":10,"depth_m":10},{"name":"1","width_m":10,"depth_m":10,"outline":[[0,0],[10,0],[10,5],[5,5],[5,10],[0,10]]}])
         self.assertEqual(2,len(made["floors"]))
+        self.assertEqual([[],[[0,0],[10,0],[10,5],[5,5],[5,10],[0,10]]],[floor["outline"] for floor in made["floors"]])
+        self.assertEqual(made["floors"][1]["outline"],self.call("physical_map_get",map_uid=made["map"]["uid"])["floors"][1]["outline"])
+        with self.assertRaises(ValueError):self.call("physical_map_create",name="Bad shape",floors=[{"name":"G","width_m":10,"depth_m":10,"outline":[[0,0],[10,10],[10,0],[0,10]]}])
         before=len(self.api.maps()["maps"])
         with self.assertRaises(ValueError):self.call("physical_map_create",name="Bad",floors=[{"name":"G","width_m":10,"depth_m":10},{"name":"1","width_m":1,"depth_m":10}])
         self.assertEqual(before,len(self.api.maps()["maps"]))
@@ -298,7 +345,9 @@ class DemoTests(PhysicalCase):
         self.assertEqual({"maps":[]},self.api.demo_state())
         self.assertEqual([],self.api.maps()["maps"])
         made=self.api.demo_create()
-        self.assertEqual((True,"Demo: Northwind HQ",2),(made["ok"],made["map"]["name"],len(made["floors"])))
+        self.assertEqual((True,"Demo: Northwind HQ",3),(made["ok"],made["map"]["name"],len(made["floors"])))
+        self.assertEqual([[],[],[[0,0],[16,0],[16,6],[8,6],[8,12],[0,12]]],[floor["outline"] for floor in made["floors"]])
+        self.assertEqual({"end_left","start_left","sliding"},{item["data"]["swing"] for item in self.items_of(made) if item["data"].get("swing")})
         self.assertEqual([made["map"]["uid"]],self.api.demo_state()["maps"])
         items=self.items_of(made)
         self.assertEqual(made["items"],len(items));self.assertEqual({"demo"},{item["source"] for item in items})
@@ -323,7 +372,7 @@ class DemoTests(PhysicalCase):
         with self.assertRaises(ValueError):self.api.demo_create()
         out=export_html.export_html(made["map"]["uid"],self.path("demo.html"),include_photos=True,unmask=True)
         self.assertEqual(len(with_photo),out["photos"])
-        with mock.patch.dict(os.environ,{"LOYA_REPORT_PDF_ENGINE":"fallback"}):self.assertEqual(3,export_pdf.export_pdf(made["map"]["uid"],self.path("demo.pdf"))["pages"])
+        with mock.patch.dict(os.environ,{"LOYA_REPORT_PDF_ENGINE":"fallback"}):self.assertEqual(4,export_pdf.export_pdf(made["map"]["uid"],self.path("demo.pdf"))["pages"])
         mine,_floor=self.make(name="Demo: my own",target=False)
         self.assertEqual({"ok":True,"removed":1},self.api.demo_remove())
         self.assertEqual([mine["uid"]],[entry["uid"] for entry in self.api.maps()["maps"]])

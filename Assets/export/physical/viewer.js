@@ -180,21 +180,26 @@ if(state.view!=="model"||layer<2)return layer*1000
 const middleX=item.shape==="line"?(item.x+item.u)/2:item.shape==="box"?item.x+item.w/2:item.x,middleY=item.shape==="line"?(item.y+item.v)/2:item.shape==="box"?item.y+item.h/2:item.y
 return 2000+depthOf(middleX,middleY)
 }
-function gridLine(fromX,fromY,toX,toY){
+function gridLine(parent,fromX,fromY,toX,toY){
 const from=project(fromX,fromY,0),to=project(toX,toY,0)
-node("line",{class:"grid",x1:from[0],y1:from[1],x2:to[0],y2:to[1]},root)
+node("line",{class:"grid",x1:from[0],y1:from[1],x2:to[0],y2:to[1]},parent)
+}
+function floorOutline(floor){
+const given=Array.isArray(floor.outline)?floor.outline.filter((point)=>Array.isArray(point)&&point.length===2&&isFinite(point[0])&&isFinite(point[1])):[]
+return given.length>=3?given.map((point)=>[Number(point[0]),Number(point[1])]):[[0,0],[floor.width_m,0],[floor.width_m,floor.depth_m],[0,floor.depth_m]]
 }
 function drawFloor(){
 const floor=floorNow()
 clear(root)
 clear(defs)
-const outline=[[0,0],[floor.width_m,0],[floor.width_m,floor.depth_m],[0,floor.depth_m]]
+const outline=floorOutline(floor)
 const outlinePoints=points(outline.map((point)=>project(point[0],point[1],0)))
 node("polygon",{points:outlinePoints},node("clipPath",{id:"floorClip"},defs))
 node("polygon",{class:"floor",points:outlinePoints},root)
 if(state.view==="plan"&&isImage(floor.background))node("image",{class:"backdrop",href:floor.background,x:0,y:0,width:floor.width_m,height:floor.depth_m,preserveAspectRatio:"none"},root)
-for(let x=1;x<floor.width_m;x+=1)gridLine(x,0,x,floor.depth_m)
-for(let y=1;y<floor.depth_m;y+=1)gridLine(0,y,floor.width_m,y)
+const grid=node("g",{"clip-path":"url(#floorClip)"},root)
+for(let x=1;x<floor.width_m;x+=1)gridLine(grid,x,0,x,floor.depth_m)
+for(let y=1;y<floor.depth_m;y+=1)gridLine(grid,0,y,floor.width_m,y)
 const sorted=floor.items.map((item,index)=>({item,index})).sort((first,second)=>order(first.item)-order(second.item))
 const areas=sorted.filter((entry)=>entry.item.kind==="zone"||entry.item.kind==="room")
 areas.forEach((entry)=>drawItem(entry.item,entry.index,floor))

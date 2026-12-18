@@ -102,7 +102,7 @@ def _draw_floor(writer,floor):
     left=MARGIN+(writer.width-float(floor["width_m"])*scale)/2
     def at(x,y):return left+x*scale,top+y*scale
     pdf.set_draw_color(159,179,200);pdf.set_fill_color(247,249,252);pdf.set_line_width(0.3)
-    pdf.rect(left,top,float(floor["width_m"])*scale,float(floor["depth_m"])*scale,style="DF")
+    pdf.polygon([at(x,y) for x,y in _render.outline(floor)],style="DF")
     labels=[]
     for entry in sorted(floor["items"],key=lambda found:_render.LAYERS.get(found["item"]["kind"],5)):
         item=entry["item"];kind=item["kind"];shape=_kinds.shape(kind);data=item.get("data") or {}

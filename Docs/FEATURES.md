@@ -25,7 +25,7 @@ Every page of LOYA NG in detail. The [README](../README.md) is the short tour wi
 - [Diagnostics](#diagnostics)
 - [Chains: automation studio and Run History](#chains-automation-studio-and-run-history)
 - [Reporting](#reporting)
-- [Codex and CVE intel](#codex-and-cve-intel)
+- [Library and CVE intel](#library-and-cve-intel)
 - [AI: Claude Code, Codex, Hermes Agent and MCP](#ai-claude-code-codex-hermes-agent-and-mcp)
 - [Plugins](#plugins)
 - [Security and encryption at rest](#security-and-encryption-at-rest)
@@ -47,7 +47,7 @@ The default tab: a customizable grid of cards (statistics, gauges, live target, 
 <details>
 <summary><b>Dashboard: full reference</b></summary>
 
-- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then Tools, the round AI Assistant, Team chat and Terminal buttons and Projects, then Chains / Reporting / Codex / Settings
+- The default tab on launch. The bottom nav reads Dashboard / Notes / Commands / Targets, then Tools, the round AI Assistant, Team chat and Terminal buttons and Projects, then Chains / Reporting / Library / Settings
 - The Live Target card shows the kind of the live profile, its counts, and how many values each element has
 - A customizable grid of cards ("widgets"): statistics (note count, command count, target count, Recycle Bin count, backup age, storage size, recent activity) and "wheels" (radial gauges such as notes-per-group or backup freshness)
 - Card sizes range from a quarter-width sliver up to a full-width row
@@ -271,7 +271,7 @@ A view after OSINT in a target profile and in the Targets workspace, for the phy
 - **Live cast**: when a job of nmap, masscan, nuclei, ffuf, httpx, naabu, subfinder, amass, assetfinder, dnsx, dnsrecon or asnmap ends, its result goes into the profile of the job. Each tool is **Review** (default), **Apply** or **Off**. The result file named with `-oX`, `-oA`, `-oJ`, `-o` or `--output` is read even after `sudo` or `proxychains`; LOYA reads only a regular file (never a link) of at most 8 MiB that was written after the job started, and parses the screen output when there is none. Out of scope items are left out and credentials keep no secret. The profile's **Incoming** strip offers Undo.
 - **SSH connections**: save up to 200 connections with host, port, user, key, jump host, options, project and target. Passwords and key passphrases are kept only in the OS keyring; with no keyring nothing is saved and ssh asks each time. **Connect** checks the scope first and goes through the project's pivot when it has one, a saved password is typed only when ssh asks for it, and **Test** runs ssh in batch mode and never sends a secret. Profiles have **Connect over SSH**. There is no MCP tool for SSH.
 - **Clear output** keeps the prompt line, in the main terminal and the mini terminal.
-- **Smart output marks**: click an IP or domain in the output to add it to the bound profile after the scope check, or a CVE to open it in Codex.
+- **Smart output marks**: click an IP or domain in the output to add it to the bound profile after the scope check, or a CVE to open it in the Library.
 - **Broadcast input** types into the selected panes at once.
 - **Terminal Appearance**: font, size, line height, cursor and color schemes.
 - **Listener sessions** start a netcat, socat, ncat or pwncat listener on a port as a named session. LOYA notifies you when a connection arrives, checks the source IP against the project scope, writes it to the project timeline and the audit log, and offers a reverse shell upgrade helper that only fills the input (nothing runs until you press Enter).
@@ -349,7 +349,7 @@ The **Tools** page (bottom nav, after Targets) keeps your Kali tools in one plac
 - **GUI tools** (Burp Suite, ZAP, Wireshark, Ghidra, Maltego, CherryTree) start as their own window from an argument list, never through a shell string. They keep running when LOYA closes. A GUI tool that needs root starts as root only after you confirm (through `pkexec` on Linux, `wsl.exe -u root` on Windows); without that LOYA offers to type `sudo <tool>` into a Kali terminal for you.
 - **WSL distro** (Windows): a Kali tool runs in `kali-linux` unless you pick another installed distro in the tool.
 - **Tool output into a profile**: a tool with an integration (nmap today) has **Import output into a profile** on its card. Paste the output or pick the file, choose the profile, and the usual import preview shows what lands where. Integrations ship with LOYA only; nothing is loaded from your data folder or the network. The contract for new ones is [`Cores/Services/tools/integrations/CONTRACT.md`](../Cores/Services/tools/integrations/CONTRACT.md).
-- **Cast control** on a card sets the [live cast](#commands-and-terminal) of that tool (Review, Apply or Off). The 13 tools of the [Codex](#codex-and-cve-intel) command builder open it from their card too.
+- **Cast control** on a card sets the [live cast](#commands-and-terminal) of that tool (Review, Apply or Off). The 13 tools of the [Library](#library-and-cve-intel) command builder open it from their card too.
 - **Mini Window**: a Tools tab with your favourites and search, and `@alias` in its terminal.
 - The library (your tools, changes to built-ins, hot keys and the last detection) is `Data/tools.json`, encrypted at rest with the other stores. **Export tools...** and **Import tools...** move it between machines as a `.loyatools` file. Export my work leaves it out because it holds paths of this machine.
 - AI and MCP cannot list or start tools.
@@ -649,7 +649,7 @@ An Action Chain can also be a **diagram**: boxes joined by arrows on a canvas, s
 <details>
 <summary><b>Reporting: full reference</b></summary>
 
-The **Reporting** tab (between Chains and Codex in the dock) is for writing penetration-test reports.
+The **Reporting** tab (between Chains and Library in the dock) is for writing penetration-test reports.
 - **Reports** start from a template (Web App, Internal Network, External Network, Cloud, Mobile, Red Team, Retest/Short, Blank) and can be tied to a workspace (**Engagement workspace**). Details hold client, dates, testers, scope, rules of engagement, classification and document version; status is draft / review / final, with saved versions.
 - **Sections** (executive summary, scope, methodology, findings summary, detailed findings, remediation roadmap, risk matrix, attack narrative, project timeline, conclusion, document control, appendices, custom) can be added from a picker (`Alt+A`, quick-add `Alt+1`-`Alt+6`), renamed, hidden, reordered and deleted. Section text uses the same editor as Notes, including Markdown-as-you-type, callouts, tables, drawings and a Markdown source view.
 - **Findings** carry severity, a CVSS v3.1 calculator, CWE/OWASP, CVEs (picked from CVE Intel or typed by hand, with a per-field merge), affected assets, description, impact, steps, remediation, references, evidence and status. A **Findings Library** keeps reusable findings; findings can also be imported from finding callouts in notes.
@@ -661,9 +661,9 @@ The **Reporting** tab (between Chains and Codex in the dock) is for writing pene
 
 </details>
 
-## Codex and CVE intel
+## Library and CVE intel
 
-The **Codex** page (called CVE Intel up to 3.1.0) holds the offline CVE index and an offline knowledge hub.
+The **Library** page (called CVE Intel up to 3.1.0) holds the offline CVE index and an offline knowledge hub.
 
 <p align="center"><a href="screenshots/cve-news.png"><img src="screenshots/cve-news.png" alt="CVE details in a card over the CVE News list, demo data" width="900"></a></p>
 
@@ -682,7 +682,7 @@ The **Codex** page (called CVE Intel up to 3.1.0) holds the offline CVE index an
 <details>
 <summary><b>CVE tab: full reference</b></summary>
 
-The **CVE** tab of the **Codex** page (dock, or `Go to Codex (CVE)` in the palette; the page was called CVE Intel up to 3.1.0) looks up vulnerabilities, explains how to protect against them and follows the newest ones. Everything fetched is kept in the app database, so a CVE you have looked up once also works offline.
+The **CVE** tab of the **Library** page (dock, or `Go to Library (CVE)` in the palette; the page was called CVE Intel up to 3.1.0) looks up vulnerabilities, explains how to protect against them and follows the newest ones. Everything fetched is kept in the app database, so a CVE you have looked up once also works offline.
 
 - **Lookup**: type or paste one or more CVE ids, or any text that contains them (tool output, an advisory, an e-mail). The detail card shows the description, published / modified dates, CVSS v3.1 and v4.0 (vector, score, severity), CWE, affected products, CISA KEV status (date added, due date, required action, known ransomware use), the EPSS score and percentile, tagged references (Patch, Vendor Advisory, Exploit, ...) and links to the online pages on cve.org, nvd.nist.gov and the CISA KEV catalog. The footer says whether the card came from the cache or a live lookup and when it was fetched; Refresh fetches it again.
 - **Offline index**: the app includes an index of every published CVE (ID, title, severity and score, CWE, KEV flag, published / modified dates, rejected state) - about 430,000 entries - so searching by ID, ID prefix (`2021-442`), product or keyword, with a minimum-severity or KEV-only filter, works with no network from the first start. A result that is only in the index opens as a summary card with **Fetch full details** (shown when online lookups are allowed).

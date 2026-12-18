@@ -31,7 +31,7 @@ def viewer_item(entry):
     return out
 def viewer_data(shot,theme):
     floors=[]
-    for floor in shot["floors"]:floors.append({"name":floor["name"],"width_m":floor["width_m"],"depth_m":floor["depth_m"],"height_m":floor["height_m"],"background":floor["background"],"items":[viewer_item(entry) for entry in floor["items"]]})
+    for floor in shot["floors"]:floors.append({"name":floor["name"],"width_m":floor["width_m"],"depth_m":floor["depth_m"],"height_m":floor["height_m"],"outline":floor["outline"],"background":floor["background"],"items":[viewer_item(entry) for entry in floor["items"]]})
     return {"map":{"name":shot["map"]["name"],"notes":shot["map"]["notes"],"target":shot["map"]["target"],"project":shot["map"]["project"],"exported_at":shot["exported_at"],"masked":shot["masked"],"theme":theme},"floors":floors}
 def build(shot,theme="dark",fonts=True):
     theme=theme if theme in THEMES else "dark"

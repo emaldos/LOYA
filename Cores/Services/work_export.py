@@ -155,7 +155,7 @@ CLASSIFICATION = {
     "file:deps_state.json": {"class": MACHINE},
     "file:loya.pid": {"class": MACHINE},
     "doc:terminal_sessions.json": {"class": MACHINE, "note": "terminal sessions and scrollback"},
-    "doc:knowledge_user.json": {"class": MACHINE, "note": "Codex favourites and own resource links"},
+    "doc:knowledge_user.json": {"class": MACHINE, "note": "Library favourites and own resource links"},
     "doc:note_draft_recovery.json": {"class": MACHINE},
     "doc:recent_searches.json": {"class": MACHINE},
     "doc:palette_recent.json": {"class": MACHINE},

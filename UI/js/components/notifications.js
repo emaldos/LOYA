@@ -1,5 +1,5 @@
 const LoyaNotify=(function(){
-const PAGES={dashboard:"Dashboard",notes:"Notes",reporting:"Reporting",commands:"Commands",chains:"Chains",cve:"Codex",targets:"Targets",tools:"Tools",projects:"Projects",settings:"Settings",archive:"Archive"}
+const PAGES={dashboard:"Dashboard",notes:"Notes",reporting:"Reporting",commands:"Commands",chains:"Chains",cve:"Library",targets:"Targets",tools:"Tools",projects:"Projects",settings:"Settings",archive:"Archive"}
 const ALERT_POLL_MS=30000
 const ALERT_FIRST_MS=8000
 const TYPES={error:{title:"Problem",icon:"icon-warning"},success:{title:"Done",icon:"icon-check"},info:{title:"Information",icon:"icon-info"}}

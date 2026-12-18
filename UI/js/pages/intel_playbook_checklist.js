@@ -79,7 +79,7 @@ if(!wanted.length){intelPlaybookChecklistToast(core.resultText(0,all.length,name
 if(wanted.length>core.room(overview))throw new Error("A project can hold up to "+core.PROJECT_TASKS_MAX+" tasks. This project has no room for "+core.plural(wanted.length,"more task")+".")
 return intelPlaybookChecklistAdd(project.id,wanted).then((added)=>{
 intelPlaybookChecklistToast(core.resultText(added,all.length-wanted.length,name))
-return bridgeCall("projects.event_add",[project.id,{kind:"entry",title:core.titleOf("Playbook added as checklist: "+playbook.title),detail:core.plural(added,"task")+" from the Codex playbook."}]).then(()=>added).catch(()=>added)
+return bridgeCall("projects.event_add",[project.id,{kind:"entry",title:core.titleOf("Playbook added as checklist: "+playbook.title),detail:core.plural(added,"task")+" from the Library playbook."}]).then(()=>added).catch(()=>added)
 })
 }).catch((error)=>{
 const done=error&&error.added?core.plural(error.added,"task")+" added, then it stopped: ":""
