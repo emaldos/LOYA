@@ -1,10 +1,11 @@
 import argparse,os,subprocess,sys
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS=os.path.join(ROOT,"tests")
+SLOW_FACTORS={"test_ai_futures_integration":18,"test_flow_nodes":2}
 def test_modules():
     return sorted(name[:-3] for name in os.listdir(TESTS) if name.startswith("test_") and name.endswith(".py"))
 def weight(module):
-    with open(os.path.join(TESTS,module+".py"),"rb") as handle:return max(1,handle.read().count(b"\n"))
+    with open(os.path.join(TESTS,module+".py"),"rb") as handle:return max(1,handle.read().count(b"\n"))*SLOW_FACTORS.get(module,1)
 def shards(count):
     buckets=[{"modules":[],"weight":0} for _ in range(count)]
     for module in sorted(test_modules(),key=lambda name:(-weight(name),name)):
