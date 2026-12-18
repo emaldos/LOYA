@@ -28,7 +28,7 @@ class PhysicalAPI:
     def _staged(self,staged_id):
         from Cores.Bridge import api as _api
         return _api._staged_path(staged_id)
-    def kinds(self):return {"kinds":_kinds.catalog(),"categories":[{"id":key,"label":label} for key,label in _kinds.CATEGORIES],"colors":list(_kinds.COLORS),"limits":_model.limits(),"sources":list(_model.SOURCES)}
+    def kinds(self,request=None,*rest):return {"kinds":_kinds.catalog(),"categories":[{"id":key,"label":label} for key,label in _kinds.CATEGORIES],"colors":list(_kinds.COLORS),"limits":_model.limits(),"sources":list(_model.SOURCES)}
     def maps(self,request=None,*rest):
         target_id,project_uid=_payload(request,("target_id","project_uid"),rest)
         return _store.maps(target_id or "",project_uid or "")

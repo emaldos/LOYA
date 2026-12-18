@@ -54,7 +54,7 @@ The OSINT view shows what public sources say about a target: its people, work em
 - The close-out wizard can plan an erase date for each authorized profile of a project, or erase now with the same typed name.
 ## What is logged
 The audit log records authorizations, imports, review decisions, links, erases, exports, AI reads, the notice acknowledgement, key changes, third party confirmations and the share opt-ins, with counts and names, never personal values. See [SECURITY-AUDIT.md](SECURITY-AUDIT.md#osint).
-## OSINT studio 2 (dev/v4)
+## OSINT studio 2 (4.0)
 - **Layout.** One row header (Graph, Table, search, authorization, scope, masking, Review, More). The stage has the Library on the left, 2D, 3D, Organize and Tools on the top right, zoom on the bottom right and a status line on the bottom left.
 - **Target centred.** The target is the largest node in the middle with faint guide rings; items linked to it sit on ring 1, their links on ring 2, in sectors by type. Group boxes are an optional Tools switch.
 - **Nodes.** Three tiers by importance; every node has a framed ring, a type badge and a glow, medium nodes a turning dashed arc, heroes tick marks, a large photo, a bold title and a colored subtitle. Link labels sit in pills that avoid each other.
@@ -66,7 +66,7 @@ The audit log records authorizations, imports, review decisions, links, erases, 
 - **Palette.** Add (or B) opens node types to drag onto the graph, or onto an item to link it.
 - **Export.** More, then Graph as HTML (one self contained file) or Graph as PDF. Personal data is masked unless you tick Personal data in full; photos only when ticked and never of people while masked. Every export is in the audit log.
 - **Demo.** More, then Load demo data adds the fictional "Demo: Northwind Labs" with people, hosts with ports, library folders and layers; Remove deletes it.
-## Library and layers (dev/v4)
+## Library and layers (4.0)
 - The left bar is the Library. Find a folder or layer by name; the top search box searches inside the open diagram.
 - Folders show two per row. Open one to see its sub folders and layers; the path line (All / Office / Floor 2) goes back.
 - New layer saves what is shown (or the selection) as a named layer, or starts an empty one. A layer keeps its items as references, their positions, filters, 2D or 3D and the focused category, and saves by itself.

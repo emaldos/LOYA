@@ -41,7 +41,7 @@ python3 RunLOYA.py
 - Open **Commands** and click **New Command**. Type `nmap -sV -oX acme.xml {IPv4}` and save. `{IPv4}` turns green: it is an element.
 - Turn on **Fill for live target**. The row now shows `nmap -sV -oX acme.xml 192.0.2.10`.
 - Click the command to open its card and press run. The built-in **Terminal** opens and runs it. Ctrl+click on a row runs it directly.
-- Want a ready made tool instead? The **Tools** page has 40 built-in Kali tools. **Detect installed tools** finds the ones you have.
+- Want a ready made tool instead? The **Tools** page has 53 built-in Kali tools. **Detect installed tools** finds the ones you have.
 - On Windows, Kali tools run in Kali on WSL: **Settings > Extensions > Kali Linux on WSL** walks you through the setup.
 ## 6. Take a note (1 minute)
 - Open **Notes** and click **Add New Note**.
@@ -61,5 +61,5 @@ python3 RunLOYA.py
 - **AI**: Settings > AI connects Claude Code, Codex or Hermes Agent through the local MCP server. AI Roles decide what the AI may read and change.
 - **Chains** turn a list of commands into an automated run with approvals.
 - **CVE Intel** searches every published CVE offline.
-- Read the [README](../README.md) for every page in detail, and [CONTRIBUTING.md](../CONTRIBUTING.md) to report a bug or send a fix.
+- Read [FEATURES.md](FEATURES.md) for every page in detail, and [CONTRIBUTING.md](../CONTRIBUTING.md) to report a bug or send a fix.
 - Only test systems you are allowed to test. See [DISCLAIMER.md](../DISCLAIMER.md).

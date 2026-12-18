@@ -1,4 +1,4 @@
-import base64,io,os,sys,unittest
+import base64,inspect,io,os,re,sys,unittest
 from unittest import mock
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from _physical_fixture import GPS_TAG,ROOT,PhysicalCase,picture
@@ -296,4 +296,15 @@ class PhotoTests(PhysicalCase):
         self.assertTrue(self.api.floor_background_get({"floor_uid":floor["uid"]})["data_uri"])
         self.assertEqual("",self.api.floor_background({"floor_uid":floor["uid"],"clear":True})["data_uri"])
         self.assertEqual("",self.api.floor_background_get({"floor_uid":floor["uid"]})["data_uri"])
+class BridgeShapeTests(unittest.TestCase):
+    def test_every_method_the_page_calls_takes_the_one_payload_it_sends(self):
+        from Cores.Bridge.physical_api import PhysicalAPI
+        names=set()
+        for name in os.listdir(os.path.join(ROOT,"UI","js","pages")):
+            if name.startswith("physical") and name.endswith(".js"):
+                with open(os.path.join(ROOT,"UI","js","pages",name),encoding="utf-8") as handle:names.update(re.findall(r'call\("([a-z_]+)"',handle.read()))
+        names.discard("export_");names.update({"export_html","export_pdf","export_json"})
+        self.assertIn("kinds",names)
+        for name in sorted(names):
+            with self.subTest(name=name):inspect.signature(getattr(PhysicalAPI,name)).bind(PhysicalAPI(),{})
 if __name__=="__main__":unittest.main()

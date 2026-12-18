@@ -125,7 +125,7 @@ const walk=(d)=>fs.readdirSync(d,{withFileTypes:true}).forEach((e)=>{const p=pat
 walk(dir)
 }
 eq("no stale references to Commands -> Action Chains",stale,[])
-check("readme: describes the Chains tab",/^### Chains\b/m.test(read("README.md"))&&!/Commands → Action Chains/.test(read("README.md")))
+check("features doc: describes the Chains tab",/^## Chains\b/m.test(read("Docs","FEATURES.md"))&&!/Commands → Action Chains/.test(read("Docs","FEATURES.md"))&&!/Commands → Action Chains/.test(read("README.md")))
 check("confirm dialogs: plain body text is sized like the message, not the 16px page default",/\.confirm-body\{[^}]*font-size:12\.5px/.test(COMPONENTS))
 check("chains toolbar wraps on narrow content instead of overflowing",/\.chains-toolbar\{flex-wrap:wrap/.test(read("UI","css","pages","chains.css")))
 // ---- New chain chooser: pure helpers

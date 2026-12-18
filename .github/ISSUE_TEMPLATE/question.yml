@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        New to LOYA NG? Docs/GETTING-STARTED.md walks through the first ten minutes, and the README has a section for every page.
+        New to LOYA NG? Docs/GETTING-STARTED.md walks through the first ten minutes, and Docs/FEATURES.md has a section for every page.
   - type: textarea
     id: question
     attributes:
