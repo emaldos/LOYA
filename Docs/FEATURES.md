@@ -229,7 +229,9 @@ The OSINT view shows what public sources say about a target, built from the prof
 
 The Graph view of the OSINT tab. Full guide: [OSINT.md](OSINT.md).
 
-<p align="center"><a href="screenshots/osint-studio.png"><img src="screenshots/osint-studio.png" alt="OSINT studio graph centred on the ACME Demo Corp target with people, domains and hosts on rings, demo data" width="900"></a></p>
+<p align="center"><a href="screenshots/osint-studio.png"><img src="screenshots/osint-studio.png" alt="OSINT studio graph with the Demo: Northwind Labs target in the centre and framed photo nodes of its people around it, demo data" width="900"></a></p>
+
+<p align="center"><a href="screenshots/osint-3d.png"><img src="screenshots/osint-3d.png" alt="OSINT studio in 3D: the graph split into stacked layers for identity, infrastructure, organisation, location, evidence and network, demo data" width="900"></a></p>
 
 - **Centred on the target**: the target sits in the middle with rings and type sectors around it. Nodes are framed, with photos; one click shows a summary, a double click opens the card. **Organize** lays everything out again, with Ctrl+Z / Ctrl+Y.
 - **Working on the graph**: right click on the graph and on nodes, rich node cards, drag and drop of files and text into the graph, quick text nodes, multi select, align, undo, Ctrl click two nodes to link them, and a new linked node from a node. A drag and drop palette adds node types.
@@ -662,6 +664,8 @@ The **Reporting** tab (between Chains and Codex in the dock) is for writing pene
 ## Codex and CVE intel
 
 The **Codex** page (called CVE Intel up to 3.1.0) holds the offline CVE index and an offline knowledge hub.
+
+<p align="center"><a href="screenshots/cve-news.png"><img src="screenshots/cve-news.png" alt="CVE details in a card over the CVE News list, demo data" width="900"></a></p>
 
 - **Home** view and ten tabs: CVE, Resources, OS paths, Cheat sheets, Ports, Tools index, Utilities, AI security, Playbooks and Glossary. It reads 17 offline knowledge packs and searches all of them at once. Nothing goes on the network.
 - **Command builder** for 13 tools (also on Tools cards): it fills and quotes a command for Bash or PowerShell and never runs it.

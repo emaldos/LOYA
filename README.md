@@ -104,7 +104,11 @@ Every change is listed in [Docs/HISTORY.md](Docs/HISTORY.md#400), with the older
 <table>
 <tr>
 <td width="50%" align="center"><a href="Docs/screenshots/targets.png"><img src="Docs/screenshots/targets.png" alt="Profiles tab of the Targets page with the ACME Demo Corp profiles, their engagement status and the live profile, demo data"></a><br>Targets, the Profiles tab</td>
-<td width="50%" align="center"><a href="Docs/screenshots/osint-studio.png"><img src="Docs/screenshots/osint-studio.png" alt="OSINT studio graph centred on the Demo: Northwind Labs target with people, domains and hosts on rings and the Library of folders and layers, demo data"></a><br>OSINT studio</td>
+<td width="50%" align="center"><a href="Docs/screenshots/tools.png"><img src="Docs/screenshots/tools.png" alt="Tools page with the built-in Kali tools by category, Kali on WSL ready, demo data"></a><br>Tools</td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="Docs/screenshots/osint-studio.png"><img src="Docs/screenshots/osint-studio.png" alt="OSINT studio graph with the Demo: Northwind Labs target in the centre and framed photo nodes of its people with their roles around it, demo data"></a><br>OSINT studio, the graph</td>
+<td width="50%" align="center"><a href="Docs/screenshots/osint-3d.png"><img src="Docs/screenshots/osint-3d.png" alt="OSINT studio in 3D: the graph split into stacked layers for identity, infrastructure, organisation, location, evidence and network, demo data"></a><br>OSINT studio, the 3D layers</td>
 </tr>
 <tr>
 <td width="50%" align="center"><a href="Docs/screenshots/physical-map.png"><img src="Docs/screenshots/physical-map.png" alt="Physical Map plan of the Demo: Northwind HQ ground floor with rooms, devices, camera views and people pins, demo data"></a><br>Physical Map, the plan</td>
@@ -121,11 +125,7 @@ Every change is listed in [Docs/HISTORY.md](Docs/HISTORY.md#400), with the older
 </tr>
 <tr>
 <td width="50%" align="center"><a href="Docs/screenshots/chains.png"><img src="Docs/screenshots/chains.png" alt="Chains page with the built-in demo chains for nmap triage, subdomain probes, CVE checks and monitoring"></a><br>Chains and their demos</td>
-<td width="50%" align="center"><a href="Docs/screenshots/tools.png"><img src="Docs/screenshots/tools.png" alt="Tools page with the built-in Kali tools by category, Kali on WSL ready, demo data"></a><br>Tools</td>
-</tr>
-<tr>
 <td width="50%" align="center"><a href="Docs/screenshots/codex.png"><img src="Docs/screenshots/codex.png" alt="Codex home view with one search across the CVE index and 17 offline knowledge packs"></a><br>Codex</td>
-<td width="50%" align="center"><a href="Docs/screenshots/cve-news.png"><img src="Docs/screenshots/cve-news.png" alt="CVE details in a card over the CVE News list, demo data"></a><br>CVE News, a CVE in its card</td>
 </tr>
 </table>
 
